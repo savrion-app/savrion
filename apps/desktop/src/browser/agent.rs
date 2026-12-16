@@ -338,10 +338,9 @@ fn address(top: &Path, at: &str) -> Result<To, String> {
         };
     }
     let path = at.split(['?', '#']).next().unwrap_or_default();
-    // macOS may spell the same project /var/... and /private/var/...
+    // macOS can expand /var to /private/var and Windows expands short folder names.
     // Strip only the exact project prefix. Let site::known validate the remainder
     // without first opening an arbitrary path supplied by the agent.
-    #[cfg(unix)]
     let path = Path::new(path)
         .strip_prefix(top)
         .ok()
@@ -468,6 +467,15 @@ mod tests {
             Ok(To::File("site/index.html".into())),
             "{whole}"
         );
+        // A spelling that differs from the canonical project root, even where
+        // the system doesn't generate short names for temporary directories.
+        let alias = dir.path().join("site").join("..");
+        let absolute = alias.join("site/index.html");
+        assert_eq!(
+            address(&alias, absolute.to_str().unwrap()),
+            Ok(To::File("site/index.html".into()))
+        );
+        assert!(address(&alias, alias.join("../outside.html").to_str().unwrap()).is_err());
         for no in [
             "file:///C:/Windows/x.html",
             "file://server/share/x.html",

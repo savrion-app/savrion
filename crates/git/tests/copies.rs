@@ -26,8 +26,19 @@ fn looking_tells_the_kinds_of_folders_apart() {
     let w = World::new();
     let before = all(&w.user);
     let found = w.git.look(&w.user).unwrap();
-    // Git reports the physical repository root. On macOS the temporary folder under /var is in /private/var.
-    let root = |p: &Path| if cfg!(unix) { p.canonicalize().unwrap() } else { p.to_owned() };
+    // Git expands temporary folder aliases such as RUNNER~1 on Windows and /var on macOS.
+    // Expect the exact physical root in Git's ordinary spelling, without the Windows device prefix.
+    fn root(p: &Path) -> std::path::PathBuf {
+        let path = p.canonicalize().unwrap();
+        #[cfg(windows)]
+        if let Some(rest) = path.to_str().unwrap().strip_prefix(r"\\?\") {
+            return match rest.strip_prefix(r"UNC\") {
+                Some(share) => format!(r"\\{share}").into(),
+                None => rest.into(),
+            };
+        }
+        path
+    }
     assert_eq!((found.folder, found.base, found.git), (root(&w.user), Some(id("main")), true));
     // A part of it: never all of it.
     let found = w.git.look(&w.user.join("src")).unwrap();

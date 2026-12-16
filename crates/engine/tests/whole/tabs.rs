@@ -553,7 +553,15 @@ mod terminals {
         let (task, copy) = ready(&p, &mut w).await;
         let term = open(&mut w, &task).await;
         assert_eq!(w.terms[&term].shell, "PowerShell");
-        see(&mut w, &term, &format!("PS {}>", copy.display())).await;
+        // PowerShell expands short names in TEMP. Its prompt omits the
+        // extended path prefix and .NET counts UTF-16 code units.
+        let full = copy.canonicalize().unwrap();
+        let full = full.to_str().unwrap();
+        let prompt = match full.strip_prefix(r"\\?\UNC\") {
+            Some(rest) => format!(r"\\{rest}"),
+            None => full.strip_prefix(r"\\?\").unwrap_or(full).to_owned(),
+        };
+        see(&mut w, &term, &format!("PS {prompt}>")).await;
         type_in(
             &mut w,
             &term,
@@ -561,7 +569,7 @@ mod terminals {
         )
         .await;
         see(&mut w, &term, "onetwo").await;
-        see(&mut w, &term, &copy.to_string_lossy().len().to_string()).await;
+        see(&mut w, &term, &prompt.encode_utf16().count().to_string()).await;
         see(&mut w, &term, "201").await;
         type_in(
             &mut w,
