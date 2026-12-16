@@ -1,0 +1,288 @@
+// Tests the installer: node packaging/test.mjs
+// It runs in a temporary folder with stand-ins for the programs, and never touches the registry, the start menu or your chats.
+// --real <setup.exe>  installs the real one for this account, and removes it and its data again. Only on GitHub's computers.
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const here = import.meta.dirname, root = join(here, '..')
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const until = async (f, what, s = 30) => { for (const end = Date.now() + s * 1000; !f();) { if (Date.now() > end) throw new Error(`Waited too long: ${what}`); await wait(100) } }
+// NSIS reads the folder from the end of the line, without quotes.
+const start = (file, args = []) => { const p = spawn(file, args, { windowsHide: true, windowsVerbatimArguments: true, argv0: `"${file}"`, stdio: 'ignore', env }); p.end = new Promise((r) => p.on('exit', r)); return p }
+const step = async (name, f) => { const t = Date.now(); await f(); console.log(`ok  ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`) }
+
+let env = process.env
+const real = process.argv.indexOf('--real')
+if (real > 0) {
+  if (!process.env.GITHUB_ACTIONS) { console.error('This installs Savrion and deletes its data. It only runs on GitHub\'s computers.'); process.exit(1) }
+  await realTest(resolve(process.argv[real + 1])); process.exit(0)
+}
+
+// A space, an accent and an & on purpose. Node's rmSync does nothing in such a folder and doesn't say so, hence unlinkSync.
+const top = join(mkdtempSync(join(tmpdir(), 'savrion-setup-')), 'a é & b')
+const dir = join(top, 'program'), data = join(top, 'data'), project = join(top, 'my project'), busy = join(top, 'busy')
+const running = []
+try {
+  for (const d of [top, data, project]) mkdirSync(d, { recursive: true })
+  const csc = join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe')
+  const standIn = (version) => {
+    const d = join(top, `v${version}`), source = join(d, 'stand-in.cs')
+    mkdirSync(d)
+    writeFileSync(source, readFileSync(join(here, 'stand-in.cs'), 'utf8').replace('0.0.0.0', version))
+    execFileSync(csc, ['/nologo', '/target:winexe', `/out:${join(d, 'savrion.exe')}`, source], { windowsHide: true })
+    copyFileSync(join(d, 'savrion.exe'), join(d, 'savrion-engine.exe'))
+    return d
+  }
+  const version = /\nversion = "(\d+\.\d+\.\d+)/.exec(readFileSync(join(root, 'Cargo.toml'), 'utf8').replace(/\r/g, ''))[1]
+  const now = standIn(`${version}.0`), before = standIn('0.0.1.0'), later = standIn('99.0.0.0')
+  execFileSync(process.execPath, [join(here, 'build.mjs'), '--with', now, '--try', data], { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] })
+  const setup = join(root, `target/packaging/Savrion-${version}-setup-try.exe`)
+
+  const install = (...more) => start(setup, ['/S', ...more, `/D=${dir}`])
+  const uninstall = (more = '') => start(join(dir, 'uninstall.exe'), ['/S', more])
+  const same = (a, b) => readFileSync(a).equals(readFileSync(b))
+  const put = (from) => { for (const f of ['savrion.exe', 'savrion-engine.exe']) copyFileSync(join(from, f), join(dir, f)) }
+  const is = (from) => ['savrion.exe', 'savrion-engine.exe'].every((f) => same(join(from, f), join(dir, f)))
+  const all = ['LICENSE.txt', 'savrion-engine.exe', 'savrion.exe', 'third-party.txt', 'uninstall.exe']
+  // The stand-in works until `busy` is gone.
+  const work = async (name, file = join(dir, name === 'window' ? 'savrion.exe' : 'savrion-engine.exe'), where = data) => {
+    writeFileSync(busy, '')
+    const p = start(file, [`"${where}" ${name} "${busy}"`]); running.push(p)
+    await wait(700); assert.equal(p.exitCode, null, 'the stand-in should be running')
+    return p
+  }
+  const waits = async (p, worker, unchanged) => {
+    await wait(3000)
+    assert.equal(p.exitCode, null, 'it should wait'); assert.equal(worker.exitCode, null, 'the agent should still work'); unchanged()
+    unlinkSync(busy)
+    assert.equal(await worker.end, 0, 'the agent should end by itself')
+  }
+  const chats = join(data, 'chats/1/events.jsonl')
+  const makeData = () => {
+    mkdirSync(join(data, 'chats/1'), { recursive: true }); writeFileSync(chats, '{}\n')
+    // What an agent can leave behind: a link to the user's own project, a locked file and a very long path.
+    mkdirSync(join(data, 'copies/1'), { recursive: true }); symlinkSync(project, join(data, 'copies/1/link'), 'junction')
+    writeFileSync(join(data, 'copies/1/read-only'), 'x', { mode: 0o444 })
+    mkdirSync(`\\\\?\\${join(data, 'copies/1', ...Array(8).fill('n'.repeat(40)))}`, { recursive: true })
+  }
+  writeFileSync(join(project, 'mine.txt'), 'mine'); makeData()
+
+  await step('a first install leaves conflicting files and recovery folders alone', async () => {
+    for (const name of [...all, '.savrion-old', '.savrion-new']) {
+      const folder = join(top, 'occupied ' + name)
+      mkdirSync(folder)
+      if (name.startsWith('.')) mkdirSync(join(folder, name))
+      const file = name.startsWith('.') ? join(folder, name, 'LICENSE.txt') : join(folder, name)
+      writeFileSync(file, 'mine')
+      assert.equal(await start(setup, ['/S', `/D=${folder}`]).end, 6, name)
+      assert.deepEqual(readdirSync(folder), [name])
+      assert.equal(readFileSync(file, 'utf8'), 'mine')
+    }
+    const other = join(top, 'other program')
+    mkdirSync(other)
+    for (const name of all) copyFileSync(join(before, 'savrion.exe'), join(other, name))
+    assert.equal(await start(setup, ['/S', `/D=${other}`]).end, 6)
+    for (const name of all) assert(same(join(before, 'savrion.exe'), join(other, name)))
+    assert.equal(await start(setup, ['/S', `/D=${join(data, 'chats')}`]).end, 6)
+    assert.equal(readFileSync(chats, 'utf8'), '{}\n')
+  })
+  await step('uninstall leaves a project behind a linked staging folder alone', async () => {
+    assert.equal(await install().end, 0)
+    const sentinel = join(project, 'LICENSE.txt')
+    writeFileSync(sentinel, 'mine')
+    const links = ['.savrion-new', '.savrion-old'].map(name => join(dir, name))
+    for (const link of links) symlinkSync(project, link, 'junction')
+    uninstall()
+    await until(() => !existsSync(join(dir, 'uninstall.exe')), 'the program is gone')
+    await wait(1000)
+    assert.equal(readFileSync(sentinel, 'utf8'), 'mine')
+    for (const link of links) if (existsSync(link)) unlinkSync(link)
+  })
+  await step('a first install puts 5 files in the folder', async () => { assert.equal(await install().end, 0); assert.deepEqual(readdirSync(dir).sort(), all); assert(is(now)) })
+  await step('an installed copy gives no permission to overwrite unmarked staging folders', async () => {
+    const old = join(dir, '.savrion-old'), fresh = join(dir, '.savrion-new')
+    mkdirSync(old); mkdirSync(fresh)
+    writeFileSync(join(old, 'LICENSE.txt'), 'mine')
+    for (const text of [null, 'not setup', 'Savrion setup\nother']) {
+      if (text) writeFileSync(join(fresh, 'installing'), text)
+      assert.equal(await install().end, 6)
+      assert.equal(readFileSync(join(old, 'LICENSE.txt'), 'utf8'), 'mine')
+    }
+    unlinkSync(join(old, 'LICENSE.txt')); unlinkSync(join(fresh, 'installing'))
+    rmdirSync(old); rmdirSync(fresh)
+    assert.deepEqual(readdirSync(dir).sort(), all)
+  })
+  await step('an inaccessible lock stops setup until it can check again', async () => {
+    put(before)
+    const file = join(data, 'window.lock'), held = join(top, 'held')
+    writeFileSync(file, '')
+    const hold = start(join(now, 'savrion.exe'), ['--hold', `"${file}"`, `"${held}"`]); running.push(hold)
+    await until(() => existsSync(held), 'the lock file is held')
+    assert.equal(await install().end, 3); assert(is(before))
+    unlinkSync(held); assert.equal(await hold.end, 0)
+    assert.equal(await install().end, 0); assert(is(now))
+  })
+  await step('an update waits for an agent that works', async () => {
+    put(before); const w = await work('engine'), p = install()
+    await waits(p, w, () => assert(is(before))); assert.equal(await p.end, 0); assert(is(now))
+  })
+  await step('an update stops an engine where no agent works, at once', async () => {
+    put(before); const w = await work('engine'); writeFileSync(join(data, 'idle'), '')
+    const t = Date.now(), p = install()
+    assert.equal(await p.end, 0); assert(Date.now() - t < 6000, 'it should not wait'); assert.equal(await w.end, 0); assert(is(now))
+    unlinkSync(join(data, 'idle')); unlinkSync(busy)
+  })
+  await step('an update waits for an open window', async () => {
+    put(before); const w = await work('window'), p = install()
+    await waits(p, w, () => assert(is(before))); assert.equal(await p.end, 0); assert(is(now))
+  })
+  await step('an update waits for an engine that keeps its data elsewhere', async () => {
+    put(before); const other = join(top, 'other data'); mkdirSync(other)
+    const w = await work('engine', undefined, other), p = install()
+    await waits(p, w, () => assert(is(before))); assert.equal(await p.end, 0); assert(is(now))
+  })
+  await step('it gives up with code 3 and changes nothing', async () => {
+    put(before); const w = await work('engine'); assert.equal(await install().end, 3); assert(is(before)); assert.equal(w.exitCode, null)
+    unlinkSync(busy); await w.end
+  })
+  await step('an older version never replaces a newer one by itself', async () => { put(later); assert.equal(await install().end, 4); assert(is(later)) })
+  await step('when one file can\'t be changed, the old version is put back', async () => {
+    put(before); writeFileSync(join(dir, 'third-party.txt'), 'old')
+    // Nobody else may touch the file while this runs.
+    const held = join(top, 'held'), hold = start(join(now, 'savrion.exe'), ['--hold', `"${join(dir, 'third-party.txt')}"`, `"${held}"`]); running.push(hold)
+    await until(() => existsSync(held), 'the file is held')
+    assert.equal(await install().end, 5); assert(is(before)); unlinkSync(held); assert.equal(await hold.end, 0)
+    assert.equal(readFileSync(join(dir, 'third-party.txt'), 'utf8'), 'old'); assert.deepEqual(readdirSync(dir).sort(), all)
+  })
+  await step('a setup that was cut off halfway is repaired by the next one', async () => {
+    mkdirSync(join(dir, '.savrion-new'))
+    writeFileSync(join(dir, '.savrion-new/installing'), 'Savrion setup')
+    mkdirSync(join(dir, '.savrion-old')); copyFileSync(join(before, 'savrion.exe'), join(dir, '.savrion-old/savrion.exe')); unlinkSync(join(dir, 'savrion.exe'))
+    assert.equal(await install().end, 0); assert(is(now)); assert.deepEqual(readdirSync(dir).sort(), all)
+  })
+  await step('a failed restore keeps the backup and can be retried', async () => {
+    put(before)
+    const old = join(dir, '.savrion-old'), fresh = join(dir, '.savrion-new')
+    mkdirSync(old); mkdirSync(fresh)
+    writeFileSync(join(fresh, 'installing'), 'Savrion setup')
+    copyFileSync(join(now, 'savrion.exe'), join(fresh, 'savrion.exe'))
+    writeFileSync(join(old, 'LICENSE.txt'), 'original')
+    writeFileSync(join(dir, 'LICENSE.txt'), 'replacement')
+    const held = join(top, 'held'), hold = start(join(now, 'savrion.exe'), ['--hold', `"${join(dir, 'LICENSE.txt')}"`, `"${held}"`]); running.push(hold)
+    await until(() => existsSync(held), 'the replacement file is held')
+    assert.equal(await install().end, 5)
+    assert.equal(readFileSync(join(old, 'LICENSE.txt'), 'utf8'), 'original')
+    assert(same(join(fresh, 'savrion.exe'), join(now, 'savrion.exe')))
+    assert(existsSync(join(fresh, 'installing')))
+    unlinkSync(held); assert.equal(await hold.end, 0)
+    // Hold a later file during the next swap so we can inspect the restored version.
+    const laterFile = start(join(now, 'savrion.exe'), ['--hold', `"${join(dir, 'third-party.txt')}"`, `"${held}"`]); running.push(laterFile)
+    await until(() => existsSync(held), 'a later file is held')
+    assert.equal(await install().end, 5)
+    assert.equal(readFileSync(join(dir, 'LICENSE.txt'), 'utf8'), 'original')
+    assert(is(before))
+    unlinkSync(held); assert.equal(await laterFile.end, 0)
+    assert.equal(await install().end, 0); assert(is(now)); assert.deepEqual(readdirSync(dir).sort(), all)
+  })
+  await step('on a disk without hard links a failed copy leaves the old files', async () => {
+    put(before)
+    const file = join(dir, 'LICENSE.txt'), held = join(top, 'held')
+    writeFileSync(file, 'original')
+    const hold = start(join(now, 'savrion.exe'), ['--hold', `"${file}"`, `"${held}"`]); running.push(hold)
+    await until(() => existsSync(held), 'the old file is held')
+    env = { ...process.env, SAVRION_TEST_COPY_BACKUP: '1' }
+    try {
+      assert.equal(await install().end, 5); assert(is(before))
+      unlinkSync(held); assert.equal(await hold.end, 0)
+      assert.equal(readFileSync(file, 'utf8'), 'original')
+      assert.deepEqual(readdirSync(dir).sort(), all)
+      assert.equal(await install().end, 0); assert(is(now))
+    } finally { env = process.env }
+  })
+  await step('what Savrion starts by itself brings Savrion back, also when it didn\'t work', async () => {
+    env = { ...process.env, SAVRION_DATA: data }
+    const began = join(data, 'began'), came = async (how, code, want) => { assert.equal(await install('/UPDATE', '/R', ...how).end, code); await until(() => existsSync(began) && readFileSync(began, 'utf8') === want, want); unlinkSync(began) }
+    put(before); await came([], 0, '--fake'); assert(is(now))
+    put(before); await came(['/TRAY'], 0, '--fake --tray'); assert(is(now))
+    put(later); await came(['/TRAY'], 4, '--fake --tray'); assert(is(later))
+    put(before); const held = join(top, 'held'), hold = start(join(now, 'savrion.exe'), ['--hold', `"${join(dir, 'third-party.txt')}"`, `"${held}"`]); running.push(hold)
+    await until(() => existsSync(held), 'the file is held'); await came([], 5, '--fake'); assert(is(before)); unlinkSync(held); await hold.end
+    assert.deepEqual(readdirSync(dir).sort(), all); env = process.env
+  })
+  await step('after a cut in the middle the next setup starts from whole files', async () => {
+    // Two of the new files were in place already.
+    put(before); for (const d of ['.savrion-old', '.savrion-new']) mkdirSync(join(dir, d))
+    writeFileSync(join(dir, '.savrion-new/installing'), 'Savrion setup')
+    copyFileSync(join(before, 'savrion-engine.exe'), join(dir, '.savrion-old/savrion-engine.exe')); copyFileSync(join(now, 'savrion-engine.exe'), join(dir, 'savrion-engine.exe')); copyFileSync(join(now, 'savrion.exe'), join(dir, '.savrion-new/savrion.exe'))
+    // And now it can't be changed, so what comes back has to be the old version, both of them.
+    const held = join(top, 'held'), hold = start(join(now, 'savrion.exe'), ['--hold', `"${join(dir, 'third-party.txt')}"`, `"${held}"`]); running.push(hold)
+    await until(() => existsSync(held), 'the file is held'); assert.equal(await install().end, 5); assert(is(before)); unlinkSync(held); await hold.end
+    assert.equal(await install().end, 0); assert(is(now)); assert.deepEqual(readdirSync(dir).sort(), all)
+  })
+  await step('uninstalling waits for an agent, and keeps the chats and files that aren\'t ours', async () => {
+    writeFileSync(join(data, 'startup.txt'), 'x'); mkdirSync(join(data, 'update')); writeFileSync(join(data, 'update/setup.exe'), 'x')
+    writeFileSync(join(dir, 'theirs.txt'), 'x'); const w = await work('engine'); uninstall()
+    await wait(3000); assert(existsSync(join(dir, 'savrion.exe'))); assert.equal(w.exitCode, null)
+    unlinkSync(busy); assert.equal(await w.end, 0)
+    await until(() => !existsSync(join(dir, 'uninstall.exe')), 'the program is gone'); await wait(1000)
+    assert.deepEqual(readdirSync(dir), ['theirs.txt']); assert(existsSync(chats)); unlinkSync(join(dir, 'theirs.txt'))
+    assert(!existsSync(join(data, 'startup.txt')), 'it doesn\'t start with Windows anymore'); assert(!existsSync(join(data, 'update')), 'a new version that was fetched')
+  })
+  const aside = join(data, 'aside'), film = join(aside, '1/17-0/film.mov')
+  const makeHeld = () => { mkdirSync(join(aside, 'list'), { recursive: true }); mkdirSync(join(film, '..'), { recursive: true }); writeFileSync(film, 'film'); writeFileSync(join(aside, 'list/17-0.json'), '{}') }
+  const left = () => readdirSync(data)
+  await step('uninstalling with /DELETECHATS leaves what was kept after a delete, and the project behind a link', async () => {
+    makeHeld(); writeFileSync(join(data, 'a file & more.txt'), 'x', { mode: 0o444 }); symlinkSync(project, join(data, 'a link'), 'junction')
+    assert.equal(await install().end, 0); uninstall('/DELETECHATS')
+    await until(() => !existsSync(dir) && left().length === 1, 'the chats are gone'); await wait(1000)
+    assert.deepEqual(left(), ['aside']); assert.equal(readFileSync(film, 'utf8'), 'film'); assert(existsSync(join(aside, 'list/17-0.json')), 'a new install still finds it')
+    assert.equal(readFileSync(join(project, 'mine.txt'), 'utf8'), 'mine')
+  })
+  await step('/DELETEHELD alone deletes nothing', async () => {
+    makeData(); assert.equal(await install().end, 0); uninstall('/DELETEHELD')
+    await until(() => !existsSync(dir), 'the program is gone'); await wait(1000); assert(existsSync(chats) && existsSync(film))
+  })
+  await step('what can\'t be deleted stays, with its list', async () => {
+    writeFileSync(join(aside, 'stuck'), ''); assert.equal(await install().end, 0); uninstall('/DELETECHATS /DELETEHELD')
+    await until(() => !existsSync(dir) && left().length === 1, 'the chats are gone'); await wait(1000); assert(existsSync(film)); unlinkSync(join(aside, 'stuck'))
+  })
+  await step('with /DELETECHATS and /DELETEHELD everything is gone, and not the project behind a link', async () => {
+    makeData(); assert.equal(await install().end, 0); uninstall('/DELETECHATS /DELETEHELD')
+    await until(() => !existsSync(data) && !existsSync(dir), 'everything is gone')
+    assert.equal(readFileSync(join(project, 'mine.txt'), 'utf8'), 'mine')
+  })
+  await step('with nothing kept, /DELETECHATS is enough', async () => {
+    makeData(); mkdirSync(join(aside, 'list'), { recursive: true }); assert.equal(await install().end, 0); uninstall('/DELETECHATS')
+    await until(() => !existsSync(data) && !existsSync(dir), 'everything is gone')
+  })
+  console.log('The installer works.')
+} finally {
+  if (existsSync(busy)) unlinkSync(busy)
+  for (const p of running) if (p.exitCode === null) p.kill()
+  await wait(500)
+  rmSync(join(top, '..'), { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+}
+
+async function realTest(setup) {
+  const local = process.env.LOCALAPPDATA, dir = join(local, 'Programs/Savrion'), data = join(local, 'Savrion')
+  const link = join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs/Savrion.lnk')
+  const listed = () => spawnSync('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Savrion'], { windowsHide: true }).status === 0
+  assert(!existsSync(data), 'Savrion was used on this computer')
+  await step('install', async () => { assert.equal(await start(setup, ['/S']).end, 0); assert(existsSync(link)); assert(listed()) })
+  await step('an update stops an engine where no agent works, at once', async () => {
+    const engine = start(join(dir, 'savrion-engine.exe'), ['--fake', '--idle', '600'])
+    await until(() => existsSync(join(data, 'engine.address')), 'the engine is ready')
+    const t = Date.now(), p = start(setup, ['/S'])
+    assert.equal(await engine.end, 0); assert.equal(await p.end, 0); assert(Date.now() - t < 20000, 'it should not wait for the idle time')
+  })
+  await step('uninstall keeps the data', async () => {
+    start(join(dir, 'uninstall.exe'), ['/S']); await until(() => !existsSync(dir) && !listed() && !existsSync(link), 'it is gone'); assert(existsSync(data))
+  })
+  await step('uninstall with the data', async () => {
+    assert.equal(await start(setup, ['/S']).end, 0); start(join(dir, 'uninstall.exe'), ['/S', '/DELETECHATS'])
+    await until(() => !existsSync(dir) && !existsSync(data), 'everything is gone')
+  })
+}

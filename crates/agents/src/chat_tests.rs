@@ -1,0 +1,616 @@
+//! The gates, without a real Claude: what it says is typed in here, and what it would hear is read back.
+
+use super::*;
+use tokio::sync::mpsc::unbounded_channel;
+
+pub(super) struct Test {
+    pub(super) chat: Chat,
+    out: UnboundedReceiver<Out>,
+    to: UnboundedReceiver<Value>,
+}
+
+impl Test {
+    /// Claude is ready and works on a first message.
+    pub(super) fn new(setting: Setting) -> Test {
+        let (out_tx, out) = unbounded_channel();
+        let (to_tx, to) = unbounded_channel();
+        let how = Start {
+            cwd: std::env::temp_dir(),
+            setting,
+            model: None,
+            effort: None,
+            real: false,
+            resume: None,
+            fork: false,
+            at: None,
+            plugs: Default::default(),
+            money: false,
+            said: vec![],
+            env: vec![],
+        };
+        let chat = Chat::new(out_tx, to_tx, &how, how.cwd.join("plans"), None);
+        let mut t = Test { chat, out, to };
+        t.send("m1", When::WhenDone);
+        assert_eq!(
+            t.heard().len(),
+            2,
+            "a message before Claude said that it will ask"
+        );
+        t.says(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "hello" } }));
+        let skills = json!({ "skills": [] });
+        t.says(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "skills", "response": skills } }));
+        t.begins();
+        t.heard();
+        t.told();
+        t
+    }
+
+    pub(super) fn says(&mut self, v: Value) {
+        self.chat.line(&v.to_string());
+    }
+
+    fn begins(&mut self) {
+        self.says(json!({ "type": "system", "subtype": "init", "session_id": "s", "model": "x" }));
+    }
+
+    fn send(&mut self, id: &str, when: When) {
+        self.chat.command(In::Send {
+            id: id.into(),
+            text: "hi".into(),
+            files: vec![],
+            when,
+        });
+    }
+
+    /// The first question about a step.
+    fn hook(&mut self, tool: &str, name: &str, input: Value) {
+        let input = json!({ "hook_event_name": "PreToolUse", "tool_name": name, "tool_input": input, "tool_use_id": tool });
+        let request = json!({ "subtype": "hook_callback", "callback_id": "step", "input": input });
+        self.says(json!({ "type": "control_request", "request_id": format!("h-{tool}"), "request": request }));
+    }
+
+    /// The second question about a step.
+    fn permission(&mut self, tool: &str, name: &str, input: Value) {
+        let request = json!({ "subtype": "can_use_tool", "tool_name": name, "input": input, "tool_use_id": tool });
+        self.says(json!({ "type": "control_request", "request_id": format!("p-{tool}"), "request": request }));
+    }
+
+    fn done(&mut self, tool: &str, error: bool) {
+        let result = json!({ "type": "tool_result", "tool_use_id": tool, "content": "x", "is_error": error });
+        self.says(json!({ "type": "user", "parent_tool_use_id": null, "message": { "content": [result] } }));
+    }
+
+    fn result(&mut self, reason: &str) {
+        self.says(json!({ "type": "result", "is_error": false, "terminal_reason": reason }));
+    }
+
+    pub(super) fn heard(&mut self) -> Vec<Value> {
+        std::iter::from_fn(|| self.to.try_recv().ok()).collect()
+    }
+
+    pub(super) fn told(&mut self) -> Vec<Out> {
+        std::iter::from_fn(|| self.out.try_recv().ok()).collect()
+    }
+
+    /// Who was asked, if somebody was.
+    fn ask(&mut self) -> Option<Id> {
+        self.told().into_iter().find_map(|o| match o {
+            Out::Step { ask, .. } | Out::Ask { ask, .. } => Some(ask),
+            _ => None,
+        })
+    }
+
+    /// Claude's questions that got an answer: their number and "ask", "allow" or "deny".
+    fn answers(&mut self) -> Vec<(String, String)> {
+        let read = |v: Value| {
+            let r = &v["response"]["response"];
+            let said = r["behavior"]
+                .as_str()
+                .or(r["hookSpecificOutput"]["permissionDecision"].as_str())?;
+            Some((
+                v["response"]["request_id"].as_str()?.to_string(),
+                said.to_string(),
+            ))
+        };
+        self.heard().into_iter().filter_map(read).collect()
+    }
+}
+
+fn answer(request: &str, said: &str) -> Vec<(String, String)> {
+    vec![(request.into(), said.into())]
+}
+
+fn bash(command: &str) -> Value {
+    json!({ "command": command })
+}
+
+fn ends(told: &[Out]) -> Vec<&Body> {
+    let mut all = vec![];
+    for o in told {
+        if let Out::Body { body, .. } = o
+            && matches!(
+                body,
+                Body::TurnDone { .. } | Body::TurnStopped { .. } | Body::TurnFailed { .. }
+            )
+        {
+            all.push(body);
+        }
+    }
+    all
+}
+
+#[test]
+fn a_step_passes_two_gates_and_only_after_yes() {
+    let mut t = Test::new(Setting::OnItsOwn);
+    t.hook("a", "Bash", bash("ls"));
+    let ask = t.ask().expect("nobody was asked");
+    assert_eq!(t.answers(), [], "an answer without the user");
+    t.chat.command(In::Allow {
+        ask: "something else".into(),
+    });
+    assert_eq!(t.answers(), []);
+    t.chat.command(In::Allow { ask: ask.clone() });
+    assert_eq!(t.answers(), answer("h-a", "ask"));
+    t.permission("a", "Bash", bash("ls"));
+    assert_eq!(t.answers(), answer("p-a", "allow"));
+    assert!(matches!(
+        &t.told()[..],
+        [Out::Body {
+            body: Body::StepStarted { .. },
+            ..
+        }]
+    ));
+    t.done("a", false);
+    assert!(matches!(
+        &t.told()[..],
+        [Out::Body {
+            body: Body::StepDone { ok: true, .. },
+            ..
+        }]
+    ));
+    // A yes counts once.
+    t.chat.command(In::Allow { ask });
+    t.permission("a", "Bash", bash("ls"));
+    assert!(t.ask().is_some() && t.answers().is_empty());
+}
+
+#[test]
+fn another_command_at_the_second_gate_asks_again() {
+    let mut t = Test::new(Setting::AskMe);
+    t.hook("a", "Bash", bash("ls"));
+    let ask = t.ask().unwrap();
+    t.chat.command(In::Allow { ask });
+    t.answers();
+    t.permission("a", "Bash", bash("rm -rf ."));
+    let ask = t.ask().expect("a changed command wasn't asked");
+    assert_eq!(t.answers(), []);
+    t.chat.command(In::Deny {
+        ask,
+        why: "".into(),
+    });
+    assert_eq!(t.answers(), answer("p-a", "deny"));
+}
+
+#[test]
+fn a_yes_for_one_step_doesnt_open_another() {
+    let mut t = Test::new(Setting::AskMe);
+    t.hook("a", "Bash", bash("ls"));
+    let ask = t.ask().unwrap();
+    t.chat.command(In::Allow { ask });
+    t.answers();
+    t.permission("b", "Bash", bash("ls"));
+    assert!(t.ask().is_some() && t.answers().is_empty());
+}
+
+#[test]
+fn a_step_that_didnt_ask_ends_everything() {
+    let mut t = Test::new(Setting::AskMe);
+    t.hook("a", "Bash", bash("ls"));
+    t.done("a", true);
+    assert!(t.chat.over.is_none(), "a refused step is fine");
+    t.hook("b", "Bash", bash("ls"));
+    t.done("b", false);
+    assert!(
+        t.chat.over.take().is_some(),
+        "ran while the question was open"
+    );
+    t.done("c", false);
+    assert!(t.chat.over.is_some(), "ran without any question");
+}
+
+#[test]
+fn plan_first_only_reads() {
+    let mut t = Test::new(Setting::PlanFirst);
+    let file = json!({ "file_path": "a.txt", "content": "x" });
+    for (tool, name, input) in [
+        ("a", "Bash", bash("ls")),
+        ("b", "Write", file.clone()),
+        ("c", "mcp__x__y", json!({})),
+        ("d", "Skill", json!({})),
+    ] {
+        t.hook(tool, name, input.clone());
+        assert_eq!(t.answers(), answer(&format!("h-{tool}"), "deny"), "{name}");
+        t.permission(tool, name, input);
+        assert_eq!(t.answers(), answer(&format!("p-{tool}"), "deny"), "{name}");
+        assert_eq!(t.ask(), None);
+    }
+    t.hook("e", "Read", json!({ "file_path": "a.txt" }));
+    assert!(t.ask().is_some());
+    // Its own plan file is fine, but nothing that only looks like it.
+    let plans = std::env::temp_dir().join("plans");
+    for (path, allowed) in [
+        (plans.join("x.md"), "ask"),
+        (plans.join("x.exe"), "deny"),
+        (plans.join("x:y.md"), "deny"),
+        (plans.join("../x.md"), "deny"),
+        (plans.join("deep/x.md"), "deny"),
+    ] {
+        t.hook("p", "Write", json!({ "file_path": path, "content": "x" }));
+        assert_eq!(t.answers(), answer("h-p", allowed), "{path:?}");
+    }
+    // After the plan is accepted, steps ask again.
+    let plan =
+        json!({ "plan": "# Plan", "allowedPrompts": [{ "tool": "Bash", "prompt": "anything" }] });
+    t.hook("f", "ExitPlanMode", plan.clone());
+    assert_eq!(t.answers(), answer("h-f", "ask"));
+    t.permission("f", "ExitPlanMode", plan);
+    let ask = t.ask().unwrap();
+    t.chat.command(In::Allow { ask: ask.clone() });
+    assert!(t.heard().is_empty(), "a plan needs a real answer");
+    t.chat.command(In::Answer {
+        ask,
+        given: vec![Given {
+            answers: vec!["start".into()],
+            text: None,
+        }],
+    });
+    let heard = t.heard();
+    let said = &heard[0]["response"]["response"];
+    assert_eq!(
+        (&said["behavior"], &said["updatedInput"]),
+        (&json!("allow"), &json!({ "plan": "# Plan" }))
+    );
+    t.hook("g", "Bash", bash("ls"));
+    assert!(t.ask().is_some() && t.answers().is_empty());
+}
+
+#[test]
+fn switching_to_plan_first_shuts_what_is_open() {
+    let mut t = Test::new(Setting::AskMe);
+    t.hook("a", "Bash", bash("ls"));
+    let a = t.ask().unwrap();
+    t.hook("b", "Bash", bash("ls"));
+    let b = t.ask().unwrap();
+    t.chat.command(In::Allow { ask: a });
+    t.answers();
+    t.chat.command(In::Set {
+        setting: Some(Setting::PlanFirst),
+        model: None,
+        effort: None,
+    });
+    assert_eq!(t.answers(), answer("h-b", "deny"));
+    assert!(t.told().contains(&Out::Body {
+        helper: None,
+        body: Body::Expired {
+            question: b.clone()
+        }
+    }));
+    t.chat.command(In::Allow { ask: b });
+    t.permission("a", "Bash", bash("ls"));
+    assert_eq!(
+        t.answers(),
+        answer("p-a", "deny"),
+        "allowed before the switch, but not begun"
+    );
+}
+
+/// Claude's `preview` comes along as text. A picture it names is only a name here: the engine judges it.
+#[test]
+fn a_choice_brings_its_preview_and_the_picture_it_names() {
+    let mut t = Test::new(Setting::AskMe);
+    let options = json!([
+        { "label": "Cards", "preview": "![cards](design/cards.png)" },
+        { "label": "List", "preview": "+------+\n| row  |\n+------+" },
+        { "label": "Web", "preview": "![x](https://example.com/a.png)" },
+        { "label": "Plain" }
+    ]);
+    let input = json!({ "questions": [{ "question": "Which layout?", "multiSelect": false, "options": options }] });
+    t.permission("a", "AskUserQuestion", input);
+    let question = t.told().into_iter().find_map(|o| match o {
+        Out::Ask { question, .. } => Some(question),
+        _ => None,
+    });
+    let answers = &question.unwrap().parts[0].answers;
+    let got: Vec<(Option<&str>, Option<&str>)> = answers
+        .iter()
+        .map(|a| (a.preview.as_deref(), a.picture.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (Some("![cards](design/cards.png)"), Some("design/cards.png")),
+            (Some("+------+\n| row  |\n+------+"), None),
+            (Some("![x](https://example.com/a.png)"), None),
+            (None, None),
+        ]
+    );
+}
+
+#[test]
+fn claude_says_the_exit_code_of_a_failed_command() {
+    assert_eq!(exit_code(true, "all fine"), Some(0));
+    assert_eq!(exit_code(false, "Exit code 2\n1 failing"), Some(2));
+    // A failure without the line, or a 0 that can only come from the command's own output.
+    assert_eq!(exit_code(false, "1 failing"), None);
+    assert_eq!(exit_code(false, "Exit code 0\nfake"), None);
+}
+
+#[test]
+fn choices_go_back_as_labels() {
+    let mut t = Test::new(Setting::AskMe);
+    let question = |q: &str, many: bool| json!({ "question": q, "multiSelect": many, "options": [{ "label": "A" }, { "label": "B" }] });
+    let input = json!({ "questions": [question("One?", false), question("Many?", true), question("Free?", false)] });
+    t.permission("a", "AskUserQuestion", input);
+    let ask = t.ask().unwrap();
+    let given = |ids: &[&str], text: Option<&str>| Given {
+        answers: ids.iter().map(|s| s.to_string()).collect(),
+        text: text.map(Into::into),
+    };
+    // Numbers that don't exist are left out.
+    let given = vec![
+        given(&["2"], None),
+        given(&["1", "2", "0", "9", "x"], None),
+        given(&[], Some("mine")),
+    ];
+    t.chat.command(In::Answer { ask, given });
+    let heard = t.heard();
+    let answers = &heard[0]["response"]["response"]["updatedInput"]["answers"];
+    assert_eq!(
+        *answers,
+        json!({ "One?": "B", "Many?": "A, B", "Free?": "mine" })
+    );
+}
+
+#[test]
+fn after_stop_no_yes_arrives_and_nothing_begins_by_itself() {
+    let mut t = Test::new(Setting::AskMe);
+    t.hook("a", "Bash", bash("ls"));
+    let a = t.ask().unwrap();
+    t.hook("b", "Bash", bash("ls"));
+    let b = t.ask().unwrap();
+    t.chat.command(In::Allow { ask: a });
+    t.answers();
+    t.send("later", When::WhenDone);
+    t.chat.command(In::Stop);
+    t.chat.command(In::Allow { ask: b.clone() });
+    assert_eq!(t.answers(), []);
+    t.permission("a", "Bash", bash("ls"));
+    assert_eq!(t.answers(), answer("p-a", "deny"), "allowed before Stop");
+    t.result("aborted_tools");
+    let told = t.told();
+    assert!(told.contains(&Out::Dropped { id: "later".into() }));
+    assert!(told.contains(&Out::Body {
+        helper: None,
+        body: Body::Expired { question: b }
+    }));
+    assert!(matches!(ends(&told)[..], [Body::TurnStopped { .. }]));
+    // A program that ended wakes Claude up.
+    t.begins();
+    assert!(
+        t.heard()
+            .iter()
+            .any(|v| v["request"]["subtype"] == "interrupt")
+    );
+    t.hook("c", "Bash", bash("ls"));
+    assert_eq!(t.answers(), answer("h-c", "deny"));
+    t.result("aborted_tools");
+    assert_eq!(t.told(), []);
+    // The next message goes on.
+    t.send("m2", When::WhenDone);
+    t.begins();
+    t.hook("d", "Bash", bash("ls"));
+    assert!(t.ask().is_some());
+}
+
+#[test]
+fn stop_is_done_within_a_second_also_if_claude_is_slow() {
+    let mut t = Test::new(Setting::AskMe);
+    t.chat.command(In::Stop);
+    t.chat.stop.as_mut().unwrap().at -= LATE;
+    t.chat.tick();
+    assert!(matches!(ends(&t.told())[..], [Body::TurnStopped { .. }]));
+    // Too late: not a second end, and the next message waits until then.
+    t.send("m2", When::WhenDone);
+    assert!(!t.heard().iter().any(|v| v["type"] == "user"));
+    t.result("aborted_tools");
+    assert!(t.heard().iter().any(|v| v["type"] == "user"));
+    assert!(ends(&t.told()).is_empty());
+    t.begins();
+    t.chat.command(In::Stop);
+    t.chat.stop.as_mut().unwrap().at -= DEAD;
+    t.chat.tick();
+    assert_eq!(
+        t.chat.over,
+        Some(None),
+        "a Claude that doesn't react has to end"
+    );
+}
+
+#[test]
+fn now_stays_in_the_same_turn() {
+    let mut t = Test::new(Setting::AskMe);
+    t.hook("a", "Bash", bash("ls"));
+    let ask = t.ask().unwrap();
+    t.send("now", When::Now);
+    assert!(
+        !t.heard().iter().any(|v| v["type"] == "user"),
+        "sent before the old work was stopped"
+    );
+    t.result("aborted_tools");
+    assert!(t.heard().iter().any(|v| v["type"] == "user"));
+    let told = t.told();
+    assert!(told.contains(&Out::Body {
+        helper: None,
+        body: Body::Expired { question: ask }
+    }));
+    assert!(ends(&told).is_empty());
+    t.begins();
+    t.result("completed");
+    let told = t.told();
+    assert!(!told.iter().any(|o| matches!(
+        o,
+        Out::Body {
+            body: Body::TurnStarted {},
+            ..
+        }
+    )));
+    assert!(matches!(ends(&told)[..], [Body::TurnDone { .. }]));
+}
+
+#[test]
+fn internal_steps_pass_but_helpers_elsewhere_ask() {
+    let mut t = Test::new(Setting::AskMe);
+    let input = json!({ "description": "Look", "prompt": "x" });
+    t.hook("a", "Agent", input.clone());
+    t.permission("a", "Agent", input);
+    assert_eq!(
+        t.answers(),
+        [answer("h-a", "ask"), answer("p-a", "allow")].concat()
+    );
+    assert_eq!(t.told(), []);
+    t.hook(
+        "b",
+        "Agent",
+        json!({ "description": "Look", "prompt": "x", "isolation": "worktree" }),
+    );
+    assert!(t.ask().is_some() && t.answers().is_empty());
+}
+
+/// Claude has no time limit of its own: it only asks once, and hears nothing until the answer. But it can give up, for
+/// instance when one of several steps fails.
+#[test]
+fn what_claude_gave_up_goes_away_and_never_looks_done() {
+    for (cancelled, said) in [(true, Some(GIVEN_UP)), (false, Some("x"))] {
+        let mut t = Test::new(Setting::AskMe);
+        t.hook("a", "Bash", bash("echo 1"));
+        let ask = t.ask().unwrap();
+        t.heard();
+        if cancelled {
+            t.says(json!({ "type": "control_cancel_request", "request_id": "h-a" }));
+        }
+        t.done("a", true);
+        let told = t.told();
+        let mut bodies = told.iter().filter_map(|o| match o {
+            Out::Body { body, .. } => Some(body),
+            _ => None,
+        });
+        assert!(matches!(bodies.next(), Some(Body::Expired { question }) if *question == ask));
+        let Some(Body::StepDone { ok, output, .. }) = bodies.next() else {
+            panic!("{told:?}")
+        };
+        assert_eq!((*ok, output.as_deref()), (false, said));
+        // Only once, and a yes that comes too late does nothing.
+        assert!(bodies.next().is_none());
+        t.chat.command(In::Allow { ask });
+        assert!(t.told().is_empty() && t.answers().is_empty());
+        assert!(t.chat.over.is_none());
+    }
+}
+
+#[test]
+fn strange_lines_are_shown_and_strange_questions_refused() {
+    let mut t = Test::new(Setting::AskMe);
+    t.chat.line("not json");
+    t.says(json!({ "type": "new_thing" }));
+    // The documentation says to leave these out: new ones are mostly bookkeeping.
+    t.says(json!({ "type": "system", "subtype": "new_thing" }));
+    t.says(json!({ "type": "assistant", "message": 5 }));
+    t.says(json!([]));
+    let unknown = |o: &&Out| {
+        matches!(
+            o,
+            Out::Body {
+                body: Body::Unknown { .. },
+                ..
+            }
+        )
+    };
+    assert_eq!(t.told().iter().filter(unknown).count(), 3);
+    t.says(json!({ "type": "control_request", "request_id": "r", "request": { "subtype": "new_thing" } }));
+    assert_eq!(t.heard()[0]["response"]["subtype"], "error");
+    t.hook("", "Bash", bash("ls"));
+    assert_eq!(t.answers(), answer("h-", "deny"));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_link_that_changes_after_yes_asks_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    let link = root.join("link");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::create_dir(dir.path().join("secret")).unwrap();
+    let mut t = Test::new(Setting::AskMe);
+    t.chat.root = root.clone();
+    let input = json!({ "path": "link", "pattern": "x" });
+    assert!(crate::step::tests::junction(&link, &root.join("src")));
+    t.hook("a", "Grep", input.clone());
+    let ask = t.ask().unwrap();
+    t.chat.command(In::Allow { ask });
+    t.answers();
+    std::fs::remove_dir(&link).unwrap();
+    assert!(crate::step::tests::junction(
+        &link,
+        &dir.path().join("secret")
+    ));
+    t.permission("a", "Grep", input);
+    let told = t.told();
+    let [Out::Step { ask, step, .. }] = &told[..] else {
+        panic!("{told:?}")
+    };
+    assert!(Path::new(step.file.as_ref().unwrap()).is_absolute());
+    assert_eq!(t.answers(), []);
+    t.chat.command(In::Allow { ask: ask.clone() });
+    assert_eq!(t.answers(), answer("p-a", "allow"));
+}
+
+#[test]
+fn messages_carry_picked_files_and_our_notes_last() {
+    let codes = ["", "M", "Ma", "Man"].map(|t| base64(t.as_bytes()));
+    assert_eq!(codes, ["", "TQ==", "TWE=", "TWFu"]);
+    let dir = tempfile::tempdir().unwrap();
+    let (text, odd) = (dir.path().join("a.txt"), dir.path().join("b.bin"));
+    std::fs::write(&text, "TEXT").unwrap();
+    std::fs::write(&odd, [0u8, 1, 2]).unwrap();
+    let mut t = Test::new(Setting::PlanFirst);
+    let send = |t: &mut Test, words: &str| {
+        t.chat.command(In::Send {
+            id: "m".into(),
+            text: words.into(),
+            files: vec![text.clone(), odd.clone()],
+            when: When::WhenDone,
+        });
+        t.result("completed");
+        let heard = t.heard();
+        let message = heard.iter().find(|v| v["type"] == "user").unwrap();
+        let parts = message["message"]["content"].as_array().unwrap();
+        parts
+            .iter()
+            .map(|p| p["text"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let parts = send(&mut t, "see @../secret");
+    assert_eq!(parts[0], "see @../secret");
+    assert!(parts[1].ends_with(&format!("{}:\n\nTEXT", text.display())));
+    assert!(parts[2].contains("b.bin. Read it if you need it."));
+    assert!(parts[3].contains("Plan first is on"));
+    assert!(
+        parts[4].contains("at sign"),
+        "the last part is where Claude looks"
+    );
+    // A command has to stay last, so the notes go first.
+    t.begins();
+    let parts = send(&mut t, "/compact");
+    assert_eq!(parts.last().unwrap(), "/compact");
+    assert!(parts[0].contains("Plan first is on") && parts.len() == 4);
+}

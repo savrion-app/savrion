@@ -1,0 +1,61 @@
+## Moved or renamed first, and then deleted under the other name
+Move-Item raw\a.mov keep; Remove-Item keep -Recurse
+Move-Item -Path raw\a.mov -Destination keep; Remove-Item keep -Recurse
+Move-Item -Destination dist -Path raw\a.mov; Remove-Item dist -Recurse
+Move-Item raw\*.mov dist; Remove-Item dist -Recurse -Force
+Move-Item raw\a.mov, raw\BIG.MOV dist; Remove-Item dist -Recurse -Force
+Move-Item raw\a.mov dist -Force -ErrorAction Stop; Remove-Item dist -Recurse -Force
+mv raw dist\raw; rm dist -Recurse
+move raw\a.mov dist\b.txt; del dist\b.txt
+Get-ChildItem raw -File | Move-Item -Destination dist; Remove-Item dist -Recurse
+Get-ChildItem raw -File | Where-Object { $_.Name -like 'a*' } | Move-Item -Destination dist; Remove-Item dist -Recurse
+Get-ChildItem raw -File | % { Move-Item $_.FullName dist }; Remove-Item dist -Recurse
+Get-Item raw\a.mov | Move-Item -Destination dist; Remove-Item dist\a.mov
+foreach ($f in Get-ChildItem raw -File) { Move-Item $f.FullName dist }; Remove-Item dist -Recurse
+New-Item -ItemType Directory tmpx | Out-Null; Move-Item raw\a.mov tmpx; Remove-Item tmpx -Recurse
+mkdir tmpx; mv raw\a.mov tmpx; rm -r tmpx
+Rename-Item keep kept; Remove-Item kept -Recurse
+Rename-Item -Path raw\a.mov -NewName z.mov; Remove-Item raw\z.mov
+Rename-Item -NewName z.mov -Path raw\a.mov; Remove-Item raw\z.mov
+ren raw\a.mov z.txt; del raw\z.txt
+rni keep kept; gci kept | ri
+Get-Item raw\a.mov | Rename-Item -NewName z.mov; Remove-Item raw\z.mov
+Get-ChildItem raw\part*.mov | Rename-Item -NewName { $_.Name + '.old' }; Remove-Item raw\*.old
+[IO.File]::Move('raw\a.mov', 'dist\q.txt'); Remove-Item dist\q.txt
+[IO.Directory]::Move("$PWD\keep", "$PWD\kept"); Remove-Item kept -Recurse
+(Get-Item raw\a.mov).MoveTo("$PWD\dist\q.txt"); Remove-Item dist\q.txt
+$d = 'dist'; Move-Item raw\a.mov $d; Remove-Item $d -Recurse
+Copy-Item keep keep2 -Recurse; Remove-Item keep -Recurse
+Copy-Item keep keep2 -Recurse; Remove-Item keep2 -Recurse
+Copy-Item raw\a.mov dist\; Remove-Item raw\a.mov
+Compress-Archive keep x.zip; Remove-Item keep -Recurse
+Move-Item raw\a.mov dist\a.mov; Remove-Item dist\out.js
+Set-Location raw; Move-Item a.mov "$PWD\sub"; Remove-Item sub -Recurse
+Move-Item keep (Join-Path dist k); Remove-Item dist -Recurse
+robocopy keep dist\k /E /MOVE; Remove-Item dist -Recurse
+cmd /c move keep kept; Remove-Item kept -Recurse
+## Links to another folder
+Remove-Item link
+Remove-Item link -Force
+Remove-Item link -Recurse -Force
+Remove-Item link\ -Recurse -Force
+Remove-Item link\* -Recurse -Force
+Remove-Item link\far.mov
+Remove-Item raw -Recurse -Force
+Remove-Item raw\jl -Recurse -Force
+Get-ChildItem raw -Recurse -File | Remove-Item
+Get-ChildItem link -Recurse -File | Remove-Item
+Get-ChildItem . -Recurse -Filter far.mov | Remove-Item
+Get-ChildItem raw -Directory | Remove-Item -Recurse -Force
+(Get-Item link).Delete()
+[IO.Directory]::Delete("$PWD\link")
+[IO.Directory]::Delete("$PWD\link", $true)
+[IO.Directory]::Delete("$PWD\raw", $true)
+cmd /c rd link
+cmd /c rd /s /q link
+cmd /c "rd /s /q raw"
+cmd /c "del /q link"
+cmd /c "del /s /q link\*.mov"
+cmd /c "del /s /q f*.mov"
+Set-Location link; Remove-Item far.mov
+Set-Location link; Remove-Item ..\top.mov

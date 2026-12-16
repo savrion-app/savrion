@@ -1,0 +1,6 @@
+The xterm.js core terminal credits the original JavaScript vt100 for jslinux,
+forked with the author's permission. The original design remains, with extensions
+including xterm CSI codes.
+
+Copyright (c) 2011 Fabrice Bellard
+http://bellard.org/jslinux/

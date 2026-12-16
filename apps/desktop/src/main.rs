@@ -1,0 +1,637 @@
+//! The window. Shows the page from `ui/dist` and connects it with the engine, which goes on when the window closes.
+//!
+//! `--tray` starts without a window (see startup.rs). `--fake` is passed on to the engine. `SAVRION_POS=x,y` is for tests: it opens there and leaves the focus alone.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+mod browser;
+mod chats;
+mod crash;
+mod editors;
+mod files;
+#[path = "../../../crates/engine/src/format.rs"]
+mod format;
+#[path = "../../../crates/engine/src/frame.rs"]
+mod frame;
+#[path = "../../../crates/engine/src/hidden.rs"]
+mod hidden;
+mod icon;
+mod link;
+mod news;
+#[path = "../../../crates/engine/src/place.rs"]
+mod place;
+mod screen;
+mod shell;
+#[cfg(windows)]
+mod spelling;
+mod startup;
+mod system;
+#[cfg(windows)]
+mod toast;
+mod update;
+
+use news::Outside;
+use screen::{Area, Kept, Screen};
+use std::fs::{self, File};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::{Mutex, PoisonError};
+use tauri::webview::{Color, NewWindowResponse};
+use tauri::{
+    Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_opener::OpenerExt;
+
+struct Remembered {
+    file: PathBuf,
+    kept: Mutex<Option<Kept>>,
+}
+
+fn startup_problem(text: &str) {
+    if seam(text).is_some() {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
+        let message: Vec<_> = text.encode_utf16().chain([0]).collect();
+        let title: Vec<_> = "Savrion".encode_utf16().chain([0]).collect();
+        // SAFETY: both zero-terminated buffers live until the dialog closes.
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                message.as_ptr(),
+                title.as_ptr(),
+                MB_ICONERROR,
+            );
+        }
+    }
+}
+
+fn main() {
+    let data = place::data();
+    let says = |what: &str| std::env::args().skip(1).any(|a| a == what);
+    let (quiet, at_start) = (says(startup::QUIET), startup::kept(&data));
+    if let (Some(k), Ok(exe)) = (&at_start, std::env::current_exe()) {
+        if says(startup::CLEAN) {
+            let _ = startup::set(&**k, &exe, false);
+            return;
+        }
+        startup::follow(&**k, &exe);
+    }
+    let _ = fs::create_dir_all(&data);
+    let name = data.join("window.name");
+    // One window per account. Windows gives the lock back when this process ends, however it ends.
+    let Ok(one) = File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(data.join("window.lock"))
+    else {
+        return startup_problem(
+            "Savrion can't open its data folder. Check your permissions and try again.",
+        );
+    };
+    if one.try_lock().is_err() {
+        if quiet || system::bring_to_front(&fs::read_to_string(&name).unwrap_or_default()) {
+            return;
+        }
+        // No window has it, so it can be setup, which is done in a moment.
+        if !update::at_work(&data) || !waits_for(&one) {
+            return;
+        }
+    }
+    if let Some(program) = std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(|p| p.parent())
+        && update::mend(program).is_err()
+    {
+        return startup_problem(
+            "Savrion couldn't finish restoring the previous version. Close any programs using its files and open Savrion again.",
+        );
+    }
+
+    let file = data.join("window.json");
+    let pictures = data.clone();
+    let kept = fs::read(&file)
+        .ok()
+        .and_then(|json| serde_json::from_slice(&json).ok());
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(link::Link::new())
+        .manage(shell::Later::default())
+        .manage(icon::Icons::new(&data))
+        .manage(crash::new(Some(one)))
+        .manage(chats::Chats::new(&data))
+        .manage(update::Updates::new(&data))
+        .manage(Remembered {
+            file,
+            kept: Mutex::new(kept),
+        })
+        .invoke_handler(tauri::generate_handler![
+            link::attach,
+            link::send,
+            crash::came_back,
+            snap_area,
+            show_in_folder,
+            open_in_editor,
+            editors::editors,
+            pick_files,
+            data_folder,
+            starts_with_windows,
+            start_with_windows,
+            icon::app_icon,
+            browser::browser,
+            chats::windows,
+            update::updates
+        ])
+        // Pictures for the page, from what was pasted and from where the tasks work. Read only.
+        .register_asynchronous_uri_scheme_protocol("pic", move |at, request, responder| {
+            let (data, path) = (pictures.clone(), request.uri().path().to_owned());
+            let get = request.method() == tauri::http::Method::GET;
+            let app = at.app_handle().clone();
+            std::thread::spawn(move || {
+                let found = files::picture(&data, &path, |task| {
+                    app.try_state::<link::Link>()?.task_folder(&data, task)
+                })
+                .filter(|_| get);
+                let response = match found {
+                    Some((bytes, kind)) => tauri::http::Response::builder()
+                        .header("Content-Type", kind)
+                        .header("X-Content-Type-Options", "nosniff")
+                        .header("Cache-Control", "no-store")
+                        .body(bytes),
+                    None => tauri::http::Response::builder().status(404).body(vec![]),
+                };
+                if let Ok(response) = response {
+                    responder.respond(response);
+                }
+            });
+        })
+        .setup(move |app| {
+            let test = test_place().is_some();
+            app.state::<link::Link>().begin(app.handle());
+            let window = open(app, &data, kept, quiet)?;
+            let _ = fs::write(&name, system::name(&window));
+            system::own_menu(&window);
+            let w = window.clone();
+            system::on_gone(&window, move |what| crash::gone(&w, what));
+            system::snap_area(&window);
+            // Tests see what would be shown in a file, and nothing appears on the screen.
+            let outside: Option<Arc<dyn Outside>> = if test {
+                Some(Arc::new(shell::Seam(data.join("outside.txt"))))
+            } else {
+                shell::Real::new(app.handle()).map(|r| Arc::new(r) as Arc<dyn Outside>)
+            };
+            icon::show(app.handle());
+            icon::follow(app.handle());
+            let closes_to_tray = outside.is_some();
+            if quiet {
+                // Without a tray there would be no way to it.
+                match closes_to_tray {
+                    true => system::page_visible(&window, false),
+                    false => shell::show(app.handle()),
+                }
+            }
+            if let Some(o) = &outside {
+                app.state::<link::Link>().outside(o.clone());
+            }
+            update::begin(app.handle());
+            let told = data.join("closed.once");
+            let w = window.clone();
+            window.on_window_event(move |e| {
+                if let (WindowEvent::CloseRequested { api, .. }, true) = (e, closes_to_tray) {
+                    // Agents go on, and the window comes back from the tray.
+                    api.prevent_close();
+                    let _ = w.hide();
+                    system::page_visible(&w, false);
+                    if !told.exists()
+                        && fs::write(&told, "").is_ok()
+                        && let Some(o) = &outside
+                    {
+                        o.still_here();
+                    }
+                }
+                if let WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e {
+                    dropped(&w, paths);
+                }
+                // The window is on a screen with another scale, so another size fits better.
+                if let WindowEvent::ScaleFactorChanged { .. } = e {
+                    icon::show(w.app_handle());
+                }
+                on_event(&w, e)
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("the window can't open");
+}
+
+/// At most two minutes, as long as setup itself waits.
+fn waits_for(lock: &File) -> bool {
+    (0..600).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        lock.try_lock().is_ok()
+    })
+}
+
+/// Tests open their windows there, out of sight, and leave the focus alone.
+fn test_place() -> Option<(i32, i32)> {
+    let place = std::env::var("SAVRION_POS").ok()?;
+    let (x, y) = place.split_once(',')?;
+    Some((x.parse().ok()?, y.parse().ok()?))
+}
+
+/// Dropped pictures are kept before the page hears of them, so it can show them. Only the window they fell on hears it.
+fn dropped(w: &WebviewWindow, paths: &[PathBuf]) {
+    let (w, paths) = (w.clone(), paths.to_vec());
+    std::thread::spawn(move || {
+        let me = w.label();
+        // One folder is said apart: a chat without one can work in it.
+        if let [one] = paths.as_slice()
+            && one.is_dir()
+        {
+            let _ = w.emit_to(me, "dropped_folder", one.to_string_lossy());
+            return;
+        }
+        let _ = w.emit_to(me, "dropped", files::keep_chosen(&place::data(), &paths));
+    });
+}
+
+fn open(
+    app: &tauri::App,
+    data: &std::path::Path,
+    kept: Option<Kept>,
+    quiet: bool,
+) -> tauri::Result<WebviewWindow> {
+    let test = test_place();
+    let (new, other) = (app.handle().clone(), app.handle().clone());
+    let (width, height) = screen::SMALLEST;
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+        .title("Savrion")
+        .decorations(false)
+        // Print, reload, find, caret browsing and the zoom of the browser. The page has its own keys.
+        .browser_accelerator_keys(false)
+        .initialization_script(SNAP)
+        .background_color(Color(0x13, 0x14, 0x16, 255))
+        .min_inner_size(width, height)
+        // It's put in the right place first.
+        .visible(false)
+        .focused(test.is_none())
+        .skip_taskbar(test.is_some())
+        .data_directory(data.join("webview"))
+        // A link never replaces the interface. It opens in the normal browser.
+        .on_navigation(move |url| {
+            if crash::button(&new, url) {
+                return false;
+            }
+            let ours = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost");
+            if !ours {
+                open_link(&new, url);
+            }
+            ours
+        })
+        .on_new_window(move |url, _| {
+            open_link(&other, &url);
+            NewWindowResponse::Deny
+        })
+        .build()?;
+
+    let screens: Vec<Screen> = window.available_monitors()?.iter().map(to_screen).collect();
+    let main = window
+        .primary_monitor()?
+        .as_ref()
+        .map(to_screen)
+        .or(screens.first().copied());
+    if let Some(main) = main {
+        let mut a = screen::open(kept.as_ref(), main, &screens);
+        if let Some((x, y)) = test {
+            (a.x, a.y) = (x, y);
+        }
+        // First to the right screen, because that decides the scaling, and that changes the size and the place.
+        let place = PhysicalPosition::new(a.x, a.y);
+        window.set_position(place)?;
+        window.set_size(PhysicalSize::new(a.width, a.height))?;
+        window.set_position(place)?;
+    }
+    let large = kept.is_some_and(|k| k.maximised) && test.is_none();
+    if quiet {
+        // Making it large would show it, so that waits until the user asks for it.
+        app.state::<shell::Later>()
+            .0
+            .store(large, std::sync::atomic::Ordering::SeqCst);
+        return Ok(window);
+    }
+    if large {
+        window.maximize()?;
+    }
+    window.show()?;
+    Ok(window)
+}
+
+/// Tells the window where the maximise button of the page is, and shows the mouse on it, because the window covers it
+/// to get the snap layouts of Windows. `data-snap` marks the button; without it, the middle one of the window buttons.
+const SNAP: &str = r#"(() => {
+  const find = () => document.querySelector('[data-snap]') ?? document.querySelector('.wins > .win:nth-child(2)')
+  let last = '', queued = false
+  const look = () => {
+    queued = false
+    const b = find(), r = b?.getBoundingClientRect(), d = devicePixelRatio
+    const box = r && r.width > 0 ? [r.left * d, r.top * d, r.width * d, r.height * d].map(Math.round) : [0, 0, 0, 0]
+    if (box.join() === last) return
+    last = box.join()
+    window.__TAURI_INTERNALS__?.invoke('snap_area', { x: box[0], y: box[1], width: box[2], height: box[3] })
+  }
+  const soon = () => { if (!queued) { queued = true; requestAnimationFrame(look) } }
+  addEventListener('resize', soon)
+  // Another screen with another scale doesn't always resize the page.
+  const scale = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { soon(); scale() }, { once: true })
+  scale()
+  addEventListener('DOMContentLoaded', () => {
+    new MutationObserver(soon).observe(document.body, { childList: true, subtree: true })
+    const style = document.createElement('style')
+    style.textContent = '[data-snap-state=hover], [data-snap-state=press] { background: var(--h); color: var(--t) }'
+    document.head.append(style)
+    soon()
+  })
+  addEventListener('savrion-snap', (e) => { const b = find(); if (b) b.dataset.snapState = e.detail })
+})()"#;
+
+/// Where the page has its maximise button now, in pixels of the window. Windows shows its snap layouts there.
+/// Explorer at a file or folder of a project, or of a task's copy, with it selected. `path` goes from the top of that
+/// folder; without it the folder itself opens. Nothing outside these, and no link that leads out.
+/// Where Savrion keeps its data, so the page can tell its own pictures by their path.
+#[tauri::command]
+fn data_folder() -> String {
+    place::data().to_string_lossy().into_owned()
+}
+
+/// Null: this system can't do it.
+#[tauri::command]
+fn starts_with_windows() -> Option<bool> {
+    startup::kept(&place::data()).map(|k| startup::on(&*k))
+}
+
+#[tauri::command]
+fn start_with_windows(on: bool) -> Result<(), String> {
+    let k = startup::kept(&place::data()).ok_or("This system can’t do that yet")?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    startup::set(&*k, &exe, on)
+}
+
+/// The + button: the user picks files in the dialog of Windows. Pictures come back kept in our own folder (see
+/// `files::keep_chosen`), so the page can show them.
+#[tauri::command]
+async fn pick_files(app: tauri::AppHandle) -> Vec<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let pick = move || {
+        let picked = app
+            .dialog()
+            .file()
+            .blocking_pick_files()
+            .unwrap_or_default();
+        let paths: Vec<PathBuf> = picked
+            .into_iter()
+            .filter_map(|p| p.into_path().ok())
+            .collect();
+        files::keep_chosen(&place::data(), &paths)
+    };
+    tauri::async_runtime::spawn_blocking(pick)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn show_in_folder(
+    project: Option<String>,
+    task: Option<String>,
+    path: Option<String>,
+    link: tauri::State<'_, link::Link>,
+    app: tauri::AppHandle,
+) -> Result<(), protocol::Problem> {
+    let no = |text: &str| protocol::Problem {
+        kind: protocol::ProblemKind::Other,
+        text: text.into(),
+        detail: None,
+    };
+    let top = match (project, task) {
+        (Some(p), None) => link.project_folder(&p).map(PathBuf::from),
+        (None, Some(t)) => link.task_folder(&place::data(), &t),
+        _ => None,
+    };
+    let top = top.ok_or_else(|| no("This project or task isn't there."))?;
+    // Explorer only points at a file. Opened is only a folder, never something that could run.
+    let found = match path.as_deref().filter(|p| !p.trim().is_empty()) {
+        Some(p) => files::find(&top, p),
+        None => top.canonicalize().ok().filter(|t| t.is_dir()),
+    };
+    let found = found.ok_or_else(|| no("This file isn't there anymore."))?;
+    if let Some(seen) = seam(&format!("show {}", found.display())) {
+        return seen;
+    }
+    let shown = if path.is_some() {
+        app.opener().reveal_item_in_dir(&found)
+    } else {
+        app.opener()
+            .open_path(found.to_string_lossy(), None::<&str>)
+    };
+    shown.map_err(|e| protocol::Problem {
+        kind: protocol::ProblemKind::Other,
+        text: "Explorer can't open this.".into(),
+        detail: Some(e.to_string()),
+    })
+}
+
+/// Tests see what would open in a file, and nothing opens on the screen. None: this is no test.
+pub fn seam(line: &str) -> Option<Result<(), protocol::Problem>> {
+    use std::io::Write;
+    std::env::var_os("SAVRION_POS")?;
+    let broke = |e: std::io::Error| protocol::Problem {
+        kind: protocol::ProblemKind::Other,
+        text: "Savrion can't write in its own folder.".into(),
+        detail: Some(e.to_string()),
+    };
+    let written = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(place::data().join("outside.txt"))
+        .and_then(|mut f| f.write_all(format!("{line}\n").as_bytes()));
+    Some(written.map_err(broke))
+}
+
+/// A file of a task's copy in the user's own editor, or else the program that Windows opens it with. Nothing outside the
+/// copy, and no link that leads out. `own`: rather in the file's own program. `with`: the id of the editor that the user
+/// chose, or `windows` for none.
+#[tauri::command]
+fn open_in_editor(
+    task: String,
+    path: String,
+    own: Option<bool>,
+    with: Option<String>,
+    link: tauri::State<'_, link::Link>,
+    app: tauri::AppHandle,
+) -> Result<(), protocol::Problem> {
+    let no = |text: &str, detail: Option<String>| protocol::Problem {
+        kind: protocol::ProblemKind::Other,
+        text: text.into(),
+        detail,
+    };
+    let gone = || no("This file isn't there anymore.", None);
+    let top = link.task_folder(&place::data(), &task).ok_or_else(gone)?;
+    // A page that was made is there to be looked at: in the browser, and a letter in Word. Not in an editor for code.
+    if own == Some(true)
+        && let Some(found) = files::own_program(&top, &path)
+    {
+        if let Some(seen) = seam(&format!("own {}", found.display())) {
+            return seen;
+        }
+        return app
+            .opener()
+            .open_path(found.to_string_lossy(), None::<&str>)
+            .map_err(|e| no("No program opens this file.", Some(e.to_string())));
+    }
+    let how = files::opening(&top, &path).ok_or_else(gone)?;
+    let found = how.path();
+    let kind = match how {
+        files::Opening::Plain(_) => "plain",
+        files::Opening::Notepad(_) => "notepad",
+        files::Opening::Folder(_) => "folder",
+    };
+    if let Some(seen) = seam(&format!("edit {kind} {}", found.display())) {
+        return seen;
+    }
+    // An editor only shows a file, whatever its kind, unless the file tells the editor what to run.
+    if with.as_deref() != Some("windows")
+        && !files::editor_special(&top, found)
+        && !files::not_text(found)
+        && let Some(editor) =
+            editors::chosen(editors::all(&editors::Places::here()), with.as_deref())
+        && let Some(mut open) = editor.command(found)
+        && open.spawn().is_ok()
+    {
+        return Ok(());
+    }
+    let failed = |e: String| no("No program opens this file.", Some(e));
+    let notepad = std::env::var_os("SystemRoot")
+        .map(|r| PathBuf::from(r).join(r"System32\notepad.exe"))
+        .filter(|n| n.is_absolute() && n.is_file());
+    match (&how, notepad) {
+        (files::Opening::Plain(_), _) => app
+            .opener()
+            .open_path(found.to_string_lossy(), None::<&str>)
+            .map_err(|e| failed(e.to_string())),
+        (files::Opening::Notepad(_), Some(notepad)) => hidden::command(notepad)
+            .arg(found)
+            .spawn()
+            .map(drop)
+            .map_err(|e| failed(e.to_string())),
+        // Nothing that could run it: Explorer only points at it.
+        _ => app
+            .opener()
+            .reveal_item_in_dir(found)
+            .map_err(|e| failed(e.to_string())),
+    }
+}
+
+#[tauri::command]
+fn snap_area(window: WebviewWindow, x: f64, y: f64, width: f64, height: f64) {
+    // Only the main window has that button.
+    if window.label() != "main" {
+        return;
+    }
+    system::place_snap_area(
+        x.round() as i32,
+        y.round() as i32,
+        width.round() as i32,
+        height.round() as i32,
+    );
+}
+
+fn to_screen(m: &tauri::Monitor) -> Screen {
+    let (at, size) = (m.work_area().position, m.work_area().size);
+    let free = Area {
+        x: at.x,
+        y: at.y,
+        width: size.width as i32,
+        height: size.height as i32,
+    };
+    Screen {
+        free,
+        scale: m.scale_factor(),
+    }
+}
+
+fn open_link(app: &tauri::AppHandle, url: &tauri::Url) {
+    if ["http", "https", "mailto"].contains(&url.scheme()) {
+        let _ = app.opener().open_url(url.as_str(), None::<&str>);
+    }
+}
+
+fn on_event(window: &WebviewWindow, event: &WindowEvent) {
+    let remembered = window.state::<Remembered>();
+    match event {
+        WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
+            let minimised = window.is_minimized().unwrap_or(false);
+            if let WindowEvent::Resized(_) = event {
+                system::page_visible(window, !minimised);
+            }
+            if !minimised {
+                let mut kept = remembered
+                    .kept
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                remember(window, &mut kept);
+            }
+        }
+        // From the tray, or from a second start of Savrion.
+        WindowEvent::Focused(true) => {
+            system::page_visible(window, true);
+            let later = window.state::<shell::Later>();
+            if later.0.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                let _ = window.maximize();
+            }
+        }
+        // Also when it loses the focus, because Windows may end it without asking.
+        WindowEvent::Focused(false) | WindowEvent::CloseRequested { .. } => {
+            let kept = remembered
+                .kept
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if let Some(json) = kept.and_then(|k| serde_json::to_vec(&k).ok()) {
+                let _ = fs::write(&remembered.file, json);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Where the window is now, in `kept`.
+fn remember(window: &WebviewWindow, kept: &mut Option<Kept>) -> Option<()> {
+    if window.is_fullscreen().ok()? {
+        return None;
+    }
+    if window.is_maximized().ok()? {
+        // It keeps the size and place it goes back to, unless it's on another screen now.
+        let (kept, screen) = (kept.as_mut()?, to_screen(&window.current_monitor().ok()??));
+        let a = screen::open(Some(kept), screen, &[screen]);
+        (kept.x, kept.y, kept.maximised) = (a.x, a.y, true);
+        return None;
+    }
+    let (at, size, scale) = (
+        window.outer_position().ok()?,
+        window.inner_size().ok()?,
+        window.scale_factor().ok()?,
+    );
+    let size = size.to_logical(scale);
+    *kept = Some(Kept {
+        x: at.x,
+        y: at.y,
+        width: size.width,
+        height: size.height,
+        maximised: false,
+    });
+    Some(())
+}

@@ -1,0 +1,26 @@
+// An API key that costs money, and an agent that is too old: said before the first message, and never in the way. npm run demo first.
+import assert from 'node:assert/strict'
+import { until, wait, withEdge } from './edge.mjs'
+
+await withEdge(async (p) => {
+  const text = (s) => p.run((s) => document.querySelector(s)?.innerText ?? '', s), line = () => text('.mode-l')
+  const press = (t) => p.run((t) => [...document.querySelectorAll('.mode-l .b')].find((b) => b.innerText === t).click(), t)
+  const start = async (q) => { await p.open('?full', true); await p.run(() => localStorage.clear()); await p.open(`?full&${q}`, true); await until(p, `document.querySelector('.box textarea')`, 'the box'); await until(p, `document.querySelector('.mode-l code, .mode-l')?.innerText.match(/API key|older/)`, 'the line') }
+  const agents = async () => { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await wait(300); await p.run(() => [...document.querySelectorAll('.side-l .nav')].find((b) => b.innerText.startsWith('Agents')).click()); await wait(500) }
+  await p.size(1440, 900)
+
+  await start('key'); assert.match(await line(), /paid per use, so Savrion uses your plan/)
+  await p.run(() => document.querySelector('.box textarea').focus()); await p.type('Fix it'); assert.equal(await p.run(() => document.querySelector('.box textarea').value), 'Fix it')
+  await press('Use my plan'); await until(p, `!document.querySelector('.mode-l')?.innerText.includes('API key')`, 'it goes after the choice')
+  await agents(); await until(p, `document.querySelector('.agent-more')`, 'the row'); assert.match(await text('.agent-more'), /Off: Claude uses your plan/)
+  await p.run(() => document.querySelector('.agent-more [role=switch]').click()); await until(p, `document.querySelector('.agent-more').innerText.includes('Every message is paid per use')`, 'the key pays')
+  console.log('ok a key beside a plan: the plan goes first, and you can change it')
+
+  await start('keyonly'); assert.match(await line(), /what you do here is paid per use/); await press('OK'); await until(p, `!document.querySelector('.mode-l')?.innerText.includes('API key')`, 'it goes')
+  console.log('ok only a key: it says that it costs money')
+
+  await start('oldagent'); assert.match(await line(), /older than what Savrion was tried with[\s\S]*claude update/); await press('OK'); assert.doesNotMatch(await line(), /older/)
+  await agents(); await until(p, `document.querySelector('.agent-more')`, 'the row'); assert.match(await text('.agent-more'), /claude update/)
+  console.log('ok an old version: how to update it, and it stays in Settings')
+  assert.deepEqual(p.errors, [])
+})

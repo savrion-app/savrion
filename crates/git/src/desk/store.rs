@@ -1,0 +1,288 @@
+//! The bytes of files, in and out of our store. Files are read here and not by Git, so one that is locked by another program
+//! is only that one file, and one that is only online stays there.
+
+use super::Room;
+use super::book::{Why, nanos};
+use super::worth::Spare;
+use crate::merge::blobs;
+use crate::{other, run};
+use protocol::Problem;
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// Files above this size aren't kept, unless the user's own Git has them.
+pub const BIG: u64 = 100 * 1000 * 1000;
+/// How long a look reads files that nobody touched: the first one, and the ones after that. A message waits for this, so
+/// the rest comes next to it, and `ready.rs` waits for all of it before a command can change any file.
+const FIRST: Duration = Duration::from_secs(1);
+const NEXT: Duration = Duration::from_millis(500);
+/// Files until this size are read several at a time.
+const SMALL: u64 = 1 << 20;
+
+/// What we read: its number in the store, and the time and size it had then.
+pub struct Kept {
+    pub has: Result<String, Why>,
+    pub time: u64,
+    pub size: u64,
+}
+
+/// Why a file is kept. What comes first is kept first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Rank {
+    /// Someone changed it, or is about to.
+    Touched,
+    /// It's only there.
+    Wide,
+    /// It's only there, and a program can make it again.
+    Made,
+}
+
+/// A file that will be read: its place in the answer, its size, and if it may wait.
+type Reads<'a> = (usize, &'a Path, u64, bool);
+
+pub enum From {
+    File(PathBuf, u64, Rank),
+    /// The user's Git has this object, and the file had this size.
+    Theirs(String, u64),
+    Bytes(Vec<u8>),
+}
+
+enum Read_ {
+    Bytes(Vec<u8>, u64),
+    Open(File, u64, u64),
+    Not(Why, u64, u64),
+}
+
+impl Room<'_> {
+    /// Puts all of these in the store, with one `git` however many there are. The answers are in the same order.
+    pub fn keep(&self, from: Vec<From>) -> Result<Vec<Kept>, Problem> {
+        let mut kept: Vec<Option<Kept>> = from.iter().map(|_| None).collect();
+        let theirs = self.theirs(&from)?;
+        let files_here = from.iter().any(|f| matches!(f, From::File(_, 1.., _)));
+        let mut left = if files_here { self.spare() } else { Spare { wide: 0, touched: 0 } };
+        let until = Instant::now() + self.part.unwrap_or(if self.book.fresh { FIRST } else { NEXT });
+        let (mut files, mut bytes) = (vec![], vec![]);
+        // The small ones first, so one large film doesn't keep a thousand letters out.
+        let mut order: Vec<usize> = (0..from.len()).collect();
+        order.sort_by_key(|i| match &from[*i] {
+            From::File(_, size, rank) => (*rank, *size),
+            _ => (Rank::Touched, 0),
+        });
+        for i in order {
+            match &from[i] {
+                From::File(path, size, rank) => {
+                    let touched = *rank == Rank::Touched;
+                    let room = if touched { &mut left.touched } else { &mut left.wide };
+                    let why = match () {
+                        () if *size > BIG => Some(Why::Big),
+                        () if *size > *room => Some(if touched { Why::Full } else { Why::Later }),
+                        () => None,
+                    };
+                    if let Some(why) = why {
+                        kept[i] = Some(Kept { has: Err(why), time: 0, size: *size });
+                    } else {
+                        *room -= size;
+                        files.push((i, path.as_path(), *size, !touched));
+                    }
+                }
+                From::Bytes(b) => bytes.push((i, b.as_slice())),
+                From::Theirs(id, size) => match theirs.get(&(id.clone(), *size)) {
+                    Some(Some(b)) => bytes.push((i, b.as_slice())),
+                    _ => kept[i] = Some(Kept { has: Err(Why::Lost), time: 0, size: *size }),
+                },
+            }
+        }
+        if files.is_empty() && bytes.is_empty() {
+            return Ok(kept.into_iter().flatten().collect());
+        }
+        let marks = self.dir.join("marks");
+        let _ = fs::remove_file(&marks);
+        let import = ["fast-import", "--quiet", "--depth=0", "--done"];
+        // A crash of the whole computer must not take the only copy of something.
+        let tree = self.tree();
+        let git = tree.run().set("core.fsync", "loose-object,pack,pack-metadata").set("pack.compression", "1");
+        let git = git.args(import).args([format!("--export-marks={}", marks.to_string_lossy().replace('\\', "/"))]);
+        let (code, err) = git.feed(|out| {
+            let mut out = io::BufWriter::with_capacity(1 << 16, out);
+            for (i, b) in &bytes {
+                blob(&mut out, *i, b)?;
+                kept[*i] = Some(Kept { has: Ok(String::new()), time: 0, size: b.len() as u64 });
+            }
+            read_all(&files, until, |i, read| {
+                let one = match read {
+                    Read_::Not(why, time, size) => Kept { has: Err(why), time, size },
+                    Read_::Bytes(b, time) => {
+                        blob(&mut out, i, &b)?;
+                        Kept { has: Ok(String::new()), time, size: b.len() as u64 }
+                    }
+                    Read_::Open(mut f, time, size) => {
+                        write!(out, "blob\nmark :{}\ndata {size}\n", i + 1)?;
+                        let got = io::copy(&mut (&mut f).take(size), &mut out)?;
+                        // It became shorter while we read it. Git gets its bytes, and we don't use them.
+                        io::copy(&mut io::repeat(0).take(size - got), &mut out)?;
+                        out.write_all(b"\n")?;
+                        match got == size && time_of(&f) == time {
+                            true => Kept { has: Ok(String::new()), time, size },
+                            false => Kept { has: Err(Why::Locked), time: 0, size },
+                        }
+                    }
+                };
+                kept[i] = Some(one);
+                Ok(())
+            })?;
+            out.write_all(b"done\n")?;
+            out.flush()
+        })?;
+        if code != 0 {
+            return Err(run::failed(" fast-import", &run::Out { code, out: vec![], err }));
+        }
+        let lost = || other("Savrion can't save in its own folder.", "fast-import gave no marks");
+        let marks: HashMap<usize, String> = fs::read_to_string(&marks)
+            .map_err(|e| other("Savrion can't save in its own folder.", e))?
+            .lines()
+            .filter_map(|l| l.strip_prefix(':')?.split_once(' '))
+            .filter_map(|(n, id)| Some((n.parse::<usize>().ok()?, id.trim().to_string())))
+            .collect();
+        let mut done = vec![];
+        for (i, one) in kept.into_iter().enumerate() {
+            let mut one = one.ok_or_else(lost)?;
+            if let Ok(id) = &mut one.has {
+                *id = marks.get(&(i + 1)).cloned().ok_or_else(lost)?;
+            }
+            done.push(one);
+        }
+        Ok(done)
+    }
+
+    /// The bytes that files of the user's own Git had in the folder. Git can have changed the line ends; the size says so.
+    /// None: we can't know them exactly.
+    #[allow(clippy::type_complexity)]
+    fn theirs(&self, from: &[From]) -> Result<HashMap<(String, u64), Option<Vec<u8>>>, Problem> {
+        let mut want: Vec<(String, u64)> = vec![];
+        for f in from {
+            if let From::Theirs(id, size) = f {
+                want.push((id.clone(), *size));
+            }
+        }
+        want.sort();
+        want.dedup();
+        let mut got = HashMap::new();
+        let ids: Vec<&str> = want.iter().map(|w| w.0.as_str()).collect();
+        blobs(self.git.git.user(&self.top), ids.iter().copied(), |i, blob| {
+            let size = want[i].1;
+            let mut bytes = vec![];
+            if let Some(b) = blob {
+                b.read_to_end(&mut bytes)?;
+            } else {
+                got.insert(want[i].clone(), None);
+                return Ok(());
+            }
+            let exact =
+                if bytes.len() as u64 == size { Some(bytes) } else { fits(&bytes, size).then(|| with_returns(&bytes)) };
+            got.insert(want[i].clone(), exact);
+            Ok(())
+        })?;
+        Ok(got)
+    }
+
+    /// The bytes of these objects of our store.
+    pub fn bytes(&self, ids: &[&str]) -> Result<Vec<Vec<u8>>, Problem> {
+        let mut all = vec![];
+        let tree = self.tree();
+        blobs(tree.look(), ids.iter().copied(), |_, blob| {
+            let mut bytes = vec![];
+            blob.ok_or(io::ErrorKind::NotFound)?.read_to_end(&mut bytes)?;
+            all.push(bytes);
+            Ok(())
+        })?;
+        Ok(all)
+    }
+}
+
+/// If a file of this size can be these bytes of Git, with the line ends of Windows.
+pub fn fits(bytes: &[u8], size: u64) -> bool {
+    let more = bytes.iter().filter(|b| **b == b'\n').count();
+    (bytes.len() + more) as u64 == size && !bytes.contains(&b'\r')
+}
+
+pub fn with_returns(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len() + bytes.len() / 16);
+    for b in bytes {
+        if *b == b'\n' {
+            out.push(b'\r');
+        }
+        out.push(*b);
+    }
+    out
+}
+
+fn blob(out: &mut impl Write, i: usize, bytes: &[u8]) -> io::Result<()> {
+    write!(out, "blob\nmark :{}\ndata {}\n", i + 1, bytes.len())?;
+    out.write_all(bytes)?;
+    out.write_all(b"\n")
+}
+
+fn time_of(f: &File) -> u64 {
+    f.metadata().and_then(|m| m.modified()).map_or(0, nanos)
+}
+
+fn read(path: &Path) -> Read_ {
+    let f = match File::open(path) {
+        Ok(f) => f,
+        Err(_) => return Read_::Not(Why::Locked, 0, 0),
+    };
+    let (time, size) = (time_of(&f), f.metadata().map_or(0, |m| m.len()));
+    if size > BIG {
+        return Read_::Not(Why::Big, time, size);
+    }
+    if size > SMALL {
+        return Read_::Open(f, time, size);
+    }
+    let mut bytes = Vec::with_capacity(size as usize);
+    match (&f).take(BIG).read_to_end(&mut bytes) {
+        // Somebody writes it right now. It's read again with the next look.
+        Ok(_) if time_of(&f) != time || bytes.len() as u64 != size => Read_::Bytes(bytes, 0),
+        Ok(_) => Read_::Bytes(bytes, time),
+        Err(_) => Read_::Not(Why::Locked, time, size),
+    }
+}
+
+/// Reading a small file is mostly waiting for the virus scanner of Windows, so many at a time is much faster.
+/// What may wait isn't read anymore after `until`.
+fn read_all(files: &[Reads], until: Instant, mut each: impl FnMut(usize, Read_) -> io::Result<()>) -> io::Result<()> {
+    let (small, large): (Vec<Reads>, Vec<Reads>) = files.iter().partition(|f| f.2 <= SMALL);
+    let read = |f: &Reads| match f.3 && Instant::now() > until {
+        true => Read_::Not(Why::Later, 0, f.2),
+        false => read(f.1),
+    };
+    if small.len() < 8 {
+        for f in &small {
+            each(f.0, read(f))?;
+        }
+    } else {
+        let next = &std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            let (tx, rx) = std::sync::mpsc::sync_channel(64);
+            for _ in 0..8 {
+                let tx = tx.clone();
+                let (small, read) = (&small, &read);
+                s.spawn(move || {
+                    while let Some(f) = small.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                        if tx.send((f.0, read(f))).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+            drop(tx);
+            rx.into_iter().try_for_each(|(i, r)| each(i, r))
+        })?;
+    }
+    for f in &large {
+        each(f.0, read(f))?;
+    }
+    Ok(())
+}

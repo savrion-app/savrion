@@ -1,0 +1,27 @@
+/* The user's own checks: the row in Review, the window with the list, and their steps in the chat. Only here. */
+.checks .own-first { padding: 2px 10px 10px 14px } .own-first p { color: var(--s); font-size: 12.5rem; line-height: 19rem; margin-bottom: 8px; text-wrap: pretty }
+.own-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 10px 10px 14px } .own-note { flex: 1 0 100%; color: var(--d); font-size: 12rem; line-height: 17rem; text-wrap: pretty }
+.checks .own-dot { width: 14rem; height: 14rem; display: grid; place-items: center } .checks .own-dot::before { content: ''; width: 8rem; height: 8rem; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--q) }
+.checks li.never .chk b, .checks li.wait .chk b, .checks li.wait .chk code { color: var(--d) }
+.checks .chk .by { font-style: normal }
+.checks ul.agent-run { border-top: 1px solid var(--l2); padding-top: 6px }
+.checks .own-out { margin: 2px 10px 8px 14px; max-height: 40vh; overflow: auto } .checks .own-out pre { white-space: pre-wrap; overflow-wrap: anywhere }
+.checks-s .checks .own-out { max-height: 20vh }
+
+.dialog.own-set { width: 620rem } .own-set .own-from, .own-set .own-wait { margin-top: 10px; color: var(--d); font-size: 12.5rem; line-height: 19rem }
+.own-lines { list-style: none; padding: 0; margin: 14px 0 6px; display: grid; gap: 6px }
+.own-lines li { display: grid; grid-template-columns: minmax(84rem, max-content) minmax(0, 1fr) auto; gap: 6px; align-items: center }
+.own-lines select, .own-lines input, .own-time input { min-height: 30rem; padding: 0 8px; border-radius: calc(6px * var(--rad)); background: var(--f); color: var(--t); font: inherit; border: 0; min-width: 0 }
+.own-lines input { font: 12.5rem/18rem var(--mono); user-select: text; direction: ltr }
+.own-lines select option { background: var(--pop); color: var(--t) }
+.own-lines select:focus-visible, .own-lines input:focus-visible, .own-time input:focus-visible { outline: 2px solid var(--ion); outline-offset: 0 }
+.own-time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 14px; color: var(--s); font-size: 13rem; line-height: 20rem }
+.own-time input { width: 56rem; text-align: center; font-variant-numeric: tabular-nums; user-select: text } .own-time input[aria-invalid] { outline: 1.5px solid var(--red) }
+.own-time span:last-child { flex: 1 1 220rem; color: var(--d); font-size: 12rem }
+@media (max-width: 520px) { .own-lines li { grid-template-columns: minmax(0, 1fr) auto; } .own-lines li select { grid-column: 1 / -1 } .own-lines li select + input { grid-column: 1 } }
+
+/* In the chat: a quiet line of its own, like the agent's work. */
+.work.own-checks > .sum b { font-weight: 500 }
+.own-set .acts { justify-content: flex-end }
+.own-checks .line-r > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap }
+.review .checks-s { max-height: 42vh; overflow-y: auto }

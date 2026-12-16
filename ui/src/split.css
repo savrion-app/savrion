@@ -1,0 +1,17 @@
+/* The gap between two chats shows the plain ground, so no lines are needed. */
+.app > main.cols { flex-direction: row; gap: 4px; background: var(--bg) }
+.col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--p); overflow: clip }
+.col + .col { border-radius: calc(12px * var(--rad)) 0 0 0 } .col:not(:last-child) { border-top-right-radius: calc(12px * var(--rad)) }
+/* The one you work in is lighter than the others. The others can be read just as well. */
+.col:not(.on) { --p: color-mix(in srgb, var(--p-on) 45%, var(--bg)) } :root { --p-on: var(--p) }
+.col .title { gap: 2px; padding-left: 18px } .col .title-r { margin-right: 4px } .col .title.lead { padding-left: 12px }
+.col:not(.on) .title-l h1 { color: var(--s); font-weight: 500 }
+/* Keys work in the active one only, so only that one shows them. */
+.col:not(.on) .kbd, .col:not(.on) .answer kbd { display: none }
+/* A chat that is open next to the active one. */
+.nav.task.by { background: color-mix(in srgb, var(--h) 65%, transparent) }
+.col .title-l h1 { cursor: grab; touch-action: none }
+/* The panel lies over its own chat, never over the one next to it. */
+.col .panel.over { position: absolute; width: min(460rem, 92%) }
+.col .scrim { position: absolute }
+[data-glass] .col { background: transparent } [data-glass] .col:not(.on) { background: color-mix(in srgb, var(--bg) 40%, transparent) }

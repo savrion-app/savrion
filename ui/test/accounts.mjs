@@ -1,0 +1,67 @@
+// More than one account, limits that you set yourself, and what a project brings along. npm run demo first. With a folder behind it: pictures.
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { until as untilOf, wait, withEdge } from './edge.mjs'
+
+const until = (p, is, what) => untilOf(p, `!!(${is})`, what)
+
+const shots = process.argv[2]
+if (shots) mkdirSync(shots, { recursive: true })
+await withEdge(async (p) => {
+  const snap = async (name, schemes = ['dark', 'light']) => { if (!shots) return; for (const scheme of schemes) { await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await wait(700); const { data } = await p.cdp('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(shots, `${name}-${scheme}.png`), Buffer.from(data, 'base64')) } }
+  const text = (s = 'body') => p.run((s) => document.querySelector(s)?.innerText ?? '', s), sees = (re) => until(p, `(${re}).test(document.body.innerText)`, String(re))
+  const press = async (s) => { await until(p, `document.querySelector(${JSON.stringify(s)})`, s); await p.run((s) => document.querySelector(s).click(), s); await wait(120) }
+  const named = async (s, t) => { await until(p, `[...document.querySelectorAll(${JSON.stringify(s)})].some((b) => b.innerText.trim().startsWith(${JSON.stringify(t)}))`, t); await p.run((s, t) => [...document.querySelectorAll(s)].find((b) => b.innerText.trim().startsWith(t)).click(), s, t); await wait(120) }
+  const box = async (q) => { await p.open('?full', true); await p.run(() => localStorage.clear()); await p.open(`?full&still&${q}`, true); await until(p, `document.querySelector('.box textarea')`, 'the box') }
+  const settings = async (page) => { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await named('.side-l .nav', page); await wait(250) }
+  const task = (t) => named('.nav.task', t), fits = (s) => p.run((s) => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(s)].every((e) => e.scrollWidth <= e.clientWidth + 1), s)
+  const did = (t) => console.log('ok', t)
+  await p.size(1440, 900)
+
+  // Accounts.
+  await box('x=1'); assert.equal(await p.run(() => document.querySelectorAll('.side-b .use').length), 2, 'one ring for each agent')
+  await settings('Agents'); await until(p, `document.querySelectorAll('.acc').length === 2`, 'both agents'); await named('.acc .b', 'Add an account'); await until(p, `document.activeElement?.placeholder === 'Work'`, 'the name'); await p.type('Work'); assert.ok(await p.run(() => [...document.querySelectorAll('.acc-c > span')].every((e) => e.getBoundingClientRect().width > 200)), 'the choices are readable'); await snap('add-account', ['dark'])
+  assert.match(await text('.acc form'), /The sign-in is never shared/); await p.key('Enter'); await until(p, `document.querySelectorAll('[data-account]').length === 2`, 'two accounts')
+  assert.match(await text('.acc'), /Usual account[\s\S]*Work[\s\S]*Not signed in/); await named('.acc .b', 'Sign in to Claude'); await sees(/Finish it in your browser/); await sees(/signed in to Claude with Work/)
+  await named('.acc > .b', 'Add another'); await p.type('work'); await p.key('Enter'); await sees(/already has this name/); await p.key('Escape'); await wait(100)
+  did('an account is added and signed in to with the agent itself')
+  await press('[data-account^=acc] [aria-haspopup=menu]'); await named('.menu .mi', 'What it has'); await sees(/has no skills, plugins/); await press('.acc-d [role=switch]'); await sees(/12 skills, 3 plugins, 2 tool servers and your rules in CLAUDE\.md/); await sees(/key in its settings: sentry/); await snap('account')
+  await press('[data-account^=acc] [aria-haspopup=menu]'); await named('.menu .mi', 'Take it off'); await sees(/Its folder is still there/); await named('.toast .b, .toast button', 'Undo'); await until(p, `document.querySelectorAll('[data-account]').length === 2 && !document.querySelector('[aria-label^="The folder of"]')`, 'it is back')
+  await press('[data-account^=acc] [aria-haspopup=menu]'); await named('.menu .mi', 'Take it off'); await named('.acc-d .b', 'Delete the folder'); await sees(/folder of Work is deleted/); await until(p, `!document.querySelector('[data-account]')`, 'one account again')
+  did('what it has, taking it off the list with Undo, and its folder as a question of its own')
+
+  await box('accounts'); assert.match(await text('.side-b'), /Claude, Personal[\s\S]*Claude, Work/); await snap('start')
+  const mine = () => p.run(() => [...document.querySelectorAll('.acc-o[aria-checked=true]')].map((b) => b.querySelector('b').innerText))
+  await press('[aria-label^=Folder]'); await named('.menu .mi', 'tidepool'); await press('[aria-label^=Model]'); await until(p, `document.querySelector('.acc-o')`, 'the accounts'); await snap('menu')
+  const first = await mine(); await press('[data-account=acc-work]'); assert.ok((await mine()).includes('Work')); await press('[data-account=usual]'); assert.ok((await mine()).includes('Personal')); assert.equal(first.length, 2)
+  // One that isn't signed in: the same card as for the agent itself, and nothing is sent.
+  await press('[data-account=acc-client]'); await p.key('Escape'); await sees(/Codex isn’t signed in/); did('the model menu chooses the account of a new task')
+  await box('accounts'); await task('Where do we'); await until(p, `document.querySelector('.box textarea')`, 'the chat'); await press('[aria-label^=Model]'); await sees(/starts a new session there, with what was said so far/)
+  const other = await p.run(() => document.querySelector('.plan-a .acc-o[aria-checked=false] b').innerText); await press('.plan-a .acc-o[aria-checked=false]'); await sees(/Go on with another account/); await sees(/can’t take its own memory of this chat/); await wait(300); await snap('move')
+  await named('.dialog .b', await p.run(() => [...document.querySelectorAll('.dialog .b')].at(-1).innerText.trim())); await sees(new RegExp(`Moved from \\w+ \\(\\w+\\) to\\s+\\w+ \\(${other}\\)`)); did('another account in a chat is a move that says what it does')
+
+  // Limits.
+  await box('x=1'); await settings('Usage'); await until(p, `document.querySelector('[aria-label="Your limits"]')`, 'the limits'); assert.match(await text('[aria-label="Your limits"]'), /None\./); assert.doesNotMatch(await text('[aria-label="Your limits"]'), /suggest|recommend/i)
+  await named('[aria-label="Your limits"] .b', 'Add a limit'); assert.doesNotMatch(await text('.cap-f'), /Money/, 'no money without a key'); assert.doesNotMatch(await text('.cap-f'), /Percent/, 'no percentage of every plan'); await p.type('200,000'); await p.key('Enter'); await until(p, `document.querySelector('[data-cap]')`, 'the limit'); assert.match(await text('[data-cap]'), /Every agent, 200,000 tokens a day/)
+  await press('[data-cap] [aria-label^=Change]'); await press('.cap-f [aria-label^=For]'); await named('.menu .mi', 'Claude'); await named('.cap-f [role=radio]', 'Percent'); await p.run(() => document.querySelector('.cap-f input').focus()); await p.type('80'); await p.key('Enter'); await until(p, `/Claude, 80% of the plan \\(5 hours\\)/.test(document.querySelector('[data-cap]')?.innerText ?? '')`, 'the new one')
+  await press('[data-cap] [aria-label^=Remove]'); await until(p, `!document.querySelector('[data-cap]')`, 'gone'); await named('.toast .b, .toast button', 'Undo'); await until(p, `document.querySelector('[data-cap]')`, 'back'); did('a limit is set, changed and removed, and only what is known is offered')
+  await box('caps&accounts'); await settings('Usage'); await until(p, `document.querySelectorAll('[data-cap]').length === 3`, 'three'); assert.equal(await p.run(() => document.querySelectorAll('.cap.full').length), 1); await snap('usage')
+  await box('capped'); await task('Fix double charge'); await sees(/Your limit of 200,000 tokens a day is reached/); await wait(600); await snap('limit'); await named('.answer', 'Hand it to another agent'); await sees(/Hand over to another agent/); await p.key('Escape'); await wait(200); assert.match(await text(), /Your limit of 200,000/, 'it still asks'); await wait(600); await named('.answer', 'Go on with'); await until(p, `!/Your limit of 200,000 tokens a day is reached/.test(document.querySelector('.dock').innerText)`, 'the answer'); did('at a limit there is one question, and handing over asks to whom')
+
+  // What a project brings.
+  await box('brings'); assert.equal(await p.run(() => !!document.querySelector('.bro-a')), false, 'nothing without a project'); await press('[aria-label^=Folder]'); await named('.menu .mi', 'tidepool'); await sees(/This project brings 3 skills and 1 tool server\. Use them\?/)
+  assert.ok(await p.run(() => { const r = [...document.querySelectorAll('.mode-l')].map((e) => e.getBoundingClientRect()); return r.every((x, i) => !i || x.top >= r[i - 1].bottom) }), 'the lines above the box stand below each other'); await snap('ask')
+  await press('.bro-a .b'); await until(p, `document.querySelectorAll('.bro-l li').length === 4`, 'the list'); await sees(/not other files that those load/); assert.ok(await p.run(() => { const r = [...document.querySelectorAll('.mode-l')].map((e) => e.getBoundingClientRect()); return r.every((x, i) => !i || x.top >= r[i - 1].bottom) }), 'also behind the list'); assert.match(await text('.bro'), /node scripts\/db\.js --read-only[\s\S]*DATABASE_URL[\s\S]*git log --oneline/); await snap('brings')
+  await p.run(() => document.querySelector('.bro-l input').click()); await wait(80); await named('.bro .acts .b', 'Use these 3'); await until(p, `!document.querySelector('.bro-a') && !document.querySelector('.bro')`, 'the answer is kept')
+  await settings('Plugins'); await until(p, `document.querySelector('.pl-page .pl')`, 'the plugins'); await press('[aria-label^="Where the switches count"]'); await named('.menu .mi', 'tidepool'); await until(p, `document.querySelector('[data-plug="server:shop-db"]')`, 'the server'); assert.match(await text('[data-plug="server:shop-db"]'), /You said no/); assert.ok(await p.run(() => !!document.querySelector('[data-plug="skill:orders"] [role=switch]')))
+  await press('[data-plug="server:shop-db"] .pl-b'); await named('[data-plug="server:shop-db"] .b', 'Look at it'); await until(p, `document.querySelectorAll('.bro-l li').length === 4`, 'all of them'); await p.run(() => document.querySelector('.bro-l input').click()); await wait(80); await named('.bro .acts .b', 'Use all 4'); await until(p, `document.querySelector('[data-plug="server:shop-db"] [role=switch]')`, 'it has a switch now'); did('a project is asked once, and the Plugins page changes the answer')
+  await box('brought'); await press('[aria-label^=Folder]'); await named('.menu .mi', 'tidepool'); await sees(/1 skill of this project changed since your yes\. Use it like this\?/); did('only what changed asks again')
+
+  for (const w of [1000, 480]) {
+    await p.size(1440, 900); await box('accounts&caps&brings'); await settings('Agents'); await press('[data-account=acc-work] [aria-haspopup=menu]'); await named('.menu .mi', 'What it has'); await p.size(w, 800); await wait(300); assert.ok(await fits('.set-page'), `agents ${w}`); await snap(`account-${w}`, ['dark'])
+    await p.size(1440, 900); await box('accounts&caps'); await settings('Usage'); await named('[aria-label="Your limits"] .b', 'Add a limit'); await p.size(w, 800); await wait(300); assert.ok(await fits('.set-page'), `usage ${w}`); await snap(`usage-${w}`, ['dark'])
+    await p.size(1440, 900); await box('brings'); await press('[aria-label^=Folder]'); await named('.menu .mi', 'tidepool'); await press('.bro-a .b'); await p.size(w, 800); await wait(300); assert.ok(await fits('.dialog'), `brings ${w}`); await snap(`brings-${w}`, ['dark'])
+  }
+  did('small windows'); assert.deepEqual(p.errors, [])
+})

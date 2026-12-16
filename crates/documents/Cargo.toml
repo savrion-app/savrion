@@ -1,0 +1,28 @@
+[package]
+name = "documents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+protocol.workspace = true
+serde.workspace = true
+flate2 = "1"
+quick-xml = "0.42"
+serde_json.workspace = true
+# The text of a PDF, also of one with a password.
+pdf-extract = "0.12"
+# Opt in for decoder tests. The beta doesn't open HEIC photos.
+zune-heic = { version = "0.5", optional = true }
+zune-core = { version = "0.5", optional = true }
+
+[features]
+default = []
+heic = ["dep:zune-heic", "dep:zune-core"]
+
+[target.'cfg(windows)'.dependencies]
+# Pages of a PDF as pictures, and photos: Windows draws, decodes and encodes them.
+windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Graphics_Imaging", "Storage_Streams", "Win32_System_Com"] }
+
+[dev-dependencies]
+tempfile = "3"

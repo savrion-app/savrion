@@ -1,0 +1,15 @@
+/* What comes after the first paint, see light.ts. */
+/* Light that comes by itself: a shooting star, a sunrise, sparks. For the eye only: it never takes a click and never moves anything. */
+.shoot, .flare, .spark { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0 }
+.shoot { width: 92px; height: 2px; margin-top: -1px; border-radius: 1px; transform-origin: 0 50%; background: linear-gradient(90deg, #fff, rgba(var(--sun-a), .85) 12%, rgba(var(--sun-b), .35) 50%, transparent) }
+[data-theme=light] .shoot { background: linear-gradient(90deg, rgb(var(--sun-a)), rgba(var(--sun-b), .55) 25%, transparent) }
+.flare { border-radius: 50%; background: radial-gradient(closest-side, rgba(var(--sun-a), .5), rgba(var(--sun-b), .28) 38%, rgba(var(--sun-c), .1) 68%, transparent) }
+.spark { width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 4px 1.5px rgb(var(--sun-a)), 0 0 9px 2px rgba(var(--sun-b), .7) }
+/* The light of the start screen follows your mouse, slowly. */
+:is(.start, .first) > .sky .turn { transition: rotate 1500ms cubic-bezier(.3, .1, .2, 1) }
+/* A number that rolls: its own letters keep their place and are hidden; the old and the new number move over them. */
+.ov-fold em { display: inline-block } .ov-h > em { animation: none }
+.rolling { -webkit-text-fill-color: transparent; clip-path: inset(-1px -40px) } .rolling:not(.ring > b) { position: relative }
+.rolling::before, .rolling::after { position: absolute; inset: 0; display: flex; align-items: center; white-space: pre; -webkit-text-fill-color: currentColor; pointer-events: none }
+.rolling::before { content: attr(data-now) } .rolling::after { content: attr(data-was) } .ring > b.rolling::before, .ring > b.rolling::after { justify-content: center }
+@media (forced-colors: active) { .shoot, .flare, .spark { display: none } }

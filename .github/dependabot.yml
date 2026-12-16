@@ -1,0 +1,19 @@
+# Proposes newer versions once a week. It waits 7 days after a release, because bad ones are often found in the first days.
+# Updates that close a known weakness don't wait.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { actions: { patterns: ['*'] } }
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { rust: { patterns: ['*'], update-types: [minor, patch] } }
+  - package-ecosystem: npm
+    directory: /ui
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups: { interface: { patterns: ['*'], update-types: [minor, patch] } }

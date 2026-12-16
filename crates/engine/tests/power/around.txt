@@ -1,0 +1,121 @@
+if (Test-Path raw) { Remove-Item raw -Recurse -Force }
+if (Test-Path raw\a.mov) { Remove-Item raw\a.mov } else { Remove-Item top.mov }
+if (Test-Path nothing) { Remove-Item raw\a.mov } else { Remove-Item top.mov }
+if (-not (Test-Path nothing)) { Remove-Item raw\a.mov }
+if (!(Test-Path nothing)) { Remove-Item raw\a.mov }
+if (Test-Path raw -PathType Container) { Remove-Item raw -Recurse }
+if ((Test-Path raw) -and (Test-Path keep)) { Remove-Item keep -Recurse }
+if ((Test-Path nothing) -or (Test-Path keep)) { Remove-Item keep -Recurse }
+if ($true) { Remove-Item raw\a.mov }
+if (1 -eq 2) { Remove-Item raw\a.mov } elseif (2 -eq 2) { Remove-Item top.mov }
+if ([IO.File]::Exists('raw\a.mov')) { Remove-Item raw\a.mov }
+if (Test-Path raw\a.mov)⏎{⏎  Remove-Item raw\a.mov⏎}⏎else⏎{⏎  Remove-Item top.mov⏎}
+foreach ($d in 'raw','keep') { Remove-Item -Recurse -Force $d }
+foreach ($d in @('raw','keep')) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
+foreach ($f in Get-ChildItem raw -File) { Remove-Item $f.FullName }
+foreach ($f in (Get-ChildItem raw -File)) { Remove-Item $f.FullName }
+foreach ($f in (Get-ChildItem raw -File | Where-Object { $_.Name -like 'a*' })) { Remove-Item $f.FullName }
+foreach ($f in Get-ChildItem raw -File | Select-Object -First 1) { Remove-Item $f.FullName }
+foreach ($n in 1..2) { Remove-Item "raw\part$n.mov" }
+foreach ($f in 'a','BIG') { if ($f -eq 'a') { continue }; Remove-Item "raw\$f.mov" }
+foreach ($f in 'a','BIG') { Remove-Item "raw\$f.mov"; break }
+for ($i = 1; $i -le 2; $i++) { Remove-Item "raw\part$i.mov" }
+$i = 1; while ($i -le 2) { Remove-Item "raw\part$i.mov"; $i++ }
+$i = 1; do { Remove-Item "raw\part$i.mov"; $i++ } while ($i -le 2)
+$i = 0; do { $i++; Remove-Item "raw\part$i.mov" } until ($i -ge 2)
+switch ('a') { 'a' { Remove-Item raw\a.mov } default { Remove-Item top.mov } }
+try { Remove-Item raw\a.mov -ErrorAction Stop } catch { Remove-Item top.mov }
+try { Remove-Item raw\a.mov -ErrorAction Stop } catch { Write-Host $_ } finally { Remove-Item top.mov }
+try { Get-Item nothing -ErrorAction Stop; Remove-Item top.mov } catch { Remove-Item raw\a.mov }
+try { throw 'x' } catch { Remove-Item raw\a.mov }
+try { throw 'x' } finally { Remove-Item raw\a.mov }
+try { return } finally { Remove-Item raw\a.mov }
+try { exit 1 } finally { Remove-Item raw\a.mov }
+try { throw 'x'; Remove-Item top.mov } catch {}; Remove-Item raw\a.mov
+try { throw 'x' } catch [System.IO.IOException] { Remove-Item top.mov } catch { Remove-Item raw\a.mov }
+try { Push-Location raw; Remove-Item a.mov } finally { Pop-Location }; Remove-Item top.mov
+trap { Remove-Item raw\a.mov; continue }; throw 'x'
+return; Remove-Item raw\a.mov
+exit 0; Remove-Item raw\a.mov
+throw 'no'; Remove-Item raw\a.mov
+if (Test-Path raw) { return }; Remove-Item raw\a.mov
+function Clean { Remove-Item raw\a.mov }; Clean
+function Clean { Remove-Item raw\a.mov }
+function Clean($p) { Remove-Item $p }; Clean raw\a.mov
+$p = 'top.mov'; function Clean($p) { Remove-Item $p }; Clean raw\a.mov
+function Clean { param($p) Remove-Item $p }; Clean raw\a.mov
+function Clean { param([string]$Path)⏎  Remove-Item -LiteralPath $Path -Recurse⏎}⏎Clean -Path raw
+function Clean { Remove-Item $args[0] }; Clean raw\a.mov
+function Clean { Remove-Item @args }; Clean raw\a.mov
+function Clean-Up([string[]]$Names) { foreach ($n in $Names) { Remove-Item $n } }; Clean-Up raw\a.mov, top.mov
+function Clean { return; Remove-Item top.mov }; Clean; Remove-Item raw\a.mov
+function Clean { Remove-Item raw\a.mov; exit }; Clean; Remove-Item top.mov
+$p = 'raw\a.mov'; function Other { $p = 'top.mov' }; Other; Remove-Item $p
+$p = 'top.mov'; function Other { $script:p = 'raw\a.mov' }; Other; Remove-Item $p
+$p = 'raw\a.mov'; & { $p = 'top.mov' }; Remove-Item $p
+$p = 'raw\a.mov'; . { $p = 'top.mov' }; Remove-Item $p
+filter Clean { Remove-Item $_ }; 'raw\a.mov' | Clean
+function Clean { process { Remove-Item $_ } }; 'raw\a.mov' | Clean
+& { Remove-Item raw\a.mov }
+. { Remove-Item raw\a.mov }
+&{ Remove-Item raw\a.mov }
+& { param($p) Remove-Item $p } raw\a.mov
+& 'Remove-Item' raw\a.mov
+& "ri" 'raw\a.mov'
+& (Get-Command Remove-Item) raw\a.mov
+$c = 'Remove-Item'; & $c raw\a.mov
+$c = 'ri'; & $c 'raw\b c.mov'
+$s = { Remove-Item raw\a.mov }; & $s
+$s = { Remove-Item raw\a.mov }; $s.Invoke()
+$p = 'top.mov'; $s = { Remove-Item $p }; $p = 'raw\a.mov'; & $s
+$s = [scriptblock]::Create('Remove-Item raw\a.mov'); & $s
+Invoke-Command -ScriptBlock { Remove-Item raw\a.mov }
+Invoke-Command { param($p) Remove-Item $p } -ArgumentList raw\a.mov
+Invoke-Expression "Remove-Item raw\a.mov"
+iex 'ri raw\a.mov'
+'ri raw\a.mov' | iex
+'ri raw\a.mov' | Invoke-Expression
+$c = 'ri raw\a.mov'; iex $c
+Set-Alias zap Remove-Item; zap raw\a.mov
+New-Alias -Name zap -Value Remove-Item; zap raw\a.mov
+(Remove-Item raw\a.mov)
+@(Remove-Item raw\a.mov)
+$x = Remove-Item raw\a.mov
+$null = Remove-Item raw\a.mov
+"$(Remove-Item raw\a.mov)"
+$h = @{ a = (Remove-Item raw\a.mov) }
+$h = @{ a = $(Remove-Item raw\a.mov) }
+[void](Remove-Item raw\a.mov)
+Write-Host (Remove-Item raw\a.mov)
+Remove-Item raw\a.mov; Remove-Item top.mov
+Remove-Item raw\a.mov⏎Remove-Item top.mov
+Remove-Item raw\a.mov; if ($?) { Remove-Item top.mov }
+Remove-Item raw\a.mov; if ($LASTEXITCODE -eq 0) { Remove-Item top.mov }
+Write-Output 'Remove-Item raw\a.mov'
+Write-Host "Remove-Item raw"
+Measure-Command { Remove-Item raw\a.mov }
+Set-Location raw; Remove-Item a.mov
+Set-Location raw; Remove-Item *.mov; Set-Location ..; Remove-Item top.mov
+Set-Location -Path raw -ErrorAction Stop; Remove-Item a.mov
+Set-Location -LiteralPath raw; Remove-Item a.mov
+cd raw; ri *
+cd nowhere; Remove-Item top.mov
+cd raw | Out-Null; Remove-Item a.mov
+cd (Join-Path $PWD 'raw'); ri a.mov
+$d = 'raw'; cd $d; ri a.mov
+Push-Location raw; del a.mov; Pop-Location; del top.mov
+pushd raw; del a.mov; popd; del top.mov
+Get-Item raw | Set-Location; Remove-Item a.mov
+function Go { Set-Location raw }; Go; Remove-Item a.mov
+& { Set-Location raw }; Remove-Item a.mov
+$null = Set-Location raw; Remove-Item a.mov
+(Set-Location raw); Remove-Item a.mov
+'raw' | % { Set-Location $_ }; Remove-Item a.mov
+foreach ($d in 'raw','keep') { Push-Location $d; Remove-Item *.mov; Pop-Location }
+$ErrorActionPreference = 'Stop'; Remove-Item raw\a.mov
+$ErrorActionPreference = 'Stop'⏎Set-StrictMode -Version Latest⏎$t = Join-Path (Get-Location) 'raw'⏎if (Test-Path -LiteralPath $t) {⏎    Remove-Item -LiteralPath $t -Recurse -Force⏎}⏎Write-Output 'done'
+$ErrorActionPreference = 'SilentlyContinue'; Get-Item nothing; Remove-Item raw\a.mov
+$ErrorActionPreference = 'Continue'; Remove-Item nothing; Remove-Item raw\a.mov
+Remove-Item raw\a.mov -ErrorAction Stop; Write-Output 'ok'
+Write-Output ok; if (Test-Path raw) {⏎  # the old films⏎  Remove-Item raw -Recurse -Force⏎}
+#requires -Version 5⏎Remove-Item raw\a.mov

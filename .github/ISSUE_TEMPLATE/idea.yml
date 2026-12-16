@@ -1,0 +1,27 @@
+name: Suggest an idea
+description: Describe something you want to do in Savrion.
+title: "[Idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This idea will be public. Please use made-up examples and keep private information out.
+        For security concerns, read SECURITY.md.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Tell us about a task and where you get stuck today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would make that easier?
+      description: A short example is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: How do you handle it now?

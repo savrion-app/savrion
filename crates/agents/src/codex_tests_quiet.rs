@@ -1,0 +1,111 @@
+//! Moments in which the user saw nothing, or the wrong words.
+
+use super::tests::{Alone, alone};
+use super::*;
+
+fn told(a: &mut Alone) -> Vec<Out> {
+    std::iter::from_fn(|| a.out.try_recv().ok()).collect()
+}
+
+fn answers(a: &mut Alone) -> Vec<Value> {
+    let all = std::iter::from_fn(|| a.to.try_recv().ok());
+    let answer = |v: &Value| v["id"] == 7 && v["method"].is_null();
+    all.filter(answer).map(|v| v["result"].clone()).collect()
+}
+
+fn asked(a: &mut Alone) -> Option<(Id, Question)> {
+    told(a).into_iter().find_map(|o| match o {
+        Out::Ask { ask, question, .. } => Some((ask, question)),
+        _ => None,
+    })
+}
+
+fn chose(id: &str) -> Vec<Given> {
+    vec![Given {
+        answers: vec![id.into()],
+        text: None,
+    }]
+}
+
+/// As the schema of Codex 0.144 has it.
+fn form(turn: Value) -> Value {
+    let schema = json!({ "type": "object", "properties": { "team": { "type": "string", "enum": ["Web", "App"] } }, "required": ["team"] });
+    json!({ "id": 7, "method": "mcpServer/elicitation/request", "params": { "threadId": "t", "turnId": turn,
+        "serverName": "tracker", "mode": "form", "message": "Where does it go?", "requestedSchema": schema, "_meta": null } })
+}
+
+#[test]
+fn overloaded_servers_are_shown_while_codex_tries_again() {
+    let mut a = alone(Setting::AskMe);
+    told(&mut a);
+    for n in 1..=5 {
+        let error = json!({ "message": format!("Reconnecting... {n}/5"), "codexErrorInfo": "serverOverloaded" });
+        a.says(json!({ "method": "error", "params": { "threadId": "t", "turnId": "turn", "willRetry": true, "error": error } }));
+    }
+    let wait = |o: Out| match o {
+        Out::Body {
+            body: Body::ConnectionWaiting { attempt, next },
+            ..
+        } => Some((attempt, next)),
+        _ => None,
+    };
+    let shown: Vec<_> = told(&mut a).into_iter().filter_map(wait).collect();
+    assert_eq!(shown, [(2, None), (3, None), (4, None), (5, None)]);
+}
+
+#[test]
+fn a_used_up_budget_is_not_a_limit_that_passes() {
+    let p = known_problem(&json!({ "message": "x", "codexErrorInfo": "sessionBudgetExceeded" }));
+    assert!(
+        p.kind == ProblemKind::Other && p.text.contains("budget"),
+        "{p:?}"
+    );
+}
+
+#[test]
+fn a_question_of_an_mcp_server_waits_for_the_user() {
+    // Codex doesn't always know the turn.
+    for turn in [json!("turn"), Value::Null] {
+        let mut a = alone(Setting::AskMe);
+        told(&mut a);
+        a.says(form(turn));
+        assert!(answers(&mut a).is_empty());
+        let (ask, question) = asked(&mut a).expect("no question");
+        assert_eq!(question.parts[0].answers.len(), 3);
+        let given = chose("2");
+        a.chat.command(In::Answer { ask, given });
+        let yes = json!({ "action": "accept", "content": { "team": "App" }, "_meta": null });
+        assert_eq!(answers(&mut a), [yes]);
+    }
+}
+
+#[test]
+fn stop_answers_the_server_and_closes_the_question() {
+    let mut a = alone(Setting::AskMe);
+    a.says(form(json!("turn")));
+    let (ask, _) = asked(&mut a).expect("no question");
+    a.chat.command(In::Stop);
+    let no = json!({ "action": "decline", "content": null, "_meta": null });
+    assert_eq!(answers(&mut a), std::slice::from_ref(&no));
+    let gone = |o: &Out| matches!(o, Out::Body { body: Body::Expired { question }, .. } if *question == ask);
+    assert!(told(&mut a).iter().any(gone));
+    let given = chose("1");
+    a.chat.command(In::Answer { ask, given });
+    assert!(answers(&mut a).is_empty());
+    // And no new one comes while it stops.
+    a.says(form(json!("turn")));
+    assert!(asked(&mut a).is_none());
+    assert_eq!(answers(&mut a), [no]);
+}
+
+#[test]
+fn what_cant_be_shown_is_refused_and_the_chat_says_so() {
+    let mut a = alone(Setting::AskMe);
+    told(&mut a);
+    let mut v = form(json!("turn"));
+    v["params"]["requestedSchema"]["properties"]["team"] = json!({ "type": "object" });
+    a.says(v);
+    assert_eq!(answers(&mut a)[0]["action"], "decline");
+    let note = |o: &Out| matches!(o, Out::Body { body: Body::Note { text }, .. } if text.contains("“tracker”"));
+    assert!(told(&mut a).iter().any(note));
+}

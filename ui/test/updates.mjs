@@ -1,0 +1,49 @@
+// A new version of Savrion: one quiet line, what is new, and never in the middle of work. node test/updates.mjs, after npm run demo
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { wait, withEdge } from './edge.mjs'
+
+const SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true })
+const until = async (p, js, what) => { for (let i = 0; i < 100; i++) { if (await p.run(`!!(${js})`)) return; await wait(50) } throw new Error(`${what} never came`) }
+await withEdge(async (p) => {
+  const load = async (q) => { await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the window'); await wait(300) }
+  const click = async (s, t = '') => { await p.run(`[...document.querySelectorAll(${JSON.stringify(s)})].find((b) => b.innerText.includes(${JSON.stringify(t)}) || b.ariaLabel === ${JSON.stringify(t)}).click()`); await wait(150) }
+  const text = (s) => p.run(`document.querySelector(${JSON.stringify(s)})?.innerText ?? null`), asked = () => p.run(`updatesAsked.filter((w) => w.do !== 'state' && w.do !== 'typed')`)
+  const shot = async (n) => { if (SHOTS) writeFileSync(join(SHOTS, n + '.png'), await p.shot()) }
+  const general = async () => { await click('.side button', 'Settings'); await wait(200); await click('.set-n button, .side button', 'General'); await until(p, `document.querySelector('[aria-label=Updates]')`, 'the updates') }
+  await p.size(1440, 900)
+
+  // Nothing to say: no line, and without a place to look no buttons either.
+  await load('?full&still'); assert.equal(await text('.upd'), null); await general(); assert.match(await text('[aria-label=Updates]'), /Savrion 0\.1\.0/); assert.equal(await p.run(`document.querySelectorAll('[aria-label=Updates] button').length`), 0)
+
+  // One is ready. It says so in one line, and nothing opens by itself.
+  await load('?full&still&newversion'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /New version\s+Restart when it suits you/); assert.equal(await text('[role=dialog]'), null); await shot('line')
+  await click('.upd'); assert.match(await text('.upd-d'), /Savrion 0\.2\.0[\s\S]*You have 0\.1\.0[\s\S]*twice as fast[\s\S]*Your chats stay/); await shot('new'); await p.size(480, 700); await wait(200); assert.match(await text('.upd-d'), /Restart when/, 'it stays when the sidebar folds away'); await shot('new-480'); await p.size(1440, 900)
+  await p.key('Escape'); await until(p, `!document.querySelector('[role=dialog]')`, 'the end of the window'); assert.deepEqual(await asked(), [])
+  await click('.upd'); await click('.upd-d .b', 'Restart'); await click('.upd-d .b', 'Restart'); assert.deepEqual(await asked(), [{ do: 'install', anyway: false }], 'a second click does nothing'); assert.match(await text('.upd-d'), /comes back in a few seconds/)
+
+  // A task works: it waits, says for what, and can be told not to.
+  await load('?full&still&newversion&busywork'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await click('.upd'); assert.match(await text('.upd-d .acts'), /Restart when they’re done/); await click('.upd-d .b', 'Restart'); assert.match(await text('.upd-d'), /isn’t done yet/); await shot('waits')
+  await click('.upd-d .b', 'Fine'); assert.match(await text('.upd'), /Restarts after “/); await click('.upd'); await click('.upd-d .b', 'Don’t restart'); assert.equal((await asked()).at(-1).do, 'cancel'); await p.key('Escape'); await until(p, `/Restart when it suits you/.test(document.querySelector('.upd').innerText) && !document.querySelector('.upd-d')`, 'the line as it was')
+
+  // A website that an agent started would end: that is asked first.
+  await load('?full&still&newversion&serves'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await click('.upd'); await click('.upd-d .b', 'Restart'); assert.match(await text('.upd-d'), /This ends “localhost:5173”/); await click('.upd-d .b', 'Later'); assert.equal((await asked()).at(-1).do, 'cancel')
+  await click('.upd'); await click('.upd-d .b', 'Restart'); await click('.upd-d .b', 'Restart anyway'); assert.deepEqual((await asked()).at(-1), { do: 'install', anyway: true })
+
+  // This version came just now. Once looked at, the line is gone.
+  await load('?full&still&updated'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /Savrion is now 0\.2\.0/); await click('.upd'); await click('.upd-d .b', 'Close'); await until(p, `!document.querySelector('.upd')`, 'the end of the line'); assert.deepEqual(await asked(), [{ do: 'seen' }])
+
+  // Settings: look now, what came of it, and off.
+  await load('?full&still&looks'); assert.equal(await text('.upd'), null); await general(); await click('[aria-label=Updates] .b', 'Check now'); await until(p, `/40%/.test(document.querySelector('[aria-label=Updates]').innerText)`, 'how far it is'); await until(p, `/0\\.2\\.0 is ready/.test(document.querySelector('[aria-label=Updates]').innerText)`, 'the new one'); await shot('settings'); await click('[aria-label=Updates] .b', 'What is new'); assert.match(await text('.upd-d'), /twice as fast/); await p.key('Escape'); await until(p, `!document.querySelector('[role=dialog]')`, 'the end of the window'); assert.match(await text('main, .set-in'), /Updates/)
+  await click('[role=switch]', 'Look for new versions'); assert.deepEqual((await asked()).at(-1), { do: 'on', on: false })
+  await p.size(480, 800); await wait(250); assert.equal(await p.run(`document.documentElement.scrollWidth > innerWidth`), false); await shot('settings-480'); await p.size(1440, 900)
+  await load('?full&still&looks&nonet'); await general(); await click('[aria-label=Updates] .b', 'Check now'); await until(p, `/no connection/.test(document.querySelector('[aria-label=Updates]').innerText)`, 'why not')
+  await load('?full&still&noinstall'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await click('.upd'); assert.match(await text('.upd-d [role=alert]'), /still have 0\.1\.0/); await shot('failed')
+
+  // The window asks whether something is typed, before it goes on by itself.
+  await load('?full&still&newversion'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await p.run(`Object.keys(localStorage).filter((k) => k.startsWith('draft:')).forEach((k) => localStorage.removeItem(k))`); const typed = async () => { await p.run(`askTyped()`); await wait(100); return p.run(`updatesAsked.filter((w) => w.do === 'typed').at(-1)`) }
+  assert.deepEqual(await typed(), { do: 'typed', any: false, now: false }); await p.run(`document.querySelector('textarea').focus()`); await p.type('half a thought'); await wait(700); assert.equal((await typed()).any, true); assert.equal((await typed()).now, true)
+  assert.deepEqual(p.errors, [])
+})
+console.log('Updates are right')

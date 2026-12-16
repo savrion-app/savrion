@@ -1,0 +1,3 @@
+/* On top of the styles of temml. Its signs look small next to Geist. */
+.md math { font-size: 1.14em }
+.math-b { overflow-x: auto; overflow-y: hidden; padding: 4px 0; max-width: 100% } .math-b math.tml-display { width: max-content; min-width: 100% }

@@ -1,0 +1,456 @@
+import { memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { tell, undoMerge } from './ask'
+import { MergeLine, offer } from './merge'
+import { type Diff, flowOf, Lines } from './diff'
+import { Finding, type Hit, type Look, spots } from './find'
+import { B, base, clock, count, cx, dir, Icon, Mark, Menu, type MenuItem, Over, Pm } from './kit/kit'
+import { fold, selected } from './nav'
+import { noDiff, readDiff, useDiff } from './changes'
+import { Ghost, useFiles } from './panel'
+import { Path } from './rowview'
+import { shown, shown as plain, shownName } from './shown'
+import { agentName, ask, busy, chatOf, keep, shell, useSignal, useTask, world } from './store'
+import { clashing, intoOf, short } from './tasks'
+import { part } from './part'
+import { direct } from './works'
+import { keyOf, useSettings } from './theme'
+import type { FileChange, Problem, Task } from './types'
+import { Runs } from './runs-open'
+import { Checks, notNow, runChecks, stopChecks, useChecks } from './checks'
+import { act, go, layerOpen, looked, medium, nextTask, readTo, say, scale, speak, tight, useUi, type View, view, waitingTasks } from './ui'
+
+/// A line as you see it: its number, and whether it was taken away. The number stays right when the diff around it changes.
+type At = { line: number; sign: string }
+type Comment = At & { id: number; file: string; /** The last line, when there are more. */ to?: At; code: string; text: string; fix: boolean; open: boolean }
+/// What you read and wrote stays on this computer until you send it.
+type Mine = { read: string[]; comments: Comment[] }
+const stamp = (f: FileChange) => `${f.path} ${f.added} ${f.removed} ${f.state}`
+/// Files that a person rarely has to read. They stand under the others and don't count as unread.
+const dull = (f: FileChange) => f.binary || /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|go\.sum|composer\.lock|Gemfile\.lock)$|\.(snap|min\.js|map)$/i.test(f.path)
+
+const indexOf = (d: Diff, c: At) => d.num.findIndex((n, i) => n === c.line && (d.sign[i] === '-') === (c.sign === '-') && d.sign[i] !== '@')
+const atOf = (d: Diff, i: number): At => ({ line: d.num[i], sign: d.sign[i] })
+const linesOf = (c: Comment) => (c.to ? `Lines ${c.line} to ${c.to.line}` : `Line ${c.line}`)
+
+/// The line at the top of the view, and how far above the view it starts. It stays there whatever changes around it: a file that
+/// is read, another width, a comment. It's also how you find your place again. Without a line: the top of the file.
+type Place = { file: string; at: At | null; off: number }
+const places = new WeakMap<View, Place>()
+const kept = () => keep.get<Record<string, Place>>('places', {})
+
+export function Review({ id, file }: { id: string; file?: string }) {
+  const task = useTask(id)
+  return task ? <Open key={task.id} task={task} file={file} /> : <div className="empty">This task is gone.</div>
+}
+/// Which changes you chose to see of a task, as long as the window is open.
+const choice = new Map<string, string>()
+function Open({ task, file }: { task: Task; file?: string }) {
+  useUi()
+  const [since, setSince] = useState<string | null>(choice.get(task.id) ?? null), { files, state, problem, again: readAgain } = useFiles(task, since), key = 'review:' + task.id, me = useRef(view()).current
+  const [mine, setMine] = useState<Mine>(() => keep.get<Mine>(key, { read: [], comments: [] }))
+  const save = (m: Mine) => { setMine(m); keep.set(key, m.read.length || m.comments.length ? m : null) }
+  const toChat = () => { go({ at: 'chat', task: task.id }); setTimeout(() => act.focus?.(), 60) }
+  const box = useRef<HTMLDivElement>(null), parts = useRef(new Map<string, Part>()).current
+  const [cur, setCur] = useState<Sel | null>(null), [rest, setRest] = useState(false), [at, setAt] = useState(''), [sending, setSending] = useState(false), [wrap, setWrap] = useState(() => keep.get('wrap', false)), [menu, setMenu] = useState(false)
+  const main = useMemo(() => files?.filter((f) => !dull(f)) ?? [], [files]), other = useMemo(() => files?.filter(dull) ?? [], [files])
+  const shown = useMemo(() => (rest ? [...main, ...other] : main.length ? main : other), [main, other, rest])
+  const isRead = (f: FileChange) => mine.read.includes(stamp(f)), left = main.filter((f) => !isRead(f)).length
+  const unsent = mine.comments.filter((c) => c.text.trim()), who = agentName(task.agent), ready = task.state === 'ready', waits = busy(task) || task.state === 'question', small = tight()
+  useEffect(() => { looked(task); readTo(task) }, [task.seq])
+  // Once it's merged you are back in the chat, to go on there. Not when you began to read or write something in the meantime.
+  const hands = useRef(false), was = useRef(task.state)
+  useEffect(() => {
+    if (task.state === 'merging') hands.current = false
+    else if (was.current === 'merging' && task.state === 'merged') { save({ ...mine, read: [] }); if (!hands.current && !unsent.length) toChat() }
+    was.current = task.state
+  }, [task.state])
+
+  // ---------- your place
+  const place = useRef<Place | null>(null), own = useRef(-1)
+  const topOf = (el: HTMLElement) => el.getBoundingClientRect().top - box.current!.getBoundingClientRect().top + box.current!.scrollTop
+  /// Puts the line of your place back at the top. A file that isn't read yet only has its own top, until it's there.
+  const put = () => {
+    const b = box.current, p = place.current, s = p && parts.get(p.file)
+    if (!b || !p || !s) return
+    let y = topOf(s.el)
+    if (!p.at) y += p.off * scale()
+    else if (s.d) { const i = indexOf(s.d, p.at); y += s.y(i < 0 ? Math.max(0, s.d.num.findIndex((n) => n >= p.at!.line)) : i) + p.off * scale() }
+    if (Math.abs(b.scrollTop - y) > 0.5) { b.scrollTop = y; own.current = b.scrollTop }
+  }
+  const note = () => {
+    const y = box.current!.scrollTop, f = shown.findLast((x) => { const p = parts.get(x.path); return p && topOf(p.el) <= y + 1 }), s = f && parts.get(f.path)
+    if (!s) return
+    const rel = y - topOf(s.el), l = s.d && rel > 46 * scale() ? s.at(rel) : null
+    place.current = l ? { file: f.path, at: atOf(s.d!, l[0]), off: l[1] / scale() } : { file: f.path, at: null, off: Math.max(0, rel) / scale() }
+  }
+  const bring = (p: Place) => { place.current = p; put(); setAt(p.file) }
+  const show = (path: string) => bring({ file: path, at: null, off: 0 })
+  const again = useRef(put); again.current = put
+  // Before the window draws, so you never see anything jump.
+  useLayoutEffect(() => {
+    const b = box.current!, ro = new ResizeObserver(() => again.current()); ro.observe(b); for (const c of b.children) ro.observe(c)
+    return () => ro.disconnect()
+  }, [])
+  useLayoutEffect(() => { again.current(); peek() })
+  /// The header of the next file doesn't peek over the bottom edge with half a button: it shows once there is room for all of it.
+  const peek = () => {
+    const b = box.current
+    if (!b) return
+    const end = b.getBoundingClientRect().bottom
+    for (const h of b.querySelectorAll<HTMLElement>('.sect > header')) { const r = h.getBoundingClientRect(), on = r.top < end && r.bottom > end; if (on !== h.hasAttribute('data-peek')) h.toggleAttribute('data-peek', on) }
+  }
+  // Where you were the last time. When you come from a file somewhere else, that file.
+  useLayoutEffect(() => {
+    if (!files?.length || place.current) return
+    const was = places.get(me) ?? (file ? null : kept()[task.id]), to = was && files.some((f) => f.path === was.file) ? was : file && files.some((f) => f.path === file) ? { file, at: null, off: 0 } : { file: shown[0].path, at: null, off: 0 }
+    if (main.length && other.some((f) => f.path === to.file)) setRest(true)
+    bring(to)
+  }, [files])
+  useEffect(() => {
+    const off = () => { const p = place.current; if (!p) return; places.set(me, p); keep.set('places', { ...Object.fromEntries(Object.entries(kept()).filter(([id]) => world.tasks.has(id))), [task.id]: p }) }
+    addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off() }
+  }, [])
+  useEffect(() => {
+    const b = box.current!
+    const on = () => {
+      peek()
+      // The last files can't reach the top of the view, so a scroll of our own doesn't decide which file is open.
+      if (Math.abs(b.scrollTop - own.current) < 1) return
+      own.current = -1; note()
+      const p = shown.findLast((f) => { const x = parts.get(f.path); return x && topOf(x.el) <= b.scrollTop + 60 }); if (p) setAt(p.path)
+    }
+    b.addEventListener('scroll', on, { passive: true }); return () => b.removeEventListener('scroll', on)
+  }, [shown])
+
+  // ---------- what you do with it
+  const read = (f: FileChange, on = !isRead(f)) => {
+    save({ ...mine, read: on ? [...mine.read, stamp(f)] : mine.read.filter((x) => x !== stamp(f)) })
+    if (on) { const i = shown.indexOf(f), n = [...shown.slice(i + 1), ...shown.slice(0, i)].find((x) => !isRead(x)); if (n) show(n.path) }
+  }
+  const comment = (file: string, x: number, y = x) => {
+    const d = parts.get(file)?.d
+    if (!d) return
+    let a = Math.min(x, y), b = Math.max(x, y)
+    while (a < b && d.sign[a] === '@') a++
+    while (b > a && d.sign[b] === '@') b--
+    if (d.sign[a] === '@') return
+    const from = atOf(d, a), to = b > a ? atOf(d, b) : undefined, same = (p?: At, q?: At) => p?.line === q?.line && (p?.sign === '-') === (q?.sign === '-')
+    const was = mine.comments.find((c) => c.file === file && same(c, from) && same(c.to, to))
+    setCur({ file, a, b })
+    if (was) save({ ...mine, comments: mine.comments.map((c) => (c === was ? { ...c, open: true } : c)) })
+    else save({ ...mine, comments: [...mine.comments, { id: Date.now(), file, ...from, to, code: d.text.slice(a, b + 1).join('\n'), text: '', fix: true, open: true }] })
+  }
+  const change = (c: Comment | null, old: Comment) => save({ ...mine, comments: c ? mine.comments.map((x) => (x.id === old.id ? c : x)) : mine.comments.filter((x) => x.id !== old.id) })
+  const onWay = useRef(false)
+  const send = async () => {
+    // A second press while the first is on its way would send everything twice.
+    if (!unsent.length || onWay.current) return
+    onWay.current = true; setSending(true)
+    const r = await tell({ cmd: 'task.send', args: { task: task.id, text: unsent.map(asMessage).join('\n\n'), files: [], when: 'after_step' } })
+    onWay.current = false; setSending(false)
+    if (!r) return
+    // What you wrote in the meantime wasn't sent, so that stays.
+    const now = keep.get<Mine>(key, { read: [], comments: [] }), more = now.comments.filter((c) => !unsent.some((u) => u.id === c.id && u.text === c.text))
+    save({ ...now, comments: more })
+    const v = view(); if (!more.length && 'task' in v && v.task === task.id) go({ at: 'chat', task: task.id })
+  }
+  /// What changed after you looked: the engine then doesn't merge, and says which files. Also when that happened during the 10 seconds.
+  const [late, setLate] = useState<Problem | null>(null), newer = late ?? (ready ? task.problem : null), fresh = newer?.detail?.split('\n').map((x) => x.trim()).filter(Boolean) ?? []
+  const stuck = clashing(task), merge = () => {
+    if (!ready) return
+    if (stuck) return go({ at: 'chat', task: task.id })
+    if (task.running_checks) { say('Merge waits until your checks are done'); return }
+    // A merge takes everything, so first you see everything.
+    if (since) { see(null); say('A merge takes everything, so here is all of it. Look, then merge'); return }
+    // `state` belongs to the list on the screen. A new one, asked for right now, could hold something you never saw.
+    if (!state || !files) return
+    setLate(null)
+    ask({ cmd: 'task.merge', args: { task: task.id, seen: state, message: null } }).catch((p: Problem) => { if (p.detail) { setLate(p); speak(p.text) } else say(p.text) })
+  }
+  // The list is read again, and what changed isn't read anymore.
+  useEffect(() => {
+    if (!newer) return
+    readAgain()
+    const now = keep.get<Mine>(key, { read: [], comments: [] }); save({ ...now, read: now.read.filter((x) => !fresh.some((f) => x.startsWith(f + ' '))) })
+  }, [newer])
+  const showNew = () => { const f = files?.find((f) => fresh.includes(f.path)); if (f) { if (other.includes(f)) setRest(true); show(f.path); setCur(null); void diffOf(f).then((d) => { const i = d ? d.sign.findIndex((s) => s === '+' || s === '-') : -1; if (d && i >= 0) toLine(f.path, i, d) }) } }
+
+  const diffOf = async (f: FileChange) => parts.get(f.path)?.d ?? (noDiff(f) ? null : readDiff(task, f, since).catch(() => null))
+  const toLine = (file: string, a: number, d: Diff, b = a) => { setCur({ file, a, b }); bring({ file, at: atOf(d, a), off: (-box.current!.clientHeight * 0.3) / scale() }) }
+  const jumps = useRef(0), lastJ = useRef(0)
+  /// To the next place where a change starts, over all files, also the ones that aren't read yet.
+  const jump = async (dir: 1 | -1) => {
+    const turn = ++jumps.current, n = shown.length, from = Math.max(0, shown.findIndex((f) => f.path === (cur?.file ?? (at || shown[0]?.path))))
+    for (let k = 0; k <= n; k++) {
+      const f = shown[(((from + dir * k) % n) + n) % n], d = f && (await diffOf(f))
+      if (turn !== jumps.current) return
+      if (!d) continue
+      const starts = d.sign.flatMap((s, i) => ((s === '+' || s === '-') && (i === 0 || d.sign[i - 1] === ' ' || d.sign[i - 1] === '@') ? [i] : [])), now = k === 0 && cur?.file === f.path ? cur.a : -1
+      const i = now >= 0 ? (dir > 0 ? starts.find((x) => x > now) : starts.findLast((x) => x < now)) : dir > 0 || k === 0 ? starts[0] : starts.at(-1)
+      if (i !== undefined) return toLine(f.path, i, d)
+    }
+  }
+  const nextComment = async () => {
+    const c = mine.comments, n = c[(c.findIndex((x) => x.id === lastJ.current) + 1) % c.length], f = n && files?.find((x) => x.path === n.file), d = f && (await diffOf(f))
+    if (d) { lastJ.current = n.id; const a = Math.max(0, indexOf(d, n)); toLine(n.file, a, d, n.to ? Math.max(a, indexOf(d, n.to)) : a) }
+  }
+  /// Marks more or fewer lines, for a comment without a mouse.
+  const grow = (by: 1 | -1) => {
+    const d = cur && parts.get(cur.file)?.d
+    if (!cur || !d) return
+    const head = (cur.head ?? cur.b) + by, tail = cur.tail ?? cur.a
+    if (d.sign[head] && d.sign[head] !== '@') setCur({ file: cur.file, a: Math.min(head, tail), b: Math.max(head, tail), head, tail })
+  }
+  const remark = (here: FileChange | undefined) => {
+    const s = selected(), d = here && parts.get(here.path)?.d
+    if (s) { getSelection()?.removeAllRanges(); comment(s.file, s.a, s.b) }
+    else if (cur && (cur.file === here?.path || !at)) comment(cur.file, cur.a, cur.b)
+    else if (d) comment(here.path, Math.max(0, d.sign.findIndex((x) => x === '+' || x === '-')))
+  }
+  const wrapping = (on: boolean) => { setWrap(on); keep.set('wrap', on) }
+
+  useLayoutEffect(() => { act.merge = merge; act.comment = comment; return () => { act.merge = undefined; act.comment = undefined } })
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || layerOpen()) return
+      const k = e.key.toLowerCase(), typing = (e.target as Element).closest?.('input,textarea'), here = shown.find((f) => f.path === at) ?? shown[0]
+      const f = k === 'f7' ? () => void jump(e.shiftKey ? -1 : 1) : e.ctrlKey && e.shiftKey && k === 'm' ? merge : typing || e.ctrlKey || e.altKey ? null
+        : e.shiftKey && (k === 'arrowdown' || k === 'arrowup') ? (cur ? () => grow(k === 'arrowdown' ? 1 : -1) : null)
+        : k === 'e' ? () => { const f = here && isRead(here) ? shown.find((x) => !isRead(x)) : here; if (f) read(f, true) }
+        : k === 'c' ? () => remark(here) : k === 'j' ? () => void nextComment() : k === 's' ? () => void send() : k === 'w' ? () => wrapping(!wrap)
+        : k === 'z' && task.state === 'merging' ? () => undoMerge(task) : null
+      if (f) { e.preventDefault(); f() }
+    }
+    addEventListener('keydown', on); return () => removeEventListener('keydown', on)
+  })
+  useEffect(() => { if (task.state === 'merged') speak(`Merged into ${intoOf(task)}`) }, [task.state])
+
+  // ---------- which changes you see, and how
+  const cols = useCols(box, wrap), chat = chatOf(task)
+  useSignal(chat.signal); useEffect(() => { void chat.load() }, [chat])
+  // Before every message of yours the engine keeps how the files were. Since the first message is the same as everything.
+  // After a merge it counts from the first message that came then: what is merged isn't a change anymore.
+  const rows = chat.rows.list, mark = rows.findLastIndex((r) => r.k === 'me' && r.commit), cut = rows.findLastIndex((r, i) => i < mark && r.k === 'line' && r.icon === 'merge')
+  const asks = rows.slice(cut + 1).flatMap((r) => (r.k === 'me' && r.commit ? [{ text: r.text.split('\n')[0], at: r.at, commit: r.commit }] : [])).slice(chat.more && cut < 0 ? 0 : 1).reverse()
+  useEffect(() => { if (since && chat.state === 'ready' && cut >= 0 && !asks.some((m) => m.commit === since)) see(null) })
+  // What you see here is what a merge from the chat may take too.
+  useEffect(() => { if (ready && state && !since && chat.state === 'ready') offer(task, state) })
+  const see = (commit: string | null) => { if (commit) choice.set(task.id, commit); else choice.delete(task.id); place.current = null; setCur(null); setSince(commit) }
+  const items: MenuItem[] = [
+    ...(asks.length ? [{ t: 'Everything this task changed', radio: true, on: !since, do: () => see(null) },
+      ...asks.map((m, i) => ({ t: i ? `Since “${short(m.text, 40)}”` : 'Since your last message', sub: i ? undefined : short(m.text, 44), r: clock(m.at), radio: true, on: since === m.commit, do: () => see(m.commit) })), null] : []),
+    { t: 'Wrap long lines', r: keyOf('wrap'), radio: true, on: wrap, do: () => wrapping(!wrap) }, null,
+    { t: 'Find', icon: 'search', r: keyOf('find'), do: () => act.find?.() }, { t: 'Next change', icon: 'arrow-down', r: 'F7', do: () => void jump(1) }, { t: 'Previous change', icon: 'arrow-up', r: 'Shift F7', do: () => void jump(-1) },
+    ...(left ? [{ t: 'Mark all as read', icon: 'check', do: () => save({ ...mine, read: [...new Set([...mine.read, ...main.map(stamp)])] }) } as const] : []),
+  ]
+  const more = <span className="drop down"><B k="gho" h={26} icon="ellipsis" lab="Which changes you see, and how" aria-haspopup="menu" aria-expanded={menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(!menu)} />{menu && <Menu className="see end" label="Which changes you see, and how" items={items} close={() => setMenu(false)} />}</span>
+
+  const into = intoOf(task), all = (main.length ? main : other).length
+  // The heading says what is left to do. While the agent still works, only what it changed so far.
+  const heading = !files ? '' : waits || task.state !== 'ready' ? `${count(all, 'file')} changed` : left ? (left === 1 ? 'Read this file' : `Read these ${left} files`) : `All ${count(all, 'file')} read`
+  const [list, setList] = useState(false)
+  // The menus stand somewhere else in a small window, so they close when it changes.
+  useEffect(() => { setMenu(false); setList(false) }, [small])
+  const fileItems: MenuItem[] = shown.map((f) => ({ t: shownName(base(f.path)), sub: f.why ? short(plain(f.why), 60) : sizeOf(f), lead: <i className={cx('mcheck', isRead(f) && 'in')}>{isRead(f) && <Icon n="check" z={11} />}</i>, on: f.path === at, do: () => show(f.path) }))
+  // Only says it. Whether to read first is up to you.
+  // Merge always works, but it is only the bright button when nothing is left to read or to send.
+  const calm = ready && !left && !unsent.length
+  // While your checks run, the engine refuses a merge. The button says so and waits.
+  const goes = !!task.programs?.length && !task.deleted && !task.put.archived
+  const run = !!task.running_checks, ownN = useChecks(task.project)?.saved?.checks.length ?? 0
+  const here = shown.find((f) => f.path === at) ?? shown[0], eFile = here && isRead(here) ? shown.find((x) => !isRead(x)) : here
+  const says = waits ? `${who} is still busy with this` : ready ? [left && `${count(left, 'file')} not read yet`, unsent.length && `${count(unsent.length, 'comment')} not sent yet`].filter(Boolean).join(', ') : ''
+  const sinceText = since && <p className="since" data-since><span>Only since “{short(asks.find((m) => m.commit === since)?.text ?? 'an earlier message', 40)}”</span><button type="button" className="more" onClick={() => see(null)}>Show everything</button></p>
+  // Beside the sidebar: on the right it stands right of the code, also in the page, so that Tab goes the way you see.
+  const right = useSettings().sidebar === 'right', cards = !small && <div className="review-l" data-part="panel"><header><h2>{heading}</h2>{more}</header>
+          {sinceText}
+          <div className="scroll" tabIndex={-1}>
+            {main.map((f) => <FileCard key={f.path} f={f} on={at === f.path || (!at && f === shown[0])} read={isRead(f)} n={mine.comments.filter((c) => c.file === f.path).length} show={() => show(f.path)} mark={() => read(f)} />)}
+            {other.length > 0 && main.length > 0 && <button type="button" className="nav quiet" aria-expanded={rest} onClick={() => setRest(!rest)}><Icon n="chevron-right" className="tw" /><span>{count(other.length, 'other file')}</span></button>}
+            {rest && main.length > 0 && other.map((f) => <FileCard key={f.path} f={f} on={at === f.path} read={isRead(f)} n={0} show={() => show(f.path)} mark={() => read(f)} />)}
+            <Checks task={task} />
+            {goes && <div className="runs-s"><Suspense fallback={null}><Runs task={task} /></Suspense></div>}
+          </div></div>
+  return (
+    <div className="review">
+      <div className="review-m" onWheel={() => { hands.current = true }} onPointerDown={() => { hands.current = true }} onKeyDown={() => { hands.current = true }}>
+        {!right && cards}
+        <div className="review-r">
+          {small && <header className="review-top"><span className="drop"><button type="button" className="rtitle" aria-haspopup="menu" aria-expanded={list} data-opens={list ? 'on' : undefined} onClick={() => setList(!list)}><h2>{heading}</h2><Icon n="chevron-down" z={14} /></button>
+            {list && <Menu className="see" label="Changed files" items={fileItems} close={() => setList(false)} />}</span><span className="gap" />{more}</header>}
+          {small && sinceText}
+          {small && <div className="checks-s"><Checks task={task} />{goes && <Suspense fallback={null}><Runs task={task} /></Suspense>}</div>}
+          <div className="review-d scroll bare" ref={box} tabIndex={-1} data-part="chat">
+            <Over>{problem && <div className="empty"><p>{problem.text}</p></div>}
+            {!files && !problem && <Ghost n={9} />}
+            {files?.length === 0 && <div className="empty"><p>{since ? 'Nothing has changed since that message.' : 'Nothing has changed.'}</p></div>}
+            {shown.map((f) => <Section key={f.path + since} as={waits ? null : state} task={task} f={f} from={since} box={box} parts={parts} read={isRead(f)} mark={() => read(f)} eKey={f === eFile} cur={cur?.file === f.path ? cur : null} cols={cols}
+              comments={mine.comments.filter((c) => c.file === f.path)} pick={(a, b, done) => { if (done) comment(f.path, a, b); else setCur({ file: f.path, a, b }) }} change={change} first={f === shown[0]} />)}</Over>
+          </div>
+          <Finding box={() => box.current} look={reviewFinds(shown, diffOf, toLine)} stamp={`${since} ${task.lines.added} ${task.lines.removed} ${shown.length}`} />
+        </div>
+        {right && cards}
+      </div>
+      {newer && task.state === 'ready' && <div className="newer" role="status"><Mark s="warn" /><span title={fresh.join('\n')}>{newer.text}</span>{fresh.length > 0 && <B h={26} onClick={showNew}>Show {fresh.length === 1 ? 'what changed' : 'the first one'}</B>}</div>}
+      <footer className="bar">
+        {direct(task) ? <><B k="gho" icon="message-square" onClick={() => go({ at: 'chat', task: task.id })}>Chat</B><span className="gap" />{unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span>{sending ? 'Sending' : `Send ${count(unsent.length, 'comment')}`}</span></B>}<Suspense fallback={null}><DirectActs task={task} /></Suspense></> : task.state === 'merging' ? <MergeLine task={task} /> : <>
+          {task.state !== 'merged' && <B k="gho" icon="message-square" onClick={() => go({ at: 'chat', task: task.id })}>Chat</B>}{task.state !== 'merged' && <span className="gap" />}
+          {task.state === 'merged' ? <><MergeLine task={task} />
+            {tight() ? <B k="gho" icon="square-pen" lab="New task" onClick={() => go({ at: 'new' })} /> : <B k="gho" keys={medium() ? undefined : keyOf('new')} onClick={() => go({ at: 'new' })}>New task</B>}
+            {waitingTasks().length > 0 && !tight() && <B k="gho" keys={medium() ? undefined : keyOf('next')} onClick={nextTask}>Next that needs you</B>}
+            {unsent.length > 0 && <B icon="undo-2" off={sending} onClick={() => void send()}>{sending ? 'Sending' : `Send ${count(unsent.length, 'comment')}`}</B>}
+            <B k="pri" icon="message-square" onClick={toChat}>Go on in the chat</B></> : <>
+            {says && !run && <small>{says}</small>}
+            {run ? <><small role="status">Merge waits for your checks</small><B k="gho" icon="pause" onClick={() => stopChecks(task)}>Stop checks</B></>
+              : ownN > 0 && !waits && <B k="gho" icon="play" off={!!notNow(task)} title={notNow(task) ?? 'Runs the task’s changed code on this computer'} onClick={() => runChecks(task)}>Run checks</B>}
+            {unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span>{sending ? 'Sending' : `Send back ${count(unsent.length, 'comment')}`}</span></B>}
+            {/* Where it can go besides your own folder. Nothing is sent by this click: the page shows first what goes. */}
+            {!waits && task.lines.files > 0 && !tight() && <B k="gho" onClick={() => (task.github?.pull && !task.github.merged && task.github.state === state ? go({ at: 'pull', project: task.project, number: task.github.pull }) : go({ at: 'send', task: task.id }))}>{task.github?.pull && !task.github.merged ? (task.github.state === state ? `Pull request #${task.github.pull}` : `Push to #${task.github.pull}`) : 'Pull request'}</B>}
+            {stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'def'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : undefined} keys={!ready || run || medium() ? undefined : keyOf('merge')} onClick={merge}>Merge into {into}</B>}</>}
+        </>}
+      </footer>
+    </div>
+  )
+}
+/// So that the agent knows exactly which lines you mean, with the lines themselves when there aren't many. Those were written by an agent
+/// and go out in your name. So every one of them has a > in front, in a fence that is longer than any in the code, whatever signs it holds.
+export function asMessage(c: Omit<Comment, 'id' | 'open'>) {
+  const code = c.code.split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/).map(shown), old = c.sign === '-' && (!c.to || c.to.sign === '-') ? 'removed ' : '', fence = '`'.repeat(1 + Math.max(2, ...(c.code.match(/`+/g) ?? []).map((x) => x.length)))
+  const what = `${shownName(c.file).replace(/`/g, "'")}, ${old}${c.to ? `lines ${c.line} to ${c.to.line}` : `line ${c.line}`}`, shows = !c.code.trim() || code.length > 40 ? [] : [fence, ...code, fence].map((l) => `> ${l}`)
+  return `${[`On ${what}${shows.length ? '. This is the code there, not my words:' : ':'}`, ...shows].join('\n')}\n\n${c.text.trim()}${c.fix ? '' : '\nOnly answer this, don’t change anything.'}`
+}
+/// How many signs fit on a line of code, when long lines go on below themselves. 0: they don't.
+function useCols(box: RefObject<HTMLDivElement | null>, on: boolean) {
+  const [cols, setCols] = useState(0)
+  useLayoutEffect(() => {
+    if (!on) return
+    const b = box.current!, probe = document.createElement('i')
+    probe.className = 'probe'; probe.textContent = '0'.repeat(100); b.append(probe)
+    const look = () => { const k = scale(); setCols(Math.max(10, Math.floor((b.clientWidth - 54 * k - 20) / (probe.getBoundingClientRect().width / 100) + 0.001))) }
+    const ro = new ResizeObserver(look); ro.observe(b); ro.observe(probe); look()
+    return () => { ro.disconnect(); probe.remove() }
+  }, [on])
+  return on ? cols : 0
+}
+/// Without the agent's own reason for a file, its card says how much changed. That tells you how long it takes to read.
+const sizeOf = (f: FileChange) => f.binary ? 'Not text' : f.state === 'added' ? `New, ${count(f.added, 'line')}` : f.state === 'removed' ? `Deleted, ${count(f.removed, 'line')}` : f.state === 'renamed' && !f.added && !f.removed ? 'Only renamed' : count(f.added + f.removed, 'changed line')
+const FileCard = ({ f, on, read, n, show, mark }: { f: FileChange; on: boolean; read: boolean; n: number; show: () => void; mark: () => void }) => (
+  <div className={cx('fcard', on && 'on')}>
+    <button type="button" className={cx('check', read && 'in')} role="checkbox" aria-checked={read} aria-label={`${shownName(base(f.path))} is read`} onClick={mark}><i>{read && <Icon n="check" z={13} />}</i></button>
+    <button type="button" className="fcard-b" data-path={f.path} title={shownName(f.path)} aria-current={on || undefined} onClick={show}><b>{shownName(base(f.path))}</b><Pm a={f.added} d={f.removed} />{f.why ? <small className="why-f" dir="auto">{shown(f.why)}</small> : <small>{sizeOf(f)}, in {shownName(dir(f.path).slice(0, -1)) || 'the top folder'}</small>}{n > 0 && <em>{count(n, 'comment')}</em>}</button>
+  </div>
+)
+
+type Sel = { file: string; a: number; b: number; /** The end that moves, and the one that stays. */ head?: number; tail?: number }
+/// `y`: where a line stands in this file. `at`: which line stands there, and how far above it starts.
+type Part = { el: HTMLElement; d: Diff | null; y: (line: number) => number; at: (y: number) => [number, number] | null }
+
+const DirectActs = part(() => import('./folder').then((m) => m.DirectActs))
+type SProps = { /** The state the list is of. Another one, and the lines are read again too: what you see is what gets merged. */ as: string | null; task: Task; f: FileChange; from: string | null; box: RefObject<HTMLDivElement | null>; parts: Map<string, Part>; read: boolean; mark: () => void; /** The file that E marks: only it shows the key. */ eKey: boolean; cur: Sel | null; cols: number; comments: Comment[]; pick: (a: number, b: number, done: boolean) => void; change: (c: Comment | null, old: Comment) => void; first: boolean }
+function Section({ as, task, f, from: since, box, parts, read, mark, eKey, cur, cols, comments, pick, change, first }: SProps) {
+  const [near, setNear] = useState(first), { d, problem } = useDiff(task, f, near, since, as), el = useRef<HTMLElement>(null), k = scale(), h = 22 * k, gap = 28 * k
+  // A diff is read shortly before you get there.
+  useEffect(() => {
+    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { setNear(true); io.disconnect() } }, { root: box.current, rootMargin: '1500px 0px' })
+    io.observe(el.current!); return () => io.disconnect()
+  }, [])
+  const now = useRef({ pick, cur }); now.current = { pick, cur }
+  /// Press a number for one line, drag for more, or press Shift for everything from the marked line to here.
+  const tap = useRef((i: number, e: PointerEvent | null) => {
+    const was = now.current.cur, from = e?.shiftKey && was ? (i < was.a ? was.b : was.a) : i
+    if (!e) return now.current.pick(i, i, true)
+    getSelection()?.removeAllRanges()
+    const b = box.current!, page = document.documentElement; let to = i, x = e.clientX, y = e.clientY, frame = 0
+    const pick = (done: boolean) => now.current.pick(Math.min(from, to), Math.max(from, to), done)
+    const look = () => {
+      // Over the edge of the view it scrolls on.
+      const r = b.getBoundingClientRect(), head = 46 * scale(), by = y < r.top + head ? y - r.top - head : y > r.bottom - 16 ? y - r.bottom + 16 : 0
+      if (by) b.scrollTop += Math.max(-24, Math.min(24, by / 2))
+      const l = document.elementFromPoint(Math.max(r.left + 4, Math.min(r.right - 12, x)), Math.max(r.top + head + 2, Math.min(r.bottom - 4, y)))?.closest<HTMLElement>('.dl[data-l]')
+      if (l && el.current!.contains(l) && +l.dataset.l! !== to) { to = +l.dataset.l!; pick(false) }
+      frame = by ? requestAnimationFrame(look) : 0
+    }
+    const mv = (m: PointerEvent) => { x = m.clientX; y = m.clientY; frame ||= requestAnimationFrame(look) }
+    const up = (m: PointerEvent) => {
+      cancelAnimationFrame(frame); page.classList.remove('picking'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up)
+      if (m.type !== 'pointerup') return
+      if (Math.abs(m.clientY - e.clientY) > 3) { x = m.clientX; y = m.clientY; look(); cancelAnimationFrame(frame) }
+      pick(true)
+    }
+    page.classList.add('picking'); pick(false)
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up)
+  }).current
+  // A comment stands below the last line it's about.
+  const at = d ? comments.map((c) => { const i = indexOf(d, c); return { c, i, end: c.to ? Math.max(i, indexOf(d, c.to)) : i } }).sort((a, b) => a.end - b.end) : []
+  const flow = d && flowOf(d, h, gap, cols)
+  useLayoutEffect(() => {
+    const segs = () => [...el.current!.querySelectorAll<HTMLElement>('[data-from]')], top = (x: HTMLElement) => x.getBoundingClientRect().top - el.current!.getBoundingClientRect().top
+    parts.set(f.path, {
+      el: el.current!, d,
+      y: (i) => { const s = segs().findLast((x) => +x.dataset.from! <= i); return s ? top(s) + flow!.pos[i] - flow!.pos[+s.dataset.from!] : 0 },
+      at: (y) => {
+        const s = segs().findLast((x) => top(x) <= y)
+        if (!s) return null
+        const a = +s.dataset.from!, z = +s.dataset.to!; let i = Math.min(z - 1, flow!.at(y - top(s), a, z))
+        if (d!.sign[i] === '@') i++
+        return i >= 0 && i < d!.length ? [i, y - top(s) - flow!.pos[i] + flow!.pos[a]] : null
+      },
+    })
+    return () => { parts.delete(f.path) }
+  })
+  const none = noDiff(f), body: ReactNode[] = [], open = at.find((x) => x.c.open && x.i >= 0), marked = open ? { a: open.i, b: open.end } : cur
+  if (d) {
+    let from = 0
+    const seg = (to: number) => <Seg key={'s' + from} d={d} from={from} to={to} h={h} gap={gap} cols={cols} mark={marked} tap={tap} />
+    for (const { c, i, end } of at) {
+      if (end >= from) { body.push(seg(end + 1)); from = end + 1 }
+      body.push(<CommentBox key={c.id} c={c} change={change} lost={i < 0} who={agentName(task.agent)} />)
+    }
+    if (from < d.length) body.push(seg(d.length))
+  }
+  return (
+    <section ref={el} className={cx('sect', read && 'read')} aria-label={shownName(f.path)} data-path={f.path}>
+      <header><Path p={f.path} /><Pm a={f.added} d={f.removed} /><span className="gap" />{/* The window only opens what is in the folder of the task. */}
+        {f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) && <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path)} />}<B icon={read ? 'check' : undefined} keys={read || !eKey ? undefined : keyOf('read')} aria-pressed={read} onClick={mark}>{read ? 'Read' : 'Mark as read'}</B></header>
+      {tight() && f.why && <p className="sect-why" dir="auto">{shown(f.why)}</p>}
+      {none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="code">{body}</div> : <div style={{ height: (f.added + f.removed + 8) * h }}>{near && <Ghost n={6} />}</div>}
+    </section>
+  )
+}
+type SegProps = { d: Diff; from: number; to: number; h: number; gap: number; cols: number; mark: { a: number; b: number } | null; tap: (i: number, e: PointerEvent | null) => void }
+const Seg = memo(({ d, from, to, h, gap, cols, mark, tap }: SegProps) => <div data-from={from} data-to={to}><Lines d={d} from={from} to={to} h={h} gap={gap} cols={cols} mark={mark} onLine={tap} /></div>,
+  (a, b) => a.d === b.d && a.from === b.from && a.to === b.to && a.h === b.h && a.gap === b.gap && a.cols === b.cols && ((a.mark?.a === b.mark?.a && a.mark?.b === b.mark?.b) || !(inside(a) || inside(b))))
+const inside = ({ mark: m, from, to }: SegProps) => !!m && m.b >= from && m.a < to
+
+function CommentBox({ c, change, lost, who }: { c: Comment; change: SProps['change']; lost: boolean; who: string }) {
+  const el = useRef<HTMLTextAreaElement>(null), [text, setText] = useState(c.text)
+  useEffect(() => { if (c.open) el.current?.focus() }, [c.open])
+  const done = () => change(text.trim() ? { ...c, text, open: false } : null, c)
+  const kind = <span className="seg" role="radiogroup" aria-label="What should happen"><button type="button" role="radio" aria-checked={!c.fix} onClick={() => change({ ...c, text, fix: false }, c)}>Answer only</button><button type="button" role="radio" aria-checked={c.fix} onClick={() => change({ ...c, text, fix: true }, c)}>Answer and fix</button></span>
+  return (
+    <div className="comment">
+      <div className="comment-h"><b>{linesOf(c)}</b><small>{lost ? 'changed since you wrote this' : 'not sent yet'}</small><span className="gap" />{kind}
+        {!c.open && <B k="gho" h={26} icon="pencil" lab="Edit" onClick={() => change({ ...c, open: true }, c)} />}<B k="gho" h={26} icon="x" lab="Remove the comment" onClick={() => change(null, c)} /></div>
+      {c.open ? <><textarea ref={el} rows={2} dir="auto" value={text} aria-label={`Comment on ${linesOf(c).toLowerCase()}`} placeholder={`Ask ${who} something about ${c.to ? 'these lines' : 'this line'}`} onChange={(e) => { setText(e.target.value); c.text = e.target.value }}
+        onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done() } }} />
+        <div className="comment-f"><small>Enter keeps it. Nothing is sent yet.</small><span className="gap" /><B h={26} off={!text.trim()} onClick={done}>Keep</B></div></> : <p dir="auto">{c.text}</p>}
+    </div>
+  )
+}
+/// How Find looks through the changes: over the text of all files, also the ones that aren't read yet.
+const reviewFinds = (files: FileChange[], diffOf: (f: FileChange) => Promise<Diff | null>, toLine: (file: string, a: number, d: Diff) => void): Look => async function* (q) {
+  const size = files.reduce((n, f) => n + f.added + f.removed + 8, 0) || 1; let before = 0
+  for (const f of files) {
+    const d = await diffOf(f), hits: Hit[] = []
+    if (d) for (let i = 0; i < d.length; i++) {
+      if (d.sign[i] === '@') continue
+      const n = spots(fold(d.text[i]), q).length
+      for (let k = 0; k < n; k++) hits.push({ key: `${f.path} ${i} ${k}`, at: (before + ((f.added + f.removed + 8) * i) / d.length) / size, show: () => toLine(f.path, i, d), part: () => document.querySelector<HTMLElement>(`.sect[data-path="${CSS.escape(f.path)}"] .dl[data-l="${i}"] > span`), n: k })
+    }
+    before += f.added + f.removed + 8
+    yield hits
+  }
+}
+
+/// A file of the copy, in the user's own editor. Only the window can do that, and it checks again that the file is in the copy.
+const edit = (task: Task, path: string) => void shell()?.openEditor({ task: task.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file'))

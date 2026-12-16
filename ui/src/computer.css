@@ -1,0 +1,7 @@
+.dialog .path { font: 400 12.5rem/18rem var(--mono); overflow-wrap: anywhere; unicode-bidi: plaintext; user-select: text }
+.more-g > p { margin-top: 8px; font-size: 14rem; line-height: 22rem; color: var(--s); text-wrap: pretty }
+.more-g ul { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; font: 400 12.5rem/20rem var(--mono) }
+.more-g li { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; user-select: text }
+.more-g li .i { flex: none; color: var(--d) }
+[data-wait] { max-width: 620rem }
+[data-wait] small { color: var(--d); white-space: nowrap }

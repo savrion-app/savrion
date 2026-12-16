@@ -1,0 +1,43 @@
+import { Fragment, useCallback, useMemo, useState } from 'react'
+import { tell } from './ask'
+import { AgentLogo, Savrion, B, count, Icon, Mark, signOf } from './kit/kit'
+import { KeptAfter } from './set-held'
+import { bytes, useAsk } from './setdata'
+import { useSignal, useWorld, sAny } from './store'
+import { openTask } from './ui'
+import type { TaskState } from './types'
+
+/// Settings, Resources: what each task takes of this computer now.
+
+const words: Record<TaskState, string> = { starting: 'Starting', working: 'Working', question: 'Waiting for you', stopped: 'Stopped by you', failed: 'Failed', ready: 'Ready to review', answered: 'Answered', done: 'Done', merging: 'Merging', merged: 'Merged' }
+export function Resources() {
+  const w = useWorld(); useSignal(sAny)
+  const { data, problem, again } = useAsk({ cmd: 'resources.read', args: {} }, 'resources', 2000), drive = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), disk = drive.data?.storage, r = data?.resources
+  const [held, setHeld] = useState(0), read = drive.again, changed = useCallback(() => void read(), [])
+  const copies = useMemo(() => new Map(disk?.copies.map((c) => [c.task, c.size])), [disk])
+  if (!r) return <div className="set-in">{problem ? <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p> : <div className="wait-s tall" aria-label="Measuring" />}</div>
+  const load = new Map(r.loads.filter((l) => l.task).map((l) => [l.task!, l])), own = r.loads.find((l) => !l.task), sum = r.loads.reduce((n, l) => n + l.memory, 0)
+  const live = [...w.tasks.values()].filter((t) => !t.deleted && (load.has(t.id) || (t.state !== 'merged' && copies.has(t.id)))).sort((a, b) => (load.get(b.id)?.memory ?? 0) - (load.get(a.id)?.memory ?? 0) || b.since.localeCompare(a.since))
+  const merged = [...copies].filter(([id]) => w.tasks.get(id)?.state === 'merged' && !load.has(id)), known = new Set([...live.map((t) => t.id), ...merged.map(([id]) => id)]), rest = [...copies].filter(([id]) => !known.has(id))
+  const add = (l: [string, number][]) => l.reduce((n, [, s]) => n + s, 0), size = (id: string) => (copies.has(id) ? bytes(copies.get(id)!) : disk ? '0' : '…')
+  // Everything that isn't Savrion's: the rest of what is in use.
+  const other = Math.max(0, r.memory - r.free - sum), pct = (n: number) => `${(n / r.memory) * 100}%`
+  // Only when deleting something here would help.
+  const full = !!disk && disk.size > 0 && disk.free < disk.size * 0.05 && held > 0
+  return <div className="set-in res">
+    <div className="res-h"><h2>Agents on this computer</h2><span><b>{bytes(sum)}</b> of {bytes(r.memory)} of memory</span></div>
+    <div className="res-bar" role="img" aria-label={`Savrion and its agents use ${bytes(sum)}, other programs ${bytes(other)}, and ${bytes(r.free)} is free`}>{r.loads.filter((l) => l.memory).sort((a, b) => b.memory - a.memory).map((l) => <i key={l.task ?? 'own'} style={{ width: pct(l.memory) }} title={`${l.task ? w.tasks.get(l.task)?.title ?? 'A task' : 'Savrion itself'}, ${bytes(l.memory)}`} />)}<u style={{ width: pct(other) }} title={`Other programs, ${bytes(other)}`} /></div>
+    <p className="res-k"><i />Savrion and its agents<u />Other programs<s />Free, {bytes(r.free)}<span>Processor: {Math.round(r.cpu)}% in use</span></p>
+    <div className="tab" role="table" aria-label="Tasks">
+      <div role="row" className="tab-h"><span role="columnheader">Task</span><span role="columnheader">State</span><span role="columnheader">Memory</span><span role="columnheader">Processor</span><span role="columnheader">Disk</span></div>
+      {live.map((t) => { const l = load.get(t.id); return <Fragment key={t.id}><button type="button" role="row" className="tab-r" title={`Open ${t.title}`} onClick={() => openTask(t)}><span role="cell"><AgentLogo a={t.agent} z={15} /><b>{t.title}</b></span><span role="cell"><Mark s={l || t.state !== 'answered' ? signOf(t.state) : 'idle'} />{l ? words[t.state] : t.state === 'question' || t.state === 'ready' ? words[t.state] : t.state === 'answered' ? 'Asleep' : words[t.state]}</span><span role="cell" className={l ? 'much' : undefined}>{l ? bytes(l.memory) : '0'}</span><span role="cell">{l ? `${Math.round(l.cpu)}%` : '0%'}</span><span role="cell">{size(t.id)}</span></button>
+        {l?.goes_on.map((g) => <div role="row" key={g.id} className="tab-r res-g"><span role="cell"><Icon n="globe" z={14} className="dim" /><b title={g.name}>{g.name}</b><small title="goes on until you stop it">goes on until you stop it</small></span><span role="cell"><B k="gho" h={26} aria-label={`Stop ${g.name}`} onClick={() => void tell({ cmd: 'task.program.stop', args: { task: t.id, program: g.id } }).then(() => again())}>Stop</B></span><span role="cell">{bytes(g.memory)}</span><span role="cell" /><span role="cell" /></div>)}</Fragment> })}
+      <div role="row" className="tab-r"><span role="cell"><Savrion z={15} /><b title="Savrion itself">Savrion itself</b><small title="the window and its engine">the window and its engine</small></span><span role="cell" /><span role="cell" className="much">{bytes(own?.memory ?? 0)}</span><span role="cell">{Math.round(own?.cpu ?? 0)}%</span><span role="cell">{disk ? bytes(disk.other + disk.chats + disk.files) : '…'}</span></div>
+      {merged.length > 0 && <div role="row" className="tab-r"><span role="cell"><Mark s="merged" z={15} /><b title={count(merged.length, 'merged task')}>{count(merged.length, 'merged task')}</b><small title="their copies of the code">their copies of the code</small></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell" className="much">{bytes(add(merged))}</span></div>}
+      {rest.length > 0 && <div role="row" className="tab-r"><span role="cell"><Icon n="trash" z={15} className="dim" /><b title={count(rest.length, 'deleted task')}>{count(rest.length, 'deleted task')}</b><small title="their copies stay for 30 days, for Undo">their copies stay for 30 days, for Undo</small></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell">{bytes(add(rest))}</span></div>}
+    </div>
+    <p className="set-foot"><Icon n="moon" z={15} /><span>An agent without work goes to sleep after 5 minutes and then takes no memory. Nothing is lost, and your next message wakes it. Savrion sets no limits.</span></p>
+    {disk && <p className="set-foot res-d"><Icon n="database" z={15} /><span>{full ? <>The disk is nearly full: {bytes(disk.free)} is free. What is kept below takes {bytes(held)}, until you delete it for good.</> : <>{bytes(disk.free)} is still free on the drive with Savrion’s own files, {disk.folder}.</>}</span></p>}
+    <KeptAfter sum={setHeld} changed={changed} />
+  </div>
+}

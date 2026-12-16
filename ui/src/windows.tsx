@@ -1,0 +1,100 @@
+import { arrived, remove } from './beside'
+import { takeBackDraft } from './composer'
+import { Menu } from './kit/kit'
+import type { WinSaid } from './link'
+import { search, toggle } from './nav'
+import { agentPrefs, elsewhere, keep, mine, sAny, seen, shell, sTask, sWorld, useSignal, wins, world } from './store'
+import { bringBack, short } from './tasks'
+import { keyOf, reread } from './theme'
+import type { Id, Task } from './types'
+import { act, cols, go, medium, nextTask, openTask, say, sUi, togglePanel, ui, vacate, view } from './ui'
+
+/// Windows with one chat: what the desktop window says about them, and what you can do with them. The same file works in the main
+/// window and in those windows, where `mine` is the chat. The desktop side is chats.rs.
+
+const boxOf = (id: Id) => {
+  const out: Record<string, string> = {}, k = 'draft:' + id
+  for (let i = 0; i < localStorage.length; i++) { const n = localStorage.key(i)!; if (n === k || n.startsWith(k + ':')) out[n] = localStorage.getItem(n)! }
+  return out
+}
+export function hear(h: WinSaid) {
+  if (h.is === 'list') {
+    wins.all = h.all; if (!mine) keep.set('windows', h.all.length ? h.all : null)
+    const v = view(); if (!mine && 'task' in v && elsewhere(v.task)) vacate()
+    wins.s.fire(); sWorld.fire(); sUi.fire()
+  } else if (h.is === 'close') {
+    // What you typed goes along. A file that is still being added is waited for, as long as the window waits.
+    void Promise.resolve(act.save?.()).finally(() => shell()?.windows?.({ do: 'done', draft: mine ? boxOf(mine) : {} }))
+  } else if (h.is === 'left') {
+    takeBackDraft(h.task)
+    // Not only from the storage both windows have: what was written there last may come a moment later.
+    if (h.draft) { for (const k of Object.keys(boxOf(h.task))) if (!(k in h.draft)) localStorage.removeItem(k); for (const [k, v] of Object.entries(h.draft)) localStorage.setItem(k, v) }
+    for (const k of ['panel', 'panelW']) localStorage.removeItem(`${k}:${h.task}`)
+    const t = world.tasks.get(h.task)
+    if (t?.deleted) say(`“${short(t.title)}” is deleted`, { undo: () => void bringBack([t]) })
+    else if (h.then === 'beside') arrived(h.task)
+    else if (h.then === 'open') { go({ at: 'chat', task: h.task }); setTimeout(() => act.focus?.()) }
+  } else {
+    const { go: g } = h, t = g.task ? world.tasks.get(g.task) : undefined
+    if (g.view) go(g.view); else if (g.search) { if (!search.open) toggle(true) } else if (t && !t.deleted) openTask(t); else if (g.auto) go({ at: 'auto', id: g.auto }); else if (g.new) { go({ at: 'new' }); setTimeout(() => act.focus?.()) }
+  }
+}
+
+/// `mouse`: it was dragged out, so the window comes where the pointer is.
+export async function popOut(id: Id, mouse = false) {
+  const w = shell()?.windows, t = world.tasks.get(id); if (!w || !t) return
+  if (elsewhere(id)) return void w({ do: 'open', task: id })
+  // First this window lets go of it, with everything that stands in its box. So the chat is never open twice.
+  if (cols().includes(id) || ('task' in view() && (view() as { task: Id }).task === id)) await act.save?.()
+  wins.all = [...wins.all, { task: id, top: false, narrow: false }]
+  const v = view(), was = v
+  if (cols().includes(id)) remove(id)
+  const now = view(); if ('task' in now && now.task === id) vacate()
+  wins.s.fire(); sUi.fire()
+  await new Promise((r) => setTimeout(r))
+  await w({ do: 'open', task: id, mouse }).catch(() => { wins.all = wins.all.filter((x) => x.task !== id); wins.s.fire(); go(was); say('This window couldn’t open') })
+}
+const back = (then: 'open' | 'beside') => void shell()?.windows?.({ do: 'leave', then })
+/// Ctrl Shift N: out of the main window, and from its own window back into it.
+export const ownKey = (t: Task | undefined) => { if (mine) back('open'); else if (t) void popOut(t.id) }
+/// Ctrl W: the side panel, then this side, then this window. The main window never closes with it.
+export function closeKey() {
+  if (document.querySelector('.panel') && (medium() ? ui.over === 'panel' : ui.panel)) return togglePanel()
+  const v = view(); if (mine) void shell()?.windows?.({ do: 'leave', then: 'nothing' }); else if (cols().length && 'task' in v) remove(v.task)
+}
+
+/// The three dots of a window with one chat.
+export function OwnMenu({ close, more }: { close: () => void; more: () => void }) {
+  useSignal(wins.s)
+  const me = wins.all.find((w) => w.task === mine), w = shell()?.windows
+  return <Menu className="end" style={{ minWidth: 'min(300rem, calc(100vw - 16px))' }} label="This window" close={close} items={[
+    { t: 'Back to the main window', icon: 'undo-2', r: keyOf('own'), do: () => back('open') }, { t: 'Put beside the main chat', icon: 'panel-right', do: () => back('beside') }, null,
+    { t: 'Stay on top', icon: me?.top ? 'check' : 'pin', on: !!me?.top, do: () => void w?.({ do: 'top', on: !me?.top }) }, { t: me?.narrow ? 'Make wide' : 'Make narrow', icon: 'panel-left', do: () => void w?.({ do: 'narrow', on: !me?.narrow }) }, null,
+    { t: 'Next that needs you', icon: 'arrow-down', r: keyOf('next'), do: nextTask },
+    { t: 'This task…', icon: 'ellipsis', do: more }, null, { t: 'Close window', icon: 'x', r: 'Ctrl W', do: () => void w?.({ do: 'leave', then: 'nothing' }) }]} />
+}
+
+// ---------- what all windows have together
+
+// Every window keeps its choices in the same place, and hears here when another one changed something.
+addEventListener('storage', (e) => {
+  if (e.key === 'settings') reread()
+  else if (e.key === 'seen') { const was = seen.all; seen.all = keep.get('seen', was); for (const id in seen.all) if (was[id] !== seen.all[id]) sTask(id).fire(); sAny.fire() }
+  else if (e.key === 'zoom') { ui.zoom = keep.get('zoom', 1); shell()?.window.zoom(ui.zoom); sUi.fire() }
+  else if (e.key === 'detail') { ui.detail = keep.get('detail', ui.detail); sUi.fire() }
+  else if (e.key === 'agents-off' || e.key === 'agent-models') { agentPrefs.off = keep.get('agents-off', []); agentPrefs.model = keep.get('agent-models', {}); agentPrefs.s.fire() }
+})
+// The last used chat is the one whose window you came to last.
+addEventListener('focus', () => { const v = view(); if ('task' in v && world.tasks.has(v.task)) keep.set('recent', [{ id: v.task, at: new Date().toISOString() }, ...keep.get<{ id: Id; at: string }[]>('recent', []).filter((x) => x.id !== v.task)].slice(0, 8)) })
+
+if (mine) {
+  const id = mine
+  let title = ''
+  const look = () => {
+    const t = world.tasks.get(id), n = t ? `${t.title} - Savrion` : 'Savrion'
+    if (n !== title) { title = n; document.title = n; void shell()?.windows?.({ do: 'title', text: n }) }
+    // Deleted, here or somewhere else. The main window says so, with Undo. A moment later, so that the engine has heard it.
+    if (world.ready && (!t || t.deleted)) setTimeout(() => { const t = world.tasks.get(id); if (!t || t.deleted) void shell()?.windows?.({ do: 'leave', then: 'nothing' }) }, 500)
+  }
+  sTask(id).sub(look); sWorld.sub(look); look()
+}

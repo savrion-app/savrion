@@ -1,0 +1,43 @@
+name: Report a bug
+description: Tell us what went wrong in Savrion.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be public. For leaked keys or bypassed permissions, stop here and read SECURITY.md.
+        Use an example project. Remove names, private code, personal paths and sign-in details.
+  - type: input
+    id: versions
+    attributes:
+      label: Savrion and Windows versions
+      description: Include the agent and its version if relevant. Write unknown if unsure.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Give the shortest steps that show the problem, including any permission setting that matters.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include a short error message if safe. Leave out raw logs and private screenshots.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before posting
+      options:
+        - label: I checked this report for private information.
+          required: true

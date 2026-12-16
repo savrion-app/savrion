@@ -1,0 +1,345 @@
+# Known limitations and test coverage
+
+Savrion is a Windows beta. Automated tests use temporary projects and simulated services. Checks with a command-line agent and a simulated model verify the integration, but cannot predict what a live model will do.
+
+**Run Savrion as a standard user.** Agents and programs they start can use your Windows permissions. Keep a separate backup, review unfamiliar projects before running code, and use Ask me when you want to approve steps. See [Permissions](#how-much-an-agent-may-decide) and [Folder trust](#a-project-that-brings-its-own-git-settings).
+
+## Windows integration
+- Windows x64 builds need testing on a separate PC with no developer tools, with old and current Git versions, and with a desktop chat app but no command-line agent. Discovery tests use temporary programs. An executable header check cannot establish that an agent starts or can sign in.
+- Save as writes the complete file before replacement. If another program edits that destination during the save, its changes may still be lost.
+1. The browser's menu on right click is switched off, but not yet checked in the real window. (The keys are proven.)
+2. Notifications, the number on the taskbar and the tray are built and tested through a seam. Not yet seen on a real screen: the look of a notification, Allow from it, the tray menu and the number.
+3. The maximise button has a snap target. Opening the Windows snap menu with a physical mouse still needs verification.
+
+## Motion
+`ui/test/motion.mjs` checks the shooting star, sparks, rolling count, sunrise and pointer animation. Touch, graphics performance and the full range of window sizes need checks in the desktop app. The first sunrise animation can drop a frame in headless Edge.
+
+## Waiting for Codex
+1. Tests with Codex 0.144.4 and a simulated model cover a delayed answer after more than ten minutes and a cancelled question. Whether a live model waits for a long-running script is unverified. The integration uses experimental calls that can change between versions.
+2. Away from Windows nothing looks whether a hook still runs, so there a question that Codex gave up stays until the end of the turn.
+
+## Questions of tools (MCP), busy servers and no credit
+Tests cover simulated requests for information from tools and simulated provider errors. Live MCP servers, overload and exhausted credit remain unverified. Codex does not report a retry time.
+
+## Agent versions and billing
+
+- The integration tests cover Claude Code 2.1.206 and Codex 0.144.4 with simulated services. Support for later versions relies in part on documented interfaces. Check the version shown in Settings if behaviour differs.
+- Live subscription usage compared with a terminal session has not been measured. Claude's choice between a plan and an API key has not been verified with a paid account. Codex manages billing through its own settings.
+- Large MCP tool lists can increase request size because descriptions are sent with each request.
+- Newer Claude versions may ask for permission to read results from background commands. Project instructions on network shares may omit imported files.
+- Earlier Codex versions can begin a step when a permission request fails. Stopping the step afterwards may be too late to prevent changes. Prefer a version with hook failure handling.
+- Version warnings compare against tested versions. They do not check for the latest release online.
+
+## Claude Code
+
+- The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
+- Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
+
+## Subagents
+Built from the official types of the Claude Agent SDK, the schema of codex.exe and the open source of Codex, and tested with the fake agent and made-up messages. Not yet seen with a real agent:
+1. Whether Claude's `stop_task` also stops a subagent that Claude waits for. The documentation only speaks of a running task. If it doesn't, the button stays on "Stopping".
+2. What a subagent used: Claude gives its own total, Codex the fresh input and the output. The two can't be compared.
+3. A message to one running subagent isn't possible, because neither agent lets us. A message with "Now" stops the turn, and with it Claude's subagents.
+4. Subagent model selection and concurrency controls are unavailable.
+5. Older conversations may lack the role, question or end state of a subagent.
+6. The engine reads the chat to build the initial list. Large-chat loading and rendering under heavy activity have only limited test coverage.
+
+## Going on after a merge
+- Headless browser tests cover scrolling, sending, streaming, folding and resizing. Touch, direct scrollbar dragging and middle-button scrolling need desktop testing.
+- Savrion tells the agent when a merge refreshes its files. The response of a live Claude or Codex session has not been verified.
+
+## Working in your own folder, and chats without one
+The screens work in the demo, in Edge (test/folder.mjs, test/sizes.mjs), and with the real engine and its test agent (a script in Edge, not the app itself). Still open:
+- The line in a chat after bringing files back says "Brought back" only in the window where you did it: `files.undone` doesn't say which moment it went to. With a `from` in that event it would be right everywhere.
+- When Git doesn't know your name, the Commit window asks for it (`git.name`). A merge that stops on the same problem still only says so.
+- Not yet with a real Claude or Codex, and not seen in the real window: dropping a folder on it, the window of Save as, and a page that opens in the browser. The rules for what may open are tested.
+- A copy can't be turned into "in the folder itself" from its menu: that would go around Review and Merge.
+- The lines for `keeping` and `step.unkept`, and the Undo window for files that can be yours, are only tried in the demo, not with the real engine. A file outside the folder can't be opened from Review in an editor.
+- "Use its own copy" on a task that already runs stops the agent for a moment, moves the task and goes on (`inplace.tsx`). If the window closes in between, the task stays stopped, and Continue goes on.
+
+What Undo in your own folder can't do:
+- Give a file its old name back when something else has that name by now. It keeps the new name, and Undo says so.
+- Bring back a file that has no copy: more than 100 MB, only online, held by another program, or kept by Git LFS, and the largest files that nobody touched once a folder has more than 300 MB of them (or a twentieth of the free space). Before a command that can write, the chat and the agent hear once which files those are, `task.lost` says so too, and `no_undo` after. An edit that names such a file keeps it first, up to 100 MB.
+- Bring back what `.gitignore` leaves out when the file is over 10 MB or its folder has more than 2,000 files: such a change is only listed, and with more than 100 of them as one line for the folder. In a folder with more than 20,000 ignored files nothing is listed. Packages, logs and build output aren't listed either.
+- Reliably distinguish edits made concurrently by a command, a background program and a person. Check files marked “maybe” before using Undo everything. Save a separate copy of your own edits first.
+- Keep what a *command* writes outside the folder, or an edit outside it by a task in its own copy. An edit outside by a task in the folder, or a chat without one, does come back, but not a file that can hold keys. After such a task moves to a copy, its edits outside are no longer in Undo.
+- Put back a database that the project leaves out and that a command changed without naming it: that can be your own running program. It's in the list, and comes back when you choose it by name.
+- After a crash of the app in the middle of a command Savrion isn't always sure who changed a file, and says "maybe".
+- Bring back an empty folder, or on a Mac and Linux the mark that a file is a program.
+- Nothing of this was tried with a disk that is really full, a power cut, or real OneDrive files: those were imitated.
+- A commit from there runs no hooks and isn't signed. A file of Git LFS doesn't go into a pull request from the folder.
+- After a crash in the middle of moving a task to another place, its work can be in both places.
+- Programs of tasks that share a folder are shown with one of them in Resources.
+- A first scan or backup of a large folder can delay a message or the first command that writes files. Subsequent commands can still wait for a scan.
+- Finished tasks move to Earlier after a change of day and at least eight hours. The interval is fixed.
+
+## Missing tools and unavailable drives
+Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open by a test, and the demo. Still open:
+- Missing Git, inaccessible drives and antivirus interference have only been simulated.
+- Git LFS and submodules from a real server: not tried. A test only counts placeholders. Submodules inside submodules stay empty.
+- Git’s warning about folders belonging to another Windows account has only been simulated.
+- Finding agents from pnpm, Volta, Yarn, Bun, Scoop and WinGet is tested with made-up folders, not with those programs.
+- When you stop Git, Savrion tries to clean up its own locks. It cannot reliably identify every Git process, particularly across operating systems or embedded tools. Check that no other operation is active before dealing with a lock.
+- Changes made manually in a task copy may appear only after the next task action. A merge or push can refuse stale changes and refresh the list.
+- Work outside Git that hangs, such as reading a folder on a dead network drive, can't be stopped.
+- A project that is a part of a larger repository has no branch, so no pull request and no "merge into": a merge puts the files back.
+- A project that was added before this as the whole repository stays that. Take it off the list and add the folder you want.
+
+## Project setup, checks and settings
+1. From GitHub, Start from nothing, held messages, Move and the plan parts are in the window and tested with the fake agent; not yet seen with a real GitHub clone or a real Claude plan.
+2. Review, checks: what the agent ran itself comes as `task.checks`, and the engine runs the user's own checks in the copy on their click (`project.checks`, `project.checks.set`, `task.checks.run`, `task.checks.stop`, tested with the fake agent). The window has the list (Set up checks in Review, Checks in the project menu), Run checks and Stop in Review and next to Merge, and the checks as quiet steps in the chat; tested in Edge with the demo (test/chat.mjs, test/sizes.mjs). Still waiting: a run with the real engine in the real window.
+   Getting a new copy ready: built, tested with real small projects and the fake agent, not with a real agent. Open:
+   - Commands run without a sandbox, with the user's rights. There is no trial run before the first task.
+   - Secret detection is incomplete. Keep credentials out of the copy where possible and review all changes before sharing.
+   - What a command starts (a server, a database) ends with that command.
+   - Only eligible `npm ci` projects can reuse a prepared dependency folder. Other package managers use their own caches. Live tests with pnpm, Yarn, Bun, Go and uv are incomplete.
+   - Approval checks cover directly identified scripts. Review dependencies and project changes before rerunning a command.
+   - With very long names the question leaves less than 120 px of the chat at 1024x768 and 1280x720, because every command and file name stays in view before a yes.
+3. Questions, a picture per answer: the engine fills `answer.picture` (only a picture really inside the copy) and `answer.preview` (Claude's text preview); Codex gives neither. Not yet seen with a real Claude question in the real window.
+4. Open in editor: the editors are found in the usual places too (tested with made-up folders) and chosen in Settings, General. Not yet seen with a real editor. Only the known ones can be chosen, not a program of your own. Visual Studio and JetBrains don't get project files.
+5. Some settings are unavailable, including sound, language, device management, agent version selection and theme sharing. The existing settings have these limitations.
+   - Usage: no API prices and no saved resets. Use outside Savrion is only in the plan's own percentage. The numbers come from the chats: before the first change of model in a chat, its model isn't known.
+   - Models: no public tests. A task that moved to another agent counts for the last one. Passed checks are from the last run, not the first.
+   - Resources: no limits, sleep is always after 5 minutes, and copies of merged tasks can't be removed there. Only Windows gives memory and processor; elsewhere they are 0.
+   - Privacy: no connection log, no offline switch and no amounts per connection. Chats can't be exported or all deleted at once.
+   - Rules: an agent gets them as text in front of a message, so it can miss one. Savrion doesn't count how often one was broken and suggests none. Automations get them too. Not tested with the real Claude and Codex.
+   - A project: its name, main branch, env files, account and the place of its copies are only shown or not there. What its new tasks start with is kept in the window, so a task that starts elsewhere (an automation) doesn't use it.
+   - Glass effects were tested in a headless browser. Battery behaviour needs hardware testing.
+   - Windows may cache shortcut icons. Changes to the taskbar, tray and pinned icons still need testing on Windows, including changes in scaling and system colours.
+   The sidebar on the right is built and tested in Edge (test/sizes.mjs, test/motion.mjs); not yet seen in the real window: the snap menu over the maximise button in the sidebar, and dragging the window by the sidebar's top.
+6. The title-bar clock now asks the window whether it is really full screen (`window.onFullScreen`). Not yet seen in the real window with a maximised window and a hidden taskbar.
+
+## How much an agent may decide
+Full access is the default. Choose Ask me for individual approvals or Plan first to review a proposed plan before work begins. After approval, the task returns to its configured mode. Permissions have been tested with simulated requests and the pretend agent.
+
+- **Commands run with your permissions.** Automatic and saved rules use the command text and selected project files. They cannot isolate a program, determine everything it will run or prevent access to sensitive data. Use a separate environment for code you do not trust.
+- **Review permissions when a project changes.** Savrion can ask again when a recognised input changes. Related settings and dependencies may fall outside that check. Undoing removal of a rule is available until Savrion closes.
+- **Keep an independent backup.** Savrion tries to move files aside before a recognised deletion. It cannot recover every overwrite, indirect change, change by an external program, deletion outside the project or loss of Git history. Generated and ignored files have limited coverage.
+- An uncertain operation can be refused, and a file may already have been set aside when the command fails. Look under Settings → Resources → Kept after a delete. These files use disk space until you remove them. They are separate from the Windows Recycle Bin.
+- Shell behaviour varies. Automated comparisons covered Windows PowerShell 5.1. Behaviour with PowerShell 7 needs further testing.
+- Question countdowns appear in the chat. A live agent’s handling of automatic choices and “Left for you” has not been verified.
+
+## When something breaks, and keyboards
+- A page that hangs without crashing isn't noticed. Only a crash is. When all of WebView2 stops, what was typed in the last minutes can be gone, and it can open on New task instead of on your chat, because the browser writes those down later.
+- Shortcuts were tested with the signs that Russian, Ukrainian, Greek, Hebrew and Arabic keyboards send, not with such a keyboard.
+- `\(` and `$` formulas: a formula that can't be read shows as it was written. Macros of your own aren't there.
+- A table was not pasted in a real Excel or chat app.
+
+## Signing in to an agent
+- Sign-in tests simulate the agent's login flow. Opening a browser, entering a code and completing login with a live account are unverified.
+- Use the agent’s own tools to sign out and manage credentials.
+
+## Agents through ACP
+- Tried only with the pretend agent and with OpenCode 1.19.6 and a pretend model. Never with a real key or model, and no other real agent (Gemini, Goose) was tried.
+- An intermittent OpenCode test failure under load remains unexplained. Longer waits do not establish the cause.
+- An agent that the user added and that doesn't ask first: what it changes outside the project, files that can't have a copy (too large, only online) and what its commands do elsewhere can't be brought back. In a task with its own copy the project itself stays as it was.
+- While such an agent works, what the user changes in the same folder counts as "maybe" the agent's, for the whole turn.
+- Keys and sign-ins for OpenRouter and others are set in OpenCode itself (`opencode auth login`). Savrion has no screen for them, and Savrion's own sign-in button isn't there for these agents.
+- OpenCode: its helpers are off, because their questions never arrive. Something the user forbade in OpenCode's own settings asks instead. Tools of its own MCP servers ask, but weren't tried.
+- The protocol tells no tokens per message that can be trusted, so Settings, Usage counts nothing for these agents. No limits, no Compact.
+- A message while the agent works waits for the end of the turn. One helper can't be stopped alone.
+- The list of models of an added agent is asked once for each start of the engine, with an empty chat that some agents may keep in their own list.
+
+## Message box
+Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
+- Live handling of quoted paths, unusual characters, skill selection and input methods remains unverified.
+- Skills are known once an agent has started in the project. Before that the list has none. Commands of an agent that aren't skills aren't there.
+- The memory card does not break down token usage by file or message.
+- A new task cannot be scheduled from the message box. File references in sent messages are plain text.
+- The first file search reads names from disk and can take several seconds on large projects. Later searches reuse those names.
+- `@` begins with the files that were written last, by their time on disk. So what isn’t committed yet comes first when you changed it in the last two weeks; older uncommitted work only comes when you type its name. For a new task in its own copy there is no such order.
+- Saved prompts belong to the local window profile. Sharing across projects or devices is limited.
+
+## GitHub
+Tests use a simulated `gh` and local repositories. Live device sign-in, lists, comments, pull requests and merges still need verification on a test repository.
+- Only the project's remote on github.com. No GitHub Enterprise, no names of an ssh config, no GitLab, no Linear.
+- A task that works in your own folder can become a pull request too. After it's merged on GitHub, its changes are still in your folder without a commit, so a pull there can stop on them. A task from GitHub always gets its own copy.
+- Kept after a delete (Settings, Resources): one thing at a time, so emptying it all means a confirmation for each. Put back in the chat only says it when something else has the name now; another name is offered in Settings. What is on a drive that isn't connected isn't in the list until it is. A size can be too low with hundreds of very large folders. The uninstaller leaves these files unless the second box is ticked; its page was tried with stand-ins for the programs, not with a real install.
+- Savrion’s GitHub commits are unsigned and do not run project commit hooks.
+- After "Put mine after that one and push" no tests run by themselves. The page says so.
+- Merging on GitHub leaves your local branch and task copy unchanged.
+- Merge when CI passes has been checked with simulated required checks and dependent jobs. If a check cannot be verified, the merge waits. A window needs to be open.
+- A new name on GitHub: your own remote keeps the old name. A fork that got another name isn't recognised. Not seen with the real GitHub.
+- Use a clean clone address and Git’s normal sign-in mechanism. Savrion rejects unsupported sign-in formats and removes recognised credentials from the remote. Existing repositories and old partial clones may still contain sensitive addresses. Check them before sharing.
+- The inactivity timeout excludes submodule and large-file downloads. Those have a Stop button.
+- SSH pushes and sign-in prompts have only been tested with stand-ins.
+- Conflict resolution has been tested with local repositories and a simulated agent. Review the combination of both changes before merging.
+- Secret checks recognise some key formats and filenames. Review every outgoing change for sensitive data.
+- A team review request does not count as a personal request. Choose reviewers when opening the pull request.
+- Editing or closing a pull request is unavailable in the interface.
+- Not yet seen in the real window, and no real agent has read a quoted issue.
+
+## Automations
+- Not yet: Keep it ready to merge for a pull request.
+- The start by GitHub was only tested with a pretend `gh`, never with the real GitHub. What GitHub answers about write rights, checks and reviews comes from its documentation.
+- GitHub is asked every 2 minutes, and every 10 on the battery. A question that says "nothing changed" doesn't count for GitHub's limit; that too comes from its documentation. For checks only the newest commit of the branch is looked at, so one that failed between two looks and has a newer commit on top is missed.
+- Who has write rights can only be seen by somebody who has those rights. Without them an automation says so, and only "Everybody" works. The person who wrote the issue decides, not the one who gave it the label. Accounts of programs (Dependabot and others) never start one.
+- Posting restrictions cover recognised actions. They cannot control everything a program can do with your credentials. Avoid giving an automation more access than it needs. Concurrent activity may also be excluded from triggers.
+- A run for an issue or failed check starts from your local main branch, which may be behind GitHub.
+- Content from other people is marked as untrusted. A live agent may still follow instructions in it. Restrict who can trigger an automation and avoid Full access for untrusted input.
+- Staying awake: Windows itself confirmed the request, and that it was gone afterwards and after a crash. Not tried: a whole night, a closed lid, and Modern Standby on the battery, where Windows can still let it sleep. macOS and Linux can't do it yet.
+- They only run while the engine does. It stays on as long as one is switched on. After a restart of the computer it starts by itself only when the user chose "Start Savrion with Windows"; otherwise a missed run waits until Savrion opens, and then says why it's late.
+- Start with Windows is only tested through its stand-in. Not yet tried: a real sign-in to Windows, the real Run key, starting in the tray, and the window that gets large again from there. macOS and Linux can't do it yet.
+- The share of the plan is what the plan itself reports, so your own work at that moment counts too. Only tested with pretend numbers.
+- "Left for you" and the choices it made itself are read from what the agent writes under that heading. Whether a real agent keeps to it wasn't seen yet. The message of Windows about a run doesn't name them; the list, the run and the chat do.
+- Preliminary commands run with your permissions in the project folder. Concurrent file changes may be missed.
+- Automation instructions are text only. Each run uses local permissions.
+- Sleep, daylight saving transitions and live model behaviour still need testing on real workloads.
+
+## Files and Terminal tabs
+- Files and Terminal tabs: the engine side is done and tested (crates/engine/tests/whole/tabs.rs, with a real hidden cmd and PowerShell). Still open:
+  - Not yet used from the real window, and not with PowerShell together with the user's own profile and history.
+  - Masking of terminal output is incomplete. Keep credentials out of commands, screenshots and shared output.
+  - Programs launched outside the terminal’s process group may continue after the terminal closes. Programs you open from the terminal can display their own windows.
+  - Files changed from a terminal don't mark earlier checks as old. The state of the task (Ready or Answered) does follow them, once the window asks for the changed files again.
+  - In a folder with 20,000 files the marks of `.gitignore` come some 4 seconds after the names, and so does a new file there.
+  - Hidden cmd and PowerShell tests passed, including Ctrl+C during heavy output. Console performance can vary under load.
+  - Terminals on macOS and Linux don't exist yet.
+  - Not there, because the engine has no call for it: making, renaming and deleting a file or folder, and searching the text in files. "Find a file" reads the project folder by folder the first time, which is slow with thousands of folders; what `.gitignore` leaves out isn't found.
+  - Closing a terminal does not ask for confirmation when a program is running. Save your work first.
+  - An open file above 256 KB that another program changes shows the change only after a step of the agent, output of a terminal, or coming back to the window.
+  - PowerShell: after the window gets smaller and then exactly as wide as before, the first line you type can show lower on the screen than its prompt. The console of Windows and our screen agree on the row. It looks like PowerShell's own line editor remembers the old row. The next prompt is right again.
+  - The name you give a terminal is kept in this window only. A terminal keeps 20,000 lines on the screen, and about 1 MB comes back after reopening.
+  - Not tried with a screen reader: the output is drawn by the graphics card, and the reading mode of xterm.js is off.
+  - An own `.env` never goes along with a message from Files.
+
+## Work that doesn't fit anymore
+- With very long names in a window of 1280 x 720 the card of a clash leaves less than 120 pixels of the chat.
+- What the agent kept is only as good as the agent. Savrion looks at marks, at files that are missing or whole, and compares each file with both sides. It can't tell that a change was combined wrongly. That is what the checks and your own look are for.
+- A list of a package manager is made again by the agent, with the command we name. Savrion sees that no mark is left in it, not that it fits the list of packages.
+- A repository inside the project (a submodule) keeps the version of the project. To take the one of the task, change it yourself.
+- Between looks, and when no window is open, nothing is looked at. With a window open it looks every 30 seconds and after each turn, and only at tasks with files in a copy.
+- A folder without Git: files that you changed yourself are found when you merge, not before.
+- Two tasks: when the first is merged on GitHub and not here, the other doesn't begin by itself. With three tasks at the same lines there is one question for each two.
+- "Get what's new from GitHub" is all or nothing. When it clashes with your own commits or with files you didn't commit, you get the list, and bringing it together is for you, with Git. No agent does that in your own folder yet. New versions of links and repositories inside the project are refused there too.
+- Review shows the result of combining changes. Once the files are in the copy, you can stop the agent and finish editing there.
+
+## Chats: bringing them over, searching, and Later
+- Import tests use sample histories from simulated sessions and constructed examples. Coverage of older or unusual chat formats is incomplete.
+- Imports use Claude Code and Codex session files. Conversations stored only in third-party app indexes are unavailable.
+- Doesn't come along: what a subagent did, pictures above 2 MB, sign-ins, settings, and Codex files that are packed as `.jsonl.zst`.
+- Some older changes of Codex were saved without line numbers. Those show from line 1.
+- In languages without spaces between words (Chinese, Japanese, Thai) search finds only the beginning of a run of letters.
+- "Until CI is done" looks at GitHub while the engine runs. When a pull request has no CI at all, the task comes back after ten looks.
+- Chats that are brought over while the same chat is busy in the other program: it gets what was saved at that moment.
+- Seen in a headless Edge with made-up chats and with the engine in tests, not in the real window.
+- Importing large histories runs in the background. Search omits conversations until they have been copied.
+
+## What an agent started goes on
+- A background program without a listening port or visible window normally ends with the turn. This includes many watchers and queue workers.
+- There is no log in the line. Only the last line of one that the user started again is shown when it ends.
+- Starting again needs a program that still has its folder. A server in a container (Docker) is of Docker: it goes on by itself, and Savrion can't stop it. The same for what a program of another account or a service starts.
+- Programs managed independently by Windows may continue without appearing in Savrion.
+- A server that keeps a file to itself in a copy makes Undo, Review and the next message say "... is open in another program". Press Stop in the line first.
+- What ran in the sandbox of Codex starts again without one. That is why only a click does it.
+- The address counts as dead when nobody listens. A server that listens and answers with an error looks fine.
+- "Not running" is looked up after a turn, when you open the chat and when the window gets the focus, not all the time.
+- Only Windows. Elsewhere everything still ends with the turn.
+- Tests used simulated services and a headless browser. Live model responses in the desktop app remain unverified.
+
+## Going back in a chat, and branches
+- Simulated services cover branching and resuming sessions with the supported CLIs. Live accounts remain unverified.
+- What a command did outside the files (a database, a server, a package that was published) doesn't go back. The window says how many commands ran.
+- When Claude summed up the chat after a message, going back to before it begins a new chat of Claude with the text. Claude puts that summary in front of the older part too, so cutting there would let it know what came later.
+- Earlier versions of a chat stay until the task is deleted for good. There is no button yet to delete only one, and you can't read one without bringing it back. Search doesn't look in them.
+- A branch in the same folder has the files as they are now, not as they were. The agent is told so.
+- A branch of a chat without a folder gets a new folder. The old files stay where they were, and the agent is told where.
+- A branch doesn't take the pull request, the checks or running programs along.
+- Going on after a limit needs Savrion or its engine to run. With the computer asleep, it goes on when that wakes up.
+
+## The browser tab
+- Page actions have been tested with simulated services and a pretend agent in the desktop window. Live model behaviour on real projects remains unverified.
+- A chat of Codex that began before this has no such tool: Codex only takes it when a chat begins. An ACP agent without http servers doesn't get it. OpenCode itself wasn't tried.
+- It needs Savrion's window. With the window closed the agent hears so and goes on.
+- While a page shows an `alert` or a `confirm`, the agent waits up to a minute and then hears that the page doesn't answer. Out of sight you only see such a question when you open the tab.
+- It can't read frames of another site, drawings (`canvas`) other than as a picture, or play something that needs keys, dragging or hovering. A page that only listens to real clicks (`isTrusted`) ignores it.
+- Full access and Automatic allow page actions without asking. These actions can affect real data. Only open trusted pages and use test accounts where possible.
+- Text visible on a page may be shared with the agent or saved in a screenshot. Avoid displaying secrets. Pictures of page actions stay with the chat.
+- The page tool has no separate off switch.
+- A local preview can use project resources and make network requests. It is not an isolated environment. Keep private data outside preview folders and review unfamiliar pages before opening them.
+- Also served: 3D models (`.glb`, `.gltf`).
+- Phone and tablet are only a width and a height. The page doesn't get touch, and it still says that it's a computer.
+- Pointing needs a mouse. With the keyboard alone you can't choose an element.
+- File and line are only found when the page says so (Svelte, Astro, Vue, React in development), or when the beginning of the tag stands once in an html file of the project.
+- When the page shows a window of its own (`alert`), Windows draws that one, not we.
+- The profile of a project stays on the disk after the project is removed from Savrion.
+- Html files are only looked for near the top, not in folders such as `dist`. Typing the name opens any of them.
+- Moving to a screen with other scaling follows `devicePixelRatio`. Not seen with two real screens.
+- Only Windows. `Find in the page` needs a WebView2 of 2025 or newer.
+
+## More accounts, limits of the user, and what a project brings
+- Automated account switching tests use simulated services. Signing in to a second live account remains unverified.
+- Only Claude Code and Codex can have more accounts.
+- Another account in a chat always starts a new session. The agent's own memory of the chat stays in the first account.
+- Plugins of Codex can't be shared between accounts, and servers with a key in their settings aren't taken along.
+- The list of skills of a project in the / menu is that of the account that was heard last.
+- OpenCode and agents you add yourself don't tell their use, so limits in tokens or money don't count them. The window says so.
+- Money is only offered when the agent works with an API key. Codex tells tokens, no money.
+- Limits in tokens count what is read and written new, not what is read again. A step that began is finished, so a task can end above its limit.
+- A task that waits at a limit stays waiting when the next day or week begins. The user answers.
+- When a task has its own copy and a skill in it differs from the one that got a yes, it is left out without a message.
+- The commands that an approved skill runs by itself were shown before the yes. It isn't proved that they are held again in Ask me.
+
+## Plugins: skills, tool servers and plugins of the agents
+- Live authentication with tool servers has not been tested. Connection status depends on what the agent reports.
+- Only tool servers can be added. A skill or a plugin from a link isn't built.
+- Signing in to a server is for the user: the row shows the command to type.
+- A value that a server needs has to be an environment variable of Windows. Savrion can't keep keys for servers yet.
+- Skills that come with the agents themselves aren't in the list. Connectors of the Claude account are only known after a chat.
+- OpenCode and other agents through ACP aren't in the list, and don't get what is added here.
+- Tool servers may inherit sensitive environment variables, especially through Claude. Review each server and limit the credentials available to it.
+- Newer versions of Codex than 0.144.4 weren't tried. The order in which rules of a company or of the user's own `deniedMcpServers` count together with ours isn't proved.
+- A switch counts from the next message. While subagents work, the agent that runs keeps what it had.
+- Seen in a headless Edge with made-up lists and with the engine in tests, not in the real window.
+
+## Files in a message, and feedback
+- The beta skips HEIC decoding. The optional decoder has only seen test files. Real iPhone photos, live photos, bursts and HDR remain untested. Sending an unread attachment after its warning can still give the agent the original path.
+- Word and PowerPoint: pictures, charts, comments, headers and footers aren't in the text. The agent is told which of them are there, and where the file is.
+- Excel: 5,000 rows a sheet and 200,000 cells in all. Colours, charts and comments aren't in it.
+- PDF: no text is read out of a picture (OCR). A scan goes along as pictures, 20 pages at most. Tables become lines of text. Forms weren't tried.
+- A Word, Excel or PowerPoint file with a password isn't opened. The chip says so.
+- .doc, .xls, .ppt, Apple's and OpenDocument files only get a line with what to do.
+- The text of a PDF that you opened with its password stands in Savrion's data folder, as long as its task.
+- PDF page images and the optional HEIC decoder are Windows-only. Codex CLI discovery was checked in simulated Windows installation folders. Real ChatGPT-only and CLI installations remain untested.
+- Dropping and picking real files wasn't seen in the real window. The engine, the reader and the interface are each tested by themselves.
+- Feedback is unavailable without a configured repository. If enabled, opening a prefilled issue shares its contents with GitHub before submission. Remove private information first. Live submission and image pasting are unverified.
+
+## Installer and updates
+- The tests cover waiting for work to finish and warning about a running website separately. Starting a website during the final shutdown check still needs a combined test.
+- If a crash leaves an incomplete setup marker, setup can refuse to continue. Keep the staging folders until the contents have been checked. The empty-folder interval at the start and end of setup is difficult to reproduce.
+- The temporary installer suite passed 23 checks using stand-ins. A separate local update run passed 15 checks using temporary app copies, simulated signing material, a local server and a pretend agent. Recovery tests include holding a program file open and retrying once it is released.
+- A normal Windows installation still needs verification, including Start menu entries, uninstall registration, startup settings, interactive setup and publisher warnings.
+- How chats are kept has had only one form so far (number 1), so no real change to a newer form was tested. Only that newer data is refused and left alone.
+- Restarting while something runs that an agent started was tested in the interface and in the engine, each by itself.
+- Windows signing and production update delivery remain unverified. Local tests do not cover GitHub redirects, HTTPS delivery or proxies. See [Release guide](RELEASE.md).
+- A disk that gets full halfway wasn't made. Too little room beforehand is tested, and so is a write that fails, each by itself.
+- Interrupting setup simulates a process crash. It does not reproduce the loss of pending disk writes during a power failure.
+- Installing after Quit uses the same steps, but nothing in a test can press Quit in the tray.
+- It doesn't look at whether the internet is paid by the megabyte. A download that broke off starts from the beginning.
+- macOS and Linux don't look for updates.
+- `packaging/test-update.mjs` doesn't run on GitHub yet, only by hand.
+- No "skip this version": only looking can be switched off.
+
+## Chats in their own window, and side by side
+- Layout presets are unavailable. Use “Back to the main window” or “Put beside the main chat” to return a chat.
+- Changes, Browser and Terminal cannot open as independent windows. The separate chat menu has no editor shortcut.
+- A chat window has no sidebar. It shows a plan-limit notice once the limit is reached.
+- The snap menu of Windows over the maximise button only works in the main window.
+- A file goes to the chat it is held over, also when you worked in the other one. Only tried in the test browser, not with a real file from Explorer.
+- Not seen by a person: dragging a chat out with a real mouse, two screens with another scaling, and a screen that is pulled out. The rules for the place are tested without a screen.
+
+## A project that brings its own Git settings
+- Savrion checks Git program settings when adding, moving or importing a project. This check covers the selected repository and cannot account for every dependency or later change. Restart active agents and terminals after changing trust settings.
+- Restricted Git settings do not isolate commands. Use additional care with custom filters, submodules and Git LFS. A disabled filter can change which bytes Git stores or prevent an operation. Verify the staged versions before committing, especially in projects that rely on encryption.
+- If a settings check fails, restricted mode can disable Git for that launch. In trusted mode, some protection may be unavailable. Review the repository before granting trust.
+- Tests use a pretend agent and headless browser. Live Git LFS, Claude and Codex integrations still need verification.
+
+## Drafts, recovery and privacy
+- A draft can reappear if the window lost confirmation after the agent received it. Check the chat before sending again. A pop-out can close before a slow upload finishes. A returned message arriving at the same time as a window closes needs a live check.
+- Concurrent edits can fall outside change detection. Avoid editing the same file while an agent writes or restores it. Cross-drive Put Back and actual power cuts remain untested.
+- Masking depends on readable project settings and recognised values. Drafts are stored as plain text. Review diagnostics before sharing. Savrion leaves an older partial clone alone when it cannot identify it safely.
+- The ChatGPT desktop app alone is not evidence that the standalone Codex command is available. The installation guide was checked without running an installer or using a real account.
+
+## Windows permissions
+
+Run Savrion without administrator privileges. It does not currently warn when started as administrator. An elevated engine can give agents and other software running under your account more access than intended. Elevated operation is untested.

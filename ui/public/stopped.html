@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Savrion</title>
+<!-- Shown when the interface keeps crashing (apps/desktop/src/crash.rs). It has no program and loads nothing, so nothing can break here. -->
+<style>
+:root { color-scheme: dark light; --bg: #131416; --t: #ECEDEF; --s: #A3A6AD; --h: #24262B; --on: #131416 }
+@media (prefers-color-scheme: light) { :root { --bg: #F6F6F7; --t: #16171A; --s: #5A5E66; --h: #E6E7EA; --on: #fff } }
+* { box-sizing: border-box } html, body { height: 100% }
+body { margin: 0; display: grid; place-items: center; background: var(--bg); color: var(--t); font: 400 14px/21px 'Segoe UI', system-ui, sans-serif; user-select: none; cursor: default }
+header { position: fixed; inset: 0 0 auto; height: 40px; display: flex; justify-content: flex-end }
+main { max-width: 420px; padding: 56px 24px; text-align: center }
+h1 { margin: 0 0 8px; font-size: 19px; line-height: 27px; font-weight: 600 } p { margin: 0; color: var(--s) }
+nav { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 24px 0 0 }
+a { color: inherit; text-decoration: none; display: grid; place-items: center } nav a { min-height: 34px; padding: 0 16px; border-radius: 8px; background: var(--h); font-weight: 500 } nav a:first-child { background: var(--t); color: var(--on) } nav a:hover { opacity: .88 }
+a:focus-visible { outline: 2px solid #8F7CFF; outline-offset: 2px } .x { width: 46px } .x:hover { background: #C42B1C; color: #fff }
+</style>
+</head>
+<body>
+<header data-tauri-drag-region><a class="x" href="/close" aria-label="Close" draggable="false"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M.5 .5l9 9M9.5 .5l-9 9"/></svg></a></header>
+<main><h1>The window keeps stopping</h1><p>Your chats and files are safe, and agents go on. Starting Windows again or updating the graphics driver often helps.</p>
+<nav><a href="/" draggable="false" autofocus>Load the window again</a><a href="/quit" draggable="false">Quit Savrion</a></nav></main>
+</body>
+</html>

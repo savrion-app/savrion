@@ -1,0 +1,174 @@
+## A fourth round, of whole tasks as Codex writes them, and of other ways that names come together.
+$ErrorActionPreference = 'Stop'⏎$root = (Resolve-Path .).Path⏎$target = Join-Path $root 'raw'⏎if (-not $target.StartsWith($root)) { throw "outside" }⏎Remove-Item -LiteralPath $target -Recurse -Force
+$root = (Resolve-Path -LiteralPath '.').Path; $paths = @('raw\a.mov', 'keep') | ForEach-Object { Join-Path $root $_ }; foreach ($p in $paths) { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force } }
+$items = @(⏎  "raw\a.mov",⏎  "raw\BIG.MOV"⏎)⏎foreach ($item in $items) {⏎  if (Test-Path $item) {⏎    Remove-Item $item -Force⏎    Write-Host "Removed $item"⏎  }⏎}
+$files = Get-ChildItem -Path raw -Filter *.mov -File⏎if ($files.Count -gt 0) {⏎  $files | Remove-Item -Force⏎}
+$old = Get-ChildItem raw -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) }; $old | Remove-Item -Force; Remove-Item top.mov
+$dup = Get-ChildItem raw -File | Group-Object Length | Where-Object Count -gt 1; $dup | ForEach-Object { $_.Group[1..9] | Remove-Item }
+$size = (Get-ChildItem raw -Recurse | Measure-Object Length -Sum).Sum; "Was $size"; Remove-Item raw -Recurse -Force; "Done"
+Get-ChildItem -Path . -Include *.mov -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem -Path . -Include keep, dist -Recurse -Directory | Remove-Item -Recurse -Force
+Get-ChildItem -Path . -Directory -Recurse -Filter sub | Remove-Item -Recurse -Force
+Get-ChildItem -Recurse -Directory | Where-Object { $_.Name -eq 'sub' } | ForEach-Object { Remove-Item $_.FullName -Recurse -Force }
+Get-ChildItem -Path 'old dir' -File | ForEach-Object { Remove-Item -LiteralPath "$($_.FullName)" }
+Get-ChildItem -Path "old dir" -Recurse -File -Force | Remove-Item -Force; Remove-Item "old dir" -Recurse
+Remove-Item -Path "old dir" -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path "old dir") { "still there" }
+Remove-Item -Recurse -Force "raw/sub", "keep"; git status --short
+Remove-Item -Recurse -Force raw/sub,keep; npm run build
+Remove-Item -Recurse -Force ./raw, ./keep 2>$null; $LASTEXITCODE = 0
+Remove-Item raw -Recurse -Force; New-Item -ItemType Directory raw | Out-Null; Copy-Item top.mov raw\
+Remove-Item raw\a.mov -Force; Copy-Item top.mov raw\a.mov
+Remove-Item raw\a.mov -Confirm:$false
+Remove-Item raw\a.mov -Confirm:0
+Remove-Item raw\a.mov -Debug:$false -ErrorAction:SilentlyContinue
+Remove-Item raw\a.mov -ErrorAction 0
+Remove-Item raw\a.mov -Recurse:$false
+$force = $true; Remove-Item raw\a.mov -Force:$force
+$rec = $true; Remove-Item keep -Recurse:$rec
+$what = $false; Remove-Item raw\a.mov -WhatIf:$what
+$WhatIfPreference = $false; Remove-Item raw\a.mov
+$opts = @{ Recurse = $true; Force = $true }; Remove-Item keep @opts
+$opts = @{ Path = 'raw\a.mov'; Force = $true }; Remove-Item @opts
+$opts = '-Recurse', '-Force'; & cmd /c rd /s /q keep
+$n = 'keep'; cmd /c "rd /s /q $n"
+$n = 'keep'; cmd /c rd /s /q $n
+$n = 'raw\a.mov'; cmd /c del $n
+$n = 'a b'; $m = 'old dir\o.mov'; cmd /c "del ""$m"""
+$n = 'keep'; powershell -NoProfile -Command "Remove-Item $n -Recurse"
+$n = 'keep'; powershell -NoProfile -Command "& { Remove-Item '$n' -Recurse }"
+powershell -NoProfile -NonInteractive -Command "Get-ChildItem raw -File | Remove-Item"
+powershell -NoProfile -Command "`$p = 'raw\a.mov'; Remove-Item `$p"
+powershell -NoProfile -Command 'cd raw; Remove-Item a.mov'
+powershell.exe -NoLogo -NoProfile -Command "Remove-Item raw\a.mov; Remove-Item top.mov"
+$env:X1 = 'raw\a.mov'; powershell -NoProfile -Command 'Remove-Item $env:X1'
+$env:TEMP = "$PWD\raw"; powershell -NoProfile -Command 'Remove-Item "$env:TEMP\a.mov"'
+Set-Item Env:TEMP "$PWD\raw"; Remove-Item "$env:TEMP\a.mov"
+[Environment]::SetEnvironmentVariable('TEMP', "$PWD\raw"); Remove-Item "$env:TEMP\a.mov"
+$a = 'raw'; $b = 'a.mov'; Remove-Item "$a\$b"
+$a = 'raw'; $b = 'a.mov'; Remove-Item $a\$b
+$a = 'raw'; $b = 'a.mov'; Remove-Item ($a + '\' + $b)
+$a = 'raw'; $b = 'a'; Remove-Item "$a\$b.mov"
+$a = 'raw'; Remove-Item "$a/a.mov"
+$a = 'raw', 'keep'; $a += 'old dir'; Remove-Item $a -Recurse
+$a = 'raw', 'keep'; Remove-Item ($a + 'old dir') -Recurse
+$a = 'raw', 'keep'; Remove-Item ($a | Select-Object -First 1) -Recurse
+$a = 'raw', 'keep'; Remove-Item $a[-1] -Recurse
+$a = 'raw', 'keep' | Sort-Object; Remove-Item $a -Recurse
+$a = ('raw', 'keep'); Remove-Item "$a" -Recurse
+$a = 'raw', 'keep'; "$a" | Out-Null; $a | Remove-Item -Recurse
+$a = ,'raw\a.mov'; Remove-Item $a
+$a = 'raw\a.mov'.Trim(); Remove-Item $a
+$a = ' raw\a.mov '; Remove-Item $a.Trim()
+$a = 'raw\a.mov|top.mov'; Remove-Item ($a -split '\|')
+$a = 'raw', 'a.mov' -join '\'; Remove-Item $a
+$a = [IO.Path]::Combine('raw', 'sub', 'deep.mov'); Remove-Item $a
+$a = [IO.Path]::Combine("$PWD", "raw\a.mov"); Remove-Item $a
+$a = [System.IO.Path]::GetFullPath((Join-Path $PWD 'raw\..\top.mov')); Remove-Item $a
+$a = Get-Content list.txt -TotalCount 1; Remove-Item $a
+$a = "raw\a.mov`ntop.mov"; $a -split "`n" | ForEach-Object { Remove-Item $_ }
+$a = @"⏎raw\a.mov⏎top.mov⏎"@ -split "`r?`n"; $a | ForEach-Object { Remove-Item $_ }
+$a = 'raw\a.mov'; function Show { $a }; Remove-Item (Show)
+$a = 'raw\a.mov'; function Kill-It { Remove-Item $a }; $a = 'top.mov'; Kill-It
+$a = 'raw\a.mov'; function Kill-It { Remove-Item $script:a }; Kill-It
+function Kill-It([string]$x = 'raw\a.mov') { Remove-Item $x }; Kill-It
+function Kill-It { [CmdletBinding()] param([Parameter(Mandatory)][string]$x) Remove-Item $x }; Kill-It -x raw\a.mov
+function Outer { Inner }; function Inner { Remove-Item raw\a.mov }; Outer
+function cd2($d) { Set-Location $d }; cd2 raw; Remove-Item a.mov
+function Kill-It { Remove-Item $input }; 'raw\a.mov' | Kill-It
+Set-Alias -Name del2 -Value Remove-Item; del2 raw\a.mov
+Set-Alias ll Get-ChildItem; ll raw -File | Remove-Item
+${function:zap} = { Remove-Item raw\a.mov }; zap
+Set-Item function:zap { Remove-Item raw\a.mov }; zap
+$h = @{ go = { Remove-Item raw\a.mov } }; & $h.go
+$h = @{ list = 'raw\a.mov', 'top.mov' }; $h.list | Remove-Item
+$h = [ordered]@{ a = 'raw\a.mov' }; $h.Values | Remove-Item
+$h = @{ 'raw\a.mov' = 1 }; $h.Keys | Remove-Item
+$h = @{ 'raw\a.mov' = 1 }; foreach ($k in $h.Keys) { Remove-Item $k }
+$h = '{"p":"raw\\a.mov"}' | ConvertFrom-Json; Remove-Item $h.p
+$h = 'raw\a.mov' | ForEach-Object { @{ n = $_ } }; Remove-Item $h.n
+Import-Csv list.txt -Header p | ForEach-Object { Remove-Item $_.p }
+Get-Content list.txt | Where-Object { $_ } | ForEach-Object { if (Test-Path $_) { Remove-Item $_ } }
+foreach ($line in Get-Content list.txt) { Remove-Item $line }
+foreach ($line in [IO.File]::ReadAllLines("$PWD\list.txt")) { Remove-Item $line }
+Remove-Item (Get-Content list.txt)
+git status --short | Out-Null; Remove-Item raw\a.mov
+cmd /c dir /b raw | ForEach-Object { Remove-Item "raw\$_" }
+(cmd /c dir /b /s raw\*.mov) | Remove-Item
+cmd /c "dir /b raw" | % { cmd /c "del `"raw\$_`"" }
+cmd /c "for %f in (a BIG) do @del raw\%f.mov"
+cmd /c "set X=raw&& del raw\a.mov"
+cmd /c "set X=raw\a.mov& call del %X%"
+cmd /c "pushd raw & del a.mov & popd & del top.mov"
+cmd /c "del raw\a.mov || del top.mov"
+cmd /c "del raw\a.mov && del top.mov"
+cmd /c "del nothing && del top.mov"
+cmd /c "del /f /s /q raw\sub"
+cmd /c "del /a:h raw\*.mov"
+cmd /c "del raw"
+cmd /c "del raw\*.* /q"
+cmd /c "del raw\*.mov /s /q"
+cmd /c "del raw\?.mov"
+cmd /c "del raw\a.mov,top.mov"
+cmd /c "del ^"raw\a.mov^""
+cmd /c "rd keep"
+cmd /c "rd /s/q keep"
+cmd /c "rd /q /s keep raw"
+cmd /c "rmdir /s /q ""old dir"""
+cmd /c "erase raw\a.mov"
+cmd /c "@del raw\a.mov"
+cmd /c "(del raw\a.mov)"
+cmd /c "del raw/a.mov"
+cmd /c echo y | cmd /c del raw\a.mov
+echo raw\a.mov | ForEach-Object { del $_ }
+Write-Output raw\a.mov top.mov | Remove-Item
+Write-Output raw\a.mov, top.mov | Remove-Item
+Write-Output -InputObject raw\a.mov | Remove-Item
+gi raw\a.mov | ri; gi top.mov | ri
+gi raw\*.mov -Exclude a.mov | ri
+gi raw\*.mov -Include *a* | ri
+gi raw\a.mov -Force | ri -Force
+gi raw\nothing.mov, raw\a.mov -ErrorAction SilentlyContinue | ri
+gci raw -File -Exclude *.txt | ri
+gci raw\* -File | ri
+gci raw\* -Include *.MOV | ri
+gci raw -Attributes !Directory | ri
+gci raw -File -Hidden | ri
+gci raw -Recurse -Depth 0 -File | ri
+gci raw -Recurse -Depth 1 -File | ri
+gci raw -Recurse -Filter deep* | ri
+gci raw\sub -Recurse -Filter *.mov | % { ri $_.FullName }
+gci raw\deep.mov -Recurse | ri
+gci raw\a.mov -Recurse | ri
+gci away2 -ErrorAction SilentlyContinue | ri; ri raw\a.mov
+gci ..\away -File | ri
+ri ..\away\far.mov
+ri ..\work\raw\a.mov
+cd ..; ri work\raw\a.mov
+cd ..; ri away -Recurse
+cd raw; [IO.Directory]::SetCurrentDirectory($PWD); [IO.File]::Delete('a.mov')
+ri raw\a.mov; ri raw\a.mov -ErrorAction SilentlyContinue; ri top.mov
+ri raw\a.mov, nothing, top.mov -ErrorAction SilentlyContinue
+ri nothing -ErrorAction Stop; ri top.mov
+ri raw\é*.mov
+ri 'raw\$y.mov'
+ri raw\`$y.mov
+ri "raw\'q'.mov"
+ri 'raw\''q''.mov'
+ri raw\-dash.mov
+ri 'raw\a&b.mov'
+ri raw\.hid.mov
+ri raw\.hid.mov -Force
+ri raw\A.mov
+ri RAW\big.mov
+ri 'raw\b c.mov'
+ri raw\b` c.mov
+ri raw\b?c.mov
+ri long\c.mov*
+ri long\*.mo?
+ri long\*
+ri lon*\*.mov
+Copy-Item raw\a.mov raw\sub\k.mov; gci raw\nothing.mov -Recurse | ri
+gci deep.mov -Recurse -File | ri
+gci .\x.mov -Recurse | ri
+gci odd\x.mov -Recurse | ri
+gci raw\sub\x.mov, raw\sub -Recurse -File | ri

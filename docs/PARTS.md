@@ -1,0 +1,870 @@
+# The parts and how they fit
+
+## Windows beta builds
+
+Projects require Git 2.45 or newer. The first matching Git on the search path determines the result. Agent discovery skips clearly broken Windows executables and allows app execution aliases. The setup prompts link to Git and Codex CLI installation instructions. The desktop chat client alone does not confirm that the CLI is available.
+
+The interface uses the system math font for formulas. The Vite build excludes Temml’s font file. After a production build, `node ui/test/math-font.mjs ui/dist` checks the assets and styles. The package check also verifies that licence texts are available for the Windows distribution. See [Third-party notices](../THIRD_PARTY.md) and the [release guide](RELEASE.md).
+
+```
+window (React in Tauri)  <->  engine  <->  agents  <->  claude, codex
+                                |
+                          store, git
+```
+
+| Folder | Responsibility |
+| --- | --- |
+| `crates/protocol` | Messages and events. Generates `ui/src/protocol.ts`. |
+| `crates/agents` | Launches agents and translates their messages. |
+| `crates/store` | Chat files, event history and search index. |
+| `crates/git` | Project copies, snapshots, diffs and merges. |
+| `crates/github` | GitHub requests through the user’s `gh` client. |
+| `crates/old` | Reads existing Claude Code and Codex chats for import. |
+| `crates/computer` | Shared file operations and program discovery. |
+| `crates/engine` | Tasks, permissions, queues and communication with the window. |
+| `apps/desktop` | Tauri window, engine startup and system tray. |
+| `ui` | React interface. |
+
+Read [Known limitations](GAPS.md) before relying on recovery or automatic approvals. Run Savrion as a standard user. A task copy helps separate changes, but programs can still use the permissions available to your account.
+
+## Rules for all code
+
+- Keep the implementation simple and dependencies small.
+- Comments say why, in simple English, only where the code can't.
+- Rename and save files of ours only with `computer::rename` and `computer::save`, and read them with `computer::load`. Windows refuses a
+  rename while a virus scanner or OneDrive has the file open, so these wait for that. A broken file is put aside, never written over.
+- Find programs only with `computer::find` and `computer::git`. They know what was installed after Savrion started, and never give a
+  program out of a project, a copy or the folder of a chat (`computer::keep_out`).
+- Return a `protocol::Problem` with a clear message. Remove sensitive details before displaying or saving diagnostics. Handle errors from files, processes, agents and the pipe.
+- Keep failures local to each task. Save completed messages before acknowledging them.
+- Network activity includes agent requests, enabled integrations, browser requests and optional update checks. Review the services you enable.
+- Keep sign-in credentials out of messages, logs and fixtures.
+- Isolate platform-specific code with `cfg`. Windows is the primary target.
+- CI checks formatting, Clippy and workspace tests. Use temporary projects and simulated services. Exclude live accounts, private chat histories and personal Git settings from tests.
+
+## The functions between the crates
+
+The examples below show the main interfaces. Consult the corresponding Rust types and the generated TypeScript declarations for the full definitions.
+
+### agents
+
+```rust
+pub struct Start {
+    pub cwd: PathBuf,
+    pub setting: Setting,
+    pub model: Option<String>,
+    pub effort: Option<Effort>,
+    /// The agent's own number of a chat that goes on.
+    pub resume: Option<String>,
+    /// With `resume`: what the agent said in the last turn, as saved. What its own chat lacks is told to it again.
+    pub said: Vec<String>,
+    pub env: Vec<(String, String)>,
+}
+pub enum In {
+    Send { id: Id, text: String, files: Vec<PathBuf>, when: When },
+    /// Taken back before the agent read it. Answered with `Out::Dropped` if that worked.
+    Drop { id: Id },
+    Allow { ask: Id },
+    Deny { ask: Id, why: String },
+    /// For choices and plans.
+    Answer { ask: Id, given: Vec<Given> },
+    Set { setting: Option<Setting>, model: Option<String>, effort: Option<Effort> },
+    /// Ends the turn and every program it started. Messages that weren't read yet come back as `Out::Dropped`.
+    Stop,
+    /// Ends one subagent and those it started.
+    StopHelper { helper: Id },
+    Close,
+}
+pub enum Out {
+    /// Save this number. It's needed to go on after a crash.
+    Session { id: String },
+    Body { helper: Option<Id>, body: Body },
+    Delta { id: Id, kind: DeltaKind, add: String },
+    /// An agent can request permission before a step. See ACP below for provider differences.
+    /// The adapter classifies the location. The engine applies the permission policy.
+    /// `also`: the other files of the same edit. One answer counts for all of them, so judge and show each.
+    Step { ask: Id, helper: Option<Id>, step: Step, place: Place, also: Vec<(Step, Place)> },
+    /// A choice or a plan.
+    Ask { ask: Id, helper: Option<Id>, question: Question },
+    /// A message reached the agent.
+    Read { id: Id },
+    Dropped { id: Id },
+    /// The process is gone. Nothing comes after this.
+    Gone { problem: Option<Problem> },
+}
+/// Where the file of a step really is, judged for exactly the path the agent uses, after links.
+pub enum Place {
+    Inside,
+    /// In a `.git` of the copy, also through a link or as `git~1`.
+    Git,
+    Outside,
+    /// We can't tell, or it isn't a file: commands, websites, tools. Then ask.
+    Unknown,
+}
+pub struct Session { pub tx: UnboundedSender<In>, pub rx: UnboundedReceiver<Out> }
+pub async fn start(kind: AgentKind, how: Start) -> Result<Session, Problem>;
+/// Which agents there are. Never starts a conversation.
+pub async fn check() -> Vec<AgentInfo>;
+/// For paths that don't come from an agent, such as a file the window opens. Written exactly as it will be used, from
+/// `top` or whole. Never touches anything outside `top`. An empty path is Unknown.
+pub fn place(top: &Path, file: &str) -> Place;
+/// `NUL`, `nul.txt`, `COM1`: a name that Windows can make a device of.
+pub fn is_device(name: &str) -> bool;
+```
+
+For steps that request permission, the adapter waits for the engine’s decision. A missing answer does not grant approval. Agent support varies. See [Known limitations](GAPS.md).
+
+What the engine can count on:
+
+- The adapter never sends `message.user`, `question.asked`, `question.answered`, `setting.changed` or `snapshot`. Those are the engine's.
+- `step.started` comes after Allow. A refused step only gets `step.done` with `ok: false` and the reason as `output`. `step.id` stays the same from `Out::Step` on.
+- `step.done` has the WHOLE output in `output` and nothing in `full`. The engine shortens it and calls `put_output`.
+- `turn.done` has empty `lines`. The engine fills them in from Git.
+- An ask that can't be answered anymore is followed by `Body::Expired { question: ask }`. A late answer does nothing, and the engine says so to the window that sent it.
+- A question may wait for hours. What the agent gave up itself gets `Body::Expired` at once, and then `step.done` with `ok: false` and why, without a `step.started`. The window shows that as "Didn't change ..., not done" and never as a step that worked or failed.
+- `question.id` in `Out::Ask` is the same as `ask`. A plan has one part, the plan itself is its `line` (Markdown). The answer `start` begins, text asks for a change. Send `Set { setting }` before that answer, otherwise it goes on as Ask me.
+- `Step::file` is a path from the top of the project, with `/`; the top itself is `.`. A file outside the project is the whole, real path, also when a link leads there. **No file means that nobody can tell** (a network path, a device, a pattern with `..`): then ask. Commands, websites and tools never have a file.
+- Nothing outside the project is opened before the answer, not even to look whether it exists. So the diff of a file outside only shows the new text.
+- A new setting counts right away. Claude takes a new effort right away and a new model from the next turn; Codex takes both with the next message. Neither can do that earlier.
+- `Out::Gone` while a turn is open means that the turn ended there. No `turn.failed` comes before it.
+- `When::Now` ends the running step and its programs, and goes on in the same turn.
+- Plan first refuses every step that isn't reading or web by itself. Those never arrive as `Out::Step`.
+- `Step::title` of a command is exactly the command. `Step::why` is only what the agent says. `Step::more` is ours: every other input, in plain words where we can ("Goes on in the background."), otherwise as `name: value`, also inputs we don't know.
+- An edit of a notebook shows each cell as `# [kind] id` with its text, before and after, also for deleting a cell.
+- Files in `In::Send` are sent by us, named: text up to 256 KB and pictures up to 5 MB whole, of anything else only the name. Claude itself attaches nothing, also not for `@path`.
+- Claude doesn't start when `CLAUDE.md`, `.claude`, its rules, or a file they import leads out of the copy through a link. The problem names that path in `detail`.
+- Programs that a turn started end before `turn.done`. Helpers in the background go on, and each of their steps asks.
+
+**Agents through ACP (Agent Client Protocol).** OpenCode, and any other that the user adds in Settings, Agents. Version 1 of the protocol, read from `agent-client-protocol-schema` 1.25.0 and `@agentclientprotocol/sdk` 2.15.0, tried with OpenCode 1.19.6. Claude Code and Codex keep their own connections.
+- `AgentKind` is `opencode` or `acp:<id>`, `AgentInfo.acp` has the name, the command, on or off and what is wrong. Calls: `agent.switch`, `agent.add`, `agent.remove`. Kept in `agents.json` (`crates/engine/src/own_agents.rs`). Nothing of an agent that is off is started; OpenCode begins off.
+- Code: `crates/agents/src/acp.rs` (start and look), `acp/talk.rs` (the conversation), `acp/serve.rs` (what the agent asks of us), `acp/steps.rs` (its tool calls as steps), `acp/term.rs` (its commands, run by us), `acp/tools.rs`, `acp/own.rs` (the command, without a shell), `acp/opencode.rs` (its rules and models).
+- Files and commands that the agent asks of us happen after the yes, by Savrion itself. A step that the agent does itself goes when its `session/request_permission` has a yes. Only `allow_once` is ever answered, never "always".
+- OpenCode gets our rules through `OPENCODE_PERMISSION`: everything asks, also when the user's own settings allow it. Its rules for the project and its helpers (`task`) are off. The project's AGENTS.md or CLAUDE.md is sent as a note instead.
+- Some added agents do not ask before every step. In that case `asks_first` is false and the model menu warns the user. `crates/engine/src/task/cover.rs` prepares backups of eligible files and treats the turn as a command. Undo coverage depends on the files and where changes occur.
+- The protocol has no message for a busy agent: later messages wait for the end of the turn, and "now" stops the turn first.
+- With `--fake` the recording plays OpenCode, but an agent that was added really runs. Tests: `crates/agents/examples/pretend-acp.rs` (`cargo build -p agents --example pretend-acp` first), `acp/tests.rs`, `crates/engine/tests/whole/own_agents.rs`, `ui/test/agents.mjs`. The real OpenCode: `acp/opencode_tests.rs`, ignored. Demo: `?full&opencode`, `&ownagent`, `&ownbad`, `&noopencode`, `&manymodels`.
+- In the window `world.agents` leaves out what is off; `world.all` has them all, for Settings.
+
+**One edit of several files (Codex).** One patch is one `Out::Step` with the other files in `also`. `crates/engine/src/many.rs` makes one question of it: `question.step` is the first file and `question.steps` has all of them (empty for anything else, and missing in old chats; the window uses `stepsOf` in `ui/src/plain.ts`). Each file is judged by itself: one refused file refuses the edit, and one that asks makes the whole edit ask, with that file named. A check of the risk must look at every file too. After Allow each file has a `step.started` and a `step.done` of its own. A notification never offers Allow for such an edit.
+
+**Why Codex waits for an answer.** Newer models write a small script for their steps, and Codex tells the model after 10 seconds that the script still runs. The model then looked for another way. No setting changes that time. So for a step from a script (its id starts with `exec-`) codex.rs sends `thread/increment_elicitation` before we ask and `thread/decrement_elicitation` after the answer: in between, Codex tells the model nothing. Both are experimental calls of the app server. The advice at the start of a chat says the same in words. If the model ends its script anyway, Codex ends the hook without a word to us. The hook therefore sends its process number, and alive.rs looks twice a second whether it still runs. Claude Code has no such time limit, and says itself when it gives a question up.
+
+**A question of a tool's own server (MCP).** `crates/agents/src/form.rs` makes a normal choice of it, for both agents: one part for each value, or one part with the address of a page to open. Each part says which tool asks. The answers `decline` (no to all of it, the window then skips the other parts), `skip` and `open-page` only exist there; an agent can't make them. A value that doesn't fit is asked again, only that one. Only `https://` pages, and the window opens them, after the whole address was shown. What can't be shown is declined, and the chat says so. Such an answer can't be taken back.
+
+**Servers that don't answer.** Both agents try again by themselves, for minutes. From the second try on that gives `connection.waiting`. Only Claude says when it tries again. Signed out ends the turn early. Without a network Codex never ends it: older versions give up by themselves after about a minute, newer ones wait for the network and go on where they were. Claude ends at its 8th try.
+
+**What the agents say besides their answer.** In `chat_told.rs` (Claude) and `codex_told.rs` (Codex), each with its tests in `chat_tests_told.rs` and `codex_tests_told.rs`: warnings as a quiet line (`Body::Note`), once per chat and only while a turn is open, and for every known reason to stop or not to start one plain sentence with what to do. What nobody can act on is left out.
+- **A chat counts as lost only when the agent says that it's gone.** Then all of it is sent again, which costs a lot. Open in another program, archived, or a Codex that can't read it now is something else, and says so.
+- **Summing up:** `context.compacting` when it begins, `context.compacted` after it. For Codex the message `/compact` becomes `thread/compact/start`. Claude's own summary of a chat that nobody uses is off (`idleCompaction` in `settings()` of `claude.rs`).
+- **Claude hears our own name:** `NAME` in `claude.rs`, for `CLAUDE_CODE_ENTRYPOINT`. It isn't documented, so it may do nothing from any version on. Never another program's name.
+- **An API key beside a plan:** `crates/agents/src/key.rs` leaves `ANTHROPIC_API_KEY` out for Claude while there is a plan and the user didn't choose the key. The choice is `agent.key`, kept in `agent-key.json` (`crates/engine/src/key.rs`), and `AgentInfo.key` tells the window. With `ANTHROPIC_BASE_URL` set the key is left as it is. Its value is never looked at.
+- **An old version:** `OLDEST` in `crates/agents/src/lib.rs` is what the tests with the real programs ran against. `AgentInfo.old` has the program's own command to update. Savrion never runs it. Window: `ui/src/pays.tsx` (the line above the box and the row in Settings), `paysay.ts` (whether there is something to say), `ui/test/pays.mjs`; demo `?full&key`, `&keyonly`, `&oldagent`.
+- **What each turn used, Claude:** the growth of `modelUsage`, because `usage` leaves out what helpers used.
+- Codex 0.175 and later restrict command-line settings. Check the supported configuration interface when changing the adapter.
+
+**Claude status updates.** `noteOf` in `rows.ts` selects a short note before a step. `Busy` in `chat.tsx` displays it above the message box until the next note, answer or end of turn. The transcript keeps it folded. Agent versions vary in how they label these notes.
+
+**An answer taken back (Undo within 6 s).** Neither Claude nor Codex can answer a question again once the answer went out. So the engine does this:
+- It sends `In::Stop`. The agent ends its own turn, and the program that the answer started ends with it.
+- The engine records file contents before permitted edits and checks the resulting files before undoing them. If a later change is detected, it leaves that file alone. External effects of commands may persist.
+- It opens the same question again. Our turn stays open, so no `turn.stopped` and no new `turn.started` appear in the chat.
+- It sends the new answer as one message of the user. That message says that it replaces the earlier one and what was put back. It holds only numbers and our own words, nothing the agent wrote.
+- The tests `an_answer_given_again_comes_as_one_message`, against the real programs and the pretend API, show what each one gets:
+  - **Claude**, in the same chat: the step gets a `tool_result` that it was rejected, then "[Request interrupted by user for tool use]", then our message. All three are in one user message.
+  - **Codex**, in the same thread: the step gets a `function_call_output` with "aborted by user", then a `<turn_aborted>` note, then our message, as a new turn.
+
+The fake agent: `SAVRION_FAKE=fix|question|plan|fail|crash|subagents|fifty` picks a recording, otherwise a word in the first message does, otherwise `fix`. `SAVRION_FAKE_SPEED=20` plays it 20 times faster. Both also work in `Start::env`. `fixtures/shop` is a small project that fits the recordings. Other folders work too, then the files are made. With `--fake` the test agent offers two models, `fake` (no efforts) and `fake-effort` (Low to Max), and a pretend plan. `SAVRION_FAKE_LIMITS="5 hours=100@2m;Week=30"` steers that plan: a name, how much is used and, after `@`, when it starts again (`90s`, `2m`, `3h`; a bare number is minutes). While a limit is at 100, every turn of the test agent ends as a used-up plan (`plan_limit`) until that time.
+
+### store
+
+`Result` is `anyhow::Result`. One engine can open a data folder at a time. Store functions can be called from any thread.
+
+```rust
+pub struct Store;
+impl Store {
+    pub fn open(dir: &Path) -> Result<Store>;
+    /// Adds `seq` and `at`, writes the line, and only then returns. Never rewrites a line.
+    /// Send the event that comes back to the window, not your own: values of `.env` are hidden in it.
+    pub fn append(&self, task: &Id, chat: &Id, turn: u32, helper: Option<Id>, body: Body) -> Result<Event>;
+    pub fn read(&self, chat: &Id, before: Option<u64>, limit: u32) -> Result<(Vec<Event>, bool)>;
+    /// Long output. Gives back the name for `StepDone::full`.
+    pub fn put_output(&self, chat: &Id, text: &str) -> Result<String>;
+    pub fn output(&self, chat: &Id, name: &str) -> Result<String>;
+    /// Register recognised project environment values before saving the first message or shortening its title.
+    /// Load them again after restart. Masking is best effort. Keep secrets out of messages and diagnostics.
+    pub fn hide(&self, chat: &Id, env: &str) -> Result<()>;
+    pub fn projects(&self) -> Result<Vec<Project>>;
+    pub fn put_project(&self, p: &Project) -> Result<()>;
+    pub fn drop_project(&self, id: &Id) -> Result<()>;
+    /// What the engine knows of a task, with private things the window doesn't see (`Extra`).
+    /// `Task::seq` is always right, also after a crash.
+    pub fn tasks(&self) -> Result<Vec<(Task, Extra)>>;
+    /// Writes nothing when only `seq` changed. Hides in the queue too, so after a restart a message that still waits has
+    /// `[hidden: NAME]` in it. When a message leaves the queue, the list is written again without its old lines.
+    pub fn put_task(&self, t: &Task, x: &Extra) -> Result<()>;
+    /// Takes it out of the list. The chat stays on disk.
+    pub fn drop_task(&self, id: &Id) -> Result<()>;
+}
+pub struct Extra { pub session: Option<String>, pub copy: PathBuf, pub start: String /* commit the task began with */, pub turn: u32 }
+/// This moment, as the protocol wants it.
+pub fn now() -> Time;
+```
+
+### git
+
+All functions block. The engine calls them on a worker thread. Calls about the same task or project wait for each other by themselves.
+
+**Two kinds of projects.** `Project::base` tells them apart: copy it from `Found::base`.
+
+- `Some(branch)`: a Git repository. A merge makes one commit on that branch.
+- `None`: a folder without Git, or a repository without a commit. Also documents such as Word files. The history lives in the engine's own data, and nothing is added to the user's folder: no `.git` either. A merge writes the changed files into the folder, byte for byte.
+
+```rust
+/// `data` is the engine's own folder. Mirrors, copies and snapshots live there, never in the user's project.
+pub struct Git { /* data */ }
+pub struct Found { /** Top of the repository, or the folder itself. Use it as `Project::folder`. */ pub folder: PathBuf, pub base: Option<String>, /** There is a repository, maybe without a commit. */ pub git: bool }
+pub struct Copy { pub folder: PathBuf, pub start: String, /** What a task of this project can't do, in plain words: links, submodules, LFS. Show it when the task begins. */ pub notes: Vec<String> }
+pub struct Merged { pub commit: String, /** The branch, or the name of the folder. */ pub into: String, pub lines: Lines }
+/// What `repair` found of a merge that was going on in a crash.
+pub enum Repaired { Finished(Merged), PutBack }
+impl Git {
+    pub fn new(data: PathBuf) -> Result<Git, Problem>;
+    pub fn look(&self, folder: &Path) -> Result<Found, Problem>;
+    /// Called again for the same task it gives back the same copy.
+    pub fn copy(&self, project: &Project, task: &Id) -> Result<Copy, Problem>;
+    /// The `.env` files of the user's folder, from its top. They are never in a copy, a snapshot or a merge unless Git
+    /// already tracks them. The engine decides if it puts them in the copy, and gives their text to `Store::hide`.
+    pub fn env_files(&self, project: &Project) -> Result<Vec<String>, Problem>;
+    /// The agent must stand still during `snapshot`, `restore`, `files`, `diff`, `can_merge` and `merge`.
+    /// Nothing changed since the last one: the same commit again.
+    pub fn snapshot(&self, task: &Id) -> Result<String, Problem>;
+    /// Saves a snapshot first, so a restore can be restored.
+    pub fn restore(&self, task: &Id, commit: &str) -> Result<(), Problem>;
+    /// `from`: `Copy::start` or a snapshot. Also gives `seen`: the state that the user is looking at. Keep it for the merge.
+    pub fn files(&self, task: &Id, from: &str) -> Result<(Vec<FileChange>, String), Problem>;
+    pub fn diff(&self, task: &Id, from: &str, file: &str) -> Result<String, Problem>;
+    /// Checks first, then one commit on the base branch of the user's folder. All or nothing. Only exactly what the user
+    /// saw is merged: when the files changed since `files`, a Problem says how many. Call `can_merge` before each merge.
+    pub fn can_merge(&self, project: &Project, task: &Id, from: &str, seen: &str) -> Result<(), Problem>;
+    pub fn merge(&self, project: &Project, task: &Id, from: &str, seen: &str, message: &str) -> Result<Merged, Problem>;
+    /// Before a merged task goes on: the copy becomes the newest code of the base branch, plus what changed in the copy after the
+    /// merge. `Renewed::copy.start` is the new beginning, so `files` and the next merge only have what comes now. A copy that was
+    /// cleaned up is made again. Doing it twice is fine.
+    pub fn renew(&self, project: &Project, task: &Id) -> Result<Renewed, Problem>;
+    /// Attempt recovery after an interrupted merge. Preserve the journal if recovery cannot safely finish.
+    pub fn repair(&self, project: &Project, task: &Id) -> Result<Repaired, Problem>;
+    /// The copy and all its snapshots, for good. Returns at once; the files go away in the background. Call it for
+    /// tasks deleted more than 30 days ago, and again later after a Problem.
+    pub fn remove(&self, task: &Id) -> Result<(), Problem>;
+    /// Clone into a new temporary directory beside the requested destination, then rename it.
+    /// Recognised credentials are removed from remote addresses. An unrelated directory is left alone.
+    /// A recently completed clone can be reused after a failed rename when its receipt matches.
+    pub fn clone_into(&self, url: &str, into: &Path, stop: &AtomicBool, heard: impl FnMut(String, Option<u8>)) -> Result<PathBuf, Problem>;
+    /// A new empty folder with `git init`. `commit`: a first empty commit, only when the user agreed.
+    pub fn new_folder(&self, into: &Path, name: &str, commit: bool) -> Result<PathBuf, Problem>;
+}
+```
+
+### Window and engine messages
+
+All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`.
+
+- Start screen. `project.clone { id, url, into }` accepts a web address, `git@host:path`, `account/repository` (GitHub) or a
+  local folder. The reply is `Project`. While it runs, the engine emits `Change::Cloning { id, phase, percent }` (`is:
+  "cloning"`). `project.clone.stop { id }`. `project.new { into, name, commit }`: `commit` only after the user agreed to
+  a first empty commit. Both refuse a folder that is already there.
+- What the computer lacks (`crates/protocol/src/computer.rs`, `ui/src/computer.tsx`). Problems with a way out: `git_missing`,
+  `git_untrusted`, `folder_gone`; `tell` in the window opens a dialog for them.
+  - `World::git` and `Change::Git { problem }`: why there is no Git. The engine starts without it and looks again every 10 seconds;
+    `git.check {}` looks now. A chat without a project works then, without Undo and without its list of files (`engine/src/gitless.rs`).
+  - `World::waits` and `Change::Waits { waits }`: work with Git that takes longer than 20 seconds, with `wait.stop { id }`
+    (`git/src/wait.rs`, `engine/src/waits.rs`). Everything in `engine::blocking` is seen. Nothing is ended by itself. Stop is first a Ctrl+C
+    for Git (`savrion-engine --end-git <pid>`, because that takes over a console), and a hard end after 3 seconds. After that only lock files
+    that weren't there before the command go away, and only while no other Git works in that repository (`git/src/locks.rs`, `others.rs`).
+  - `project.move { project, folder }`: the folder of a project is another one now; the tasks go along (`engine/src/moved.rs`, and
+    `moved.json` for the projects whose number isn't that of their folder).
+  - `project.extras { project }` (reply `Extras`) and `project.extras.get { project, id }`: large files (Git LFS) and submodules that
+    a clone didn't bring, after a yes (`git/src/extras.rs`). Progress and Stop as for a clone.
+  - `git.name { project, name, email, all }`: after the problem `git_name`, who commits are from, as the user typed it, in Git's own settings of
+    this project or (`all`) of all of them (`git/src/called.rs`). The window of Commit asks for it (`folder.tsx`); nothing is ever guessed.
+  - `git.trust { folder }`: after a yes, one `safe.directory` in the user's own Git settings.
+  - `AgentInfo::found`: installed. Without `version` it didn't answer yet; `engine/src/known.rs` asks again and forgets nothing.
+- A project is the folder that was chosen. Inside a larger repository (`Project::base` is null then) the agent sees only that folder, a
+  copy has only that folder, and what the repository leaves out stays out (`git/src/above.rs`). `task.commit` still works there.
+- Plan. `Question::plan: PlanParts | null` with `done_when: string | null` and `will_change: string[]`. Only from the
+  plan's own headings ("Done when", "Verification", "Files to modify" and the like); null when it has none.
+- Overview usage. `Queued::until` and `Queued::limit`: a message held back until a time, or until that limit of the
+  task's agent starts again, also when the agent has nothing to do. Set them with `task.send` (same two fields) or
+  `queue.hold { task, queued, until, limit }`; both null lets it go. A held message still goes after a restart, not
+  after Stop. `AgentInfo::estimates: Estimate[]` with `effort` (null: the model's default), `ms` and `turns`: the middle
+  of this user's last turns that ended by themselves, without time spent waiting on questions. Only efforts with 5 or
+  more turns are there.
+- Overview, Move. `task.move { task, agent, model }` (reply `Task`): goes on with another agent in the same copy and
+  chat. A working task is stopped first (an open question closes as `question.expired`) and then goes on by itself.
+  The chat gets `Body::Moved` (`type: "agent.moved"`, `from`, `to`, `model`, `handover`, `notes`): show it as a quiet
+  line that opens to the handover and the notes. The handover goes to the new agent with the next message; it holds
+  only Savrion's words, the user's own words and numbers, and the notes (partly by the old agent) go along as a file.
+  Snapshots and Restore work as before. In `--fake` mode, simulated agents play recorded responses. Use the pretend ACP example for custom agents.
+- Move later. `task.move` also takes `until` (a time) or `limit` (a `Limit::name` of the task's current agent): then the
+  reply is `Task` at once with `Task::moving` (`agent`, `model`, `at`, `limit`), and the move happens at that time, or
+  as soon as the agent reports that limit used up (at 100%; the engine can't tell earlier). With both: whichever
+  comes first. After a used-up plan the
+  new agent goes on by itself. It still happens after a restart of the engine. `task.move.cancel { task }` takes it
+  back. Held messages (`queue.hold`) also go after a restart now.
+- Getting a new copy ready (`crates/protocol/src/setup.rs`). Only for tasks that work in a copy. `project.setup
+  { project }` replies `Setup { setup: { saved, found, files, changed } }`: `saved` is the `SetupList` (`files`, then
+  `steps`) the user said yes to (null: never), `found` the commands read from the project (lock files, its own setup
+  scripts with their whole text), `files` the ignored files Git leaves out of a copy, with `keys` and how many `values`.
+  Nothing runs for that. `project.setup.set { project, setup }` is the yes: show every command, file name and script
+  first. It's kept in Savrion's data. An empty list is an answer too. Without a yes the first task asks: an ordinary
+  question, with `Task::setup.ask` saying what it's about (`run`, `once`, `skip`, `never`; for a pull request of someone
+  else only `once` and `skip`). With no window open, or for an automation, nothing is asked and nothing runs. A script
+  that changed since the yes asks again. Order: files, commands one by one, then the agent. The chat gets
+  `setup.started { step, what }`, output as `Change::Delta` with the step's id, and `setup.done { step, what, end, ms,
+  note, output, full, code }`. They come before the first `message.user`, because the agent only reads that when the
+  copy is ready. A step that fails stops nothing: the agent is told with its next message. `task.setup.run { task }` does
+  again what isn't in `Task::setup.done` (after the agent, if it works), `task.setup.stop { task, step }` stops one step,
+  or all of it with `step: null`. Values of copied files are hidden like those of `.env`, and `Git::keep_out` keeps the
+  files out of commits, snapshots and merges, also when the project forgets to ignore them.
+- Review checks run changed code locally without a sandbox. Start them only on the
+  user's click and only from their own list. `project.checks { project }` replies `Checks { saved, suggested }`:
+  `saved` is the `CheckList` the user confirmed (null: never), `suggested` is read from the project's folder
+  (package.json scripts, Cargo.toml, go.mod, deno.json, pyproject, Makefile; nothing runs for it). A `CheckList` is
+  `checks: OwnCheck[]` (`kind`, `command`) and `seconds`, the time limit of one check (the suggestion says 600). Show the
+  whole list and let the user change it; `project.checks.set { project, checks }` keeps it in Savrion's data, never in
+  the project or the copy, and replies `Checks`. A command is one line. `task.checks.run { task }` (reply `Task` at
+  once) runs them in the copy one after the other: before the click, show each exact command and say plainly that it
+  runs changed project code locally. It refuses when no list is saved, the list is empty, the agent works or the
+  task is merging. While they run, `Task::running_checks` is `{ commands, at, began }`, messages wait in the queue,
+  Merge and Restore refuse, and the engine counts as working. The chat gets `check.started { step, kind }`, output as
+  `Change::Delta` (kind `output`) with the step's id, and `check.done { step, kind, ok, ms, output, full, code, ended }`
+  (`ended`: our words when it didn't end by itself: "You stopped it.", the time limit, or "It couldn't start."). The
+  result also goes into `Task::checks`, with `by: "user"` (the agent's own have `by: "agent"`), and `edited_after` as
+  before. `task.checks.stop { task }` ends the one that runs, with everything it started; the rest doesn't run. Stop
+  of the task stops them too. They run with `cmd /d /s /c`, hidden, without Git's programs, ending what they leave
+  running, and keep the last 1 MB of output.
+- Message box. `files.find { project, task, text, first, limit }` replies `Found { hits, fresh }`: names only, never the text of a
+  file. Without `task` it's what a new task will have. `first` are names to put higher (changed, opened last). `limit: 0` only reads
+  the names beforehand. `fresh: false`: ask once more in a moment. A path goes in the message as `@src/a.ts`, or as `@"a b.md"` in the
+  way of JSON when it has a space or an odd sign. What an agent knows in a project comes as `Change::Skills` and in `World.skills`.
+- Files tab. `task.tree { task, folder }` replies `Tree { folder, entries }`: one folder of where the task works, `folder` from
+  the top with `/` and without one at the end, `""` for the top. Ask for a folder only when the user opens it, so
+  `node_modules` costs nothing until then. `entries` are sorted: folders first, then files, without regard to capitals.
+  `link: true` is a link or junction: show it, it can't be opened and leads nowhere here. `ignored: true` is what
+  `.gitignore` leaves out: a quiet mark. `.git` is never in it. Draw only the rows that are in view: one folder can hold
+  100,000 names.
+  In a folder with more than 2,000 names the names come at once, and the `ignored` marks a moment later as a new list.
+  From then on this window gets `Change::Tree { task, folder, entries }` (`is: "tree"`) when that folder changes: the whole
+  new list, put it in place of the old one. Empty when the folder went away. Say `task.tree.close { task, folder }` when
+  the user folds it; that also closes every folder inside it. When the window goes away, its folders close by
+  themselves. After a new connection, ask again for what is open. An error means that the folder isn't there anymore, or
+  that it isn't a real folder of the copy. Open a file with `task.read`.
+- Each Windows terminal starts in the task’s working folder when the user requests it. It runs with the user’s permissions. Savrion keeps the terminal output separate from the chat. The terminal does not provide an isolated environment. On other platforms `term.open` returns an error.
+  - `term.open { task, cols, rows }` replies `Term { term: TermInfo }`. More than one per task is fine. All terminals are
+    in `World::terms` and come as `Change::Term`, so a new window finds them again: show them, and attach when one is on
+    the screen. The shell is PowerShell 7, else Windows PowerShell, else cmd.
+  - `term.attach { term }` replies `TermText { at, data }`: the last output, up to about 1 MB. **Clear the view and write it.** Your place is
+    then `at` plus the length of `data`, counted in bytes of UTF-8 (`new TextEncoder().encode(data).length`). Then
+    `Change::TermOutput { term, at, data }` comes to this window. If its `at` is your place, write it. If `at` is later,
+    the part in between is gone because the window was far behind: clear, write it and go on from there.
+  - `term.ack { term, at }` says how far you have drawn: send it after writing each piece (the callback of `write` in
+    xterm.js). This keeps heavy output from filling the memory: at most 256 KB is on its way to a window, and the
+    program in the terminal waits for a window that draws. After 2 seconds without an ack it goes on without that
+    window, which gets the rest with its next ack. `term.ack` may go out without waiting for its reply.
+  - `term.input { term, data }`: exactly what the terminal view gives (`onData`), `\r` for Enter, `\x03` for Ctrl+C. The
+    reply comes when the shell has it. Several in a row keep their order. An error after the shell ended.
+  - `term.resize { term, cols, rows }` when the view has another size. All windows share one size: the last one counts,
+    and `Change::Term` says it.
+  - The shell ends (`exit`, or it crashed): `Change::Term` with `alive: false` and `code`, also when the last output is
+    still coming. All that it started ends too. Its text stays until `term.close`.
+  - `term.close { term }` ends the shell and everything it started, and then `Change::TermGone { id }`. Deleting the task or
+    taking out its project does the same, and so does the end of the engine. Closing the window doesn't: while a shell
+    lives, the engine stays. `engine.stop` refuses while a program runs in a terminal, not for a shell that only waits.
+  - Recognised project environment values appear as `[hidden: NAME]` where possible. Terminal output may still contain secrets.
+  - A command in a terminal can change files, and nobody counts those by itself. Ask `task.files` again when the user goes
+    from the terminal to Changes or Review: the engine then looks again.
+  - Code: `crates/engine/src/terms.rs`, `tree.rs` and `dir.rs` (the Files tab), `crates/agents/src/pty.rs`. Tests:
+    `crates/engine/tests/whole/tabs.rs`. `SAVRION_SHELL` (`cmd`, `powershell-plain`) picks the shell in tests.
+    Every whole-engine test starts with `Place::new()`: Windows then ends all engines together with the test program, also
+    when that is killed. `SAVRION_TEST_ENGINE` is another engine to test with, such as a copy while others build.
+- Title bar. `Link.window.onFullScreen(f)` says whether the window is really full screen, at once and after each change,
+  and gives back what ends the listening. The clock uses it in place of comparing sizes.
+- With `--fake` the test agent has the models `fake` and `fake-effort` (Low to Max), and `SAVRION_FAKE_LIMITS` steers
+  its pretend plan (see above).
+
+### What keeps working when something breaks
+
+- `apps/desktop/src/crash.rs`: the page is loaded again when its process stops, after 0, 1 and 4 seconds. After that `ui/public/stopped.html`, a page without scripts, with links to try again, quit or close. All of WebView2 gone: another `savrion.exe` takes the place (`SAVRION_AGAIN` counts). `came_back` says it once to the page.
+- `ui/src/safe.tsx` `Safe`: around every screen, the sidebar, the title bar, Settings and each small part apart. A mistake in one leaves the rest. Put a new part in `Extras` or in a `Safe` of its own in `main.tsx`.
+- `ui/src/latin.ts`: on a keyboard without Latin letters `e.key` is the Latin letter of that key, with Ctrl or Alt. Read `e.key` as always, never `e.code`.
+- `ui/src/undo.ts`: earlier versions of a message box, for after a look at another chat.
+- `apps/desktop/src/editors.rs`: which editors are here. The page only knows their ids, and keeps the choice as `editor`.
+- `crates/agents/src/signin.rs`, `agent.signin`, `agent.signin.code`, `agent.signin.stop` and the change `agent_signin`: the agent's own sign-in, without a window. Only the address of the page goes to the window; the rest of what it says is thrown away, and a code is passed on and never kept. `ui/src/signin.tsx` has the button `SignB`, the line `SignHow` and the link and code `SignMore`. Take them from `signs.tsx` in the first script.
+- `system::own_menu`: the right click of a text box comes from WebView2, which knows whether the word is wrong. `spelling.rs` asks Windows for better ones, in the languages of Windows.
+- Files of their own, so that the first script stays small: `halt.tsx`, `notready.tsx`, `modelmenu.tsx`, `mdmore.tsx`. Also `question.tsx` (the card of a question, with `wants.tsx`), `plan.tsx`, `merge.tsx`, `panelview.tsx`, `diffbox.tsx`, `hl.tsx` (colours of code) and `themeset.ts`. They are read right after the first drawing; a chat that opens before that waits for them (`pieces` in `main.tsx`). Import them with `part` or `piece` (`part.ts`), or they are back in the first script.
+
+### Text of an agent
+
+`ui/src/md.tsx` draws it, `reader.ts` reads it with marked. `mathin.ts` finds formulas, `math.tsx` draws them with temml as MathML and is only loaded for the first one. `path.ts` says what is a file of the project, for an answer and for the terminal. `table.ts` copies a table. Tests: `test/words.mjs` and `test/safe.mjs`.
+
+### Automations
+
+Types in `crates/protocol/src/auto.rs`, the engine in `crates/engine/src/auto/`: `when.rs` (only calculates times), `clock.rs`
+(the computer's clock, or a pretend one from the file in `SAVRION_FAKE_CLOCK`: `2026-12-14T06:59:00Z 60`), `watch.rs` (changed
+files), `words.rs`, `mod.rs` (the calls) and `tick.rs` (the one loop that starts, follows and ends runs).
+
+- `World::autos`, and changes `auto` and `auto_gone`. Calls: `auto.set { id, plan, on }` (`id` null: a new one),
+  `auto.on`, `auto.run`, `auto.stop`, `auto.copy` (off until you switch it on), `auto.delete`, `auto.bring_back` (30 days),
+  `auto.runs { id, before, limit }`, `auto.week { project, starts }` (the next time, and what last week would have started it),
+  `auto.look { project, command }` (tries the command that looks first) and `auto.look.stop`.
+- A new automation starts with what the project has for new tasks, else the user's last choice, else Full access. There is no question of
+  its own about that: the one warning is at the first start.
+- A choice in Full access answers itself (`task/away.rs`), so the run stays `working` and calls nobody. It's `waiting` when the user keeps
+  the question open, or switched that off. `AutoRun::left` is what the agent named under "Left for you", plus what couldn't be deleted
+  safely. `AutoRun::decided` counts the choices it made itself.
+- Everything is on the disk before it happens: `auto/list.json`, and the runs in `auto/runs/<id>.jsonl`. When that can't be
+  written, nothing starts. A run that a restart cut off goes on by itself, in the same task.
+- One run at a time. A time that comes meanwhile is counted (`AutoRun::skipped`), a finished task waits its turn, and changed files
+  are kept together. Automations never start each other: their own tasks, their merges and what changes while one works in
+  the project's own folder don't count.
+- What comes from outside (the output of the command, the end of another task) goes to the agent through `agents::fenced`.
+- **A new thing that starts one**: a kind in `Starts` and in `AutoWhy`, a call to `happened` in `tick.rs` when it came in (or a `Cause`
+  in the queue), a line in `starts()` in `ui/src/autowords.ts`, and a choice in `When` in `ui/src/autoedit.tsx`.
+- **GitHub as the start** (`Starts::GitHub`: a new issue, a new pull request, a comment or review on the user's own pull request, a
+  failed check on a branch). `auto/asks.rs` is the one loop that asks, through `crates/github/src/news.rs` and the user's own `gh`. Per
+  project with such an automation that is on: every 2 minutes, 10 on the battery, doubling after errors up to 30 minutes, and never
+  before the moment that GitHub's limit names. One question with an ETag for a whole repository; a check needs two or three. Without such an
+  automation it asks nothing. `Mark` says up to where an automation knows its repository. It's saved in one go with the queue, so an event
+  starts one run at most, also after a crash. The first answer only sets the mark. Run now tries the last real event of the week.
+- Who may start it: people with write rights, looked up at GitHub for each person at each event, or everybody (`anyone`). Accounts of programs (bots) never.
+  What was made in the user's own name while a step of an automation's task could reach GitHub doesn't count (`speaks::reached`), and ten runs after
+  each other that came from such things switch it off. Such a run always works in its own copy.
+- What an agent wants to say on GitHub stands at the end of its last message under "Comment for GitHub", and becomes
+  `AutoRun::comments` (`auto/posts.rs`): a draft, until `auto.post` or `auto.post.drop`. With `AutoPlan::posts` Savrion posts it
+  itself. Without this permission the engine rejects recognised posting actions (`speaks::writes`, `task/allowed.rs`). This check cannot isolate a running program.
+  The engine records `Posting` before sending. After a crash it marks an uncertain result as `Unsure` and waits for review.
+- **Staying awake** (`crates/engine/src/awake.rs`, `awake.read` and `awake.set`, kept in `awake.json`, off by default): a power request of
+  the engine's process while a task starts or works, or an automation starts within 10 minutes. Not while a task waits for an answer, and not to ask GitHub.
+  Tests give the power with a file in `SAVRION_FAKE_POWER` (`power` or `battery`).
+- Window: `autos.tsx` (list, latest runs), `autoedit.tsx` (new, and one automation), `autogithub.tsx` (the start by GitHub, and the comments), `autowords.ts` (words, and reading "every Friday
+  at four"), `stayawake.tsx`. Tests: `crates/engine/tests/whole/autos.rs`, `autohub.rs` and `awake.rs`, `ui/test/autowords.mjs`, `ui/test/autos.mjs`; `?full&autos` has examples, `&hub` adds one that starts by GitHub.
+
+### GitHub: pull requests, issues and CI
+
+`crates/github` talks to GitHub and decides nothing. `trait Way { ask }` is the one door; `Gh` goes through the user's own `gh`
+program (`gh api`), so no token ever passes through Savrion. A second way, such as an own sign-in, is a second `Way`. Files:
+`gh.rs` (finding and starting it, the sign-in with a code), `read.rs`, `post.rs`, `log.rs` (the one useful line of a log),
+`checks.rs` (if CI really passed), `risk.rs` (which files matter), `points.rs` (the list in an issue). Everything read is cached with its ETag, and a limit of GitHub
+is remembered until it's over.
+
+- Types in `crates/protocol/src/github.rs`. `github.read { project, what, age, pages }`: `kept` never goes to the internet, `looked`
+  asks what changed, `again` reads all of it. A problem comes inside `GitHub`, next to the last known lists. `Change::GitHub`
+  follows each time something changes. One pull request, issue, check: `github.pull`, `github.issue`, `github.why`, `github.log`.
+- The interface sends `github.post`, `github.merge`, `task.pull` and `task.push` with the destination and the content the user reviewed. The engine rejects a changed target (`GithubMoved`). Automations with `AutoPlan::posts` can also publish comments. Review credentials and permissions before enabling automation.
+- In the engine: `crates/engine/src/pulls/` (`mod.rs` reads and keeps `data/github/<project>.json`, `wait.rs` the 10 seconds with
+  Undo and "when CI passes", always for one commit, `quote.rs` what an agent gets, `draft.rs` the first text) and `task/pull.rs`
+  (commit, push, pull request). `crates/git/src/push.rs` pushes without force: commits that we don't have come back as `Theirs`.
+- **No merge starts without a window.** The last window that goes ends a countdown. What waits for CI stays kept, also over a
+  restart, and is looked at again when there is a window. It doesn't keep the engine on.
+- **An answer that got lost isn't a failure.** After a broken push `send_off` looks at the branch itself. When that can't be reached
+  either, the user reads that it isn't sure, and `arrived` settles it at the next press, also when someone pushed after it. The same
+  for a pull request (`open_of`). So nothing is there twice.
+- **A repository with a new name on GitHub**: `Place::repo` has the name of now and `Place::from` the one in the user's remote, which
+  Git goes on with. Reading follows GitHub, a post at the old name is refused with the new name in it (`same_name` in `post.rs`).
+- `reach` and `clone_into` use `Address` in `address.rs` to keep recognised credentials out of command lines and stored remote addresses. Provide a clean URL and use Git's sign-in tools. A silent transfer times out after three minutes by default. Tests can set `SAVRION_SILENT` in milliseconds.
+- The page of a pull request reads itself again. Approve, Ask for changes and Merge first want a look at commits that came in by that
+  (`looked` in `pull.tsx`); the engine then holds them to that one commit.
+- **"When CI passes" only merges when it's sure** (`checks.rs`, `wait::look`): all checks read in all their parts, what they belong
+  to is done (a job that waits for another one isn't a check yet), each check that the branch demands is there, GitHub itself says
+  SUCCESS and that it can merge, and the same at two looks after each other. Otherwise it waits, and `PullMerge::says` says why.
+  Both kinds of merge are for one commit into one branch. Another one ends it.
+- **Text from GitHub is from strangers.** For an agent it's a file in `files/<id>/` with a marker next to it, and `Worker::give` adds it
+  through `agents::fenced`, apart from the user's words. On the screen it goes through `readable` in `ui/src/github.ts` and then
+  `Markdown`, which makes no HTML and loads no pictures.
+- `SAVRION_GH` gives another program, and only counts together with `--fake`. `--fake` without it has no `gh` at all. The pretend one
+  is `crates/github/examples/pretend-gh.rs` (the engine's tests build it as `engine-gh`); it writes down each
+  call. `cargo test --test talks` alone doesn't build it again, and then the tests say so: `cargo build -p github --example pretend-gh`, or
+  `-p engine --example engine-gh`.
+- Window: `github.ts` (data, words, what a pull request waits for), `ghkit.tsx` (small parts, the three views, what stands in the
+  way), `pulls.tsx`, `issues.tsx`, `pull.tsx` (one pull request), `topull.tsx` (from a task to a pull request), `ghstart.tsx` (a task from
+  GitHub, with all that the agent gets), `ghconnect.tsx`, `numbers.tsx` (`#` in the message box), `github.css`, `demo-github.ts` (its flags stand at the top). Tests:
+  `crates/github/tests/talks.rs`, `crates/git/tests/pushing.rs`, `crates/git/tests/reach.rs` (silence, lost answers, keys in an address), `crates/engine/tests/whole/pulls.rs`, `ui/test/github.mjs`, `ui/test/pulls.mjs`.
+
+**Starting with Windows** (`apps/desktop/src/startup.rs`, `ui/src/startup.tsx`, the switch in Settings, General). Off until the user
+chooses it: the first automation that starts by itself asks once. One value, `Savrion`, in the Run key of the user, with `--tray`:
+Savrion then starts without a window. When the user switched it off in Windows, the switch shows off. **The uninstaller runs
+`savrion.exe --uninstall` before it removes the files**: that takes the value out. With `SAVRION_DATA` or `SAVRION_POS` it's kept in
+`startup.txt` in that folder instead, so a test never touches the real setting. `Link.startup()` and `Link.setStartup(on)`.
+
+### Work that doesn't fit anymore
+A task with a copy can clash with the newest code of the project, with its pull request's branch on GitHub, or with another task. `crates/git/src/solve.rs`, `marks.rs` (conflict marks) and `bring.rs` (the user's own folder), `crates/engine/src/task/solve.rs` and `clashes.rs`, `ui/src/clash.tsx`.
+- `Task::solve` says it all: `found` (nothing done), `fitting` (both come into the copy), `working`, `left` (the agent says it's done, a file isn't), `solved`. `task.solve { task, text }` begins or goes on, `task.solve.back` puts the copy back as it was. Both only after a click, except for the answer about two tasks below.
+- **Everything happens in the copy.** Never in the user's folder and never on their branch. Before anything comes in, the copy is kept (`tasks/<task>.solve`). A crash while both come in puts it back at the next start; a crash later leaves the copy as it was, and Continue tells the agent where it was.
+- The agent gets the files with marks, every version whole in `.git/savrion/{project,task,before}`, and the commits of the other side with their message, as the words of others. A file that isn't text, a list of a package manager, a deleted or renamed file and a submodule each have their own line.
+- **Savrion decides if it's solved, not the agent** (`Git::judge`): marks left, a file with `~` and a number behind its name, or one that isn't decided makes it `left`. `merge`, `task.pull` and `task.push` look once more themselves, so marks never get into a commit, also when the user puts them back.
+- Then the user's own checks of the project run. Nothing merges or pushes by itself. When the project changed again meanwhile at the same place it's `found` again, with what was solved still in the copy.
+- A pull request: the result is pushed as a commit with two parents, so that GitHub sees that it fits. `github.task { solve: true }` starts a task with it.
+- **Two tasks** (`clashes.rs`): after each turn and every 30 seconds it looks if two tasks change the same lines, and puts one question in `World::clashes`. `clash.answer { id, first, text }`: after the user merged the first, the other is put on top of it by itself, in its copy. It never merges.
+- `project.pull`: what is new on GitHub comes into the branch that is open in the user's folder, all of it or nothing.
+- The pretend agent solves by keeping both. `leave the marks` and `slowly` in the words of the user change that (`fake_solve.rs`). Screens: `?full&clash`, `&solved`, `&left`, `&onpull`, `&manyfiles`, `?full&pair`, `?full&newclash` (`demo-clash.ts`), and `node test/clash.mjs`.
+
+### Where a task works
+
+In `crates/protocol/src/folder.rs`. A task has `Task::works`:
+
+- `folder`: in the project's own folder, the usual way. What the agent does is there at once. There is nothing to merge and
+  nothing to check, so it ends as `state: "done"` (changed files) or `"answered"` (none), never as `"ready"`. `task.merge` refuses.
+- `copy`: in its own copy, with Review and Merge as before. Automations always start so, unless `AutoPlan::works` says `folder`.
+- `alone`: a chat without a project. `Task::project` is `""`, so `projects.get(task.project)` finds nothing: expect that
+  everywhere a task's project is shown.
+
+`Task::folder` is the whole path where a `folder` or `alone` task works, for "Show in Explorer". It's null for a copy, and for
+a chat without a project as long as it made no file.
+
+Calls and what the screen shows:
+
+- `task.start { ..., works }`: null means what the project had last (`Project::works`, null there means `folder`). When it's
+  given, the project remembers it. With `project: ""` it starts a chat without a project at once; the rest of the fields is the same.
+- `task.place { task, project, works, bring }` (reply `Task`): goes on somewhere else in the same chat. Give a chat a folder:
+  `project.add { folder }` first when it isn't a project yet, then `task.place` with that id. Take it away: `project: ""`,
+  `works: "alone"`. Between folder and copy: the same project, the other `works`. `bring`: its files or changes come along. Nothing
+  that is already there is overwritten. The chat gets `task.placed { from, to, project, folder, brought, stayed }`: one quiet line, and
+  `stayed` (`path`, `why`) opens under it. It refuses while the agent works, a question is open or a merge waits.
+- `task.undo { task, from, files, look }` (reply `Undo { undo }`): takes out what *this task* changed. `from` null: everything.
+  `from` a `snapshot`'s `commit`: back to before that message. `files`: only these, as `FileChange::path` names them. First ask with
+  `look: true` (changes nothing) and show the result, then the same with `look: false`. `undo.back`: are as they were. `undo.part`: only the
+  task's part is out, later work of the user or another task in the same file stays. `undo.left` (`path`, `why`): not touched, and why.
+  `undo.maybe`: files of those two that changed while a command ran that didn't name them, so it can also be what the user saved then.
+  The chat gets `files.undone { undo, commit }`, and `task.undo { from: commit }` takes the Undo back. It works for a copy as well.
+- Changes panel: `task.files` and `task.diff` as before, and they show only what this task changed, not what was already there and not
+  what the user or another task did. `FileChange::maybe`: it changed while a command ran that didn't name it, or while another task
+  worked there, so it can also be theirs. Say so in a few words; don't hide it. A `path` can be a whole path (a file outside the folder that
+  the agent edited), or end with a `/`: over 100 changed files in a folder that `.gitignore` leaves out, as one line without a diff.
+- `Task::keeping { done, of }`: a command that can write waits until every file has a copy, for longer than a second. One quiet line. Both
+  0: the count isn't known yet. The event `step.unkept { step, files, count, why, ran }` comes just before a step when files have no copy
+  (each is told once in a task), or with `why` when no copy could be made at all. `ran: false`: the agent got that as the answer.
+- `Task::no_undo` (`path`, `why`): files it changed that Undo can't put back: larger than 100 MB, only online in OneDrive, locked by
+  another program, or not kept yet. Show it with the changes, before someone counts on Undo. Small files that `.gitignore` leaves out,
+  and `.env`, do come back; they never go into a commit or a pull request.
+- `task.lost { task, paths }` (reply `lost`: `files`, `count`, `bytes`): the same *before* something happens. Which of these files,
+  folders or patterns (`*.mov`) nobody could bring back if they went away now. Without `paths`: of the whole folder.
+- `Task::keeping` is the line above the box while a command waits for copies (`chat.tsx`, Busy), and `step.unkept` a line above the work (`rows.ts`). `Undo::maybe` makes the Undo window ask which of those files were yours (`folder.tsx`, Left); for one file from the list of changes the words under its name are enough. A path with a / at the end is a folder: no diff and no Undo of its own
+- `Task::beside`: tasks that were already working in this folder when this one began. Only for one quiet line that offers an own copy
+  (`task.place` with `works: "copy"`); nothing is blocked.
+- **Kept files.** When Savrion recognises a deletion that Undo would otherwise miss, it tries to move the files to a holding folder on the same drive. These files stay available in Put Back after the project or task is removed. See [Undo limits](GAPS.md#working-in-your-own-folder-and-chats-without-one).
+  For Settings:
+  - `held.read {}` (reply `held { held }`): what is there now, the newest first. `title` of the task, `path` where it was, `at`, `bytes`
+    (at least that much, for a very large folder), `folder`.
+  - `held.back { id, name? }`: puts it back, or with another `name` in the same folder. Never over something that is there now: then
+    nothing moves and the problem is `taken`. A folder goes into the one that is there now when no name in it is taken.
+  - `held.delete { id }`: for good. Ask first, with the name and the size.
+  - `Storage::held` in `storage.read`: all of it together, for "Resources", and for one quiet line when `Storage::free` is under 5% of
+    `Storage::size`. The list is `ui/src/set-held.tsx`, its demo `demo-held.ts` (`?helds` 500, `?taken`, `?gone`, `?stuck`).
+  - The uninstaller asks `savrion-engine --held` for how much there is (`crates/engine/src/leave.rs`) and leaves the folder `aside`, with its
+    list, so a new install shows it again. The second box, or `/DELETEHELD` with `/DELETECHATS`, calls `--held-delete`, also for other drives.
+- `task.pull` and `task.push` work for a task in the folder as well: only its own lines, on a branch of its own. The branch that is open,
+  the staged files and the other changes of the user stay as they are. `PullDraft::never` says what can't go along.
+- `Task::also` (`path`, `task`): files that another task in the same folder changed too. Both tasks have it. A quiet line with the other
+  task's title. Nothing is locked and nobody has to wait.
+- `task.commit.draft { task }` (reply `CommitDraft { draft }`) and `task.commit { task, seen: draft.state, message, leave }` (reply
+  `Task`): optional, one commit of exactly this task's changes on the branch that is open. `draft.left` never goes along (keys, or a part
+  that can't be told from someone else's). Savrion prepares a commit from one recorded HEAD and updates a copy of the active index. It checks the original under Git’s lock before replacing it. Conflicted entries outside the commit stay intact. If the branch moves or staging changes, review the result before retrying. The chat gets `commit.done` on success.
+- `task.save { task, path, to, over }`: puts a file of the task somewhere else, for Save as. Savrion checks the open source file and stages a complete, synced copy in the chosen folder. Without `over` it refuses to replace an existing file.
+
+How it's built:
+
+- `crates/git/src/desk/` knows who changed what in a folder of the user (a *desk*, with a key: the project, or the task for a chat
+  without one). Everything of it is in `desks/<key>/` of Savrion's data: `log` (one line per look and Undo), `steps` (when an agent's
+  step began and ended), the table of the last look (time, size and the number that the disk gives each file, so files that swap names show even when they
+  look the same; `names.rs` reads that with the names, without opening a file), and `store.git` with the bytes. Nothing is ever written in the user's `.git`,
+  except by `task.commit`. The first look takes what it can from the user's Git index, so it doesn't read every file.
+- **What is kept** (`worth.rs`): the disk is the user's. Of files that nobody touched, at most 300 MB for a folder and never more than a
+  twentieth of the free space, the smallest first, and only for a second per look; the rest has `Why::Later`, and
+  `desk_ready` (`ready.rs`) makes those in rounds until there are none. A file that a step names is kept just before it, up to 100 MB. Each version is there once. `Git::desks_tidy` (once a day) throws out what nothing refers to
+  and packs what looks alike.
+- **Things that are about to be deleted** (`aside.rs`): `Ground::rescue` moves away only what `desk_lost` names, with one rename. It's in
+  `aside/<task>/`, or in `.savrion-aside` next to the folder when that is on another drive; `aside/list/` has a file for each, apart from the
+  task. It also works for a task in a copy, for what lies outside that copy.
+- **Undo of a new name** (`homes.rs`) is one step: the old name comes back and the new one goes, or neither, also when the file had new text as well or came over another one. When something else has the old
+  name by now, the file keeps its new name and stands under what stayed, with the reason.
+- **A pull request from the folder** (`send.rs`): the change of the task is put into the newest `into` branch, file by file, in our own Git
+  folder of the project (`blend.rs`, which the commit uses too). `tasks/<task>.sent` has how the task had each file at the last push.
+- **Before a step** (`crates/engine/src/task/keeping.rs`): a command that can write waits for `desk_ready`, without a limit in time. It
+  already goes on next to the agent from the first message, so mostly nothing is left to wait for. What only reads never waits
+  (`commands/plain.rs`; anything it doesn't know can write). Without a copy of a file the agent hears which and why, once, and in Full
+  access nobody is asked. Stop, or the end of the turn, ends the wait, and what waited never runs.
+- **Who did it**: an edit names its files (`desk_before` first keeps what the user had in them). What changes while a command runs is of
+  that task, by the time of the file, with `maybe` unless the command names it. Nothing ran: the user did it. Files outside the folder that
+  an edit names are in the same table under their whole path.
+- `undo.rs` there is the only file that writes in the folder, and only where the bytes are still what the task left, or where a merge of
+  three versions fits. The log records the plan before any write so the engine can attempt recovery after a crash.
+- In the engine `Ground` (`ground.rs`) is either the copy or the desk. New code asks `self.ground()` and never `e.git.files` itself.
+  `task/direct.rs` has the steps, Undo, commit and Save as, `task/shift.rs` is `task.place`, `loose.rs` the folders of chats
+  (`Documents\Savrion\<title>`, hidden until there is a file in it; under `SAVRION_DATA` in tests).
+- `task.place` first puts everything in the new place, then saves the task there, and only then takes it from the old one. After a crash
+  something can be in both places, never in none.
+- A chat goes on in another folder with its whole memory: Codex takes the new folder with `thread/resume`, and Claude finds a chat from
+  another folder by the path of its own file (`chat_elsewhere` in `claude.rs`). If an agent lost it, `chat_lost` tells it the chat again:
+  a long one as its start and its newest part, with all of it in a file that the agent may read (`lost.rs`).
+- Agents use the user's Git settings in the project folder when its programs are allowed. Copies and restricted folders use the strict Git guard. Savrion’s Git commands have separate hook and filter protections.
+
+New words to handle in lists: `TaskState` `done`; `Body` `task.placed`, `files.undone`, `commit.done`; `Reply` `undo`, `commit_draft`,
+`lost`, `held`.
+
+### proxy
+
+```rust
+/// Proxy interface for clients using network rules. This does not isolate programs running with the user's permissions.
+pub async fn Proxy::start(rules: Vec<Rule>, unknown: Unknown /* Ask | Refuse */, company: ...) -> Result<(Proxy, events)>;
+pub fn env(&self) -> Vec<(String, String)>;   // for the agent's process
+pub fn allow(&self, rule: Rule);
+pub fn refuse(&self, host: &str, port: u16);
+pub fn set(&self, rules: Vec<Rule>, unknown: Unknown);
+```
+
+Read the events all the time: unread events hold up the task's internet. A yes for an unusual port names the port (`a.nl:8443`).
+
+### documents
+
+`kind(names)` classifies a folder from file names. `read(file)` gives a document as blocks and `compare(old, new)` describes changes. See `crates/documents/src/types.rs`.
+
+- Run these operations outside the main thread and support cancellation. Malformed files can be expensive to parse.
+- `compare` needs two files on disk. Put the old version in a temporary file with the same extension.
+- Split large comparisons into smaller messages for the pipe.
+- `compare` knows no PDF. Changed pictures, headers, comments, charts and layout are only named.
+
+**A file that goes with a message** (`hand.rs`, with `pdf.rs`, `photo.rs`, `pages.rs`). `hand(&Order)` gives what an agent can use: Word, Excel, PowerPoint and PDF become `<name>.md` that begins with where the original is and what is left out, with the optional decoder HEIC becomes a JPEG of at most 2000 pixels, upright and without the place and other data, and an old CSV becomes UTF-8. A PDF page without text becomes a picture, through Windows (20 at most). `cannot(name)` has the line for kinds we know and can't read. Limits: 20 seconds, 4 MB of text, 5,000 rows a sheet, 200,000 cells; the agent is told what is missing.
+
+- **The engine's side** (`engine/src/look.rs`, call `file.look`): it starts itself once more for each file (`--read-file`), the order over stdin, so a password is in no command line, log or file. Windows ends that program at 1 GB of memory or 40 seconds, and it can start nothing. Two at a time. Nothing of a document is ever read in the engine itself.
+- What is made stands in `files/<id>/` and goes with the task, like a pasted picture. `files/<id>.look` says what the window knew of it, so a draft shows the same after a restart. A message gets `give`, not the original. Converted photos omit the original path. Sending an unread file after the warning can still give its original path to the agent.
+- **In the window:** `chips.tsx` draws the chips and asks `file.look`. Enter waits for a file that is being read, and doesn't send when it turns out to be locked or unreadable: you see that first.
+- **HEIC** decoding is off for the beta. The reader suggests JPEG before loading the photo. The optional Windows `heic` feature retains the decoder and tests.
+- Dependencies include `pdf-extract` (MIT) and optional `zune-heic` (MIT, Apache-2.0 or Zlib).
+- Test files: `crates/documents/tests/files/make_pdf.py` says how they were made.
+
+### Send feedback
+
+The repository setting in `ui/src/feedback-open.tsx` controls whether the feedback action appears. If enabled, `feedback.tsx` opens a prefilled GitHub issue in the browser. The URL can share its title and text with GitHub before submission. Remove private details first. Images and longer text use the clipboard. The demo flag is `?repo`.
+
+### Chats from other programs, and what was said
+
+`crates/old`: `list(&Places)` finds the chats and reads only a small part of each file. `read(agent, file, cwd, keep)` makes one chat into our events. `Places` holds the folders, so a test never looks at the real ones. What it reads is data: it only becomes text, steps and diffs, never an answer, a permission or something to run. Sign-ins and settings are never read.
+
+`crates/engine/src/bring.rs`: `old.look` lists per project, `old.bring` makes the tasks at once and copies the messages after it, one at a time and as a quiet job. Opening a chat that isn't copied yet copies that one first (`need`). A chat is known by its session id, so twice makes no doubles. One that got longer over there is read again, as long as you didn't go on with it here. `OldFrom.on` says that you did.
+
+The first message goes to the same agent in a **copy** of the session (`--fork-session`, `thread/fork`), so the file over there stays as it is. When the agent doesn't have the session anymore, or its folder is gone, a new session begins with the old chat as history, and the chat says so.
+
+`crates/store/src/words.rs`: `Words` is a file of its own (SQLite FTS5) beside the chats, and can be made again from them at any moment. The engine learns new messages when it has time and again right before a search. Every word has to begin with what you typed. `said.find` gives the message (`seq`) and its sentence. A window opens a chat at that place with `spot.go(task, seq)` (ui/src/said.ts).
+
+### The browser tab of a task
+- **The page** is a WebView2 of its own (`apps/desktop/src/browser.rs`, `browser/`), never made through Tauri. So it has no command, no event and no address of ours, and its own folder (`browser/pages`) and processes. One profile for each project. One command steers it: `browser(task, project, what)` with `Do`. It tells what happens with the event `browser`.
+- **It lies above the interface.** Nothing of ours can be drawn over it. `usePlace` in `ui/src/web.tsx` says where it stands, sees when a menu, window or message lies over it, puts a picture there and moves the page aside. A new kind of layer needs nothing, as long as `elementsFromPoint` finds it.
+- **Navigation.** The task browser accepts local destinations (`site::is_local`). A user click can open another site in the system browser. Pages can load external resources. Preview only trusted content.
+- **Html files** stand at `http://<task>.files.localhost/`, which only this tab answers. `site::answer` gives what a web page needs from the folder of the opened file and below. Never a name with a dot in front, never a list.
+- **Links**: `openHere(url)`, `openHere({ path })` and `openLink(url)` in `ui/src/browse.ts`. The tab is there when `hasSite(task)`.
+- **Pointing** (`webpoint.tsx`) happens on a picture, so nothing of ours is in the page. A note is `page-note-N.png` with `page-note-N.txt`, shown as one chip. In the text, all that comes from the page is JSON under a line that says it is data, not instructions.
+- **Memory**: nothing exists before the first use. Five minutes out of sight and it's closed, with its last picture and scroll kept.
+- **The agent uses the same page** with one tool, `page`: open, read, click, type, picture, errors (`crates/agents/src/page.rs`, 88 words). It's only told as a tool, never in a message.
+  - **How each agent gets it**, without its settings and without a program or port of its own: Claude Code over its own pipe (`sdkMcpServers`, called `mcp__savrion__page`), Codex as a `dynamicTools` entry of `thread/start`. ACP agents get an http server on 127.0.0.1 with a random port and a secret for that agent, only when they say that they take http.
+  - **The way**: `Out::Page` → `engine/src/page.rs` → `Push::Page` to the newest window → `browser/agent.rs` (`browser/agent.js` in a world of its own in the page) → `PageDone` → `In::Page`. The engine adds the task, the agent never names one. The window's program keeps this message to itself: the interface never sees it.
+  - **The step** is `StepKind::Page`, its title in the past ("Clicked Start"). `pageLine` in `ui/src/plain.ts` turns it for one that runs, is asked or failed. Number and name both have to fit, so what the user reads is what happens. Its picture is `<data>/files/P<step>/page.jpg`, at most 1568 wide or high. The model only gets a picture when it asks for one.
+  - **Asking**: Full access and Automatic go on at once. Ask me asks, also for a whole task or project (`AllowKind::Page`). Plan first asks before looking and refuses the rest.
+  - Savrion labels page text as untrusted data and excludes recognised password and card fields from text extraction. Visible information may still appear in text and screenshots. Camera access and downloads require user interaction.
+  - Out of sight the page draws for 20 seconds after a use and is then put away as always. The tab appears by itself (`hearPages`, `agentAt` in `browse.ts`).
+  - Tests: `agents/src/real_page.rs` and `codex_more/page.rs` (installed programs, pretend servers), `acp/page_tests.rs`, `engine/tests/whole/page.rs`, `node test/window/agent.mjs` (real window, off screen). The test agent: `page: {"do":"read"}` in a message. Screens: `?full&agentpage`.
+- Tests: `ui/test/web.mjs` with a pretend page (`demo-web.ts`, `?site`), and `node test/window/browser.mjs` with the real window, off screen. Its own small kit is `test/window/kit.mjs`.
+
+### Chats in a window of their own, and side by side
+- **One place.** A chat is open in one place: the main window, next to the main chat, or its own window. `elsewhere(id)` in `store.ts` says if it has its own window, and `go()` then brings that one to the front instead of opening the chat twice.
+- **The window** is the same program, the same WebView2 (one data folder) and the same page with `?chat=<task>`: `mine` in `store.ts`. It loads no sidebar, start screen, settings or overview. What would open those goes to the main window (`away`, `windows.tsx`).
+- **Desktop**: `apps/desktop/src/chats.rs`, one command `windows` with `Do`. Labels are `chat-<n>`, and `<data>/windows.json` keeps chat, place, on top and width. A place on a screen that is gone moves to one that is there. They come back after the main window was drawn.
+- **Rights**: `capabilities/chats.json` is a part of what the main window may do. A new permission for the main window isn't there by itself.
+- **The pipe**: every window has its own connection (`link.rs`, by label). It ends with its window. The engine answers a message and a question once, whoever asks. Events for one window go with `emit_to`, and the page listens on its own window only.
+- **Closing** hides it at once, asks the page for what isn't sent (`savrion-close`, then `done`), and gives that to the main window. After 1.5 s it closes without an answer. An agent never stops by it.
+- **Side by side**: `row` in `ui.ts` (ids, and which is active), `split.tsx` draws it, `beside.ts` puts a chat in or takes it out, `dragchat.ts` is the dragging. Every chat needs 480 px. Too narrow, then as many as fit are drawn, always with the active one, and the others come back with the room.
+- **For every part inside a chat**: `const { on } = useCol()`. Only the active chat may listen to keys, fill `act` or be found by Ctrl F. Forget it, and a key works in two chats.
+- **Notifications** come once, from the program, not from a window (`shell.rs`). A click opens the window that has the chat.
+- Tests: `ui/test/windows.mjs` (demo, `window.fromWindow` plays the desktop), `node test/window/windows.mjs` (real windows, off screen), and `chats.rs`.
+
+### What an agent started goes on
+
+On Windows, `crates/agents/src/kept.rs` identifies local services and visible applications that can continue after a turn. Programs started by timed-out commands normally stop. The engine allows time for a reported local service to start.
+- **Stop** ends everything of its own turn. What went on from an earlier turn stays.
+
+It then goes on until the user stops it, the task is merged, put away, archived, deleted or moved to another folder, its project goes off the list, or Savrion ends. Undo, sleep, another agent or setting don't end it. After a restart nothing starts by itself.
+
+- **Process tracking.** Windows job objects track programs across turns. `Out::Kept` hands a continuing program to the engine. Programs managed outside the tracked group may need to be stopped separately.
+- **Agent shutdown.** Claude Code and Codex handle background commands differently. The adapters coordinate stop requests and turn completion with the engine.
+- **Engine.** `crates/engine/src/task/programs.rs` exposes `Task::programs` and keeps restart details in `Extra::programs`. `task.program.start`, `.stop`, `.forget` and `.look` manage the list. Restart runs the saved command with the user’s permissions after a click. Keep credentials out of commands.
+- **A dead link.** After each turn the last answer is read for local addresses. One where nobody listens gets a line "isn't running".
+- **Files.** In the user's own folder, what it writes after the turn belongs to no task: it isn't counted, and Undo leaves it alone. In a copy everything counts. During an Undo it stands still (`Kept::pause`). When it keeps a file to itself the turn is still done, and a note says that the changes couldn't be counted.
+- **Connections.** The engine checks process membership when handling incoming connections.
+- **Screen:** `ui/src/runs.tsx` (one line each above the message box and in Review, more than two fold), a globe in the sidebar, and its memory in Resources (`Load::goes_on`). Demo: `?full&runs`, see `demo-runs.ts`.
+- Tests: `kept_tests.rs`, `real_goes_on.rs` (the installed Claude), `tests/codex_more/goes_on.rs` (the installed Codex), `acp/tests.rs`, `crates/engine/tests/whole/programs.rs`, `ui/test/runs.mjs`. Always a free port. The fake agent: `serve: <command> || <answer>`.
+
+### Going back in a chat, branches, and another agent
+`crates/engine/src/back.rs` (where a chat can be cut, only reads), `task/back.rs` (does it), `branch.rs`, `task/goes.rs` (limits and the summary), `Store::branch`, `Git::twin`, `ui/src/goopen.tsx` (menus and the lines in the chat) and `goback.tsx` (the windows).
+
+- **Going back** (`task.back.look`, `task.back`): the chat that goes on is a new file with the first part. The old file stays whole, as a `KeptPart` in `Task::kept`, so nothing is ever taken out of a chat. The swap is one line in the list of tasks. Then the files follow with the same code as Undo. `Extra::going` says so until that is done, so after a crash it goes on by itself. `seen` are the files the user saw: when it would be others, nothing happens. `leave`: files that the user leaves out. A task that works is stopped first. What waited goes along with the newer part, and comes back in the box.
+- **Bringing it back** (`task.back.undo`): the two swap. What was said in between is kept in its place, or goes when nothing was said. Going back twice without a word in between is one newer part.
+- **What the agent forgets**: `Body::Point` stands before each message with the agent's own place. Claude Code starts with `--resume --fork-session --resume-session-at`, Codex with `thread/fork` and `lastTurnId`. Others, old chats, and Claude when it summed up the chat after that message, get a new chat of the agent with what was said until there as text (`Forgets::Told`), and the window says so first.
+- The files stay after a merge, after a move to another place, and when the newest code came in after that message. Commits stay in Git. The window names these before you choose.
+- **A branch** (`task.branch`): a new task from a message, or from now. In a folder it works in that same folder, with the files as they are. With an own copy it gets a copy that begins at the same commit, with the files of that moment. Its first line says where it works.
+- **Another agent**: `task.handover` gives the summary, `task.move { handover }` takes what the user made of it.
+- **After a limit** (`task.goes_on`): per task, off by default. It goes on 20 seconds after the limit starts again, also after a restart. When the moment isn't known, it says so.
+- The test agent answers "what do you know?" with every message it was told (`fake_memory.rs`). Tests: `crates/engine/tests/whole/back.rs`, `real_back.rs` and `codex_more/back.rs` (installed programs), `crates/git/tests/twin.rs`, `ui/test/back.mjs`. Screens: `?full`, `&backodd` (`demo-back.ts`).
+
+### More than one account, limits of the user, and what a project brings
+
+Folder trust is separate from Git’s warning about folders belonging to another account. On add, move or import, `git/src/folder_programs.rs` reads local and worktree program settings and the shared hooks directory. Only descriptions and a fingerprint reach the dialog. `project.trust` checks the fingerprint again before atomically saving the choice under the app's data folder. Changing the folder, matching settings or regular hook contents invalidates it. A normal clone with sample hooks needs no choice. A changed or undecided project starts restricted. The engine selects the strict agent guard for terminals, agents and restarted programs. Internal Git calls keep their existing hook and filter protections and suppress named drivers. Restricted folders cannot start Git LFS or submodule downloads through Extras.
+
+- **Accounts** (`crates/engine/src/accounts.rs`, `protocol/src/accounts.rs`, Settings, Agents: `ui/src/set-accounts.tsx`). An account is a name and a settings folder. Savrion starts the agent with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set to it, and the user signs in with the agent's own program. Savrion reads no sign-in. `""` is the usual account. `account.use` sets which one new tasks of a project use, `task.start` takes `account`, and `Task.account` says it. The window asks `asAccount`, `eachAccount` and `accountOf` (`ui/src/accounts.ts`).
+- **Another account in a chat** is `task.move` with the same agent: a new session with the handover, and the window says so. Nothing moves by itself. `account.remove` only takes it off the list. `account.wipe` deletes the folder, and only one that Savrion made.
+- **The same skills for another account** (`plugins/same.rs`): links to what the usual account has. A server with a key in its settings isn't taken along, and the window names it. Plugins of Codex can't be shared.
+- **Limits of the user** (`caps.rs`, `task/capped.rs`, `ui/src/caps.tsx`). None by default. Tokens or money per task, day or week, or a percentage of a limit of the plan. `AgentInfo.counts` says what an agent really tells, and the window offers nothing else. At the limit the running step ends, the agent stops and one question comes (`Task.capped`): `more`, `free`, `other`, `stop`. `other` is never sent: the window opens the handover. Automations stop the same way.
+- **What a project brings** (`plugins/brought.rs`, `ui/src/brought.tsx`). Skills in the project and servers in `.mcp.json`. Until a yes the agent starts without them. The yes is for the exact content, so one that changed asks again. `brought.read` gives what each runs, `brought.answer` sends the `stamp` of what was shown. CLAUDE.md and AGENTS.md work as before.
+- Tests: `tests/whole/accounts.rs`, `tests/whole/caps.rs`, `plugins/brought_tests.rs`, `plugins/same_tests.rs`, `agents` `real_tests::accounts` and `codex brought` (the installed programs on pretend servers), `ui/test/accounts.mjs`. The demo has `?accounts`, `?caps`, `?capped`, `?brings` and `?brought`. `SAVRION_FAKE_USE=<tokens>` lets the fake agent use tokens per step.
+
+### Plugins: skills, tool servers and plugins of the agents
+
+Settings, Plugins. One row for the same thing in both agents, with a switch for everywhere and one for each project. **No file of an agent changes for a switch**: Savrion starts the agent without it.
+
+- **Reading** (`crates/engine/src/plugins/read.rs`). Only files, so opening the page starts nothing. The homes are a setting (`Homes`): an engine with `--fake` or with `SAVRION_DATA` reads none, unless `SAVRION_PLUGS_CLAUDE` and `SAVRION_PLUGS_CODEX` name one. A broken or far too big file costs only itself. Values of environment variables, headers and arguments that could be a secret never leave this file; names do. Links inside a project aren't followed.
+- **Choices** are in `plugins.json` of Savrion, what was heard about servers in `plugins-seen.json`. `Plugins::for_start` reads the files again right before each start and gives `agents::Plugs`. An agent that runs already is started again, in the same chat, with the next message after a switch (`Worker::other_plugs`), and not while its subagents work.
+- **Claude Code:** `--settings` with `skillOverrides` (by the folder name, only its own skills), `enabledPlugins` and `deniedMcpServers`; added servers through `--mcp-config`, with `${NAME}` instead of a value. **Codex:** `-c skills.config=[...]` (by the name in the text) and `-c mcp_servers={...}`. Codex refuses to start when a server is switched off that it doesn't know, so only what was just read is named.
+- **No switch, and the row says why:** a skill inside a plugin (only the whole plugin), connectors of the Claude account, and what a project brings until the user says yes to it. Plugins of Codex have a switch that is off until the user turns it on, so Codex starts without them by default.
+- **Does it work:** `mcp_status` of Claude and `mcpServer/startupStatus/updated` of Codex, in a chat or with Check (`agents::try_servers`). Check sends no message to a model and starts only the servers that were asked for. (`allowedMcpServers` of Claude never lets a server of a plugin through, so then all others are denied by name.)
+- **Adding** (`link.rs`). `plugins.look` only reads the text. `plugins.add` sends back what was shown (`runs`), and the engine refuses when the text would run something else. A text with a key in it is refused. With "The agents themselves" the shown `claude mcp add` or `codex mcp add` runs. Only what was added here can be taken out.
+- **`/` menu:** the engine keeps the whole lists and gives the window them without what is off (`show_skills`).
+- Integration tests use isolated settings folders and simulated services. See `crates/agents/src/real_plugs.rs` and `crates/agents/tests/codex_more/plugs.rs`.
+
+### Pin, archive and Later
+
+`Task.put` (crates/protocol/src/chats.rs) says where a task stands. `task.pin`, `task.archive`, `task.later`. `crates/engine/src/later.rs` brings tasks back: at a time, when a limit starts again, or when CI is done. A task that fails or asks something comes back by itself (`task/put.rs`). Archive stops the agent, and a message brings the task back. The window asks `shelved(task)` (ui/src/store.ts) before it shows a task in a list. The actions with their Undo are in ui/src/putaway.ts.
+
+## Agent and Git integration
+
+### Claude Code
+
+- Permission requests use the agent’s callbacks and the engine’s responses. Agent behaviour varies by version.
+- On Windows, job objects let the engine stop programs started during a turn.
+- The adapter supports delivery now, after the current step or at the end of the turn.
+
+### Git
+
+- Savrion maintains a project mirror. Each task copy is a shared clone of that mirror with the origin removed.
+- The engine keeps snapshots outside the task copy and checks for links leading outside it.
+- Merges check for overlapping edits and occupied paths, including ignored files. Before changing the branch, Savrion writes a journal, reserves HEAD and the branch with `update-ref --stdin`, refreshes the index and runs `read-tree -m -u`. A refused reservation leaves the files alone.
+- Recovery stops on an unreadable journal or linked parent. Independently staged changes stay in place with their backup. A possible partial write is saved in Put Back before restoring the original. Undo saves ambiguous versions in the desk log.
+
+## Every screen size
+
+The layout tests cover windows from 480 × 400 to 3840 × 2160, including portrait and ultrawide layouts. They check light and dark themes, scaling, enlarged text, longer translations, high contrast, clipping, overlap and target sizes. Include new screens in the size tests.
+
+## Never a visible terminal
+
+On Windows the shared process launcher in each crate uses `CREATE_NO_WINDOW`. Tests check direct uses of `Command::new`. Run browsers headlessly and desktop tests off screen with a temporary data folder and the pretend agent. Stop only processes started by the test and identify them by process ID.
+
+## Component index
+
+| Extra part | Files |
+| --- | --- |
+| Codex | `crates/agents/src/codex.rs`, `codex_told.rs`, `codex_waits.rs` and `alive.rs` next to it, `crates/agents/tests/codex.rs`, `fixtures/codex` |
+| What an agent did, in plain words: a command that only writes files is "Writes index.html" | `ui/src/plain.ts` |
+| Proxy for agents | `crates/proxy` |
+| Documents: text and changes of Word, Excel, PowerPoint, CSV | `crates/documents` |
+| Files tab | `ui/src/filetab.tsx` (folders, finding, menu, dragging), `preview.tsx` (one file: text, Markdown, picture), `tree.ts` (what is open and read, rows, finding; one `Tree` per task), `filetab.css` |
+| Terminal tab | `ui/src/term.tsx` (the terminals of a task, the agent's commands), `shellview.ts` (one screen of xterm.js: colours, keys, links, acks), `term.css`. Read when the first terminal opens |
+| Subagents | `crates/protocol/src/subagents.rs`, `crates/agents/src/chat_helpers.rs` (Claude), `codex_helpers.rs`, `fake_crowd.rs`, `crates/engine/src/subagents.rs` (the list, from the chat's lines) and `task/subagents.rs`; `ui/src/subagents-open.ts` (what is open, always read), `subagents.ts` (the list and its words), `subagents-line.tsx` (above the message box, and in the chat), `subagents-panel.tsx` (the list, and the chat of one), `subagents.css`, `demo-subagents.ts` |
+| Changes panel | `ui/src/changes.tsx` displays the selected file and diff on demand. |
+| Details of a question ("What Claude wants to do") | `ui/src/details.tsx`, read when you ask for it |
+| Message box: `@`, `/`, the plus, send later, own prompts, memory of the chat | `ui/src/composer.tsx` (the box itself), `prompt.tsx` and `prompt.css` (all lists, read after the first screen; class names begin with `pmt`), `mention.ts` (where `@` and `/` begin, and how a path is written), `mode.tsx` (how much it may decide), `demo-prompt.ts`, tests `ui/test/box.mjs` and `prompt.mjs`. Engine: `crates/engine/src/find.rs` (finding), `skills.rs`, `crates/git/src/names.rs` (the names), types in `crates/protocol/src/prompt.rs` |
+| How much an agent may decide, and "Always allow" | `crates/engine/src/rules.rs` (the table of the four settings), `commands.rs` and `commands/` (reads a command: what it does, what it runs, what nobody can tell), `allow.rs` (what exactly a rule covers, and the list on disk), `task/allowed.rs` (a step goes, asks or stops), types in `crates/protocol/src/allow.rs`. Window: `ui/src/first.tsx` (what new tasks begin with, the choice at the first start, the line above the box), `mode.tsx` and `modemenu.tsx` (the menu, read after the first screen), `set-allowed.tsx` (Settings, Permissions), `FromNowOn` in `wants.tsx` (the arrow next to Allow once), `demo-allowed.ts`. Tests: `commands/tests.rs` (the table of tricky commands; add a row for every new trick), `allow/tests.rs`, `crates/engine/tests/whole/allowed.rs` |
+| Overview and search | `ui/src/overview.tsx`, `ui/src/palette.tsx` and their own css |
+| Settings: pages, sidebar, search | `ui/src/settings.tsx` (Appearance, Shortcuts, Agents, search), `setkit.tsx` (what every page is made of), `theme.ts` (what can be chosen), `settings.css` |
+| Settings, pages in their own files | `ui/src/set-models.tsx`, `set-rules.tsx`, `set-usage.tsx`, `set-resources.tsx`, `set-held.tsx`, `set-privacy.tsx`, `set-project.tsx`, with `setdata.ts` (calls, numbers in words) and `setpages.css`. What new tasks of one project start with: `starts.ts`. For the demo: `setdemo.ts` |
+| Where a task works, and chats without a folder (screens) | `ui/src/works.ts` (which tasks work directly, the group "Chats", names), `where.tsx` and `where.css` (folder and "In its own copy" at the box), `inplace.tsx` (read right after the start: the line under an answer, the place next to the title, the line above the box when another task works in the same folder), `folder.tsx` and `folder.css` (read when needed: the windows of Undo and Commit, files that were made, giving a chat a folder), `addproject.tsx` (clone or start from nothing), `demo-folder.ts` (`?full&folder`; `?copies` lets new demo tasks start in a copy of tidepool); test: `ui/test/folder.mjs` |
+| Getting a new copy ready | `crates/engine/src/setup/` (`found.rs` reads the project, `own.rs` the ignored files, `runs.rs` what a command runs of the project, `spare.rs` keeps an installed `node_modules` ready), `crates/engine/src/task/ready.rs` (one task), `crates/git/src/ready.rs`; `ui/src/setup-list.tsx` (`SetupEditor`, the list itself), `setup.tsx` (window and question), `ready.tsx` (the row in the chat), `setup-open.tsx`, `setup.css`, `demo-setup.ts` |
+| Own pictures and glass | `ui/src/look.tsx` (the choices), `picture.ts` (makes them small), `logo.tsx`, `glass.ts` (one still picture behind the app, tamed so that text keeps 4.5 : 1), `glass.css`, `battery.ts` |
+| The icon in Windows | `ui/src/appicon.ts` (draws it in your colour, every size, for a dark and a light taskbar), `apps/desktop/src/icon.rs` (checks and keeps the pixels in `appicon.bin`, gives them to the window and the tray). The usual background is `icon` in `standard` (theme.ts) |
+| Numbers and rules for Settings, in the engine | `crates/engine/src/house.rs` (the user's rules: `rules.read`, `rules.set`), `used.rs` (`usage.read`, from the chats), `load.rs` (`resources.read`, `storage.read`), types in `crates/protocol/src/settings.rs` |
+| Installer, checks on GitHub, licences | `packaging/`, `.github/` |
+| New versions of Savrion itself | `apps/desktop/src/update.rs` and `update/` (`source.rs`: where and which key, the only place; `release.rs`: the signed list; `here.rs`: fetching, sums and signatures with Windows' own parts; `mend.rs`: a setup that was cut off), `crates/engine/src/calm.rs` (`engine.calm`), `crates/engine/src/format.rs` (data of a newer version), `packaging/release.mjs` (key and signature). Window: `ui/src/updates.ts` (state), `update.tsx` (the line and what is new), `set-updates.tsx`, `update.css`, `demo-updates.ts`. Tests: `packaging/test-update.mjs` (the real programs, the whole way), `packaging/test.mjs`, `ui/test/updates.mjs`. See [Release guide](RELEASE.md). |
+
+## Installing and updating
+
+The Windows app uses the Latest release in `savrion-app/savrion`. Only the public P-256 verification point ships with the app. A temporary local server and separate test key exercise delivery in isolated tests. Feedback opens the same repository in normal builds. Demo tests use an example repository.
+
+Setup checks for conflicting program names, the existing uninstaller's product name, linked staging folders and the setup marker before replacing files. An inaccessible lock stops setup. Failed restores keep the backup for another attempt. The window checks both recovery folders before cleanup and refuses to start the engine if restoring failed. Uninstall leaves recovery folders alone. A postponed update checks for running sites again.
+
+- **`node packaging/build.mjs`** makes `target/packaging/Savrion-<version>-setup.exe` (NSIS, for one user, no administrator). `--try <data folder>` makes one for tests without registry and start menu, `--version` gives that another number, `--sign` signs all four files.
+- **The list** (`windows-x64.txt`, next to the setup programs): line 1 is the signature, the rest is JSON, signed as a whole. Nothing of it is read before the signature fits. `what` keeps a list for another system out.
+- **Its own version** comes from the file version of `savrion.exe` (`here::version_of`), the same number that setup compares.
+- **Installed copies.** The updater checks for the uninstaller beside the application. Standalone development builds do not update themselves.
+- **When it looks:** a minute or two after the start, only while no agent works, then once in 24 hours. Without an answer it tries again after an hour. In `update/state.json`: switched off, last look, last try, what is new and not seen yet.
+- **When it installs:** after a click (it waits for agents and for somebody who types), after Quit, or when the window was away for ten looks and `engine.calm` is empty and no box has text. What an agent started and goes on ends only after the user agreed. `engine.stop` decides at the end: setup is started first, waits for the lock of the window, and is ended when the engine says no.
+- **Setup** gets `/S /UPDATE /R [/TRAY] /D=<folder>` and normally restarts Savrion, except for unsafe folders, inaccessible locks or failed recovery. A version that failed isn't tried by itself for a day.
+- **Files change in this order:** all new ones in `.savrion-new`, a second name for all old ones in `.savrion-old`, then each moved over the old one, `savrion.exe` last. As long as `.savrion-new/savrion.exe` is there, the old version counts. `mend` (at each start) and setup itself put the old ones back. The list of files stands in `setup.nsi` (`Each`) and in `mend.rs`: change both.
+- **`SAVRION_DATA` in setup** is only set while setup asks the engine something. A Savrion that inherits it thinks it's in a test.
+- **`format.json`** in the data folder has a number and the version that wrote it. Raise `FORMAT` when an older Savrion would lose something that the new one writes. The older one then refuses, says so and changes nothing. Data without the file is number 1.
+- **Tests.** `packaging/test-update.mjs` uses temporary data, an off-screen window, a pretend agent, a local update server and synthetic signing material. See [Installer and update limits](GAPS.md#installer-and-updates).
+
+## Subagents
+
+The code says helper, the screen says subagent.
+
+- **The engine makes the list**, only from saved lines (`Subagents::add`), so it's the same in every window and after a restart. `subagents.read` gives it, and each change comes as `Change::Subagent`. The one with the higher `seq` counts. What an agent doesn't tell is None, and then the window shows nothing. There is no total and no percentage, because no agent says how much is left.
+- `Task.subagents` is how many work now, `Task.asked_by` which one asks `Task.question`.
+- **The chat isn't flooded**: the window reads it with `main` (without what subagents did, except their questions), and one subagent with `helper`. `Chat` in `store.ts` does both.
+- **Background ones**: the turn ends at the agent's answer, but the task stays working while one works. When the last is done the engine waits 1.5 seconds, because the agent often goes on by itself then, and only after that counts the files and gives the task its last state.
+- **Stop one**: `subagent.stop`, also ends those it started. Claude gets `stop_task`, Codex `turn/interrupt` on the thread of that one. `can_stop` is false when the agent can't, and then there is no button.
+- **Not possible from outside**: a message to a running subagent. Claude Code has no call for it and Codex refuses it for its workers, so the window says that the agent passes it on.
+- For trying it: with the fake agent a message with the word `subagents` (seven, one asks, one fails, two go on after the answer) or `fifty`. In the demo `?full&subagents`, `&fifty`, `&background`, `&subask`, `&nostop`, `&flood`. `node ui/test/subagents.mjs speed` measures fifty that all report.
+
+## How much an agent may decide
+
+- **Full access is the default**, also in an installation where nobody chose yet. The last choice counts for new tasks, and a project can have its own. `OnItsOwn` in the protocol is "Full access" on the screen.
+- For adapters that report permission requests, the engine can respond automatically (`full_access`, `automatic` or `rule`) or wait for the user. Changes to the permission setting also apply to pending questions.
+- Automatic evaluates recognised commands and asks when it cannot classify a step. This does not isolate a program or guarantee what that program will do.
+- A saved rule matches the requested action, shell, inputs and selected file fingerprints. Changing those can trigger a new question. Only an explicit approval creates a rule.
+- In the project folder, Automatic also asks about Git changes and changes to ignored files. Rules for a copy do not apply there.
+- Merging and publishing have separate controls. Check the permissions of any automations you enable.
+
+## Full access while nobody is there
+
+- The first Full access warning appears before choosing a first task or continuing imported chats. A missing agent leaves the draft in place. Get Codex CLI opens the official installation guide. The ChatGPT desktop app alone is not treated as an installed standalone CLI.
+- Full access can act without approval. Plan first waits for review. Check the task’s permission setting before approving a plan.
+- An approved plan goes on with what the task was on before Plan first (`Extra.before_plan`, kept over a restart). A task that begins with Plan first gets it from the window (`after_plan` of `task.start` and `github.task`, `afterPlan` in first.tsx): the project's own, else the last choice, else Full access. An automation keeps it in `AutoPlan::after_plan`.
+- A stricter setting cuts a step that runs and that it would have asked about. The turn ends, and the agent goes on in a new one, where it has to ask.
+- **Deletion protection.** The readers in `commands/` classify recognised file operations without running them. `task/rescue.rs` asks `Ground::rescue` to preserve eligible files before a recognised deletion. If preservation fails, the engine can refuse the action and explain why. The chat offers Put Back through `step.rescued` and `held.back`. See [Known limitations](GAPS.md#how-much-an-agent-may-decide) before relying on recovery.
+- `tests/ordinary.rs` and `tests/power_desk.rs` compare the classification with expected command behaviour in temporary test folders.
+- **Choices**: `task/away.rs`. After a minute the agent hears that it decides itself (`question.waits` has the moment, `by` is `away`). A key or a click in the question stops that (`question.wait`), and `away.set` turns it off. The form of a tool gets no answer instead of an invented one.
+- At the start the agent hears the same (`ALONE` in `crates/agents/src/lib.rs`). `SAVRION_FAKE_AWAY` gives the test agent another wait, in milliseconds. In the demo: `?full&away`.
+
+## Safety guidance for contributors
+
+- Run without administrator privileges. Commands can use the current account’s permissions. Approval rules and project copies do not provide a sandbox.
+- Validate paths against the target folder before reading or writing. Account for the way each tool interprets a path. Ask when the result is ambiguous.
+- Check again immediately before changing files. Stop if the task is still working or the state has changed.
+- Show the full action and inputs before approval. Make hidden characters and additional lines clear.
+- Keep secrets out of diagnostics. If masking fails, discard the affected text.
+- Treat files, tool output and messages from other people as untrusted data. Quoting helps separate that content from instructions, but a model can still act on it.
+
+## Chat and panel behaviour
+
+- **Continuing after a merge.** `Extra.merged` stays true until `Git::renew` finishes, including after a restart. The next message refreshes the task copy before starting the agent. The chat reports how many files changed.
+- **The panel on the right** has parts: `openTab('changes' | 'files' | 'term')` and `tabs` in `ui.ts`. To show a file of a task anywhere: `showFile(task, path, line?)`, then `openTab('files')`. `act.attach(text, name)` puts text as a file in the message; the terminal uses it.
+- **Output of a terminal doesn't go through the store's drawing**: `hears` in `store.ts` hands it straight to its screen. `terms` has what `World::terms` says.
+- **Where a task works** is asked of the window for pictures, Explorer and the editor: `Link::task_folder` in `apps/desktop/src/link.rs`, a folder of the user or the copy. The page only ever names the task and a path in it.
+- For both tabs: `ui/test/panel.mjs` (`node test/panel.mjs preview` does one part), and in the demo `?manyfiles` (a folder with 100,000 files) and `?noshell`. `demo-panel.ts` is the pretend tree and shell.
+- **What is finished keeps its place in the sidebar, and goes to Earlier overnight** (`away` in `works.ts`, one rule for merged, done and answered): another day, 8 hours later, and looked at. Never while it's open, never when it needs you or was stopped. A message puts it on top of its project (`byTop`). Overview's Done leaves it out too. Pin, later and archive belong in `away`.
+- **Merge from the chat** (`ReadyActs` in `merge.tsx`) takes the list as it was when the agent was done, or as Review last showed it. Changed since: only Review is offered. `test/merge.mjs` plays all of this.
+- **Staying at the end** (`List` in `chat.tsx`, `follow.ts`). Your own message always goes to the end. From there only you let go: `hands` knows the wheel, a finger, the scrollbar, keys and focus, and a scroll the browser made itself because the page was shorter for a moment doesn't count. Opening something holds its first line for a moment, after which the end takes hold again when it's still in view. `Glide` moves what was in view to its new place, one animation on top of the real place, so the length of the page never changes by it. Moves up to 40 px happen at once, so that Undo doesn't slide away from the mouse. What you fold yourself is moved by `motion.ts` only, which keeps the line you pressed in its place: both at once moved the chat twice. `test/follow.mjs` writes down on every frame where the last row is. With `LATE=<folder>` every browser test that waited too long leaves a picture there.
+- **Files that come later** may not move the chat. `piece(load, room)` keeps the place of the panel and the line above the box until their file is there, and `pieces` in `main.tsx` are read before a chat opens: a new card in the chat belongs in that list. `useThere` keeps the chat as it was when a question comes before its card can be drawn. `p.slow(/file/)` in `edge.mjs` holds a file back.
+- **Keys of rows** have a colon (`m:12`), so that they can't be the same as the id an agent gave its answer.
+- **Width.** `--wide` (code, tables, changes), `--row` (the rows) and `--box` (message box, dock) stand on `.chat`, `--box` also on `.start`. With `normal` they grow with the room from 676 to 820rem and text to 680rem, `narrow` is what normal used to be, `full` takes everything.
+- **You get what you saw.** A merge, an Allow or an Undo is for exactly the state or step on the screen. If it changed, say so and show it again.
+- **The question shows everything.** The change itself, and every input of the step, also ones we don't know.
+- **Stop works in every state**, also when the task looks finished. Nothing of an agent goes on after its turn, except a program that the user can open and stop: see "What an agent started goes on".
+- **One place judges paths.** Two judges that must agree will one day not agree.
+- Include regression tests when fixing a safety issue. Use simulated services and temporary projects.

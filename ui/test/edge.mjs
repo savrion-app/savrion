@@ -1,0 +1,124 @@
+// Drives the installed Edge over a pipe, without a test package. Always headless, one browser at a time,
+// with its own temporary profile. Browser and profile are gone at the end, also when a test fails or is stopped.
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { extname, join, normalize } from 'node:path'
+
+const root = process.env.SAVRION_DEMO ?? join(import.meta.dirname, '../node_modules/.demo')
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' }
+const exe = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', '/usr/bin/microsoft-edge', '/usr/bin/google-chrome'].find(existsSync)
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
+const alive = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
+
+/// At most two test browsers on this computer at once (SAVRION_EDGES changes it): each takes up to 1.5 GB. The next one waits
+/// for a place. A place whose test crashed is free again.
+async function place() {
+  const most = Math.max(1, Number(process.env.SAVRION_EDGES) || 2)
+  for (let told = false; ; await wait(300 + Math.random() * 300)) {
+    for (let i = 0; i < most; i++) {
+      const f = join(tmpdir(), `savrion-edge-place-${i}`)
+      try { writeFileSync(f, String(process.pid), { flag: 'wx' }); return () => { try { rmSync(f, { force: true }) } catch { /* gone already */ } } } catch { /* taken */ }
+      try { const by = +readFileSync(f, 'utf8'); if (by ? !alive(by) : Date.now() - statSync(f).mtimeMs > 5000) rmSync(f, { force: true }) } catch { /* just given back */ }
+    }
+    if (!told) { told = true; console.error('Waiting for another browser test to finish') }
+  }
+}
+
+export async function withEdge(use) {
+  if (!exe) throw new Error('Edge is needed for this test')
+  const free = await place()
+  process.once('exit', free)
+  try { await drive(use) } finally { free(); process.off('exit', free) }
+}
+async function drive(use) {
+  const slow = { files: null, held: [] }
+  // Only this computer can reach it, and only while the test runs.
+  const web = createServer((q, a) => {
+    const p = join(root, normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^[\\/]$/, 'index.html'))
+    if (!p.startsWith(root) || !existsSync(p)) return a.writeHead(404).end()
+    const give = () => a.writeHead(200, { 'content-type': types[extname(p)] ?? 'application/octet-stream' }).end(readFileSync(p))
+    if (slow.files?.test(p)) slow.held.push(give); else give()
+  })
+  await new Promise((r) => web.listen(0, '127.0.0.1', r))
+  // The number of this process is in the name, so that the next test can clean up after one that crashed.
+  for (const f of readdirSync(tmpdir())) { const m = /^savrion-ui-(?:(\d+)-)?/.exec(f); if (m && !(m[1] && alive(+m[1])) && (m[1] || Date.now() - statSync(join(tmpdir(), f)).mtimeMs > 3.6e6)) try { rmSync(join(tmpdir(), f), { recursive: true, force: true }) } catch { /* still open somewhere */ } }
+  const profile = mkdtempSync(join(tmpdir(), `savrion-ui-${process.pid}-`))
+  // Edge talks through a pipe instead of a port: nothing else on this computer can reach it, and it closes by itself when this process is gone.
+  // Without the skip, Edge starts itself a second time, and that one would stay behind after the test.
+  const edge = spawn(exe, ['--headless=new', '--edge-skip-compat-layer-relaunch', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=msEdgeSidebarV2,Translate', '--force-color-profile=srgb', '--renderer-process-limit=1', 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  let gone = false
+  edge.on('exit', () => { gone = true })
+  const end = () => {
+    if (!gone && process.platform === 'win32') spawnSync('taskkill', ['/PID', String(edge.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+    else if (!gone) edge.kill('SIGKILL')
+    for (let i = 0; i < 80; i++) try { rmSync(profile, { recursive: true, force: true }); break } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100) }
+  }
+  const stop = () => process.exit(1)
+  process.once('exit', end); process.once('SIGINT', stop); process.once('SIGTERM', stop)
+  try {
+    const open = new Map(), errors = [], out = edge.stdio[3], on = edge.stdio[4]
+    let n = 0, loaded = () => {}, session, rest = ''
+    const cdp = (method, params = {}) => new Promise((ok, no) => {
+      if (gone) return no(new Error('Edge closed by itself'))
+      open.set(++n, { ok, no }); out.write(JSON.stringify({ id: n, method, params, ...(session && !method.startsWith('Target.') ? { sessionId: session } : {}) }) + '\0')
+    })
+    out.on('error', () => {}); edge.on('exit', () => { for (const w of open.values()) w.no(new Error('Edge closed by itself')) })
+    on.setEncoding('utf8'); on.on('data', (d) => {
+      const all = (rest + d).split('\0'); rest = all.pop()
+      for (const x of all) {
+        const m = JSON.parse(x)
+        if (m.id) { const w = open.get(m.id); open.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result) }
+        else if (m.method === 'Page.loadEventFired') loaded()
+        else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
+        else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((x) => x.value ?? x.description).join(' ').slice(0, 600))
+      }
+    })
+    const late = setTimeout(() => { console.error('Edge did not start'); process.exit(1) }, 30_000)
+    let page
+    while (!(page = (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'page'))) await wait(50)
+    session = (await cdp('Target.attachToTarget', { targetId: page.targetId, flatten: true })).sessionId; clearTimeout(late)
+    await cdp('Page.enable'); await cdp('Runtime.enable')
+    const run = async (f, ...args) => {
+      const r = await cdp('Runtime.evaluate', { expression: typeof f === 'string' ? f : `(${f})(${args.map((a) => JSON.stringify(a)).join(',')})`, awaitPromise: true, returnByValue: true })
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+      return r.result.value
+    }
+    await use({
+      cdp, run, errors,
+      /// Files whose name fits are held back, as on a slow disk, until this is called without a name.
+      slow: (files = null) => { slow.files = files; if (!files) for (const f of slow.held.splice(0)) f() },
+      size: (width, height, dpr = 1) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false }),
+      media: (f) => cdp('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),
+      /// Every page starts like on a new computer. `keep`: with what the last one saved.
+      open: async (query, keep = false) => {
+        const at = `http://127.0.0.1:${web.address().port}/`, go = async (url) => { const p = new Promise((r) => { loaded = r }); await cdp('Page.navigate', { url }); await p }
+        if (!keep) { await go('about:blank'); await cdp('Storage.clearDataForOrigin', { origin: at, storageTypes: 'local_storage' }) }
+        await go(at + query); await run(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))))
+      },
+      key: async (key, mod = {}) => {
+        const modifiers = (mod.alt ? 1 : 0) + (mod.ctrl ? 2 : 0) + (mod.shift ? 8 : 0), text = key === 'Enter' ? '\r' : key.length === 1 && !mod.ctrl && !mod.alt ? key : undefined
+        const code = { Enter: 13, Escape: 27, ArrowUp: 38, ArrowDown: 40, Tab: 9, F2: 113, F6: 117, F7: 118, PageUp: 33, PageDown: 34, End: 35, Home: 36, Backspace: 8 }[key] ?? key.toUpperCase().charCodeAt(0)
+        await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, text, modifiers, windowsVirtualKeyCode: code }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, modifiers, windowsVirtualKeyCode: code })
+      },
+      type: (text) => cdp('Input.insertText', { text }),
+      shot: async () => Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+    })
+  } finally {
+    web.close(); web.closeAllConnections(); end(); process.off('exit', end); process.off('SIGINT', stop); process.off('SIGTERM', stop)
+  }
+}
+/// Waits until something is true on the page. Long, because other work on this computer can hold a page up for seconds.
+export async function until(p, f, what, ms = 25_000) {
+  const t = Date.now()
+  while (!(await p.run(`!!(${typeof f === "string" ? f : `(${f})()`})`))) {
+    if (Date.now() - t > ms) {
+      // With LATE=<folder>: a picture of what was there instead.
+      if (process.env.LATE) { const at = join(process.env.LATE, `late-${process.pid}-${Date.now() % 1e6}.png`); writeFileSync(at, await p.shot()); console.log(`${at}: ${await p.run(`JSON.stringify({ view: localStorage.view, focus: document.activeElement?.outerHTML.slice(0, 120), box: document.querySelector('.box textarea')?.value, dock: document.querySelector('.dock')?.innerText.slice(0, 300), bar: document.querySelector('.review .bar')?.innerText, layers: document.querySelectorAll('[role=dialog],[role=menu]').length })`)}`) }
+      throw new Error(`Waited too long for: ${what}`)
+    }
+    await wait(60)
+  }
+}

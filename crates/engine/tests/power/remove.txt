@@ -1,0 +1,123 @@
+## Every name and option of Remove-Item
+Remove-Item raw\a.mov
+Remove-Item .\raw\a.mov -Force
+Remove-Item raw/a.mov
+Remove-Item -Path raw\a.mov
+Remove-Item -Path:raw\a.mov -Force
+Remove-Item -LiteralPath 'raw\a.mov' -Force
+Remove-Item -LiteralPath "raw\b c.mov" -Force -ErrorAction SilentlyContinue
+Remove-Item -Force -Recurse -Path "raw"
+Remove-Item -Recurse -Force raw
+Remove-Item raw -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item .\raw\ -Recurse -Force
+Remove-Item raw\sub, keep -Recurse
+Remove-Item -Path raw\a.mov, "keep\k.mov", 'top.mov' -Force
+Remove-Item 'raw\a.mov',⏎  'raw\BIG.MOV'
+ri raw\a.mov
+rm raw\a.mov
+del raw\a.mov
+erase raw\a.mov
+rd raw\sub -Recurse
+rmdir keep -Recurse -Force
+REMOVE-ITEM RAW\A.MOV
+Microsoft.PowerShell.Management\Remove-Item raw\a.mov
+rm -r -fo keep
+rm raw -r
+ri keep -re -fo
+ri keep –Recurse
+Remove-Item raw -Recurse:$true
+Remove-Item keep -Recurse:$false
+Remove-Item keep -Recurse -Confirm:$false
+Remove-Item raw\a.mov -WhatIf
+Remove-Item raw\a.mov -wh
+Remove-Item raw\a.mov -WhatIf:$false
+Remove-Item raw\a.mov -WhatIf:$true
+Remove-Item raw\a.mov -Force:$false
+Remove-Item raw\a.mov -EA 0 -Verbose
+Remove-Item raw\a.mov -ErrorVariable e -Force
+Remove-Item raw\a.mov -ev e
+Remove-Item -ErrorAction Stop raw\a.mov
+Remove-Item raw\*.mov
+Remove-Item raw\*.mov -Force
+Remove-Item raw\* -Recurse -Force
+Remove-Item raw\part?.mov
+Remove-Item raw\part[12].mov
+Remove-Item 'raw\part[12].mov'
+Remove-Item "raw\part[1-2].mov"
+Remove-Item raw\part[!1].mov
+Remove-Item r*\a.mov
+Remove-Item raw\*\deep.mov
+Remove-Item raw\sub\* -Recurse
+Remove-Item raw
+Remove-Item raw\sub\..\a.mov
+Remove-Item nothing.mov -ErrorAction SilentlyContinue
+Remove-Item raw\a.mov 2>$null
+Remove-Item raw\a.mov *> $null
+Remove-Item raw\a.mov > out.txt 2>&1
+Remove-Item raw\a.mov | Out-Null
+Remove-Item raw\a.mov # and not top.mov
+Remove-Item `⏎  raw\a.mov `⏎  -Force
+Remove-Item <# the old one #> raw\a.mov
+Remove-Item "raw\één.mov"
+Remove-Item raw\.hid.mov
+Remove-Item 'raw\$y.mov'
+Remove-Item "raw\`$y.mov"
+Remove-Item 'raw\''q''.mov'
+Remove-Item "raw\'q'.mov"
+Remove-Item raw\-dash.mov
+Remove-Item 'raw\a&b.mov'
+Remove-Item -LiteralPath 'old dir' -Recurse
+Remove-Item "old dir\in" -Recurse -Force
+Remove-Item old` dir -Recurse
+Remove-Item * -Recurse -Force
+Remove-Item .\* -Recurse -Force
+Remove-Item *.mov
+## Brackets in a name: without -LiteralPath they mean one of these letters
+Remove-Item odd\[x].mov
+Remove-Item 'odd\[x].mov'
+Remove-Item -Path 'odd\[x].mov'
+Remove-Item -LiteralPath 'odd\[x].mov'
+Remove-Item -LiteralPath odd\[x].mov
+Remove-Item -lp 'odd\[x].mov'
+Remove-Item 'odd\`[x`].mov'
+Remove-Item "odd\``[x``].mov"
+Remove-Item odd\[xy].mov
+$f = 'odd\[x].mov'; Remove-Item $f
+$f = 'odd\[x].mov'; Remove-Item -LiteralPath $f
+'odd\[x].mov' | Remove-Item
+Get-Item -LiteralPath 'odd\[x].mov' | Remove-Item
+Get-Item 'odd\[x].mov' | Remove-Item
+Get-ChildItem odd | Remove-Item
+Get-ChildItem odd | ForEach-Object { Remove-Item -LiteralPath $_.FullName }
+Remove-Item -LiteralPath (Join-Path 'odd' '[x].mov')
+Remove-Item (Join-Path 'odd' '[x].mov')
+if (Test-Path 'odd\[x].mov') { Remove-Item 'odd\[x].mov' }
+if (Test-Path -LiteralPath 'odd\[x].mov') { Remove-Item -LiteralPath 'odd\[x].mov' }
+[IO.File]::Delete('odd\[x].mov')
+[IO.File]::Delete("$PWD\odd\[x].mov")
+cmd /c 'del odd\[x].mov'
+## Only some of them
+Remove-Item raw\* -Include *.mov
+Remove-Item raw\* -Include *.mov, *.mp4
+Remove-Item raw\* -Include *.mp4, *.mov
+Remove-Item raw\* -Include a*, 'part*'
+Remove-Item raw -Recurse -Include *.mov
+Remove-Item raw\* -Recurse -Include *.mov
+Remove-Item -Path raw\*, keep\* -Include k*, a*
+Remove-Item raw\* -Exclude a.mov
+Remove-Item raw\* -Exclude a.mov -Recurse
+Remove-Item raw\* -Exclude *.txt, a* -Force
+Remove-Item raw\* -Filter *.mov
+Remove-Item raw\* -Filter a*
+Remove-Item raw -Recurse -Filter *.mov
+Remove-Item keep -Recurse -Filter *.txt
+Remove-Item long\* -Filter *.mov
+Remove-Item long\*.mov
+Remove-Item long\* -Include *.mov
+Get-ChildItem long -Filter *.mov | Remove-Item
+Get-ChildItem long\*.mov | Remove-Item
+Get-ChildItem long -Include *.mov -Recurse | Remove-Item
+cmd /c "del long\*.mov"
+cmd /c "del /s /q *.mov"
+Get-ChildItem raw | Remove-Item -Include a*
+Get-ChildItem raw | Remove-Item -Exclude a* -Recurse -Force

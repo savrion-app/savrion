@@ -1,0 +1,66 @@
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { tell, undoMerge, useLeft, useOnce } from './ask'
+import { B, count, cx, Icon, Mark, Pm, Ring } from './kit/kit'
+import { useFiles } from './panel'
+import { agentName, ask, chatOf, useSignal } from './store'
+import { clashing, intoOf, mergeNow } from './tasks'
+import { keyOf } from './theme'
+import type { Problem, Task } from './types'
+import { act, go, layerOpen, looked, medium, say, speak, tight, useCol } from './ui'
+
+/// The 10 seconds, the checks and the merge itself, in one line. Only steps that really happen are shown: deploys and tests on
+/// main come in when the engine reports them.
+/// `chat`: next to the message box, where a plain Z is a letter.
+export function MergeLine({ task, chat }: { task: Task; chat?: boolean }) {
+  const m = task.merge, left = useLeft(m?.until), s = Math.ceil(left / 1000), done = task.state === 'merged', counting = !done && !!m && !m.started && s > 0
+  const phase = done ? 3 : counting ? 0 : m && !m.started ? 1 : 2, into = m?.into ?? intoOf(task)
+  useEffect(() => { if (!done) speak(m ? `Merging into ${m.into} in 10 seconds. Press ${chat ? 'Ctrl Z' : 'Z'} to undo` : 'Merging') }, [])
+  const steps = [['Checks', 1], [`Merge into ${into}`, 2]] as const
+  return <div className={cx('merging', done && 'done')}>
+    {done ? <Mark s="merged" z={22} /> : counting ? <span className="mring" role="timer"><Ring p={(left / 10000) * 100} z={30} w={2.4}>{s}</Ring></span> : <Mark s="work" z={22} />}
+    <span><b>{done ? `Merged into ${into}` : counting ? `Merging in ${s} ${s === 1 ? 'second' : 'seconds'}` : mergeNow(task)}</b><small>{done ? (task.lines.files ? `${count(task.lines.files, 'changed file')} ${task.lines.files === 1 ? 'is' : 'are'} in ${into} now` : null) : counting ? 'Nothing is merged yet' : 'This can’t be undone here anymore'}</small></span>
+    <ol className="msteps" aria-label="Steps of the merge">{steps.map(([t, at]) => <li key={at} className={phase > at ? 'ok' : phase === at ? 'run' : undefined}><i>{phase > at ? <Icon n="check" z={10} /> : null}</i>{t}</li>)}</ol>
+    {counting && <span className="macts"><B k="pri" icon="undo-2" keys={chat ? 'Ctrl Z' : keyOf('undo-merge')} onClick={() => undoMerge(task)}>Undo</B><B k="gho" onClick={() => void tell({ cmd: 'task.merge.now', args: { task: task.id } })}>Merge now</B></span>}
+  </div>
+}
+
+/// The changes as you were shown them when the agent was done with a turn, by the name the engine gave them. A merge from the chat is
+/// only ever of those. What changed later on its own, you see in Review first.
+const offers = new Map<string, { turn: string; state: string }>()
+const turnOf = (task: Task) => chatOf(task).rows.list.findLast((r) => r.k === 'foot')?.key ?? ''
+export const offer = (task: Task, state: string) => offers.set(task.id, { turn: turnOf(task), state })
+/// Review and Merge of a task that is ready, next to each other: reading the changes is up to you. There is one at a time on the screen.
+export function ReadyActs({ task }: { task: Task }) {
+  const chat = chatOf(task), { files, state } = useFiles(task), [going, once] = useOnce(), [late, setLate] = useState(false)
+  useSignal(chat.signal)
+  const here = chat.state === 'ready' && !!files && !!state, was = offers.get(task.id), mine = was?.turn === turnOf(task) ? was : undefined
+  useEffect(() => { if (here && !mine) offer(task, state!) })
+  const newer = late || !!task.problem || (here && !!mine && mine.state !== state), run = !!task.running_checks, off = !here || run || going, into = intoOf(task)
+  const stuck = clashing(task), merge = () => {
+    if (stuck) return go({ at: 'chat', task: task.id })
+    if (run) return say('Merge waits until your checks are done')
+    if (newer) return go({ at: 'review', task: task.id })
+    if (off) return
+    looked(task)
+    once(() => ask({ cmd: 'task.merge', args: { task: task.id, seen: (mine?.state ?? state)!, message: null } }).then(() => act.focus?.(), (p: Problem) => { if (p.detail) setLate(true); say(p.text) }))
+  }
+  const { on } = useCol()
+  useLayoutEffect(() => { if (!on) return; act.merge = merge; return () => { act.merge = undefined } })
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.repeat || layerOpen() || !e.ctrlKey || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'm') return; e.preventDefault(); act.merge?.() }
+    addEventListener('keydown', on); return () => removeEventListener('keydown', on)
+  }, [])
+  return <><B k="pri" icon="eye" onClick={() => go({ at: 'review', task: task.id })}>Review</B>
+    {stuck ? <small className="late">It clashes with {task.solve!.into}</small> : newer ? <small className="late">Files changed since {agentName(task.agent)} was done. Look at them before you merge.</small>
+      : <B icon="git-merge" className="to-main" off={off} title={run ? 'Waits until your checks are done' : `Without reading the changes first. You have 10 seconds to undo it`} keys={off || medium() ? undefined : keyOf('merge')} onClick={merge}>{tight() ? 'Merge' : `Merge into ${into}`}</B>}</>
+}
+/// Above the message box of a task that is ready or merged, so that the next step is always in sight. `beside`: the changes are open
+/// next to the chat, and what you can do with them stands there.
+export function NextStep({ task, beside }: { task: Task; beside: boolean }) {
+  const n = task.lines.files
+  if (task.state === 'merged') return <div className="strip quiet"><Mark s="merged" z={15} /><span>It’s in <bdi>{intoOf(task)}</bdi> now. Go on here whenever you like.</span></div>
+  if (beside) return null
+  if (task.state === 'merging') return <div className="strip"><MergeLine task={task} chat /></div>
+  if (task.state === 'ready') return <div className="strip"><Mark s="ready" z={15} /><b>{count(n, 'file')} ready</b><Pm a={task.lines.added} d={task.lines.removed} /><span className="gap" /><ReadyActs task={task} /></div>
+  return null
+}

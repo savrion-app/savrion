@@ -1,0 +1,320 @@
+//! The engine: keeps the tasks going, also when no window is open. Started by the window.
+//!
+//! `--stop` ends an engine that runs, unless a task works. Then it prints why not, and its exit code is 1. Setup uses it.
+//! `--held` prints how much was moved away before a command deleted it, and `--held-delete` deletes it. Also for setup.
+//! `--read-file` is only for ourselves: it reads one file and ends. See look.rs.
+//! `--fake` allows the test agent. `--idle <seconds>` is how long it stays when nothing works and nobody looks.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+mod accounts;
+mod allow;
+mod auto;
+mod awake;
+mod back;
+mod branch;
+mod bring;
+#[cfg(test)]
+mod busy;
+mod calm;
+mod caps;
+mod checks;
+mod clashes;
+mod commands;
+mod dir;
+mod engine;
+mod files;
+mod find;
+mod format;
+mod frame;
+mod gitless;
+mod ground;
+mod handover;
+mod hidden;
+mod house;
+mod hub;
+mod key;
+mod known;
+mod later;
+mod leave;
+mod load;
+mod look;
+mod loose;
+mod lost;
+mod many;
+mod moved;
+mod own_agents;
+mod page;
+mod pipe;
+mod place;
+mod plan;
+mod plugins;
+mod pretend;
+mod pulls;
+mod recover;
+mod rules;
+mod setup;
+mod stop;
+mod subagents;
+mod task;
+mod terms;
+mod time;
+mod tree;
+mod turns;
+mod used;
+mod waits;
+
+use engine::{Asker, Engine};
+use protocol::*;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::time::{Instant, sleep, timeout};
+
+fn problem(text: &str, detail: Option<String>) -> Problem {
+    Problem {
+        kind: ProblemKind::Other,
+        text: text.into(),
+        detail,
+    }
+}
+
+fn main() {
+    // Started by ourselves, for one file. First of all, so that nothing of it can end up in the log.
+    if std::env::args().nth(1).as_deref() == Some(look::READ) {
+        look::read_one();
+    }
+    let data = place::data();
+    let log = data.join("engine.log");
+    let old = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let file = File::options().create(true).append(true).open(&log);
+        let _ = file.and_then(|mut f| writeln!(f, "{} {info}", time::now()));
+        old(info);
+    }));
+    if let Err(why) = run(&data) {
+        let file = File::options()
+            .create(true)
+            .append(true)
+            .open(data.join("engine.log"));
+        let _ = file.and_then(|mut f| writeln!(f, "{} {why}", time::now()));
+        eprintln!("{why}");
+        std::process::exit(1);
+    }
+}
+
+fn run(data: &Path) -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let idle = args
+        .iter()
+        .position(|a| a == "--idle")
+        .and_then(|i| args.get(i + 1)?.parse().ok())
+        .unwrap_or(60);
+    let fake = args.iter().any(|a| a == "--fake");
+
+    // Started by ourselves, to ask a Git that hangs to end. See `git::end_gently_with`.
+    #[cfg(windows)]
+    if let [only, pid] = &args[..]
+        && only == "--end-git"
+    {
+        let asked = pid.parse().is_ok_and(git::ask_to_end);
+        std::process::exit(i32::from(!asked));
+    }
+
+    let text = |e: std::io::Error| e.to_string();
+    if args.iter().any(|a| a == "--stop") {
+        if let Err(why) = stop::stop(data) {
+            println!("{why}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--held") {
+        print!("{}", leave::held(data));
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--held-delete") {
+        if let Err(left) = leave::delete(data) {
+            print!("{left}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if let Some(why) = format::newer(data, format::FORMAT, env!("CARGO_PKG_VERSION")) {
+        return Err(why);
+    }
+    fs::create_dir_all(data).map_err(text)?;
+    // Windows gives the lock back when this process ends, however it ends.
+    let one = File::create(data.join("engine.lock")).map_err(text)?;
+    if one.try_lock().is_err() {
+        eprintln!("The engine is already running.");
+        return Ok(());
+    }
+    if let Ok(me) = std::env::current_exe() {
+        git::end_gently_with(me, vec!["--end-git".into()]);
+    }
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .enable_all()
+        .build()
+        .map_err(text)?;
+    runtime.block_on(async {
+        let e = Engine::open(data, fake)
+            .map_err(|p| format!("{} {}", p.text, p.detail.unwrap_or_default()))?;
+        format::keep(data, format::FORMAT, env!("CARGO_PKG_VERSION")).map_err(text)?;
+        let secret = format!("{:032x}", time::random());
+        let mut door =
+            pipe::Listener::open(data, &format!("{:032x}", time::random())).map_err(text)?;
+        write_address(data, &format!("{}\n{secret}\n", door.name())).map_err(text)?;
+        tokio::spawn(known::run(e.clone()));
+        tokio::spawn(gitless::run(e.clone()));
+        tokio::spawn(waits::run(e.clone()));
+        e.wake();
+        tokio::spawn(auto::run(e.clone()));
+        tokio::spawn(auto::ask(e.clone()));
+        tokio::spawn(awake::run(e.clone()));
+        tokio::spawn(pulls::run(e.clone()));
+        tokio::spawn(clashes::run(e.clone()));
+        tokio::spawn(bring::run(e.clone()));
+        tokio::spawn(later::run(e.clone()));
+
+        let cleans = e.clone();
+        tokio::spawn(async move {
+            loop {
+                let e = cleans.clone();
+                let _ = tokio::task::spawn_blocking(move || e.clean()).await;
+                sleep(Duration::from_secs(86_400)).await;
+            }
+        });
+
+        let looks = e.clone();
+        tokio::spawn(async move {
+            loop {
+                sleep(tree::LOOK).await;
+                if looks.trees.any() {
+                    let e = looks.clone();
+                    let _ = tokio::task::spawn_blocking(move || tree::Trees::look(&e)).await;
+                }
+            }
+        });
+
+        let mut quiet = Instant::now();
+        let limit = Duration::from_secs(idle);
+        loop {
+            tokio::select! {
+                came = door.accept() => match came {
+                    Ok(stream) => {
+                        quiet = Instant::now();
+                        tokio::spawn(window(e.clone(), stream, secret.clone()));
+                    }
+                    Err(_) => sleep(Duration::from_millis(50)).await,
+                },
+                _ = e.quit.notified() => {
+                    // What still writes a file can end, and the reply can get out.
+                    while engine::jobs() > 0 {
+                        sleep(Duration::from_millis(10)).await;
+                    }
+                    sleep(Duration::from_millis(50)).await;
+                    // Unless a task began in the meantime.
+                    if e.working().is_none() {
+                        e.terms.close_all(&e);
+                        let _ = fs::remove_file(place::address(data));
+                        return Ok(());
+                    }
+                }
+                _ = sleep((limit / 4).max(Duration::from_millis(100))) => {}
+            }
+            // A terminal goes on when the window closes, with what runs in it. So does a website that an agent started.
+            if !e.hub.idle()
+                || engine::jobs() > 0
+                || e.terms.alive()
+                || task::programs::any(&e.serving)
+                || e.auto.keeps()
+            {
+                quiet = Instant::now();
+            } else if quiet.elapsed() >= limit {
+                let _ = fs::remove_file(place::address(data));
+                return Ok(());
+            }
+        }
+    })
+}
+
+/// In one go, so a window never reads half of it.
+fn write_address(data: &Path, text: &str) -> std::io::Result<()> {
+    computer::save(&place::address(data), text.as_bytes())
+}
+
+/// One window, until it goes away.
+async fn window(
+    e: Arc<Engine>,
+    stream: impl AsyncRead + AsyncWrite + Send + 'static,
+    secret: String,
+) {
+    let (mut from, to) = tokio::io::split(stream);
+    let Ok(Ok(first)) = timeout(Duration::from_secs(5), frame::read(&mut from)).await else {
+        return;
+    };
+    let Ok(Request {
+        id,
+        call: Call::Hello { v, secret: theirs },
+    }) = serde_json::from_slice(&first)
+    else {
+        return;
+    };
+    if theirs != secret {
+        return;
+    }
+    let window = Arc::new(hub::Window::default());
+    let hello = Asker {
+        window: window.clone(),
+        id,
+        replied: false,
+    };
+    if v != VERSION {
+        let text = "The window and the engine of Savrion have different versions. Close Savrion and start it again.";
+        hello.reply(Err(problem(text, None)));
+        window.close();
+        return window.write(to).await;
+    }
+    hello.reply(Ok(Reply::Done));
+    e.hub.add_window(&window);
+    let writer = window.clone();
+    let mut writing = tokio::spawn(async move { writer.write(to).await });
+    loop {
+        let json = tokio::select! {
+            read = frame::read(&mut from) => match read { Ok(json) => json, Err(_) => break },
+            _ = &mut writing => break,
+        };
+        let request: serde_json::Result<Request> = serde_json::from_slice(&json);
+        match request {
+            Ok(r) => e.call(
+                r.call,
+                Asker {
+                    window: window.clone(),
+                    id: r.id,
+                    replied: false,
+                },
+            ),
+            Err(why) => {
+                // It still gets its reply, if we can tell which one it waits for.
+                let json: serde_json::Value = serde_json::from_slice(&json).unwrap_or_default();
+                let Some(id) = json["id"].as_u64() else { break };
+                let wrong = problem(
+                    "The engine doesn't know this request.",
+                    Some(why.to_string()),
+                );
+                Asker {
+                    window: window.clone(),
+                    id,
+                    replied: false,
+                }
+                .reply(Err(wrong));
+            }
+        }
+    }
+    e.window_gone(&window);
+    writing.abort();
+}

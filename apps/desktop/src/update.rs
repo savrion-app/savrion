@@ -1,0 +1,686 @@
+//! New versions of Savrion itself. It asks for the newest version at a calm moment, at most once a day, and when the user clicks.
+//! It fetches the setup program in the background, and nothing of it runs before the signature and the sum are right.
+//!
+//! It's installed when the user says so, after Quit, or by itself once the window has been away in the tray for a while. Never
+//! while something works. Setup does the rest, see packaging/setup.nsi: it changes all files in one go or none.
+//!
+//! The way: `look` (is there one?) -> `fetch` (into `update/`) -> `ready` -> `install` (setup starts, Savrion ends) -> the next
+//! start finds its own version and says what is new, or the old one and says that it didn't work.
+
+#[cfg(windows)]
+mod here;
+#[cfg(not(windows))]
+#[path = "update/elsewhere.rs"]
+mod here;
+mod mend;
+mod release;
+mod source;
+
+pub use mend::mend;
+
+#[cfg(windows)]
+use crate::hidden;
+use crate::link::Link;
+use crate::shell;
+use here::Miss;
+use protocol::{Call, Calm, Outcome, Reply};
+use release::Release;
+use serde::{Deserialize, Serialize};
+use source::Source;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager};
+
+const DAY: u64 = 86_400_000;
+/// Without an answer it tries again sooner: nothing was asked yet.
+const HOUR: u64 = 3_600_000;
+/// How often it looks whether the window is away, before it goes on by itself. See `Source::every`.
+const AWAY: u32 = 10;
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct New {
+    version: String,
+    news: Vec<String>,
+}
+
+/// What the page shows.
+#[derive(Serialize, Clone, Default)]
+pub struct Says {
+    /// This Savrion can look for new versions at all.
+    can: bool,
+    on: bool,
+    version: String,
+    /// `looking`, `getting`, `waiting` (the user said yes, and something still works) or `installing`.
+    doing: Option<&'static str>,
+    /// How much of it is here, of 100.
+    part: u32,
+    ready: Option<New>,
+    /// When it looked last, in milliseconds since 1970.
+    looked: Option<u64>,
+    problem: Option<String>,
+    /// What works now, or what would end. Only after the user wanted to install.
+    calm: Option<Calm>,
+    /// This version came just now.
+    done: Option<New>,
+}
+
+/// In `update/state.json`.
+#[derive(Serialize, Deserialize, Default)]
+struct Kept {
+    #[serde(default)]
+    off: bool,
+    looked: Option<u64>,
+    tried: Option<Tried>,
+    done: Option<New>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Tried {
+    at: u64,
+    new: New,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum Do {
+    State,
+    Look,
+    On {
+        on: bool,
+    },
+    /// `anyway`: the user agreed that programs of an agent end.
+    Install {
+        anyway: bool,
+    },
+    /// Doesn't wait anymore.
+    Cancel,
+    /// The user saw what is new.
+    Seen,
+    /// The answer to `updates-typed`. `any`: text that isn't sent stands in a box. `now`: somebody types.
+    Typed {
+        any: bool,
+        now: bool,
+    },
+}
+
+#[derive(Default)]
+struct Inner {
+    kept: Kept,
+    says: Says,
+    ready: Option<(Release, PathBuf)>,
+    /// The next time it may try without an answer from the internet.
+    not_before: u64,
+    typed: Option<(bool, bool)>,
+}
+
+pub struct Updates {
+    source: Option<Source>,
+    folder: PathBuf,
+    inner: Mutex<Inner>,
+    /// Somebody clicked: look now.
+    wake: Condvar,
+    asked: AtomicBool,
+    /// What comes in is no longer wanted.
+    stop: AtomicBool,
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+fn mine() -> release::Version {
+    #[cfg(windows)]
+    if let Some(v) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| here::version_of(&exe))
+    {
+        return v;
+    }
+    release::version(env!("CARGO_PKG_VERSION")).unwrap_or_default()
+}
+
+/// The folder of this Savrion, when setup made it. Any other copy is left alone.
+fn installed() -> Option<PathBuf> {
+    let folder = std::env::current_exe().ok()?.parent()?.to_owned();
+    folder.join("uninstall.exe").is_file().then_some(folder)
+}
+
+/// Setup works at this moment, after `install` or `quit`. A start of Savrion then waits for it.
+pub fn at_work(data: &Path) -> bool {
+    let kept: Option<Kept> = computer::load(&data.join("update/state.json"));
+    kept.and_then(|k| k.tried)
+        .is_some_and(|t| now().saturating_sub(t.at) < 180_000)
+}
+
+impl Updates {
+    pub fn new(data: &Path) -> Arc<Updates> {
+        let source = source::source().filter(|_| installed().is_some());
+        let folder = data.join("update");
+        let kept: Kept = computer::load(&folder.join("state.json")).unwrap_or_default();
+        let (a, b, c) = mine();
+        let says = Says {
+            can: source.is_some(),
+            on: !kept.off,
+            version: format!("{a}.{b}.{c}"),
+            looked: kept.looked,
+            ..Says::default()
+        };
+        Arc::new(Updates {
+            source,
+            folder,
+            inner: Mutex::new(Inner {
+                kept,
+                says,
+                ..Inner::default()
+            }),
+            wake: Condvar::new(),
+            asked: AtomicBool::new(false),
+            stop: AtomicBool::new(false),
+        })
+    }
+
+    fn inner(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn save(&self, i: &Inner) {
+        let json = serde_json::to_vec(&i.kept).unwrap_or_default();
+        let _ = computer::save(&self.folder.join("state.json"), &json);
+    }
+
+    /// Changes what the page shows, and tells it.
+    fn say(&self, app: &AppHandle, change: impl FnOnce(&mut Inner)) -> Says {
+        let mut i = self.inner();
+        change(&mut i);
+        let says = i.says.clone();
+        drop(i);
+        let _ = app.emit_to("main", "updates", &says);
+        says
+    }
+
+    /// After a start: did the last one work, and is there one that was fetched before?
+    fn first(&self, app: &AppHandle) {
+        let found = self.source.as_ref().and_then(|s| self.on_disk(s));
+        self.say(app, |i| {
+            let me = mine();
+            if let Some(t) = i.kept.tried.clone() {
+                if release::version(&t.new.version) <= Some(me) {
+                    (i.kept.done, i.kept.tried) = (Some(t.new), None);
+                    self.save(i);
+                } else {
+                    i.says.problem = Some(format!(
+                        "Savrion {} couldn’t be installed. You still have {}, and nothing changed.",
+                        t.new.version, i.says.version
+                    ));
+                }
+            }
+            i.says.done = i.kept.done.clone();
+            match found {
+                Some((r, file)) if release::version(&r.version) > Some(me) => put(i, r, file),
+                _ => {
+                    self.tidy();
+                    if i.kept.tried.take().is_some() {
+                        self.save(i);
+                    }
+                }
+            }
+        });
+    }
+
+    /// Everything but `state.json` can go.
+    fn tidy(&self) {
+        for f in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            if f.file_name() != "state.json" {
+                let _ = fs::remove_file(f.path());
+            }
+        }
+    }
+
+    /// One that was fetched earlier. Its signature and its sum are looked at again.
+    fn on_disk(&self, source: &Source) -> Option<(Release, PathBuf)> {
+        let list = fs::read(self.folder.join("ready.txt")).ok()?;
+        let r = release::read(&list, &source.keys, here::signed)?;
+        let file = self.folder.join(&r.file);
+        whole(&r, &file)?;
+        Some((r, file))
+    }
+
+    fn run(self: &Arc<Self>, app: &AppHandle) {
+        let Some(source) = self.source.clone() else {
+            return;
+        };
+        self.first(app);
+        let mut away = 0;
+        // Not in the busy first moments.
+        for round in 0u64.. {
+            let i = self.inner();
+            let waits = i.says.doing == Some("waiting");
+            let rest = if waits {
+                source.every.min(Duration::from_secs(3))
+            } else {
+                source.every
+            };
+            let clicked = |_: &mut Inner| !self.asked.load(Ordering::SeqCst);
+            drop(self.wake.wait_timeout_while(i, rest, clicked));
+            let asked = self.asked.swap(false, Ordering::SeqCst);
+
+            let seen = app
+                .get_webview_window("main")
+                .is_none_or(|w| w.is_visible().unwrap_or(true));
+            away = if seen || app.state::<crate::chats::Chats>().any() {
+                0
+            } else {
+                away + 1
+            };
+
+            let (due, ready, fresh, waits) = {
+                let i = self.inner();
+                let t = now();
+                // A clock that was put back may not switch this off.
+                let old = i.kept.looked.is_none_or(|l| l > t || t - l >= DAY);
+                // One that failed waits a day, unless the user clicks.
+                let fresh = i
+                    .kept
+                    .tried
+                    .as_ref()
+                    .is_none_or(|l| l.at > t || t - l.at >= DAY);
+                (
+                    i.says.on && old && t >= i.not_before && i.says.doing.is_none(),
+                    i.ready.is_some(),
+                    fresh && i.says.on,
+                    i.says.doing == Some("waiting"),
+                )
+            };
+            if asked || (due && round > 1 && calm(app).is_some_and(|c| c.works.is_empty())) {
+                self.look(app, &source, asked);
+            } else if ready && waits {
+                let typing = self.typed(app).is_none_or(|(_, now)| now);
+                if !typing && calm(app).is_some_and(|c| c.works.is_empty()) {
+                    // A finishing agent may have left a website running since the user clicked.
+                    self.install(app, false, false);
+                }
+            } else if ready && fresh && away >= AWAY {
+                let quiet = calm(app).is_some_and(|c| c == Calm::default());
+                if quiet && self.typed(app) == Some((false, false)) {
+                    self.install(app, false, true);
+                }
+            }
+        }
+    }
+
+    /// Text in a box that isn't sent. None: the page doesn't answer.
+    fn typed(&self, app: &AppHandle) -> Option<(bool, bool)> {
+        self.inner().typed = None;
+        app.emit_to("main", "updates-typed", ()).ok()?;
+        for _ in 0..60 {
+            std::thread::sleep(Duration::from_millis(50));
+            if let Some(t) = self.inner().typed.take() {
+                return Some(t);
+            }
+        }
+        None
+    }
+
+    /// Asks which version is the newest, and fetches it when that isn't this one.
+    fn look(&self, app: &AppHandle, source: &Source, by_user: bool) {
+        self.stop.store(false, Ordering::SeqCst);
+        self.say(app, |i| {
+            (i.says.doing, i.says.problem, i.says.calm) = (Some("looking"), None, None)
+        });
+        let end = self.newest(app, source);
+        self.say(app, |i| {
+            i.says.doing = None;
+            match &end {
+                Err(Miss::Away) => i.not_before = now() + HOUR,
+                _ => {
+                    i.kept.looked = Some(now());
+                    i.says.looked = i.kept.looked;
+                    self.save(i);
+                }
+            }
+            i.says.problem = match end {
+                Ok(()) => None,
+                Err(_) if self.stop.load(Ordering::SeqCst) => None,
+                // Being without internet is nothing to worry about, unless somebody waits for it.
+                Err(Miss::Away) if !by_user => None,
+                Err(Miss::Away) => Some("There is no connection to the list of versions now. Savrion tries it again later.".into()),
+                Err(Miss::Broken) => Some("The new version didn’t come in whole, so it was thrown away. Savrion tries it again tomorrow.".into()),
+                Err(Miss::Wrong) => Some("What came in wasn’t signed by the makers of Savrion, so it was thrown away. Nothing of it ran.".into()),
+                Err(Miss::Kept(e)) if e.kind() == io::ErrorKind::StorageFull => Some("There is not enough room on this disk for the new version.".into()),
+                Err(Miss::Kept(e)) => Some(format!("The new version couldn’t be saved: {e}")),
+            };
+        });
+    }
+
+    fn newest(&self, app: &AppHandle, source: &Source) -> Result<(), Miss> {
+        let mut list = vec![];
+        here::get(&format!("{}{}", source.at, source::LIST), |part| {
+            list.extend(part);
+            if list.len() > 1 << 16 {
+                Err(io::ErrorKind::InvalidData.into())
+            } else {
+                Ok(())
+            }
+        })
+        .map_err(|m| {
+            if matches!(m, Miss::Kept(_)) {
+                Miss::Wrong
+            } else {
+                m
+            }
+        })?;
+        let r = release::read(&list, &source.keys, here::signed).ok_or(Miss::Wrong)?;
+        let version = release::version(&r.version);
+        let better = version > Some(mine())
+            && self
+                .inner()
+                .ready
+                .as_ref()
+                .is_none_or(|(old, _)| version > release::version(&old.version));
+        if !better {
+            return Ok(());
+        }
+        self.say(app, |i| (i.says.doing, i.says.part) = (Some("getting"), 0));
+        fs::create_dir_all(&self.folder).map_err(Miss::Kept)?;
+        // Setup puts the new programs next to the old ones first. They are about three times as large as setup itself.
+        if here::free(&self.folder).is_some_and(|free| free < r.size.saturating_mul(6)) {
+            return Err(Miss::Kept(io::ErrorKind::StorageFull.into()));
+        }
+        let part = self.folder.join("coming.part");
+        let got = self.fetch(app, source, &r, &part);
+        if let Err(e) = got {
+            let _ = fs::remove_file(&part);
+            return Err(e);
+        }
+        // The old one is no longer offered before its files go.
+        self.inner().ready = None;
+        self.say(app, |i| i.says.ready = None);
+        let file = self.folder.join(&r.file);
+        computer::rename(&part, &file).map_err(Miss::Kept)?;
+        computer::save(&self.folder.join("ready.txt"), &list).map_err(Miss::Kept)?;
+        // What others on this computer could have changed on the way doesn't count: it's read once more.
+        whole(&r, &file).ok_or(Miss::Wrong)?;
+        self.say(app, |i| put(i, r, file));
+        Ok(())
+    }
+
+    fn fetch(
+        &self,
+        app: &AppHandle,
+        source: &Source,
+        r: &Release,
+        part: &Path,
+    ) -> Result<(), Miss> {
+        let mut to = File::create(part).map_err(Miss::Kept)?;
+        let mut sum = here::Sum::new().ok_or(Miss::Broken)?;
+        let (mut came, mut told) = (0u64, 0);
+        here::get(&format!("{}{}", source.at, r.file), |bytes| {
+            came += bytes.len() as u64;
+            if came > r.size || self.stop.load(Ordering::SeqCst) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            sum.add(bytes);
+            to.write_all(bytes)?;
+            let percent = (came * 100 / r.size.max(1)) as u32;
+            if percent >= told + 5 {
+                told = percent;
+                self.say(app, |i| i.says.part = percent);
+            }
+            Ok(())
+        })
+        .map_err(|m| match m {
+            Miss::Kept(e) if e.kind() == io::ErrorKind::Interrupted => Miss::Broken,
+            // It began, so there is internet.
+            Miss::Away => Miss::Broken,
+            m => m,
+        })?;
+        to.sync_all().map_err(Miss::Kept)?;
+        let sum = sum.done().ok_or(Miss::Broken)?;
+        // Too short: it broke off. Whole but different: it isn't what was signed.
+        if came != r.size {
+            Err(Miss::Broken)
+        } else if here::hex(&sum) != r.sha256 {
+            Err(Miss::Wrong)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// `quiet`: the window was away, and stays away.
+    fn install(&self, app: &AppHandle, anyway: bool, quiet: bool) {
+        let Some(calm) = calm(app) else {
+            self.say(app, |i| {
+                (i.says.doing, i.says.problem) = (
+                    None,
+                    Some(
+                        "Savrion’s engine doesn’t answer, so nothing was installed. Try it again."
+                            .into(),
+                    ),
+                )
+            });
+            return;
+        };
+        if !calm.works.is_empty() {
+            self.say(app, |i| {
+                (i.says.doing, i.says.calm) = (Some("waiting"), Some(calm))
+            });
+            return;
+        }
+        if !anyway && !calm.runs.is_empty() {
+            self.say(app, |i| (i.says.doing, i.says.calm) = (None, Some(calm)));
+            return;
+        }
+        {
+            // The user can click at the moment that it begins by itself.
+            let mut i = self.inner();
+            if i.says.doing == Some("installing") {
+                return;
+            }
+            (i.says.doing, i.says.calm) = (Some("installing"), None);
+        }
+        self.say(app, |_| {});
+        let mut setup = match self.setup(&["/R", if quiet { "/TRAY" } else { "" }]) {
+            Ok(setup) => setup,
+            Err(why) => {
+                self.say(app, |i| (i.says.doing, i.says.problem) = (None, Some(why)));
+                return;
+            }
+        };
+        // Setup waits until this window is gone. The engine has the last word: something may have begun just now.
+        let stop = ask(app, Call::EngineStop {});
+        if !matches!(stop, Some(Outcome::Ok(_))) {
+            let _ = setup.kill();
+            let _ = setup.wait();
+            self.say(app, |i| {
+                i.kept.tried = None;
+                self.save(i);
+                i.says.doing = Some("waiting");
+            });
+            return;
+        }
+        shell::end(app);
+    }
+
+    /// Starts setup, hidden. It changes nothing before Savrion is gone.
+    fn setup(&self, how: &[&str]) -> Result<std::process::Child, String> {
+        let (r, file) = self
+            .inner()
+            .ready
+            .clone()
+            .ok_or("There is no new version anymore.")?;
+        let folder =
+            installed().ok_or("This copy of Savrion wasn’t installed, so it can’t be updated.")?;
+        // Nobody can change it anymore between this look and its start.
+        let Some(held) = whole(&r, &file) else {
+            let mut i = self.inner();
+            (i.ready, i.says.ready) = (None, None);
+            i.kept.looked = None;
+            self.save(&i);
+            self.tidy();
+            return Err("The new version on this disk was changed, so it was thrown away. Nothing of it ran.".into());
+        };
+        let mut i = self.inner();
+        i.kept.tried = Some(Tried {
+            at: now(),
+            new: New {
+                version: r.version.clone(),
+                news: r.news.clone(),
+            },
+        });
+        self.save(&i);
+        let started = start(&file, &folder, how);
+        drop(held);
+        started.map_err(|e| {
+            i.kept.tried = None;
+            self.save(&i);
+            format!("The new version couldn’t be started: {e}")
+        })
+    }
+}
+
+/// Not opened for writing by anyone, whole and with the right sum. The file stays held as long as what comes back lives.
+fn whole(r: &Release, file: &Path) -> Option<File> {
+    #[cfg(windows)]
+    let opened = {
+        use std::os::windows::fs::OpenOptionsExt;
+        const READ: u32 = 1;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(READ)
+            .open(file)
+    };
+    #[cfg(not(windows))]
+    let opened = File::open(file);
+    let mut held = opened.ok()?;
+    let right = held.metadata().ok()?.len() == r.size && here::sum_of(&mut held).ok()? == r.sha256;
+    right.then_some(held)
+}
+
+fn put(i: &mut Inner, r: Release, file: PathBuf) {
+    i.says.ready = Some(New {
+        version: r.version.clone(),
+        news: r.news.clone(),
+    });
+    i.ready = Some((r, file));
+}
+
+#[cfg(windows)]
+fn start(setup: &Path, folder: &Path, how: &[&str]) -> io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    const BREAKAWAY: u32 = 0x0100_0000;
+    let command = || {
+        let mut c = hidden::command(setup);
+        c.args(["/S", "/UPDATE"])
+            .args(how.iter().filter(|h| !h.is_empty()));
+        // NSIS reads the folder to the end of the line, without quotes.
+        let mut to = std::ffi::OsString::from("/D=");
+        to.push(folder);
+        c.raw_arg(to);
+        c.current_dir(setup.parent().unwrap_or(folder));
+        c
+    };
+    // A terminal or editor that started Savrion may end all that it started. See `link::start`.
+    command()
+        .creation_flags(hidden::NO_TERMINAL | BREAKAWAY)
+        .spawn()
+        .or_else(|_| command().spawn())
+}
+
+#[cfg(not(windows))]
+fn start(_: &Path, _: &Path, _: &[&str]) -> io::Result<std::process::Child> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+/// None: there is no engine now, or it doesn't answer.
+fn ask(app: &AppHandle, call: Call) -> Option<Outcome> {
+    let answer = app.state::<Link>().ask(call);
+    tauri::async_runtime::block_on(async move {
+        tokio::time::timeout(Duration::from_secs(5), answer)
+            .await
+            .ok()
+            .flatten()
+    })
+}
+
+fn calm(app: &AppHandle) -> Option<Calm> {
+    match ask(app, Call::EngineCalm {}) {
+        Some(Outcome::Ok(Reply::Calm { calm })) => Some(calm),
+        _ => None,
+    }
+}
+
+pub fn begin(app: &AppHandle) {
+    let (app, updates) = (app.clone(), app.state::<Arc<Updates>>().inner().clone());
+    std::thread::spawn(move || updates.run(&app));
+}
+
+/// The user quit Savrion, and nothing works anymore. A good moment, and it starts again when the user does that.
+pub fn at_quit(app: &AppHandle) {
+    let updates = app.state::<Arc<Updates>>().inner().clone();
+    let good = {
+        let i = updates.inner();
+        i.says.on
+            && i.ready.is_some()
+            && i.kept
+                .tried
+                .as_ref()
+                .is_none_or(|t| now().saturating_sub(t.at) >= DAY)
+    };
+    if good {
+        drop(updates.setup(&[]));
+    }
+}
+
+#[tauri::command]
+pub async fn updates(what: Do, app: AppHandle) -> Result<Says, String> {
+    // It can wait for the engine, and look at a file of many megabytes.
+    tauri::async_runtime::spawn_blocking(move || answer(what, app))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn answer(what: Do, app: AppHandle) -> Says {
+    let u = app.state::<Arc<Updates>>().inner().clone();
+    let busy = u.inner().says.doing;
+    match what {
+        Do::Look if u.source.is_some() && busy.is_none() => {
+            u.asked.store(true, Ordering::SeqCst);
+            u.wake.notify_all();
+            u.say(&app, |i| i.says.doing = Some("looking"))
+        }
+        Do::On { on } => {
+            u.stop.store(!on, Ordering::SeqCst);
+            u.say(&app, |i| {
+                (i.kept.off, i.says.on) = (!on, on);
+                u.save(i);
+            })
+        }
+        Do::Install { anyway }
+            if u.inner().ready.is_some() && matches!(busy, None | Some("waiting")) =>
+        {
+            u.install(&app, anyway, false);
+            u.inner().says.clone()
+        }
+        Do::Cancel if busy == Some("waiting") => {
+            u.say(&app, |i| (i.says.doing, i.says.calm) = (None, None))
+        }
+        Do::Cancel => u.say(&app, |i| i.says.calm = None),
+        Do::Seen => u.say(&app, |i| {
+            (i.kept.done, i.says.done) = (None, None);
+            u.save(i);
+        }),
+        Do::Typed { any, now } => {
+            let mut i = u.inner();
+            i.typed = Some((any, now));
+            i.says.clone()
+        }
+        _ => u.inner().says.clone(),
+    }
+}

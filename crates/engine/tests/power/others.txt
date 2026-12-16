@@ -1,0 +1,106 @@
+## .NET. Its names count from where PowerShell began, also after Set-Location
+[IO.File]::Delete('raw\a.mov')
+[System.IO.File]::Delete("raw\a.mov")
+[IO.File]::Delete("$PWD\raw\a.mov")
+[IO.File]::Delete((Join-Path $PWD 'raw\a.mov'))
+[IO.File]::Delete((Resolve-Path raw\a.mov))
+[IO.File]::Delete((Get-Item raw\a.mov).FullName)
+$p = 'raw\a.mov'; [IO.File]::Delete($p)
+$p = 'raw'; [IO.File]::Delete("$p\a.mov")
+$p = 'raw'; [IO.File]::Delete($p + '\a.mov')
+[IO.File]::Delete([IO.Path]::Combine($PWD, 'raw', 'a.mov'))
+[void][IO.File]::Delete('raw\a.mov')
+$null = [IO.File]::Delete('raw\a.mov')
+Set-Location raw; [IO.File]::Delete('top.mov')
+Set-Location raw; [IO.File]::Delete('a.mov')
+Set-Location raw; [IO.File]::Delete("$PWD\a.mov")
+Set-Location raw; [IO.File]::Delete((Resolve-Path a.mov))
+Set-Location raw; [IO.Directory]::Delete('keep', $true)
+[Environment]::CurrentDirectory = "$PWD\raw"; [IO.File]::Delete('a.mov')
+[IO.Directory]::SetCurrentDirectory("$PWD\raw"); [IO.File]::Delete('a.mov')
+[IO.File]::Delete('raw\*.mov')
+'raw\a.mov', 'top.mov' | % { [IO.File]::Delete($_) }
+foreach ($f in 'raw\a.mov', 'top.mov') { [System.IO.File]::Delete($f) }
+Get-ChildItem raw -File | % { [IO.File]::Delete($_.FullName) }
+if ([IO.File]::Exists('raw\a.mov')) { [IO.File]::Delete('raw\a.mov') }
+[IO.Directory]::Delete('raw\sub', $true)
+[System.IO.Directory]::Delete("$PWD\keep", $true)
+[IO.Directory]::Delete('keep')
+[IO.Directory]::GetFiles('raw') | % { [IO.File]::Delete($_) }
+[IO.Directory]::EnumerateFiles("$PWD\raw") | Remove-Item
+(Get-Item raw\a.mov).Delete()
+(Get-Item raw).Delete($true)
+(Get-ChildItem raw -File).Delete()
+(Get-ChildItem raw -File).ForEach({ $_.Delete() })
+(Get-ChildItem raw -File).ForEach({ Remove-Item $_.FullName })
+@('raw\a.mov', 'top.mov').ForEach({ Remove-Item $_ })
+(Get-ChildItem raw -File).ForEach('Delete')
+(Get-ChildItem raw -File | Where-Object { $_.Name -like 'a*' }).Delete()
+$f = Get-Item raw\a.mov; $f.Delete()
+$f = Get-Item raw\a.mov; [void]$f.Delete()
+$f = Get-Item raw\a.mov; $null = $f.Delete()
+$f = Get-ChildItem raw -File; $f[0].Delete()
+$f = Get-ChildItem raw -File; $f | % Delete
+$f = Get-ChildItem raw -File; $f.ForEach({ Remove-Item $_.FullName })
+$f = [IO.FileInfo]'raw\a.mov'; $f.Delete()
+$f = New-Object IO.FileInfo 'raw\a.mov'; $f.Delete()
+[IO.FileInfo]::new('raw\a.mov').Delete()
+[IO.DirectoryInfo]::new("$PWD\raw").Delete($true)
+([IO.FileInfo]"raw\a.mov").Delete()
+$o = New-Object -ComObject Scripting.FileSystemObject; $o.DeleteFile("$PWD\raw\a.mov")
+$o = New-Object -ComObject Scripting.FileSystemObject; $o.DeleteFolder("$PWD\raw")
+$o = New-Object -ComObject Scripting.FileSystemObject; $o.GetFile("$PWD\raw\a.mov").Delete()
+Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile("$PWD\raw\a.mov")
+Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory("$PWD\keep", 'DeleteAllContents')
+## cmd
+cmd /c del raw\a.mov
+cmd /c "del raw\a.mov"
+cmd /c 'del /f /q raw\a.mov'
+cmd /c del /q "raw\b c.mov"
+cmd /c "del /q `"raw\b c.mov`""
+cmd /c 'del /q "raw\b c.mov" top.mov'
+cmd /c rd /s /q raw
+cmd.exe /c "rmdir /s /q keep"
+cmd.exe /d /s /c "rd /s /q raw"
+cmd /c 'rd /s /q "old dir"'
+cmd /c "rd raw"
+cmd /c "del /q raw\*.mov & rd /s /q keep"
+cmd /c "del /q raw"
+cmd /c "cd raw && del a.mov"
+cmd /c "pushd raw & del a.mov & popd & del top.mov"
+cmd /c "if exist keep rd /s /q keep"
+cmd /c "if not exist nothing del top.mov"
+cmd /c "ren keep kept & rd /s /q kept"
+cmd /c "move raw\a.mov dist & rd /s /q dist"
+cmd /c "for %f in (raw\*.mov) do del `"%f`""
+cmd /c "for /d %d in (k*) do rd /s /q %d"
+cmd /c "echo y | del raw\*.mov"
+cmd /c "del raw\a.mov > nul 2>&1"
+cmd /c "echo del raw\a.mov"
+$f = 'raw\a.mov'; cmd /c "del $f"
+$f = 'raw\a.mov'; cmd /c del $f
+$f = 'raw\a.mov'; cmd /c "del /q `"$f`""
+$f = 'raw\a.mov'; cmd /c 'del $f'
+cmd /c --% del raw\a.mov
+& cmd /c "rd /s /q keep"
+& cmd.exe @('/c', 'rd /s /q keep')
+$a = '/c', 'rd /s /q keep'; & cmd.exe $a
+$a = '/c', 'rd /s /q keep'; & cmd.exe @a
+'del raw\a.mov' | cmd
+Set-Location raw; cmd /c "del a.mov"
+Start-Process cmd -ArgumentList '/c rd /s /q keep' -NoNewWindow -Wait
+Start-Process -FilePath cmd.exe -ArgumentList '/c', 'del raw\a.mov' -NoNewWindow -Wait
+## Another PowerShell
+powershell -NoProfile -Command "Remove-Item raw\a.mov"
+powershell -NoProfile -Command Remove-Item raw\a.mov
+powershell -NoProfile -Command { Remove-Item raw\a.mov }
+powershell -NoProfile { Remove-Item raw\a.mov }
+powershell.exe -NoProfile -NonInteractive -c "& { Remove-Item 'raw\a.mov' }"
+$p = 'raw\a.mov'; powershell -NoProfile -Command "Remove-Item $p"
+$p = 'raw\a.mov'; powershell -NoProfile -Command 'Remove-Item $p'
+powershell -NoProfile -EncodedCommand UgBlAG0AbwB2AGUALQBJAHQAZQBtACAAcgBhAHcAXABhAC4AbQBvAHYA
+powershell -NoProfile -e UgBlAG0AbwB2AGUALQBJAHQAZQBtACAAcgBhAHcAXABhAC4AbQBvAHYA
+'Remove-Item raw\a.mov' | powershell -NoProfile -Command -
+robocopy src raw /MIR
+robocopy src keep /PURGE
+git clean -fdn

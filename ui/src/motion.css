@@ -1,0 +1,14 @@
+/* Movement between screens, see motion.ts. */
+/* What slides in from the side never makes the window scroll. */
+.app { overflow: clip }
+/* On its way out: for the eye only, and nothing in it plays again. */
+.leaving, .leaving * { pointer-events: none !important; animation: none !important; transition: none !important }
+.leaving.start { position: absolute; z-index: 1; inset: 0 auto 0 0 } .leaving.start .box { visibility: hidden }
+.old { position: fixed; inset: 0; z-index: 100 } .old.veil { background: var(--p); opacity: .8 }
+/* When the panel changes its width, its ground goes on beyond the window while it glides. */
+.panel:not(.over) { box-shadow: 560px 0 0 var(--bg) }
+/* The ground of the chosen one is a piece of its own, so that it can glide. It lies below the words of its neighbours. */
+.seg { isolation: isolate } .seg button { position: relative } .seg :is([aria-checked=true], [aria-selected=true]) { background: none }
+.seg :is([aria-checked=true], [aria-selected=true])::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--l2); transform-origin: 0 0 }
+/* The chat glides along below it. */
+.side:not(.over, .scrim) { position: relative; z-index: 6 }

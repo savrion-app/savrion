@@ -1,0 +1,19 @@
+/* Files that go with a message. The chip itself is in style.css. */
+.chips .chip-m > span { flex: 0 1000 auto; min-width: 48rem } .box .chip { max-width: min(340rem, 100%) } .chips .chip-m small { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis }
+.box .chip.lock { max-width: 100%; flex-wrap: wrap }
+.chip.lock .chip-m { flex: 0 1 auto }
+.chip-p { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; padding: 2px 4px 2px 2px }
+.chip-p input { width: 132rem; min-width: 60px; height: 26rem; min-height: 24px; padding: 0 9px; border-radius: calc(6px * var(--rad)); background: var(--bg); font-size: 13rem; font-weight: 400; user-select: text }
+.chip-p input::placeholder { color: var(--d) }
+.chip-p input:focus-visible { box-shadow: inset 0 0 0 1px var(--ion) }
+.chip-p input[aria-invalid=true]:not(:focus-visible) { box-shadow: inset 0 0 0 1px var(--amf) }
+.chip-p .b { flex: none }
+.chip-l:empty { display: none }
+.chip-l { padding: 8px 15px 0; color: var(--s); font-size: 12.5rem; line-height: 18rem }
+.chip-l p { display: flex; gap: 6px; min-width: 0 }
+.chip-l p + p { margin-top: 2px }
+.chip-l b { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--t) }
+.chip-l span { flex: 1 1 0; min-width: 0 }
+/* Many files never push the words or the buttons out of the window. */
+.box .chips { max-height: max(48rem, 30vh); overflow-y: auto } .box .chip-l { max-height: max(26px, 16vh); overflow-y: auto }
+@container (max-width: 520px) { .box .chip.lock .chip-m { flex: 1 1 0 } .chip.lock .chip-x { order: 1 } .chip.lock .chip-p { order: 2; flex: 1 1 100%; padding: 0 4px 4px 9px } .chip-p input { flex: 1 1 0 } }

@@ -1,0 +1,294 @@
+//! Where the programs of this computer are. Windows gives a program the PATH of the moment it starts, and the engine can
+//! run for weeks. So before we look for a program, and before we start one that looks itself, [`refresh`] adds what was
+//! installed since then.
+//!
+//! Nothing is ever started from a folder where an agent can write: not from the current folder, not through a place in
+//! PATH that isn't whole, and not from the folder of a project or a copy ([`keep_out`]).
+
+#[cfg(windows)]
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+/// The folders of projects and copies.
+static OUT: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// From now on no program is found in this folder, also not through a link. A project that is the whole home folder of the
+/// user (or a whole disk) doesn't count: every program of the user is in there.
+pub fn keep_out(folder: &Path) {
+    let real = real(folder);
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    if home.is_some_and(|home| inside(&self::real(Path::new(&home)), &real)) {
+        return;
+    }
+    let mut out = OUT.lock().unwrap_or_else(PoisonError::into_inner);
+    if !out.contains(&real) {
+        out.push(real);
+    }
+}
+
+/// If a program here may be started: the whole path is known, and it's in no folder of a project or a copy.
+pub fn allowed(program: &Path) -> bool {
+    if !program.is_absolute() {
+        return false;
+    }
+    let out = OUT.lock().unwrap_or_else(PoisonError::into_inner);
+    let (named, real) = (plain(program), real(program));
+    !out.iter().any(|folder| inside(&named, folder) || inside(&real, folder))
+}
+
+/// The real path, as far as it exists.
+fn real(path: &Path) -> PathBuf {
+    let mut rest = vec![];
+    let mut at = path;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(at) {
+            return plain(&rest.iter().rev().fold(real, |p, name| p.join(name)));
+        }
+        match (at.parent(), at.file_name()) {
+            (Some(up), Some(name)) => {
+                rest.push(name.to_os_string());
+                at = up;
+            }
+            _ => return plain(path),
+        }
+    }
+}
+
+/// Without the `\\?\` that Windows puts in front, and without `..`.
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    let path = match text.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => PathBuf::from(format!(r"\\{rest}")),
+        None => text.strip_prefix(r"\\?\").map_or(path.into(), PathBuf::from),
+    };
+    std::path::absolute(&path).unwrap_or(path)
+}
+
+fn inside(path: &Path, folder: &Path) -> bool {
+    if !cfg!(windows) {
+        return path.starts_with(folder);
+    }
+    let low = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
+    low(path).starts_with(low(folder))
+}
+
+/// Every whole folder in PATH.
+pub fn folders() -> Vec<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path).filter(|f| f.is_absolute()).collect()
+}
+
+/// The first `name` (with its `.exe`) in PATH, and then in `more`.
+pub fn find(name: &str, more: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    folders().into_iter().chain(more).map(|f| f.join(name)).find(|p| p.is_file() && allowed(p))
+}
+
+/// Git, also when it was installed for one user, with Scoop, or while we ran.
+pub fn git() -> Option<PathBuf> {
+    refresh();
+    let name = if cfg!(windows) { "git.exe" } else { "git" };
+    let at = |base: &str, rest: &str| var(base).map(|b| b.join(rest));
+    let mut more: Vec<Option<PathBuf>> = if cfg!(windows) {
+        vec![
+            at("ProgramFiles", r"Git\cmd"),
+            at("LOCALAPPDATA", r"Programs\Git\cmd"),
+            at("USERPROFILE", r"scoop\apps\git\current\cmd"),
+            at("SCOOP", r"apps\git\current\cmd"),
+        ]
+    } else {
+        ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"].map(|f| Some(f.into())).into()
+    };
+    more.extend(registry::git().map(|f| Some(f.join("cmd"))));
+    find(name, more.into_iter().flatten())
+}
+
+/// A variable of the user, also one that an installer set after we started. Only a whole path.
+pub fn var(name: &str) -> Option<PathBuf> {
+    let now = std::env::var_os(name).filter(|v| !v.is_empty());
+    now.or_else(|| registry::variable(name)).map(PathBuf::from).filter(|p| p.is_absolute())
+}
+
+/// Adds the folders that installers put in PATH since we started to our own PATH, and so to that of every program we start
+/// from now on. What we had stays, in the same order. Cheap enough to do before every start.
+pub fn refresh() {
+    #[cfg(windows)]
+    {
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = std::env::var_os("PATH").unwrap_or_default();
+        if let Some(new) = merged(&now, &registry::paths(), registry::variable) {
+            // SAFETY: on Windows this is always safe, also while other threads read it.
+            unsafe { std::env::set_var("PATH", new) };
+        }
+    }
+}
+
+#[cfg(windows)]
+/// `now` with what it lacks of `saved` behind it. None: it lacks nothing.
+fn merged(now: &OsString, saved: &[String], variable: impl Fn(&str) -> Option<OsString>) -> Option<OsString> {
+    let same = |f: &str| f.trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase();
+    let mut has: Vec<String> = std::env::split_paths(now).map(|f| same(&f.to_string_lossy())).collect();
+    let mut new = now.clone();
+    for folder in saved.iter().flat_map(|s| s.split(';')) {
+        let folder = expand(folder.trim().trim_matches('"'), &variable);
+        // A name that nobody knows stays between its signs. And one that isn't whole would be a folder of the project.
+        if folder.contains('%') || !Path::new(&folder).is_absolute() || has.contains(&same(&folder)) {
+            continue;
+        }
+        has.push(same(&folder));
+        if !new.is_empty() && !new.to_string_lossy().ends_with(';') {
+            new.push(";");
+        }
+        new.push(&folder);
+    }
+    (new != *now).then_some(new)
+}
+
+#[cfg(windows)]
+/// `%PNPM_HOME%\bin` becomes `C:\...\pnpm\bin`. The variable can be as new as the folder.
+fn expand(text: &str, variable: &impl Fn(&str) -> Option<OsString>) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some((before, after)) = rest.split_once('%') {
+        out.push_str(before);
+        let Some((name, behind)) = after.split_once('%') else {
+            return out + "%" + after;
+        };
+        match variable(name).or_else(|| std::env::var_os(name)) {
+            Some(value) => out.push_str(&value.to_string_lossy()),
+            None => out.push_str(&format!("%{name}%")),
+        }
+        rest = behind;
+    }
+    out + rest
+}
+
+/// What Windows keeps for programs that start from now on. Only read.
+#[cfg(windows)]
+mod registry {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use std::ptr::null_mut;
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegGetValueW,
+    };
+
+    const USER: &str = "Environment";
+    const COMPUTER: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
+
+    fn read(top: HKEY, key: &str, name: &str) -> Option<OsString> {
+        let wide = |s: &str| std::ffi::OsStr::new(s).encode_wide().chain([0]).collect::<Vec<u16>>();
+        let (key, name) = (wide(key), wide(name));
+        // With `%names%` as they are: those can be newer than what we know.
+        let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
+        let mut size = 0;
+        // It can grow between the two calls.
+        for _ in 0..4 {
+            let mut text = vec![0u16; size as usize / 2 + 1];
+            let mut bytes = (text.len() * 2) as u32;
+            // SAFETY: both names end with a zero, and `bytes` is how many fit in `text`.
+            let code = unsafe {
+                RegGetValueW(top, key.as_ptr(), name.as_ptr(), flags, null_mut(), text.as_mut_ptr().cast(), &mut bytes)
+            };
+            match code {
+                0 => {
+                    text.truncate(bytes as usize / 2);
+                    while text.last() == Some(&0) {
+                        text.pop();
+                    }
+                    return Some(OsString::from_wide(&text)).filter(|t| !t.is_empty());
+                }
+                // ERROR_MORE_DATA
+                234 => size = bytes,
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// The PATH of the computer, and then that of the user, as Windows puts them together.
+    pub fn paths() -> Vec<String> {
+        [(HKEY_LOCAL_MACHINE, COMPUTER), (HKEY_CURRENT_USER, USER)]
+            .into_iter()
+            .filter_map(|(top, key)| read(top, key, "Path"))
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// Where the installer of Git for Windows says it put it, for one user or for all.
+    pub fn git() -> impl Iterator<Item = std::path::PathBuf> {
+        let tops = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter();
+        tops.filter_map(|top| read(top, r"SOFTWARE\GitForWindows", "InstallPath")).map(Into::into)
+    }
+
+    pub fn variable(name: &str) -> Option<OsString> {
+        read(HKEY_CURRENT_USER, USER, name).or_else(|| read(HKEY_LOCAL_MACHINE, COMPUTER, name))
+    }
+}
+
+#[cfg(not(windows))]
+mod registry {
+    pub fn variable(_: &str) -> Option<std::ffi::OsString> {
+        None
+    }
+
+    pub fn git() -> impl Iterator<Item = std::path::PathBuf> {
+        std::iter::empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn what_was_installed_since_the_start_is_added_once() {
+        let now = OsString::from(r"C:\Windows\system32;C:\mine;.");
+        let saved = [
+            r"C:\WINDOWS\System32\;C:\Program Files\nodejs\".to_string(),
+            r#"%PNPM_HOME%;"C:\with space";.\bin;node_modules\.bin;%NOBODY_KNOWS%\x;C:\Program Files\nodejs;"#
+                .to_string(),
+        ];
+        let variable = |n: &str| (n == "PNPM_HOME").then(|| OsString::from(r"C:\pnpm"));
+        let new = merged(&now, &saved, variable).unwrap();
+        assert_eq!(new, r"C:\Windows\system32;C:\mine;.;C:\Program Files\nodejs\;C:\pnpm;C:\with space");
+        assert_eq!(merged(&new, &saved, variable), None);
+    }
+
+    /// Reads the real registry, and changes only the PATH of this test.
+    #[cfg(windows)]
+    #[test]
+    fn the_path_of_windows_comes_back() {
+        let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        assert!(registry::paths().iter().any(|p| p.to_lowercase().contains("system32")));
+        // SAFETY: on Windows this is always safe.
+        unsafe { std::env::set_var("PATH", r"C:\only this") };
+        refresh();
+        let all = folders();
+        assert_eq!(all[0], Path::new(r"C:\only this"));
+        assert!(all.iter().any(|f| inside(f, &system)), "{all:?}");
+        assert!(find("cmd.exe", []).is_some());
+    }
+
+    #[test]
+    fn nothing_is_found_where_an_agent_can_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let (project, tools) = (dir.path().join("Project"), dir.path().join("Project tools"));
+        for folder in [&project, &tools] {
+            std::fs::create_dir(folder).unwrap();
+            std::fs::write(folder.join("tool-x.exe"), "").unwrap();
+        }
+        assert_eq!(find("tool-x.exe", [project.clone(), tools.clone()]), Some(project.join("tool-x.exe")));
+        keep_out(&project);
+        assert_eq!(find("tool-x.exe", [project.clone(), tools.clone()]), Some(tools.join("tool-x.exe")));
+        assert!(!allowed(&tools.join("../Project/tool-x.exe")) && !allowed(Path::new("tool-x.exe")));
+        // The whole home folder as a project.
+        let home = PathBuf::from(std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap());
+        keep_out(&home);
+        assert!(allowed(&home.join("some tool")));
+        if cfg!(windows) {
+            assert!(!allowed(Path::new(&project.join("tool-x.exe").to_string_lossy().to_uppercase())));
+        }
+    }
+}

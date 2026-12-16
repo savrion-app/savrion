@@ -1,0 +1,19 @@
+import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
+// The app always runs in the WebView2 of an up to date Windows, so nothing is translated for old browsers.
+// The first picture waits for the script, so that it already has your theme. Vite leaves this word out of the page it builds.
+const noFlash = { name: 'no-flash', transformIndexHtml: { order: 'post', handler: (html) => html.replace('<script type="module"', '<script type="module" blocking="render"') } }
+// Keep Temml's MathML layout, but use the system math font for script letters and primes.
+// Remove the embedded font rule before Vite resolves URLs and copies font files.
+const systemMath = {
+  name: 'system-math', enforce: 'pre',
+  transform(css, id) {
+    if (!id.endsWith('/temml/dist/Temml-Local.css')) return
+    const local = css.replace(/@font-face\s*\{[^}]*\}/g, '').replace(/font-family:\s*["']?Temml["']?;/g, 'font-family: inherit;')
+    if (/url\(\s*["']?[^)]*?\.woff/i.test(local)) throw new Error('Review bundled fonts in Temml-Local.css')
+    return local
+  }
+}
+// The version stands in one place, for the engine, the window and this.
+const version = /^version = "([^"]+)"/m.exec(readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8'))![1]
+export default { plugins: [react(), noFlash, systemMath], base: './', define: { __VERSION__: JSON.stringify(version) }, build: { target: 'chrome140', modulePreload: false }, server: { port: 5199, strictPort: true } }

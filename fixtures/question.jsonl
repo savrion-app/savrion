@@ -1,0 +1,9 @@
+{"think":"Saving the cart can be done in two ways, and the choice decides what the customer notices. I should ask."}
+{"say":"Before I start I need to know one thing, because it changes how the cart works."}
+{"ask":{"kind":"choice","parts":[{"title":"Where should the cart be kept?","line":null,"many":false,"free":true,"answers":[{"id":"1","label":"In the browser","line":"Works right away. Another device shows an empty cart","main":true},{"id":"2","label":"On the server","line":"The same cart everywhere. Needs a database table","main":false}]},{"title":"What should it remember?","line":null,"many":true,"free":true,"answers":[{"id":"1","label":"Items and quantity","line":null,"main":false},{"id":"2","label":"Discount codes","line":null,"main":false},{"id":"3","label":"Delivery address","line":"Personal data, so it needs a way to delete it","main":false}]}]}}
+{"say":"Good: {answer}. I'll build it that way."}
+{"step":{"kind":"read","title":"src/cart.js","ms":120,"ok":true,"file":"src/cart.js"}}
+{"step":{"kind":"edit","title":"src/save.js","ms":60,"ok":true,"why":"Keep the cart","file":"src/save.js","new":"const KEY = \"cart\";\n\nexport function save(items, store = localStorage) {\n  store.setItem(KEY, JSON.stringify(items));\n}\n\nexport function load(store = localStorage) {\n  return JSON.parse(store.getItem(KEY) ?? \"[]\");\n}\n"}}
+{"body":{"type":"usage","data":{"input":1210,"cached":15100,"output":301}}}
+{"body":{"type":"context.size","data":{"context":{"used":16611,"max":200000}}}}
+{"say":"The cart is now kept. `src/save.js` has `save` and `load`. I haven't connected them to a page yet, because this project has none."}

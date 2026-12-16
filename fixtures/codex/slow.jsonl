@@ -1,0 +1,15 @@
+{"at": 0, "line": {"method": "item/completed", "params": {"threadId": "t", "turnId": "turn", "item": {"type": "agentMessage", "id": "a", "text": "I make a small clock."}}}}
+{"at": 48000, "hook": {"hook_event_name": "PreToolUse", "tool_use_id": "exec-1", "tool_name": "apply_patch", "turn_id": "turn", "session_id": "t", "cwd": "C:\\work\\project", "model": "pretend", "permission_mode": "default", "transcript_path": null, "tool_input": {"command": "*** Begin Patch\n*** Add File: page.html\n+<!doctype html>\n+<title>Clock</title>\n+<script src=\"clock.js\"></script>\n*** Add File: look.css\n+body { margin: 0 }\n*** Add File: clock.js\n+const face = document.body\n+setInterval(() => (face.textContent = new Date().toLocaleTimeString()), 1000)\n*** End Patch"}}}
+{"at": 95000, "line": {"method": "item/completed", "params": {"threadId": "t", "turnId": "turn", "item": {"type": "agentMessage", "id": "b", "text": "The edit takes longer than usual."}}}}
+{"at": 95500, "gone": "exec-1"}
+{"at": 118000, "hook": {"hook_event_name": "PreToolUse", "tool_use_id": "exec-2", "tool_name": "apply_patch", "turn_id": "turn", "session_id": "t", "cwd": "C:\\work\\project", "model": "pretend", "permission_mode": "default", "transcript_path": null, "tool_input": {"command": "*** Begin Patch\n*** Add File: page.html\n+<!doctype html>\n+<title>Clock</title>\n+<script src=\"clock.js\"></script>\n*** End Patch"}}}
+{"at": 140000, "gone": "exec-2"}
+{"at": 146000, "hook": {"hook_event_name": "PreToolUse", "tool_use_id": "exec-3", "tool_name": "apply_patch", "turn_id": "turn", "session_id": "t", "cwd": "C:\\work\\project", "model": "pretend", "permission_mode": "default", "transcript_path": null, "tool_input": {"command": "*** Begin Patch\n*** Add File: try.txt\n+hello\n*** End Patch"}}}
+{"at": 167000, "allow": "exec-1"}
+{"at": 180000, "allow": "exec-2"}
+{"at": 181000, "allow": "exec-3"}
+{"at": 181100, "line": {"method": "item/started", "params": {"threadId": "t", "turnId": "turn", "item": {"type": "fileChange", "id": "exec-3", "status": "inProgress", "changes": [{"path": "C:\\work\\project\\try.txt", "kind": {"type": "add"}, "diff": "hello\n"}]}}}}
+{"at": 181100, "line": {"id": 7, "method": "item/fileChange/requestApproval", "params": {"threadId": "t", "turnId": "turn", "itemId": "exec-3"}}}
+{"at": 181110, "line": {"method": "item/completed", "params": {"threadId": "t", "turnId": "turn", "item": {"type": "fileChange", "id": "exec-3", "status": "completed"}}}}
+{"at": 220000, "line": {"method": "item/completed", "params": {"threadId": "t", "turnId": "turn", "item": {"type": "agentMessage", "id": "c", "text": "The clock is ready."}}}}
+{"at": 220010, "line": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "turn", "status": "completed"}}}}

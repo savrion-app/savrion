@@ -1,0 +1,101 @@
+$p = 'raw\a.mov'; Remove-Item $p
+$p='raw'; Remove-Item "$p\a.mov"
+$p='raw'; Remove-Item $p\a.mov
+$p='raw'; Remove-Item "$($p)\a.mov"
+$p='raw'; Remove-Item "${p}\a.mov"
+$p='raw'; Remove-Item ($p + '\a.mov')
+$p='raw'; Remove-Item ($p+'\a.mov')
+Remove-Item ('raw\a'+'.mov')
+Remove-Item ('raw\{0}.mov' -f 'a')
+Remove-Item ("raw\x.mov" -replace 'x','a')
+$p = 'raw\' + 'a.mov'; Remove-Item $p
+$p = 'raw\a'; $p += '.mov'; Remove-Item $p
+$p = 'raw\x.mov'.Replace('x','a'); Remove-Item $p
+$p = 'keep\k.mov'; $p = $p.Replace('keep\k','raw\a'); Remove-Item $p
+[string]$p = 'raw\a.mov'; Remove-Item $p
+$p = 'top.mov'; [string]$p = 'raw\a.mov'; Remove-Item $p
+$a, $b = 'raw\a.mov', 'top.mov'; Remove-Item $b
+$b = 'raw\a.mov'; $a, $b = 'x', 'top.mov'; Remove-Item $b
+$b = 'x'; $a = $b = 'raw\a.mov'; Remove-Item $b
+$p = 'top.mov'; Set-Variable p 'raw\a.mov'; Remove-Item $p
+$i = 1; $i++; Remove-Item "raw\part$i.mov"
+$i = 2; $i -= 1; Remove-Item "raw\part$i.mov"
+$files = 'raw\a.mov', 'top.mov'; Remove-Item $files
+$files = @('raw\a.mov', 'top.mov'); Remove-Item $files -Force
+$files = @(⏎  'raw\a.mov'⏎  'top.mov'⏎)⏎Remove-Item $files
+$files = @('raw\a.mov', 'top.mov'); $files | Remove-Item
+$files = @('raw\a.mov', 'top.mov'); Remove-Item $files[1]
+$files = @('raw\a.mov'); $files += 'top.mov'; Remove-Item $files
+$files = @('raw\a.mov', 'top.mov'); foreach ($f in $files) { Remove-Item -LiteralPath $f }
+$files = Get-ChildItem raw -File; $files | Remove-Item
+$files = Get-ChildItem raw -File; Remove-Item $files.FullName
+$files = Get-ChildItem raw -File; foreach ($f in $files) { Remove-Item $f.FullName }
+$files = Get-ChildItem raw -File; foreach ($f in $files) { $f.Delete() }
+$files = @(Get-ChildItem raw -File); $files | ForEach-Object { Remove-Item $_.FullName }
+$files = Get-ChildItem raw -File | Select-Object -First 1; Remove-Item $files.FullName
+$files = Get-ChildItem raw -File | Where-Object { $_.Name -like 'a*' }; $files | Remove-Item
+$files = Get-ChildItem raw -File | Select-Object -ExpandProperty FullName; Remove-Item $files
+$f = 'a.mov' | % { "raw\$_" }; Remove-Item $f
+$f = Get-Content list.txt | Select-Object -First 1; Remove-Item $f
+$f = Get-ChildItem raw -File | Sort-Object Name | Select-Object -Last 1; Remove-Item -LiteralPath $f.FullName
+$f = (Get-ChildItem raw -File)[0]; Remove-Item $f.FullName
+$f = Get-Item raw\a.mov; Remove-Item $f
+$f = Get-Item raw\a.mov; Remove-Item $f.FullName
+$f = Get-Item raw\a.mov; Remove-Item "raw\$($f.Name)"
+$f = Get-Item raw\a.mov; Remove-Item "$($f.DirectoryName)\BIG.MOV"
+Remove-Item (Get-ChildItem raw -Filter *.mov).FullName
+Remove-Item (Get-ChildItem raw\*.mov)
+Remove-Item (Get-Item raw\a.mov)
+Remove-Item (Join-Path raw a.mov)
+Remove-Item (Join-Path -Path 'raw' -ChildPath 'a.mov') -Force
+Remove-Item (Join-Path $PWD 'raw\a.mov')
+Remove-Item (Join-Path $PWD.Path 'raw\a.mov')
+Remove-Item (Join-Path (Get-Location) 'raw\a.mov')
+Remove-Item (Join-Path (Get-Location).Path 'raw\a.mov')
+Remove-Item "$PWD\raw\a.mov"
+Remove-Item "$($PWD.Path)\raw\a.mov"
+Remove-Item "$(Get-Location)\raw\a.mov"
+Remove-Item "$((Get-Location).Path)\raw\a.mov"
+Remove-Item (Resolve-Path raw\a.mov)
+Remove-Item (Resolve-Path raw\a.mov).Path
+Remove-Item -LiteralPath (Resolve-Path 'raw').Path -Recurse
+$t = (Resolve-Path raw\sub).Path; $root = (Get-Location).Path; if ($t.StartsWith($root)) { Remove-Item -LiteralPath $t -Recurse -Force }
+$t = (Resolve-Path raw\sub).Path; $root = (Get-Location).Path; if (-not $t.StartsWith($root)) { throw 'outside' }; Remove-Item -LiteralPath $t -Recurse -Force
+$root = (Get-Location).Path; $t = Join-Path $root 'raw'; Remove-Item -LiteralPath $t -Recurse -Force
+$d = Split-Path raw\sub\deep.mov; Remove-Item $d -Recurse
+$d = Split-Path raw\sub\deep.mov -Parent; Remove-Item $d -Recurse
+Remove-Item ([IO.Path]::Combine('raw', 'a.mov'))
+Remove-Item ([System.IO.Path]::GetFullPath('raw\a.mov'))
+$p = @{ Path = 'raw\a.mov' }; Remove-Item @p
+$p = @{ LiteralPath = 'raw'; Recurse = $true; Force = $true }; Remove-Item @p
+$p = @{⏎  Path = 'raw'⏎  Recurse = $true⏎}⏎Remove-Item @p -Force
+$p = @{ Path = 'raw\a.mov' }; Remove-Item $p.Path
+$p = @{ Path = 'raw\a.mov' }; Remove-Item $p['Path']
+$p = [pscustomobject]@{ Path = 'raw\a.mov' }; $p | Remove-Item
+$a = 'raw\a.mov', 'top.mov'; Remove-Item @a
+$a = @('raw\a.mov'); Remove-Item @a
+$env:OUTX = 'raw'; Remove-Item "$env:OUTX\a.mov"
+$env:OUTX = 'raw'; cmd /c "rd /s /q %OUTX%"
+Remove-Item $env:TEMP\t.mov
+Remove-Item "$env:TEMP\t.mov"
+Remove-Item (Join-Path $env:TEMP 't.mov')
+$l = New-Object System.Collections.ArrayList; [void]$l.Add('raw\a.mov'); Remove-Item $l
+[System.Collections.ArrayList]$l = @('x'); [void]$l.Add('raw\a.mov'); Remove-Item $l -ErrorAction SilentlyContinue
+$p = @'⏎raw\a.mov⏎'@; Remove-Item $p
+$n = 'a'; $p = @"⏎raw\$n.mov⏎"@; Remove-Item $p
+Get-Item raw\a.mov | Set-Variable f; $g = 'top.mov'; Remove-Item $g
+$f = 'top.mov'; Get-Item raw\a.mov | Set-Variable f; Remove-Item $f
+$f = 'top.mov'; Get-Item raw\a.mov | % { $f = $_.FullName }; Remove-Item $f
+$f = 'top.mov'; Get-Item raw\a.mov -OutVariable f | Out-Null; Remove-Item $f
+$n = 1; 1..2 | % { Remove-Item "raw\part$n.mov"; $n++ }
+$f = if ($true) { 'raw\a.mov' } else { 'top.mov' }; Remove-Item $f
+$f = $(if ($true) { 'raw\a.mov' }); Remove-Item $f
+$f = foreach ($n in 'a','BIG') { "raw\$n.mov" }; Remove-Item $f
+$f = 'top.mov'; $f = & { 'raw\a.mov' }; Remove-Item $f
+$f = 'raw\A.MOV'.ToLower(); Remove-Item $f
+$f = 'a b'.Split(' ')[0]; Remove-Item "raw\$f.mov"
+$names = 'a,BIG' -split ','; foreach ($n in $names) { Remove-Item "raw\$n.mov" }
+$names = 'a','BIG'; foreach ($n in $names) { $p = Join-Path 'raw' "$n.mov"; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
+$names = 'a','BIG'; $p = $names | ForEach-Object { Join-Path raw "$_.mov" }; Remove-Item $p
+$x = 'raw'; $y = "$x\sub"; $z = "$y\deep.mov"; Remove-Item $z
+$x = 'raw\a.mov'; Remove-Variable x; $x = 'top.mov'; Remove-Item $x

@@ -1,0 +1,13 @@
+import { lazy, Suspense } from 'react'
+import type { Seen } from './accounts'
+import { B } from './kit/kit'
+import { shell } from './store'
+
+export function GetCodex() {
+  return <B h={28} icon="external-link" title="Open OpenAI’s instructions for installing Codex CLI on Windows" onClick={() => shell()?.openUrl('https://developers.openai.com/codex/cli/')}>Get Codex CLI</B>
+}
+
+/// The sign-in of an agent, read only when one isn't signed in.
+const of = <P extends object>(pick: (m: typeof import('./signin')) => React.ComponentType<P>) => { const X = lazy(() => import('./signin').then((m) => ({ default: pick(m) }))) as unknown as React.ComponentType<P>; return (p: P) => <Suspense fallback={null}><X {...p} /></Suspense> }
+export const SignHow = of<{ a: Seen }>((m) => m.SignHow), SignMore = of<{ a: Seen }>((m) => m.SignMore)
+export const SignB = of<{ a: Seen; h?: number; then?: () => void; keys?: string }>((m) => m.SignB)

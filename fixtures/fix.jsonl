@@ -1,0 +1,14 @@
+{"think":"The total on the receipt is too low. That sounds like the quantity is left out somewhere. Let me look at the cart first."}
+{"say":"I'll look at how the total is calculated."}
+{"step":{"kind":"read","title":"src/cart.js","ms":120,"ok":true,"file":"src/cart.js"}}
+{"step":{"kind":"read","title":"\"total(\" in src","ms":180,"ok":true,"output":"src/cart.js:2:export function total(items) {\n"}}
+{"step":{"kind":"command","title":"npm test","ms":2600,"ok":true,"why":"Run the tests before changing anything","output":"> shop@ test\n> node --test\n\n✔ counts every piece (0.3ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ duration_ms 71.2\n"}}
+{"body":{"type":"usage","data":{"input":1840,"cached":14200,"output":212}}}
+{"body":{"type":"context.size","data":{"context":{"used":16252,"max":200000}}}}
+{"say":"Found it. `total` adds up the price of each line, but never looks at `quantity`. Two pieces cost as much as one. The tests pass because none of them checks the total."}
+{"step":{"kind":"edit","title":"src/cart.js","ms":60,"ok":true,"why":"Count the quantity","file":"src/cart.js","old":"    sum += item.price;\n","new":"    sum += item.price * item.quantity;\n"}}
+{"step":{"kind":"edit","title":"test/cart.test.js","ms":60,"ok":true,"why":"A test that would have caught this","file":"test/cart.test.js","old":"import { count } from \"../src/cart.js\";\n","new":"import { count, total } from \"../src/cart.js\";\n\ntest(\"two pieces cost twice the price\", () => {\n  assert.equal(total([{ price: 250, quantity: 2 }]), 500);\n});\n"}}
+{"step":{"kind":"command","title":"npm test","ms":2900,"ok":true,"why":"Check the fix","output":"> shop@ test\n> node --test\n\n✔ two pieces cost twice the price (0.9ms)\n✔ counts every piece (0.2ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ duration_ms 84.3\n"}}
+{"body":{"type":"usage","data":{"input":960,"cached":16900,"output":388}}}
+{"body":{"type":"context.size","data":{"context":{"used":18248,"max":200000}}}}
+{"say":"The total is right again.\n\n- `src/cart.js` now multiplies the price by the quantity.\n- `test/cart.test.js` has a new test for an order with two pieces.\n\nBoth tests pass. Orders that were already saved keep their old, too low total. Say so if you want me to correct those as well."}

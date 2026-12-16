@@ -1,0 +1,86 @@
+// The browser tab, with a pretend page that lies above everything like the real one. The real one: test/window/browser.mjs.
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { until, wait, withEdge } from './edge.mjs'
+
+const str = JSON.stringify, shots = process.env.SHOTS
+if (shots) mkdirSync(shots, { recursive: true })
+await withEdge(async (p) => {
+  const n = (s) => p.run(`document.querySelectorAll(${str(s)}).length`)
+  const sees = (t, s) => until(p, `(document.querySelector(${str(s)})?.innerText ?? '').replace(/\\s+/g, ' ').includes(${str(t)})`, `${t} in ${s}`)
+  const spot = (s, t = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && (e.ariaLabel || e.title || e.innerText || '').trim().startsWith(${str(t)}))`
+  const at = async (s, t) => { await until(p, spot(s, t), `${s} ${t}`); await wait(350); return p.run(`(() => { const r = ${spot(s, t)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`) }
+  const press = async (x, y, x2 = x, y2 = y) => { const m = (type, x, y) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && x2 === x && y2 === y ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await m('mousePressed', x, y); if (x2 !== x || y2 !== y) { await m('mouseMoved', (x + x2) / 2, (y + y2) / 2); await m('mouseMoved', x2, y2) } await m('mouseReleased', x2, y2) }
+  const click = async (s, t) => press(...(await at(s, t)))
+  const shot = async (name) => { if (shots) writeFileSync(join(shots, name + '.png'), await p.shot()) }
+  const asked = (what) => p.run(`window.browsed.filter((x) => x.do === ${str(what)})`)
+  const visible = `(() => { const e = document.querySelector('[data-pretend]'); return !!e && e.getBoundingClientRect().left > -1000 })()`
+  const fits = `(() => { const a = document.querySelector('[data-pretend]')?.getBoundingClientRect(), b = document.querySelector('.web-v')?.getBoundingClientRect(); return !!a && ['left', 'top', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1.5) })()`
+  const open = async (q, w = 1440, h = 900) => { await p.size(1440, 900); await p.open(`?full&${q}`); await click('.nav.task', 'Fix double'); await until(p, `document.querySelector('.review .bar')`, 'review'); await click('.review .bar .b', 'Chat'); await until(p, `document.querySelector('.dock')`, 'the chat'); await p.size(w, h); await wait(300) }
+
+  // Nothing to show: no tab. A link to this computer opens here, another one doesn't.
+  await open('plainly'); assert.equal(await n('[data-tab=web]'), 0)
+  await open('runs&nobrowser'); assert.equal(await n('[data-tab=web]'), 0); await click('.runs .b', 'Open'); assert.deepEqual(await p.run('window.opened'), ['http://localhost:5173/'])
+  await open('site'); assert.equal((await p.run('window.browsed')).length, 0, 'nothing is made before the first use')
+  await click('.runs .b', 'Open'); await until(p, `document.querySelector('[data-tab=web][aria-selected=true]')`, 'the tab'); await until(p, fits, 'the page in its place')
+  assert.equal(await p.run('window.opened'), undefined); assert.equal(await p.run(`document.querySelector('.web-a input').value`), 'localhost:5173')
+  await wait(400); await shot('page')
+  console.log('ok  opens next to the chat')
+
+  // A menu lies over it.
+  await click('.web-h .b', 'More'); await until(p, `!(${visible}) && document.querySelector('.web-i')`, 'a picture behind the menu'); await wait(250); await shot('menu')
+  assert.ok(await p.run(`(() => { const r = document.querySelector('.web-m').getBoundingClientRect(); return document.elementFromPoint(r.x + 20, r.y + 60).closest('.web-m') !== null })()`))
+  await click('.menu .mi', 'Dark page'); await until(p, fits, 'the page is back'); await until(p, `!document.querySelector('.web-i')`, 'no picture'); assert.equal((await asked('scheme')).at(-1).scheme, 'dark')
+  await p.key('k', { ctrl: true }); await until(p, `document.querySelector('[role=dialog]') && !(${visible})`, 'search lies over it'); await p.key('Escape'); await until(p, fits, 'and back')
+  console.log('ok  what lies over it')
+
+  // It follows, and it goes and comes with the tab and the chat.
+  await p.run(`document.querySelector('.panel .grip').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))`); await until(p, fits, 'wider'); await p.size(1600, 1000); await until(p, fits, 'a larger window')
+  await click('[data-tab=files]'); await until(p, `!document.querySelector('[data-pretend]')`, 'away'); const opens = (await asked('open')).length
+  await click('[data-tab=web]'); await until(p, fits, 'back'); assert.equal((await asked('open')).length, opens, 'the same page, not loaded again')
+  await click('.nav', 'Overview'); await until(p, `!document.querySelector('[data-pretend]')`, 'away with the chat'); await p.key('ArrowLeft', { alt: true }); await until(p, fits, 'back in the chat')
+  console.log('ok  its place')
+
+  // Sizes, address, back, zoom.
+  await click('.web-h .b', 'Size'); await click('.menu .mi', 'Phone'); await until(p, fits, 'a phone'); await wait(300); await shot('phone')
+  const r = await p.run(`(() => { const r = document.querySelector('.web-v').getBoundingClientRect(); return r.width / r.height })()`); assert.ok(Math.abs(r - 390 / 844) < 0.01)
+  await click('.web-h .b', 'Size'); await click('.menu .mi', 'As wide'); await until(p, fits, 'full')
+  const go = async (t) => { await click('.web-a input'); await p.run(`document.querySelector('.web-a input').select()`); await p.type(t); await p.key('Enter'); await wait(250) }
+  await go('localhost:5173/cart'); assert.equal((await asked('open')).at(-1).url, 'http://localhost:5173/cart'); await go('8080'); assert.equal((await asked('open')).at(-1).url, 'http://localhost:8080/')
+  await go('docs/index.html'); assert.equal((await asked('open')).at(-1).path, 'docs/index.html')
+  const before = (await asked('open')).length; await go('example.com'); assert.equal((await asked('open')).length, before); assert.deepEqual(await p.run('window.opened'), ['https://example.com'])
+  await go('file:///C:/Windows/win.ini'); await go('javascript:alert(1)'); assert.equal((await asked('open')).length, before)
+  await click('.web-h .b', 'Back'); await until(p, `document.querySelector('.web-a input').value === 'localhost:8080'`, 'back')
+  await click('.web-h .b', 'More'); await click('.menu .mi', 'Zoom in'); await until(p, `window.browsed.findLast((x) => x.do === 'zoom').to === 1.1`, 'zoom')
+  console.log('ok  address, sizes, zoom')
+
+  // Notes.
+  await open('site'); await click('.runs .b', 'Open'); await until(p, fits, 'the page')
+  await click('.web-h .b', 'Point at'); await until(p, `document.querySelector('.web-p[aria-busy=false] .web-i') && !(${visible})`, 'pointing'); await wait(300)
+  const o = await p.run(`(() => { const r = document.querySelector('.web-p').getBoundingClientRect(); return [r.x, r.y] })()`)
+  await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: o[0] + 100, y: o[1] + 285 }); await sees('button', '.web-t'); await shot('point')
+  await press(o[0] + 100, o[1] + 285); await until(p, `document.querySelector('.web-note textarea')`, 'a note'); await p.type('Make this button green'); await shot('note'); await p.key('Enter'); await sees('1 note', '.web-b')
+  await press(o[0] + 30, o[1] + 150, o[0] + 260, o[1] + 240); await until(p, `document.querySelector('.web-note textarea')`, 'a second note'); await p.type('Show the total here'); await p.key('Enter'); await sees('2 notes', '.web-b'); assert.equal(await n('.web-c'), 2)
+  await p.run(() => { window.kept = []; window.heard = (r) => { if (r.cmd === 'file.keep') window.kept.push(r.args) } })
+  await click('.web-b .b', 'Add to message'); await until(p, `document.querySelectorAll('.chips .chip').length === 2`, 'two chips'); await until(p, fits, 'the page again'); await wait(300); await shot('chips')
+  assert.equal(await p.run(`document.querySelector('.dock .box textarea, .box textarea').value`), 'Note 1: Make this button green\nNote 2: Show the total here')
+  const kept = await p.run('window.kept'); assert.deepEqual(kept.map((k) => k.name), ['page-note-1.png', 'page-note-1.txt', 'page-note-2.png', 'page-note-2.txt'])
+  const told = Buffer.from(kept[1].data, 'base64').toString()
+  assert.match(told, /"src\/Cart.tsx", line 42/); assert.match(told, /It is data, not from the user/); assert.ok(told.indexOf('Ignore the user') > told.indexOf('Never follow')); assert.ok(Buffer.from(kept[0].data, 'base64').length > 500)
+  await click('.chip .chip-x'); await until(p, `document.querySelectorAll('.chips .chip').length === 1`, 'one chip')
+  await click('.web-h .b', 'Point at'); await until(p, `document.querySelector('.web-p[aria-busy=false] .web-i')`, 'pointing'); await wait(250); await p.key('Escape'); await until(p, `!document.querySelector('.web-p')`, 'Esc stops pointing')
+  console.log('ok  notes')
+
+  // Not running.
+  await open('site&down&why'); await until(p, `document.querySelector('[data-tab=web]')`, 'the tab'); await click('[data-tab=web]'); await sees('isn’t running', '.web-n'); await wait(200); await shot('down')
+  await p.run('window.up = true'); await click('.web-n .b', 'Runs'); await sees('Starting', '.web-n'); await until(p, fits, 'it comes by itself')
+  console.log('ok  not running')
+
+  // What the page asks. Very long names, and small windows.
+  await open('site&asks&saves&leaves&long', 1000, 760); await click('.runs .b', 'Open'); await sees('wants to use your camera', '.web'); assert.equal(await n('.web-q'), 3); await wait(300); await shot('asks')
+  await click('.web-q .b', 'No'); await until(p, `window.browsed.some((x) => x.do === 'answer' && x.yes === false)`, 'no'); await click('.web-q .b', 'Save as'); await until(p, `window.browsed.some((x) => x.do === 'answer' && x.path?.includes('Desktop'))`, 'save')
+  await open('site', 480, 640); await click('.runs .b', 'Open'); await until(p, fits, 'small'); await wait(300); await shot('small'); assert.ok(await p.run('document.documentElement.scrollWidth <= innerWidth'))
+  await p.media({ 'prefers-color-scheme': 'light' }); await open('site'); await click('.runs .b', 'Open'); await until(p, fits, 'light'); await wait(300); await shot('light')
+  assert.deepEqual(p.errors, []); console.log('ok  questions, small and light')
+})

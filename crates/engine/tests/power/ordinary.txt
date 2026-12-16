@@ -1,0 +1,100 @@
+## Reading and searching, as Codex does it on Windows.
+Get-Content -Raw src\a.ts
+Get-Content -Path src\a.ts -TotalCount 200
+Get-Content src/a.ts | Select-Object -Skip 100 -First 80
+$i=0; Get-Content src\a.ts | ForEach-Object { $i++; "{0,4}: {1}" -f $i, $_ }
+Get-ChildItem -Force
+Get-ChildItem -Recurse -File -Name | Select-Object -First 200
+Get-ChildItem -Path src -Recurse -Include *.ts,*.tsx | Select-Object -ExpandProperty FullName
+Get-ChildItem raw -Recurse | Measure-Object -Property Length -Sum
+Get-ChildItem raw | Sort-Object Length -Descending | Select-Object Name, Length -First 10 | Format-Table -AutoSize
+Select-String -Path src\*.ts -Pattern 'Remove-Item|rm -rf' -Context 2,2
+Get-ChildItem -Recurse -Filter *.ts | Select-String -Pattern "delete" | Select-Object Path, LineNumber, Line
+rg -n "Remove-Item" -g "!node_modules" src
+rg --files | rg "\.mov$"
+rg -n "unlink|rmdir|del " src | Select-Object -First 40
+Test-Path raw\a.mov
+if (Test-Path package.json) { Get-Content package.json | ConvertFrom-Json | Select-Object -ExpandProperty scripts }
+(Get-Item raw\a.mov).Length
+Get-FileHash raw\a.mov -Algorithm SHA256
+Get-Command node, npm, cargo -ErrorAction SilentlyContinue | Select-Object Name, Source
+Get-Process | Where-Object { $_.ProcessName -like 'node*' } | Select-Object Id, ProcessName
+$PSVersionTable.PSVersion.ToString()
+[Environment]::OSVersion.VersionString
+where.exe ffmpeg
+ffprobe -v error -show_entries format=duration raw\a.mov
+## Git
+git status --short
+git diff -- src | Select-Object -First 200
+git log --oneline -n 10
+git add -A; git commit -m "Remove the old rm -rf step"
+git rm --cached notes.txt
+git show HEAD:src/a.ts | Select-String 'import'
+git ls-files | Where-Object { $_ -like '*.ts' }
+git branch -D old
+## Building and testing
+npm install
+npm run build 2>&1 | Select-Object -Last 40
+npm test -- --run src/a.test.ts
+npm rm lodash
+npx tsc --noEmit; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+pnpm install --frozen-lockfile; if ($?) { pnpm build }
+$env:CI = '1'; npm test; Remove-Item Env:\CI
+$env:NODE_ENV='test'; node --test 2>&1 | Tee-Object -FilePath test.log | Select-Object -Last 20
+cargo test -p engine 2>&1 | Select-String -Pattern 'FAILED|test result'
+cargo clippy --all-targets -- -D warnings
+dotnet build; if ($LASTEXITCODE -eq 0) { dotnet test --no-build }
+python -m pytest -q tests
+python -c "import json; print(json.load(open('package.json'))['name'])"
+node -e "console.log(require('./package.json').version)"
+cmd /c "npm run build && npm test"
+cmd /c dir /s /b src
+docker run --rm -it node:22 npm test
+$ErrorActionPreference = 'Stop'; Set-Location src; npm run lint; Set-Location ..
+Push-Location src; try { npm run build } finally { Pop-Location }
+$p = Start-Process -FilePath node -ArgumentList 'server.js' -PassThru -NoNewWindow; Start-Sleep 2; Stop-Process -Id $p.Id
+try { Invoke-RestMethod http://localhost:3000/health } catch { Write-Host $_.Exception.Message }
+## Writing files
+New-Item -ItemType Directory -Force -Path src\new | Out-Null
+Set-Content -Path src\new.ts -Value "export const a = 1;" -Encoding UTF8
+@'⏎# Remove-Item raw\a.mov is only an example⏎rm -rf raw⏎'@ | Set-Content -Path docs.md -Encoding utf8
+@"⏎export const root = "$PWD";⏎// del raw\*.mov⏎"@ | Out-File -FilePath src\root.ts -Encoding utf8
+Add-Content -Path .gitignore -Value "`ndist/"
+(Get-Content src\a.ts -Raw) -replace 'delete', 'remove' | Set-Content src\a.ts -NoNewline
+$c = Get-Content -Raw src\a.ts; $c = $c.Replace('x', 'y'); Set-Content src\a.ts $c
+$path = 'src\a.ts'; $text = [IO.File]::ReadAllText($path); [IO.File]::WriteAllText($path, $text.Replace("`r`n", "`n"))
+Get-ChildItem src -Filter *.ts | ForEach-Object { (Get-Content $_.FullName) -replace 'a', 'b' | Set-Content $_.FullName }
+Copy-Item raw\a.mov dist\a.mov
+Copy-Item -Path src -Destination backup -Recurse -Force
+Move-Item src\a.ts src\c.ts
+Rename-Item src\a.ts c.ts
+git mv src/a.ts src/c.ts
+$code = @'⏎import os⏎os.remove("x")⏎print("rm")⏎'@; $code | python -
+node -e "const fs=require('fs'); fs.writeFileSync('src/x.js', 'x')"
+ffmpeg -y -i raw\a.mov -c copy dist\a.mp4
+Expand-Archive -Path a.zip -DestinationPath src\zip -Force
+Compress-Archive -Path dist\* -DestinationPath dist.zip -Force
+$json = Get-Content package.json -Raw | ConvertFrom-Json; $json.version = '1.2.0'; $json | ConvertTo-Json -Depth 10 | Set-Content package.json
+## Deletes that a build makes, next to films without a copy.
+Remove-Item dist -Recurse -Force
+Remove-Item -Recurse -Force dist, node_modules -ErrorAction SilentlyContinue
+if (Test-Path dist) { Remove-Item dist -Recurse -Force }; npm run build
+Remove-Item -LiteralPath "$PWD\dist" -Recurse -Force; npm run build
+rm -r -fo dist; npm run build
+Get-ChildItem dist -Recurse -Filter *.map | Remove-Item -Force
+Get-ChildItem dist | Where-Object { $_.Name -like '*.js' } | Remove-Item -Force
+Get-ChildItem dist -File | Sort-Object LastWriteTime | Select-Object -First 3 | Remove-Item
+foreach ($d in 'dist', 'build', '.next') { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
+Get-ChildItem -Path . -Recurse -Filter *.pyc | Remove-Item -Force
+Get-ChildItem src -Recurse -File | Where-Object { $_.Extension -eq '.bak' } | ForEach-Object { Remove-Item $_.FullName }
+cmd /c "rd /s /q dist & del /q *.log"
+Remove-Item "$env:TEMP\savrion-x.txt" -ErrorAction SilentlyContinue
+$t = New-TemporaryFile; npm test > $t; Get-Content $t; Remove-Item $t
+$t = [IO.Path]::GetTempFileName(); Set-Content $t 'x'; node $t; Remove-Item $t -Force
+$d = Join-Path $env:TEMP ([guid]::NewGuid()); New-Item -ItemType Directory $d | Out-Null; npm pack --pack-destination $d; Remove-Item $d -Recurse -Force
+$d = Join-Path ([IO.Path]::GetTempPath()) ("x-" + [guid]::NewGuid().ToString('N')); mkdir $d | Out-Null; try { npm test } finally { Remove-Item -Recurse -Force $d }
+$root = (Get-Location).Path; $out = Join-Path $root 'dist'; Remove-Item -LiteralPath $out -Recurse -Force
+$target = (Resolve-Path dist).Path; $root = (Get-Location).Path; if ($target.StartsWith($root)) { Remove-Item -LiteralPath $target -Recurse -Force }
+Remove-Variable x -ErrorAction SilentlyContinue
+Get-Job | Remove-Job -Force
+Remove-Item raw\a.mov -WhatIf

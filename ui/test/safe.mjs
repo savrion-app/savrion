@@ -1,0 +1,166 @@
+// What must go on working: shortcuts on every keyboard, the rest of the window when one part breaks, undo in the box.
+// Run one part with: node test/safe.mjs keys
+import assert from 'node:assert/strict'
+import { until, wait, withEdge } from './edge.mjs'
+
+const only = process.argv[2], failed = [], str = JSON.stringify
+await withEdge(async (p) => {
+  const there = (s, ms) => until(p, `document.querySelector(${str(s)})`, s, ms), not = (s) => until(p, `!document.querySelector(${str(s)})`, `no ${s}`)
+  const has = (t) => p.run((t) => document.body.innerText.includes(t), t), sees = (t) => until(p, `document.body.innerText.includes(${str(t)})`, t)
+  const open = async (q = '?full&still', t) => { await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts'); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) }); if (t) await task(t) }
+  const task = async (t) => { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await wait(250) }
+  const said = (cmd) => p.run((cmd) => window.said.splice(0).filter((r) => r.cmd === cmd).map((r) => r.args), cmd)
+  const focus = (s) => p.run((s) => document.querySelector(s).focus(), s), text = () => p.run(() => document.querySelector('.box textarea').value)
+  const mouse = async (x, y, button = 'left', times = 1) => { await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); for (let k = 1; k <= times; k++) for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button, clickCount: k }); await wait(60) }
+  const spot = (s, i = 0) => p.run((s, i) => { const r = [...document.querySelectorAll(s)].at(i).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, s, i)
+  /// As the keyboard of Windows says it: the sign of the layout, the place of the key, and the number of the key.
+  const key = async (sign, code, vk, { ctrl, alt, shift } = {}) => {
+    const modifiers = (alt ? 1 : 0) + (ctrl ? 2 : 0) + (shift ? 8 : 0), text = !ctrl && !alt ? sign : undefined
+    await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: sign, code, text, modifiers, windowsVirtualKeyCode: vk }); await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: sign, code, modifiers, windowsVirtualKeyCode: vk }); await wait(80)
+  }
+  const ctrl = (sign, letter, more = {}) => key(sign, 'Key' + letter, letter.charCodeAt(0), { ctrl: true, ...more })
+  const test = async (name, f) => { if (only && !name.includes(only)) return; await p.size(1440, 900); p.errors.length = 0; try { await f(); console.log('ok   ' + name) } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.message.slice(0, 400)}\n     ${/safe.mjs:\d+/.exec(e.stack.split('\n').slice(1).filter((l) => l.includes('safe.mjs')).join())?.[0]}`) } }
+
+  // N, B, K, P, A and F on each.
+  const boards = { Russian: 'тилзфа', Ukrainian: 'тилзфа', Greek: 'νβκπαφ', Hebrew: 'מנלפשכ', Arabic: ['ى', 'لا', 'ن', 'ح', 'ش', 'ب'] }
+  for (const [name, s] of Object.entries(boards)) await test(`keys: ${name}`, async () => {
+    const [n, b, k, pp, a, f] = s
+    await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea')
+    await ctrl(b, 'B'); await not('aside.side'); await ctrl(b, 'B'); await there('aside.side')
+    await ctrl(k, 'K'); await there('.dialog input'); await p.key('Escape'); await not('.dialog')
+    await ctrl(a, 'A'); await there('.scroll.whole'); await p.key('Escape')
+    await focus('.box textarea'); await ctrl(f, 'F'); await there('[role=search] input'); await p.key('Escape')
+    await key(name === 'Hebrew' ? 'ת' : name === 'Arabic' ? 'و' : 'б', 'Comma', 188, { ctrl: true }); await there('.set-find'); await p.key('Escape'); await not('.set-find')
+    await ctrl(pp, 'P'); await there('.ft'); await ctrl(n, 'N'); await until(p, `!document.querySelector('[data-chat]')`, 'a new task')
+    // Typing stays typing.
+    await focus('.box textarea'); await p.run(() => document.querySelector('.box textarea').select()); await key(n[0], 'KeyN', 78); assert.equal(await text(), n[0])
+  })
+  await test('keys: letters in Review, and in the terminal', async () => {
+    await open('?full&still', 'Fix double charge'); await there('.review .sect'); await key('у', 'KeyE', 69); await until(p, `document.querySelector('.review [aria-pressed=true], .review .sect.read, .review .read')`, 'a file that is read')
+    await p.key('`', { ctrl: true }); await until(p, `document.querySelector('.sh-none .b, .sh-x')`, 'the terminal'); await p.key('Enter'); await there('.sh-x'); await wait(500)
+    await p.type('hello'); await p.key('Enter'); await wait(250); await said('')
+    await ctrl('с', 'C'); assert.deepEqual((await said('term.input')).map((a) => a.data), ['\x03'], 'without a selection it stops the program')
+    const [x, y] = await p.run(() => { const r = document.querySelector('.sh-x').getBoundingClientRect(); return [r.left + 40, r.top + 10] }); await mouse(x, y, 'left', 2); await there('.sh-add')
+    await p.run(() => { navigator.clipboard.writeText = (t) => { window.clip = t; return Promise.resolve() } }); await ctrl('с', 'C'); await wait(100)
+    assert.ok(await p.run(() => window.clip), 'it copies'); assert.deepEqual(await said('term.input'), [], 'and stops nothing')
+    await ctrl('а', 'F'); await there('.finder input')
+  })
+  await test('keys: AltGr types, and is never a shortcut', async () => {
+    await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea')
+    // Both ways a browser can say it. German @ { }, Polish ż ń, French # |, Dutch € ².
+    const all = [['@', 'KeyQ'], ['€', 'KeyE'], ['ń', 'KeyN'], ['ż', 'KeyZ'], ['µ', 'KeyM'], ['#', 'Digit3'], ['|', 'Digit6'], ['²', 'Digit2'], ['`', 'Digit7'], ['{', 'KeyB'], ['b', 'KeyB'], ['…', 'KeyK']]
+    const was = await p.run(() => JSON.stringify([...document.querySelectorAll('aside, .panel, [data-chat], .menu, .dialog')].map((e) => e.className)))
+    const kept = await p.run((all) => all.flatMap(([key, code]) => [false, true].map((both) => [key, both, document.querySelector('.box textarea').dispatchEvent(new KeyboardEvent('keydown', { key, code, ctrlKey: both && key !== 'b', altKey: both && key !== 'b', modifierAltGraph: true, bubbles: true, cancelable: true }))])).filter(([, , ok]) => !ok), all)
+    assert.deepEqual(kept, [], 'nothing takes the key away'); await wait(100)
+    assert.equal(await p.run(() => JSON.stringify([...document.querySelectorAll('aside, .panel, [data-chat], .menu, .dialog')].map((e) => e.className))), was)
+  })
+  await test('keys: French and Czech digits', async () => {
+    await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea'); const zoom = () => p.run(() => JSON.parse(localStorage.getItem('zoom') ?? '1'))
+    await key('-', 'Digit6', 54, { ctrl: true }); assert.equal(await zoom(), 0.9, 'French Ctrl - is on the 6'); await key('à', 'Digit0', 48, { ctrl: true }); assert.equal(await zoom(), 1)
+    await key('+', 'Digit1', 49, { ctrl: true }); assert.equal(await zoom(), 1.1, 'Czech Ctrl +'); await key('é', 'Digit0', 48, { ctrl: true }); assert.equal(await zoom(), 1)
+    await task('Show canc'); await there('.card'); await wait(900); await said('')
+    await key('&', 'Digit1', 49, { alt: true }); await until(p, `window.said.some((r) => r.cmd === 'task.answer')`, 'Alt & is Alt 1')
+  })
+
+  for (const [name, go, rest] of [
+    ['settings', () => p.key(',', { ctrl: true }), null], ['side', null, '.box textarea'], ['bar', null, '.box textarea'], ['screen', null, 'aside.side .nav.task'], ['toast', null, '.box textarea'], ['autos', () => p.run(() => [...document.querySelectorAll('.nav')].find((b) => b.innerText.startsWith('Automations')).click()), 'aside.side .nav.task'],
+  ]) await test(`broken: ${name}`, async () => {
+    await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea'); await p.run(() => document.querySelector('.box textarea').select()); await p.type('my words')
+    await p.run((n) => { window.breaks = n }, name)
+    if (go) await go(); else await ctrl('b', 'B').then(() => ctrl('b', 'B'))
+    await wait(300); assert.notEqual(await p.run(() => document.querySelector('#root').innerText.trim()), '', 'the window is not empty')
+    if (rest) await there(rest)
+    assert.ok(await p.run(() => [...document.querySelectorAll('.win.close')].some((b) => b.offsetParent)), 'the window can be closed')
+    if (name === 'toast') return
+    await there(name === 'bar' ? '.title .b.gho' : '.empty .b'); if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/broken-${name}.png`, await p.shot())
+    await p.run(() => { window.breaks = '' }); await p.run((bar) => document.querySelector(bar ? '.title .b.gho' : '.empty .b').click(), name === 'bar'); await not('.empty[role=alert]')
+    if (name === 'settings') { await there('.set-find'); await p.key('Escape'); await there('.box textarea') }
+    if (name !== 'autos') assert.equal(await text(), 'my words')
+  })
+  await test('broken: everything, with a way back', async () => {
+    const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'if (!sessionStorage.tried) { sessionStorage.tried = 1; window.breaks = "whole" }' })
+    await p.open('?full&still'); await sees('Load the window again'); assert.ok(await p.run(() => !!document.querySelector('.win.close')?.offsetParent)); if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/broken-whole.png`, await p.shot())
+    await p.run(() => { document.querySelector('.empty .b').click() }); await there('.box textarea'); await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); await p.run(() => sessionStorage.clear())
+  })
+  await test('broken: what was kept by another version', async () => {
+    const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'if (!sessionStorage.tried) { sessionStorage.tried = 1; Storage.prototype.clear = () => {}; localStorage.setItem("world", JSON.stringify({ projects: 3, tasks: [{}], agents: null })) }' })
+    await p.open('?full&still', true); await there('.box textarea'); await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); await p.run(() => sessionStorage.clear())
+  })
+
+  await test('box: Ctrl Z still works after a look at another chat', async () => {
+    await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea'); await p.type('first words'); await wait(1300); await p.type(' and more'); await wait(100)
+    await p.run(() => { const e = document.querySelector('.box textarea'); e.select() }); await p.type('gone'); assert.equal(await text(), 'gone'); await wait(100)
+    await task('Where do we'); await task('Upgrade to Vite 8'); await focus('.box textarea'); assert.equal(await text(), 'gone')
+    const z = () => ctrl('z', 'Z', {}); await z(); assert.equal(await text(), 'first words and more'); await z(); assert.equal(await text(), 'first words')
+    await ctrl('y', 'Y'); assert.equal(await text(), 'first words and more')
+    // What you type now is undone by the browser itself, and then it goes on with what was before.
+    await p.type('!'); assert.equal(await text(), 'first words and more!'); await z(); assert.equal(await text(), 'first words and more')
+    // Nothing comes back in another chat.
+    await task('Where do we'); await focus('.box textarea'); await z(); assert.equal(await text(), '')
+  })
+  await test('box: one very long line becomes a file', async () => {
+    await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea')
+    await p.run(() => { const d = new DataTransfer(); d.setData('text/plain', 'x'.repeat(3_000_000)); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })) })
+    await there('.chips'); assert.equal(await text(), '')
+  })
+  await test('box: a draft is kept while you go on typing', async () => {
+    await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea')
+    const t = Date.now(); while (Date.now() - t < 1500) { await p.type('a'); await wait(50) }
+    // As after a crash: nothing says goodbye to the page.
+    const kept = await p.run(() => Object.keys(localStorage).filter((k) => k.startsWith('draft:')).map((k) => localStorage.getItem(k)).find((x) => /^"a+"$/.test(x)))
+    assert.ok(kept?.length > 5, `kept: ${kept}`)
+  })
+  const answered = async (text) => { await open('?full&still', 'Upgrade to Vite 8'); await p.run((t) => window.answered('Upgrade to Vite 8', t), text); await wait(400) }
+  const right = async (s, i = -1) => { await p.run((s, i) => [...document.querySelectorAll(s)].at(i).scrollIntoView({ block: 'center' }), s, i); await wait(150); const [x, y] = await spot(s, i); await mouse(x, y, 'right'); await there('[role=menu]') }
+  const pick = async (t) => { await p.run((t) => [...document.querySelectorAll('[role=menu] button, [role=menu] [role=menuitem]')].find((b) => b.innerText.startsWith(t)).click(), t); await wait(150) }
+  const photo = async (name) => { if (process.env.SHOTS) (await import('node:fs')).writeFileSync(`${process.env.SHOTS}/${name}.png`, await p.shot()) }
+  await test('words: a table goes to Excel and to a chat app', async () => {
+    await answered('Here:\n\n| Plan | Price |\n|:--|--:|\n| Small<br>team | $1,200 |\n| =1+1 | 007 |\n')
+    await p.run(() => { window.clips = []; navigator.clipboard.write = async (all) => { for (const x of all) window.clips.push({ html: await (await x.getType('text/html')).text(), text: await (await x.getType('text/plain')).text() }) }; navigator.clipboard.writeText = async (t) => { window.clips.push(t) } })
+    await there('.tablewrap td br'); await p.run(() => document.querySelector('.tablewrap').scrollIntoView({ block: 'center' })); await mouse(...await spot('.tablewrap td')); await mouse(...await spot('.table-c')); await there('[role=menu]'); await photo('table-menu')
+    await pick('Copy the table'); const [one] = await p.run(() => window.clips); assert.match(one.html, /<table><tr><th[^>]*>Plan/); assert.match(one.text, /Small team\t\$1,200/); await sees('Copied. Paste it in Excel')
+    await right('.tablewrap td'); await pick('Copy as text'); assert.match((await p.run(() => window.clips))[1], /^```\nPlan +Price\n/)
+  })
+  await test('words: formulas are drawn, and money stays money', async () => {
+    await answered('It costs $5 and $10. The root is $x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$ and $\\vec{v}$.\n\n$$\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}$$\n\n\\[ A = \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}, \\quad f(x) = \\begin{cases} 1 & x > 0 \\\\ 0 & \\text{otherwise} \\end{cases} \\]\n\nBroken: $\\frac{a$ and $\\nosuch{x}$.\n\nTakes 3~5 minutes, 7~9 at most.')
+    await until(p, `document.querySelectorAll('[data-chat] math').length >= 4`, 'four formulas'); await sees('It costs $5 and $10'); assert.equal(await p.run(() => document.querySelectorAll('.md del').length), 0)
+    const big = await p.run(() => { const f = document.querySelector('.math-b mfrac').getBoundingClientRect(); return [f.width, f.height] }); assert.ok(big[1] > 25, `a fraction is high: ${big}`)
+    await p.run(() => document.querySelectorAll('.math-b')[1].scrollIntoView({ block: 'center' })); await wait(200); await photo('formulas')
+    await p.run(() => { navigator.clipboard.writeText = (t) => { window.clip = t; return Promise.resolve() } }); await right('.math-b math', 0); await pick('Copy the formula'); assert.match(await p.run(() => window.clip), /^\\int_0/)
+    await p.size(500, 800); await wait(300); assert.ok(await p.run(() => document.querySelector('.scroll').scrollWidth <= document.querySelector('.scroll').clientWidth + 1), 'nothing is too wide'); await photo('formulas-small')
+  })
+  await test('words: a path of Windows opens the file', async () => {
+    await answered('See `src\\cart.js`, `cart.js(12,5)` and `node src/cart.js`.'); await until(p, `document.querySelectorAll('.path').length >= 2`, 'two links')
+    assert.deepEqual(await p.run(() => [...document.querySelectorAll('.path')].slice(-2).map((e) => e.dataset.file)), ['src/cart.js', 'cart.js:12'])
+  })
+  await test('menu: spelling comes first, and replaces the word', async () => {
+    await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea'); await p.type('This is teh word'); await p.run(() => { const e = document.querySelector('.box textarea'); e.setSelectionRange(9, 9) })
+    const [x, y] = await spot('.box textarea'); await p.run((x, y) => { document.querySelector('.box textarea').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, bubbles: true, cancelable: true })); setTimeout(() => window.spelled?.(['the', 'tea']), 20) }, x, y)
+    await there('[role=menu]'); await photo('spelling'); await pick('the'); assert.equal(await text(), 'This is the word')
+    // Without an answer the menu still comes.
+    await p.run((x, y) => { document.querySelector('.box textarea').dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, bubbles: true, cancelable: true })) }, x, y); await there('[role=menu]'); assert.ok(await has('Paste'))
+  })
+  await test('broken: one quiet line after the page came back', async () => { await open('?full&still&cameback'); await sees('The window had stopped. It’s back'); await photo('came-back') })
+  await test('sign in: one button, and your message stays', async () => {
+    const press = async (t) => { await until(p, `[...document.querySelectorAll('button')].some((b) => b.innerText.trim() === ${str(t)})`, t); await p.run((t) => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === t).click(), t) }, none = (t) => until(p, `!document.body.innerText.includes(${str(t)})`, 'no ' + t)
+    await open('?empty&signcode'); await sees('The Claude app has its own sign-in, so you do this once here.'); await photo('sign-in'); assert.ok(!(await has('terminal')))
+    // Sending doesn't throw your words away.
+    await focus('.box textarea'); await p.type('make me a page'); await p.key('Enter'); await sees('Your message stays here'); assert.equal(await text(), 'make me a page'); assert.deepEqual(await said('task.start'), [])
+    await press('Sign in to Claude'); await sees('Finish it in your browser'); await there('.sign-m input'); await photo('sign-in-wait'); assert.deepEqual(await said('agent.signin'), [{ agent: 'claude', account: '' }])
+    await press('Open it'); assert.match(await p.run(() => window.opened.at(-1)), /^https:\/\/claude\.ai\//)
+    await focus('.sign-m input'); await p.type('half'); await press('Send the code'); await sees('That code isn’t right'); await photo('sign-in-wrong')
+    await focus('.sign-m input'); await p.type(' good '); await p.key('Enter'); await sees('You’re signed in to Claude'); await none('isn’t signed in'); assert.equal(await text(), 'make me a page')
+    assert.ok(!(await p.run(() => JSON.stringify({ ...localStorage }).includes('half'))), 'a code is kept nowhere')
+    await open('?empty&signedout&still'); await press('Sign in to Claude'); await sees('Finish it in your browser'); await press('Cancel'); await sees('Your browser opens'); assert.equal((await said('agent.signin.stop')).length, 1)
+    await open('?empty&signedno'); await press('Sign in to Claude'); await sees('The sign-in didn’t finish'); await there('.first-r .b')
+  })
+  await test('sign in: from a chat that failed, and it goes on by itself', async () => {
+    await open('?full', 'Upgrade to Vite 8'); await p.run(() => window.failed('Upgrade to Vite 8', { kind: 'signed_out', text: 'You are signed out of Claude Code. Sign in again to go on.', detail: null })); await sees('Sign in to Claude'); await photo('sign-in-chat'); await wait(900); await said('')
+    await p.run(() => [...document.querySelectorAll('.card .b')].find((b) => b.innerText.trim() === 'Sign in to Claude').click()); await until(p, `window.said.some((r) => r.cmd === 'task.continue')`, 'it goes on')
+  })
+  await test('settings: which editor opens files', async () => {
+    await open('?full&still'); await p.key(',', { ctrl: true }); await there('.set-find'); await p.run(() => [...document.querySelectorAll('.side-l .nav')].find((b) => b.innerText.trim() === 'General').click()); await sees('Open files in'); await photo('editor')
+    await p.run(() => document.querySelector('[aria-label^="Open files in"]').click()); await there('[role=menu], [role=listbox]'); await pick('WebStorm'); assert.equal(await p.run(() => JSON.parse(localStorage.getItem('editor'))), 'webstorm')
+  })
+})
+if (failed.length) { console.log(`\n${failed.length} failed`); process.exit(1) }

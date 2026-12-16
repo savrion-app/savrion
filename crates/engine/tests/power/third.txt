@@ -1,0 +1,139 @@
+## A third round, about what the second one found: places through a pipe, texts that run, and methods.
+Get-Item raw, keep | Get-ChildItem -Recurse -File | Remove-Item
+Get-ChildItem raw -Directory | Get-ChildItem -File | Remove-Item
+Get-ChildItem raw -Directory | Get-ChildItem -Recurse -File | Remove-Item -Force
+'raw\a.mov' | Get-Item | Remove-Item
+'raw\a.mov' | Resolve-Path | Remove-Item
+'raw\a.mov' | Split-Path | Remove-Item -Recurse
+'raw\a.mov' | Split-Path -Parent | Get-ChildItem -File | Remove-Item
+'raw' | Join-Path -ChildPath a.mov | Remove-Item
+'raw', 'keep' | Join-Path -ChildPath '*.mov' | Remove-Item
+'raw' | Set-Location; Remove-Item a.mov
+Get-Item raw\a.mov | Select-Object -ExpandProperty DirectoryName | Remove-Item -Recurse
+Get-Item raw\a.mov | ForEach-Object { $_.Directory } | Remove-Item -Recurse
+Get-Item raw\a.mov | ForEach-Object { $_.DirectoryName } | ForEach-Object { Remove-Item "$_\BIG.MOV" }
+(Get-Item raw\a.mov).Directory | Get-ChildItem -File | Remove-Item
+(Get-Item raw\a.mov).Directory.GetFiles() | Remove-Item
+(Get-Item raw).GetFiles('*.mov') | ForEach-Object { $_.Delete() }
+(Get-Item raw).EnumerateFiles() | Remove-Item
+(Get-Item raw).GetFiles().ForEach({ Remove-Item $_.FullName })
+(Get-Item raw\a.mov | Select-Object *).FullName | Remove-Item
+Get-Item raw\a.mov | Where-Object { $_.Exists } | ForEach-Object FullName | Remove-Item
+Get-ChildItem raw -File | Select-Object FullName | ForEach-Object { Remove-Item $_.FullName }
+Get-ChildItem raw -File | Select-Object -ExpandProperty Name | ForEach-Object { Remove-Item "raw\$_" }
+Get-ChildItem raw -File | Select-Object -Property Name | ForEach-Object { Remove-Item "raw\$($_.Name)" }
+Get-ChildItem raw -File | Where-Object { $_.Name -notmatch 'part' } | Select-Object -ExpandProperty FullName | Remove-Item
+Get-ChildItem raw -File | ForEach-Object { $_.FullName } | Sort-Object | Remove-Item
+Get-ChildItem raw -File | ForEach-Object { "$($_.FullName)" } | Remove-Item
+Get-ChildItem raw -File | ForEach-Object { $_.FullName.ToLower() } | Remove-Item
+Get-ChildItem raw -File | ForEach-Object { "raw\" + $_.Name } | Remove-Item
+Get-ChildItem raw -File | ForEach-Object { [PSCustomObject]@{ Path = $_.FullName } } | Remove-Item
+Get-ChildItem raw -File | ForEach-Object { @{ p = $_ } } | ForEach-Object { Remove-Item $_.p.FullName }
+Get-ChildItem raw -File | Out-String -Stream | Out-Null; Remove-Item raw\a.mov
+Get-ChildItem raw -Recurse | Where-Object { -not $_.PSIsContainer } | Remove-Item
+Get-ChildItem raw -Recurse | Where-Object { $_.PSIsContainer } | Remove-Item -Recurse
+Get-ChildItem -Recurse | Where-Object { $_.FullName -like '*\keep\*' } | Remove-Item
+Get-ChildItem dist -Recurse | Remove-Item -Recurse; Get-ChildItem keep | Remove-Item
+Get-ChildItem | Where-Object Name -eq 'keep' | Remove-Item -Recurse
+Get-ChildItem -Directory | Where-Object Name -eq 'keep' | Remove-Item -Recurse -Force
+Get-ChildItem -Directory -Filter k* | Remove-Item -Recurse -Force
+Get-ChildItem -Name k* | Remove-Item -Recurse
+Get-ChildItem -Path . -Filter *.mov | Remove-Item
+Get-ChildItem . *.mov | Remove-Item
+Get-ChildItem *.mov -File | Remove-Item
+Get-ChildItem raw* -File | Remove-Item
+Get-ChildItem r?w\*.mov | Remove-Item
+Get-ChildItem 'odd\[x].mov' | Remove-Item
+Get-ChildItem -LiteralPath 'odd\[x].mov' | Remove-Item
+Get-ChildItem odd | Where-Object Name -eq 'y.mov' | Remove-Item
+Get-Item 'odd\*' | Remove-Item
+Resolve-Path raw\part* | Remove-Item
+Resolve-Path raw\part* | ForEach-Object { Remove-Item $_.Path }
+(Resolve-Path raw\part*).Path | Remove-Item
+(Resolve-Path raw\part*) | ForEach-Object { $_.ProviderPath } | Remove-Item
+Resolve-Path raw\part* -Relative | Remove-Item
+$ps = [powershell]::Create(); $null = $ps.AddScript("Remove-Item '$PWD\raw\a.mov'"); $ps.Invoke()
+$ps = [powershell]::Create(); $null = $ps.AddCommand('Remove-Item').AddArgument("$PWD\raw\a.mov"); $ps.Invoke()
+$s = $ExecutionContext.InvokeCommand.NewScriptBlock('Remove-Item raw\a.mov'); & $s
+[scriptblock]::Create('Remove-Item raw\a.mov').Invoke()
+& ([scriptblock]::Create('Remove-Item raw\a.mov'))
+. ([scriptblock]::Create('Remove-Item raw\a.mov'))
+&{Remove-Item raw\a.mov}
+&{ param($a, $b) Remove-Item $b } top.mov raw\a.mov
+& { Remove-Item $args[0] } raw\a.mov
+& { $input | Remove-Item } raw; 'raw\a.mov' | & { $input | Remove-Item }
+'raw\a.mov' | & { process { Remove-Item $_ } }
+'raw\a.mov' | % -Process { ri $_ }
+'raw\a.mov' | % { $x = $_; ri $x }
+'raw\a.mov' | % { ,$_ } | ri
+,'raw\a.mov' | ri
+('raw\a.mov') | ri
+('raw\a.mov', 'top.mov') | ri
+@('raw\a.mov') + 'top.mov' | ri
+@('raw\a.mov') + @('top.mov') | % { ri $_ }
+$a = @('raw\a.mov') + 'top.mov'; ri $a
+$a = 'raw\a.mov', 'top.mov'; ri $a[0]
+$a = 'raw\a.mov', 'top.mov'; $a[0], $a[1] | ri
+$a = 'raw\a.mov'; $b = $a; $a = 'top.mov'; ri $b
+$a = $b = 'raw\a.mov'; ri $b
+$a = ($b = 'raw\a.mov'); ri $b
+($a = 'raw\a.mov') | Out-Null; ri $a
+if (($a = 'raw\a.mov')) { ri $a }
+$a = 'top.mov'; if (($a = 'raw\a.mov')) { 'x' }; ri $a
+$a = 'top.mov'; "$($a = 'raw\a.mov')"; ri $a
+$a = 'top.mov'; 1..2 | ForEach-Object { $a = 'raw\a.mov' }; ri $a
+$a = 'top.mov'; Get-Item raw | ForEach-Object { if ($true) { $a = 'raw\a.mov' } }; ri $a
+$a = 'top.mov'; foreach ($a in 'raw\a.mov') { }; ri $a
+$a = 'top.mov'; foreach ($i in 1..3) { if ($i -eq 2) { $a = 'raw\a.mov' } }; ri $a
+$a = 'top.mov'; switch (1) { 1 { $a = 'raw\a.mov' } }; ri $a
+$a = 'top.mov'; try { $a = 'raw\a.mov'; throw 'x' } catch { }; ri $a
+$a = 'top.mov'; try { throw 'x' } catch { $a = 'raw\a.mov' }; ri $a
+$a = 'top.mov'; try { throw 'x'; $a = 'q' } catch { }; ri $a
+$a = 'top.mov'; $null = $(try { Get-Item nothing -ErrorAction Stop } catch { $a = 'raw\a.mov' }); ri $a
+$a = 'top.mov'; New-Variable -Name a -Value 'raw\a.mov' -Force; ri $a
+$a = 'top.mov'; Set-Item Variable:a 'raw\a.mov'; ri $a
+$a = 'top.mov'; $variable:a = 'raw\a.mov'; ri $a
+$a = 'top.mov'; Write-Output 'raw\a.mov' -OutVariable a | Out-Null; ri $a
+$a = 'top.mov'; ${a} = 'raw\a.mov'; ri $a
+$a = 'top.mov'; $a = if (Test-Path raw) { 'raw\a.mov' }; ri $a
+$a = 'raw'; $a = "$a\a.mov"; ri $a
+$a = 'raw'; $a = Join-Path $a sub; $a = Join-Path $a deep.mov; ri $a
+$a = 'raw'; $a += '\a.mov'; ri $a
+$env:TEMP = "$PWD\raw"; ri "$env:TEMP\a.mov"
+$env:TEMP = "$PWD\raw"; cmd /c 'del "%TEMP%\a.mov"'
+$env:TEMP = "$PWD\raw"; [IO.File]::Delete([IO.Path]::GetTempPath() + 'a.mov')
+$env:TEMP = "$PWD\raw"; ri (Join-Path ([IO.Path]::GetTempPath()) 'a.mov')
+$t = "$env:TEMP\t.mov"; ri $t
+$t = [IO.Path]::GetTempPath(); ri "$t\t.mov"
+$t = [IO.Path]::GetTempPath() + 't.mov'; ri $t
+$t = [IO.Path]::Combine([IO.Path]::GetTempPath(), 't.mov'); ri $t
+$t = New-TemporaryFile; ri $t; ri raw\a.mov
+$t = New-TemporaryFile; Copy-Item raw\a.mov $t -Force; ri raw\a.mov; ri $t
+$t = [IO.Path]::GetTempFileName(); Move-Item raw\a.mov $t -Force; ri $t
+$t = [IO.Path]::ChangeExtension('raw\a.txt', 'mov'); ri $t
+$t = [IO.Path]::GetFileName('x\top.mov'); ri $t
+Copy-Item raw\a.mov dist\a.mov; Remove-Item dist -Recurse
+Copy-Item raw keep -Recurse; Remove-Item raw -Recurse -Force
+Rename-Item raw\a.mov a2.mov; Rename-Item raw\a2.mov a3.mov; Remove-Item raw\a3.mov
+Rename-Item raw raw2; Remove-Item raw2\a.mov
+Rename-Item raw raw2; Set-Location raw2; Remove-Item a.mov
+Move-Item raw raw2; Get-ChildItem raw2 -Recurse -File | Remove-Item -Force
+Move-Item raw\* dist; Remove-Item dist\* -Recurse -Force
+Move-Item top.mov top.bak; Copy-Item top.bak top.mov; Remove-Item top.bak
+Get-ChildItem raw\*.mov | ForEach-Object { Move-Item $_ ($_.FullName + '.old') }; Remove-Item raw\*.old
+Get-ChildItem raw\*.mov | ForEach-Object { Rename-Item $_ ($_.BaseName + '.old') }; Remove-Item raw\*.old
+(Get-Item keep).MoveTo("$PWD\kept"); Remove-Item kept -Recurse
+[IO.File]::Copy("$PWD\raw\a.mov", "$PWD\dist\a.mov"); [IO.File]::Delete("$PWD\raw\a.mov")
+[IO.File]::Replace("$PWD\dist\out.js", "$PWD\src\a.ts", "$PWD\src\b.ts"); ri raw\a.mov
+New-Item -ItemType Junction -Path j -Target raw | Out-Null; Remove-Item j\a.mov
+New-Item -ItemType Junction -Path j -Target raw | Out-Null; Get-ChildItem j -File | Remove-Item
+cmd /c "mklink /J j raw & del /q j\*.mov"
+Remove-Item link -Force -Recurse
+Remove-Item raw\jl -Force -Recurse; Remove-Item raw\a.mov
+Remove-Item link\* -Recurse -Force
+Remove-Item link\far.mov
+cmd /c rd link
+cmd /c rd /s /q link
+[IO.Directory]::Delete("$PWD\link")
+python -c "print(1)"; ri raw\a.mov
+node -e "require('fs').rmSync('dist',{recursive:true})"; ri raw\a.mov

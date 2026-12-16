@@ -1,0 +1,63 @@
+// How the chat keeps its place at the end, and how it moves there.
+import type { Row } from './rows'
+import { calm, EASE } from './ui'
+
+const MS = 240
+/// Only you let go of the end. The browser also moves a page by itself, for example when it became shorter, and then the chat stays.
+/// `up`: whether you are moving the page upwards, or by hand, right now.
+export function hands(b: HTMLElement) {
+  let until = 0, held = false, roll = false
+  const now = (ms = 700) => { until = Math.max(until, performance.now() + ms) }
+  const wheel = (e: WheelEvent) => { if (!e.ctrlKey && e.deltaY < 0) now() }
+  // A finger, the scrollbar, selecting past the edge, and the middle button that keeps rolling until the next click.
+  const down = (e: PointerEvent) => { if (roll) { roll = false; now(); return } held = true; roll = e.button === 1; now() }
+  const lift = () => { if (held) { held = false; now() } }
+  const key = (e: KeyboardEvent) => { if (['ArrowUp', 'PageUp', 'Home', 'ArrowDown', 'PageDown', 'End', ' ', 'Tab'].includes(e.key) && b.contains(e.target as Node)) now() }
+  const focus = (e: FocusEvent) => { if (e.relatedTarget) now() }
+  b.addEventListener('wheel', wheel, { passive: true }); b.addEventListener('pointerdown', down); b.addEventListener('touchmove', () => now(1500), { passive: true }); b.addEventListener('focusin', focus)
+  addEventListener('pointerup', lift); addEventListener('pointercancel', lift); addEventListener('blur', lift); addEventListener('keydown', key, true)
+  return { up: () => held || roll || performance.now() < until, off: () => { removeEventListener('pointerup', lift); removeEventListener('pointercancel', lift); removeEventListener('blur', lift); removeEventListener('keydown', key, true) } }
+}
+
+type Spot = { y: number; h: number }
+/// What was in view moves smoothly to its new place. New rows come up from below, and what folds closes from above, so the last row stays at the end.
+export class Glide {
+  private was = new Map<string, Spot>(); private me: string | null = null; private wide = 0; private tall = 0
+  private runs = new Map<Element, { a: Animation; d: number }>()
+  /// How far something still is from its place, when it was on its way already.
+  private rest(e: Element) { const r = this.runs.get(e); if (!r) return 0; const p = r.a.playState === 'finished' ? 1 : r.a.effect?.getComputedTiming().progress ?? 1; return r.d * (1 - p) }
+  private go(e: HTMLElement, d: number) {
+    const all = d + this.rest(e); this.runs.get(e)?.a.cancel(); this.runs.delete(e)
+    if (Math.abs(all) < 1) return
+    // Added to where it stands, so that the length of the page doesn't change.
+    const a = e.animate([{ transform: `translateY(${all}px)` }, { transform: 'translateY(0px)' }], { duration: MS, easing: EASE, composite: 'add' })
+    this.runs.set(e, { a, d: all }); a.onfinish = () => { if (this.runs.get(e)?.a === a) this.runs.delete(e) }
+  }
+  stop() { for (const r of this.runs.values()) r.a.cancel(); this.runs.clear() }
+  /// After everything stands in its new place. `spot`: the top and height of a row in the view. `from`: how far it was from the end, for a jump to it.
+  done(win: HTMLElement, rows: Row[], first: number, last: number, spot: (i: number) => Spot, stick: boolean, from = 0) {
+    const was = this.was, now = new Map<string, Spot>(), size = innerWidth !== this.wide || innerHeight !== this.tall; this.wide = innerWidth; this.tall = innerHeight
+    const own = rows.findLastIndex((r) => r.k === 'me'), keys = new Set<string>()
+    for (let i = first; i < last; i++) { now.set(rows[i].key, spot(i)); keys.add(rows[i].key) }
+    const old = (i: number) => was.get(rows[i].key) ?? (i === own && this.me !== null && !rows.some((r) => r.key === this.me) ? was.get(this.me) : undefined)
+    this.was = now; this.me = rows[own]?.key ?? null
+    if (!stick || calm() || size || !was.size) { if (!stick || size) this.stop(); return }
+    if (from > 1) { this.stop(); this.go(win, Math.min(from, 480)); return }
+    // The last row that was there before says how far everything moved.
+    let all = 0, at = last - 1
+    for (; at >= first; at--) { const o = old(at); if (!o) continue; const n = now.get(rows[at].key)!; all = n.h < o.h - 24 ? o.y + o.h - n.y - n.h : o.y - n.y; break }
+    if (at < first) return
+    // One line takes its place at once: it would only move what you are about to click, such as Undo.
+    // Only ever up from below: a hole under the last row would look as if the chat let go of its end.
+    if (all > 40 && all < 900) this.go(win, all)
+    for (const e of win.children as HTMLCollectionOf<HTMLElement>) {
+      const i = +(e.dataset.i ?? -1); if (i < first) continue
+      // A row that was still on its way is the last one now, because what stood below it folded into it: it stands at the end at once.
+      if (i >= at) { this.runs.get(e)?.a.cancel(); this.runs.delete(e); continue }
+      const o = old(i), n = now.get(rows[i].key); if (!o || !n) continue
+      // Only what stands above something that folded. What moves up makes room at once.
+      const d = o.y + o.h - n.y - n.h - all
+      if (d < -24 && d > -900) this.go(e, d)
+    }
+  }
+}

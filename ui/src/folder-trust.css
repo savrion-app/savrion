@@ -1,0 +1,8 @@
+.folder-trust ul {
+  list-style: disc; margin-top: 12px; padding: 10px 16px 10px 30px;
+  background: var(--r); border-radius: calc(10px * var(--rad));
+  font-size: 13rem; line-height: 20rem; user-select: text;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.folder-trust li + li { margin-top: 6px }
+.folder-trust .addr { white-space: pre-wrap }

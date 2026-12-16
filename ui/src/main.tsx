@@ -1,0 +1,95 @@
+import './latin'
+import { StrictMode, Suspense } from 'react'
+import { createRoot } from 'react-dom/client'
+import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
+import { hearPages } from './browse'
+import { ChatView } from './chat'
+import { ChecksHost } from './checks-open'
+import { SetupHost } from './setup-open'
+import { Chips } from './files'
+import { part } from './part'
+import { readLists } from './composer'
+import { Speak, TaskTitle, TitleBar, Toast } from './frame'
+import { useKeys } from './keys'
+import { connect } from './link'
+import { colours } from './md'
+// Its styles are needed for the first picture; the movement itself comes a moment later, in a file of its own.
+import './motion.css'
+import { search, sSearch, toggle } from './nav'
+import { laterBox } from './putaway'
+import { Panel } from './panel'
+import { DiffBox } from './rowview'
+import { NewTask } from './start'
+import { FeedbackHost } from './feedback-open'
+import { GoHost } from './goopen'
+import { FolderHost, inPlace } from './where'
+import { Safe } from './safe'
+import { Sidebar } from './side'
+import { mine, recall, sTrouble, sWorld, trouble, use, useSignal, type Win, world } from './store'
+import { begin, useSettings } from './theme'
+import { cols, go, leave, narrow, reopen, row, say, screens, ui, useUi, useView, view } from './ui'
+
+// Only what the first screen needs is in the first file. The other screens come in files of their own, read as soon as the window is idle,
+// so that opening them later doesn't wait.
+const Settings = part(() => import('./settings').then((m) => m.Settings)), Overview = part(() => import('./overview').then((m) => m.Overview)), OverviewBar = part(() => import('./overview').then((m) => m.OverviewBar))
+const Automations = part(() => import('./autos').then((m) => m.Automations))
+// Everything about GitHub is in files of its own too.
+const Pulls = part(() => import('./pulls').then((m) => m.Pulls)), PullsBar = part(() => import('./pulls').then((m) => m.PullsBar)), Issues = part(() => import('./issues').then((m) => m.Issues)), IssuesBar = part(() => import('./issues').then((m) => m.IssuesBar)), PullView = part(() => import('./pull').then((m) => m.PullView)), PullBar = part(() => import('./pull').then((m) => m.PullBar)), ToPull = part(() => import('./topull').then((m) => m.ToPull))
+const Review = part(() => import('./review').then((m) => m.Review)), Search = part(() => import('./palette').then((m) => m.Search))
+const Split = part(() => import('./split').then((m) => m.Split))
+// Find and the right click menu are only used after a key or a click, so they come with the rest.
+const FindLater = part(() => import('./find').then((m) => m.FindInChat)), MenusLater = part(() => import('./menus').then((m) => m.RightClick)), KeysLater = part(() => import('./shortcuts').then((m) => m.Shortcuts))
+const LaterBox = part(() => import('./later').then((m) => m.default))
+function Shelf() { useSignal(laterBox.s); return laterBox.of ? <Suspense fallback={null}><LaterBox key={laterBox.of.join()} /></Suspense> : null }
+const FindInChat = ({ id }: { id: string }) => <Suspense fallback={null}><FindLater id={id} /></Suspense>, RightClick = () => <Suspense fallback={null}><MenusLater /></Suspense>, Shortcuts = () => <Suspense fallback={null}><KeysLater /></Suspense>
+// Pieces of a chat that not every chat shows. They are read with the rest, and a chat that opens before that waits for them.
+const pieces = [Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow]
+// `data-parts` tells the tests that every screen can be drawn at once.
+// A window with one chat only reads what it can show.
+requestIdleCallback(() => void Promise.all([...(mine ? [] : [Settings, Overview, OverviewBar, Automations, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }]), Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, ...pieces, DiffBox, colours, ...inPlace, { read: readLists }].map((p) => p.read())).then(() => { document.documentElement.dataset.parts = '' }), { timeout: 1000 })
+screens.wait = (v) => { const l = v.at === 'chat' ? (row.ids.length > 1 ? [...pieces, Split] : pieces) : v.at === 'settings' ? [Settings] : v.at === 'overview' ? [Overview, OverviewBar] : v.at === 'review' ? [Review] : v.at === 'pulls' ? [Pulls, PullsBar] : v.at === 'issues' ? [Issues, IssuesBar] : v.at === 'pull' ? [PullView, PullBar] : v.at === 'send' ? [ToPull] : v.at === 'autos' || v.at === 'auto' ? [Automations] : []; const w = l.map((x) => x.wait()).filter(Boolean); return w.length ? Promise.all(w) : null }
+/// Search draws nothing while it's closed. Its keys live in useKeys.
+function Find() { useSignal(sSearch); return search.open ? <Safe part="extra" name="search" off={() => toggle(false)}><Suspense fallback={null}><Search /></Suspense></Safe> : null }
+
+/// What this computer lacks. Nearly always nothing, and then it isn't even loaded.
+const ComputerLater = part(() => import('./computer').then((m) => m.default))
+function Computer() { useSignal(sWorld); useSignal(sTrouble); return world.waits.length || trouble.now ? <Suspense fallback={null}><ComputerLater /></Suspense> : null }
+
+/// What is new in a new version of Savrion.
+const NewVersion = part(() => import('./update').then((m) => m.NewVersion)), NewHost = () => <Suspense fallback={null}><NewVersion /></Suspense>
+
+/// Each of these by itself: when one can't be drawn it stays away until the next screen, and nothing else notices.
+const Extras = ({ at, folder }: { at: string; folder?: boolean }) => <>{([['toast', Toast], ...(mine ? [] : [['computer', Computer] as const, ['new', NewHost] as const]), ['speak', Speak], ['shortcuts', Shortcuts], ['find', Find], ['later', Shelf], ['menus', RightClick], ['checks', ChecksHost], ['go', GoHost], ['feedback', FeedbackHost], ['setup', SetupHost], ...(folder ? [['folder', FolderHost] as const] : [])] as const).map(([name, X]) => <Safe key={name} at={at} part="extra" name={name}><X /></Safe>)}</>
+function App() {
+  useKeys(); useSignal(sWorld)
+  const u = useUi(), v = useView(), right = useSettings().sidebar === 'right'
+  const at = v.at === 'settings' ? v.at : JSON.stringify(v)
+  if (v.at === 'settings') return <div className="app"><Safe key="settings" part="page" name="settings"><Suspense fallback={null}><Settings page={v.page} project={v.project} open={(page, project) => go({ at: 'settings', page, ...(project && { project }) })} leave={leave} /></Suspense></Safe><Extras at={at} /></div>
+  // Before the engine answers, the last known list is there. Without one this stays empty instead of guessing.
+  if (!world.ready && !world.projects.size && !world.tasks.size) return <main className="app first-app"><TitleBar bare /><Toast /><Shortcuts /></main>
+  // On the right the sidebar comes after the work in the page too, so that Tab and a screen reader go the way you see.
+  const side = !mine && (narrow() ? u.over === 'side' : u.side) && <Safe key="side" at={at} part="side" name="side"><Sidebar /></Safe>
+  return (
+    <div className="app">
+      {!right && side}
+      {cols().length ? <Safe key="row" at="row" name="screen"><Suspense fallback={<main />}><Split /></Suspense></Safe> : v.at === 'autos' || v.at === 'auto' ? <Safe key={at} part="page" name="autos"><main><Suspense fallback={<TitleBar />}><Automations one={v.at === 'auto'} id={v.at === 'auto' ? v.id : undefined} /></Suspense></main></Safe> : <main>
+        <Safe at={at} part="bar" name="bar">{v.at === 'overview' ? <Suspense fallback={<TitleBar />}><OverviewBar /></Suspense> : v.at === 'pulls' || v.at === 'issues' || v.at === 'pull' ? <Suspense fallback={<TitleBar />}>{v.at === 'pulls' ? <PullsBar /> : v.at === 'issues' ? <IssuesBar /> : <PullBar project={v.project} number={v.number} />}</Suspense> : v.at === 'new' ? <TitleBar /> : <TaskTitle key={v.task} id={v.task} />}</Safe>
+        <div className="body"><Safe key={at} name="screen"><Suspense fallback={null}>{v.at === 'overview' ? <Overview /> : v.at === 'pulls' ? <Pulls /> : v.at === 'issues' ? <Issues /> : v.at === 'pull' ? <PullView project={v.project} number={v.number} /> : v.at === 'send' ? <ToPull key={v.task} id={v.task} /> : v.at === 'new' ? <NewTask /> : v.at === 'chat' ? <ChatView key={v.task} id={v.task} /> : <Review key={v.task} id={v.task} file={v.file} />}</Suspense></Safe></div>
+      </main>}
+      {right && side}
+      {v.at === 'chat' && <Safe at={at} part="extra" name="in chat"><FindInChat id={v.task} /></Safe>}
+      <Extras at={at} folder />
+    </div>
+  )
+}
+
+begin()
+// What was kept can come from another version. Without it the window starts like new, and the engine sends everything again.
+try { recall(); reopen() } catch (e) { console.warn(e) }
+if (!mine) requestIdleCallback(() => void import('./appicon').then((m) => m.follow()), { timeout: 3000 })
+requestIdleCallback(() => void import('./motion').then((m) => m.beginMotion()), { timeout: 1000 })
+const draw = () => createRoot(document.getElementById('root')!).render(<StrictMode><Safe part="whole" name="whole"><App /></Safe></StrictMode>)
+// The screen you left is drawn at once and whole, so its files are read first. That takes a few milliseconds from the disk, and never more than half a second.
+const first = screens.wait?.(view())
+if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
+void connect().then((l) => { l.onWindows?.((h) => void import('./windows').then((m) => m.hear(h))); void l.windows?.({ do: 'list' }).then((all) => import('./windows').then((m) => m.hear({ is: 'list', all: all as Win[] }))); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })

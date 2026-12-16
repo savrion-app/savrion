@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Only the settings, for who works on them: npm run dev, then /settings.html#keys. Not part of the app. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Settings</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body><div id="root"></div><script type="module">
+import { createElement as h, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { demo } from '/src/demo.ts'
+import { Toast } from '/src/frame.tsx'
+import { Settings } from '/src/settings.tsx'
+import { use } from '/src/store.ts'
+import { begin } from '/src/theme.ts'
+begin(); use(demo())
+const Page = () => { const [[page, project], to] = useState([location.hash.slice(1) || 'look']), open = (...p) => to(p); return h('div', { className: 'app' }, h(Settings, { page, project, open, leave: () => open('look') }), h(Toast)) }
+createRoot(document.getElementById('root')).render(h(Page))
+</script></body>
+</html>

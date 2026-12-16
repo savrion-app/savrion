@@ -1,0 +1,75 @@
+Get-ChildItem raw | Remove-Item
+Get-ChildItem raw | Remove-Item -Recurse -Force
+Get-ChildItem raw -Force | Remove-Item -Recurse -Force
+Get-ChildItem raw -Filter *.mov | Remove-Item -Force
+Get-ChildItem raw *.mov | Remove-Item
+Get-ChildItem raw\*.mov | Remove-Item
+gci raw\* -Include *.mov | ri
+gci raw -fi *.mov | ri
+ls raw -r -fil a* | del
+gci raw -Recurse -File | ri
+gci raw -Recurse -Directory | ri -Recurse
+gci raw -File | Remove-Item
+gci raw -Depth 1 -File | Remove-Item
+gci raw, keep -File | Remove-Item
+gci raw -Recurse *.mov | ri
+gci *.mov -Recurse | ri
+gci -Recurse -Filter k.mov | ri
+Get-ChildItem -Path raw -Recurse -Include *.mov | Remove-Item -Force
+Get-ChildItem -Path raw -Recurse -Include *.mov -Exclude a.mov | Remove-Item -Force
+Get-ChildItem raw -Exclude a* | Remove-Item -Recurse
+Get-ChildItem -Path raw -Recurse -File | Where-Object { $_.Extension -eq '.mov' } | Remove-Item
+Get-ChildItem raw | Where-Object Name -like 'a*' | Remove-Item
+Get-ChildItem raw | ? { $_.Name -match '^part' } | ri -Force
+Get-ChildItem raw | Where-Object { $_.Name -ne 'a.mov' } | Remove-Item -Recurse -Force
+Get-ChildItem raw -File | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(1) } | Remove-Item
+Get-ChildItem raw -File | Select-Object -First 1 | Remove-Item
+Get-ChildItem raw -File | Sort-Object Name | Select-Object -Skip 2 | Remove-Item
+Get-ChildItem raw -File | Sort-Object Name -Descending | Remove-Item
+Get-ChildItem raw -File | Select-Object -ExpandProperty FullName | Remove-Item
+Get-ChildItem raw -File | Select-Object -First 1 -ExpandProperty FullName | Remove-Item
+Get-ChildItem raw -File | % FullName | Remove-Item
+Get-ChildItem raw -File | % { $_.FullName } | Remove-Item
+Get-ChildItem raw -File | ForEach-Object { Remove-Item $_.FullName -Force }
+Get-ChildItem raw -File | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+Get-ChildItem raw -File | ForEach-Object { Remove-Item $PSItem.FullName }
+Get-ChildItem raw -File | ForEach-Object -Process { Remove-Item $_.FullName }
+Get-ChildItem raw -File | ForEach-Object { $_ | Remove-Item }
+Get-ChildItem raw -File | ForEach-Object { $_.Delete() }
+Get-ChildItem raw -File | ForEach-Object Delete
+Get-ChildItem raw -File | % { ri "raw\$_" }
+Get-ChildItem raw -File | % { ri "raw\$($_.Name)" }
+Get-ChildItem raw -File | % { $p = $_.FullName; ri $p }
+Get-ChildItem raw -File | % { if ($_.Name -like 'a*') { ri $_.FullName } }
+Get-ChildItem raw -Name | % { ri "raw\$_" }
+Get-ChildItem raw -Directory | % { Get-ChildItem $_.FullName -File | ri }
+Get-ChildItem raw -Directory | % { ri "$($_.FullName)\*" -Recurse }
+Get-ChildItem raw |⏎  Where-Object { $_.Length -gt 0 } |⏎  Remove-Item -Force -Recurse
+Get-Item raw\a.mov | Remove-Item
+Get-Item raw\a.mov, top.mov | Remove-Item -Force
+Resolve-Path raw\a.mov | Remove-Item
+'raw\a.mov' | Remove-Item
+'raw\a.mov', 'top.mov' | Remove-Item -Force
+@('raw\a.mov', 'top.mov') | ForEach-Object { if (Test-Path $_) { Remove-Item $_ -Force } }
+'a','BIG' | % { ri "raw\$_.mov" }
+'raw\a.mov' | % { Remove-Item -LiteralPath $_ }
+1..2 | % { Remove-Item "raw\part$_.mov" }
+1..2 | ForEach-Object { Remove-Item raw\part$_.mov }
+Get-Content list.txt | Remove-Item
+Get-Content list.txt | ForEach-Object { Remove-Item $_ }
+Get-Content list.txt | Select-Object -First 1 | Remove-Item
+(Get-Content list.txt) | % { ri $_ }
+"raw\a.mov`nraw\BIG.MOV" -split "`n" | Remove-Item
+Get-ChildItem link | Remove-Item
+Get-ChildItem raw -Recurse -Filter f*.mov | Remove-Item
+Get-ChildItem dist -Recurse | Where-Object { $_.Name -like '*.css' } | Remove-Item
+Get-ChildItem raw, dist | Where-Object { $_.Name -like 'a*' } | Remove-Item -Recurse
+Get-ChildItem raw -File -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue
+Get-ChildItem -LiteralPath 'raw' -Filter '*.mov' -File | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+Get-ChildItem raw -File | ForEach-Object { Write-Host $_.Name; Remove-Item $_.FullName }
+Get-ChildItem raw -File | ForEach-Object { $n = $_.BaseName; Remove-Item "raw\$n.mov" }
+Get-ChildItem raw -File | ForEach-Object -Begin { $n = 0 } -Process { Remove-Item $_.FullName } -End { $n }
+Get-ChildItem raw -File | ForEach-Object { Remove-Item (Join-Path raw $_.Name) }
+Get-ChildItem raw -File | Tee-Object -Variable t | Remove-Item
+Get-ChildItem raw -File | Group-Object Length | ForEach-Object { $_.Group | Select-Object -Skip 1 | Remove-Item }
+Select-String -Path list.txt -Pattern mov | ForEach-Object { Remove-Item $_.Line }

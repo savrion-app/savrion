@@ -1,0 +1,311 @@
+//! An agent that the user added, which speaks ACP: the pretend one of `crates/agents/examples/pretend-acp.rs`, as a real
+//! program. The safety of the folder has to hold for it too, also for what it does without asking.
+
+use crate::folder::{read, undo};
+use crate::window::*;
+use protocol::*;
+
+async fn agents(w: &mut Window, call: Call) -> Vec<AgentInfo> {
+    match w.ask(call).await {
+        Ok(Reply::Agents { agents }) => agents,
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn add(w: &mut Window) -> AgentKind {
+    let me = std::env::current_exe().unwrap();
+    let exe = me
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("examples")
+        .join(format!("pretend-acp{}", std::env::consts::EXE_SUFFIX));
+    assert!(
+        exe.is_file(),
+        "first: cargo build -p agents --example pretend-acp"
+    );
+    let command = format!("\"{}\"", exe.display());
+    let all = agents(
+        w,
+        Call::AgentAdd {
+            name: "Pretend".into(),
+            command,
+        },
+    )
+    .await;
+    let one = all
+        .iter()
+        .find(|a| matches!(a.kind, AgentKind::Acp(_)))
+        .unwrap();
+    assert_eq!(one.version.as_deref(), Some("0.3.0"));
+    assert_eq!(
+        (one.models.len(), one.acp.as_ref().unwrap().trouble.as_ref()),
+        (2, None)
+    );
+    one.kind
+}
+
+fn call(project: &Project, agent: AgentKind, text: &str, setting: Setting, works: WorksIn) -> Call {
+    match start_call(project, text, setting) {
+        Call::TaskStart {
+            project,
+            text,
+            files,
+            model,
+            effort,
+            setting,
+            after_plan,
+            ..
+        } => {
+            let works = Some(works);
+            Call::TaskStart {
+                project,
+                text,
+                files,
+                agent,
+                model,
+                effort,
+                setting,
+                works,
+                after_plan,
+                account: None,
+            }
+        }
+        _ => unreachable!(),
+    }
+}
+
+async fn start(w: &mut Window, call: Call) -> Id {
+    match w.ask(call).await {
+        Ok(Reply::Task { task }) => task.id,
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn decision(w: &mut Window, call: Call, trust: bool) -> Call {
+    let problem = w.ask(call).await.unwrap_err();
+    assert_eq!(problem.kind, ProblemKind::FolderPrograms, "{problem:?}");
+    let details: serde_json::Value =
+        serde_json::from_str(problem.detail.as_deref().unwrap()).unwrap();
+    assert!(!details["programs"].as_array().unwrap().is_empty());
+    Call::ProjectTrust {
+        folder: details["folder"].as_str().unwrap().into(),
+        stamp: details["stamp"].as_str().unwrap().into(),
+        trust,
+    }
+}
+
+#[tokio::test]
+async fn a_folder_decision_survives_restart_and_reaches_the_agents_git() {
+    for trust in [false, true] {
+        let p = Place::new();
+        let top = p.project();
+        p.git(&["config", "core.hooksPath", ".git/checks"]);
+        std::fs::create_dir(top.join(".git/checks")).unwrap();
+        let hook = top.join(".git/checks/pre-commit");
+        std::fs::write(&hook, "#!/bin/sh\necho ran > hook.txt\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let engine = p.start("50");
+        let mut w = p.window().await;
+        let ask = Call::ProjectAdd {
+            folder: top.to_string_lossy().into(),
+        };
+        let answer = decision(&mut w, ask, trust).await;
+        assert!(matches!(w.ask(answer).await.unwrap(), Reply::Done));
+        let project = w.add_project(&top).await;
+        drop(w);
+        drop(engine);
+
+        let _engine = p.start("50");
+        let mut w = p.window().await;
+        assert_eq!(w.add_project(&top).await.id, project.id);
+        assert!(!top.join("hook.txt").exists());
+        let agent = add(&mut w).await;
+        // Ask Git to run the test hook without making a commit.
+        let text = if cfg!(windows) {
+            "run git config --get core.hooksPath | Set-Content -Encoding ascii guard.txt\n\
+             run git hook run --ignore-missing pre-commit; $LASTEXITCODE | Set-Content -Encoding ascii exit.txt"
+        } else {
+            "run git config --get core.hooksPath > guard.txt\n\
+             run git hook run --ignore-missing pre-commit; echo $? > exit.txt"
+        };
+        let task = start(
+            &mut w,
+            call(&project, agent, text, Setting::OnItsOwn, WorksIn::Folder),
+        )
+        .await;
+        w.state(&task, TaskState::Done).await;
+        let path = if trust { ".git/checks" } else { "/dev/null" };
+        assert_eq!(read(&top, "guard.txt").trim(), path);
+        assert_eq!(read(&top, "exit.txt").trim(), "0");
+        assert_eq!(top.join("hook.txt").exists(), trust);
+        assert_eq!(
+            p.git(&["config", "--local", "core.hooksPath"]),
+            ".git/checks"
+        );
+    }
+}
+
+#[tokio::test]
+async fn approval_only_applies_to_the_folder_and_programs_shown() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let ask = || Call::ProjectAdd {
+        folder: p.project().to_string_lossy().into(),
+    };
+    p.git(&["config", "core.hooksPath", "before"]);
+    let stale = decision(&mut w, ask(), true).await;
+    p.git(&["config", "core.hooksPath", "after"]);
+    assert_eq!(
+        w.ask(stale).await.unwrap_err().kind,
+        ProblemKind::FolderBusy
+    );
+    let yes = decision(&mut w, ask(), true).await;
+    w.ask(yes).await.unwrap();
+    let project = w.add_project(&p.project()).await;
+
+    // Same settings in a different folder need a separate decision.
+    let other = Place::new();
+    other.git(&["config", "core.hooksPath", "after"]);
+    let move_to = || Call::ProjectMove {
+        project: project.id.clone(),
+        folder: other.project().to_string_lossy().into(),
+    };
+    let no = decision(&mut w, move_to(), false).await;
+    w.ask(no).await.unwrap();
+    let Reply::Project { project: moved } = w.ask(move_to()).await.unwrap() else {
+        panic!("the project did not move")
+    };
+    assert_eq!(moved.id, project.id);
+    assert_eq!(w.add_project(&other.project()).await.id, project.id);
+}
+
+#[tokio::test]
+async fn what_it_does_without_asking_can_be_undone() {
+    let p = Place::new();
+    let top = p.project();
+    std::fs::write(top.join("notes.txt"), "my notes\n").unwrap();
+    std::fs::write(top.join("letter.txt"), "my letter\n").unwrap();
+    let cart = read(&top, "src/cart.js");
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&top).await;
+    let agent = add(&mut w).await;
+
+    // Full access: nothing waits. One file without asking, one that it deletes, one that it changes after a yes.
+    let text = "sneak notes.txt\ndelete letter.txt\nedit src/cart.js broken\nwrite new.txt hi";
+    let task = start(
+        &mut w,
+        call(&project, agent, text, Setting::OnItsOwn, WorksIn::Folder),
+    )
+    .await;
+    w.state(&task, TaskState::Done).await;
+    assert_eq!(read(&top, "notes.txt"), "sneaked\n");
+    assert!(!top.join("letter.txt").exists());
+    assert_eq!(
+        (read(&top, "src/cart.js"), read(&top, "new.txt")),
+        ("broken\n".into(), "hi\n".into())
+    );
+
+    let mut back = undo(&mut w, &task, None, None, true).await.back;
+    back.sort();
+    assert_eq!(back, ["letter.txt", "new.txt", "notes.txt", "src/cart.js"]);
+    undo(&mut w, &task, None, None, false).await;
+    assert_eq!(read(&top, "notes.txt"), "my notes\n");
+    assert_eq!(read(&top, "letter.txt"), "my letter\n");
+    assert_eq!(read(&top, "src/cart.js"), cart);
+    assert!(!top.join("new.txt").exists());
+
+    // Also in the next message of the same chat.
+    w.ask(send_call(&task, "sneak notes.txt", When::AfterStep))
+        .await
+        .unwrap();
+    w.until("the second turn", |w| {
+        read(&top, "notes.txt") == "sneaked\n" && w.task(&task).state == TaskState::Done
+    })
+    .await;
+    undo(&mut w, &task, None, None, false).await;
+    assert_eq!(read(&top, "notes.txt"), "my notes\n");
+}
+
+#[tokio::test]
+async fn it_asks_in_its_own_copy_and_stays_off_when_the_user_says_so() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let off = w
+        .ask(call(
+            &project,
+            AgentKind::OpenCode,
+            "hi",
+            Setting::AskMe,
+            WorksIn::Copy,
+        ))
+        .await
+        .unwrap_err();
+    assert!(
+        off.text.contains("OpenCode is switched off"),
+        "{}",
+        off.text
+    );
+
+    let agent = add(&mut w).await;
+    let task = start(
+        &mut w,
+        call(
+            &project,
+            agent,
+            "write new.txt hi\nrun echo hi",
+            Setting::AskMe,
+            WorksIn::Copy,
+        ),
+    )
+    .await;
+    let asked = w.allow_all(&task, TaskState::Ready).await;
+    let kinds: Vec<StepKind> = asked
+        .iter()
+        .filter_map(|q| Some(q.step.as_ref()?.kind))
+        .collect();
+    assert_eq!(kinds, [StepKind::Edit, StepKind::Command]);
+    assert!(!p.project().join("new.txt").exists());
+
+    // It dies in the middle, and the user hears that with its name.
+    w.ask(send_call(&task, "die", When::AfterStep))
+        .await
+        .unwrap();
+    w.state(&task, TaskState::Failed).await;
+    assert!(
+        w.task(&task)
+            .problem
+            .as_ref()
+            .unwrap()
+            .text
+            .contains("Pretend stopped unexpectedly")
+    );
+
+    agents(&mut w, Call::AgentSwitch { agent, on: false }).await;
+    w.ask(send_call(&task, "say hi", When::AfterStep))
+        .await
+        .unwrap();
+    w.until("the refusal", |w| {
+        w.task(&task)
+            .problem
+            .as_ref()
+            .is_some_and(|p| p.text.contains("Pretend is switched off"))
+    })
+    .await;
+    let all = agents(&mut w, Call::AgentRemove { agent }).await;
+    assert!(all.iter().all(|a| a.kind != agent));
+    assert!(
+        w.ask(call(&project, agent, "hi", Setting::AskMe, WorksIn::Copy))
+            .await
+            .is_err()
+    );
+}

@@ -1,0 +1,51 @@
+# Looks for packages with a known weakness and licences that don't fit. Every morning too, because a weakness is often
+# found in a package that didn't change. Reads only, and needs no secrets.
+name: Packages
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    name: Known weaknesses and licences
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Use the same Rust toolchain as Checks
+        run: rustup toolchain install 1.97.0 --profile minimal && rustup default 1.97.0
+      - name: Get the licence files shipped with interface packages
+        run: npm --prefix ui ci --ignore-scripts --no-audit --no-fund
+      - name: Licences, and the list is up to date
+        run: node packaging/licences.mjs --check
+      - name: Weaknesses in npm packages
+        if: ${{ !cancelled() }}
+        run: npm --prefix ui audit --audit-level=moderate
+      - name: Weaknesses in Rust packages
+        if: ${{ !cancelled() }}
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        # The ready made program of RustSec itself. The checksum is the one GitHub shows with that release.
+        run: |
+          name=cargo-audit-x86_64-unknown-linux-musl-v0.23.0
+          curl --fail --silent --show-error --location --output audit.tgz "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/$name.tgz"
+          echo "4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811  audit.tgz" | sha256sum --check --strict
+          mkdir audit && tar --extract --gzip --file audit.tgz --directory audit
+          "$(find "$PWD/audit" -type f -name cargo-audit)" audit --file "$GITHUB_WORKSPACE/Cargo.lock"
