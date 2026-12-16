@@ -696,8 +696,8 @@ impl Worker {
                 how.plugs =
                     e.plugins
                         .for_start(agent, &of, &how.cwd, other.as_ref(), &mut how.env)?;
-                // The browser tab is only there on Windows for now.
-                how.plugs.page = cfg!(windows).then(|| files::pages(&e.data));
+                // The real browser tab is Windows-only. The pretend browser saves test images on every platform.
+                how.plugs.page = (cfg!(windows) || e.fake).then(|| files::pages(&e.data));
                 // An agent saves what it said a moment later, so after a forced end it can lack its last words.
                 let Some((events, _)) = how
                     .resume

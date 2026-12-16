@@ -857,8 +857,6 @@ pub mod tests {
         assert_eq!(step.title, "\"x\" in \\\\server\\x");
     }
 
-    /// A junction works without special rights, a symbolic link doesn't.
-    #[cfg(windows)]
     #[test]
     fn links_are_followed_without_opening_them() {
         let (dir, root) = project();
@@ -875,6 +873,7 @@ pub mod tests {
             for path in [
                 "out",
                 "out/key",
+                #[cfg(windows)]
                 "OUT\\key",
                 "twice/deep/key",
                 "in/../out/key",
@@ -967,6 +966,12 @@ pub mod tests {
         }
     }
 
+    #[cfg(unix)]
+    pub fn junction(link: &Path, to: &Path) -> bool {
+        std::os::unix::fs::symlink(to, link).is_ok()
+    }
+
+    /// A directory junction works without special rights on Windows.
     #[cfg(windows)]
     pub fn junction(link: &Path, to: &Path) -> bool {
         let make = async {
@@ -988,6 +993,13 @@ pub mod tests {
             .build()
             .unwrap()
             .block_on(make)
+    }
+
+    pub fn remove_junction(link: &Path) {
+        #[cfg(windows)]
+        std::fs::remove_dir(link).unwrap();
+        #[cfg(unix)]
+        std::fs::remove_file(link).unwrap();
     }
 
     #[test]
@@ -1209,7 +1221,7 @@ pub mod tests {
             &dir.path().join("secret")
         ));
         assert!(leaves(&root).is_some_and(|f| f.starts_with("src/deep/a.md")));
-        std::fs::remove_dir(root.join("src").join("deep")).unwrap();
+        remove_junction(&root.join("src").join("deep"));
         // A link that stays inside is fine.
         std::fs::create_dir_all(root.join(".claude/rules/sub")).unwrap();
         assert!(junction(

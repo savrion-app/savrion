@@ -1,5 +1,6 @@
 //! The clock of this computer, with its time zone. With `--fake`, `SAVRION_FAKE_CLOCK` names a file that pretends one.
 
+#[cfg(any(windows, test))]
 use super::when;
 use crate::time;
 use std::path::PathBuf;
@@ -91,7 +92,10 @@ fn local(at: i64) -> Option<i64> {
     if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
         return None;
     }
-    Some((i64::from(tm.tm_gmtoff) + t as i64) * 1000)
+    let offset = tm.tm_gmtoff;
+    #[cfg(target_pointer_width = "32")]
+    let offset = i64::from(offset);
+    Some((offset + t as i64) * 1000)
 }
 
 #[cfg(test)]

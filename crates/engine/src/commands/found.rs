@@ -325,6 +325,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     fn names(top: &Path) -> Vec<String> {
         let (mut all, mut left) = (vec![], vec![top.to_path_buf()]);
         while let Some(p) = left.pop() {

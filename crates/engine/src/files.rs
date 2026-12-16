@@ -481,10 +481,12 @@ mod tests {
             picture(&copy, "design/a.png").as_deref(),
             Some("design/a.png")
         );
-        assert_eq!(
-            picture(&copy, r"design\a.png").as_deref(),
-            Some("design/a.png")
-        );
+        let alias = if cfg!(windows) {
+            r"design\a.png"
+        } else {
+            "design/./a.png"
+        };
+        assert_eq!(picture(&copy, alias).as_deref(), Some("design/a.png"));
         assert_eq!(picture(&copy, &full).as_deref(), Some("design/a.png"));
         for no in [
             "design/notes.txt",
@@ -502,16 +504,9 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         assert_eq!(picture(&copy, &outside), None);
-        // Through a folder link (a junction needs no rights) it would lead out.
-        let made = crate::hidden::command("cmd")
-            .args(["/c", "mklink", "/J"])
-            .arg(copy.join("out"))
-            .arg(tmp.path())
-            .output()
-            .unwrap();
-        if made.status.success() {
-            assert_eq!(picture(&copy, "out/outside.png"), None);
-        }
+        // Through a folder link it would lead out.
+        computer::link_folder(&copy.join("out"), tmp.path()).unwrap();
+        assert_eq!(picture(&copy, "out/outside.png"), None);
     }
 
     #[test]

@@ -27,7 +27,7 @@ Savrion is independent. A licence for an icon drawing does not grant trademark p
 
 ### Rust
 
-**In the Windows app: 269**
+**In the Windows app: 267**
 
 | Package | Licence |
 | --- | --- |
@@ -99,7 +99,6 @@ Savrion is independent. A licence for an icon drawing does not grant trademark p
 | [fdeflate](https://github.com/image-rs/fdeflate) 0.3.7 | MIT OR Apache-2.0 |
 | [flate2](https://github.com/rust-lang/flate2-rs) 1.1.11 | MIT OR Apache-2.0 |
 | [fnv](https://github.com/servo/rust-fnv) 1.0.7 | Apache-2.0 / MIT |
-| [foldhash](https://github.com/orlp/foldhash) 0.1.5 | Zlib |
 | [foldhash](https://github.com/orlp/foldhash) 0.2.0 | Zlib |
 | [form_urlencoded](https://github.com/servo/rust-url) 1.2.3 | MIT OR Apache-2.0 |
 | [generic-array](https://github.com/fizyk20/generic-array.git) 0.14.7 | MIT |
@@ -107,9 +106,8 @@ Savrion is independent. A licence for an icon drawing does not grant trademark p
 | [getrandom](https://github.com/rust-random/getrandom) 0.4.4 | MIT OR Apache-2.0 |
 | [glob](https://github.com/rust-lang/glob) 0.3.4 | MIT OR Apache-2.0 |
 | [hashbrown](https://github.com/rust-lang/hashbrown) 0.12.3 | MIT OR Apache-2.0 |
-| [hashbrown](https://github.com/rust-lang/hashbrown) 0.15.5 | MIT OR Apache-2.0 |
 | [hashbrown](https://github.com/rust-lang/hashbrown) 0.17.2 | MIT OR Apache-2.0 |
-| [hashlink](https://github.com/kyren/hashlink) 0.10.0 | MIT OR Apache-2.0 |
+| [hashlink](https://github.com/djc/hashlink) 0.12.3 | MIT OR Apache-2.0 |
 | [heck](https://github.com/withoutboats/heck) 0.5.0 | MIT OR Apache-2.0 |
 | [html5ever](https://github.com/servo/html5ever) 0.40.1 | MIT OR Apache-2.0 |
 | [http](https://github.com/hyperium/http) 1.6.0 | MIT OR Apache-2.0 |
@@ -134,7 +132,7 @@ Savrion is independent. A licence for an icon drawing does not grant trademark p
 | [jsonptr](https://github.com/chanced/jsonptr) 0.8.2 | MIT OR Apache-2.0 |
 | [keyboard-types](https://github.com/rust-windowing/keyboard-types) 0.8.3 | MIT OR Apache-2.0 |
 | [libc](https://github.com/rust-lang/libc) 0.2.191 | MIT OR Apache-2.0 |
-| [libsqlite3-sys](https://github.com/rusqlite/rusqlite) 0.35.0 | MIT |
+| [libsqlite3-sys](https://github.com/rusqlite/rusqlite) 0.39.1 | MIT |
 | [litemap](https://github.com/unicode-org/icu4x) 0.8.3 | Unicode-3.0 |
 | [lock_api](https://github.com/Amanieu/parking_lot) 0.4.14 | MIT OR Apache-2.0 |
 | [log](https://github.com/rust-lang/log) 0.4.35 | MIT OR Apache-2.0 |
@@ -182,7 +180,7 @@ Savrion is independent. A licence for an icon drawing does not grant trademark p
 | [regex-automata](https://github.com/rust-lang/regex) 0.4.19 | MIT OR Apache-2.0 |
 | [regex-syntax](https://github.com/rust-lang/regex) 0.8.12 | MIT OR Apache-2.0 |
 | [rfd](https://github.com/PolyMeilex/rfd) 0.18.0 | MIT |
-| [rusqlite](https://github.com/rusqlite/rusqlite) 0.37.0 | MIT |
+| [rusqlite](https://github.com/rusqlite/rusqlite) 0.41.1 | MIT |
 | [rustc-hash](https://github.com/rust-lang/rustc-hash) 2.1.4 | Apache-2.0 OR MIT |
 | [same-file](https://github.com/BurntSushi/same-file) 1.0.6 | Unlicense/MIT |
 | [schemars](https://github.com/GREsau/schemars) 0.8.22 | MIT |
@@ -413,7 +411,7 @@ Savrion is independent. A licence for an icon drawing does not grant trademark p
 | [zvariant_derive](https://github.com/z-galaxy/zbus/) 5.15.1 | MIT |
 | [zvariant_utils](https://github.com/z-galaxy/zbus/) 4.2.0 | MIT |
 
-**Only for building and testing: 94**
+**Only for building and testing: 96**
 
 | Package | Licence |
 | --- | --- |
@@ -460,9 +458,11 @@ Savrion is independent. A licence for an icon drawing does not grant trademark p
 | [redox_syscall](https://gitlab.redox-os.org/redox-os/syscall) 0.5.18 | MIT |
 | [redox_users](https://gitlab.redox-os.org/redox-os/users) 0.5.3 | MIT |
 | [reqwest](https://github.com/seanmonstar/reqwest) 0.13.5 | MIT OR Apache-2.0 |
+| [rsqlite-vfs](https://github.com/Spxg/sqlite-wasm-rs) 0.2.0 | MIT |
 | [rustc_version](https://github.com/djc/rustc-version-rs) 0.4.1 | MIT OR Apache-2.0 |
 | [rustversion](https://github.com/dtolnay/rustversion) 1.0.23 | MIT OR Apache-2.0 |
 | [shlex](https://github.com/comex/rust-shlex) 2.0.1 | MIT OR Apache-2.0 |
+| [sqlite-wasm-rs](https://github.com/Spxg/sqlite-wasm-rs) 0.6.3 | MIT |
 | [static_vcruntime](https://github.com/ChrisDenton/static_vcruntime) 3.0.0 | MIT OR Apache-2.0 OR Zlib |
 | [string_cache_codegen](https://github.com/servo/string-cache) 0.11.2 | MIT OR Apache-2.0 |
 | [sync_wrapper](https://github.com/Actyx/sync_wrapper) 1.0.3 | Apache-2.0 |

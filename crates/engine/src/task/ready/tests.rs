@@ -224,9 +224,14 @@ async fn files_come_along_and_never_leave_the_copy() {
         "key.json.local",
         "{\"secret\":\"hunter-REVIEW0002\"}",
     );
+    let show = if cfg!(windows) {
+        "type .env key.json.local"
+    } else {
+        "cat .env key.json.local"
+    };
     world.yes(
         &[".env", "key.json.local", "gone.json.local"],
-        &["type .env key.json.local", "exit 4"],
+        &[show, "exit 4"],
     );
     let mut w = world.task("a");
     run(&mut w).await;
@@ -314,8 +319,11 @@ async fn a_link_never_brings_a_file_from_elsewhere_or_puts_one_there() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_step_stops_nothing_and_can_be_tried_again() {
     let world = World::new(&[("a.txt", "1")]);
-    let twice =
-        "if exist again (echo fine) else (echo x> again & echo no such database & exit /b 3)";
+    let twice = if cfg!(windows) {
+        "if exist again (echo fine) else (echo x> again & echo no such database & exit /b 3)"
+    } else {
+        "if [ -f again ]; then echo fine; else echo x > again; echo no such database; exit 3; fi"
+    };
     world.yes(&[], &[twice, "echo after> out.txt"]);
     let mut w = world.task("a");
     run(&mut w).await;
@@ -353,7 +361,11 @@ async fn a_failed_step_stops_nothing_and_can_be_tried_again() {
 #[tokio::test(flavor = "multi_thread")]
 async fn stop_ends_one_step_and_a_stopped_task_all_of_them() {
     let world = World::new(&[("a.txt", "1")]);
-    let long = "ping -n 60 127.0.0.1 >nul";
+    let long = if cfg!(windows) {
+        "ping -n 60 127.0.0.1 >nul"
+    } else {
+        "exec sleep 60"
+    };
     world.yes(&[], &[long, "echo after> out.txt"]);
     let mut w = world.task("a");
     assert!(w.setup_first());
@@ -393,14 +405,20 @@ async fn stop_ends_one_step_and_a_stopped_task_all_of_them() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_changed_script_asks_again_and_a_stranger_always() {
-    let world = World::new(&[("setup.cmd", "@echo one> out.txt\n")]);
-    world.yes(&[], &["call .\\setup.cmd"]);
-    write(&world.user, "setup.cmd", "@echo two> out.txt\n");
+    let (file, command, echo) = if cfg!(windows) {
+        ("setup.cmd", "call .\\setup.cmd", "@echo")
+    } else {
+        ("setup.sh", "sh ./setup.sh", "echo")
+    };
+    let script = |word: &str| format!("{echo} {word}> out.txt\n");
+    let world = World::new(&[(file, &script("one"))]);
+    world.yes(&[], &[command]);
+    write(&world.user, file, &script("two"));
     git(&world.user, &["commit", "-qam", "New setup"]);
     let mut w = world.task("a");
     run(&mut w).await;
     let a = ask(&w);
-    assert_eq!(a.changed[0].scripts[0].text, "@echo two> out.txt\n");
+    assert_eq!(a.changed[0].scripts[0].text, script("two"));
     assert!(!w.extra.copy.join("out.txt").exists());
     w.answer(a.question, given("run")).unwrap();
     finish(&mut w).await;
@@ -419,7 +437,7 @@ async fn a_changed_script_asks_again_and_a_stranger_always() {
     );
 
     // Nobody is there to say yes to a new one.
-    write(&world.user, "setup.cmd", "@echo three> out.txt\n");
+    write(&world.user, file, &script("three"));
     git(&world.user, &["commit", "-qam", "Newer setup"]);
     world.e.hub.remove_window(&world.window);
     let mut w = world.task("c");
@@ -497,12 +515,17 @@ async fn packages_are_installed_and_then_kept_ready_for_the_next_task() {
     );
     write(&world.user, "part/i.js", "module.exports = 42\n");
     let npm = |args: &str| {
-        let mut c = hidden::command("cmd");
+        let mut c = if cfg!(windows) {
+            let mut cmd = hidden::command("cmd");
+            cmd.args(["/d", "/c", "npm"]);
+            cmd
+        } else {
+            hidden::command("npm")
+        };
         c.env("npm_config_cache", world.data.join("npm"))
             .env("npm_config_offline", "true");
         let out = c
             .current_dir(&world.user)
-            .args(["/d", "/c"])
             .args(args.split(' '))
             .output()
             .unwrap();
@@ -512,10 +535,10 @@ async fn packages_are_installed_and_then_kept_ready_for_the_next_task() {
             String::from_utf8_lossy(&out.stderr)
         );
     };
-    npm("npm pack ./part");
+    npm("pack ./part");
     fs::remove_dir_all(world.user.join("part")).unwrap();
     write(&world.user, "package.json", NEEDS);
-    npm("npm install");
+    npm("install");
     fs::remove_dir_all(world.user.join("node_modules")).unwrap();
     git(&world.user, &["add", "-A"]);
     git(&world.user, &["commit", "-qm", "A package"]);

@@ -6,7 +6,11 @@ use std::path::{Path, PathBuf};
 /// Makes `link`, which may not exist yet. What is done in it happens in `to`.
 #[cfg(unix)]
 pub fn link_folder(link: &Path, to: &Path) -> Result<()> {
-    std::os::unix::fs::symlink(std::path::absolute(to)?, link)
+    let to = std::path::absolute(to)?;
+    if !to.is_dir() {
+        return Err(Error::other("there is no such folder"));
+    }
+    std::os::unix::fs::symlink(to, link)
 }
 
 #[cfg(windows)]

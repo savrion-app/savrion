@@ -1452,11 +1452,13 @@ async fn the_users_checks_run_in_the_copy() {
             .await
             .is_err()
     );
-    // The copy has the fix, the user's own folder not: so `type` shows where it runs.
-    let checks = vec![
-        (CheckKind::Test, r"type src\cart.js"),
-        (CheckKind::Lint, "echo lint failed 1>&2 & exit /b 2"),
-    ];
+    // Only the copy has the fix, so reading the file shows where the check ran.
+    let (show, fail) = if cfg!(windows) {
+        (r"type src\cart.js", "echo lint failed 1>&2 & exit /b 2")
+    } else {
+        ("cat src/cart.js", "echo lint failed 1>&2; exit 2")
+    };
+    let checks = vec![(CheckKind::Test, show), (CheckKind::Lint, fail)];
     let Ok(Reply::Checks { saved, .. }) = w.ask(set(checks, 30)).await else {
         panic!()
     };
@@ -1485,7 +1487,7 @@ async fn the_users_checks_run_in_the_copy() {
     let Ok(Reply::Task { task: t }) = w.ask(run.clone()).await else {
         panic!()
     };
-    assert_eq!(t.running_checks.unwrap().commands[0], r"type src\cart.js");
+    assert_eq!(t.running_checks.unwrap().commands[0], show);
     w.until("two checks", |w| done(w).len() == 2 && over(w))
         .await;
     let d = done(&w);
@@ -1509,7 +1511,11 @@ async fn the_users_checks_run_in_the_copy() {
     assert!(!own.contains("item.price * item.quantity"));
 
     // The time limit ends it, with what it started.
-    let slow = "ping -n 30 127.0.0.1 >nul";
+    let slow = if cfg!(windows) {
+        "ping -n 30 127.0.0.1 >nul"
+    } else {
+        "exec sleep 30"
+    };
     w.ask(set(vec![(CheckKind::Build, slow)], 1)).await.unwrap();
     w.ask(run.clone()).await.unwrap();
     w.until("the time limit", |w| done(w).len() == 3 && over(w))

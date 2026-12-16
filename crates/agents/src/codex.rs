@@ -3214,12 +3214,29 @@ mod tests {
         (dir, root)
     }
 
+    /// On Unix a parent component could follow a symlink, so Codex paths
+    /// containing one are unknown. Use a definite outside path for diff tests.
+    fn outside_file(root: &Path, name: &str) -> String {
+        if cfg!(windows) {
+            format!("../{name}")
+        } else {
+            root.parent().unwrap().join(name).display().to_string()
+        }
+    }
+
     #[test]
     fn a_path_that_can_mean_something_else_is_never_inside() {
         let (dir, root) = project();
         let name = |path: &str| place(&root, &root, path).file();
         assert_eq!(name("src/new/b.rs").as_deref(), Some("src/new/b.rs"));
-        assert_eq!(name("src/../a.txt").as_deref(), Some("a.txt"));
+        if cfg!(windows) {
+            assert_eq!(name("src/../a.txt").as_deref(), Some("a.txt"));
+        } else {
+            assert!(matches!(
+                place(&root, &root, "src/../a.txt"),
+                Place::Unknown
+            ));
+        }
         assert_eq!(name(".").as_deref(), Some("."));
         let whole = root.join("a.txt").to_string_lossy().into_owned();
         assert_eq!(name(&whole).as_deref(), Some("a.txt"));
@@ -3249,11 +3266,14 @@ mod tests {
         ] {
             assert_eq!(name(path), None, "{path:?}");
         }
-        for path in ["../secret", "src/../../secret"] {
-            let Place::Outside(found) = place(&root, &root, path) else {
-                panic!("{path}");
-            };
-            assert_eq!(found, dir.path().join("secret"));
+        let secret = dir.path().join("secret");
+        for path in ["../secret", "src/../../secret", secret.to_str().unwrap()] {
+            let found = place(&root, &root, path);
+            if cfg!(unix) && Path::new(path).is_relative() {
+                assert!(matches!(found, Place::Unknown), "{path}");
+            } else {
+                assert!(matches!(found, Place::Outside(p) if p == secret), "{path}");
+            }
         }
         let next = format!("{}2/a", root.display());
         assert!(Path::new(&name(&next).unwrap()).is_absolute());
@@ -3288,29 +3308,38 @@ mod tests {
             assert!(begun.elapsed() < Duration::from_millis(300), "{path}");
         }
         // Outside the project nothing is read either: the diff only has what the patch says.
-        let patch = "*** Begin Patch\n*** Delete File: ../secret\n*** Add File: ../secret\n+new\n*** End Patch";
-        let [gone, new] = &bare(patch_steps(patch, &root))[..] else {
-            panic!()
-        };
-        assert!(gone.diff.is_none() && Path::new(gone.file.as_ref().unwrap()).is_absolute());
-        let shown = new.diff.as_ref().unwrap();
-        assert!(
-            shown.ends_with("+new\n") && !shown.contains("/dev/null"),
-            "{shown}"
-        );
-        // And neither when Codex itself shows more of it.
         let path = dir.path().join("secret");
+        assert!(crate::step::tests::junction(&root.join("link"), dir.path()));
+        let found = place(&root, &root, "link/secret");
+        assert!(matches!(found, Place::Outside(_)));
+        for file in ["../secret", path.to_str().unwrap(), "link/secret"] {
+            let patch = format!(
+                "*** Begin Patch\n*** Delete File: {file}\n*** Add File: {file}\n+new\n*** End Patch"
+            );
+            let [gone, new] = &bare(patch_steps(&patch, &root))[..] else {
+                panic!()
+            };
+            assert!(gone.diff.is_none());
+            if cfg!(unix) && file == "../secret" {
+                assert!(gone.file.is_none() && new.file.is_none());
+            } else {
+                assert!(Path::new(gone.file.as_ref().unwrap()).is_absolute());
+                assert_eq!(gone.file, new.file);
+            }
+            let shown = new.diff.as_ref().unwrap();
+            assert!(
+                shown.ends_with("+new\n")
+                    && !shown.contains("/dev/null")
+                    && !shown.contains("\n-secret"),
+                "{shown}"
+            );
+        }
+        // And neither when Codex itself shows more of it.
         let diff = "@@ -1,2 +1,2 @@\n secret\n-old\n+new\n";
         let changes = json!([{ "path": path, "kind": { "type": "update" }, "diff": diff }]);
         let shown = bare(change_steps(&changes, &root)).remove(0).diff.unwrap();
         assert!(shown.contains("+new") && !shown.contains("old"), "{shown}");
         assert!(!shown.contains(" secret\n"), "{shown}");
-        #[cfg(windows)]
-        {
-            assert!(crate::step::tests::junction(&root.join("link"), dir.path()));
-            let found = place(&root, &root, "link/secret");
-            assert!(matches!(found, Place::Outside(_)));
-        }
         drop(dir);
     }
 
@@ -3404,8 +3433,11 @@ mod tests {
     #[test]
     fn a_patch_gives_one_step_for_each_file() {
         let (_dir, root) = project();
-        let patch = "*** Begin Patch\n*** Update File: a.txt\n@@ one\n-two\n+2\n*** Add File: src/b.txt\n+hi\n*** Update File: a.txt\n*** Move to: ../out.txt\n three\n*** Delete File: src/c.txt\n*** End Patch";
-        let steps = bare(patch_steps(patch, &root));
+        let target = outside_file(&root, "out.txt");
+        let patch = format!(
+            "*** Begin Patch\n*** Update File: a.txt\n@@ one\n-two\n+2\n*** Add File: src/b.txt\n+hi\n*** Update File: a.txt\n*** Move to: {target}\n three\n*** Delete File: src/c.txt\n*** End Patch"
+        );
+        let steps = bare(patch_steps(&patch, &root));
         assert_eq!(steps.len(), 5);
         let named: Vec<_> = steps.iter().map(|s| s.file.as_deref().unwrap()).collect();
         assert_eq!(named[..3], ["a.txt", "src/b.txt", "a.txt"]);
@@ -3447,7 +3479,7 @@ mod tests {
         assert_eq!(leads_out(&root), None);
         // A link that stays inside is fine.
         assert!(crate::step::tests::junction(
-            &root.join(r".agents\skills\near"),
+            &root.join(".agents").join("skills").join("near"),
             &root.join("src")
         ));
         assert_eq!(leads_out(&root), None);
@@ -3455,10 +3487,8 @@ mod tests {
             (".agents/skills/far", away.join("far")),
             (".codex", away.clone()),
         ] {
-            assert!(crate::step::tests::junction(
-                &root.join(link.replace('/', "\\")),
-                &to
-            ));
+            let path = root.join(link.replace('/', std::path::MAIN_SEPARATOR_STR));
+            assert!(crate::step::tests::junction(&path, &to));
             assert_eq!(leads_out(&root).as_deref(), Some(link));
             let how = Start {
                 cwd: root.clone(),
@@ -3479,7 +3509,7 @@ mod tests {
                 panic!("started")
             };
             assert!(problem.text.contains(link), "{problem:?}");
-            std::fs::remove_dir(root.join(link.replace('/', "\\"))).unwrap();
+            crate::step::tests::remove_junction(&path);
         }
     }
 
@@ -3718,7 +3748,10 @@ mod tests {
     fn an_edit_is_one_question_and_the_files_must_stay_the_same() {
         let mut a = alone(Setting::AskMe);
         let root = a.chat.how.cwd.clone();
-        let two = "*** Begin Patch\n*** Add File: b\n+b\n*** Add File: ../c\n+c\n*** End Patch";
+        let target = outside_file(&root, "c");
+        let two = format!(
+            "*** Begin Patch\n*** Add File: b\n+b\n*** Add File: {target}\n+c\n*** End Patch"
+        );
         let change = |p: PathBuf| json!({ "path": p, "kind": { "type": "add" }, "diff": "b\n" });
         let begins = |item: &str, changes: Value| {
             let item = json!({ "type": "fileChange", "id": item, "status": "inProgress", "changes": changes });
@@ -3757,7 +3790,6 @@ mod tests {
 
     /// Harmless when it was asked, and something else by the time of the answer.
     #[test]
-    #[cfg(windows)]
     fn what_changed_while_somebody_thinks_is_asked_again() {
         let mut a = alone(Setting::AskMe);
         let root = a.chat.how.cwd.clone();

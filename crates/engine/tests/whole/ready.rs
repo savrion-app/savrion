@@ -47,7 +47,12 @@ async fn the_copy_is_ready_before_the_agent_starts() {
     assert!(!copy(&first).join(".env").exists());
 
     // Changing the list in the window is the answer too.
-    let new = list(&[".env"], &["echo ready> out.txt", "type .env", "exit 3"]);
+    let show = if cfg!(windows) {
+        "type .env"
+    } else {
+        "cat .env"
+    };
+    let new = list(&[".env"], &["echo ready> out.txt", show, "exit 3"]);
     let set = Call::ProjectSetupSet {
         project: id,
         setup: new.clone(),

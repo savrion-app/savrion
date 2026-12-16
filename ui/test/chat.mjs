@@ -321,19 +321,31 @@ await withEdge(async (p) => {
     assert.match(g, /Done when[\s\S]*A parent can pause for 1 to 8 weeks[\s\S]*It starts again by itself/); assert.match(g, /Will change\s*6 files[\s\S]*0044_pauses\.sql/); assert.ok(!/^- /m.test(g), 'list marks are gone'); assert.ok(!g.includes('`'), 'no raw backticks'); assert.equal(await p.run(() => document.querySelector('.goal code')?.textContent), 'payments/retry.ts')
     await open('?full&still&bareplan', 'Pause a sub'); await wait(300); assert.equal(await p.run(() => !!document.querySelector('.goal')), false)
   })
+  // Hold the forecast still across the press and cancellation. Only this page sees the test clock.
+  const usageAt = async (hour, forecast = false) => {
+    const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{
+      const now = new Date(2026, 11, 16, ${hour}, 55).getTime()
+      window.Date = class extends Date {
+        constructor(...args) { super(...(args.length ? args : [now])) }
+        static now() { return now }
+      }
+    }` })
+    try { await open(forecast ? '?full&still&forecast' : '?full&still') } finally { await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }) }
+    await p.run(() => [...document.querySelectorAll('.side > .nav')][2].click()); await until(p, `document.querySelector('.ov-hold')`, 'the usage line')
+  }
   await test('the usage line holds messages until the limit starts again, and a held one can go now', async () => {
-    await open('?full&still'); await p.run(() => [...document.querySelectorAll('.side > .nav')][2].click()); await until(p, `document.querySelector('.ov-hold')`, 'the usage line')
+    await usageAt(14)
     const b = await p.run(() => [...document.querySelectorAll('.ov-hold .b')].map((x) => x.innerText.trim()))
     assert.ok(b.some((x) => /^Move (at \d|to Claude)/.test(x)), b.join()); assert.ok(b.some((x) => /^Wait until \d/.test(x)), b.join())
     await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Wait until')).click()); await until(p, has('2 messages wait'), 'said')
-    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')`, 'held in the chat')
+    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')?.innerText`, 'held in the chat')
     assert.match(await p.run(() => document.querySelector('.q.held .q-when').title), /Goes at .*when the 5 hours limit starts again/); assert.match(await p.run(() => document.querySelector('.q.held').innerText), /Goes at \d/)
     assert.equal(await p.run(() => document.querySelectorAll('.q.held').length), 2)
     await p.run(() => [...document.querySelectorAll('.q.held .b')].find((x) => x.innerText === 'Send now').click()); await until(p, `document.querySelectorAll('.q.held').length === 1`, 'it goes, the other still waits')
     // A time of your own from the menu.
     await open('?full&still'); await p.run(() => [...document.querySelectorAll('.side > .nav')][2].click()); await until(p, `document.querySelector('.ov-hold .drop .b')`, 'the menu button')
     await click('.ov-hold .drop .b'); await until(p, has('Tomorrow morning'), 'the menu'); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.includes('Tomorrow morning')).click())
-    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')`, 'held in the chat')
+    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')?.innerText`, 'held in the chat')
     assert.match(await p.run(() => document.querySelector('.q.held').innerText), /Goes at .*09:00/); assert.ok(!(await p.run(() => document.querySelector('.q.held').innerText)).includes('limit'))
   })
   await test('Move hands the tasks of a used-up agent to the other one, and the chat says so', async () => {
@@ -342,11 +354,16 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, has('Moved from Codex to'), 'the line in the chat')
     assert.match(await p.run(() => document.querySelector('[aria-label^=Model]').getAttribute('aria-label')), /Opus|Sonnet|Claude/)
   })
-  await test('Move at a time waits for that time or the limit, and Don\u2019t move takes it back', async () => {
-    await open('?full&still&forecast'); await p.run(() => [...document.querySelectorAll('.side > .nav')][2].click()); await until(p, `document.querySelector('.ov-hold')`, 'the usage line')
+  for (const hour of [14, 23]) await test(`Move at a time waits for that time or the limit, and Don’t move takes it back (${hour}:55)`, async () => {
+    await usageAt(hour, true)
     const strip = () => p.run(() => [...document.querySelectorAll('.ov-strip')].find((x) => x.innerText.includes('Codex'))?.innerText ?? '')
-    await until(p, `[...document.querySelectorAll('.ov-hold .b')].some((x) => /^Move at \\d\\d:\\d\\d$/.test(x.innerText))`, 'Move at a time'); const before = await strip()
-    const time = await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Move at')).innerText.slice(8))
+    // At 21% in 30 minutes the remaining 9% lasts 12 minutes and 51 seconds. Edge may show AM/PM.
+    const time = await p.run((hour) => {
+      const end = new Date(2026, 11, 16, hour + 1, 7)
+      const day = hour === 23 ? end.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' : ''
+      return day + end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    }, hour)
+    await until(p, `[...document.querySelectorAll('.ov-hold .b')].some((x) => x.innerText === ${JSON.stringify('Move at ' + time)})`, 'Move at a time'); const before = await strip()
     await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Move at')).click())
     await until(p, `[...document.querySelectorAll('.ov-hold .b')].some((x) => x.innerText.startsWith('Don'))`, 'the move waits')
     await until(p, `[...document.querySelectorAll('.ov-strip')].some((x) => /\\d tasks? moves? to Claude at ${time}/.test(x.innerText))`, 'the time on the button is the time sent')
@@ -357,11 +374,11 @@ await withEdge(async (p) => {
     await until(p, `[...document.querySelectorAll('.ov-hold .b')].some((x) => x.innerText.startsWith('Move at'))`, 'the line goes back', 3000); assert.equal(await strip(), before)
   })
   await test('a move that waits shows in its own chat, and Don’t move there takes it back', async () => {
-    await open('?full&still&forecast'); await p.run(() => [...document.querySelectorAll('.side > .nav')][2].click())
+    await usageAt(14, true)
     await until(p, `[...document.querySelectorAll('.ov-hold .b')].some((x) => x.innerText.startsWith('Move at'))`, 'Move at')
     const time = await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Move at')).innerText.slice(8))
     await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Move at')).click()); await until(p, `[...document.querySelectorAll('.ov-hold .b')].some((x) => x.innerText.startsWith('Don'))`, 'waits')
-    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.moving')`, 'the line in the chat')
+    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.moving')?.innerText`, 'the line in the chat')
     assert.match(await p.run(() => document.querySelector('.q.moving').innerText), new RegExp(`Moves to Claude at ${time}, or sooner when Codex is used up`))
     await p.run(() => document.querySelector('.q.moving .b').click()); await until(p, `!document.querySelector('.q.moving')`, 'taken back')
   })
