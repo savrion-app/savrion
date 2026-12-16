@@ -59,6 +59,24 @@ fn task(id: &str, project: &str) -> Task {
 const CLAUDE: AgentKind = AgentKind::Claude;
 
 #[test]
+fn explicit_powershell_precedes_the_host_default() {
+    let tmp = copy();
+    let acp = AgentKind::Acp(AcpId::new("shell-check").unwrap());
+    let mut run = step(StepKind::Command, "npm test");
+    assert_eq!(shells(CLAUDE, &run), [Shell::Bash]);
+    if !cfg!(windows) {
+        assert_eq!(shells(acp, &run), [Shell::Bash]);
+    }
+    run.more.push(agents::POWERSHELL.into());
+    for who in [CLAUDE, acp, AgentKind::OpenCode, AgentKind::Fake] {
+        assert_eq!(shells(who, &run), [Shell::PowerShell]);
+        let mut unknown = run.clone();
+        unknown.more.push("Unknown input".into());
+        assert!(ask(&tmp, who, &unknown).risk.is_some());
+    }
+}
+
+#[test]
 fn a_rule_counts_only_for_exactly_the_same() {
     let tmp = copy();
     let rules = Allowed::open(tmp.path());
@@ -286,7 +304,7 @@ fn every_setting_with_both_agents() {
         (run("git config --global user.name x"), true, true),
         (run("cd .. ; npm test"), true, true),
     ];
-    let codex = [
+    let mut powershell = [
         (run("Get-ChildItem"), false, true),
         (run("Remove-Item check.test.js"), false, true),
         (run("Remove-Item -Recurse ..\\other"), true, true),
@@ -323,7 +341,17 @@ fn every_setting_with_both_agents() {
         }
     };
     table(AgentKind::Codex, &same);
-    table(AgentKind::Codex, &codex);
+    if cfg!(windows) {
+        table(AgentKind::Codex, &powershell);
+    } else {
+        table(AgentKind::Codex, &claude);
+        for (s, _, _) in &mut powershell {
+            s.more.push(agents::POWERSHELL.into());
+        }
+        // Only the pretend agent replays these commands here.
+        table(AgentKind::Fake, &powershell);
+        assert!(ask(&tmp, AgentKind::Codex, &powershell[0].0).risk.is_some());
+    }
     table(CLAUDE, &same);
     table(CLAUDE, &claude);
 }
@@ -364,16 +392,26 @@ fn the_users_own_folder_is_not_a_copy() {
     }
     // What comes back by itself never stands still, for every agent in the way it says it.
     put(&tmp, "node_modules/a/index.js", "");
-    for (agent, command) in [
-        (CLAUDE, "rm -rf node_modules"),
-        (AgentKind::Codex, "Remove-Item -Recurse -Force node_modules"),
-        (AgentKind::Codex, "rm -r -fo node_modules"),
-        (AgentKind::Codex, "rm -rf node_modules"),
-        (AgentKind::Fake, "rm -rf node_modules"),
-        (AgentKind::Fake, "rm -rf dist"),
-        (AgentKind::Fake, "rm -r node_modules"),
+    for (agent, command, powershell) in [
+        (CLAUDE, "rm -rf node_modules", false),
+        (
+            AgentKind::Codex,
+            "Remove-Item -Recurse -Force node_modules",
+            true,
+        ),
+        (AgentKind::Codex, "rm -r -fo node_modules", true),
+        (AgentKind::Codex, "rm -rf node_modules", false),
+        (AgentKind::Fake, "rm -rf node_modules", false),
+        (AgentKind::Fake, "rm -rf dist", false),
+        (AgentKind::Fake, "rm -r node_modules", false),
     ] {
-        let step = step(StepKind::Command, command);
+        let mut step = step(StepKind::Command, command);
+        let agent = if !cfg!(windows) && powershell {
+            step.more.push(agents::POWERSHELL.into());
+            AgentKind::Fake
+        } else {
+            agent
+        };
         let judged = ask_in(WorksIn::Folder, &tmp, agent, &step);
         let gone = deletes(tmp.path(), agent, &step);
         assert_eq!(judged.risk, None, "{agent:?}: {command}: {gone:?}");

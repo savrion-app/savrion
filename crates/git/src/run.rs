@@ -372,6 +372,9 @@ impl<'a> Run<'a> {
             }
             None => drop(self.c.stderr(Stdio::piped())),
         }
+        // Every cancellation below addresses only the group led by this Git.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut self.c, 0);
         let child = self.c.spawn().map_err(failed)?;
         let cwd = self.c.get_current_dir().unwrap_or(Path::new("."));
         let dir = self.told("GIT_DIR").map_or(cwd.to_path_buf(), |d| cwd.join(d));
@@ -422,7 +425,7 @@ impl<'a> Run<'a> {
             step("commit", "commit: ok")
         })();
         drop(input);
-        let end = child.wait();
+        let end = going.wait(&mut child, None);
         drop(ours);
         going.ended().map_err(|why| tidy(before, why))?;
         result?;
@@ -468,8 +471,7 @@ impl<'a> Run<'a> {
             });
             let read = stdout.map_or(Ok(()), |o| read(&mut Counted { of: o, said }));
             let err = err.join().unwrap_or_default();
-            let end = child.wait();
-            heard.over.store(true, Ordering::Relaxed);
+            let end = going.wait(&mut child, most.map(|_| &heard.over));
             (read, err, end)
         });
         drop(ours);
@@ -513,7 +515,7 @@ impl<'a> Run<'a> {
             (wrote, err.join().unwrap_or_default())
         });
         let failed = |e: std::io::Error| problem(ProblemKind::Git, "Git stopped halfway.", Some(e.to_string()));
-        let end = child.wait();
+        let end = going.wait(&mut child, None);
         drop(ours);
         going.ended().map_err(|p| tidy(before, p))?;
         let code = end.map_err(failed)?.code().unwrap_or(-1);
@@ -587,7 +589,8 @@ impl<'a> Run<'a> {
                 {
                     std::thread::sleep(Duration::from_millis(20));
                 }
-                if !matches!(child.try_wait(), Ok(Some(_))) {
+                // Unix must keep the group leader unreaped until its helpers have been stopped too.
+                if cfg!(unix) || !matches!(child.try_wait(), Ok(Some(_))) {
                     sys::end_all(&mut child);
                     let _ = child.wait();
                 }
@@ -646,7 +649,7 @@ fn no_answer(most: Duration) -> Problem {
 struct Heard {
     /// How many bytes came.
     said: AtomicU64,
-    over: AtomicBool,
+    over: Mutex<bool>,
     /// It was ended, because nothing came for too long.
     late: AtomicBool,
 }
@@ -670,14 +673,18 @@ impl Heard {
         // With a hold its errors go to that file.
         let file = || hold.and_then(|h| h.file.metadata().ok()).map_or(0, |m| m.len());
         let (mut was, mut last) = ((0, 0), Instant::now());
-        while !self.over.load(Ordering::Relaxed) {
+        while !*self.over.lock().unwrap_or_else(PoisonError::into_inner) {
             std::thread::sleep(Duration::from_millis(50));
             let now = (self.said.load(Ordering::Relaxed), file());
             if now != was {
                 (was, last) = (now, Instant::now());
-            } else if last.elapsed() >= most && !self.over.load(Ordering::Relaxed) {
-                self.late.store(true, Ordering::Relaxed);
-                return end(pid);
+            } else if last.elapsed() >= most {
+                let over = self.over.lock().unwrap_or_else(PoisonError::into_inner);
+                if !*over {
+                    self.late.store(true, Ordering::Relaxed);
+                    end(pid);
+                }
+                return;
             }
         }
     }

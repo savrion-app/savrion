@@ -696,7 +696,16 @@ fn killed(tree: bool) {
         let _ = k.kill();
         k.wait().unwrap();
         if tree {
-            // With its `git` also gone, what's on disk now is what a power cut leaves.
+            // Unix kills only the engine. Let any surviving Git finish writing files and
+            // release the inherited project lock before inspecting the interrupted merge.
+            #[cfg(unix)]
+            fs::File::options()
+                .read(true)
+                .write(true)
+                .open(w.dir.path().join("data/holds/project-p"))
+                .unwrap()
+                .lock()
+                .unwrap();
             let moved = sh(&w.user, &["rev-parse", "main"]) != tip;
             half += u32::from(!moved && bytes(&visible(&w.user)) != bytes(&before));
         }

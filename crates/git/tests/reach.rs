@@ -85,14 +85,16 @@ impl Hub {
         self.push_to(c, &self.url(""), after, false)
     }
 
-    /// A program on the other side that goes on for ever, and shows that it lives.
+    /// A program on the other side that outlasts the timeout and shows that it lives.
     fn hang(&self, hook: &str) -> PathBuf {
         let beat = self.w.dir.path().join("beat");
         let to = beat.to_string_lossy().replace('\\', "/");
         write(
             &self.bare,
             &format!("hooks/{hook}"),
-            format!("#!/bin/sh\nwhile :; do echo x >> '{to}'; sleep 0.1; done\n"),
+            format!(
+                "#!/bin/sh\ni=0\nwhile [ \"$i\" -lt 600 ]; do echo x >> '{to}' || exit 1; sleep 0.1; i=$((i+1)); done\n"
+            ),
         );
         beat
     }
@@ -174,8 +176,10 @@ fn a_clone_that_never_gets_an_answer_ends_too() {
     std::fs::create_dir(&into).unwrap();
     let go = std::sync::atomic::AtomicBool::new(false);
     let url = format!("https://sam:{KEY}@127.0.0.1:{port}/tide/pool");
+    let began = Instant::now();
     let p = h.w.git.clone_into(&url, &into, &go, |_, _| {}).unwrap_err();
     assert!(p.text.contains("no answer"), "{p:?}");
+    assert!(began.elapsed() < Duration::from_secs(40), "{:?}", began.elapsed());
     gone.recv_timeout(Duration::from_secs(2)).expect("a program of Git still runs");
     assert!(std::fs::read_dir(&into).unwrap().next().is_none(), "nothing stays behind");
     assert_eq!(with(&h.trace, KEY), Vec::<PathBuf>::new());
@@ -189,7 +193,9 @@ fn a_push_that_hangs_ends_and_isnt_there_twice() {
         let c = h.w.copy("t");
         write(&c.folder, "src/a.ts", lines(&[(3, "three")]));
         let beat = h.hang(hook);
+        let began = Instant::now();
         let p = h.push(&c, None).err().unwrap();
+        assert!(began.elapsed() < Duration::from_secs(40), "{:?}", began.elapsed());
         assert_eq!(p.kind, ProblemKind::Offline, "{p:?}");
         assert!(p.text.contains("isn't sure if your commit arrived"), "{}", p.text);
         ended(&beat);

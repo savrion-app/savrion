@@ -33,11 +33,8 @@ pub(crate) fn gently(pid: u32) -> bool {
 
 pub(crate) fn gently_with(helper: Option<&(PathBuf, Vec<String>)>, pid: u32) -> bool {
     let mut c = match helper {
-        _ if cfg!(not(windows)) => {
-            let mut c = sys::command(Path::new("/bin/kill"));
-            c.arg("-TERM");
-            c
-        }
+        // On Unix sys::end_tree handles both signals while the group leader is still ours.
+        _ if cfg!(not(windows)) => return false,
         Some((exe, args)) => {
             let mut c = sys::command(exe);
             c.args(args);

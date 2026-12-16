@@ -55,7 +55,13 @@ pub fn own_settings() {
 }
 
 pub fn sh_out(dir: &Path, args: &[&str]) -> std::process::Output {
-    program("git").current_dir(dir).args(["-c", "core.longpaths=true"]).args(args).output().unwrap()
+    // Nothing should still be updating the fixture while a test compares every file in .git.
+    program("git")
+        .current_dir(dir)
+        .args(["-c", "core.longpaths=true", "-c", "maintenance.auto=false", "-c", "gc.auto=0"])
+        .args(args)
+        .output()
+        .unwrap()
 }
 
 /// Git as the user types it.
@@ -68,7 +74,13 @@ pub fn sh(dir: &Path, args: &[&str]) -> String {
 pub fn write(top: &Path, name: &str, text: impl AsRef<[u8]>) {
     let p = top.join(name);
     fs::create_dir_all(p.parent().unwrap()).unwrap();
-    fs::write(p, text).unwrap();
+    fs::write(&p, text.as_ref()).unwrap();
+    // Git skips hooks without an execute bit on Unix, even those with a shebang.
+    #[cfg(unix)]
+    if (name.starts_with("hooks/") || name.starts_with(".git/hooks/")) && text.as_ref().starts_with(b"#!") {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o700)).unwrap();
+    }
 }
 
 pub fn read(top: &Path, name: &str) -> Vec<u8> {

@@ -873,7 +873,7 @@ fn act(app: &AppHandle, who: Who, what: Do, reply: Reply) {
                 }
                 let id = who.task.clone();
                 return shoot(&core, move |p| {
-                    if hidden && view(&id, |v| v.at.is_none()) == Some(true) {
+                    if hidden && view(&id, |v| v.at.is_none() && !v.agent) == Some(true) {
                         let _ = controller.SetIsVisible(false);
                     }
                     let _ = reply.send(Ok(json!(p)));
@@ -1010,7 +1010,10 @@ fn show(app: &AppHandle, task: &str, at: Option<Area>) {
     }
     // Away at once, but it goes on drawing until its last picture is made.
     move_to(host, ASIDE, 0, None);
-    put_away(app, task, turn);
+    // The agent still needs a rendering page. Rest starts cleanup after its last action.
+    if view(task, |v| !v.agent) == Some(true) {
+        put_away(app, task, turn);
+    }
 }
 
 /// Nobody looks at it anymore. After a while it's given back, if nothing happened since `turn`.

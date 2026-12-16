@@ -72,6 +72,7 @@ Var Held        ; how much that is, such as "3 things, 3.0 GB", or nothing
 Var HeldBox
 Var Left        ; what couldn't be deleted
 Var Failed
+Var Retry       ; the staging folders belong to setup, independently of the destination files
 Var Tries       ; how often setup looked; every fifth time it asks the engine to stop
 Var Reason      ; what the engine said when it didn't stop
 
@@ -394,13 +395,27 @@ FunctionEnd
 
 ; Reject name collisions before even asking an existing engine to stop. Check silent /D installs too.
 !macro CheckName file
-  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\${file}") i .r0'
+  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\${file}") i .r0 ?e'
+  Pop $1
   ${If} $0 <> -1
-    IntOp $1 $0 & 0x400 ; reparse point
+    IntOp $1 $0 & 0x410 ; reparse point or directory
     ${If} $1 <> 0
-    ${OrIf} $9 = 0
       Goto conflict
     ${EndIf}
+    ${If} $9 = 0
+      ${If} $Retry = 0
+      ${OrIf} ${FileExists} "${NEW}\${file}"
+        Goto conflict
+      ${EndIf}
+      StrCpy $R0 "${file}"
+      Call CheckMoved
+      ${If} ${Errors}
+        Goto conflict
+      ${EndIf}
+    ${EndIf}
+  ${ElseIf} $1 <> 2
+  ${AndIf} $1 <> 3
+    Goto conflict
   ${EndIf}
 !macroend
 !macro CheckStage dir
@@ -416,22 +431,36 @@ FunctionEnd
     ${If} $1 <> 0x10
       Goto conflict
     ${EndIf}
-    StrCpy $9 1
+    StrCpy $Retry 1
+  ${EndIf}
+!macroend
+; NSIS may return an empty name for a folder that does not exist yet.
+; Resolve those paths without creating either directory.
+!macro ResolveFolder source reg
+  GetFullPathName $${reg} "${source}"
+  ${If} $${reg} == ""
+    System::Call 'kernel32::GetFullPathNameW(w "${source}", i ${NSIS_MAX_STRLEN}, w .r${reg}, p 0) i .r4'
+    ${If} $4 = 0
+    ${OrIf} $4 >= ${NSIS_MAX_STRLEN}
+    ${OrIf} $${reg} == ""
+      Goto conflict
+    ${EndIf}
   ${EndIf}
 !macroend
 Function CheckDestination
-  GetFullPathName $0 "$INSTDIR"
-  GetFullPathName $1 "${DATA}"
+  !insertmacro ResolveFolder "$INSTDIR" 0
+  !insertmacro ResolveFolder "${DATA}" 1
   StrLen $2 "$1\"
   StrCpy $3 "$0\" $2
   ${If} $3 == "$1\"
     Goto conflict
   ${EndIf}
-  StrCpy $9 0
+  StrCpy $Retry 0
   !insertmacro CheckStage "${NEW}"
   !insertmacro CheckStage "${OLD}"
-  ${If} $9 = 1
+  ${If} $Retry = 1
     ; Check ownership before inspecting any files under either directory.
+      StrCpy $9 1
       !insertmacro CheckName ".savrion-new\installing"
       ClearErrors
       FileOpen $0 "${NEW}\installing" r
@@ -448,6 +477,9 @@ Function CheckDestination
       StrCmpS $1 "Savrion setup" +2
       Goto conflict
   ${EndIf}
+  ; A marker only identifies the staging folders. Establish ownership of the
+  ; destination independently, even on a retry.
+  StrCpy $9 0
   ; A previous setup may have stopped before moving the last executable into place.
   ${If} ${FileExists} "$INSTDIR\uninstall.exe"
   ${AndIf} ${FileExists} "$INSTDIR\savrion-engine.exe"
@@ -482,14 +514,103 @@ Function CheckDestination
       ${EndIf}
     ${EndIf}
   ${EndIf}
-  !insertmacro CheckName ".savrion-new"
-  !insertmacro CheckName ".savrion-old"
+  ${If} $9 = 0
+  ${AndIf} $Retry = 1
+    ; A first install has no originals to put back. Don't restore files over
+    ; a destination we couldn't identify as a previous installation.
+    FindFirst $0 $1 "${OLD}\*.*"
+    ${DoWhile} $1 != ""
+      ${If} $1 != "."
+      ${AndIf} $1 != ".."
+        FindClose $0
+        Goto conflict
+      ${EndIf}
+      FindNext $0 $1
+    ${Loop}
+    FindClose $0
+  ${EndIf}
   !insertmacro Each CheckName
   Return
   conflict:
     MessageBox MB_ICONSTOP "Savrion can't use this folder without risking other files. Run setup again and choose an empty private folder." /SD IDOK
     SetErrorLevel 6
     Quit
+FunctionEnd
+
+Function Unpack
+  File "${FILES}\savrion.exe"
+  File "${FILES}\savrion-engine.exe"
+  File "${FILES}\LICENSE.txt"
+  File "${FILES}\third-party.txt"
+  WriteUninstaller "$OUTDIR\uninstall.exe"
+FunctionEnd
+
+; A first install interrupted during the swap can already have moved files.
+; Compare each with this very installer, without running anything in the destination.
+Function CheckMoved
+  ClearErrors
+  ${IfNot} ${FileExists} "${NEW}\savrion.exe"
+    SetErrors
+    Return
+  ${EndIf}
+  InitPluginsDir
+  ${IfNot} ${FileExists} "$PLUGINSDIR\payload\savrion.exe"
+    SetOutPath "$PLUGINSDIR\payload"
+    ${If} ${Errors}
+      SetErrors
+      Return
+    ${EndIf}
+    Call Unpack
+    ${If} ${Errors}
+      SetErrors
+      Return
+    ${EndIf}
+  ${EndIf}
+  FileOpen $0 "$PLUGINSDIR\payload\$R0" r
+  ${If} ${Errors}
+    SetErrors
+    Return
+  ${EndIf}
+  FileOpen $1 "$INSTDIR\$R0" r
+  ${If} ${Errors}
+    FileClose $0
+    SetErrors
+    Return
+  ${EndIf}
+  System::Alloc 65536
+  Pop $2
+  System::Alloc 65536
+  Pop $3
+  StrCpy $7 0
+  ${DoWhile} $2 <> 0
+    ${If} $3 = 0
+      ${ExitDo}
+    ${EndIf}
+    System::Call 'kernel32::ReadFile(p r0, p r2, i 65536, *i .r4, p 0) i .r6'
+    ${If} $6 = 0
+      ${ExitDo}
+    ${EndIf}
+    System::Call 'kernel32::ReadFile(p r1, p r3, i 65536, *i .r5, p 0) i .r6'
+    ${If} $6 = 0
+    ${OrIf} $4 <> $5
+      ${ExitDo}
+    ${EndIf}
+    ${If} $4 = 0
+      StrCpy $7 1
+      ${ExitDo}
+    ${EndIf}
+    System::Call 'msvcrt::memcmp(p r2, p r3, i r4) i .r6 ?c'
+    ${If} $6 <> 0
+      ${ExitDo}
+    ${EndIf}
+  ${Loop}
+  System::Free $2
+  System::Free $3
+  FileClose $0
+  FileClose $1
+  ${If} $7 = 0
+    SetErrors
+  ${EndIf}
 FunctionEnd
 ; Asking for ${Errors} also clears it, so a failure is kept in $Failed.
 !macro Failure
@@ -629,11 +750,7 @@ Section
   FileClose $0
   !insertmacro Failure
   Call CheckRestored
-  File "${FILES}\savrion.exe"
-  File "${FILES}\savrion-engine.exe"
-  File "${FILES}\LICENSE.txt"
-  File "${FILES}\third-party.txt"
-  WriteUninstaller "${NEW}\uninstall.exe"
+  Call Unpack
   SetOutPath "$INSTDIR"
   CreateDirectory "${OLD}"
   !insertmacro Failure

@@ -96,6 +96,12 @@ pub fn read(call: &Value, root: &Path, shell: bool) -> Vec<Read> {
             if shell {
                 step.more.insert(0, POWERSHELL.into());
             }
+            if let Some(program) = ["command", "cmd"].iter().find_map(|k| {
+                let v = &call["rawInput"][*k];
+                v.as_str().or_else(|| v[0].as_str())
+            }) {
+                step.more.extend(explicit_shell(program));
+            }
             if let Some(folder) = input(
                 call,
                 &[
@@ -254,7 +260,10 @@ fn tool(call: &Value) -> Vec<Read> {
 fn others(call: &Value, known: &[&str]) -> Vec<String> {
     let all = call["rawInput"].as_object().into_iter().flatten();
     all.filter(|(k, v)| !known.contains(&k.as_str()) && !v.is_null())
-        .map(|(k, v)| format!("{k}: {v}"))
+        .map(|(k, v)| match k.as_str() {
+            "env" => "The agent sets environment variables. Values are hidden.".into(),
+            _ => format!("{k}: {v}"),
+        })
         .collect()
 }
 
@@ -297,6 +306,19 @@ pub fn command_line(call: &Value) -> Option<String> {
         }
     };
     (!line.is_empty()).then_some(line)
+}
+
+/// A shell's options matter even if its final argument looks like a familiar command.
+pub fn explicit_shell(program: &str) -> Option<String> {
+    let name = Path::new(program.trim())
+        .file_stem()?
+        .to_string_lossy()
+        .to_lowercase();
+    matches!(
+        name.as_str(),
+        "bash" | "sh" | "zsh" | "dash" | "ksh" | "fish" | "powershell" | "pwsh" | "cmd"
+    )
+    .then(|| "The agent chooses the shell and its options.".into())
 }
 
 /// A program and what goes along, as PowerShell would read it.

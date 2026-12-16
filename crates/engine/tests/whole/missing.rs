@@ -193,7 +193,11 @@ async fn a_project_that_moved_keeps_its_tasks() {
         panic!()
     };
     assert_eq!((&moved.id, moved.name.as_str()), (&project.id, "shop two"));
+    // Git reports the physical worktree, e.g. /private/var for /var on macOS.
+    #[cfg(unix)]
+    let new = new.canonicalize().unwrap();
     let there = new.to_string_lossy().into_owned();
+    assert_eq!(moved.folder, there);
     w.until("the task too", |w| {
         w.task(&task).folder.as_deref() == Some(&there)
     })

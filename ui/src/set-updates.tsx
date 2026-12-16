@@ -11,7 +11,9 @@ export function UpdateBlock() {
   return <Block t="Updates">
     <Line r={{ t: `Savrion ${u.version}`, icon: <Savrion z={20} />, note: <span role="status">{says(u)}</span>,
       ui: !u.can ? null : u.ready ? <B k="gho" onClick={() => openNew()}>What is new</B> : <B k="gho" off={busy} onClick={() => void update({ do: 'look' })}>Check now</B> }} />
-    {u.can && <Line r={{ t: 'Look for new versions', icon: 'cloud', note: 'Checks GitHub daily and downloads updates. Retries if it can’t connect.', ui: <Switch label="Look for new versions" on={u.on} set={(on) => void update({ do: 'on', on })} /> }} />}
+    {u.can && <Line r={{ t: 'Look for new versions', icon: 'cloud',
+      note: u.unsaved ? <span role="alert">Savrion couldn’t save this choice. It may change back next time you open Savrion.</span> : 'Checks GitHub daily and downloads updates. Retries if it can’t connect.',
+      ui: <>{u.unsaved && <B k="gho" onClick={() => void update({ do: 'on', on: u.on })}>Retry</B>}<Switch label="Look for new versions" on={u.on} set={(on) => void update({ do: 'on', on })} /></> }} />}
   </Block>
 }
 function says(u: Updates) {

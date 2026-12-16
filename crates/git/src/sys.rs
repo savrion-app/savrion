@@ -129,11 +129,26 @@ mod here {
     pub fn quiet(_: &mut Command) {}
 
     pub fn end_all(child: &mut std::process::Child) {
-        let _ = child.kill();
+        end_tree(child.id());
     }
 
     pub fn end_tree(pid: u32) {
-        let _ = super::command(Path::new("/bin/kill")).args(["-9", &pid.to_string()]).output();
+        unsafe extern "C" {
+            fn killpg(group: i32, signal: i32) -> i32;
+        }
+        const SIGTERM: i32 = 15;
+        const SIGKILL: i32 = 9;
+        let Ok(group) = i32::try_from(pid) else { return };
+        if group <= 1 {
+            return;
+        }
+        // SAFETY: Run::start created this group with process_group(0). Its leader is
+        // still our unreaped child, so the number cannot refer to an unrelated group.
+        // Let Git remove its locks before ending helpers that ignored the request.
+        if unsafe { killpg(group, SIGTERM) } == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            unsafe { killpg(group, SIGKILL) };
+        }
     }
 }
 

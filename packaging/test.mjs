@@ -26,7 +26,7 @@ const top = join(mkdtempSync(join(tmpdir(), 'savrion-setup-')), 'a é & b')
 const dir = join(top, 'program'), data = join(top, 'data'), project = join(top, 'my project'), busy = join(top, 'busy')
 const running = []
 try {
-  for (const d of [top, data, project]) mkdirSync(d, { recursive: true })
+  for (const d of [top, project]) mkdirSync(d, { recursive: true })
   const csc = join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe')
   const standIn = (version) => {
     const d = join(top, `v${version}`), source = join(d, 'stand-in.cs')
@@ -68,8 +68,83 @@ try {
     writeFileSync(join(data, 'copies/1/read-only'), 'x', { mode: 0o444 })
     mkdirSync(`\\\\?\\${join(data, 'copies/1', ...Array(8).fill('n'.repeat(40)))}`, { recursive: true })
   }
+  await step('first install before either folder exists', async () => {
+    const fresh = join(top, 'Programs', 'Savrion')
+    assert(!existsSync(data) && !existsSync(fresh))
+    assert.equal(await start(setup, ['/S', `/D=${fresh}`]).end, 0)
+    assert(all.every((f) => existsSync(join(fresh, f))))
+  })
   writeFileSync(join(project, 'mine.txt'), 'mine'); makeData()
 
+  await step('a retry after an interrupted first install leaves a new license alone', async () => {
+    const folder = join(top, 'retry conflict'), fresh = join(folder, '.savrion-new')
+    mkdirSync(fresh, { recursive: true })
+    writeFileSync(join(fresh, 'installing'), 'Savrion setup')
+    const file = join(folder, 'LICENSE.txt'), mine = Buffer.from('my own license\r\n')
+    writeFileSync(file, mine)
+    const code = await start(setup, ['/S', `/D=${folder}`]).end
+    assert(readFileSync(file).equals(mine), 'a new file in the destination was replaced')
+    assert.equal(code, 6)
+    assert.equal(readFileSync(join(fresh, 'installing'), 'utf8'), 'Savrion setup')
+  })
+  await step('retry recognises files moved during a first install, but leaves changed files alone', async () => {
+    const original = join(top, 'Programs', 'Savrion')
+    const order = ['savrion-engine.exe', 'uninstall.exe', 'LICENSE.txt', 'third-party.txt', 'savrion.exe']
+    for (let moved = 0; moved < order.length; moved++) {
+      const folder = join(top, 'cut ' + moved), fresh = join(folder, '.savrion-new')
+      mkdirSync(fresh, { recursive: true }); mkdirSync(join(folder, '.savrion-old'))
+      writeFileSync(join(fresh, 'installing'), 'Savrion setup')
+      order.forEach((f, i) => copyFileSync(join(original, f), join(i < moved ? folder : fresh, f)))
+      const retry = () => start(setup, ['/S', `/D=${folder}`]).end
+      if (moved === 3) {
+        const file = join(folder, 'LICENSE.txt'), changed = readFileSync(file)
+        changed[changed.length - 1] ^= 1
+        writeFileSync(file, changed)
+        assert.equal(await retry(), 6)
+        assert(readFileSync(file).equals(changed))
+        copyFileSync(join(original, 'LICENSE.txt'), file)
+      }
+      assert.equal(await retry(), 0, `after moving ${moved} files`)
+      assert.deepEqual(readdirSync(folder).sort(), all)
+      for (const name of all) assert(same(join(original, name), join(folder, name)), name)
+    }
+  })
+  await step('a different setup leaves an interrupted first install intact and can update it once complete', async () => {
+    const folder = join(top, 'earlier setup'), fresh = join(folder, '.savrion-new'), old = join(folder, '.savrion-old')
+    const engine = 'savrion-engine.exe', pending = ['uninstall.exe', 'LICENSE.txt', 'third-party.txt', 'savrion.exe']
+    const source = (f) => f.startsWith('savrion') ? join(before, f) : join(top, 'Programs', 'Savrion', f)
+    mkdirSync(fresh, { recursive: true }); mkdirSync(old)
+    writeFileSync(join(fresh, 'installing'), 'Savrion setup')
+    copyFileSync(source(engine), join(folder, engine))
+    for (const f of pending) copyFileSync(source(f), join(fresh, f))
+    const update = () => start(setup, ['/S', '/UPDATE', `/D=${folder}`]).end
+    assert.equal(await update(), 6)
+    assert.deepEqual(readdirSync(folder).sort(), ['.savrion-new', '.savrion-old', engine])
+    assert.deepEqual(readdirSync(old), [])
+    assert.deepEqual(readdirSync(fresh).sort(), [...pending, 'installing'].sort())
+    assert.equal(readFileSync(join(fresh, 'installing'), 'utf8'), 'Savrion setup')
+    assert(same(source(engine), join(folder, engine)))
+    for (const f of pending) assert(same(source(f), join(fresh, f)), f)
+    // Finish the earlier swap using its staged files, with the window last.
+    for (const f of pending) { copyFileSync(join(fresh, f), join(folder, f)); unlinkSync(join(fresh, f)) }
+    unlinkSync(join(fresh, 'installing')); rmdirSync(fresh); rmdirSync(old)
+    assert.equal(await update(), 0)
+    assert.deepEqual(readdirSync(folder).sort(), all)
+    for (const f of all) assert(same(join(top, 'Programs', 'Savrion', f), join(folder, f)), f)
+  })
+  await step('an update leaves a portable pair of programs alone without restarting them', async () => {
+    const folder = join(top, 'portable'), pair = ['savrion-engine.exe', 'savrion.exe'], began = join(data, 'began')
+    mkdirSync(folder)
+    for (const f of pair) copyFileSync(join(before, f), join(folder, f))
+    env = { ...process.env, SAVRION_DATA: data }
+    try {
+      assert.equal(await start(setup, ['/S', '/UPDATE', '/R', `/D=${folder}`]).end, 6)
+      assert.deepEqual(readdirSync(folder).sort(), pair)
+      for (const f of pair) assert(same(join(before, f), join(folder, f)), f)
+      await wait(700)
+      assert(!existsSync(began), 'setup started a program from an unverified folder')
+    } finally { env = process.env }
+  })
   await step('a first install leaves conflicting files and recovery folders alone', async () => {
     for (const name of [...all, '.savrion-old', '.savrion-new']) {
       const folder = join(top, 'occupied ' + name)

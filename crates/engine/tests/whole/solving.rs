@@ -279,6 +279,7 @@ async fn stop_in_the_middle_and_a_crash_in_the_middle() {
         assert!(!matches!(t.state, TaskState::Failed), "{t:?}");
         if stage(&w, &task) == Some(SolveStage::Working) {
             w.ask(back(&task)).await.unwrap();
+            until(&mut w, &task, Some(SolveStage::Found)).await;
         }
         assert_eq!(stage(&w, &task), Some(SolveStage::Found), "after {wait} ms");
         assert_eq!(read(&p, &task, CART), mine, "after {wait} ms");

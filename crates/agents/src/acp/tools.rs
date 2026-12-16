@@ -30,7 +30,7 @@ pub struct Tool {
 pub enum Yes {
     Write { file: String, after: String },
     Read { file: String },
-    Run { line: String },
+    Run { line: String, powershell: bool },
 }
 
 impl Tool {

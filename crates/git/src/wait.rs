@@ -91,6 +91,41 @@ impl Work {
 pub(crate) struct Going(Option<(Arc<Work>, u64)>);
 
 impl Going {
+    /// On Unix a child keeps its process group number reserved only until wait
+    /// collects it. Retire both ways to stop it under the same locks as Stop and
+    /// the silence timer. Neither lock may be held while Git is still working.
+    pub fn wait(&self, child: &mut Child, timer: Option<&Mutex<bool>>) -> std::io::Result<std::process::ExitStatus> {
+        if cfg!(windows) || (self.0.is_none() && timer.is_none()) {
+            let status = child.wait();
+            if let Some(timer) = timer {
+                *timer.lock().unwrap_or_else(PoisonError::into_inner) = true;
+            }
+            return status;
+        }
+        loop {
+            {
+                let mut tasks =
+                    self.0.as_ref().map(|(work, n)| (work.0.lock().unwrap_or_else(PoisonError::into_inner), n));
+                let mut over = timer.map(|m| m.lock().unwrap_or_else(PoisonError::into_inner));
+                match child.try_wait() {
+                    Ok(None) => {}
+                    result => {
+                        if let Some((list, n)) = &mut tasks
+                            && let Some(one) = list.1.iter_mut().find(|o| o.number == **n)
+                        {
+                            one.pid = None;
+                        }
+                        if let Some(done) = &mut over {
+                            **done = true;
+                        }
+                        return result.map(Option::unwrap);
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     fn new(pid: Option<u32>, text: impl FnOnce() -> String) -> Going {
         let Some(work) = now() else { return Going(None) };
         let mut it = work.0.lock().unwrap_or_else(PoisonError::into_inner);

@@ -172,14 +172,14 @@ fn look(
 /// Which shells could read the command. With more than one, all of them have to agree.
 fn shells(agent: AgentKind, step: &Step) -> Vec<Shell> {
     match agent {
-        _ if !cfg!(windows) => vec![Shell::Bash],
-        AgentKind::Codex => vec![Shell::PowerShell],
-        AgentKind::OpenCode => vec![Shell::PowerShell],
-        AgentKind::Claude | AgentKind::Fake | AgentKind::Acp(_)
+        // These adapters can explicitly select PowerShell even on a Unix host.
+        AgentKind::Claude | AgentKind::Acp(_) | AgentKind::OpenCode | AgentKind::Fake
             if step.more.iter().any(|m| m == agents::POWERSHELL) =>
         {
             vec![Shell::PowerShell]
         }
+        _ if !cfg!(windows) => vec![Shell::Bash],
+        AgentKind::Codex | AgentKind::OpenCode => vec![Shell::PowerShell],
         AgentKind::Claude => vec![Shell::Bash],
         AgentKind::Fake | AgentKind::Acp(_) => vec![Shell::Bash, Shell::PowerShell],
     }

@@ -178,7 +178,8 @@ textarea:focus-visible, input:focus-visible { outline: none }
 .size { position: relative; overflow: hidden } /* No will-change here: it would turn off the sharp letters of Windows, and scrolling is fast without it. */
 /* A margin inside a row counts for its height, otherwise the chat ends below its end. */ .rows { width: 100% } .row { display: flow-root; width: 100%; max-width: var(--row); margin: 0 auto; padding: 0 calc(clamp(10px, 4vw, 32px) - 10px); user-select: text; cursor: auto } .row:last-child { padding-bottom: 24px }
 .row button { user-select: none }
-.r-me { padding-top: 26px; padding-bottom: 8px } .r-me:first-child { padding-top: 14px } .after-foot.r-me { padding-top: 8px }
+/* The first row in the DOM changes as we scroll. Its height must stay the same. */
+.r-me { padding-top: 26px; padding-bottom: 8px } .r-me[data-i='0'] { padding-top: 14px } .after-foot.r-me { padding-top: 8px }
 .me { display: flex; justify-content: flex-end; align-items: flex-end; gap: 8px } .bubble { max-width: min(480rem, 88%); padding: 9px 14px; border-radius: calc(12px * var(--rad)); background: var(--me); font-size: 14rem; line-height: 22rem; white-space: pre-wrap; overflow-wrap: anywhere } .bubble .chips { padding: 2px 0 8px } .me-a { display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity 120ms; font-size: 12rem; color: var(--d) } .me:hover .me-a, .me:focus-within .me-a { opacity: 1 }
 .r-work { padding-top: 2px; padding-bottom: 2px } .after-foot.r-work, .after-say.r-work { padding-top: 14px }
 .sum { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; min-height: 28rem; max-width: 100%; color: var(--d) } .sum > span { display: inline-flex; align-items: center; gap: 6px } .sum b { font-weight: 400; color: var(--s); margin-left: 2px } .sum:hover b { color: var(--t) }

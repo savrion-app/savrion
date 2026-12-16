@@ -30,6 +30,30 @@ await withEdge(async (p) => {
   const copied = () => p.run(() => { const d = new DataTransfer(); document.activeElement.dispatchEvent(new ClipboardEvent('copy', { clipboardData: d, bubbles: true, cancelable: true })); return d.getData('text/plain') })
   const test = async (name, f) => { if (only && !name.includes(only)) return; await p.size(1440, 900); p.errors.length = 0; try { await f(); assert.deepEqual(p.errors, []); console.log('ok   ' + name) } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.message.slice(0, 500)}\n${/chat.mjs:\d+/.exec(e.stack.split('\n').slice(1).filter((l) => l.includes('chat.mjs')).join())?.[0]}`) } }
 
+  await test('the chat stays open when a follow-up reaches the top of the drawn rows', async () => {
+    await p.size(1440, 1600); await open('?many&still')
+    // The next messages arrived while the agent was still working. No end-of-turn line before them.
+    await p.run(() => {
+      const copy = window.structuredClone
+      window.structuredClone = (value, options) => {
+        const reply = copy(value, options), ok = reply?.result?.ok
+        if (ok?.is === 'events') ok.events = ok.events.filter((e) => e.type !== 'turn.done')
+        return reply
+      }
+    })
+    await task('Ten thousand'); await until(p, "document.querySelector('.row.after-say.r-me')", 'a follow-up')
+    // Keep the 600 px above the view just inside a message. The old first-child padding
+    // shortened it by 12 px, mounting and unmounting the previous row until React stopped.
+    const [height, index] = await p.run(() => {
+      const b = document.querySelector('[data-chat]'), bottom = b.getBoundingClientRect().bottom
+      const [distance, index] = [...b.querySelectorAll('.r-me:not(:first-child)')].map((e) => [bottom - e.getBoundingClientRect().top, e.dataset.i]).find(([d]) => d > 980 && d < b.clientHeight + 585)
+      return [Math.round(innerHeight - b.clientHeight + distance - 606), index]
+    })
+    assert.ok(height > 0); await p.size(1440, height)
+    await until(p, `document.querySelector('.rows > .r-me:first-child[data-i="${index}"], .broke')`, 'the new top row')
+    assert.ok(await p.run(() => !!document.querySelector('.chat .box textarea')), await text())
+  })
+
   await test('you see a whole change before you can allow it', async () => {
     const card = () => p.run(() => ({ text: document.querySelector('.cmd').textContent, more: document.querySelector('.unseen')?.innerText, off: document.querySelector('.card > .acts .b').innerText.startsWith('Read the rest first') }))
     await open('?full&still', 'Change the rules'); let a = await card(); assert.match(a.text, /payments\/rules.ts[\s\S]*"payments\/tests"/); assert.equal(a.off, false); assert.ok(!a.text.includes('Outside'))

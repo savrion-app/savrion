@@ -97,7 +97,8 @@ fn what_a_command_clearly_deletes() {
         (B, "cd web && rm -f a.txt; ls", "web/a.txt"),
         (B, "rm -- -x", "-x"),
         (B, "rm *.mov", "*.mov"),
-        (B, "rm \"*.mov\"", ""),
+        // A quoted star can be a literal filename on Unix, so it needs a question.
+        (B, "rm \"*.mov\"", if cfg!(windows) { "" } else { "?" }),
         (B, "rm /c/films/a.mov", film),
         (B, "rm C:\\\\films\\\\a.mov", "C:/films/a.mov"),
         (B, "/usr/bin/rm a", "a"),
@@ -402,7 +403,15 @@ fn where_an_unknown_name_can_be() {
             "O=\"${OUT:-dist}\"; cd web; rm -rf \"$O\"",
             "web/dist -r|? in web",
         ),
-        (B, "O=\"${OUT:-/x}\"; rm -rf \"$O/a\"", "x:/a -r|? in ."),
+        (
+            B,
+            "O=\"${OUT:-/x}\"; rm -rf \"$O/a\"",
+            if cfg!(windows) {
+                "x:/a -r|? in ."
+            } else {
+                "/x/a -r|? in ."
+            },
+        ),
         (B, "rm -rf \"${TEMP:-dist}/a\"", "C:/Temp/a -r"),
         (B, "f=$(ls | head -1); rm \"$f\"", "? in ."),
         (B, "f=$(ls | head -1); rm \"../$f\"", "? in ../"),

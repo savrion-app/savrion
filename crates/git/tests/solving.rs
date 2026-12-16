@@ -420,7 +420,19 @@ fn killed_while_both_come_in_the_copy() {
         while !file.exists() && k.try_wait().unwrap().is_none() {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        std::thread::sleep(std::time::Duration::from_millis(round * 60));
+        if round < 2 {
+            // Catch real writes on fast and slow disks. The history is rebuilt after these files change.
+            let name = if round == 0 { "lib/0/f100.ts" } else { "src/a.ts" };
+            let path = c.folder.join(name);
+            while !fs::read(&path).is_ok_and(|bytes| !bytes.is_empty() && bytes != before[name].0)
+                && k.try_wait().unwrap().is_none()
+            {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        } else {
+            // Also cover the instant the journal appears and the later changes to the history.
+            std::thread::sleep(std::time::Duration::from_millis((round - 2) * 60));
+        }
         let _ = k.kill();
         k.wait().unwrap();
         let ready = fs::read_to_string(&file).is_ok_and(|t| t.contains("\"ready\":true"));

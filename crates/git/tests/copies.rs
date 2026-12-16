@@ -26,7 +26,9 @@ fn looking_tells_the_kinds_of_folders_apart() {
     let w = World::new();
     let before = all(&w.user);
     let found = w.git.look(&w.user).unwrap();
-    assert_eq!((found.folder, found.base, found.git), (w.user.clone(), Some(id("main")), true));
+    // Git reports the physical repository root. On macOS the temporary folder under /var is in /private/var.
+    let root = |p: &Path| if cfg!(unix) { p.canonicalize().unwrap() } else { p.to_owned() };
+    assert_eq!((found.folder, found.base, found.git), (root(&w.user), Some(id("main")), true));
     // A part of it: never all of it.
     let found = w.git.look(&w.user.join("src")).unwrap();
     assert_eq!((found.folder, found.base, found.git), (w.user.join("src"), None, false));
@@ -52,7 +54,7 @@ fn looking_tells_the_kinds_of_folders_apart() {
     assert_eq!((&found.folder, &found.base, found.git), (&w.user, &None, false));
     sh(&w.user, &["init", "-q"]);
     let found = w.git.look(&w.user).unwrap();
-    assert_eq!((&found.folder, &found.base, found.git), (&w.user, &None, true));
+    assert_eq!((found.folder, found.base, found.git), (root(&w.user), None, true));
 }
 
 #[test]
@@ -419,7 +421,9 @@ fn files_that_git_changes_on_the_way_out_are_saved_as_they_are() {
 #[test]
 fn what_a_task_cannot_do_is_said_at_the_start() {
     let w = World::new();
-    let blob = sh(&w.user, &["hash-object", "-w", "--stdin"]);
+    // Unix checks out a real symlink, which needs a nonempty target.
+    write(&w.user, "x.local", "src/a.ts");
+    let blob = sh(&w.user, &["hash-object", "-w", "x.local"]);
     sh(&w.user, &["update-index", "--add", "--cacheinfo", &format!("120000,{blob},a link")]);
     let commit = sh(&w.user, &["rev-parse", "HEAD"]);
     sh(&w.user, &["update-index", "--add", "--cacheinfo", &format!("160000,{commit},sub")]);

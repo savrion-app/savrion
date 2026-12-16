@@ -7,15 +7,16 @@ export function updatesOf(on: (k: string) => boolean, title: () => string | unde
   const news = ['Chats open twice as fast on a busy computer.', 'You can search in what agents wrote, also in chats from last year.', 'A photo from an iPhone can go straight into the message box.']
   const ready = { version: '0.2.0', news }, all = ['newversion', 'updated', 'looks', 'noinstall'].some(on)
   let u: Updates = { can: all, on: true, version: on('updated') ? '0.2.0' : '0.1.0', doing: null, part: 0, ready: on('newversion') || on('noinstall') ? ready : null, looked: all ? Date.now() - 3.6e6 : null, problem: on('noinstall') ? 'Savrion 0.2.0 couldn’t be installed. You still have 0.1.0, and nothing changed.' : null, calm: null, done: on('updated') ? ready : null }
-  let hear: (u: Updates | null) => void = () => {}
+  let hear: (u: Updates | null, probe?: number) => void = () => {}
+  let failOnce = on('unsavedupdate')
   const to = (c: Partial<Updates>) => { u = { ...u, ...c }; hear(u); return u }, calm = { works: [] as string[], runs: [] as string[], waits: [], soon: false }, done: object[] = []
-  Object.assign(window, { updatesAsked: done, askTyped: () => hear(null), workDone: () => to({ doing: 'installing', calm: null }) })
+  Object.assign(window, { updatesAsked: done, askTyped: (probe?: number) => hear(null, probe), workDone: () => to({ doing: 'installing', calm: null }) })
   return {
     onUpdates: (f) => { hear = f },
     updates: async (w) => {
       done.push(w)
       switch (w.do) {
-        case 'on': return to({ on: w.on })
+        case 'on': { const unsaved = failOnce; failOnce = false; return to({ on: w.on, unsaved }) }
         case 'seen': return to({ done: null })
         case 'cancel': return to({ calm: null, doing: null })
         case 'look':

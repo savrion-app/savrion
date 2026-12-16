@@ -620,6 +620,8 @@ pub fn is_device(name: &str) -> bool {
 fn is_whole(path: &str) -> bool {
     match path.as_bytes() {
         [drive, b':', b'/' | b'\\', ..] if cfg!(windows) => drive.is_ascii_alphabetic(),
+        // A glob like /c/* can also mean a Windows drive in a shell.
+        [b'/', drive, b'/', ..] if drive.is_ascii_alphabetic() => false,
         [b'/', ..] => cfg!(not(windows)),
         _ => false,
     }

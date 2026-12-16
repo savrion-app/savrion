@@ -183,6 +183,56 @@ try {
     writeFileSync(join(data, 'startup.txt'), 'x'); spawn(join(dir, 'uninstall.exe'), ['/S'], { windowsHide: true, stdio: 'ignore', env: env() }); await until(() => !existsSync(dir), 'the programs are gone'); await sleep(1500)
     assert.deepEqual(chats(), before); assert.ok(!existsSync(join(data, 'startup.txt'))); assert.ok(!existsSync(join(data, 'update')))
   })
+  await step('a delayed restart can be cancelled and waits for typing in a separate chat', async () => {
+    // Reopen the preserved pretend chat. Only the detached window gets keyboard input.
+    await shut(); assert.equal(await ended(setup(old)), 0); await open()
+    await until(async () => (await say()).ready, 'the update')
+    await page.until(`document.querySelector('.nav.task')`, 'the saved chat')
+    const task = await page.run(`document.querySelector('.nav.task').dataset.key`)
+    await page.run((task) => window.__TAURI_INTERNALS__.invoke('windows', { what: { do: 'open', task } }), task)
+    const detached = () => until(async () => {
+      const box = await cdp(() => +readFileSync(portFile, 'utf8').split('\n')[0], (t) => t.url.includes('?chat=' + task))
+      // The first page may be replaced during startup, as in ui/test/window/windows.mjs.
+      if (!await Promise.race([box.run('1').catch(() => 0), sleep(1500).then(() => 0)])) { box.close(); return null }
+      await box.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+      await box.until(`document.querySelector('.box textarea')`, 'the separate chat', 40_000)
+      return box
+    }, 'the separate window')
+    let chat = await detached()
+    try {
+      // Observe actual checks without answering any on behalf of the UI.
+      await chat.run(() => {
+        const api = window.__TAURI_INTERNALS__
+        window.probes = new Set()
+        return api.invoke('plugin:event|listen', { event: 'updates-typed', target: { kind: 'Window', label: api.metadata.currentWindow.label }, handler: api.transformCallback(e => window.probes.add(e.payload)) })
+      })
+      const write = async (text) => { await chat.run(`document.querySelector('.box textarea').focus()`); await chat.send('Input.insertText', { text }) }
+      // A question keeps the agent busy until the test answers, however slow this machine is.
+      await chat.run(`document.querySelector('.box textarea').select()`); await write('make a plan')
+      for (const type of ['keyDown', 'keyUp']) await chat.send('Input.dispatchKeyEvent', { type, key: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined })
+      const events = () => chats().flatMap(c => c.split('\n').slice(0, -1)).filter(Boolean).map(l => JSON.parse(l)).filter(e => e.task === task)
+      const question = await until(() => events().find(e => e.type === 'question.asked' && e.data.question.kind === 'plan')?.data.question, 'the pretend plan')
+      const request = () => call({ do: 'install', anyway: false })
+      assert.equal((await request()).doing, 'waiting')
+      await click('.nav.upd'); await click('.upd-d .b', 'Don’t restart')
+      await until(async () => (await say()).doing === null, 'the restart is cancelled')
+      assert.equal(which(), '0.1.0'); assert.equal((await say()).ready.version, '0.2.0')
+      assert.equal((await request()).doing, 'waiting')
+      const given = question.parts.map(part => ({ answers: [part.answers[0].id], text: null }))
+      await page.run((args) => window.__TAURI_INTERNALS__.invoke('send', { m: JSON.stringify({ id: 900001, cmd: 'task.answer', args }) }), { task, question: question.id, given })
+      await until(() => events().some(e => e.type === 'question.answered' && e.data.question === question.id), 'the plan was accepted')
+      const draft = 'still writing in the separate chat'
+      await write(draft)
+      await chat.until('window.probes.size >= 2', 'repeated checks after the agent finished', 90_000)
+      assert.equal((await say()).doing, 'waiting'); assert.equal(which(), '0.1.0')
+      chat.close(); page.close(); page = null
+      await until(() => p.exitCode !== null, 'typing stopped and both windows closed', 120_000)
+      await until(() => which() === '0.2.0', 'the new version is in place')
+      await see(); chat = await detached()
+      await chat.until(`document.querySelector('.box textarea')?.value === ${JSON.stringify(draft)}`, 'the separate draft after restart')
+      assert.equal((await say()).version, '0.2.0')
+    } finally { chat.close() }
+  })
   console.log('Updates work.')
 } finally {
   try { page?.close() } catch { /* gone */ }

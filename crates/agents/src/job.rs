@@ -632,6 +632,14 @@ mod tests {
             &format!("#!/bin/sh\necho hook >> '{ran}'\n"),
         );
         write("gpg.sh", &format!("#!/bin/sh\necho gpg >> '{ran}'\n"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for name in [".git/hooks/post-index-change", "gpg.sh"] {
+                std::fs::set_permissions(top.join(name), std::fs::Permissions::from_mode(0o700))
+                    .unwrap();
+            }
+        }
         let gpg = top.join("gpg.sh").to_string_lossy().replace('\\', "/");
         git("config log.showSignature true", &[]).await;
         git(&format!("config gpg.program {gpg}"), &[]).await;

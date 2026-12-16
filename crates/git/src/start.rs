@@ -385,7 +385,13 @@ mod tests {
         assert_eq!(ok("owner/shop"), web("https://github.com/owner/shop", "shop"));
         assert_eq!(ok("https://github.com/owner/shop.git"), web("https://github.com/owner/shop.git", "shop"));
         assert_eq!(ok("git@github.com:owner/shop.git"), web("git@github.com:owner/shop.git", "shop"));
-        assert!(ok(r"C:\repos\shop.git").here && ok("file:///C:/repos/shop.git").here);
+        assert!(ok("file:///C:/repos/shop.git").here);
+        if cfg!(windows) {
+            assert!(ok(r"C:\repos\shop.git").here);
+        } else {
+            assert!(ok("/repos/shop.git").here);
+            assert!(source(r"C:\repos\shop.git").is_err());
+        }
         for no in [
             "",
             "--upload-pack=calc",

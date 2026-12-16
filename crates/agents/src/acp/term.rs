@@ -2,7 +2,7 @@
 //! and Stop really ends it.
 
 use super::own;
-use super::steps::{joined, runs_in, text};
+use super::steps::{explicit_shell, joined, runs_in, text};
 use crate::job::{Job, command};
 use crate::step::{POWERSHELL, Place, find};
 use serde_json::Value;
@@ -60,6 +60,14 @@ pub fn powershell() -> Option<PathBuf> {
 impl Wish {
     /// None: there is no command in it, or its folder isn't there.
     pub fn read(p: &Value, root: &Path) -> Option<Wish> {
+        Self::with_program(p, root, own::find)
+    }
+
+    pub(super) fn with_program(
+        p: &Value,
+        root: &Path,
+        resolve: impl FnOnce(&str) -> Option<own::Program>,
+    ) -> Option<Wish> {
         let first = text(&p["command"]).trim();
         if first.is_empty() || first.contains('\0') {
             return None;
@@ -81,51 +89,29 @@ impl Wish {
                 }
             }
         };
-        let program = || {
-            own::find(first).map(|mut p| {
-                p.args.extend(args.clone());
-                p
-            })
+        let title = if args.is_empty() {
+            first.to_string()
+        } else {
+            joined(first, &args)
         };
-        let name = Path::new(first)
-            .file_stem()
-            .map(|n| n.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        let flags = args.len().checked_sub(1).map(|n| {
-            args[..n]
-                .iter()
-                .map(|a| a.to_lowercase())
-                .collect::<Vec<_>>()
-        });
-        let is = |all: &[&str]| {
-            flags
-                .as_ref()
-                .is_some_and(|f| !f.is_empty() && f.iter().all(|x| all.contains(&x.as_str())))
-        };
-        let (title, how) = match name.as_str() {
-            // A shell with one line to read: that line is what a person has to judge.
-            "bash" | "sh" | "zsh" if is(&["-c", "-lc", "-l", "-ic"]) && program().is_some() => {
-                (args.last()?.clone(), How::Program(program()?))
+        // Never reduce an explicit shell to its last argument. That can be a file,
+        // and even a command string can run with a different profile or startup flags.
+        if let Some(shell) = explicit_shell(first) {
+            more.push(shell);
+        } else if cfg!(windows) {
+            more.insert(0, POWERSHELL.into());
+        }
+        let how = match resolve(first) {
+            Some(mut program) => {
+                program.args.extend(args);
+                How::Program(program)
             }
-            "powershell" | "pwsh"
-                if is(&["-command", "-c", "-noprofile", "-noninteractive", "-nologo"])
-                    && program().is_some() =>
-            {
-                more.insert(0, POWERSHELL.into());
-                (args.last()?.clone(), How::Program(program()?))
-            }
-            _ => {
-                let title = if args.is_empty() {
-                    first.to_string()
-                } else {
-                    joined(first, &args)
-                };
-                if cfg!(windows) {
-                    more.insert(0, POWERSHELL.into());
+            // A word that isn't a program, such as `dir`, or a whole line.
+            None => {
+                if !args.is_empty() {
+                    more.push("The program was not found. A shell will read the arguments.".into());
                 }
-                // A word that isn't a program, such as `dir`, or a whole line.
-                let how = program().map_or_else(|| How::Line(title.clone()), How::Program);
-                (title, how)
+                How::Line(title.clone())
             }
         };
         let env: Vec<(String, String)> = p["env"]
@@ -135,18 +121,7 @@ impl Wish {
             .map(|e| (text(&e["name"]).to_string(), text(&e["value"]).to_string()))
             .filter(|(n, v)| !n.is_empty() && !n.contains(['=', '\0']) && !v.contains('\0'))
             .collect();
-        let quiet = [
-            "PAGER",
-            "GIT_PAGER",
-            "CI",
-            "TERM",
-            "NO_COLOR",
-            "FORCE_COLOR",
-            "COLUMNS",
-            "LINES",
-        ];
-        let shown = env.iter().filter(|(n, _)| !quiet.contains(&n.as_str()));
-        more.extend(shown.map(|(n, v)| format!("With {n}={v}")));
+        more.extend(env.iter().map(|(n, _)| format!("Sets {n} (value hidden).")));
         let limit = p["outputByteLimit"].as_u64().map_or(KEPT, |n| n as usize);
         Some(Wish {
             title,

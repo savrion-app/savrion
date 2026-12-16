@@ -36,13 +36,16 @@ export async function withEdge(use) {
 async function drive(use) {
   const slow = { files: null, held: [] }
   // Only this computer can reach it, and only while the test runs.
-  const web = createServer((q, a) => {
+  const serve = (q, a) => {
     const p = join(root, normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^[\\/]$/, 'index.html'))
     if (!p.startsWith(root) || !existsSync(p)) return a.writeHead(404).end()
     const give = () => a.writeHead(200, { 'content-type': types[extname(p)] ?? 'application/octet-stream' }).end(readFileSync(p))
     if (slow.files?.test(p)) slow.held.push(give); else give()
-  })
-  await new Promise((r) => web.listen(0, '127.0.0.1', r))
+  }
+  // pagehide writes from an old screen can arrive after Storage.clearDataForOrigin.
+  // Rotate a few local origins so a fresh screen doesn't share storage with its predecessor.
+  const sites = []
+  let site = -1
   // The number of this process is in the name, so that the next test can clean up after one that crashed.
   for (const f of readdirSync(tmpdir())) { const m = /^savrion-ui-(?:(\d+)-)?/.exec(f); if (m && !(m[1] && alive(+m[1])) && (m[1] || Date.now() - statSync(join(tmpdir(), f)).mtimeMs > 3.6e6)) try { rmSync(join(tmpdir(), f), { recursive: true, force: true }) } catch { /* still open somewhere */ } }
   const profile = mkdtempSync(join(tmpdir(), `savrion-ui-${process.pid}-`))
@@ -94,7 +97,12 @@ async function drive(use) {
       media: (f) => cdp('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),
       /// Every page starts like on a new computer. `keep`: with what the last one saved.
       open: async (query, keep = false) => {
-        const at = `http://127.0.0.1:${web.address().port}/`, go = async (url) => { const p = new Promise((r) => { loaded = r }); await cdp('Page.navigate', { url }); await p }
+        if (!keep || site < 0) site = (site + 1) % 4
+        if (!sites[site]) {
+          const web = sites[site] = createServer(serve)
+          await new Promise((resolve, reject) => web.once('error', reject).listen(0, '127.0.0.1', resolve))
+        }
+        const at = `http://127.0.0.1:${sites[site].address().port}/`, go = async (url) => { const p = new Promise((r) => { loaded = r }); await cdp('Page.navigate', { url }); await p }
         if (!keep) { await go('about:blank'); await cdp('Storage.clearDataForOrigin', { origin: at, storageTypes: 'local_storage' }) }
         await go(at + query); await run(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))))
       },
@@ -107,7 +115,8 @@ async function drive(use) {
       shot: async () => Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
     })
   } finally {
-    web.close(); web.closeAllConnections(); end(); process.off('exit', end); process.off('SIGINT', stop); process.off('SIGTERM', stop)
+    for (const web of sites) { web.close(); web.closeAllConnections() }
+    end(); process.off('exit', end); process.off('SIGINT', stop); process.off('SIGTERM', stop)
   }
 }
 /// Waits until something is true on the page. Long, because other work on this computer can hold a page up for seconds.

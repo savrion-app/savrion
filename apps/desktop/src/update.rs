@@ -27,6 +27,7 @@ use protocol::{Call, Calm, Outcome, Reply};
 use release::Release;
 use serde::{Deserialize, Serialize};
 use source::Source;
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -53,6 +54,8 @@ pub struct Says {
     /// This Savrion can look for new versions at all.
     can: bool,
     on: bool,
+    /// The switch applies now, but writing this choice to disk failed.
+    unsaved: bool,
     version: String,
     /// `looking`, `getting`, `waiting` (the user said yes, and something still works) or `installing`.
     doing: Option<&'static str>,
@@ -102,6 +105,7 @@ pub enum Do {
     Seen,
     /// The answer to `updates-typed`. `any`: text that isn't sent stands in a box. `now`: somebody types.
     Typed {
+        probe: u32,
         any: bool,
         now: bool,
     },
@@ -114,7 +118,86 @@ struct Inner {
     ready: Option<(Release, PathBuf)>,
     /// The next time it may try without an answer from the internet.
     not_before: u64,
-    typed: Option<(bool, bool)>,
+    typed: Typing,
+    /// Cancel invalidates checks already in flight, even if the user asks again.
+    round: u64,
+}
+
+#[derive(Default)]
+struct Typing {
+    probe: u32,
+    pending: BTreeSet<String>,
+    any: bool,
+    now: bool,
+}
+
+impl Typing {
+    fn ask(&mut self, pending: BTreeSet<String>) -> u32 {
+        self.probe = self.probe.wrapping_add(1);
+        self.pending = pending;
+        (self.any, self.now) = (false, false);
+        self.probe
+    }
+
+    fn reply(&mut self, probe: u32, label: &str, any: bool, now: bool) {
+        if probe == self.probe && self.pending.remove(label) {
+            self.any |= any;
+            self.now |= now;
+        }
+    }
+
+    fn result(&self) -> Option<(bool, bool)> {
+        self.pending.is_empty().then_some((self.any, self.now))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Restart {
+    Click(bool, u64),
+    Delayed(u64),
+    Quiet,
+}
+
+impl Inner {
+    fn cancel(&mut self) {
+        if self.says.doing == Some("waiting") {
+            self.round = self.round.wrapping_add(1);
+            self.says.doing = None;
+        }
+        self.says.calm = None;
+    }
+
+    /// Validate the request and claim the restart under the same lock as Cancel.
+    fn prepare(&mut self, request: Restart, calm: Option<Calm>) -> bool {
+        let valid = match request {
+            Restart::Delayed(round) => self.round == round && self.says.doing == Some("waiting"),
+            Restart::Quiet => self.says.on && self.says.doing.is_none(),
+            Restart::Click(_, round) => self.round == round && self.says.doing.is_none(),
+        };
+        if !valid {
+            return false;
+        }
+        let Some(calm) = calm else {
+            self.says.doing = None;
+            self.says.problem = Some(
+                "Savrion’s engine doesn’t answer, so nothing was installed. Try it again.".into(),
+            );
+            return false;
+        };
+        if matches!(request, Restart::Quiet) && calm != Calm::default() {
+            return false;
+        }
+        if !calm.works.is_empty() {
+            (self.says.doing, self.says.calm) = (Some("waiting"), Some(calm));
+            return false;
+        }
+        if !matches!(request, Restart::Click(true, _)) && !calm.runs.is_empty() {
+            (self.says.doing, self.says.calm) = (None, Some(calm));
+            return false;
+        }
+        (self.says.doing, self.says.calm) = (Some("installing"), None);
+        true
+    }
 }
 
 pub struct Updates {
@@ -190,9 +273,19 @@ impl Updates {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn save(&self, i: &Inner) {
-        let json = serde_json::to_vec(&i.kept).unwrap_or_default();
-        let _ = computer::save(&self.folder.join("state.json"), &json);
+    fn save(&self, i: &mut Inner) {
+        if let Ok(json) = serde_json::to_vec(&i.kept)
+            && computer::save(&self.folder.join("state.json"), &json).is_ok()
+        {
+            i.says.unsaved = false;
+        }
+    }
+
+    fn set_on(&self, i: &mut Inner, on: bool) {
+        self.stop.store(!on, Ordering::SeqCst);
+        (i.kept.off, i.says.on) = (!on, on);
+        i.says.unsaved = true;
+        self.save(i);
     }
 
     /// Changes what the page shows, and tells it.
@@ -295,34 +388,46 @@ impl Updates {
                     i.says.on && old && t >= i.not_before && i.says.doing.is_none(),
                     i.ready.is_some(),
                     fresh && i.says.on,
-                    i.says.doing == Some("waiting"),
+                    (i.says.doing == Some("waiting")).then_some(i.round),
                 )
             };
             if asked || (due && round > 1 && calm(app).is_some_and(|c| c.works.is_empty())) {
                 self.look(app, &source, asked);
-            } else if ready && waits {
-                let typing = self.typed(app).is_none_or(|(_, now)| now);
-                if !typing && calm(app).is_some_and(|c| c.works.is_empty()) {
+            } else if let Some(round) = waits.filter(|_| ready) {
+                if calm(app).is_some_and(|c| c.works.is_empty()) {
                     // A finishing agent may have left a website running since the user clicked.
-                    self.install(app, false, false);
+                    self.install(app, Restart::Delayed(round));
                 }
             } else if ready && fresh && away >= AWAY {
                 let quiet = calm(app).is_some_and(|c| c == Calm::default());
-                if quiet && self.typed(app) == Some((false, false)) {
-                    self.install(app, false, true);
+                if quiet {
+                    self.install(app, Restart::Quiet);
                 }
             }
         }
     }
 
-    /// Text in a box that isn't sent. None: the page doesn't answer.
+    /// Wait for every chat. Missing replies or a changed set of windows defer the restart.
     fn typed(&self, app: &AppHandle) -> Option<(bool, bool)> {
-        self.inner().typed = None;
-        app.emit_to("main", "updates-typed", ()).ok()?;
+        let windows = || {
+            app.webview_windows()
+                .into_keys()
+                .filter(|label| label == "main" || label.starts_with("chat-"))
+                .collect::<BTreeSet<_>>()
+        };
+        let labels = windows();
+        if !labels.contains("main") {
+            return None;
+        }
+        let probe = self.inner().typed.ask(labels.clone());
+        for label in &labels {
+            app.emit_to(label.as_str(), "updates-typed", probe).ok()?;
+        }
         for _ in 0..60 {
             std::thread::sleep(Duration::from_millis(50));
-            if let Some(t) = self.inner().typed.take() {
-                return Some(t);
+            let result = self.inner().typed.result();
+            if let Some(t) = result {
+                return (windows() == labels).then_some(t);
             }
         }
         None
@@ -454,38 +559,20 @@ impl Updates {
     }
 
     /// `quiet`: the window was away, and stays away.
-    fn install(&self, app: &AppHandle, anyway: bool, quiet: bool) {
-        let Some(calm) = calm(app) else {
-            self.say(app, |i| {
-                (i.says.doing, i.says.problem) = (
-                    None,
-                    Some(
-                        "Savrion’s engine doesn’t answer, so nothing was installed. Try it again."
-                            .into(),
-                    ),
-                )
-            });
-            return;
-        };
-        if !calm.works.is_empty() {
-            self.say(app, |i| {
-                (i.says.doing, i.says.calm) = (Some("waiting"), Some(calm))
-            });
+    fn install(&self, app: &AppHandle, request: Restart) {
+        let calm = calm(app);
+        // Ask after the engine replies, as close as possible to the restart decision.
+        match request {
+            Restart::Delayed(_) if self.typed(app).is_none_or(|(_, now)| now) => return,
+            Restart::Quiet if self.typed(app) != Some((false, false)) => return,
+            _ => {}
+        }
+        let mut start = false;
+        self.say(app, |i| start = i.prepare(request, calm));
+        if !start {
             return;
         }
-        if !anyway && !calm.runs.is_empty() {
-            self.say(app, |i| (i.says.doing, i.says.calm) = (None, Some(calm)));
-            return;
-        }
-        {
-            // The user can click at the moment that it begins by itself.
-            let mut i = self.inner();
-            if i.says.doing == Some("installing") {
-                return;
-            }
-            (i.says.doing, i.says.calm) = (Some("installing"), None);
-        }
-        self.say(app, |_| {});
+        let quiet = matches!(request, Restart::Quiet);
         let mut setup = match self.setup(&["/R", if quiet { "/TRAY" } else { "" }]) {
             Ok(setup) => setup,
             Err(why) => {
@@ -522,7 +609,7 @@ impl Updates {
             let mut i = self.inner();
             (i.ready, i.says.ready) = (None, None);
             i.kept.looked = None;
-            self.save(&i);
+            self.save(&mut i);
             self.tidy();
             return Err("The new version on this disk was changed, so it was thrown away. Nothing of it ran.".into());
         };
@@ -534,12 +621,12 @@ impl Updates {
                 news: r.news.clone(),
             },
         });
-        self.save(&i);
+        self.save(&mut i);
         let started = start(&file, &folder, how);
         drop(held);
         started.map_err(|e| {
             i.kept.tried = None;
-            self.save(&i);
+            self.save(&mut i);
             format!("The new version couldn’t be started: {e}")
         })
     }
@@ -639,7 +726,14 @@ pub fn at_quit(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub async fn updates(what: Do, app: AppHandle) -> Result<Says, String> {
+pub async fn updates(what: Do, window: tauri::WebviewWindow) -> Result<Says, String> {
+    let app = window.app_handle().clone();
+    if let Do::Typed { probe, any, now } = what {
+        let u = app.state::<Arc<Updates>>();
+        let mut i = u.inner().inner();
+        i.typed.reply(probe, window.label(), any, now);
+        return Ok(i.says.clone());
+    }
     // It can wait for the engine, and look at a file of many megabytes.
     tauri::async_runtime::spawn_blocking(move || answer(what, app))
         .await
@@ -648,39 +742,112 @@ pub async fn updates(what: Do, app: AppHandle) -> Result<Says, String> {
 
 fn answer(what: Do, app: AppHandle) -> Says {
     let u = app.state::<Arc<Updates>>().inner().clone();
-    let busy = u.inner().says.doing;
+    let (busy, round) = {
+        let i = u.inner();
+        (i.says.doing, i.round)
+    };
     match what {
         Do::Look if u.source.is_some() && busy.is_none() => {
             u.asked.store(true, Ordering::SeqCst);
             u.wake.notify_all();
             u.say(&app, |i| i.says.doing = Some("looking"))
         }
-        Do::On { on } => {
-            u.stop.store(!on, Ordering::SeqCst);
-            u.say(&app, |i| {
-                (i.kept.off, i.says.on) = (!on, on);
-                u.save(i);
-            })
-        }
-        Do::Install { anyway }
-            if u.inner().ready.is_some() && matches!(busy, None | Some("waiting")) =>
-        {
-            u.install(&app, anyway, false);
+        Do::On { on } => u.say(&app, |i| u.set_on(i, on)),
+        Do::Install { anyway } if u.inner().ready.is_some() && busy.is_none() => {
+            u.install(&app, Restart::Click(anyway, round));
             u.inner().says.clone()
         }
-        Do::Cancel if busy == Some("waiting") => {
-            u.say(&app, |i| (i.says.doing, i.says.calm) = (None, None))
-        }
-        Do::Cancel => u.say(&app, |i| i.says.calm = None),
+        Do::Cancel => u.say(&app, Inner::cancel),
         Do::Seen => u.say(&app, |i| {
             (i.kept.done, i.says.done) = (None, None);
             u.save(i);
         }),
-        Do::Typed { any, now } => {
-            let mut i = u.inner();
-            i.typed = Some((any, now));
-            i.says.clone()
-        }
         _ => u.inner().says.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_preference_save_failure_can_be_retried_without_reenabling_checks() {
+        let data = tempfile::tempdir().unwrap();
+        let u = Updates::new(data.path());
+        fs::write(&u.folder, "blocked").unwrap();
+        {
+            let mut i = u.inner();
+            u.set_on(&mut i, false);
+            assert!(!i.says.on);
+            assert!(i.says.unsaved);
+            assert!(u.stop.load(Ordering::SeqCst));
+        }
+        fs::remove_file(&u.folder).unwrap();
+        {
+            let mut i = u.inner();
+            u.set_on(&mut i, false);
+            assert!(!i.says.unsaved);
+            assert!(!i.says.on);
+        }
+        assert!(!Updates::new(data.path()).inner().says.on);
+    }
+
+    #[test]
+    fn cancelling_while_checking_cannot_restart_or_resume_waiting() {
+        let mut i = Inner::default();
+        let busy = Calm {
+            works: vec!["a task".into()],
+            ..Calm::default()
+        };
+        let click = Restart::Click(false, i.round);
+        assert!(!i.prepare(click, Some(busy.clone())));
+        assert_eq!(i.says.doing, Some("waiting"));
+        let old = Restart::Delayed(i.round);
+        i.cancel();
+        assert!(!i.prepare(click, Some(Calm::default())));
+        assert!(!i.prepare(old, Some(Calm::default())));
+        assert!(!i.prepare(old, Some(busy.clone())));
+        assert_eq!(i.says.doing, None);
+        assert!(!i.prepare(Restart::Click(false, i.round), Some(busy)));
+        assert!(!i.prepare(old, Some(Calm::default())));
+        assert!(i.prepare(Restart::Delayed(i.round), Some(Calm::default())));
+        assert_eq!(i.says.doing, Some("installing"));
+    }
+
+    #[test]
+    fn postponed_restart_still_warns_about_a_website() {
+        let mut i = Inner::default();
+        i.says.doing = Some("waiting");
+        let site = Calm {
+            runs: vec!["website".into()],
+            ..Calm::default()
+        };
+        assert!(!i.prepare(Restart::Delayed(i.round), Some(site.clone())));
+        assert_eq!(i.says.calm, Some(site.clone()));
+        assert_eq!(i.says.doing, None);
+        assert!(i.prepare(Restart::Click(true, i.round), Some(site)));
+    }
+
+    #[test]
+    fn wait_for_every_window_and_ignore_old_or_duplicate_replies() {
+        let windows = || {
+            ["main".to_owned(), "chat-1".to_owned()]
+                .into_iter()
+                .collect()
+        };
+        let mut t = Typing::default();
+        let old = t.ask(windows());
+        let current = t.ask(windows());
+        t.reply(current, "main", false, false);
+        t.reply(current, "main", false, false);
+        t.reply(old, "chat-1", false, false);
+        assert_eq!(t.result(), None);
+        t.reply(current, "chat-1", true, true);
+        assert_eq!(t.result(), Some((true, true)));
+        let next = t.ask(windows());
+        t.reply(next, "chat-1", true, false);
+        assert_eq!(t.result(), None);
+        t.reply(next, "main", false, false);
+        assert_eq!(t.result(), Some((true, false)));
     }
 }

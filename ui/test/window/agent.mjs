@@ -89,6 +89,18 @@ await withWindow(web, async (w) => {
   const played = await use({ do: 'click', at: number(game[0].text, 'Start game').split(' ')[0] }, { do: 'press', text: 'ArrowUp ArrowUp w Space' }, { do: 'press', text: 'Fly' }); for (const x of played) console.log(x.ok, x.ms, x.title, '|', x.text.split('\n')[0])
   assert.equal(played[0].title, 'Clicked Start game'); assert.match(played[0].text, /Clicked “Start game”/); assert.ok(played[1].ok); assert.match(played[1].text, /ArrowUp\/ArrowUp\/38 ArrowUp\/ArrowUp\/38 w\/KeyW\/87 \/?\s*\/?Space\/32/); assert.ok(!played[2].ok); assert.match(played[2].text, /No key is called Fly/); console.log('ok  plays with keys')
 
+  // Hiding the tab mid-sequence must not close a page the agent is still using.
+  const gamePage = await w.page((x) => x.url.endsWith('/game.html'))
+  const sequence = use({ do: 'press', text: Array(50).fill('a').join(' ') })
+  await gamePage.until("document.querySelector('#k').textContent.includes('a/KeyA/65')", 'first game key')
+  await click('[data-tab=changes]')
+  const [hidden] = await sequence
+  assert.ok(hidden.ok, hidden.text)
+  assert.equal((hidden.text.match(/a\/KeyA\/65/g) ?? []).length, 50)
+  gamePage.close()
+  await click('[data-tab=web]')
+  console.log('ok  keeps playing when the user changes tabs')
+
   // ---------- an alert waits for the user, and Stop ends it
   ;[o] = await use({ do: 'open', at: at + '/' }); const count = done().length; await write('page: ' + JSON.stringify({ do: 'click', at: number(o.text, 'Ask') })); await sleep(3500); console.log('after a question of the page:', JSON.stringify(done().slice(count)))
   let t = performance.now(); if (done().length === count) { await click('button', 'Stop'); for (; done().length === count && performance.now() - t < 5000;) await sleep(30); console.log('stopped after', Math.round(performance.now() - t), 'ms') }

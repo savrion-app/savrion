@@ -42,8 +42,8 @@ fn a_file_of_the_user_is_never_in_a_snapshot_or_a_merge() {
     let (files, seen) = w.git.files(&task, &c.start).unwrap();
     let mut names: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
     names.sort_unstable();
-    let case = if cfg!(windows) { vec![] } else { vec!["keys/service.json"] };
-    assert_eq!(names, [vec![".gitignore", "keys/readme.md"], case, vec!["src/a.ts"]].concat());
+    // Even a copy on a case-sensitive disk keeps every spelling of the user's file private.
+    assert_eq!(names, [".gitignore", "keys/readme.md", "src/a.ts"]);
 
     let snapshot = w.git.snapshot(&task).unwrap();
     w.git.restore(&task, &c.start).unwrap();
@@ -51,6 +51,8 @@ fn a_file_of_the_user_is_never_in_a_snapshot_or_a_merge() {
     w.git.restore(&task, &snapshot).unwrap();
     w.git.merge(&w.project, &task, &c.start, &seen, "work").unwrap();
     assert!(!w.user.join("config.local").exists());
+    assert!(!w.user.join("keys/service.json").exists());
+    assert_eq!(read_text(&c.folder, "keys/service.json"), "the other key");
     assert!(!sh(&w.user, &["ls-files"]).contains("local"));
     assert_eq!(fs::read_to_string(c.folder.join("config.local")).unwrap(), "the key");
 }

@@ -125,10 +125,28 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run demo
       - name: Every size for this group of screens
         env:
-          SAVRION_SIZE_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
-        run: npm --prefix ui run sizes
+          PART: ${{ strategy.job-index }}
+          PARTS: ${{ strategy.job-total }}
+        run: |
+          # Split this runner's screens in two. Each Edge worker has its own temporary profile.
+          shards=("$PART/$((2 * PARTS))" "$((PART + PARTS))/$((2 * PARTS))")
+          trap 'for pid in $(jobs -pr); do kill "$pid" || true; done; wait; exit 1' INT TERM
+          pids=()
+          for shard in "${shards[@]}"; do
+            SAVRION_SIZE_SHARD="$shard" node ui/test/sizes.mjs &
+            pids+=("$!")
+          done
+          failed=0
+          for i in "${!pids[@]}"; do
+            if ! wait "${pids[i]}"; then
+              echo "::error::Screen size shard ${shards[i]} failed"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
   installer:
     name: Installer, under 40 MB

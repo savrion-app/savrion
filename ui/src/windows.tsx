@@ -88,6 +88,8 @@ addEventListener('storage', (e) => {
 addEventListener('focus', () => { const v = view(); if ('task' in v && world.tasks.has(v.task)) keep.set('recent', [{ id: v.task, at: new Date().toISOString() }, ...keep.get<{ id: Id; at: string }[]>('recent', []).filter((x) => x.id !== v.task)].slice(0, 8)) })
 
 if (mine) {
+  // A delayed restart waits for typing here too, even without the main window's sidebar.
+  void import('./updates').then((m) => m.begin())
   const id = mine
   let title = ''
   const look = () => {

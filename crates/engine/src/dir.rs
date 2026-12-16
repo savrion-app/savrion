@@ -25,11 +25,19 @@ pub fn open(copy: &Path, folder: &str) -> Option<File> {
         f if agents::place(copy, f) == Place::Inside => copy.join(f),
         _ => return None,
     };
+    #[cfg(windows)]
     let dir = open_folder(&path).ok()?;
+    #[cfg(windows)]
     if !dir.metadata().ok()?.is_dir() {
         return None;
     }
+    #[cfg(unix)]
+    let dir = open_folder(&path, folder.is_empty()).ok()?;
     let (real, top) = (real_path(&dir, &path).ok()?, copy.canonicalize().ok()?);
+    #[cfg(unix)]
+    if !same_folder(&dir, &real) {
+        return None;
+    }
     let real = real.strip_prefix(&top).ok()?.to_str()?.replace('\\', "/");
     let git = real.split('/').any(|n| n.eq_ignore_ascii_case(".git"));
     (real == folder && !git).then_some(dir)
@@ -122,11 +130,27 @@ pub fn read(dir: &File) -> Result<Vec<Entry>> {
 }
 
 #[cfg(unix)]
-fn open_folder(path: &Path) -> Result<File> {
-    File::open(path)
+fn open_folder(path: &Path, root: bool) -> Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let flags = if root { 0 } else { libc::O_NOFOLLOW };
+    File::options()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | flags)
+        .open(path)
 }
 
+// Unix resolves the path by name. Check that the opened folder is still
+// the one at that path before trusting its location.
 #[cfg(unix)]
+fn same_folder(dir: &File, real: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let (Ok(opened), Ok(current)) = (dir.metadata(), std::fs::symlink_metadata(real)) else {
+        return false;
+    };
+    (opened.dev(), opened.ino()) == (current.dev(), current.ino())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn read(dir: &File) -> Result<Vec<Entry>> {
     use std::os::fd::AsRawFd;
     let path = format!("/dev/fd/{}", dir.as_raw_fd());
@@ -143,4 +167,123 @@ pub fn read(dir: &File) -> Result<Vec<Entry>> {
         }
     }
     Ok(all)
+}
+
+// On macOS /dev/fd/N isn't a directory path. Read relative to the open
+// folder even if somebody replaces its path during the listing.
+#[cfg(target_os = "macos")]
+pub fn read(dir: &File) -> Result<Vec<Entry>> {
+    use std::ffi::CStr;
+    use std::io::Error;
+    use std::mem::MaybeUninit;
+    use std::os::fd::AsRawFd;
+
+    struct Stream(*mut libc::DIR);
+    impl Drop for Stream {
+        fn drop(&mut self) {
+            // SAFETY: this is the only owner of the successful fdopendir.
+            unsafe { libc::closedir(self.0) };
+        }
+    }
+
+    let parent = dir.as_raw_fd();
+    let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC;
+    // SAFETY: dir stays open. Opening "." gives each listing its own cursor.
+    let stream = unsafe {
+        let fd = libc::openat(parent, c".".as_ptr(), flags);
+        if fd < 0 {
+            return Err(Error::last_os_error());
+        }
+        let ptr = libc::fdopendir(fd);
+        if ptr.is_null() {
+            let err = Error::last_os_error();
+            libc::close(fd);
+            return Err(err);
+        }
+        Stream(ptr)
+    };
+    let mut all = vec![];
+    loop {
+        // SAFETY: errno is thread-local. The stream and its null-terminated
+        // name remain valid until the next readdir on this same stream.
+        let name = unsafe {
+            *libc::__error() = 0;
+            let entry = libc::readdir(stream.0);
+            if entry.is_null() {
+                return if *libc::__error() == 0 {
+                    Ok(all)
+                } else {
+                    Err(Error::last_os_error())
+                };
+            }
+            CStr::from_ptr((&raw const (*entry).d_name).cast())
+        };
+        let Ok(text) = name.to_str() else { continue };
+        if matches!(text, "." | "..") {
+            continue;
+        }
+        // SAFETY: the name and parent are live. Only read the result on success.
+        let meta = unsafe {
+            let mut stat = MaybeUninit::zeroed();
+            if libc::fstatat(
+                parent,
+                name.as_ptr(),
+                stat.as_mut_ptr(),
+                libc::AT_SYMLINK_NOFOLLOW,
+            ) != 0
+            {
+                continue;
+            }
+            stat.assume_init()
+        };
+        let kind = meta.st_mode & libc::S_IFMT;
+        all.push(Entry {
+            name: text.into(),
+            folder: kind == libc::S_IFDIR,
+            link: kind == libc::S_IFLNK,
+            size: meta.st_size as u64,
+        });
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn a_path_replaced_between_opening_and_checking_cannot_pass_as_the_open_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("src");
+    std::fs::create_dir(&src).unwrap();
+    let opened = File::open(&src).unwrap();
+    std::fs::rename(&src, tmp.path().join("old")).unwrap();
+    std::fs::create_dir(&src).unwrap();
+    let real = real_path(&opened, &src).unwrap();
+    assert!(!same_folder(&opened, &real));
+
+    // A project chosen through a link still works.
+    let alias = tmp.path().join("chosen");
+    std::os::unix::fs::symlink(&src, &alias).unwrap();
+    assert!(open(&alias, "").is_some());
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn reading_stays_with_the_open_folder_after_a_rename() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path();
+    let src = top.join("src");
+    std::fs::create_dir(&src).unwrap();
+    std::fs::write(src.join("mine"), b"abc").unwrap();
+    let dir = open(top, "src").unwrap();
+    std::fs::rename(&src, top.join("old")).unwrap();
+    std::os::unix::fs::symlink(top, &src).unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            read(&dir).unwrap(),
+            [Entry {
+                name: "mine".into(),
+                folder: false,
+                link: false,
+                size: 3,
+            }]
+        );
+    }
 }

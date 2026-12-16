@@ -313,6 +313,24 @@ fn a_scan_becomes_pictures() {
             "The agent gets 20 of the 30 pages, and knows that."
         );
         has(&g.text, &["10 pages are missing here"]);
+    } else {
+        has(
+            &g.text,
+            &[
+                "## Page 3",
+                "2 pages are missing here",
+                "only in the original PDF",
+            ],
+        );
+        assert_eq!(
+            g.made.line.as_deref(),
+            Some("The agent gets 1 of the 3 pages, and knows that.")
+        );
+        assert_eq!(std::fs::read_dir(&g.into).unwrap().count(), 1);
+        let scan = of("only pictures.pdf", pdf(&[DRAWN; 3]));
+        assert_eq!((scan.made.state, scan.made.count), (State::Unread, Some(3)));
+        assert!(scan.made.made.is_none());
+        assert_eq!(std::fs::read_dir(scan.into).unwrap().count(), 0);
     }
 }
 

@@ -56,9 +56,14 @@ impl Watched {
     }
 
     /// The names that changed since the last time. Nothing while files still move.
-    pub fn changes(&mut self, e: &Engine, project: &Project) -> Vec<String> {
+    pub fn changes(&mut self, e: &Engine, project: &Project, finished: bool) -> Vec<String> {
         if self.hints.0.swap(false, Ordering::SeqCst) {
             self.hinted = Some(Instant::now());
+        }
+        // Unix polls less often than we wait for our own writes. Include them
+        // in the baseline before counting other edits again.
+        if cfg!(unix) && finished && self.hinted.is_none() {
+            self.hinted = Some(Instant::now() - SLOWEST);
         }
         let Some(hinted) = self.hinted else {
             return vec![];

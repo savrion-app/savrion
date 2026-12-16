@@ -3335,10 +3335,14 @@ mod tests {
             );
         }
         // And neither when Codex itself shows more of it.
-        let diff = "@@ -1,2 +1,2 @@\n secret\n-old\n+new\n";
+        // The absolute path in the diff header can itself contain "old" (macOS /var/folders).
+        let diff = "@@ -1,2 +1,2 @@\n secret\n-private-old-content\n+new\n";
         let changes = json!([{ "path": path, "kind": { "type": "update" }, "diff": diff }]);
         let shown = bare(change_steps(&changes, &root)).remove(0).diff.unwrap();
-        assert!(shown.contains("+new") && !shown.contains("old"), "{shown}");
+        assert!(
+            shown.contains("+new") && !shown.contains("private-old-content"),
+            "{shown}"
+        );
         assert!(!shown.contains(" secret\n"), "{shown}");
         drop(dir);
     }

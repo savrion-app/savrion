@@ -5,6 +5,11 @@ import type { View } from './ui'
 import type { UpdateDo, Updates } from './updates'
 import type { Do, Heard } from './webpage'
 
+// Listen before the first message box appears, even while the updates screen is still loading.
+let typed = 0
+globalThis.addEventListener?.('input', () => { typed = Date.now() }, true)
+export const recentInput = () => Date.now() - typed < 60_000
+
 export type Then = 'nothing' | 'open' | 'beside'
 export type WinDo = { do: 'list' } | { do: 'open'; task: string; mouse?: boolean } | { do: 'go'; task: string | null; go: object } | { do: 'leave'; task?: string; then: Then } | { do: 'done'; draft: Record<string, string> } | { do: 'top' | 'narrow'; on: boolean } | { do: 'title'; text: string }
 export type WinSaid = { is: 'list'; all: Win[] } | { is: 'left'; task: string; draft: Record<string, string> | null; then: Then } | { is: 'close' } | { is: 'go'; go: { task?: string; auto?: string; new?: boolean; search?: boolean; view?: View } }
@@ -47,9 +52,9 @@ export interface Link {
   /// Windows with one chat: what should happen, and what did. Not there: this is the only window. See chats.rs.
   windows?(what: WinDo): Promise<unknown>
   onWindows?(f: (h: WinSaid) => void): void
-  /// New versions of Savrion itself. Null to `onUpdates`: say whether something is being typed. Not in a window with one chat.
+  /// New versions appear in main. Every chat window answers typing checks.
   updates?(what: UpdateDo): Promise<Updates>
-  onUpdates?(f: (u: Updates | null) => void): void
+  onUpdates?(f: (u: Updates | null, probe?: number) => void): void
   /// What the spelling check would write instead, after a right click in a box that wasn't taken away from the browser.
   onSpelling?(f: (words: string[]) => void): void
 }
@@ -97,7 +102,7 @@ async function tauri(): Promise<Link> {
       void win.listen<Win[]>('chats', (e) => f({ is: 'list', all: e.payload })); void win.listen<Extract<WinSaid, { is: 'left' }>>('chats-left', (e) => f({ ...e.payload, is: 'left' }))
       void win.listen('savrion-close', () => f({ is: 'close' })); void win.listen<Extract<WinSaid, { is: 'go' }>['go']>('savrion-go', (e) => f({ is: 'go', go: e.payload }))
     },
-    updates: (what) => invoke('updates', { what }), onUpdates(f) { void win.listen<Updates>('updates', (e) => f(e.payload)); void win.listen('updates-typed', () => f(null)) },
+    updates: (what) => invoke('updates', { what }), onUpdates(f) { void win.listen<Updates>('updates', (e) => f(e.payload)); void win.listen<number>('updates-typed', (e) => f(null, e.payload)) },
     onSpelling: (f) => void win.listen<string[]>('savrion-spelling', (e) => f(e.payload)),
   }
 }

@@ -76,11 +76,16 @@ pub fn make(o: &Order, bytes: &[u8]) -> Result<Made, String> {
     let (mut out, mut read) = (Out::default(), 0);
     for i in 0..all {
         let seen = shown.contains(&i);
-        if letters(i) == 0 && !seen {
-            continue;
-        }
         if !out.head(&format!("Page {}", i + 1)) {
             break;
+        }
+        // Keep the page numbers in a mixed PDF even when this computer can't draw scans.
+        // A placeholder doesn't count as having read the page.
+        if letters(i) == 0 && !seen {
+            if !out.line("This page is only in the original PDF.") {
+                break;
+            }
+            continue;
         }
         if seen {
             let at = o.into.join(picture(i));

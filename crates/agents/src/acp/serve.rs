@@ -10,6 +10,127 @@ pub fn exit(code: Option<i32>) -> Value {
 
 const NO_PLACE: &str = "Savrion can't tell where this file is. Use its whole path.";
 
+/// A folder, a setting or an unclear step needs a separate question.
+fn plain_shell(more: &[String]) -> Option<bool> {
+    match more {
+        [] => Some(false),
+        [shell] if shell == crate::POWERSHELL => Some(true),
+        _ => None,
+    }
+}
+
+fn run_yes(line: String, more: &[String]) -> Option<Yes> {
+    Some(Yes::Run {
+        line,
+        powershell: plain_shell(more)?,
+    })
+}
+
+// Environment values are deliberately absent from the step. Two such requests that
+// look alike may set different values, so neither pending nor past answers can be shared.
+fn permission_key(call: &Value, steps: &[Read]) -> String {
+    if !call["rawInput"]["env"].is_null() {
+        new_id()
+    } else {
+        key(steps)
+    }
+}
+
+fn take_run(tools: &mut HashMap<String, Tool>, line: &str, more: &[String]) -> Option<String> {
+    let shell = plain_shell(more)?;
+    for (id, tool) in tools {
+        if let Some(at) = tool.yes.iter().position(
+            |y| matches!(y, Yes::Run { line: l, powershell } if l == line && *powershell == shell),
+        ) {
+            tool.yes.remove(at);
+            return Some(id.clone());
+        }
+    }
+    None
+}
+
+#[test]
+fn a_terminal_yes_matches_one_line_in_one_shell_once() {
+    let powershell = [crate::POWERSHELL.to_string()];
+    let plain = &[][..];
+    let extra = ["Runs in another folder.".to_string()];
+    let line = "npm test";
+    assert!(run_yes(line.into(), &extra).is_none());
+    for (approved, other) in [(plain, &powershell[..]), (&powershell[..], plain)] {
+        let mut tool = Tool::new(&Value::Null);
+        tool.yes.push(run_yes(line.into(), approved).unwrap());
+        let mut tools = HashMap::from([("one".to_string(), tool)]);
+        assert!(take_run(&mut tools, line, other).is_none());
+        assert!(take_run(&mut tools, "npm start", approved).is_none());
+        assert!(take_run(&mut tools, line, &extra).is_none());
+        assert_eq!(take_run(&mut tools, line, approved).as_deref(), Some("one"));
+        assert!(take_run(&mut tools, line, approved).is_none());
+    }
+}
+
+#[test]
+fn terminal_shell_arguments_cannot_borrow_a_plain_yes() {
+    let dir = tempfile::tempdir().unwrap();
+    for (program, flags) in [
+        ("sh", vec!["-c"]),
+        ("bash", vec!["-l"]),
+        ("bash", vec!["-ic"]),
+        ("zsh", vec!["-lc"]),
+        ("pwsh", vec!["-NoProfile"]),
+        ("powershell.exe", vec!["-NoProfile", "-Command"]),
+        ("cmd.exe", vec!["/c"]),
+    ] {
+        let mut args = flags.clone();
+        args.push("npm test");
+        let request = json!({ "command": program, "args": args });
+        let wish = Wish::with_program(&request, dir.path(), |name| {
+            Some(crate::acp::Program {
+                exe: name.into(),
+                args: vec![],
+            })
+        })
+        .unwrap();
+        assert!(wish.title.starts_with(program));
+        assert!(flags.iter().all(|flag| wish.title.contains(*flag)));
+        assert!(wish.title.contains("npm test"));
+        assert!(plain_shell(&wish.more).is_none());
+        let fallback = Wish::with_program(&request, dir.path(), |_| None).unwrap();
+        assert!(plain_shell(&fallback.more).is_none());
+        let call = json!({ "kind": "execute", "rawInput": request });
+        let steps = steps::read(&call, dir.path(), false);
+        assert!(plain_shell(&steps[0].step.more).is_none());
+    }
+}
+
+#[test]
+fn terminal_environment_needs_a_new_decision_without_showing_values() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["PAGER", "GIT_PAGER", "CI", "NO_COLOR", "CUSTOM"] {
+        let request = json!({
+            "command": "npm test",
+            "env": [{ "name": name, "value": "synthetic-private-value" }]
+        });
+        let wish = Wish::with_program(&request, dir.path(), |_| None).unwrap();
+        assert!(plain_shell(&wish.more).is_none());
+        assert!(wish.more.iter().any(|m| m.contains(name)));
+        assert!(!wish.more.join(" ").contains("synthetic-private-value"));
+        let call = json!({ "kind": "execute", "rawInput": request });
+        let steps = steps::read(&call, dir.path(), false);
+        assert!(plain_shell(&steps[0].step.more).is_none());
+        assert!(
+            !steps[0]
+                .step
+                .more
+                .join(" ")
+                .contains("synthetic-private-value")
+        );
+        assert_ne!(permission_key(&call, &steps), permission_key(&call, &steps));
+    }
+    let normal = json!({ "command": "npm test" });
+    let wish = Wish::with_program(&normal, dir.path(), |_| None).unwrap();
+    assert_eq!(plain_shell(&wish.more), Some(cfg!(windows)));
+}
+
 impl Talk {
     pub(super) fn asked(&mut self, method: &str, request: Value, p: Value) {
         let terminal = matches!(
@@ -98,7 +219,7 @@ impl Talk {
             }
         }
         let steps = self.steps_of(&call);
-        let its = key(&steps);
+        let its = permission_key(&call, &steps);
         let tool = self.tools.get(&id);
         if tool.is_some_and(|t| t.passed.as_ref() == Some(&its) && !t.closed) {
             return self.choose_option(&request, options, true);
@@ -174,7 +295,7 @@ impl Talk {
                         after: r.after?,
                     }),
                     StepKind::Read => Some(Yes::Read { file: r.step.file? }),
-                    StepKind::Command => Some(Yes::Run { line: r.step.title }),
+                    StepKind::Command => run_yes(r.step.title, &r.step.more),
                     _ => None,
                 });
                 if let Some(t) = self.tools.get_mut(&tool) {
@@ -390,17 +511,8 @@ impl Talk {
         id
     }
 
-    /// The tool call with a yes that is for exactly this. `once`: that yes is used up now.
-    fn has_yes(&mut self, once: bool, fits: impl Fn(&Yes) -> bool) -> Option<String> {
-        for (id, tool) in &mut self.tools {
-            if let Some(at) = tool.yes.iter().position(&fits) {
-                if once {
-                    tool.yes.remove(at);
-                }
-                return Some(id.clone());
-            }
-        }
-        None
+    fn has_yes(&self, fits: impl Fn(&Yes) -> bool) -> bool {
+        self.tools.values().any(|t| t.yes.iter().any(&fits))
     }
 
     fn wants_write(&mut self, request: Value, p: &Value) {
@@ -413,7 +525,7 @@ impl Talk {
         };
         let (file, lf) = (read.step.file.clone(), content.replace("\r\n", "\n"));
         let known = |y: &Yes| matches!(y, Yes::Write { file: f, after } if Some(f) == file.as_ref() && *after == lf);
-        if self.has_yes(false, known).is_some() {
+        if self.has_yes(known) {
             let done = self.write_file(&path, &content);
             return self.written(&request, done);
         }
@@ -477,7 +589,7 @@ impl Talk {
             Yes::Read { file: f } | Yes::Write { file: f, .. } => Some(f) == file.as_ref(),
             Yes::Run { .. } => false,
         };
-        if self.has_yes(false, known).is_some() {
+        if self.has_yes(known) {
             let read = self.read_file(&p);
             return self.told_file(&request, read);
         }
@@ -527,15 +639,10 @@ impl Talk {
                 "Savrion can't run this: there is no command in it, or its folder isn't there.";
             return self.fail(&request, -32602, why);
         };
-        // A yes is for the command as it was asked, and not for a folder or a setting that came along later.
-        let plain = wish.more.iter().all(|m| m == crate::POWERSHELL);
-        let line = wish.title.clone();
-        if plain
-            && let Some(tool) =
-                self.has_yes(true, |y| matches!(y, Yes::Run { line: l } if *l == line))
-        {
+        if let Some(tool) = take_run(&mut self.tools, &wish.title, &wish.more) {
             return self.run(request, wish, tool);
         }
+        let line = wish.title.clone();
         let tool = self.tool_for("execute", |call| {
             steps::command_line(call).as_ref() == Some(&line)
         });

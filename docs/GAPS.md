@@ -2,6 +2,8 @@
 
 Savrion is a Windows beta. Automated tests use temporary projects and simulated services. Checks with a command-line agent and a simulated model verify the integration, but cannot predict what a live model will do.
 
+Hosted Linux and macOS checks failed on earlier code. Results after changes to path handling, permissions and process cleanup are pending.
+
 **Run Savrion as a standard user.** Agents and programs they start can use your Windows permissions. Keep a separate backup, review unfamiliar projects before running code, and use Ask me when you want to approve steps. See [Permissions](#how-much-an-agent-may-decide) and [Folder trust](#a-project-that-brings-its-own-git-settings).
 
 ## Windows integration
@@ -45,7 +47,7 @@ Built from the official types of the Claude Agent SDK, the schema of codex.exe a
 6. The engine reads the chat to build the initial list. Large-chat loading and rendering under heavy activity have only limited test coverage.
 
 ## Going on after a merge
-- Headless browser tests cover scrolling, sending, streaming, folding and resizing. Touch, direct scrollbar dragging and middle-button scrolling need desktop testing.
+- Headless browser tests cover scrolling, sending, streaming, folding and resizing. A long chat kept its spacing at 135 window heights with a slowed CPU. That case, touch, direct scrollbar dragging and middle-button scrolling still need desktop testing.
 - Savrion tells the agent when a merge refreshes its files. The response of a live Claude or Codex session has not been verified.
 
 ## Working in your own folder, and chats without one
@@ -248,7 +250,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Going on after a limit needs Savrion or its engine to run. With the computer asleep, it goes on when that wakes up.
 
 ## The browser tab
-- Page actions have been tested with simulated services and a pretend agent in the desktop window. Live model behaviour on real projects remains unverified.
+- In the Windows desktop test, a page received all 50 keystrokes from the pretend agent even though the test switched tabs during typing. Live model behaviour on real projects remains unverified.
 - A chat of Codex that began before this has no such tool: Codex only takes it when a chat begins. An ACP agent without http servers doesn't get it. OpenCode itself wasn't tried.
 - It needs Savrion's window. With the window closed the agent hears so and goes on.
 - While a page shows an `alert` or a `confirm`, the agent waits up to a minute and then hears that the page doesn't answer. Out of sight you only see such a question when you open the tab.
@@ -307,7 +309,8 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 ## Installer and updates
 - The tests cover waiting for work to finish and warning about a running website separately. Starting a website during the final shutdown check still needs a combined test.
 - If a crash leaves an incomplete setup marker, setup can refuse to continue. Keep the staging folders until the contents have been checked. The empty-folder interval at the start and end of setup is difficult to reproduce.
-- The temporary installer suite passed 23 checks using stand-ins. A separate local update run passed 15 checks using temporary app copies, simulated signing material, a local server and a pretend agent. Recovery tests include holding a program file open and retrying once it is released.
+- The temporary installer passed 26 checks with stand-in files. These covered missing folders, retrying an interrupted first install, preserving unrelated or changed files and retrying recovery after a locked file was released.
+- An earlier local update run passed 15 checks with temporary app copies, simulated signing material, a local server and a pretend agent. The latest interface passed type checks and headless update tests. Desktop checks are pending for cancellation, typing in a detached chat and retaining the automatic update setting across restarts.
 - A normal Windows installation still needs verification, including Start menu entries, uninstall registration, startup settings, interactive setup and publisher warnings.
 - How chats are kept has had only one form so far (number 1), so no real change to a newer form was tested. Only that newer data is refused and left alone.
 - Restarting while something runs that an agent started was tested in the interface and in the engine, each by itself.

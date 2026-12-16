@@ -1,5 +1,5 @@
 //! What a file is that the user adds to a message, and what the agent can use of it. The reading itself is done by this same
-//! program, started once more for one file (`--read-file`): Windows ends that one when it takes too long or too much memory,
+//! program, started once more for one file (`--read-file`): that one ends when it takes too long or too much memory,
 //! so a file that was made to do harm can't take the engine along.
 
 use crate::{files, problem};
@@ -21,6 +21,10 @@ const MEMORY: usize = 1 << 30;
 /// text of the file or a password in it.
 pub fn read_one() -> ! {
     std::panic::set_hook(Box::new(|_| {}));
+    #[cfg(target_os = "linux")]
+    if !limits::restrict_reader() {
+        std::process::exit(1);
+    }
     let mut order = String::new();
     let made = std::io::stdin()
         .read_to_string(&mut order)
@@ -143,11 +147,15 @@ fn read(order: &Order) -> Option<Made> {
         .spawn()
         .ok()?;
     // It reads nothing before it has its order, so the limits are there first.
-    let _limits = limits::on(&child);
+    #[cfg(windows)]
+    let Some(_limits) = limits::on(&child) else {
+        end(&mut child);
+        return None;
+    };
     let sent = serde_json::to_vec(order).ok();
     let to = child.stdin.take();
     let said = to.zip(sent).map(|(mut to, text)| to.write_all(&text));
-    if !matches!(said, Some(Ok(()))) || _limits.is_none() {
+    if !matches!(said, Some(Ok(()))) {
         end(&mut child);
         return None;
     }
@@ -159,6 +167,11 @@ fn read(order: &Order) -> Option<Made> {
     });
     let until = Instant::now() + LIMIT;
     while !matches!(child.try_wait(), Ok(Some(_))) {
+        #[cfg(target_os = "macos")]
+        if !limits::within_memory(&child) {
+            end(&mut child);
+            break;
+        }
         if Instant::now() > until {
             end(&mut child);
             break;
@@ -203,11 +216,45 @@ mod limits {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod limits {
-    /// Only the limit on time, here.
-    pub fn on(_: &std::process::Child) -> Option<()> {
-        let _ = super::MEMORY;
-        Some(())
+    #[cfg(target_os = "linux")]
+    pub fn restrict_reader() -> bool {
+        // An allocation failure can abort the reader. A core dump could contain a password.
+        let none = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        let mut space = none;
+        // SAFETY: the limits are local to this reader. Both structures live through each call.
+        unsafe {
+            if libc::setrlimit(libc::RLIMIT_CORE, &none) != 0
+                || libc::getrlimit(libc::RLIMIT_AS, &mut space) != 0
+            {
+                return false;
+            }
+            space.rlim_max = space.rlim_max.min(super::MEMORY as libc::rlim_t);
+            space.rlim_cur = space.rlim_cur.min(space.rlim_max);
+            libc::setrlimit(libc::RLIMIT_AS, &space) == 0
+        }
+    }
+
+    /// macOS reserves large address ranges. Check resident bytes on each wait for this child.
+    /// This can overshoot between checks, unlike the job limit on Windows.
+    #[cfg(target_os = "macos")]
+    pub fn within_memory(child: &std::process::Child) -> bool {
+        let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::uninit();
+        let size = std::mem::size_of_val(&info) as libc::c_int;
+        // SAFETY: the buffer matches PROC_PIDTASKINFO and is read only after a complete fill.
+        unsafe {
+            let got = libc::proc_pidinfo(
+                child.id() as libc::pid_t,
+                libc::PROC_PIDTASKINFO,
+                0,
+                info.as_mut_ptr().cast(),
+                size,
+            );
+            got == size && info.assume_init().pti_resident_size <= super::MEMORY as u64
+        }
     }
 }

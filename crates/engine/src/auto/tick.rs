@@ -258,9 +258,11 @@ impl Auto {
             let Some(w) = s.watched.get_mut(&id) else {
                 continue;
             };
-            let (changes, moves) = (w.changes(e, &project), w.moves());
-            if let Some(at) = s.inside.get(&id) {
-                if !moves && at.elapsed() > Duration::from_secs(3) {
+            let own = s.inside.get(&id);
+            let finished = own.is_some_and(|at| at.elapsed() > Duration::from_secs(3));
+            let changes = w.changes(e, &project, finished);
+            if own.is_some() {
+                if finished && !w.moves() {
                     s.inside.remove(&id);
                 }
                 continue;

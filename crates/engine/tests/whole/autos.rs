@@ -45,6 +45,33 @@ impl Desk {
         let mut c = self.p.command(speed, &["--fake"]);
         Engine(c.env("SAVRION_FAKE_CLOCK", self.file()).spawn().unwrap())
     }
+
+    // The watcher uses real time (on Unix it polls). Advance the test clock only
+    // after the engine has recorded this version of the file.
+    async fn noticed(&self, project: &Project, name: &str) {
+        let snapshot = self
+            .p
+            .data()
+            .join("auto/files")
+            .join(format!("{}.json", project.id));
+        let meta = std::fs::metadata(self.p.project().join(name)).unwrap();
+        let modified = meta
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap();
+        let expected = serde_json::json!([meta.len(), modified.as_millis()]);
+        for _ in 0..600 {
+            if let Ok(bytes) = std::fs::read(&snapshot)
+                && let Ok(files) = serde_json::from_slice::<serde_json::Value>(&bytes)
+                && files[name] == expected
+            {
+                return;
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+        panic!("Watcher missed {name} {expected} in {}", snapshot.display());
+    }
 }
 
 pub fn plan(project: &Project, starts: Starts) -> AutoPlan {
@@ -462,7 +489,7 @@ async fn changed_files_start_it_once_they_are_quiet() {
     p.first = Some("cd .".into());
     let id = w.auto(set(None, p, true)).await.id;
     // The engine learns how the files are now.
-    sleep(Duration::from_secs(1)).await;
+    d.noticed(&project, "src/cart.js").await;
     let write = |name: &str, text: &str| {
         let file = d.p.project().join(name);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -470,10 +497,10 @@ async fn changed_files_start_it_once_they_are_quiet() {
     };
     write("src/cart.js", "other");
     write("out/a.md", "ignored");
-    sleep(Duration::from_secs(4)).await;
+    d.noticed(&project, "src/cart.js").await;
     write("docs/a.md", "one");
     // The engine notices it, and waits: no minute has passed yet.
-    sleep(Duration::from_secs(4)).await;
+    d.noticed(&project, "docs/a.md").await;
     w.quiet(&id, 0).await;
     d.clock("2026-12-14T07:04:30Z");
     let run = w.over(&id, 1).await;
@@ -487,7 +514,7 @@ async fn changed_files_start_it_once_they_are_quiet() {
     std::fs::write(d.p.project().join("docs/a.md"), "two, longer").unwrap();
     let _engine = d.start("50");
     let mut w = d.p.window().await;
-    sleep(Duration::from_secs(4)).await;
+    d.noticed(&project, "docs/a.md").await;
     d.clock("2026-12-14T07:20:00Z");
     w.over(&id, 2).await;
     d.clock("2026-12-14T08:20:00Z");
@@ -511,18 +538,10 @@ async fn its_own_edits_in_the_project_folder_never_start_it_again() {
     );
     (p.works, p.text) = (Some(WorksIn::Folder), "fix the total".into());
     let id = w.auto(set(None, p, true)).await.id;
-    // On a busy computer the engine can learn later how the files were, and then the first change is nothing new.
-    for n in 1..=6 {
-        sleep(Duration::from_secs(1)).await;
-        std::fs::write(d.p.project().join("a.md"), "mine ".repeat(n)).unwrap();
-        sleep(Duration::from_secs(4)).await;
-        d.clock(&format!("2026-12-14T07:{n}0:00Z").replace(":60:", ":59:"));
-        sleep(Duration::from_millis(500)).await;
-        let _ = w.runs(&id).await;
-        if w.autos[&id].running.is_some() || !w.autos[&id].runs.is_empty() {
-            break;
-        }
-    }
+    d.noticed(&project, "src/cart.js").await;
+    std::fs::write(d.p.project().join("a.md"), "mine").unwrap();
+    d.noticed(&project, "a.md").await;
+    d.clock("2026-12-14T07:10:00Z");
     let task = w.its_task(&id).await;
     w.allow_all(&task, TaskState::Done).await;
     let run = w.over(&id, 1).await;
@@ -532,13 +551,14 @@ async fn its_own_edits_in_the_project_folder_never_start_it_again() {
         before,
         "it worked in the folder itself"
     );
+    d.noticed(&project, "src/cart.js").await;
     sleep(Duration::from_secs(7)).await;
     d.clock("2026-12-14T08:10:00Z");
     w.quiet(&id, 1).await;
 
     // What you change after it does count.
     std::fs::write(d.p.project().join("a.md"), "mine again").unwrap();
-    sleep(Duration::from_secs(4)).await;
+    d.noticed(&project, "a.md").await;
     d.clock("2026-12-14T09:10:00Z");
     let task = w.its_task(&id).await;
     let Some(AutoRun {
@@ -591,13 +611,13 @@ async fn a_merge_starts_it_but_never_its_own_merge() {
     // What the test agent does with these words isn't there yet.
     p.text = "make a snake game".into();
     let files = w.auto(set(None, p, true)).await.id;
-    sleep(Duration::from_secs(1)).await;
+    d.noticed(&project, "src/cart.js").await;
     w.auto(Call::AutoRunNow { id: files.clone() }).await;
     let task = w.its_task(&files).await;
     w.allow_all(&task, TaskState::Ready).await;
     w.over(&files, 1).await;
     merge(&mut w, &task).await;
-    sleep(Duration::from_secs(5)).await;
+    d.noticed(&project, "index.html").await;
     d.clock("2026-12-14T09:10:00Z");
     w.quiet(&files, 1).await;
     w.quiet(&after, 1).await;

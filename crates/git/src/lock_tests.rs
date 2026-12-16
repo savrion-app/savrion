@@ -95,19 +95,37 @@ fn a_lock_that_was_there_stays() {
 #[test]
 fn while_another_git_is_busy_the_lock_stays_and_the_user_hears_it() {
     let p = new();
+    // On Unix Git normally cleans up its own index.lock on SIGTERM. Give the
+    // other Git its own real index lock that must survive our cleanup.
+    let lock = p.dot("other.index.lock");
     let mut busy = None;
     let said = p.stopped(|| {
         let mut c = sys::command(Path::new("git"));
-        c.current_dir(p.top.join(".git/refs")).args(["hash-object", "--stdin"]);
+        c.current_dir(p.top.join(".git/refs"))
+            .env("GIT_WORK_TREE", &p.top)
+            .env("GIT_INDEX_FILE", p.dot("other.index"))
+            .args(["update-index", "--index-info"]);
         busy = Some(c.stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap());
-        std::thread::sleep(Duration::from_millis(500));
+        let began = Instant::now();
+        while !lock.exists() {
+            assert!(began.elapsed() < Duration::from_secs(20), "the second Git never locked its index");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     });
-    let lock = p.dot("index.lock");
     assert!(lock.exists());
-    assert!(said.text.contains("delete this file") && said.text.contains("index.lock"), "{said:?}");
+    // On Windows a hard stop leaves our own lock too. Git cannot safely
+    // distinguish it from the other process's lock while both are present.
+    #[cfg(windows)]
+    assert!(p.dot("index.lock").exists());
+    assert!(
+        said.text.contains("delete this file")
+            && said.detail.as_deref().is_some_and(|s| s.contains("other.index.lock")),
+        "{said:?}"
+    );
     let mut busy = busy.unwrap();
     drop(busy.stdin.take());
-    busy.wait().unwrap();
+    assert!(busy.wait().unwrap().success());
+    assert!(!lock.exists());
 }
 
 /// In another repository it doesn't matter.
@@ -280,20 +298,35 @@ fn the_lock_of_a_branch_goes_too() {
 fn the_stop_of_extras_leaves_nothing() {
     let p = new();
     fs::create_dir_all(p.dot("hooks")).unwrap();
-    fs::write(p.dot("hooks/pre-commit"), "#!/bin/sh\ntrap '' INT\nsleep 30\n").unwrap();
+    let hook = p.dot("hooks/pre-commit");
+    fs::write(&hook, "#!/bin/sh\ntrap '' INT TERM\ni=0\nwhile [ \"$i\" -lt 300 ]; do echo x >> hook-started || exit 1; sleep 0.1; i=$((i+1)); done\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o700)).unwrap();
+    }
     p.users(&["add", "a.txt"]);
     let stop = AtomicBool::new(false);
-    let run = p.git.git.user(&p.top).args(["commit", "-a", "-m", "x"]);
+    // Normally all hooks are disabled. Let just this fixture run so Stop
+    // races with neither the creation nor the release of Git's lock.
+    let run = p.git.git.user(&p.top).set("core.hooksPath", ".git/hooks").args(["commit", "-a", "-m", "x"]);
+    let beat = p.top.join("hook-started");
     std::thread::scope(|s| {
         let does = s.spawn(|| run.watch(&stop, |_: &str| ()));
         let began = Instant::now();
-        while !p.dot("index.lock").exists() {
+        while !beat.exists() {
             assert!(began.elapsed() < Duration::from_secs(20) && !does.is_finished(), "it never had its lock");
             std::thread::sleep(Duration::from_millis(5));
         }
+        assert!(p.dot("index.lock").exists());
         stop.store(true, Ordering::Relaxed);
-        does.join().unwrap().unwrap();
+        assert_eq!(does.join().unwrap().unwrap().0, -1);
+        assert!(began.elapsed() < Duration::from_secs(25), "Stop waited for the hook to finish");
     });
+    let size = || fs::metadata(&beat).unwrap().len();
+    let was = size();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(size(), was, "the hook still runs");
     assert!(!p.dot("index.lock").exists());
     p.users(&["add", "a.txt"]);
 }
