@@ -971,7 +971,7 @@ dependencies = [
  "computer",
  "documents",
  "flate2",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "git",
  "github",
  "libc",
@@ -2795,7 +2795,7 @@ dependencies = [
 name = "proxy"
 version = "0.1.0"
 dependencies = [
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "protocol",
  "tokio",
  "windows-sys 0.61.2",
