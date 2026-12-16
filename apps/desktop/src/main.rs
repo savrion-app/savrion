@@ -48,11 +48,10 @@ struct Remembered {
 }
 
 fn startup_problem(text: &str) {
-    if seam(text).is_some() {
-        return;
-    }
+    #[cfg(not(windows))]
+    let _ = seam(text);
     #[cfg(windows)]
-    {
+    if seam(text).is_none() {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
         let message: Vec<_> = text.encode_utf16().chain([0]).collect();
         let title: Vec<_> = "Savrion".encode_utf16().chain([0]).collect();

@@ -63,7 +63,8 @@ await withEdge(async (p) => {
     await wait(500); await press('Change', '.cl-p'); await sees('Which of these goes first?')
   })
   await part('folder', async () => {
-    const get = async () => { await side(); await p.run(`document.querySelector('.side-l h2 [aria-label^="More for tidepool"]').click()`); await press('Get what’s new', '.menu') }
+    const more = '.side-l h2 [aria-label^="More for tidepool"]'
+    const get = async () => { await side(); await there(more); await p.run(`document.querySelector(${str(more)}).click()`); await press('Get what’s new', '.menu') }
     await open('?full&still'); await get(); await sees('3 commits from origin/main are in your folder now')
     await open('?full&still&newclash'); await get(); await there('.dialog'); assert.match(await text('.dialog'), /Nothing changed in your folder.*retry\.ts.*profile\.tsx.*try again/i); await shot('folder'); await press('Close', '.dialog')
   })

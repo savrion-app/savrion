@@ -81,6 +81,10 @@ impl Real {
 }
 
 impl Outside for Real {
+    #[cfg(not(windows))]
+    fn tell(&self, _: &Notice) {}
+
+    #[cfg(windows)]
     fn tell(&self, notice: &Notice) {
         let (Notice::Asked { task, .. }
         | Notice::Done { task, .. }
@@ -89,7 +93,6 @@ impl Outside for Real {
         if crate::chats::seen(&self.app, task) {
             return;
         }
-        #[cfg(windows)]
         if let Some((tag, xml)) = news::toast(notice) {
             let app = self.app.clone();
             let _ = crate::toast::show(&tag, &xml, Arc::new(move |args| act(&app, &args)));

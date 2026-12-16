@@ -15,6 +15,7 @@ use crate::{link, place};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
+#[cfg(windows)]
 use std::time::Duration;
 use tauri::Manager;
 
@@ -29,6 +30,13 @@ pub struct Area {
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
+#[cfg_attr(
+    not(windows),
+    expect(
+        dead_code,
+        reason = "The same requests deserialize everywhere, but only WebView2 reads their payloads"
+    )
+)]
 pub enum Do {
     /// An address on this computer, or else (`path`) an html file of the project. Makes the page when there is none.
     Open {
@@ -109,6 +117,7 @@ pub enum Do {
 pub struct Who {
     pub task: String,
     /// One for each project, so that no project sees the cookies of another one. `localhost` is the same site in all of them.
+    #[cfg(windows)]
     pub profile: String,
     pub top: PathBuf,
 }
@@ -132,10 +141,18 @@ fn person(app: &tauri::AppHandle, task: String, project: &str) -> Result<Who, St
         .state::<link::Link>()
         .task_folder(&place::data(), &task)
         .ok_or("This task isn't there.")?;
-    // The name of a profile has rules of its own.
-    let letters = project.chars().filter(char::is_ascii_alphanumeric);
-    let profile = format!("p{}", letters.take(60).collect::<String>());
-    Ok(Who { task, profile, top })
+    #[cfg(not(windows))]
+    let _ = project;
+    Ok(Who {
+        task,
+        // The name of a profile has rules of its own.
+        #[cfg(windows)]
+        profile: {
+            let letters = project.chars().filter(char::is_ascii_alphanumeric);
+            format!("p{}", letters.take(60).collect::<String>())
+        },
+        top,
+    })
 }
 
 #[cfg(windows)]
@@ -187,6 +204,7 @@ fn last(task: &str) -> Option<Value> {
     serde_json::from_slice(&text).ok()
 }
 
+#[cfg(windows)]
 fn keep_last(task: &str, what: &Value) {
     let dir = folder().join("last");
     let _ = std::fs::create_dir_all(&dir);
@@ -194,6 +212,7 @@ fn keep_last(task: &str, what: &Value) {
 }
 
 /// Pictures of tasks that weren't opened for a month.
+#[cfg(windows)]
 fn sweep() {
     let month = Duration::from_secs(30 * 24 * 3600);
     let files = std::fs::read_dir(folder().join("last"));
@@ -207,6 +226,7 @@ fn sweep() {
 }
 
 /// How long a page that nobody looks at stays in memory. `SAVRION_BROWSER_REST`, in milliseconds, is for tests.
+#[cfg(windows)]
 fn rest() -> Duration {
     let own = std::env::var("SAVRION_BROWSER_REST").ok();
     own.and_then(|ms| ms.parse().ok())

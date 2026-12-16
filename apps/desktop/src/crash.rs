@@ -45,6 +45,7 @@ pub struct Crash {
 /// What of WebView2 went away.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Gone {
+    #[cfg(windows)]
     Page,
     /// All of it, so nothing can be loaded in this window anymore.
     Everything,
@@ -74,15 +75,18 @@ pub fn gone(window: &WebviewWindow, what: Gone) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .next(Instant::now());
+    #[cfg(windows)]
     let had_stopped = crash.stopped.load(Ordering::SeqCst);
     let window = window.clone();
     match (what, wait) {
+        #[cfg(windows)]
         (Gone::Page, Some(wait)) if !had_stopped => {
             crash.back.store(true, Ordering::SeqCst);
             after(window, wait, |w| {
                 let _ = w.reload();
             });
         }
+        #[cfg(windows)]
         (Gone::Page, _) if !had_stopped => {
             crash.stopped.store(true, Ordering::SeqCst);
             after(window, Duration::ZERO, |w| {

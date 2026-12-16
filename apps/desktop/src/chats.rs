@@ -572,6 +572,7 @@ pub fn came_back(app: &AppHandle, label: &str) -> Option<&'static str> {
 }
 
 /// Whether the user looks at a window that says it already. The main one does for every task, because it has the sidebar.
+#[cfg(windows)]
 pub fn seen(app: &AppHandle, task: &str) -> bool {
     let at = |label: &str| {
         app.get_webview_window(label).is_some_and(|w| {

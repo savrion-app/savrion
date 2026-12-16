@@ -8,7 +8,7 @@
     "demo": "vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn",
     "check": "tsc --noEmit",
     "test": "node --test test/unit.mjs test/words.mjs test/prompt.mjs test/settings.mjs test/find.mjs test/looks.mjs test/autowords.mjs test/github.mjs",
-    "test:click": "npm run demo && node test/agentpage.mjs && node test/chat.mjs && node test/follow.mjs && node test/box.mjs && node test/safe.mjs && node test/frame.mjs && node test/click.mjs && node test/panel.mjs && node test/subagents.mjs && node test/merge.mjs && node test/clash.mjs && node test/runs.mjs && node test/web.mjs && node test/folder.mjs && node test/computer.mjs && node test/autos.mjs && node test/pulls.mjs && node test/settings-click.mjs && node test/ready.mjs && node test/pays.mjs && node test/agents.mjs && node test/plugins.mjs && node test/accounts.mjs && node test/chats.mjs && node test/windows.mjs && node test/files.mjs && node test/feedback.mjs && node test/updates.mjs && node test/allowed.mjs && node test/pending.mjs",
+    "test:click": "npm run demo && node test/click-groups.mjs",
     "sizes": "npm run demo && node test/sizes.mjs"
   },
   "dependencies": {

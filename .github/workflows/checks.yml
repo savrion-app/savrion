@@ -61,7 +61,7 @@ jobs:
       - name: Build the pretend programs for the tests
         run: cargo build --workspace --examples --locked
       - name: Tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       - name: The types for the interface are up to date
         run: git ls-files --error-unmatch ui/src/protocol.ts && git diff --exit-code -- ui/src/protocol.ts
 
@@ -88,10 +88,25 @@ jobs:
         run: node ui/test/math-font.mjs ui/dist
       - name: Tests
         run: npm --prefix ui test
-      # These and the size checks draw the real interface in Edge, with the fonts of Windows.
-      - name: Clicking and keys
-        if: runner.os == 'Windows'
-        run: npm --prefix ui run test:click
+
+  clicks:
+    name: Clicking and keys, part ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run test:click -- ${{ strategy.job-index }}/${{ strategy.job-total }}
 
   sizes:
     name: Screen sizes, part ${{ matrix.part }}
