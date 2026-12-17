@@ -7,7 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "demo": "vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn",
     "check": "tsc --noEmit",
-    "test": "node --test test/unit.mjs test/words.mjs test/prompt.mjs test/settings.mjs test/find.mjs test/looks.mjs test/autowords.mjs test/github.mjs",
+    "test": "node --test --test-concurrency=1 test/unit.mjs test/words.mjs test/prompt.mjs test/settings.mjs test/find.mjs test/looks.mjs test/autowords.mjs test/github.mjs",
     "test:click": "npm run demo && node test/click-groups.mjs",
     "sizes": "npm run demo && node test/sizes.mjs"
   },
