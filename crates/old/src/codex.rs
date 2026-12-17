@@ -85,7 +85,7 @@ struct Meta {
     began: Option<u64>,
 }
 
-pub fn head(file: &Path, names: &HashMap<String, String>) -> Head {
+pub fn head(file: &Path, names: &HashMap<String, String>, show: impl FnOnce(&str) -> String) -> Head {
     let Some((size, modified)) = stamp(file) else {
         return Head::Broken;
     };
@@ -122,9 +122,11 @@ pub fn head(file: &Path, names: &HashMap<String, String>) -> Head {
     }
     let last = text::tail(file, size).iter().find_map(|v| text::millis(str(v, "timestamp"))).unwrap_or(modified);
     let name = names.get(&meta.session).filter(|n| !n.trim().is_empty()).unwrap_or(&first);
+    let title = show(name);
     Head::Chat(Box::new(Found {
         agent: AgentKind::Codex,
-        title: text::title(name),
+        title_changed: title != *name,
+        title,
         session: meta.session,
         file: file.into(),
         cwd: meta.cwd,

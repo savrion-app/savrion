@@ -56,7 +56,7 @@ export function Trouble() {
   const there = t?.problem.kind === 'git_missing' && !world.git
   if (!t) return null
   const { problem: p, again } = t, folder = p.detail ?? ''
-  const go = () => { close(); again?.() }
+  const go = () => { if (trouble.now === t) { again?.(); close() } }
   if (p.kind === 'git_missing') return <Dialog label="Git is missing" close={close} className="ask"><h2>{there ? 'Git is here' : 'A project needs Git'}</h2>
     <p>{there ? 'Savrion found it. You can go on now.' : `${p.text} Savrion uses it to know what changed and to undo it. It’s free. Come back after you installed it. Until then you can chat and make files without a project.`}</p>
     <div className="acts"><B h={34} k="gho" onClick={close}>Not now</B>{there ? <B data-first k="pri" h={34} onClick={go}>Go on</B> : <><B h={34} off={busy} onClick={() => once(looks)}>{busy ? 'Looking' : 'Check again'}</B><B data-first k="pri" h={34} icon="external-link" onClick={getGit}>Get Git</B></>}</div></Dialog>

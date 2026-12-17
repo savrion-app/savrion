@@ -650,6 +650,23 @@ async fn one_that_never_answers_is_ended_with_plain_words() {
     assert_eq!(c.gone().await.unwrap().kind, ProblemKind::SignedOut);
 }
 
+#[test]
+fn checking_an_agent_needs_a_chat_before_it_is_ready() {
+    let refused = json!({"error":{"code":-32603,"message":"private diagnostic"}});
+    let missing = json!({"result":{"configOptions":[]}});
+    let blank = json!({"result":{"sessionId":"  "}});
+    let malformed = json!({"result":{"sessionId":42}});
+    let conflicting = json!({"error":{"code":-32603},"result":{"sessionId":"ignored"}});
+    for reply in [refused, missing, blank, malformed, conflicting] {
+        let trouble = checked_chat(&reply).unwrap_err();
+        assert!(!trouble.is_empty() && !trouble.contains("private diagnostic"));
+    }
+    let login = json!({"error":{"code":-32000}});
+    assert_eq!(checked_chat(&login), Ok(None));
+    let retry = json!({"result":{"sessionId":"chat-2"}});
+    assert_eq!(checked_chat(&retry), Ok(Some(&retry["result"])));
+}
+
 #[tokio::test]
 async fn a_look_tells_what_it_has_and_starts_nothing_that_is_off() {
     let kind = add("looked-at", "");

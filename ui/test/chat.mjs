@@ -108,6 +108,65 @@ await withEdge(async (p) => {
     assert.equal(await p.run(() => (window.opened ?? []).length), 0); await pick('Open the page'); await until(p, has('Open the page'), 'the line')
     assert.deepEqual(await p.run(() => window.opened), ['https://tracker.example.com/sign-in?from=savrion&next=%2Fprojects%2Fcoach%2Fnew'])
   })
+  await test('progress and activity stay separate and the composer stays anchored after answering', async () => {
+    await p.size(1030, 660)
+    await p.open('?empty&copies&speed=2')
+    await until(p, 'document.documentElement.dataset.parts !== undefined && document.querySelector(".box textarea")', 'start')
+    await p.run(() => dropFolder('C:\\Projects\\tidepool'))
+    await until(p, 'document.querySelector(".box")?.innerText.includes("tidepool")', 'folder')
+    await p.run(() => document.querySelector('.box textarea').focus())
+    await p.type('Fix double charges on retry.')
+    await p.key('Enter')
+    await until(p, 'document.querySelector(".card .answer")', 'question')
+    await wait(750)
+    await p.key('2', { alt: true })
+    await until(p, has('2 of 2'), 'second part')
+    await wait(750)
+    await p.key('1', { alt: true })
+    await until(p, has('Choose this one'), 'answer selected')
+    await p.key('Enter')
+    await until(p, 'document.querySelector(".dock .todo + .busy:not(:empty)") && !document.querySelector(".dock .card")', 'work resumes')
+    const gaps = await p.run(() => {
+      const bounds = (s) => document.querySelector('.dock ' + s).getBoundingClientRect()
+      return {
+        activity: bounds('.busy').top - bounds('.todo').bottom,
+        bottom: document.querySelector('.dock').getBoundingClientRect().bottom - bounds('.box').bottom,
+      }
+    })
+    assert.ok(gaps.activity >= 0 && gaps.bottom <= 24, JSON.stringify(gaps))
+  })
+  await test('small chat keeps Send in reach with two queued messages, a long draft and files', async () => {
+    await open('?full&still&notes&long', 'Upgrade to Vite')
+    await p.size(480, 400)
+    await until(p, 'document.querySelectorAll(".dock .q").length === 2 && document.querySelector(".busy.said")', 'both queues and activity')
+    await p.run(() => document.querySelector('.box textarea').focus())
+    await p.type('Line of the draft.\n'.repeat(10))
+    await p.run(() => dropFiles(['C:\\Users\\sam\\a.docx', 'C:\\Users\\sam\\b.pdf']))
+    await until(p, 'document.querySelectorAll(".box .chip").length === 2', 'attachments')
+    const layout = await p.run(() => {
+      const rect = (s) => document.querySelector(s).getBoundingClientRect()
+      const send = rect('.box .send')
+      return { bottom: innerHeight - send.bottom, history: rect('[data-chat]').height, queue: rect('.queue').height, hit: !!document.elementFromPoint(send.x + send.width / 2, send.y + send.height / 2)?.closest('.send') }
+    })
+    assert.ok(layout.bottom >= 0 && layout.hit && layout.history > 0 && layout.queue > 0, JSON.stringify(layout))
+  })
+  await test('small chat shows Undo as soon as the question goes away', async () => {
+    await open('?full&still&long', 'Try the mig')
+    await p.size(480, 400)
+    await until(p, 'document.querySelector(".card .acts")?.innerText.includes("Allow")', 'permission'); await wait(800)
+    await p.key('1', { alt: true })
+    await until(p, '[...document.querySelectorAll(".b")].some((b) => b.innerText.startsWith("Undo"))', 'the answer')
+    const visible = await p.run(async () => {
+      // Check the space immediately, then hit-test after the answer glides into place.
+      if (!document.querySelector('[data-chat]').clientHeight) return false
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const undo = [...document.querySelectorAll('.b')].find((b) => b.innerText.startsWith('Undo'))
+      await Promise.allSettled(undo.closest('.rows').getAnimations().map((a) => a.finished))
+      const r = undo.getBoundingClientRect()
+      return undo.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    })
+    assert.ok(visible, 'Undo is visible and can be clicked')
+  })
   await test('text from before a question is never its answer', async () => {
     await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('.box')?.innerText.includes('tidepool')`, 'the box')
     await wait(150); await p.type('Fix the double charge'); await p.key('Enter'); await until(p, has('1m 0s').replace('1m 0s', 'Claude'), 'the chat'); await wait(400)

@@ -409,6 +409,10 @@ pub async fn check(mut info: AgentInfo, models: bool) -> AgentInfo {
         return info;
     }
     let trouble = look(&mut info, kind, &program, models).await.err();
+    if trouble.is_some() {
+        // The engine uses a version to decide it can skip opening a chat on the next check.
+        info.version = None;
+    }
     if let Some(acp) = &mut info.acp {
         acp.trouble = trouble;
     }
@@ -440,6 +444,18 @@ async fn look(
     done
 }
 
+fn checked_chat(new: &Value) -> Result<Option<&Value>, String> {
+    if new["error"]["code"] == -32000 {
+        return Ok(None);
+    }
+    let chat = &new["result"];
+    let id = chat["sessionId"].as_str().unwrap_or_default();
+    if new.get("error").is_some() || id.trim().is_empty() {
+        return Err("The agent started but couldn't open a chat.".into());
+    }
+    Ok(Some(chat))
+}
+
 async fn greet(
     info: &mut AgentInfo,
     ran: &mut Ran,
@@ -462,11 +478,10 @@ async fn greet(
         json!({ "cwd": folder, "mcpServers": [] }),
     )
     .await?;
-    if new["error"]["code"] == -32000 {
+    let Some(chat) = checked_chat(&new)? else {
         info.signed_in = Some(false);
         return Ok(());
-    }
-    let chat = &new["result"];
+    };
     let options = chat["configOptions"]
         .as_array()
         .cloned()
@@ -493,7 +508,7 @@ async fn greet(
     // Nobody needs that chat.
     let can = &r["agentCapabilities"]["sessionCapabilities"];
     for method in ["delete", "close"] {
-        if can[method].is_object() && chat["sessionId"].is_string() {
+        if can[method].is_object() {
             let params = json!({ "sessionId": chat["sessionId"] });
             let _ = timeout(
                 Duration::from_secs(3),

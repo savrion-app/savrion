@@ -16,6 +16,8 @@ We welcome reports about permission prompts being bypassed, secrets in output, u
 
 ## Downloads and fixes
 
-The first Windows beta is unsigned. If you have doubts about where an installer came from, cancel. See the [download FAQ](docs/guide/faq.md).
+The beta installer lacks a Windows publisher signature. If you have doubts about where an installer came from, cancel. See the [download FAQ](docs/guide/faq.md).
+
+For automatic updates, Savrion checks a separate signature on the release information and verifies that the download matches it. This check doesn’t cover the first installer you download yourself.
 
 Security fixes target the newest release. There is no paid bounty program.

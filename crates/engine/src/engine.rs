@@ -12,7 +12,7 @@ use protocol::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime};
 use store::{Extra, Store};
 use tokio::sync::Notify;
@@ -29,6 +29,10 @@ pub struct Engine {
     /// What windows don't see of a task. Written together with the task itself.
     pub extras: Mutex<HashMap<Id, Extra>>,
     workers: Mutex<HashMap<Id, UnboundedSender<(Call, Asker)>>>,
+    /// A task cannot join a project between the removal snapshot and ProjectGone.
+    /// Also records user actions that can change files while the task looks idle.
+    project_changes: Mutex<HashMap<Id, Action>>,
+    count_saved: Condvar,
     /// Tells the worker of a task to count its changes again.
     pub differs: Mutex<HashMap<Id, Arc<Notify>>>,
     /// How long turns took, for the estimates in `AgentInfo`.
@@ -58,6 +62,8 @@ pub struct Engine {
     pub caps: crate::caps::Caps,
     /// OpenCode and the agents that the user added.
     pub own: crate::own_agents::OwnAgents,
+    /// One complete refresh at a time. Within a refresh the agents still answer in parallel.
+    agent_refresh: tokio::sync::Mutex<()>,
     /// The names behind `@` in the message box.
     pub finder: crate::find::Finder,
     /// Skills, tool servers and plugins of the agents, and which of them are off.
@@ -68,6 +74,23 @@ pub struct Engine {
     pub serving: task::programs::Serving,
     /// The plan of the test agent with `--fake`, as `SAVRION_FAKE_LIMITS` says.
     pub pretend: Vec<Limit>,
+}
+
+enum Action {
+    Editing,
+    SavingCount,
+}
+
+/// A file operation keeps its place without holding the mutex during I/O.
+pub(crate) struct ProjectAction(Arc<Engine>, Id);
+
+impl Drop for ProjectAction {
+    fn drop(&mut self) {
+        let finished = lock(&self.0.project_changes).remove(&self.1);
+        if matches!(finished, Some(Action::SavingCount)) {
+            self.0.count_saved.notify_all();
+        }
+    }
 }
 
 /// Who waits for a reply. Every request gets exactly one, also when a worker breaks.
@@ -154,6 +177,8 @@ impl Engine {
             quit: Notify::new(),
             extras: Mutex::default(),
             workers: Mutex::default(),
+            project_changes: Mutex::default(),
+            count_saved: Condvar::new(),
             differs: Mutex::default(),
             clones: Mutex::default(),
             signing: Mutex::default(),
@@ -165,6 +190,7 @@ impl Engine {
             accounts: crate::accounts::Accounts::open(data),
             caps: crate::caps::Caps::open(data, fake),
             own: crate::own_agents::OwnAgents::open(data),
+            agent_refresh: Default::default(),
             finder: Default::default(),
             plugins: crate::plugins::Plugins::open(data, fake),
             terms: Terms::default(),
@@ -218,7 +244,8 @@ impl Engine {
         }
     }
 
-    fn load_tasks(&self, wanted: impl Fn(&Task) -> bool) -> Result<(), Problem> {
+    fn load_tasks(&self, wanted: impl Fn(&Task) -> bool) -> Result<Vec<Id>, Problem> {
+        let mut wake = Vec::new();
         for (mut t, mut x) in self.store.tasks().map_err(disk)? {
             if wanted(&t) {
                 self.one_place(&t);
@@ -244,11 +271,18 @@ impl Engine {
                 if let Err(p) = half {
                     (t.state, t.problem) = (TaskState::Failed, Some(p));
                 }
+                let _guard = lock(&self.project_changes);
+                if !wanted(&t) {
+                    continue;
+                }
+                if Hub::waits(&t) || x.going.is_some() {
+                    wake.push(t.id.clone());
+                }
                 lock(&self.extras).insert(t.id.clone(), x);
                 self.hub.change(Change::Task { task: t });
             }
         }
-        Ok(())
+        Ok(wake)
     }
 
     pub fn call(self: &Arc<Self>, call: Call, to: Asker) {
@@ -732,13 +766,37 @@ impl Engine {
 
     /// Ends the worker of a task that has nothing to do, so that someone else can change the task. False: it's busy.
     pub fn let_go(&self, id: &Id) -> bool {
+        let active = lock(&self.project_changes);
+        if active.contains_key(id) {
+            return false;
+        }
         let mut workers = lock(&self.workers);
         let free = |t: Task| !busy(t.state) && t.queue.is_empty() && t.state != TaskState::Merging;
         let free = !workers.contains_key(id) || self.hub.task(id).is_some_and(free);
         if free {
             workers.remove(id);
+            // A count from this worker may finish after the import replaces the chat.
+            lock(&self.differs).remove(id);
         }
         free
+    }
+
+    /// A window could have opened one of these chats again after let_go.
+    /// Keep a replacement worker from starting with pre-import state.
+    pub(crate) fn register_import(&self, tasks: Vec<(Task, Extra)>) -> Result<(), Problem> {
+        let workers = lock(&self.workers);
+        if tasks
+            .iter()
+            .any(|(t, _)| workers.get(&t.id).is_some_and(|w| !w.is_closed()))
+        {
+            return Err(problem("A chat was opened during import. Try again.", None));
+        }
+        self.store.put_tasks(&tasks).map_err(disk)?;
+        for (task, x) in tasks {
+            lock(&self.extras).insert(task.id.clone(), x);
+            self.hub.change(Change::Task { task });
+        }
+        Ok(())
     }
 
     /// What would be lost if the engine ended now, in words for the user.
@@ -818,8 +876,10 @@ impl Engine {
         let (tx, rx) = unbounded_channel();
         workers.insert(id.clone(), tx.clone());
         let (e, id) = (self.clone(), id.clone());
+        // Register this worker's notification handle before removal can disconnect it.
+        let worker = Worker::new(e.clone(), task, extra);
         tokio::spawn(async move {
-            let work = tokio::spawn(Worker::new(e.clone(), task, extra).run(rx));
+            let work = tokio::spawn(worker.run(rx));
             // One broken task never hurts another. Dropping its agent has stopped that too.
             if let Err(broke) = work.await {
                 recover::worker_broke(&e, &id, broke.to_string());
@@ -839,6 +899,8 @@ impl Engine {
     }
 
     pub async fn check_agents(&self) -> Vec<AgentInfo> {
+        // A second probe must wait for session/new and its sign-in result before it can reuse the first.
+        let _refresh = self.agent_refresh.lock().await;
         let known = self.hub.agents();
         // The real checks ask installed tools about accounts. Even a disabled
         // or missing tool in the fixture must not consult the user's profile.
@@ -962,11 +1024,35 @@ impl Engine {
         }
     }
 
-    pub(crate) fn add_project(&self, folder: &str) -> Result<Reply, Problem> {
+    /// The project can move or go away while an import, task or move is being prepared.
+    /// Check the folder and publish under the same lock as project removal.
+    pub(crate) fn with_current_project<T>(
+        &self,
+        original: &Project,
+        run: impl FnOnce(Project) -> Result<T, Problem>,
+    ) -> Result<T, Problem> {
+        let _guard = lock(&self.project_changes);
+        run(self.checked_project(&original.id, Some(&original.folder))?)
+    }
+
+    /// Called while holding project_changes.
+    fn checked_project(&self, id: &Id, folder: Option<&str>) -> Result<Project, Problem> {
+        let current = self.hub.project(id).ok_or_else(project_gone)?;
+        if folder != Some(current.folder.as_str()) {
+            return Err(problem(
+                "This project moved. Try again in its new folder.",
+                None,
+            ));
+        }
+        Ok(current)
+    }
+
+    pub(crate) fn add_project(self: &Arc<Self>, folder: &str) -> Result<Reply, Problem> {
         let found = self.git.look(Path::new(folder))?;
         self.git.ask_programs(&found.folder)?;
         let folder = found.folder.to_string_lossy().into_owned();
         // Made from the folder, so a project that was taken out gets its tasks back when you add it again.
+        let guard = lock(&self.project_changes);
         let id = crate::moved::number_of(self, &folder)?;
         computer::keep_out(&found.folder);
         let works = self.hub.project(&id).and_then(|p| p.works);
@@ -984,10 +1070,20 @@ impl Engine {
             works,
         };
         self.store.put_project(&project).map_err(disk)?;
+        self.bring.invalidate(&project.id);
         self.hub.change(Change::Project {
             project: project.clone(),
         });
-        self.load_tasks(|t| t.project == project.id && self.hub.task(&t.id).is_none())?;
+        drop(guard);
+        let wake = self.load_tasks(|t| {
+            t.project == project.id
+                && !self.hub.has_task(&t.id)
+                && self.hub.project(&project.id).is_some()
+        })?;
+        for id in wake {
+            self.worker(&id);
+        }
+        self.bring.resume();
         self.count_tasks(&project.id);
         Ok(Reply::Project {
             project: self.hub.project(&project.id).unwrap_or(project),
@@ -1027,7 +1123,7 @@ impl Engine {
     }
 
     /// Runs in its own thread. Progress goes to every window, at most when it changes.
-    fn clone_project(&self, id: &Id, url: &str, into: &str) -> Result<Reply, Problem> {
+    fn clone_project(self: &Arc<Self>, id: &Id, url: &str, into: &str) -> Result<Reply, Problem> {
         if !clone_name(id) {
             return Err(problem(
                 "This clone needs a name of letters, digits, - and _.",
@@ -1108,33 +1204,96 @@ impl Engine {
         }
         t.folder = Some(top.to_string_lossy().into_owned());
         self.store.put_task(&t, x).map_err(disk)?;
-        self.hub.change(Change::Task { task: t });
+        self.hub.update_task(t);
         Ok(())
     }
 
+    pub(crate) fn project_action(
+        self: &Arc<Self>,
+        task: &Id,
+        worker: &Arc<Notify>,
+        count: bool,
+    ) -> Result<ProjectAction, Problem> {
+        let mut active = lock(&self.project_changes);
+        // Re-adding a folder restores the same IDs, but not the same worker.
+        if !lock(&self.differs)
+            .get(task)
+            .is_some_and(|n| Arc::ptr_eq(n, worker))
+            || !self.hub.has_task(task)
+        {
+            return Err(project_gone());
+        }
+        if active.contains_key(task) {
+            return Err(problem("Wait for the current file change to finish.", None));
+        }
+        active.insert(
+            task.clone(),
+            if count {
+                Action::SavingCount
+            } else {
+                Action::Editing
+            },
+        );
+        Ok(ProjectAction(self.clone(), task.clone()))
+    }
+
     fn remove_project(&self, id: &Id) -> Result<Reply, Problem> {
-        let tasks = self.hub.tasks_of(id);
-        if tasks.iter().any(|t| busy(t.state)) {
+        let mut guard = lock(&self.project_changes);
+        let tasks = loop {
+            let tasks = self.hub.tasks_of(id);
+            // Only wait for an already finished count to be saved. A file scan
+            // still in progress loses its worker identity below and is ignored.
+            if !tasks
+                .iter()
+                .any(|t| matches!(guard.get(&t.id), Some(Action::SavingCount)))
+            {
+                break tasks;
+            }
+            guard = self
+                .count_saved
+                .wait(guard)
+                .unwrap_or_else(|p| p.into_inner());
+        };
+        if tasks.iter().any(|t| guard.contains_key(&t.id)) {
+            return Err(problem("Wait for the current file change to finish.", None));
+        }
+        // A branch defers setup until its first message, even when it has no worker.
+        if tasks.iter().any(|t| {
+            busy(t.state)
+                || t.running_checks.is_some()
+                || t.setup
+                    .as_ref()
+                    .is_some_and(|s| s.running || s.ask.is_some())
+        }) {
             return Err(problem(
                 "A task of this project is still working. Stop it first.",
                 None,
             ));
         }
         self.store.drop_project(id).map_err(disk)?;
+        for t in &tasks {
+            let id = &t.id;
+            // Nobody sees it anymore, so nobody could stop what its agent started. It ends with its worker.
+            lock(&self.serving).remove(id);
+            {
+                // worker() looks up the task while holding this same lock. Do not let a
+                // new worker attach between disconnecting the old one and TaskGone.
+                let mut workers = lock(&self.workers);
+                workers.remove(id);
+                lock(&self.differs).remove(id);
+                self.hub.change(Change::TaskGone { id: id.clone() });
+            }
+        }
+        self.bring.invalidate(id);
+        self.hub.change(Change::ProjectGone { id: id.clone() });
+        drop(guard);
         self.pulls.forget(id);
         // The list stays, like the tasks do: both are there again when the project is added again.
         crate::setup::spare::forget(&self.data, id);
         for t in tasks {
-            let id = t.id.clone();
-            // Nobody sees it anymore, so nobody could stop what its agent started. It ends with its worker.
-            if lock(&self.serving).remove(&id).is_some() {
-                lock(&self.workers).remove(&id);
-            }
-            self.hub.change(Change::TaskGone { id: t.id });
-            self.terms.close_task(self, &id);
-            self.trees.forget(&id);
+            self.terms.close_task(self, &t.id);
+            self.trees.forget(&t.id);
         }
-        self.hub.change(Change::ProjectGone { id: id.clone() });
         if self.allowed.forget(|r| r.project == *id) {
             crate::allow::show(self);
         }
@@ -1142,6 +1301,7 @@ impl Engine {
     }
 
     pub fn count_tasks(&self, project: &Id) {
+        let _guard = lock(&self.project_changes);
         if let Some(mut project) = self.hub.project(project) {
             let tasks = self.hub.tasks_of(&project.id);
             project.tasks = tasks.iter().filter(|t| t.deleted.is_none()).count() as u64;
@@ -1153,21 +1313,29 @@ impl Engine {
     }
 
     /// The project of a new task. `picked`: where the user wants it to work.
-    fn ready_for_task(&self, id: &Id, picked: Option<WorksIn>) -> Result<Project, Problem> {
-        let gone = || problem("This project is gone.", None);
-        let mut project = self.hub.project(id).ok_or_else(gone)?;
-        let before = (project.base.clone(), project.works);
-        if project.base.is_none() {
+    fn ready_for_task(
+        &self,
+        project: &Project,
+        picked: Option<WorksIn>,
+    ) -> Result<Project, Problem> {
+        let found = if project.base.is_none() {
             // Maybe it got its first commit since it was added.
-            project.base = self.git.look(Path::new(&project.folder))?.base;
-        }
-        project.works = picked.filter(|w| *w != WorksIn::Alone).or(project.works);
-        if before != (project.base.clone(), project.works) {
-            self.store.put_project(&project).map_err(disk)?;
-            let project = project.clone();
-            self.hub.change(Change::Project { project });
-        }
-        Ok(project)
+            self.git.look(Path::new(&project.folder))?.base
+        } else {
+            None
+        };
+        self.with_current_project(project, |mut current| {
+            let works = picked.filter(|w| *w != WorksIn::Alone).or(current.works);
+            if works != current.works || current.base.is_none() && found.is_some() {
+                current.base = current.base.or(found);
+                current.works = works;
+                self.store.put_project(&current).map_err(disk)?;
+                self.hub.change(Change::Project {
+                    project: current.clone(),
+                });
+            }
+            Ok(current)
+        })
     }
 
     /// `own`: the id and title of a task that an automation starts.
@@ -1218,6 +1386,7 @@ impl Engine {
             false => {
                 // What the user picks counts for the next task too. An automation or a pull request picks for itself.
                 let picked = wanted.filter(|_| own.is_none() && on.is_none());
+                let project = self.hub.project(&project).ok_or_else(project_gone)?;
                 let project = self.ready_for_task(&project, picked)?;
                 let works = wanted.or(project.works).unwrap_or(WorksIn::Folder);
                 (Some(project), works)
@@ -1255,6 +1424,7 @@ impl Engine {
             }
             _ => vec![],
         };
+        let folder = project.as_ref().map(|p| p.folder.as_str());
         let task = Task {
             id,
             project: project.as_ref().map(|p| p.id.clone()).unwrap_or_default(),
@@ -1284,9 +1454,9 @@ impl Engine {
             // Only a copy has to be made ready.
             setup: (works == WorksIn::Copy).then(SetupNow::default),
             works,
-            folder: project
+            folder: folder
                 .filter(|_| works == WorksIn::Folder)
-                .map(|p| p.folder),
+                .map(str::to_owned),
             also: vec![],
             no_undo: vec![],
             beside,
@@ -1315,14 +1485,32 @@ impl Engine {
             kept: vec![],
             going: None,
         };
-        self.store.put_task(&task, &extra).map_err(disk)?;
-        // A failed save must leave draft attachments unclaimed so cleanup keeps them for a retry.
-        files::belongs(&self.data, &task.id, &task.queue[0].files);
-        lock(&self.extras).insert(task.id.clone(), extra);
-        self.hub.change(Change::Task { task: task.clone() });
-        self.count_tasks(&task.project);
+        self.register_task(&task, extra, folder)?;
         self.worker(&task.id);
         Ok(Reply::Task { task })
+    }
+
+    /// Preparing the folder or branch can take time. Recheck before claiming any attachments.
+    pub(crate) fn register_task(
+        &self,
+        task: &Task,
+        extra: Extra,
+        folder: Option<&str>,
+    ) -> Result<(), Problem> {
+        let guard = lock(&self.project_changes);
+        if task.works != WorksIn::Alone {
+            self.checked_project(&task.project, folder)?;
+        }
+        self.store.put_task(task, &extra).map_err(disk)?;
+        // A failed save must leave draft attachments unclaimed so cleanup keeps them for a retry.
+        if let Some(first) = task.queue.first() {
+            files::belongs(&self.data, &task.id, &first.files);
+        }
+        lock(&self.extras).insert(task.id.clone(), extra);
+        self.hub.change(Change::Task { task: task.clone() });
+        drop(guard);
+        self.count_tasks(&task.project);
+        Ok(())
     }
 }
 
@@ -1371,4 +1559,185 @@ pub(crate) fn project_id(folder: &str) -> Id {
             (h ^ u128::from(b)).wrapping_mul(0x0000000001000000000000000000013b)
         });
     time::ulid(hash)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    impl Engine {
+        pub(crate) fn remove_for_test(&self, id: &Id) -> Result<Reply, Problem> {
+            self.remove_project(id)
+        }
+    }
+
+    fn failed() -> Task {
+        serde_json::from_value(serde_json::json!({
+            "id": "t", "project": "p", "chat": "c", "title": "test", "agent": "fake",
+            "setting": "ask_me", "state": "failed", "since": "", "created": "", "seq": 0,
+            "lines": {"files":0, "added":0, "removed":0}, "queue": [], "works": "copy"
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn bulk_import_cannot_replace_a_reopened_chat_or_keep_its_old_worker() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = Engine::open(tmp.path(), true).unwrap();
+        let task = failed();
+        let id = task.id.clone();
+        e.hub.change(Change::Task { task: task.clone() });
+        let old = Arc::new(Notify::new());
+        lock(&e.differs).insert(id.clone(), old.clone());
+        let (sender, calls) = unbounded_channel();
+        lock(&e.workers).insert(id.clone(), sender);
+        let saving = e.project_action(&id, &old, true).unwrap();
+        assert!(!e.let_go(&id));
+        drop(saving);
+        assert!(e.let_go(&id));
+        assert!(calls.is_closed());
+        assert!(e.project_action(&id, &old, true).is_err());
+
+        let (sender, reopened) = unbounded_channel();
+        lock(&e.workers).insert(id.clone(), sender);
+        let mut stale = task.clone();
+        stale.title = "Old title".into();
+        assert!(e.register_import(vec![(stale, Extra::default())]).is_err());
+        assert!(!reopened.is_closed());
+        assert_eq!(e.hub.task(&id).unwrap().title, task.title);
+        assert!(e.store.tasks().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn preparing_a_task_cannot_undo_a_project_move() {
+        let data = tempfile::tempdir().unwrap();
+        let from = tempfile::tempdir().unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let e = Engine::open(data.path(), true).unwrap();
+        let Reply::Project { project: old } =
+            e.add_project(&from.path().to_string_lossy()).unwrap()
+        else {
+            panic!()
+        };
+        // The task has read the project, then another window moves it.
+        crate::moved::go(&e, &old.id, &to.path().to_string_lossy()).unwrap();
+        let moved = e.hub.project(&old.id).unwrap();
+        let result = e.ready_for_task(&old, Some(WorksIn::Copy));
+        assert_eq!(e.hub.project(&moved.id).unwrap(), moved);
+        assert_eq!(e.store.projects().unwrap(), [moved]);
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn registering_a_task_cannot_reuse_a_moved_project_folder() {
+        let data = tempfile::tempdir().unwrap();
+        let from = tempfile::tempdir().unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let e = Engine::open(data.path(), true).unwrap();
+        let Reply::Project { project } = e.add_project(&from.path().to_string_lossy()).unwrap()
+        else {
+            panic!()
+        };
+        let mut task = failed();
+        task.project = project.id.clone();
+        task.works = WorksIn::Folder;
+        task.folder = Some(project.folder.clone());
+        // The folder changed while the task was preparing its chat.
+        crate::moved::go(&e, &project.id, &to.path().to_string_lossy()).unwrap();
+        assert!(
+            e.register_task(&task, Extra::default(), Some(&project.folder))
+                .is_err()
+        );
+        assert!(e.hub.task(&task.id).is_none());
+        assert!(e.store.tasks().unwrap().is_empty());
+        assert!(lock(&e.extras).is_empty());
+    }
+
+    #[tokio::test]
+    async fn project_removal_waits_for_checks_and_setup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = Engine::open(tmp.path(), true).unwrap();
+        let mut task = failed();
+        task.running_checks = Some(ChecksRun {
+            commands: vec!["check".into()],
+            at: 0,
+            began: time::now(),
+        });
+        e.hub.change(Change::Task { task: task.clone() });
+        assert!(e.remove_project(&task.project).is_err());
+        task.running_checks = None;
+        task.setup = Some(SetupNow {
+            running: true,
+            ..Default::default()
+        });
+        e.hub.update_task(task.clone());
+        assert!(e.remove_project(&task.project).is_err());
+        assert!(e.hub.task(&task.id).is_some());
+    }
+
+    #[tokio::test]
+    async fn project_removal_readd_wakes_waiting_tasks_only() {
+        let data = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let folder_name = folder.path().to_string_lossy();
+        let e = Engine::open(data.path(), true).unwrap();
+        let Reply::Project { project } = e.add_project(&folder_name).unwrap() else {
+            panic!()
+        };
+        let mut task = failed();
+        task.project = project.id.clone();
+        task.works = WorksIn::Folder;
+        let mut idle = task.clone();
+        idle.id = "idle".into();
+        idle.chat = "idle-chat".into();
+        let mut q = task::message("later".into(), vec![], When::WhenDone).unwrap();
+        q.until = Some(time::after(3_600_000));
+        task.queue.push(q);
+        for t in [task, idle] {
+            e.store.put_task(&t, &Extra::default()).unwrap();
+            e.hub.change(Change::Task { task: t });
+        }
+        e.remove_project(&project.id).unwrap();
+        e.add_project(&folder_name).unwrap();
+        assert!(e.hub.task("t").is_some());
+        assert!(lock(&e.workers).contains_key("t"));
+        assert!(!lock(&e.workers).contains_key("idle"));
+    }
+
+    #[tokio::test]
+    async fn removing_a_project_disconnects_idle_workers_but_keeps_projectless_chats() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = Engine::open(tmp.path(), true).unwrap();
+        let project = Project {
+            id: "p".into(),
+            name: "Example".into(),
+            folder: tmp.path().to_string_lossy().into_owned(),
+            base: None,
+            tasks: 1,
+            used: time::now(),
+            works: None,
+        };
+        e.store.put_project(&project).unwrap();
+        e.hub.change(Change::Project { project });
+        let task = failed();
+        let mut alone = task.clone();
+        alone.id = "other".into();
+        alone.chat = "different".into();
+        alone.project.clear();
+        alone.works = WorksIn::Alone;
+        let (worker, calls) = unbounded_channel();
+        let (other, other_calls) = unbounded_channel();
+        lock(&e.workers).insert(task.id.clone(), worker);
+        lock(&e.workers).insert(alone.id.clone(), other);
+        e.hub.change(Change::Task { task });
+        e.hub.change(Change::Task { task: alone });
+        e.remove_project(&"p".into()).unwrap();
+        assert!(calls.is_closed());
+        assert!(!other_calls.is_closed());
+        // A start or branch that finished preparing after the removal cannot register.
+        assert!(e.register_task(&failed(), Extra::default(), None).is_err());
+        assert!(e.store.tasks().unwrap().is_empty());
+        assert!(e.hub.task("t").is_none());
+        assert_eq!(e.hub.task("other").unwrap().works, WorksIn::Alone);
+    }
 }

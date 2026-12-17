@@ -22,7 +22,8 @@ await withEdge(async (p) => {
   console.log('ok OpenCode is there, and off until you switch it on')
 
   await named('.block .b', 'Add an agent'); await until(p, `document.activeElement?.placeholder === 'Gemini'`, 'the name has the keys')
-  await p.type('Gemini'); await p.run(() => document.querySelectorAll('.agent-add input')[1].focus()); await p.type('missing --acp'); await snap('add'); await p.key('Enter')
+  await p.type('Gemini'); await p.run(() => document.querySelectorAll('.agent-add input')[1].focus()); await p.type('missing --acp'); await snap('add')
+  await p.key('Tab'); assert.equal(await p.run(() => document.activeElement.innerText), 'Add it'); await p.key('Enter')
   await sees(/isn’t on this computer/)
   await p.run(() => { const i = document.querySelectorAll('.agent-add input')[1]; i.focus(); i.select() }); await p.type('gemini --acp'); await named('.agent-add .b', 'Add it')
   await until(p, `!document.querySelector('.agent-add')`, 'the form closes'); assert.match(await more(), /Gemini[\s\S]*It can do a step without asking first/); await snap('added')

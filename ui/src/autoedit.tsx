@@ -13,7 +13,7 @@ import { type Picture, Pic } from './colour'
 import { Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { addProject } from './start'
-import { agentName, agentPrefs, autos, keep, modelLabel, modelOf, settingName, world } from './store'
+import { agentName, agentPrefs, autos, keep, modelLabel, modelOf, settingName, useWorld, world } from './store'
 import { offerStartup } from './startup'
 import { own } from './starts'
 import type { Automation, AutoMoment, AutoPlan, AutoRun, Every, Id, Reply, Setting, Starts } from './types'
@@ -39,7 +39,7 @@ function Num({ value, set, min = 1, max, label, none }: { value: number | null; 
 
 const often = (n: number) => (n < 60 ? `${n} min` : n === 60 ? '1 hour' : `${n / 60} hours`)
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').at(-1)!.replaceAll('_', ' ')
-function When({ s, set, close, setting }: { s: Starts; set: (s: Starts) => void; close: () => void; setting: Setting }) {
+function When({ s, set, close, setting, maySkip }: { s: Starts; set: (s: Starts) => void; close: () => void; setting: Setting; maySkip: boolean }) {
   const box = usePop(close), e = s.on === 'time' ? s.every : null, at = e && 'at' in e ? e.at : 480
   const time = (x: Every) => set({ on: 'time', every: x })
   const is = (k: Every['is']) => time(k === 'week' ? { is: k, days: [(new Date().getDay() + 6) % 7], at } : k === 'month' ? { is: k, day: 1, at } : k === 'minutes' ? { is: k, minutes: 60, weekdays: false } : { is: k, at })
@@ -62,7 +62,7 @@ function When({ s, set, close, setting }: { s: Starts; set: (s: Starts) => void;
     </>}
     {s.on === 'task' && <><Seg label="Which moment" value={s.merged ? 'merged' : 'done'} of={[['done', 'When it’s done'], ['merged', 'When it’s merged']]} set={(v) => set({ ...s, merged: v === 'merged' })} />
       <p>Only tasks you started in this project. Tasks of automations don’t count, so they don’t start each other.</p></>}
-    {s.on === 'github' && <WhenGitHub s={s} set={set} setting={setting} />}
+    {s.on === 'github' && <WhenGitHub s={s} set={set} setting={setting} maySkip={maySkip} />}
     {s.on === 'hand' && <p>It only starts when you press Run now.</p>}
   </div>
 }
@@ -172,6 +172,7 @@ export function Edit({ a, from, back }: { a: Automation | null; from?: AutoPlan;
   useTick()
   const k = draftOf(a?.id ?? null), [d, setD] = useState<AutoPlan>(() => tidy(a ? keep.get<AutoPlan | null>(k, null) ?? a.plan : from!)), [busy, once] = useOnce(), [menu, setMenu] = useState(false)
   const same = !!a && is(d, tidy(a.plan)), p = world.projects.get(d.project), old = useRef(a && tidy(a.plan))
+  const maySkip = useWorld().all.some((x) => x.kind === d.agent && x.acp?.asks_first === false)
   // Changed in another window, and not here: follow it.
   useEffect(() => { if (a && !is(tidy(a.plan), old.current)) { if (is(d, old.current)) setD(tidy(a.plan)); old.current = tidy(a.plan) } }, [a?.plan])
   // What you typed stays, also when you look at something else first.
@@ -202,7 +203,7 @@ export function Edit({ a, from, back }: { a: Automation | null; from?: AutoPlan;
     <div className="body"><div className="au-e" data-part="auto"><div className="au-m">
       <div className="au-w">
         <input className="au-nm" aria-label="Name" dir="auto" placeholder="Give it a name" value={d.name} title={d.name} onChange={(e) => set({ name: e.target.value })} />
-        <div className="au-s"><span>{lead}</span><Part label="When it starts" lead={<StartsIcon s={d.starts} z={17} />} text={when}>{(close) => <When s={d.starts} setting={d.setting} set={(s) => set({ starts: s })} close={close} />}</Part>
+        <div className="au-s"><span>{lead}</span><Part label="When it starts" lead={<StartsIcon s={d.starts} z={17} />} text={when}>{(close) => <When s={d.starts} setting={d.setting} maySkip={maySkip} set={(s) => set({ starts: s })} close={close} />}</Part>
           <span>in</span><Projects id={d.project} set={(project) => set({ project })} />
           {d.first !== null && <><span>if</span><Choose label="Look first" lead={<Icon n="square-terminal" z={17} />} text="this command finds work" items={firsts(d, set)} /><span>then</span></>}
           <Agent c={d} set={({ agent = d.agent, model = d.model, effort = d.effort }) => set({ agent, model, effort })} /><span>does this:</span></div>
@@ -215,7 +216,8 @@ export function Edit({ a, from, back }: { a: Automation | null; from?: AutoPlan;
         <div className="au-l">{timed && <><span>If this computer was off, it</span><Choose up label="Missed while the computer was off" text={d.catch_up ? 'runs once when it’s back' : 'waits for the next time'} items={[{ t: 'Runs once when it’s back', sub: 'However often it was missed', radio: true, on: d.catch_up, do: () => set({ catch_up: true }) }, { t: 'Waits for the next time', radio: true, on: !d.catch_up, do: () => set({ catch_up: false }) }]} /></>}
           <span>When it fails, it</span><Choose up label="When it fails" text={d.pause_after ? `switches off after ${d.pause_after === 1 ? 'one' : `${d.pause_after} in a row`}` : 'keeps trying'} items={[{ t: 'Keeps trying', sub: 'And says so each time', radio: true, on: !d.pause_after, do: () => set({ pause_after: null }) }, ...[1, 3, 5].map((n) => ({ t: n === 1 ? 'Switches off after one' : `Switches off after ${n} in a row`, radio: true, on: d.pause_after === n, do: () => set({ pause_after: n }) }))]} />
           <span>What it says on GitHub</span><Choose up label="What it says on GitHub" text={d.posts ? 'goes there at once' : 'waits for me'} items={postItems(d, set)} /></div>
-        {hub && d.starts.on === 'github' && d.starts.anyone && <p className="au-risk">{strangerWords(d.setting)}</p>}
+        {d.starts.on === 'github' && d.starts.anyone ? <p className="au-risk">{strangerWords(d.setting, maySkip)}</p>
+          : maySkip && <p className="au-risk">This agent can change files and run commands without asking. Even in its own copy, it can reach files outside the project.</p>}
       </div>
       <div className="au-f">
         {!a ? <><B k="pri" h={32} off={busy} onClick={() => save(true)}>Switch on</B><B k="gho" h={32} off={busy} onClick={() => save(false)}>Save, but keep it off</B></>

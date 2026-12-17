@@ -15,7 +15,7 @@ Start with the [Windows prerequisites](../README.md#build-on-windows), NSIS 3.13
 
 1. Choose a higher three-part version in the workspace section of `Cargo.toml` for each subsequent release. Update the lockfile and check the version in the built installer. Use a matching tag with a leading v.
 2. Check that the release commit passed the GitHub checks. From a clean checkout run `node packaging/build.mjs`. For a publisher-signed release, supply the approved timestamped Windows signing command with `--sign` at build time. The builder signs the programs, uninstaller and installer in order.
-3. In an isolated Windows test environment run `node packaging/test.mjs` and `node packaging/test-update.mjs target/release`. Also install the exact candidate on a clean Windows PC. Try first start, project setup, a task, restart and removal. Check that saved work survives an upgrade.
+3. In an isolated Windows test environment run `node packaging/test.mjs` and `node packaging/test-update.mjs target/packaging/app`. The update test repackages the programs from this build as two simulated versions. Also install the exact candidate on a clean Windows PC. Try first start, project setup, a task, restart and removal. Check that saved work survives an upgrade.
 4. Write `news.txt` with 1 to 12 short lines, each at most 200 characters. On the trusted signing computer sign the final installer into a fresh output folder.
 
 ```powershell

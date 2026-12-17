@@ -8,6 +8,8 @@ mod codex;
 mod text;
 
 use protocol::{AgentKind, Body};
+use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -32,6 +34,8 @@ pub struct Found {
     pub cwd: String,
     /// A name that the user or the program gave it, or its first message.
     pub title: String,
+    /// Making the title shortened or otherwise changed the source text.
+    pub(crate) title_changed: bool,
     /// In milliseconds since 1970.
     pub began: u64,
     pub last: u64,
@@ -41,6 +45,39 @@ pub struct Found {
     pub(crate) root: Option<String>,
     /// Claude: the last line that could be read.
     pub(crate) leaf: Option<String>,
+}
+
+/// Mask before shortening, without keeping whole first messages for thousands of chats.
+/// Only look again at a changed title in a project that has values to hide.
+pub struct Titles<'a> {
+    places: &'a Places,
+    names: OnceCell<HashMap<String, String>>,
+}
+
+impl<'a> Titles<'a> {
+    pub fn new(places: &'a Places) -> Self {
+        Self { places, names: OnceCell::new() }
+    }
+
+    pub fn masked(&self, chat: &Found, hide: impl FnOnce(&str) -> String) -> String {
+        if !chat.title_changed {
+            return text::title(&hide(&chat.title));
+        }
+        let show = |source: &str| text::title(&hide(source));
+        let head = match chat.agent {
+            AgentKind::Codex => {
+                let names =
+                    self.names.get_or_init(|| self.places.codex.as_deref().map(codex::names).unwrap_or_default());
+                codex::head(&chat.file, names, show)
+            }
+            _ => claude::head(&chat.file, show),
+        };
+        match head {
+            Head::Chat(c) if c.session == chat.session && c.cwd == chat.cwd => c.title,
+            // The chat disappeared or changed between listing and import. A prefix isn't safe.
+            _ => "Imported chat".into(),
+        }
+    }
 }
 
 /// Files that don't come along, by why.
@@ -94,8 +131,8 @@ pub fn list(places: &Places) -> Listed {
             .map(|files| {
                 s.spawn(move || {
                     let head = |(agent, file): &(AgentKind, PathBuf)| match agent {
-                        AgentKind::Codex => codex::head(file, names),
-                        _ => claude::head(file),
+                        AgentKind::Codex => codex::head(file, names, text::title),
+                        _ => claude::head(file, text::title),
                     };
                     files.iter().map(head).collect::<Vec<_>>()
                 })
@@ -123,7 +160,7 @@ pub fn list(places: &Places) -> Listed {
 /// The same chat stands in two files when its folder moved, when it was put in an archive, and when an older Claude went on
 /// with it. The one that has everything stays.
 fn once(chats: &mut Vec<Found>) {
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashSet;
     let mut seen: HashMap<(bool, String), u64> = HashMap::new();
     for c in chats.iter() {
         let most = seen.entry((c.agent == AgentKind::Claude, c.session.clone())).or_default();

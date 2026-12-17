@@ -20,8 +20,15 @@ use std::time::{Duration, Instant};
 use store::{Extra, Old};
 use tokio::sync::Notify;
 
+type Masks = Arc<Mutex<Option<(Instant, String)>>>;
+
+#[cfg(test)]
+type BeforeImportSave = fn(&Arc<Engine>, &Project);
+
 #[derive(Default)]
 pub struct Bring {
+    #[cfg(test)]
+    before_import_save: Mutex<Option<BeforeImportSave>>,
     places: old::Places,
     /// What the last look found.
     found: Mutex<Option<Vec<old::Found>>>,
@@ -30,7 +37,7 @@ pub struct Bring {
     /// Chats that can't be copied. Opening one tries it again.
     failed: Mutex<HashSet<Id>>,
     /// The `.env` values of projects, for a minute: they would be read again for each of thousands of chats.
-    env: Mutex<HashMap<Id, (Instant, String)>>,
+    env: Mutex<HashMap<Id, Masks>>,
     wake: Notify,
     /// Search knows what was said in every chat.
     learned: AtomicBool,
@@ -63,6 +70,14 @@ impl Bring {
 
     pub fn fresh(&self) -> bool {
         self.learned.load(Ordering::Relaxed)
+    }
+
+    pub fn resume(&self) {
+        self.wake.notify_one();
+    }
+
+    pub fn invalidate(&self, project: &Id) {
+        lock(&self.env).remove(project);
     }
 }
 
@@ -174,7 +189,7 @@ fn left(e: &Engine) -> Vec<Id> {
     let wanted = |x: &Extra| x.is_old() && x.old.as_ref().is_some_and(|o| o.read.is_none());
     let mut all: Vec<Id> = extras
         .iter()
-        .filter(|(id, x)| wanted(x) && !failed.contains(*id))
+        .filter(|(id, x)| wanted(x) && !failed.contains(*id) && e.hub.has_task(id))
         .map(|(id, _)| id.clone())
         .collect();
     all.sort_by(|a, b| b.cmp(a));
@@ -262,14 +277,18 @@ pub fn bring(e: &Arc<Engine>, keys: &[String], setting: Setting) -> Result<Reply
             e.git.ask_programs(&found.folder)?;
         }
     }
+    let titles = old::Titles::new(&e.bring.places);
     for (home, all) in groups {
         let mut project = None;
+        let mut added = false;
+        let last = time::text(all.iter().map(|c| c.last).max().unwrap_or(0));
         if let Home::Project(folder) = &home {
-            let before = e.hub.projects().len();
+            let before = e.hub.projects();
             // With a folder that Git doesn't want to open, its chats still come along.
             match e.add_project(&folder.to_string_lossy()) {
                 Ok(Reply::Project { project: p }) => {
-                    projects += many(e.hub.projects().len() - before);
+                    added = !before.iter().any(|old| old.id == p.id);
+                    projects += u32::from(added);
                     project = Some(p);
                 }
                 Err(p) if p.kind == ProblemKind::FolderPrograms => return Err(p),
@@ -295,43 +314,47 @@ pub fn bring(e: &Arc<Engine>, keys: &[String], setting: Setting) -> Result<Reply
                 (None, _) => {
                     let gone = matches!(home, Home::Gone(_))
                         || project.is_none() && matches!(home, Home::Project(_));
+                    let title = if env.is_empty() {
+                        c.title.clone()
+                    } else {
+                        titles.masked(c, |s| store::without(s, &env))
+                    };
                     tasks.push((
-                        task_of(c, project.as_ref(), gone, setting, &env),
+                        task_of(c, project.as_ref(), gone, setting, title),
                         extra_of(old),
                     ));
                     chats += 1;
                 }
             }
         }
-        e.store.put_tasks(&tasks).map_err(disk)?;
-        for (task, x) in tasks {
-            lock(&e.extras).insert(task.id.clone(), x);
-            e.hub.change(Change::Task { task });
+        #[cfg(test)]
+        if let Some(interrupt) = lock(&e.bring.before_import_save).take() {
+            interrupt(e, project.as_ref().unwrap());
         }
-        if let Some(mut p) = project {
-            p.tasks = e
-                .hub
-                .tasks_of(&p.id)
-                .iter()
-                .filter(|t| t.deleted.is_none())
-                .count() as u64;
-            let last = all_last(&found, &home);
-            // A project that was just added isn't the one that was used last.
-            if p.used > last && projects > 0 {
-                p.used = last;
-            }
-            e.store.put_project(&p).map_err(disk)?;
-            e.hub.change(Change::Project { project: p });
+        if let Some(original) = project {
+            e.with_current_project(&original, |mut p| {
+                e.register_import(tasks)?;
+                p.tasks = e
+                    .hub
+                    .tasks_of(&p.id)
+                    .iter()
+                    .filter(|t| t.deleted.is_none())
+                    .count() as u64;
+                // A project that was just added isn't the one that was used last.
+                if added && p.used == original.used && p.used > last {
+                    p.used = last;
+                }
+                e.store.put_project(&p).map_err(disk)?;
+                e.hub.change(Change::Project { project: p });
+                Ok(())
+            })?;
+        } else {
+            e.register_import(tasks)?;
         }
     }
     lock(&e.bring.failed).clear();
-    e.bring.wake.notify_one();
+    e.bring.resume();
     Ok(Reply::Brought { chats, projects })
-}
-
-fn all_last(found: &[old::Found], home: &Home) -> Time {
-    let mine = grouped(found).remove(home).unwrap_or_default();
-    time::text(mine.iter().map(|c| c.last).max().unwrap_or(0))
 }
 
 fn old_of(c: &old::Found) -> Old {
@@ -358,13 +381,13 @@ fn task_of(
     project: Option<&Project>,
     gone: bool,
     setting: Setting,
-    env: &str,
+    title: String,
 ) -> Task {
     Task {
         id: number("task", c),
         project: project.map(|p| p.id.clone()).unwrap_or_default(),
         chat: number("chat", c),
-        title: store::without(&c.title, env),
+        title,
         agent: c.agent,
         model: None,
         effort: None,
@@ -421,8 +444,15 @@ fn env_of(e: &Engine, project: Option<&Project>) -> String {
     let Some(project) = project else {
         return String::new();
     };
-    if let Some((_, env)) = lock(&e.bring.env)
-        .get(&project.id)
+    // A slow scan can finish after removal. It can only fill its own cache entry,
+    // never the new one made when the same project comes back.
+    let masks = lock(&e.bring.env)
+        .entry(project.id.clone())
+        .or_default()
+        .clone();
+    let mut cached = lock(&masks);
+    if let Some((_, env)) = cached
+        .as_ref()
         .filter(|(at, _)| at.elapsed().as_secs() < 60)
     {
         return env.clone();
@@ -434,7 +464,7 @@ fn env_of(e: &Engine, project: Option<&Project>) -> String {
             all.push('\n');
         }
     }
-    lock(&e.bring.env).insert(project.id.clone(), (Instant::now(), all.clone()));
+    *cached = Some((Instant::now(), all.clone()));
     all
 }
 
@@ -464,11 +494,33 @@ pub fn need(e: &Arc<Engine>, task: &Id) -> Result<(), Problem> {
     };
     drop(held);
     lock(&e.bring.reading).remove(task);
-    match &done {
-        Ok(()) => lock(&e.bring.failed).remove(task),
-        Err(_) => lock(&e.bring.failed).insert(task.clone()),
-    };
-    done
+    let mut failed = lock(&e.bring.failed);
+    match done {
+        Err(CopyError::Failed(p)) => {
+            failed.insert(task.clone());
+            Err(p)
+        }
+        Err(CopyError::Removed) => {
+            // Stop this request, but let the background reader retry on re-add.
+            failed.remove(task);
+            Err(problem("This project is gone.", None))
+        }
+        Ok(()) => {
+            failed.remove(task);
+            Ok(())
+        }
+    }
+}
+
+enum CopyError {
+    Removed,
+    Failed(Problem),
+}
+
+impl From<Problem> for CopyError {
+    fn from(p: Problem) -> Self {
+        Self::Failed(p)
+    }
 }
 
 fn copy(
@@ -477,18 +529,24 @@ fn copy(
     mut x: Extra,
     mut old: Old,
     now: Option<(u64, u64)>,
-) -> Result<(), Problem> {
+) -> Result<(), CopyError> {
     let Some(mut task) = e.hub.task(id) else {
         return Ok(());
     };
     let name = name_of(task.agent);
     let Some(now) = now else {
         let text = format!("{name} deleted this chat before Savrion could copy it.");
-        return Err(problem(&text, Some(old.file.display().to_string())));
+        return Err(problem(&text, Some(old.file.display().to_string())).into());
     };
     if !e.let_go(id) {
         return Ok(());
     }
+    // Keep the masking values even if the project leaves the sidebar during a slow read.
+    let project = e.hub.project(&task.project);
+    if !task.project.is_empty() && project.is_none() {
+        return Err(CopyError::Removed);
+    }
+    let env = env_of(e, project.as_ref());
     let mut pictures = vec![];
     let mut keep = |name: &str, base64: &str| {
         let file = files::keep(&e.data, name, base64)
@@ -536,7 +594,6 @@ fn copy(
             },
         );
     }
-    let env = env_of(e, e.hub.project(&task.project).as_ref());
     let lines = chat
         .lines
         .into_iter()
@@ -548,9 +605,13 @@ fn copy(
         .map_err(disk)?;
     (old.read, old.size, old.modified) = (Some(now), now.0, now.1);
     (x.turn, x.old) = (turn, Some(old));
+    finish_copy(e, task, x).map_err(Into::into)
+}
+
+fn finish_copy(e: &Engine, task: Task, x: Extra) -> Result<(), Problem> {
     e.store.put_task(&task, &x).map_err(disk)?;
-    lock(&e.extras).insert(id.clone(), x);
-    e.hub.change(Change::Task { task });
+    lock(&e.extras).insert(task.id.clone(), x);
+    e.hub.update_task(task);
     Ok(())
 }
 
@@ -631,6 +692,190 @@ pub fn find(e: &Engine, text: &str, limit: u32) -> Result<Reply, Problem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Another window acts after the chat list was prepared and before the batch is saved.
+    fn interrupted_import(interrupt: BeforeImportSave, moved: bool) {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("shop");
+        let source = tmp.path().join("pretend");
+        let folder = source.join("projects/shop");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&project).unwrap();
+        let line = serde_json::json!({
+            "type": "user", "uuid": "u1", "timestamp": "2026-11-16T03:00:00Z",
+            "cwd": project, "entrypoint": "cli", "message": { "role": "user", "content": "hello" }
+        });
+        std::fs::write(
+            folder.join("c3f343cc-8b2b-4dde-a07e-000000000001.jsonl"),
+            format!("{line}\n"),
+        )
+        .unwrap();
+        let chats = old::list(&old::Places {
+            claude: Some(source),
+            codex: None,
+        })
+        .chats;
+        assert_eq!(chats.len(), 1);
+        let key = home_of(&chats[0].cwd).key();
+        let e = Engine::open(&tmp.path().join("data"), true).unwrap();
+        *lock(&e.bring.found) = Some(chats);
+        *lock(&e.bring.before_import_save) = Some(interrupt);
+        let result = bring(&e, &[key], Setting::AskMe);
+        assert!(lock(&e.bring.before_import_save).is_none());
+        let projects = e.store.projects().unwrap();
+        if moved {
+            assert_eq!(projects.len(), 1);
+            assert!(Path::new(&projects[0].folder).ends_with("moved"));
+        } else {
+            assert!(projects.is_empty(), "import restored a removed project");
+        }
+        assert_eq!(e.hub.projects(), projects);
+        assert!(result.is_err(), "a stale import reported success");
+        assert!(e.hub.tasks().is_empty() && e.store.tasks().unwrap().is_empty());
+        assert!(lock(&e.extras).is_empty());
+    }
+
+    #[tokio::test]
+    async fn bulk_import_cannot_restore_a_removed_project() {
+        interrupted_import(
+            |e, p| {
+                e.remove_for_test(&p.id).unwrap();
+            },
+            false,
+        );
+    }
+
+    #[tokio::test]
+    async fn bulk_import_cannot_undo_a_project_move() {
+        interrupted_import(
+            |e, p| {
+                let moved = Path::new(&p.folder).with_file_name("moved");
+                std::fs::create_dir(&moved).unwrap();
+                crate::moved::go(e, &p.id, &moved.to_string_lossy()).unwrap();
+            },
+            true,
+        );
+    }
+
+    fn pending_chat(e: &Engine) -> (Task, Extra) {
+        let task: Task = serde_json::from_value(serde_json::json!({
+            "id": "t", "project": "p", "chat": "c", "title": "test", "agent": "fake",
+            "setting": "ask_me", "state": "answered", "since": "", "created": "", "seq": 0,
+            "lines": {"files":0, "added":0, "removed":0}, "queue": [], "works": "folder"
+        }))
+        .unwrap();
+        let extra = extra_of(Old {
+            session: "test".into(),
+            ..Old::default()
+        });
+        lock(&e.extras).insert(task.id.clone(), extra.clone());
+        e.hub.change(Change::Task { task: task.clone() });
+        (task, extra)
+    }
+
+    #[tokio::test]
+    async fn a_lazy_copy_cannot_bring_back_a_removed_task() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = Engine::open(tmp.path(), true).unwrap();
+        let (task, mut extra) = pending_chat(&e);
+        // Removal happens after copy read the task but before its disk work finished.
+        e.hub.change(Change::TaskGone {
+            id: task.id.clone(),
+        });
+        extra.old.as_mut().unwrap().read = Some((1, 2));
+        finish_copy(&e, task.clone(), extra).unwrap();
+        assert!(e.hub.task(&task.id).is_none());
+        assert_eq!(
+            e.store.tasks().unwrap()[0].1.old.as_ref().unwrap().read,
+            Some((1, 2))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_lazy_copy_needs_its_project_for_masking() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = Engine::open(tmp.path(), true).unwrap();
+        let (task, extra) = pending_chat(&e);
+        let mut old = extra.old.clone().unwrap();
+        old.file = tmp.path().join("pretend.jsonl");
+        let line = serde_json::json!({
+            "type": "user", "uuid": "u1", "timestamp": "2026-12-16T03:00:00Z",
+            "message": { "role": "user", "content": "pretend private value" }
+        });
+        std::fs::write(&old.file, format!("{line}\n")).unwrap();
+        let stamp = old::stamp(&old.file);
+        // The task was found, but its project went away before the transcript could be masked.
+        assert!(copy(&e, &task.id, extra, old, stamp).is_err());
+        assert!(e.store.tasks().unwrap().is_empty());
+        assert!(!tmp.path().join("chats/c/events.jsonl").exists());
+    }
+
+    #[tokio::test]
+    async fn a_lazy_copy_refreshes_masks_when_the_project_returns() {
+        let data = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let e = Engine::open(data.path(), true).unwrap();
+        let add = || match e.add_project(&folder.path().to_string_lossy()).unwrap() {
+            Reply::Project { project } => project,
+            _ => panic!(),
+        };
+        let first = add();
+        assert!(env_of(&e, Some(&first)).is_empty());
+        e.hub.change(Change::ProjectGone {
+            id: first.id.clone(),
+        });
+        let value = "new-synthetic-value";
+        std::fs::write(folder.path().join(".env"), format!("SAMPLE={value}\n")).unwrap();
+        let again = add();
+        assert_eq!(first.id, again.id);
+        let env = env_of(&e, Some(&again));
+        assert_eq!(store::without(value, &env), "[hidden: SAMPLE]");
+    }
+
+    #[tokio::test]
+    async fn a_lazy_copy_retries_after_its_project_returns() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = Engine::open(tmp.path(), true).unwrap();
+        let (task, mut extra) = pending_chat(&e);
+        let file = tmp.path().join("pretend.jsonl");
+        std::fs::write(&file, "{}\n").unwrap();
+        extra.old.as_mut().unwrap().file = file;
+        lock(&e.extras).insert(task.id.clone(), extra);
+        // The task was found, then removal won the race to the project lookup.
+        assert!(need(&e, &task.id).is_err());
+        e.hub.change(Change::TaskGone {
+            id: task.id.clone(),
+        });
+        assert!(left(&e).is_empty());
+        e.hub.change(Change::Project {
+            project: Project {
+                id: task.project.clone(),
+                name: "Example".into(),
+                folder: tmp.path().to_string_lossy().into_owned(),
+                base: None,
+                tasks: 1,
+                used: time::now(),
+                works: None,
+            },
+        });
+        e.hub.change(Change::Task { task });
+        e.bring.resume();
+        assert_eq!(left(&e), ["t"]);
+    }
+
+    #[tokio::test]
+    async fn a_lazy_copy_does_not_keep_retrying_a_removed_task() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = Engine::open(tmp.path(), true).unwrap();
+        let (task, _) = pending_chat(&e);
+        assert_eq!(left(&e), ["t"]);
+        e.hub.change(Change::TaskGone {
+            id: task.id.clone(),
+        });
+        assert!(left(&e).is_empty());
+        e.hub.change(Change::Task { task });
+        assert_eq!(left(&e), ["t"]);
+    }
 
     #[test]
     fn a_folder_leads_to_its_project() {

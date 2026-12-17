@@ -96,6 +96,7 @@ pub struct Worker {
     plugs: u64,
     /// Git, or a start of the agent. While it runs, the agent has to wait.
     job: Option<JoinHandle<Done>>,
+    action: Option<crate::engine::ProjectAction>,
     /// Calls that came during a job and can't go together with one.
     later: VecDeque<(Call, Asker)>,
     /// Messages in the queue that go out by themselves. After a stop or a restart none do.
@@ -383,6 +384,8 @@ impl Worker {
     pub fn new(e: Arc<Engine>, mut task: Task, extra: Extra) -> Self {
         let programs = programs::Programs::new(&mut task, &extra);
         let renewed = solve::reminder(&task);
+        let differs = Arc::new(Notify::new());
+        lock(&e.differs).insert(task.id.clone(), differs.clone());
         // Only a task that was made just now is still starting here. Others wait for the user.
         let new = task.state == TaskState::Starting;
         let first: Vec<Id> = task
@@ -398,6 +401,7 @@ impl Worker {
             leaving: watch::Sender::new(0),
             plugs: 0,
             job: None,
+            action: None,
             later: VecDeque::new(),
             // A message the user held back for a moment still goes then, also after a restart.
             auto: first
@@ -445,7 +449,7 @@ impl Worker {
             solving: Default::default(),
             quiet: Instant::now(),
             looks: Arc::default(),
-            differs: Arc::default(),
+            differs,
             keeps: Arc::default(),
             moving: None,
             backing: None,
@@ -468,8 +472,10 @@ impl Worker {
     }
 
     pub async fn run(mut self, mut calls: UnboundedReceiver<(Call, Asker)>) {
-        lock(&self.e.differs).insert(self.task.id.clone(), self.differs.clone());
         loop {
+            if calls.is_closed() && calls.is_empty() {
+                break;
+            }
             self.next();
             let alarm = self.alarm();
             let hold = self.hold_ends();
@@ -479,7 +485,7 @@ impl Worker {
             tokio::select! {
                 got = calls.recv() => match got {
                     Some((call, to)) => self.call(call, to),
-                    None => return,
+                    None => break,
                 },
                 done = finish(&mut self.job) => if self.done(done) { return },
                 // Also during a Git job, so that what the agent said is saved at once. A kill would lose it.
@@ -502,12 +508,24 @@ impl Worker {
                 }
             }
         }
+        // Dropping a JoinHandle detaches the work. Finish recording an Undo or
+        // Commit already in progress, without starting another turn.
+        while self.job.is_some() {
+            let done = finish(&mut self.job).await;
+            if self.done(done) {
+                break;
+            }
+        }
     }
 
     // ---------- what happens next
 
     /// Starts whatever can start now.
     fn next(&mut self) {
+        // The job and its result have both been handled. A queued call can now take its place.
+        if self.job.is_none() {
+            self.action = None;
+        }
         while self.job.is_none()
             && let Some(out) = self.deferred.pop_front()
         {
@@ -549,6 +567,18 @@ impl Worker {
                 return;
             }
             self.expire();
+        }
+        // A connected agent can have been switched off or removed since the last message.
+        // Let the current turn finish. A fresh start checks again and returns unsent messages.
+        if self.agent.is_some()
+            && self.task.agent.is_acp()
+            && (self.nudge.is_some() || self.task.queue.iter().any(|q| self.can_go(q)))
+            && self.e.own.refuse(self.task.agent).is_some()
+        {
+            if self.busy() {
+                return;
+            }
+            self.close();
         }
         if self.turn {
             // An answer was taken back and its agent was ended. The new answer goes on in the same turn.
@@ -662,7 +692,7 @@ impl Worker {
             said: vec![],
             env: ready::COPIES.map(|(k, v)| (k.into(), v.into())).into(),
         };
-        // With --fake the recording plays every agent, so a test never starts a real one and never spends anything.
+        // Check the configured agent even when a recording plays it in a test.
         let kind = self.e.plays(self.task.agent);
         let account = self.e.accounts.find(self.task.agent, &self.task.account);
         let refused = self
@@ -686,6 +716,7 @@ impl Worker {
             if let Err(p) = left.await.and(refused.map_or(Ok(()), Err)) {
                 return Done::Started(Err(p));
             }
+            let engine = e.clone();
             let hide = move || {
                 how.real = how.real && e.git.programs_allowed(&how.cwd);
                 // The agent could print these values, with a command the user allowed.
@@ -719,10 +750,15 @@ impl Worker {
                 }
                 Ok(how)
             };
-            Done::Started(match blocking(hide).await {
-                Ok(how) => agents::start(kind, how).await,
-                Err(p) => Err(p),
-            })
+            let how = match blocking(hide).await {
+                Ok(how) => how,
+                Err(p) => return Done::Started(Err(p)),
+            };
+            // Closing the previous session and preparing the folder can both take time.
+            if let Some(p) = engine.own.refuse(agent) {
+                return Done::Started(Err(p));
+            }
+            Done::Started(agents::start(kind, how).await)
         }));
     }
 
@@ -1046,9 +1082,7 @@ impl Worker {
             .map(|(_, title)| title.clone());
         self.task.keeping = self.keeps.now();
         match &saved {
-            Ok(()) => self.e.hub.change(Change::Task {
-                task: self.task.clone(),
-            }),
+            Ok(()) => self.e.hub.update_task(self.task.clone()),
             Err(p) => {
                 // The window restores a rejected send to the draft. Remove just that
                 // message before disk_broke saves and shows the remaining queue.
@@ -1131,9 +1165,7 @@ impl Worker {
         self.task.problem = Some(p);
         self.task.question = None;
         let _ = self.e.store.put_task(&self.task, &self.extra);
-        self.e.hub.change(Change::Task {
-            task: self.task.clone(),
-        });
+        self.e.hub.update_task(self.task.clone());
     }
 
     fn count_turn(&mut self) {
@@ -1867,7 +1899,15 @@ impl Worker {
             Done::Sat(Ok(top)) => self.sat(top),
             Done::Started(Ok(agent)) => {
                 self.agent = Some(agent);
-                self.quiet = Instant::now();
+                // The switch may also have changed during launch. Close before sending anything.
+                if let Some(p) = self.e.own.refuse(self.task.agent) {
+                    self.close();
+                    if busy(self.task.state) {
+                        self.fail(p);
+                    }
+                } else {
+                    self.quiet = Instant::now();
+                }
             }
             // Stop was pressed while it started. Continue tries it again, and then says what is wrong.
             Done::Copied(Err(_))
@@ -1881,6 +1921,15 @@ impl Worker {
             | Done::Started(Err(p)) => self.fail(p),
             Done::Saved(id, saved) => self.read(&id, saved),
             Done::Counted(turn, lines) => {
+                let _saving = if turn.is_none() && self.action.is_none() {
+                    let Ok(guard) = self.e.project_action(&self.task.id, &self.differs, true)
+                    else {
+                        return false;
+                    };
+                    Some(guard)
+                } else {
+                    None
+                };
                 let state = lines.as_ref().ok().map(|(_, state)| state.clone());
                 self.counted(turn, lines);
                 self.e.clashes.poke();
@@ -2194,6 +2243,33 @@ impl Worker {
         if (waits || undone) && self.job.is_some() {
             return self.later.push_back((call, to));
         }
+        if !self.task.project.is_empty()
+            && matches!(
+                call,
+                TaskUndo { look: false, .. }
+                    | TaskRestore { .. }
+                    | TaskCommit { .. }
+                    | TaskBack { .. }
+                    | TaskBackUndo { .. }
+                    | TaskChecksRun { .. }
+                    | TaskSetupRun { .. }
+            )
+        {
+            let action = match self.e.project_action(&self.task.id, &self.differs, false) {
+                Ok(action) => action,
+                Err(p) => return to.reply(Err(p)),
+            };
+            self.dispatch(call, to);
+            if self.job.is_some() {
+                self.action = Some(action);
+            }
+            return;
+        }
+        self.dispatch(call, to);
+    }
+
+    fn dispatch(&mut self, call: Call, to: Asker) {
+        use Call::*;
         let reply = match call {
             ProjectMove { folder, .. } => return self.along(PathBuf::from(folder)),
             TaskSend {
@@ -3756,10 +3832,199 @@ mod tests {
             works: None,
         };
         e.hub.change(Change::Project { project });
+        e.hub.change(Change::Task { task: task.clone() });
         let mut w = Worker::new(e, task, extra);
         let ((tx, orders), (says, rx)) = (unbounded_channel(), unbounded_channel());
         w.agent = Some(Session { tx, rx });
         (w, orders, says)
+    }
+
+    #[tokio::test]
+    async fn switch_off_during_startup_blocks_launch_after_the_old_agent_leaves() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, says) = worker(tmp.path());
+        w.task.agent = AgentKind::OpenCode;
+        w.e.own.switch(w.task.agent, true).unwrap();
+        // Check the configured agent's identity even though the engine launches a recording.
+        assert_eq!(w.e.plays(w.task.agent), AgentKind::Fake);
+        w.extra.copy = tmp.path().to_owned();
+        w.close();
+        assert!(matches!(orders.recv().await, Some(In::Close)));
+        w.start_agent();
+        w.e.own.switch(w.task.agent, false).unwrap();
+        says.send(Out::Gone { problem: None }).unwrap();
+        let done = finish(&mut w.job).await;
+        assert!(
+            matches!(done, Done::Started(Err(p)) if p.text.contains("OpenCode is switched off")),
+            "a switch change during startup must prevent the launch"
+        );
+    }
+
+    #[tokio::test]
+    async fn switch_off_during_startup_closes_a_late_session_and_returns_the_message() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.task.agent = AgentKind::OpenCode;
+        w.e.own.switch(w.task.agent, true).unwrap();
+        w.task.state = TaskState::Starting;
+        w.extra.start.clear(); // No copy to recount after this failed start.
+        let text = "private follow-up";
+        w.task
+            .queue
+            .push(message(text.into(), vec![], When::WhenDone).unwrap());
+        let session = w.agent.take().unwrap();
+        w.e.own.switch(w.task.agent, false).unwrap();
+        // The launch already began, but the worker hasn't received the session yet.
+        w.done(Done::Started(Ok(session)));
+        assert!(w.agent.is_none());
+        assert!(matches!(orders.try_recv(), Ok(In::Close)));
+        assert_eq!(w.task.state, TaskState::Failed);
+        assert!(w.task.queue.is_empty());
+        let (events, _) = w.e.store.read(&w.task.chat, None, 10).unwrap();
+        assert!(events.iter().any(|e| matches!(&e.body,
+            Body::Unsent { text: returned, .. } if returned == text
+        )));
+    }
+
+    #[tokio::test]
+    async fn project_removal_waits_for_an_undo_even_while_the_task_looks_idle() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        // The fake agent hasn't confirmed closing yet. Undo is waiting to change files.
+        w.call(
+            Call::TaskUndo {
+                task: w.task.id.clone(),
+                from: None,
+                files: None,
+                look: false,
+            },
+            nobody(),
+        );
+        assert!(w.job.is_some());
+        assert!(!busy(w.e.hub.task(&w.task.id).unwrap().state));
+        let removed = w.e.remove_for_test(&w.task.project);
+        w.job.take().unwrap().abort();
+        assert!(removed.is_err(), "removed a project during Undo");
+        assert!(w.e.hub.has_task(&w.task.id));
+        w.next();
+        assert!(w.e.remove_for_test(&w.task.project).is_ok());
+    }
+
+    #[tokio::test]
+    async fn project_removal_old_count_cannot_overwrite_a_readded_task() {
+        let data = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().to_string_lossy();
+        let (mut w, _orders, _says) = worker(data.path());
+        let e = w.e.clone();
+        let Reply::Project { project } = e.add_project(&path).unwrap() else {
+            panic!()
+        };
+        w.task.project = project.id.clone();
+        w.task.works = WorksIn::Folder;
+        w.task.state = TaskState::Failed;
+        w.publish().unwrap();
+        let (release, pending) = tokio::sync::oneshot::channel();
+        w.job = Some(tokio::spawn(async move {
+            pending.await.unwrap();
+            Done::Counted(None, Ok((vec![], String::new())))
+        }));
+        let (sender, calls) = unbounded_channel();
+        let mut run = std::pin::pin!(w.run(calls));
+        tokio::select! {
+            biased;
+            _ = &mut run => panic!("worker ended before project removal"),
+            _ = std::future::ready(()) => {}
+        }
+
+        e.remove_for_test(&project.id).unwrap();
+        drop(sender);
+        e.add_project(&path).unwrap();
+        let mut restored = e.hub.task("t").unwrap();
+        restored.title = "Renamed after re-add".into();
+        let mut extra = lock(&e.extras)["t"].clone();
+        extra.turn += 1;
+        e.store.put_task(&restored, &extra).unwrap();
+        lock(&e.extras).insert(restored.id.clone(), extra.clone());
+        e.hub.update_task(restored.clone());
+
+        release.send(()).unwrap();
+        run.await;
+        let (saved, details) = e.store.tasks().unwrap().pop().unwrap();
+        assert_eq!(saved.title, restored.title);
+        assert_eq!(details.turn, extra.turn);
+        assert_eq!(e.hub.task("t").unwrap().title, restored.title);
+        assert_eq!(lock(&e.extras)["t"].turn, extra.turn);
+    }
+
+    #[tokio::test]
+    async fn project_removal_does_not_detach_an_unfinished_commit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        let e = w.e.clone();
+        let (finish, pending) = tokio::sync::oneshot::channel();
+        w.job = Some(tokio::spawn(async move {
+            pending.await.unwrap();
+            Done::Committed(
+                crate::engine::nobody(),
+                Ok((
+                    git::Committed {
+                        commit: "a".repeat(40),
+                        branch: "main".into(),
+                        lines: Lines::default(),
+                    },
+                    "saved".into(),
+                )),
+            )
+        }));
+        let (sender, calls) = unbounded_channel();
+        e.hub.change(Change::TaskGone { id: "t".into() });
+        drop(sender);
+        let mut run = std::pin::pin!(w.run(calls));
+        tokio::select! {
+            biased;
+            _ = &mut run => panic!("worker ended before recording its commit"),
+            _ = std::future::ready(()) => {}
+        }
+        finish.send(()).unwrap();
+        run.await;
+        assert!(e.hub.task("t").is_none());
+        let (events, _) = e.store.read(&"c".into(), None, 10).unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e.body, Body::Committed { .. }))
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_late_file_count_cannot_bring_back_a_removed_project_task() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        let e = w.e.clone();
+        let project = e.hub.project("p").unwrap();
+        w.task.state = TaskState::Failed;
+        // fail() shows Failed first, then counts files in the background.
+        w.publish().unwrap();
+        w.counted(None, Ok((vec![], String::new())));
+        assert_eq!(e.hub.task("t").unwrap().state, TaskState::Failed);
+        e.hub.change(Change::TaskGone { id: "t".into() });
+        w.counted(None, Ok((vec![], String::new())));
+        assert!(e.hub.task("t").is_none());
+        e.hub.change(Change::ProjectGone { id: "p".into() });
+        w.counted(None, Ok((vec![], String::new())));
+        assert!(e.hub.task("t").is_none());
+        // Explicit re-add still restores the saved task.
+        e.hub.change(Change::Project { project });
+        let (task, _) = e
+            .store
+            .tasks()
+            .unwrap()
+            .into_iter()
+            .find(|(t, _)| t.id == "t")
+            .unwrap();
+        e.hub.change(Change::Task { task });
+        assert_eq!(e.hub.task("t").unwrap().state, TaskState::Failed);
     }
 
     #[tokio::test(flavor = "multi_thread")]

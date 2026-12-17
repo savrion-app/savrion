@@ -108,6 +108,9 @@ pub enum Do {
         probe: u32,
         any: bool,
         now: bool,
+        /// A draft or attachment is not safe to restore yet.
+        #[serde(default)]
+        saving: bool,
     },
 }
 
@@ -127,27 +130,34 @@ struct Inner {
 struct Typing {
     probe: u32,
     pending: BTreeSet<String>,
+    drafts: Drafts,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Drafts {
     any: bool,
     now: bool,
+    saving: bool,
 }
 
 impl Typing {
     fn ask(&mut self, pending: BTreeSet<String>) -> u32 {
         self.probe = self.probe.wrapping_add(1);
         self.pending = pending;
-        (self.any, self.now) = (false, false);
+        self.drafts = Drafts::default();
         self.probe
     }
 
-    fn reply(&mut self, probe: u32, label: &str, any: bool, now: bool) {
+    fn reply(&mut self, probe: u32, label: &str, any: bool, now: bool, saving: bool) {
         if probe == self.probe && self.pending.remove(label) {
-            self.any |= any;
-            self.now |= now;
+            self.drafts.any |= any;
+            self.drafts.now |= now;
+            self.drafts.saving |= saving;
         }
     }
 
-    fn result(&self) -> Option<(bool, bool)> {
-        self.pending.is_empty().then_some((self.any, self.now))
+    fn result(&self, probe: u32) -> Option<Drafts> {
+        (self.probe == probe && self.pending.is_empty()).then_some(self.drafts)
     }
 }
 
@@ -168,7 +178,7 @@ impl Inner {
     }
 
     /// Validate the request and claim the restart under the same lock as Cancel.
-    fn prepare(&mut self, request: Restart, calm: Option<Calm>) -> bool {
+    fn prepare(&mut self, request: Restart, calm: Option<Calm>, drafts: Option<Drafts>) -> bool {
         let valid = match request {
             Restart::Delayed(round) => self.round == round && self.says.doing == Some("waiting"),
             Restart::Quiet => self.says.on && self.says.doing.is_none(),
@@ -176,6 +186,25 @@ impl Inner {
         };
         if !valid {
             return false;
+        }
+        // A click can override recent typing, but not a missing or incomplete save.
+        match drafts {
+            None | Some(Drafts { saving: true, .. }) => {
+                if matches!(request, Restart::Click(..)) {
+                    self.says.problem = Some(if drafts.is_some() {
+                        "A draft hasn’t been saved yet. Try again in a moment.".into()
+                    } else {
+                        "Couldn’t check your drafts. Try again.".into()
+                    });
+                }
+                return false;
+            }
+            Some(d) => match request {
+                Restart::Quiet if d.any || d.now => return false,
+                Restart::Delayed(_) if d.now => return false,
+                Restart::Click(..) => self.says.problem = None,
+                _ => {}
+            },
         }
         let Some(calm) = calm else {
             self.says.doing = None;
@@ -408,7 +437,7 @@ impl Updates {
     }
 
     /// Wait for every chat. Missing replies or a changed set of windows defer the restart.
-    fn typed(&self, app: &AppHandle) -> Option<(bool, bool)> {
+    fn typed(&self, app: &AppHandle) -> Option<Drafts> {
         let windows = || {
             app.webview_windows()
                 .into_keys()
@@ -425,7 +454,7 @@ impl Updates {
         }
         for _ in 0..60 {
             std::thread::sleep(Duration::from_millis(50));
-            let result = self.inner().typed.result();
+            let result = self.inner().typed.result(probe);
             if let Some(t) = result {
                 return (windows() == labels).then_some(t);
             }
@@ -562,13 +591,9 @@ impl Updates {
     fn install(&self, app: &AppHandle, request: Restart) {
         let calm = calm(app);
         // Ask after the engine replies, as close as possible to the restart decision.
-        match request {
-            Restart::Delayed(_) if self.typed(app).is_none_or(|(_, now)| now) => return,
-            Restart::Quiet if self.typed(app) != Some((false, false)) => return,
-            _ => {}
-        }
+        let drafts = self.typed(app);
         let mut start = false;
-        self.say(app, |i| start = i.prepare(request, calm));
+        self.say(app, |i| start = i.prepare(request, calm, drafts));
         if !start {
             return;
         }
@@ -728,10 +753,16 @@ pub fn at_quit(app: &AppHandle) {
 #[tauri::command]
 pub async fn updates(what: Do, window: tauri::WebviewWindow) -> Result<Says, String> {
     let app = window.app_handle().clone();
-    if let Do::Typed { probe, any, now } = what {
+    if let Do::Typed {
+        probe,
+        any,
+        now,
+        saving,
+    } = what
+    {
         let u = app.state::<Arc<Updates>>();
         let mut i = u.inner().inner();
-        i.typed.reply(probe, window.label(), any, now);
+        i.typed.reply(probe, window.label(), any, now, saving);
         return Ok(i.says.clone());
     }
     // It can wait for the engine, and look at a file of many megabytes.
@@ -771,6 +802,93 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pending_saves_or_missing_replies_block_even_an_explicit_restart() {
+        let saving = Drafts {
+            saving: true,
+            ..Drafts::default()
+        };
+        for request in [
+            Restart::Quiet,
+            Restart::Delayed(0),
+            Restart::Click(false, 0),
+            Restart::Click(true, 0),
+        ] {
+            for reply in [None, Some(saving)] {
+                let mut i = Inner::default();
+                i.says.on = true;
+                let delayed = matches!(request, Restart::Delayed(_));
+                i.says.doing = delayed.then_some("waiting");
+                assert!(!i.prepare(request, Some(Calm::default()), reply));
+                assert_eq!(i.says.doing, delayed.then_some("waiting"));
+                assert_eq!(
+                    i.says.problem.is_some(),
+                    matches!(request, Restart::Click(..))
+                );
+                assert!(i.prepare(request, Some(Calm::default()), Some(Drafts::default())));
+                assert_eq!(i.says.problem, None);
+            }
+        }
+    }
+
+    #[test]
+    fn completed_drafts_keep_the_existing_typing_policy() {
+        for any in [false, true] {
+            for now in [false, true] {
+                let drafts = Some(Drafts {
+                    any,
+                    now,
+                    saving: false,
+                });
+                let mut i = Inner::default();
+                i.says.on = true;
+                assert_eq!(
+                    i.prepare(Restart::Quiet, Some(Calm::default()), drafts),
+                    !any && !now
+                );
+                i.says.doing = Some("waiting");
+                assert_eq!(
+                    i.prepare(Restart::Delayed(0), Some(Calm::default()), drafts),
+                    !now
+                );
+                i.says.doing = None;
+                assert!(i.prepare(Restart::Click(false, 0), Some(Calm::default()), drafts));
+            }
+        }
+    }
+
+    #[test]
+    fn detached_draft_save_counts_until_the_next_complete_probe() {
+        let mut t = Typing::default();
+        let windows = || BTreeSet::from(["main".to_owned(), "chat-1".to_owned()]);
+        let probe = t.ask(windows());
+        t.reply(probe, "chat-1", false, false, true);
+        assert_eq!(t.result(probe), None);
+        t.reply(probe, "main", false, false, false);
+        assert!(t.result(probe).unwrap().saving);
+        let next = t.ask(windows());
+        t.reply(probe, "chat-1", false, false, true);
+        t.reply(next, "chat-1", false, false, false);
+        t.reply(next, "main", false, false, false);
+        assert_eq!(t.result(next), Some(Drafts::default()));
+        assert_eq!(t.result(probe), None);
+    }
+
+    #[test]
+    fn typed_replies_accept_absent_saving_but_require_boolean_when_present() {
+        let reply = r#"{"do":"typed","probe":42,"any":true,"now":false}"#;
+        assert!(matches!(
+            serde_json::from_str::<Do>(reply),
+            Ok(Do::Typed { saving: false, .. })
+        ));
+        let with = |value| reply.replace('}', &format!(r#","saving":{value}}}"#));
+        assert!(matches!(
+            serde_json::from_str::<Do>(&with("true")),
+            Ok(Do::Typed { saving: true, .. })
+        ));
+        assert!(serde_json::from_str::<Do>(&with("null")).is_err());
+    }
+
+    #[test]
     fn update_preference_save_failure_can_be_retried_without_reenabling_checks() {
         let data = tempfile::tempdir().unwrap();
         let u = Updates::new(data.path());
@@ -800,17 +918,25 @@ mod tests {
             ..Calm::default()
         };
         let click = Restart::Click(false, i.round);
-        assert!(!i.prepare(click, Some(busy.clone())));
+        assert!(!i.prepare(click, Some(busy.clone()), Some(Drafts::default())));
         assert_eq!(i.says.doing, Some("waiting"));
         let old = Restart::Delayed(i.round);
         i.cancel();
-        assert!(!i.prepare(click, Some(Calm::default())));
-        assert!(!i.prepare(old, Some(Calm::default())));
-        assert!(!i.prepare(old, Some(busy.clone())));
+        assert!(!i.prepare(click, Some(Calm::default()), Some(Drafts::default())));
+        assert!(!i.prepare(old, Some(Calm::default()), Some(Drafts::default())));
+        assert!(!i.prepare(old, Some(busy.clone()), Some(Drafts::default())));
         assert_eq!(i.says.doing, None);
-        assert!(!i.prepare(Restart::Click(false, i.round), Some(busy)));
-        assert!(!i.prepare(old, Some(Calm::default())));
-        assert!(i.prepare(Restart::Delayed(i.round), Some(Calm::default())));
+        assert!(!i.prepare(
+            Restart::Click(false, i.round),
+            Some(busy),
+            Some(Drafts::default())
+        ));
+        assert!(!i.prepare(old, Some(Calm::default()), Some(Drafts::default())));
+        assert!(i.prepare(
+            Restart::Delayed(i.round),
+            Some(Calm::default()),
+            Some(Drafts::default())
+        ));
         assert_eq!(i.says.doing, Some("installing"));
     }
 
@@ -822,10 +948,18 @@ mod tests {
             runs: vec!["website".into()],
             ..Calm::default()
         };
-        assert!(!i.prepare(Restart::Delayed(i.round), Some(site.clone())));
+        assert!(!i.prepare(
+            Restart::Delayed(i.round),
+            Some(site.clone()),
+            Some(Drafts::default())
+        ));
         assert_eq!(i.says.calm, Some(site.clone()));
         assert_eq!(i.says.doing, None);
-        assert!(i.prepare(Restart::Click(true, i.round), Some(site)));
+        assert!(i.prepare(
+            Restart::Click(true, i.round),
+            Some(site),
+            Some(Drafts::default())
+        ));
     }
 
     #[test]
@@ -838,16 +972,30 @@ mod tests {
         let mut t = Typing::default();
         let old = t.ask(windows());
         let current = t.ask(windows());
-        t.reply(current, "main", false, false);
-        t.reply(current, "main", false, false);
-        t.reply(old, "chat-1", false, false);
-        assert_eq!(t.result(), None);
-        t.reply(current, "chat-1", true, true);
-        assert_eq!(t.result(), Some((true, true)));
+        t.reply(current, "main", false, false, false);
+        t.reply(current, "main", false, false, false);
+        t.reply(old, "chat-1", false, false, false);
+        assert_eq!(t.result(current), None);
+        t.reply(current, "chat-1", true, true, false);
+        assert_eq!(
+            t.result(current),
+            Some(Drafts {
+                any: true,
+                now: true,
+                saving: false
+            })
+        );
         let next = t.ask(windows());
-        t.reply(next, "chat-1", true, false);
-        assert_eq!(t.result(), None);
-        t.reply(next, "main", false, false);
-        assert_eq!(t.result(), Some((true, false)));
+        t.reply(next, "chat-1", true, false, false);
+        assert_eq!(t.result(next), None);
+        t.reply(next, "main", false, false, false);
+        assert_eq!(
+            t.result(next),
+            Some(Drafts {
+                any: true,
+                now: false,
+                saving: false
+            })
+        );
     }
 }

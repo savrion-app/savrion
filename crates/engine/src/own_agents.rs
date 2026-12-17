@@ -6,7 +6,8 @@ use crate::problem;
 use agents::Own;
 use protocol::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -16,6 +17,12 @@ struct Kept {
     /// Off until the user switches it on: nothing of it starts before that.
     opencode: bool,
     own: Vec<One>,
+    /// Only a new list with no removals can know that a name has no old chats.
+    /// Older lists did not record removals, so they default to false.
+    unused_names: bool,
+    /// Undo lasts for this engine run. Neither removed commands nor their hashes go on disk.
+    #[serde(skip)]
+    undo: HashMap<[u8; 32], (String, bool)>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -55,7 +62,15 @@ impl OwnAgents {
     /// Before anything starts an agent.
     pub fn open(data: &Path) -> OwnAgents {
         let file = data.join("agents.json");
-        let kept: Kept = computer::load(&file).unwrap_or_default();
+        let fresh = matches!(file.try_exists(), Ok(false));
+        let kept: Kept = computer::load(&file).unwrap_or_else(|| Kept {
+            unused_names: fresh
+                && data.join("list.jsonl").metadata().map_or_else(
+                    |e| e.kind() == std::io::ErrorKind::NotFound,
+                    |m| m.len() == 0,
+                ),
+            ..Kept::default()
+        });
         kept.tell();
         OwnAgents {
             file,
@@ -107,12 +122,24 @@ impl OwnAgents {
             if kept.own.iter().any(same) || ours.contains(&name.to_lowercase().as_str()) {
                 return Err(problem("There is an agent with this name already.", None));
             }
-            let id = id(&name, |id| kept.own.iter().any(|o| o.id == id));
+            let (id, on) = kept
+                .undo
+                .remove(&identity(&name, command))
+                .unwrap_or_else(|| {
+                    let mut id = id(&name, |id| kept.own.iter().any(|o| o.id == id));
+                    if !kept.unused_names {
+                        // A legacy name never has two consecutive dashes in its first 14 bytes.
+                        id.truncate(12);
+                        id.push_str("--");
+                        id.push_str(&crate::time::new_id().to_ascii_lowercase());
+                    }
+                    (id, true)
+                });
             kept.own.push(One {
                 id,
                 name: name.clone(),
                 command: command.into(),
-                on: true,
+                on,
             });
             Ok(())
         })
@@ -126,9 +153,16 @@ impl OwnAgents {
             ));
         };
         self.change(|kept| {
-            kept.own.retain(|o| o.id != id.text());
+            if let Some(i) = kept.own.iter().position(|o| o.id == id.text()) {
+                let one = kept.own.remove(i);
+                kept.unused_names = false;
+                kept.undo
+                    .insert(identity(&one.name, &one.command), (one.id, one.on));
+            }
             Ok(())
-        })
+        })?;
+        lock(&self.told).remove(&agent);
+        Ok(())
     }
 
     /// Why this agent can't work now, if it can't.
@@ -195,6 +229,15 @@ impl OwnAgents {
     }
 }
 
+fn identity(name: &str, command: &str) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(name)
+        .chain_update([0])
+        .chain_update(command)
+        .finalize()
+        .into()
+}
+
 /// A new id from the name: `My agent` becomes `my-agent`, or `my-agent-2`.
 fn id(name: &str, taken: impl Fn(&str) -> bool) -> String {
     let letter = |c: char| {
@@ -257,8 +300,12 @@ impl Engine {
 mod tests {
     use super::*;
 
+    // Saving a list also updates the process-wide agent lookup.
+    static LIST: Mutex<()> = Mutex::new(());
+
     #[test]
     fn the_list_is_kept_and_only_holds_what_can_start() {
+        let _guard = lock(&LIST);
         let dir = tempfile::tempdir().unwrap();
         let command = format!("\"{}\" --acp", std::env::current_exe().unwrap().display());
         let all = OwnAgents::open(dir.path());
@@ -301,6 +348,73 @@ mod tests {
         );
         all.remove(own.kind).unwrap();
         assert!(all.refuse(own.kind).is_some() && all.list().len() == 1);
+    }
+
+    #[test]
+    fn a_replacement_command_cannot_continue_the_removed_agents_chats() {
+        let _guard = lock(&LIST);
+        let dir = tempfile::tempdir().unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let first = format!("\"{}\" --pretend-first", exe.display());
+        let second = format!("\"{}\" --pretend-second", exe.display());
+        let all = OwnAgents::open(dir.path());
+        all.add("Example", &first).unwrap();
+        let original = all.list()[1].kind;
+        all.remove(original).unwrap();
+        all.add("Example", &second).unwrap();
+        let replacement = all.list()[1].kind;
+        assert_ne!(replacement, original);
+        assert!(all.refuse(original).is_some());
+        all.remove(replacement).unwrap();
+        // Undo is identified by the original name and command, even after another removal.
+        all.add("Example", &first).unwrap();
+        assert_eq!(all.list()[1].kind, original);
+        all.remove(original).unwrap();
+        let saved = std::fs::read_to_string(&all.file).unwrap();
+        assert!(!saved.contains("--pretend-"));
+        let reopened = OwnAgents::open(dir.path());
+        reopened.add("Example!", &second).unwrap();
+        assert!(reopened.refuse(original).is_some());
+        assert!(reopened.refuse(replacement).is_some());
+    }
+
+    #[test]
+    fn undo_preserves_an_existing_agents_id_and_off_switch() {
+        let _guard = lock(&LIST);
+        let dir = tempfile::tempdir().unwrap();
+        let command = format!(
+            "\"{}\" --pretend-old",
+            std::env::current_exe().unwrap().display()
+        );
+        let legacy = serde_json::json!({
+            "opencode": false,
+            "own": [{"id":"example-2", "name":"Example", "command":command, "on":false}]
+        });
+        std::fs::write(dir.path().join("agents.json"), legacy.to_string()).unwrap();
+        let all = OwnAgents::open(dir.path());
+        let original = AgentKind::Acp(AcpId::new("example-2").unwrap());
+        assert_eq!(all.list()[1].kind, original);
+        lock(&all.told).insert(original);
+        all.remove(original).unwrap();
+        all.add("Example", &command).unwrap();
+        assert_eq!(all.list()[1].kind, original);
+        assert!(all.refuse(original).is_some());
+        assert!(!lock(&all.told).contains(&original));
+    }
+
+    #[test]
+    fn a_legacy_list_cannot_reassign_an_unknown_removed_agent() {
+        let _guard = lock(&LIST);
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("agents.json"), r#"{"own":[]}"#).unwrap();
+        let all = OwnAgents::open(dir.path());
+        let command = format!(
+            "\"{}\" --pretend-new",
+            std::env::current_exe().unwrap().display()
+        );
+        all.add("Example", &command).unwrap();
+        let removed = AgentKind::Acp(AcpId::new("example").unwrap());
+        assert!(all.refuse(removed).is_some());
     }
 
     #[test]

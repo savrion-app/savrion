@@ -4,11 +4,11 @@ Use a spare project without passwords, customer data or private keys. Try a ques
 
 ## 1. Get ready
 
-The Windows beta download is pending. When available, use the setup file under **Releases → Assets** in this repository. [Why Windows may warn you](faq.md). You can also [build from source](../../README.md#build-on-windows).
+You can [build from source](../../README.md#build-on-windows) now and open `target\release\savrion.exe`. You need Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2.
 
-Use Windows 10 version 1809 or newer (x64). If the installer says Microsoft Edge WebView2 is missing, use the Microsoft page it offers to get the runtime.
+**Windows installer coming soon.** Once available, use the setup file under **Releases → Assets** in this repository. [Why Windows may warn you](faq.md). Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from Start.
 
-Keep the suggested installation folder or choose an empty private folder. Open Savrion from Start after installation. If it finds older chats, choose **Start empty** to skip importing.
+If Savrion finds older chats, choose **Start empty** to skip importing.
 
 - If you don’t have Git, choose **Get Git**. Install Git 2.45 or newer for projects and Undo.
 - If you don’t have a coding agent, choose **Get Codex CLI** and follow the Windows instructions, or install Claude Code. A desktop chat app alone may lack the command-line agent.
@@ -22,7 +22,12 @@ Keep the suggested installation folder or choose an empty private folder. Open S
 
 *Full access is selected by default. Choose Ask me before opening a folder.*
 
-Select **Choose a folder**, then your spare project. If you see **Do you trust this folder?**, read which programs Git could run. Choose **Restrict Git** to keep those programs off or **Cancel** if unsure. This choice applies to Git. It doesn’t restrict what an agent can do.
+Select **Choose a folder**, then your spare project. Savrion may ask **Do you trust this folder?** twice for different reasons.
+
+- **Another Windows account owns the folder.** If you’re unsure, choose **Don’t trust it** and pick another folder. **Trust this folder** adds it to Git’s trusted folders for your Windows account, including outside Savrion.
+- **Git can run programs from this project.** Read the list. Choose **Restrict Git** to open the project with those programs turned off, or **Cancel** to stop. Choose **Trust this folder** only if you trust the listed programs.
+
+These choices affect Git. They don’t limit what an agent can do.
 
 ## 3. Send a task
 

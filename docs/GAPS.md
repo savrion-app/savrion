@@ -132,6 +132,7 @@ Full access is the default. Choose Ask me for individual approvals or Plan first
 - Use the agent’s own tools to sign out and manage credentials.
 
 ## Agents through ACP
+- The [setup guide](guide/agents.md) lists experimental presets for Grok Build, Copilot CLI, Antigravity, Kiro CLI and legacy Gemini CLI. The automated checks use simulated replies. Real Windows sign-in, permissions, model choices and resumed chats still need verification for each one. The local Ollama and LM Studio routes through OpenCode also need real tests.
 - Tried only with the pretend agent and with OpenCode 1.19.6 and a pretend model. Never with a real key or model, and no other real agent (Gemini, Goose) was tried.
 - An intermittent OpenCode test failure under load remains unexplained. Longer waits do not establish the cause.
 - An agent that the user added and that doesn't ask first: what it changes outside the project, files that can't have a copy (too large, only online) and what its commands do elsewhere can't be brought back. In a task with its own copy the project itself stays as it was.

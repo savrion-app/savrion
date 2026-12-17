@@ -1,3 +1,4 @@
+import { savingDraft } from './composer'
 import type { Calm } from './protocol'
 import { recentInput } from './link'
 import { mine, Signal, useSignal, withShell } from './store'
@@ -10,7 +11,7 @@ export type Updates = {
   unsaved?: boolean; doing: 'looking' | 'getting' | 'waiting' | 'installing' | null; /** How much is here, of 100. */ part: number
   ready: New | null; looked: number | null; problem: string | null; /** What works, or what would end, after you chose to restart. */ calm: Calm | null; /** This version came just now. */ done: New | null
 }
-export type UpdateDo = { do: 'state' | 'look' | 'cancel' | 'seen' } | { do: 'on'; on: boolean } | { do: 'install'; anyway: boolean } | { do: 'typed'; probe?: number; any: boolean; now: boolean }
+export type UpdateDo = { do: 'state' | 'look' | 'cancel' | 'seen' } | { do: 'on'; on: boolean } | { do: 'install'; anyway: boolean } | { do: 'typed'; probe?: number; any: boolean; now: boolean; saving?: boolean }
 
 let now: Updates | null = null, begun = false
 const s = new Signal(), hear = (u: Updates) => { now = u; s.fire() }
@@ -25,8 +26,9 @@ export function begin() {
   begun = true
   withShell((l) => l.onUpdates?.((u, probe) => {
     if (u) return hear(u)
-    // The window asks before it does anything by itself. A minute without a key is long enough.
-    void l.updates?.({ do: 'typed', probe, any: unsentText(), now: recentInput() })
+    // Flush debounced changes before checking storage. Files can still be arriving without a keystroke.
+    const saving = savingDraft()
+    void l.updates?.({ do: 'typed', probe, any: unsentText(), now: recentInput(), saving: saving || undefined })
   }))
   if (!mine) void update({ do: 'state' })
 }

@@ -221,8 +221,7 @@ impl Worker {
         let now = self.keeps.now();
         if self.task.keeping != now {
             self.task.keeping = now;
-            let task = self.task.clone();
-            self.e.hub.change(Change::Task { task });
+            self.e.hub.update_task(self.task.clone());
         }
     }
 }

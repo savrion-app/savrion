@@ -17,9 +17,9 @@ const Row = ({ t, children }: { t: string; children: ReactNode }) => <div classN
 export const newIssue: On = { on: 'github', event: { is: 'issue', label: null }, anyone: false }
 
 /// What can go wrong, in plain words. With Full access nothing stands between a stranger's words and this computer.
-export const strangerWords = (s: Setting) => `In a public repository everyone on the internet can then give this agent work, and it uses your plan. Their text can try to trick it. ${s === 'on_its_own' ? 'It works with Full access, so an agent that falls for it can delete your files, read your keys or send them away.' : 'It still asks you before it does what this setting doesn’t allow.'}`
+export const strangerWords = (s: Setting, maySkip: boolean) => `In a public repository everyone on the internet can then give this agent work, and it uses your plan. Their text can try to trick it. ${maySkip ? 'This agent can run commands without asking. It could delete files, read your keys or send them away.' : s === 'on_its_own' ? 'It works with Full access, so an agent that falls for it can delete your files, read your keys or send them away.' : 'It still asks you before it does what this setting doesn’t allow.'}`
 
-export function WhenGitHub({ s, set, setting }: { s: On; set: (s: On) => void; setting: Setting }) {
+export function WhenGitHub({ s, set, setting, maySkip }: { s: On; set: (s: On) => void; setting: Setting; maySkip: boolean }) {
   const e = s.event, is = (k: GitHubEvent['is']): GitHubEvent => (k === 'issue' ? { is: k, label: null } : k === 'check' ? { is: k, branch: null } : { is: k })
   return <>
     <Seg label="What happens on GitHub" value={e.is} of={[['issue', 'New issue'], ['pull', 'New pull request'], ['talk', 'Comment or review'], ['check', 'Failed check']]} set={(k) => set({ ...s, event: is(k), ...(k === 'check' && { anyone: false }) })} />
@@ -28,7 +28,7 @@ export function WhenGitHub({ s, set, setting }: { s: On; set: (s: On) => void; s
     {e.is === 'talk' && <p>On open pull requests that you made. Your own words don’t count.</p>}
     {e.is === 'check' ? <p>One run for each commit, once all its checks are done and one failed.</p> : <>
       <Row t="Who can start it"><Seg label="Who can start it" value={s.anyone ? 'all' : 'team'} of={[['team', 'People who can write'], ['all', 'Everybody']]} set={(v) => set({ ...s, anyone: v === 'all' })} /></Row>
-      {s.anyone ? <p className="au-risk">{strangerWords(setting)}</p> : <p>Only people with write rights in the repository. What a stranger does there starts nothing.</p>}</>}
+      {s.anyone ? <p className="au-risk">{strangerWords(setting, maySkip)}</p> : <p>Only people with write rights in the repository. What a stranger does there starts nothing.</p>}</>}
     <p>Savrion asks GitHub every 2 minutes, and every 10 on the battery, so it can notice something that much later. It starts with what happens after you switch it on.</p>
   </>
 }

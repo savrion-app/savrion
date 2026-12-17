@@ -1,6 +1,6 @@
 import { memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { tell, undoMerge } from './ask'
-import { MergeLine, offer } from './merge'
+import { MergeLine, offer, useMerge } from './merge'
 import { type Diff, flowOf, Lines } from './diff'
 import { Finding, type Hit, type Look, spots } from './find'
 import { B, base, clock, count, cx, dir, Icon, Mark, Menu, type MenuItem, Over, Pm } from './kit/kit'
@@ -9,7 +9,7 @@ import { noDiff, readDiff, useDiff } from './changes'
 import { Ghost, useFiles } from './panel'
 import { Path } from './rowview'
 import { shown, shown as plain, shownName } from './shown'
-import { agentName, ask, busy, chatOf, keep, shell, useSignal, useTask, world } from './store'
+import { agentName, busy, chatOf, keep, shell, useSignal, useTask, world } from './store'
 import { clashing, intoOf, short } from './tasks'
 import { part } from './part'
 import { direct } from './works'
@@ -155,7 +155,9 @@ function Open({ task, file }: { task: Task; file?: string }) {
     const v = view(); if (!more.length && 'task' in v && v.task === task.id) go({ at: 'chat', task: task.id })
   }
   /// What changed after you looked: the engine then doesn't merge, and says which files. Also when that happened during the 10 seconds.
-  const [late, setLate] = useState<Problem | null>(null), newer = late ?? (ready ? task.problem : null), fresh = newer?.detail?.split('\n').map((x) => x.trim()).filter(Boolean) ?? []
+  const [late, setLate] = useState<Problem | null>(null)
+  const git = useMerge(task, (p) => { if (p.detail) { setLate(p); speak(p.text) } else say(p.text) })
+  const newer = late ?? (ready && !git.needsName ? task.problem : null), fresh = newer?.detail?.split('\n').map((x) => x.trim()).filter(Boolean) ?? []
   const stuck = clashing(task), merge = () => {
     if (!ready) return
     if (stuck) return go({ at: 'chat', task: task.id })
@@ -165,7 +167,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
     // `state` belongs to the list on the screen. A new one, asked for right now, could hold something you never saw.
     if (!state || !files) return
     setLate(null)
-    ask({ cmd: 'task.merge', args: { task: task.id, seen: state, message: null } }).catch((p: Problem) => { if (p.detail) { setLate(p); speak(p.text) } else say(p.text) })
+    void git.merge(state)
   }
   // The list is read again, and what changed isn't read anymore.
   useEffect(() => {
@@ -292,6 +294,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
         {right && cards}
       </div>
       {newer && task.state === 'ready' && <div className="newer" role="status"><Mark s="warn" /><span title={fresh.join('\n')}>{newer.text}</span>{fresh.length > 0 && <B h={26} onClick={showNew}>Show {fresh.length === 1 ? 'what changed' : 'the first one'}</B>}</div>}
+      {git.dialog}
       <footer className="bar">
         {direct(task) ? <><B k="gho" icon="message-square" onClick={() => go({ at: 'chat', task: task.id })}>Chat</B><span className="gap" />{unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span>{sending ? 'Sending' : `Send ${count(unsent.length, 'comment')}`}</span></B>}<Suspense fallback={null}><DirectActs task={task} /></Suspense></> : task.state === 'merging' ? <MergeLine task={task} /> : <>
           {task.state !== 'merged' && <B k="gho" icon="message-square" onClick={() => go({ at: 'chat', task: task.id })}>Chat</B>}{task.state !== 'merged' && <span className="gap" />}
@@ -306,7 +309,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span>{sending ? 'Sending' : `Send back ${count(unsent.length, 'comment')}`}</span></B>}
             {/* Where it can go besides your own folder. Nothing is sent by this click: the page shows first what goes. */}
             {!waits && task.lines.files > 0 && !tight() && <B k="gho" onClick={() => (task.github?.pull && !task.github.merged && task.github.state === state ? go({ at: 'pull', project: task.project, number: task.github.pull }) : go({ at: 'send', task: task.id }))}>{task.github?.pull && !task.github.merged ? (task.github.state === state ? `Pull request #${task.github.pull}` : `Push to #${task.github.pull}`) : 'Pull request'}</B>}
-            {stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'def'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : undefined} keys={!ready || run || medium() ? undefined : keyOf('merge')} onClick={merge}>Merge into {into}</B>}</>}
+            {stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'def'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : undefined} keys={!ready || run || medium() ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : `Merge into ${into}`}</B>}</>}
         </>}
       </footer>
     </div>

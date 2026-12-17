@@ -89,7 +89,19 @@ impl Hub {
 
     /// Remembers it and tells every window.
     pub fn change(&self, change: Change) {
+        self.change_locked(&mut lock(&self.0), change);
+    }
+
+    /// Only creation, import and reload may add tasks. A worker can finish a file
+    /// count after TaskGone. Check and publish under the same lock as removal.
+    pub fn update_task(&self, task: Task) {
         let mut s = lock(&self.0);
+        if s.tasks.contains_key(&task.id) {
+            self.change_locked(&mut s, Change::Task { task });
+        }
+    }
+
+    fn change_locked(&self, s: &mut State, change: Change) {
         match &change {
             Change::Project { project } => {
                 s.projects.insert(project.id.clone(), project.clone());
@@ -125,6 +137,7 @@ impl Hub {
             Change::Caps { caps } => s.caps = caps.clone(),
             // Only for the windows that are open now. A new one asks with `task.files`. Folders and the output of a
             // terminal don't come here: they go only to the windows that asked for them.
+            Change::TaskFiles { task, .. } if !s.tasks.contains_key(task) => return,
             Change::TaskFiles { .. }
             | Change::Cloning { .. }
             | Change::Tree { .. }
@@ -208,6 +221,10 @@ impl Hub {
         lock(&self.0).tasks.get(id).cloned()
     }
 
+    pub fn has_task(&self, id: &str) -> bool {
+        lock(&self.0).tasks.contains_key(id)
+    }
+
     pub fn tasks(&self) -> Vec<Task> {
         lock(&self.0).tasks.values().cloned().collect()
     }
@@ -265,17 +282,19 @@ impl Hub {
             .collect()
     }
 
+    pub fn waits(t: &Task) -> bool {
+        t.deleted.is_none()
+            && (t.moving.is_some()
+                || t.goes_on.as_ref().is_some_and(|g| g.at.is_some())
+                || t.queue.iter().any(|q| q.until.is_some()))
+    }
+
     /// Tasks with something to do at a time of their own. See `Engine::wake`.
     pub fn waiting(&self) -> Vec<Id> {
         lock(&self.0)
             .tasks
             .values()
-            .filter(|t| t.deleted.is_none())
-            .filter(|t| {
-                t.moving.is_some()
-                    || t.goes_on.as_ref().is_some_and(|g| g.at.is_some())
-                    || t.queue.iter().any(|q| q.until.is_some())
-            })
+            .filter(|t| Self::waits(t))
             .map(|t| t.id.clone())
             .collect()
     }

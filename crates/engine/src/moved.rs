@@ -47,12 +47,22 @@ pub fn number_of(e: &Engine, folder: &str) -> Result<Id, Problem> {
 }
 
 pub fn go(e: &Arc<Engine>, id: &Id, folder: &str) -> Result<Reply, Problem> {
-    let mut project = e
+    let project = e
         .hub
         .project(id)
         .ok_or_else(|| problem("This project is gone.", None))?;
     let found = e.git.look(Path::new(folder))?;
     e.git.ask_programs(&found.folder)?;
+    finish(e, &project, found)
+}
+
+fn finish(e: &Engine, original: &Project, found: git::Found) -> Result<Reply, Problem> {
+    // Git checked the new folder outside the lock. The old folder must still belong to this project.
+    e.with_current_project(original, |current| apply(e, current, found))
+}
+
+fn apply(e: &Engine, mut project: Project, found: git::Found) -> Result<Reply, Problem> {
+    let id = &project.id;
     let folder = found.folder.to_string_lossy().into_owned();
     let own = project_id(&folder);
     if own == project_id(&project.folder) && folder == project.folder {
@@ -109,6 +119,7 @@ pub fn go(e: &Arc<Engine>, id: &Id, folder: &str) -> Result<Reply, Problem> {
     }
     (project.folder, project.base) = (folder.clone(), found.base);
     e.store.put_project(&project).map_err(disk)?;
+    e.bring.invalidate(id);
     computer::keep_out(Path::new(&folder));
     e.hub.change(Change::Project {
         project: project.clone(),
@@ -125,4 +136,55 @@ pub fn go(e: &Arc<Engine>, id: &Id, folder: &str) -> Result<Reply, Problem> {
         e.along(&t.id, &found.folder)?;
     }
     Ok(Reply::Project { project })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn add(e: &Arc<Engine>, folder: &Path) -> Project {
+        let Reply::Project { project } = e.add_project(&folder.to_string_lossy()).unwrap() else {
+            panic!("expected a project")
+        };
+        project
+    }
+
+    #[tokio::test]
+    async fn a_late_move_cannot_restore_a_removed_project() {
+        let data = tempfile::tempdir().unwrap();
+        let from = tempfile::tempdir().unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let e = Engine::open(data.path(), true).unwrap();
+        let project = add(&e, from.path());
+        let found = e.git.look(to.path()).unwrap();
+
+        // The user removed the project while Git was checking the new folder.
+        e.remove_for_test(&project.id).unwrap();
+        assert!(finish(&e, &project, found).is_err());
+        assert!(e.hub.projects().is_empty());
+        assert!(e.store.projects().unwrap().is_empty());
+        assert!(read(&e).is_empty());
+        drop(e);
+        let reopened = Engine::open(data.path(), true).unwrap();
+        assert!(reopened.hub.projects().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_late_move_cannot_replace_the_folder_chosen_in_another_window() {
+        let data = tempfile::tempdir().unwrap();
+        let from = tempfile::tempdir().unwrap();
+        let stale = tempfile::tempdir().unwrap();
+        let chosen = tempfile::tempdir().unwrap();
+        let e = Engine::open(data.path(), true).unwrap();
+        let project = add(&e, from.path());
+        let found = e.git.look(stale.path()).unwrap();
+
+        go(&e, &project.id, &chosen.path().to_string_lossy()).unwrap();
+        let current = e.hub.project(&project.id).unwrap();
+        let folders = read(&e);
+        assert!(finish(&e, &project, found).is_err());
+        assert_eq!(e.hub.projects(), std::slice::from_ref(&current));
+        assert_eq!(e.store.projects().unwrap(), [current]);
+        assert_eq!(read(&e), folders);
+    }
 }

@@ -83,6 +83,19 @@ function Who({ who, set, done }: { who: Me; set: (w: Me) => void; done: () => vo
     <label><span>Email</span><input className="com-i" type="email" autoComplete="off" spellCheck={false} value={who.email} onChange={(e) => set({ ...who, email: e.target.value })} onKeyDown={key} /></label>
     <label className="com-a"><input type="checkbox" checked={who.all} onChange={(e) => set({ ...who, all: e.target.checked })} /><span>Use for all my projects</span></label></div>
 }
+export function MergeName({ project, close, saved }: { project: string; close: () => void; saved: () => void }) {
+  const [who, set] = useState<Me>({ name: '', email: '', all: false }), [bad, error] = useState(''), [going, once] = useOnce()
+  const name = who.name.trim(), email = who.email.trim()
+  const save = () => {
+    if (!name || !email) return document.querySelector<HTMLInputElement>(name ? '.com-i[type=email]' : '.com-i')?.focus()
+    once(() => ask({ cmd: 'git.name', args: { project, name, email, all: who.all } }).then(saved, (p: Problem) => error(p.text)))
+  }
+  return <Dialog label="Set Git name and email" close={() => { if (!going) close() }} className="fold-d"><h2>Git needs your name and email to merge</h2>
+    <Who who={who} set={set} done={save} />
+    {bad && <p className="fold-e" role="alert">{bad}</p>}
+    <div className="acts"><span className="gap" /><B off={going} onClick={close}>Cancel</B><B k="pri" off={going || !name || !email} onClick={save}>Save and merge</B></div>
+  </Dialog>
+}
 function Commit({ task }: { task: Task }) {
   const [d, setD] = useState<CommitDraft | null>(null), [bad, setBad] = useState<Problem | null>(null), [text, setText] = useState<string | null>(null), [out, setOut] = useState<string[]>([]), [who, setWho] = useState<Me | null>(null), [going, once] = useOnce(), close = () => asked.set(null), el = useRef<HTMLTextAreaElement>(null)
   const read = () => ask({ cmd: 'task.commit.draft', args: { task: task.id } }).then((r) => { if (r.is === 'commit_draft') { setD(r.draft); setText((t) => t ?? r.draft.message) } }, (p: Problem) => setBad(p))

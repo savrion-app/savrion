@@ -8,13 +8,23 @@ use std::time::Duration;
 
 /// `new` as a check found it, with what a question that failed didn't tell from `old`.
 pub fn settle(new: &mut AgentInfo, old: &AgentInfo) {
-    if !new.found {
+    // An explicit failure or a disabled agent must not look ready from an earlier check.
+    if !new.found
+        || new
+            .acp
+            .as_ref()
+            .is_some_and(|a| !a.on || a.trouble.is_some())
+    {
         return;
     }
     if new.version.is_none() {
         new.version = old.version.clone();
     }
-    new.signed_in = new.signed_in.or(old.signed_in);
+    // A custom agent requests sign-in by rejecting session/new. After it accepts a
+    // new session, we no longer have that request or proof of a provider login.
+    if !matches!(new.kind, protocol::AgentKind::Acp(_)) {
+        new.signed_in = new.signed_in.or(old.signed_in);
+    }
     if new.models.is_empty() {
         new.models = old.models.clone();
     }
@@ -72,6 +82,37 @@ mod tests {
             accounts: vec![],
             usual: None,
             counts: vec![],
+        }
+    }
+
+    #[test]
+    fn a_new_acp_session_clears_the_previous_sign_in_request() {
+        let kind = AgentKind::Acp(protocol::AcpId::new("example").unwrap());
+        let mut old = agents::unasked(kind, None, true);
+        old.found = true;
+        old.version = Some("1".into());
+        old.signed_in = Some(false);
+        let mut new = old.clone();
+        new.signed_in = None;
+        settle(&mut new, &old);
+        assert_ne!(new.signed_in, Some(false));
+    }
+
+    #[test]
+    fn a_failed_or_disabled_acp_agent_does_not_inherit_ready_status() {
+        let kind = AgentKind::OpenCode;
+        let mut old = agents::unasked(kind, None, true);
+        old.found = true;
+        old.version = Some("1".into());
+        old.signed_in = Some(true);
+        for on in [true, false] {
+            let mut new = agents::unasked(kind, None, on);
+            new.found = true;
+            if on {
+                new.acp.as_mut().unwrap().trouble = Some("Cannot start a chat".into());
+            }
+            settle(&mut new, &old);
+            assert!(new.version.is_none() && new.signed_in.is_none());
         }
     }
 

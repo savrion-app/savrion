@@ -136,6 +136,47 @@ async fn put(w: &mut Window, call: Call) -> Put {
 }
 
 #[tokio::test]
+async fn privacy_import_masks_before_shortening_titles() {
+    let p = Place::new();
+    let value = format!("pretend-{}", "7z".repeat(55));
+    fs::write(p.project().join(".env"), format!("SAMPLE_TOKEN={value}\n")).unwrap();
+    claude(&p, 1, &p.project(), &[&format!("First {value} here")]);
+    codex(&p, 2, &p.project(), &format!("Second {value} here"));
+    let file = claude(&p, 3, &p.project(), &["Original Claude message"]);
+    let named = json!({"type": "custom-title", "customTitle": format!("Third {value} here")});
+    let mut chat = fs::read_to_string(&file).unwrap();
+    chat.push_str(&format!("{named}\n"));
+    fs::write(file, chat).unwrap();
+    codex(&p, 4, &p.project(), "Original Codex message");
+    save(
+        &old(&p).join("codex/session_index.jsonl"),
+        &[json!({"id": session(4), "thread_name": format!("Fourth {value} here")})],
+    );
+    let long = "x".repeat(200);
+    codex(&p, 5, &p.project(), &long);
+
+    let check = |w: &Window| {
+        let list = fs::read_to_string(p.data().join("list.jsonl")).unwrap();
+        assert!(!list.contains(&value[..32]), "a partial value was saved");
+        let titles: Vec<_> = w.tasks.values().map(|t| t.title.as_str()).collect();
+        for label in ["First", "Second", "Third", "Fourth"] {
+            let expected = format!("{label} [hidden: SAMPLE_TOKEN] here");
+            assert!(titles.contains(&expected.as_str()), "{label}");
+        }
+        assert!(titles.contains(&format!("{}…", &long[..80]).as_str()));
+    };
+    let engine = start(&p, &[]);
+    let mut w = p.window().await;
+    let found = look(&mut w).await;
+    assert_eq!(bring(&mut w, &found.projects).await, (5, 1));
+    w.until("all imported titles", |w| w.tasks.len() == 5).await;
+    check(&w);
+    drop(engine);
+    let _engine = start(&p, &[]);
+    check(&p.window().await);
+}
+
+#[tokio::test]
 async fn old_chats_come_over_once_and_go_on_in_a_copy() {
     let p = Place::new();
     fs::write(p.project().join(".env"), "API_KEY=sk_live_REVIEW0002\n").unwrap();

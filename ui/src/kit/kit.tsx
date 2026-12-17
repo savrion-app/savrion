@@ -12,8 +12,8 @@ export const Icon = ({ n, z = 16, className, label }: { n: IconName; z?: number;
 )
 /// The agents keep the colours of their own logo.
 export const AgentLogo = ({ a, z = 14 }: { a: AgentKind; z?: number }) => a === 'fake' || a.startsWith('acp:') ? <Icon n="bot" z={z} /> : (
-  <svg role="img" aria-label={agentName(a)} className="i" width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill={a === 'claude' ? '#D97757' : a === 'codex' ? 'url(#codex)' : 'currentColor'} fillRule="evenodd"
-    dangerouslySetInnerHTML={{ __html: (a === 'codex' ? "<defs><linearGradient id='codex' gradientUnits='userSpaceOnUse' x1='12' x2='12' y1='3' y2='21'><stop offset='0' stop-color='#B1A7FF'/><stop offset='.5' stop-color='#7A9DFF'/><stop offset='1' stop-color='#3941FF'/></linearGradient></defs>" : '') + logos[a as keyof typeof logos] }} />
+  <svg role="img" aria-label={agentName(a)} className="i" width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill={a === 'claude' ? '#D97757' : 'currentColor'} fillRule="evenodd"
+    dangerouslySetInnerHTML={{ __html: logos[a as keyof typeof logos] }} />
 )
 export const Savrion = ({ z = 18 }: { z?: number }) => (
   <svg aria-hidden width={z + 'rem'} height={z + 'rem'} viewBox="0 0 20 20" className="i">

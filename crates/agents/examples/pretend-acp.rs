@@ -12,6 +12,7 @@ use std::time::Duration;
 
 struct Agent {
     chats: Option<PathBuf>,
+    preset: Option<&'static str>,
     plain: bool,
     login: bool,
     session: String,
@@ -40,6 +41,22 @@ fn read() -> Value {
     }
 }
 
+// The engine test copies this fixture under five names. Report a match only
+// for the exact argument vector. Do not echo arbitrary command-line values.
+fn preset(args: &[String]) -> Option<&'static str> {
+    let exe = std::env::current_exe().ok()?;
+    let name = exe.file_stem()?.to_str()?;
+    let words: Vec<_> = args.iter().map(String::as_str).collect();
+    match (name, words.as_slice()) {
+        ("copilot", ["--acp", "--stdio"]) => Some("copilot"),
+        ("agy", ["acp"]) => Some("agy"),
+        ("kiro-cli", ["acp"]) => Some("kiro-cli"),
+        ("grok", ["agent", "stdio"]) => Some("grok"),
+        ("gemini", ["--acp"]) => Some("gemini"),
+        _ => None,
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |name: &str| args.iter().any(|a| a == name);
@@ -55,6 +72,7 @@ fn main() {
         .map(PathBuf::from);
     let mut a = Agent {
         chats,
+        preset: preset(&args),
         plain: has("--plain"),
         login: has("--login"),
         session: String::new(),
@@ -68,6 +86,9 @@ fn main() {
         http: has("--http"),
         servers: json!([]),
     };
+    let version = a
+        .preset
+        .map_or_else(|| "0.3.0".to_string(), |name| format!("0.3.0-{name}"));
     loop {
         let v = read();
         let (id, p) = (v["id"].clone(), &v["params"]);
@@ -77,7 +98,7 @@ fn main() {
         let answer = match v["method"].as_str().unwrap_or_default() {
             "initialize" => Ok(json!({
                 "protocolVersion": if has("--odd") { 7 } else { 1 },
-                "agentInfo": { "name": "pretend", "version": "0.3.0" },
+                "agentInfo": { "name": "pretend", "version": version },
                 "agentCapabilities": { "loadSession": !a.plain, "promptCapabilities": { "image": !a.plain }, "mcpCapabilities": { "http": a.http } },
             })),
             "session/new" => a.new_chat(p),
@@ -289,6 +310,11 @@ impl Agent {
         let (what, rest) = line.split_once(' ').unwrap_or((line, ""));
         match what {
             "say" => self.say(rest),
+            "preset" => self.say(&format!(
+                "{} {}",
+                self.preset.unwrap_or("unmatched"),
+                self.model
+            )),
             // A test server writes the port Windows gave it once it is listening.
             "port" => {
                 let path = self.top.join(rest);

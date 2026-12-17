@@ -80,6 +80,8 @@ await withEdge(async (p) => {
       for (let round = 0; round < 4; round++) {
         const [w, h] = [[1440, 900], [900, 640], [480, 400], [2560, 1440]][round]
         await p.size(w, h); await p.open('?full&speed=6'); await wait(300)
+        // On a slow start the title bar and clock appear before the first task list arrives.
+        await until(p, `document.querySelector('.box textarea') && document.querySelector('.nav.task, .show-side')`, `the message box and sidebar at ${w}×${h}`)
         for (let i = 0; i < 150; i++) {
           const what = rnd(10)
           if (what < 6) {

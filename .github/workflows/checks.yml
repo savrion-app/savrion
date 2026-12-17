@@ -1,5 +1,5 @@
-# Runs on every change. It needs no secrets and can only read, so a change from a stranger can't take or break anything.
-# `pull_request` and never `pull_request_target`: that one would give the stranger's code the rights of this repository.
+# Jobs execute contributor code on hosted machines with read-only repository access.
+# Keep secrets out of these jobs and use pull_request for incoming changes.
 name: Checks
 on:
   push:
@@ -30,7 +30,10 @@ jobs:
       matrix:
         os: [windows-2025, macos-26, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # A cold Windows build and tests took 57 minutes before the cache upload.
+    timeout-minutes: ${{ matrix.os == 'windows-2025' && 90 || 60 }}
+    env:
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,7 +49,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: ${{ matrix.os }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+          key: rust-v2-${{ matrix.os }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
       - name: Format
         run: cargo fmt --all --check
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

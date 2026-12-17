@@ -12,7 +12,7 @@ async fn agents(w: &mut Window, call: Call) -> Vec<AgentInfo> {
     }
 }
 
-async fn add(w: &mut Window) -> AgentKind {
+fn pretend() -> String {
     let me = std::env::current_exe().unwrap();
     let exe = me
         .parent()
@@ -25,7 +25,142 @@ async fn add(w: &mut Window) -> AgentKind {
         exe.is_file(),
         "first: cargo build -p agents --example pretend-acp"
     );
-    let command = format!("\"{}\"", exe.display());
+    format!("\"{}\"", exe.display())
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn five_preset_commands_reach_the_pretend_agent_for_check_and_chat() {
+    let p = Place::new();
+    // Keep the copied fixtures outside the project. Every launch uses a quoted
+    // absolute path, so no provider executable is looked up on PATH.
+    let programs = p.data().with_file_name("pretend agents");
+    std::fs::create_dir(&programs).unwrap();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    for (name, preset) in [
+        ("Copilot CLI", "copilot --acp --stdio"),
+        ("Antigravity", "agy acp"),
+        ("Kiro CLI", "kiro-cli acp"),
+        ("Grok Build", "grok agent stdio"),
+        ("Gemini CLI", "gemini --acp"),
+    ] {
+        let (program, args) = preset.split_once(' ').unwrap();
+        let exe = programs.join(format!("{program}.exe"));
+        assert!(exe.is_absolute());
+        std::fs::copy(pretend().trim_matches('"'), &exe).unwrap();
+        let command = format!("\"{}\" {args}", exe.display());
+        let all = agents(
+            &mut w,
+            Call::AgentAdd {
+                name: name.into(),
+                command: command.clone(),
+            },
+        )
+        .await;
+        let info = all
+            .iter()
+            .find(|a| a.acp.as_ref().is_some_and(|acp| acp.name == name))
+            .unwrap();
+        let acp = info.acp.as_ref().unwrap();
+        assert!(matches!(info.kind, AgentKind::Acp(_)));
+        assert_eq!(acp.command.as_ref(), Some(&command));
+        assert!(
+            info.found && acp.on && acp.trouble.is_none(),
+            "{name}: {acp:?}"
+        );
+        assert_eq!(info.signed_in, None, "{name}");
+        // The fixture reports a preset version only for an exact executable and argv match.
+        assert_eq!(info.version, Some(format!("0.3.0-{program}")), "{name}");
+        assert!(info.models.iter().any(|m| m.default && m.id == "small"));
+        assert!(info.models.iter().any(|m| !m.default && m.id == "large"));
+
+        let mut request = call(
+            &project,
+            info.kind,
+            "preset",
+            Setting::AskMe,
+            WorksIn::Folder,
+        );
+        let Call::TaskStart { model, .. } = &mut request else {
+            unreachable!()
+        };
+        *model = Some("large".into());
+        let task = start(&mut w, request).await;
+        w.until("preset reply", |w| {
+            // TaskStart can reply before the first task change reaches this window.
+            w.tasks
+                .get(&task)
+                .is_some_and(|t| matches!(t.state, TaskState::Answered | TaskState::Failed))
+        })
+        .await;
+        assert_eq!(
+            w.task(&task).state,
+            TaskState::Answered,
+            "{name}: {:?}",
+            w.task(&task).problem
+        );
+        assert_eq!(w.task(&task).agent, info.kind);
+        let expected = format!("{program} large");
+        assert!(
+            w.chat(&task).await.iter().any(|event| matches!(&event.body,
+                Body::Agent { text, .. } if text == &expected
+            )),
+            "{name}: expected {expected}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn overlapping_checks_keep_the_sign_in_request() {
+    use tokio::io::AsyncWriteExt;
+
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let added = agents(
+        &mut w,
+        Call::AgentAdd {
+            name: "Pretend".into(),
+            command: format!("{} --login", pretend()),
+        },
+    )
+    .await;
+    let signed_out = |agents: &[AgentInfo]| {
+        let a = agents
+            .iter()
+            .find(|a| matches!(a.kind, AgentKind::Acp(_)))
+            .unwrap();
+        assert_eq!(a.version.as_deref(), Some("0.3.0"));
+        assert_eq!(a.signed_in, Some(false));
+    };
+    signed_out(&added);
+
+    // Both checks arrive together. A successful initialize alone is not a successful session/new.
+    let ids = [8001, 8002];
+    let mut batch = Vec::new();
+    for id in ids {
+        let call = Call::AgentsCheck {};
+        let json = serde_json::to_vec(&Request { id, call }).unwrap();
+        crate::frame::write(&mut batch, &json).await.unwrap();
+    }
+    w.write.write_all(&batch).await.unwrap();
+    w.until("both agent checks", |w| {
+        ids.iter().all(|id| w.replies.contains_key(id))
+    })
+    .await;
+    for id in ids {
+        let Ok(Reply::Agents { agents }) = &w.replies[&id] else {
+            panic!("expected an agent list for check {id}");
+        };
+        signed_out(agents);
+    }
+    signed_out(&w.agents);
+}
+
+async fn add(w: &mut Window) -> AgentKind {
+    let command = pretend();
     let all = agents(
         w,
         Call::AgentAdd {
@@ -232,6 +367,49 @@ async fn what_it_does_without_asking_can_be_undone() {
     .await;
     undo(&mut w, &task, None, None, false).await;
     assert_eq!(read(&top, "notes.txt"), "my notes\n");
+}
+
+#[tokio::test]
+async fn switching_off_an_idle_connected_agent_keeps_the_next_message_private() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let agent = add(&mut w).await;
+    let task = start(
+        &mut w,
+        call(
+            &project,
+            agent,
+            "say ready",
+            Setting::AskMe,
+            WorksIn::Folder,
+        ),
+    )
+    .await;
+    // A normal reply leaves the agent connected, unlike a crash or Stop.
+    w.state(&task, TaskState::Answered).await;
+    agents(&mut w, Call::AgentSwitch { agent, on: false }).await;
+    let message = "sneak after-off.txt";
+    w.ask(send_call(&task, message, When::AfterStep))
+        .await
+        .unwrap();
+    w.until("refusal or unexpected edit", |w| {
+        matches!(w.task(&task).state, TaskState::Failed | TaskState::Done)
+            || p.project().join("after-off.txt").exists()
+    })
+    .await;
+    assert!(!p.project().join("after-off.txt").exists());
+    assert!(
+        w.task(&task)
+            .problem
+            .as_ref()
+            .is_some_and(|p| p.text.contains("Pretend is switched off"))
+    );
+    assert!(w.events.iter().any(|e| {
+        e.task == task && matches!(&e.body, Body::Unsent { text, .. } if text == message)
+    }));
+    assert!(w.task(&task).queue.is_empty());
 }
 
 #[tokio::test]

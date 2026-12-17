@@ -537,6 +537,28 @@ async fn a_branch_in_the_same_folder_goes_on_beside_the_old_chat() {
 }
 
 #[tokio::test]
+async fn an_idle_branch_does_not_block_project_removal() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let task = w.start_task(&project, "fix it", Setting::OnItsOwn).await;
+    w.state(&task, TaskState::Ready).await;
+    let new = branch(&mut w, &task, None).await;
+    assert_eq!(w.task(&new).state, TaskState::Ready);
+    // The branch only needs setup if the user sends it a message.
+    w.ask(Call::ProjectRemove {
+        project: project.id,
+    })
+    .await
+    .unwrap();
+    w.until("no project", |w| {
+        w.projects.is_empty() && w.tasks.is_empty()
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_branch_of_a_task_with_its_own_copy_gets_a_copy_as_it_was_then() {
     let p = Place::new();
     let engine = p.start("50");

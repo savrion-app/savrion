@@ -77,7 +77,7 @@ impl Top {
     }
 }
 
-pub fn head(file: &Path) -> Head {
+pub fn head(file: &Path, show: impl FnOnce(&str) -> String) -> Head {
     let session = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     if session.starts_with("agent-") {
         return Head::Helper;
@@ -115,11 +115,13 @@ pub fn head(file: &Path) -> Head {
     }
     let at = last.and_then(|v| text::millis(str(v, "timestamp"))).unwrap_or(modified);
     let title = if best.1.is_empty() { &top.first } else { &best.1 };
+    let shown = show(title);
     Head::Chat(Box::new(Found {
         agent: AgentKind::Claude,
         session,
         file: file.into(),
-        title: text::title(title),
+        title_changed: shown != *title,
+        title: shown,
         cwd: top.cwd,
         began: top.began.unwrap_or(at).min(at),
         last: at,

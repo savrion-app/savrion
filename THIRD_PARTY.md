@@ -2,6 +2,8 @@
 
 Savrion’s own code uses Apache-2.0. The package check compares declared licences with the project’s accepted list. Installed copies include third-party notices in `third-party.txt`. Artwork and trademarks need separate review.
 
+The Windows app uses unchanged [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/) packages. Their source remains under that licence. To obtain it, follow each package’s versioned link in `third-party.txt` and download the crate from crates.io.
+
 ## Not from a package
 
 | What | From | Licence |
@@ -21,7 +23,9 @@ WebView2 itself is not in the installer. Windows 11 already has it.
 
 Savrion is independent. A licence for an icon drawing does not grant trademark permission. Review the [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance), [OpenAI brand guidelines](https://openai.com/brand/), [GitHub logos](https://github.com/logos) and [OpenCode brand assets](https://opencode.ai/brand) before distribution. Confirm permission for the app and its screenshots or use plain names where permission is missing.
 
-## All packages
+## Package inventory
+
+The list covers the default Rust features and the interface lockfile. The optional HEIC decoder and its extra dependencies are disabled in the beta and excluded from this list.
 
 <!-- Made by packaging/licences.mjs. Change nothing below this line. -->
 

@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const root = join(import.meta.dirname, '..')
-// MPL-2.0 only asks that changes to those files stay open. We use them unchanged and say where they are.
+// MPL-2.0 §3.2 requires directions to the source even for unchanged code. See allTexts below.
 const fine = new Set('0BSD Apache-2.0 BSD-1-Clause BSD-2-Clause BSD-3-Clause BSL-1.0 CC0-1.0 CDLA-Permissive-2.0 ISC MIT MIT-0 MPL-2.0 Unicode-3.0 Unicode-DFS-2016 Unlicense Zlib'.split(' '))
 const fonts = new Set(['OFL-1.1'])
 const exceptions = new Set(['LLVM-exception'])
@@ -114,18 +114,23 @@ else {
 function allTexts() {
   const found = new Map(), without = [], sources = []
   const look = (dir, inside = '') => existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile() && /^(licen[cs]e|copying|copyright|notice|unlicen[cs]e)/i.test(f.name)).map((f) => [inside + f.name, readFileSync(join(dir, f.name), 'utf8').replace(/\r\n/g, '\n').trim()]) : []
-  for (const p of packages.flatMap(([, l]) => l).filter((p) => p.place === 0)) {
+  for (const [kind, list] of packages) for (const p of list) {
+    if (p.place !== 0) continue
     const files = look(p.dir)
     if (p.name === 'zstd-sys') files.push(...look(join(p.dir, 'zstd'), 'zstd/'))
     const supplied = (file) => readFileSync(join(import.meta.dirname, 'attribution', file + '.txt'), 'utf8').replace(/\r\n/g, '\n').trim()
-    if (!files.some(([, text]) => text)) {
-      const name = `${p.name} ${p.version} ${p.licence}`
+    const name = `${p.name} ${p.version} ${p.licence}`
+    const needsText = !files.some(([, text]) => text)
+    if (needsText) {
       const file = attribution.get(name)
       if (!file) { without.push(name); continue }
       const text = supplied(file)
       if (!text) { without.push(name); continue }
       files.push([file, text])
-      sources.push(`${name}  https://crates.io/crates/${p.name}/${p.version}`)
+    }
+    if (needsText || /\bMPL-2\.0\b/.test(p.licence)) {
+      const source = kind === 'Rust' ? `https://crates.io/crates/${p.name}/${p.version}` : `${p.link}/v/${p.version}`
+      sources.push(`${name}  ${source}`)
     }
     // The source files credit earlier work that the top-level MIT licences don't mention.
     if (p.name === 'temml') files.push(['temml', supplied('temml')])
@@ -141,6 +146,6 @@ function allTexts() {
   const line = '='.repeat(80)
   return 'Savrion is made with the work of others. These are their licences. Savrion itself is in LICENSE.txt.\n\n'
     + readFileSync(join(import.meta.dirname, 'notices.txt'), 'utf8').replace(/\r\n/g, '\n')
-    + (sources.length ? `${line}\nPackages with separately supplied licence texts and their source code\n${line}\n\n${sources.join('\n')}\n\n` : '')
+    + (sources.length ? `${line}\nWhere to get the source for MPL-2.0 packages and packages with separate notices\n${line}\n\n${sources.join('\n')}\n\n` : '')
     + [...found.values()].map((f) => `${line}\n${[...f.names].join(', ')}\n${line}\n\n${f.text}\n`).join('\n')
 }

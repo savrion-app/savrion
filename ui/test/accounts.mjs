@@ -37,7 +37,10 @@ await withEdge(async (p) => {
   const first = await mine(); await press('[data-account=acc-work]'); assert.ok((await mine()).includes('Work')); await press('[data-account=usual]'); assert.ok((await mine()).includes('Personal')); assert.equal(first.length, 2)
   // One that isn't signed in: the same card as for the agent itself, and nothing is sent.
   await press('[data-account=acc-client]'); await p.key('Escape'); await sees(/Codex isn’t signed in/); did('the model menu chooses the account of a new task')
-  await box('accounts'); await task('Where do we'); await until(p, `document.querySelector('.box textarea')`, 'the chat'); await press('[aria-label^=Model]'); await sees(/starts a new session there, with what was said so far/)
+  await box('accounts'); await task('Where do we')
+  // The new-task box and its model menu can still be on screen while the chat loads.
+  await until(p, `document.querySelector('.title h1')?.innerText.startsWith('Where do we') && document.querySelector('.chat .box textarea')`, 'the selected chat')
+  await press('.chat .box [aria-label^=Model]'); await sees(/starts a new session there, with what was said so far/)
   const other = await p.run(() => document.querySelector('.plan-a .acc-o[aria-checked=false] b').innerText); await press('.plan-a .acc-o[aria-checked=false]'); await sees(/Go on with another account/); await sees(/can’t take its own memory of this chat/); await wait(300); await snap('move')
   await named('.dialog .b', await p.run(() => [...document.querySelectorAll('.dialog .b')].at(-1).innerText.trim())); await sees(new RegExp(`Moved from \\w+ \\(\\w+\\) to\\s+\\w+ \\(${other}\\)`)); did('another account in a chat is a move that says what it does')
 

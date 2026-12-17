@@ -5,20 +5,28 @@ import { ask, shell, Signal, sTrouble, trouble, useSignal, world } from './store
 import { piece } from './part'
 import { shown, shownName, shownText } from './shown'
 import { showSubs } from './subagents-open'
-import type { Given, Problem, Question, Task } from './types'
+import type { Given, Problem, Question, Reply, Task } from './types'
 import { go, say, speak } from './ui'
 
 /// Sends something and shows in plain words what went wrong, if it did.
-export const tell = (call: Parameters<typeof ask>[0], done?: string) => ask(call).then((r) => { if (done) say(done); if (call.cmd === 'task.answer') answered(call.args); return r }, (p: Problem) => { if (!wayOut(p, call, done)) say(p.text); return null })
+export function tell(call: Parameters<typeof ask>[0], done?: string): Promise<Reply | null> {
+  return ask(call).then((r) => { if (done) say(done); if (call.cmd === 'task.answer') answered(call.args); return r },
+    async (p: Problem) => await wayOut(p, call) ? tell(call, done) : null)
+}
 /// The way out of a problem that a task ended with.
 export const outOf = (p: Problem, t: Task) => { trouble.now = { problem: p, project: world.projects.get(t.project), folder: p.detail ?? '' }; sTrouble.fire() }
 /// Some problems have a way out. Then that is asked instead of only said.
-function wayOut(problem: Problem, call: Parameters<typeof ask>[0], done?: string) {
-  if (problem.kind !== 'git_missing' && problem.kind !== 'git_untrusted' && problem.kind !== 'folder_gone') return false
+function wayOut(problem: Problem, call: Parameters<typeof ask>[0]) {
+  if (problem.kind !== 'git_missing' && problem.kind !== 'git_untrusted' && problem.kind !== 'folder_gone') { say(problem.text); return false }
   const a = call.args as { project?: string; task?: string; folder?: string }, project = world.projects.get(a.project ?? world.tasks.get(a.task ?? '')?.project ?? '')
-  // Only a project that you add is done again by itself: you still look at it.
-  trouble.now = { problem, project, folder: a.folder ?? project?.folder ?? '', again: call.cmd === 'project.add' || call.cmd === 'project.move' ? () => void tell(call, done) : undefined }
-  sTrouble.fire(); return true
+  const prompt = { problem, project, folder: a.folder ?? project?.folder ?? '' }
+  if (problem.kind === 'folder_gone' || (call.cmd !== 'project.add' && call.cmd !== 'project.move')) { trouble.now = prompt; sTrouble.fire(); return false }
+  // Keep the original folder picker waiting for its project. Closing or replacing the prompt cancels the retry.
+  return new Promise<boolean>((resolve) => {
+    const pending = { ...prompt, again: () => { off(); resolve(true) } }
+    const off = sTrouble.sub(() => { if (trouble.now !== pending) { off(); resolve(false) } })
+    trouble.now = pending; sTrouble.fire()
+  })
 }
 
 /// Runs only once at a time, so that a second press does nothing until the reply is there, and what it changed is on the screen.

@@ -14,6 +14,7 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
     // A chat of another program has to be here first.
     crate::bring::need(e, id)?;
     let old = e.hub.task(id).ok_or_else(gone)?;
+    let project = e.hub.project(&old.project);
     let x = lock(&e.extras).get(id).cloned().ok_or_else(gone)?;
     if old.deleted.is_some() {
         return Err(problem("This task is deleted. Bring it back first.", None));
@@ -66,11 +67,10 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
     let mut notes = vec![];
     let copy = old.works == WorksIn::Copy && !x.start.is_empty();
     if copy {
-        let project = e
-            .hub
-            .project(&old.project)
+        let project = project
+            .as_ref()
             .ok_or_else(|| problem("This project is gone.", None))?;
-        let made = e.git.twin(&project, &old.id, commit.as_deref(), &new.id)?;
+        let made = e.git.twin(project, &old.id, commit.as_deref(), &new.id)?;
         (extra.copy, extra.start) = (made.folder, made.start);
         notes = made.notes;
         // The packages and the user's own files aren't in it yet.
@@ -96,7 +96,18 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
         &part,
         upto.is_some(),
         notes,
-    );
+    )
+    .and_then(|()| {
+        if copy && let Ok(seen) = Ground::Copy.files(e, &new.id, &extra.start) {
+            new.lines = task::sum(&seen.files);
+        }
+        new.state = task::end_state(new.lines, new.works);
+        let folder = new
+            .folder
+            .as_deref()
+            .or_else(|| project.as_ref().map(|p| p.folder.as_str()));
+        e.register_task(&new, extra, folder)
+    });
     if made.is_err() {
         let _ = e.store.drop_chat(&new.chat);
         if copy {
@@ -104,14 +115,6 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
         }
     }
     made?;
-    if copy && let Ok(seen) = Ground::Copy.files(e, &new.id, &extra.start) {
-        new.lines = task::sum(&seen.files);
-    }
-    new.state = task::end_state(new.lines, new.works);
-    e.store.put_task(&new, &extra).map_err(disk)?;
-    lock(&e.extras).insert(new.id.clone(), extra);
-    e.hub.change(Change::Task { task: new.clone() });
-    e.count_tasks(&new.project);
     Ok(Reply::Task { task: new })
 }
 
@@ -196,6 +199,33 @@ fn named(title: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_branch_rejected_after_project_removal_leaves_only_the_original_chat() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = Engine::open(tmp.path(), true).unwrap();
+        let task: Task = serde_json::from_value(serde_json::json!({
+            "id": "t", "project": "p", "chat": "c", "title": "test", "agent": "fake",
+            "setting": "ask_me", "state": "ready", "since": "", "created": "", "seq": 1,
+            "lines": {"files":0, "added":0, "removed":0}, "queue": [], "works": "folder"
+        }))
+        .unwrap();
+        let note = Body::Note {
+            text: "original".into(),
+        };
+        let original = e.store.append(&task.id, &task.chat, 1, None, note).unwrap();
+        // The branch has its source task, but the project is gone by registration.
+        lock(&e.extras).insert(task.id.clone(), Extra::default());
+        e.hub.change(Change::Task { task: task.clone() });
+
+        let error = branch(&e, &task.id, None).unwrap_err();
+        assert_eq!(error.text, "This project is gone.");
+        assert_eq!(e.store.read(&task.chat, None, 10).unwrap().0, [original]);
+        let chats = std::fs::read_dir(tmp.path().join("chats")).unwrap();
+        assert_eq!(chats.count(), 1);
+    }
+
     #[test]
     fn a_branch_has_a_number_behind_its_name() {
         assert_eq!(super::named("Fix the cart"), "Fix the cart (2)");

@@ -51,6 +51,8 @@ type Props = {
 type Draft = { text: string; files: string[]; texts: Record<string, string>; born: string | null }
 // In this page the box shows only the next draft. After a restart both are editable, never sent automatically.
 const pending = new Map<string, { first: Draft; next: Draft }>()
+// A paste may finish after switching chats. A restart check covers the entire window.
+const savingFiles = new Set<Promise<void>>(), unsaved = new Set<string>()
 // A returning window owns the latest draft. Its saved copy includes any unconfirmed text.
 export function takeBackDraft(id: string) { pending.delete(id) }
 const draft = (id: string): Draft => { const k = 'draft:' + id; return pending.get(id)?.next ?? { text: keep.get(k, ''), files: keep.get(k + ':files', []), texts: keep.get(k + ':texts', {}), born: keep.get(k + ':born', null) } }
@@ -59,9 +61,11 @@ function store(id: string, d: Draft) {
   const sending = pending.get(id)
   if (sending) { sending.next = d; d = together(sending.first, d) }
   const k = 'draft:' + id, texts = Object.fromEntries(Object.entries(d.texts).filter(([p]) => d.files.includes(p)))
-  if (!keep.set(k, d.text) || !keep.set(k + ':files', d.files.length ? d.files : null) || !keep.set(k + ':born', d.born)) return false
+  const kept = keep.set(k, d.text) && keep.set(k + ':files', d.files.length ? d.files : null) && keep.set(k + ':born', d.born)
   // Pasted text is already in its file. Keep a second copy for editing only if it fits.
-  return keep.set(k + ':texts', Object.keys(texts).length ? texts : null) || keep.set(k + ':texts', null)
+  const ok = kept && (keep.set(k + ':texts', Object.keys(texts).length ? texts : null) || keep.set(k + ':texts', null))
+  if (ok) unsaved.delete(id); else unsaved.add(id)
+  return ok
 }
 const sameDraft = (a: Draft, b: Draft) => a.text === b.text && a.born === b.born && JSON.stringify(a.files) === JSON.stringify(b.files)
 const joined = (a: string, b: string) => (a.trim() ? `${a.trimEnd()}\n${b}` : b)
@@ -73,7 +77,12 @@ const boxes = new Map<string, {
   give: (text: string, files: string[], durable?: boolean) => boolean
   finish: (back?: Draft, waits?: Hold | null) => void
   attach: (path: string, asText?: string) => void
+  flush: () => void
 }>()
+export function savingDraft() {
+  for (const box of boxes.values()) box.flush()
+  return savingFiles.size > 0 || unsaved.size > 0
+}
 /// Puts text in the box of any task, also when another chat is open.
 export function giveBack(id: string, text: string, files: string[], durable = false) {
   const b = boxes.get(id); if (b) return b.give(text, files, durable)
@@ -135,18 +144,16 @@ export function Composer(p: Props) {
     if (asText) put({ texts: { ...d.current.texts, [path]: asText } })
     add([path])
   }
-  /// Saves what has no path yet. Enter waits for it.
-  const bring = (b: Blob, name: string, asText?: string) => {
-    const x = keepFile(b, name).then((path) => {
+  /// Enter waits for this box. A restart also waits for files in other boxes.
+  const later = (f: Promise<string | null>, asText?: string) => {
+    const x = f.then((path) => {
       if (path) attach(path, asText)
       else if (asText && gone.current) giveBack(p.id, asText, [])
       else if (asText) { toEnd.current = true; put({ text: joined(d.current.text, asText) }) }
-    }).finally(() => { adding.current.delete(x); setComing(adding.current.size) })
-    adding.current.add(x); setComing(adding.current.size)
+    }).finally(() => { savingFiles.delete(x); adding.current.delete(x); setComing(adding.current.size) })
+    savingFiles.add(x); adding.current.add(x); setComing(adding.current.size)
   }
-
-  /// A file that is still being written down. Enter waits for it too.
-  const later = (f: Promise<string | null>) => { const x = f.then((path) => { if (path) attach(path) }).finally(() => { adding.current.delete(x); setComing(adding.current.size) }); adding.current.add(x); setComing(adding.current.size) }
+  const bring = (b: Blob, name: string, asText?: string) => later(keepFile(b, name), asText)
 
   const send = async (when: When, answer = false) => {
     if (sending.current || pending.has(p.id) || (!some && !adding.current.size)) return
@@ -217,7 +224,7 @@ export function Composer(p: Props) {
       if (waits && !hold) setHold(back ? waits : null)
       save()
     }
-    const box = { give, finish, attach }
+    const box = { give, finish, attach, flush: () => { if (timer.current || unsaved.has(p.id)) save() } }
     boxes.set(p.id, box); return () => { if (boxes.get(p.id) === box) boxes.delete(p.id) }
   })
   useLayoutEffect(() => {

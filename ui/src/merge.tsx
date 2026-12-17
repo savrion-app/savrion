@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { piece } from './part'
 import { tell, undoMerge, useLeft, useOnce } from './ask'
 import { B, count, cx, Icon, Mark, Pm, Ring } from './kit/kit'
 import { useFiles } from './panel'
@@ -24,6 +26,18 @@ export function MergeLine({ task, chat }: { task: Task; chat?: boolean }) {
   </div>
 }
 
+const MergeName = piece(() => import('./folder').then((m) => m.MergeName))
+/// Git may ask for the author during the merge checks. Keep the exact file list the user approved.
+export function useMerge(task: Task, failed: (p: Problem) => void, done?: () => void) {
+  const [seen, setSeen] = useState<string | null>(null), needsName = task.problem?.kind === 'git_name'
+  const send = (state: string) => ask({ cmd: 'task.merge', args: { task: task.id, seen: state, message: null } }).then(done, (p: Problem) => {
+    if (p.kind === 'git_name') setSeen(state)
+    else failed(p)
+  })
+  const merge = (state: string) => needsName ? setSeen(state) : send(state)
+  const dialog = seen && task.state === 'ready' && createPortal(<MergeName key={task.id} project={task.project} close={() => setSeen(null)} saved={() => { setSeen(null); void send(seen) }} />, document.body)
+  return { needsName, merge, dialog }
+}
 /// The changes as you were shown them when the agent was done with a turn, by the name the engine gave them. A merge from the chat is
 /// only ever of those. What changed later on its own, you see in Review first.
 const offers = new Map<string, { turn: string; state: string }>()
@@ -35,14 +49,15 @@ export function ReadyActs({ task }: { task: Task }) {
   useSignal(chat.signal)
   const here = chat.state === 'ready' && !!files && !!state, was = offers.get(task.id), mine = was?.turn === turnOf(task) ? was : undefined
   useEffect(() => { if (here && !mine) offer(task, state!) })
-  const newer = late || !!task.problem || (here && !!mine && mine.state !== state), run = !!task.running_checks, off = !here || run || going, into = intoOf(task)
+  const git = useMerge(task, (p) => { if (p.detail) setLate(true); say(p.text) }, () => act.focus?.())
+  const newer = late || (!!task.problem && !git.needsName) || (here && !!mine && mine.state !== state), run = !!task.running_checks, off = !here || run || going, into = intoOf(task)
   const stuck = clashing(task), merge = () => {
     if (stuck) return go({ at: 'chat', task: task.id })
     if (run) return say('Merge waits until your checks are done')
     if (newer) return go({ at: 'review', task: task.id })
     if (off) return
     looked(task)
-    once(() => ask({ cmd: 'task.merge', args: { task: task.id, seen: (mine?.state ?? state)!, message: null } }).then(() => act.focus?.(), (p: Problem) => { if (p.detail) setLate(true); say(p.text) }))
+    once(async () => git.merge((mine?.state ?? state)!))
   }
   const { on } = useCol()
   useLayoutEffect(() => { if (!on) return; act.merge = merge; return () => { act.merge = undefined } })
@@ -52,7 +67,7 @@ export function ReadyActs({ task }: { task: Task }) {
   }, [])
   return <><B k="pri" icon="eye" onClick={() => go({ at: 'review', task: task.id })}>Review</B>
     {stuck ? <small className="late">It clashes with {task.solve!.into}</small> : newer ? <small className="late">Files changed since {agentName(task.agent)} was done. Look at them before you merge.</small>
-      : <B icon="git-merge" className="to-main" off={off} title={run ? 'Waits until your checks are done' : `Without reading the changes first. You have 10 seconds to undo it`} keys={off || medium() ? undefined : keyOf('merge')} onClick={merge}>{tight() ? 'Merge' : `Merge into ${into}`}</B>}</>
+      : <B icon="git-merge" className="to-main" off={off} title={run ? 'Waits until your checks are done' : git.needsName ? undefined : `Without reading the changes first. You have 10 seconds to undo it`} keys={off || medium() ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : tight() ? 'Merge' : `Merge into ${into}`}</B>}{git.dialog}</>
 }
 /// Above the message box of a task that is ready or merged, so that the next step is always in sight. `beside`: the changes are open
 /// next to the chat, and what you can do with them stands there.

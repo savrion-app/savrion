@@ -64,22 +64,24 @@ fn list(copy: &Path, folder: &str) -> Result<List, Problem> {
     found.retain(|e| !e.name.eq_ignore_ascii_case(".git"));
     found.sort_by_cached_key(|e| (!e.folder, e.name.to_lowercase(), e.name.clone()));
     let mut sum = DefaultHasher::new();
-    let entry = |e: Entry| {
-        (&e.name, e.folder, e.link, e.size).hash(&mut sum);
-        TreeEntry {
-            size: (!e.folder && !e.link).then_some(e.size),
-            folder: e.folder,
-            link: e.link,
-            ignored: false,
-            name: e.name,
-        }
-    };
-    let entries = found.into_iter().map(entry).collect();
+    let entries = found.into_iter().map(|e| listed(e, &mut sum)).collect();
     Ok(List {
         entries,
         sum: sum.finish(),
         time,
     })
+}
+
+fn listed(e: Entry, sum: &mut DefaultHasher) -> TreeEntry {
+    let size = (!e.folder && !e.link).then_some(e.size);
+    (&e.name, e.folder, e.link, size).hash(sum);
+    TreeEntry {
+        size,
+        folder: e.folder,
+        link: e.link,
+        ignored: false,
+        name: e.name,
+    }
 }
 
 /// The folder where the task works. A copy that became a link doesn't count: everything where it leads would be inside.
@@ -308,6 +310,35 @@ fn read_again(e: &Engine, task: &Id) {
             });
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn only_visible_sizes_change_the_folder_listing() {
+    let row = |folder, link, size| {
+        let mut sum = DefaultHasher::new();
+        let entry = listed(
+            Entry {
+                name: "item".into(),
+                folder,
+                link,
+                size,
+            },
+            &mut sum,
+        );
+        (entry.size, sum.finish())
+    };
+    // APFS changes a directory's byte count as its children come and go.
+    let folder = row(true, false, 64);
+    assert_eq!(folder.0, None);
+    assert_eq!(folder, row(true, false, 96));
+    let link = row(false, true, 64);
+    assert_eq!(link.0, None);
+    assert_eq!(link, row(false, true, 96));
+    assert_ne!(folder.1, link.1);
+    let file = row(false, false, 64);
+    assert_eq!(file.0, Some(64));
+    assert_ne!(file.1, row(false, false, 96).1);
 }
 
 #[cfg(all(test, windows))]

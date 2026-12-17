@@ -10,7 +10,11 @@ This beta needs Windows 10 version 1809 or newer (x64) and Microsoft Edge WebVie
 
 ### Does Savrion include an AI subscription?
 
-No. Sign in to Claude Code or Codex CLI with your provider. Your plan, usage limits and any charges apply. For experimental OpenCode or other compatible agents, see **Settings → Agents → Add an agent**. Configure their accounts in those agents.
+No. Sign in to Claude Code or Codex CLI with your provider. Your plan, usage limits and any charges apply. See [Set up a coding agent](agents.md) for installation, sign-in and experimental agents.
+
+### Can I use a model on my own computer?
+
+You can try [Ollama or LM Studio through OpenCode](agents.md#local-models-with-ollama-or-lm-studio). This setup is experimental. Check which provider and model are selected before sending code.
 
 ### Why can’t I open a project?
 

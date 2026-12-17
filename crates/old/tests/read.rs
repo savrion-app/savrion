@@ -142,6 +142,23 @@ fn diffs(chat: &Chat) -> Vec<String> {
 }
 
 #[test]
+fn a_masked_title_never_falls_back_to_a_partial_value() {
+    let home = Home::new();
+    let places = home.places();
+    let value = "pretend  value".repeat(12);
+    let first = line("user", 1, None, json!(format!("## Check {value} here")));
+    let file = home.claude("shop", ONE, &[first]);
+    let all = list(&places);
+    let chat = &all.chats[0];
+    assert!(chat.title.chars().count() <= 81);
+    let titles = Titles::new(&places);
+    let mask = |s: &str| s.replace(&value, "[hidden]");
+    assert_eq!(titles.masked(chat, mask), "Check [hidden] here");
+    fs::write(file, b"").unwrap();
+    assert_eq!(titles.masked(chat, mask), "Imported chat");
+}
+
+#[test]
 fn a_chat_of_claude_reads_well() {
     let home = Home::new();
     home.claude("C--work-shop", ONE, &claude_chat());

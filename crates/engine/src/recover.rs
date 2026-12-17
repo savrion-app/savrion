@@ -26,7 +26,7 @@ pub fn worker_broke(e: &Engine, id: &Id, detail: String) {
     crate::task::programs::none_runs(&mut task);
     lock(&e.serving).remove(id);
     let _ = e.store.put_task(&task, &extra);
-    e.hub.change(Change::Task { task });
+    e.hub.update_task(task);
 }
 
 /// The engine ended while this task was busy. The chat tells how far it came.

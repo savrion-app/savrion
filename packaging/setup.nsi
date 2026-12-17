@@ -52,6 +52,8 @@ InstallDir "$LOCALAPPDATA\Programs\Savrion"
 !include FileFunc.nsh
 !include WordFunc.nsh
 !include WinVer.nsh
+!include StrFunc.nsh
+${StrStr}
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
 
@@ -73,6 +75,7 @@ Var HeldBox
 Var Left        ; what couldn't be deleted
 Var Failed
 Var Retry       ; the staging folders belong to setup, independently of the destination files
+Var Accepted    ; destination names already present and approved by the last CheckDestination
 Var Tries       ; how often setup looked; every fifth time it asks the engine to stop
 Var Reason      ; what the engine said when it didn't stop
 
@@ -413,6 +416,7 @@ FunctionEnd
         Goto conflict
       ${EndIf}
     ${EndIf}
+    StrCpy $Accepted "$Accepted|${file}|"
   ${ElseIf} $1 <> 2
   ${AndIf} $1 <> 3
     Goto conflict
@@ -529,6 +533,7 @@ Function CheckDestination
     ${Loop}
     FindClose $0
   ${EndIf}
+  StrCpy $Accepted ""
   !insertmacro Each CheckName
   Return
   conflict:
@@ -619,10 +624,10 @@ FunctionEnd
   ${EndIf}
 !macroend
 ; In one go in place of what is there: at no moment is the file gone. A virus scanner can have it open for a moment.
-!macro Move from to
+!macro Move from to flags
   StrCpy $1 0
   ${Do}
-    System::Call 'kernel32::MoveFileExW(w "${from}", w "${to}", i 9) i .r0'
+    System::Call 'kernel32::MoveFileExW(w "${from}", w "${to}", i ${flags}) i .r0'
     IntOp $1 $1 + 1
     ${If} $0 <> 0
     ${OrIf} $1 > 20
@@ -637,7 +642,9 @@ FunctionEnd
 ; A second name for the old file costs nothing. Not every kind of disk can do that, and then it's a copy, which only gets its
 ; name when it's whole.
 !macro Keep file
+  ${StrStr} $0 "$Accepted" "|${file}|"
   ${If} $Failed = 0
+  ${AndIf} $0 != ""
   ${AndIf} ${FileExists} "$INSTDIR\${file}"
     !ifdef TRY
       ReadEnvStr $0 "SAVRION_TEST_COPY_BACKUP"
@@ -654,21 +661,29 @@ FunctionEnd
       ${If} $0 = 0
         StrCpy $Failed 1
       ${Else}
-        !insertmacro Move "${OLD}\copy" "${OLD}\${file}"
+        !insertmacro Move "${OLD}\copy" "${OLD}\${file}" 9
       ${EndIf}
     ${EndIf}
   ${EndIf}
 !macroend
 !macro Swap file
   ${If} $Failed = 0
-    !insertmacro Move "${NEW}\${file}" "$INSTDIR\${file}"
+    ${If} ${FileExists} "${OLD}\${file}"
+      !insertmacro Move "${NEW}\${file}" "$INSTDIR\${file}" 9
+    ${Else}
+      ; WRITE_THROUGH without REPLACE_EXISTING. A file that arrived meanwhile belongs to someone else.
+      !insertmacro Move "${NEW}\${file}" "$INSTDIR\${file}" 8
+      ${If} $Failed = 1
+        StrCpy $Restart 0
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
 !macroend
 ; What had no old one goes away.
 !macro PutBack file
   ${IfNot} ${FileExists} "${NEW}\${file}"
     ${If} ${FileExists} "${OLD}\${file}"
-      !insertmacro Move "${OLD}\${file}" "$INSTDIR\${file}"
+      !insertmacro Move "${OLD}\${file}" "$INSTDIR\${file}" 9
     ${Else}
       ClearErrors
       Delete "$INSTDIR\${file}"
@@ -680,7 +695,17 @@ FunctionEnd
 !macro Mend file
   ${IfNot} ${FileExists} "${NEW}\${file}"
   ${AndIf} ${FileExists} "${OLD}\${file}"
-    !insertmacro Move "${OLD}\${file}" "$INSTDIR\${file}"
+    !insertmacro Move "${OLD}\${file}" "$INSTDIR\${file}" 9
+  ${EndIf}
+!macroend
+; On a first install, CheckMoved verified these files byte for byte. Return them
+; to their empty staging slots before removing the marker. Another interruption
+; then leaves the same recoverable layout, with no previous version to back up.
+!macro ReturnMoved file
+  ${StrStr} $0 "$Accepted" "|${file}|"
+  ${If} $0 != ""
+    !insertmacro Move "$INSTDIR\${file}" "${NEW}\${file}" 8
+    Call CheckRestored
   ${EndIf}
 !macroend
 !macro CleanOld file
@@ -726,7 +751,11 @@ Section
   ; A setup that was cut off halfway.
   Call CheckDestination
   StrCpy $Failed 0
-  ${If} ${FileExists} "${NEW}\savrion.exe"
+  ${If} $9 = 0
+  ${AndIf} $Accepted != ""
+    !insertmacro Each ReturnMoved
+    StrCpy $Accepted ""
+  ${ElseIf} ${FileExists} "${NEW}\savrion.exe"
     !insertmacro Each Mend
     Call CheckRestored
   ${EndIf}
@@ -754,7 +783,19 @@ Section
   SetOutPath "$INSTDIR"
   CreateDirectory "${OLD}"
   !insertmacro Failure
+  !ifdef TRY
+    ; Reproduce a file arriving between the final check and the swap, without a timing race.
+    System::Call 'kernel32::CopyFileW(w "${TRYDATA}\arriving-unpacked", w "$INSTDIR\LICENSE.txt", i 1) i .r0'
+  !endif
   !insertmacro Each Keep
+  !ifdef TRY
+    ; Simulate interruption after backups, before the first move.
+    ${If} ${FileExists} "${TRYDATA}\cut-before-swap"
+      SetErrorLevel 88
+      Quit
+    ${EndIf}
+    System::Call 'kernel32::CopyFileW(w "${TRYDATA}\arriving-backed-up", w "$INSTDIR\LICENSE.txt", i 1) i .r0'
+  !endif
   ${If} $Failed = 0
     !insertmacro Each Swap
     ${If} $Failed = 1

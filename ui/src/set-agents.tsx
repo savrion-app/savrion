@@ -12,12 +12,19 @@ import { say } from './ui'
 /// Settings, Agents: OpenCode, and any other agent that speaks the Agent Client Protocol. Only you can add one.
 
 const GET = 'npm i -g opencode-ai@latest'
+const presets = [
+  ['Copilot CLI', 'copilot --acp --stdio'],
+  ['Antigravity', 'agy acp'],
+  ['Kiro CLI', 'kiro-cli acp'],
+  ['Grok Build', 'grok agent stdio'],
+  ['Gemini CLI', 'gemini --acp'],
+] as const
 const says = (a: AgentInfo) => (a.acp!.asks_first ? 'Its models and keys stay in OpenCode' : 'It can do a step without asking first')
 
 function One({ a, check }: { a: AgentInfo; check: () => void }) {
   useSignal(agentPrefs.s)
   const [menu, setMenu] = useState<'model' | 'more' | null>(null), [wait, setWait] = useState(false), name = agentName(a.kind), { on, command, trouble } = a.acp!, own = command !== null
-  const ok = on && isReady(a), cur = ok ? modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null) : undefined
+  const ok = on && !trouble && isReady(a), cur = ok ? modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null) : undefined
   const turn = async (to: boolean) => { setWait(true); await tell({ cmd: 'agent.switch', args: { agent: a.kind, on: to } }); setWait(false) }
   const pick = (id: string) => {
     agentPrefs.set({ model: { ...agentPrefs.model, [a.kind]: id } })
@@ -48,23 +55,30 @@ function Add({ close }: { close: () => void }) {
     setWait(true); setBad('')
     try {
       const r = await ask({ cmd: 'agent.add', args: { name: name.trim(), command: command.trim() } }), a = r.is === 'agents' ? r.agents.find((x) => x.acp?.name.toLowerCase() === name.trim().replace(/\s+/g, ' ').toLowerCase()) : undefined
-      say(a && !isReady(a) ? `${name.trim()} is in the list, but it doesn’t work yet` : `${name.trim()} is ready for new tasks`); close()
+      if (!a) say(`Savrion couldn’t confirm that ${name.trim()} was added. Check the list.`)
+      else if (!a.acp?.on || a.acp.trouble || !isReady(a)) say(`${name.trim()} is in the list, but it doesn’t work yet`)
+      else say(`Added ${name.trim()}`)
+      close()
     } catch (p) { setBad((p as Problem).text); setWait(false) }
   }
-  return <form className="agent-add" aria-label="Add an agent" onSubmit={(e) => { e.preventDefault(); void send() }} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); close() } }}>
+  return <form className="agent-add" aria-label="Add an agent" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); close() } }}>
+    <p>Experimental presets fill in the fields below. Install the agent and sign in separately first.</p>
+    <div role="group" aria-label="Experimental presets" style={{ minWidth: 0 }}>{presets.map(([title, line]) =>
+      <B key={title} off={wait} style={{ maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' }} aria-pressed={name === title && command === line} onClick={() => { setName(title); setCommand(line); setBad('') }}>{title}{title === 'Gemini CLI' && ' (legacy)'}</B>)}</div>
     <label><span>Name</span><input ref={first} type="text" value={name} maxLength={60} autoComplete="off" spellCheck={false} placeholder="Gemini" onChange={(e) => setName(e.target.value)} /></label>
     <label><span>Command</span><input type="text" className="mono" value={command} autoComplete="off" spellCheck={false} aria-invalid={!!bad} placeholder="gemini --acp" onChange={(e) => { setCommand(e.target.value); setBad('') }} /></label>
-    <p>Any agent that speaks the Agent Client Protocol. Its own documentation says which command starts that. It runs as you, with your files, so only add one you trust.</p>
+    <p>You can also enter another agent’s ACP command. For Goose CLI, put the full path to its program in double quotes followed by <code> acp</code>. The desktop app has the same file name.</p>
+    <p><b>Add it</b> saves the command and starts the program as you. It can use your files without asking. Only add agents you trust. Keep keys out of the command.</p>
     {bad && <p role="alert" className="bad"><Mark s="warn" />{bad}</p>}
     <div><B k="pri" off={!can} onClick={() => void send()}>{wait ? 'Trying it' : 'Add it'}</B><B k="gho" off={wait} onClick={close}>Cancel</B>{wait && <small role="status">The first start can take a minute</small>}</div>
-    <input type="submit" hidden />
   </form>
 }
 
 export function More({ check }: { check: () => void }) {
   const all = useWorld().all.filter((a) => a.acp), [add, setAdd] = useState(false)
-  return <Block t="More agents" note="They keep their own models, sign-ins and keys. Nothing of one that is off is started" act={!add && <B icon="plus" onClick={() => setAdd(true)}>Add an agent</B>}>
+  return <Block t="More agents" note="Agents keep their own models, sign-ins and keys. Savrion can run their commands during startup checks while they’re on. Turning an agent off blocks new messages. Use Stop to end work in progress." act={!add && <B icon="plus" onClick={() => setAdd(true)}>Add an agent</B>}>
     {all.map((a) => <One key={a.kind} a={a} check={check} />)}
+    <div className="agent-more"><span>For local models, start Ollama or LM Studio and choose a model in OpenCode. Then turn on OpenCode here.</span></div>
     {add && <Add close={() => setAdd(false)} />}
   </Block>
 }

@@ -290,10 +290,14 @@ await withEdge(async (p) => {
     for (const w of ways) try {
       if (way && !w.name.includes(way)) continue
       await p.media({ 'prefers-color-scheme': w.scheme ?? 'dark', 'forced-colors': w.forced ? 'active' : 'none', 'prefers-reduced-motion': 'reduce' })
-      await p.size(1440, 900, w.dpr ?? 1); await p.open(`?${query}&still${w.long ? '&long' : ''}`)
-      if (w.right) { await p.run(() => localStorage.setItem('settings', JSON.stringify({ sidebar: 'right' }))); await p.open(`?${query}&still`, true) }
-      await until(p, `document.querySelector(${JSON.stringify(query.startsWith('empty') ? '.start h1, .hello h1' : query.includes('chat=') ? '.title h1' : '.side')})`, screen)
-      await until(p, `document.documentElement.dataset.parts !== undefined`, 'the other screens')
+      const load = async (keep = false) => {
+        await p.open(`?${query}&still${w.long ? '&long' : ''}`, keep)
+        await until(p, `document.querySelector(${JSON.stringify(query.startsWith('empty') ? '.start h1, .hello h1' : query.includes('chat=') ? '.title h1' : '.side')})`, screen)
+        await until(p, `document.documentElement.dataset.parts !== undefined`, 'the other screens')
+      }
+      // Reloading before the first page finishes can cancel a stylesheet it is still loading.
+      await p.size(1440, 900, w.dpr ?? 1); await load()
+      if (w.right) { await p.run(() => localStorage.setItem('settings', JSON.stringify({ sidebar: 'right' }))); await load(true) }
       const large = () => p.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 12.5% !important }'; document.head.append(s); dispatchEvent(new Event('resize')) })
       if (w.words) await p.run(longer)
       for (const x of todo) {

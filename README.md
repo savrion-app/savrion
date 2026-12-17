@@ -9,7 +9,7 @@
 
 <p align="center">
   <img src="docs/guide/windows.svg" width="304" height="42" alt="Download for Windows — coming soon"><br>
-  <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a> · <a href="#build-on-windows">Build from source</a>
+  <a href="#build-on-windows">Build from source now</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
 </p>
 
 <p align="center">
@@ -21,17 +21,17 @@
 
 <p align="center"><img src="docs/guide/retry.gif" width="680" alt="A test agent reads the payment code, asks a question and shows a fix for review"></p>
 
-<p align="center"><em>From a payment bug to a fix you can review. A 13-second demo with a pretend agent and example data.</em></p>
+<p align="center"><em>A 14-second simulation with an example project. The model name illustrates the interface. No live agent ran.</em></p>
 
 ## Try your first task
 
 **Windows 10 version 1809 or newer (x64)** with Microsoft Edge WebView2. Mac and Linux are planned.
 
-1. Open Savrion. If you’re starting from scratch, use **Get Git** and **Get Codex CLI**. Projects and Undo need Git 2.45 or newer.
+**Full access is selected on first start.** An agent can run commands, read private files and change files outside your project without asking. A project copy keeps edits separate but doesn’t isolate the agent.
+
+1. Open Savrion from `target\release\savrion.exe` after building. Choose **Start empty** if offered. If needed, use **Get Git** and **Get Codex CLI**. Projects and Undo need Git 2.45 or newer.
 2. Select **Check again** if offered. Sign in to Codex CLI or Claude Code. Pick **Ask me**, then **Choose a folder**. Start with a spare project without secrets.
 3. Pick your agent and try “Find where this app starts. Explain it without changing files.”
-
-**Full access is selected on first start.** An agent can run commands, read private files and change files outside your project without asking. A project copy keeps edits separate but doesn’t isolate the agent.
 
 ## Work on more than one task
 

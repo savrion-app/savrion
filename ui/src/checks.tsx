@@ -79,19 +79,20 @@ const opened = new Map<string, boolean>()
 export function Checks({ task }: { task: Task }) {
   const chat = chatOf(task), l = useChecks(task.project); useSignal(chat.signal)
   const list = task.checks ?? [], run = task.running_checks ?? null, mine = l?.saved?.checks ?? []
-  const agent = list.filter((c) => c.by !== 'user'), bad = list.filter((c) => !c.ok && !c.edited_after).length
+  const agent = list.filter((c) => c.by !== 'user'), current = list.filter((c) => !c.edited_after)
+  const bad = current.filter((c) => !c.ok).length, earlier = list.length - current.length
   const [open, setOpen0] = useState(() => opened.get(task.id) ?? bad > 0)
   const setOpen = (on: boolean) => { opened.set(task.id, on); setOpen0(on) }
   useEffect(() => { if (run) setOpen0(true) }, [!!run])
   // Just saved for the first time: open, so you see the list and Run checks.
   const had = useRef(l?.saved); useEffect(() => { if (had.current === null && l?.saved) setOpen(true); had.current = l?.saved }, [l?.saved])
   const steps = ownSteps(task), began = run ? Date.parse(run.began) - 2000 : 0, now = run ? steps.filter((s) => Date.parse(s.from) >= began) : []
-  const head = run ? `Running check ${Math.min(run.at + 1, run.commands.length)} of ${run.commands.length}` : bad ? `${bad} of ${count(list.length, 'check')} failed`
-    : list.length ? (list.length === 1 ? `${checkName[list[0].kind]} passed` : `All ${list.length} checks passed`) : 'Checks'
-  const old = !run && list.some((c) => c.edited_after), why = notNow(task)
+  const head = run ? `Running check ${Math.min(run.at + 1, run.commands.length)} of ${run.commands.length}` : bad ? `${bad} of ${count(current.length, 'check')} failed`
+    : current.length === 1 ? `${checkName[current[0].kind]} passed` : current.length ? `${earlier ? '' : 'All '}${current.length} checks passed` : 'Checks'
+  const old = !run && earlier > 0, why = notNow(task)
   return <div className={cx('checks', run && 'running')}>
     <button type="button" className="nav quiet" aria-expanded={open} onClick={() => setOpen(!open)}><Icon n="chevron-right" className="tw" /><span title={head}>{head}</span>
-      {old && <small title="A file changed after one of them ran">earlier</small>}{run ? <Mark s="work" /> : list.length > 0 && <Mark s={bad ? 'fail' : old && !bad ? 'idle' : 'ready'} />}</button>
+      {old && <small title="These checks ran before the last change">{earlier} earlier</small>}{run ? <Mark s="work" /> : list.length > 0 && <Mark s={bad ? 'fail' : old ? 'idle' : 'ready'} />}</button>
     {/* The first time, the offer stands outside the fold: your own checks don't exist until you set them up. */}
     {!run && l && !l.saved && <div className="own-first"><p>Choose commands, such as your tests, to run on this task’s code when you click.</p><B icon="list-checks" onClick={() => openChecks(task.project)}>Set up checks</B></div>}
     {open && <>
@@ -110,7 +111,7 @@ export function Checks({ task }: { task: Task }) {
 function Result({ task, c, kind, command, s, by }: { task: Task; c: Check | null; kind: CheckKind; command: string; s: StepItem[]; by?: string }) {
   const step = c && s.find((x) => x.id === c.step), [open, setOpen] = useState(false)
   const has = !!step && (!!step.output || !!step.check?.ended), mark = !c ? null : c.edited_after ? 'idle' : c.ok ? 'ready' : 'fail'
-  const note = !c ? 'not run yet' : c.edited_after ? 'before the last change' : took(c.ms)
+  const note = !c ? 'not run yet' : c.edited_after ? `${c.ok ? 'passed' : 'failed'} before the last change` : took(c.ms)
   const tip = `${shown(command)}${c && c.code !== null && !c.ok ? `\nExit code ${c.code}` : ''}${c?.edited_after ? '\nA file changed after it ran' : ''}${has ? '' : c ? '\nOpens the chat' : ''}`
   return <li className={cx(!c && 'never')}>
     <button type="button" className="chk" aria-expanded={has ? open : undefined} title={tip} onClick={() => (has ? setOpen(!open) : c && go({ at: 'chat', task: task.id }))}>

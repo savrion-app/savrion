@@ -20,6 +20,8 @@ await withEdge(async (p) => {
   }
   const addFolder = async () => { await press('.side > .nav', 'New task'); await p.run(`document.querySelector('[aria-label^="Folder:"]').click()`); await wait(150); await p.run(`[...document.querySelectorAll('.menu .mi')].at(-1).click()`); await press('.add-p .b', 'Choose folder') }
 
+  const added = () => until(p, `!document.querySelector('.add-p') && document.querySelector('[data-folder]')?.getAttribute('aria-label') === 'Folder: tidepool'`, 'the picker closed and the new task selected the folder')
+
   await part('nogit', async () => {
     await open('?full&nogit&speed=8'); await press('.side > .nav', 'New task'); await sees('Git isn’t installed'); await sees('You can chat and make files now'); await shot('nogit')
     // A chat works all the same.
@@ -29,6 +31,7 @@ await withEdge(async (p) => {
     // Back from the installer: it looks by itself, and goes on with what you wanted.
     await back(); await sees('Git is here'); await cmds(''); await press('.dialog .b', 'Go on'); await not('Git is here')
     assert.equal((await cmds('project.add')).length, 1); await not('Git isn’t installed')
+    await added()
   })
 
   await part('trust', async () => {
@@ -36,6 +39,7 @@ await withEdge(async (p) => {
     await p.key('Escape'); await not('Do you trust this folder?'); assert.equal((await cmds('git.trust')).length, 0)
     await press('.add-p .b', 'Choose folder'); await press('.dialog .b', 'Trust this folder'); await not('Do you trust this folder?'); await wait(200)
     assert.equal(await p.run(`window.said.filter((x) => x.cmd === 'git.trust').length`), 1); assert.equal(await p.run(`window.said.filter((x) => x.cmd === 'project.add').length`), 2)
+    await added()
   })
 
   await part('programs', async () => {
@@ -55,6 +59,8 @@ await withEdge(async (p) => {
     await wait(150); await not(title); assert.deepEqual(await calls(), [add, add, choice(false), add, add])
     await start('&programs'); await press('.folder-trust .b', 'Trust this folder'); await selected()
     assert.deepEqual(await calls(), [add, choice(true), add])
+    await start('&untrusted&programs'); await press('.ask .b', 'Trust this folder'); await press('.folder-trust .b', 'Restrict Git'); await selected()
+    assert.deepEqual(await calls(), [add, add, choice(false), add], 'ownership trust keeps the original drop through the separate Git settings question')
     await start('&programs&trustfail'); await press('.folder-trust .b', 'Restrict Git'); await sees('Your choice couldn’t be saved.')
     assert.deepEqual(await calls(), [add, choice(false)], 'a failed choice never retries the call')
 

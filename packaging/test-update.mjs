@@ -29,6 +29,13 @@ const version = (v) => {
   return d
 }
 const which = () => ['0.1.0', '0.2.0'].filter((v) => ['savrion.exe', 'savrion-engine.exe'].every((f) => readFileSync(join(top, 'v' + v, f)).equals(readFileSync(join(dir, f))))).join()
+// Setup may be between renames or still holding a file when the old window exits.
+const newInPlace = () => {
+  try { return which() === '0.2.0' } catch (e) {
+    if ([join(dir, 'savrion.exe'), join(dir, 'savrion-engine.exe')].includes(e.path) && ['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(e.code)) return false
+    throw e
+  }
+}
 
 // ---- the server
 let mode = 'good'; const asked = [], heads = []
@@ -138,7 +145,7 @@ try {
     await sleep(1200); assert.equal(which(), '0.1.0'); assert.ok(p.exitCode === null, 'the window is still there')
     page.close(); page = null; const t = Date.now(); await until(() => p.exitCode !== null, 'the window ends when the agent is done', 120_000); console.log(`    the window went ${((Date.now() - t) / 1000).toFixed(1)} s later: the agent was done, and nobody had typed for a minute`)
     assert.ok(chats().some((c) => c.includes('"turn.done"')), 'the agent finished its turn'); assert.ok(!chats().some((c) => c.includes('"turn.stopped"')))
-    const gone = Date.now(); await until(() => which() === '0.2.0', 'the new version is in place'); before = chats(); await see(); console.log(`    back after ${((Date.now() - gone) / 1000).toFixed(1)} s`)
+    const gone = Date.now(); await until(newInPlace, 'the new version is in place'); before = chats(); await see(); console.log(`    back after ${((Date.now() - gone) / 1000).toFixed(1)} s`)
     const now = await say(); assert.equal(now.version, '0.2.0'); assert.deepEqual(now.done.news, lines); assert.equal(now.ready, null)
     await page.until(`document.querySelector('.nav.upd')?.innerText.includes('now 0.2.0')`, 'the line that says so'); await shot('updated')
     await click('.nav.task'); await page.until(`document.querySelector('.box textarea')?.value === 'half a thought'`, 'what was typed'); assert.deepEqual(chats(), before, 'the chats are the same'); assert.deepEqual(kept(), ['state.json'])
@@ -150,7 +157,7 @@ try {
     // Text that waits in a box holds it up.
     await until(async () => (await say()).ready, 'it is here'); await sleep(5000); assert.equal(which(), '0.1.0'); assert.equal((await say()).doing, null)
     await page.run(`Object.keys(localStorage).filter((k) => k.startsWith('draft:')).forEach((k) => localStorage.removeItem(k))`); page.close(); page = null
-    await until(() => first.exitCode !== null, 'it goes'); await until(() => which() === '0.2.0', 'the new version'); await see(true); assert.equal(await page.run('document.hidden'), true, 'without a window'); assert.equal((await say()).version, '0.2.0')
+    await until(() => first.exitCode !== null, 'it goes'); await until(newInPlace, 'the new version'); await see(true); assert.equal(await page.run('document.hidden'), true, 'without a window'); assert.equal((await say()).version, '0.2.0')
   })
   await step('a setup that can\'t do it leaves the old version, which comes back and says so', async () => {
     await shut(); await back(); await open(); await look(); const hold = spawn('python', ['-I', '-c', `import ctypes,sys,time\nh=ctypes.windll.kernel32.CreateFileW(sys.argv[1],0x80000000,1,None,3,0,None)\nprint(h,flush=True)\ntime.sleep(60)`, join(dir, 'third-party.txt')], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); await new Promise((r) => hold.stdout.once('data', r))
@@ -223,11 +230,13 @@ try {
       await until(() => events().some(e => e.type === 'question.answered' && e.data.question === question.id), 'the plan was accepted')
       const draft = 'still writing in the separate chat'
       await write(draft)
+      // Only count probes made after the draft, excluding the two install clicks.
+      await chat.run('window.probes.clear()')
       await chat.until('window.probes.size >= 2', 'repeated checks after the agent finished', 90_000)
       assert.equal((await say()).doing, 'waiting'); assert.equal(which(), '0.1.0')
       chat.close(); page.close(); page = null
       await until(() => p.exitCode !== null, 'typing stopped and both windows closed', 120_000)
-      await until(() => which() === '0.2.0', 'the new version is in place')
+      await until(newInPlace, 'the new version is in place')
       await see(); chat = await detached()
       await chat.until(`document.querySelector('.box textarea')?.value === ${JSON.stringify(draft)}`, 'the separate draft after restart')
       assert.equal((await say()).version, '0.2.0')
