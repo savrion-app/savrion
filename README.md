@@ -14,7 +14,7 @@ Give each task its own project copy and review changes in one lightweight, open-
 </p>
 
 <p align="center">
-  <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.0/Savrion-0.1.0-setup.exe"><img src="docs/guide/windows.svg" width="304" height="42" alt="Download Savrion 0.1.0 beta for Windows x64"></a><br>
+  <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.0/Savrion-0.1.0-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.1.0 beta for Windows x64"></a><br>
   <a href="https://github.com/savrion-app/savrion/releases/tag/v0.1.0">Release notes</a> · <a href="#build-on-windows">Build from source</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
 </p>
 
