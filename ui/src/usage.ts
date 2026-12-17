@@ -4,7 +4,8 @@ import { agentName, keep } from './store'
 import type { AgentInfo, Limit } from './types'
 
 /// How much of a plan is used. The fullest limit counts, and a number from before the last reset isn't true anymore.
-export const fullest = (a: Pick<Seen, 'limits'>): Limit | null => a.limits.filter((l) => !l.resets || Date.parse(l.resets) > Date.now()).sort((x, y) => y.used - x.used)[0] ?? null
+const current = (l: Limit) => !l.resets || Date.parse(l.resets) > Date.now()
+export const fullest = (a: Pick<Seen, 'limits'>): Limit | null => a.limits.filter(current).sort((x, y) => y.used - x.used)[0] ?? null
 
 /// The first number seen of each limit since it last started again. The speed since then says when it runs out.
 /// Read when first needed, so that what was kept before the start counts.
@@ -29,8 +30,8 @@ export function usageWords(kind: string, l: Limit): string {
   if (l.used <= 0) return 'nothing used yet'
   return out ? `runs out around ${clock(new Date(out).toISOString())}` : back && l.used >= 75 ? `starts again at ${back}` : `${Math.round(l.used)}% used`
 }
-/// Every limit in full, for a title.
-export const usageTitle = (a: Pick<AgentInfo, 'limits'>) => a.limits.map((x) => `${x.name}: ${Math.round(x.used)}% used${x.resets ? `, starts again at ${clock(x.resets)}` : ''}`).join('\n')
+/// Only current limits belong in the ring's title.
+export const usageTitle = (a: Pick<AgentInfo, 'limits'>) => a.limits.filter(current).map((x) => `${x.name}: ${Math.round(x.used)}% used${x.resets ? `, starts again at ${clock(x.resets)}` : ''}`).join('\n')
 /// When a held message goes, in words: at a time, or when a limit starts again.
 export const heldWords = (q: { until?: string | null; limit?: string | null }) => (!q.until ? '' : q.limit ? `Goes at ${clock(q.until)}, when the ${q.limit.toLowerCase()} limit starts again` : `Goes at ${clock(q.until)}`)
 

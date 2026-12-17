@@ -90,7 +90,7 @@ pub struct Chat {
     pub place: Option<String>,
     model: String,
     context: Context,
-    limits: Vec<(String, Limit)>,
+    limits: Vec<Limit>,
     error: String,
     requests: u64,
     /// Filled when the process has to end now.
@@ -928,6 +928,9 @@ impl Chat {
             self.error = format!("{error}: {words}");
             return;
         }
+        if helper.is_none() && v["usage_report"].is_object() {
+            self.usage_report(&v["usage_report"]);
+        }
         self.at_place(v);
         for b in blocks {
             let kind = match text(&b["type"]) {
@@ -1134,6 +1137,9 @@ impl Chat {
             }
         }
         if id == "cost" {
+            if ok {
+                self.usage_report(&r["response"]);
+            }
             return self.cost_heard(&r["response"]);
         }
         if id == "hello" {
@@ -1187,28 +1193,40 @@ impl Chat {
         }
     }
 
+    fn usage_report(&mut self, report: &Value) {
+        let limits = crate::claude::limits(&report["rate_limits"]);
+        if !limits.is_empty() && limits != self.limits {
+            self.limits = limits.clone();
+            self.body(None, Body::PlanLimit { limits });
+        }
+    }
+
     fn limit(&mut self, info: &Value) {
         self.pays(info);
         let key = text(&info["rateLimitType"]);
         let used = match info["utilization"].as_f64() {
             _ if info["status"] == "rejected" => 100.0,
-            Some(part) => (part * 100.0) as f32,
-            None => return,
+            Some(part) if (0.0..=1.0).contains(&part) => (part * 100.0) as f32,
+            _ => return,
         };
-        let resets = info["resetsAt"].as_u64().map(|s| time_text(s * 1000));
+        let resets = info["resetsAt"].as_u64().and_then(limit_reset);
         let limit = Limit {
             name: limit_name(key),
             used,
             resets,
         };
-        match self.limits.iter_mut().find(|(k, _)| k == key) {
-            Some(known) => known.1 = limit,
-            None => self.limits.push((key.into(), limit)),
+        match self
+            .limits
+            .iter_mut()
+            .find(|l| l.name.eq_ignore_ascii_case(&limit.name))
+        {
+            Some(known) => *known = limit,
+            None => self.limits.push(limit),
         }
         self.body(
             None,
             Body::PlanLimit {
-                limits: self.limits.iter().map(|(_, l)| l.clone()).collect(),
+                limits: self.limits.clone(),
             },
         );
     }
@@ -1892,8 +1910,9 @@ pub fn effort_name(effort: Effort) -> &'static str {
 
 pub fn limit_name(key: &str) -> String {
     match key {
-        "five_hour" => "5 hours".into(),
-        "seven_day" => "Week".into(),
+        "" => "Plan".into(),
+        "five_hour" | "session" => "5 hours".into(),
+        "seven_day" | "weekly_all" => "Week".into(),
         "overage" => "Extra usage".into(),
         "seven_day_overage_included" => "Week, with extra usage".into(),
         _ => match key.strip_prefix("seven_day_") {

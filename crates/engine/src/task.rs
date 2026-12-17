@@ -1477,6 +1477,17 @@ impl Worker {
             Out::Body { helper, body } => self.body(helper, body),
             Out::Kept { programs } => self.go_on_after(programs),
             Out::Page { id, file, what } => {
+                // A chat can make its first file and open it in the same turn,
+                // before a file count has told the window where it works.
+                if self.task.works == WorksIn::Alone
+                    && self.task.folder.is_none()
+                    && crate::loose::show(&self.extra.copy)
+                {
+                    self.task.folder = Some(self.extra.copy.to_string_lossy().into_owned());
+                    if self.publish().is_err() {
+                        return;
+                    }
+                }
                 if let Some(agent) = &self.agent {
                     crate::page::ask(&self.e, &self.task, id, file, what, agent.tx.clone());
                 }
@@ -1683,20 +1694,14 @@ impl Worker {
             }
             Body::TurnDone { .. } | Body::TurnStopped { .. } | Body::TurnFailed { .. } => {}
             Body::PlanLimit { limits } => {
-                let mut agents = self.e.hub.agents();
                 // With --fake only the pretend plan shows.
-                let shown = !self.e.fake || self.task.agent == AgentKind::Fake;
-                if !self.task.account.is_empty() {
+                if !self.e.fake
+                    || self.task.agent == AgentKind::Fake
+                    || !self.task.account.is_empty()
+                {
                     self.e
                         .accounts
                         .heard(&self.e, self.task.agent, &self.task.account, &limits);
-                } else if let Some(a) = agents
-                    .iter_mut()
-                    .find(|a| a.kind == self.task.agent)
-                    .filter(|_| shown)
-                {
-                    a.limits = limits.clone();
-                    self.e.hub.change(Change::Agents { agents });
                 }
                 self.limit_used_up(&limits);
                 self.add(helper, Body::PlanLimit { limits });
@@ -3186,6 +3191,11 @@ impl Worker {
         let (old, new) = (self.task.setting, setting.unwrap_or(self.task.setting));
         self.remember_setting(old, new);
         self.task.setting = new;
+        // A newly selected Codex model may offer no effort levels.
+        // A settings-only change still keeps the current effort.
+        if self.task.agent == AgentKind::Codex && model.is_some() && self.task.model != model {
+            self.task.effort = None;
+        }
         self.task.model = model.clone().or(self.task.model.take());
         self.task.effort = effort.or(self.task.effort);
         let change = Body::SettingChanged {
@@ -3837,6 +3847,25 @@ mod tests {
         let ((tx, orders), (says, rx)) = (unbounded_channel(), unbounded_channel());
         w.agent = Some(Session { tx, rx });
         (w, orders, says)
+    }
+
+    #[tokio::test]
+    async fn codex_effort_does_not_follow_a_change_to_a_model_without_levels() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        w.task.agent = AgentKind::Codex;
+        w.task.model = Some("first".into());
+        w.task.effort = Some(Effort::Max);
+        w.change_setting(Some(Setting::AskMe), None, None);
+        assert_eq!(w.task.effort, Some(Effort::Max));
+        w.change_setting(None, Some("second".into()), Some(Effort::Extra));
+        assert_eq!(w.task.effort, Some(Effort::Extra));
+        w.change_setting(None, Some("plain".into()), None);
+        assert_eq!(w.task.effort, None);
+        let (events, _) = w.e.store.read(&w.task.chat, None, 10).unwrap();
+        assert!(events.iter().any(|e| matches!(&e.body,
+            Body::SettingChanged { model: Some(id), effort: None, .. } if id == "plain"
+        )));
     }
 
     #[tokio::test]

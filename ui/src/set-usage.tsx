@@ -19,7 +19,7 @@ const words = (l: Limit, out: number | null) => (l.used >= 100 ? (l.resets ? `Us
 const Whose = ({ a }: { a: Seen }) => <span className="plan-n"><AgentLogo a={a.kind} z={20} /><span><b>{agentName(a.kind)}</b>{!!a.accounts?.length && <small>{accountName(a.kind, a.account)}</small>}</span></span>
 function Plan({ a }: { a: Seen }) {
   const list = a.limits.filter(fresh), main = list.find((l) => l.name === '5 hours') ?? list[0], rest = list.filter((l) => l !== main)
-  if (!main) return <div className="plan"><Whose a={a} /><span className="dim-s">{a.version === null || a.signed_in === false ? notThere(a) : 'Shows after its next answer'}</span></div>
+  if (!main) return <div className="plan"><Whose a={a} /><span className="dim-s">{a.version === null || a.signed_in === false ? notThere(a) : 'Usage unavailable'}</span></div>
   const out = runsOut(rateKey(a), main), end = main.resets ? Date.parse(main.resets) : 0, span = spans[main.name], from = end - span, at = (t: number) => `${Math.min(100, Math.max(0, ((t - from) / span) * 100))}%`
   return <div className="plan">
     <Whose a={a} />

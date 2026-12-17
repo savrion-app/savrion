@@ -288,7 +288,10 @@ export const PromptMenu = (p: Part) => (p.at.kind === '/' ? <Commands {...p} /> 
 /// The next time it is this time of day.
 const next = (hm: string) => { const [h, m] = hm.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); return d }
 export function HoldMenu({ host, close }: { host: Host; close: () => void }) {
-  const [own, setOwn] = useState(''), agent = world.agents.find((a) => a.kind === host.value.agent), l = agent && fullest(agent), morning = next('09:00'), hour = new Date(Date.now() + 3.6e6)
+  const [own, setOwn] = useState(''), morning = next('09:00'), hour = new Date(Date.now() + 3.6e6)
+  const task = host.task ? world.tasks.get(host.task) : undefined, agent = task && world.agents.find((a) => a.kind === task.agent)
+  const account = task?.account ? agent?.accounts?.find((x) => x.id === task.account) : agent
+  const l = account && fullest(account)
   const put = (d: Date) => { host.setHold({ until: d.toISOString(), limit: null, t: `Goes at ${clock(d.toISOString())}` }); close() }
   const items: MenuItem[] = [
     ...(l?.resets ? [{ t: `When the ${l.name.toLowerCase()} limit starts again`, r: clock(l.resets), icon: 'refresh-cw' as const, do: () => host.setHold({ until: null, limit: l.name, t: `Goes at ${clock(l.resets!)}, when the ${l.name.toLowerCase()} limit starts again` }) }] : []),

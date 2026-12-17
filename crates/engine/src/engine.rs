@@ -988,9 +988,7 @@ impl Engine {
             }
         }
         self.accounts.look(self, &mut agents, &known).await;
-        self.hub.change(Change::Agents {
-            agents: agents.clone(),
-        });
+        self.hub.checked_agents(&known, &mut agents);
         self.caps.show(self);
         agents
     }
@@ -1014,14 +1012,16 @@ impl Engine {
     /// A turn ended by itself. `ms` without the time questions waited for the user.
     pub fn turn_took(&self, agent: AgentKind, effort: Option<Effort>, ms: u64) {
         self.turns.add(agent, effort, ms);
-        let mut agents = self.hub.agents();
-        if let Some(a) = agents.iter_mut().find(|a| a.kind == agent) {
-            let estimates = self.turns.estimates(agent);
-            if a.estimates != estimates {
+        let estimates = self.turns.estimates(agent);
+        self.hub.update_agents(|agents| {
+            if let Some(a) = agents.iter_mut().find(|a| a.kind == agent)
+                && a.estimates != estimates
+            {
                 a.estimates = estimates;
-                self.hub.change(Change::Agents { agents });
+                return true;
             }
-        }
+            false
+        });
     }
 
     /// The project can move or go away while an import, task or move is being prepared.

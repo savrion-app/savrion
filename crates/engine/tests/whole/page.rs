@@ -34,6 +34,52 @@ fn steps(w: &Window) -> Vec<(Step, bool, String)> {
 }
 
 #[tokio::test]
+async fn a_chat_publishes_its_first_file_before_the_agent_opens_it() {
+    let world = Place::new();
+    let _engine = world.start("1000");
+    let mut w = world.window().await;
+    let task = crate::folder::start_in(
+        &mut w,
+        "",
+        r#"page: {"do":"open","at":"5173"} page: {"do":"open","at":"snake.html"}"#,
+        Setting::OnItsOwn,
+        WorksIn::Alone,
+    )
+    .await;
+    let (id, of, _) = asked(&mut w).await;
+    assert_eq!(of, task);
+    assert_eq!(w.task(&task).folder, None);
+
+    // The first request holds the agent mid-turn. Make the file in its real
+    // working folder, before the end-of-turn count could tell the window.
+    let mut folders = std::fs::read_dir(world.data().join("chats made")).unwrap();
+    let folder = folders.next().unwrap().unwrap().path();
+    assert!(folders.next().is_none());
+    std::fs::write(folder.join("snake.html"), "<h1>Snake</h1>").unwrap();
+    w.ask(Call::PageDone {
+        id,
+        said: said("Opened.", None),
+    })
+    .await
+    .unwrap();
+    let (id, of, what) = asked(&mut w).await;
+    assert_eq!(of, task);
+    assert_eq!(
+        what,
+        PageDo::Open {
+            at: "snake.html".into()
+        }
+    );
+    assert_eq!(w.task(&task).folder.as_deref(), folder.to_str());
+    w.ask(Call::PageDone {
+        id,
+        said: said("Opened snake.html.", None),
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn the_agent_uses_the_page_of_its_own_task() {
     let world = Place::new();
     let _engine = world.start("1000");

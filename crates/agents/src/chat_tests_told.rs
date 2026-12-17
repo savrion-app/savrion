@@ -379,6 +379,80 @@ fn how_full_the_chat_is_isnt_guessed() {
 }
 
 #[test]
+fn malformed_limits_live_events_cannot_replace_the_last_percentage() {
+    let mut t = Test::new(Setting::AskMe);
+    for part in [-0.1, 1.01, 1e100] {
+        t.says(json!({"type":"rate_limit_event","rate_limit_info":{"status":"allowed","utilization":part}}));
+    }
+    assert!(
+        bodies(&mut t)
+            .iter()
+            .all(|b| !matches!(b, Body::PlanLimit { .. }))
+    );
+}
+
+#[test]
+fn malformed_limits_live_reset_keeps_zero_usage_without_an_invalid_date() {
+    let mut t = Test::new(Setting::AskMe);
+    for at in [u64::MAX, 1_800_000_000_000] {
+        t.says(json!({"type":"rate_limit_event","rate_limit_info":{"status":"allowed","utilization":0,"resetsAt":at}}));
+        let row = bodies(&mut t)
+            .into_iter()
+            .find_map(|b| match b {
+                Body::PlanLimit { mut limits } => limits.pop(),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(row.used, 0.0);
+        assert_eq!(row.resets, None);
+    }
+}
+
+#[test]
+fn claude_usage_existing_reports_reach_the_plan_meter() {
+    let report = json!({"rate_limits":{"limits":[{"kind":"weekly_all","percent":24.5}]}});
+    for event in [
+        json!({"type":"assistant","message":{"content":[]},"usage_report":report}),
+        json!({"type":"control_response","response":{"request_id":"cost","subtype":"success","response":report}}),
+    ] {
+        let mut t = Test::new(Setting::AskMe);
+        t.says(event);
+        let rows: Vec<_> = bodies(&mut t)
+            .into_iter()
+            .filter_map(|b| match b {
+                Body::PlanLimit { limits } => Some(limits),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0][0].name, "Week");
+        assert_eq!(rows[0][0].used, 24.5);
+    }
+}
+
+#[test]
+fn claude_usage_live_events_do_not_require_a_window_name() {
+    let mut t = Test::new(Setting::AskMe);
+    t.says(json!({"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}));
+    assert!(
+        bodies(&mut t)
+            .iter()
+            .all(|b| !matches!(b, Body::PlanLimit { .. }))
+    );
+    t.says(json!({"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","utilization":0.825,"resetsAt":1800000000}}));
+    let row = bodies(&mut t)
+        .into_iter()
+        .find_map(|b| match b {
+            Body::PlanLimit { mut limits } => limits.pop(),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(row.name, "Plan");
+    assert_eq!(row.used, 82.5);
+    assert_eq!(row.resets, Some(time_text(1_800_000_000_000)));
+}
+
+#[test]
 fn paying_for_more_than_the_plan_is_said_once() {
     let mut t = Test::new(Setting::AskMe);
     let event = |more: Value| {

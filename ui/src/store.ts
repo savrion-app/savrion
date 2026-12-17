@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { Seen } from './accounts'
 import type { Link } from './link'
 import type { AllowRule, AgentInfo, AgentKind, Automation, Call, Cap, Change, DeltaKind, Effort, Event, FileChange, Id, Model, Problem, Project, Push, Reply, Setting, SkillList, Task, TaskClash, TermInfo, Wait, World } from './types'
 import { Rows } from './rows'
@@ -56,10 +57,10 @@ const agentsAre = (all: AgentInfo[]) => { world.all = all; world.agents = all.fi
 export const settingName: Record<Setting, string> = { plan_first: 'Plan first', ask_me: 'Ask me', automatic: 'Automatic', on_its_own: 'Full access' }
 export const effortName: Record<Effort, string> = { low: 'Low', medium: 'Medium', high: 'High', extra: 'Extra', max: 'Max' }
 export const models = (k: AgentKind): Model[] => world.agents.find((a) => a.kind === k)?.models ?? []
-export const modelOf = (k: AgentKind, id: string | null): Model | undefined => models(k).find((m) => m.id === id) ?? (id ? undefined : models(k).find((m) => m.default))
+export const modelOf = (k: AgentKind, id: string | null, list = models(k)): Model | undefined => list.find((m) => m.id === id) ?? (id ? undefined : list.find((m) => m.default))
 /// Right after a restart the engine doesn't know its models yet. Then the name seen last time stands there, or nothing, never a bare id.
-export const modelLabel = (k: AgentKind, id: string | null, effort: Effort | null) => {
-  const m = modelOf(k, id), key = `${k} ${id ?? ''}`, known = keep.get<Record<string, string>>('model-names', {})
+export const modelLabel = (k: AgentKind, id: string | null, effort: Effort | null, from?: Seen) => {
+  const m = modelOf(k, id, from?.models), key = from?.account ? JSON.stringify([k, from.account, id]) : `${k} ${id ?? ''}`, known = keep.get<Record<string, string>>('model-names', {})
   if (m && known[key] !== m.name) keep.set('model-names', { ...known, [key]: m.name })
   return [m?.name ?? known[key], effort && effortName[effort].toLowerCase()].filter(Boolean).join(', ')
 }

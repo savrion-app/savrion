@@ -2,11 +2,15 @@
 
 Savrion is a Windows beta. Automated tests use temporary projects and simulated services. Checks with a command-line agent and a simulated model verify the integration, but cannot predict what a live model will do.
 
-Hosted Linux and macOS checks failed on earlier code. Results after changes to path handling, permissions and process cleanup are pending.
+Hosted Linux and macOS checks passed on `daad340`. The built-in browser and automatic updates still require Windows. Desktop use and installation on Mac and Linux remain unverified.
 
 **Run Savrion as a standard user.** Agents and programs they start can use your Windows permissions. Keep a separate backup, review unfamiliar projects before running code, and use Ask me when you want to approve steps. See [Permissions](#how-much-an-agent-may-decide) and [Folder trust](#a-project-that-brings-its-own-git-settings).
 
 ## Windows integration
+- Older unsent drafts lack project and account details. Check the destination before sending. Switching projects during an attachment upload or pending send still needs testing.
+- For a local file URL with an encoded number sign in the folder name, try a path relative to the project instead.
+- Retest opening the first HTML file of a new chat with a real agent. The launcher fix covers an override equal to Savrion’s main WebView2 folder. Other overrides and managed Windows policies remain unverified.
+- Compare the model picker with the visible models offered by the same Codex CLI account. Claude can omit plan percentages. Check the first reading, stopped tasks and switching accounts with real plans.
 - Windows x64 builds need testing on a separate PC with no developer tools, with old and current Git versions, and with a desktop chat app but no command-line agent. Discovery tests use temporary programs. An executable header check cannot establish that an agent starts or can sign in.
 - Save as writes the complete file before replacement. If another program edits that destination during the save, its changes may still be lost.
 1. The browser's menu on right click is switched off, but not yet checked in the real window. (The keys are proven.)

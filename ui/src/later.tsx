@@ -39,7 +39,10 @@ const signs = (t: Task): IconName => (t.put.archived ? 'archive' : t.put.later?.
 type Way = { t: string; says: string; icon: IconName; do: () => void }
 function ways(ts: Task[], pickDay: () => void, put: (l: LaterUntil, said: string) => void, done: () => void): Way[] {
   const t = ts[0], one = ts.length === 1, tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(9, 0, 0, 0)
-  const a = ts.every((x) => x.agent === t.agent) ? world.agents.find((x) => x.kind === t.agent) : undefined, l = a && fullest(a), resets = l?.resets && Date.parse(l.resets) > Date.now() ? l.resets : null
+  const same = ts.every((x) => x.agent === t.agent && (x.account ?? '') === (t.account ?? ''))
+  const a = same ? world.agents.find((x) => x.kind === t.agent) : undefined
+  const account = t.account ? a?.accounts?.find((x) => x.id === t.account) : a
+  const l = account && fullest(account), resets = l?.resets
   const runs = ts.filter(stoppable).length
   return [
     ...(one && t.github?.pull && !t.github.merged ? [{ t: 'Until CI is done', says: `of pull request #${t.github.pull}`, icon: 'list-checks', do: () => put({ ci: true }, 'until CI is done') } as const] : []),

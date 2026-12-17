@@ -176,6 +176,17 @@ test('10,000 lines of diff are read fast', () => {
   const raw = '@@ -1,5000 +1,10000 @@\n' + Array.from({ length: 5000 }, (_, i) => ` const a${i} = "x";\n+const b${i} = await f(${i}) // y`).join('\n'), t = performance.now(), d = new Diff(raw, 'a.ts'); d.colour(40)
   assert.equal(d.length, 10_000); assert.ok(performance.now() - t < 100)
 })
+test('a plan ring and its title skip invalid and expired reset dates', async () => {
+  const { fullest, usageTitle } = await load('usage.ts')
+  const bad = { name: 'Broken', used: 100, resets: 'not a date' }
+  const old = { name: 'Expired', used: 98, resets: new Date(0).toISOString() }
+  const current = { name: '5 hours', used: 54, resets: new Date(Date.now() + 3_600_000).toISOString() }
+  const other = { name: 'Week', used: 32, resets: null }
+  const plan = { limits: [bad, old, current, other] }
+  assert.equal(fullest(plan), current)
+  assert.match(usageTitle(plan), /^5 hours: 54% used, starts again at .+\nWeek: 32% used$/)
+  assert.equal(usageTitle({ limits: [bad, old] }), '')
+})
 test('a plan says when it runs out once the speed is known, otherwise when it starts again', async () => {
   const { runsOut, usageWords } = await load('usage.ts'), t0 = Date.parse('2026-12-15T12:00:00Z'), back = new Date(t0 + 5 * 3.6e6).toISOString()
   assert.equal(runsOut('codex', { name: '5 hours', used: 40, resets: back }, t0), null, 'the first number says nothing about the speed')

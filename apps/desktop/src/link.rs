@@ -62,7 +62,7 @@ struct Own {
     /// The folder of every project, so that Explorer opens only there.
     projects: Mutex<HashMap<Id, String>>,
     /// Where a task works in a folder of the user. A task that isn't here has its own copy.
-    places: Mutex<HashMap<Id, String>>,
+    places: Mutex<Folders>,
 }
 
 impl Link {
@@ -138,15 +138,14 @@ impl Own {
             self.projects(json);
         }
         // Only these can change what needs the user. The rest, such as text that is being written, is passed on unread.
-        let tasks = json.starts_with(r#"{"t":"snapshot""#) || json.contains(r#"{"is":"task"#);
-        let push = tasks.then(|| serde_json::from_str::<Push>(json).ok());
-        if let Some(Some(push)) = &push {
-            self.places(push);
+        let push = task_push(json);
+        if let Some(push) = &push {
+            lock(&self.places).learn(push);
         }
         let Some(outside) = self.outside.get() else {
             return false;
         };
-        if let Some(Some(push)) = push {
+        if let Some(push) = push {
             let mut news = lock(&self.news);
             for notice in news.hear(&push) {
                 match notice {
@@ -165,19 +164,34 @@ impl Own {
     }
 }
 
-impl Own {
-    fn places(&self, push: &Push) {
-        let mut known = lock(&self.places);
-        let mut learn = |t: &protocol::Task| match &t.folder {
+fn task_push(json: &str) -> Option<Push> {
+    if json.starts_with(r#"{"t":"snapshot""#) || json.contains(r#"{"is":"task"#) {
+        serde_json::from_str(json).ok()
+    } else {
+        None
+    }
+}
+
+#[derive(Default)]
+pub struct Folders(HashMap<Id, String>);
+
+impl Folders {
+    fn learn(&mut self, push: &Push) {
+        let learn = |known: &mut HashMap<Id, String>, t: &protocol::Task| match &t.folder {
             Some(folder) => drop(known.insert(t.id.clone(), folder.clone())),
             None => drop(known.remove(&t.id)),
         };
         match push {
-            Push::Snapshot { snapshot } => snapshot.tasks.iter().for_each(learn),
+            Push::Snapshot { snapshot } => {
+                self.0.clear();
+                snapshot.tasks.iter().for_each(|t| learn(&mut self.0, t));
+            }
             Push::Changes { changes } => {
                 for c in changes {
-                    if let Change::Task { task } = c {
-                        learn(task);
+                    match c {
+                        Change::Task { task } => learn(&mut self.0, task),
+                        Change::TaskGone { id } => drop(self.0.remove(id)),
+                        _ => {}
                     }
                 }
             }
@@ -185,6 +199,16 @@ impl Own {
         }
     }
 
+    pub fn task_folder(&self, data: &Path, id: &str) -> Option<PathBuf> {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return None;
+        }
+        let folder = self.0.get(id).map(PathBuf::from);
+        Some(folder.unwrap_or_else(|| data.join("copies").join(id)))
+    }
+}
+
+impl Own {
     fn projects(&self, json: &str) {
         let mut known = lock(&self.projects);
         match serde_json::from_str::<Push>(json) {
@@ -219,11 +243,7 @@ impl Link {
 
     /// The folder a task works in, as the engine knows it: one of the user, or its own copy. None: that is no task.
     pub fn task_folder(&self, data: &Path, id: &str) -> Option<PathBuf> {
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return None;
-        }
-        let folder = lock(&self.own.places).get(id).map(PathBuf::from);
-        Some(folder.unwrap_or_else(|| data.join("copies").join(id)))
+        lock(&self.own.places).task_folder(data, id)
     }
 }
 
@@ -339,6 +359,9 @@ async fn talk(
 ) {
     let (mut read, mut write) = tokio::io::split(pipe);
     let (replies, mut from_browser) = page_replies();
+    // The engine sends the folder and then the page request on this pipe.
+    // The main window may still be catching up, or reconnecting.
+    let mut detached = own.is_none().then(Folders::default);
     let (tx, mut from_engine) = unbounded_channel();
     // Without this the engine would think that a window that closed is still there.
     let _reads = Stops(tauri::async_runtime::spawn(async move {
@@ -353,7 +376,10 @@ async fn talk(
         tokio::select! {
             got = from_engine.recv() => {
                 let Some(Ok(json)) = got.map(String::from_utf8) else { break };
-                if crate::browser::agent::hear(app, &json, &replies)
+                if let Some(folders) = &mut detached && let Some(push) = task_push(&json) {
+                    folders.learn(&push);
+                }
+                if crate::browser::agent::hear(app, &json, &replies, detached.as_ref())
                     || handled_here(own, &json) {
                     continue;
                 }
@@ -515,6 +541,38 @@ fn start(data: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_detached_page_uses_the_folder_on_its_own_pipe() {
+        let link = Link::new();
+        let data = Path::new("test");
+        let folder = data.join("chats made").join("Snake");
+        let task = serde_json::from_value(serde_json::json!({
+            "id": "t", "project": "", "chat": "c", "title": "Snake",
+            "agent": protocol::AgentKind::Fake, "setting": protocol::Setting::AskMe,
+            "state": protocol::TaskState::Working, "since": "", "created": "",
+            "lines": protocol::Lines::default(), "queue": [], "seq": 1,
+            "works": protocol::WorksIn::Alone, "folder": folder,
+        }))
+        .unwrap();
+        let json = serde_json::to_string(&Push::Changes {
+            changes: vec![Change::Task { task }],
+        })
+        .unwrap();
+        // The detached pipe gets the update followed by a page request.
+        // The main pipe hasn't received its update yet.
+        assert!(!handled_here(None, &json));
+        let mut detached = Folders::default();
+        detached.learn(&task_push(&json).unwrap());
+        assert_eq!(detached.task_folder(data, "t"), Some(folder));
+        let copy = data.join("copies").join("t");
+        assert_eq!(link.task_folder(data, "t"), Some(copy.clone()));
+        assert_eq!(detached.task_folder(data, "../t"), None);
+        detached.learn(&Push::Changes {
+            changes: vec![Change::TaskGone { id: "t".into() }],
+        });
+        assert_eq!(detached.task_folder(data, "t"), Some(copy));
+    }
 
     #[test]
     fn a_disconnected_page_stays_closed_after_reconnect() {

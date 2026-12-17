@@ -216,10 +216,12 @@ fn make(app: &AppHandle, who: Who, what: Do, reply: Reply) {
     });
     let app = app.clone();
     env(Box::new(move |env| {
-        let (env, host) = match (env, host(&app, &task)) {
-            (Ok(env), Some(host)) => (env, host),
-            (Err(e), _) => return over(&app, &task, Err(e)),
-            _ => return over(&app, &task, Err("no place for the page".into())),
+        let env = match env {
+            Ok(env) => env,
+            Err(e) => return over(&app, &task, Err(e)),
+        };
+        let Some(host) = host(&app, &task) else {
+            return over(&app, &task, Err("no place for the page".into()));
         };
         let (a, id, e) = (app.clone(), task.clone(), env.clone());
         let ready = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(

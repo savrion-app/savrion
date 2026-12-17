@@ -79,8 +79,11 @@ await withWindow(web, async (w) => {
   const long = await use({ do: 'open', at: at + '/long' }, { do: 'read', at: '20000' }); assert.ok(long[0].ok && long[1].ok); assert.ok(long[0].text.length < 21_000); assert.doesNotMatch(long[1].text, /# Long/, 'the next part')
   console.log('ok  stays on this computer, and the questions stay with the user')
 
-  // ---------- html files of the project
-  const copy = join(w.data, 'copies', await main.run(`JSON.parse(localStorage.view).task`)); mkdirSync(copy, { recursive: true }); writeFileSync(join(copy, 'made.html'), '<!doctype html><h1>Made here</h1>'); writeFileSync(join(copy, '.env.html'), 'SECRET')
+  // ---------- first files of this chat without a project, in the folder the engine made
+  const home = join(w.data, 'chats made'), folders = readdirSync(home, { withFileTypes: true }).filter((f) => f.isDirectory())
+  assert.equal(folders.length, 1, 'one working folder for the chat')
+  const copy = join(home, folders[0].name)
+  writeFileSync(join(copy, 'made.html'), '<!doctype html><h1>Made here</h1>'); writeFileSync(join(copy, '.env.html'), 'SECRET')
   const files = await use({ do: 'open', at: 'made.html' }, { do: 'open', at: '.env.html' }); assert.ok(files[0].ok, files[0].text); assert.match(files[0].text, /Made here/); assert.ok(!files[1].ok); console.log('ok  html files')
 
   // ---------- a small game: its button gets another name, and it listens to keys
@@ -111,5 +114,5 @@ await withWindow(web, async (w) => {
   const [gone] = await use({ do: 'read' }); console.log('read after that:', gone.text.slice(0, 120)); const [again] = await use({ do: 'open', at: at + '/second' }); assert.ok(again.ok, again.text)
   t = performance.now(); while (w.memory('browser/pages').processes && performance.now() - t < 60_000) await sleep(500); assert.equal(w.memory('browser/pages').processes ?? 0, 0); console.log('unseen, given back after', Math.round(performance.now() - t), 'ms')
   assert.deepEqual(main.errors, [])
-}, { SAVRION_BROWSER_REST: '4000', SAVRION_FAKE_SPEED: '60' })
+}, { SAVRION_BROWSER_REST: '4000', SAVRION_FAKE_SPEED: '60', SAVRION_FILES: '' })
 console.log('all good'); process.exit(0)

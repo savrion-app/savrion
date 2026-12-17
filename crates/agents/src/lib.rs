@@ -366,6 +366,12 @@ fn now() -> Time {
     time_text(since_1970().as_millis() as u64)
 }
 
+/// Providers report reset times in seconds. Ignore timestamps beyond year 9999
+/// before converting to milliseconds, including values that would overflow.
+fn limit_reset(seconds: u64) -> Option<Time> {
+    (seconds <= 253_402_300_799).then(|| time_text(seconds * 1000))
+}
+
 /// RFC 3339 from milliseconds since 1970.
 fn time_text(ms: u64) -> Time {
     // Days to a date: https://howardhinnant.github.io/date_algorithms.html#civil_from_days

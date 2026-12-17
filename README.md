@@ -5,7 +5,13 @@
   </picture>
 </h1>
 
-<p align="center">Run Claude Code and Codex side by side and review their changes in one open-source Windows app.</p>
+<p align="center"><strong>Run Claude Code and Codex in parallel.</strong><br>
+Give each task its own project copy and review changes in one lightweight, open-source Windows app.</p>
+
+<p align="center">
+  <strong>1.28 s</strong> ready to type · <strong>9.38 MB</strong> installer · <strong>204 MB</strong> idle memory · <strong>0.12%</strong> idle CPU<br>
+  <a href="docs/guide/performance.md">Measured on one Windows PC with a simulated agent</a>
+</p>
 
 <p align="center">
   <img src="docs/guide/windows.svg" width="304" height="42" alt="Download for Windows — coming soon"><br>
@@ -23,6 +29,15 @@
 
 <p align="center"><em>A 14-second simulation with an example project. The model name illustrates the interface. No live agent ran.</em></p>
 
+## Why use Savrion?
+
+Say a customer gets charged twice. Ask Claude Code to fix the payment flow while Codex writes a test that catches the bug.
+
+- **Catch conflicts early.** If both tasks edit the same lines in separate copies, Savrion flags the overlap and asks which change should go first.
+- **See who needs you.** Jump from the [task overview](docs/guide/overview.png) to a question or approval while other agents keep working.
+- **Choose what to keep.** Review edits beside the chat, undo a turn or merge the changes. Check GitHub issues, pull requests and test results with GitHub CLI.
+- **Use the accounts you have.** Savrion is free. Your coding agents’ prices and usage limits still apply. [See supported agents and setup steps](docs/guide/agents.md).
+
 ## Try your first task
 
 **Windows 10 version 1809 or newer (x64)** with Microsoft Edge WebView2. Mac and Linux are planned.
@@ -33,15 +48,9 @@
 2. Select **Check again** if offered. Sign in to Codex CLI or Claude Code. Pick **Ask me**, then **Choose a folder**. Start with a spare project without secrets.
 3. Pick your agent and try “Find where this app starts. Explain it without changing files.”
 
-## Work on more than one task
-
-- Give each task a separate copy of your project and compare the changes before merging.
-- See [which tasks need you](docs/guide/overview.png), answer questions and move a chat to its own window.
-- Read GitHub issues, review pull requests and check test results with GitHub CLI.
-
 ## Agents and privacy
 
-Claude Code and Codex CLI use your existing accounts. Provider charges can apply. OpenCode and other agents using the Agent Client Protocol are experimental.
+Savrion connects to Claude Code and Codex CLI. Install the agents you want to use separately. OpenCode and other agents using the Agent Client Protocol are experimental.
 
 Savrion keeps chats, attachments and settings on your PC without encrypting them. Agents may contact their providers when Savrion starts to check usage limits. Your agent can send prompts, files and command output to its provider. GitHub features and commands can also use the internet. Installed copies check GitHub for updates by default. Standalone builds skip this check. See **Settings → Privacy**.
 

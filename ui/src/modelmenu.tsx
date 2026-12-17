@@ -32,7 +32,7 @@ function EffortBar({ list, value, set, agent }: { list: Effort[]; value: Effort;
 /// Where you pick an agent that doesn't have to ask: what Savrion can't keep safe then.
 const late = 'It can do a step without asking first. Undo works for the files of your project, not for anything else on this computer.'
 /// Above the models of an agent: its name, how much of its plan is used, and when that changes. Always there, so no model looks like another agent's.
-const used = (a: Seen) => { const l = isReady(a) ? fullest(a) : null, words = l ? usageWords(rateKey(a), l) : ''; return { l, words: !isReady(a) ? notThere(a).replace(/^./, (x) => x.toLowerCase()) : !l ? '' : l.used < 100 && !words.endsWith('used') ? `${Math.round(l.used)}% used, ${words}` : words } }
+const used = (a: Seen) => { const l = isReady(a) ? fullest(a) : null, words = l ? usageWords(rateKey(a), l) : ''; return { l, words: !isReady(a) ? notThere(a).replace(/^./, (x) => x.toLowerCase()) : !l ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : l.used < 100 && !words.endsWith('used') ? `${Math.round(l.used)}% used, ${words}` : words } }
 function PlanLine({ a, name }: { a: Seen; name?: string }) {
   const { l, words } = used(a)
   return <div className="plan-l" title={l ? usageTitle(a) : undefined}>{l ? <Ring p={Math.min(100, l.used)} z={14} w={2.4} /> : <AgentLogo a={a.kind} z={14} />}<span>{agentName(a.kind)}{name && `, ${name}`}</span>
@@ -52,7 +52,7 @@ export function ModelMenu({ value, fixed, set, close, accounts }: { value: Choic
   const w = useWorld(), list = w.agents.map((a) => (accounts ? asAccount(a, accounts.of(a.kind)) : a)).filter((a) => (!fixed || a.kind === value.agent) && (!agentPrefs.off.includes(a.kind) || a.kind === value.agent) && (!isReady(a) ? a.kind !== 'fake' : a.acp || a.models.length > 0))
   // OpenCode can know hundreds of them.
   const [q, setQ] = useState(''), f = q.trim().toLowerCase(), many = list.reduce((n, a) => n + a.models.length, 0) > 14, fits = (a: AgentInfo, name: string) => !f || `${name} ${agentName(a.kind)}`.toLowerCase().includes(f)
-  const here = w.agents.find((a) => a.kind === value.agent), now = here && isReady(here) ? modelOf(value.agent, value.model) : null
+  const here = list.find((a) => a.kind === value.agent), now = here && isReady(here) ? modelOf(value.agent, value.model, here.models) : null
   return (
     <div ref={box} className="menu models" role="dialog" aria-label="Model and effort">
       {many && <label className="model-f"><Icon n="search" /><input type="text" aria-label="Search models" placeholder="Search models" value={q} autoComplete="off" spellCheck={false} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); box.current?.querySelector<HTMLElement>('.model')?.click() } }} /></label>}

@@ -1085,6 +1085,10 @@ impl Chat {
             } => {
                 // Codex takes these with the next message.
                 if let Some(model) = model {
+                    if self.how.model.as_ref() != Some(&model) && effort.is_none() {
+                        self.effort = Value::Null;
+                        self.how.effort = None;
+                    }
                     self.model = model.clone();
                     self.how.model = Some(model);
                 }
@@ -1514,7 +1518,8 @@ impl Chat {
                 if self.how.model.is_none() {
                     self.model = text(&v["model"]).into();
                 }
-                if self.how.effort.is_none() {
+                // The selected model can change while a thread is opening.
+                if self.how.effort.is_none() && self.model == text(&v["model"]) {
                     self.effort = v["reasoningEffort"].clone();
                 }
                 self.request(Wait::Limits, "account/rateLimits/read", Value::Null);
@@ -3052,6 +3057,10 @@ fn limits(v: &Value) -> Vec<Limit> {
 }
 
 fn limit(v: &Value, of: Option<&str>) -> Option<Limit> {
+    let percent = v["usedPercent"].as_f64()?;
+    if !(0.0..=100.0).contains(&percent) {
+        return None;
+    }
     let name = match v["windowDurationMins"].as_u64() {
         Some(300) => "5 hours".to_string(),
         Some(10_080) => "Week".into(),
@@ -3061,16 +3070,15 @@ fn limit(v: &Value, of: Option<&str>) -> Option<Limit> {
     };
     Some(Limit {
         name: of.map_or(name.clone(), |of| format!("{name}, {of}")),
-        used: v["usedPercent"].as_f64()? as f32,
-        resets: v["resetsAt"].as_u64().map(|s| time_text(s * 1000)),
+        used: percent as f32,
+        resets: v["resetsAt"].as_u64().and_then(limit_reset),
     })
 }
 
 // ---------- what is installed
 
-/// Version, sign in, models and limits. Never starts a conversation.
-pub async fn check(env: &[(String, String)]) -> AgentInfo {
-    let mut info = AgentInfo {
+fn empty_info() -> AgentInfo {
+    AgentInfo {
         kind: AgentKind::Codex,
         version: None,
         found: false,
@@ -3084,7 +3092,12 @@ pub async fn check(env: &[(String, String)]) -> AgentInfo {
         accounts: vec![],
         usual: None,
         counts: vec![CapUnit::Tokens],
-    };
+    }
+}
+
+/// Version, sign in, models and limits. Never starts a conversation.
+pub async fn check(env: &[(String, String)]) -> AgentInfo {
+    let mut info = empty_info();
     let Some(exe) = crate::installed::find(AgentKind::Codex) else {
         return info;
     };
@@ -3102,53 +3115,78 @@ pub async fn check(env: &[(String, String)]) -> AgentInfo {
         crate::accounts::give(&mut c, env);
         let mut child = c.spawn().ok()?;
         let _job = Job::new(&child).ok()?;
-        let mut stdin = child.stdin.take()?;
-        let mut lines = BufReader::new(child.stdout.take()?).lines();
-        let asks = [
-            ("initialize", hello()),
-            ("account/read", json!({})),
-            ("model/list", json!({})),
-            ("account/rateLimits/read", Value::Null),
-        ];
-        for (id, (method, params)) in asks.into_iter().enumerate() {
-            let ask = json!({ "id": id, "method": method, "params": params });
-            stdin.write_all(format!("{ask}\n").as_bytes()).await.ok()?;
-            stdin.flush().await.ok()?;
-            let answer = loop {
-                let line = lines.next_line().await.ok()??;
-                // A line that isn't an answer, such as a warning, says nothing.
-                let v: Value = serde_json::from_str(&line).unwrap_or_default();
-                if v["id"] == id && v["method"].is_null() {
-                    break v["result"].clone();
-                }
-            };
-            match id {
-                0 => {
-                    let agent = text(&answer["userAgent"]);
-                    let version = agent.split_once('/').map(|(_, v)| v);
-                    let version = version.and_then(|v| v.split_whitespace().next());
-                    info.version = version.map(Into::into);
-                    stdin
-                        .write_all(b"{\"method\":\"initialized\"}\n")
-                        .await
-                        .ok()?;
-                }
-                1 => {
-                    // It says more, such as an address. We only look at this.
-                    info.signed_in = answer["requiresOpenaiAuth"]
-                        .as_bool()
-                        .map(|needed| !needed || !answer["account"].is_null());
-                }
-                2 => info.models = list(&answer["data"]).filter_map(model).collect(),
-                _ => info.limits = limits(&answer),
-            }
-        }
-        Some(())
+        let stdin = child.stdin.take()?;
+        let lines = BufReader::new(child.stdout.take()?).lines();
+        check_replies(&mut info, stdin, lines).await
     };
     let _ = timeout(Duration::from_secs(20), asks).await;
     let version = info.version.as_deref();
     info.old = version.and_then(|v| crate::old(AgentKind::Codex, v));
     info
+}
+
+async fn check_replies(
+    info: &mut AgentInfo,
+    mut stdin: impl tokio::io::AsyncWrite + Unpin,
+    mut lines: Reader<impl tokio::io::AsyncBufRead + Unpin>,
+) -> Option<()> {
+    let mut asks = VecDeque::from([
+        ("initialize", hello()),
+        ("account/read", json!({})),
+        ("model/list", json!({})),
+        ("account/rateLimits/read", Value::Null),
+    ]);
+    let mut cursors = HashSet::new();
+    let mut models = HashSet::new();
+    let mut id = 0usize;
+    while let Some((method, params)) = asks.pop_front() {
+        let ask = json!({ "id": id, "method": method, "params": params });
+        stdin.write_all(format!("{ask}\n").as_bytes()).await.ok()?;
+        stdin.flush().await.ok()?;
+        let answer = loop {
+            let line = lines.next_line().await.ok()??;
+            // A line that isn't an answer, such as a warning, says nothing.
+            let v: Value = serde_json::from_str(&line).unwrap_or_default();
+            if v["id"] == id && v["method"].is_null() {
+                break v["result"].clone();
+            }
+        };
+        id += 1;
+        match method {
+            "initialize" => {
+                let agent = text(&answer["userAgent"]);
+                let version = agent.split_once('/').map(|(_, v)| v);
+                let version = version.and_then(|v| v.split_whitespace().next());
+                info.version = version.map(Into::into);
+                stdin
+                    .write_all(b"{\"method\":\"initialized\"}\n")
+                    .await
+                    .ok()?;
+            }
+            "account/read" => {
+                // It says more, such as an address. We only look at this.
+                info.signed_in = answer["requiresOpenaiAuth"]
+                    .as_bool()
+                    .map(|needed| !needed || !answer["account"].is_null());
+            }
+            "model/list" => {
+                info.models.extend(
+                    list(&answer["data"])
+                        .filter_map(model)
+                        .filter(|m| models.insert(m.id.clone())),
+                );
+                // A page may contain only hidden models. Follow the opaque
+                // cursor until the server stops or repeats one we already used.
+                if let Some(cursor) = answer["nextCursor"].as_str()
+                    && cursors.insert(cursor.to_owned())
+                {
+                    asks.push_front((method, json!({ "cursor": cursor })));
+                }
+            }
+            _ => info.limits = limits(&answer),
+        }
+    }
+    Some(())
 }
 
 fn model(m: &Value) -> Option<Model> {
@@ -3200,6 +3238,86 @@ mod tests_told;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A transcript of the status check only. No process, login or conversation.
+    async fn catalog(pages: Vec<Value>) -> (AgentInfo, Vec<Value>) {
+        let results = [
+            json!({"userAgent":"pretend/1.2.3"}),
+            json!({"requiresOpenaiAuth": false}),
+        ];
+        let limits = json!({"rateLimits":{"primary":{"usedPercent":35}}});
+        let mut replies = String::new();
+        for (id, result) in results.into_iter().chain(pages).chain([limits]).enumerate() {
+            replies.push_str(&format!("{}\n", json!({"id":id, "result":result})));
+        }
+        let mut info = empty_info();
+        let mut sent = vec![];
+        check_replies(&mut info, &mut sent, replies.as_bytes().lines())
+            .await
+            .unwrap();
+        let sent = std::str::from_utf8(&sent)
+            .unwrap()
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        (info, sent)
+    }
+
+    #[tokio::test]
+    async fn catalog_reads_later_pages_before_limits() {
+        let (info, sent) = catalog(vec![
+            json!({"data":[{"model":"one","displayName":"One","isDefault":true}],"nextCursor":"page+/="}),
+            json!({"data":[{"model":"private","hidden":true}],"nextCursor":"third"}),
+            json!({"data":[{"model":"two","displayName":"Two","supportedReasoningEfforts":[{"reasoningEffort":"high"}]}],"nextCursor":null}),
+        ]).await;
+        assert_eq!(
+            info.models
+                .iter()
+                .map(|m| m.id.as_str())
+                .collect::<Vec<_>>(),
+            ["one", "two"]
+        );
+        assert!(info.models[0].default);
+        assert_eq!(info.models[1].efforts, [Effort::High]);
+        assert_eq!(sent[3], json!({"id":2,"method":"model/list","params":{}}));
+        assert_eq!(
+            sent[4],
+            json!({"id":3,"method":"model/list","params":{"cursor":"page+/="}})
+        );
+        assert_eq!(
+            sent[5],
+            json!({"id":4,"method":"model/list","params":{"cursor":"third"}})
+        );
+        assert_eq!(sent[6]["method"], "account/rateLimits/read");
+        assert_eq!(info.limits[0].used, 35.0);
+    }
+
+    #[tokio::test]
+    async fn catalog_accepts_one_page_without_a_cursor() {
+        let (info, sent) = catalog(vec![json!({"data":[{"model":"only"}]})]).await;
+        assert_eq!(info.models.len(), 1);
+        assert_eq!(sent.len(), 5);
+        assert_eq!(sent[4]["method"], "account/rateLimits/read");
+        assert_eq!(info.limits[0].used, 35.0);
+    }
+
+    #[tokio::test]
+    async fn catalog_stops_on_a_repeated_cursor() {
+        let (info, sent) = catalog(vec![
+            json!({"data":[{"model":"one"}],"nextCursor":"again"}),
+            json!({"data":[{"model":"one"},{"model":"two"}],"nextCursor":"again"}),
+        ])
+        .await;
+        assert_eq!(
+            info.models
+                .iter()
+                .map(|m| m.id.as_str())
+                .collect::<Vec<_>>(),
+            ["one", "two"]
+        );
+        assert_eq!(sent[5]["method"], "account/rateLimits/read");
+        assert_eq!(info.limits[0].used, 35.0);
+    }
 
     fn bare(steps: Vec<(Step, crate::Place)>) -> Vec<Step> {
         steps.into_iter().map(|(s, _)| s).collect()
@@ -3620,6 +3738,66 @@ mod tests {
         a.chat.main = Some("t".into());
         a.says(json!({ "method": "turn/started", "params": { "threadId": "t", "turn": { "id": "turn" } } }));
         a
+    }
+
+    #[test]
+    fn codex_effort_follows_the_selected_model_on_the_wire() {
+        let mut a = alone(Setting::AskMe);
+        for (model, effort, expected) in [
+            (Some("first"), Some(Effort::Max), json!("max")),
+            (None, None, json!("max")),
+            (Some("second"), Some(Effort::Extra), json!("xhigh")),
+            (Some("plain"), None, Value::Null),
+        ] {
+            a.chat.command(In::Set {
+                setting: Some(Setting::AskMe),
+                model: model.map(String::from),
+                effort,
+            });
+            a.chat.skills = Some(HashSet::new());
+            a.chat.busy = false;
+            a.chat.command(In::Send {
+                id: "m".into(),
+                text: "go".into(),
+                files: vec![],
+                when: When::WhenDone,
+            });
+            let turn = std::iter::from_fn(|| a.to.try_recv().ok())
+                .find(|v| v["method"] == "turn/start")
+                .expect("next turn");
+            let params = &turn["params"];
+            assert_eq!(params["effort"], expected);
+            assert_eq!(
+                params["collaborationMode"]["settings"]["reasoning_effort"],
+                expected
+            );
+            if let Some(model) = model {
+                assert_eq!(params["model"], model);
+                assert_eq!(a.chat.how.effort, effort);
+            }
+        }
+    }
+
+    #[test]
+    fn codex_effort_from_an_old_thread_cannot_override_a_new_model() {
+        let mut a = alone(Setting::AskMe);
+        a.chat.command(In::Set {
+            setting: None,
+            model: Some("plain".into()),
+            effort: None,
+        });
+        a.chat.request(Wait::Thread, "thread/resume", json!({}));
+        a.says(json!({"id": a.chat.requests, "result": {
+            "thread": {"id":"t"}, "model":"old", "reasoningEffort":"max"
+        }}));
+        assert_eq!(a.chat.model, "plain");
+        assert_eq!(a.chat.effort, Value::Null);
+
+        a.chat.request(Wait::Thread, "thread/resume", json!({}));
+        a.says(json!({"id": a.chat.requests, "result": {
+            "thread": {"id":"t"}, "model":"plain", "reasoningEffort":"medium"
+        }}));
+        assert_eq!(a.chat.effort, "medium");
     }
 
     impl Alone {
@@ -4087,5 +4265,21 @@ mod tests {
         assert_eq!((found.name.as_str(), found.used), ("5 hours", 42.0));
         assert_eq!(found.resets.as_deref(), Some("2000-02-29T00:00:00.000Z"));
         assert!(limit(&Value::Null, None).is_none());
+    }
+
+    #[test]
+    fn malformed_limits_codex_percentages_cannot_become_plan_meters() {
+        for used in [-1.0, 100.1, 1e100] {
+            assert!(limit(&json!({"usedPercent":used}), None).is_none());
+        }
+    }
+
+    #[test]
+    fn malformed_limits_codex_reset_keeps_zero_usage_without_an_invalid_date() {
+        for at in [u64::MAX, 1_800_000_000_000] {
+            let row = limit(&json!({"usedPercent":0,"resetsAt":at}), None).unwrap();
+            assert_eq!(row.used, 0.0);
+            assert_eq!(row.resets, None);
+        }
     }
 }

@@ -13,11 +13,72 @@ await withEdge(async (p) => {
   const text = (s = 'body') => p.run((s) => document.querySelector(s)?.innerText ?? '', s), sees = (re) => until(p, `(${re}).test(document.body.innerText)`, String(re))
   const press = async (s) => { await until(p, `document.querySelector(${JSON.stringify(s)})`, s); await p.run((s) => document.querySelector(s).click(), s); await wait(120) }
   const named = async (s, t) => { await until(p, `[...document.querySelectorAll(${JSON.stringify(s)})].some((b) => b.innerText.trim().startsWith(${JSON.stringify(t)}))`, t); await p.run((s, t) => [...document.querySelectorAll(s)].find((b) => b.innerText.trim().startsWith(t)).click(), s, t); await wait(120) }
-  const box = async (q) => { await p.open('?full', true); await p.run(() => localStorage.clear()); await p.open(`?full&still&${q}`, true); await until(p, `document.querySelector('.box textarea')`, 'the box') }
+  const box = async (q) => { await p.open(`?full&still&${q}`); await until(p, `document.querySelector('.start .box textarea')`, 'the new task box') }
   const settings = async (page) => { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await named('.side-l .nav', page); await wait(250) }
   const task = (t) => named('.nav.task', t), fits = (s) => p.run((s) => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(s)].every((e) => e.scrollWidth <= e.clientWidth + 1), s)
   const did = (t) => console.log('ok', t)
   await p.size(1440, 900)
+
+  // A second Codex account offers models and effort levels that the usual account doesn't.
+  await box('accounts')
+  await p.run(() => {
+    const copy = window.structuredClone
+    window.structuredClone = (value, options) => {
+      const result = copy(value, options)
+      if (result.t === 'snapshot') {
+        window.structuredClone = copy
+        const client = result.snapshot.agents.find((a) => a.kind === 'codex').accounts.find((a) => a.id === 'acc-client')
+        client.signed_in = true
+        client.models = [{ id: 'client-default', name: 'Client default', efforts: ['medium'], default: true }, { id: 'client-only', name: 'Client only', efforts: ['low', 'extra'], default: false }]
+      }
+      return result
+    }
+    window.heard = (r) => { if (r.cmd === 'task.start') window.started = r.args }
+    window.restart()
+  })
+  await press('[aria-label^=Model]'); await press('[data-account=acc-client]')
+  const selected = () => text('.model[role=option][aria-selected=true] b')
+  const initial = await selected()
+  await named('.model[role=option]', 'Client only')
+  const chosen = await selected(), efforts = await text('.bar-l'), label = await text('[aria-label^="Model:"]')
+  await p.key('Escape'); await press('.box textarea'); await p.type('Check the model'); await p.key('Enter')
+  await until(p, 'window.started', 'task.start')
+  assert.deepEqual(await p.run(() => { const { agent, account, model, effort } = window.started; return { agent, account, model, effort } }), { agent: 'codex', account: 'acc-client', model: 'client-only', effort: 'low' })
+  assert.equal(initial, 'Client default'); assert.equal(chosen, 'Client only'); assert.match(efforts, /Low\s*Extra/); assert.match(label, /Client only, low/)
+  did('the selected account supplies the default, model, effort and message sent to the engine')
+
+  await box('accounts')
+  await press('[aria-label^=Model]'); await press('[data-account=acc-work]'); await p.key('Escape')
+  await press('.box textarea'); await p.type('Only for Work')
+  await until(p, `localStorage.getItem('draft:new') === JSON.stringify('Only for Work')`, 'saved draft')
+  await p.open('?full&still&accounts&keep', true)
+  await press('[aria-label^=Model]')
+  await until(p, `document.querySelector('[data-account=acc-work]')`, 'the account on reopening')
+  assert.equal(await p.run(() => document.querySelector('[data-account=acc-work]').getAttribute('aria-checked')), 'true', 'the restored draft keeps its account')
+  await p.key('Escape'); await press('.box textarea')
+  await p.run(() => {
+    const copy = window.structuredClone
+    window.structuredClone = (value, options) => {
+      const result = copy(value, options)
+      if (result.t !== 'snapshot') return result
+      window.structuredClone = copy
+      const agents = result.snapshot.agents
+      agents.find((a) => a.kind === 'claude').accounts = []
+      return { t: 'changes', changes: [{ is: 'agents', agents }] }
+    }
+    window.starts = []
+    window.heard = (r) => { if (r.cmd === 'task.start') window.starts.push(r.args.account) }
+    window.restart()
+  })
+  await until(p, `!document.querySelector('.side-b').innerText.includes('Claude, Work')`, 'Work removed')
+  await p.key('Enter'); await wait(250)
+  assert.deepEqual(await p.run(() => window.starts), [], 'a removed account cannot send')
+  assert.equal(await p.run(() => document.querySelector('.box textarea').value), 'Only for Work')
+  await sees(/account is unavailable/)
+  await press('[aria-label^=Model]'); await named('.model[role=option]', 'Opus'); await p.key('Escape')
+  await press('.box textarea'); await p.key('Enter'); await until(p, 'window.starts.length', 'send after an explicit pick')
+  assert.deepEqual(await p.run(() => window.starts), [''])
+  did('a removed account keeps the draft until you choose again')
 
   // Accounts.
   await box('x=1'); assert.equal(await p.run(() => document.querySelectorAll('.side-b .use').length), 2, 'one ring for each agent')

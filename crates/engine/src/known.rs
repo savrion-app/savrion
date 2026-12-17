@@ -2,7 +2,7 @@
 //! slow or a virus scanner has it, is asked again by itself. What it told before counts until then.
 
 use crate::engine::Engine;
-use protocol::AgentInfo;
+use protocol::{AgentInfo, Limit};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,6 +27,58 @@ pub fn settle(new: &mut AgentInfo, old: &AgentInfo) {
     }
     if new.models.is_empty() {
         new.models = old.models.clone();
+    }
+}
+
+/// Each report can describe just one plan window. Keep other unexpired windows,
+/// and prefer a reading that changed during a slow check. A reset can lower it.
+fn merge_limits(new: &mut Vec<Limit>, live: &[Limit], before: Option<&[Limit]>) {
+    let now = crate::time::now();
+    for current in live {
+        if current.resets.as_ref().is_some_and(|at| at <= &now) {
+            continue;
+        }
+        match new.iter_mut().find(|l| l.name == current.name) {
+            None => new.push(current.clone()),
+            Some(row) if before.is_some_and(|old| !old.contains(current)) => {
+                row.clone_from(current);
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn report(live: &mut Vec<Limit>, limits: &[Limit]) {
+    let mut new = limits.to_vec();
+    merge_limits(&mut new, live, None);
+    *live = new;
+}
+
+/// Match by agent and account, never by position.
+pub fn reconcile_limits(checked: &mut AgentInfo, before: &[AgentInfo], live: &[AgentInfo]) {
+    let old = before.iter().find(|a| a.kind == checked.kind);
+    let now = live.iter().find(|a| a.kind == checked.kind);
+    let unavailable = !checked.found
+        || checked
+            .acp
+            .as_ref()
+            .is_some_and(|a| !a.on || a.trouble.is_some());
+    if unavailable || checked.signed_in == Some(false) {
+        checked.limits.clear();
+    } else if let Some(now) = now {
+        let prior = old.map_or(&[][..], |a| a.limits.as_slice());
+        merge_limits(&mut checked.limits, &now.limits, Some(prior));
+    }
+    for account in &mut checked.accounts {
+        let same = |a: &&protocol::Account| a.id == account.id;
+        if unavailable || account.signed_in == Some(false) {
+            account.limits.clear();
+        } else if let Some(current) = now.and_then(|a| a.accounts.iter().find(same)) {
+            let prior = old
+                .and_then(|a| a.accounts.iter().find(same))
+                .map_or(&[][..], |a| a.limits.as_slice());
+            merge_limits(&mut account.limits, &current.limits, Some(prior));
+        }
     }
 }
 
@@ -83,6 +135,219 @@ mod tests {
             usual: None,
             counts: vec![],
         }
+    }
+
+    fn account(id: &str, used: f32) -> protocol::Account {
+        protocol::Account {
+            id: id.into(),
+            name: id.into(),
+            folder: id.into(),
+            ours: true,
+            signed_in: Some(true),
+            models: vec![],
+            limits: quota(used),
+            same: false,
+            has: Default::default(),
+            projects: vec![],
+        }
+    }
+
+    fn quota(used: f32) -> Vec<protocol::Limit> {
+        vec![protocol::Limit {
+            name: "5 hours".into(),
+            used,
+            resets: None,
+        }]
+    }
+
+    #[test]
+    fn live_limit_refresh_keeps_distinct_meters() {
+        let hub = crate::hub::Hub::default();
+        let mut a = info(Some("1"), Some(true), &["one"]);
+        a.limits = quota(80.0);
+        let before = vec![a];
+        let mut live = before.clone();
+        live[0].limits = quota(85.0);
+        hub.change(protocol::Change::Agents { agents: live });
+        let mut checked = before.clone();
+        let week = protocol::Limit {
+            name: "Week".into(),
+            used: 12.0,
+            resets: None,
+        };
+        checked[0].limits = vec![week.clone()];
+        hub.checked_agents(&before, &mut checked);
+        assert!(checked[0].limits.contains(&week));
+        assert!(checked[0].limits.contains(&quota(85.0)[0]));
+    }
+
+    #[tokio::test]
+    async fn live_limit_partial_report_keeps_the_other_meter_on_its_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Engine::open(dir.path(), true).unwrap();
+        let mut a = info(Some("1"), Some(true), &["one"]);
+        a.accounts = vec![account("work", 80.0), account("other", 40.0)];
+        e.hub.change(protocol::Change::Agents { agents: vec![a] });
+        let week = protocol::Limit {
+            name: "Week".into(),
+            used: 12.0,
+            resets: None,
+        };
+        let work = "work".to_string();
+        e.accounts
+            .heard(&e, AgentKind::Codex, &work, std::slice::from_ref(&week));
+        let saved = e.limits(AgentKind::Codex, &work);
+        assert!(saved.contains(&quota(80.0)[0]));
+        assert!(saved.contains(&week));
+        assert_eq!(e.limits(AgentKind::Codex, &"other".into()), quota(40.0));
+        assert!(e.limits(AgentKind::Codex, &String::new()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn live_limit_parallel_reports_preserve_the_cap_and_a_real_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Engine::open(dir.path(), true).unwrap();
+        let mut a = info(Some("1"), Some(true), &["one"]);
+        a.limits = quota(80.0);
+        a.accounts.push(account("work", 10.0));
+        e.hub.change(protocol::Change::Agents { agents: vec![a] });
+        let agent = AgentKind::Codex;
+        let task: protocol::Task = serde_json::from_value(serde_json::json!({
+            "id": "t", "project": "p", "chat": "c", "title": "test", "agent": "codex",
+            "setting": "ask_me", "state": "failed", "since": "", "created": "", "seq": 0,
+            "lines": {"files":0, "added":0, "removed":0}, "queue": [], "works": "copy"
+        }))
+        .unwrap();
+        e.caps
+            .set(
+                &e,
+                protocol::Cap {
+                    id: String::new(),
+                    agent: Some(agent),
+                    unit: protocol::CapUnit::Percent,
+                    per: protocol::CapPer::Day,
+                    limit: Some("5 hours".into()),
+                    amount: 75.0,
+                    used: None,
+                    more: 0.0,
+                },
+            )
+            .unwrap();
+        assert!(e.caps.reached(&e, &task).is_some());
+        let usual = String::new();
+        let work = "work".to_string();
+        let week = protocol::Limit {
+            name: "Week".into(),
+            used: 12.0,
+            resets: None,
+        };
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                start.wait();
+                e.accounts.heard(&e, agent, &work, &quota(35.0));
+            });
+            start.wait();
+            e.accounts
+                .heard(&e, agent, &usual, std::slice::from_ref(&week));
+        });
+        assert_eq!(e.limits(agent, &work), quota(35.0));
+        assert!(e.limits(agent, &usual).contains(&week));
+        assert!(e.caps.reached(&e, &task).is_some());
+        e.accounts.heard(&e, agent, &usual, &quota(0.0));
+        assert!(e.caps.reached(&e, &task).is_none());
+    }
+
+    #[test]
+    fn live_limit_refresh_keeps_a_missing_meter_until_reset() {
+        let hub = crate::hub::Hub::default();
+        let mut a = info(Some("1"), Some(true), &["one"]);
+        a.limits = quota(80.0);
+        a.limits.push(protocol::Limit {
+            name: "Old".into(),
+            used: 95.0,
+            resets: Some(crate::time::ago(60_000)),
+        });
+        let before = vec![a];
+        hub.change(protocol::Change::Agents {
+            agents: before.clone(),
+        });
+        let mut checked = before.clone();
+        checked[0].limits = vec![protocol::Limit {
+            name: "Week".into(),
+            used: 12.0,
+            resets: None,
+        }];
+        hub.checked_agents(&before, &mut checked);
+        assert!(checked[0].limits.contains(&quota(80.0)[0]));
+        assert!(!checked[0].limits.iter().any(|l| l.name == "Old"));
+    }
+
+    #[tokio::test]
+    async fn live_limit_late_report_cannot_sign_an_account_back_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Engine::open(dir.path(), true).unwrap();
+        let mut a = info(Some("1"), Some(true), &["one"]);
+        let mut work = account("work", 30.0);
+        work.signed_in = Some(false);
+        work.limits.clear();
+        a.accounts.push(work.clone());
+        e.hub.change(protocol::Change::Agents { agents: vec![a] });
+        e.accounts
+            .heard(&e, AgentKind::Codex, &work.id, &quota(95.0));
+        assert_eq!(e.hub.agents()[0].accounts, vec![work]);
+    }
+
+    #[test]
+    fn quota_refresh_keeps_new_readings_for_the_right_account() {
+        let hub = crate::hub::Hub::default();
+        let mut a = info(Some("1"), Some(true), &["one"]);
+        a.limits = quota(20.0);
+        a.accounts = vec![account("work", 30.0), account("other", 40.0)];
+        let mut b = a.clone();
+        b.kind = AgentKind::Claude;
+        hub.change(protocol::Change::Agents { agents: vec![a, b] });
+        // The slow check has started. Two turn reports arrive before it finishes.
+        let before = hub.agents();
+        let mut live = before.clone();
+        live[0].limits = quota(50.0);
+        live[0].accounts[0].limits = quota(10.0);
+        hub.change(protocol::Change::Agents { agents: live });
+
+        let mut checked = before.clone();
+        checked[0].version = Some("2".into());
+        checked[0].limits.clear();
+        checked[0].accounts = vec![account("other", 45.0), account("work", 32.0)];
+        checked[1].accounts[0].limits = quota(65.0);
+        hub.checked_agents(&before, &mut checked);
+        assert_eq!(hub.agents(), checked);
+        assert_eq!(checked[0].version.as_deref(), Some("2"));
+        assert_eq!(checked[0].limits, quota(50.0));
+        assert_eq!(checked[0].accounts[0].limits, quota(45.0));
+        assert_eq!(checked[0].accounts[1].limits, quota(10.0));
+        assert_eq!(checked[1].accounts[0].limits, quota(65.0));
+    }
+
+    #[test]
+    fn quota_refresh_respects_sign_out_and_removal() {
+        let hub = crate::hub::Hub::default();
+        let mut a = info(Some("1"), Some(true), &["one"]);
+        a.limits = quota(20.0);
+        a.accounts = vec![account("work", 30.0), account("removed", 70.0)];
+        let before = vec![a];
+        let mut live = before.clone();
+        live[0].limits = quota(40.0);
+        live[0].accounts[0].limits = quota(50.0);
+        hub.change(protocol::Change::Agents { agents: live });
+        let mut checked = before.clone();
+        checked[0].signed_in = Some(false);
+        checked[0].accounts[0].signed_in = Some(false);
+        checked[0].accounts.pop();
+        hub.checked_agents(&before, &mut checked);
+        assert_eq!(hub.agents(), checked);
+        assert!(checked[0].limits.is_empty());
+        assert_eq!(checked[0].accounts.len(), 1);
+        assert!(checked[0].accounts[0].limits.is_empty());
     }
 
     #[test]

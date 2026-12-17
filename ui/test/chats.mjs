@@ -91,6 +91,71 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.nav.task')].find((x) => x.title.startsWith('Upgrade')).focus()); await p.key('P', { ctrl: true, shift: true }); await until(p, `document.querySelector('[data-line=pins]')`, 'pinned'); assert.equal((await side())[1], 'Upgrade to Vite 8')
     await p.key('P', { ctrl: true, shift: true }); await until(p, `!document.querySelector('[data-line=pins]')`, 'off again')
   })
+  // Give the usual and the Work account different limits in the demo snapshot.
+  const plans = async () => {
+    await open('full&still&accounts')
+    await until(p, "document.querySelector('.nav.task')", 'tasks')
+    await p.run(() => {
+      const copy = window.structuredClone
+      window.structuredClone = (value, options) => {
+        const reply = copy(value, options)
+        if (reply.t !== 'snapshot') return reply
+        window.structuredClone = copy
+        const a = reply.snapshot.agents.find((x) => x.kind === 'claude')
+        const reset = (days) => new Date(Date.now() + days * 86_400_000).toISOString()
+        a.limits = [{ name: '5 hours', used: 92, resets: reset(1) }]
+        a.accounts[0].limits = [{ name: 'Week', used: 83, resets: reset(3) }]
+        const labels = ['Work one', 'Work two', 'Personal one', 'Personal two', 'Removed']
+        for (const [i, t] of reply.snapshot.tasks.filter((x) => x.agent === 'claude' && !x.deleted && !x.put.archived && !x.put.later).slice(0, labels.length).entries()) {
+          t.title = labels[i]
+          t.account = i < 2 ? a.accounts[0].id : i === 4 ? 'gone' : ''
+        }
+        return reply
+      }
+      window.restart()
+    })
+    await until(p, has('Work one'), 'tasks with separate plans')
+    await asks()
+  }
+  await test('account reset for a scheduled message', async () => {
+    await plans()
+    await by('.nav.task', 'Work one')
+    await until(p, "document.querySelector('.box textarea') && !document.querySelector('.start .box')", 'open chat')
+    await p.run(() => document.querySelector('.box textarea').focus())
+    await p.type('/later')
+    await until(p, "document.querySelector('.pmt-i')?.innerText.includes('Send later')", 'send later')
+    await p.key('Enter')
+    await until(p, "document.querySelector('.pmt-hold')", 'times')
+    const times = await p.run(() => document.querySelector('.pmt-hold').innerText)
+    assert.match(times, /When the week limit starts again/)
+    assert.doesNotMatch(times, /5 hours/)
+    await by('.pmt-hold .mi', 'When the week')
+    await until(p, "document.querySelector('.pmt-wait')?.innerText.includes('week limit')", 'held until Work resets')
+    await p.type('Check links')
+    await p.key('Enter')
+    await until(p, 'window.asked.some(r => r.cmd === "task.send")', 'scheduled message')
+    assert.equal((await asked('task.send'))[0].limit, 'Week')
+  })
+  await test('account reset for grouped tasks only applies to one known account', async () => {
+    for (const [names, limit] of [
+      [['Work one', 'Personal one'], null], [['Removed'], null],
+      [['Work one', 'Work two'], 'Week'], [['Personal one', 'Personal two'], '5 hours'],
+    ]) {
+      await plans()
+      await p.run((names) => {
+        for (const name of names) [...document.querySelectorAll('.nav.task')].find((x) => x.title.startsWith(name)).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+      }, names)
+      await until(p, has(names.length + ' selected'), 'selection')
+      await p.key('L', { ctrl: true, shift: true })
+      await until(p, "document.querySelector('.later-w')", 'put away until')
+      assert.equal(await p.run(() => document.querySelector('.dialog.later').innerText.includes('Until Claude starts again')), !!limit, names.join(', '))
+      if (limit) {
+        await by('.later-w', 'Until Claude')
+        await until(p, 'window.asked.filter(r => r.cmd === "task.later").length === 2', 'both requests')
+        assert.deepEqual((await asked('task.later')).map((x) => x.later.limit), [limit, limit])
+      }
+    }
+  })
   await test('put away until tomorrow: it leaves every list, and Undo brings it back', async () => {
     await open('full&calm'); await until(p, `document.querySelector('.nav.task')`, 'the tasks'); const t = 'Upgrade to Vite 8'
     await menu(t); await by('.menu .mi', 'Put away until'); await until(p, `document.querySelector('.dialog.later')`, 'the window'); assert.equal(await p.run(() => document.activeElement.querySelector('b')?.innerText), 'Until tomorrow')

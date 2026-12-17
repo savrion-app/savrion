@@ -69,6 +69,16 @@ fn startup_problem(text: &str) {
 
 fn main() {
     let data = place::data();
+    // A launcher may repeat our main profile in the environment. WebView2
+    // would then force the page browser into it too, despite its own path.
+    #[cfg(windows)]
+    if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER")
+        .is_some_and(|p| std::path::Path::new(&p) == data.join("webview"))
+    {
+        // SAFETY: Windows supports environment changes. Do this before
+        // starting Tauri or any child, within this process only.
+        unsafe { std::env::remove_var("WEBVIEW2_USER_DATA_FOLDER") };
+    }
     let says = |what: &str| std::env::args().skip(1).any(|a| a == what);
     let (quiet, at_start) = (says(startup::QUIET), startup::kept(&data));
     if let (Some(k), Ok(exe)) = (&at_start, std::env::current_exe()) {

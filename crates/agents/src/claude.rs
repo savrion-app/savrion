@@ -504,19 +504,30 @@ async fn hello(exe: &Path, env: &[(String, String)]) -> Option<[Value; 2]> {
     let read = async {
         while let Ok(Some(line)) = lines.next_line().await {
             let v: Value = serde_json::from_str(&line).unwrap_or_default();
-            let answer = &v["response"]["response"];
-            match v["response"]["request_id"].as_str() {
-                Some("initialize") => found[0] = answer.clone(),
-                Some("get_usage") => {
-                    found[1] = answer.clone();
-                    return;
-                }
-                _ => {}
+            if hello_reply(&mut found, &v) {
+                return;
             }
         }
     };
     let _ = timeout(Duration::from_secs(20), read).await;
     Some(found)
+}
+
+fn hello_reply(found: &mut [Value; 2], v: &Value) -> bool {
+    // Both requests are in flight. A failed reply also counts as received.
+    let response = &v["response"];
+    let slot = match response["request_id"].as_str() {
+        Some("initialize") => 0,
+        Some("get_usage") => 1,
+        _ => return false,
+    };
+    let answer = &response["response"];
+    found[slot] = if response["subtype"] != "error" && answer.is_object() {
+        answer.clone()
+    } else {
+        json!({})
+    };
+    found.iter().all(|v| !v.is_null())
 }
 
 fn model(m: &Value) -> Model {
@@ -545,12 +556,50 @@ fn model(m: &Value) -> Model {
     }
 }
 
-fn limits(all: &Value) -> Vec<Limit> {
+pub(super) fn limits(all: &Value) -> Vec<Limit> {
+    // SDKUsageReport lists plan meters in server order. The separate extra_usage
+    // block measures spending on credits, not the percentage of a plan used.
+    if let Some(rows) = all.get("limits") {
+        let meter = |row: &Value| {
+            let kind = row["kind"].as_str()?.trim();
+            let percent = row["percent"].as_f64()?;
+            if kind.is_empty() || !(0.0..=100.0).contains(&percent) {
+                return None;
+            }
+            let name = match kind {
+                "weekly_scoped" => {
+                    let label = ["model", "surface"].into_iter().find_map(|scope| {
+                        row["scope"][scope]["display_name"]
+                            .as_str()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                    })?;
+                    format!("Week, {label}")
+                }
+                _ => limit_name(kind),
+            };
+            Some(Limit {
+                name,
+                used: percent as f32,
+                resets: row["resets_at"].as_str().map(Into::into),
+            })
+        };
+        return rows
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(meter)
+            .collect();
+    }
     let limit = |name: String, v: &Value| {
+        let percent = v["utilization"].as_f64()?;
+        if !(0.0..=100.0).contains(&percent) {
+            return None;
+        }
         let resets = v["resets_at"].as_str().map(Into::into);
         Some(Limit {
             name,
-            used: v["utilization"].as_f64()? as f32,
+            used: percent as f32,
             resets,
         })
     };
@@ -689,6 +738,73 @@ mod tests {
         assert_eq!(of(&[&told, &said]).as_deref(), Some(list));
         assert_eq!(of(&[&told, &summary, &said]), None);
         assert_eq!(of(&[&summary, &told]).as_deref(), Some(list));
+    }
+
+    #[test]
+    fn claude_usage_replies_can_arrive_before_initialize() {
+        let mut replies = [Value::Null, Value::Null];
+        let reply = |id, reply: Value| json!({"response":{"request_id":id, "response":reply}});
+        let usage = json!({"rate_limits":{"limits":[{"kind":"session","percent":12}]}});
+        let init = json!({"models":[{"value":"sonnet"}]});
+        assert!(!hello_reply(
+            &mut replies,
+            &reply("get_usage", usage.clone())
+        ));
+        assert!(hello_reply(
+            &mut replies,
+            &reply("initialize", init.clone())
+        ));
+        assert_eq!(replies, [init, usage]);
+    }
+
+    #[test]
+    fn malformed_limits_in_legacy_usage_do_not_become_plan_meters() {
+        let rows = limits(&json!({
+            "five_hour": {"utilization": 0},
+            "seven_day": {"utilization": -0.5},
+            "seven_day_opus": {"utilization": 101},
+            "model_scoped": [{"display_name": "Sonnet", "utilization": 1e100}]
+        }));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "5 hours");
+        assert_eq!(rows[0].used, 0.0);
+    }
+
+    #[test]
+    fn claude_usage_rows_keep_the_server_order_and_percentages() {
+        let usage = json!({
+            "limits": [
+                {"kind":"session","group":"session","percent":0.5,"resets_at":"2026-12-18T01:00:00Z","is_active":true,"severity":"normal"},
+                {"kind":"weekly_all","group":"weekly","percent":42,"resets_at":null},
+                {"kind":"weekly_scoped","group":"weekly","percent":7.5,"scope":{"model":{"display_name":"Sonnet"}}},
+                {"kind":"weekly_scoped","group":"weekly","percent":0,"scope":{"surface":{"display_name":"Claude Code"}}},
+                {"kind":"weekly_all","percent":null},
+                {"kind":"session","percent":-5},
+                {"kind":"session","percent":101}
+            ],
+            "extra_usage":{"is_enabled":true,"utilization":83},
+            "five_hour":{"utilization":12}
+        });
+        let found = limits(&usage);
+        let names: Vec<_> = found.iter().map(|l| (l.name.as_str(), l.used)).collect();
+        assert_eq!(
+            names,
+            [
+                ("5 hours", 0.5),
+                ("Week", 42.0),
+                ("Week, Sonnet", 7.5),
+                ("Week, Claude Code", 0.0)
+            ]
+        );
+        assert_eq!(found[0].resets.as_deref(), Some("2026-12-18T01:00:00Z"));
+        assert!(found[1].resets.is_none());
+    }
+
+    #[test]
+    fn claude_usage_no_rows_does_not_substitute_credit_spending() {
+        for rows in [Value::Null, json!([])] {
+            assert!(limits(&json!({"limits": rows, "extra_usage":{"utilization":72}})).is_empty());
+        }
     }
 
     #[test]

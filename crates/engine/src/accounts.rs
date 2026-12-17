@@ -243,43 +243,57 @@ impl Accounts {
 
     /// Shows what the list is now, without asking any program.
     fn show(&self, e: &Engine) -> Vec<AgentInfo> {
-        let mut agents = e.hub.agents();
-        let before = agents.clone();
-        self.put(&mut agents, |one| {
-            let old = before
-                .iter()
-                .find(|a| a.kind == one.agent)?
-                .accounts
-                .iter()
-                .find(|o| o.id == one.id)
-                .cloned();
-            let mut now = self.shown(e, one);
-            if let Some(old) = old {
-                (now.signed_in, now.models, now.limits) = (old.signed_in, old.models, old.limits);
-            } else if e.fake {
-                (now.signed_in, now.limits) = (Some(false), crate::pretend::limits(None));
+        // Gather folder and plugin information outside the hub lock.
+        let mut list = e.hub.agents();
+        self.put(&mut list, |one| Some(self.shown(e, one)));
+        e.hub.update_agents(|agents| {
+            for new in list.into_iter().filter(|a| KINDS.contains(&a.kind)) {
+                let Some(live) = agents.iter_mut().find(|a| a.kind == new.kind) else {
+                    continue;
+                };
+                let mut accounts = new.accounts;
+                for now in &mut accounts {
+                    if let Some(old) = live.accounts.iter_mut().find(|o| o.id == now.id) {
+                        now.signed_in = old.signed_in;
+                        now.models = std::mem::take(&mut old.models);
+                        now.limits = std::mem::take(&mut old.limits);
+                    } else if e.fake {
+                        (now.signed_in, now.limits) = (Some(false), crate::pretend::limits(None));
+                    }
+                }
+                live.accounts = accounts;
+                live.usual = new.usual;
             }
-            Some(now)
-        });
-        e.hub.change(Change::Agents {
-            agents: agents.clone(),
-        });
-        agents
+            true
+        })
     }
 
     /// New limits that an agent told while it worked with this account.
     pub fn heard(&self, e: &Engine, agent: AgentKind, id: &Id, limits: &[Limit]) {
-        let mut agents = e.hub.agents();
-        let one = agents
-            .iter_mut()
-            .find(|a| a.kind == agent)
-            .and_then(|a| a.accounts.iter_mut().find(|o| o.id == *id));
-        if let Some(one) = one {
-            one.limits = limits.to_vec();
-            // It worked, so it's signed in.
-            one.signed_in = Some(true);
-            e.hub.change(Change::Agents { agents });
-        }
+        e.hub.update_agents(|agents| {
+            let Some(a) = agents.iter_mut().find(|a| a.kind == agent && a.found) else {
+                return false;
+            };
+            if a.acp.as_ref().is_some_and(|p| !p.on || p.trouble.is_some()) {
+                return false;
+            }
+            if id.is_empty() {
+                if a.signed_in == Some(false) {
+                    return false;
+                }
+                crate::known::report(&mut a.limits, limits);
+            } else {
+                let Some(one) = a.accounts.iter_mut().find(|o| o.id == *id) else {
+                    return false;
+                };
+                if one.signed_in == Some(false) {
+                    return false;
+                }
+                one.signed_in = Some(true);
+                crate::known::report(&mut one.limits, limits);
+            }
+            true
+        });
     }
 
     fn named(&self, agent: AgentKind, name: &str, but: Option<&Id>) -> Result<String, Problem> {

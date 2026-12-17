@@ -24,7 +24,12 @@ const KEY: Duration = Duration::from_millis(70);
 const KEYS: usize = 60;
 
 /// `None` when it isn't a message for us.
-pub fn hear(app: &AppHandle, json: &str, replies: &link::PageReplies) -> bool {
+pub fn hear(
+    app: &AppHandle,
+    json: &str,
+    replies: &link::PageReplies,
+    detached: Option<&link::Folders>,
+) -> bool {
     if !json.starts_with(r#"{"t":"page""#) {
         return false;
     }
@@ -37,11 +42,12 @@ pub fn hear(app: &AppHandle, json: &str, replies: &link::PageReplies) -> bool {
     {
         let app = app.clone();
         let replies = replies.clone();
+        let top = detached.and_then(|folders| folders.task_folder(&crate::place::data(), &task));
         tauri::async_runtime::spawn(async move {
             if replies.is_closed() {
                 return;
             }
-            let said = answer(app, &id, task, project, what, &replies).await;
+            let said = answer(app, &id, task, project, what, &replies, top).await;
             replies.send(id, said);
         });
     }
@@ -55,6 +61,7 @@ async fn answer(
     project: Id,
     what: PageDo,
     replies: &link::PageReplies,
+    top: Option<std::path::PathBuf>,
 ) -> PageSaid {
     let project = if project.is_empty() {
         task.clone()
@@ -62,7 +69,10 @@ async fn answer(
         project
     };
     let said = match person(&app, task, &project) {
-        Ok(who) => {
+        Ok(mut who) => {
+            if let Some(top) = top {
+                who.top = top;
+            }
             let done = act(&app, &who, id, what, replies).await;
             let _ = run(app.clone(), who, Do::Rest { id: id.into() }).await;
             done

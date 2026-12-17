@@ -9,6 +9,7 @@ const tests = [
   'ready', 'pays', 'agents', 'plugins', 'accounts', 'chats',
   'windows', 'files', 'feedback', 'updates', 'allowed', 'pending',
   'merge-name', 'agent-presets', 'check-results', 'update-drafts', 'approval-copy',
+  'agent-disappears',
 ]
 const [mode, part] = process.argv.slice(2)
 const list = mode === '--list'

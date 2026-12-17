@@ -346,6 +346,36 @@ impl Hub {
         lock(&self.0).agents.clone()
     }
 
+    /// Two turns can finish together. Apply just their own changes to the
+    /// latest list, without letting one publish a snapshot from before the other.
+    pub fn update_agents(&self, edit: impl FnOnce(&mut [AgentInfo]) -> bool) -> Vec<AgentInfo> {
+        let mut s = lock(&self.0);
+        let mut agents = s.agents.clone();
+        if edit(&mut agents) {
+            self.change_locked(
+                &mut s,
+                Change::Agents {
+                    agents: agents.clone(),
+                },
+            );
+        }
+        agents
+    }
+
+    /// Reconcile and publish under one lock. The caller replies with this same list.
+    pub fn checked_agents(&self, before: &[AgentInfo], checked: &mut [AgentInfo]) {
+        let mut s = lock(&self.0);
+        for agent in checked.iter_mut() {
+            crate::known::reconcile_limits(agent, before, &s.agents);
+        }
+        self.change_locked(
+            &mut s,
+            Change::Agents {
+                agents: checked.to_vec(),
+            },
+        );
+    }
+
     /// No window looks and nothing works, so the engine can go.
     pub fn idle(&self) -> bool {
         let s = lock(&self.0);
@@ -376,6 +406,8 @@ struct Waiting {
     /// Replies and the first snapshot. They don't wait for the next batch.
     direct: Vec<Vec<u8>>,
     changes: Vec<Change>,
+    /// Page requests that need the working folder in the pending task update.
+    after_changes: Vec<Vec<u8>>,
     closed: bool,
 }
 
@@ -388,7 +420,20 @@ impl Window {
             let result = Outcome::Err(crate::problem("This is too large to show.", None));
             json = serde_json::to_vec(&Push::Reply { id: *id, result }).unwrap_or_default();
         }
-        lock(&self.out).direct.push(json);
+        let mut out = lock(&self.out);
+        // A direct request would overtake the task's first folder update.
+        // Keep the normal batch intact and send the request just after it.
+        if let Push::Page { task, project, .. } = push
+            && project.is_empty()
+            && out.changes.iter().any(|change| {
+                matches!(change, Change::Task { task: t } if &t.id == task && t.folder.is_some())
+            })
+        {
+            out.after_changes.push(json);
+        } else {
+            out.direct.push(json);
+        }
+        drop(out);
         self.wake.notify_one();
     }
 
@@ -447,22 +492,26 @@ impl Window {
     pub async fn write(&self, mut to: impl AsyncWrite + Unpin) {
         let mut next = Instant::now();
         loop {
-            let (direct, changes, waiting, closed) = {
+            let (direct, changes, after, waiting, closed) = {
                 let mut out = lock(&self.out);
                 let due = Instant::now() >= next;
-                let changes = if due {
-                    std::mem::take(&mut out.changes)
+                let (changes, after) = if due {
+                    (
+                        std::mem::take(&mut out.changes),
+                        std::mem::take(&mut out.after_changes),
+                    )
                 } else {
-                    vec![]
+                    (vec![], vec![])
                 };
                 (
                     std::mem::take(&mut out.direct),
                     changes,
-                    !out.changes.is_empty(),
+                    after,
+                    !out.changes.is_empty() || !out.after_changes.is_empty(),
                     out.closed,
                 )
             };
-            if direct.is_empty() && changes.is_empty() {
+            if direct.is_empty() && changes.is_empty() && after.is_empty() {
                 match (closed, waiting) {
                     (true, _) => return,
                     (_, true) => {
@@ -477,6 +526,7 @@ impl Window {
                 next = Instant::now() + BATCH;
                 frames.push(serde_json::to_vec(&Push::Changes { changes }).unwrap_or_default());
             }
+            frames.extend(after);
             for json in frames {
                 if !matches!(
                     timeout(STUCK, frame::write(&mut to, &json)).await,

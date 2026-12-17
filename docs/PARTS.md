@@ -659,6 +659,10 @@ The first message goes to the same agent in a **copy** of the session (`--fork-s
 `crates/store/src/words.rs`: `Words` is a file of its own (SQLite FTS5) beside the chats, and can be made again from them at any moment. The engine learns new messages when it has time and again right before a search. Every word has to begin with what you typed. `said.find` gives the message (`seq`) and its sentence. A window opens a chat at that place with `spot.go(task, seq)` (ui/src/said.ts).
 
 ### The browser tab of a task
+
+Detached windows resolve the browser’s working folder from the task updates on their own connection. This keeps the first file usable even if the main window has yet to receive the same update.
+
+When a chat creates its first file and asks to open it in the same turn, the engine tells the window where the file lives before sending the browser request. An empty chat still shows no folder. On Windows the main view uses `webview` and the page browser uses `browser/pages`. A launcher repeating the main profile in `WEBVIEW2_USER_DATA_FOLDER` would override both paths. At startup Savrion removes that redundant override from its process.
 - Each page request belongs to one engine connection. The desktop sends its reply back on that connection. A reconnect drops any old reply and ends that wait, even when other windows remain open. The browser tracks active request IDs so a late cleanup cannot hide a page in use.
 - **The page** is a WebView2 of its own (`apps/desktop/src/browser.rs`, `browser/`), never made through Tauri. So it has no command, no event and no address of ours, and its own folder (`browser/pages`) and processes. One profile for each project. One command steers it: `browser(task, project, what)` with `Do`. It tells what happens with the event `browser`.
 - **It lies above the interface.** Nothing of ours can be drawn over it. `usePlace` in `ui/src/web.tsx` says where it stands, sees when a menu, window or message lies over it, puts a picture there and moves the page aside. A new kind of layer needs nothing, as long as `elementsFromPoint` finds it.
@@ -719,6 +723,12 @@ It then goes on until the user stops it, the task is merged, put away, archived,
 - The test agent answers "what do you know?" with every message it was told (`fake_memory.rs`). Tests: `crates/engine/tests/whole/back.rs`, `real_back.rs` and `codex_more/back.rs` (installed programs), `crates/git/tests/twin.rs`, `ui/test/back.mjs`. Screens: `?full`, `&backodd` (`demo-back.ts`).
 
 ### More than one account, limits of the user, and what a project brings
+
+New drafts remember their project, account, agent and model. If a choice disappears, the user can choose another before sending. Overview routes an existing draft back to New task. The reset shortcut uses the task’s account and is hidden for a mixed selection. See `ui/test/agent-disappears.mjs`, `ui/test/accounts.mjs` and `ui/test/chats.mjs`.
+
+Live usage updates change only the reporting account. A partial report can update one meter while leaving another current reading in place. Sign-out clears the readings. Missing or invalid usage percentages cannot supply a budget check.
+
+Codex discovery follows the list of visible models across pages and stops at a repeated cursor. Claude plan readings can arrive as named limits or as rows with percentages. A missing reading is shown as unavailable. When an account check finishes, a changed reading received during the check takes priority for that account unless it signed out or became unavailable.
 
 Folder trust is separate from Git’s warning about folders belonging to another account. On add, move or import, `git/src/folder_programs.rs` reads local and worktree program settings and the shared hooks directory. Only descriptions and a fingerprint reach the dialog. `project.trust` checks the fingerprint again before atomically saving the choice under the app's data folder. Changing the folder, matching settings or regular hook contents invalidates it. A normal clone with sample hooks needs no choice. A changed or undecided project starts restricted. The engine selects the strict agent guard for terminals, agents and restarted programs. Internal Git calls keep their existing hook and filter protections and suppress named drivers. Restricted folders cannot start Git LFS or submodule downloads through Extras.
 

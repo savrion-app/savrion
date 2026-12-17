@@ -2,7 +2,7 @@ import './overview.css'
 import { type KeyboardEvent as Key, memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { alone, AskedBy, partOf, tell, undoMerge, useLeft, useOnce } from './ask'
 import { broken, state } from './autowords'
-import { type Choice, Composer, notThere } from './composer'
+import { type Choice, Composer, draftDestination, notThere } from './composer'
 import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
 import { TitleBar } from './frame'
 import { Planet } from './kit/planet'
@@ -16,14 +16,14 @@ import { shown, shownName } from './shown'
 import { addProject } from './start'
 import { SignB, SignMore } from './signs'
 import { LaterFold } from './later'
-import { agentName, autos, busy, keep, modelOf, needsYou, sAny, sAutos, shelved, Signal, useSignal, useWorld, world } from './store'
+import { agentName, agentPrefs, autos, busy, keep, modelOf, needsYou, sAny, sAutos, shelved, Signal, useSignal, useWorld, world } from './store'
 import { clashing, markOf, mergeNow, taskItems } from './tasks'
 import { keyOf, listTime } from './theme'
 import { FromNowOn, MoreLines, useSeen, Wants } from './wants'
 import type { AgentKind, Id, Limit, Project, Question, Task, WorksIn } from './types'
 import { FolderPick, WorksPick } from './where'
 import { away, CHATS, groupOf, placeName } from './works'
-import { accountName, eachAccount, rateKey } from './accounts'
+import { accountName, accountOf, eachAccount, rateKey } from './accounts'
 import { fullest, runsOut, usageWords } from './usage'
 import { act, calm, go, isLight, layerOpen, looked, move, narrow, openTask, say, useUi, waitingTasks } from './ui'
 
@@ -445,10 +445,18 @@ export function OverviewBar() {
 function DayOne() {
   const w = useWorld(), list = byUse(w.projects)
   const [pid, setPid] = useState(() => mem.only ?? keep.get('project', '')), [works, setWorks] = useState<WorksIn | null>(null), p = w.projects.get(pid)
-  const here = w.agents.filter((a) => a.version !== null), agent = here.find((a) => a.signed_in !== false) ?? here[0]
-  const [was, setChoice] = useState<Choice>(() => lastChoice(agent?.kind ?? 'claude'))
-  const kind = here.some((a) => a.kind === was.agent) || !agent ? was.agent : agent.kind, m = modelOf(kind, was.model) ?? modelOf(kind, null)
-  const now: Choice = { agent: kind, model: m?.id ?? null, effort: was.effort && m?.efforts.includes(was.effort) ? was.effort : m ? (m.efforts.includes('high') ? 'high' : m.efforts[0] ?? null) : null, setting: was.setting }
+  const here = w.agents.filter((a) => a.version !== null && !agentPrefs.off.includes(a.kind)), agent = here.find((a) => a.signed_in !== false) ?? here[0]
+  const [choice, setChoice] = useState<Choice>(() => lastChoice(agent?.kind ?? 'claude')), [picked, setPicked] = useState(false)
+  // This small box has no account picker. Leave existing drafts and unavailable destinations to New task.
+  const draft = draftDestination(), [incoming] = useState(draft)
+  const was = draft && !picked ? { agent: draft.agent, model: draft.model, effort: draft.effort, setting: choice.setting } : choice
+  const kind = picked || draft || here.some((a) => a.kind === was.agent) || !agent ? was.agent : agent.kind
+  const selected = modelOf(kind, was.model), missingModel = picked && was.model && !selected, m = selected ?? modelOf(kind, null)
+  const ready = here.some((a) => a.kind === kind && a.signed_in !== false)
+  const available = draft && here.some((a) => a.kind === draft.agent && a.signed_in !== false && (!draft.model || a.models.some((m) => m.id === draft.model)))
+  const resume = incoming ?? (draft && (draft.account || !available || (draft.project && !w.projects.has(draft.project))) ? draft : null)
+  const full = resume || accountOf(kind, p?.id)
+  const now: Choice = missingModel ? was : { agent: kind, model: m?.id ?? null, effort: was.effort && m?.efforts.includes(was.effort) ? was.effort : m ? (m.efforts.includes('high') ? 'high' : m.efforts[0] ?? null) : null, setting: was.setting }
   const open = () => void addProject().then((x) => x && setPid(x.id))
   const rows: [boolean, string, string, ReactNode?][] = [
     ...w.agents.map((a): [boolean, string, string, ReactNode?] => {
@@ -459,15 +467,18 @@ function DayOne() {
   ]
   return (
     <div className="ov-one">
-      <Composer key="new" id="new" project={p?.id} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} down set={(c) => { const n = { ...now, ...c }; setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }} above={<ModeLine setting={now.setting} />}
+      {full ? <B k="pri" onClick={() => go({ at: 'new', project: resume?.project ?? p?.id })}>{resume ? 'Continue your draft' : 'New task'}</B> :
+      <Composer key="new" id="new" project={p?.id} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} down set={(c) => { const n = { ...now, ...c }; if (c.agent) setPicked(true); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }} above={<ModeLine setting={now.setting} />}
         lead={<FolderPick p={p} set={setPid} />}
         send={async (text, files) => {
+          if (!ready) { say('Choose an agent that is ready to start'); return false }
+          if (missingModel) { say('This model is unavailable. Choose another model.'); return false }
           const r = await tell({ cmd: 'task.start', args: { project: p?.id ?? '', text, files, ...now, after_plan: afterPlan(), works: p ? works : 'alone' } })
           if (r?.is !== 'task') return false
           keep.set('project', p?.id ?? ''); world.tasks.has(r.task.id) || world.tasks.set(r.task.id, r.task); looked(r.task); go({ at: 'chat', task: r.task.id })
           return true
-        }} />
-      {p && <WorksPick works={works ?? p.works ?? 'folder'} set={setWorks} />}
+        }} />}
+      {!full && p && <WorksPick works={works ?? p.works ?? 'folder'} set={setWorks} />}
       {/* A folder isn't a step: without one everything works. So there is only a count while an agent isn't ready. */}
       <h2 className="ov-h">{rows.every(([ok]) => ok) ? <span>Ready</span> : <><span>Set up</span><em>{rows.filter(([ok]) => ok).length} of {rows.length}</em><i className="ov-segs" aria-hidden>{rows.map(([ok], i) => <i key={i} className={ok ? 'in' : undefined} />)}</i></>}</h2>
       {rows.map(([ok, t, s, b], i) => <div key={i} className="ov-set">{ok ? <Mark s="ready" /> : <svg className="i" role="img" aria-label="Not yet" width="14rem" height="14rem" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.4" stroke="var(--chk)" strokeWidth="1.2" /></svg>}<b title={t}>{t}</b><span title={s}>{s}</span>{b}</div>)}

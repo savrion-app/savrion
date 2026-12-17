@@ -6,10 +6,10 @@ import { endOf, type Typed, typedAt } from './mention'
 import { icons, menu as modeMenu, ModeMenu } from './mode'
 import { part } from './part'
 import type { Hold, Host, Sheet } from './prompt'
-import { agentName, drop, elsewhere, keep, modelLabel, onMoment, settingName, shell } from './store'
+import { agentName, drop, elsewhere, keep, modelLabel, onMoment, settingName, shell, world } from './store'
 import type { AgentInfo, AgentKind, Context, Effort, Setting, When } from './types'
 import { act, justClosed, layerOpen, say, useCol } from './ui'
-import type { PickAccount } from './accounts'
+import { asAccount, type PickAccount } from './accounts'
 import { other, sent, settle, wrote } from './undo'
 
 export type Choice = { agent: AgentKind; model: string | null; effort: Effort | null; setting: Setting }
@@ -35,6 +35,8 @@ const chips = () => import('./chips')
 type Props = {
   /// Whose files `@` finds, and in which copy.
   project?: string; task?: string
+  /** Keep a missing project's id with the draft without asking it for files. */
+  draftProject?: string
   id: string; label: string; hint: string; run: boolean; /** Stop is there, also when it doesn't work, such as while a question waits. */ halts?: boolean; value: Choice; fixed: boolean; set: (c: Partial<Choice>) => void
   /// Gives true when the text was taken. Otherwise it stays in the box. `late`: it's a message of its own, never the answer to the open question.
   /// `hold`: it waits for a time or for a limit.
@@ -62,6 +64,15 @@ export function savePageNotes(id: string, add: () => Promise<boolean>) {
 // A returning window owns the latest draft. Its saved copy includes any unconfirmed text.
 export function takeBackDraft(id: string) { pending.delete(id) }
 const draft = (id: string): Draft => { const k = 'draft:' + id; return pending.get(id)?.next ?? { text: keep.get(k, ''), files: keep.get(k + ':files', []), texts: keep.get(k + ':texts', {}), born: keep.get(k + ':born', null) } }
+// A returning new-task draft has its own destination. The last choice for a fresh task can be different.
+type Destination = Pick<Choice, 'agent' | 'model' | 'effort'> & { account: string; fake: boolean; project: string }
+const destinationKey = 'draft:new:destination'
+export function draftDestination() {
+  // Switching screens can come before the delayed save or even the old box's unmount.
+  // Send briefly clears the box even when a missing destination will put the draft right back.
+  const d = pending.get('new')?.first ?? boxes.get('new')?.current() ?? draft('new')
+  return d.text.trim() || d.files.length ? keep.get<Destination | null>(destinationKey, null) : null
+}
 const together = (a: Draft, b: Draft): Draft => ({ text: b.text ? joined(a.text, b.text) : a.text, files: [...new Set([...a.files, ...b.files])], texts: { ...a.texts, ...b.texts }, born: a.born })
 function store(id: string, d: Draft) {
   const sending = pending.get(id)
@@ -70,6 +81,7 @@ function store(id: string, d: Draft) {
   const kept = keep.set(k, d.text) && keep.set(k + ':files', d.files.length ? d.files : null) && keep.set(k + ':born', d.born)
   // Pasted text is already in its file. Keep a second copy for editing only if it fits.
   const ok = kept && (keep.set(k + ':texts', Object.keys(texts).length ? texts : null) || keep.set(k + ':texts', null))
+  if (ok && id === 'new' && !d.text.trim() && !d.files.length) keep.set(destinationKey, null)
   if (ok) unsaved.delete(id); else unsaved.add(id)
   return ok
 }
@@ -80,6 +92,7 @@ const joined = (a: string, b: string) => (a.trim() ? `${a.trimEnd()}\n${b}` : b)
 export const putText: { f: ((text: string, files: string[]) => void) | null } = { f: null }
 /// The box of every chat on the screen.
 const boxes = new Map<string, {
+  current: () => Draft
   give: (text: string, files: string[], durable?: boolean) => boolean
   finish: (back?: Draft, waits?: Hold | null) => void
   attach: (path: string, asText?: string) => void
@@ -243,7 +256,7 @@ export function Composer(p: Props) {
       if (waits && !hold) setHold(back ? waits : null)
       save()
     }
-    const box = { give, finish, attach, flush: () => { if (timer.current || unsaved.has(p.id)) save() } }
+    const box = { current: () => d.current, give, finish, attach, flush: () => { if (timer.current || unsaved.has(p.id)) save() } }
     boxes.set(p.id, box); return () => { if (boxes.get(p.id) === box) boxes.delete(p.id) }
   })
   useLayoutEffect(() => {
@@ -308,6 +321,13 @@ export function Composer(p: Props) {
   }
   const back = (f: string) => { const t = d.current.texts[f]; put({ files: d.current.files.filter((x) => x !== f) }); write(joined(d.current.text, t)) }
   const long = text.length > 1500 || text.split('\n').length > 12
+  const account = p.accounts?.of(p.value.agent), agent = account ? world.agents.find((a) => a.kind === p.value.agent) : undefined
+  useLayoutEffect(() => {
+    if (p.id !== 'new' || !some || !world.agents.length) return
+    const { agent, model, effort } = p.value
+    keep.set(destinationKey, { agent, model, effort, account: account ?? '', project: p.draftProject ?? p.project ?? '', fake: world.agents.some((a) => a.kind === 'fake') } satisfies Destination)
+  }, [p.id, some, p.value.agent, p.value.model, p.value.effort, account, p.project, p.draftProject, world.agents.length])
+  const model = modelLabel(p.value.agent, p.value.model, p.value.effort, agent && asAccount(agent, account)) || agentName(p.value.agent)
   const box = (
     <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); el.current?.focus() } }}>
       <Chips files={files} texts={texts} coming={coming} remove={(f) => { put({ files: d.current.files.filter((x) => x !== f) }); el.current?.focus() }} back={back} open={read} />
@@ -325,7 +345,7 @@ export function Composer(p: Props) {
         </span>
         {p.lead}
         <span className={cx('drop', p.down && 'down')}>
-          <Pick lead={<AgentLogo a={p.value.agent} z={14} />} aria-haspopup="dialog" aria-expanded={open === 'model'} data-opens={open === 'model' ? 'on' : undefined} aria-label={`Model: ${(modelLabel(p.value.agent, p.value.model, p.value.effort) || agentName(p.value.agent))}`} onClick={() => setOpen(open === 'model' ? null : 'model')}>{(modelLabel(p.value.agent, p.value.model, p.value.effort) || agentName(p.value.agent))}</Pick>
+          <Pick lead={<AgentLogo a={p.value.agent} z={14} />} aria-haspopup="dialog" aria-expanded={open === 'model'} data-opens={open === 'model' ? 'on' : undefined} aria-label={`Model: ${model}`} onClick={() => setOpen(open === 'model' ? null : 'model')}>{model}</Pick>
           {/* It stays open for the effort, but typing and Enter already work in the box again. */}
           {open === 'model' && <ModelMenu value={p.value} fixed={p.fixed} accounts={p.accounts} set={(c) => { p.set(c); if (c.model) el.current?.focus() }} close={() => setOpen(null)} />}
         </span>

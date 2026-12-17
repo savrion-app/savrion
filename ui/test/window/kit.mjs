@@ -42,13 +42,17 @@ export async function cdp(port, ok = () => true) {
 export async function withWindow(web, use, env = {}) {
   const top = mkdtempSync(join(tmpdir(), 'savrion-window-')), data = join(top, 'data'), bin = join(top, 'bin')
   mkdirSync(data); mkdirSync(bin)
+  // Never inherit a caller's WebView2 data. The launcher regression uses only our temporary main profile.
+  const childEnv = { ...process.env }
+  for (const key of Object.keys(childEnv)) if (key.toUpperCase() === 'WEBVIEW2_USER_DATA_FOLDER') delete childEnv[key]
+  if (process.env.SAVRION_TEST_SHARED_PROFILE === '1') env = { ...env, WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview') }
   for (const f of ['savrion.exe', 'savrion-engine.exe']) copyFileSync(join(from, f), join(bin, f))
   const heard = [], server = createServer((q, a) => {
     const url = new URL(q.url, 'http://x'); heard.push(q.method + ' ' + q.url)
     let body = ''; q.on('data', (d) => (body += d)); q.on('end', () => { const r = web(url, q, a, body); if (r !== undefined) a.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(r) })
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  const start = () => spawn(join(bin, 'savrion.exe'), ['--fake'], { stdio: 'ignore', windowsHide: true, env: { ...process.env, SAVRION_DATA: data, SAVRION_POS: '-6000,60', SAVRION_FAKE_SPEED: '20', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...env } })
+  const start = () => spawn(join(bin, 'savrion.exe'), ['--fake'], { stdio: 'ignore', windowsHide: true, env: { ...childEnv, SAVRION_DATA: data, SAVRION_POS: '-6000,60', SAVRION_FAKE_SPEED: '20', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...env } })
   let p = start()
   const end = () => { try { p.kill() } catch { /* gone */ } try { py('end', data) } catch { /* nothing left */ } }
   process.once('exit', end)
