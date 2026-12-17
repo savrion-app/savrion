@@ -35,6 +35,8 @@ await withEdge(async (p) => {
   await load('?full&still&newversion'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /New version\s+Restart when it suits you/); assert.equal(await text('[role=dialog]'), null); await shot('line')
   await click('.upd'); assert.match(await text('.upd-d'), /Savrion 0\.2\.0[\s\S]*You have 0\.1\.0[\s\S]*twice as fast[\s\S]*Your chats stay/); await shot('new'); await p.size(480, 700); await wait(200); assert.match(await text('.upd-d'), /Restart when/, 'it stays when the sidebar folds away'); await shot('new-480'); await p.size(1440, 900)
   await p.key('Escape'); await until(p, `!document.querySelector('[role=dialog]')`, 'the end of the window'); assert.deepEqual(await asked(), [])
+  // Closing the dialog and restoring the wide sidebar are separate updates.
+  await until(p, `document.querySelector('.nav.upd')`, 'the update line after widening the window')
   await click('.upd'); await click('.upd-d .b', 'Restart'); await click('.upd-d .b', 'Restart'); assert.deepEqual(await asked(), [{ do: 'install', anyway: false }], 'a second click does nothing'); assert.match(await text('.upd-d'), /comes back in a few seconds/)
 
   // A task works: it waits, says for what, and can be told not to.

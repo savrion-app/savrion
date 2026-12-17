@@ -395,6 +395,30 @@ fn interrupted_checkout() -> World {
 }
 
 #[test]
+fn interrupted_repair_finishes_the_timestamp_after_the_bytes() {
+    let w = interrupted_checkout();
+    let journal = w.dir.path().join("data/journal/p");
+    let bytes = fs::read(&journal).unwrap();
+    let end = bytes.iter().position(|&b| b == b'\n').unwrap();
+    let mut meta: serde_json::Value = serde_json::from_slice(&bytes[..end]).unwrap();
+    let old = &bytes[end + 1..];
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+    meta["files"][0]["time"] = serde_json::json!(time);
+    fs::write(&journal, [format!("{meta}\n").as_bytes(), old].concat()).unwrap();
+
+    // The first repair stopped after writing a.ts, before setting its time or restoring b.ts.
+    let original = &old[..old.len() / 2];
+    write(&w.user, "src/a.ts", original);
+    let modified = || fs::metadata(w.user.join("src/a.ts")).unwrap().modified().unwrap();
+    assert_ne!(modified(), time);
+    assert!(matches!(w.git.repair(&w.project, &id("t")).unwrap(), Repaired::PutBack));
+    assert_eq!(read(&w.user, "src/a.ts"), original);
+    assert_eq!(read(&w.user, "src/b.ts"), original);
+    assert_eq!(modified(), time);
+    assert!(!journal.exists());
+}
+
+#[test]
 fn recovery_preserves_a_branch_lock_older_than_the_journal() {
     let w = interrupted_checkout();
     let lock = w.user.join(".git/refs/heads/main.lock");

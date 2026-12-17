@@ -759,7 +759,7 @@ Settings, Plugins. One row for the same thing in both agents, with a switch for 
 - Savrion maintains a project mirror. Each task copy is a shared clone of that mirror with the origin removed.
 - The engine keeps snapshots outside the task copy and checks for links leading outside it.
 - Merges check for overlapping edits and occupied paths, including ignored files. Before changing the branch, Savrion writes a journal, reserves HEAD and the branch with `update-ref --stdin`, refreshes the index and runs `read-tree -m -u`. A refused reservation leaves the files alone.
-- Recovery stops on an unreadable journal or linked parent. Independently staged changes stay in place with their backup. A possible partial write is saved in Put Back before restoring the original. Undo saves ambiguous versions in the desk log.
+- Recovery stops on an unreadable journal or linked parent. Independently staged changes stay in place with their backup. A possible partial write is saved in Put Back before restoring the original. Undo saves ambiguous versions in the desk log. If recovery stops after writing the original contents, the next attempt restores the saved modification time through the same file handle. This can reset a later timestamp-only edit to those same bytes.
 
 ## Every screen size
 

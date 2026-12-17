@@ -869,6 +869,13 @@ pub(crate) fn put_back(
         file.read_to_end(&mut now)?;
         let now = now.as_slice();
         if Some(now) == old {
+            // A previous repair could stop between write_all and set_modified.
+            if let Some(t) = time
+                && file.metadata()?.modified()? != t
+            {
+                file.set_modified(t)?;
+                file.sync_all()?;
+            }
             return Ok(Back::Same);
         }
         // Git can write other line endings than it stores.

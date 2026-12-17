@@ -456,7 +456,19 @@ async fn no_merge_starts_after_the_last_window_is_gone() {
     tokio::time::sleep(Duration::from_millis(11_500)).await;
     assert_eq!(h.changes(), []);
     let mut w = h.p.window().await;
-    read(&mut w, &project, GitHubWhat::Pulls, GitHubAge::Again).await;
+    let reply = read(&mut w, &project, GitHubWhat::Pulls, GitHubAge::Again).await;
+    assert!(reply.problem.is_none());
+    assert!(
+        reply
+            .pulls
+            .iter()
+            .any(|p| p.number == 412 && p.merging.is_none())
+    );
+    // A fresh window gets its first GitHub change separately from the reply.
+    w.until("pull 412 in the new window", |w| {
+        of(w, &project, 412).is_some()
+    })
+    .await;
     assert!(of(&w, &project, 412).is_some_and(|p| p.merging.is_none()));
 
     // Until CI passes. It passes while nobody is there.

@@ -219,8 +219,15 @@ pub fn bytes(a: &All) -> BTreeMap<&String, &Vec<u8>> {
 
 #[track_caller]
 pub fn assert_same(a: &All, b: &All) {
-    let mut differs: Vec<String> =
-        a.iter().filter(|(k, v)| b.get(*k) != Some(v)).map(|(k, _)| format!("- {k}")).collect();
+    let mut differs: Vec<String> = a
+        .iter()
+        .filter(|(k, v)| b.get(*k) != Some(v))
+        .map(|(k, v)| match b.get(k) {
+            None => format!("- {k} missing"),
+            Some(other) if other.0 != v.0 => format!("- {k} contents changed"),
+            Some(other) => format!("- {k} time {:?} instead of {:?}", other.1, v.1),
+        })
+        .collect();
     differs.extend(b.keys().filter(|k| !a.contains_key(*k)).map(|k| format!("+ {k}")));
     assert!(differs.is_empty(), "{differs:#?}");
 }
