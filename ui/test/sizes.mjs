@@ -144,8 +144,8 @@ const screens = {
   'review, a check failed': ['full&failcheck', task('Fix double')],
   // What gets a new copy ready: the question, the steps, one that failed, and the list of the project.
   'getting ready, the question': ['full&copies&getready', ...begin, 1500], 'getting ready, a script changed': ['full&copies&newscript', ...begin, 1500], 'getting ready, code of someone else': ['full&copies&theirs', ...begin, 1500],
-  'getting ready, steps': ['full&copies&slowready', ...begin, 2500], 'getting ready, failed': ['full&copies&badready&speed=4', ...begin, 4500], 'getting ready, the list': ['full&copies&getready', ...begin, 1500, inCard('Change'), 600],
-  'getting ready, the list after a change': ['full&copies&newscript', ...begin, 1500, inCard('Change'), 600],
+  'getting ready, steps': ['full&copies&slowready', ...begin, 2500], 'getting ready, failed': ['full&copies&badready&speed=4', ...begin, 4500], 'getting ready, the list': ['full&copies&getready', ...begin, pick('.card .acts .b', 'Change'), ready('.setup-c input')],
+  'getting ready, the list after a change': ['full&copies&newscript', ...begin, pick('.card .acts .b', 'Change'), ready('.setup-c input')],
   // The user's own checks: the first time, the list in its window, running, and how they went in the chat.
   'review, set up checks': ['full', task('Fix double'), 300, click('.own-first .b'), 300], 'review, your checks': ['full&ownchecks', task('Fix double'), 300, click('.checks > .nav')],
   'review, your checks running': ['full&slowchecks', task('Fix double'), 300, "[...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText === 'Run checks')?.click()", 600],
