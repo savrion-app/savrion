@@ -728,7 +728,9 @@ New drafts remember their project, account, agent and model. If a choice disappe
 
 Live usage updates change only the reporting account. A partial report can update one meter while leaving another current reading in place. Sign-out clears the readings. Missing or invalid usage percentages cannot supply a budget check.
 
-Codex discovery follows the list of visible models across pages and stops at a repeated cursor. Claude plan readings can arrive as named limits or as rows with percentages. A missing reading is shown as unavailable. When an account check finishes, a changed reading received during the check takes priority for that account unless it signed out or became unavailable.
+Codex discovery requests `includeHidden` on each page and stops at a repeated cursor. If the first request fails, it retries the ordinary list. Models marked “Hidden by Codex” come last, keep their original IDs and effort choices, and cannot replace the default. A regular entry wins if the same ID occurs in both groups.
+
+Claude plan readings can arrive as named limits or as rows with percentages. A missing reading is shown as unavailable. When an account check finishes, a changed reading received during the check takes priority for that account unless it signed out or became unavailable.
 
 Folder trust is separate from Git’s warning about folders belonging to another account. On add, move or import, `git/src/folder_programs.rs` reads local and worktree program settings and the shared hooks directory. Only descriptions and a fingerprint reach the dialog. `project.trust` checks the fingerprint again before atomically saving the choice under the app's data folder. Changing the folder, matching settings or regular hook contents invalidates it. A normal clone with sample hooks needs no choice. A changed or undecided project starts restricted. The engine selects the strict agent guard for terminals, agents and restarted programs. Internal Git calls keep their existing hook and filter protections and suppress named drivers. Restricted folders cannot start Git LFS or submodule downloads through Extras.
 

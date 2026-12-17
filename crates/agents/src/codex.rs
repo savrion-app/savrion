@@ -3133,11 +3133,12 @@ async fn check_replies(
     let mut asks = VecDeque::from([
         ("initialize", hello()),
         ("account/read", json!({})),
-        ("model/list", json!({})),
+        ("model/list", json!({"includeHidden":true})),
         ("account/rateLimits/read", Value::Null),
     ]);
     let mut cursors = HashSet::new();
     let mut models = HashSet::new();
+    let mut extra = Vec::new();
     let mut id = 0usize;
     while let Some((method, params)) = asks.pop_front() {
         let ask = json!({ "id": id, "method": method, "params": params });
@@ -3170,17 +3171,31 @@ async fn check_replies(
                     .map(|needed| !needed || !answer["account"].is_null());
             }
             "model/list" => {
-                info.models.extend(
-                    list(&answer["data"])
-                        .filter_map(model)
-                        .filter(|m| models.insert(m.id.clone())),
-                );
+                // Older servers can reject the optional field. Retry the ordinary list once.
+                if answer.is_null() && params["includeHidden"] == true && cursors.is_empty() {
+                    asks.push_front((method, json!({})));
+                    continue;
+                }
+                for row in list(&answer["data"]) {
+                    let Some(choice) = model(row) else { continue };
+                    if row["hidden"] == true {
+                        extra.push(choice);
+                    } else if models.insert(choice.id.clone()) {
+                        info.models.push(choice);
+                    }
+                }
                 // A page may contain only hidden models. Follow the opaque
                 // cursor until the server stops or repeats one we already used.
                 if let Some(cursor) = answer["nextCursor"].as_str()
                     && cursors.insert(cursor.to_owned())
                 {
-                    asks.push_front((method, json!({ "cursor": cursor })));
+                    let mut next = params;
+                    next["cursor"] = json!(cursor);
+                    asks.push_front((method, next));
+                } else {
+                    // A normal listing wins over a hidden duplicate on any page.
+                    info.models
+                        .extend(extra.drain(..).filter(|m| models.insert(m.id.clone())));
                 }
             }
             _ => info.limits = limits(&answer),
@@ -3200,11 +3215,25 @@ fn model(m: &Value) -> Option<Model> {
     let has = |e: &Effort| {
         list(&m["supportedReasoningEfforts"]).any(|l| l["reasoningEffort"] == effort_name(*e))
     };
-    (m["hidden"] != true).then(|| Model {
-        id: text(&m["model"]).into(),
-        name: text(&m["displayName"]).into(),
+    let id = m["model"].as_str()?.trim();
+    if id.is_empty() {
+        return None;
+    }
+    let name = m["displayName"]
+        .as_str()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .unwrap_or(id);
+    let hidden = m["hidden"] == true;
+    Some(Model {
+        id: id.into(),
+        name: if hidden {
+            format!("{name} · Hidden by Codex")
+        } else {
+            name.into()
+        },
         efforts: all.into_iter().filter(has).collect(),
-        default: m["isDefault"] == true,
+        default: !hidden && m["isDefault"] == true,
     })
 }
 
@@ -3264,6 +3293,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn catalog_includes_extra_choices_without_changing_the_default() {
+        let (info, sent) = catalog(vec![
+            json!({"data":[{"model":"extra","hidden":true,"displayName":"Extra","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"high"}]}],"nextCursor":"more"}),
+            json!({"data":[{"model":"main","displayName":"Main","isDefault":true},{"model":"extra","hidden":true},{"model":"older","hidden":true},{"model":"  "},{"displayName":"Invalid"}]}),
+        ]).await;
+        assert_eq!(info.models.len(), 3);
+        assert_eq!(info.models[0].name, "Main");
+        assert!(info.models[0].default);
+        assert_eq!(info.models[1].id, "extra");
+        assert_eq!(info.models[1].name, "Extra · Hidden by Codex");
+        assert_eq!(info.models[1].efforts, [Effort::High]);
+        assert_eq!(info.models[2].name, "older · Hidden by Codex");
+        assert!(info.models[1..].iter().all(|m| !m.default));
+        for request in &sent[3..5] {
+            assert_eq!(request["params"]["includeHidden"], true);
+        }
+    }
+
+    #[tokio::test]
+    async fn catalog_retries_older_servers_and_prefers_visible_duplicates() {
+        let (info, sent) = catalog(vec![
+            Value::Null,
+            json!({"data":[{"model":"main","hidden":true}],"nextCursor":"p"}),
+            json!({"data":[{"model":"main","displayName":"Main","isDefault":true}]}),
+        ])
+        .await;
+        assert_eq!(sent[4]["params"], json!({}));
+        assert_eq!(sent[5]["params"], json!({"cursor":"p"}));
+        assert_eq!(info.models.len(), 1);
+        assert_eq!(info.models[0].name, "Main");
+        assert!(info.models[0].default);
+        assert_eq!(info.limits[0].used, 35.0);
+    }
+
+    #[tokio::test]
     async fn catalog_reads_later_pages_before_limits() {
         let (info, sent) = catalog(vec![
             json!({"data":[{"model":"one","displayName":"One","isDefault":true}],"nextCursor":"page+/="}),
@@ -3275,18 +3339,21 @@ mod tests {
                 .iter()
                 .map(|m| m.id.as_str())
                 .collect::<Vec<_>>(),
-            ["one", "two"]
+            ["one", "two", "private"]
         );
         assert!(info.models[0].default);
         assert_eq!(info.models[1].efforts, [Effort::High]);
-        assert_eq!(sent[3], json!({"id":2,"method":"model/list","params":{}}));
+        assert_eq!(
+            sent[3],
+            json!({"id":2,"method":"model/list","params":{"includeHidden":true}})
+        );
         assert_eq!(
             sent[4],
-            json!({"id":3,"method":"model/list","params":{"cursor":"page+/="}})
+            json!({"id":3,"method":"model/list","params":{"includeHidden":true,"cursor":"page+/="}})
         );
         assert_eq!(
             sent[5],
-            json!({"id":4,"method":"model/list","params":{"cursor":"third"}})
+            json!({"id":4,"method":"model/list","params":{"includeHidden":true,"cursor":"third"}})
         );
         assert_eq!(sent[6]["method"], "account/rateLimits/read");
         assert_eq!(info.limits[0].used, 35.0);

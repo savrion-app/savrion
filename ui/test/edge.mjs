@@ -107,6 +107,9 @@ async function drive(use) {
         if (!keep || site < 0) site = (site + 1) % 4
         if (!sites[site]) {
           const web = sites[site] = createServer(serve)
+          // Rotating back to this origin can race Node closing an idle socket mid-request.
+          // Keep the test connections until teardown, where closeAllConnections closes them.
+          web.keepAliveTimeout = 0
           await new Promise((resolve, reject) => web.once('error', reject).listen(0, '127.0.0.1', resolve))
         }
         const at = `http://127.0.0.1:${sites[site].address().port}/`, go = async (url) => { const p = new Promise((r) => { loaded = r }); await cdp('Page.navigate', { url }); await p }
