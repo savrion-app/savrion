@@ -9,13 +9,13 @@
 Give each task its own project copy and review changes in one lightweight, open-source Windows app.</p>
 
 <p align="center">
-  <strong>1.28 s</strong> ready to type · <strong>9.38 MB</strong> installer · <strong>204 MB</strong> idle memory · <strong>0.12%</strong> idle CPU<br>
+  <strong>1.38 s</strong> ready to type · <strong>9.39 MB</strong> installer · <strong>202 MB</strong> idle memory · <strong>0.16%</strong> idle CPU<br>
   <a href="docs/guide/performance.md">Measured on one Windows PC with a simulated agent</a>
 </p>
 
 <p align="center">
-  <img src="docs/guide/windows.svg" width="304" height="42" alt="Download for Windows — coming soon"><br>
-  <a href="#build-on-windows">Build from source now</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
+  <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.0/Savrion-0.1.0-setup.exe"><img src="docs/guide/windows.svg" width="304" height="42" alt="Download Savrion 0.1.0 beta for Windows x64"></a><br>
+  <a href="https://github.com/savrion-app/savrion/releases/tag/v0.1.0">Release notes</a> · <a href="#build-on-windows">Build from source</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@ Say a customer gets charged twice. Ask Claude Code to fix the payment flow while
 
 **Full access is selected on first start.** An agent can run commands, read private files and change files outside your project without asking. A project copy keeps edits separate but doesn’t isolate the agent.
 
-1. Open Savrion from `target\release\savrion.exe` after building. Choose **Start empty** if offered. If needed, use **Get Git** and **Get Codex CLI**. Projects and Undo need Git 2.45 or newer.
+1. After installation, open Savrion from **Start**. If you built it from source, open `target\release\savrion.exe`. Choose **Start empty** if offered. If needed, use **Get Git** and **Get Codex CLI**. Projects and Undo need Git 2.45 or newer.
 2. Select **Check again** if offered. Sign in to Codex CLI or Claude Code. Pick **Ask me**, then **Choose a folder**. Start with a spare project without secrets.
 3. Pick your agent and try “Find where this app starts. Explain it without changing files.”
 
@@ -56,7 +56,7 @@ Savrion keeps chats, attachments and settings on your PC without encrypting them
 
 ## Beta limits
 
-The installer has no Windows publisher signature. HEIC photos need conversion to JPEG or PNG. Some added agents can act without asking. [Report a problem](CONTRIBUTING.md) or [report a security concern privately](SECURITY.md).
+The installer has no Windows publisher signature. [Check the download before running it](docs/guide/faq.md#why-does-windows-say-the-publisher-is-unknown). HEIC photos need conversion to JPEG or PNG. Some added agents can act without asking. [Report a problem](CONTRIBUTING.md) or [report a security concern privately](SECURITY.md).
 
 ## Build on Windows
 

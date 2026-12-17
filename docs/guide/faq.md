@@ -2,7 +2,9 @@
 
 ### Why does Windows say the publisher is unknown?
 
-The beta installer lacks a Windows publisher signature. Windows can’t verify who made it. A warning tells you to check the source. It doesn’t prove the file is safe. Cancel if you’re unsure. Once the release exists, check the exact file against the release on this repository. Leave Windows protections on.
+The beta installer lacks a Windows publisher signature. Windows can’t verify who made it. Leave Windows protections on and cancel if you’re unsure.
+
+Get `Savrion-0.1.0-setup.exe` from the [official 0.1.0 release](https://github.com/savrion-app/savrion/releases/tag/v0.1.0). To check your copy, compare its SHA-256 with the `sha256` value in [windows-x64.txt](https://github.com/savrion-app/savrion/releases/download/v0.1.0/windows-x64.txt). If they differ, don’t run it. Savrion’s automatic update checks don’t cover the first installer you download yourself.
 
 ### Which systems work?
 

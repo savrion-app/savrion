@@ -4,9 +4,11 @@ Use a spare project without passwords, customer data or private keys. Try a ques
 
 ## 1. Get ready
 
-You can [build from source](../../README.md#build-on-windows) now and open `target\release\savrion.exe`. You need Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2.
+You need Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2.
 
-**Windows installer coming soon.** Once available, use the setup file under **Releases → Assets** in this repository. [Why Windows may warn you](faq.md). Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from Start.
+[Download Savrion 0.1.0 beta for Windows x64](https://github.com/savrion-app/savrion/releases/download/v0.1.0/Savrion-0.1.0-setup.exe). [Check the download](faq.md#why-does-windows-say-the-publisher-is-unknown) before opening `Savrion-0.1.0-setup.exe`. Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from **Start**.
+
+You can also [build from source](../../README.md#build-on-windows) and open `target\release\savrion.exe`.
 
 If Savrion finds older chats, choose **Start empty** to skip importing.
 
