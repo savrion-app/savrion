@@ -43,7 +43,7 @@ const allowFromNow = [task('Try the mig'), { longOnly: true, until: "document.qu
 const row = (t) => `([...document.querySelectorAll('.tr')].find((x) => x.innerText.trim().startsWith(${JSON.stringify(t)})) ?? document.querySelector('.tr:not(.dir)')).click()`
 const inTide = [click('[aria-label^=Folder]'), 200, "[...document.querySelectorAll('.menu .mi')].find((b) => b.innerText.startsWith('tidepool')).click()", 100]
 const addMenu = [click('[aria-label^=Folder]'), 200, "[...document.querySelectorAll('.mi')].at(-1).click()", 300], addFolder = [...addMenu, click('.add-p .b.pri'), 300]
-const cloneIt = ["document.querySelector('.first-g input').focus()", { text: 'tide/app' }, 100, click('.first-g .b'), 1500]
+const cloneIt = [ready('.first-g input'), "document.querySelector('.first-g input').focus()", { text: 'tide/app' }, 100, click('.first-g .b'), ready('.more-g .acts')]
 const focusBox = "document.querySelector('.box textarea').focus()", savedPrompts = "localStorage.setItem('prompts', JSON.stringify([{ id: '1', name: 'Review my text', text: 'Read this as a new reader would.\\nSay what is unclear.' }, { id: '2', name: 'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenabzeichen and more', text: 'Write the tests first.' }]))"
 const glass = "(() => { const i = document.querySelector('.glass-r input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '60'); i.dispatchEvent(new Event('input', { bubbles: true })) })()"
 const begin = ["document.querySelector('.box textarea').focus()", { text: 'Build a page for orders' }, "document.querySelector('.box textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))"]
@@ -77,7 +77,7 @@ const screens = {
   // What this computer lacks.
   'new task without Git': ['full&nogit'], 'first start without Git and an agent': ['empty&nogit&slowagent'], 'a project without Git': ['full&nogit', ...addFolder], 'trust a folder': ['full&untrusted', ...addFolder], 'work that waits': ['full&slowgit'], 'clone that isn’t whole': ['full&lacks&nolfs&speed=8', ...addMenu, ...cloneIt],
   'first start': ['empty'], 'first start without an agent': ['empty&noagent'], 'first start, signed out': ['empty&signedout'],
-  'first start, clone refused': ['empty', click('.ways button', -1), 300, click('.first-g .b')], 'first start, cloning': ['empty&still', click('.ways button', -1), 300, "(() => { const i = document.querySelector('.first-g input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'https://github.com/a-very-long-owner-name/and-an-even-longer-repository-name.git'); i.dispatchEvent(new Event('input', { bubbles: true })) })()", click('.first-g .b'), 400],
+  'first start, clone refused': ['empty', click('.ways button', -1), 300, click('.first-g .b')], 'first start, cloning': ['empty&still', click('.ways button', -1), ready('.first-g input'), "(() => { const i = document.querySelector('.first-g input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'https://github.com/a-very-long-owner-name/and-an-even-longer-repository-name.git'); i.dispatchEvent(new Event('input', { bubbles: true })) })()", click('.first-g .b'), 400],
   'first start, from nothing': ['empty', click('.ways button', -1), 300, click('.first-r .b', -1)], 'first start, from nothing refused': ['empty', click('.ways button', -1), 300, click('.first-r .b', -1), click('.first-a .b', -1)],
   'add a project': ['full', click('[aria-label^=Folder]'), 200, "[...document.querySelectorAll('.mi')].at(-1).click()"], 'add a project, from nothing': ['full', click('[aria-label^=Folder]'), 200, "[...document.querySelectorAll('.mi')].at(-1).click()", click('.add-p .first-r .b', -1)],
   'a move that waits, in its chat': ['full&forecast', open(2), 400, "[...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Move at'))?.click()", 500, "[...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()"],
@@ -291,7 +291,9 @@ await withEdge(async (p) => {
       if (way && !w.name.includes(way)) continue
       await p.media({ 'prefers-color-scheme': w.scheme ?? 'dark', 'forced-colors': w.forced ? 'active' : 'none', 'prefers-reduced-motion': 'reduce' })
       const load = async () => {
-        await p.open(`?${query}&still${w.long ? '&long' : ''}`)
+        // The incomplete-clone screen needs the transfer to finish. First-start cloning measures progress.
+        const still = new URLSearchParams(query).has('lacks') ? '' : '&still'
+        await p.open(`?${query}${still}${w.long ? '&long' : ''}`)
         await until(p, `document.querySelector(${JSON.stringify(query.startsWith('empty') ? '.start h1, .hello h1' : query.includes('chat=') ? '.title h1' : '.side')})`, screen)
         await until(p, `document.documentElement.dataset.parts !== undefined`, 'the other screens')
       }
