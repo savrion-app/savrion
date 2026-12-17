@@ -58,7 +58,12 @@ await withEdge(async (p) => {
     const card = () => p.run(() => ({ text: document.querySelector('.cmd').textContent, more: document.querySelector('.unseen')?.innerText, off: document.querySelector('.card > .acts .b').innerText.startsWith('Read the rest first') }))
     await open('?full&still', 'Change the rules'); let a = await card(); assert.match(a.text, /payments\/rules.ts[\s\S]*"payments\/tests"/); assert.equal(a.off, false); assert.ok(!a.text.includes('Outside'))
     for (const [w, h] of [[1440, 900], [480, 400]]) {
-      await p.size(w, h); await open('?odd&still'); await p.run(() => document.querySelector('.show-side')?.click()); await wait(200); await task('Change the rules'); await wait(500)
+      await p.size(w, h); await open('?odd&still');
+      if (w === 480) {
+        await until(p, "document.querySelector('.show-side')", 'the sidebar button')
+        await click('.show-side')
+      }
+      await task('Change the rules'); await wait(500)
       a = await card(); assert.match(a.text, /^Outside the project\s*C:\\Users\\you\\other-project\\start.ts[\s\S]*?Goes on in the background\./); assert.match(a.more, /^\d{3} more lines$/); assert.equal(a.off, true)
       await p.key('1', { alt: true }); await wait(700); await p.key('1', { alt: true }); await wait(200); assert.ok((await card()).more, 'not allowed halfway')
       await p.run(() => { for (const e of document.querySelectorAll('.card-b, .dock')) e.scrollTop = 1e6 }); await wait(250); await p.run(() => { for (const e of document.querySelectorAll('.card-b, .dock')) e.scrollTop = 1e6 }); await wait(250)
@@ -69,7 +74,12 @@ await withEdge(async (p) => {
   await test('an edit of several files is one question, and one answer after you saw them all', async () => {
     const card = () => p.run(() => ({ text: document.querySelector('.cmd').textContent, names: [...document.querySelectorAll('.wfs button')].map((b) => b.innerText.replace(/\s+/g, ' ')), more: document.querySelector('.unseen')?.innerText, cards: document.querySelectorAll('.card').length, title: document.querySelector('.card h2').innerText }))
     for (const [w, h] of [[1440, 900], [480, 400]]) {
-      await p.size(w, h); await open('?full&still&edits&far'); await p.run(() => document.querySelector('.show-side')?.click()); await wait(200); await task('Make a small'); await wait(500)
+      await p.size(w, h); await open('?full&still&edits&far');
+      if (w === 480) {
+        await until(p, "document.querySelector('.show-side')", 'the sidebar button')
+        await click('.show-side')
+      }
+      await task('Make a small'); await wait(500)
       let a = await card(); assert.equal(a.cards, 1); assert.match(a.title, /4 files/); assert.deepEqual(a.names.map((n) => n.split(' ')[0]), ['index.html', 'style.css', 'clock.js', 'C:\\Users\\you\\other-project\\start.ts']); assert.match(a.more, /more line/)
       await p.key('1', { alt: true }); await wait(700); assert.ok((await card()).title, 'not allowed before the end')
       // A name goes to its file. That alone isn't all of it yet.
@@ -138,6 +148,7 @@ await withEdge(async (p) => {
   await test('small chat keeps Send in reach with two queued messages, a long draft and files', async () => {
     await open('?full&still&notes&long', 'Upgrade to Vite')
     await p.size(480, 400)
+    await until(p, "document.documentElement.dataset.w === 'narrow' && !document.querySelector('.side .nav.task')", 'the narrow chat layout')
     await until(p, 'document.querySelectorAll(".dock .q").length === 2 && document.querySelector(".busy.said")', 'both queues and activity')
     await p.run(() => document.querySelector('.box textarea').focus())
     await p.type('Line of the draft.\n'.repeat(10))

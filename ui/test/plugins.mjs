@@ -59,7 +59,12 @@ await withEdge(async (p) => {
 
   for (const w of [1000, 480]) {
     await p.size(1440, 900); await box('plugnames'); await settings(); await list(); await named('.pl-t .b', 'Add a tool server'); await wait(80); await p.type('https://mcp.linear.app/mcp'); await p.key('Enter'); await sees(/Connect your agents/)
-    await p.size(w, 800); await wait(300); assert.ok(await p.run(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.set-page').scrollWidth <= document.querySelector('.set-page').clientWidth)); await snap(`question-${w}`)
+    await p.size(w, 800)
+    // Edge can report the new viewport before the app receives its resize event.
+    await until(p, w === 480
+      ? "document.documentElement.dataset.w === 'narrow' && !document.querySelector('.side-l')"
+      : "document.documentElement.dataset.w === 'medium' && document.querySelector('.side-l')", 'the resized settings layout')
+    assert.ok(await p.run(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.set-page').scrollWidth <= document.querySelector('.set-page').clientWidth)); await snap(`question-${w}`)
     await p.run(() => [...document.querySelectorAll('.pl-add .b')].at(-1).click()); await wait(80); await press(`${row('server:sentry')} .pl-b`); await wait(100); assert.ok(await p.run(() => document.querySelector('.set-page').scrollWidth <= document.querySelector('.set-page').clientWidth)); await snap(`list-${w}`)
   }
   console.log('ok small windows')
