@@ -556,6 +556,22 @@ impl Fake {
     }
 
     async fn run(&mut self, title: String) -> Result<(), Halt> {
+        // Tests can pause this pretend command until the desk is locked.
+        if let Some(data) = std::env::var_os("SAVRION_DATA")
+            && std::env::var_os("SAVRION_FAKE_COMMAND_GATE").is_some()
+        {
+            let gate = std::path::Path::new(&data).join("wait-for-desk");
+            let end = tokio::time::Instant::now() + Duration::from_secs(60);
+            while gate.try_exists().map_err(|_| Halt::Stop)? {
+                let now = tokio::time::Instant::now();
+                if now >= end {
+                    return Err(Halt::Stop);
+                }
+                if let Some(got) = self.heard(Some(now + Duration::from_millis(10))).await {
+                    drop(self.take(got)?);
+                }
+            }
+        }
         let command = Recorded {
             kind: StepKind::Command,
             title,

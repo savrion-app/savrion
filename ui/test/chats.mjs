@@ -94,7 +94,9 @@ await withEdge(async (p) => {
   await test('put away until tomorrow: it leaves every list, and Undo brings it back', async () => {
     await open('full&calm'); await until(p, `document.querySelector('.nav.task')`, 'the tasks'); const t = 'Upgrade to Vite 8'
     await menu(t); await by('.menu .mi', 'Put away until'); await until(p, `document.querySelector('.dialog.later')`, 'the window'); assert.equal(await p.run(() => document.activeElement.querySelector('b')?.innerText), 'Until tomorrow')
-    await asks(); await p.key('1'); await until(p, `!document.querySelector('.dialog.later')`, 'closed'); await until(p, has(`“${t}” is put away until tomorrow`), 'said'); assert.ok(!(await side()).includes(t)); assert.ok((await side()).includes('Later'))
+    await asks(); await p.key('1'); await until(p, `!document.querySelector('.dialog.later')`, 'closed'); await until(p, has(`“${t}” is put away until tomorrow`), 'said')
+    // The confirmation can precede the next sidebar render.
+    await until(p, `document.querySelector('[data-line=later]')`, 'the Later row'); assert.ok(!(await side()).includes(t)); assert.ok((await side()).includes('Later'))
     const [{ later }] = await asked('task.later'), at = new Date(later.until), d = new Date(); d.setDate(d.getDate() + 1); assert.equal(at.toDateString(), d.toDateString()); assert.equal(at.getHours(), 9)
     await by('.side .nav', 'Overview'); await until(p, has('The next one is back tomorrow at'), 'the overview says it'); assert.ok(!await p.run((t) => [...document.querySelectorAll('.ov-t')].some((x) => x.title === t), t)); await p.key('z', { ctrl: true }); await until(p, `[...document.querySelectorAll('.ov-t')].some((x) => x.title === ${JSON.stringify(t)})`, 'it’s back')
   })

@@ -111,24 +111,45 @@ async fn started(w: &mut Window, top: &Path) -> Id {
     task
 }
 
+/// Let the engine finish its pre-message snapshot before taking the desk lock.
+/// The fake agent must not request the command until the lock is ours.
+fn gated(p: &Place) -> Engine {
+    Engine(
+        p.command("2", &["--fake"])
+            .env("SAVRION_FAKE_COMMAND_GATE", "1")
+            .spawn()
+            .unwrap(),
+    )
+}
+
+async fn send_and_hold(p: &Place, w: &mut Window, call: Call) -> std::fs::File {
+    let gate = p.data().join("wait-for-desk");
+    std::fs::write(&gate, []).unwrap();
+    let users = |w: &Window| {
+        w.events
+            .iter()
+            .filter(|e| matches!(e.body, Body::User { .. }))
+            .count()
+    };
+    let before = users(w);
+    w.ask(call).await.unwrap();
+    w.until("the message", |w| users(w) > before).await;
+    let held = hold(p).await;
+    std::fs::remove_file(gate).unwrap();
+    held
+}
+
 /// However long it takes: without a copy nothing runs that can write. What only reads goes on.
 #[tokio::test]
 async fn a_command_that_can_write_waits_and_one_that_reads_does_not() {
     let p = Place::new();
     let top = letters(&p, 20, 500);
-    let _engine = p.start("2");
+    let _engine = gated(&p);
     let mut w = p.window().await;
     let task = started(&mut w, &top).await;
 
     let go = |text: &str| send_call(&task, text, When::WhenDone);
-    let users = |w: &Window| {
-        let user = |e: &&Event| matches!(e.body, Body::User { .. });
-        w.events.iter().filter(user).count()
-    };
-    let before = users(&w);
-    w.ask(go("run: cat 1/1.docx")).await.unwrap();
-    w.until("the message", |w| users(w) > before).await;
-    let held = hold(&p).await;
+    let held = send_and_hold(&p, &mut w, go("run: cat 1/1.docx")).await;
     w.until("the command that reads", |w| {
         began(w, &task).iter().any(|c| c.starts_with("cat 1/"))
     })
@@ -137,10 +158,7 @@ async fn a_command_that_can_write_waits_and_one_that_reads_does_not() {
     drop(held);
     w.state(&task, TaskState::Answered).await;
 
-    let before = users(&w);
-    w.ask(go("run: node rewrite.js")).await.unwrap();
-    w.until("the message", |w| users(w) > before).await;
-    let held = hold(&p).await;
+    let held = send_and_hold(&p, &mut w, go("run: node rewrite.js")).await;
     w.until("the line that it waits", |w| {
         w.task(&task).keeping.is_some()
     })
@@ -164,19 +182,11 @@ async fn a_command_that_can_write_waits_and_one_that_reads_does_not() {
 async fn after_stop_a_command_that_waited_never_runs() {
     let p = Place::new();
     let top = letters(&p, 20, 500);
-    let _engine = p.start("2");
+    let _engine = gated(&p);
     let mut w = p.window().await;
     let task = started(&mut w, &top).await;
-    let users = |w: &Window| {
-        let user = |e: &&Event| matches!(e.body, Body::User { .. });
-        w.events.iter().filter(user).count()
-    };
-    let before = users(&w);
-    w.ask(send_call(&task, "run: node rewrite.js", When::WhenDone))
-        .await
-        .unwrap();
-    w.until("the message", |w| users(w) > before).await;
-    let held = hold(&p).await;
+    let call = send_call(&task, "run: node rewrite.js", When::WhenDone);
+    let held = send_and_hold(&p, &mut w, call).await;
     w.until("the line that it waits", |w| {
         w.task(&task).keeping.is_some()
     })
@@ -198,18 +208,11 @@ async fn after_stop_a_command_that_waited_never_runs() {
 async fn without_any_copy_nothing_that_writes_runs() {
     let p = Place::new();
     let top = letters(&p, 5, 500);
-    let _engine = p.start("2");
+    let _engine = gated(&p);
     let mut w = p.window().await;
     let task = started(&mut w, &top).await;
     let call = send_call(&task, "run: node rewrite.js", When::WhenDone);
-    let users = |w: &Window| {
-        let user = |e: &&Event| matches!(e.body, Body::User { .. });
-        w.events.iter().filter(user).count()
-    };
-    let before = users(&w);
-    w.ask(call).await.unwrap();
-    w.until("the message", |w| users(w) > before).await;
-    let held = hold(&p).await;
+    let held = send_and_hold(&p, &mut w, call).await;
     let git = store(&p).join("store.git");
     std::fs::rename(&git, git.with_extension("away")).unwrap();
     std::fs::write(&git, "in the way").unwrap();
