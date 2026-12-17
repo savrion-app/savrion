@@ -696,11 +696,19 @@ mod tests {
     // Another window acts after the chat list was prepared and before the batch is saved.
     fn interrupted_import(interrupt: BeforeImportSave, moved: bool) {
         let tmp = tempfile::tempdir().unwrap();
+        // Simulate a temporary directory underneath an unrelated checkout.
+        std::fs::create_dir(tmp.path().join(".git")).unwrap();
         let project = tmp.path().join("shop");
         let source = tmp.path().join("pretend");
         let folder = source.join("projects/shop");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::create_dir_all(&project).unwrap();
+        let init = crate::hidden::command("git")
+            .current_dir(&project)
+            .args(["init", "-q", "-b", "main"])
+            .output()
+            .unwrap();
+        assert!(init.status.success());
         let line = serde_json::json!({
             "type": "user", "uuid": "u1", "timestamp": "2026-11-16T03:00:00Z",
             "cwd": project, "entrypoint": "cli", "message": { "role": "user", "content": "hello" }
@@ -717,6 +725,11 @@ mod tests {
         .chats;
         assert_eq!(chats.len(), 1);
         let key = home_of(&chats[0].cwd).key();
+        assert_eq!(
+            key,
+            Home::Project(project).key(),
+            "fixture left its own project"
+        );
         let e = Engine::open(&tmp.path().join("data"), true).unwrap();
         *lock(&e.bring.found) = Some(chats);
         *lock(&e.bring.before_import_save) = Some(interrupt);
