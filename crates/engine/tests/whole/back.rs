@@ -68,8 +68,11 @@ pub async fn back(w: &mut Window, task: &Id, text: &str, files: bool) -> Task {
 
 /// The reply can be here before the news of it.
 async fn swapped(w: &mut Window, t: Task) -> Task {
-    w.until("the other chat", |w| {
-        w.tasks.get(&t.id).is_some_and(|x| x.chat == t.chat)
+    // The first update can switch chats before the last queued message is returned.
+    w.until("the other chat through the last reported event", |w| {
+        w.tasks
+            .get(&t.id)
+            .is_some_and(|x| x.chat == t.chat && x.seq >= t.seq)
     })
     .await;
     t
@@ -739,15 +742,20 @@ async fn a_file_that_you_leave_out_stays_and_subagents_stop() {
     let id = message(&mut w, &task, "append a.js").await;
     let seen = changes(&look(&mut w, &task, &id).await);
     let leave = vec!["b.js".to_string()];
-    w.ask(Call::TaskBack {
-        task: task.clone(),
-        message: id,
-        files: true,
-        seen,
-        leave,
-    })
-    .await
-    .unwrap();
+    let reply = w
+        .ask(Call::TaskBack {
+            task: task.clone(),
+            message: id,
+            files: true,
+            seen,
+            leave,
+        })
+        .await
+        .unwrap();
+    let Reply::Task { task: changed } = reply else {
+        panic!("expected the changed task, got {reply:?}");
+    };
+    swapped(&mut w, changed).await;
     assert!(top.join("b.js").exists() && !top.join("a.js").exists());
     let kept = w.task(&task).kept[0].id.clone();
     bring(&mut w, &task, &kept).await;
