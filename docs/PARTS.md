@@ -659,6 +659,7 @@ The first message goes to the same agent in a **copy** of the session (`--fork-s
 `crates/store/src/words.rs`: `Words` is a file of its own (SQLite FTS5) beside the chats, and can be made again from them at any moment. The engine learns new messages when it has time and again right before a search. Every word has to begin with what you typed. `said.find` gives the message (`seq`) and its sentence. A window opens a chat at that place with `spot.go(task, seq)` (ui/src/said.ts).
 
 ### The browser tab of a task
+- Each page request belongs to one engine connection. The desktop sends its reply back on that connection. A reconnect drops any old reply and ends that wait, even when other windows remain open. The browser tracks active request IDs so a late cleanup cannot hide a page in use.
 - **The page** is a WebView2 of its own (`apps/desktop/src/browser.rs`, `browser/`), never made through Tauri. So it has no command, no event and no address of ours, and its own folder (`browser/pages`) and processes. One profile for each project. One command steers it: `browser(task, project, what)` with `Do`. It tells what happens with the event `browser`.
 - **It lies above the interface.** Nothing of ours can be drawn over it. `usePlace` in `ui/src/web.tsx` says where it stands, sees when a menu, window or message lies over it, puts a picture there and moves the page aside. A new kind of layer needs nothing, as long as `elementsFromPoint` finds it.
 - **Navigation.** The task browser accepts local destinations (`site::is_local`). A user click can open another site in the system browser. Pages can load external resources. Preview only trusted content.
@@ -677,6 +678,7 @@ The first message goes to the same agent in a **copy** of the session (`--fork-s
 - Tests: `ui/test/web.mjs` with a pretend page (`demo-web.ts`, `?site`), and `node test/window/browser.mjs` with the real window, off screen. Its own small kit is `test/window/kit.mjs`.
 
 ### Chats in a window of their own, and side by side
+- Moving a chat waits for its pending page notes. The destination uses the note numbers already in the draft to keep each picture paired with its text. A cancelled drag ignores the click from that same release.
 - **One place.** A chat is open in one place: the main window, next to the main chat, or its own window. `elsewhere(id)` in `store.ts` says if it has its own window, and `go()` then brings that one to the front instead of opening the chat twice.
 - **The window** is the same program, the same WebView2 (one data folder) and the same page with `?chat=<task>`: `mine` in `store.ts`. It loads no sidebar, start screen, settings or overview. What would open those goes to the main window (`away`, `windows.tsx`).
 - **Desktop**: `apps/desktop/src/chats.rs`, one command `windows` with `Do`. Labels are `chat-<n>`, and `<data>/windows.json` keeps chat, place, on top and width. A place on a screen that is gone moves to one that is there. They come back after the main window was drawn.

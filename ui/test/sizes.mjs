@@ -328,8 +328,17 @@ await withEdge(async (p) => {
       }
       if (process.stdout.isTTY) process.stdout.write(`\r${screen}, ${w.name}                    `)
       if (screen.startsWith('broken, ')) p.errors.splice(0, p.errors.length, ...p.errors.filter((e) => !/^Error: \w+ broke/.test(e)))
-      if (p.errors.length) { found.set(`${screen}: an error, ${p.errors.splice(0)[0].slice(0, 200)}`, [w.name]) }
     } catch (e) { found.set(`${screen}: ${e.message}`, [...(found.get(`${screen}: ${e.message}`) ?? []), w.name]) }
+    finally {
+      // A load timeout can leave a rejected import behind. Report it before opening the next size.
+      if (p.errors.length) {
+        const assets = await p.failedAssets().catch(() => [])
+        for (const error of new Set(p.errors.splice(0))) {
+          const k = `${screen}: an error, ${error.slice(0, 200)}${assets.length ? ' (' + assets.join(', ') + ')' : ''}`
+          found.set(k, [...(found.get(k) ?? []), w.name])
+        }
+      }
+    }
   }
 })
 for (const [k, l] of found) console.log(`${k}\n    ${l.length > 6 ? `${l.slice(0, 6).join(', ')} and ${l.length - 6} more` : l.join(', ')}`)

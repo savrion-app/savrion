@@ -58,8 +58,22 @@ await withEdge(async (p) => {
     await open('?full&still'); await names(); await toTask(A); const main = await p.run(`(() => { const r = document.querySelector('.app > main').getBoundingClientRect(); return [r.left, r.top, r.width, r.height] })()`), at = (f) => [main[0] + main[2] * f, main[1] + main[3] / 2]
     // Esc leaves everything as it was, and letting go of a click is still a click.
     await drag(task(B), at(0.2)); await there('.dc-to'); assert.equal(await p.run(`document.querySelector('.dc-to').innerText`), 'Open beside'); assert.ok(await p.run(`document.querySelector('.dc-to').offsetWidth < ${main[2] * 0.55}`), 'only that half lights up'); await shot('drag-dark')
-    await p.key('Escape'); await away('.dc-held'); await drop(at(0.2)); assert.equal(await p.run(`document.querySelectorAll('.col').length`), 0)
+    await p.key('Escape'); await away('.dc-held')
+    // Keep the button down after Escape. The release used to become a click after 50 ms.
+    await wait(150); await drop(at(0.2)); assert.equal(await p.run(`document.querySelectorAll('.col').length`), 0)
+    assert.equal(await p.run(() => document.querySelector('.title h1').innerText), A, 'a late release must not open the cancelled chat')
+    await click(task(B)); assert.equal(await p.run(() => document.querySelector('.title h1').innerText), B, 'a fresh click still opens it')
+    await toTask(A)
     await drop(await drag(task(B), at(0.2))); await there('.col.on'); assert.deepEqual(await titles(), [B, A].map((t) => t.slice(0, 10))); await away('.dc-to')
+    // A cancelled touch has no trailing click. Leave no overlay and take the next real click.
+    const [tx, ty] = await mid('.col .title h1'), [dx, dy] = at(0.9)
+    const touch = (type, x, y) => p.cdp('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y, id: 1 }] })
+    await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true })
+    await touch('touchStart', tx, ty); await touch('touchMove', tx + 25, ty); await touch('touchMove', dx, dy); await there('.dc-to')
+    await touch('touchCancel'); await away('.dc-held,.dc-to,.dc-on')
+    await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
+    assert.deepEqual(await titles(), [B, A].map((t) => t.slice(0, 10)))
+    await click(task(A)); assert.equal(await on(), A.slice(0, 10))
     // By its title to the other side.
     await drop(await drag('.col .title h1', at(0.9))); assert.deepEqual(await titles(), [A, B].map((t) => t.slice(0, 10)))
     // No room for a third one, so it takes the place of the chat under it.

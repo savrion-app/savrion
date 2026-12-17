@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { giveBack } from './composer'
+import { giveBack, savePageNotes } from './composer'
 import { keepFile } from './files'
 import { B, Icon } from './kit/kit'
 import { shownText } from './shown'
+import { keep } from './store'
 import type { Task } from './types'
 import { act, say, scale } from './ui'
 import { useLayer } from './ui'
@@ -57,7 +58,15 @@ export function Pointing({ task, page, done }: { task: Task; page: Page; done: (
   const [view, setView] = useState<{ m: Marks; src: string } | null>(null), [over, setOver] = useState<Mark | null>(null), [drag, setDrag] = useState<Box | null>(null)
   const [notes, setNotes] = useState<Note[]>([]), [open, setOpen] = useState<Omit<Note, 'n' | 'text'> | null>(null), [busy, setBusy] = useState(false)
   const el = useRef<HTMLDivElement>(null), from = useRef<{ x: number; y: number } | null>(null), turn = useRef({ busy: false, x: 0, y: 0 })
-  const first = (counted.get(task.id) ?? 0) + 1
+  // A new window has its own counter. Reusing the same number would link both notes to the same remove button.
+  const [first] = useState(() => {
+    let last = counted.get(task.id) ?? 0
+    for (const file of keep.get<string[]>('draft:' + task.id + ':files', [])) {
+      const n = Number(/page-note-(\d+)\.(?:png|txt)$/.exec(file)?.[1])
+      if (Number.isSafeInteger(n)) last = Math.max(last, n)
+    }
+    return last + 1
+  })
 
   const look = async () => {
     const m = clean(await ask(task, { do: 'marks' })); await page.shoot()
@@ -93,7 +102,7 @@ export function Pointing({ task, page, done }: { task: Task; page: Page; done: (
   }
   const add = (text: string) => { if (open) setNotes([...notes, { ...open, text, n: first + notes.length }]); setOpen(null); el.current?.focus() }
   const send = async () => {
-    if (busy || !notes.length) return
+    if (busy || !notes.length) return false
     setBusy(true)
     const files: string[] = [], lines: string[] = []
     for (const n of notes) {
@@ -101,11 +110,12 @@ export function Pointing({ task, page, done }: { task: Task; page: Page; done: (
       const b = await cut(n.src, n.view, n.box).catch(() => null), pic = b && (await keepFile(b, `page-note-${n.n}.png`))
       const told = tellNote({ n: n.n, text: n.text, title: n.view.title, url: page.file ? `${page.file} (a file of the project)` : n.view.url, sel: n.mark?.sel ?? '', tag: n.mark?.tag ?? '', words: n.words, box: n.box, where: raw ?? null })
       const txt = await keepFile(new Blob([told], { type: 'text/plain' }), `page-note-${n.n}.txt`)
-      if (!txt) { setBusy(false); return }
+      if (!txt) return false
       files.push(...(pic ? [pic] : []), txt); lines.push(`Note ${n.n}: ${n.text || 'look at this'}`)
     }
+    if (!giveBack(task.id, lines.join('\n'), files, true)) { say('Couldn’t save the page notes in your draft'); return false }
     counted.set(task.id, first + notes.length - 1)
-    giveBack(task.id, lines.join('\n'), files); done(); requestAnimationFrame(() => act.focus?.())
+    done(); requestAnimationFrame(() => act.focus?.()); return true
   }
   const mine = notes.filter((n) => view && n.src === view.src), hot = open?.box ?? drag ?? over
   const box = (b: Box) => ({ left: b.x * k, top: b.y * k, width: b.w * k, height: b.h * k })
@@ -118,7 +128,7 @@ export function Pointing({ task, page, done }: { task: Task; page: Page; done: (
     {open && <Write at={open.box} k={k} el={el} n={first + notes.length} add={add} close={() => { setOpen(null); el.current?.focus() }} />}
     <div className="web-b"><span>{notes.length ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}` : view ? 'Click something, or draw a box' : 'Looking at the page'}</span>
       {notes.length > 0 && <B k="gho" h={28} icon="undo-2" lab="Take the last note back" onClick={() => setNotes(notes.slice(0, -1))} />}
-      {notes.length > 0 ? <B k="pri" h={28} off={busy} onClick={() => void send()}>Add to message</B> : <B k="gho" h={28} keys="Esc" onClick={done}>Stop</B>}</div>
+      {notes.length > 0 ? <B k="pri" h={28} off={busy} onClick={() => savePageNotes(task.id, () => send().finally(() => setBusy(false)))}>Add to message</B> : <B k="gho" h={28} keys="Esc" onClick={done}>Stop</B>}</div>
   </div>
 }
 

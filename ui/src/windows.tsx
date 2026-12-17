@@ -1,5 +1,5 @@
 import { arrived, remove } from './beside'
-import { takeBackDraft } from './composer'
+import { saveBeforeMove, takeBackDraft } from './composer'
 import { Menu } from './kit/kit'
 import type { WinSaid } from './link'
 import { search, toggle } from './nav'
@@ -24,7 +24,7 @@ export function hear(h: WinSaid) {
     wins.s.fire(); sWorld.fire(); sUi.fire()
   } else if (h.is === 'close') {
     // What you typed goes along. A file that is still being added is waited for, as long as the window waits.
-    void Promise.resolve(act.save?.()).finally(() => shell()?.windows?.({ do: 'done', draft: mine ? boxOf(mine) : {} }))
+    void Promise.allSettled([act.save?.(), mine && saveBeforeMove(mine)]).then(() => shell()?.windows?.({ do: 'done', draft: mine ? boxOf(mine) : {} }))
   } else if (h.is === 'left') {
     takeBackDraft(h.task)
     // Not only from the storage both windows have: what was written there last may come a moment later.
@@ -45,7 +45,7 @@ export async function popOut(id: Id, mouse = false) {
   const w = shell()?.windows, t = world.tasks.get(id); if (!w || !t) return
   if (elsewhere(id)) return void w({ do: 'open', task: id })
   // First this window lets go of it, with everything that stands in its box. So the chat is never open twice.
-  if (cols().includes(id) || ('task' in view() && (view() as { task: Id }).task === id)) await act.save?.()
+  if (!(await saveBeforeMove(id)) || elsewhere(id)) return
   wins.all = [...wins.all, { task: id, top: false, narrow: false }]
   const v = view(), was = v
   if (cols().includes(id)) remove(id)
@@ -54,13 +54,16 @@ export async function popOut(id: Id, mouse = false) {
   await new Promise((r) => setTimeout(r))
   await w({ do: 'open', task: id, mouse }).catch(() => { wins.all = wins.all.filter((x) => x.task !== id); wins.s.fire(); go(was); say('This window couldn’t open') })
 }
-const back = (then: 'open' | 'beside') => void shell()?.windows?.({ do: 'leave', then })
+// Wait before the desktop starts its short close timeout.
+const back = async (then: 'open' | 'beside' | 'nothing') => {
+  if (mine && await saveBeforeMove(mine)) void shell()?.windows?.({ do: 'leave', then })
+}
 /// Ctrl Shift N: out of the main window, and from its own window back into it.
 export const ownKey = (t: Task | undefined) => { if (mine) back('open'); else if (t) void popOut(t.id) }
 /// Ctrl W: the side panel, then this side, then this window. The main window never closes with it.
 export function closeKey() {
   if (document.querySelector('.panel') && (medium() ? ui.over === 'panel' : ui.panel)) return togglePanel()
-  const v = view(); if (mine) void shell()?.windows?.({ do: 'leave', then: 'nothing' }); else if (cols().length && 'task' in v) remove(v.task)
+  const v = view(); if (mine) void back('nothing'); else if (cols().length && 'task' in v) remove(v.task)
 }
 
 /// The three dots of a window with one chat.
@@ -71,7 +74,7 @@ export function OwnMenu({ close, more }: { close: () => void; more: () => void }
     { t: 'Back to the main window', icon: 'undo-2', r: keyOf('own'), do: () => back('open') }, { t: 'Put beside the main chat', icon: 'panel-right', do: () => back('beside') }, null,
     { t: 'Stay on top', icon: me?.top ? 'check' : 'pin', on: !!me?.top, do: () => void w?.({ do: 'top', on: !me?.top }) }, { t: me?.narrow ? 'Make wide' : 'Make narrow', icon: 'panel-left', do: () => void w?.({ do: 'narrow', on: !me?.narrow }) }, null,
     { t: 'Next that needs you', icon: 'arrow-down', r: keyOf('next'), do: nextTask },
-    { t: 'This task…', icon: 'ellipsis', do: more }, null, { t: 'Close window', icon: 'x', r: 'Ctrl W', do: () => void w?.({ do: 'leave', then: 'nothing' }) }]} />
+    { t: 'This task…', icon: 'ellipsis', do: more }, null, { t: 'Close window', icon: 'x', r: 'Ctrl W', do: () => void back('nothing') }]} />
 }
 
 // ---------- what all windows have together

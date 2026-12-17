@@ -273,6 +273,7 @@ textarea:focus-visible, input:focus-visible { outline: none }
 .pic-t { display: block; flex: none; padding: 0; border-radius: calc(8px * var(--rad)); overflow: hidden; background: var(--f); min-width: 24px; max-width: min(320rem, 100%) } .pic-t img { display: block; height: 96rem; width: auto; max-width: 100%; object-fit: cover } .pic-t:hover img { opacity: .92 }
 .pic-no { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 30rem; padding: 0 10px; border-radius: calc(8px * var(--rad)); background: var(--f); color: var(--s); font-size: 13rem } .pic-no > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .pic-no small, .chip-m small { flex: none; color: var(--d); font-size: 12rem; font-weight: 400; white-space: nowrap } .chip-m small { margin-right: 4px } .pic-no.big { min-height: 120rem; padding: 0 24px }
 .shots { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px 24px; min-width: 0 } .work > .shots { margin-left: 0 }
+.box-r > .drop:has(> .mem) { flex: none }
 [data-tight] .box-r .pick > svg:last-child { display: none } [data-tight] .esc { display: none }
 .write { width: 820rem; padding: 0; background: none } .write .box textarea { min-height: 50vh; max-height: 70vh }
 

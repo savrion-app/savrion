@@ -3,7 +3,7 @@
 
 use crate::engine::Engine;
 use crate::files;
-use crate::hub::lock;
+use crate::hub::{Window, lock};
 use protocol::*;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -14,24 +14,34 @@ use tokio::time::timeout;
 
 /// Longer than the window itself waits for a page.
 const PATIENCE: Duration = Duration::from_secs(60);
-const CLOSED: &str = "Savrion's window is closed, so there is no page now. Go on without it, and name it at the end.";
+const CLOSED: &str = "Savrion's window is closed. An action already sent may have happened. Do not retry it automatically. Go on without the page and mention this at the end.";
 const SILENT: &str =
     "The page didn't answer in time. It can show a question that only the user can answer.";
 
+struct Pending {
+    window: Arc<Window>,
+    to: oneshot::Sender<PageSaid>,
+}
+
 #[derive(Default)]
-pub struct Pages(Mutex<HashMap<Id, oneshot::Sender<PageSaid>>>);
+pub struct Pages(Mutex<HashMap<Id, Pending>>);
 
 impl Pages {
     /// What the window says about one use.
-    pub fn done(&self, id: &Id, said: PageSaid) {
-        if let Some(to) = lock(&self.0).remove(id) {
-            let _ = to.send(said);
+    pub fn done(&self, window: &Arc<Window>, id: &Id, said: PageSaid) {
+        let mut pages = lock(&self.0);
+        if pages
+            .get(id)
+            .is_some_and(|p| Arc::ptr_eq(&p.window, window))
+            && let Some(p) = pages.remove(id)
+        {
+            let _ = p.to.send(said);
         }
     }
 
-    /// No window is there to answer anymore.
-    pub fn closed(&self) {
-        lock(&self.0).clear();
+    /// Another window may already be connected. It did not receive these requests.
+    pub fn closed(&self, window: &Arc<Window>) {
+        lock(&self.0).retain(|_, p| !Arc::ptr_eq(&p.window, window));
     }
 }
 
@@ -56,7 +66,6 @@ pub fn ask(
 ) {
     let (e, task, project) = (e.clone(), task.id.clone(), task.project.clone());
     let (tx, rx) = oneshot::channel();
-    lock(&e.pages.0).insert(id.clone(), tx);
     tokio::spawn(async move {
         let push = Push::Page {
             id: id.clone(),
@@ -64,7 +73,17 @@ pub fn ask(
             project,
             what,
         };
-        let said = match e.hub.one_window(&push) {
+        // Register before a quick reply or disconnect can take the request away.
+        let sent = {
+            let mut pages = lock(&e.pages.0);
+            if let Some(window) = e.hub.one_window(&push) {
+                pages.insert(id.clone(), Pending { window, to: tx });
+                true
+            } else {
+                false
+            }
+        };
+        let said = match sent {
             false => no(CLOSED),
             true => match timeout(PATIENCE, rx).await {
                 Ok(Ok(said)) => said,

@@ -49,6 +49,16 @@ async fn the_agent_uses_the_page_of_its_own_task() {
         .await;
     let (id, of, what) = asked(&mut w).await;
     assert_eq!((&of, what), (&task, PageDo::Open { at: "5173".into() }));
+    // A second connection cannot answer or cancel this window's request.
+    let mut spectator = world.window().await;
+    spectator
+        .ask(Call::PageDone {
+            id: id.clone(),
+            said: said("Wrong window.", None),
+        })
+        .await
+        .unwrap();
+    drop(spectator);
     w.ask(Call::PageDone {
         id: id.clone(),
         said: said("Opened.", Some("/9j/")),
@@ -162,12 +172,37 @@ async fn the_agent_uses_the_page_of_its_own_task() {
     );
 
     // Without a window it's said, and the agent goes on.
-    w.start_task(&project, r#"page: {"do":"read"}"#, Setting::OnItsOwn)
+    let task = w
+        .start_task(&project, r#"page: {"do":"read"}"#, Setting::OnItsOwn)
         .await;
     asked(&mut w).await;
     drop(w);
     let mut w = world.window().await;
-    let task = w.tasks.keys().last().unwrap().clone();
+    w.until("it goes on", |w| {
+        !matches!(
+            w.task(&task).state,
+            TaskState::Working | TaskState::Starting
+        )
+    })
+    .await;
+    assert!(format!("{:?}", w.chat(&task).await).contains("window is closed"));
+
+    // A replacement may connect before the old window's disconnect is processed.
+    let task = w
+        .start_task(&project, r#"page: {"do":"read"}"#, Setting::OnItsOwn)
+        .await;
+    let (id, of, _) = asked(&mut w).await;
+    assert_eq!(of, task);
+    let mut replacement = world.window().await;
+    replacement
+        .ask(Call::PageDone {
+            id,
+            said: said("Wrong window.", None),
+        })
+        .await
+        .unwrap();
+    drop(w);
+    let mut w = replacement;
     w.until("it goes on", |w| {
         !matches!(
             w.task(&task).state,

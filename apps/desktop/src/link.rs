@@ -23,6 +23,8 @@ type Pipe = tokio::net::UnixStream;
 
 /// The page counts its calls from 1. Ours, from the tray and from notifications, count from here.
 const OURS: u64 = 1 << 50;
+/// PageDone has no caller waiting for its acknowledgement, including in detached chats.
+const PAGE_ACK: u64 = u64::MAX;
 
 pub struct Link {
     to_engine: UnboundedSender<String>,
@@ -294,6 +296,39 @@ pub fn send(m: String, window: tauri::WebviewWindow, link: tauri::State<'_, Link
     }
 }
 
+/// A separate return path for this pipe. Unlike UI calls, a late answer must
+/// disappear when the pipe closes, even if the same window connects again.
+#[derive(Clone)]
+pub struct PageReplies(UnboundedSender<Vec<u8>>);
+
+fn page_replies() -> (PageReplies, UnboundedReceiver<Vec<u8>>) {
+    let (tx, rx) = unbounded_channel();
+    (PageReplies(tx), rx)
+}
+
+impl PageReplies {
+    pub fn is_closed(&self) -> bool {
+        self.0.is_closed()
+    }
+
+    pub fn send(&self, id: Id, said: protocol::PageSaid) {
+        if self.is_closed() {
+            return;
+        }
+        let reply = Request {
+            id: PAGE_ACK,
+            call: Call::PageDone { id, said },
+        };
+        if let Ok(frame) = serde_json::to_vec(&reply) {
+            let _ = self.0.send(frame);
+        }
+    }
+}
+
+fn handled_here(own: Option<&Own>, json: &str) -> bool {
+    reply_id(json) == Some(PAGE_ACK) || own.is_some_and(|own| own.hear(json))
+}
+
 /// Until the engine is gone. `own`: only for the main window.
 async fn talk(
     app: &tauri::AppHandle,
@@ -303,6 +338,7 @@ async fn talk(
     own: Option<&Own>,
 ) {
     let (mut read, mut write) = tokio::io::split(pipe);
+    let (replies, mut from_browser) = page_replies();
     let (tx, mut from_engine) = unbounded_channel();
     // Without this the engine would think that a window that closed is still there.
     let _reads = Stops(tauri::async_runtime::spawn(async move {
@@ -317,14 +353,19 @@ async fn talk(
         tokio::select! {
             got = from_engine.recv() => {
                 let Some(Ok(json)) = got.map(String::from_utf8) else { break };
-                if crate::browser::agent::hear(app, &json)
-                    || own.is_some_and(|own| own.hear(&json)) {
+                if crate::browser::agent::hear(app, &json, &replies)
+                    || handled_here(own, &json) {
                     continue;
                 }
                 if let Some(id) = reply_id(&json) {
                     waiting.remove(&id);
                 }
                 let _ = page.send(InvokeResponseBody::Json(json));
+            }
+            Some(frame) = from_browser.recv() => {
+                if frame::write(&mut write, &frame).await.is_err() {
+                    break;
+                }
             }
             Some(m) = from_page.recv() => {
                 let id = serde_json::from_str(&m).ok().and_then(|m: serde_json::Value| m["id"].as_u64());
@@ -335,6 +376,7 @@ async fn talk(
             }
         }
     }
+    from_browser.close();
     // Nobody will answer these anymore, and a button must not wait forever.
     for id in waiting {
         let text = "Savrion's engine was restarted before this was done. Try it again.";
@@ -475,14 +517,75 @@ mod tests {
     use super::*;
 
     #[test]
-    fn replies_are_recognised() {
-        let reply = |id| {
-            serde_json::to_string(&Push::Reply {
-                id,
-                result: Outcome::Ok(protocol::Reply::Done),
-            })
-            .unwrap()
+    fn a_disconnected_page_stays_closed_after_reconnect() {
+        let (original, mut pipe) = page_replies();
+        let action = original.clone();
+        assert!(!action.is_closed());
+        pipe.close();
+        let (new, _pipe) = page_replies();
+        assert!(original.is_closed() && action.is_closed());
+        assert!(!new.is_closed());
+    }
+
+    #[test]
+    fn page_results_stay_with_their_original_pipe() {
+        let (main, mut main_rx) = page_replies();
+        let (detached, mut detached_rx) = page_replies();
+        let said = || protocol::PageSaid {
+            ok: true,
+            line: "Opened.".into(),
+            text: String::new(),
+            url: String::new(),
+            picture: None,
         };
+        let late = detached.clone();
+        detached.send("a".into(), said());
+        let check = |frame: Vec<u8>, expected: &str| {
+            let request: Request = serde_json::from_slice(&frame).unwrap();
+            assert_eq!(request.id, PAGE_ACK);
+            assert!(
+                matches!(request.call, Call::PageDone { id, said } if id == expected && said.ok)
+            );
+        };
+        check(detached_rx.try_recv().unwrap(), "a");
+        assert!(main_rx.try_recv().is_err());
+        drop(detached_rx);
+        let (reopened, mut reopened_rx) = page_replies();
+        late.send("late".into(), said());
+        assert!(reopened_rx.try_recv().is_err());
+        assert!(main_rx.try_recv().is_err());
+        main.send("b".into(), said());
+        reopened.send("c".into(), said());
+        check(main_rx.try_recv().unwrap(), "b");
+        check(reopened_rx.try_recv().unwrap(), "c");
+    }
+
+    fn reply(id: u64) -> String {
+        serde_json::to_string(&Push::Reply {
+            id,
+            result: Outcome::Ok(protocol::Reply::Done),
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn page_acknowledgements_stay_private_on_both_pipes() {
+        let main = Own::default();
+        for own in [None, Some(&main)] {
+            assert!(handled_here(own, &reply(PAGE_ACK)));
+            assert!(!handled_here(own, &reply(42)));
+        }
+        let (tx, mut rx) = oneshot::channel();
+        lock(&main.waiting).insert(OURS, tx);
+        assert!(handled_here(Some(&main), &reply(OURS)));
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(Outcome::Ok(protocol::Reply::Done))
+        ));
+    }
+
+    #[test]
+    fn replies_are_recognised() {
         assert_eq!(reply_id(&reply(0)), Some(0));
         assert_eq!(reply_id(&reply(1234)), Some(1234));
         assert_eq!(reply_id(r#"{"t":"changes","changes":[]}"#), None);

@@ -2,12 +2,26 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { wait, withEdge } from './edge.mjs'
+import { until as waitForWindow, wait, withEdge } from './edge.mjs'
 
 const SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const until = async (p, js, what) => { for (let i = 0; i < 100; i++) { if (await p.run(`!!(${js})`)) return; await wait(50) } throw new Error(`${what} never came`) }
 await withEdge(async (p) => {
-  const load = async (q) => { await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the window'); await wait(300) }
+  const load = async (q) => {
+    await p.open(q)
+    // The box can appear well before the last background import. A separate chat skips the update lookup.
+    const state = () => ({
+      parts: document.documentElement.dataset.parts !== undefined,
+      box: !!document.querySelector('.box textarea'),
+      updates: typeof window.askTyped === 'function' && (new URLSearchParams(location.search).has('chat') || !!window.updatesAsked?.some((w) => w.do === 'state')),
+    })
+    try {
+      await waitForWindow(p, `Object.values((${state})()).every(Boolean)`, 'the update window')
+    } catch (e) {
+      throw new Error(`${e.message} (${q}): ${JSON.stringify(await p.run(state))}, errors: ${JSON.stringify(p.errors)}`)
+    }
+    assert.deepEqual(p.errors, [])
+  }
   const click = async (s, t = '') => { await p.run(`[...document.querySelectorAll(${JSON.stringify(s)})].find((b) => b.innerText.includes(${JSON.stringify(t)}) || b.ariaLabel === ${JSON.stringify(t)}).click()`); await wait(150) }
   const text = (s) => p.run(`document.querySelector(${JSON.stringify(s)})?.innerText ?? null`), asked = () => p.run(`updatesAsked.filter((w) => w.do !== 'state' && w.do !== 'typed')`)
   const shot = async (n) => { if (SHOTS) writeFileSync(join(SHOTS, n + '.png'), await p.shot()) }

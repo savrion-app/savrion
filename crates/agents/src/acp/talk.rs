@@ -654,9 +654,27 @@ impl Talk {
 
     fn answered(&mut self, what: What, v: &Value) {
         let (r, error) = (&v["result"], &v["error"]);
+        // A result can be explicitly null. A malformed error can't establish that
+        // a saved chat was lost or that it's safe to release the next prompt.
+        let valid = if error.is_null() {
+            v.get("result").is_some()
+        } else {
+            v.get("result").is_none() && error["code"].is_i64() && error["message"].is_string()
+        };
+        if !valid {
+            return self.cannot(
+                "sent an invalid reply",
+                "Check what changed before trying again.".into(),
+            );
+        }
         match what {
             What::Hello if error.is_null() => self.open(r),
             What::Hello => self.cannot("couldn't start", detail(error)),
+            What::Open { old: true } if error.is_null() && !r.is_null() && !r.is_object() => self
+                .cannot(
+                    "didn't confirm the saved chat",
+                    "Invalid session reply.".into(),
+                ),
             What::Open { old } if error.is_null() => self.opened(r, old),
             What::Open { old } => self.not_opened(error, old),
             What::Choice { id, value, model } => {
@@ -676,6 +694,13 @@ impl Talk {
                 }
                 self.choose();
             }
+            // A malformed reply leaves the outcome unknown. End this connection
+            // before prompt_over can complete the turn or send another message.
+            What::Prompt if error.is_null() && text(&r["stopReason"]).trim().is_empty() => self
+                .cannot(
+                    "didn't confirm how the turn ended",
+                    "Check what changed before trying again.".into(),
+                ),
             What::Prompt => self.prompt_over(r, error),
         }
     }
@@ -698,6 +723,12 @@ impl Talk {
         let Some(old) = self.resume.clone() else {
             return self.request("session/new", params, What::Open { old: false });
         };
+        if old.trim().is_empty() {
+            return self.cannot(
+                "can't reopen this chat",
+                "The saved chat ID is blank.".into(),
+            );
+        }
         params["sessionId"] = old.into();
         let load = self.can["loadSession"] == true;
         let resume = self.can["sessionCapabilities"]["resume"].is_object();
@@ -738,7 +769,10 @@ impl Talk {
     fn opened(&mut self, r: &Value, old: bool) {
         let id = match old {
             true => self.resume.clone(),
-            false => r["sessionId"].as_str().map(Into::into),
+            false => r["sessionId"]
+                .as_str()
+                .filter(|id| !id.trim().is_empty())
+                .map(Into::into),
         };
         let Some(id) = id else {
             return self.not_opened(&json!({ "message": "no sessionId" }), old);
@@ -1344,6 +1378,233 @@ const STOPPED: &str = "The user pressed Stop.";
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::sync::mpsc::unbounded_channel;
+
+    // In-memory ACP traffic only. No process, project files or provider configuration.
+    struct Probe {
+        talk: Talk,
+        wire: UnboundedReceiver<Value>,
+        events: UnboundedReceiver<Out>,
+    }
+
+    impl Probe {
+        fn new(resume: Option<&str>, capabilities: Value) -> Self {
+            let (out, events) = unbounded_channel();
+            let (to, wire) = unbounded_channel();
+            let (heard, _) = unbounded_channel();
+            let begin = Begin {
+                kind: AgentKind::Fake,
+                how: Start {
+                    cwd: PathBuf::new(),
+                    real: false,
+                    setting: Setting::AskMe,
+                    model: None,
+                    effort: None,
+                    resume: resume.map(String::from),
+                    fork: false,
+                    at: None,
+                    plugs: Default::default(),
+                    money: false,
+                    said: vec![],
+                    env: vec![],
+                },
+                guard: vec![],
+                job: None,
+                patience: Duration::from_secs(5),
+            };
+            let talk = Talk::new(out, to, heard, begin);
+            let mut probe = Self { talk, wire, events };
+            probe.send("first");
+            probe.reply(
+                "initialize",
+                json!({"result":{"protocolVersion":1,"agentCapabilities":capabilities}}),
+            );
+            probe
+        }
+
+        fn send(&mut self, id: &str) {
+            self.talk
+                .send(id.into(), "sample".into(), vec![], When::AfterStep);
+        }
+
+        fn reply(&mut self, method: &str, mut reply: Value) {
+            let request = self.wire.try_recv().expect("expected an ACP request");
+            assert_eq!(request["method"], method);
+            reply["id"] = request["id"].clone();
+            self.talk.line(&reply.to_string());
+        }
+
+        fn blocked(&mut self, pending: &str) {
+            assert!(
+                matches!(self.talk.over.as_ref(), Some(Some(p)) if p.kind == ProblemKind::Other)
+            );
+            assert!(self.wire.try_recv().is_err(), "another request went out");
+            assert_eq!(self.talk.queue.len(), 1);
+            assert_eq!(self.talk.queue[0].0, pending);
+            while let Ok(event) = self.events.try_recv() {
+                match event {
+                    Out::Read { id } => assert_ne!(id, pending),
+                    Out::Session { id } => assert!(!id.trim().is_empty()),
+                    Out::Body {
+                        body: Body::TurnDone { .. },
+                        ..
+                    } => panic!("false completion"),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn acp_reply_new_chat_requires_a_nonblank_id_before_reading() {
+        for id in [json!(""), json!(" \t"), json!(null), json!(7)] {
+            let mut p = Probe::new(None, json!({}));
+            p.reply("session/new", json!({"result":{"sessionId":id}}));
+            p.blocked("first");
+            assert!(p.talk.session.is_none());
+        }
+    }
+
+    #[test]
+    fn acp_reply_resume_needs_a_result_and_a_valid_saved_id() {
+        for (method, capabilities) in [
+            ("session/load", json!({"loadSession":true})),
+            (
+                "session/resume",
+                json!({"sessionCapabilities":{"resume":{}}}),
+            ),
+        ] {
+            Probe::new(Some("  "), capabilities.clone()).blocked("first");
+            for bad in [json!({}), json!({"result":false}), json!({"result":[]})] {
+                let mut p = Probe::new(Some("saved"), capabilities.clone());
+                p.reply(method, bad);
+                p.blocked("first");
+                assert!(p.talk.session.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn acp_reply_missing_turn_result_cannot_release_another_message() {
+        for bad in [
+            json!({}),
+            json!({"result":null}),
+            json!({"result":{}}),
+            json!({"result":{"stopReason":"  "}}),
+            json!({"result":{"stopReason":7}}),
+        ] {
+            let mut p = Probe::new(None, json!({}));
+            p.reply("session/new", json!({"result":{"sessionId":"chat"}}));
+            p.send("second");
+            p.reply("session/prompt", bad);
+            p.blocked("second");
+        }
+    }
+
+    #[test]
+    fn acp_reply_bad_error_cannot_trigger_chat_reconstruction() {
+        for bad in [
+            json!({"error":false}),
+            json!({"error":{}}),
+            json!({"error":{"code":"-32603","message":"no such chat"}}),
+            json!({"error":{"code":-32603}}),
+            json!({"error":{"code":-32603,"message":"no such chat"},"result":null}),
+            json!({"error":{"code":-32603,"message":"no such chat"},"result":{}}),
+        ] {
+            let mut p = Probe::new(Some("saved"), json!({"loadSession":true}));
+            p.reply("session/load", bad);
+            p.blocked("first");
+        }
+        for (code, expected) in [
+            (-32603, ProblemKind::ChatLost),
+            (AUTH, ProblemKind::SignedOut),
+        ] {
+            let mut p = Probe::new(Some("saved"), json!({"loadSession":true}));
+            p.reply(
+                "session/load",
+                json!({"error":{"code":code,"message":"refused"}}),
+            );
+            assert!(
+                matches!(p.talk.over.as_ref(), Some(Some(problem)) if problem.kind == expected)
+            );
+        }
+    }
+
+    #[test]
+    fn acp_reply_bad_error_cannot_release_an_immediate_message() {
+        for reply in [
+            json!({"error":false}),
+            json!({"error":{}}),
+            json!({"error":{"code":-32800,"message":false}}),
+            json!({"error":{"code":-32800,"message":"cancelled"},"result":{"stopReason":"cancelled"}}),
+        ] {
+            let mut p = Probe::new(None, json!({}));
+            p.reply("session/new", json!({"result":{"sessionId":"chat"}}));
+            p.talk
+                .send("second".into(), "sample".into(), vec![], When::Now);
+            p.reply("session/prompt", reply);
+            assert_eq!(p.wire.try_recv().unwrap()["method"], "session/cancel");
+            p.blocked("second");
+        }
+    }
+
+    #[test]
+    fn acp_reply_valid_cancellation_releases_the_immediate_message_once() {
+        for reply in [
+            json!({"error":{"code":-32800,"message":"cancelled"}}),
+            json!({"result":{"stopReason":"cancelled"}}),
+        ] {
+            let mut p = Probe::new(None, json!({}));
+            p.reply("session/new", json!({"result":{"sessionId":"chat"}}));
+            p.talk
+                .send("second".into(), "sample".into(), vec![], When::Now);
+            p.reply("session/prompt", reply);
+            assert_eq!(p.wire.try_recv().unwrap()["method"], "session/cancel");
+            assert_eq!(p.wire.try_recv().unwrap()["method"], "session/prompt");
+            assert!(p.wire.try_recv().is_err());
+            assert!(p.talk.over.is_none());
+        }
+    }
+
+    #[test]
+    fn acp_reply_null_mode_result_differs_from_a_missing_reply() {
+        for reply in [json!({}), json!({"result":null}), json!({"result":{}})] {
+            let mut p = Probe::new(None, json!({}));
+            p.talk.setting = Setting::PlanFirst;
+            p.reply(
+                "session/new",
+                json!({"result":{
+                    "sessionId":"chat",
+                    "modes":{"currentModeId":"build","availableModes":[{"id":"plan","name":"Plan"}]}
+                }}),
+            );
+            let missing = reply.get("result").is_none();
+            p.reply("session/set_mode", reply);
+            if missing {
+                p.blocked("first");
+            } else {
+                assert_eq!(p.wire.try_recv().unwrap()["method"], "session/prompt");
+                assert!(p.talk.over.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn acp_reply_empty_load_result_and_valid_turn_still_work() {
+        for result in [json!(null), json!({}), json!({"configOptions":null})] {
+            let mut p = Probe::new(Some("saved"), json!({"loadSession":true}));
+            p.reply("session/load", json!({"result":result}));
+            p.send("second");
+            p.reply(
+                "session/prompt",
+                json!({"result":{"stopReason":"end_turn"}}),
+            );
+            let sent = p.wire.try_recv().unwrap();
+            assert_eq!(sent["method"], "session/prompt");
+            assert_eq!(sent["params"]["sessionId"], "saved");
+            assert!(p.talk.over.is_none());
+        }
+    }
 
     #[test]
     fn privacy_agent_errors_hide_sign_in_details() {

@@ -44,7 +44,7 @@ struct View {
     /// Counts every time it's shown or hidden, so that an old timer does nothing.
     turn: u64,
     /// The agent uses it at this moment. Then nothing counts as a click of the user, also when there was one just before.
-    agent: bool,
+    uses: super::PageUses,
     /// Meanwhile the page wanted to go to another site.
     left: bool,
     loading: bool,
@@ -325,7 +325,7 @@ fn set_up(
         base: String::new(),
         at: None,
         turn: 0,
-        agent: false,
+        uses: super::PageUses::default(),
         left: false,
         loading: false,
         error: None,
@@ -413,7 +413,7 @@ fn leave(app: &AppHandle, task: &str, url: &str, clicked: bool) {
         return;
     }
     let Some((core, agent)) =
-        view(task, |v| (v.core.clone(), v.agent, v.left = true)).map(|v| (v.0, v.1))
+        view(task, |v| (v.core.clone(), v.uses.active(), v.left = true)).map(|v| (v.0, v.1))
     else {
         return;
     };
@@ -873,7 +873,7 @@ fn act(app: &AppHandle, who: Who, what: Do, reply: Reply) {
                 }
                 let id = who.task.clone();
                 return shoot(&core, move |p| {
-                    if hidden && view(&id, |v| v.at.is_none() && !v.agent) == Some(true) {
+                    if hidden && view(&id, |v| v.at.is_none() && !v.uses.active()) == Some(true) {
                         let _ = controller.SetIsVisible(false);
                     }
                     let _ = reply.send(Ok(json!(p)));
@@ -918,21 +918,30 @@ fn act(app: &AppHandle, who: Who, what: Do, reply: Reply) {
             }
             Do::Last {} => Ok(()),
             Do::Now {} => return drop(reply.send(Ok(now(task).unwrap_or(Value::Null)))),
-            Do::Use {} => {
+            Do::Use { id } => {
                 // A page that nobody sees has to draw, or half of it stands still.
                 if let Some(true) = view(task, |v| {
-                    (v.at.is_none(), v.turn += 1, v.agent = true, v.left = false).0
+                    if !v.uses.begin(id) {
+                        return false;
+                    }
+                    v.turn += 1;
+                    v.left = false;
+                    v.at.is_none()
                 }) {
                     let _ = controller.SetIsVisible(true);
                     memory(&core, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
                 }
                 Ok(())
             }
-            Do::Rest {} => {
+            Do::Rest { id } => {
                 let turn = view(task, |v| {
-                    (v.turn += 1, v.agent = false, (v.at.is_none(), v.turn)).2
+                    if !v.uses.finish(&id) {
+                        return None;
+                    }
+                    v.turn += 1;
+                    v.at.is_none().then_some(v.turn)
                 });
-                if let Some((true, turn)) = turn {
+                if let Some(Some(turn)) = turn {
                     let (a, id) = (app.clone(), who.task.clone());
                     later(app, GOES_ON, move || {
                         if view(&id, |v| v.turn == turn) == Some(true) {
@@ -1011,7 +1020,7 @@ fn show(app: &AppHandle, task: &str, at: Option<Area>) {
     // Away at once, but it goes on drawing until its last picture is made.
     move_to(host, ASIDE, 0, None);
     // The agent still needs a rendering page. Rest starts cleanup after its last action.
-    if view(task, |v| !v.agent) == Some(true) {
+    if view(task, |v| !v.uses.active()) == Some(true) {
         put_away(app, task, turn);
     }
 }

@@ -4,11 +4,11 @@
 
 use super::{Do, Who, person, run, said, site};
 use crate::link;
-use protocol::{Call, Id, PageDo, PageSaid, Push};
+use protocol::{Id, PageDo, PageSaid, Push};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, Url};
+use tauri::{AppHandle, Emitter, Url};
 use tokio::time::sleep;
 
 const JS: &str = include_str!("agent.js");
@@ -24,7 +24,7 @@ const KEY: Duration = Duration::from_millis(70);
 const KEYS: usize = 60;
 
 /// `None` when it isn't a message for us.
-pub fn hear(app: &AppHandle, json: &str) -> bool {
+pub fn hear(app: &AppHandle, json: &str, replies: &link::PageReplies) -> bool {
     if !json.starts_with(r#"{"t":"page""#) {
         return false;
     }
@@ -36,12 +36,26 @@ pub fn hear(app: &AppHandle, json: &str) -> bool {
     }) = serde_json::from_str(json)
     {
         let app = app.clone();
-        tauri::async_runtime::spawn(async move { answer(app, id, task, project, what).await });
+        let replies = replies.clone();
+        tauri::async_runtime::spawn(async move {
+            if replies.is_closed() {
+                return;
+            }
+            let said = answer(app, &id, task, project, what, &replies).await;
+            replies.send(id, said);
+        });
     }
     true
 }
 
-async fn answer(app: AppHandle, id: Id, task: Id, project: Id, what: PageDo) {
+async fn answer(
+    app: AppHandle,
+    id: &str,
+    task: Id,
+    project: Id,
+    what: PageDo,
+    replies: &link::PageReplies,
+) -> PageSaid {
     let project = if project.is_empty() {
         task.clone()
     } else {
@@ -49,27 +63,39 @@ async fn answer(app: AppHandle, id: Id, task: Id, project: Id, what: PageDo) {
     };
     let said = match person(&app, task, &project) {
         Ok(who) => {
-            let done = act(&app, &who, what).await;
-            let _ = run(app.clone(), who, Do::Rest {}).await;
+            let done = act(&app, &who, id, what, replies).await;
+            let _ = run(app.clone(), who, Do::Rest { id: id.into() }).await;
             done
         }
         Err(why) => Err(why),
     };
-    let said = said.unwrap_or_else(|why| PageSaid {
+    said.unwrap_or_else(|why| PageSaid {
         ok: false,
         line: why,
         text: String::new(),
         url: String::new(),
         picture: None,
-    });
-    let _ = app
-        .state::<link::Link>()
-        .ask(Call::PageDone { id, said })
-        .await;
+    })
 }
 
-async fn act(app: &AppHandle, who: &Who, what: PageDo) -> Result<PageSaid, String> {
-    let go = |what: Do| run(app.clone(), who.clone(), what);
+fn connected(replies: &link::PageReplies) -> Result<(), String> {
+    if replies.is_closed() {
+        return Err("The window disconnected.".into());
+    }
+    Ok(())
+}
+
+async fn act(
+    app: &AppHandle,
+    who: &Who,
+    id: &str,
+    what: PageDo,
+    replies: &link::PageReplies,
+) -> Result<PageSaid, String> {
+    let go = |what: Do| async move {
+        connected(replies)?;
+        run(app.clone(), who.clone(), what).await
+    };
     let mut line = match &what {
         PageDo::Open { at } => {
             let to = match address(&who.top, at)? {
@@ -87,14 +113,14 @@ async fn act(app: &AppHandle, who: &Who, what: PageDo) -> Result<PageSaid, Strin
                 },
             };
             go(to).await?;
-            go(Do::Use {}).await?;
+            go(Do::Use { id: id.into() }).await?;
             "Opened."
         }
         _ if go(Do::Now {}).await?.is_null() => {
             return Err("No page is open. Open one first.".into());
         }
         _ => {
-            go(Do::Use {}).await?;
+            go(Do::Use { id: id.into() }).await?;
             ""
         }
     }
@@ -124,9 +150,11 @@ async fn act(app: &AppHandle, who: &Who, what: PageDo) -> Result<PageSaid, Strin
                 ));
             }
             for key in &keys {
+                // Once down, release this key even if its window disconnects.
+                connected(replies)?;
                 for way in ["down", "up"] {
                     let js = call("press", key, way);
-                    if let Err(no) = done(go(Do::Tame { js }).await?) {
+                    if let Err(no) = done(run(app.clone(), who.clone(), Do::Tame { js }).await?) {
                         return Ok(*no);
                     }
                     sleep(KEY).await;
@@ -143,7 +171,7 @@ async fn act(app: &AppHandle, who: &Who, what: PageDo) -> Result<PageSaid, Strin
         }
         _ => {}
     }
-    let now = still(app, who).await?;
+    let now = still(app, who, replies).await?;
     let mut said = PageSaid {
         ok: true,
         line,
@@ -211,6 +239,7 @@ async fn act(app: &AppHandle, who: &Who, what: PageDo) -> Result<PageSaid, Strin
         );
     }
     let picture = go(Do::Shot {}).await?;
+    connected(replies)?;
     said.picture = picture.as_str().map(Into::into);
     // The tab is there for the user from now on, also when it was never open.
     let at = crate::chats::label(app, &who.task);
@@ -226,10 +255,11 @@ fn said_open(task: &str, now: &Value) -> Value {
 }
 
 /// Waits until it doesn't load anymore.
-async fn still(app: &AppHandle, who: &Who) -> Result<Value, String> {
+async fn still(app: &AppHandle, who: &Who, replies: &link::PageReplies) -> Result<Value, String> {
     let begun = Instant::now();
     sleep(SETTLES).await;
     loop {
+        connected(replies)?;
         let now = run(app.clone(), who.clone(), Do::Now {}).await?;
         if now.is_null() {
             return Err("The page isn't open anymore.".into());
@@ -238,6 +268,7 @@ async fn still(app: &AppHandle, who: &Who) -> Result<Value, String> {
             if begun.elapsed() > SETTLES * 2 {
                 sleep(SETTLES).await;
             }
+            connected(replies)?;
             return run(app.clone(), who.clone(), Do::Now {}).await;
         }
         if begun.elapsed() > LOADS {

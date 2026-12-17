@@ -97,10 +97,14 @@ pub enum Do {
     Now {},
     /// The four below are only for the agent of the task: see `agent.rs`. It begins to use the page, which may be out of sight.
     #[serde(skip)]
-    Use {},
+    Use {
+        id: String,
+    },
     /// It's done for now. Out of sight, the page is given back after a while.
     #[serde(skip)]
-    Rest {},
+    Rest {
+        id: String,
+    },
     /// Runs in the page, in a world of its own.
     #[serde(skip)]
     Tame {
@@ -111,6 +115,29 @@ pub enum Do {
     /// As `Picture`, in base64 and not larger than an agent can use.
     #[serde(skip)]
     Shot {},
+}
+
+/// A request can still be releasing a key when a reconnected window starts
+/// another action on the same tab. Only the last matching Rest can put it away.
+#[cfg(any(windows, test))]
+#[derive(Default)]
+struct PageUses(std::collections::HashSet<String>);
+
+#[cfg(any(windows, test))]
+impl PageUses {
+    fn active(&self) -> bool {
+        !self.0.is_empty()
+    }
+
+    fn begin(&mut self, id: String) -> bool {
+        let first = !self.active();
+        self.0.insert(id);
+        first
+    }
+
+    fn finish(&mut self, id: &str) -> bool {
+        self.0.remove(id) && !self.active()
+    }
 }
 
 #[derive(Clone)]
@@ -236,4 +263,39 @@ fn rest() -> Duration {
 fn said(task: &str, mut what: Value) -> Value {
     what["task"] = json!(task);
     what
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_last_page_use_can_start_cleanup() {
+        for (first, last) in [("old", "new"), ("new", "old")] {
+            let mut uses = PageUses::default();
+            assert!(!uses.finish("did-not-start"));
+            assert!(uses.begin("old".into()));
+            assert!(!uses.begin("new".into()));
+            assert!(!uses.finish(first));
+            assert!(!uses.finish(first));
+            assert!(!uses.finish("did-not-start"));
+            assert!(uses.active());
+            assert!(uses.finish(last));
+            assert!(!uses.active());
+            assert!(!uses.finish(last));
+        }
+        let mut replacement = PageUses::default();
+        assert!(replacement.begin("reconnected".into()));
+        assert!(!replacement.finish("old"));
+        assert!(replacement.active());
+        assert!(replacement.finish("reconnected"));
+    }
+
+    #[test]
+    fn page_use_markers_are_private() {
+        for action in ["use", "rest"] {
+            let value = json!({ "do": action, "id": "test" });
+            assert!(serde_json::from_value::<Do>(value).is_err());
+        }
+    }
 }

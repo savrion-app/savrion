@@ -56,6 +56,11 @@
   .ov-det .answer small { display: block; margin: 0 }
   .ov-set { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding: 7px 0 } .ov-set > span { grid-column: 2 / 4; grid-row: 2; white-space: normal; overflow-wrap: anywhere } .ov-set .b { grid-column: 3; grid-row: 1; margin: 0 -11px 0 0 }
 }
+/* A merge from an earlier day shows the date as well as the time. */
+@container ov (max-width: 300rem) {
+  .ov-fold > b, .ov-fold > .ov-time { grid-column: 2 / -1 }
+  .ov-fold > .ov-time { padding-left: 0; text-align: left; white-space: normal }
+}
 /* Without a mouse nothing can wait until you point at it. */
 @media (hover: none) { .ov-run > .ov-more { opacity: 1; pointer-events: auto; position: relative !important; background: none !important; padding: 0 !important } .ov-run > .ov-time { visibility: visible !important } .ov-need .ov-dots { opacity: 1 } @container ov (max-width: 600rem) { .ov-run > .ov-more { grid-column: 3; grid-row: 2 } .ov-run > .ov-s { grid-column: 2 } .ov-more > .pm, .ov-more > .i { display: none } } }
 @media (forced-colors: active) { .ov-need.open { border: 1px solid CanvasText } .ov-strip { border: 1px solid CanvasText } .ov-segs i { background: GrayText } .ov-segs .in { background: CanvasText } .ov-write input { border: 1px solid CanvasText } }

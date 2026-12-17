@@ -613,7 +613,7 @@ impl Engine {
                 crate::find::Finder::find(e, &project, task.as_ref(), &text, &first, limit)
             }),
             PageDone { id, said } => {
-                self.pages.done(&id, said);
+                self.pages.done(&to.window, &id, said);
                 to.reply(Ok(Reply::Done));
             }
             FileKeep { name, data } => self.later(to, move |e| {
@@ -859,8 +859,8 @@ impl Engine {
         for task in self.hub.merges_nobody_sees() {
             self.call(Call::TaskMergeUndo { task }, nobody());
         }
+        self.pages.closed(window);
         if !self.hub.watched() {
-            self.pages.closed();
             self.pulls.nobody_sees(self);
         }
     }

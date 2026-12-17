@@ -72,6 +72,83 @@ await withEdge(async (p) => {
   await click('.web-h .b', 'Point at'); await until(p, `document.querySelector('.web-p[aria-busy=false] .web-i')`, 'pointing'); await wait(250); await p.key('Escape'); await until(p, `!document.querySelector('.web-p')`, 'Esc stops pointing')
   console.log('ok  notes')
 
+  // Hold a single picture read across both directions of a window handoff.
+  await open('still&site')
+  const task = await p.run(() => document.querySelector('.nav.task[title^="Fix double"]').dataset.key)
+  const draft = 'draft:' + task
+  await click('.box textarea'); await p.type('My draft')
+  for (const own of [false, true]) {
+    if (own) {
+      await p.open('?full&still&site&keep&chat=' + encodeURIComponent(task), true)
+      await until(p, () => document.querySelector('.box textarea')?.value.includes('First note'), 'the separate window has the note')
+      await click('.box textarea'); await p.key('End', { ctrl: true }); await p.type(' in this window')
+    }
+    if (!(await n('.web-h'))) await click('.runs .b', 'Open')
+    await until(p, fits, 'the page for a window handoff')
+    await click('.web-h .b', 'Point at')
+    await until(p, () => document.querySelector('.web-p[aria-busy=false] .web-i'), 'the page to mark')
+    const [x, y] = await p.run(() => { const r = document.querySelector('.web-p').getBoundingClientRect(); return [r.x + 100, r.y + 285] })
+    await press(x, y); await until(p, () => document.activeElement?.matches('.web-note textarea'), 'a note to save')
+    await p.type(own ? 'Second note' : 'First note'); await p.key('Enter'); await sees('1 note', '.web-b')
+    await p.run(() => {
+      const read = FileReader.prototype.readAsDataURL
+      FileReader.prototype.readAsDataURL = function (blob) {
+        if (blob.type !== 'image/png') return read.call(this, blob)
+        FileReader.prototype.readAsDataURL = read
+        window.finishNote = () => read.call(this, blob)
+      }
+    })
+    await click('.web-b .b', 'Add to message'); await until(p, () => window.finishNote, 'the note is saving')
+    await p.key('n', { ctrl: true, shift: true })
+    await p.run(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))
+    assert.equal(await p.run(() => window.asked.some((w) => w.do === 'open' || w.do === 'leave')), false, 'keep ownership until the note is saved')
+    if (!own) {
+      const other = await p.run((id) => {
+        const row = [...document.querySelectorAll('.nav.task')].find((e) => e.dataset.key !== id && e.checkVisibility())
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }))
+        return row.dataset.key
+      }, task)
+      await click('.menu .mi', 'Open in its own window')
+      await until(p, 'window.asked.some(w => w.do === "open" && w.task === ' + str(other) + ')', 'a different chat moves without waiting')
+    }
+    // The box is still editable during the handoff. A new paste starts after the original save check.
+    await click('.box textarea')
+    await p.run((name) => {
+      const read = FileReader.prototype.readAsDataURL
+      FileReader.prototype.readAsDataURL = function (blob) {
+        if (blob.name !== name) return read.call(this, blob)
+        FileReader.prototype.readAsDataURL = read
+        window.finishPaste = () => read.call(this, blob)
+      }
+      const data = new DataTransfer()
+      data.items.add(new File(['sample'], name, { type: 'text/plain' }))
+      document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, own ? 'second.txt' : 'first.txt')
+    await until(p, () => window.finishPaste && document.querySelector('.box')?.innerText.includes('Adding a file'), 'the later paste is pending')
+    await p.run(() => window.finishNote())
+    await until(p, 'localStorage.getItem(' + str(draft) + ')?.includes(' + str(own ? 'Second note' : 'First note') + ')', 'note saved first')
+    await p.run(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))
+    assert.equal(await p.run((id) => window.asked.some((w) => (w.do === 'open' && w.task === id) || w.do === 'leave'), task), false, 'wait for the paste started during the note save')
+    await p.run(() => window.finishPaste())
+    if (own) {
+      await until(p, () => window.asked.some((w) => w.do === 'leave' && w.then === 'open'), 'return to the main window')
+      await p.run(() => window.fromWindow({ is: 'close' }))
+      await until(p, () => window.asked.some((w) => w.do === 'done'), 'the draft going back')
+      const back = await p.run(() => window.asked.find((w) => w.do === 'done').draft)
+      assert.equal(JSON.parse(back[draft]), 'My draft\nNote 1: First note in this window\nNote 2: Second note')
+      const files = JSON.parse(back[draft + ':files'])
+      assert.equal(files.length, 6)
+      assert.deepEqual(files.map((file) => file.split(/[\\/]/).at(-1)).sort(), ['first.txt', 'page-note-1.png', 'page-note-1.txt', 'page-note-2.png', 'page-note-2.txt', 'second.txt'])
+    } else {
+      await until(p, 'window.asked.some(w => w.do === "open" && w.task === ' + str(task) + ')', 'move to a separate window')
+      assert.equal(await p.run((k) => JSON.parse(localStorage.getItem(k)), draft), 'My draft\nNote 1: First note')
+      const files = await p.run((k) => JSON.parse(localStorage.getItem(k)), draft + ':files')
+      assert.equal(files.length, 3)
+      assert.deepEqual(files.map((file) => file.split(/[\\/]/).at(-1)).sort(), ['first.txt', 'page-note-1.png', 'page-note-1.txt'])
+    }
+  }
+  console.log('ok  page notes follow the chat between windows')
+
   // Not running.
   await open('site&down&why'); await until(p, `document.querySelector('[data-tab=web]')`, 'the tab'); await click('[data-tab=web]'); await sees('isn’t running', '.web-n'); await wait(200); await shot('down')
   await p.run('window.up = true'); await click('.web-n .b', 'Runs'); await sees('Starting', '.web-n'); await until(p, fits, 'it comes by itself')

@@ -132,6 +132,7 @@ Full access is the default. Choose Ask me for individual approvals or Plan first
 - Use the agent’s own tools to sign out and manage credentials.
 
 ## Agents through ACP
+- A malformed reply can leave the outcome of an action unknown. Check the working folder before retrying. The automated checks use simulated agent responses.
 - The [setup guide](guide/agents.md) lists experimental presets for Grok Build, Copilot CLI, Antigravity, Kiro CLI and legacy Gemini CLI. The automated checks use simulated replies. Real Windows sign-in, permissions, model choices and resumed chats still need verification for each one. The local Ollama and LM Studio routes through OpenCode also need real tests.
 - Tried only with the pretend agent and with OpenCode 1.19.6 and a pretend model. Never with a real key or model, and no other real agent (Gemini, Goose) was tried.
 - An intermittent OpenCode test failure under load remains unexplained. Longer waits do not establish the cause.
@@ -251,6 +252,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Going on after a limit needs Savrion or its engine to run. With the computer asleep, it goes on when that wakes up.
 
 ## The browser tab
+- A connection can close after a page action has already reached the browser. Check the page before trying the action again. Forced window closure during a slow attachment save still needs testing.
 - In the Windows desktop test, a page received all 50 keystrokes from the pretend agent even though the test switched tabs during typing. Live model behaviour on real projects remains unverified.
 - A chat of Codex that began before this has no such tool: Codex only takes it when a chat begins. An ACP agent without http servers doesn't get it. OpenCode itself wasn't tried.
 - It needs Savrion's window. With the window closed the agent hears so and goes on.

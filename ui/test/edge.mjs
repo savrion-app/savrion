@@ -91,6 +91,13 @@ async function drive(use) {
     }
     await use({
       cdp, run, errors,
+      // Only inspect failed local assets on demand. Leave query strings and unrelated requests out of the log.
+      failedAssets: () => run(() => performance.getEntriesByType('resource').flatMap((entry) => {
+        const url = new URL(entry.name)
+        if (url.origin !== location.origin || url.hostname !== '127.0.0.1' || !/^\/assets\/[\w.-]+\.(js|css)$/.test(url.pathname)) return []
+        if (entry.responseStatus >= 400) return [`${url.pathname.slice(8)} HTTP ${entry.responseStatus}`]
+        return entry.responseStatus === 0 ? [`${url.pathname.slice(8)} no HTTP response`] : []
+      })),
       /// Files whose name fits are held back, as on a slow disk, until this is called without a name.
       slow: (files = null) => { slow.files = files; if (!files) for (const f of slow.held.splice(0)) f() },
       size: (width, height, dpr = 1) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false }),

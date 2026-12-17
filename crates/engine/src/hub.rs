@@ -77,10 +77,10 @@ impl Hub {
         s.windows.push(window.clone());
     }
 
-    /// Only to the newest window. False: there is none.
-    pub fn one_window(&self, push: &Push) -> bool {
+    /// Only the newest window receives the request. Return it so the reply can be matched.
+    pub fn one_window(&self, push: &Push) -> Option<Arc<Window>> {
         let window = lock(&self.0).windows.last().cloned();
-        window.inspect(|w| w.send(push)).is_some()
+        window.inspect(|w| w.send(push))
     }
 
     pub fn remove_window(&self, window: &Arc<Window>) {

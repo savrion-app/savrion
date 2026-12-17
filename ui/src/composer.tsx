@@ -52,7 +52,13 @@ type Draft = { text: string; files: string[]; texts: Record<string, string>; bor
 // In this page the box shows only the next draft. After a restart both are editable, never sent automatically.
 const pending = new Map<string, { first: Draft; next: Draft }>()
 // A paste may finish after switching chats. A restart check covers the entire window.
-const savingFiles = new Set<Promise<void>>(), unsaved = new Set<string>()
+const savingFiles = new Map<Promise<void>, string>(), unsaved = new Set<string>()
+// A page capture can keep saving after its tab or composer closes. Only its own chat needs to wait.
+const pageNotes = new Map<string, Promise<boolean>>()
+export function savePageNotes(id: string, add: () => Promise<boolean>) {
+  if (pageNotes.has(id)) { say('Still saving the previous page notes'); return }
+  pageNotes.set(id, add().catch(() => { say('Couldn’t add the page notes'); return false }).finally(() => pageNotes.delete(id)))
+}
 // A returning window owns the latest draft. Its saved copy includes any unconfirmed text.
 export function takeBackDraft(id: string) { pending.delete(id) }
 const draft = (id: string): Draft => { const k = 'draft:' + id; return pending.get(id)?.next ?? { text: keep.get(k, ''), files: keep.get(k + ':files', []), texts: keep.get(k + ':texts', {}), born: keep.get(k + ':born', null) } }
@@ -81,7 +87,20 @@ const boxes = new Map<string, {
 }>()
 export function savingDraft() {
   for (const box of boxes.values()) box.flush()
-  return savingFiles.size > 0 || unsaved.size > 0
+  return savingFiles.size > 0 || pageNotes.size > 0 || unsaved.size > 0
+}
+// A paste can start while a page note is being saved, and vice versa. The box can also be remounted.
+export async function saveBeforeMove(id: string) {
+  for (;;) {
+    boxes.get(id)?.flush()
+    const note = pageNotes.get(id), files = [...savingFiles].filter(([, task]) => task === id).map(([file]) => file)
+    if (!note && !files.length) {
+      if (unsaved.has(id)) say('Couldn’t save the draft in this chat')
+      return !unsaved.has(id)
+    }
+    const saved = await Promise.allSettled([note, ...files])
+    if (saved.some((r) => r.status === 'rejected' || r.value === false)) return false
+  }
 }
 /// Puts text in the box of any task, also when another chat is open.
 export function giveBack(id: string, text: string, files: string[], durable = false) {
@@ -151,7 +170,7 @@ export function Composer(p: Props) {
       else if (asText && gone.current) giveBack(p.id, asText, [])
       else if (asText) { toEnd.current = true; put({ text: joined(d.current.text, asText) }) }
     }).finally(() => { savingFiles.delete(x); adding.current.delete(x); setComing(adding.current.size) })
-    savingFiles.add(x); adding.current.add(x); setComing(adding.current.size)
+    savingFiles.set(x, p.id); adding.current.add(x); setComing(adding.current.size)
   }
   const bring = (b: Blob, name: string, asText?: string) => later(keepFile(b, name), asText)
 

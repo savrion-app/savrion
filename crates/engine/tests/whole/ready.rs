@@ -58,7 +58,23 @@ async fn the_copy_is_ready_before_the_agent_starts() {
         setup: new.clone(),
     };
     assert_eq!(setup(&mut w, set).await.saved, Some(new));
+    // The project reply and the task worker's update can arrive in either order.
+    // Wait for the worker itself to answer before allowing the agent's questions.
+    w.until("saved setup question cleared", |w| {
+        w.task(&first)
+            .question
+            .as_ref()
+            .is_none_or(|q| q.id != ask.question)
+    })
+    .await;
     let asked = w.allow_all(&first, TaskState::Ready).await;
+    let answers = w.chat(&first).await;
+    assert!(answers.iter().any(|e| matches!(
+        &e.body,
+        Body::Answered { question, given, .. }
+            if question == &ask.question
+                && given.first().is_some_and(|g| g.answers == ["saved"])
+    )));
     assert!(asked.iter().all(|q| q.id != ask.question));
     assert!(copy(&first).join(".env").exists() && copy(&first).join("out.txt").exists());
 
