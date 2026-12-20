@@ -119,13 +119,25 @@ impl Fake {
                     parent: r.parent.clone(),
                     asked: Some(r.who.asked.clone()),
                     role: r.who.role.clone(),
-                    model: r.who.model.clone(),
+                    model: r.who.model.clone().or_else(|| self.subagent_model.clone()),
                     stop: true,
                 },
             });
         }
         if let Some((step, begun)) = self.crowd[i].step.take() {
             self.ends_step(i, step, begun);
+        }
+        // The integration test releases the two final reports once its window
+        // has seen the main answer. Keep taking questions and Stop meanwhile.
+        let r = &self.crowd[i];
+        if r.who.background
+            && r.at + 1 == r.who.does.len()
+            && matches!(r.who.does.last(), Some(Does::Say(_)))
+            && let Some(gate) = std::env::var_os("SAVRION_FAKE_BACKGROUND_GATE")
+            && std::path::Path::new(&gate).exists()
+        {
+            self.crowd[i].due = Some(At::now() + Duration::from_millis(10));
+            return;
         }
         let Some(does) = self.crowd[i].who.does.get(self.crowd[i].at).cloned() else {
             // It waits for those it started itself.

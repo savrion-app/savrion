@@ -189,10 +189,22 @@ mod system {
 
     pub struct Listener(UnixListener, String);
 
+    // Socket permissions alone are not enforced the same way on every Unix.
+    // A matching account still has to pass Hello before it can become a window.
+    fn check_peer(user: libc::uid_t, peer: io::Result<libc::uid_t>) -> io::Result<()> {
+        if peer.is_ok_and(|uid| uid == user) {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::PermissionDenied.into())
+        }
+    }
+
     impl Listener {
         pub fn open(data: &Path, _random: &str) -> io::Result<Self> {
             let file = data.join("engine.sock");
-            let _ = std::fs::remove_file(&file);
+            if crate::place::socket_present(data)? {
+                std::fs::remove_file(&file)?;
+            }
             let listener = UnixListener::bind(&file)?;
             std::fs::set_permissions(&file, PermissionsExt::from_mode(0o600))?;
             Ok(Self(listener, file.to_string_lossy().into_owned()))
@@ -203,12 +215,70 @@ mod system {
         }
 
         pub async fn accept(&mut self) -> io::Result<UnixStream> {
-            Ok(self.0.accept().await?.0)
+            // SAFETY: geteuid takes no arguments and has no preconditions.
+            let user = unsafe { libc::geteuid() };
+            self.accept_for(user).await
+        }
+
+        async fn accept_for(&mut self, user: libc::uid_t) -> io::Result<UnixStream> {
+            let (stream, _) = self.0.accept().await?;
+            check_peer(user, stream.peer_cred().map(|peer| peer.uid()))?;
+            Ok(stream)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn unix_peer_requires_a_confirmed_matching_account() {
+            assert!(check_peer(501, Ok(501)).is_ok());
+            for peer in [
+                Ok(0),
+                Ok(502),
+                Err(io::ErrorKind::Unsupported.into()),
+                Err(io::ErrorKind::Interrupted.into()),
+            ] {
+                assert_eq!(
+                    check_peer(501, peer).unwrap_err().kind(),
+                    io::ErrorKind::PermissionDenied
+                );
+            }
+        }
+
+        #[tokio::test]
+        async fn unix_peer_rejection_closes_only_that_connection() {
+            use std::os::unix::fs::MetadataExt;
+            use tokio::io::AsyncReadExt;
+
+            let temp = tempfile::tempdir().unwrap();
+            std::fs::set_permissions(temp.path(), PermissionsExt::from_mode(0o700)).unwrap();
+            let mut listener = Listener::open(temp.path(), "sample").unwrap();
+            let mut first = UnixStream::connect(listener.name()).await.unwrap();
+            // Simulate the wrong expected account without changing user or process credentials.
+            let other = std::fs::metadata(temp.path()).unwrap().uid() ^ 1;
+            let denied = listener.accept_for(other).await.unwrap_err();
+            assert_eq!(denied.kind(), io::ErrorKind::PermissionDenied);
+            assert_eq!(first.read(&mut [0]).await.unwrap(), 0);
+
+            let _second = UnixStream::connect(listener.name()).await.unwrap();
+            assert!(listener.accept().await.is_ok());
         }
     }
 }
 
 pub use system::Listener;
+
+#[cfg(all(test, unix))]
+#[tokio::test]
+async fn listener_preserves_a_file_replacing_its_socket() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("engine.sock");
+    std::fs::write(&path, "unrelated").unwrap();
+    assert!(Listener::open(temp.path(), "sample").is_err());
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "unrelated");
+}
 
 #[cfg(all(test, windows))]
 mod tests {

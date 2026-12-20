@@ -32,8 +32,18 @@ export function usageWords(kind: string, l: Limit): string {
 }
 /// Only current limits belong in the ring's title.
 export const usageTitle = (a: Pick<AgentInfo, 'limits'>) => a.limits.filter(current).map((x) => `${x.name}: ${Math.round(x.used)}% used${x.resets ? `, starts again at ${clock(x.resets)}` : ''}`).join('\n')
-/// When a held message goes, in words: at a time, or when a limit starts again.
-export const heldWords = (q: { until?: string | null; limit?: string | null }) => (!q.until ? '' : q.limit ? `Goes at ${clock(q.until)}, when the ${q.limit.toLowerCase()} limit starts again` : `Goes at ${clock(q.until)}`)
+/// Match the engine's UTC timestamps. Date.parse alone silently rolls February 31 into March.
+export function validHoldTime(at?: string | null): boolean {
+  if (!at || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)$/.test(at)) return false
+  const ms = Date.parse(at)
+  return ms >= 0 && new Date(ms).toISOString().startsWith(at.slice(0, 19))
+}
+/// Even a damaged time keeps the message held until the user lets it go.
+export function heldWords(q: { until?: string | null; limit?: string | null }) {
+  if (q.until == null) return ''
+  if (!validHoldTime(q.until)) return 'Held · Invalid time'
+  return q.limit ? `Goes at ${clock(q.until)}, when the ${q.limit.toLowerCase()} limit starts again` : `Goes at ${clock(q.until)}`
+}
 
 /// When a move that waits happens, in words.
 export const movingWhen = (m: { at: string | null; limit: string | null }, from: string) => (m.at ? `at ${clock(m.at)}${m.limit ? `, or sooner when ${agentName(from as 'claude')} is used up` : ''}` : `when ${agentName(from as 'claude')} is used up`)

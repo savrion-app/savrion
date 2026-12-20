@@ -221,7 +221,12 @@ impl Git {
             }
             return Err(run::failed(" rev-parse", &out));
         }
-        let top = plain_path(Path::new(String::from_utf8_lossy(&out.out).trim_end()))?;
+        // Remove Git's line ending only. Whitespace can distinguish two Unix repositories.
+        let top = std::str::from_utf8(&out.out).map_err(|e| other("Git returned an unreadable folder name.", e))?;
+        let top = top.strip_suffix('\n').unwrap_or(top);
+        #[cfg(windows)]
+        let top = top.strip_suffix('\r').unwrap_or(top);
+        let top = plain_path(Path::new(top))?;
         // A part of a repository, such as a folder with letters in a home folder that is itself a repository. Nobody asked
         // for all of that, so the project is the folder that was chosen. It has no branch of its own: a copy has only this
         // folder, and a merge puts the files back in it. `above.rs` has the rest.

@@ -1,3 +1,5 @@
+import './side-shortcuts.css'
+import { appShortcut, selectMore } from './command'
 import { type KeyboardEvent as Key, memo, type MouseEvent as Click, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { openChecks } from './checks-open'
 import { openSetup } from './setup-open'
@@ -6,13 +8,12 @@ import { dragChat, SideTop } from './frame'
 import { B, count, cx, Dialog, Icon, Mark, Menu, type MenuItem, Ring } from './kit/kit'
 import { Planet } from './kit/planet'
 import { copy } from './md'
-import { OverviewNav, ovOnly } from './nav'
+import { OverviewNav } from './nav'
 import { shownName, shownText } from './shown'
-import { agentName, busy, elsewhere, keep, needsYou, onMoment, sAny, shell, shelved, Signal, useSignal, useTask, sWorld, useWorld, wins, world } from './store'
+import { agentName, elsewhere, keep, needsYou, onMoment, sAny, shell, shelved, Signal, useSignal, useTask, sWorld, useWorld, wins, world } from './store'
 import { chosen, laterBox } from './putaway'
 import { markOf, remove, rename, taskItems } from './tasks'
 import { accountName, eachAccount, rateKey, type Seen } from './accounts'
-import { addProject } from './start'
 import { fullest, usageTitle, usageWords } from './usage'
 import { part } from './part'
 import { away, byTop, CHATS, earlierCutoff, getNew, groupOf } from './works'
@@ -40,7 +41,7 @@ const picked = () => [...picks.all].map((id) => world.tasks.get(id)).filter((t):
 chosen.all = picked
 
 /// Text you wrote and didn't send, per task. It's read when you go to another screen, because only then it can have changed.
-const drafts = () => { const s = new Set<string>(); for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (k.startsWith('draft:')) s.add(k.slice(6).replace(/:files$/, '')) } return s }
+const drafts = () => { const s = new Set<string>(); for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (k.startsWith('draft:')) s.add(k.slice(6).replace(/:(files|follow)$/, '')) } return s }
 
 /// The list as it stands now, for selecting from one task to another.
 const drawn = { all: [] as Line[] }
@@ -55,6 +56,12 @@ function useLines(now: Id | null): Line[] {
     for (const l of all.values()) l.sort(byTop)
     return all
   }, [w.projects, w.tasks, sWorld.v, w.tasks.size, stamp])
+  // Switching between expanded groups only changes the highlight. Keep the rows and their height offsets.
+  const active = now ? w.tasks.get(now) : null
+  const reveal = active && !active.put.pinned && folds.all.has(old.has(active.id) ? EARLIER : groupOf(active)) ? active.id : null
+  return useMemo(() => sidebarLines(w, groups, off, reveal), [groups, off, reveal, sFolds.v])
+}
+function sidebarLines(w: typeof world, groups: Map<Id, Task[]>, off: number, now: Id | null): Line[] {
   // A project with only tasks from earlier isn't empty, it's calm. Then it says nothing.
   const busyOnce = new Set([...groups.get(EARLIER)!, ...groups.get(PINS)!].map((t) => t.project))
   const out: Line[] = [], put = (of: string, folded: boolean) => { for (const t of groups.get(of) ?? []) if (!folded || t.id === now) out.push({ k: 'task', key: t.id, t: t.id, of }) }
@@ -135,7 +142,7 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
   useLayoutEffect(() => { if (had.current && document.activeElement === document.body) el.current!.focus({ preventScroll: true }); had.current = el.current!.contains(document.activeElement) })
 
   const key = (e: Key) => {
-    if (e.ctrlKey || e.altKey) return
+    if (!appShortcut(e.nativeEvent) || e.ctrlKey || e.altKey) return
     const i = Math.max(0, lines.findIndex((l) => l.key === cur)), l = lines[i]
     if (!l) return
     const id = l.k === 'task' ? l.of : l.key, can = (x: Line | undefined) => !!x && x.k !== 'none' && x.k !== 'pins'
@@ -177,30 +184,18 @@ function range(to: Id) {
   const ids = drawn.all.flatMap((l) => (l.k === 'task' ? [l.key] : [])), a = ids.indexOf(picks.from), b = ids.indexOf(to)
   pick(a < 0 ? [to] : ids.slice(Math.min(a, b), Math.max(a, b) + 1))
 }
-/// The overview already shows every task. There the sidebar has one line per project: what needs you and what works in it.
+export const ProjectFilter = part(() => import('./project-filter').then((m) => m.ProjectFilter))
 function Projects() {
-  const w = useWorld(); useSignal(sAny); useSignal(ovOnly.s)
-  const live = [...w.tasks.values()].filter((t) => !t.deleted && !shelved(t))
-  return (
-    <nav className="side-l" aria-label="Projects">
-      {world.projects.size > 0 && <h2><span className="side-p"><span>Projects</span></span><B k="gho" h={24} icon="plus" lab="Open another folder" onClick={() => void addProject()} /></h2>}
-      {[...[...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), ...(live.some((t) => !t.project) ? [{ id: CHATS, name: 'Chats', folder: 'Without a folder' }] : [])].map((p) => {
-        const ts = live.filter((t) => groupOf(t) === p.id), you = ts.filter(needsYou).length, on = ts.filter(busy).length, cur = ovOnly.id === p.id
-        return <button key={p.id} type="button" className={cx('nav', cur && 'on')} aria-pressed={cur} title={shownName(p.folder)} onClick={() => ovOnly.set(cur ? null : p.id)}>
-          <Icon n={p.id === CHATS ? 'message-square' : 'folder-git-2'} /><span dir="auto">{shownText(p.name)}</span>
-          {(you > 0 || on > 0) && <small className="pc">{you > 0 && <><Mark s="ask" z={12} />{you}</>}{on > 0 && <><Mark s="work" z={12} />{on}</>}</small>}</button>
-      })}
-      <Horizon />
-    </nav>
-  )
+  return <nav className="side-l" aria-label="Projects"><Suspense fallback={null}><ProjectFilter /></Suspense><Horizon /></nav>
 }
 /// How much of a plan is used, as a ring, and when it runs out or starts again.
 function Usage({ a }: { a: Seen }) {
   const l = fullest(a)
   if (!l) return null
   const n = Math.min(100, Math.round(l.used)), words = usageWords(rateKey(a), l), name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
-  return <div className={cx('nav use', (n >= 85 || words.startsWith('runs out')) && 'tight')} title={usageTitle(a)}>
-    <Ring p={n} z={16} w={2.6} /><span title={name}>{name}</span>{!words.endsWith('% used') && <small>{words}</small>}</div>
+  const details = usageTitle(a)
+  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={name + ', ' + details + '. Open usage'} className={cx('nav use', (n >= 85 || words.startsWith('runs out')) && 'tight')} title={details}>
+    <Ring p={n} z={16} w={2.6} /><span title={name}>{name}</span>{!words.endsWith('% used') && <small>{words}</small>}</button>
 }
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {
@@ -237,7 +232,7 @@ export function Sidebar() {
     menu: open,
     open: (e, id) => {
       const t = world.tasks.get(id)!
-      if (e.ctrlKey) { const s = new Set(picks.all); if (!s.delete(id)) s.add(id); picks.from = id; pick(s) }
+      if (selectMore(e)) { const s = new Set(picks.all); if (!s.delete(id)) s.add(id); picks.from = id; pick(s) }
       else if (e.shiftKey) { const v = view(); if (!picks.from && 'task' in v) picks.from = v.task; range(id) }
       else { pick([]); picks.from = id; openTask(t) }
     },
@@ -254,6 +249,16 @@ export function Sidebar() {
       <SideTop />
       <button type="button" className={cx('nav', v.at === 'new' && 'on')} aria-current={v.at === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" /><span>New task</span><small>{keyOf('new')}</small></button>
       <OverviewNav />{w.clashes.length > 0 && <Suspense fallback={null}><PairNav /></Suspense>}
+      <button type="button" className="nav side-plugins" onClick={() => go({ at: 'settings', page: 'plugins' })}><Icon n="component" /><span>Plugins</span></button>
+      <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open([
+        { t: 'Pull requests', do: () => go({ at: 'pulls' }) },
+        { t: 'Issues', do: () => go({ at: 'issues' }) },
+        { t: 'Later', do: () => laterBox.open([]) },
+        null,
+        { t: 'Usage', do: () => go({ at: 'settings', page: 'usage' }) },
+        { t: 'Resources', do: () => go({ at: 'settings', page: 'resources' }) },
+        { t: 'Shortcuts', do: () => go({ at: 'settings', page: 'keys' }) },
+      ], e)}><Icon n="ellipsis" /><span>More</span></button>
       {v.at === 'overview' || v.at === 'pulls' || v.at === 'issues' ? <Projects /> : <List it={it.current} cur={cur} setCur={setCur} />}
       <div className="side-b">
         <Suspense fallback={null}><UpdateLine /></Suspense>

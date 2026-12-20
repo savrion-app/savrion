@@ -80,6 +80,11 @@ test('code colours can be read on every ground of code, in every theme', () => {
     for (const [k, c] of Object.entries(t.syntax[day])) for (const on of [g.p, g.r, g.qa, g.bg, ...t.codeGrounds[day]]) assert.ok(t.contrast(c, on) >= 4.5, `${skin} ${k} ${c} on ${on}: ${t.contrast(c, on).toFixed(2)}`)
   }
 })
+test('glass starts at ten percent and keeps saved choices', () => {
+  assert.equal(t.standard.glass, 10)
+  assert.equal(t.clean({}).glass, 10)
+  for (const glass of [0, 5, 30, 100]) assert.equal(t.clean({ glass }).glass, glass)
+})
 test('whatever was saved, the app starts', () => {
   for (const x of [null, 1, 'x', [], { keys: 5 }, { accent: 'red', text: 900, chat: "a';}", rows: {}, glass: 900, back: 'x', icon: 'red', logo: 'javascript:alert(1)', keys: { none: 'Ctrl Q', stop: 'Q', new: 7 } }]) assert.deepEqual(t.clean(x), t.standard)
   const good = { ...t.standard, accent: 200, text: 16, chat: 'Segoe UI', theme: 'paper', planet: 'both', glass: 35, back: 'own', battery: false, logo: 'data:image/webp;base64,AAAA', logoName: 'mine.svg', icon: 'none', contrast: 'high', corners: 'round', times: 'clock', syntax: 'few', keys: { new: 'Ctrl Q', side: '' } }

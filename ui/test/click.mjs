@@ -24,7 +24,7 @@ const has = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`
 
 await withEdge(async (p) => {
   const t0 = Date.now()
-  await p.size(1440, 900); await p.open('?empty&copies&speed=4')
+  await p.size(1440, 900); await p.open('?empty&copies&speed=4&holdfollowup')
   await until(p, has('What do you want to work on?'), 'the first start')
   await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('.box')?.innerText.includes('tidepool')`, 'the box') // A folder, and work in its own copy
   await until(p, `document.querySelector('textarea')`, 'the message box'); await wait(100)
@@ -63,7 +63,10 @@ await withEdge(async (p) => {
     await p.key('1', { alt: true }); await wait(50); await p.key('1', { alt: true }); await wait(200)
     assert.ok(await p.run(has('Run this command?')), 'the key first opens the lines, and twice fast is not a yes')
     // A small window needs a few pages.
-    for (let i = 0; i < 4 && (await card()).more; i++) { await p.run(() => document.querySelector('.unseen').click()); await wait(150) }
+    for (let i = 0; i < 4 && (await card()).more; i++) {
+      const before = await p.run(() => { const b = document.querySelector('.unseen'); const n = b?.innerText; b?.click(); return n })
+      if (before) await until(p, `document.querySelector('.unseen')?.innerText !== ${JSON.stringify(before)}`, 'the next page of the command', 3000)
+    }
     assert.equal((await card()).more, undefined); assert.equal((await card()).off, false)
     await wait(600); await p.key('1', { alt: true }); await until(p, `!document.querySelector('.cmd')`, 'allowed after all')
   }
@@ -96,7 +99,7 @@ await withEdge(async (p) => {
           } else if (what < 8) { const k = keys[rnd(keys.length)]; log.push('key ' + JSON.stringify(k)); await p.key(...k) }
           else if (what < 9) { log.push('type'); await p.type(['hello ', 'a`b` **c**\n', 'ü漢字🙂', 'x'.repeat(300)][rnd(4)]) }
           else { log.push('wheel'); await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: rnd(w), y: rnd(h), deltaX: 0, deltaY: rnd(2000) - 1000 }) }
-          if (i % 5 === 0) { await wait(30); assert.equal(await p.run(() => !document.querySelector('.app') ? 'no window' : document.body.innerText.length <= 20 ? 'an empty screen' : document.body.innerText.includes('This screen broke') ? document.querySelector('.raw')?.textContent ?? 'broke' : ''), '', 'the screen is empty or broken') }
+          if (i % 5 === 0) { await wait(30); assert.equal(await p.run(() => !document.querySelector('.app') ? 'no window' : document.body.innerText.length <= 20 ? 'an empty screen ' + JSON.stringify({ view: localStorage.view, text: document.body.innerText, sections: Array.from(document.querySelectorAll('.app > *, .body > *, .chat > *'), e => e.className), focus: document.activeElement?.tagName }) : document.body.innerText.includes('This screen broke') ? document.querySelector('.raw')?.textContent ?? 'broke' : ''), '', 'the screen is empty or broken') }
           assert.deepEqual(p.errors, [])
         }
       }

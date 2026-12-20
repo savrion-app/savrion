@@ -1,22 +1,22 @@
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { battery } from './battery'
 import { B, cx, Icon } from './kit/kit'
 import { Logo } from './logo'
 import { background as toBack, logo as toLogo, picture } from './picture'
 import { roam, Select, Switch } from './setkit'
 import { useSignal } from './store'
-import { type AccentName, accentNames, change, LIME, ofLch, palette, type Settings, settings, standard, useSettings } from './theme'
+import { type AccentName, accentNames, change, grounds, LIME, ofLch, palette, type Settings, settings, standard, useSettings } from './theme'
 import { move, say, type Skin, type Theme, themes } from './ui'
+import './look.css'
 
 /// Settings, Appearance, Look.
 
-export const skinNames: Record<Theme, string> = { system: 'Match Windows', dark: 'Dark', light: 'Light', black: 'Black', nebula: 'Nebula', fjord: 'Fjord', moss: 'Moss', paper: 'Paper' }
-/// The sidebar, the page, a box, a line and text.
-const skins: Record<Skin, string[]> = {
-  dark: ['#16171A', '#1F2023', '#2A2B2F', '#3E4146', '#EDEEF0'], light: ['#F3F4F5', '#FFFFFF', '#F3F4F5', '#CDD0D5', '#16171A'], black: ['#000000', '#050506', '#17181B', '#2A2C30', '#EDEEF0'],
-  nebula: ['#0C0916', '#151122', '#211B34', '#3B3257', '#EDEEF0'], fjord: ['#091217', '#0F1B22', '#182A33', '#2C434F', '#EDEEF0'], moss: ['#0C110D', '#131A14', '#1E2920', '#35463A', '#EDEEF0'], paper: ['#EFEBE3', '#FAF7F0', '#F0ECE4', '#CFC8BA', '#1C1A16'],
-}
-const Mini = ({ of: [side, page, box, line, text], half }: { of: string[]; half?: boolean }) => {
+const platform = globalThis.navigator?.platform ?? ''
+const system = /^Win/i.test(platform) ? 'Match Windows' : /^Mac/i.test(platform) ? 'Match macOS' : 'Match system'
+export const skinNames: Record<Theme, string> = { system, dark: 'Dark', light: 'Light', black: 'Black', nebula: 'Nebula', fjord: 'Fjord', moss: 'Moss', paper: 'Paper' }
+const lines: Record<Skin, string> = { dark: '#33363B', light: '#CDD0D5', black: '#2A2C30', nebula: '#3B3257', fjord: '#2C434F', moss: '#35463A', paper: '#CFC8BA' }
+const Mini = ({ of, half }: { of: Skin; half?: boolean }) => {
+  const { bg: side, p: page, r: box, t: text } = grounds[of], line = lines[of]
   const bar = (width: string, background: string, i: number) => <i key={i} style={{ width, background }} />
   return <span className={cx('mini', half && 'half')}><i style={{ background: side }}>{['70%', '90%', '60%', '80%'].map((w, i) => bar(w, i === 1 ? text : line, i))}</i><b style={{ background: page }}>{bar('34%', text, 0)}<i className="mini-b" style={{ background: box }}><i style={{ background: text }} /></i>{['78%', '62%'].map((w, i) => bar(w, line, i + 2))}</b></span>
 }
@@ -32,9 +32,10 @@ let mine = LIME
 export function Accents() {
   const { accent } = useSettings(), own = typeof accent === 'number'
   if (own) mine = accent
-  return <div className="orbs" role="radiogroup" aria-label="Colour" onKeyDown={roam}><span aria-hidden>{nameOf(accent)}</span>
+  return <><div className="orbs" role="radiogroup" aria-label="Colour" onKeyDown={roam}><span aria-hidden>{nameOf(accent)}</span>
     {accentNames.map((a) => <button key={a} type="button" className="orb" role="radio" aria-checked={a === accent} aria-label={nameOf(a)} title={nameOf(a)} tabIndex={a === accent ? 0 : -1} onClick={() => change({ accent: a })}><Orb a={a} />{a === accent && <Check z={10} />}</button>)}
     <button type="button" className={cx('orb', !own && 'new')} role="radio" aria-checked={own} aria-label="Your own colour" title="Your own colour" tabIndex={own ? 0 : -1} onClick={() => change({ accent: mine })}>{own ? <><Orb a={accent} /><Check z={10} /></> : <Icon n="plus" z={14} />}</button></div>
+    {own && <Hue hue={accent} />}</>
 }
 // The bar begins at red.
 const RED = 25, hues = `linear-gradient(90deg, ${Array.from({ length: 13 }, (_, i) => ofLch([0.68, 0.16, RED + i * 30])).join(', ')})`
@@ -92,7 +93,19 @@ export function BackPick() {
 }
 export function Glass() {
   const { glass } = useSettings()
-  return <div className="glass-r"><input type="range" min={0} max={100} step={5} value={glass} aria-label="Glass" aria-valuetext={glass ? `${glass}%` : 'Off'} style={{ '--at': glass / 100 } as CSSProperties} onChange={(e) => change({ glass: +e.target.value })} /><span aria-hidden>{glass ? `${glass}%` : 'Off'}</span></div>
+  const id = useId()
+  const [contrast] = useState(() => matchMedia('(forced-colors: active)'))
+  const [forced, setForced] = useState(contrast.matches)
+  useEffect(() => {
+    const sync = () => setForced(contrast.matches)
+    contrast.addEventListener('change', sync)
+    sync()
+    return () => contrast.removeEventListener('change', sync)
+  }, [contrast])
+  return <>
+    <div className="glass-r"><input type="range" min={0} max={100} step={5} value={glass} aria-label="Glass" aria-describedby={forced ? id : undefined} aria-valuetext={glass ? `${glass}%` : 'Off'} style={{ '--at': glass / 100 } as CSSProperties} onChange={(e) => change({ glass: +e.target.value })} /><span aria-hidden>{glass ? `${glass}%` : 'Off'}</span></div>
+    {forced && <small id={id} role="status" style={{ flexBasis: '100%' }}>High contrast turns Glass off. Your setting is saved.</small>}
+  </>
 }
 const Item = ({ t, note, children }: { t: string; note?: string; children: ReactNode }) => <div className="look"><div><b>{t}</b>{note && <small>{note}</small>}</div>{children}</div>
 export function Look() {
@@ -100,14 +113,14 @@ export function Look() {
   return <div className="set-in">
     <h2>Theme</h2>
     <div className="skins" role="radiogroup" aria-label="Theme" onKeyDown={roam}>{themes.map((k) => <button key={k} type="button" className="skin" role="radio" aria-checked={s.theme === k} tabIndex={s.theme === k ? 0 : -1} onClick={() => change({ theme: k })}>
-      <span aria-hidden><Mini of={k === 'system' ? skins.dark : skins[k]} />{k === 'system' && <Mini half of={skins.light} />}{s.theme === k && <Check z={13} />}</span><b>{skinNames[k]}</b></button>)}</div>
-    <div className="look"><div><b>Colour</b><small>For the logo, planet, switches and the send button. Agents and statuses keep theirs.</small></div><Accents />{typeof s.accent === 'number' && <Hue hue={s.accent} />}</div>
+      <span aria-hidden><Mini of={k === 'system' ? 'dark' : k} />{k === 'system' && <Mini half of="light" />}{s.theme === k && <Check z={13} />}</span><b>{skinNames[k]}</b></button>)}</div>
+    <div className="look"><div><b>Colour</b><small>For the logo, planet, switches and the send button. Agents and statuses keep theirs.</small></div><Accents /></div>
     <Item t="Logo" note="Your own image in the sidebar and on the start screen. It stays on this computer."><LogoPick /></Item>
     <Item t="App icon" note="In the taskbar and the tray, in your colour. Automatic fits a dark or light taskbar."><IconPick /></Item>
     <h2 className="look-h">Background and glass</h2>
     <Item t="Background" note={s.glass ? 'A built-in one, or your own image. Images stay on this computer.' : 'Shows through once glass is on. Images stay on this computer.'}><BackPick /></Item>
+    <Item t="Planet" note="Show the planet on the start screen or beside your tasks too."><PlanetPick /></Item>
     <Item t="Glass" note="How much of the background shows through. Code stays on a plain background."><Glass /></Item>
     <Item t="Turn glass off on battery" note={s.glass && s.battery && battery.on ? 'This computer runs on its battery now, so glass is off.' : undefined}><Switch label="Turn glass off on battery" on={s.battery} set={(battery) => change({ battery })} /></Item>
-    <Item t="Planet"><PlanetPick /></Item>
   </div>
 }

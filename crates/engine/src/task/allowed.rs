@@ -285,6 +285,11 @@ impl Worker {
     /// What an approved plan goes on with: what it was before Plan first. A task that began with Plan first got the
     /// user's usual one from the window.
     pub(super) fn after_plan(&self) -> Setting {
-        self.extra.before_plan.unwrap_or(Setting::OnItsOwn)
+        after_plan(&self.extra)
     }
+}
+
+/// Shared with the review of a scheduled first message.
+pub(super) fn after_plan(extra: &Extra) -> Setting {
+    extra.before_plan.unwrap_or(Setting::OnItsOwn)
 }

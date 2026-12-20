@@ -153,7 +153,32 @@ impl Chat {
                     }
                     _ => "",
                 };
-                format!("{to} answers now in place of {from}{why}.")
+                let (thread, turn) = (text(&p["threadId"]), text(&p["turnId"]));
+                if !thread.is_empty()
+                    && self.main.as_deref() != Some(thread)
+                    && let Some(h) = self.helpers.iter_mut().find(|h| h.thread == thread)
+                {
+                    // A late warning can describe a previous turn. Keep the warning, but
+                    // only change the model of a helper still working on that exact turn.
+                    if !h.done
+                        && !turn.is_empty()
+                        && self.turns.get(thread).map(String::as_str) == Some(turn)
+                        && !to.trim().is_empty()
+                        && h.model.as_deref() != Some(to)
+                    {
+                        h.model = Some(to.into());
+                        let info = Body::HelperInfo {
+                            id: h.id.clone(),
+                            model: h.model.clone(),
+                            tokens: None,
+                            stop: None,
+                        };
+                        self.body(None, info);
+                    }
+                    format!("Codex switched a subagent from {from} to {to}{why}.")
+                } else {
+                    format!("{to} answers now in place of {from}{why}.")
+                }
             }
             "warning" => text(&p["message"]).trim().to_string(),
             _ => {

@@ -21,6 +21,22 @@ enum Act {
 
 type Tasks = HashMap<Id, Task>;
 
+// A scheduled first message is Answered before its first turn. A cancellation
+// can leave the same state and settings events, but still no completed turn.
+pub(super) fn observed(t: &Task, started: impl FnOnce() -> bool) -> bool {
+    if t.queue.first().is_some_and(|q| q.schedule.is_some()) {
+        return false;
+    }
+    if t.state == TaskState::Answered && t.since == t.created {
+        return t.seq != 0 && started();
+    }
+    true
+}
+
+pub(super) fn has_turn(extra: Option<&store::Extra>) -> bool {
+    extra.is_some_and(|x| x.turn != 0 || !x.start.is_empty())
+}
+
 /// Runs as long as the engine does.
 pub async fn run(e: Arc<Engine>) {
     loop {
@@ -177,12 +193,18 @@ impl Auto {
 
     /// Tasks that ended since the last look, for the automations that wait for that.
     fn tasks_ended(&self, e: &Engine, s: &mut State, tasks: &Tasks) {
-        let now = tasks.values().map(|t| (t.id.clone(), t.state)).collect();
-        // The first look only learns how things are.
-        let Some(known) = s.known.replace(now) else {
-            return;
-        };
-        for t in tasks.values().filter(|t| t.deleted.is_none()) {
+        let mut now = HashMap::with_capacity(tasks.len());
+        let known = s.known.take();
+        for t in tasks.values() {
+            // Only ambiguous answers need the shared turn data.
+            if !observed(t, || has_turn(lock(&e.extras).get(&t.id))) {
+                continue;
+            }
+            now.insert(t.id.clone(), t.state);
+            // The first look only learns how things are.
+            let Some(known) = known.as_ref().filter(|_| t.deleted.is_none()) else {
+                continue;
+            };
             let was = known.get(&t.id).copied();
             let done = was.is_none_or(busy)
                 && matches!(
@@ -203,7 +225,8 @@ impl Auto {
             let waits =
                 |k: &Kept| k.live() && k.a.plan.project == t.project && wanted(&k.a.plan.starts);
             if (done || merged) && s.all.iter().any(waits) {
-                let outside = about(e, t, merged);
+                let extra = lock(&e.extras).get(&t.id).cloned();
+                let outside = about(e, t, merged, extra);
                 happened(s, &t.project, |starts| {
                     let why = AutoWhy::Task {
                         task: t.id.clone(),
@@ -214,6 +237,7 @@ impl Auto {
                 });
             }
         }
+        s.known = Some(now);
     }
 
     /// Gives true when files changed before this engine began.
@@ -575,6 +599,7 @@ impl Auto {
         drop(s);
         let started = written.and_then(|()| {
             let call = Call::TaskStart {
+                subagent_model: None,
                 project: p.project,
                 text: words::message(&p.text, &cause, found.as_deref(), may_post),
                 files: vec![],
@@ -767,7 +792,7 @@ fn comments(e: &Engine, t: &Task, events: &[Event], cause: Option<&Cause>) -> Ve
 
 /// What a finished task did, for an automation that starts after it: the last words of its agent, and its changes when
 /// they aren't in the project yet.
-fn about(e: &Engine, t: &Task, merged: bool) -> Option<String> {
+fn about(e: &Engine, t: &Task, merged: bool, extra: Option<store::Extra>) -> Option<String> {
     let (events, _) = e.store.read(&t.chat, None, 400).ok()?;
     let said = events.iter().rev().find_map(|ev| match &ev.body {
         Body::Agent { text, .. } if ev.helper.is_none() => Some(text),
@@ -776,7 +801,6 @@ fn about(e: &Engine, t: &Task, merged: bool) -> Option<String> {
     let mut all = said
         .map(|s| format!("The last message of its agent:\n{s}\n"))
         .unwrap_or_default();
-    let extra = lock(&e.extras).get(&t.id).cloned();
     let start = extra
         .as_ref()
         .map(|x| x.start.clone())
@@ -807,4 +831,122 @@ fn about(e: &Engine, t: &Task, merged: bool) -> Option<String> {
         }
     }
     Some(e.store.hidden(&t.chat, &all)).filter(|a| !a.is_empty())
+}
+
+#[cfg(test)]
+mod first_turn {
+    use super::*;
+
+    fn setup(path: &Path) -> Arc<Engine> {
+        let e = Engine::open(path, true).unwrap();
+        let project = Project {
+            id: "p".into(),
+            name: "test".into(),
+            folder: path.to_string_lossy().into_owned(),
+            base: None,
+            tasks: 0,
+            used: time::now(),
+            works: None,
+        };
+        e.store.put_project(&project).unwrap();
+        e.hub.change(Change::Project { project });
+        let plan = AutoPlan {
+            name: "Check".into(),
+            project: "p".into(),
+            text: "Check the change".into(),
+            agent: AgentKind::Fake,
+            model: None,
+            effort: None,
+            setting: Setting::AskMe,
+            starts: Starts::Task { merged: false },
+            first: None,
+            catch_up: true,
+            limit: AutoLimit::default(),
+            pause_after: None,
+            works: None,
+            after_plan: None,
+            posts: false,
+        };
+        e.auto.set(&e, None, plan, true).unwrap();
+        e
+    }
+
+    fn pending() -> Task {
+        let mut t: Task = serde_json::from_value(serde_json::json!({
+            "id": "t", "project": "p", "chat": "c", "title": "test", "agent": "fake",
+            "setting": "ask_me", "state": "answered", "since": "", "created": "", "seq": 0,
+            "lines": {"files":0, "added":0, "removed":0}, "queue": [], "works": "copy"
+        }))
+        .unwrap();
+        let mut q = task::message("Later".into(), vec![], When::AfterStep).unwrap();
+        q.schedule = Some(Schedule {
+            at: 1,
+            review: false,
+            revision: "saved".into(),
+            after_plan: None,
+        });
+        t.queue.push(q);
+        t
+    }
+
+    // Exercise only observations. No background tick, sleep or agent is needed.
+    fn observe(e: &Engine, tasks: &[&Task]) -> usize {
+        let snapshot = tasks
+            .iter()
+            .map(|t| (t.id.clone(), (**t).clone()))
+            .collect();
+        let mut s = lock(&e.auto.s);
+        e.auto.tasks_ended(e, &mut s, &snapshot);
+        s.all[0].queue.len()
+    }
+
+    #[tokio::test]
+    async fn cancellation_does_not_hide_the_first_real_answer() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = setup(tmp.path());
+        let mut t = pending();
+        lock(&e.extras).insert(t.id.clone(), store::Extra::default());
+        assert_eq!(observe(&e, &[]), 0);
+        assert_eq!(observe(&e, &[&t]), 0);
+        t.queue.clear();
+        assert_eq!(observe(&e, &[&t]), 0);
+        t.seq = 1; // A setting changed before sending.
+        assert_eq!(observe(&e, &[&t]), 0);
+        t.seq = 3;
+        t.since = time::now();
+        lock(&e.extras).get_mut(&t.id).unwrap().turn = 1;
+        assert_eq!(observe(&e, &[&t]), 1);
+        assert_eq!(observe(&e, &[&t]), 1);
+    }
+
+    #[tokio::test]
+    async fn a_first_answer_before_the_first_tick_counts_without_replaying_old_work() {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = setup(tmp.path());
+        let mut t = pending();
+        let mut old = t.clone();
+        old.id = "previous".into();
+        old.chat = "previous".into();
+        old.queue.clear();
+        old.seq = 4;
+        old.since = time::now();
+        let finished = store::Extra {
+            turn: 1,
+            ..store::Extra::default()
+        };
+        e.store.put_task(&old, &finished).unwrap();
+        e.store.put_task(&t, &store::Extra::default()).unwrap();
+        drop(e);
+
+        let e = Engine::open(tmp.path(), true).unwrap();
+        assert!(e.hub.has_task(&old.id) && e.hub.has_task(&t.id));
+        t.queue.clear();
+        t.seq = 4;
+        t.since = time::now();
+        lock(&e.extras).get_mut(&t.id).unwrap().turn = 1;
+        assert_eq!(observe(&e, &[&old, &t]), 1);
+        assert_eq!(observe(&e, &[&old, &t]), 1);
+        let s = lock(&e.auto.s);
+        assert!(matches!(&s.all[0].queue[0].why, AutoWhy::Task { task, .. } if task == &t.id));
+    }
 }

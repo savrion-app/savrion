@@ -10,6 +10,15 @@ const tests = [
   'windows', 'files', 'feedback', 'updates', 'allowed', 'pending',
   'merge-name', 'agent-presets', 'check-results', 'update-drafts', 'approval-copy',
   'agent-disappears',
+  'attachment-retry', 'schedule-conflict-first', 'schedule-conflict-quota',
+  'appearance-design', 'changes-design', 'model-pages', 'permissions-design',
+  'schedule-location', 'schedule-recovery', 'settings-design', 'settings-meters',
+  'settings-privacy-layout', 'sidebar-design', 'sounds-events', 'startup-projects',
+  'startup-ready', 'startup-toast', 'subagent-model', 'support',
+  'overview-helpers', 'overview-actions', 'pull-change-warning', 'settings-loading', 'schedule-workplace', 'schedule-owner', 'schedule-next-time', 'schedule-remount', 'schedule-edit', 'scheduled-helper', 'settings-shortcut-search',
+  'plugins-attention', 'startup-chat',
+  'detached-close', 'schedule-destination', 'schedule-returned', 'startup-stall', 'glass-contrast',
+  'palette-draft', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'overview-handoff', 'overview-owner', 'schedule-retry', 'back', 'motion', 'first-crash',
 ]
 const [mode, part] = process.argv.slice(2)
 const list = mode === '--list'

@@ -1,14 +1,13 @@
-import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { tell, undoMerge, useLeft } from './ask'
-import { AgentLogo, B, cx, Mark, Menu, Ring } from './kit/kit'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { undoMerge, useLeft } from './ask'
+import { B, cx, Mark, Ring } from './kit/kit'
 import { Logo } from './logo'
-import { agentName, mine, sAny, shell, useSignal, useTask, useWorld, withShell, world, keep } from './store'
-import { Deleting, intoOf, mergeNow, renames, taskItems } from './tasks'
+import { agentName, mine, sAny, shell, useSignal, withShell, world, keep } from './store'
+import { Deleting, intoOf, mergeNow } from './tasks'
 import { keyOf, useSettings } from './theme'
-import { part } from './part'
+import { part, piece } from './part'
 import type { Task } from './types'
-import { Place } from './where'
-import { act, canBack, canForward, go, narrow, nextTask, speak, sSpeak, say, sToast, spoken, step, type Told, told, toggleSide, togglePanel, unsay, useCol, useLayer, useUi, useView, view, waitingTasks } from './ui'
+import { canBack, canForward, go, narrow, speak, sSpeak, say, sToast, spoken, step, type Told, told, toggleSide, unsay, useCol, useUi, useView, view, waitingTasks } from './ui'
 
 // ---------- the title bar
 
@@ -67,35 +66,7 @@ export function dragChat(e: React.PointerEvent, id: string) {
   if (e.button || e.ctrlKey || e.shiftKey) return
   const n = e.nativeEvent, el = e.currentTarget as HTMLElement; void import('./dragchat').then((m) => m.begin(n, el, id))
 }
-export function TaskTitle({ id }: { id: string }) {
-  useWorld()
-  const t = useTask(id), u = useUi(), mirrored = useSettings().sidebar === 'right'; useSignal(sAny)
-  const [edit, setEdit] = useState(() => renames.id === id), [menu, setMenu] = useState<false | 'window' | 'task'>(false), { on, many } = useCol()
-  useLayoutEffect(() => { if (!on) return; act.rename = () => setEdit(true); return () => { act.rename = undefined } }, [on])
-  useEffect(() => { renames.id = null }, [])
-  if (!t) return <TitleBar />
-  const others = waitingTasks().some((x) => x.id !== id), inChat = view().at === 'chat'
-  return <>
-    <TitleBar right={<>
-      {others && !many && <B k="gho" icon="arrow-down" className="next" lab={`Next that needs you, ${keyOf('next')}`} keys={keyOf('next')} onClick={nextTask}><span>Next that needs you</span></B>}
-      {inChat && <B k="gho" icon={mirrored ? 'panel-left' : 'panel-right'} lab={`${u.panel ? 'Hide' : 'Show'} the changes, ${keyOf('panel')}`} onClick={togglePanel} />}
-      <span className="drop down"><B k="gho" icon="ellipsis" lab="More for this task" aria-haspopup="menu" aria-expanded={!!menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(menu ? false : mine ? 'window' : 'task')} />{menu === 'window' && <Suspense fallback={null}><OwnMenu close={() => setMenu(false)} more={() => setMenu('task')} /></Suspense>}{menu === 'task' && <Menu className="end" label="This task" close={() => setMenu(false)} items={taskItems([t])} />}</span>{many && <Suspense fallback={null}><ColActs id={id} /></Suspense>}</>}>
-      <AgentLogo a={t.agent} z={15} />
-      {edit ? <Rename t={t} done={() => setEdit(false)} /> : <h1 title={t.title} dir="auto" data-tauri-drag-region={many ? undefined : true} onPointerDown={many ? (e) => dragChat(e, id) : undefined} onMouseDown={(e) => {
-        // The second press would also maximise the window, because the title bar drags and does that too. So it stops here.
-        if (e.button === 0 && e.detail === 2) { e.preventDefault(); e.stopPropagation(); setEdit(true) }
-      }}>{t.title}</h1>}
-      <Place task={t} />
-    </TitleBar>
-  </>
-}
-function Rename({ t, done }: { t: Task; done: () => void }) {
-  const el = useRef<HTMLInputElement>(null), over = useRef(false)
-  useLayer(done)
-  useLayoutEffect(() => { el.current!.select() }, [])
-  const save = () => { if (over.current) return; over.current = true; const v = el.current!.value.trim(); if (v && v !== t.title) void tell({ cmd: 'task.set', args: { task: t.id, title: v, setting: null, model: null, effort: null } }); done(); act.focus?.() }
-  return <input ref={el} className="rename" dir="auto" aria-label="Name of the task" defaultValue={t.title} autoFocus onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
-}
+export const TaskTitle = piece<{ id: string }>(() => import('./task-title').then(m => m.TaskTitle), () => <TitleBar />)
 
 // ---------- small words at the bottom, and what a screen reader hears
 
@@ -138,6 +109,7 @@ export function Toast() {
   const [seen, setSeen] = useState('')
   // Always right above the message box or the bar at the bottom, so that it never lies over a button you need.
   useLayoutEffect(() => {
+    if (!now.length && !done.length && !told.length) return
     const place = () => {
       const on = document.querySelector('.col.on'), m = (on ?? document.querySelector('.app > main, main.app, .set-page'))?.getBoundingClientRect(), low = (on ?? document).querySelector('.dock, .review > .bar, .start .first-m')?.getBoundingClientRect(), a = el.current!
       a.style.left = `${m?.left ?? 0}px`; a.style.bottom = `${Math.min(innerHeight - 160, low ? innerHeight - low.top + 10 : 24)}px`
@@ -145,7 +117,6 @@ export function Toast() {
       setSeen([...document.querySelectorAll<HTMLElement>('[data-merge]')].filter((x) => { const r = x.getBoundingClientRect(); return r.top >= 40 && r.bottom <= innerHeight }).map((x) => x.dataset.merge).join(' '))
     }
     place()
-    if (!now.length && !done.length && !told.length) return
     const i = setInterval(place, 150); return () => clearInterval(i)
   })
   const own = (t: Task) => ('task' in v && v.task === t.id) || seen.split(' ').includes(t.id)

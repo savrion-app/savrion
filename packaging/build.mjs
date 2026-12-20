@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
+import { buildPrivacy } from './build-privacy.mjs'
 
 const LIMIT = 40e6
 const root = join(import.meta.dirname, '..'), out = join(root, 'target/packaging'), app = join(out, process.argv.includes('--try') ? 'app-try' : 'app')
@@ -29,6 +30,12 @@ const makensis = [process.env.MAKENSIS, join(process.env.LOCALAPPDATA ?? '', 'ta
 if (!makensis) stop('NSIS is missing. Set MAKENSIS to makensis.exe.')
 
 let from = given('--with')
+const target = resolve(root, process.env.CARGO_TARGET_DIR ?? 'target')
+const privacy = buildPrivacy(homedir(), root, target, from)
+const checkPaths = (name, bytes) => {
+  const problem = privacy.problem(bytes)
+  if (problem) stop(name + ' ' + problem + '. Rebuild with the packaging script.')
+}
 if (!from) {
   // One line, because npm on Windows only starts through cmd. Nothing in it comes from outside.
   const npm = (what, line) => run(what, process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `npm --prefix ui ${line}`])
@@ -38,29 +45,32 @@ if (!from) {
     // Otherwise it doesn't start on a computer without Microsoft's Visual C++ files.
     '-Ctarget-feature=+crt-static',
     // Rust puts the place of source files in the program, and with that the name of whoever builds it.
-    `--remap-path-prefix=${homedir()}=~`,
+    ...privacy.flags,
   ]
   run('Engine and window', 'cargo', ['build', '--release', '--locked', '-j', '4', '-p', 'engine', '-p', 'savrion'], { CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') })
-  from = join(process.env.CARGO_TARGET_DIR ?? join(root, 'target'), 'release')
+  from = join(target, 'release')
 }
 
 rmSync(app, { recursive: true, force: true })
 mkdirSync(app, { recursive: true })
 for (const name of ['savrion.exe', 'savrion-engine.exe']) {
   const file = join(from, name)
-  if (!existsSync(file)) stop(`${file} doesn't exist.`)
+  if (!existsSync(file)) stop(`${name} doesn't exist in the build folder.`)
   const bytes = readFileSync(file), has = (text) => bytes.includes(text) || bytes.includes(Buffer.from(text, 'utf16le'))
   // What only a test installs may come from a quick build.
   if (process.argv.includes('--try')) { copyFileSync(file, join(app, name)); continue }
   if (has('VCRUNTIME140.dll')) stop(`${name} needs Visual C++ files that not every computer has.`)
-  if (has(basename(homedir())) && has(homedir())) stop(`${name} contains the folder name of this computer's user: ${homedir()}`)
+  checkPaths(name, bytes)
   copyFileSync(file, join(app, name))
 }
 // Signing changes a file, so this comes before anything that looks at it: first the programs, then the uninstaller while setup is
 // made, then setup itself. docs/RELEASE.md says how to get a certificate.
 const i = process.argv.indexOf('--sign'), signer = i > 0 ? process.argv[i + 1] : null
 const signed = (file) => { if (signer) { const r = spawnSync(`${signer} "${file}"`, { shell: true, stdio: 'inherit', windowsHide: true }); if (r.status !== 0) stop(`${basename(file)} couldn't be signed.`) } }
-for (const name of ['savrion.exe', 'savrion-engine.exe']) signed(join(app, name))
+for (const name of ['savrion.exe', 'savrion-engine.exe']) {
+  signed(join(app, name))
+  if (signer && !process.argv.includes('--try')) checkPaths(name, readFileSync(join(app, name)))
+}
 copyFileSync(join(root, 'LICENSE'), join(app, 'LICENSE.txt'))
 run('Licence texts', process.execPath, [join(import.meta.dirname, 'licences.mjs'), '--texts', join(app, 'third-party.txt')])
 
@@ -72,4 +82,6 @@ run('Installer', makensis, ['/V2', '/WX', '/NOCONFIG', '/INPUTCHARSET', 'UTF8', 
 signed(setup)
 const size = statSync(setup).size
 if (size > LIMIT && !trying) stop(`the installer is ${(size / 1e6).toFixed(1)} MB, and the limit is ${LIMIT / 1e6}.`)
-console.log(`\n${setup}\n${(size / 1e6).toFixed(2)} MB, the limit is ${LIMIT / 1e6}\nSHA-256 ${createHash('sha256').update(readFileSync(setup)).digest('hex')}`)
+const installer = readFileSync(setup)
+if (!trying) checkPaths(basename(setup), installer)
+console.log(`\ntarget/packaging/${basename(setup)}\n${(size / 1e6).toFixed(2)} MB, the limit is ${LIMIT / 1e6}\nSHA-256 ${createHash('sha256').update(installer).digest('hex')}`)

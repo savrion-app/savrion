@@ -602,7 +602,17 @@ async fn the_door() {
         v: VERSION,
         secret: "wrong".into(),
     };
-    for first in [other_version, wrong_secret, Call::AgentsCheck {}] {
+    // The first beta can mistake scheduled drafts for ordinary queued messages.
+    let first_beta = Call::Hello {
+        v: 1,
+        secret: secret.into(),
+    };
+    for first in [
+        first_beta,
+        other_version,
+        wrong_secret,
+        Call::AgentsCheck {},
+    ] {
         let mut bad = Window::new(open_pipe(name).await.unwrap());
         assert!(!matches!(bad.try_ask(first).await, Some(Ok(_))));
         assert!(bad.try_ask(Call::AgentsCheck {}).await.is_none() && !bad.ready);
@@ -869,6 +879,7 @@ async fn privacy_an_unsaved_task_does_not_claim_a_draft_attachment() {
     let file = dir.join("notes.txt");
     std::fs::write(&file, "draft").unwrap();
     let call = Call::TaskStart {
+        subagent_model: None,
         project: String::new(),
         text: "read these notes".into(),
         files: vec![file.to_string_lossy().into_owned()],

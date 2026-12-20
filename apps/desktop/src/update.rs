@@ -12,10 +12,12 @@ mod here;
 #[cfg(not(windows))]
 #[path = "update/elsewhere.rs"]
 mod here;
+#[cfg(any(windows, test))]
 mod mend;
 mod release;
 mod source;
 
+#[cfg(windows)]
 pub use mend::mend;
 
 #[cfg(windows)]
@@ -161,6 +163,35 @@ impl Typing {
     }
 }
 
+// Explicit quit allows stored, unsent drafts. A missing reply or a write still
+// pending in even one window means we cannot yet leave safely.
+#[cfg(any(test, windows, target_os = "macos"))]
+fn saved_for_explicit_quit(drafts: Option<Drafts>) -> bool {
+    drafts.is_some_and(|d| !d.saving)
+}
+
+#[cfg(any(test, windows))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum QuitDrafts {
+    Saved,
+    Saving,
+    Unknown,
+    NoWindows,
+}
+
+#[cfg(any(test, windows))]
+fn quit_drafts(no_windows: bool, result: Option<Drafts>) -> QuitDrafts {
+    if no_windows {
+        QuitDrafts::NoWindows
+    } else if saved_for_explicit_quit(result) {
+        QuitDrafts::Saved
+    } else if result.is_some() {
+        QuitDrafts::Saving
+    } else {
+        QuitDrafts::Unknown
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Restart {
     Click(bool, u64),
@@ -168,7 +199,43 @@ enum Restart {
     Quiet,
 }
 
+impl Restart {
+    fn can_exit(self, drafts: Option<Drafts>) -> bool {
+        drafts.is_some_and(|d| {
+            !d.saving
+                && match self {
+                    Self::Click(..) => true,
+                    Self::Delayed(_) => !d.now,
+                    Self::Quiet => !d.now && !d.any,
+                }
+        })
+    }
+
+    fn stop_call(self) -> Call {
+        match self {
+            Self::Click(true, _) => Call::EngineStop {},
+            _ => Call::EngineStopForUpdate {},
+        }
+    }
+}
+
+fn stopped(stop: Option<Outcome>) -> Result<(), Option<Calm>> {
+    match stop {
+        Some(Outcome::Ok(Reply::Done)) => Ok(()),
+        Some(Outcome::Ok(Reply::Calm { calm })) => Err(Some(calm)),
+        _ => Err(None),
+    }
+}
+
 impl Inner {
+    fn refused(&mut self, request: Restart, calm: Option<Calm>) {
+        // Only a user request can turn into an explicit delayed restart.
+        self.says.doing =
+            (calm.is_none() && !matches!(request, Restart::Quiet)).then_some("waiting");
+        self.says.calm = calm;
+        self.kept.tried = None;
+    }
+
     fn cancel(&mut self) {
         if self.says.doing == Some("waiting") {
             self.round = self.round.wrapping_add(1);
@@ -201,7 +268,13 @@ impl Inner {
             }
             Some(d) => match request {
                 Restart::Quiet if d.any || d.now => return false,
-                Restart::Delayed(_) if d.now => return false,
+                Restart::Delayed(_) if d.now => {
+                    // Typing still delays the restart, but the task may have finished.
+                    if calm.is_some() {
+                        self.says.calm = calm;
+                    }
+                    return false;
+                }
                 Restart::Click(..) => self.says.problem = None,
                 _ => {}
             },
@@ -393,14 +466,7 @@ impl Updates {
             drop(self.wake.wait_timeout_while(i, rest, clicked));
             let asked = self.asked.swap(false, Ordering::SeqCst);
 
-            let seen = app
-                .get_webview_window("main")
-                .is_none_or(|w| w.is_visible().unwrap_or(true));
-            away = if seen || app.state::<crate::chats::Chats>().any() {
-                0
-            } else {
-                away + 1
-            };
+            away = if !away_from_chats(app) { 0 } else { away + 1 };
 
             let (due, ready, fresh, waits) = {
                 let i = self.inner();
@@ -472,7 +538,8 @@ impl Updates {
         self.say(app, |i| {
             i.says.doing = None;
             match &end {
-                Err(Miss::Away) => i.not_before = now() + HOUR,
+                // A signed list may appear before its installer is available.
+                Err(Miss::Away | Miss::Missing) => i.not_before = now() + HOUR,
                 _ => {
                     i.kept.looked = Some(now());
                     i.says.looked = i.kept.looked;
@@ -483,8 +550,9 @@ impl Updates {
                 Ok(()) => None,
                 Err(_) if self.stop.load(Ordering::SeqCst) => None,
                 // Being without internet is nothing to worry about, unless somebody waits for it.
-                Err(Miss::Away) if !by_user => None,
+                Err(Miss::Away | Miss::Missing) if !by_user => None,
                 Err(Miss::Away) => Some("There is no connection to the list of versions now. Savrion tries it again later.".into()),
+                Err(Miss::Missing) => Some("The installer isn’t available yet. Savrion will try again later.".into()),
                 Err(Miss::Broken) => Some("The new version didn’t come in whole, so it was thrown away. Savrion tries it again tomorrow.".into()),
                 Err(Miss::Wrong) => Some("What came in wasn’t signed by the makers of Savrion, so it was thrown away. Nothing of it ran.".into()),
                 Err(Miss::Kept(e)) if e.kind() == io::ErrorKind::StorageFull => Some("There is not enough room on this disk for the new version.".into()),
@@ -495,21 +563,21 @@ impl Updates {
 
     fn newest(&self, app: &AppHandle, source: &Source) -> Result<(), Miss> {
         let mut list = vec![];
-        here::get(&format!("{}{}", source.at, source::LIST), |part| {
+        let result = here::get(&format!("{}{}", source.at, source::LIST), |part| {
             list.extend(part);
             if list.len() > 1 << 16 {
                 Err(io::ErrorKind::InvalidData.into())
             } else {
                 Ok(())
             }
-        })
-        .map_err(|m| {
-            if matches!(m, Miss::Kept(_)) {
-                Miss::Wrong
-            } else {
-                m
-            }
-        })?;
+        });
+        match result {
+            Ok(()) => {}
+            // A missing list means no release. An empty or invalid list still fails verification.
+            Err(Miss::Missing) => return Ok(()),
+            Err(Miss::Kept(_)) => return Err(Miss::Wrong),
+            Err(other) => return Err(other),
+        }
         let r = release::read(&list, &source.keys, here::signed).ok_or(Miss::Wrong)?;
         let version = release::version(&r.version);
         let better = version > Some(mine())
@@ -523,8 +591,7 @@ impl Updates {
         }
         self.say(app, |i| (i.says.doing, i.says.part) = (Some("getting"), 0));
         fs::create_dir_all(&self.folder).map_err(Miss::Kept)?;
-        // Setup puts the new programs next to the old ones first. They are about three times as large as setup itself.
-        if here::free(&self.folder).is_some_and(|free| free < r.size.saturating_mul(6)) {
+        if short_on_space(&self.folder, installed().as_deref(), r.size, here::free) {
             return Err(Miss::Kept(io::ErrorKind::StorageFull.into()));
         }
         let part = self.folder.join("coming.part");
@@ -590,14 +657,21 @@ impl Updates {
     /// `quiet`: the window was away, and stays away.
     fn install(&self, app: &AppHandle, request: Restart) {
         let calm = calm(app);
+        #[cfg(windows)]
+        let Some(claim) = shell::windows_quit::QUITTING.claim() else {
+            return;
+        };
         // Ask after the engine replies, as close as possible to the restart decision.
         let drafts = self.typed(app);
+        let quiet = matches!(request, Restart::Quiet);
+        if quiet && !away_from_chats(app) {
+            return;
+        }
         let mut start = false;
         self.say(app, |i| start = i.prepare(request, calm, drafts));
         if !start {
             return;
         }
-        let quiet = matches!(request, Restart::Quiet);
         let mut setup = match self.setup(&["/R", if quiet { "/TRAY" } else { "" }]) {
             Ok(setup) => setup,
             Err(why) => {
@@ -606,17 +680,37 @@ impl Updates {
             }
         };
         // Setup waits until this window is gone. The engine has the last word: something may have begun just now.
-        let stop = ask(app, Call::EngineStop {});
-        if !matches!(stop, Some(Outcome::Ok(_))) {
+        let stop = ask(app, request.stop_call());
+        if let Err(calm) = stopped(stop) {
+            let _ = setup.kill();
+            let _ = setup.wait();
+            self.say(app, |i| {
+                i.refused(request, calm);
+                self.save(i);
+            });
+            return;
+        }
+        // A paste, storage failure or fresh typing may have arrived while the
+        // engine was stopping. The installer is still waiting for this process.
+        if !request.can_exit(self.typed(app))
+            || (quiet && (!away_from_chats(app) || !self.inner().says.on))
+        {
             let _ = setup.kill();
             let _ = setup.wait();
             self.say(app, |i| {
                 i.kept.tried = None;
+                i.says.doing = matches!(request, Restart::Delayed(_)).then_some("waiting");
+                if matches!(request, Restart::Click(..)) {
+                    i.says.problem =
+                        Some("Check your drafts before trying the update again.".into());
+                }
                 self.save(i);
-                i.says.doing = Some("waiting");
             });
             return;
         }
+        // No reconnect between requesting exit and the native event loop ending.
+        #[cfg(windows)]
+        std::mem::forget(claim);
         shell::end(app);
     }
 
@@ -655,6 +749,21 @@ impl Updates {
             format!("The new version couldn’t be started: {e}")
         })
     }
+}
+
+fn short_on_space(
+    download: &Path,
+    program: Option<&Path>,
+    size: u64,
+    free: impl Fn(&Path) -> Option<u64>,
+) -> bool {
+    // Setup unpacks next to the old programs, possibly on a different drive.
+    // Keep the existing allowance and let setup try if free space is unknown.
+    let needed = size.saturating_mul(6);
+    [Some(download), program]
+        .into_iter()
+        .flatten()
+        .any(|folder| free(folder).is_some_and(|bytes| bytes < needed))
 }
 
 /// Not opened for writing by anyone, whole and with the right sum. The file stays held as long as what comes back lives.
@@ -721,11 +830,30 @@ fn ask(app: &AppHandle, call: Call) -> Option<Outcome> {
     })
 }
 
+fn away_from_chats(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .is_some_and(|w| matches!(w.is_visible(), Ok(false)))
+        && !app.state::<crate::chats::Chats>().any()
+}
+
 fn calm(app: &AppHandle) -> Option<Calm> {
     match ask(app, Call::EngineCalm {}) {
         Some(Outcome::Ok(Reply::Calm { calm })) => Some(calm),
         _ => None,
     }
+}
+
+/// Run on a blocking worker so every webview can answer the existing draft probe.
+#[cfg(target_os = "macos")]
+pub fn saved_for_quit(app: &AppHandle) -> bool {
+    saved_for_explicit_quit(app.state::<Arc<Updates>>().typed(app))
+}
+
+#[cfg(windows)]
+pub fn windows_drafts(app: &AppHandle) -> QuitDrafts {
+    let result = app.state::<Arc<Updates>>().typed(app);
+    // A missing main window alone is not enough. A detached chat may still own a draft.
+    quit_drafts(app.webview_windows().is_empty(), result)
 }
 
 pub fn begin(app: &AppHandle) {
@@ -735,6 +863,11 @@ pub fn begin(app: &AppHandle) {
 
 /// The user quit Savrion, and nothing works anymore. A good moment, and it starts again when the user does that.
 pub fn at_quit(app: &AppHandle) {
+    // Permit a headless exit, but do not start an update without a window to confirm its save.
+    #[cfg(windows)]
+    if app.webview_windows().is_empty() {
+        return;
+    }
     let updates = app.state::<Arc<Updates>>().inner().clone();
     let good = {
         let i = updates.inner();
@@ -802,6 +935,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn update_checks_both_download_and_install_drives_when_known() {
+        let download = Path::new("C:/data/update");
+        let program = Path::new("D:/apps/Savrion");
+        let short = |data, app| {
+            short_on_space(download, Some(program), 10, |path| {
+                if path == download {
+                    data
+                } else {
+                    assert_eq!(path, program);
+                    app
+                }
+            })
+        };
+        assert!(short(Some(60), Some(0)));
+        assert!(short(Some(59), Some(60)));
+        assert!(short(None, Some(59)));
+        assert!(!short(Some(60), Some(60)));
+        assert!(!short(Some(60), None));
+        assert!(!short(None, None));
+    }
+
+    #[test]
     fn pending_saves_or_missing_replies_block_even_an_explicit_restart() {
         let saving = Drafts {
             saving: true,
@@ -831,6 +986,27 @@ mod tests {
     }
 
     #[test]
+    fn delayed_restart_stops_naming_finished_work_while_typing() {
+        let mut i = Inner::default();
+        let working = Calm {
+            works: vec!["a task".into()],
+            ..Calm::default()
+        };
+        let typing = Some(Drafts {
+            now: true,
+            ..Drafts::default()
+        });
+        assert!(!i.prepare(Restart::Click(false, 0), Some(working.clone()), typing));
+        assert_eq!(i.says.calm.as_ref(), Some(&working));
+        assert!(!i.prepare(Restart::Delayed(0), Some(Calm::default()), typing));
+        assert_eq!(i.says.doing, Some("waiting"));
+        assert!(i.says.calm.as_ref().is_none_or(|c| c.works.is_empty()));
+        i.cancel();
+        assert!(!i.prepare(Restart::Delayed(0), Some(working), typing));
+        assert!(i.says.doing.is_none() && i.says.calm.is_none());
+    }
+
+    #[test]
     fn completed_drafts_keep_the_existing_typing_policy() {
         for any in [false, true] {
             for now in [false, true] {
@@ -854,6 +1030,72 @@ mod tests {
                 assert!(i.prepare(Restart::Click(false, 0), Some(Calm::default()), drafts));
             }
         }
+    }
+
+    #[test]
+    fn quit_rechecks_updates_after_waiting_for_the_engine() {
+        let current = Some(Drafts {
+            now: true,
+            ..Drafts::default()
+        });
+        let saved = Some(Drafts {
+            any: true,
+            ..Drafts::default()
+        });
+        for request in [
+            Restart::Click(false, 0),
+            Restart::Click(true, 0),
+            Restart::Delayed(0),
+            Restart::Quiet,
+        ] {
+            assert!(!request.can_exit(None));
+            assert!(!request.can_exit(Some(Drafts {
+                saving: true,
+                ..Drafts::default()
+            })));
+            assert!(request.can_exit(Some(Drafts::default())));
+            assert_eq!(
+                request.can_exit(current),
+                matches!(request, Restart::Click(..))
+            );
+            assert_eq!(request.can_exit(saved), !matches!(request, Restart::Quiet));
+        }
+    }
+
+    #[test]
+    fn windows_quit_distinguishes_a_missing_page_from_an_unsaved_draft() {
+        let mut t = Typing::default();
+        let labels = || BTreeSet::from(["main".to_owned(), "chat-1".to_owned()]);
+        let first = t.ask(labels());
+        t.reply(first, "main", true, true, false);
+        assert_eq!(quit_drafts(false, t.result(first)), QuitDrafts::Unknown);
+        t.reply(first, "chat-1", false, false, true);
+        assert_eq!(quit_drafts(false, t.result(first)), QuitDrafts::Saving);
+        let again = t.ask(labels());
+        t.reply(first, "chat-1", false, false, false);
+        t.reply(again, "main", true, true, false);
+        assert_eq!(quit_drafts(false, t.result(again)), QuitDrafts::Unknown);
+        t.reply(again, "chat-1", false, false, false);
+        assert_eq!(quit_drafts(false, t.result(again)), QuitDrafts::Saved);
+        assert_eq!(quit_drafts(true, None), QuitDrafts::NoWindows);
+        assert_eq!(quit_drafts(false, None), QuitDrafts::Unknown);
+    }
+
+    #[test]
+    fn mac_quit_requires_a_fresh_save_from_every_window() {
+        let mut t = Typing::default();
+        let windows = || BTreeSet::from(["main".to_owned(), "chat-1".to_owned()]);
+        let probe = t.ask(windows());
+        t.reply(probe, "main", true, true, false);
+        assert!(!saved_for_explicit_quit(t.result(probe)));
+        t.reply(probe, "chat-1", false, false, true);
+        assert!(!saved_for_explicit_quit(t.result(probe)));
+        let next = t.ask(windows());
+        t.reply(next, "main", true, true, false);
+        t.reply(probe, "chat-1", false, false, false);
+        assert!(!saved_for_explicit_quit(t.result(next)));
+        t.reply(next, "chat-1", true, true, false);
+        assert!(saved_for_explicit_quit(t.result(next)));
     }
 
     #[test]
@@ -938,6 +1180,58 @@ mod tests {
             Some(Drafts::default())
         ));
         assert_eq!(i.says.doing, Some("installing"));
+    }
+
+    #[test]
+    fn quiet_restart_never_becomes_a_user_requested_retry() {
+        let mut i = Inner::default();
+        i.says.on = true;
+        assert!(i.prepare(
+            Restart::Quiet,
+            Some(Calm::default()),
+            Some(Drafts::default())
+        ));
+        i.refused(Restart::Quiet, stopped(None).unwrap_err());
+        assert_eq!(i.says.doing, None);
+        i.says.on = false;
+        assert!(!i.prepare(
+            Restart::Delayed(i.round),
+            Some(Calm::default()),
+            Some(Drafts {
+                any: true,
+                ..Drafts::default()
+            })
+        ));
+    }
+
+    #[test]
+    fn a_website_at_the_final_stop_returns_to_the_warning() {
+        let mut i = Inner::default();
+        let site = Calm {
+            runs: vec!["website".into()],
+            ..Calm::default()
+        };
+        for request in [
+            Restart::Quiet,
+            Restart::Delayed(0),
+            Restart::Click(false, 0),
+        ] {
+            assert!(matches!(request.stop_call(), Call::EngineStopForUpdate {}));
+        }
+        assert!(matches!(
+            Restart::Click(true, 0).stop_call(),
+            Call::EngineStop {}
+        ));
+        assert!(i.prepare(
+            Restart::Click(false, i.round),
+            Some(Calm::default()),
+            Some(Drafts::default())
+        ));
+        let reply = Some(Outcome::Ok(Reply::Calm { calm: site.clone() }));
+        i.refused(Restart::Click(false, i.round), stopped(reply).unwrap_err());
+        assert_eq!(i.says.doing, None);
+        assert_eq!(i.says.calm, Some(site));
+        assert!(stopped(Some(Outcome::Ok(Reply::Done))).is_ok());
     }
 
     #[test]

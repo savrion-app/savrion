@@ -1,0 +1,68 @@
+# Manual hosted build and package smoke checks only.
+# X11 and Wayland launches require the separate offline guests in NATIVE.md.
+name: Linux desktop verification
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: '0'
+      RUSTUP_TOOLCHAIN: '1.97.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare disposable Linux runner
+        env:
+          HOST: ${{ runner.environment }}
+        run: |
+          test "$HOST" = github-hosted
+          test "$(uname -m)" = x86_64
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends desktop-file-utils libssl-dev libxdo-dev \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc -vV | grep -Fx 'host: x86_64-unknown-linux-gnu'
+      - name: Check packaging fixtures and build the interface
+        run: |
+          python3 -I -B -S -m unittest discover -s packaging/linux -p 'test_*.py' -v
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+          test -s ui/dist/index.html
+      - name: Check Linux accounts, migration in both binaries and login settings
+        run: |
+          check_test() {
+            cargo test --release --locked -p "$1" --bin "$2" -- "$3" --exact |
+              grep -Fx "test $3 ... ok"
+          }
+          check_test engine savrion-engine accounts::tests::account_folders_follow_unix_identity_and_preserve_the_exact_name
+          check_test engine savrion-engine place::tests::profile_migration_validates_recovery_accounts_and_automation_paths
+          check_test savrion savrion place::tests::profile_migration_validates_recovery_accounts_and_automation_paths
+          check_test savrion savrion startup::linux::tests::unsafe_xdg_root_does_not_redirect_or_fall_back_to_home
+      - name: Build and verify a temporary package without launching it
+        run: |
+          umask 077
+          stage=$(mktemp -d)
+          cargo build --release --locked -j 4 -p engine -p savrion
+          cargo metadata --offline --locked --format-version 1 \
+            --filter-platform x86_64-unknown-linux-gnu > "$stage/metadata.json"
+          python3 -I -B -S packaging/linux/package.py target/release "$stage/metadata.json" "$stage/Savrion"
+          desktop-file-validate "$stage/Savrion/dev.savrion.desktop"
+          for bin in savrion savrion-engine; do
+            test -x "$stage/Savrion/$bin"
+            cmp "target/release/$bin" "$stage/Savrion/$bin"
+          done

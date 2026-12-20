@@ -462,6 +462,16 @@ pub fn skills_heard(e: &Engine, project: &Id, agent: AgentKind, mut skills: Vec<
     show_skills(e, Some(project));
 }
 
+fn filter_skills(skills: &mut Vec<Skill>, hidden: impl FnOnce() -> HashSet<String>) {
+    // Discovering hidden skills can read both agent homes and the project.
+    // Still publish an empty list to clear an earlier one.
+    if skills.is_empty() {
+        return;
+    }
+    let hidden = hidden();
+    skills.retain(|s| !hidden.contains(&s.name));
+}
+
 /// Gives the windows the lists as the switches want them.
 pub fn show_skills(e: &Engine, project: Option<&Id>) {
     let all = lock(&e.plugins.skills).clone();
@@ -472,11 +482,8 @@ pub fn show_skills(e: &Engine, project: Option<&Id>) {
         let Some(p) = e.hub.project(&list.project) else {
             continue;
         };
-        let hidden = e.plugins.hidden(list.agent, &p);
-        list.skills.retain(|s| !hidden.contains(&s.name));
-        if !e.hub.skills().contains(&list) {
-            e.hub.change(Change::Skills { list });
-        }
+        filter_skills(&mut list.skills, || e.plugins.hidden(list.agent, &p));
+        e.hub.change(Change::Skills { list });
     }
 }
 

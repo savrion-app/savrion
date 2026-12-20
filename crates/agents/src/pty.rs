@@ -1,8 +1,10 @@
-//! A terminal for the user: the user's own shell on a pseudo console (ConPTY), so no console window ever shows. The
-//! shell and everything it starts are in a job, which ends all of it. The only file that knows ConPTY.
+//! The user's own shell on an embedded terminal. Windows uses ConPTY and a job.
+//! Linux and macOS use a separate session with its own controlling terminal.
 
-use std::fs::File;
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::PathBuf;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+use std::{fs::File, path::Path};
 
 /// The most columns and rows of a terminal.
 pub const MOST: u16 = 2000;
@@ -10,6 +12,7 @@ pub const MOST: u16 = 2000;
 /// The user's shell: `wanted` ("cmd" or "powershell") if it says so, else PowerShell 7, else Windows PowerShell, else
 /// cmd. Its program, the name the window shows, and what comes behind it. Only from folders given in full, never from the
 /// current one. "powershell-plain" is for tests: without the user's profile, and nothing goes in the user's history.
+#[cfg(windows)]
 pub fn shell(wanted: &str) -> (PathBuf, &'static str, &'static str) {
     let system =
         PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()));
@@ -262,13 +265,22 @@ mod windows {
     }
 }
 
-/// Elsewhere there is no terminal yet.
-#[cfg(not(windows))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[path = "pty_unix.rs"]
+mod unix;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use unix::{Pty, Reader, Writer, open};
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub type Reader = File;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub type Writer = File;
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub struct Pty {
     pub shell: &'static str,
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn open(
     _: &Path,
     _: &[(String, String)],
@@ -276,11 +288,11 @@ pub fn open(
     _: &str,
 ) -> std::io::Result<(Pty, File, File)> {
     Err(std::io::Error::other(
-        "terminals only work on Windows for now",
+        "The embedded terminal is unavailable on this system.",
     ))
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 impl Pty {
     pub fn resize(&self, _: u16, _: u16) {}
     pub fn end(&self) {}

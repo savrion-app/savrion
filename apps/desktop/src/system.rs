@@ -324,6 +324,7 @@ mod here {
         String::new()
     }
 
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     pub fn bring_to_front(_: &str) -> bool {
         true
     }

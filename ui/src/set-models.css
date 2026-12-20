@@ -1,0 +1,11 @@
+.model-page .mod-h p { max-width: none }
+.model-page .mod-h h2 { font-size: 22rem }
+.model-page .mod-period { margin-right: -10px }
+.model-page .mod-period .b { font-size: 13rem; color: var(--t) }
+.model-page .mod-t .tab-h small { color: var(--d); font-size: inherit; margin-left: 4px }
+.model-page .set-foot { margin-top: 9px; color: var(--s); align-items: flex-start }
+.model-page .set-foot .i { margin-top: 2rem }
+@container set (width < 700rem) {
+  .model-page .mod-h h2 { font-size: 19rem }
+  .model-page .mod-period { margin-right: 0 }
+}

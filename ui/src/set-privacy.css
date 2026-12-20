@@ -1,0 +1,24 @@
+/* Keep each explanation beside its label, including rows without a destination or size. */
+.set-privacy .ln {
+  display: grid;
+  grid-template-columns: 20rem minmax(0, 1fr) fit-content(30%);
+  gap: 2px 14px;
+  min-height: calc(36rem + var(--more, 0px));
+  overflow-wrap: anywhere;
+}
+.set-privacy .ln > .ln-t {
+  display: grid;
+  grid-template-columns: 184rem minmax(0, 1fr);
+  max-width: none;
+  margin-left: 0;
+  line-height: 18rem;
+}
+.set-privacy .block:first-child .ln-t { grid-template-columns: 124rem minmax(0, 1fr) }
+.set-privacy .ln > .ln-t:last-child { grid-column: 2 / -1; margin-left: 0 }
+.set-privacy .ln .val { text-align: right; font-variant-numeric: tabular-nums }
+@container set (width < 850rem) {
+  .set-privacy .ln { align-items: start; padding: 8px 0 }
+  .set-privacy .ln > .ln-t { display: contents }
+  .set-privacy .ln-t > span { grid-column: 2 / -1 }
+  .set-privacy .ln .val { grid-area: 1 / 3 }
+}

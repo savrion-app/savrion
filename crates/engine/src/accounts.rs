@@ -61,12 +61,40 @@ fn gone() -> Problem {
     )
 }
 
+#[cfg(not(target_os = "linux"))]
 fn folder_of(path: &Path) -> String {
     path.to_string_lossy()
         .to_lowercase()
         .replace('/', "\\")
         .trim_end_matches('\\')
         .to_string()
+}
+
+fn account_folder(folder: &str) -> PathBuf {
+    // An absolute Unix folder name may end in spaces or a literal quote.
+    #[cfg(target_os = "linux")]
+    if folder.starts_with('/') {
+        return folder.into();
+    }
+    PathBuf::from(folder.trim().trim_matches('"'))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn same_folder(left: &Path, right: &Path) -> bool {
+    folder_of(left) == folder_of(right)
+}
+
+#[cfg(target_os = "linux")]
+fn same_folder(left: &Path, right: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // Account directories can have aliases on both case-sensitive and folded volumes.
+    if left == right {
+        return true;
+    }
+    let (Ok(a), Ok(b)) = (left.metadata(), right.metadata()) else {
+        return false;
+    };
+    (a.dev(), a.ino()) == (b.dev(), b.ino())
 }
 
 impl Accounts {
@@ -332,7 +360,7 @@ impl Accounts {
         let ours = folder.is_none();
         let folder = match folder {
             Some(folder) => {
-                let folder = PathBuf::from(folder.trim().trim_matches('"'));
+                let folder = account_folder(&folder);
                 if !folder.is_absolute() || !folder.is_dir() {
                     return Err(problem(
                         "This folder isn’t there. Choose the folder where that account keeps its settings.",
@@ -342,7 +370,7 @@ impl Accounts {
                 let usual = e
                     .plugins
                     .home(agent)
-                    .is_some_and(|h| folder_of(&h) == folder_of(&folder));
+                    .is_some_and(|h| same_folder(&h, &folder));
                 if usual {
                     return Err(problem(
                         "This is the folder of your usual account. Another account needs another folder.",
@@ -352,7 +380,7 @@ impl Accounts {
                 if KINDS
                     .iter()
                     .flat_map(|k| self.all(*k))
-                    .any(|o| folder_of(&o.folder) == folder_of(&folder))
+                    .any(|o| same_folder(&o.folder, &folder))
                 {
                     return Err(problem("Another account already uses this folder.", None));
                 }
@@ -571,6 +599,34 @@ async fn answer(e: &Arc<Engine>, call: Call) -> Result<Reply, Problem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn account_folders_follow_unix_identity_and_preserve_the_exact_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let one = tmp.path().join("Office");
+        std::fs::create_dir(&one).unwrap();
+        for name in ["Office ", "Office\"", "Work\\Team", "Work/Team"] {
+            let path = tmp.path().join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            assert_eq!(account_folder(path.to_str().unwrap()), path);
+        }
+        let alias = tmp.path().join("alias");
+        std::os::unix::fs::symlink(&one, &alias).unwrap();
+        assert!(same_folder(&one, &alias));
+        assert!(same_folder(&one, &one.join(".")));
+        assert!(!same_folder(&one, &tmp.path().join("Office ")));
+        assert!(!same_folder(
+            &tmp.path().join("Work\\Team"),
+            &tmp.path().join("Work/Team")
+        ));
+        let lower = tmp.path().join("office");
+        let folded = lower.exists();
+        if !folded {
+            std::fs::create_dir(&lower).unwrap();
+        }
+        assert_eq!(same_folder(&one, &lower), folded);
+    }
 
     #[test]
     fn a_project_never_uses_an_account_that_is_gone_and_a_task_says_so() {

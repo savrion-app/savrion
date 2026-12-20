@@ -19,6 +19,7 @@ const Files = lazy(() => import('./filetab')), Term = lazy(() => import('./term'
 const DirectActs = part(() => import('./folder').then((m) => m.DirectActs)), MadeList = part(() => import('./folder').then((m) => m.MadeList))
 // What stands in Changes. The panel itself is there at once.
 const File = part(() => import('./changes').then((m) => m.File)), Goal = part(() => import('./changes').then((m) => m.Goal))
+const CheckSummary = part(() => import('./changes').then((m) => m.CheckSummary))
 const all: [Tab, string, IconName][] = [['changes', 'Changes', 'file-diff'], ['files', 'Files', 'file-code'], ['term', 'Terminal', 'square-terminal'], ['web', 'Browser', 'globe']]
 /// Looks up once whether the project has pages, so that the tab is only there when it has something to show.
 function useSite(t: Task, files: { path: string; state: string }[] | null) {
@@ -68,6 +69,7 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
         {problem && <p className="file-n">{problem.text}</p>}
         {!files && !problem && <Ghost />}
         {goal && <Suspense fallback={null}><Goal p={goal} /></Suspense>}
+        {task.works !== 'alone' && !!files?.length && (task.running_checks || !!task.checks?.length) && <Suspense fallback={null}><CheckSummary task={task} /></Suspense>}
         {files?.length === 0 && !goal && <p className="nothing">{busy(task) ? 'Files appear here as soon as they change.' : 'Nothing has changed yet.'}</p>}
         {task.works === 'alone' && files && files.length > 0 ? <Suspense fallback={null}><MadeList task={task} files={files} /></Suspense> : files && files.length > 0 && <Suspense fallback={<Ghost />}>{files.map((f) => <File key={f.path} task={task} f={f} open={open?.path === f.path ? open : null} peek={f === first} />)}</Suspense>}
       </Over></div>

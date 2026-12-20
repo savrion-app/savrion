@@ -5,6 +5,7 @@ import { computerDemo } from './demo-computer'
 import { clashDemo } from './demo-clash'
 import { runsDemo } from './demo-runs'
 import { updatesOf } from './demo-updates'
+import { demoSounds } from './demo-sounds'
 import { accountName } from './accounts'
 import { accountsDemo } from './demo-accounts'
 import { plugsDemo } from './demo-plugins'
@@ -326,7 +327,20 @@ function full() {
     for (let i = 0; i < 2500; i++) { me(huge, `Question ${i}: what does part ${i} do?`); did(huge, step('read', `src/part${i}.ts`), 200); says(huge, i % 5 ? `Part ${i} keeps the numbers of week ${i % 52}. It reads \`src/part${i}.ts\` and gives back a list.` : ANSWER); done(huge, 4000 + i) }
     set(huge, { state: 'answered' })
   }
-  subsOf.fill((title) => task(tide, title))
+  subsOf.fill((title) => task(tide, title, on('reroutehelpers') ? 'codex' : 'claude'))
+  if (on('reroutehelpers') && on('subagents')) {
+    const t = world.tasks.find(t => t.title === 'Dark mode for the calendar')!
+    const reroute = () => ev(t, { type: 'helper.info', data: { id: 'week', model: 'fixture-route', tokens: null, stop: null } })
+    if (on('pasthelper')) {
+      reroute()
+      ev(t, { type: 'helper.done', data: { id: 'week', ok: true, end: 'done', why: null } })
+    } else window.addEventListener('demo-reroute', reroute, { once: true })
+    let refresh = 0
+    window.addEventListener('demo-catalog', () => {
+      const updated = agents.map(a => a.kind === 'codex' ? { ...a, models: [...a.models, { id: 'fixture-route', name: 'Updated model ' + ++refresh, efforts: [], default: false }] } : a)
+      changes({ is: 'agents', agents: updated })
+    })
+  }
   if (on('tasks')) for (let i = 0; i < 5000; i++) { const t = task(i % 3 ? tide : coach, `Task ${i} about part ${(i * 7) % 900}`); set(t, i % 4 ? { state: 'answered' } : { state: 'ready', lines: { files: 1 + (i % 9), added: i % 90, removed: i % 13 } }) }
   folderOf.fill(tide)
   clock = Date.now(); past = false
@@ -335,7 +349,7 @@ function full() {
 // ---------- playing
 
 const todo = (t: Task, at: number) => ev(t, { type: 'todo', data: { items: ['Find where a payment is made', 'Give every order one key', 'Try it on a copy of the database', 'Run the tests'].map((text, i) => ({ text, state: i < at ? 'done' : i === at ? 'doing' : 'open' })) } })
-type Run = { stop: boolean; answer?: (g: Request & { cmd: 'task.answer' }) => void }
+type Run = { stop: boolean; release?: () => void; answer?: (g: Request & { cmd: 'task.answer' }) => void }
 /// The last answer of every task, for taking it back.
 const given = new Map<string, { q: Question; at: number; back?: () => void; was?: File[]; steps?: string[]; paths?: string[] }>()
 /// An edit that waits for Allow, made when you allow it.
@@ -354,8 +368,8 @@ async function play(t: Task, text: string, f: string[]) {
     if (output) await feed(t, s.id, 'output', output, r); else await wait(ms)
     ok(); ev(t, { type: 'step.done', data: { step: s, ok: good, ms, output, full: null } })
     // Messages that wait are read after a step.
-    const soon = t.queue.filter((x) => x.when === 'after_step')
-    if (soon.length) { set(t, { queue: t.queue.filter((x) => x.when !== 'after_step') }); for (const x of soon) me(t, x.text, x.files) }
+    const soon = t.queue.filter((x) => !x.schedule && x.until == null && x.when === 'after_step')
+    if (soon.length) { set(t, { queue: t.queue.filter((x) => !soon.includes(x)) }); for (const x of soon) me(t, x.text, x.files) }
   }
   const question = async (x: Question) => {
     if (x.kind === 'permission' && x.step) {
@@ -376,6 +390,11 @@ async function play(t: Task, text: string, f: string[]) {
     // Merged: it goes on from the newest code, so nothing has changed yet.
     const next = t.state === 'merged', short = /\?/.test(text); if (next) put(t, [])
     me(t, text, f); set(t, { state: 'starting' }); await wait(700); ok(); set(t, { state: 'working' })
+    // The Stop scenario needs work in progress, even if the driver is slow.
+    if (on('holdfollowup') && t.lines.files && text === 'Why is that?') {
+      await new Promise<void>(resolve => { r.release = resolve })
+      ok()
+    }
     if (t.works === 'alone') await folderOf.chat(t, text, say, doing)
     else if (t.setting === 'plan_first') {
       await doing(step('read', 'billing/page.tsx'), 400); await question(plan()); set(t, { setting: afters.get(t.id) ?? 'on_its_own' })
@@ -398,7 +417,7 @@ async function play(t: Task, text: string, f: string[]) {
       await say(ANSWER)
     }
     ev(t, { type: 'turn.done', data: { ms: Date.now() - began, lines: lines(t) } }); set(t, { state: folderOf.ends(t) })
-    const late = t.queue; if (late.length) { set(t, { queue: [] }); void play(t, late.map((x) => x.text).join('\n'), late.flatMap((x) => x.files)) }
+    const late = t.queue.filter(x => !x.schedule && x.until == null); if (late.length) { set(t, { queue: t.queue.filter(x => !late.includes(x)) }); void play(t, late.map((x) => x.text).join('\n'), late.flatMap((x) => x.files)) }
   } catch (e) {
     if (e !== ended) throw e
     // What it never read leaves the queue when something new was sent.
@@ -417,7 +436,7 @@ async function answer(r: Request): Promise<Reply> {
   const done: Reply = { is: 'done' }, t = 'args' in r && 'task' in r.args ? world.tasks.find((x) => x.id === (r.args as { task: string }).task) : undefined
   const no = (kind: Problem['kind'], text: string, detail: string | null = null) => { throw problem(kind, text, detail) }
   if ('args' in r && 'task' in r.args && r.args.task && !t) no('other', 'This task is gone')
-  if (on('refuse') && (r.cmd === 'task.send' || r.cmd === 'task.set' || r.cmd === 'task.start')) { await wait(600); no('other', 'The disk is full, so this couldn’t be saved') }
+  if (on('refuse') && (r.cmd === 'task.send' || r.cmd === 'queue.promote' || r.cmd === 'task.set' || r.cmd === 'task.start' || r.cmd === 'task.schedule' || r.cmd === 'queue.approve')) { await wait(600); no('other', 'The disk is full, so this couldn’t be saved') }
   const auto = await computerOf(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? runsOf.answer(r, t) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
   switch (r.cmd) {
     case 'hello': case 'engine.stop': return done
@@ -449,22 +468,44 @@ async function answer(r: Request): Promise<Reply> {
     case 'project.clone': { const name = r.args.url.replace(/\.git$/, '').split(/[\\/:]/).at(-1) || 'repo'; for (const [phase, percent] of [['Receiving objects', 45], ['Resolving deltas', 100]] as const) { changes({ is: 'cloning', id: r.args.id, phase, percent }); for (let w = 0; w < (on('still') ? 60_000 : 300); w += 100) { if (stops.has(r.args.id)) no('other', 'The clone stopped.'); await wait(100) } } return { is: 'project', project: project(name, `${r.args.into}\\${name}`) } }
     case 'project.clone.stop': stops.add(r.args.id); return done
     case 'project.new': return { is: 'project', project: project(r.args.name, `${r.args.into}\\${r.args.name}`) }
-    case 'queue.hold': { const q = t!.queue.find((x) => x.id === r.args.queued); if (!q) no('other', 'This message has already been read'); const until = r.args.limit ? agents.find((a) => a.kind === t!.agent)?.limits.find((l) => l.name === r.args.limit)?.resets ?? no('other', 'Savrion doesn’t know when this limit starts again. Choose a time instead.') : r.args.until; set(t!, { queue: t!.queue.map((x) => (x === q ? { ...x, until: until ?? null, limit: r.args.limit } : x)) }); return { is: 'task', task: t! } }
+    case 'queue.hold': { const q = t!.queue.find((x) => x.id === r.args.queued); if (!q || q.schedule) no('other', 'Review this message first'); const until = r.args.limit ? agents.find((a) => a.kind === t!.agent)?.limits.find((l) => l.name === r.args.limit)?.resets ?? no('other', 'Savrion doesn’t know when this limit starts again. Choose a time instead.') : r.args.until; set(t!, { queue: t!.queue.map((x) => (x === q ? { ...x, until: until ?? null, limit: r.args.limit } : x)) }); return { is: 'task', task: t! } }
     case 'project.remove': world.projects = world.projects.filter((p) => p.id !== r.args.project); for (const x of world.tasks.filter((x) => x.project === r.args.project)) changes({ is: 'task_gone', id: x.id }); world.tasks = world.tasks.filter((x) => x.project !== r.args.project); changes({ is: 'project_gone', id: r.args.project }); return done
-    case 'task.start': {
-      const p = world.projects.find((x) => x.id === r.args.project) ?? null, words = r.args.text.split(/\s+/).slice(0, 6).join(' ')
-      const n = task(p, words || 'New task', r.args.agent, { model: r.args.model, effort: r.args.effort, account: r.args.account ?? '', setting: r.args.setting as Setting, state: 'starting', ...folderOf.begins(r.args.project, r.args.works) }); if (r.args.after_plan) afters.set(n.id, r.args.after_plan); void setupOf.begins(n, r.args.text, r.args.files, () => void play(n, r.args.text, r.args.files))
-      return { is: 'task', task: copyTask(n) }
-    }
-    case 'task.send': {
-      const run = runs.get(t!.id), busy = t!.state === 'working' || t!.state === 'starting' || t!.state === 'question'
-      const until = r.args.until ?? (r.args.limit ? agents.find((a) => a.kind === t!.agent)?.limits.find((l) => l.name === r.args.limit)?.resets : null)
-      if (until || (busy && r.args.when !== 'now')) { set(t!, { queue: [...t!.queue, { id: id('u'), text: r.args.text, files: r.args.files, when: r.args.when, ...(until ? { until, limit: r.args.limit } : {}) }] }); return done }
-      if (busy && run) run.stop = true
-      setTimeout(() => void play(t!, r.args.text, r.args.files), busy ? 120 : 0)
+    case 'queue.approve': {
+      const row = t!.queue.find(q => q.id === r.args.queued && q.schedule?.revision === r.args.revision)
+      if (!row || row.files.length) return no('other', 'Review the message and attachments again')
+      set(t!, { queue: t!.queue.filter(q => q !== row), state: 'starting' })
+      void setupOf.begins(t!, row.text, row.files, () => void play(t!, row.text, row.files))
       return done
     }
-    case 'queue.edit': if (!t!.queue.some((x) => x.id === r.args.queued)) no('other', `${t!.agent === 'codex' ? 'Codex' : 'Claude'} has already read this message`); set(t!, { queue: t!.queue.map((x) => (x.id === r.args.queued ? { ...x, text: r.args.text } : x)) }); return done
+    case 'task.schedule': case 'task.start': {
+      if (r.cmd === 'task.schedule' && !(r.args.at > Date.now())) no('other', 'Choose a time in the future or select Don’t wait.')
+      const queue: Task['queue'] = r.cmd === 'task.schedule' ? [{ id: id('u'), text: r.args.text, files: r.args.files, when: 'when_done', schedule: { at: r.args.at, review: !on('automaticSchedule'), revision: id('revision'), after_plan: r.args.setting === 'plan_first' ? r.args.after_plan ?? 'on_its_own' : null } }] : []
+      const p = world.projects.find((x) => x.id === r.args.project) ?? null, words = r.args.text.split(/\s+/).slice(0, 6).join(' ')
+      const n = task(p, words || 'New task', r.args.agent, { model: r.args.model, effort: r.args.effort, account: r.args.account ?? '', setting: r.args.setting as Setting, queue, state: queue.length ? 'answered' : 'starting', subagent_model: r.args.subagent_model, ...folderOf.begins(r.args.project, r.args.works) }); if (r.args.after_plan) afters.set(n.id, r.args.after_plan); if (!queue.length) void setupOf.begins(n, r.args.text, r.args.files, () => void play(n, r.args.text, r.args.files))
+      return { is: 'task', task: copyTask(n) }
+    }
+    case 'queue.promote': case 'task.send': {
+      const run = runs.get(t!.id), busy = t!.state === 'working' || t!.state === 'starting' || t!.state === 'question'
+      const message = r.cmd === 'task.send' ? r.args : t!.queue.find(x => x.id === r.args.queued) ?? no('other', 'This message has already been read')
+      if (r.cmd === 'queue.promote') {
+        if (message.until != null || ('schedule' in message && message.schedule)) no('other', 'This message is now held')
+        set(t!, { queue: t!.queue.filter(x => x !== message) })
+      } else {
+        const until = r.args.until ?? (r.args.limit ? agents.find((a) => a.kind === t!.agent)?.limits.find((l) => l.name === r.args.limit)?.resets : null)
+        if (until || (busy && r.args.when !== 'now')) { set(t!, { queue: [...t!.queue, { id: id('u'), text: r.args.text, files: r.args.files, when: r.args.when, ...(until ? { until, limit: r.args.limit } : {}) }] }); return done }
+      }
+      if (busy && run) run.stop = true
+      setTimeout(() => void play(t!, message.text, message.files), busy ? 120 : 0)
+      return done
+    }
+    case 'queue.edit': {
+      const row = t!.queue.find(x => x.id === r.args.queued)
+      if (!row) no('other', t!.queue.some(x => x.schedule) ? 'This scheduled message changed. Review it again.' : `${t!.agent === 'codex' ? 'Codex' : 'Claude'} has already read this message`)
+      set(t!, { queue: t!.queue.map(x => x === row ? { ...x, text: r.args.text, ...(x.schedule && { id: id('u'), schedule: { ...x.schedule, review: true, revision: id('revision') } }) } : x) })
+      // A second window can see a new row before this one gets its reply.
+      if (row?.schedule) await wait(100)
+      return done
+    }
     case 'queue.move': { const q = t!.queue.find((x) => x.id === r.args.queued); if (!q) no('other', 'This message has already been read'); const rest = t!.queue.filter((x) => x !== q), at = r.args.before ? rest.findIndex((x) => x.id === r.args.before) : rest.length; rest.splice(at < 0 ? rest.length : at, 0, q!); set(t!, { queue: rest }); return done }
     case 'task.answer.undo': {
       const g = given.get(t!.id)
@@ -483,7 +524,7 @@ async function answer(r: Request): Promise<Reply> {
     case 'file.look': return lookAt(r.args.file, r.args.password ?? null)
     case 'file.keep': return { is: 'text', text: `${DATA}\\files\\K${ids++}\\${r.args.name}` }
     case 'task.bring_back': set(t!, { deleted: null }); return done
-    case 'task.unqueue': set(t!, { queue: t!.queue.filter((x) => x.id !== r.args.queued) }); return done
+    case 'task.unqueue': if (t!.queue.some(x => x.schedule) && !t!.queue.some(x => x.id === r.args.queued)) no('other', 'This scheduled message changed. Review it again.'); set(t!, { queue: t!.queue.filter((x) => x.id !== r.args.queued) }); return done
     case 'allow.remove': allowing.remove(r.args.rule); return done
     case 'away.read': return awayCalls.read()
     case 'held.read': return on('away') ? awayCalls.held() : heldCalls.read(world, on)
@@ -529,7 +570,7 @@ async function answer(r: Request): Promise<Reply> {
     case 'task.checks.stop': if (!t!.running_checks) no('other', 'No checks run for this task.'); set(t!, { running_checks: null }); return done
     case 'task.move.cancel': if (!t!.moving) no('other', 'No move waits for this task.'); set(t!, { moving: null }); return { is: 'task', task: t! }
     case 'task.move': { if (r.args.agent === t!.agent && (r.args.account ?? '') === (t!.account ?? '')) no('other', 'This task already works with this agent.'); if (r.args.until || r.args.limit) { set(t!, { moving: { agent: r.args.agent, model: r.args.model, at: r.args.until ?? null, limit: r.args.limit ?? null } }); return { is: 'task', task: t! } } const from = t!.agent, called = (k: string, i: string) => ({ id: i, name: accountName(k as 'claude', i) }); ev(t!, { type: 'agent.moved', data: { from, to: r.args.agent, account: t!.account || r.args.account ? { from: called(from, t!.account ?? ''), to: called(r.args.agent, r.args.account ?? '') } : null, model: r.args.model, handover: r.args.handover ?? 'Savrion moved this task to you. What the user asked, in their own words: …', notes: '# Handover notes\n\nThe changed files and the last message of the other agent.' } }); set(t!, { agent: r.args.agent, model: r.args.model, account: r.args.account ?? '' }); return { is: 'task', task: t! } }
-    case 'task.stop': { const run = runs.get(t!.id); if (run && !run.stop) run.stop = true; else { if (t!.question) ev(t!, { type: 'question.expired', data: { question: t!.question.id } }); ev(t!, { type: 'turn.stopped', data: { ms: 4000, text: null } }); set(t!, { state: 'stopped', question: null }) } return done }
+    case 'task.stop': { const run = runs.get(t!.id); if (run && !run.stop) { run.stop = true; run.release?.() } else { if (t!.question) ev(t!, { type: 'question.expired', data: { question: t!.question.id } }); ev(t!, { type: 'turn.stopped', data: { ms: 4000, text: null } }); set(t!, { state: 'stopped', question: null }) } return done }
     case 'task.continue': { const w = t!.queue; set(t!, { queue: [], problem: null }); void play(t!, w.map((x) => x.text).join('\n') || 'Go on', []); return done }
     case 'task.set': { const { title, setting, model, effort } = r.args; if (setting || model || effort) ev(t!, { type: 'setting.changed', data: { setting: setting ?? t!.setting, model: model ?? t!.model, effort: effort ?? t!.effort } }); set(t!, { title: title ?? t!.title, setting: setting ?? t!.setting, model: model ?? t!.model, effort: effort ?? t!.effort }); return done }
     case 'task.restore': put(t!, []); set(t!, { state: 'answered' }); return done
@@ -650,6 +691,7 @@ export function demo(): Link {
     ...windowsOf(), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
     pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
+    notificationSounds: on('nosounds') ? async () => null : demoSounds(),
     window: { minimise: none, maximise: none, close: none, fullScreen: none, drag: none, zoom: (z) => { document.documentElement.style.zoom = String(z) }, onFullScreen: (f) => { const t = () => f(innerWidth >= screen.width && innerHeight >= screen.height); t(); addEventListener('resize', t); return () => removeEventListener('resize', t) } }, onDrop: (f) => { dropped = f }, startup: async () => boot, setStartup: async (x) => { boot = x }, saveAs: async (name) => `C:\\Users\\sam\\Desktop\\${name}`,
   }
 }

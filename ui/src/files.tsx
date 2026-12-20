@@ -1,5 +1,4 @@
 import { createRoot, type Root } from 'react-dom/client'
-import { tell } from './ask'
 import type { ChipsProps } from './chips'
 import { base, fileIcon, Icon } from './kit/kit'
 import { piece } from './part'
@@ -12,23 +11,10 @@ import type { Step } from './types'
 /// Files that go with a message. Agents read them by their path, so what was pasted is saved as a file first.
 
 /// Pictures that were pasted in this window, at once. Everything else comes through the window's own address for pictures.
-const pasted = new Map<string, string>()
+export const pasted = new Map<string, string>()
 const isPicture = (p: string) => fileIcon(p) === 'image'
 /// `task`: a step's file in that task's copy. Null: the window may not show it, so it's only a name.
 export const source = (p: string, task?: string) => (isPicture(p) ? (task === undefined && pasted.get(p)) || shell()?.picture(p, task) || null : null)
-
-async function base64(b: Blob) {
-  const url = await new Promise<string>((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result as string); r.onerror = () => no(r.error); r.readAsDataURL(b) })
-  return url.slice(url.indexOf(',') + 1)
-}
-/// Gives the path, or null when it didn't work. `tell` then already said why.
-export async function keepFile(b: Blob, name: string): Promise<string | null> {
-  const r = await tell({ cmd: 'file.keep', args: { name, data: await base64(b) } })
-  if (r?.is !== 'text') return null
-  learn(r.text)
-  if (b.type.startsWith('image/')) pasted.set(r.text, URL.createObjectURL(b))
-  return r.text
-}
 
 // ---------- pictures, small, and large on click
 

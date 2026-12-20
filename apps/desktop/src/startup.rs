@@ -1,9 +1,13 @@
-//! Starting Savrion when the user signs in to Windows, quietly in the tray, so that automations run. Off until the user
-//! chooses it, only for this user, and without administrator rights: one line in the Run key of the user.
+//! Starting Savrion at sign-in, quietly in the tray, so automations run. Off until the user
+//! chooses it. Windows uses the user's Run key and Linux uses their XDG autostart folder.
 //!
 //! Where that line is kept goes through [`Kept`], so that a test never touches the real one.
 
 use std::path::{Path, PathBuf};
+
+#[cfg(target_os = "linux")]
+#[path = "linux_startup.rs"]
+mod linux;
 
 /// Savrion starts without a window. It comes back from the tray.
 pub const QUIET: &str = "--tray";
@@ -16,6 +20,9 @@ pub trait Kept {
     /// The user switched it off in the Task Manager or the settings of Windows. The line is still there then.
     fn refused(&self) -> bool;
     fn allow(&self);
+    fn follows_moves(&self) -> bool {
+        true
+    }
 }
 
 /// Instead of the real one, as soon as the data of Savrion is somewhere else, as in every test.
@@ -46,7 +53,9 @@ pub fn kept(data: &Path) -> Option<Box<dyn Kept>> {
     }
     #[cfg(windows)]
     return Some(Box::new(real::Registry));
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return linux::user();
+    #[cfg(not(any(windows, target_os = "linux")))]
     None
 }
 
@@ -60,6 +69,10 @@ pub fn on(k: &dyn Kept) -> bool {
 
 pub fn set(k: &dyn Kept, exe: &Path, on: bool) -> Result<(), String> {
     if on {
+        #[cfg(target_os = "linux")]
+        if exe.to_str().is_none() {
+            return Err("The program folder name isn't valid text.".into());
+        }
         k.keep(Some(&line(exe)))?;
         k.allow();
         return Ok(());
@@ -71,6 +84,9 @@ pub fn set(k: &dyn Kept, exe: &Path, on: bool) -> Result<(), String> {
 
 /// Savrion was moved, so the line points at nothing. A second Savrion elsewhere leaves the line of the first alone.
 pub fn follow(k: &dyn Kept, exe: &Path) {
+    if !k.follows_moves() {
+        return;
+    }
     let Some(old) = k.line() else { return };
     let there = old.strip_prefix('"').and_then(|l| l.split('"').next());
     if there.is_none_or(|p| !Path::new(p).exists()) {

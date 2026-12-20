@@ -6,9 +6,9 @@ import type { ReactNode } from 'react'
 type Kind = 'c' | 's' | 'k' | 'n' | 'f' | 't' | 'p'
 /// `keys`: which names are keys (YAML and TOML at the start of a line, JSON before a colon, CSS properties). `tags`: HTML.
 /// `vars`: $names. `nocase`: keywords in any case. `types`: names with a capital are types.
-type Lang = { line: RegExp | null; block: [string, string] | null; multi: string; words: Set<string>; text?: boolean; keys?: 'conf' | 'json' | 'css'; tags?: boolean; vars?: boolean; nocase?: boolean; types?: boolean; md?: boolean }
+type Lang = { line: string | null; block: [string, string] | null; multi: string; words: Set<string>; text?: boolean; keys?: 'conf' | 'json' | 'css'; tags?: boolean; vars?: boolean; nocase?: boolean; types?: boolean; md?: boolean }
 const words = (s: string) => new Set(s.split(' '))
-const C = /\/\//y, HASH = /#/y
+const C = '//', HASH = '#'
 const ts = words('abstract as async await break case catch class const continue declare default delete do else enum export extends false finally for from function get if implements import in instanceof interface is keyof let namespace new null of private protected public readonly return satisfies set static super switch this throw true try type typeof undefined var void while with yield')
 const rs = words('as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while')
 const py = words('and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield match case')
@@ -26,7 +26,7 @@ const js: Lang = { line: C, block: ['/*', '*/'], multi: '`', words: ts, types: t
 const langs: Record<string, Lang> = {
   js, rs: { ...js, multi: '"', words: rs }, go: { ...js, words: go }, c,
   py: { line: HASH, block: null, multi: '"""', words: py, types: true }, rb: { line: HASH, block: null, multi: '', words: rb, types: true },
-  sql: { line: /--/y, block: ['/*', '*/'], multi: '', words: sql, nocase: true }, sh: { line: HASH, block: null, multi: '', words: sh, vars: true },
+  sql: { line: '--', block: ['/*', '*/'], multi: '', words: sql, nocase: true }, sh: { line: HASH, block: null, multi: '', words: sh, vars: true },
   ps: { line: HASH, block: ['<#', '#>'], multi: '', words: ps, vars: true, nocase: true },
   css: { line: null, block: ['/*', '*/'], multi: '', words: css, keys: 'css' }, html: { line: null, block: ['<!--', '-->'], multi: '', words: none, tags: true },
   conf: { line: HASH, block: null, multi: '', words: none, keys: 'conf' }, json: { line: C, block: null, multi: '', words: none, keys: 'json' },
@@ -42,6 +42,7 @@ export const langOf = (name: string): Lang => { const x = name.slice(Math.max(na
 
 // Every pattern here is sticky and reads forward once from where it is set, so a line costs about its length, however hostile.
 const WORD = /[A-Za-z_$][\w$]*/y, NUM = /\d[\w.]*/y, SPACE = /[^\w$"'`/#<*-]+/y, TAG = /<\/?([A-Za-z][\w:.-]*)/y, VAR = /\$(?:\{[^}]{0,200}\}|[\w:]+|[?$!#@*])/y
+const HASH_SPACE = /[^\w$"'`#]+/y
 const COLON = /\s*:/y, CMD = /-[A-Za-z]\w*/y
 const at = (r: RegExp, s: string, i: number) => { r.lastIndex = i; return r.exec(s) }
 /// Lines longer than this aren't coloured: minified files and data, where colour helps nobody.
@@ -61,6 +62,8 @@ export function line(s: string, l: Lang, inside: Inside): [(number | Kind)[], In
   if (s.length > LONG) return [out, after(s, l, inside)]
   if (l.md) return mdLine(s, inside)
   // `apos`: an apostrophe found no partner up to the end, so later ones won't either. `opens`: a CSS line that opens a block.
+  // Without block comments, these languages can skip /, <, * and - as ordinary punctuation.
+  const space = l.line === HASH && !l.block ? HASH_SPACE : SPACE
   let i = 0, apos = false, opens: boolean | undefined, brace = -1
   if (inside) {
     const e = s.indexOf(inside), kind: Kind = l.block && inside === l.block[1] ? 'c' : 's'
@@ -75,6 +78,11 @@ export function line(s: string, l: Lang, inside: Inside): [(number | Kind)[], In
   }
   while (i < s.length) {
     const ch = s[i]
+    // Skip a single separator without trying each token pattern. SPACE handles longer runs.
+    if (ch === ' ' || ch === '\t') {
+      i += s[i + 1] === ch ? at(space, s, i)![0].length : 1
+      continue
+    }
     if (l.tags && ch === '<') {
       const t = at(TAG, s, i)
       if (t) { const a = i + t[0].length - t[1].length; out.push(a, (i = a + t[1].length), 'k'); continue }
@@ -90,7 +98,7 @@ export function line(s: string, l: Lang, inside: Inside): [(number | Kind)[], In
       const v = at(VAR, s, i), w = v?.[0].toLowerCase()
       if (v && !(l.nocase && l.words.has(w!))) { out.push(i, (i += v[0].length), 'p'); continue }
     }
-    if (l.line) { l.line.lastIndex = i; if (l.line.test(s) && (ch !== '#' || !i || /\s/.test(s[i - 1]))) { out.push(i, s.length, 'c'); break } }
+    if (l.line && s.startsWith(l.line, i) && (ch !== '#' || !i || /\s/.test(s[i - 1]))) { out.push(i, s.length, 'c'); break }
     if (l.block && s.startsWith(l.block[0], i)) {
       const e = s.indexOf(l.block[1], i + l.block[0].length)
       if (e < 0) { out.push(i, s.length, 'c'); return [out, l.block[1]] }
@@ -110,7 +118,7 @@ export function line(s: string, l: Lang, inside: Inside): [(number | Kind)[], In
       const to = Math.min(s.length, e + q.length)
       out.push(i, (i = to), l.keys === 'json' && at(COLON, s, to) ? 'p' : 's'); continue
     }
-    WORD.lastIndex = NUM.lastIndex = SPACE.lastIndex = i
+    WORD.lastIndex = NUM.lastIndex = space.lastIndex = i
     let m = WORD.exec(s)
     if (m) {
       const w = m[0], e = i + w.length
@@ -126,7 +134,7 @@ export function line(s: string, l: Lang, inside: Inside): [(number | Kind)[], In
     }
     m = NUM.exec(s)
     if (m) { out.push(i, (i += m[0].length), 'n'); continue }
-    i += SPACE.exec(s)?.[0].length ?? 1
+    i += space.exec(s)?.[0].length ?? 1
   }
   return [out, inside]
 }

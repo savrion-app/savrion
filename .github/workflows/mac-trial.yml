@@ -1,0 +1,789 @@
+# Manual native checks only. No release or installer upload.
+# Includes a test-only WebKit binary. Both hidden launches are opt-in.
+name: Mac desktop verification
+on:
+  workflow_dispatch:
+    inputs:
+      run_hidden:
+        type: boolean
+        description: Run the hidden WebKit and fake desktop checks on a disposable hosted Mac
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac:
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      RUST: 1.97.0
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check native environment
+        env:
+          MAC51_HOST: ${{ runner.environment }}
+        run: |
+          set -eu
+          test "$GITHUB_ACTIONS" = true
+          test "$MAC51_HOST" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$(uname -s)" = Darwin
+          test -f packaging/mac/bundle.mjs
+          test -f apps/desktop/src/mac_profile.rs
+          test -f apps/desktop/src/mac_menu.rs
+          test -f crates/agents/src/pty_unix.rs
+          sw_vers -productVersion
+          uname -m
+          xcrun --find lipo
+          xcrun --find otool
+          python3 --version
+          git --version | awk -F '[ .]' '{exit !($3 > 2 || ($3 == 2 && $4 >= 45))}'
+          node --version | awk -F. '{exit !($1 == "v24" && $2 >= 11)}'
+          # Keep native socket fixtures below Darwin's Unix socket name limit.
+          echo "TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX)" >> "$GITHUB_ENV"
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+          rustc -vV
+          test "$(sw_vers -productVersion | cut -d. -f1)" -ge 14
+          test "$(sysctl -in sysctl.proc_translated || true)" != 1
+      - name: Build the interface before embedding it in the window
+        run: |
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+          test -s ui/dist/index.html
+      - name: Verify every generated UI asset before Rust compilation
+        timeout-minutes: 2
+        run: |
+          python3 -I -B - <<'PY'
+          from html.parser import HTMLParser
+          import os
+          from pathlib import Path
+          import re
+          import stat
+
+          def require(ok, reason):
+              if not ok:
+                  raise ValueError(reason)
+
+          def inspect(path, directory=False, mode=None):
+              try:
+                  info=path.lstat()
+              except OSError:
+                  raise ValueError("A required file or folder is missing.") from None
+              kind=stat.S_ISDIR if directory else stat.S_ISREG
+              require(kind(info.st_mode) and not getattr(path,'is_junction',lambda:False)(),
+                      "Unexpected entry or link.")
+              if not directory:
+                  require(info.st_size and info.st_nlink==1, "Empty file or hard link.")
+              if mode is not None and os.name=='posix':
+                  require(stat.S_IMODE(info.st_mode)==mode, "Unexpected bundle permissions.")
+
+          def text(path):
+              inspect(path)
+              return path.read_text(encoding="utf-8")
+
+          class Entry(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.js=[]
+                  self.css=[]
+                  self.root=False
+
+              def handle_starttag(self, tag, attrs):
+                  values=dict(attrs)
+                  if tag=='script' and values.get('type')=='module':
+                      self.js.append(values.get('src') or '')
+                  if tag=='link' and values.get('rel')=='stylesheet':
+                      self.css.append(values.get('href') or '')
+                  if tag=='div' and values.get('id')=='root':
+                      self.root=True
+
+          def frontend(dist):
+              inspect(dist,True)
+              require({x.name for x in dist.iterdir()}=={'index.html','stopped.html','assets'},
+                      'Unexpected distribution files or missing entry or recovery page.')
+              page=Entry()
+              page.feed(text(dist/'index.html'))
+              page.close()
+              require(page.root and page.js and page.css, "Empty or placeholder user interface.")
+              inspect(dist/'stopped.html')
+              assets=dist/'assets'
+              inspect(assets,True)
+              names={f.name for f in assets.iterdir()}
+              pending=set()
+              for refs,kind in [(page.js,'.js'),(page.css,'.css')]:
+                  for ref in refs:
+                      require(ref.startswith('./assets/') and ref.endswith(kind),'Unexpected entry URL.')
+                      pending.add(ref[len('./assets/'):])
+              for name in names:
+                  require(re.fullmatch(r'[a-zA-Z0-9._-]+\.(?:png|css|js|woff2)',name),
+                          'Unexpected asset kind or name.')
+                  inspect(assets/name)
+              seen=set()
+              while pending:
+                  name=pending.pop()
+                  require(name in names,'Missing referenced UI asset.')
+                  if name in seen:
+                      continue
+                  seen.add(name)
+                  if name.endswith('.js'):
+                      refs=re.findall(r"""["'`][.]/([^"'`\s]+\.(?:js|css|png|woff2))["'`]""",text(assets/name))
+                      pending.update(refs)
+                      # Vite also uses new URL(`image-hash.png`,import.meta.url).
+                      urls=re.findall(r"""new URL\(\s*["'`]([^"'`\s]+)["'`]\s*,\s*import\.meta\.url\)""",text(assets/name))
+                      pending.update(ref.removeprefix('./') for ref in urls)
+                  if name.endswith('.css'):
+                      # Consume a complete quoted data URL before considering the next url().
+                      refs=re.findall(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]+))\s*\)""",text(assets/name))
+                      for parts in refs:
+                          ref=''.join(parts)
+                          if not ref.startswith(('data:','#')):
+                              pending.add(ref.removeprefix('./'))
+              require(seen==names, f'{len(names-seen)} unreachable UI assets need review.')
+              return len(seen)
+
+          try:
+              count=frontend(Path("ui/dist"))
+          except (OSError, ValueError) as error:
+              raise SystemExit(f"Frontend preflight failed. {error}") from None
+          print(f"Frontend preflight passed. {count} reachable UI assets.")
+          PY
+      - name: Test bundle fixtures and interface behavior
+        run: |
+          node --test --test-isolation=none --test-concurrency=1 packaging/mac/test.mjs packaging/mac/test-notices.mjs
+          node --test ui/test/mac-*.mjs
+      - name: Test profile isolation and build both programs
+        run: |
+          set -euo pipefail
+          cargo metadata --locked --format-version 1 --filter-platform "$(rustc -vV | sed -n 's/^host: //p')" > /dev/null
+          cargo test --release --locked -j 4 -p computer --lib -- --format pretty --color never --test-threads=1 programs::tests::mac_git_ignores_the_installer_shim_and_its_aliases programs::tests::mac_git_skips_projects_and_finds_tools_installed_after_start | tee "$RUNNER_TEMP/mac-computer.log"
+          grep -F 'test programs::tests::mac_git_ignores_the_installer_shim_and_its_aliases ... ok' "$RUNNER_TEMP/mac-computer.log"
+          grep -F 'test programs::tests::mac_git_skips_projects_and_finds_tools_installed_after_start ... ok' "$RUNNER_TEMP/mac-computer.log"
+          cargo test --release --locked -j 4 -p agents --lib -- --format pretty --color never --test-threads=1 installed::tests::mac_agent_skips_a_non_executable_first_copy mac_node::tests:: | tee "$RUNNER_TEMP/mac-agents.log"
+          grep -F 'test installed::tests::mac_agent_skips_a_non_executable_first_copy ... ok' "$RUNNER_TEMP/mac-agents.log"
+          grep -F 'test mac_node::tests::missing_path_allows_homebrew_but_explicit_empty_path_does_not ... ok' "$RUNNER_TEMP/mac-agents.log"
+          grep -F 'test mac_node::tests::finder_resolves_the_node_wrapper_without_changing_user_paths ... ok' "$RUNNER_TEMP/mac-agents.log"
+          grep -F 'test mac_node::tests::skips_non_executable_wrappers_unsupported_shebangs_and_project_aliases ... ok' "$RUNNER_TEMP/mac-agents.log"
+          cargo test --release --locked -j 4 -p savrion --bin savrion -- \
+            --format pretty --color never --test-threads=1 mac_profile::tests:: mac_menu:: mac_reopen::tests:: place::tests:: link::tests:: files::tests::only_pictures_of_our_own_folders files::tests::a_chosen_picture_is_kept_and_can_be_shown files::tests::a_huge_picture_is_not_read | tee "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test files::tests::only_pictures_of_our_own_folders ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test files::tests::a_chosen_picture_is_kept_and_can_be_shown ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test files::tests::a_huge_picture_is_not_read ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test place::tests::explicit_data_needs_no_home_and_is_created_private ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test link::tests::stalled_handshake_retries_without_starting_another_engine ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test mac_reopen::tests::only_a_second_start_in_the_same_profile_wakes_the_owner ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test mac_menu::quit::repeated_quit_waits_for_the_first_choice ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test mac_profile::tests::an_unknown_or_older_version_cannot_silently_share_the_default_store ... ok' "$RUNNER_TEMP/mac-tests.log"
+          grep -F 'test mac_profile::tests::detached_windows_and_restarts_share_only_their_own_profile ... ok' "$RUNNER_TEMP/mac-tests.log"
+          cargo build --release --locked -j 4 -p engine -p savrion
+      - name: Compile the hidden WebKit check and run offline fixtures
+        timeout-minutes: 20
+        env:
+          MAC51_HOST: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$MAC51_HOST" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test -s ui/dist/index.html
+          test -f apps/desktop/src/mac_profile.rs
+          test -f apps/desktop/tauri.conf.json
+          test -f Cargo.lock
+          test ! -e apps/desktop/src/bin
+          test ! -L apps/desktop/src/bin
+          test ! -e ui/dist/webkit51.html
+          test ! -L ui/dist/webkit51.html
+          probe=$(mktemp -d "$RUNNER_TEMP/mac51.XXXXXXXX")
+          cat > "$probe/mac_webkit51.rs" <<'END_MAC51'
+          //! Disposable hosted Mac CI only. No engine, provider, shell plugin or user interface.
+          #[path = "../mac_profile.rs"]
+          mod mac_profile;
+
+          use serde_json::{Value, json};
+          use std::ffi::{CStr, c_char, c_void};
+          use std::path::PathBuf;
+          use std::sync::mpsc::{Receiver, channel};
+          use std::time::Duration;
+          use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder, webview::PageLoadEvent};
+
+          type Obj = *mut c_void;
+          #[link(name = "objc")]
+          unsafe extern "C" {
+              fn sel_registerName(name: *const c_char) -> Obj;
+              fn objc_msgSend(receiver: Obj, selector: Obj) -> Obj;
+          }
+
+          fn store_id(view: &WebviewWindow) -> String {
+              let (tx, rx) = channel();
+              view.with_webview(move |webview| {
+                  let mut object = webview.inner();
+                  // SAFETY: Tauri supplies a live WKWebView on the main thread. Each fixed
+                  // selector has no arguments and returns a pointer. Copy UTF8String here
+                  // while the autoreleased objects are still alive. Reject the default store.
+                  for name in [
+                      c"configuration",
+                      c"websiteDataStore",
+                      c"identifier",
+                      c"UUIDString",
+                      c"UTF8String",
+                  ] {
+                      if object.is_null() {
+                          return;
+                      }
+                      object = unsafe { objc_msgSend(object, sel_registerName(name.as_ptr())) };
+                  }
+                  if !object.is_null() {
+                      let text = unsafe { CStr::from_ptr(object.cast()) }.to_string_lossy();
+                      let _ = tx.send(text.replace('-', "").to_ascii_lowercase());
+                  }
+              })
+              .unwrap();
+              receive(rx)
+          }
+
+          fn receive<T>(rx: Receiver<T>) -> T {
+              rx.recv_timeout(Duration::from_secs(5)).unwrap()
+          }
+
+          fn evaluate(view: &WebviewWindow, code: &str) -> Value {
+              let (tx, rx) = channel();
+              view.eval_with_callback(code, move |v| {
+                  let _ = tx.send(v);
+              })
+              .unwrap();
+              serde_json::from_str(&receive(rx)).unwrap()
+          }
+
+          fn check(view: &WebviewWindow, key: &str, next: Value, id: &str) -> Value {
+              let code = format!("({})({}, {})", include_str!("marker.js"), json!(key), next);
+              assert_eq!(evaluate(view, &code), true);
+              for _ in 0..80 {
+                  let value = evaluate(view, "window.mac51");
+                  if !value.is_null() {
+                      assert_eq!(value.as_array().unwrap().len(), 3);
+                      return json!([id, value[0], value[1], value[2]]);
+                  }
+                  std::thread::sleep(Duration::from_millis(40));
+              }
+              panic!("Marker transaction timed out");
+          }
+
+          #[allow(dead_code)]
+          #[path = "../files.rs"]
+          mod files;
+
+          fn prepare_pictures(data: &std::path::Path) {
+              use std::io::Write;
+              const PNG: &[u8] = &[137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 15, 73, 68, 65, 84, 120, 1, 1, 4, 0, 251, 255, 0, 72, 48, 192, 1, 252, 1, 57, 205, 176, 219, 218, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130];
+              for folder in ["files/F67", "copies/T67/docs"] {
+                  let target = data.join(folder);
+                  std::fs::create_dir_all(&target).unwrap();
+                  let file = target.join("café #1%.png");
+                  if !file.exists() {
+                      std::fs::File::create_new(&file).unwrap().write_all(PNG).unwrap();
+                  }
+                  assert_eq!(std::fs::read(file).unwrap().as_slice(), PNG);
+              }
+          }
+
+          fn check_pictures(view: &WebviewWindow) {
+              let code = r###"(() => {
+            const root = window.__TAURI_INTERNALS__.convertFileSrc('', 'pic')
+            if (root !== 'pic://localhost/') return false
+            const leaf = encodeURIComponent('café #1%.png')
+            window.mac67 = null
+            const probe = path => new Promise(resolve => {
+              const img = new Image()
+              img.onload = () => resolve(img.naturalWidth === 1 && img.naturalHeight === 1)
+              img.onerror = () => resolve(false)
+              img.src = root + path
+            })
+            Promise.all([probe('files/F67/' + leaf), probe('copies/T67/docs/' + leaf)])
+              .then(results => { window.mac67 = results.every(Boolean) })
+            return true
+          })()"###;
+              assert_eq!(evaluate(view, code), true);
+              for _ in 0..80 {
+                  let verdict = evaluate(view, "window.mac67");
+                  if !verdict.is_null() {
+                      assert_eq!(verdict, true);
+                      return;
+                  }
+                  std::thread::sleep(Duration::from_millis(40));
+              }
+              panic!("No response from the picture handler");
+          }
+
+          fn main() {
+              std::panic::set_hook(Box::new(|_| std::process::exit(2)));
+              let env = |k| std::env::var(k).unwrap();
+              assert!(env("SAVRION_MAC51") == "disposable" && env("SAVRION_POS") == "-6000,60");
+              assert!(std::env::args().skip(1).eq(["--tray", "--fake"]));
+              let home = PathBuf::from(env("HOME")).canonicalize().unwrap();
+              let data = PathBuf::from(env("SAVRION_DATA")).canonicalize().unwrap();
+              assert!(home.parent() == Some(std::path::Path::new("/private/tmp")));
+              assert!(
+                  home.file_name()
+                      .unwrap()
+                      .to_str()
+                      .unwrap()
+                      .starts_with("sav51-")
+              );
+              assert!(data == home.join("A") || data == home.join("B"));
+              let profile = mac_profile::Profile::new(&data).unwrap();
+              let (key, tag, expect) = (env("MAC51_KEY"), env("MAC51_TAG"), env("MAC51_EXPECT"));
+              assert!(key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit()));
+              let pictures = data.clone();
+              tauri::Builder::default()
+                  .register_asynchronous_uri_scheme_protocol("pic", move |_at, request, responder| {
+                      let (data, path) = (pictures.clone(), request.uri().path().to_owned());
+                      let get = request.method() == tauri::http::Method::GET;
+                      std::thread::spawn(move || {
+                          let found = files::picture(&data, &path, |task| {
+                              (task == "T67").then(|| data.join("copies/T67"))
+                          })
+                          .filter(|_| get);
+                          let response = match found {
+                              Some((bytes, kind)) => tauri::http::Response::builder()
+                                  .header("Content-Type", kind)
+                                  .header("X-Content-Type-Options", "nosniff")
+                                  .header("Cache-Control", "no-store")
+                                  .body(bytes),
+                              None => tauri::http::Response::builder().status(404).body(vec![]),
+                          };
+                          if let Ok(response) = response {
+                              responder.respond(response);
+                          }
+                      });
+                  })
+                  .setup(move |app| {
+                      let mut views = Vec::new();
+                      for (name, path) in [
+                          ("main", "webkit51.html"),
+                          ("chat-1", "webkit51.html?chat=1"),
+                      ] {
+                          let (ready, loaded) = channel();
+                          let builder = WebviewWindowBuilder::new(app, name, WebviewUrl::App(path.into()))
+                              .visible(false)
+                              .focused(false)
+                              .position(-6000., 60.)
+                              .data_directory(data.join("webview"));
+                          let view = profile
+                              .apply(builder)
+                              .on_page_load(move |_, page| {
+                                  if matches!(page.event(), PageLoadEvent::Finished) {
+                                      let _ = ready.send(());
+                                  }
+                              })
+                              .build()?;
+                          views.push((view, loaded));
+                      }
+                      let handle = app.handle().clone();
+                      std::thread::spawn(move || {
+                          let mut pair = Vec::new();
+                          for (view, ready) in views {
+                              receive(ready);
+                              assert!(!view.is_visible().unwrap());
+                              assert!(
+                                  view.url()
+                                      .unwrap()
+                                      .as_str()
+                                      .starts_with("tauri://localhost/webkit51.html")
+                              );
+                              assert!(store_id(&view) == expect);
+                              pair.push(view);
+                          }
+                          // Refuse to touch storage until both native identifiers match.
+                          prepare_pictures(&data);
+                          check_pictures(&pair[0]);
+                          check_pictures(&pair[1]);
+                          let a = check(&pair[0], &key, json!(format!("{tag}m")), &expect);
+                          let b = check(&pair[1], &key, json!(format!("{tag}d")), &expect);
+                          let c = check(&pair[0], &key, Value::Null, &expect);
+                          println!("{}", json!([a, b, c]));
+                          handle.exit(0);
+                      });
+                      Ok(())
+                  })
+                  .run(tauri::generate_context!())
+                  .unwrap();
+          }
+          END_MAC51
+          cat > "$probe/marker.js" <<'END_MAC51'
+          // Eval only in the probe's inert local document. Never enumerate existing keys.
+          (key, next) => {
+            window.mac51 = null
+            const fail = () => { window.mac51 = ['error'] }
+            const req = indexedDB.open(key, 1)
+            req.onupgradeneeded = () => req.result.createObjectStore('probe')
+            req.onblocked = req.onerror = fail
+            req.onsuccess = () => {
+              try {
+                const db = req.result
+                const tx = db.transaction('probe', 'readwrite')
+                const store = tx.objectStore('probe')
+                const old = store.get(key)
+                const before = localStorage.getItem(key)
+                tx.onerror = tx.onabort = fail
+                old.onsuccess = () => {
+                  if (next !== null) store.put(next, key)
+                }
+                tx.oncomplete = () => {
+                  db.close()
+                  try {
+                    if (next !== null) localStorage.setItem(key, next)
+                    window.mac51 = [location.origin, before, old.result ?? null]
+                  } catch { fail() }
+                }
+              } catch { fail() }
+            }
+            return true
+          }
+          END_MAC51
+          cat > "$probe/marker.test.mjs" <<'END_MAC51'
+          // No browser, filesystem profile or binary is opened.
+          import { test } from 'node:test'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          import { runInNewContext } from 'node:vm'
+          const marker = readFileSync(new URL('marker.js', import.meta.url), 'utf8')
+          const origin = 'tauri://localhost'
+
+          function view(shared, mode) {
+            const localStorage = {
+              getItem: key => shared.local.get(key) ?? null,
+              setItem(key, value) {
+                if (mode === 'quota') throw new Error('full')
+                shared.local.set(key, value)
+              }
+            }
+            const indexedDB = {open(name) {
+              const req = {}
+              queueMicrotask(() => {
+                if (mode === 'blocked') return req.onblocked()
+                req.result = {
+                  createObjectStore() { shared.db.set(name, new Map()) },
+                  close() {},
+                  transaction() {
+                    const values = shared.db.get(name)
+                    const tx = { objectStore() { return {
+                      get(key) {
+                        const request = {result: values.get(key)}
+                        queueMicrotask(() => {
+                          if (mode === 'abort') return tx.onabort()
+                          request.onsuccess()
+                          tx.oncomplete()
+                        })
+                        return request
+                      },
+                      put(value, key) { values.set(key, value) }
+                    } } }
+                    return tx
+                  }
+                }
+                if (!shared.db.has(name)) req.onupgradeneeded()
+                req.onsuccess()
+              })
+              return req
+            }}
+            return async next => {
+              const window = {}
+              const ok = runInNewContext('(' + marker + ')("test", next)', {window, indexedDB, localStorage, next, location:{origin}})
+              assert.equal(ok, true)
+              assert.equal(window.mac51, null)
+              await new Promise(resolve => setImmediate(resolve))
+              return Array.from(window.mac51)
+            }
+          }
+          const store = () => ({local:new Map(), db:new Map()})
+          test('write from the main view, reply from detached, reopen, keep B empty', async () => {
+            const a = store()
+            const main = view(a)
+            assert.deepEqual(await main('m'), [origin, null, null])
+            assert.deepEqual(await view(a)('d'), [origin, 'm', 'm'])
+            assert.deepEqual(await main(null), [origin, 'd', 'd'])
+            assert.deepEqual(await view(store())(null), [origin, null, null])
+            assert.deepEqual(await view(a)(null), [origin, 'd', 'd'])
+            a.local.set('test', 'bad')
+            assert.deepEqual(await main(null), [origin, 'bad', 'd'])
+          })
+          for (const mode of ['blocked', 'abort', 'quota']) {
+            test(mode + ' fails explicitly', async () => {
+              assert.deepEqual(await view(store(), mode)('m'), ['error'])
+            })
+          }
+          END_MAC51
+          cat > "$probe/probe.py" <<'END_MAC51'
+          """Run only on a fresh hosted Mac runner with the dedicated probe binary."""
+          from pathlib import Path
+          import hashlib
+          import json
+          import os
+          import platform
+          import secrets
+          import subprocess
+          import sys
+          import tempfile
+
+          PHASES = ("A", "B", "A", "B", "fresh")
+
+          def require_ci(env, system, version):
+              if (system != "Darwin" or not version or int(version.split(".")[0]) < 14 or
+                      env.get("GITHUB_ACTIONS") != "true" or env.get("RUNNER_OS") != "macOS" or
+                      env.get("MAC51_HOST") != "github-hosted" or
+                      env.get("SAVRION_MAC51") != "disposable"):
+                  raise ValueError("A fresh hosted Mac runner with explicit opt-in is required.")
+
+          def verify(rows, ids):
+              if len(rows) != len(PHASES) or len(set(ids.values())) != 3:
+                  raise ValueError("Incomplete run or repeated profile.")
+              previous = {}
+              for i, (name, row) in enumerate(zip(PHASES, rows)):
+                  tag = name + str(i)
+                  values = (previous.get(name), tag+"m", tag+"d")
+                  if row != [[ids[name], "tauri://localhost", v, v] for v in values]:
+                      raise ValueError(f"WebKit marker or identity mismatch in phase {i+1}.")
+                  previous[name] = tag+"d"
+
+          def identifier(folder):
+              born = folder.stat().st_birthtime_ns
+              key = os.fsencode(folder.resolve(strict=True)) + born.to_bytes(16, "big")
+              return hashlib.sha256(key).hexdigest()[:32]
+
+          def main():
+              require_ci(os.environ, platform.system(), platform.mac_ver()[0])
+              if sys.version_info < (3,12):
+                  raise ValueError("Python 3.12+ required for nanosecond birth times.")
+              binary = Path(sys.argv[1]).resolve(strict=True)
+              if binary.name != "mac_webkit51" or not binary.is_relative_to(Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)):
+                  raise ValueError("Use the dedicated test binary under RUNNER_TEMP.")
+              key = secrets.token_hex(16)
+              rows, ids = [], {}
+              with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="sav51-") as temp:
+                  home = Path(temp)
+                  for i, name in enumerate(PHASES):
+                      data = home / ("A" if name == "fresh" else name)
+                      if name == "fresh":
+                          data.rename(home / "retired")
+                      data.mkdir(mode=0o700, exist_ok=True)
+                      actual = identifier(data)
+                      if actual != ids.setdefault(name, actual) or len(set(ids.values())) != len(ids):
+                          raise ValueError("Unexpected profile reuse or identity change.")
+                      env = dict(HOME=temp, TMPDIR=temp+"/", PATH="/usr/bin:/bin",
+                                 SAVRION_DATA=str(data), SAVRION_POS="-6000,60",
+                                 SAVRION_MAC51="disposable", MAC51_EXPECT=actual,
+                                 MAC51_KEY=key, MAC51_TAG=name+str(i))
+                      result = subprocess.run([binary, "--tray", "--fake"], cwd=temp, env=env,
+                                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                              stderr=subprocess.DEVNULL, timeout=30, check=False)
+                      if result.returncode:
+                          raise ValueError(f"Probe failed in phase {i+1}.")
+                      rows.append(json.loads(result.stdout))
+                  verify(rows, ids)
+              print("Five WebKit isolation phases passed.")
+
+          if __name__ == "__main__":
+              try:
+                  main()
+              except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError):
+                  sys.exit("Mac WebKit check failed. No profile contents were logged.")
+          END_MAC51
+          cat > "$probe/test_probe.py" <<'END_MAC51'
+          """Offline verdict tests. No native program, UI, account or profile is opened."""
+          import importlib.util
+          import unittest
+          from pathlib import Path
+
+          spec = importlib.util.spec_from_file_location("probe", Path(__file__).with_name("probe.py"))
+          probe = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(probe)
+
+          class Probe(unittest.TestCase):
+              def setUp(self):
+                  self.ids = {"A": "1"*32, "B": "2"*32, "fresh": "3"*32}
+                  self.rows = []
+                  values = {}
+                  for profile in ("A", "B", "A", "B", "fresh"):
+                      before = values.get(profile)
+                      tag = profile + str(len(self.rows))
+                      self.rows.append([[self.ids[profile], "tauri://localhost", v, v]
+                                        for v in (before, tag+"m", tag+"d")])
+                      values[profile] = tag+"d"
+
+              def test_isolated_and_persistent(self):
+                  probe.verify(self.rows, self.ids)
+
+              def test_detects_each_corrupt_field(self):
+                  from copy import deepcopy
+                  for i in range(5):
+                      for j in range(3):
+                          for index, value in enumerate(["0"*32, "https://example.invalid", "foreign", "foreign"]):
+                              rows = deepcopy(self.rows)
+                              rows[i][j][index] = value
+                              with self.assertRaises(ValueError):
+                                  probe.verify(rows, self.ids)
+
+              def test_reused_folder_or_profile(self):
+                  for name in ("B", "fresh"):
+                      ids = dict(self.ids, **{name:self.ids["A"]})
+                      with self.assertRaises(ValueError):
+                          probe.verify(self.rows, ids)
+
+              def test_missing_extra_or_truncated(self):
+                  for rows in ([], self.rows[:-1], self.rows + self.rows, [None]*5):
+                      with self.assertRaises(ValueError):
+                          probe.verify(rows, self.ids)
+
+              def test_host_gate(self):
+                  good = dict(GITHUB_ACTIONS="true", MAC51_HOST="github-hosted",
+                              RUNNER_OS="macOS", SAVRION_MAC51="disposable")
+                  probe.require_ci(good, "Darwin", "14.1")
+                  for key in good:
+                      with self.assertRaises(ValueError):
+                          probe.require_ci({**good, key:""}, "Darwin", "14.1")
+                  for system, version in (("Windows","14.1"), ("Darwin","13.9"), ("Darwin","")):
+                      with self.assertRaises(ValueError):
+                          probe.require_ci(good, system, version)
+
+          if __name__ == "__main__":
+              unittest.main()
+          END_MAC51
+          python3 -I -B "$probe/test_probe.py"
+          node --test --test-isolation=none "$probe/marker.test.mjs"
+          mkdir apps/desktop/src/bin
+          cp "$probe/mac_webkit51.rs" "$probe/marker.js" apps/desktop/src/bin/
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Hidden storage check</title>' > ui/dist/webkit51.html
+          cargo build --offline --locked --release -j 4 -p savrion --bin mac_webkit51
+          cp target/release/mac_webkit51 "$probe/"
+          test -x "$probe/mac_webkit51"
+          xcrun lipo "$probe/mac_webkit51" -verify_arch "$(uname -m)"
+          # Restore only the files this step added before package inspection.
+          mv ui/dist/webkit51.html "$probe/"
+          mv apps/desktop/src/bin "$probe/staged-source"
+          echo "MAC51_DIR=$probe" >> "$GITHUB_ENV"
+      - name: Verify storage isolation across five hidden Mac starts
+        if: inputs.run_hidden && runner.environment == 'github-hosted' && runner.os == 'macOS'
+        env:
+          MAC51_HOST: ${{ runner.environment }}
+          SAVRION_MAC51: disposable
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$MAC51_HOST" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$SAVRION_MAC51" = disposable
+          test "$(sw_vers -productVersion | cut -d. -f1)" -ge 14
+          for py in python3.14 python3.13 python3.12 python3; do
+            if command -v "$py" >/dev/null && "$py" -I -B -c 'import os, sys; sys.exit(sys.version_info < (3,12) or not hasattr(os.stat("."), "st_birthtime_ns"))'; then
+              exec "$py" -I -B "$MAC51_DIR/probe.py" "$MAC51_DIR/mac_webkit51"
+            fi
+          done
+          echo "Python 3.12+ with nanosecond birth times is required on this runner." >&2
+          exit 1
+      - name: Check the native terminal with a pretend child
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          cargo test --release --locked -j 4 -p agents --lib -- \
+            --format pretty --color never --test-threads=1 pty::unix:: | tee "$RUNNER_TEMP/pty-tests.log"
+          grep -F 'test pty::unix::tests::controlling_terminal_round_trips_bytes_and_resizes ... ok' "$RUNNER_TEMP/pty-tests.log"
+      - name: Assemble and verify unsigned app on the runner
+        run: |
+          set -eu
+          out=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX")
+          app="$out/Savrion.app"
+          node packaging/mac/bundle.mjs build --reviewed --with target/release --out "$app"
+          node packaging/mac/bundle.mjs check --reviewed --with target/release --out "$app"
+          plutil -lint "$app/Contents/Info.plist"
+          for name in savrion savrion-engine; do
+            bin="$app/Contents/MacOS/$name"
+            test -x "$bin"
+            xcrun lipo "$bin" -verify_arch "$(uname -m)"
+            xcrun otool -L "$bin"
+          done
+          echo "MAC_APP=$app" >> "$GITHUB_ENV"
+      - name: Start the bundled desktop with a hidden window and pretend agent
+        if: inputs.run_hidden && runner.environment == 'github-hosted' && runner.os == 'macOS'
+        env:
+          MAC51_HOST: ${{ runner.environment }}
+          SAVRION_MAC51: disposable
+        timeout-minutes: 3
+        run: |
+          python3 -I - <<'PY'
+          import fcntl, os, platform, subprocess, tempfile, time
+          from pathlib import Path
+
+          if (platform.system() != "Darwin" or os.getenv("GITHUB_ACTIONS") != "true" or
+                  os.getenv("MAC51_HOST") != "github-hosted" or
+                  os.getenv("SAVRION_MAC51") != "disposable"):
+              raise SystemExit("Use a disposable hosted Mac runner.")
+          binaries = Path(os.environ["MAC_APP"]) / "Contents" / "MacOS"
+          # A short private path avoids the Darwin Unix socket path limit.
+          with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="sav-") as temp:
+              home = Path(temp)
+              data = home / "data"
+              data.mkdir(mode=0o700)
+              env = dict(HOME=temp, TMPDIR=temp + "/", PATH="/usr/bin:/bin:/usr/sbin:/sbin",
+                         SAVRION_DATA=str(data), SAVRION_POS="-6000,60",
+                         GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
+                         GIT_TERMINAL_PROMPT="0")
+              # --tray keeps the webview hidden. SAVRION_POS replaces tray and opener calls.
+              # No logs or connection secrets are read or uploaded.
+              settings = dict(cwd=temp, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              proc = subprocess.Popen([binaries / "savrion", "--tray", "--fake"], **settings)
+              try:
+                  until = time.monotonic() + 45
+                  while True:
+                      if proc.poll() is not None:
+                          raise SystemExit("Desktop exited before startup completed.")
+                      if (data / "window.name").is_file() and (data / "engine.sock").is_socket():
+                          break
+                      if time.monotonic() >= until:
+                          raise SystemExit("Window creation or engine startup timed out.")
+                      time.sleep(0.25)
+                  time.sleep(4)
+                  if proc.poll() is not None or not (data / "engine.sock").is_socket():
+                      raise SystemExit("Window or engine closed during startup.")
+                  # Socket files can survive crashes. The engine holds this lock while running.
+                  with (data / "engine.lock").open("rb") as lock:
+                      try:
+                          fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                      except BlockingIOError:
+                          pass
+                      else:
+                          raise SystemExit("The engine no longer holds its lock.")
+                  if any((data / name).exists() for name in ("engine.log", "outside.txt")):
+                      raise SystemExit("An engine error or unexpected external action was recorded.")
+              finally:
+                  if proc.poll() is None:
+                      proc.terminate()
+                      try:
+                          proc.wait(timeout=8)
+                      except subprocess.TimeoutExpired:
+                          proc.kill()
+                          proc.wait(timeout=5)
+                  # Stop only the engine belonging to this newly created profile.
+                  subprocess.run([binaries / "savrion-engine", "--stop"], **settings,
+                                 check=True, timeout=30)
+          print("The bundled desktop created a hidden window and started its engine.")
+          PY

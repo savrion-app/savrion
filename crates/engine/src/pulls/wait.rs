@@ -255,15 +255,21 @@ impl Pulls {
             return no(&text);
         }
         let begun = self.change(e, &project, |k| {
+            if !k.repository().eq_ignore_ascii_case(&repo) {
+                return None;
+            }
             // The window can be gone by now, and then nobody could press Undo.
             if k.waits.contains_key(&number) || !e.hub.watched() {
-                return false;
+                return Some(false);
             }
             k.stopped.remove(&number);
             k.waits.insert(number, wait);
-            true
+            Some(true)
         });
-        if begun != Some(true) {
+        let Some(Some(begun)) = begun else {
+            return no("The repository changed. Open the pull request again.");
+        };
+        if !begun {
             return no("This is being merged already.");
         }
         if !when_passed {
@@ -315,7 +321,7 @@ impl Pulls {
             let w = w.clone();
             // After a crash nobody would know that this was going on, so without the disk it doesn't begin.
             match self.write(k) {
-                Ok(()) => Some(w),
+                Ok(()) => Some((w, k.from.clone(), k.repository().to_owned())),
                 Err(p) => {
                     k.waits.remove(&number);
                     k.stopped.insert(number, p.text);
@@ -323,31 +329,41 @@ impl Pulls {
                 }
             }
         });
-        let Some(w) = begun.flatten() else { return };
-        let done = self
-            .same_place(e, project)
-            .and_then(|repo| self.hub.merge(&repo, number, &w.head, &w.into, w.way));
-        let merged = self.change(e, project, |k| {
-            k.waits.remove(&number);
-            k.whole = None;
-            k.pages.remove(&number);
-            if let Err(p) = &done {
-                k.stopped.insert(number, p.text.clone());
-                return None;
+        let Some((w, from, repo)) = begun.flatten() else {
+            return;
+        };
+        let done = self.same(e, project, &repo).and_then(|(_, target)| {
+            if !target.name().eq_ignore_ascii_case(&repo) {
+                return Err(of_kind(
+                    ProblemKind::GithubMoved,
+                    "The repository changed. Open the pull request again.",
+                ));
             }
-            let i = k.shown.pulls.iter().position(|p| p.number == number)?;
-            let mut pull = k.shown.pulls.remove(i);
-            (pull.state, pull.merged, pull.merged_by) =
-                (PullState::Merged, Some(time::now()), k.shown.me.clone());
-            (pull.merging, pull.stopped) = (None, None);
-            k.shown.merged.insert(0, pull.clone());
-            Some(pull)
+            self.hub.merge(&target, number, &w.head, &w.into, w.way)
         });
-        match (merged.flatten(), &done) {
+        let merged = self.change(e, project, |k| {
+            if !k.matches_source(&from, &repo) {
+                // A rename can keep the old wait in the same project.
+                if k.waits
+                    .get(&number)
+                    .is_some_and(|w| w.id == *id && w.started)
+                {
+                    k.waits.remove(&number);
+                    k.stopped.insert(
+                        number,
+                        "The repository changed. Check GitHub before trying again.".into(),
+                    );
+                }
+                return Err(());
+            }
+            finish_merge(k, number, id, &done)
+        });
+        let Some(Ok(merged)) = merged else { return };
+        match (merged, &done) {
             (Some(mut pull), Ok(commit)) => {
                 // The task shows the commit that is on the branch now.
                 pull.head = commit.clone();
-                tell_task(e, project, pull);
+                tell_task(e, project, &from, &repo, pull);
             }
             // It may be merged after all. The page says it, and then the task hears it too.
             _ => drop(self.page(e, project, number, GitHubAge::Again)),
@@ -355,9 +371,124 @@ impl Pulls {
     }
 }
 
+fn finish_merge(
+    k: &mut Known,
+    number: u32,
+    id: &Id,
+    done: &Result<String, Problem>,
+) -> Result<Option<Pull>, ()> {
+    // A reply belongs to one started operation, even within the same repository.
+    if !k
+        .waits
+        .get(&number)
+        .is_some_and(|w| w.id == *id && w.started)
+    {
+        return Err(());
+    }
+    k.waits.remove(&number);
+    k.whole = None;
+    k.pages.remove(&number);
+    if let Err(p) = done {
+        k.stopped.insert(number, p.text.clone());
+        return Ok(None);
+    }
+    let Some(i) = k.shown.pulls.iter().position(|p| p.number == number) else {
+        return Ok(None);
+    };
+    let mut pull = k.shown.pulls.remove(i);
+    (pull.state, pull.merged, pull.merged_by) =
+        (PullState::Merged, Some(time::now()), k.shown.me.clone());
+    (pull.merging, pull.stopped) = (None, None);
+    k.shown.merged.insert(0, pull.clone());
+    Ok(Some(pull))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn waiting(repo: &str, id: &str, started: bool) -> Known {
+        let mut k = Known::new(&"project".into(), repo);
+        let mut p = crate::pulls::quote::a_pull();
+        p.url = format!("https://github.com/{repo}/pull/{}", p.number);
+        k.shown.repo = Some(repo.into());
+        k.waits.insert(
+            p.number,
+            Wait {
+                id: id.into(),
+                head: p.head.clone(),
+                way: MergeWay::Squash,
+                until: None,
+                started,
+                into: p.into.clone(),
+                says: None,
+                ready: None,
+            },
+        );
+        k.shown.pulls.push(p);
+        k
+    }
+
+    #[test]
+    fn delayed_merged_page_leaves_the_other_repository_alone() {
+        let mut k = waiting("team/b", "new", false);
+        let mut pull = crate::pulls::quote::a_pull();
+        pull.state = PullState::Merged;
+        pull.url = format!("https://github.com/team/a/pull/{}", pull.number);
+        let n = pull.number;
+        let page = PullPage {
+            pull,
+            text: String::new(),
+            files: vec![],
+            comments: vec![],
+            reviews: vec![],
+            talks: vec![],
+            more: false,
+            can_push: false,
+        };
+        let shown = k.shown.clone();
+        let waits = k.waits.clone();
+        assert!(k.accept_page("team/a", "team/a", page.clone()).is_none());
+        assert_eq!(k.shown, shown);
+        assert_eq!(k.waits, waits);
+        assert!(k.pages.is_empty());
+        // A renamed repository with the same local remote still has to match.
+        k.from = "team/a".into();
+        assert!(k.accept_page("team/a", "team/a", page.clone()).is_none());
+        assert_eq!(k.waits, waits);
+        k.shown.repo = Some("team/a".into());
+        k.shown.pulls[0].url = page.pull.url.clone();
+        assert!(k.accept_page("team/a", "TEAM/A", page).is_some());
+        assert!(!k.waits.contains_key(&n));
+        assert!(k.shown.pulls.is_empty());
+    }
+
+    #[test]
+    fn delayed_merge_completion_cannot_replace_or_cancel_another_wait() {
+        let old = "old".to_string();
+        for done in [Ok("b".repeat(40)), Err(problem("No reply", None))] {
+            for started in [false, true] {
+                let mut k = waiting("team/b", "new", started);
+                let n = k.shown.pulls[0].number;
+                let before = k.shown.clone();
+                let waits = k.waits.clone();
+                assert!(finish_merge(&mut k, n, &old, &done).is_err());
+                assert_eq!(k.shown, before);
+                assert_eq!(k.waits, waits);
+                assert!(k.stopped.is_empty());
+            }
+            let mut k = waiting("team/a", &old, true);
+            let n = k.shown.pulls[0].number;
+            assert_eq!(
+                finish_merge(&mut k, n, &old, &done).unwrap().is_some(),
+                done.is_ok()
+            );
+            assert!(k.waits.is_empty());
+            assert_eq!(k.stopped.contains_key(&n), done.is_err());
+            assert_eq!(k.shown.merged.len(), usize::from(done.is_ok()));
+            assert!(finish_merge(&mut k, n, &old, &done).is_err());
+        }
+    }
 
     #[test]
     fn a_click_is_for_one_commit_and_one_branch() {

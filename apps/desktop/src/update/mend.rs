@@ -13,6 +13,29 @@ const OTHERS: [&str; 4] = [
     "third-party.txt",
 ];
 
+fn linked(info: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        std::os::windows::fs::MetadataExt::file_attributes(info) & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        info.is_symlink()
+    }
+}
+
+// Setup creates the backup directory before replacing any installed file and
+// removes it only after recovery or a complete swap. If staging failed earlier,
+// leave the conflict alone and let a complete installation start normally.
+fn intact(program: &Path) -> bool {
+    matches!(
+        fs::symlink_metadata(program.join(".savrion-old")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+    ) && OTHERS.into_iter().chain([MAIN]).all(|name| {
+        fs::symlink_metadata(program.join(name)).is_ok_and(|i| i.is_file() && !linked(&i))
+    })
+}
+
 /// Only with the lock of the window: setup holds it while it works.
 pub fn mend(program: &Path) -> std::io::Result<()> {
     let (new, old) = (program.join(".savrion-new"), program.join(".savrion-old"));
@@ -23,11 +46,10 @@ pub fn mend(program: &Path) -> std::io::Result<()> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(e),
         };
-        #[cfg(windows)]
-        let linked = std::os::windows::fs::MetadataExt::file_attributes(&info) & 0x400 != 0;
-        #[cfg(not(windows))]
-        let linked = info.is_symlink();
-        if linked || !info.is_dir() {
+        if folder == &new && info.is_file() && !linked(&info) && intact(program) {
+            return Ok(());
+        }
+        if linked(&info) || !info.is_dir() {
             return Err(std::io::Error::other("Unexpected setup folder"));
         }
         found = true;
@@ -45,9 +67,19 @@ pub fn mend(program: &Path) -> std::io::Result<()> {
         {
             return Ok(());
         }
+        Err(_) if intact(program) => return Ok(()),
         Err(e) => return Err(e),
     };
-    if !info.is_file() || info.len() != 13 || fs::read(&marker)? != b"Savrion setup" {
+    if linked(&info) {
+        return Err(std::io::Error::other("Unexpected setup marker"));
+    }
+    if !info.is_file()
+        || info.len() != 13
+        || !fs::read(&marker).is_ok_and(|bytes| bytes == b"Savrion setup")
+    {
+        if intact(program) {
+            return Ok(());
+        }
         return Err(std::io::Error::other("Unrecognized setup folder"));
     }
     let halfway = new.join(MAIN).try_exists()?;
@@ -83,6 +115,57 @@ pub fn mend(program: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    fn installed(top: &Path) {
+        for name in OTHERS.into_iter().chain([MAIN]) {
+            fs::write(top.join(name), "installed").unwrap();
+        }
+    }
+
+    #[test]
+    fn staging_conflict_preserves_the_complete_install_and_unrelated_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path();
+        let new = top.join(".savrion-new");
+        fs::write(&new, "mine").unwrap();
+        assert!(mend(top).is_err());
+        installed(top);
+        mend(top).unwrap();
+        assert_eq!(fs::read_to_string(&new).unwrap(), "mine");
+        fs::remove_file(&new).unwrap();
+        fs::create_dir(&new).unwrap();
+        fs::write(new.join(MAIN), "mine").unwrap();
+        mend(top).unwrap();
+        fs::write(new.join("installing"), "unknown").unwrap();
+        mend(top).unwrap();
+        assert_eq!(fs::read_to_string(new.join(MAIN)).unwrap(), "mine");
+        fs::create_dir(top.join(".savrion-old")).unwrap();
+        assert!(mend(top).is_err());
+        assert_eq!(fs::read_to_string(top.join(MAIN)).unwrap(), "installed");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn staging_conflict_with_locked_marker_does_not_prevent_startup() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path();
+        installed(top);
+        let new = top.join(".savrion-new");
+        fs::create_dir(&new).unwrap();
+        let marker = new.join("installing");
+        fs::write(&marker, "Savrion setup").unwrap();
+        let lock = fs::File::options()
+            .read(true)
+            .share_mode(0)
+            .open(&marker)
+            .unwrap();
+        mend(top).unwrap();
+        fs::create_dir(top.join(".savrion-old")).unwrap();
+        assert!(mend(top).is_err());
+        drop(lock);
+        assert_eq!(fs::read_to_string(marker).unwrap(), "Savrion setup");
+    }
+
     #[test]
     fn recovery_requires_the_setup_marker() {
         for marker in [None, Some("not setup"), Some("Savrion setup\nother")] {
@@ -106,6 +189,34 @@ mod tests {
             assert_eq!(fs::read_to_string(old.join("LICENSE.txt")).unwrap(), "mine");
             assert!(new.join(MAIN).exists());
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn staging_conflict_with_locked_leftover_keeps_the_installed_version() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path();
+        installed(top);
+        let new = top.join(".savrion-new");
+        fs::create_dir(&new).unwrap();
+        fs::write(new.join("installing"), "Savrion setup").unwrap();
+        let leftover = new.join("LICENSE.txt");
+        fs::write(&leftover, "new").unwrap();
+        let lock = fs::File::options()
+            .read(true)
+            .share_mode(0)
+            .open(&leftover)
+            .unwrap();
+        mend(top).unwrap();
+        assert!(new.join("installing").exists());
+        drop(lock);
+        mend(top).unwrap();
+        assert!(!new.exists());
+        assert_eq!(
+            fs::read_to_string(top.join("LICENSE.txt")).unwrap(),
+            "installed"
+        );
     }
 
     #[cfg(windows)]

@@ -1,0 +1,14 @@
+.nav.change-checks {
+  --tone: var(--d);
+  margin-block: 4px 6px;
+  padding-block: 6px;
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  font-size: 13rem;
+  color: var(--t);
+}
+.change-checks[data-state=ready] { --tone: var(--grn) }
+.change-checks[data-state=fail] { --tone: var(--red) }
+.change-checks[data-state=work] { --tone: var(--blu) }
+.nav.change-checks:hover { background: color-mix(in srgb, var(--tone) 15%, transparent) }
+.nav.change-checks > span { white-space: normal; overflow-wrap: anywhere }
+.change-checks small, .change-checks .i { color: var(--s) }

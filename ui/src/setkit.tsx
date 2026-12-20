@@ -1,4 +1,4 @@
-import { type KeyboardEvent as Key, type ReactElement, type ReactNode, useState } from 'react'
+import { type KeyboardEvent as Key, type ReactElement, type ReactNode, type Ref, useState } from 'react'
 import { Pic, type Picture } from './colour'
 import type { IconName } from './kit/icons'
 import { B, Icon, Menu } from './kit/kit'
@@ -21,7 +21,9 @@ export const Seg = <T extends string>({ label, value, of, set, tabs }: { label: 
   <span className="seg big" role={tabs ? 'tablist' : 'radiogroup'} aria-label={label} onKeyDown={roam}>{of.map(([v, t]) => (
     <button key={v} type="button" role={tabs ? 'tab' : 'radio'} {...{ [tabs ? 'aria-selected' : 'aria-checked']: v === value }} tabIndex={v === value ? 0 : -1} onClick={() => set(v)}>{t}</button>))}</span>
 )
-export const Switch = ({ label, on, set }: { label: string; on: boolean; set: (on: boolean) => void }) => <button type="button" className="tog" role="switch" aria-checked={on} aria-label={label} onClick={() => set(!on)}><i /></button>
+export const Switch = ({ label, on, set, describedBy, ref }: {
+  label: string; on: boolean; set: (on: boolean) => void; describedBy?: string; ref?: Ref<HTMLButtonElement>
+}) => <button ref={ref} type="button" className="tog" role="switch" aria-checked={on} aria-label={label} aria-describedby={describedBy} onClick={() => set(!on)}><i /></button>
 export function Select<T extends string | number>({ label, value, of, set }: { label: string; value: T; of: () => [T, ReactNode][]; set: (v: T) => void }) {
   const [on, setOn] = useState(false)
   return <span className="drop down"><B k="gho" aria-label={`${label}, ${value}`} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setOn(!on)}>{value}</B>

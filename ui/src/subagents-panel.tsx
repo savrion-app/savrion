@@ -1,19 +1,27 @@
-import { type ComponentType, type KeyboardEvent, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { type ComponentType, type KeyboardEvent, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { tell } from './ask'
 import { B, clock, count, cx, Icon, Mark, Menu, type MenuItem, took } from './kit/kit'
 import { CopyB, Markdown } from './md'
 import { Ghost } from './panel'
 import type { Row } from './rows'
-import { RowView, Timer } from './rowview'
+import { Timer } from './row-tools'
+import { RowView } from './rowview'
 import { shown, shownText } from './shown'
-import { agentName, type Chat, subChat, useSignal } from './store'
-import { boss, doing, flat, markOf, nameOf, type Subs, useSubs, whatOf, workOf, works } from './subagents'
+import { agentName, type Chat, modelOf, sWorld, subChat, useSignal } from './store'
+import { boss, doing, flat, stateOf, nameOf, type Subs, useSubs, whatOf, workOf, works } from './subagents'
 import { openChat, openOf, openRow } from './subagents-open'
 import type { Id, Subagent, Task } from './types'
 import { act, layerOpen, say, speak, useLayer, useUi } from './ui'
+import { Face } from './subagents-planet'
 import './subagents.css'
 
 /// The subagents of a task, over the panel: the ones that work first, those that failed, and what is finished folded away.
+
+// A rerouted model can appear in the catalog after the last update for this helper.
+// Subscribe only to the name we show, so other tasks and usage refreshes don't redraw the list.
+function useHelperModelName(s: Subagent | undefined, t: Task) {
+  useSyncExternalStore(sWorld.sub, () => s?.model ? modelOf(s.agent ?? t.agent, s.model)?.name : undefined)
+}
 
 /// Stops that were asked for and haven't happened yet.
 const stopping = new Set<Id>()
@@ -63,18 +71,19 @@ function Opened({ task, s, subs }: { task: Task; s: Subagent; subs: Subs }) {
 // ---------- the list
 
 type Line = { s: Subagent; deep: number; more?: never } | { more: Id; deep: number; n: number; open: boolean; s?: never }
-type Group = { key: 'work' | 'failed' | 'done'; name: string; lines: Line[]; n: number }
-const groupOf = (s: Subagent): Group['key'] => (works(s) ? 'work' : s.state === 'failed' ? 'failed' : 'done')
+type Group = { key: 'needs' | 'work' | 'failed' | 'done'; name: string; lines: Line[]; n: number }
+const groupOf = (s: Subagent): Group['key'] => (s.asks ? 'needs' : works(s) ? 'work' : s.state === 'failed' ? 'failed' : 'done')
 
-const Item = memo(({ task, s, subs, deep, open, on, at, pick, menu }: { task: Task; s: Subagent; subs: Subs; deep: number; open: boolean; on: boolean; at: boolean; pick: (id: Id) => void; menu: (s: Subagent, x: number, y: number) => void }) => {
+const Item = memo(({ task, s, subs, mixed, deep, open, on, at, group, pick, menu }: { task: Task; s: Subagent; subs: Subs; mixed: boolean; deep: number; open: boolean; on: boolean; at: boolean; group: string; pick: (id: Id) => void; menu: (s: Subagent, x: number, y: number) => void }) => {
   const name = nameOf(s), run = works(s), { stop, stops } = useStop(task, s), said = s.said && shownText(flat(s.said))
   const says = run ? doing(s) : s.state === 'done' ? said || `Done at ${clock(s.ended ?? s.began)}` : s.state === 'failed' ? said || 'It couldn’t go on' : said || 'Stopped'
+  useHelperModelName(s, task)
   const facts = workOf(s), what = whatOf(s, task)
   return <div className={cx('sa', open && 'open', on && 'on', !!s.asks && 'asks')} style={deep ? { paddingLeft: `${Math.min(deep, 4) * 22}rem` } : undefined}>
-    <button type="button" className="sa-h" data-sa={s.id} tabIndex={at ? 0 : -1} aria-expanded={on ? undefined : open} aria-current={on || undefined} title={[name, says, [...facts, ...what].join(', ')].filter(Boolean).join('\n')} onClick={() => pick(s.id)}
+    <button type="button" className={cx('sa-h', mixed && 'sa-mixed')} data-sa={s.id} tabIndex={at ? 0 : -1} aria-expanded={on ? undefined : open} aria-current={on || undefined} title={[name, stateOf(s), says, [...facts, ...what].join(', ')].filter(Boolean).join('\n')} onClick={() => pick(s.id)}
       onContextMenu={(e) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); menu(s, e.clientX || r.left + 40, e.clientY || r.bottom) }}>
-      <Mark s={markOf(s)} /><span className="sa-n" dir="auto">{name}</span><span className="sa-t"><Time s={s} /></span>
-      <span className="sa-d" dir="auto">{says}</span>{facts.length > 0 && <span className="sa-w">{facts.join(', ')}</span>}{what.length > 0 && <span className="sa-m">{what.join(', ')}</span>}
+      <Face subs={subs} s={s} size={24} mixed={mixed} /><span className="sa-n" dir="auto">{name}</span><span className="sa-t"><Time s={s} /></span>
+      <span className="sa-d" dir="auto">{(group !== groupOf(s) || s.state === 'stopped') && says !== stateOf(s) && <small>{stateOf(s)} · </small>}{s.parent && !deep && <small>{boss(s, subs, task)} · </small>}{says}</span>{facts.length > 0 && <span className="sa-w">{facts.join(', ')}</span>}{what.length > 0 && <span className="sa-m">{what.join(', ')}</span>}
     </button>
     {run && s.can_stop && !open && <B k="gho" h={26} icon="stop" className="sa-x" tabIndex={-1} lab={stops ? 'Stopping' : `Stop ${name}`} title={stops ? 'Stopping' : 'Stop this one'} off={stops} onClick={stop} />}
     {open && <Opened task={task} s={s} subs={subs} />}
@@ -89,32 +98,61 @@ export function SubsPanel({ task, close }: { task: Task; close: () => void }) {
   useLayer(close, true, true)
   // A tab above it is another part of the panel, so then this makes way.
   useEffect(() => { const t = el.current?.closest('.panel')?.querySelector('.tabs'); t?.addEventListener('click', close); return () => t?.removeEventListener('click', close) }, [close])
-  const all = [...subs.all.values()], n = { work: 0, failed: 0, done: 0 }
+  const all = [...subs.all.values()], n = { needs: 0, work: 0, failed: 0, done: 0 }
   for (const s of all) n[groupOf(s)]++
   // While the mouse is over the list nothing moves away under it: one that ends stays where it is until you leave.
-  for (const s of all) if (!held.on || !held.groups.has(s.id)) held.groups.set(s.id, groupOf(s))
+  for (const s of all) if (!held.on || !held.groups.has(s.id) || s.asks || held.groups.get(s.id) === 'needs') held.groups.set(s.id, groupOf(s))
   const want = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const groups = useMemo((): Group[] => {
-    const of = (s: Subagent) => held.groups.get(s.id)!, kids = new Map<Id, Subagent[]>(), tops: Subagent[] = [], byId = subs.all
-    for (const s of all) if (s.parent && byId.has(s.parent) && s.parent !== s.id) kids.set(s.parent, [...(kids.get(s.parent) ?? []), s]); else tops.push(s)
-    const rank = (s: Subagent) => (s.asks ? 0 : { work: 1, failed: 2, done: 3 }[of(s)]), sort = (l: Subagent[]) => l.sort((a, b) => rank(a) - rank(b) || (of(a) === 'work' ? a.began.localeCompare(b.began) : (b.ended ?? b.began).localeCompare(a.ended ?? a.began)))
+    const of = (s: Subagent) => held.groups.get(s.id)!
+    const rank = (s: Subagent) => ({ needs: 0, work: 1, failed: 2, done: 3 }[of(s)]), sort = (l: Subagent[]) => l.sort((a, b) => rank(a) - rank(b) || (of(a) === 'work' ? a.began.localeCompare(b.began) : (b.ended ?? b.began).localeCompare(a.ended ?? a.began)))
     if (want.length) {
-      const word = { working: 'working', done: 'done finished', failed: 'failed', stopped: 'stopped' }, hits = sort(all.filter((s) => { const t = `${nameOf(s)} ${s.role ?? ''} ${doing(s)} ${s.said ?? ''} ${word[s.state]} ${s.model ?? ''}`.toLowerCase(); return want.every((w) => t.includes(w)) }))
+      const word = { working: 'working', done: 'done finished', failed: 'failed', stopped: 'stopped' }, hits = sort(all.filter((s) => { const t = `${nameOf(s)} ${stateOf(s)} ${s.role ?? ''} ${doing(s)} ${s.said ?? ''} ${word[s.state]} ${s.model ?? ''}`.toLowerCase(); return want.every((w) => t.includes(w)) }))
       return hits.length ? [{ key: 'work', name: '', n: hits.length, lines: hits.map((s) => ({ s, deep: 0 })) }] : []
     }
-    const seen = new Set<Id>(), alive = (s: Subagent, d = 0): boolean => of(s) === 'work' || (d < 20 && (kids.get(s.id) ?? []).some((k) => alive(k, d + 1)))
+    const parents = new Map<Id, Id>(), kids = new Map<Id, Subagent[]>(), tops: Subagent[] = []
+    for (const s of all) {
+      const parent = s.parent && subs.all.get(s.parent)
+      if (parent && of(s) !== 'needs' && of(parent) !== 'needs') parents.set(s.id, parent.id)
+    }
+    // A chain that meets itself has no top. Break just that link for display.
+    const walked = new Map<Id, Id>(), live = new Set<Id>()
+    for (const s of all) {
+      let id: Id | undefined = s.id
+      while (id && !walked.has(id)) { walked.set(id, s.id); id = parents.get(id) }
+      if (id && walked.get(id) === s.id) parents.delete(id)
+    }
+    for (const s of all) {
+      const parent = parents.get(s.id)
+      if (parent) {
+        if (!kids.has(parent)) kids.set(parent, [])
+        kids.get(parent)!.push(s)
+      } else tops.push(s)
+      if (of(s) === 'work') {
+        let id: Id | undefined = s.id
+        while (id && !live.has(id)) { live.add(id); id = parents.get(id) }
+      }
+    }
+    const alive = (s: Subagent) => live.has(s.id)
     const down = (s: Subagent, deep: number, out: Line[]) => {
-      if (seen.has(s.id)) return
-      seen.add(s.id); out.push({ s, deep })
-      const own = sort([...(kids.get(s.id) ?? [])]), over = own.filter((k) => !alive(k)), fold = over.length > 2 && alive(s)
-      for (const k of own) if (!fold || alive(k)) down(k, deep + 1, out)
-      if (fold) { const open = folds.get(s.id) ?? false; out.push({ more: s.id, deep: deep + 1, n: over.length, open }); if (open) for (const k of over) down(k, deep + 1, out); else for (const k of over) seen.add(k.id) }
+      const stack: Line[] = [{ s, deep }]
+      while (stack.length) {
+        const line = stack.pop()!
+        out.push(line)
+        if (!line.s) continue
+        const own = kids.get(line.s.id)
+        if (!own) continue
+        const deep = line.deep + 1, over = sort(own).filter(k => !alive(k)), fold = over.length > 2 && alive(line.s)
+        if (fold) {
+          const open = folds.get(line.s.id) ?? false
+          if (open) for (const s of over.reverse()) stack.push({ s, deep })
+          stack.push({ more: line.s.id, deep, n: over.length, open })
+        }
+        for (const s of own.reverse()) if (!fold || alive(s)) stack.push({ s, deep })
+      }
     }
     const part = (key: Group['key'], name: string): Group => { const own = sort(tops.filter((s) => (alive(s) ? 'work' : of(s)) === key)), lines: Line[] = []; for (const s of own) down(s, 0, lines); return { key, name, n: lines.filter((l) => l.s && of(l.s) === key).length, lines } }
-    const out = [part('work', 'Working'), part('failed', 'Failed'), part('done', 'Finished')].filter((g) => g.n)
-    // Two that name each other as the one that started them would otherwise be nowhere.
-    const lost = all.filter((s) => !seen.has(s.id) && !s.parent); if (lost.length) out.push({ key: 'done', name: 'Others', n: lost.length, lines: lost.map((s) => ({ s, deep: 0 })) })
-    return out
+    return [part('needs', 'Needs you'), part('work', 'Working'), part('failed', 'Failed'), part('done', 'Finished')].filter((g) => g.n)
   }, [subs.signal.v, q, held.on, menu, at, row, folds.size, [...folds].join()])
   const isOpen = (g: Group) => !g.name || (folds.get(g.key) ?? (g.key !== 'done' || groups.length === 1 || (!!(row ?? inChat) && g.lines.some((l) => l.s?.id === (row ?? inChat)) && !folds.has(g.key))))
   const drawn = groups.flatMap((g) => (isOpen(g) ? g.lines.flatMap((l) => (l.s ? [l.s.id] : [])) : [])), cur = at && drawn.includes(at) ? at : inChat && drawn.includes(inChat) ? inChat : row && drawn.includes(row) ? row : drawn[0]
@@ -137,7 +175,7 @@ export function SubsPanel({ task, close }: { task: Task; close: () => void }) {
     else if (e.key === 'ArrowLeft' && row === drawn[i]) { e.preventDefault(); openRow(task.id, null) }
     else if (e.key.length === 1 && e.key !== ' ' && el.current?.querySelector('input')) { e.nativeEvent.stopPropagation(); el.current.querySelector('input')!.focus() }
   }
-  const told = [n.work && (n.work < all.length ? `${n.work} of ${all.length} working` : `${n.work} working`), n.failed && `${n.failed} failed`, !n.work && n.done && `${n.done} finished`].filter(Boolean).join(', ')
+  const told = [n.needs && `Needs you: ${n.needs}`, n.work && (!n.needs && n.work < all.length ? `${n.work} of ${all.length} working` : `${n.work} working`), n.failed && `${n.failed} failed`, !n.work && n.done && `${n.done} finished`].filter(Boolean).join(', ')
   const items = (s: Subagent): MenuItem[] => {
     const now = subs.all.get(s.id) ?? s
     return [{ t: 'Open its chat', icon: 'message-square', do: () => openChat(task.id, s.id) }, { t: 'Copy its answer', icon: 'copy', off: works(now), do: () => void copyAnswer(task, s.id) }, ...(works(now) && now.can_stop ? [null, { t: 'Stop this one', icon: 'stop' as const, do: () => void tell({ cmd: 'subagent.stop', args: { task: task.id, helper: s.id } }) }] : [])]
@@ -151,7 +189,7 @@ export function SubsPanel({ task, close }: { task: Task; close: () => void }) {
         : !groups.length ? <p className="sa-none">No subagent matches “{q.trim()}”.</p> : null}
       {groups.map((g) => { const open = isOpen(g); return <section key={g.name || 'found'} aria-label={g.name || 'Found'}>
         {g.name && <button type="button" className="sa-g" aria-expanded={open} onClick={() => put(g.key, !open)}><Icon n="chevron-right" z={13} className="tw" />{g.name}<em>{g.n}</em></button>}
-        {open && g.lines.map((l) => l.s ? <Item key={l.s.id} task={task} s={l.s} subs={subs} deep={l.deep} open={row === l.s.id} on={inChat === l.s.id} at={cur === l.s.id} pick={fns.pick} menu={fns.menu} />
+        {open && g.lines.map((l) => l.s ? <Item key={l.s.id} task={task} s={l.s} subs={subs} mixed={subs.mixed} deep={l.deep} group={g.name ? g.key : ''} open={row === l.s.id} on={inChat === l.s.id} at={cur === l.s.id} pick={fns.pick} menu={fns.menu} />
           : <button type="button" key={'more' + l.more} className="sa-g sa-in" style={{ marginLeft: `${l.deep * 22}rem` }} aria-expanded={l.open} onClick={() => put(l.more, !l.open)}><Icon n="chevron-right" z={13} className="tw" />{count(l.n, 'finished one')}</button>)}
       </section> })}
     </div>
@@ -169,9 +207,12 @@ export function SubView({ task, id, List }: { task: Task; id: Id; List: Componen
   useLayer(back, true, true)
   useEffect(() => { void chat.load() }, [chat])
   useEffect(() => { speak(`The chat of ${nameOf(s)}`); if (!layerOpen()) box.current?.querySelector('button')?.focus({ preventScroll: true }) }, [id])
-  const facts = s ? [...workOf(s), ...whatOf(s, task)] : []
+  useHelperModelName(s, task)
+  const facts = s ? [...workOf(s), ...whatOf(s, task)].join(', ') : ''
   return <>
-    <header className="sv-h" ref={box}><B k="gho" icon="arrow-left" onClick={back}>Back</B>{s && <Mark s={markOf(s)} />}<h2 dir="auto" title={nameOf(s)}>{nameOf(s)}</h2><small title={facts.join(', ')}>{facts.join(', ')}</small><span className="gap" />{s && <small className="sv-t"><Time s={s} /></small>}
+    <header className="sv-h" ref={box}><B k="gho" icon="arrow-left" onClick={back}>Back</B>{s && <Face subs={subs} s={s} size={24} />}
+      <div className="sv-name"><h2 dir="auto" title={nameOf(s)}>{nameOf(s)}</h2>{s && <small className="sv-state">{stateOf(s)}</small>}</div>
+      {facts && <small className="sv-facts" title={facts}>{facts}</small>}<span className="gap" />{s && <small className="sv-t"><Time s={s} /></small>}
       {s && works(s) && s.can_stop && <B k="gho" off={stops} onClick={stop}>{stops ? 'Stopping' : 'Stop this one'}</B>}</header>
     {chat.state === 'ready' ? chat.rows.list.length ? <List chat={chat} task={task} /> : <div className="chat-mid loading"><p className="empty">Nothing yet. Its steps show here as they happen.</p></div>
       : <div className="chat-mid loading">{chat.problem ? <div className="empty"><p>{chat.problem.text}</p><B onClick={() => void chat.load()}>Try again</B></div> : <Ghost n={4} />}</div>}

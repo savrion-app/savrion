@@ -57,6 +57,79 @@ async fn a_recent_edit_can_put_the_longer_cart_name_first() {
 }
 
 #[tokio::test]
+async fn names_follow_a_relinked_project_and_its_folder_task() {
+    let p = Place::new();
+    let from = p.project();
+    let to = from.with_file_name("other shop");
+    std::fs::create_dir(&to).unwrap();
+    std::fs::write(from.join("private-old.txt"), "old").unwrap();
+    std::fs::write(to.join("public-new.txt"), "new").unwrap();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&from).await;
+    let task = folder::start_in(
+        &mut w,
+        &project.id,
+        "make a tiny snake game",
+        Setting::OnItsOwn,
+        WorksIn::Folder,
+    )
+    .await;
+    w.state(&task, TaskState::Done).await;
+    for who in [None, Some(&task)] {
+        assert_eq!(
+            find(&mut w, &project, who, "private-old").await.0,
+            ["private-old.txt"]
+        );
+    }
+
+    // Neither the project ID nor the task ID changes. Both old locations still exist.
+    let move_to = |folder: &std::path::Path| Call::ProjectMove {
+        project: project.id.clone(),
+        folder: folder.to_string_lossy().into(),
+    };
+    std::fs::rename(from.join("private-old.txt"), from.join("replacement.txt")).unwrap();
+    for (target, wanted) in [(&to, "public-new.txt"), (&from, "replacement.txt")] {
+        let Ok(Reply::Project { project: here }) = w.ask(move_to(target)).await else {
+            panic!()
+        };
+        assert_eq!(here.id, project.id);
+        w.until("task followed the project", |w| {
+            w.task(&task).folder.as_deref() == Some(here.folder.as_str())
+        })
+        .await;
+        for who in [None, Some(&task)] {
+            let (names, fresh) = find(&mut w, &here, who, "private-old").await;
+            assert!(names.is_empty(), "previous folder names: {names:?}");
+            assert!(fresh);
+            assert_eq!(find(&mut w, &here, who, wanted).await.0, [wanted]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn names_follow_a_new_base_in_the_same_project_folder() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    assert_eq!(
+        find(&mut w, &project, None, "package").await.0,
+        ["package.json"]
+    );
+    p.git(&["checkout", "-q", "-b", "other"]);
+    p.git(&["mv", "src/cart.js", "src/basket.js"]);
+    p.git(&["commit", "-q", "-m", "New branch"]);
+    let changed = w.add_project(&p.project()).await;
+    assert_eq!(changed.id, project.id);
+    assert_eq!(changed.base.as_deref(), Some("other"));
+    assert_eq!(
+        find(&mut w, &changed, None, "basket").await.0,
+        ["src/basket.js"]
+    );
+}
+
+#[tokio::test]
 async fn names_of_the_project_and_then_of_the_copy() {
     let p = Place::new();
     same_age(&p.project());
@@ -101,7 +174,14 @@ async fn names_of_the_project_and_then_of_the_copy() {
             .iter()
             .all(|p| p != ".env")
     );
-    // A new task in its own copy has neither that nor what you didn't commit yet.
+    // The first lookup after switching to a copy must not offer uncommitted files
+    // from the folder, even if a background Git read would eventually fix it.
+    let (hits, fresh) = find(&mut w, &project, None, "yours").await;
+    assert!(
+        hits.is_empty(),
+        "folder names leaked into a new copy: {hits:?}"
+    );
+    assert!(fresh, "the folder cache was reused for a new copy");
     assert!(find(&mut w, &project, None, "drawer").await.0.is_empty());
     sleep(Duration::from_secs(3)).await;
     assert!(find(&mut w, &project, None, "yours").await.0.is_empty());

@@ -8,6 +8,7 @@ import { Block, Switch } from './setkit'
 import { agentName, agentPrefs, ask, keep, modelOf, useSignal, useWorld } from './store'
 import type { AgentInfo, Problem } from './types'
 import { say } from './ui'
+import './set-agents.css'
 
 /// Settings, Agents: OpenCode, and any other agent that speaks the Agent Client Protocol. Only you can add one.
 
@@ -76,9 +77,12 @@ function Add({ close }: { close: () => void }) {
 
 export function More({ check }: { check: () => void }) {
   const all = useWorld().all.filter((a) => a.acp), [add, setAdd] = useState(false)
-  return <Block t="More agents" note="Agents keep their own models, sign-ins and keys. Savrion can run their commands during startup checks while they’re on. Turning an agent off blocks new messages. Use Stop to end work in progress." act={!add && <B icon="plus" onClick={() => setAdd(true)}>Add an agent</B>}>
+  return <Block t="More agents" note="Agents keep their own sign-ins and keys. When enabled, their commands can run during startup checks.">
     {all.map((a) => <One key={a.kind} a={a} check={check} />)}
-    <div className="agent-more"><span>For local models, start Ollama or LM Studio and choose a model in OpenCode. Then turn on OpenCode here.</span></div>
+    <div className="agent-choice"><Icon n="layers" z={16} /><span><b>Local models</b> Start Ollama or LM Studio, choose a model in OpenCode, then turn on OpenCode here.</span></div>
+    <div className="agent-choice"><Icon n="bot" z={16} /><span><b>Another agent</b> Use an experimental preset or your own ACP command.</span>
+      {!add && <B h={28} onClick={() => setAdd(true)}>Add an agent</B>}</div>
     {add && <Add close={() => setAdd(false)} />}
+    <p className="agent-note">Turning an agent off blocks new messages. Use Stop to end work in progress.</p>
   </Block>
 }

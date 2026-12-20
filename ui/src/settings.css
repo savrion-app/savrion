@@ -50,6 +50,15 @@ div.pics:not(.answers) { display: flex; flex-wrap: wrap; align-items: center; ju
 
 .block { display: grid; grid-template-columns: 208rem minmax(0, 1fr); margin-top: 26px } .block:first-child { margin-top: 6px } .block-h { padding: 8px 24px 0 0 } .set-page .block-h h2 { display: block; min-height: 0; margin: 0; font-size: 16rem; line-height: 24rem; letter-spacing: -.01em } .block-h p { margin-top: 2px; font-size: 12rem; line-height: 18rem; color: var(--d); text-wrap: pretty } .block-h .b { margin-top: 12px }
 .ln { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 40rem; padding: 5px 0 } [data-rows] .ln { min-height: calc(40rem + var(--more)) } .ln + .ln { border-top: 1px solid var(--l) } .ln-t { flex: 0 1 auto; max-width: calc(100% - 34rem); display: flex; flex-wrap: wrap; gap: 0 10px } .ln-t b { font-weight: 500 } .ln-t span { font-size: 12rem; color: var(--d) } .ln-t { align-items: baseline } .ln > .i ~ :last-child { margin-left: auto } .ln > .drop { margin-right: -11px } .set-page mark { background: var(--sel); color: var(--t); border-radius: calc(3px * var(--rad)); padding: 1px 0 }
+.set-general .ln > .ln-t:last-child { margin-left: 0 }
+.set-version { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 14px 0 6px }
+.set-version .ln-t { flex: 1 1 270rem; min-width: 0; max-width: calc(100% - 40rem - 14px); flex-direction: column; overflow-wrap: anywhere }
+.set-version .ln-t b { font-size: 18rem; font-weight: 600; line-height: 24rem; letter-spacing: -.02em }
+.version-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto }
+@container set (width >= 260px) {
+  .set-general .ln:has(> .ln-t + .tog) { flex-wrap: nowrap }
+  .set-general .ln:has(> .ln-t + .tog) > .ln-t { min-width: 0; overflow-wrap: anywhere }
+}
 .set-page .menu { max-height: min(420rem, calc(100vh - 16px)); min-width: 190rem }
 .agent { display: grid; grid-template-columns: 20rem minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 2px 14px; align-items: center; min-height: 47rem; padding: 8px 0 } .agent + .agent { border-top: 1px solid var(--l) } .agent b { font-weight: 500 } .agent > span { min-width: 0; overflow-wrap: anywhere; color: var(--s) } .agent > span:nth-child(2) { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--t) } .agent > span:nth-child(2) i { color: var(--d) } .agent > .not { display: flex; align-items: center; gap: 8px; color: var(--t) }
 .nothing-s { padding: 9px 0; color: var(--s) }
@@ -65,6 +74,10 @@ div.pics:not(.answers) { display: flex; flex-wrap: wrap; align-items: center; ju
 @container set (width < 480rem) { .skins { gap: 10px } .skin > span { aspect-ratio: auto; height: 72rem } .mini > i { padding: 10px 6px; gap: 7px } .mini > b { padding: 10px 8px } .mini > b > i + i { margin-top: 6px } .mini .mini-b { height: 16px; padding: 0 4px } .mini .mini-b i { width: 18px; height: 8px } }
 [data-w=narrow] .set-page { padding: 4px 16px 24px }
 @media (forced-colors: active) { .tog i, .orb, .hue, .skin > span { forced-color-adjust: none } .skin[aria-checked=true] > span, .orb[aria-checked=true], .seg [aria-selected=true] { outline: 2px solid Highlight; outline-offset: 1px } .sc.ask-k, .set-find { border: 1px solid CanvasText } .set-page mark { forced-color-adjust: none } }
-.ag { grid-template-columns: 20rem minmax(0, 1fr) minmax(0, 1.3fr) auto auto auto } .ag > .use { display: flex; align-items: center; gap: 8px } .ag > .drop { grid-column: auto } .ag.off > :is(svg, span:not(.drop)) { opacity: .5 }
+@media (forced-colors: active) {
+  .glass-r input::-webkit-slider-runnable-track { forced-color-adjust: none; background: CanvasText }
+  .glass-r input::-webkit-slider-thumb { forced-color-adjust: none; background: CanvasText; outline: 2px solid Canvas }
+}
+.ag { grid-template-columns: 20rem minmax(0, 1fr) minmax(0, 1.3fr) auto auto auto } .ag > .use { display: flex; align-items: center; gap: 8px } .ag > .drop { grid-column: auto } .ag.off > svg { opacity: .5 }
 @container set (width < 700rem) { .ag { grid-template-columns: 20rem minmax(0, 1fr) auto auto auto } .ag > :nth-child(1) { grid-area: 1 / 1 } .ag > :nth-child(2) { grid-area: 1 / 2 } .ag > :nth-child(3) { grid-area: 2 / 2 / 3 / -1 } .ag > :nth-child(4) { grid-area: 1 / 3 } .ag > :nth-child(5) { grid-area: 1 / 4 } .ag > :nth-child(6) { grid-area: 1 / 5 } }
 .agent-more { display: flex; align-items: center; gap: 4px 14px; padding: 2px 0 12px 34rem } .agent-more > span { flex: 1 1 200rem; min-width: 0 } .agent-more small { display: block; font-size: 12rem; line-height: 18rem; color: var(--d) } .agent-more + .agent { border-top: 1px solid var(--l) }

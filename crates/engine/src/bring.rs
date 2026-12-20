@@ -420,6 +420,7 @@ fn task_of(
         no_undo: vec![],
         beside: vec![],
         subagents: 0,
+        subagent_model: None,
         asked_by: None,
         put: Put {
             from: Some(OldFrom {

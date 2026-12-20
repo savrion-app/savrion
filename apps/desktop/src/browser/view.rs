@@ -1303,7 +1303,8 @@ fn place_of(top: &std::path::Path, said: Value, page: &str, tag: &str, words: &s
         format!("{path}/index.html"),
         format!("public{path}"),
     ] {
-        let file = site::known(top, &t).filter(|f| f.ends_with(".html") || f.ends_with(".htm"));
+        let file =
+            site::known_path(top, &t).filter(|f| f.ends_with(".html") || f.ends_with(".htm"));
         if let Some(file) = file
             && let Some(line) = site::line_of(top, &file, tag, words)
         {

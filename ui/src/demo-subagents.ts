@@ -44,6 +44,9 @@ export function subagentsDemo(n: Needs) {
     else if (e.type === 'question.asked') s.asks = e.data.question.id
     else if (e.type === 'question.answered' || e.type === 'question.expired') s.asks = null
     else if (e.type === 'message.agent') s.said = e.data.text.split('\n\n')[0].slice(0, 240)
+    if (n.on('oneprovider') || n.on('mixedproviders')) {
+      s.agent = k === 'other' ? null : k === 'contrast' ? 'fake' : k === 'week' || n.on('oneprovider') ? 'codex' : 'claude'
+    }
     all.set(k, s); n.send({ is: 'subagent', task: t.id, subagent: s })
     const now = [...all.values()].filter((x) => x.state === 'working').length
     if (now !== t.subagents) n.set(t, { subagents: now })
@@ -71,6 +74,12 @@ export function subagentsDemo(n: Needs) {
     }
     if (n.on('background')) { n.says(t, 'The month view is ready. The other parts go on in the background, and I put them together when they are done.'); n.done(t, 190_000); n.set(t, { state: 'working' }) }
     if (n.on('subask')) { const q = n.asks(); n.ev(t, { type: 'question.asked', data: { question: q } }, 'week'); n.set(t, { state: 'question', question: q, asked_by: { helper: 'week', title: n.long('Week view') } }) }
+    // Same task after a rewind, with one helper kept and the others gone.
+    if (n.on('rewindhelpers')) window.addEventListener('demo-rewind', () => {
+      const kept = { ...of(t).get('week')!, title: 'After rewind', seq: 1 }
+      lists.set(t.id, new Map([[kept.id, kept]]))
+      n.set(t, { chat: n.id('c'), seq: 1, subagents: 1 })
+    }, { once: true })
     if (n.on('still')) return
     // They go on working, one after the other, and end at some time.
     let turn = 0
@@ -87,8 +96,24 @@ export function subagentsDemo(n: Needs) {
     }
     setTimeout(go, 1600)
   }
-  function answer(r: Request, t: Task | undefined): Reply | null {
-    if (r.cmd === 'subagents.read') { if (n.on('subsfail')) throw bad('The list of subagents couldn’t be read.'); return { is: 'subagents', subagents: t ? [...of(t).values()] : [] } }
+  function answer(r: Request, t: Task | undefined): Reply | Promise<Reply> | null {
+    if (r.cmd === 'subagents.read') {
+      if (n.on('subsfail')) throw bad('The list of subagents couldn’t be read.')
+      const reply: Reply = { is: 'subagents', subagents: t ? [...of(t).values()] : [] }
+      if (n.on('helpercycle')) reply.subagents = reply.subagents.map(s =>
+        s.id === 'week' ? { ...s, parent: 'print' } : s.id === 'print' ? { ...s, parent: 'week' } : s)
+      if (n.on('latehelpers') && reply.subagents.length > 1) return new Promise(resolve => {
+        if (n.on('childfirst') && t) {
+          // A live update for a nested helper beats the initial list from disk.
+          const child = of(t).get('other-mail')!, parent = of(t).get('other')!
+          n.send({ is: 'subagent', task: t.id, subagent: { ...child, seq: t.seq + 1 } },
+            { is: 'subagent', task: t.id, subagent: parent },
+            { is: 'subagent', task: t.id, subagent: of(t).get('week')! })
+        }
+        window.addEventListener('demo-release', () => resolve(reply), { once: true })
+      })
+      return reply
+    }
     if (r.cmd === 'subagent.stop') {
       const s = of(t!).get(r.args.helper); if (!s || s.state !== 'working') throw bad('This subagent already ended.')
       const down = (k: Id) => { for (const x of of(t!).values()) if (x.parent === k) down(x.id); if (of(t!).get(k)!.state === 'working') { stopped.add(k); end(t!, k, 'stopped') } }

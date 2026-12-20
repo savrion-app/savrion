@@ -4,7 +4,7 @@ import { busy, elsewhere, keep, mine, needsYou, sAny, seen, shell, Signal, sTask
 
 /// What is on the screen: which view, and how the window is set up. Nothing here knows the engine.
 
-export type SetPage = 'general' | 'look' | 'layout' | 'keys' | 'agents' | 'models' | 'allowed' | 'rules' | 'usage' | 'resources' | 'privacy' | 'old' | 'plugins' | 'project'
+export type SetPage = 'general' | 'look' | 'layout' | 'keys' | 'agents' | 'models' | 'allowed' | 'rules' | 'usage' | 'resources' | 'privacy' | 'old' | 'plugins' | 'support' | 'project'
 export type View = { at: 'new'; project?: Id } | { at: 'overview' } | { at: 'autos' } | { at: 'auto'; /** None: a new one. */ id?: Id } | { at: 'chat'; task: Id } | { at: 'review'; task: Id; file?: string } | { at: 'pulls' } | { at: 'issues' } | { at: 'pull'; project: Id; number: number } | { at: 'send'; task: Id } | { at: 'settings'; page: SetPage; project?: Id }
 export const sView = new Signal()
 
@@ -30,6 +30,8 @@ const same = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b)
 export const screens: { wait?: (v: View) => Promise<unknown> | null } = {}
 // A file that couldn't be read is switched to anyway: its screen then says so.
 let asked = 0, anyway = false
+// Starting a task must not take over a later navigation that is still loading.
+export const navigationRequest = () => asked
 const later = (v: View, f: () => void) => {
   const n = ++asked, w = anyway ? null : screens.wait?.(v)
   if (!w) return false

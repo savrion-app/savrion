@@ -3,12 +3,80 @@
 // computer. The window stays out of sight, the agent is the fake one, and it ends only what it started. SHOTS=<folder> keeps pictures.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+// Allow only Windows executable lookup and runtime paths. Inherited Git settings
+// can redirect even a local commit into a different repository.
+function cleanWindowEnv(source) {
+  return Object.fromEntries(Object.entries(source).filter(([name]) =>
+    /^(?:path|pathext|systemroot|windir|comspec|programfiles(?:\(x86\))?|programw6432|commonprogramfiles(?:\(x86\))?)$/i.test(name)))
+}
+function fixtureEnv(source, sandbox) {
+  return {
+    ...cleanWindowEnv(source),
+    USERPROFILE: sandbox, HOME: sandbox, APPDATA: sandbox, LOCALAPPDATA: sandbox, TMP: sandbox, TEMP: sandbox,
+    GIT_CONFIG_GLOBAL: join(sandbox, 'no-git-config'), GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
+  }
+}
+function windowEnv(source, sandbox, data, port, key) {
+  return {
+    ...fixtureEnv(source, sandbox),
+    SAVRION_DATA: data, SAVRION_POS: '-30000,-30000', SAVRION_FAKE_SPEED: '0.4',
+    SAVRION_UPDATES: 'http://127.0.0.1:' + port + '/ ' + key + ' 300',
+    WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview'),
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --disable-background-networking',
+  }
+}
+function isTestPage(t, port) {
+  return /^https?:\/\/tauri\.localhost\//.test(t.url) &&
+    t.webSocketDebuggerUrl?.startsWith('ws://127.0.0.1:' + port + '/devtools/page/')
+}
+// Only the desktop and setup version resources are changed. The engine's
+// format marker must still identify the real build that saved the data.
+function checkMarker(text, version) {
+  assert.deepEqual(JSON.parse(text), { format: 2, by: version })
+}
 const here = import.meta.dirname, root = join(here, '..'), from = resolve(process.argv[2] ?? join(root, 'target/packaging/app'))
+const built = /\[workspace\.package\][^[]*?\nversion = "(.+?)"/.exec(readFileSync(join(root, 'Cargo.toml'), 'utf8').replace(/\r/g, ''))?.[1]
+assert(built, 'Missing workspace version')
+if (process.argv[2] === '--self-test') {
+  const inherited = { Path: 'test', WebView2_User_Data_Folder: 'live', WEBVIEW2_BROWSER_EXECUTABLE_FOLDER: 'other', webview2_additional_browser_arguments: '--other', Savrion_Data: 'real' }
+  assert.deepEqual(cleanWindowEnv(inherited), { Path: 'test' })
+  const unsafe = { ...inherited, GIT_DIR: 'live', Git_Work_Tree: 'live', git_config_count: '1',
+    GIT_AUTHOR_EMAIL: 'live', Home: 'live', USERPROFILE: 'live', LocalAppData: 'live', APPDATA: 'live',
+    XDG_CONFIG_HOME: 'live', GH_TOKEN: 'live', TEMP: 'parent', TMP: 'parent', SystemRoot: 'system' }
+  assert.deepEqual(cleanWindowEnv(unsafe), { Path: 'test', SystemRoot: 'system' })
+  const sandbox = join('temporary', 'sandbox'), data = join('temporary', 'data')
+  const fixture = fixtureEnv(unsafe, sandbox)
+  const app = windowEnv(unsafe, sandbox, data, 54321, 'test-key')
+  for (const child of [fixture, app]) {
+    assert(!Object.values(child).includes('live'))
+    for (const name of ['HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'TEMP', 'TMP']) assert.equal(child[name], sandbox)
+    assert.equal(child.GIT_CONFIG_GLOBAL, join(sandbox, 'no-git-config'))
+    assert.equal(child.GIT_CONFIG_NOSYSTEM, '1')
+    assert.equal(child.GIT_TERMINAL_PROMPT, '0')
+    assert.equal(child.Path, 'test')
+  }
+  assert.equal(unsafe.TEMP, 'parent')
+  assert.equal(app.SAVRION_DATA, data)
+  assert.equal(app.SAVRION_POS, '-30000,-30000')
+  assert.equal(app.SAVRION_UPDATES, 'http://127.0.0.1:54321/ test-key 300')
+  assert.equal(app.WEBVIEW2_USER_DATA_FOLDER, join(data, 'webview'))
+  assert.match(app.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, /^--remote-debugging-port=0 /)
+  assert(isTestPage({ url: 'http://tauri.localhost/', webSocketDebuggerUrl: 'ws://127.0.0.1:2345/devtools/page/1' }, 2345))
+  assert(!isTestPage({ url: 'http://tauri.localhost.other/', webSocketDebuggerUrl: 'ws://127.0.0.1:2345/devtools/page/1' }, 2345))
+  assert(!isTestPage({ url: 'http://tauri.localhost/', webSocketDebuggerUrl: 'ws://127.0.0.1:2346/devtools/page/1' }, 2345))
+  checkMarker('{"format":2,"by":"0.1.1"}', '0.1.1')
+  assert.throws(() => checkMarker('{"format":1,"by":"0.1.1"}', '0.1.1'))
+  assert.throws(() => checkMarker('{"format":2,"by":"0.1.0"}', '0.1.1'))
+  assert.throws(() => checkMarker('{"format":2,"by":"0.2.0"}', '0.1.1'))
+  console.log('Update guard checks passed. No installer or window started.')
+  process.exit(0)
+}
 process.argv[2] = from
 const { cdp, sleep } = await import('../ui/test/window/kit.mjs')
 const SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true })
@@ -16,7 +84,8 @@ const top = mkdtempSync(join(tmpdir(), 'savrion-update-')), dir = join(top, 'pro
 const until = async (f, what, ms = 40_000) => { for (const t = Date.now(); ; await sleep(50)) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error('Waited too long for: ' + what) } }
 const step = async (name, f) => { const t = Date.now(); await f(); console.log(`ok  ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`) }
 const node = (file, ...args) => execFileSync(process.execPath, [join(here, file), ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, SAVRION_KEY_PASSWORD: 'only for this test' } })
-const git = (...a) => execFileSync('git', a, { cwd: project, windowsHide: true, stdio: 'ignore', env: { ...process.env, GIT_CONFIG_GLOBAL: join(top, 'none'), GIT_CONFIG_NOSYSTEM: '1' } })
+const sandbox = join(top, 'sandbox')
+const git = (...a) => execFileSync('git', a, { cwd: project, windowsHide: true, stdio: 'ignore', env: fixtureEnv(process.env, sandbox) })
 const py = (what, ...a) => execFileSync('python', ['-I', join(root, 'ui/test/window/look.py'), what, ...a], { windowsHide: true, encoding: 'utf8' })
 
 // ---- two versions of the same programs: the number in the window, and a mark behind the engine
@@ -43,7 +112,9 @@ const server = createServer((q, a) => {
   asked.push(q.url); heads.push(q.headers)
   if (!['/windows-x64.txt', '/Savrion-0.2.0-setup.exe'].includes(q.url)) return a.writeHead(404).end()
   if (mode === 'away') return q.socket.destroy()
-  const file = join(web, mode === "half" ? "good" : mode, q.url.slice(1)); if (!existsSync(file)) return a.writeHead(404).end()
+  if (mode === 'empty') return a.writeHead(200).end()
+  if (mode === 'missing-list' || (mode === 'missing-installer' && q.url.endsWith('.exe'))) return a.writeHead(404).end('not found')
+  const file = join(web, mode === 'half' || mode === 'missing-installer' ? 'good' : mode, q.url.slice(1)); if (!existsSync(file)) return a.writeHead(404).end()
   const bytes = readFileSync(file); a.writeHead(200, { 'content-length': bytes.length })
   if (mode === 'half' && q.url.endsWith('.exe')) return a.write(bytes.subarray(0, bytes.length / 2), () => setTimeout(() => q.socket.destroy(), 100))
   a.end(bytes)
@@ -52,10 +123,28 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 
 // ---- the window
 let key, p, page
-const env = () => ({ ...process.env, SAVRION_DATA: data, SAVRION_POS: '-6000,60', SAVRION_UPDATES: `http://127.0.0.1:${server.address().port}/ ${key} 300`, SAVRION_FAKE_SPEED: '0.4', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none') })
+const env = () => windowEnv(process.env, sandbox, data, server.address().port, key)
 const portFile = join(data, 'webview/EBWebView/DevToolsActivePort')
+const testPage = async (matches) => {
+  let port
+  return cdp(() => {
+    port = Number(readFileSync(portFile, 'utf8').split('\n')[0])
+    assert(Number.isInteger(port) && port > 1023 && port < 65536)
+    return port
+  }, t => isTestPage(t, port) && matches(t))
+}
+const checkData = async (view) => {
+  await view.until(() => !!window.__TAURI_INTERNALS__?.invoke, 'the test bridge')
+  assert(await view.run(async path => await window.__TAURI_INTERNALS__.invoke('data_folder') === path, data),
+    'Different data folder. Refusing to send input.')
+}
 /// `tray`: a page that plays that it has the focus is never hidden.
-const see = async (tray) => { page = await cdp(async () => +(await until(() => existsSync(portFile) && readFileSync(portFile, 'utf8'), 'the window')).split('\n')[0], (t) => !t.url.includes('?chat=')); await page.send('Emulation.setFocusEmulationEnabled', { enabled: !tray }); await page.until(`document.querySelector('textarea')`, 'the window', 40_000) }
+const see = async (tray) => {
+  page = await testPage(t => !t.url.includes('?chat='))
+  await checkData(page)
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: !tray })
+  await page.until(`document.querySelector('textarea')`, 'the window', 40_000)
+}
 const open = async (...args) => { rmSync(portFile, { force: true }); p = spawn(join(dir, 'savrion.exe'), ['--fake', ...args], { stdio: 'ignore', windowsHide: true, env: env() }); if (!args.length) await see() }
 /// The window starts its engine again when that is gone, so this goes on until nothing holds the files.
 const shut = async () => { page?.close(); page = null; await until(() => { py('end', data); try { for (const f of ['savrion.exe', 'savrion-engine.exe']) if (existsSync(join(dir, f))) closeSync(openSync(join(dir, f), 'r+'));  rmSync(portFile, { force: true }); return true } catch { return false } }, 'all of it is gone'); await sleep(600) }
@@ -75,6 +164,7 @@ const click = async (s, t = '') => { await page.until(`[...document.querySelecto
 // A test that stops in the middle leaves nothing that runs.
 process.once('exit', () => { try { py('end', data) } catch { /* nothing left */ } })
 try {
+  mkdirSync(sandbox)
   mkdirSync(project); writeFileSync(join(project, 'a.txt'), 'a\n'); git('init', '-q', '-b', 'main'); git('-c', 'user.name=T', '-c', 'user.email=t@example.com', 'add', '-A'); git('-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'Start')
   const old = version('0.1.0'), next = version('0.2.0'); mkdirSync(data); mkdirSync(web)
   const lines = ['Chats open twice as fast on a busy computer.', 'You can search in what agents wrote.']
@@ -122,7 +212,26 @@ try {
   })
   const refuses = async (m, want) => { mode = m; const u = await look(); assert.match(u.problem ?? '', want, m); assert.equal(u.ready, null); assert.deepEqual(kept(), ['state.json'], 'nothing is left of it') }
   await step('a list or a program that isn\'t signed by us is thrown away', async () => { for (const m of ['stranger', 'forged', 'changed']) await refuses(m, /wasn’t signed/) })
-  await step('half a download, a full disk, no answer and no list', async () => { await refuses('half', /didn’t come in whole/); await refuses('huge', /not enough room/); await refuses('away', /no connection/); await refuses('empty', /didn’t come in whole/) })
+  await step('half a download, a full disk, no answer and an empty unsigned list', async () => { await refuses('half', /didn’t come in whole/); await refuses('huge', /not enough room/); await refuses('away', /no connection/); await refuses('empty', /wasn’t signed/) })
+  await step('a missing list means there is no update', async () => {
+    mode = 'missing-list'; asked.length = 0
+    const u = await look()
+    assert.equal(u.ready, null); assert.equal(u.problem, null); assert.deepEqual(asked, ['/windows-x64.txt'])
+    assert.deepEqual(kept(), ['state.json'])
+  })
+  await step('a missing installer waits quietly and explains a manual check', async () => {
+    await shut()
+    const f = join(data, 'update/state.json')
+    writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), looked: null }))
+    mode = 'missing-installer'; asked.length = 0; await open()
+    await until(async () => asked.length >= 2 && !(await say()).doing, 'the missing installer')
+    await sleep(2000)
+    const u = await say()
+    assert.equal(u.ready, null); assert.equal(u.problem, null); assert.equal(u.looked, null)
+    assert.deepEqual(asked, ['/windows-x64.txt', '/Savrion-0.2.0-setup.exe'])
+    assert.deepEqual(kept(), ['state.json'])
+    await refuses('missing-installer', /installer isn’t available/)
+  })
   await step('the same or an older version is no update', async () => { mode = 'same'; asked.length = 0; const u = await look(); assert.equal(u.ready, null); assert.equal(u.problem, null); assert.deepEqual(asked, ['/windows-x64.txt']) })
   await step('switched off, it never looks by itself', async () => {
     await call({ do: 'on', on: false }); await shut(); const f = join(data, 'update/state.json'); writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), looked: null }))
@@ -150,6 +259,18 @@ try {
     await page.until(`document.querySelector('.nav.upd')?.innerText.includes('now 0.2.0')`, 'the line that says so'); await shot('updated')
     await click('.nav.task'); await page.until(`document.querySelector('.box textarea')?.value === 'half a thought'`, 'what was typed'); assert.deepEqual(chats(), before, 'the chats are the same'); assert.deepEqual(kept(), ['state.json'])
     await call({ do: 'seen' }); assert.equal((await say()).done, null)
+  })
+  await step('silent downgrade refuses without changing the new installation or chats', async () => {
+    await shut()
+    const marker = join(data, 'format.json')
+    checkMarker(readFileSync(marker, 'utf8'), built)
+    const fingerprint = () => [...readdirSync(dir).sort().map(f => join(dir, f)), marker, join(data, 'list.jsonl')]
+      .map(path => [path, createHash('sha256').update(readFileSync(path)).digest('hex')])
+    const saved = fingerprint()
+    assert.equal(await ended(setup(old)), 4)
+    assert.equal(which(), '0.2.0')
+    assert.deepEqual(fingerprint(), saved)
+    assert.deepEqual(chats(), before)
   })
   await step('in the tray it goes by itself, and stays in the tray', async () => {
     await shut(); await back(); await page?.close(); await open('--tray'); const first = p
@@ -182,9 +303,12 @@ try {
     const t = Date.now(); await open(); assert.ok(Date.now() - t > 2500); assert.equal((await say()).version, '0.1.0'); await shut()
   })
   await step('data of a newer version is left alone, and the window says so', async () => {
-    const f = join(data, 'format.json'); assert.equal(JSON.parse(readFileSync(f, 'utf8')).format, 1); writeFileSync(f, '{"format":99,"by":"9.0.0"}'); rmSync(join(data, 'outside.txt'), { force: true })
+    const f = join(data, 'format.json'); assert.equal(JSON.parse(readFileSync(f, 'utf8')).format, 2); writeFileSync(f, '{"format":99,"by":"9.0.0"}'); rmSync(join(data, 'outside.txt'), { force: true })
     await open('x'); await until(() => existsSync(join(data, 'outside.txt')) && /9\.0\.0/.test(readFileSync(join(data, 'outside.txt'), 'utf8')), 'it says so'); await sleep(1500); assert.deepEqual(chats(), before); assert.equal(readFileSync(f, 'utf8'), '{"format":99,"by":"9.0.0"}')
     await shut(); writeFileSync(f, '{"format":1,"by":"0.1.0"}'); await open(); await page.until(`document.querySelector('.nav.task')`, 'the chats'); await shut()
+    assert.equal(JSON.parse(readFileSync(f, 'utf8')).format, 2, 'opening the first beta’s data protects it against an older writer')
+    checkMarker(readFileSync(f, 'utf8'), built)
+    assert.deepEqual(chats(), before)
   })
   await step('the uninstaller takes the programs and keeps the chats', async () => {
     writeFileSync(join(data, 'startup.txt'), 'x'); spawn(join(dir, 'uninstall.exe'), ['/S'], { windowsHide: true, stdio: 'ignore', env: env() }); await until(() => !existsSync(dir), 'the programs are gone'); await sleep(1500)
@@ -198,9 +322,10 @@ try {
     const task = await page.run(`document.querySelector('.nav.task').dataset.key`)
     await page.run((task) => window.__TAURI_INTERNALS__.invoke('windows', { what: { do: 'open', task } }), task)
     const detached = () => until(async () => {
-      const box = await cdp(() => +readFileSync(portFile, 'utf8').split('\n')[0], (t) => t.url.includes('?chat=' + task))
+      const box = await testPage(t => t.url.includes('?chat=' + task))
       // The first page may be replaced during startup, as in ui/test/window/windows.mjs.
       if (!await Promise.race([box.run('1').catch(() => 0), sleep(1500).then(() => 0)])) { box.close(); return null }
+      try { await checkData(box) } catch (e) { box.close(); throw e }
       await box.send('Emulation.setFocusEmulationEnabled', { enabled: true })
       await box.until(`document.querySelector('.box textarea')`, 'the separate chat', 40_000)
       return box

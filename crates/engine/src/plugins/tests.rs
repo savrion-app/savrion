@@ -1,6 +1,26 @@
 use super::*;
 use std::fs;
 
+#[test]
+fn startup_skills_skip_discovery_only_for_empty_lists() {
+    let mut skills = Vec::new();
+    filter_skills(&mut skills, || {
+        panic!("an empty list must not scan the project")
+    });
+    assert!(skills.is_empty());
+    skills.extend(["a", "hidden", "b"].map(|name| Skill {
+        name: name.into(),
+        about: String::new(),
+    }));
+    filter_skills(&mut skills, || HashSet::from(["hidden".into()]));
+    assert_eq!(
+        skills.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+        ["a", "b"]
+    );
+    filter_skills(&mut skills, || HashSet::from(["a".into(), "b".into()]));
+    assert!(skills.is_empty());
+}
+
 /// Homes of both agents, made here. Never those of the user.
 pub(super) struct Place(tempfile::TempDir);
 

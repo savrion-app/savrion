@@ -372,6 +372,8 @@ textarea:focus-visible, input:focus-visible { outline: none }
 /* Make room for setup, the permission warning and the message before the greeting. */
 .start-in > .first-m, .hello-in:not(.pick) > .first-m { margin: 0 0 18px }
 .start-in .first-r small.install { display: block }
+[data-recovered-start] { overflow-wrap: anywhere }
+[data-recovered-start] > p { user-select: text; cursor: text; margin-block: 4px }
 .start .start-in:has(> .first-r) { padding-top: clamp(4px, 55vh - 320rem, 22vh) }
 .start .start-in:has(> .first-r) > .first-m { margin: 0 0 8px; padding-top: 0 }
 @media (max-height: 800px) { .start-in:has(> .first-r) h1 { display: none } }

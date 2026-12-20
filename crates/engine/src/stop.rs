@@ -48,6 +48,8 @@ async fn ask(data: &Path) -> Option<Result<(), Problem>> {
         .open(name)
         .ok()?;
     #[cfg(unix)]
+    place::local_socket(data, name).ok()?;
+    #[cfg(unix)]
     let mut pipe = tokio::net::UnixStream::connect(name).await.ok()?;
     let calls = [
         Call::Hello {

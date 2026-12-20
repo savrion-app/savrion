@@ -1,0 +1,12 @@
+.agent-choice { display: flex; align-items: center; gap: 8px 14rem; min-height: 40rem; padding: 6rem 0; border-top: 1px solid var(--l); color: var(--s); line-height: 19rem }
+.agent-choice > .i { margin: 0 2rem; flex: none; color: var(--t) }
+.agent-choice > span { flex: 1 1 160rem; min-width: 0; overflow-wrap: anywhere }
+.agent-choice b { color: var(--t); font-weight: 500; margin-right: 6px }
+.agent-choice .b { flex: none }
+.set-page .agent-note { margin: 8px 0 0 34rem; color: var(--s); font-size: 12rem; line-height: 18rem }
+@container set (width < 480rem) {
+  .agent-choice { align-items: flex-start; flex-wrap: wrap; padding: 10px 0 }
+  .agent-choice > .i { margin-top: 2rem }
+  .agent-choice > span { flex-basis: calc(100% - 34rem) }
+  .agent-choice .b { margin-left: 34rem }
+}

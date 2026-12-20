@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import './update.css'
 import { Savrion, B, Dialog } from './kit/kit'
+import type { Task } from './protocol'
 import { busy, useSignal, useWorld } from './store'
 import { asked, openNew, update, type Updates, useUpdates } from './updates'
 
@@ -21,8 +22,12 @@ export function NewVersion() {
 const named = (all: string[]) => `“${all[0]}”${all.length > 1 ? ` and ${all.length - 1} more` : ''}`
 const waits = (u: Updates) => (u.calm?.works.length ? `Restarts after ${named(u.calm.works)}` : 'Restarts when you stop typing')
 
+// Match the task checks in engine/src/hub.rs calm(). The engine checks again on click.
+export const waitsForTask = (t: Task) => !t.deleted && (busy(t) || t.state === 'question' ||
+  t.state === 'merging' || !!t.running_checks || !!t.setup?.running || !!t.setup?.waits)
+
 function WhatsNew({ u, close }: { u: Updates; close: () => void }) {
-  const w = useWorld(), it = u.ready ?? u.done, works = [...w.tasks.values()].some(busy), runs = u.doing === null && u.calm?.runs.length ? u.calm.runs : null
+  const w = useWorld(), it = u.ready ?? u.done, works = [...w.tasks.values()].some(waitsForTask), runs = u.doing === null && u.calm?.runs.length ? u.calm.runs : null
   // Nothing is left to show: it was seen, or thrown away.
   useEffect(() => { if (!it) openNew(false) }, [it])
   if (!it) return null

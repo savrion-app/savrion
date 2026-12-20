@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["../src/protocol.ts", "schedule-protocol.ts"]
+}

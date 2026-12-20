@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { appShortcut, toComposer } from './command'
 import { escStops } from './composer'
 import { keysOpen, undoLast } from './frame'
 import { openSearch, searchKeys } from './nav'
@@ -22,6 +23,7 @@ function termKey() { const v = view(); if (document.activeElement?.closest('.sh-
 
 /// Keys that work everywhere. Gives true when the key did something.
 function pressed(e: KeyboardEvent): boolean {
+  if (!appShortcut(e)) { focusForTyping(e); return false }
   const k = e.key, c = e.ctrlKey && !e.altKey, only = !e.ctrlKey && !e.altKey && !e.shiftKey
   if (k === 'Escape') { if (!closeTop() && (part() === 'chat' || part() === 'box')) escStops(); return true }
   if (c && k === '/') { keysOpen.f?.(null); return true }
@@ -58,13 +60,15 @@ function pressed(e: KeyboardEvent): boolean {
   if (k === 'F6') { nextPart(e.shiftKey); return true }
   if (e.altKey && !e.ctrlKey && !e.shiftKey) {
     if (k === 'ArrowLeft' || k === 'ArrowRight') { step(k === 'ArrowLeft' ? -1 : 1); return true }
-    if (k.toLowerCase() === 'm' && act.mode) { act.mode(); return true }
+    if (k.toLowerCase() === 'm' && act.mode) { if (!e.repeat) act.mode(); return true }
     if (/^[1-9]$/.test(k) && act.answer) { if (!e.repeat) act.answer(+k - 1); return true }
   }
   // Typing or pasting anywhere in a chat goes to the message box. The key itself arrives there too, because the box has the focus by then.
-  const sign = (k.length === 1 || k === 'Dead' || k === 'Process') && k !== ' ' && ((!e.ctrlKey && !e.altKey) || e.getModifierState('AltGraph')), paste = (c && !e.shiftKey && k.toLowerCase() === 'v') || (e.shiftKey && k === 'Insert')
-  if ((sign || paste) && act.focus && !layerOpen() && !(e.target as Element).closest('input,textarea,[contenteditable]')) act.focus()
+  focusForTyping(e)
   return false
+}
+function focusForTyping(e: KeyboardEvent) {
+  if (toComposer(e) && act.focus && !layerOpen() && !(e.target as Element).closest('input,textarea,[contenteditable]')) act.focus()
 }
 export function useKeys() {
   useEffect(() => {

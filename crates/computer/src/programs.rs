@@ -84,6 +84,46 @@ pub fn find(name: &str, more: impl IntoIterator<Item = PathBuf>) -> Option<PathB
     folders().into_iter().chain(more).map(|f| f.join(name)).find(|p| p.is_file() && allowed(p))
 }
 
+/// /usr/bin/git can start Apple's developer tools installer even for "git version".
+/// Inspect candidates without spawning git, xcrun or a shell. Include common
+/// locations because an app started from Finder can have a very short PATH.
+#[cfg(target_os = "macos")]
+pub fn git() -> Option<PathBuf> {
+    let extra = [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/Library/Developer/CommandLineTools/usr/bin",
+        "/Applications/Xcode.app/Contents/Developer/usr/bin",
+    ];
+    mac_git(folders().into_iter().chain(extra.map(PathBuf::from)), Path::new("/usr/bin/git"))
+}
+
+#[cfg(all(unix, any(test, target_os = "macos")))]
+fn mac_git(folders: impl IntoIterator<Item = PathBuf>, shim: &Path) -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+
+    // File identity also catches symlinks, hard links and case variants.
+    let identity = |m: &std::fs::Metadata| (m.dev(), m.ino());
+    let installer = match shim.metadata() {
+        Ok(meta) => Some(identity(&meta)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return None,
+    };
+    folders.into_iter().find_map(|dir| {
+        let candidate = dir.join("git");
+        if candidate == shim || !candidate.is_absolute() {
+            return None;
+        }
+        let path = candidate.canonicalize().ok()?;
+        let meta = path.metadata().ok()?;
+        if !meta.is_file() || meta.mode() & 0o111 == 0 || Some(identity(&meta)) == installer {
+            return None;
+        }
+        (allowed(&candidate) && allowed(&path)).then_some(path)
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
 /// Git, also when it was installed for one user, with Scoop, or while we ran.
 pub fn git() -> Option<PathBuf> {
     refresh();
@@ -232,6 +272,7 @@ mod registry {
         None
     }
 
+    #[cfg(not(target_os = "macos"))]
     pub fn git() -> impl Iterator<Item = std::path::PathBuf> {
         std::iter::empty()
     }
@@ -240,6 +281,55 @@ mod registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Inert files only. No shell, developer tool, Git executable or environment change.
+    #[cfg(unix)]
+    fn inert_git(folder: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::create_dir_all(folder).unwrap();
+        let path = folder.join("git");
+        std::fs::write(&path, "fixture only").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn mac_git_ignores_the_installer_shim_and_its_aliases() {
+        let temp = tempfile::tempdir().unwrap();
+        let system = temp.path().join("usr/bin");
+        let shim = inert_git(&system);
+        let alias = temp.path().join("alias");
+        let hard = temp.path().join("hard");
+        std::fs::create_dir_all(&alias).unwrap();
+        std::fs::create_dir_all(&hard).unwrap();
+        std::os::unix::fs::symlink(&shim, alias.join("git")).unwrap();
+        std::fs::hard_link(&shim, hard.join("git")).unwrap();
+        assert_eq!(mac_git([system, alias, hard], &shim), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn mac_git_skips_projects_and_finds_tools_installed_after_start() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let system = root.join("usr/bin");
+        let shim = inert_git(&system);
+        let project = root.join("project");
+        let planted = inert_git(&project);
+        keep_out(&project);
+        let alias = root.join("alias");
+        std::fs::create_dir_all(&alias).unwrap();
+        std::os::unix::fs::symlink(&planted, alias.join("git")).unwrap();
+        let tools = root.join("Library/Developer/CommandLineTools/usr/bin");
+        let user = root.join("custom/bin");
+        let paths = [system, project, alias, user.clone(), tools.clone()];
+        assert_eq!(mac_git(paths.clone(), &shim), None);
+        let apple = inert_git(&tools);
+        assert_eq!(mac_git(paths.clone(), &shim), Some(apple.canonicalize().unwrap()));
+        let custom = inert_git(&user);
+        assert_eq!(mac_git(paths, &shim), Some(custom.canonicalize().unwrap()));
+    }
 
     #[cfg(windows)]
     #[test]

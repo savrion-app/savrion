@@ -1,0 +1,18 @@
+.support-head, .support-gift > div { display: flex; align-items: center; gap: 16px }
+.support-page .support-head h2 { font-size: 18rem; line-height: 1.35; margin: 0 }
+.support-page p { color: var(--s); margin: 4px 0 0; line-height: 1.55 }
+.support-gift { margin: 30px 0; border-radius: calc(16px * var(--rad)); padding: 20px; background: var(--r) }
+.support-gift h2 { font-size: 14rem; margin: 0 }
+.support-gift p { margin-top: 12px }
+.support-page .ln > button { margin-left: auto }
+.support-head > svg { flex: none }
+.support-page .ln-t { overflow-wrap: anywhere }
+.support-page .block { display: block; margin-top: 26px }
+.support-page .block-h { padding: 0 0 10px }
+.support-page .block-h h2 { font-size: 14rem }
+.support-page .ln { min-height: calc(56rem + var(--more, 0px)); border-top: 1px solid var(--l); gap: 6px 14px; padding: 8px 0 }
+.support-page .ln > .ln-t { margin-left: 0; display: flex; flex-direction: column; flex: 1 1 180rem; align-items: flex-start; gap: 2rem; min-width: 0; line-height: 18rem }
+.support-page .ln-t b { font-weight: 600 }
+.support-page .ln-t span { color: var(--s) }
+.support-page .support-head { padding-top: 8px }
+.support-page .support-gift p { margin-top: 12px }

@@ -2,14 +2,33 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Diff, flowOf, Lines } from './diff'
 import { Ghost, type Opened } from './panel'
-import { count, fileIcon, Icon, Pm } from './kit/kit'
-import { Path } from './rowview'
+import { count, fileIcon, Icon, Mark, Pm } from './kit/kit'
+import { checkName, Path } from './row-tools'
 import { shown, shownName } from './shown'
 import { ask } from './store'
 import { part } from './part'
 import { direct } from './works'
 import type { FileChange, PlanParts, Problem, Task } from './types'
-import { calm, openTab, say, scale, showFile } from './ui'
+import { calm, go, openTab, say, scale, showFile } from './ui'
+import './changes.css'
+
+/// Read-only hint above the diff. Review still owns the commands and their output.
+export function CheckSummary({ task }: { task: Task }) {
+  const checks = task.checks ?? [], run = task.running_checks
+  const current = checks.filter(c => !c.edited_after), failed = current.filter(c => !c.ok).length
+  const earlier = checks.length - current.length
+  const state = run ? 'work' : failed ? 'fail' : current.length ? 'ready' : 'idle'
+  const label = run ? `Running check ${Math.min(run.at + 1, run.commands.length)} of ${run.commands.length}`
+    : !current.length ? `${count(earlier, 'check')} before the last change`
+    : failed ? `${failed} of ${count(current.length, 'check')} failed`
+    : current.length === 1 ? `${checkName[current[0].kind]} passed` : `${current.length} checks passed`
+  return <button type="button" className="nav change-checks" data-state={state} title="See checks in Review" onClick={() => go({ at: 'review', task: task.id })}>
+    {state === 'idle' ? <Icon n="list-checks" /> : <Mark s={state} />}
+    <span>{label}</span>
+    {!run && !!current.length && earlier > 0 && <small title="These checks ran before the last change">{earlier} earlier</small>}
+    <Icon n="chevron-right" z={14} />
+  </button>
+}
 
 export const readDiff = async (task: Task, f: FileChange, from: string | null) => { const a = await ask({ cmd: 'task.diff', args: { task: task.id, file: f.path, from } }); return new Diff(a.is === 'text' ? a.text : '', f.path) }
 /// One diff. Is read when it's opened, and again when the file changed.

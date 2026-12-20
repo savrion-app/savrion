@@ -27,10 +27,16 @@ mod allowed;
 mod away;
 mod back;
 mod capped;
+#[path = "schedule.rs"]
+pub(crate) mod schedule;
 pub use back::words_for;
 mod cover;
 mod direct;
 mod goes;
+pub(crate) mod handoff;
+#[cfg(test)]
+#[path = "task/handoff_tests.rs"]
+mod handoff_tests;
 mod keeping;
 mod own_checks;
 pub mod programs;
@@ -101,12 +107,14 @@ pub struct Worker {
     later: VecDeque<(Call, Asker)>,
     /// Messages in the queue that go out by themselves. After a stop or a restart none do.
     auto: HashSet<Id>,
+    // One handoff only. The saved version already requires review.
+    delivery: Option<String>,
     /// What goes out again with Continue, because the agent never read it.
     held: Vec<Id>,
     /// Given to the agent, not read yet.
     sent: HashSet<Id>,
     /// The user wants these back. The agent may still read them first.
-    taken: HashSet<Id>,
+    taken: HashMap<Id, (Asker, Instant)>,
     /// Words of Savrion itself that the agent gets next. They aren't shown as a message of the user.
     nudge: Option<(String, When)>,
     /// The ids of those in `sent`.
@@ -251,6 +259,10 @@ impl Looks {
 }
 
 enum Done {
+    Reviewed(
+        Asker,
+        Result<Box<(crate::pulls::CheckedQuote, Call)>, Problem>,
+    ),
     /// With how many milliseconds it took.
     Copied(Result<(git::Copy, u64), Problem>),
     Renewed(Result<git::Renewed, Problem>),
@@ -298,13 +310,12 @@ enum Done {
     ),
 }
 
-/// It waits for a moment that hasn't come yet.
+/// A restored message with an unreadable time waits for explicit release or removal.
 fn held_back(q: &Queued) -> bool {
-    let now = time::millis(&time::now()).unwrap_or(0);
-    q.until
-        .as_deref()
-        .and_then(time::millis)
-        .is_some_and(|u| u > now)
+    let Some(at) = q.until.as_deref() else {
+        return false;
+    };
+    time::millis(at).is_none_or(|u| u > time::millis(&time::now()).unwrap_or(0))
 }
 
 /// A message for the queue.
@@ -317,6 +328,7 @@ pub fn message(text: String, files: Vec<String>, when: When) -> Result<Queued, P
         text,
         files,
         when,
+        schedule: None,
         until: None,
         limit: None,
     })
@@ -391,7 +403,10 @@ impl Worker {
         let first: Vec<Id> = task
             .queue
             .first()
-            .filter(|_| extra.turn == 0)
+            // A new message or Continue must not also resend an uncertain one.
+            // Send only this still releases the exact row the user chose.
+            .filter(|_| extra.interrupted_chat.as_ref() != Some(&task.chat))
+            .filter(|q| q.schedule.is_none() && extra.turn == 0 && !extra.removing.contains(&q.id))
             .map(|q| q.id.clone())
             .into_iter()
             .collect();
@@ -411,13 +426,14 @@ impl Worker {
                 .chain(
                     task.queue
                         .iter()
-                        .filter(|q| q.until.is_some())
+                        .filter(|q| q.until.is_some() && !extra.removing.contains(&q.id))
                         .map(|q| q.id.clone()),
                 )
                 .collect(),
+            delivery: None,
             held: first,
             sent: HashSet::new(),
-            taken: HashSet::new(),
+            taken: HashMap::new(),
             nudge: None,
             own: HashSet::new(),
             questions: vec![],
@@ -472,6 +488,7 @@ impl Worker {
     }
 
     pub async fn run(mut self, mut calls: UnboundedReceiver<(Call, Asker)>) {
+        let mut clock = self.e.hold_clock.subscribe();
         loop {
             if calls.is_closed() && calls.is_empty() {
                 break;
@@ -479,6 +496,7 @@ impl Worker {
             self.next();
             let alarm = self.alarm();
             let hold = self.hold_ends();
+            let removal = self.taken.values().map(|(_, at)| *at).min();
             let moves = self.move_at();
             let goes = self.goes_on_at();
             let away = self.away_at();
@@ -493,6 +511,14 @@ impl Worker {
                 _ = until(alarm) => self.ring(),
                 // A message that was held back may go now: `next` sends it.
                 _ = until(hold) => {}
+                _ = clock.changed() => {}
+                _ = until(removal) => {
+                    // A silent agent may still have the message. Keep the saved marker.
+                    let now = Instant::now();
+                    for (_, (to, _)) in self.taken.extract_if(|_, (_, at)| *at <= now) {
+                        to.reply(Err(problem("The agent hasn’t confirmed removal. Check the chat before sending again.", None)));
+                    }
+                }
                 _ = until(moves) => self.move_due(),
                 _ = until(goes) => self.goes_on_now(),
                 _ = until(away) => self.decide_yourself(),
@@ -539,6 +565,7 @@ impl Worker {
         if self.job.is_some() {
             return;
         }
+        self.check_schedule();
         // Savrion stopped between the chat and its files.
         if self.extra.going.is_some() {
             return self.files_follow(None);
@@ -589,18 +616,27 @@ impl Worker {
                 }
                 return;
             }
-            if let Some((text, when)) = self.nudge.take() {
-                self.give_own(text, when);
-            }
-            let wanted = |q: &&Queued| self.can_go(q) && q.when != When::WhenDone;
-            for q in self
+            let wanted = self
                 .task
                 .queue
                 .iter()
-                .filter(wanted)
+                .filter(|q| self.can_go(q) && q.when != When::WhenDone)
                 .cloned()
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            // A resumed answer can finish before Git saves its follow-ups.
+            // Have them ready to send together, without delaying an interruption.
+            if self.nudge.is_some()
+                && let Some(q) = wanted
+                    .iter()
+                    .take_while(|q| q.when == When::AfterStep)
+                    .find(|q| !self.snaps.contains_key(&q.id))
             {
+                return self.snap(q.id.clone());
+            }
+            if let Some((text, when)) = self.nudge.take() {
+                self.give_own(text, when);
+            }
+            for q in wanted {
                 // In their order: one that waits for its snapshot holds back the rest.
                 if !self.give(q) {
                     break;
@@ -651,7 +687,15 @@ impl Worker {
         } else {
             match (self.nudge.take(), first) {
                 (Some((text, when)), _) => self.give_own(text, when),
-                (None, Some(q)) => drop(self.give(q)),
+                (None, Some(q)) => {
+                    // While a scheduled draft waits for its snapshot, Stop still
+                    // needs to cancel startup. A failed final check set its own error.
+                    let scheduled = q.schedule.is_some();
+                    // A failed timer save closes the agent and sets Failed.
+                    if !self.give(q) && (scheduled || self.agent.is_none()) {
+                        return;
+                    }
+                }
                 (None, None) => {}
             }
             self.state(TaskState::Working, None);
@@ -670,6 +714,9 @@ impl Worker {
     }
 
     fn start_agent(&mut self) {
+        if self.extra.pending_handoff.is_some() {
+            return self.fail(handoff::unresolved());
+        }
         self.programs.forgotten();
         self.look_ahead();
         let mut how = Start {
@@ -694,12 +741,20 @@ impl Worker {
         };
         // Check the configured agent even when a recording plays it in a test.
         let kind = self.e.plays(self.task.agent);
+        let subagent_model = self.task.subagent_model.clone();
+        let checked = crate::subagents::check_model(
+            self.e.fake,
+            self.task.agent,
+            Some(&self.task.account),
+            subagent_model.as_deref(),
+        );
         let account = self.e.accounts.find(self.task.agent, &self.task.account);
         let refused = self
             .e
             .own
             .refuse(self.task.agent)
-            .or_else(|| account.as_ref().err().cloned());
+            .or_else(|| account.as_ref().err().cloned())
+            .or_else(|| checked.err());
         let account = account.ok().flatten();
         if let Some(one) = &account {
             how.env.extend(agents::account_env(one.agent, &one.folder));
@@ -758,17 +813,30 @@ impl Worker {
             if let Some(p) = engine.own.refuse(agent) {
                 return Done::Started(Err(p));
             }
-            Done::Started(agents::start(kind, how).await)
+            Done::Started(agents::start_with_subagent_model(kind, how, subagent_model).await)
         }));
     }
 
     fn can_go(&self, q: &Queued) -> bool {
-        self.auto.contains(&q.id) && !self.sent.contains(&q.id) && !held_back(q)
+        self.auto.contains(&q.id)
+            && q.schedule
+                .as_ref()
+                .is_none_or(|s| self.delivery.as_ref() == Some(&s.revision))
+            && !self.sent.contains(&q.id)
+            && !self.extra.removing.contains(&q.id)
+            && !held_back(q)
     }
 
     /// When the first message that is held back may go.
     fn hold_ends(&self) -> Option<Instant> {
         let now = time::millis(&time::now())?;
+        if let Some(s) = self
+            .pending_schedule()
+            .filter(|s| !s.review && self.job.is_none())
+        {
+            // The deadline might have passed between next() and here.
+            return Instant::now().checked_add(Duration::from_millis(s.at.saturating_sub(now)));
+        }
         let first = self
             .task
             .queue
@@ -812,6 +880,15 @@ impl Worker {
         until: Option<String>,
         limit: Option<String>,
     ) -> Result<Reply, Problem> {
+        if self.extra.removing.contains(&id) {
+            return Err(problem(
+                "The agent may already have this message. Check the chat before sending again.",
+                None,
+            ));
+        }
+        if self.pending_schedule().is_some() {
+            return Err(schedule::review());
+        }
         let until = self.moment(until, limit.as_deref())?;
         let q = self
             .task
@@ -846,6 +923,21 @@ impl Worker {
             if self.job.is_none() {
                 self.snap(q.id.clone());
             }
+            return false;
+        }
+        // An existing chat can still be saved as idle here. Consume its
+        // timer durably before the agent can receive the message, or a crash
+        // before Working is saved would arm the same timer on the next open.
+        if q.until.is_some() {
+            let Some(row) = self.task.queue.iter_mut().find(|row| row.id == q.id) else {
+                return false;
+            };
+            (row.until, row.limit) = (None, None);
+            if self.publish().is_err() {
+                return false;
+            }
+        }
+        if q.schedule.is_some() && !self.confirm_handoff(&q) {
             return false;
         }
         self.sent.insert(q.id.clone());
@@ -1016,8 +1108,17 @@ impl Worker {
         self.snaps.clear();
         self.looking = None;
         self.own.clear();
-        let taken = std::mem::take(&mut self.taken);
-        self.task.queue.retain(|q| !taken.contains(&q.id));
+        // Closing the session does not prove that the agent dropped the message.
+        for (id, (to, _)) in self.taken.drain() {
+            self.auto.remove(&id);
+            if let Some(q) = self.task.queue.iter_mut().find(|q| q.id == id) {
+                (q.until, q.limit) = (None, None);
+            }
+            to.reply(Err(problem(
+                "The agent closed before confirming removal. Check the chat.",
+                None,
+            )));
+        }
         self.recalled.clear();
         self.returning.clear();
         for (id, (to, text)) in std::mem::take(&mut self.edits) {
@@ -1063,6 +1164,17 @@ impl Worker {
     }
 
     fn publish_with(&mut self, new_message: Option<Queued>) -> Result<(), Problem> {
+        self.extra
+            .removing
+            .retain(|id| self.task.queue.iter().any(|q| &q.id == id));
+        self.publish_queue(new_message, |_| {})
+    }
+
+    fn publish_queue(
+        &mut self,
+        new_message: Option<Queued>,
+        restore: impl FnOnce(&mut Self),
+    ) -> Result<(), Problem> {
         let sending = new_message.is_some();
         if let Some(q) = new_message {
             self.auto.insert(q.id.clone());
@@ -1089,6 +1201,8 @@ impl Worker {
                 if sending && let Some(q) = self.task.queue.pop() {
                     self.auto.remove(&q.id);
                 }
+                // Restore the original queue before disk_broke saves and shows the failed task.
+                restore(self);
                 self.disk_broke(p.clone());
             }
         }
@@ -1245,9 +1359,11 @@ impl Worker {
     /// After Stop or a failure nothing goes by itself, so a message held for a moment waits for the user too, also after
     /// a restart.
     fn no_moments(&mut self) {
+        self.delivery = None;
         for q in &mut self.task.queue {
             (q.until, q.limit) = (None, None);
         }
+        schedule::revoke(&mut self.task);
     }
 
     /// What the agent never read goes back to the user. Only the first message of a task stays, because without it there is
@@ -1259,6 +1375,7 @@ impl Worker {
             .queue
             .iter()
             .skip(keep)
+            .filter(|q| q.schedule.is_none() && !self.extra.removing.contains(&q.id))
             .cloned()
             .collect::<Vec<_>>()
         {
@@ -1441,9 +1558,21 @@ impl Worker {
                 self.own.remove(&id);
                 self.recalled.remove(&id);
                 let edit = self.edits.remove(&id);
-                if self.taken.remove(&id) {
-                    self.task.queue.retain(|q| q.id != id);
-                    let _ = self.publish();
+                // A late confirmation still resolves the saved request after its caller timed out.
+                if self.extra.removing.contains(&id) {
+                    self.returning.remove(&id);
+                    let caller = self.taken.remove(&id);
+                    let result = if self.stopping.is_some() {
+                        Err(problem(
+                            "The agent stopped before confirming removal. Check the chat.",
+                            None,
+                        ))
+                    } else {
+                        self.unqueue(id.clone())
+                    };
+                    if let Some((to, _)) = caller {
+                        to.reply(result);
+                    }
                 } else if let Some((to, text)) = edit {
                     self.edited(&id, text, to);
                 }
@@ -1870,7 +1999,11 @@ impl Worker {
         // Counting and checking only read.
         if !matches!(
             done,
-            Done::Counted(..) | Done::Checked(..) | Done::Judged(..) | Done::Clashed(..)
+            Done::Reviewed(..)
+                | Done::Counted(..)
+                | Done::Checked(..)
+                | Done::Judged(..)
+                | Done::Clashed(..)
         ) {
             self.changed();
             Trees::touched(&self.e, &self.task.id);
@@ -1998,6 +2131,29 @@ impl Worker {
                     }
                 }
             }
+            Done::Reviewed(to, result) => {
+                to.reply(result.and_then(|review| {
+                    let (checked, call) = *review;
+                    let Call::TaskSend {
+                        text,
+                        files,
+                        when,
+                        until,
+                        limit,
+                        ..
+                    } = call
+                    else {
+                        unreachable!()
+                    };
+                    if self.pending_schedule().is_some() {
+                        return Err(schedule::review());
+                    }
+                    let e = self.e.clone();
+                    e.pulls.send_checked(&e, checked, &self.task.clone(), || {
+                        self.send(text, files, when, (until, limit))
+                    })
+                }));
+            }
             Done::Sent(to, sent) => self.sent_up(to, sent),
             Done::PutBack(past, to, back) => self.open_again(*past, to, back),
             // Without copies nobody could bring back what such an agent changes, so it doesn't begin.
@@ -2018,13 +2174,11 @@ impl Worker {
             Done::Removed(to, Err(p)) => to.reply(Err(p)),
             Done::Handover(to, _, _, Err(p)) => {
                 self.move_goes_on = false;
+                self.move_account = None;
                 to.reply(Err(p));
             }
             Done::Handover(to, agent, model, Ok((handover, notes, file))) => {
-                self.moved(agent, model, handover, notes, file);
-                to.reply(Ok(Reply::Task {
-                    task: self.task.clone(),
-                }));
+                to.reply(self.moved(agent, model, handover, notes, file));
             }
             Done::Put(to, saved) => {
                 // Without a snapshot the copy itself is still there.
@@ -2066,7 +2220,9 @@ impl Worker {
     fn read(&mut self, id: &Id, saved: Result<String, Problem>) {
         self.sent.remove(id);
         self.auto.remove(id);
-        self.taken.remove(id);
+        if let Some((to, _)) = self.taken.remove(id) {
+            to.reply(Err(already_read()));
+        }
         self.recalled.remove(id);
         self.returning.remove(id);
         if let Some((to, _)) = self.edits.remove(id) {
@@ -2100,6 +2256,9 @@ impl Worker {
                 return;
             }
             self.task.queue.remove(i);
+            if self.extra.interrupted_chat.as_ref() == Some(&self.task.chat) {
+                self.extra.interrupted_chat = None;
+            }
         }
         if new_turn && !self.add(None, Body::TurnStarted {}) {
             return;
@@ -2275,7 +2434,61 @@ impl Worker {
 
     fn dispatch(&mut self, call: Call, to: Asker) {
         use Call::*;
+        if self.delivery.is_some() && matches!(call, TaskSet { .. } | ProjectMove { .. }) {
+            return to.reply(Err(schedule::review()));
+        }
+        if self.pending_schedule().is_some()
+            && !matches!(
+                call,
+                QueueApprove { .. }
+                    | QueueEdit { .. }
+                    | TaskUnqueue { .. }
+                    | TaskStop { .. }
+                    | TaskSet { .. }
+                    | TaskRead { .. }
+                    | TaskFiles { .. }
+                    | TaskDiff { .. }
+                    | TaskDelete { .. }
+                    | TaskBringBack { .. }
+                    | TaskArchive { .. }
+                    | TaskSetupStop { .. }
+                    | TaskAnswer { .. }
+                    | ProjectMove { .. }
+            )
+        {
+            return to.reply(Err(schedule::review()));
+        }
+        if let TaskSend { ref files, .. } = call
+            && self.e.pulls.has_quote(&self.e.data, files)
+        {
+            if self.job.is_some() {
+                return self.later.push_back((call, to));
+            }
+            let e = self.e.clone();
+            let task = self.task.clone();
+            return self.work(
+                move || {
+                    let TaskSend { ref files, .. } = call else {
+                        unreachable!()
+                    };
+                    let checked = e.pulls.check_chat_quote(&e, &task, files)?;
+                    Ok(Box::new((checked, call)))
+                },
+                move |r| Done::Reviewed(to, r),
+            );
+        }
         let reply = match call {
+            QueueEdit { ref queued, .. } | TaskUnqueue { ref queued, .. }
+                if self.pending_schedule().is_some() && self.task.queue[0].id != *queued =>
+            {
+                Err(problem(
+                    "This scheduled message changed. Review it again.",
+                    None,
+                ))
+            }
+            QueueApprove {
+                queued, revision, ..
+            } => self.approve_schedule(queued, revision),
             ProjectMove { folder, .. } => return self.along(PathBuf::from(folder)),
             TaskSend {
                 text,
@@ -2285,11 +2498,49 @@ impl Worker {
                 limit,
                 ..
             } => self.send(text, files, when, (until, limit)),
+            TaskUnqueue { queued, .. } if self.sent.contains(&queued) => {
+                if self.extra.removing.contains(&queued) || self.edits.contains_key(&queued) {
+                    return to.reply(Err(problem("This message is already being changed.", None)));
+                }
+                if self.stopping.is_some() {
+                    return to.reply(Err(problem(
+                        "The agent is stopping. Check the chat before sending again.",
+                        None,
+                    )));
+                }
+                // Persist the uncertainty before asking the agent. Even the first message
+                // must not go with Continue if the session or engine disappears.
+                self.auto.remove(&queued);
+                self.held.retain(|id| id != &queued);
+                if let Some(q) = self.task.queue.iter_mut().find(|q| q.id == queued) {
+                    (q.until, q.limit) = (None, None);
+                }
+                self.extra.removing.push(queued.clone());
+                if let Err(p) = self.publish() {
+                    return to.reply(Err(p));
+                }
+                self.taken.insert(
+                    queued.clone(),
+                    (to, Instant::now() + Duration::from_secs(5)),
+                );
+                // A reorder may already have asked for this message back.
+                if !self.recalled.remove(&queued) {
+                    self.tell(In::Drop { id: queued });
+                }
+                return;
+            }
             TaskUnqueue { queued, .. } => self.unqueue(queued),
+            QueuePromote { queued, .. } => self.promote(queued),
             TaskAnswer {
                 question, given, ..
             } => self.answer(question, given),
             TaskStop { .. } => {
+                if self.pending_schedule().is_some() && !busy(self.task.state) {
+                    self.hold();
+                    if let Err(p) = self.publish() {
+                        return to.reply(Err(p));
+                    }
+                }
                 self.stop();
                 // Done means that nothing of it runs anymore. While it still works, its state says when it stopped.
                 let left = left(&self.leaving);
@@ -2502,26 +2753,100 @@ impl Worker {
         })
     }
 
+    fn promote(&mut self, id: Id) -> Result<Reply, Problem> {
+        if self.pending_schedule().is_some() {
+            return Err(schedule::review());
+        }
+        if self.extra.removing.contains(&id) {
+            return Err(problem(
+                "The agent may already have this message. Check the chat before sending again.",
+                None,
+            ));
+        }
+        if self.checking || self.task.state == TaskState::Merging {
+            return Err(problem(
+                "Wait for the merge check or merge to finish.",
+                None,
+            ));
+        }
+        let i = self
+            .task
+            .queue
+            .iter()
+            .position(|q| q.id == id)
+            .ok_or_else(already_read)?;
+        if self.sent.contains(&id) || self.recalled.contains(&id) || self.edits.contains_key(&id) {
+            return Err(problem(
+                "This message is already on its way or being changed.",
+                None,
+            ));
+        }
+        if self.task.queue[i].until.is_some() {
+            return Err(problem(
+                "This message is on hold. Check its time first.",
+                None,
+            ));
+        }
+        let mut q = self.task.queue.remove(i);
+        let previous = q.when;
+        q.when = When::Now;
+        self.task.queue.insert(0, q);
+        self.publish_queue(None, |w| {
+            let mut q = w.task.queue.remove(0);
+            q.when = previous;
+            w.task.queue.insert(i, q);
+        })?;
+        self.auto.insert(id);
+        self.next();
+        Ok(Reply::Done)
+    }
+
     fn unqueue(&mut self, id: Id) -> Result<Reply, Problem> {
-        if self.sent.contains(&id) {
-            // Maybe it's being read right now. Then it becomes a message after all.
-            self.taken.insert(id.clone());
-            self.tell(In::Drop { id });
-        } else {
-            self.auto.remove(&id);
-            self.task.queue.retain(|q| q.id != id);
-            self.publish()?;
-            if self.task.state == TaskState::Starting
-                && !self.task.queue.iter().any(|q| self.can_go(q))
-            {
-                self.stop();
+        let i = self
+            .task
+            .queue
+            .iter()
+            .position(|q| q.id == id)
+            .ok_or_else(already_read)?;
+        self.auto.remove(&id);
+        self.held.retain(|held| held != &id);
+        let removed = self.task.queue.remove(i);
+        if removed.schedule.is_some() {
+            self.delivery = None;
+        }
+        let marker = self.extra.removing.iter().position(|q| q == &id);
+        if let Some(at) = marker {
+            self.extra.removing.remove(at);
+        }
+        self.publish_queue(None, |w| {
+            w.task.queue.insert(i, removed);
+            if let Some(at) = marker {
+                w.extra.removing.insert(at, id);
+                lock(&w.e.extras).insert(w.task.id.clone(), w.extra.clone());
             }
+        })?;
+        if self.task.state == TaskState::Starting && !self.task.queue.iter().any(|q| self.can_go(q))
+        {
+            self.stop();
         }
         Ok(Reply::Done)
     }
 
     /// Changes a message that waits.
     fn edit(&mut self, id: Id, text: String, to: Asker) {
+        if self.pending_schedule().is_some() && (self.delivery.is_some() || self.sent.contains(&id))
+        {
+            return to.reply(Err(already_read()));
+        }
+        if self.edits.contains_key(&id) {
+            return to.reply(Err(problem("This message is already being changed.", None)));
+        }
+        if self.extra.removing.contains(&id) {
+            return to.reply(Err(problem(
+                "The agent may already have this message. Check the chat before editing it.",
+                None,
+            )));
+        }
         let Some(q) = self.task.queue.iter().find(|q| q.id == id) else {
             return to.reply(Err(already_read()));
         };
@@ -2541,11 +2866,17 @@ impl Worker {
     }
 
     fn edited(&mut self, id: &Id, text: String, to: Asker) {
-        match self.task.queue.iter_mut().find(|q| q.id == *id) {
-            Some(q) => q.text = text,
-            None => return to.reply(Err(already_read())),
+        let Some(i) = self.task.queue.iter().position(|q| q.id == *id) else {
+            return to.reply(Err(already_read()));
+        };
+        if self.task.queue[i].schedule.is_some() {
+            return to.reply(self.edit_schedule(i, text));
         }
-        to.reply(self.publish().map(|()| Reply::Done));
+        let old = std::mem::replace(&mut self.task.queue[i].text, text);
+        to.reply(
+            self.publish_queue(None, |w| w.task.queue[i].text = old)
+                .map(|()| Reply::Done),
+        );
     }
 
     fn put_before(&mut self, id: Id, before: Option<Id>) -> Result<Reply, Problem> {
@@ -2570,12 +2901,13 @@ impl Worker {
             .task
             .queue
             .iter()
-            .filter(|q| self.sent.contains(&q.id))
+            .filter(|q| self.sent.contains(&q.id) && !self.extra.removing.contains(&q.id))
             .map(|q| q.id.clone())
             .collect::<Vec<_>>()
         {
-            self.recalled.insert(q.clone());
-            self.tell(In::Drop { id: q });
+            if self.recalled.insert(q.clone()) {
+                self.tell(In::Drop { id: q });
+            }
         }
         self.publish().map(|()| Reply::Done)
     }
@@ -2627,6 +2959,9 @@ impl Worker {
     /// Goes on with another agent. One that works is stopped first, and the move goes on in `stopped`.
     /// Why this task can't move to that agent, if it can't.
     fn refuse_move(&self, agent: AgentKind) -> Option<Problem> {
+        if self.extra.pending_handoff.is_some() {
+            return Some(handoff::unresolved());
+        }
         let name = crate::handover::name(agent);
         let no = |text: &str| problem(text, None);
         let account = self.move_to_account(agent);
@@ -2805,10 +3140,6 @@ impl Worker {
             let handover = handover + &crate::handover::pointer(from, &file);
             Ok((handover, notes, file))
         };
-        if stopped {
-            // It goes on by itself after the move, with what never reached the old agent.
-            self.auto.extend(std::mem::take(&mut self.held));
-        }
         self.work(write, move |r| Done::Handover(to, agent, model, r));
     }
 
@@ -2819,10 +3150,10 @@ impl Worker {
         handover: String,
         notes: String,
         file: PathBuf,
-    ) {
+    ) -> Result<Reply, Problem> {
         // Nothing of the old agent may be left, and its answers can't be taken back through it anymore.
         self.close();
-        self.past.clear();
+        let resume = std::mem::take(&mut self.move_goes_on);
         let account = self.move_to_account(agent);
         self.move_account = None;
         let was = |agent, id: &Id| AccountWas {
@@ -2834,9 +3165,7 @@ impl Worker {
             to: was(agent, &account),
         };
         let both = Some(both).filter(|b| !(b.from.id.is_empty() && b.to.id.is_empty()));
-        let from = std::mem::replace(&mut self.task.agent, agent);
-        self.task.account = account;
-        self.task.model = model.clone();
+        let from = self.task.agent;
         // An effort the new agent doesn't have would make it refuse to start.
         let efforts = self
             .e
@@ -2852,30 +3181,33 @@ impl Worker {
                 Some(m.efforts)
             })
             .unwrap_or_default();
-        if self.task.effort.is_some_and(|e| !efforts.contains(&e)) {
-            self.task.effort = None;
-        }
-        (self.extra.session, self.extra.cut, self.extra.at) = (None, None, None);
-        self.e.house.forgot(&self.task);
-        self.extra.handover = Some((handover.clone(), file));
+        let pending = store::PendingHandoff {
+            seq: self.task.seq + 1,
+            agent,
+            account,
+            model: model.clone(),
+            effort: self.task.effort.filter(|e| efforts.contains(e)),
+            file,
+        };
         self.task.moving = None;
-        self.add(
-            None,
-            Body::Moved {
-                from,
-                to: agent,
-                model,
-                handover,
-                notes,
-                account: both,
-            },
-        );
-        // Stopped for the move: the new agent goes on by itself, with a waiting message or else with our words.
-        if std::mem::take(&mut self.move_goes_on) && !self.task.queue.iter().any(|q| self.can_go(q))
-        {
-            self.nudge = Some(("Go on with the task.".into(), When::AfterStep));
+        let line = Body::Moved {
+            from,
+            to: agent,
+            model,
+            handover,
+            notes,
+            account: both,
+        };
+        self.save_handoff(pending, line)?;
+        if resume {
+            self.auto.extend(std::mem::take(&mut self.held));
+            if !self.task.queue.iter().any(|q| self.can_go(q)) {
+                self.nudge = Some(("Go on with the task.".into(), When::AfterStep));
+            }
         }
-        let _ = self.publish();
+        Ok(Reply::Task {
+            task: self.task.clone(),
+        })
     }
 
     fn busy(&self) -> bool {
@@ -2891,6 +3223,12 @@ impl Worker {
         if self.extra.turn > 0 && (self.cut_off || !waiting) {
             let words = match self.extra.session {
                 Some(_) => None,
+                None if self.extra.interrupted_chat.as_ref() == Some(&self.task.chat) => {
+                    return Err(problem(
+                        "The agent may have received your message. Check the chat and send a new message instead.",
+                        None,
+                    ));
+                }
                 // The agent was cut off before its chat had a number, so it knows nothing of it.
                 None => last_message(&self.e, &self.task.chat),
             };
@@ -3170,6 +3508,9 @@ impl Worker {
         }
         if setting.is_some() || model.is_some() || effort.is_some() {
             self.change_setting(setting, model, effort);
+            if self.pending_schedule().is_some() {
+                self.refresh_schedule();
+            }
         }
         if self.task.state == TaskState::Question {
             self.going_on();
@@ -3816,6 +4157,7 @@ mod tests {
             no_undo: vec![],
             beside: vec![],
             subagents: 0,
+            subagent_model: None,
             asked_by: None,
             put: Put::default(),
             solve: None,
@@ -4056,6 +4398,782 @@ mod tests {
         assert_eq!(e.hub.task("t").unwrap().state, TaskState::Failed);
     }
 
+    #[tokio::test]
+    async fn resumed_answer_waits_for_the_follow_up_snapshot_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.turn = true;
+        w.task.state = TaskState::Working;
+        w.nudge = Some(("answer".into(), When::AfterStep));
+        let later = message("later".into(), vec![], When::WhenDone).unwrap();
+        let mut held = message("held".into(), vec![], When::AfterStep).unwrap();
+        held.until = Some(time::after(3_600_000));
+        let more = message("more".into(), vec![], When::AfterStep).unwrap();
+        let id = more.id.clone();
+        for q in [later, held, more] {
+            w.auto.insert(q.id.clone());
+            w.task.queue.push(q);
+        }
+        w.next();
+        // The current-thread runtime hasn't polled the snapshot job yet.
+        w.job.take().unwrap().abort();
+        assert!(
+            orders.try_recv().is_err(),
+            "answer raced ahead of the snapshot"
+        );
+        w.snaps.insert(id, Ok("0".repeat(40)));
+        w.next();
+        assert!(w.job.is_none(), "waiting on an unrelated message");
+        let sent: Vec<_> = std::iter::from_fn(|| orders.try_recv().ok())
+            .filter_map(|order| match order {
+                In::Send { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent, ["answer", "more"]);
+    }
+
+    #[tokio::test]
+    async fn due_follow_up_is_not_armed_again_after_interrupted_handoff() {
+        for worker_only in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (mut w, mut orders, _says) = worker(tmp.path());
+            w.task.state = TaskState::Answered;
+            // A first-beta timer in an existing chat, not a scheduled new task.
+            let mut q = message("Run once".into(), vec![], When::WhenDone).unwrap();
+            q.until = Some("2020-01-01T00:00:00Z".into());
+            q.limit = Some("daily".into());
+            w.publish_with(Some(q.clone())).unwrap();
+            assert!(w.can_go(&q));
+            w.snaps.insert(q.id.clone(), Ok("0".repeat(40)));
+            assert!(w.give(q.clone()));
+            assert!(
+                std::iter::from_fn(|| orders.try_recv().ok())
+                    .any(|x| matches!(x, In::Send { id, .. } if id == q.id))
+            );
+            // Two crash points: before next() saves Working, or after it but
+            // before the provider acknowledges the message.
+            if worker_only {
+                w.state(TaskState::Working, None);
+            }
+            let e = w.e.clone();
+            drop(w);
+            if worker_only {
+                crate::recover::worker_broke(&e, &"t".into(), "interrupted".into());
+            }
+            let (task, extra) = e.store.tasks().unwrap().pop().unwrap();
+            assert!(!busy(task.state));
+            assert!(!crate::hub::Hub::waits(&task), "old timer would wake again");
+            let again = Worker::new(e, task, extra);
+            assert_eq!(again.task.queue.len(), 1);
+            let saved = &again.task.queue[0];
+            assert_eq!(saved.id, q.id);
+            assert_eq!(saved.text, q.text);
+            assert!(saved.until.is_none() && saved.limit.is_none());
+            assert!(!again.can_go(saved));
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(windows)]
+    async fn due_follow_up_stays_local_if_retiring_its_timer_fails() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.task.state = TaskState::Answered;
+        w.plugs = w.stamp();
+        let mut q = message("Do not duplicate".into(), vec![], When::WhenDone).unwrap();
+        q.until = Some("2020-01-01T00:00:00Z".into());
+        w.snaps.insert(q.id.clone(), Ok("0".repeat(40)));
+        w.publish_with(Some(q.clone())).unwrap();
+        let list = std::fs::File::open(tmp.path().join("list.jsonl")).unwrap();
+        list.lock().unwrap();
+        w.next();
+        drop(list);
+        assert!(
+            !std::iter::from_fn(|| orders.try_recv().ok()).any(|x| matches!(x, In::Send { .. }))
+        );
+        assert_eq!(w.task.state, TaskState::Failed);
+        assert_eq!(w.task.queue[0].id, q.id);
+        assert!(!w.can_go(&w.task.queue[0]));
+    }
+
+    fn approve_before_snapshot(w: &mut Worker) -> Id {
+        w.extra.turn = 0;
+        w.task.state = TaskState::Answered;
+        let q = message("Don't lose this".into(), vec![], When::AfterStep).unwrap();
+        let id = q.id.clone();
+        w.task.queue.push(q);
+        schedule::prepare(&w.e, &mut w.task, &w.extra, u64::MAX).unwrap();
+        let key = w.pending_schedule().unwrap().revision.clone();
+        w.approve_schedule(id.clone(), key).unwrap();
+        // The agent has just started. The snapshot is still needed before the first send.
+        w.plugs = w.stamp();
+        w.state(TaskState::Starting, None);
+        id
+    }
+
+    #[tokio::test]
+    async fn worker_panic_respects_the_saved_delivery_receipt() {
+        for confirmed in [true, false] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (mut w, mut orders, _says) = worker(tmp.path());
+            let id = approve_before_snapshot(&mut w);
+            let permit = w.pending_schedule().unwrap().revision.clone();
+            w.snaps.insert(id.clone(), Ok("0".repeat(40)));
+            w.next();
+            assert!(
+                std::iter::from_fn(|| orders.try_recv().ok())
+                    .any(|x| matches!(x, In::Send { id: sent, .. } if sent == id))
+            );
+            let e = w.e.clone();
+            let task = w.task.id.clone();
+            let receipt = |id: Id| Body::User {
+                id,
+                text: "Don't lose this".into(),
+                files: vec![],
+            };
+            if confirmed {
+                // Out::Read saved the message, then the worker broke before
+                // removing the queue row and publishing the updated task.
+                w.count_turn();
+                assert!(w.add(None, receipt(id.clone())));
+            } else {
+                // Matching text alone, or a helper's record, proves nothing.
+                e.store
+                    .append(&task, &w.task.chat, 1, None, receipt("different".into()))
+                    .unwrap();
+                e.store
+                    .append(
+                        &task,
+                        &w.task.chat,
+                        1,
+                        Some("helper".into()),
+                        receipt(id.clone()),
+                    )
+                    .unwrap();
+            }
+            drop(w);
+            crate::recover::worker_broke(&e, &task, "interrupted".into());
+            let paused = e.hub.task(&task).unwrap();
+            assert_eq!(paused.state, TaskState::Failed);
+            assert!(e.hub.waiting().is_empty());
+            let (saved, extra) = e.store.tasks().unwrap().pop().unwrap();
+            assert_eq!(saved.queue, paused.queue);
+            if confirmed {
+                assert!(paused.queue.is_empty(), "receipt still offered for retry");
+                assert_eq!(extra.turn, 1);
+                assert_eq!(crate::hub::lock(&e.extras)[&task].turn, 1);
+                let mut again = Worker::new(e, saved, extra);
+                assert!(again.approve_schedule(id, permit).is_err());
+            } else {
+                assert_eq!(paused.queue.len(), 1);
+                let q = &paused.queue[0];
+                assert_eq!(q.id, id);
+                assert_eq!(q.text, "Don't lose this");
+                let schedule = q.schedule.as_ref().unwrap();
+                assert!(schedule.review);
+                assert_ne!(schedule.revision, permit);
+                assert!(paused.problem.unwrap().text.contains("Check the chat"));
+                let mut again = Worker::new(e, saved, extra);
+                assert!(again.approve_schedule(id, permit).is_err());
+                assert!(!again.can_go(q));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn panic_retry_does_not_repeat_a_confirmed_message_without_a_session() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        let id = approve_before_snapshot(&mut w);
+        w.snaps.insert(id.clone(), Ok("0".repeat(40)));
+        w.next();
+        assert!(
+            std::iter::from_fn(|| orders.try_recv().ok())
+                .any(|x| matches!(x, In::Send { id: sent, .. } if sent == id))
+        );
+        w.count_turn();
+        assert!(w.add(
+            None,
+            Body::User {
+                id,
+                text: "Don't lose this".into(),
+                files: vec![],
+            },
+        ));
+        let e = w.e.clone();
+        let task = w.task.id.clone();
+        drop(w);
+        crate::recover::worker_broke(&e, &task, "interrupted".into());
+        let (saved, extra) = e.store.tasks().unwrap().pop().unwrap();
+        assert!(saved.queue.is_empty() && extra.session.is_none());
+        assert_eq!(extra.turn, 1);
+        let mut again = Worker::new(e, saved, extra);
+        // Inspect what would go out before allowing any agent startup.
+        again.job = Some(tokio::spawn(std::future::pending()));
+        assert!(again.go_on().is_err());
+        assert!(again.nudge.is_none());
+        again.extra.session = Some("existing".into());
+        again.go_on().unwrap();
+        assert_eq!(again.nudge.unwrap().0, GO_ON);
+        again.job.unwrap().abort();
+    }
+
+    #[tokio::test]
+    async fn panic_retry_requires_explicit_release_of_an_uncertain_first_message() {
+        for when in [When::WhenDone, When::Now] {
+            for continuing in [false, true] {
+                let tmp = tempfile::tempdir().unwrap();
+                let (mut w, mut orders, _says) = worker(tmp.path());
+                w.task.state = TaskState::Starting;
+                w.extra.turn = 0;
+                let q = message("Maybe received".into(), vec![], when).unwrap();
+                w.snaps.insert(q.id.clone(), Ok("0".repeat(40)));
+                w.publish_with(Some(q.clone())).unwrap();
+                assert!(w.give(q.clone()));
+                assert!(
+                    std::iter::from_fn(|| orders.try_recv().ok())
+                        .any(|x| matches!(x, In::Send { id, .. } if id == q.id))
+                );
+                let e = w.e.clone();
+                let task = w.task.id.clone();
+                drop(w);
+                crate::recover::worker_broke(&e, &task, "interrupted".into());
+                let (saved, extra) = e.store.tasks().unwrap().pop().unwrap();
+                let mut again = Worker::new(e, saved, extra);
+                again.job = Some(tokio::spawn(std::future::pending()));
+                if continuing {
+                    assert!(again.go_on().is_err());
+                } else {
+                    again
+                        .send("New request".into(), vec![], When::Now, (None, None))
+                        .unwrap();
+                    assert!(again.can_go(&again.task.queue[1]));
+                }
+                assert_eq!(again.task.queue[0], q);
+                assert!(!again.can_go(&q));
+                again.promote(q.id.clone()).unwrap();
+                assert!(again.can_go(&q));
+                again.job.unwrap().abort();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn panic_retry_guard_preserves_normal_continue_without_a_session() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        assert!(w.add(
+            None,
+            Body::User {
+                id: "ordinary".into(),
+                text: "Continue from here".into(),
+                files: vec![],
+            },
+        ));
+        w.state(TaskState::Stopped, None);
+        w.job = Some(tokio::spawn(std::future::pending()));
+        w.go_on().unwrap();
+        assert_eq!(w.nudge.unwrap().0, "Continue from here");
+        w.job.unwrap().abort();
+    }
+
+    #[tokio::test]
+    async fn scheduled_first_message_crash_revokes_in_flight_review() {
+        for worker_only in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (mut w, mut orders, _says) = worker(tmp.path());
+            w.e.store
+                .put_project(&w.e.hub.project(&w.task.project).unwrap())
+                .unwrap();
+            let id = approve_before_snapshot(&mut w);
+            let in_flight = w.pending_schedule().unwrap().revision.clone();
+            w.snaps.insert(id.clone(), Ok("0".repeat(40)));
+            w.next();
+            assert!(
+                std::iter::from_fn(|| orders.try_recv().ok())
+                    .any(|x| matches!(x, In::Send { id: sent, .. } if sent == id))
+            );
+
+            // The agent has the message. Savrion never received its acknowledgement.
+            let e = w.e.clone();
+            let task = w.task.id.clone();
+            drop(w);
+            if worker_only {
+                crate::recover::worker_broke(&e, &task, "interrupted".into());
+            }
+            drop(e);
+            let first = Engine::open(tmp.path(), true).unwrap();
+            let paused = first.hub.task(&task).unwrap();
+            assert!(!busy(paused.state));
+            assert!(first.hub.waiting().is_empty());
+            drop(first);
+            // A second restart must neither restore the invalid approval nor start a timer.
+            let e = Engine::open(tmp.path(), true).unwrap();
+            let (saved, extra) = e.store.tasks().unwrap().pop().unwrap();
+            assert_eq!(saved.queue, paused.queue);
+            assert!(e.hub.waiting().is_empty());
+            let mut again = Worker::new(e, saved, extra);
+            assert_eq!(again.task.queue[0].text, "Don't lose this");
+            let pending = again.pending_schedule().unwrap();
+            assert!(pending.review);
+            let fresh = pending.revision.clone();
+            assert!(again.approve_schedule(id.clone(), in_flight).is_err());
+            assert!(again.delivery.is_none() && again.auto.is_empty());
+            again.approve_schedule(id, fresh).unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn scheduled_first_message_failed_handoff_stays_failed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        let id = approve_before_snapshot(&mut w);
+        w.task.setting = Setting::OnItsOwn;
+        w.snaps.insert(id, Ok("0".repeat(40)));
+        w.next();
+        assert_eq!(w.task.state, TaskState::Failed);
+        assert!(w.task.problem.is_some());
+        assert!(w.pending_schedule().unwrap().review);
+        assert!(w.delivery.is_none() && w.sent.is_empty());
+        assert!(
+            !std::iter::from_fn(|| orders.try_recv().ok()).any(|x| matches!(x, In::Send { .. }))
+        );
+    }
+
+    #[tokio::test]
+    async fn scheduled_first_message_removed_while_snapshotting_stops() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        let id = approve_before_snapshot(&mut w);
+        w.next();
+        assert!(w.job.is_some());
+        w.unqueue(id.clone()).unwrap();
+        w.job.take().unwrap().abort();
+        w.done(Done::Snapped(id, Ok("0".repeat(40))));
+        w.next();
+        assert!(!busy(w.task.state));
+        assert!(w.task.queue.is_empty() && w.delivery.is_none() && w.sent.is_empty());
+        assert!(
+            !std::iter::from_fn(|| orders.try_recv().ok()).any(|x| matches!(x, In::Send { .. }))
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn scheduled_first_message_rechecks_permission_before_handoff() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.extra.turn = 0;
+        w.task.state = TaskState::Answered;
+        let q = message("Don't send after a change".into(), vec![], When::AfterStep).unwrap();
+        let id = q.id.clone();
+        w.task.queue.push(q);
+        let at = time::millis(&time::after(3_600_000)).unwrap();
+        schedule::prepare(&w.e, &mut w.task, &w.extra, at).unwrap();
+        let key = w.pending_schedule().unwrap().revision.clone();
+        w.approve_schedule(id.clone(), key).unwrap();
+        let (saved, _) =
+            w.e.store
+                .tasks()
+                .unwrap()
+                .into_iter()
+                .find(|(t, _)| t.id == "t")
+                .unwrap();
+        assert!(saved.queue[0].schedule.as_ref().unwrap().review);
+        w.task.setting = Setting::OnItsOwn;
+        w.snaps.insert(id, Ok("0".repeat(40)));
+        assert!(!w.give(w.task.queue[0].clone()));
+        assert!(w.pending_schedule().unwrap().review);
+        assert!(w.delivery.is_none());
+        assert!(
+            !std::iter::from_fn(|| orders.try_recv().ok()).any(|x| matches!(x, In::Send { .. }))
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(windows)]
+    async fn scheduled_first_message_cannot_run_without_a_saved_review_hold() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.extra.turn = 0;
+        w.task.state = TaskState::Answered;
+        let q = message("Wait for a safe save".into(), vec![], When::AfterStep).unwrap();
+        let id = q.id.clone();
+        w.task.queue.push(q);
+        let at = time::millis(&time::after(3_600_000)).unwrap();
+        schedule::prepare(&w.e, &mut w.task, &w.extra, at).unwrap();
+        w.publish().unwrap();
+        let key = w.pending_schedule().unwrap().revision.clone();
+        let list = std::fs::File::open(tmp.path().join("list.jsonl")).unwrap();
+        list.lock().unwrap();
+        assert!(w.approve_schedule(id, key).is_err());
+        drop(list);
+        assert!(w.delivery.is_none());
+        assert!(!w.can_go(&w.task.queue[0]));
+        assert!(w.pending_schedule().unwrap().review);
+        assert!(
+            !std::iter::from_fn(|| orders.try_recv().ok()).any(|x| matches!(x, In::Send { .. }))
+        );
+    }
+    #[tokio::test(flavor = "multi_thread")]
+    async fn scheduled_first_message_cannot_be_released_by_old_queue_calls() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        w.extra.turn = 0;
+        w.task.state = TaskState::Answered;
+        w.task.queue.push(
+            serde_json::from_value(serde_json::json!({
+                "id":"pending","text":"Review later","files":[],"when":"after_step",
+                "schedule":{"at":1,"review":true,"revision":"draft"}
+            }))
+            .unwrap(),
+        );
+        assert!(w.hold_back("pending".into(), None, None).is_err());
+        assert!(w.promote("pending".into()).is_err());
+        let mut again = Worker::new(w.e.clone(), w.task.clone(), w.extra.clone());
+        again.task.state = TaskState::Stopped;
+        assert!(again.go_on().is_err());
+        assert!(!again.can_go(&again.task.queue[0]));
+        again.unqueue("pending".into()).unwrap();
+        assert!(again.task.queue.is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn queue_promote_sends_the_selected_message_first() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.plugs = w.stamp();
+        for text in ["Earlier", "Selected"] {
+            let q = message(text.into(), vec![], When::WhenDone).unwrap();
+            w.snaps.insert(q.id.clone(), Ok("0".repeat(40)));
+            w.publish_with(Some(q)).unwrap();
+        }
+        let selected = w.task.queue[1].id.clone();
+        w.promote(selected.clone()).unwrap();
+        let sent = std::iter::from_fn(|| orders.try_recv().ok()).find_map(|order| match order {
+            In::Send { id, .. } => Some(id),
+            _ => None,
+        });
+        assert_eq!(sent, Some(selected));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn queue_late_drop_clears_the_message_and_saved_marker() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        let q = message("Only once".into(), vec![], When::WhenDone).unwrap();
+        let id = q.id.clone();
+        w.publish_with(Some(q)).unwrap();
+        w.sent.insert(id.clone());
+        w.call(
+            Call::TaskUnqueue {
+                task: "t".into(),
+                queued: id.clone(),
+            },
+            nobody(),
+        );
+        // The deadline already returned an error to the caller.
+        let (to, _) = w.taken.remove(&id).unwrap();
+        to.reply(Err(problem("Timed out.", None)));
+        w.hear(Out::Dropped { id: id.clone() });
+        assert!(w.task.queue.is_empty());
+        assert!(!w.extra.removing.contains(&id));
+        let (task, extra) =
+            w.e.store
+                .tasks()
+                .unwrap()
+                .into_iter()
+                .find(|(t, _)| t.id == "t")
+                .unwrap();
+        assert!(task.queue.is_empty());
+        assert!(!extra.removing.contains(&id));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn queue_reorder_does_not_wait_for_a_cancelled_message() {
+        for before in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (mut w, _orders, _says) = worker(tmp.path());
+            let q = message("Remove".into(), vec![], When::AfterStep).unwrap();
+            let id = q.id.clone();
+            w.publish_with(Some(q)).unwrap();
+            let other = message("Move".into(), vec![], When::AfterStep).unwrap();
+            let move_id = other.id.clone();
+            w.publish_with(Some(other)).unwrap();
+            w.sent.insert(id.clone());
+            if before {
+                w.put_before(move_id.clone(), Some(id.clone())).unwrap();
+            }
+            w.call(
+                Call::TaskUnqueue {
+                    task: "t".into(),
+                    queued: id.clone(),
+                },
+                nobody(),
+            );
+            if !before {
+                w.put_before(move_id, Some(id.clone())).unwrap();
+            }
+            assert!(!w.recalled.contains(&id));
+            assert!(w.extra.removing.contains(&id));
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn queue_overlapping_edits_keep_the_first_pending_request() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        let q = message("Original".into(), vec![], When::AfterStep).unwrap();
+        let id = q.id.clone();
+        w.publish_with(Some(q)).unwrap();
+        w.sent.insert(id.clone());
+        w.edit(id.clone(), "First edit".into(), nobody());
+        assert_eq!(orders.try_recv().unwrap(), In::Drop { id: id.clone() });
+        w.edit(id.clone(), "Second edit".into(), nobody());
+        w.hear(Out::Dropped { id });
+        assert_eq!(w.task.queue[0].text, "First edit");
+        assert!(orders.try_recv().is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(windows)]
+    async fn queue_failed_edit_keeps_the_original_text() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        let q = message("Original".into(), vec![], When::AfterStep).unwrap();
+        let id = q.id.clone();
+        w.publish_with(Some(q)).unwrap();
+        let list = std::fs::File::open(tmp.path().join("list.jsonl")).unwrap();
+        list.lock().unwrap();
+        w.edited(&id, "Rejected edit".into(), nobody());
+        drop(list);
+        assert_eq!(w.task.state, TaskState::Failed);
+        assert_eq!(w.task.queue[0].text, "Original");
+        assert_eq!(w.e.hub.task("t").unwrap().queue[0].text, "Original");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn promote_uses_the_saved_message_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        let q = message("Latest edit".into(), vec![], When::WhenDone).unwrap();
+        let id = q.id.clone();
+        w.task.queue.push(q);
+        let request = || {
+            serde_json::from_value::<Call>(serde_json::json!({
+                "cmd":"queue.promote","args":{"task":"t","queued":id}
+            }))
+            .unwrap()
+        };
+        w.call(request(), nobody());
+        assert_eq!(w.task.queue.len(), 1);
+        let promoted = &w.task.queue[0];
+        assert_eq!(promoted.id, id);
+        assert_eq!(promoted.text, "Latest edit");
+        assert_eq!(promoted.when, When::Now);
+        assert!(w.auto.contains(&id));
+        w.call(request(), nobody());
+        assert_eq!(w.task.queue.len(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn cancellation_without_an_acknowledgement_does_not_hang() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        let q = message("Only once".into(), vec![], When::WhenDone).unwrap();
+        let id = q.id.clone();
+        w.publish_with(Some(q)).unwrap();
+        w.sent.insert(id.clone());
+        let ask = nobody();
+        let window = ask.window.clone();
+        w.call(
+            Call::TaskUnqueue {
+                task: "t".into(),
+                queued: id.clone(),
+            },
+            ask,
+        );
+        assert_eq!(orders.try_recv().unwrap(), In::Drop { id });
+        let (send, receive) = tokio::sync::mpsc::unbounded_channel();
+        let runner = tokio::spawn(w.run(receive));
+        let (mut input, output) = tokio::io::duplex(8192);
+        let writer = tokio::spawn(async move { window.write(output).await });
+        let bytes = tokio::time::timeout(Duration::from_secs(8), crate::frame::read(&mut input))
+            .await
+            .unwrap()
+            .unwrap();
+        let reply: Push = serde_json::from_slice(&bytes).unwrap();
+        assert!(matches!(
+            reply,
+            Push::Reply {
+                result: Outcome::Err(_),
+                ..
+            }
+        ));
+        drop(send);
+        runner.await.unwrap();
+        writer.abort();
+    }
+
+    // A remove request may still race an agent reading the message.
+    #[tokio::test]
+    async fn unqueue_waits_for_the_agent_before_allowing_another_send() {
+        for outcome in ["read", "dropped", "closed"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (mut w, mut orders, _says) = worker(tmp.path());
+            let q = message("Only once".into(), vec![], When::WhenDone).unwrap();
+            let id = q.id.clone();
+            w.publish_with(Some(q)).unwrap();
+            w.sent.insert(id.clone());
+            w.snaps.insert(id.clone(), Ok("0".repeat(40)));
+            let cancel = || Call::TaskUnqueue {
+                task: "t".into(),
+                queued: id.clone(),
+            };
+            let first = nobody();
+            let window = first.window.clone();
+            w.call(cancel(), first);
+            assert_eq!(orders.try_recv().unwrap(), In::Drop { id: id.clone() });
+            let ask = |id| Asker {
+                id,
+                window: window.clone(),
+                replied: false,
+            };
+            // The second caller must not replace the first or get permission to resend.
+            w.call(cancel(), ask(1));
+            match outcome {
+                "read" => w.hear(Out::Read { id: id.clone() }),
+                "dropped" => w.hear(Out::Dropped { id: id.clone() }),
+                _ => w.close(),
+            }
+            if outcome == "closed" {
+                assert_eq!(w.task.queue.len(), 1);
+                assert!(!w.can_go(&w.task.queue[0]));
+            } else {
+                assert!(w.task.queue.is_empty());
+                w.call(cancel(), ask(2));
+            }
+            window.close();
+            let mut frames = vec![];
+            window.write(&mut frames).await;
+            let mut bytes = &frames[..];
+            let mut replies = vec![];
+            while !bytes.is_empty() {
+                let frame = crate::frame::read(&mut bytes).await.unwrap();
+                let Push::Reply { id, result } = serde_json::from_slice(&frame).unwrap() else {
+                    panic!("expected a reply");
+                };
+                replies.push((
+                    id,
+                    match result {
+                        Outcome::Ok(Reply::Done) => true,
+                        Outcome::Err(_) => false,
+                        _ => panic!("unexpected reply"),
+                    },
+                ));
+            }
+            let mut expected = vec![(1, false), (0, outcome == "dropped")];
+            if outcome != "closed" {
+                expected.push((2, false));
+            }
+            assert_eq!(replies, expected, "{outcome}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn uncertain_removal_is_not_sent_again_on_continue_or_restart() {
+        for turn in [0, 1] {
+            for stopping in [false, true] {
+                let tmp = tempfile::tempdir().unwrap();
+                let (mut w, mut orders, _says) = worker(tmp.path());
+                let q = message("Only once".into(), vec![], When::WhenDone).unwrap();
+                let id = q.id.clone();
+                w.extra.turn = turn;
+                w.task.state = TaskState::Starting;
+                if turn == 0 {
+                    w.held.push(id.clone());
+                }
+                w.publish_with(Some(q.clone())).unwrap();
+                w.sent.insert(id.clone());
+                w.call(
+                    Call::TaskUnqueue {
+                        task: "t".into(),
+                        queued: id.clone(),
+                    },
+                    nobody(),
+                );
+                assert_eq!(orders.try_recv().unwrap(), In::Drop { id: id.clone() });
+                // Last save before any provider acknowledgement, as after an abrupt exit.
+                let (mut task, mut extra) =
+                    w.e.store
+                        .tasks()
+                        .unwrap()
+                        .into_iter()
+                        .find(|(t, _)| t.id == "t")
+                        .unwrap();
+                if stopping {
+                    w.stop();
+                    w.hear(Out::Dropped { id: id.clone() });
+                } else {
+                    w.hear(Out::Gone { problem: None });
+                }
+                assert_eq!(w.task.queue.as_slice(), std::slice::from_ref(&q));
+                assert!(!w.held.contains(&id));
+                assert!(!w.can_go(&q));
+                crate::recover::after_restart(&w.e, &mut task, &mut extra).unwrap();
+                let mut again = Worker::new(w.e.clone(), task, extra);
+                assert_eq!(again.task.queue.as_slice(), std::slice::from_ref(&q));
+                assert!(!again.held.contains(&id));
+                assert!(!again.can_go(&q));
+                if turn == 0 {
+                    assert!(again.go_on().is_err());
+                    assert!(!again.can_go(&q));
+                }
+                assert!(again.promote(id.clone()).is_err());
+                again.unqueue(id).unwrap();
+                assert!(again.task.queue.is_empty());
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(windows)]
+    async fn unqueue_keeps_the_message_in_place_if_saving_fails() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        w.extra.turn = 0;
+        let q = message("Only once".into(), vec!["photo.png".into()], When::WhenDone).unwrap();
+        let id = q.id.clone();
+        w.held.push(id.clone());
+        w.publish_with(Some(q)).unwrap();
+        w.publish_with(Some(
+            message("Next".into(), vec![], When::WhenDone).unwrap(),
+        ))
+        .unwrap();
+        let original = w.task.queue.clone();
+        let list = std::fs::File::open(tmp.path().join("list.jsonl")).unwrap();
+        list.lock().unwrap();
+        assert!(w.unqueue(id.clone()).is_err());
+        drop(list);
+        assert_eq!(w.task.state, TaskState::Failed);
+        assert_eq!(w.task.queue, original);
+        assert_eq!(w.e.hub.task("t").unwrap().queue, original);
+        assert!(!w.held.contains(&id));
+        assert!(!w.can_go(&w.task.queue[0]));
+        w.publish().unwrap();
+        let saved =
+            w.e.store
+                .tasks()
+                .unwrap()
+                .into_iter()
+                .find(|(t, _)| t.id == "t")
+                .unwrap()
+                .0;
+        assert_eq!(saved.queue, original);
+        w.unqueue(id).unwrap();
+        assert_eq!(w.task.queue, original[1..]);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     #[cfg(windows)]
     async fn retries_after_queue_disk_failure_send_only_once() {
@@ -4136,6 +5254,31 @@ mod tests {
         assert_eq!(w.task.state, TaskState::Failed);
         assert_eq!(w.task.queue.as_slice(), std::slice::from_ref(&q));
         assert!(w.held.contains(&q.id));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn restored_invalid_deadlines_need_an_explicit_release_or_cancel() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        for at in ["invalid", "invalid", "2020-01-01T00:00:00Z"] {
+            let mut q = message("Later".into(), vec![], When::WhenDone).unwrap();
+            q.until = Some(at.into());
+            w.task.queue.push(q);
+        }
+        let mut again = Worker::new(w.e.clone(), w.task.clone(), w.extra.clone());
+        let [release, cancel, due] = again.task.queue.as_slice() else {
+            panic!("expected three queued messages");
+        };
+        assert!(!again.can_go(release));
+        assert!(!again.can_go(cancel));
+        assert!(again.can_go(due));
+        assert!(again.hold_ends().is_none());
+        let (release, cancel) = (release.id.clone(), cancel.id.clone());
+        again.unqueue(cancel.clone()).unwrap();
+        assert!(!again.task.queue.iter().any(|q| q.id == cancel));
+        assert!(!again.can_go(&again.task.queue[0]));
+        again.hold_back(release, None, None).unwrap();
+        assert!(again.can_go(&again.task.queue[0]));
     }
 
     /// The agent names a picture for a choice. Shown only when it's really one in the copy.

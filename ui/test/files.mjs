@@ -7,8 +7,9 @@ await withEdge(async (p) => {
   const chips = () => p.run(() => [...document.querySelectorAll('.box .chip')].map((c) => c.innerText.replace(/\s+/g, ' ').trim())), lines = () => p.run(() => document.querySelector('.chip-l')?.innerText.replace(/\s+/g, ' ').trim() ?? '')
   const drop = (...f) => p.run(`dropFiles(${JSON.stringify(f.map((n) => 'C:\\Users\\sam\\Documents\\' + n))})`), chip = (t) => until(p, `[...document.querySelectorAll('.box .chip')].some((c) => c.innerText.replace(/\\s+/g, ' ').includes(${JSON.stringify(t)}))`, t)
   const sent = () => p.run(`heard.sent ?? null`)
-  const open = async () => {
-    await p.open('?full&still', true); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the window')
+  const open = async (restart = false) => {
+    // Keep both the browser origin and the demo's saved data only for a restart.
+    await p.open(restart ? '?full&still&keep' : '?full&still', restart); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the window')
     await p.run(`[...document.querySelectorAll('.side .nav, .side button')].find((b) => b.innerText.includes('Where do')).click()`); await until(p, `document.activeElement?.matches('.box textarea')`, 'the box')
     await p.run(`window.heard = (r) => { if (/task.say|task.send|message/.test(r.cmd)) heard.sent = r.args; (heard.all ??= []).push(r) }`)
   }
@@ -33,8 +34,10 @@ await withEdge(async (p) => {
 
   // What can't be read says so, and a draft knows it again after a restart.
   const fresh = async () => { await p.run(`[...document.querySelectorAll('.side button')].find((b) => b.innerText.startsWith('New task')).click()`); await until(p, `!!document.querySelector('.start .box textarea')`, 'a new task') }
-  await fresh(); await drop('Old.doc', 'Long.xlsx'); await chip('Old.doc Can’t be read'); assert.match(await lines(), /^Old\.doc Can’t be read: .* Long\.xlsx Very long\./); await wait(600)
-  await open(); await fresh(); await chip('Old.doc Can’t be read')
+  const longRead = () => until(p, `document.querySelector('.chip-l')?.innerText.includes('Very long.')`, 'the spreadsheet warning')
+  await fresh(); await drop('Old.doc', 'Long.xlsx'); await chip('Old.doc Can’t be read'); await longRead(); assert.match(await lines(), /^Old\.doc Can’t be read: .* Long\.xlsx Very long\./); await wait(600)
+  await open(true); await fresh(); await chip('Old.doc Can’t be read'); await longRead()
+  assert.match(await lines(), /^Old\.doc Can’t be read: .* Long\.xlsx Very long\./)
   await p.run(`document.querySelector('[aria-label="Remove Old.doc"]').click()`); await wait(100); assert.ok(!(await lines()).includes('Old.doc'))
 
   // Enter waits for a file that is still read. When that one has a password, you see it before the message goes.

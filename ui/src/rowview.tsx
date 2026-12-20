@@ -1,13 +1,14 @@
-import { lazy, memo, type ReactNode, Suspense, useEffect, useState } from 'react'
-import { B, base, clock, count, cx, dir, fileIcon, Icon, Mark, Pm, took } from './kit/kit'
+import { lazy, memo, type ReactNode, Suspense, useState } from 'react'
+import { B, base, clock, count, cx, fileIcon, Icon, Mark, Pm, took } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { CopyB, Markdown } from './md'
 import { brief, pageLine } from './plain'
 import { type Item, readRun, type Row, type Work } from './rows'
-import { part, piece } from './part'
+import { part } from './part'
+import { checkName, DiffBox, Path, Timer } from './row-tools'
 import { shown, shownName } from './shown'
 import { ask, type Chat, useSignal, world } from './store'
-import type { CheckKind, Step, StepKind } from './types'
+import type { Step, StepKind } from './types'
 import { settings } from './theme'
 import { ui } from './ui'
 import { canUndo, inline, PlanRow, sLately, undoAnswer, UndoTurn } from './ask'
@@ -27,15 +28,6 @@ const lines = (diff: string | null): [number, number] => {
   for (const l of diff?.split('\n') ?? []) if (l[0] === '+' && !l.startsWith('+++')) a++; else if (l[0] === '-' && !l.startsWith('---')) d++
   return [a, d]
 }
-/// Counts by itself. Only this number is drawn again.
-export function Timer({ from }: { from: string }) {
-  const [, tick] = useState(0)
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
-  return <>{took(Math.max(0, Date.now() - Date.parse(from)))}</>
-}
-/// The folders give way first, the name of the file stays.
-export const Path = ({ p }: { p: string }) => <span className="p" title={shownName(p)}><i>{shownName(dir(p))}</i><b>{shownName(base(p))}</b></span>
-
 export function StepLine({ it, chat, live, n, openAt }: { it: Extract<Item, { k: 'step' }>; chat: Chat; live: boolean; n: number; openAt: OpenAt }) {
   const { step: s, state } = it, run = state === 'run', key = 'x' + it.id
   const [full, setFull] = useState<string | null>(null), [busy, setBusy] = useState(false)
@@ -78,8 +70,6 @@ function Shot({ of, chat }: { of: Step; chat: Chat }) {
 /// Folded, the page in the browser tab shows as it was at the end, not once for each click.
 const folded = (all: Step[]) => { const last = all.findLast((s) => s.kind === 'page'); return all.filter((s) => s.kind !== 'page' || s === last) }
 const shots = (items: Item[]) => items.flatMap((x) => (x.k === 'step' && isShot(x) && x.step.file ? [x.step] : []))
-/// The lines of a change stand in diffbox.tsx: you only see them after a click.
-export const DiffBox = piece(() => import('./diffbox').then((m) => m.DiffBox))
 function Think({ it, chat, openAt }: { it: Extract<Item, { k: 'think' }>; chat: Chat; openAt: OpenAt }) {
   const open = chat.open.get('x' + it.id) ?? ui.detail === 'all'
   return <div className="step">
@@ -126,7 +116,6 @@ function summary(list: Item[]): [IconName, string][] {
   return out
 }
 const SHOWN = 4
-export const checkName: Record<CheckKind, string> = { test: 'Tests', types: 'Types', lint: 'Lint', format: 'Format', build: 'Build' }
 /// Your own checks in the chat: one quiet line for the run, the checks under it as steps.
 function OwnRow({ r, chat, openAt }: { r: Work; chat: Chat; openAt: OpenAt }) {
   const s = r.items.flatMap((x) => (x.k === 'step' ? [x] : [])), bad = s.filter((x) => x.state === 'fail').length, run = s.some((x) => x.state === 'run')

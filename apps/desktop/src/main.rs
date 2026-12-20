@@ -16,11 +16,20 @@ mod frame;
 mod hidden;
 mod icon;
 mod link;
+#[cfg(target_os = "linux")]
+mod linux_reopen;
+#[cfg(target_os = "macos")]
+mod mac_menu;
+#[cfg(target_os = "macos")]
+mod mac_profile;
+#[cfg(target_os = "macos")]
+mod mac_reopen;
 mod news;
 #[path = "../../../crates/engine/src/place.rs"]
 mod place;
 mod screen;
 mod shell;
+mod sounds;
 #[cfg(windows)]
 mod spelling;
 mod startup;
@@ -88,7 +97,16 @@ fn main() {
         }
         startup::follow(&**k, &exe);
     }
+    #[cfg(not(unix))]
     let _ = fs::create_dir_all(&data);
+    #[cfg(target_os = "macos")]
+    let profile = match mac_profile::Profile::new(&data) {
+        Ok(profile) => profile,
+        Err(why) => {
+            eprintln!("Savrion couldn't open a separate window profile. {why}");
+            std::process::exit(1);
+        }
+    };
     let name = data.join("window.name");
     // One window per account. Windows gives the lock back when this process ends, however it ends.
     let Ok(one) = File::options()
@@ -102,8 +120,21 @@ fn main() {
             "Savrion can't open its data folder. Check your permissions and try again.",
         );
     };
+    #[cfg(target_os = "linux")]
+    let reopen = linux_reopen::watch(&data);
+    #[cfg(target_os = "macos")]
+    let reopen = test_place().is_none().then(|| mac_reopen::watch(&one));
     if one.try_lock().is_err() {
-        if quiet || system::bring_to_front(&fs::read_to_string(&name).unwrap_or_default()) {
+        if quiet {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        let restored = linux_reopen::request(&one).is_ok();
+        #[cfg(target_os = "macos")]
+        let restored = test_place().is_none() && mac_reopen::request(&one).is_ok();
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let restored = system::bring_to_front(&fs::read_to_string(&name).unwrap_or_default());
+        if restored {
             return;
         }
         // No window has it, so it can be setup, which is done in a moment.
@@ -111,6 +142,7 @@ fn main() {
             return;
         }
     }
+    #[cfg(windows)]
     if let Some(program) = std::env::current_exe()
         .ok()
         .as_deref()
@@ -127,7 +159,10 @@ fn main() {
     let kept = fs::read(&file)
         .ok()
         .and_then(|json| serde_json::from_slice(&json).ok());
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = mac_menu::install(builder);
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(link::Link::new())
@@ -144,6 +179,7 @@ fn main() {
             link::attach,
             link::send,
             crash::came_back,
+            sounds::notification_sounds,
             snap_area,
             show_in_folder,
             open_in_editor,
@@ -181,6 +217,8 @@ fn main() {
             });
         })
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            app.manage(profile);
             let test = test_place().is_some();
             app.state::<link::Link>().begin(app.handle());
             let window = open(app, &data, kept, quiet)?;
@@ -197,9 +235,12 @@ fn main() {
             };
             icon::show(app.handle());
             icon::follow(app.handle());
-            let closes_to_tray = outside.is_some();
+            // On Mac a Dock click can restore the main window even without a menu bar icon.
+            let closes_to_tray = cfg!(target_os = "macos") || outside.is_some();
+            #[cfg(target_os = "linux")]
+            let closes_to_tray = linux_reopen::listen(app.handle(), reopen) && closes_to_tray;
             if quiet {
-                // Without a tray there would be no way to it.
+                // A quiet start needs somewhere to restore the window from.
                 match closes_to_tray {
                     true => system::page_visible(&window, false),
                     false => shell::show(app.handle()),
@@ -213,7 +254,7 @@ fn main() {
             let w = window.clone();
             window.on_window_event(move |e| {
                 if let (WindowEvent::CloseRequested { api, .. }, true) = (e, closes_to_tray) {
-                    // Agents go on, and the window comes back from the tray.
+                    // Agents go on, and the window comes back from the tray or Dock.
                     api.prevent_close();
                     let _ = w.hide();
                     system::page_visible(&w, false);
@@ -233,10 +274,38 @@ fn main() {
                 }
                 on_event(&w, e)
             });
+            #[cfg(target_os = "macos")]
+            if let Some(events) = reopen
+                && events
+                    .and_then(|queue| mac_reopen::listen(app.handle(), queue))
+                    .is_err()
+            {
+                eprintln!("Use the Dock to reopen Savrion on this Mac.");
+            }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("the window can't open");
+        .build(tauri::generate_context!())
+        .expect("the window can't open")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            {
+                let app = _app;
+                if let tauri::RunEvent::Reopen {
+                    has_visible_windows,
+                    ..
+                } = _event
+                    && test_place().is_none()
+                    && mac_menu::restore(app, has_visible_windows)
+                {
+                    shell::show(app);
+                }
+                // Dock Quit goes through applicationWillTerminate in the native runtime.
+                // Exit is the last synchronous notification. A prompt here would arrive too late.
+                if let tauri::RunEvent::Exit = _event {
+                    chats::keep_on_exit(app);
+                }
+            }
+        });
 }
 
 /// At most two minutes, as long as setup itself waits.
@@ -291,7 +360,10 @@ fn open(
         .visible(false)
         .focused(test.is_none())
         .skip_taskbar(test.is_some())
-        .data_directory(data.join("webview"))
+        .data_directory(data.join("webview"));
+    #[cfg(target_os = "macos")]
+    let window = app.state::<mac_profile::Profile>().apply(window);
+    let window = window
         // A link never replaces the interface. It opens in the normal browser.
         .on_navigation(move |url| {
             if crash::button(&new, url) {

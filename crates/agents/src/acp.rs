@@ -368,6 +368,7 @@ pub fn unasked(kind: AgentKind, command: Option<String>, on: bool) -> AgentInfo 
         found: false,
         signed_in: None,
         models: vec![],
+        subagent_models: vec![],
         limits: vec![],
         estimates: vec![],
         key: None,

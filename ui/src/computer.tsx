@@ -5,7 +5,7 @@ import { B, Dialog, Icon, Mark } from './kit/kit'
 import { ask, sWorld, shell, sTrouble, trouble, useSignal, world } from './store'
 import './computer.css'
 import type { Extras, Problem, Project } from './types'
-import { Timer } from './rowview'
+import { Timer } from './row-tools'
 import { say } from './ui'
 
 /// What this computer lacks, and what you can do about it: Git, a folder that Git doesn't trust, a project whose folder

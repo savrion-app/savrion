@@ -24,6 +24,7 @@ pub struct Engine {
     pub git: Git,
     pub data: PathBuf,
     pub fake: bool,
+    pub hold_clock: tokio::sync::watch::Sender<()>,
     /// Someone asked the engine to end, and nothing worked at that moment.
     pub quit: Notify,
     /// What windows don't see of a task. Written together with the task itself.
@@ -174,6 +175,7 @@ impl Engine {
             git: Git::new(data.to_owned())?,
             data: data.to_owned(),
             fake,
+            hold_clock: tokio::sync::watch::Sender::new(()),
             quit: Notify::new(),
             extras: Mutex::default(),
             workers: Mutex::default(),
@@ -211,7 +213,7 @@ impl Engine {
             computer::keep_out(Path::new(&project.folder));
             e.hub.change(Change::Project { project });
         }
-        e.load_tasks(|t| t.works == WorksIn::Alone || e.hub.project(&t.project).is_some())?;
+        e.load_tasks(|t| t.works == WorksIn::Alone || e.hub.has_project(&t.project))?;
         crate::plugins::show_skills(&e, None);
         crate::key::load(data);
         crate::allow::show(&e);
@@ -249,6 +251,12 @@ impl Engine {
         for (mut t, mut x) in self.store.tasks().map_err(disk)? {
             if wanted(&t) {
                 self.one_place(&t);
+                if x.pending_handoff.is_some() {
+                    task::handoff::recover(self, &mut t, &mut x);
+                }
+                if task::schedule::repair_empty_revision(&mut t) {
+                    self.store.put_task(&t, &x).map_err(disk)?;
+                }
                 // Checks that ran when Savrion closed ended with it.
                 if t.running_checks.take().is_some() {
                     self.store.put_task(&t, &x).map_err(disk)?;
@@ -348,7 +356,9 @@ impl Engine {
                 let folder = e.git.new_folder(Path::new(&into), &name, commit)?;
                 e.add_project(&folder.to_string_lossy())
             }),
-            TaskStart { .. } => self.later(to, move |e| e.start_task(call, None)),
+            TaskStart { .. } | TaskSchedule { .. } => {
+                self.later(to, move |e| e.start_task(call, None))
+            }
             AutoSet { id, plan, on } => self.later(to, move |e| e.auto.set(e, id, plan, on)),
             AutoOn { id, on } => self.later(to, move |e| e.auto.switch(e, &id, on)),
             AutoRunNow { id } => self.later(to, move |e| e.auto.run_now(e, &id)),
@@ -519,7 +529,7 @@ impl Engine {
                     .hub
                     .task(&task)
                     .ok_or_else(|| problem("This task is gone.", None))?;
-                let all = Subagents::read(&e.store, &task.chat)?;
+                let all = Subagents::read(&e.store, &task.chat, task.agent, e.fake)?;
                 Ok(Reply::Subagents {
                     subagents: all.list(task.subagents > 0),
                 })
@@ -643,8 +653,14 @@ impl Engine {
             EngineCalm {} => to.reply(Ok(Reply::Calm {
                 calm: crate::calm::calm(self),
             })),
-            EngineStop {} => match self.working() {
+            EngineStop {} | EngineStopForUpdate {} => match self.working() {
                 None => {
+                    if matches!(call, EngineStopForUpdate {}) {
+                        let calm = crate::calm::calm(self);
+                        if !calm.runs.is_empty() {
+                            return to.reply(Ok(Reply::Calm { calm }));
+                        }
+                    }
                     to.reply(Ok(Reply::Done));
                     self.quit.notify_one();
                 }
@@ -668,6 +684,8 @@ impl Engine {
             | TaskBringBack { ref task }
             | TaskRead { ref task, .. }
             | TaskUnqueue { ref task, .. }
+            | QueuePromote { ref task, .. }
+            | QueueApprove { ref task, .. }
             | TaskAnswer { ref task, .. }
             | TaskStop { ref task }
             | SubagentStop { ref task, .. }
@@ -949,6 +967,7 @@ impl Engine {
                     found: true,
                     signed_in: Some(true),
                     models,
+                    subagent_models: vec![],
                     limits: crate::pretend::now(&self.pretend),
                     estimates: vec![],
                     key: None,
@@ -966,6 +985,11 @@ impl Engine {
                 stand_in.limits.clear();
                 agents.push(stand_in);
             }
+            // The Claude and Codex stand-ins must not inherit the recorder's capability.
+            agents[0].subagent_models = agents::subagent_models(AgentKind::Fake)
+                .iter()
+                .map(|&id| id.to_owned())
+                .collect();
         }
         // How much of a plan is used only comes while an agent works, so keep what we heard last.
         for a in &mut agents {
@@ -1355,12 +1379,58 @@ impl Engine {
         on: Option<TaskGitHub>,
         solve: Option<Solve>,
     ) -> Result<Reply, Problem> {
+        let (call, scheduled) = match call {
+            Call::TaskSchedule {
+                project,
+                text,
+                files,
+                agent,
+                model,
+                subagent_model,
+                effort,
+                setting,
+                works,
+                after_plan,
+                account,
+                at,
+            } => {
+                if account.is_none() {
+                    return Err(problem(
+                        "Choose the account for this scheduled message.",
+                        None,
+                    ));
+                }
+                let until = time::text(at);
+                if until.len() != 24 || until <= time::now() {
+                    return Err(problem(
+                        "Choose a time in the future or select Don’t wait.",
+                        None,
+                    ));
+                }
+                let start = Call::TaskStart {
+                    project,
+                    text,
+                    files,
+                    agent,
+                    model,
+                    subagent_model,
+                    effort,
+                    setting,
+                    works,
+                    after_plan,
+                    account,
+                };
+                (start, Some(at))
+            }
+            other => (other, None),
+        };
         let Call::TaskStart {
             project,
             text,
             files,
             agent,
             model,
+            subagent_model,
             effort,
             setting,
             works: wanted,
@@ -1379,6 +1449,12 @@ impl Engine {
         if let Some(p) = self.own.refuse(agent) {
             return Err(p);
         }
+        subagents::check_model(
+            self.fake,
+            agent,
+            account.as_deref(),
+            subagent_model.as_deref(),
+        )?;
         let account = account.unwrap_or_else(|| self.accounts.of_project(agent, &project));
         self.accounts.find(agent, &account)?;
         let (project, works) = match project.is_empty() {
@@ -1425,7 +1501,7 @@ impl Engine {
             _ => vec![],
         };
         let folder = project.as_ref().map(|p| p.folder.as_str());
-        let task = Task {
+        let mut task = Task {
             id,
             project: project.as_ref().map(|p| p.id.clone()).unwrap_or_default(),
             chat,
@@ -1434,7 +1510,11 @@ impl Engine {
             model,
             effort,
             setting,
-            state: TaskState::Starting,
+            state: if scheduled.is_some() {
+                TaskState::Answered
+            } else {
+                TaskState::Starting
+            },
             since: now.clone(),
             created: now,
             lines: Lines::default(),
@@ -1461,6 +1541,7 @@ impl Engine {
             no_undo: vec![],
             beside,
             subagents: 0,
+            subagent_model,
             asked_by: None,
             put: Put::default(),
             programs: vec![],
@@ -1475,7 +1556,10 @@ impl Engine {
             copy: Default::default(),
             start: String::new(),
             turn: 0,
+            removing: vec![],
+            interrupted_chat: None,
             handover: None,
+            pending_handoff: None,
             merged: false,
             before_plan: after_plan.filter(|s| *s != Setting::PlanFirst),
             old: None,
@@ -1485,6 +1569,9 @@ impl Engine {
             kept: vec![],
             going: None,
         };
+        if let Some(at) = scheduled {
+            task::schedule::prepare(self, &mut task, &extra, at)?;
+        }
         self.register_task(&task, extra, folder)?;
         self.worker(&task.id);
         Ok(Reply::Task { task })

@@ -57,7 +57,7 @@ export function githubDemo({ on, world, long, send, files, start, wait }: { on: 
         g.issues = [issue(389, 'A refund shows the amount twice', { mine: true, people: ['sam'], labels: ['bug', 'payments'], comments: 2, opened: ago(2 * DAY) }), issue(394, 'Remember which group I looked at last', { mine: true, people: ['sam'], labels: ['idea'], opened: ago(9 * DAY) }), issue(391, 'Old orders have no key yet', { author: 'mira', labels: ['payments'], opened: ago(5 * DAY) }), issue(397, 'The calendar starts on Sunday for new schools', { labels: ['bug'], opened: ago(4 * HOUR), comments: 1 }), issue(396, 'Dark mode for the parent page', { labels: ['idea'], opened: ago(DAY), comments: 7 }), issue(380, 'Export to the school’s own system', { people: ['noor'], opened: ago(31 * DAY), comments: 12 })]
         const t = world.tasks.find((x) => x.title.startsWith('Keys for old')); if (t) t.github = { repo: g.repo, issue: 391, pull: null, url: null, branch: null, branch_repo: null, head: null, pushed: null, state: null, theirs: false, merged: false }
         const d = on('ghdone') && world.tasks.find((x) => x.title.startsWith('Fix double')); if (d) d.github = { repo: g.repo, issue: null, pull: 412, url: g.url + '/pull/412', branch: 'fix-double-charge-on-retry', branch_repo: g.repo, head: 'a'.repeat(40), pushed: ago(40 * MIN), state: 'older', theirs: false, merged: false }
-      } else { g.pulls = [pull(88, 'Show the trainer’s phone number', { author: 'noor', mine: false, asks_me: true, asked: ['sam'], verdict: 'needed', updated: ago(2 * HOUR), url: g.url + '/pull/88' })]; g.issues = [issue(81, 'Cancelled lessons still send a reminder', { author: 'noor', labels: ['bug'], opened: ago(6 * DAY) })] }
+      } else { g.pulls = [pull(88, 'Show the trainer’s phone number', { author: 'noor', mine: false, asks_me: true, asked: ['sam'], verdict: 'needed', updated: ago(2 * HOUR), url: g.url + '/pull/88' })]; g.issues = [issue(81, 'Cancelled lessons still send a reminder', { url: g.url + '/issues/81', author: 'noor', labels: ['bug'], opened: ago(6 * DAY) })] }
     }
   }
   const tell = (g: GitHub) => send({ is: 'github', github: structuredClone(g) }), hub = (p: Id) => { let g = hubs.get(p); if (!g) { const w = world.projects.find((x) => x.id === p) ?? no('other', 'This project is gone'); g = mk(w); g.problem = { kind: 'github_none', text: 'This project isn’t on GitHub.', detail: null }; g.pulls_at = g.issues_at = null; hubs.set(p, g) } return g }
@@ -67,6 +67,16 @@ export function githubDemo({ on, world, long, send, files, start, wait }: { on: 
   const part = (g: GitHub, p: GitHubPart) => { const i = g.issues.find((x) => x.number === p.number), b = pages.get(p.number); return p.is === 'issue' ? `Issue #${p.number}: ${i?.title}\nby ${i?.author}\n\n${issuePages.get(p.number)?.text ?? 'No text.'}${p.picked.length ? `\n\nPicked by the user as what has to be true:\n${p.picked.map((x) => `- ${x}`).join('\n')}` : ''}` : p.is === 'check' ? `Check “Refund mail” of #${p.number} failed.\n\n${errors.place}\n${errors.line}\n${errors.after.join('\n')}` : p.is === 'talk' ? b?.talks.find((t) => t.said[0].id === p.id)?.said.map((s) => `${s.author}: ${s.text}`).join('\n\n') ?? '' : `Pull request #${p.number}: ${g.pulls.find((x) => x.number === p.number)?.title}\n\n${b?.text ?? ''}` }
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let signing: ReturnType<typeof setTimeout>[] = []
+
+  // Same project, pull number and thread IDs, different destination.
+  if (on('ghreview')) window.addEventListener('demo-review', event => {
+    const { repo, me } = (event as CustomEvent).detail
+    for (const g of hubs.values()) if (g.pulls.some(p => p.number === 418)) {
+      g.repo = repo; g.url = 'https://github.com/' + repo; g.me = me
+      for (const p of g.pulls) { p.url = g.url + '/pull/' + p.number; p.mine = p.author === me }
+      tell(g)
+    }
+  })
 
   /// Null: this call isn't about GitHub.
   async function answer(r: Request, t?: Task): Promise<Reply | null> {
@@ -81,7 +91,7 @@ export function githubDemo({ on, world, long, send, files, start, wait }: { on: 
       case 'github.task': { const n = start({ project: r.args.project, title: r.args.title, text: r.args.text }), g = hub(r.args.project), p = r.args.pull ? one(g, r.args.number) : null; n.github = { repo: g.repo!, issue: p ? null : r.args.number, pull: p ? p.number : null, url: p?.url ?? null, branch: p?.branch ?? null, branch_repo: g.repo, head: p?.head ?? null, pushed: null, state: null, theirs: !!p && !p.mine, merged: false }; send({ is: 'task', task: structuredClone(n) }); return { is: 'task', task: structuredClone(n) } }
       case 'github.post': {
         const g = hub(r.args.project), x = r.args.post; await wait(300); if (on('ghrefuse')) no('github_no_rights', 'GitHub didn’t allow this. You may only read in this repository.')
-        if (x.is === 'issue') { const i = issue(430, x.title, { author: 'sam', opened: new Date().toISOString() }); g.issues.unshift(i); issuePages.set(430, { text: x.text, points: [] }); tell(g); return { is: 'posted', url: i.url, number: 430 } }
+        if (x.is === 'issue') { const i = issue(430, x.title, { url: g.url + '/issues/430', author: 'sam', opened: new Date().toISOString() }); g.issues.unshift(i); issuePages.set(430, { text: x.text, points: [] }); tell(g); return { is: 'posted', url: i.url, number: 430 } }
         const p = one(g, x.number), b = pageOf(p), mine = (text: string) => ({ ...said('sam', 0, text), id: 'n' + Math.random() })
         if (x.is === 'comment') b.comments.push(mine(x.text)); else if (x.is === 'answer') b.talks.find((y) => y.said[0].id === x.to)?.said.push(mine(x.text)); else if (x.is === 'ready') p.state = 'open'
         else if (x.is === 'rerun') p.ci = p.ci.map((c) => (c.state === 'failed' ? { ...c, state: 'running', ended: null } : c))

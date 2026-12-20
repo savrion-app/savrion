@@ -114,7 +114,11 @@ await withEdge(async (p) => {
     await open('?full&speed=8'); await p.key('n', { ctrl: true }); await there('.start .box'); await until(p, `document.activeElement.tagName === 'TEXTAREA'`, 'the box has the keyboard'); await wait(200); await p.run(`document.querySelector('.start [aria-label^="Folder:"]').focus()`); await p.key('Enter'); await there('.menu.projects'); await p.key('ArrowDown'); await p.key('Enter'); await until(p, `!document.querySelector('.box').innerText.includes('No folder')`, 'a folder')
     await wait(100); await p.type('Why is it slow?'); await p.key('Enter'); await there('.chat .box:not(.waits)'); await p.key('n', { ctrl: true }); await there('.start .box')
     // Two fast presses on Undo are one Undo.
-    await open('?full&folder&speed=8', 'Use cents'); await asked(); await p.run(`(() => { const b = ${one('.done-l .b', 'Undo')}; b.click(); b.click() })()`); await sees('as before'); assert.equal((await cmds('task.undo')).filter((x) => !x.look).length, 1)
+    await open('?full&folder&speed=8', 'Use cents')
+    // The composer can be ready before the separately loaded row with Undo.
+    const undo = one('.done-l .b', 'Undo')
+    await until(p, undo, 'the visible Undo button')
+    await asked(); await p.run(`(() => { const b = ${undo}; b.click(); b.click() })()`); await sees('as before'); assert.equal((await cmds('task.undo')).filter((x) => !x.look).length, 1)
   })
 
   await part('earlier', async () => {

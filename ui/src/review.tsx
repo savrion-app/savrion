@@ -7,7 +7,7 @@ import { B, base, clock, count, cx, dir, Icon, Mark, Menu, type MenuItem, Over, 
 import { fold, selected } from './nav'
 import { noDiff, readDiff, useDiff } from './changes'
 import { Ghost, useFiles } from './panel'
-import { Path } from './rowview'
+import { Path } from './row-tools'
 import { shown, shown as plain, shownName } from './shown'
 import { agentName, busy, chatOf, keep, shell, useSignal, useTask, world } from './store'
 import { clashing, intoOf, short } from './tasks'

@@ -12,7 +12,8 @@ use serde_json::Value;
 use ts_rs::TS;
 
 /// Goes up when old and new can no longer talk to each other.
-pub const VERSION: u32 = 1;
+/// Version 2 keeps scheduled drafts away from windows that treat the queue as immediately sendable.
+pub const VERSION: u32 = 2;
 /// Longer messages close the connection.
 pub const MAX_FRAME: usize = 64 * 1024 * 1024;
 
@@ -128,6 +129,8 @@ pub struct Lines { pub files: u32, pub added: u32, pub removed: u32 }
 pub struct Task {
     pub id: Id, pub project: Id, pub chat: Id, pub title: String,
     pub agent: AgentKind, pub model: Option<String>, pub effort: Option<Effort>, pub setting: Setting,
+    /// Requested default for new helpers, distinct from the model a helper reports.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub subagent_model: Option<String>,
     pub state: TaskState,
     /// When it got this state. The sidebar counts from here.
     pub since: Time,
@@ -233,7 +236,16 @@ pub struct ChecksRun { pub commands: Vec<String>, pub at: u32, pub began: Time }
 #[derive(Copy, Eq, Default)]
 pub struct Keeping { pub done: u32, pub of: u32 }
 
+/// The first message waits here until delivery or an explicit review.
+pub struct Schedule {
+    #[ts(type = "number")] pub at: u64,
+    pub review: bool, pub revision: String,
+    /// What an approved plan will actually run with. Only set for Plan first.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub after_plan: Option<Setting>,
+}
+
 pub struct Queued {
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub schedule: Option<Schedule>,
     pub id: Id, pub text: String, pub files: Vec<String>, pub when: When,
     /// Held back until then, also when the agent has nothing to do. Then it goes as `when` says. See `queue.hold`.
     #[serde(default)] #[ts(optional = nullable)] pub until: Option<Time>,
@@ -282,6 +294,8 @@ pub struct AgentInfo {
     /// None: we don't know until it runs.
     pub signed_in: Option<bool>,
     pub models: Vec<Model>,
+    /// Verified defaults for new subagents on the usual account. Missing means unavailable.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] #[ts(as = "Option<Vec<String>>", optional)] pub subagent_models: Vec<String>,
     pub limits: Vec<Limit>,
     /// How long a turn of this user with this agent usually takes, per effort. Only an effort with enough turns of its
     /// own is here: no estimate is better than a wrong one.
@@ -557,9 +571,20 @@ pub enum Call {
 
     /// `works`: None for what the project had last. `project` "" starts a chat without one, whatever `works` says.
     #[serde(rename = "task.start")] TaskStart { project: Id, text: String, files: Vec<String>, agent: AgentKind, model: Option<String>, effort: Option<Effort>, setting: Setting, #[serde(default)] #[ts(optional = nullable)] works: Option<WorksIn>,
+        /// Requires an explicit account and an adapter with verified fallback behavior.
+        #[serde(default)] #[ts(optional = nullable)] subagent_model: Option<String>,
         /// What an approved plan goes on with, when the task begins with Plan first. None: Full access.
         #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>,
         /// None: what the project uses.
+        #[serde(default)] #[ts(optional = nullable)] account: Option<Id> },
+    /// Like task.start, with the first message held until `at` (milliseconds since 1970).
+    /// A separate call means an older engine cannot silently send the message immediately.
+    #[serde(rename = "task.schedule")] TaskSchedule {
+        project: Id, text: String, files: Vec<String>, agent: AgentKind, model: Option<String>,
+        #[serde(default)] #[ts(optional = nullable)] subagent_model: Option<String>,
+        effort: Option<Effort>, setting: Setting, #[ts(type = "number")] at: u64,
+        #[serde(default)] #[ts(optional = nullable)] works: Option<WorksIn>,
+        #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>,
         #[serde(default)] #[ts(optional = nullable)] account: Option<Id> },
     /// The task goes on somewhere else with everything that was said. `project` "" and `alone`: without one. `bring`: the
     /// files it made, or for a copy its changes, come along; what is already there is never overwritten. An error while
@@ -590,6 +615,10 @@ pub enum Call {
     /// `until` and `limit` hold it back, as `queue.hold` does: also when the agent has nothing to do.
     #[serde(rename = "task.send")] TaskSend { task: Id, text: String, files: Vec<String>, when: When, #[serde(default)] #[ts(optional = nullable)] until: Option<Time>, #[serde(default)] #[ts(optional = nullable)] limit: Option<String> },
     #[serde(rename = "task.unqueue")] TaskUnqueue { task: Id, queued: Id },
+    /// Confirm the exact scheduled draft and current destination after reviewing them.
+    #[serde(rename = "queue.approve")] QueueApprove { task: Id, queued: Id, revision: String },
+    /// Ask to send the saved message now, retaining its ID and attachments.
+    #[serde(rename = "queue.promote")] QueuePromote { task: Id, queued: Id },
     #[serde(rename = "task.answer")] TaskAnswer { task: Id, question: Id, given: Vec<Given> },
     /// Works for 6 seconds after the answer. Stops what it started and opens the same question again. The reply is `Done`,
     /// or `Text` with one sentence for the user when something already ran that can't be taken back.
@@ -923,6 +952,8 @@ pub enum Call {
     /// Ends the engine at once, for Quit and for an update. An error when a task works or is being merged, and then the
     /// engine goes on. Open windows don't count.
     #[serde(rename = "engine.stop")] EngineStop {},
+    /// Like engine.stop, but returns Calm without stopping if a website still runs.
+    #[serde(rename = "engine.stopForUpdate")] EngineStopForUpdate {},
     /// What would be disturbed if Savrion ended now. The reply is `Calm`.
     #[serde(rename = "engine.calm")] EngineCalm {},
 }

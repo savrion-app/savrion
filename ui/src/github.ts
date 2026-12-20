@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { issueRevision, matchesIssue } from './issue-review'
+import { useEffect, useRef, useState } from 'react'
 import { count } from './kit/kit'
 import { ovOnly } from './nav'
 import { ask, hears, keep, Signal, useSignal, useWorld, world } from './store'
@@ -57,29 +58,61 @@ export function useFresh(what: GitHubWhat): { busy: boolean; again: () => void }
   }, [what, ids])
   return { busy, again: () => void run('again', () => true) }
 }
-const pages = new Map<string, PullPage>(), issues = new Map<string, IssuePage>()
+const pages = new Map<string, PullPage>()
+// A project can switch remote, and another account can read the same pull.
+export const pullScope = (project: Id, number: number, g = hubs.get(project)) =>
+  JSON.stringify([project, g?.repo, g?.me, number])
+
 /// One pull request, for as long as it's open here. While CI runs it's looked at more often.
 export function usePull(project: Id, number: number) {
-  const k = `${project} ${number}`, [page, setPage] = useState<PullPage | null>(pages.get(k) ?? null), [problem, setProblem] = useState<Problem | null>(null), [busy, setBusy] = useState(false)
+  useSignal(sHub)
+  const k = pullScope(project, number), [loaded, setPage] = useState<{ key: string; page: PullPage } | null>(null), [problem, setProblem] = useState<Problem | null>(null), [busy, setBusy] = useState(false)
+  const page = loaded?.key === k ? loaded.page : pages.get(k) ?? null
   const load = async (age: GitHubAge) => {
     setBusy(true)
-    try { const r = await ask({ cmd: 'github.pull', args: { project, number, age } }); if (r.is === 'pull') { pages.set(k, r.page); setPage(r.page); setProblem(null) } }
-    catch (p) { setProblem(p as Problem) } finally { setBusy(false) }
+    try {
+      const r = await ask({ cmd: 'github.pull', args: { project, number, age } })
+      if (r.is === 'pull' && r.page.pull.number === number && k === pullScope(project, number)) {
+        pages.set(k, r.page); setPage({ key: k, page: r.page }); setProblem(null)
+      }
+    } catch (p) { if (k === pullScope(project, number)) setProblem(p as Problem) } finally { setBusy(false) }
   }
   const moves = !!page && (page.pull.fits === 'unknown' || page.pull.ci.some((c) => c.state === 'running' || c.state === 'waiting'))
   useEffect(() => { void load('looked') }, [k])
   useEffect(() => { const i = setInterval(() => { if (!document.hidden) void load('looked') }, moves ? 20_000 : EVERY); return () => clearInterval(i) }, [k, moves])
   // The list hears of a merge first.
-  useSignal(sHub)
   const of = hubs.get(project), now = [...(of?.pulls ?? []), ...(of?.merged ?? [])].find((p) => p.number === number)
   const pull = page && now && now.head === page.pull.head ? { ...page.pull, state: now.state, merging: now.merging, stopped: now.stopped, read: now.read, merged: now.merged, merged_by: now.merged_by } : page?.pull ?? now ?? null
   return { page, pull, hub: of ?? null, problem, busy, again: () => load('again') }
 }
 export function useIssue(project: Id, number: number) {
-  const k = `${project} ${number}`, [page, setPage] = useState<IssuePage | null>(issues.get(k) ?? null), [problem, setProblem] = useState<Problem | null>(null)
-  const load = () => ask({ cmd: 'github.issue', args: { project, number } }).then((r) => { if (r.is === 'issue') { issues.set(k, r.page); setPage(r.page); setProblem(null) } }, (p: Problem) => setProblem(p))
-  useEffect(() => { setPage(issues.get(k) ?? null); setProblem(null); let on = true; void load().then(() => { if (!on) return }); return () => { on = false } }, [k])
-  return { page: page && page.issue.number === number ? page : null, problem, again: load }
+  const revision = issueRevision(hubs.get(project), number), serial = useRef(0)
+  const [loaded, set] = useState<{ key: string; page: IssuePage } | null>(null), [problem, setProblem] = useState<Problem | null>(null)
+  const load = async () => {
+    const id = ++serial.current
+    set(null); setProblem(null)
+    const changed: Problem = { kind: 'github_moved', text: 'Check the GitHub account and refresh the issue.', detail: null }
+    if (!revision) {
+      // Only a pull list read resolves the account on first use.
+      if (!hubs.get(project)?.me) await read(project, 'pulls', 'again')
+      if (id === serial.current && !issueRevision(hubs.get(project), number)) setProblem(changed)
+      return
+    }
+    try {
+      const r = await ask({ cmd: 'github.issue', args: { project, number } })
+      const current = hubs.get(project)
+      if (id !== serial.current || revision !== issueRevision(current, number)) return
+      if (r.is === 'issue' && matchesIssue(current, number, r.page)) set({ key: revision, page: r.page })
+      else setProblem(changed)
+    } catch (p) { if (id === serial.current) setProblem(p as Problem) }
+  }
+  useEffect(() => { void load(); return () => { serial.current++ } }, [project, number, revision])
+  const again = async () => {
+    const id = ++serial.current
+    await read(project, 'issues', 'again')
+    if (id === serial.current && revision === issueRevision(hubs.get(project), number)) void load()
+  }
+  return { page: revision && loaded?.key === revision ? loaded.page : null, problem, again, revision }
 }
 
 // ---------- words

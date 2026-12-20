@@ -44,7 +44,7 @@ Say a customer gets charged twice. Ask Claude Code to fix the payment flow while
 
 **Full access is selected on first start.** An agent can run commands, read private files and change files outside your project without asking. A project copy keeps edits separate but doesn’t isolate the agent.
 
-1. After installation, open Savrion from **Start**. If you built it from source, open `target\release\savrion.exe`. Choose **Start empty** if offered. If needed, use **Get Git** and **Get Codex CLI**. Projects and Undo need Git 2.45 or newer.
+1. After installation, open Savrion from **Start**. For a source build, use the [separate launch instructions](#build-on-windows). Choose **Start empty** if offered. If needed, use **Get Git** and **Get Codex CLI**. Projects and Undo need Git 2.45 or newer.
 2. Select **Check again** if offered. Sign in to Codex CLI or Claude Code. Pick **Ask me**, then **Choose a folder**. Start with a spare project without secrets.
 3. Pick your agent and try “Find where this app starts. Explain it without changing files.”
 
@@ -52,7 +52,9 @@ Say a customer gets charged twice. Ask Claude Code to fix the payment flow while
 
 Savrion connects to Claude Code and Codex CLI. Install the agents you want to use separately. OpenCode and other agents using the Agent Client Protocol are experimental.
 
-Savrion keeps chats, attachments and settings on your PC without encrypting them. Agents may contact their providers when Savrion starts to check usage limits. Your agent can send prompts, files and command output to its provider. GitHub features and commands can also use the internet. Installed copies check GitHub for updates by default. Standalone builds skip this check. See **Settings → Privacy**.
+Savrion keeps chats, attachments and settings on your PC without encrypting them. Agents may contact their providers when Savrion starts to check usage limits. Your agent can send prompts, files and command output to its provider. GitHub features and commands can also use the internet. See **Settings → Privacy** for details.
+
+Installed copies check GitHub daily and download updates by default. Updates can install when you quit or when Savrion is idle in the tray. Turn this off in **Settings → General → Look for new versions**. Standalone builds skip the automatic check.
 
 ## Beta limits
 
@@ -68,6 +70,15 @@ npm --prefix ui run build
 cargo build --release --locked -j 4 -p engine -p savrion
 ```
 
-Open `target\release\savrion.exe` with `savrion-engine.exe` beside it.
+**Before opening a source build**, [back up your beta data](docs/guide/what-changed.md). This branch builds 0.1.1. Opening it with your usual data folder upgrades that folder and prevents 0.1.0 from reading it.
+
+Quit Savrion from the tray. To try the build with separate chats, run the following in a fresh PowerShell window from the project folder. Use the same command each time you launch this build. Double-clicking the executable skips this setting.
+
+```powershell
+$env:SAVRION_DATA = Join-Path $env:LOCALAPPDATA 'Savrion-Development'
+if ($env:SAVRION_DATA) { .\target\release\savrion.exe }
+```
+
+Keep `savrion-engine.exe` beside the app. A separate data folder still gives agents access to any projects you choose. Use a spare project.
 
 [Contributing](CONTRIBUTING.md) · [Apache 2.0 license](LICENSE)

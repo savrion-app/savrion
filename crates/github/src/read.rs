@@ -50,6 +50,13 @@ impl Repo {
     pub fn url(&self) -> String {
         format!("https://github.com/{}", self.0)
     }
+
+    // GitHub has no conditional edit or close. Hand off only the exact page to the browser.
+    // The older issue PATCH operations can also target pulls, but cannot check a reviewed revision.
+    fn pull_url(&self, number: u32, reported: &str) -> Option<String> {
+        let expected = format!("{}/pull/{number}", self.url());
+        (number > 0 && reported.eq_ignore_ascii_case(&expected)).then_some(expected)
+    }
 }
 
 pub struct Lists {
@@ -113,6 +120,16 @@ const PAGE: &str = "query SavrionPull($owner: String!, $name: String!, $number: 
 ";
 
 impl Github {
+    /// Recheck the active account without reusing the cached viewer or resetting throttling.
+    pub fn fresh_viewer(&self) -> Result<String, Problem> {
+        let reply = self.send("GET", "user", None)?;
+        let me = text(&crate::parse(&reply.body)?["login"]);
+        if me.is_empty() {
+            return Err(problem(ProblemKind::GithubMoved, "Check the GitHub account again.", None));
+        }
+        Ok(me)
+    }
+
     /// The login of the account. Asked once.
     pub fn me(&self) -> Result<String, Problem> {
         if let Some(me) = crate::lock(&self.me).clone() {
@@ -150,7 +167,7 @@ impl Github {
                 Some(l) => l.pulls.extend(open),
                 None => {
                     *crate::lock(&self.me) = Some(me.clone());
-                    let mut merged: Vec<Pull> = all(&r["merged"]["nodes"]).map(|p| pull(p, &me)).collect();
+                    let mut merged: Vec<Pull> = all(&r["merged"]["nodes"]).map(|p| pull(repo, p, &me)).collect();
                     merged.sort_by(|a, b| b.merged.cmp(&a.merged));
                     lists = Some(Lists {
                         repo: text(&r["nameWithOwner"]),
@@ -172,7 +189,7 @@ impl Github {
 
     /// One of the list, with all of its checks.
     fn row(&self, repo: &Repo, p: &Value, me: &str) -> Result<Pull, Problem> {
-        let mut pull = pull(p, me);
+        let mut pull = pull(repo, p, me);
         let checks = &p["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"];
         if checks["pageInfo"]["hasNextPage"].as_bool() == Some(true) {
             pull.ci = self.all_checks(repo, pull.number, checks)?;
@@ -206,7 +223,7 @@ impl Github {
         // The question is only about the first 100.
         let more = checks.as_ref().is_ok_and(|(v, _)| v["total_count"].as_u64().is_some_and(|n| n > 100));
         let ci = !more && [checks, states].iter().all(|r| r.as_ref().map_or(true, |(_, same)| *same));
-        let known = known.filter(|k| k.pull.number == number);
+        let known = known.filter(|k| k.pull.number == number && repo.pull_url(number, &k.pull.url).is_some());
         if let Some(k) = known.as_ref().filter(|k| same && ci && !again && k.pull.fits != Fits::Unknown) {
             return Ok(k.clone());
         }
@@ -214,7 +231,7 @@ impl Github {
         let vars = json!({ "owner": owner, "name": name, "number": number });
         let v = self.graph(&format!("{PAGE}{ROW}{CHECK}"), vars)?;
         let (me, p) = (text(&v["viewer"]["login"]), &v["repository"]["pullRequest"]);
-        if p.is_null() {
+        if number == 0 || p["number"].as_u64() != Some(u64::from(number)) {
             return Err(crate::not_there("no such pull request"));
         }
         let mut pull = self.row(repo, p, &me)?;
@@ -457,7 +474,7 @@ fn issue(v: &Value, me: &str) -> Issue {
     }
 }
 
-fn pull(p: &Value, me: &str) -> Pull {
+fn pull(repo: &Repo, p: &Value, me: &str) -> Pull {
     let state = match p["state"].as_str() {
         Some("MERGED") => PullState::Merged,
         Some("CLOSED") => PullState::Closed,
@@ -496,10 +513,11 @@ fn pull(p: &Value, me: &str) -> Pull {
     let author = login(&p["author"]);
     let open = |t: &&Value| t["isResolved"].as_bool() == Some(false);
     let fork = p["isCrossRepository"].as_bool() == Some(true);
+    let number = p["number"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or_default();
     Pull {
-        number: number_at(p, "number"),
+        number,
         title: one_line(p["title"].as_str().unwrap_or_default()),
-        url: text(&p["url"]),
+        url: p["url"].as_str().and_then(|url| repo.pull_url(number, url)).unwrap_or_default(),
         mine: author == me,
         author,
         state,

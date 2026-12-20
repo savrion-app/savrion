@@ -31,8 +31,15 @@
 .ov-dots { color: var(--t) !important } .ov-need .ov-dots { opacity: 0; transition: opacity 120ms } .ov-need:hover .ov-dots, .ov-need .ov-dots:focus-visible, .ov-dots[aria-expanded=true] { opacity: 1 }
 
 /* One quiet line. What you can do with it shows when you point at it. */
+.ov-with-helpers { container: helpers / inline-size; display: flex; align-items: center }
+.ov-with-helpers > :not(.ov-helpers) { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.ov-helpers { flex: none; display: inline-flex; gap: 5px; align-items: center }
+.ov-face { display: inline-flex; position: relative; z-index: 1; cursor: pointer }
+@container helpers (max-width: 240rem) { .ov-face:nth-child(3) { display: none } }
+@container helpers (max-width: 200rem) { .ov-face:nth-child(2) { display: none } }
+@container helpers (max-width: 160rem) { .ov-face:first-child { display: none } }
 .ov-run { grid-template-columns: calc(14rem + 12px) var(--n) minmax(0, 1fr) auto minmax(44rem, auto); min-height: 35rem; padding: 0 12px; transition: background 120ms } .ov-run > * { grid-row: 1 } .ov-mark { grid-column: 1; display: flex } .ov-run > .ov-n { grid-column: 2; min-height: 24px; font-weight: 400; align-self: stretch; align-items: center } .ov-run > .ov-n::after { content: ''; position: absolute; inset: 0; border-radius: calc(8px * var(--rad)) } .ov-run > .ov-n:focus-visible { outline: none } .ov-run > .ov-n:focus-visible::after { outline: 2px solid var(--blu); outline-offset: -1px }
-.ov-run > .ov-s { grid-column: 3 } .ov-run > .ov-time { grid-column: 5 } .ov-more { grid-column: 4; position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; opacity: 0; pointer-events: none; transition: opacity 120ms } .ov-more .b + .b { margin-left: -12px } .ov-run:hover .ov-more, .ov-more:focus-within, .ov-more:has([aria-expanded=true]), .ov-more.stay { opacity: 1; pointer-events: auto } .ov-ion { color: var(--ion) } .ov-amf { color: var(--amf) }
+.ov-run > .ov-s { grid-column: 3 } .ov-run > .ov-time { grid-column: 5 } .ov-more { grid-column: 4; position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; opacity: 0; pointer-events: none; transition: opacity 120ms } .ov-more .b + .b { margin-left: -12px } .ov-run:is(:hover, :has(:focus-visible)) .ov-more, .ov-more:focus-within, .ov-more:has([aria-expanded=true]), .ov-more.stay { opacity: 1; pointer-events: auto } .ov-ion { color: var(--ion) } .ov-amf { color: var(--amf) }
 .ov-merged { color: var(--s); min-height: 32rem } .ov-merged + .ov-merged::before { display: none } .ov-merged .pm { margin-left: 14px; vertical-align: top }
 
 .ov-strip { display: grid; grid-template-columns: calc(14rem + 12px) var(--n) minmax(0, 1fr) auto; align-items: center; min-height: 38rem; margin: 0 -12px 10px; padding: 4px 12px; border-radius: calc(8px * var(--rad)); background: var(--me) } .ov-strip > span:first-child { display: flex } .ov-strip b, .ov-strip > span:nth-of-type(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .ov-strip b { font-weight: 500; padding-right: 12px } .ov-strip > span:nth-of-type(2) { color: var(--s) } .ov-strip .b { margin-right: -6px; color: var(--t) }
@@ -47,10 +54,25 @@
 .ov-set { display: grid; grid-template-columns: calc(14rem + 12px) minmax(0, 326fr) minmax(0, 484fr) minmax(auto, 260fr); align-items: center; min-height: 37rem; border-top: 1px solid var(--l) } .ov-set b { font-weight: 500; padding-right: 12px } .ov-set b, .ov-set > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .ov-set > span { color: var(--s) } .ov-set .b { justify-self: start; margin-left: -11px; color: var(--t) }
 
 /* With less room the buttons lie over the end of the line, and then the question goes under the name. */
-@container ov (max-width: 900rem) { .ov-run > .ov-more:not(.stay) { position: absolute; right: 12px; top: 0; bottom: 0; padding-left: 20px; background: linear-gradient(90deg, transparent, var(--h) 20px) } [data-theme=light] .ov-run > .ov-more:not(.stay) { background: linear-gradient(90deg, transparent, var(--r) 20px) } .ov-run:has(.ov-more:not(.stay)):is(:hover, :focus-within:has(:focus-visible)) > .ov-time { visibility: hidden } }
+/* Match the desktop row without painting over status text or hiding the elapsed time. */
+@container ov (max-width: 900rem) { .ov:not(.gh) .ov-more:not(.stay) { padding-left: 8px } }
+@media (hover: hover) {
+  @container ov (600rem < width <= 900rem) {
+    /* Keep the planets in place when the action buttons appear under the pointer. */
+    .ov:not(.gh) .ov-run:has(.ov-more:not(.stay)):not(:hover, :focus-within) > .ov-s:not(.ov-with-helpers) { grid-column: 3 / 5 }
+  }
+}
+/* Pull requests have a wider action strip with author, checks and risk. */
+@container ov (max-width: 900rem) { .gh .ov-run > .ov-more:not(.stay) { position: absolute; right: 12px; top: 0; bottom: 0; padding-left: 20px; background: linear-gradient(90deg, transparent, var(--h) 20px) } [data-theme=light] .gh .ov-run > .ov-more:not(.stay) { background: linear-gradient(90deg, transparent, var(--r) 20px) } .gh .ov-run:has(.ov-more:not(.stay)):is(:hover, :focus-within:has(:focus-visible)) > .ov-time { visibility: hidden } }
 @container ov (max-width: 600rem) {
   .ov-line, .ov-run, .ov-fold, .ov-strip { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding-top: 7px; padding-bottom: 7px } .ov-line > svg, .ov-line > .ov-n, .ov-line > .ov-time { grid-row: 1 } .ov-line > .ov-q { grid-row: 2; grid-column: 2 / 4 }
-  .ov-run > .ov-s { grid-row: 2; grid-column: 2 / 4 } .ov-run > .ov-time { grid-column: 3 } .ov-run > .ov-more.stay { grid-column: 3; grid-row: 2; justify-self: end } .ov-run:has(.stay) > .ov-s { grid-column: 2 }
+  .gh .ov-run > .ov-s { grid-row: 2; grid-column: 2 / 4 } .gh .ov-run > .ov-time { grid-column: 3 } .gh .ov-run > .ov-more.stay { grid-column: 3; grid-row: 2; justify-self: end } .gh .ov-run:has(.stay) > .ov-s { grid-column: 2 }
+  .ov:not(.gh) .ov-run { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto auto }
+  .ov:not(.gh) .ov-run > .ov-n { grid-column: 2 / 4 }
+  .ov:not(.gh) .ov-run > .ov-time { grid-column: 4 }
+  .ov:not(.gh) .ov-run > .ov-s { grid-row: 2; grid-column: 2 / 5 }
+  .ov:not(.gh) .ov-run > .ov-more { grid-column: 3 / 5; grid-row: 2; justify-self: end }
+  .ov:not(.gh) .ov-run:has(.ov-more) > .ov-s { grid-column: 2 }
   .ov-fold > .ov-q { display: none } .ov-strip > span:nth-of-type(2) { grid-column: 2 / 4; grid-row: 2; white-space: normal } .ov-strip .b { grid-column: 3; grid-row: 1 }
   .ov-need.open { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding: 12px } .ov-need.open > svg { margin-top: 3rem } .ov-who { padding-top: 0 } .ov-who [data-by] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 2px } .ov-need.open > .ov-who + * { grid-column: 1 / -1; grid-row: 2; margin-top: 8px } .ov-go { grid-row: 1; grid-column: 3; align-self: start; flex-direction: row-reverse; align-items: center; justify-content: flex-start; padding: 0 } .ov-go [data-go] { margin: -4px 0 }
   .ov-det .answer small { display: block; margin: 0 }
@@ -62,7 +84,8 @@
   .ov-fold > .ov-time { padding-left: 0; text-align: left; white-space: normal }
 }
 /* Without a mouse nothing can wait until you point at it. */
-@media (hover: none) { .ov-run > .ov-more { opacity: 1; pointer-events: auto; position: relative !important; background: none !important; padding: 0 !important } .ov-run > .ov-time { visibility: visible !important } .ov-need .ov-dots { opacity: 1 } @container ov (max-width: 600rem) { .ov-run > .ov-more { grid-column: 3; grid-row: 2 } .ov-run > .ov-s { grid-column: 2 } .ov-more > .pm, .ov-more > .i { display: none } } }
+@container ov (max-width: 430rem) { .ov:not(.gh) .ov-more > .pm, .ov:not(.gh) .ov-more > .i { display: none } }
+@media (hover: none) { .ov-run > .ov-more { opacity: 1; pointer-events: auto; position: relative !important; background: none !important; padding: 0 !important } .ov-run > .ov-time { visibility: visible !important } .ov-need .ov-dots { opacity: 1 } @container ov (max-width: 600rem) { .gh .ov-run > .ov-more { grid-column: 3; grid-row: 2 } .gh .ov-run > .ov-s { grid-column: 2 } .ov-more > .pm, .ov-more > .i { display: none } } }
 @media (forced-colors: active) { .ov-need.open { border: 1px solid CanvasText } .ov-strip { border: 1px solid CanvasText } .ov-segs i { background: GrayText } .ov-segs .in { background: CanvasText } .ov-write input { border: 1px solid CanvasText } }
 .ov-why i { font-style: normal; color: var(--d) } .ov-det .cmd { margin-top: 8px } .ov-det .more { margin: 2px 0 6px -8px }
 

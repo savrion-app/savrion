@@ -1,7 +1,8 @@
+import { tell } from './ask'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import './chips.css'
 import { Drawn, Pic as Colour } from './colour'
-import { fail, loadViewer, openIn, pic, type Pic, shows, useGone } from './files'
+import { pasted, fail, loadViewer, openIn, pic, type Pic, shows, useGone } from './files'
 import { B, base, count, cx, fileIcon, Icon, Mark } from './kit/kit'
 import { learn } from './pics'
 import { shownName } from './shown'
@@ -73,17 +74,32 @@ function Password({ name, wrong, give }: { name: string; wrong: boolean; give: (
   </form>
 }
 
+async function base64(b: Blob) {
+  const url = await new Promise<string>((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result as string); r.onerror = r.onabort = () => no(r.error); r.readAsDataURL(b) })
+  return url.slice(url.indexOf(',') + 1)
+}
+/// Gives the path, or null when it didn't work. `tell` then already said why.
+export async function keepFile(b: Blob, name: string): Promise<string | null> {
+  const r = await tell({ cmd: 'file.keep', args: { name, data: await base64(b) } })
+  if (r?.is !== 'text') return null
+  learn(r.text)
+  if (b.type.startsWith('image/')) pasted.set(r.text, URL.createObjectURL(b))
+  return r.text
+}
+
 export type ChipsProps = {
+  confirmFiles?: () => void
   files: string[]; /** Pasted texts, by path. They can go back in the box as text. */ texts?: Record<string, string>; coming?: number
   /** Only in the box. */ remove?: (f: string) => void; back?: (f: string) => void; open?: (f: string, password: string) => void
   /** The pictures to go through in the viewer. */ all?: () => Pic[]
 }
-export function Chips({ files, texts = {}, coming = 0, remove, back, open, all }: ChipsProps) {
+export function Chips({ confirmFiles, files, texts = {}, coming = 0, remove, back, open, all }: ChipsProps) {
   useGone(); useSignal(sLooks)
-  if (!files.length && !coming) return null
+  if (!files.length && !coming && !confirmFiles) return null
   const view = (f: string) => openIn(all?.() ?? files.filter((x) => !texts[x]).map((x) => pic(x)).filter(shows), pic(f))
   const said = remove ? files.map((f) => looks.get(f)).filter((l): l is FileLook => !!l && (!!l.line || asks(l))) : []
   return <>
+    {confirmFiles && <div role="alert" className="box-n"><span>Check your attachments. Some files couldn’t be restored.</span><B k="gho" h={26} onClick={confirmFiles}>Keep readable files</B></div>}
     <div className="chips">
       {files.filter((f) => !besides(f, files)).map((f) => {
         const l = remove && !texts[f] ? looks.get(f) : undefined, n = f.replace(/\\/g, '/'), note = noteOf(f), name = note ? `Note ${note} on the page` : l ? shownName(l.name) : nameOf(f)

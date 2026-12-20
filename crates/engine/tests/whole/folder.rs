@@ -14,6 +14,7 @@ pub async fn start_in(
     works: WorksIn,
 ) -> Id {
     let call = Call::TaskStart {
+        subagent_model: None,
         project: project.into(),
         text: text.into(),
         files: vec![],

@@ -52,6 +52,7 @@ mod pretend;
 mod pulls;
 mod recover;
 mod rules;
+mod schedule_clock;
 mod setup;
 mod stop;
 mod subagents;
@@ -105,6 +106,39 @@ fn main() {
     }
 }
 
+fn check_format(data: &Path) -> Result<(), String> {
+    match format::newer(data, format::FORMAT, env!("CARGO_PKG_VERSION")) {
+        Some(why) => Err(why),
+        None => Ok(()),
+    }
+}
+
+fn delete_held(data: &Path) -> Result<(), String> {
+    check_format(data)?;
+    leave::delete(data)
+}
+
+#[test]
+fn held_delete_checks_format_even_if_only_held_files_remain() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    fs::create_dir(data.join("aside")).unwrap();
+    fs::write(data.join("format.json"), "{").unwrap();
+    assert!(delete_held(data).is_err());
+}
+
+#[test]
+fn held_delete_checks_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    assert!(delete_held(data).is_ok());
+    fs::write(data.join("list.jsonl"), "").unwrap();
+    format::keep(data, format::FORMAT + 1, "future").unwrap();
+    assert!(delete_held(data).unwrap_err().contains("future"));
+    fs::write(data.join("format.json"), "{").unwrap();
+    assert!(delete_held(data).is_err());
+}
+
 fn run(data: &Path) -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let idle = args
@@ -136,22 +170,30 @@ fn run(data: &Path) -> Result<(), String> {
         return Ok(());
     }
     if args.iter().any(|a| a == "--held-delete") {
-        if let Err(left) = leave::delete(data) {
+        if let Err(left) = delete_held(data) {
             print!("{left}");
             std::process::exit(1);
         }
         return Ok(());
     }
-    if let Some(why) = format::newer(data, format::FORMAT, env!("CARGO_PKG_VERSION")) {
-        return Err(why);
-    }
+    check_format(data)?;
+    #[cfg(not(unix))]
     fs::create_dir_all(data).map_err(text)?;
     // Windows gives the lock back when this process ends, however it ends.
-    let one = File::create(data.join("engine.lock")).map_err(text)?;
+    // A second Unix launch must not truncate an existing file before it gets the lock.
+    let one = File::options()
+        .create(true)
+        .write(true)
+        .truncate(cfg!(windows))
+        .open(data.join("engine.lock"))
+        .map_err(text)?;
     if one.try_lock().is_err() {
         eprintln!("The engine is already running.");
         return Ok(());
     }
+    // A newer engine may have finished between the first check and the lock.
+    // Opening the store can already rewrite the list of tasks.
+    check_format(data)?;
     if let Ok(me) = std::env::current_exe() {
         git::end_gently_with(me, vec!["--end-git".into()]);
     }
@@ -201,6 +243,7 @@ fn run(data: &Path) -> Result<(), String> {
         });
 
         let mut quiet = Instant::now();
+        let mut clock = schedule_clock::HoldClock::new(quiet, std::time::SystemTime::now());
         let limit = Duration::from_secs(idle);
         loop {
             tokio::select! {
@@ -226,6 +269,7 @@ fn run(data: &Path) -> Result<(), String> {
                 }
                 _ = sleep((limit / 4).max(Duration::from_millis(100))) => {}
             }
+            clock.check(Instant::now(), std::time::SystemTime::now(), &e.hold_clock);
             // A terminal goes on when the window closes, with what runs in it. So does a website that an agent started.
             if !e.hub.idle()
                 || engine::jobs() > 0

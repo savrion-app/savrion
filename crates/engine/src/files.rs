@@ -393,10 +393,15 @@ pub fn keep_github(data: &Path, name: &str, text: &str) -> Result<PathBuf, Probl
 
 /// The text of a file that `keep_github` made. None: it's another file.
 pub fn of_github(data: &Path, file: &str) -> Option<String> {
-    let dir = Path::new(file).parent()?;
-    (dir.parent()? == folder(data) && dir.with_extension("github").is_file())
+    is_github(data, file)
         .then(|| fs::read_to_string(file).ok())
         .flatten()
+}
+
+pub fn is_github(data: &Path, file: &str) -> bool {
+    Path::new(file).parent().is_some_and(|dir| {
+        dir.parent() == Some(folder(data).as_path()) && dir.with_extension("github").is_file()
+    })
 }
 
 /// The user gave this file to the task.

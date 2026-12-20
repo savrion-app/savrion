@@ -1,13 +1,16 @@
 import { type ReactNode, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
-import { Chips, keepFile } from './files'
+import { destinationKey, loadSchedule, readSchedule, scheduledVersion, writeSchedule } from './schedule-loader'
+import { copiesSaved, keepConflict, keepFollowUp, separate, settled } from './start-recovery'
+import { type Helper, validHelper } from './helper-model'
+import { Chips } from './files'
 import { AgentLogo, B, cx, Dialog, Icon, Pick, Ring } from './kit/kit'
 import { PlanetButton } from './kit/planet'
 import { endOf, type Typed, typedAt } from './mention'
 import { icons, menu as modeMenu, ModeMenu } from './mode'
 import { part } from './part'
 import type { Hold, Host, Sheet } from './prompt'
-import { agentName, drop, elsewhere, keep, modelLabel, onMoment, settingName, shell, world } from './store'
-import type { AgentInfo, AgentKind, Context, Effort, Setting, When } from './types'
+import { agentName, draftFiles, drop, elsewhere, keep, modelLabel, onMoment, settingName, shell, world } from './store'
+import type { AgentInfo, AgentKind, Context, Effort, Setting, When, WorksIn } from './types'
 import { act, justClosed, layerOpen, say, useCol } from './ui'
 import { asAccount, type PickAccount } from './accounts'
 import { other, sent, settle, wrote } from './undo'
@@ -22,13 +25,13 @@ export const notThere = (a: AgentInfo) => (a.acp && !a.acp.on ? 'Off' : a.acp?.t
 export const isReady = (a: AgentInfo) => a.version !== null && a.signed_in !== false
 
 /// The menu of the models, with the effort. Read right after the first screen.
-type ModelMenuProps = { value: Choice; /** In a chat the agent stays the same. */ fixed: boolean; set: (c: Partial<Choice>) => void; close: () => void; /** Only where an account can be chosen. */ accounts?: PickAccount }
+export type ModelMenuProps = { helpers?: [Helper | null, (h: Helper | null) => void]; value: Choice; /** In a chat the agent stays the same. */ fixed: boolean; set: (c: Partial<Choice>) => void; close: () => void; /** Only where an account can be chosen. */ accounts?: PickAccount }
 const modelMenu = part<ModelMenuProps>(() => import('./modelmenu').then((m) => m.ModelMenu)), Models = modelMenu
 export const ModelMenu = (p: ModelMenuProps) => <Suspense fallback={null}><Models {...p} /></Suspense>
 
 /// The lists behind `@`, `/` and the plus come in a file of their own, after the first screen.
 let lists: typeof import('./prompt') | null = null
-export const readLists = () => Promise.all([import('./prompt').then((m) => { lists = m }), modeMenu.read(), modelMenu.read()])
+export const readLists = () => Promise.all([Promise.all([import('./prompt'), loadSchedule()]).then(([m]) => { lists = m }), modeMenu.read(), modelMenu.read()])
 
 const chips = () => import('./chips')
 
@@ -36,11 +39,11 @@ type Props = {
   /// Whose files `@` finds, and in which copy.
   project?: string; task?: string
   /** Keep a missing project's id with the draft without asking it for files. */
-  draftProject?: string
+  draftProject?: string; draftWorks?: WorksIn; unavailable?: boolean
   id: string; label: string; hint: string; run: boolean; /** Stop is there, also when it doesn't work, such as while a question waits. */ halts?: boolean; value: Choice; fixed: boolean; set: (c: Partial<Choice>) => void
   /// Gives true when the text was taken. Otherwise it stays in the box. `late`: it's a message of its own, never the answer to the open question.
   /// `hold`: it waits for a time or for a limit.
-  send: (text: string, files: string[], when: When, late: boolean, hold?: Hold | null) => Promise<boolean>
+  send: (text: string, files: string[], when: When, late: boolean, hold?: Hold | null, helper?: string) => Promise<boolean>
   accounts?: PickAccount
   stop?: () => void; context?: Context | null; lead?: ReactNode; above?: ReactNode; down?: boolean
   /// The part of the question that is open now. `free`: words can be its answer.
@@ -50,60 +53,191 @@ type Props = {
 }
 
 /// What isn't sent yet. `born`: the question that was open when you began, because only then it can be the answer to it.
-type Draft = { text: string; files: string[]; texts: Record<string, string>; born: string | null }
+export type Draft = { damaged?: ReturnType<typeof draftFiles>['damaged']; helper?: Helper; text: string; files: string[]; texts: Record<string, string>; born: string | null }
 // In this page the box shows only the next draft. After a restart both are editable, never sent automatically.
-const pending = new Map<string, { first: Draft; next: Draft }>()
+type Pending = { first: Draft; next: Draft; scheduled?: string; starting?: boolean; origin?: Destination; separate?: boolean; atRisk?: () => boolean }
+const pending = new Map<string, Pending>()
+// The reply still blocks a second send, but a different draft owns its own box.
+function composing(id: string) {
+  const request = pending.get(id)
+  return request?.scheduled && (request.separate || request.scheduled !== scheduledVersion()) ? undefined : request
+}
 // A paste may finish after switching chats. A restart check covers the entire window.
-const savingFiles = new Map<Promise<void>, string>(), unsaved = new Set<string>()
+// A chat can close as an edit comes back. Keep failed writes in this window until a save succeeds.
+const savingFiles = new Map<Promise<void | false>, string>(), unsaved = new Map<string, Draft | null>()
 // A page capture can keep saving after its tab or composer closes. Only its own chat needs to wait.
 const pageNotes = new Map<string, Promise<boolean>>()
+// A second paste or page capture can fail and leave its wait list before a slower one finishes.
+const moves = new Set<{ id: string; failed: boolean }>()
+function failedSave(id: string) {
+  for (const move of moves) if (move.id === id) move.failed = true
+  return false as const
+}
 export function savePageNotes(id: string, add: () => Promise<boolean>) {
   if (pageNotes.has(id)) { say('Still saving the previous page notes'); return }
-  pageNotes.set(id, add().catch(() => { say('Couldn’t add the page notes'); return false }).finally(() => pageNotes.delete(id)))
+  pageNotes.set(id, add().catch(() => { say('Couldn’t add the page notes'); return false })
+    .then(ok => ok || failedSave(id)).finally(() => pageNotes.delete(id)))
 }
 // A returning window owns the latest draft. Its saved copy includes any unconfirmed text.
-export function takeBackDraft(id: string) { pending.delete(id) }
-const draft = (id: string): Draft => { const k = 'draft:' + id; return pending.get(id)?.next ?? { text: keep.get(k, ''), files: keep.get(k + ':files', []), texts: keep.get(k + ':texts', {}), born: keep.get(k + ':born', null) } }
+export function takeBackDraft(id: string, fallback?: Record<string, string>) {
+  pending.delete(id)
+  if (!fallback) { unsaved.delete(id); return true }
+  try {
+    const read = (suffix: string, empty: string) => JSON.parse(fallback['draft:' + id + suffix] ?? empty)
+    const text = read('', fallback['draft:' + id + ':follow'] ?? '""'), files = read(':files', '[]'), texts = read(':texts', '{}'), born = read(':born', 'null')
+    if (typeof text !== 'string' || !Array.isArray(files) || files.some(f => typeof f !== 'string') ||
+      !texts || typeof texts !== 'object' || Array.isArray(texts) || Object.values(texts).some(t => typeof t !== 'string') ||
+      born !== null && typeof born !== 'string') return false
+    unsaved.set(id, { text, files, texts, born })
+    return true
+  } catch { return false }
+}
+const draft = (id: string): Draft => { const k = 'draft:' + id; return composing(id)?.next ?? unsaved.get(id) ?? (id === 'new' ? readSchedule()?.draft : null) ?? { text: keep.get(k, '') || keep.get(k + ':follow', ''), ...draftFiles(k), texts: keep.get(k + ':texts', {}), born: keep.get(k + ':born', null) } }
 // A returning new-task draft has its own destination. The last choice for a fresh task can be different.
-type Destination = Pick<Choice, 'agent' | 'model' | 'effort'> & { account: string; fake: boolean; project: string }
-const destinationKey = 'draft:new:destination'
+type Destination = Pick<Choice, 'agent' | 'model' | 'effort'> & { setting?: Setting; account: string; fake: boolean; project: string; works?: WorksIn }
+let unsavedDestination: Destination | null = null
+// The previous message may still be on disk after a failed split. Its time
+// belongs to that message, even if the reply arrives before our next retry.
+let replacingSchedule: string | undefined
 export function draftDestination() {
   // Switching screens can come before the delayed save or even the old box's unmount.
   // Send briefly clears the box even when a missing destination will put the draft right back.
-  const d = pending.get('new')?.first ?? boxes.get('new')?.current() ?? draft('new')
-  return d.text.trim() || d.files.length ? keep.get<Destination | null>(destinationKey, null) : null
+  const sending = composing('new')
+  const d = (!sending?.separate ? sending?.first : null) ?? boxes.get('new')?.current() ?? draft('new')
+  return d.text.trim() || d.files.length ? unsavedDestination ?? keep.get<Destination | null>(destinationKey, null) : null
 }
-const together = (a: Draft, b: Draft): Draft => ({ text: b.text ? joined(a.text, b.text) : a.text, files: [...new Set([...a.files, ...b.files])], texts: { ...a.texts, ...b.texts }, born: a.born })
-function store(id: string, d: Draft) {
-  const sending = pending.get(id)
-  if (sending) { sending.next = d; d = together(sending.first, d) }
+const together = (a: Draft, b: Draft): Draft => ({ text: b.text ? joined(a.text, b.text) : a.text, files: [...new Set([...a.files, ...b.files])], texts: { ...a.texts, ...b.texts }, born: a.born, helper: a.helper })
+// Only one New task draft can still be the last durable copy of an accepted follow-up.
+let retained: { id: string; changed: () => boolean } | undefined
+function store(id: string, d: Draft, change?: Hold | null, durable = false, where?: Destination) {
+  const sending = composing(id), previous = sending?.next
+  if (sending?.scheduled) {
+    // Clearing the editor for review must leave the approved snapshot alone.
+    if (!d.text && !d.files.length && change === undefined) return true
+    // Keep an unacknowledged message recoverable without mixing its time,
+    // account or helper into the next request.
+    sending.separate = true
+    separate(sending.first)
+    change ??= null
+  }
+  if (sending) {
+    sending.next = d
+    if (sending.starting && !sending.separate && (d.text || d.files.length)) {
+      sending.separate = true
+      separate(sending.first)
+    }
+    if (!sending.separate) {
+      // An empty editor may already be showing a different account.
+      if (sending.origin) where = sending.origin
+      d = together(sending.first, d)
+    }
+  }
   const k = 'draft:' + id, texts = Object.fromEntries(Object.entries(d.texts).filter(([p]) => d.files.includes(p)))
-  const kept = keep.set(k, d.text) && keep.set(k + ':files', d.files.length ? d.files : null) && keep.set(k + ':born', d.born)
+  if (id === 'new') {
+    // Keep an older draft paired with its account if either write fails.
+    const target = where ?? unsavedDestination, some = d.text.trim() || d.files.length
+    const saved = readSchedule(), timed = saved || change || scheduledVersion() !== null
+    const old = keep.get<Destination | null>(destinationKey, null)
+    const changed = target && some && JSON.stringify(target) !== JSON.stringify(old)
+    if (replacingSchedule) change ??= null
+    let ok = (!replacingSchedule || replacingSchedule === scheduledVersion()) &&
+      copiesSaved() && (!changed || keep.set(destinationKey, target))
+    if (ok) {
+      ok = timed ? writeSchedule({ ...d, texts }, change === undefined ? saved?.hold ?? null : change) : writeDraft(k, d, texts, durable || !!changed)
+      if (!ok && changed) keep.set(destinationKey, old)
+    }
+    if (ok) { retained = undefined; replacingSchedule = undefined }
+    else if (sending?.scheduled) replacingSchedule = sending.scheduled
+    unsavedDestination = ok ? null : target
+    if (ok) unsaved.delete(id); else unsaved.set(id, d)
+    if (ok && !some) keep.set(destinationKey, null)
+    return ok
+  }
+  const ok = writeDraft(k, d, texts, durable)
+  if (ok) retire(id)
+  // Durable returns are retried by their sender. Retaining those here would duplicate the text.
+  if (!ok && durable && sending && previous) sending.next = previous
+  if (ok) unsaved.delete(id); else unsaved.set(id, durable ? unsaved.get(id) ?? null : d)
+  return ok
+}
+function writeDraft(k: string, d: Draft, texts: Draft['texts'], rollback: boolean) {
+  const prior = rollback ? [k, k + ':files', k + ':born', k + ':texts'].map(key => [key, keep.get(key, null)] as const) : []
+  // Saving the destination on mount must not discard unreadable attachment entries.
+  const unchanged = d.damaged?.files === d.files
+  const files = d.damaged && !unchanged ? [...d.files, ...d.damaged.bad] : d.files
+  const kept = keep.set(k, d.text) && (unchanged || keep.set(k + ':files', files.length ? files : null)) && keep.set(k + ':born', d.born)
   // Pasted text is already in its file. Keep a second copy for editing only if it fits.
+  // A stale recovery copy could reappear when an empty draft is reopened.
   const ok = kept && (keep.set(k + ':texts', Object.keys(texts).length ? texts : null) || keep.set(k + ':texts', null))
-  if (ok && id === 'new' && !d.text.trim() && !d.files.length) keep.set(destinationKey, null)
-  if (ok) unsaved.delete(id); else unsaved.add(id)
+    && (k === 'draft:new' || keep.set(k + ':follow', null))
+  if (!ok) for (const [key, value] of prior) keep.set(key, value)
   return ok
 }
 const sameDraft = (a: Draft, b: Draft) => a.text === b.text && a.born === b.born && JSON.stringify(a.files) === JSON.stringify(b.files)
 const joined = (a: string, b: string) => (a.trim() ? `${a.trimEnd()}\n${b}` : b)
+
+function retire(id: string) {
+  if (retained?.id !== id) return
+  const { changed } = retained
+  retained = undefined
+  if (!changed() && !boxes.has('new') && !pending.has('new') && !unsaved.has('new')) {
+    for (const suffix of ['', ':files', ':texts', ':born', ':destination']) keep.set('draft:new' + suffix, null)
+  }
+}
+let follow: typeof import('./follow-start') | undefined
+export function followStart() { return follow!.followStart() }
 
 /// Puts text back in the box of the chat that is open, for editing a message that waits.
 export const putText: { f: ((text: string, files: string[]) => void) | null } = { f: null }
 /// The box of every chat on the screen.
 const boxes = new Map<string, {
   current: () => Draft
+  where: { current?: Destination }
+  destination: { current: number }
+  failedFiles: { current: number }
   give: (text: string, files: string[], durable?: boolean) => boolean
   finish: (back?: Draft, waits?: Hold | null) => void
   attach: (path: string, asText?: string) => void
   flush: () => void
 }>()
+// A folder picker can return after editing the draft or changing accounts.
+export function attachmentDestination() {
+  const box = boxes.get('new')
+  return box?.current().files.length ? box.where.current : undefined
+}
+// Search starts a separate message. Do not mix its text with an earlier account,
+// attachment, unfinished paste or scheduled draft, even if the box looks empty.
+export function fromSearch(text: string, active: boolean) {
+  const box = boxes.get('new'), d = box?.current()
+  if (pending.has('new') || unsaved.has('new') || d?.text || d?.files.length ||
+    [...savingFiles.values()].includes('new') || pageNotes.has('new')) return 'busy'
+  try {
+    if (scheduledVersion() !== null || ['', ':files', ':texts', ':born', ':destination', ':hold'].some(s => localStorage.getItem('draft:new' + s) !== null)) return 'busy'
+  } catch { return 'failed' }
+  if (active) {
+    if (!box?.where.current) return 'busy'
+    if (box.give(text, [], true)) return 'ok'
+    // The failed insertion left the editor empty and Search still owns these words.
+    unsaved.delete('new')
+    unsavedDestination = null
+    return 'failed'
+  }
+  // An empty Overview box can still have a delayed save on unmount.
+  box?.flush()
+  return !unsaved.has('new') && keep.set('draft:new', text) ? 'ok' : 'failed'
+}
 export function savingDraft() {
   for (const box of boxes.values()) box.flush()
-  return savingFiles.size > 0 || pageNotes.size > 0 || unsaved.size > 0
+  return savingFiles.size > 0 || pageNotes.size > 0 || unsaved.size > 0 || !copiesSaved() || !!pending.get('new')?.atRisk?.()
 }
 // A paste can start while a page note is being saved, and vice versa. The box can also be remounted.
 export async function saveBeforeMove(id: string) {
+  const move = { id, failed: false }
+  moves.add(move)
+  try { return await flushBeforeMove(id) && !move.failed }
+  finally { moves.delete(move) }
+}
+async function flushBeforeMove(id: string) {
   for (;;) {
     boxes.get(id)?.flush()
     const note = pageNotes.get(id), files = [...savingFiles].filter(([, task]) => task === id).map(([file]) => file)
@@ -118,7 +252,7 @@ export async function saveBeforeMove(id: string) {
 /// Puts text in the box of any task, also when another chat is open.
 export function giveBack(id: string, text: string, files: string[], durable = false) {
   const b = boxes.get(id); if (b) return b.give(text, files, durable)
-  const d = draft(id); return store(id, { ...d, text: joined(d.text, text), files: [...new Set([...d.files, ...files])] })
+  const d = draft(id); return store(id, { ...d, text: joined(d.text, text), files: [...new Set([...d.files, ...files])] }, undefined, durable)
 }
 // Every window hears it, and only the one with the chat puts it back.
 onMoment.unsent = (task, text, files) => {
@@ -140,11 +274,45 @@ export function Composer(p: Props) {
   const [open, setOpen] = useState<'mode' | 'model' | Sheet | null>(null), [over, setOver] = useState(false), [full, setFull] = useState(false), [coming, setComing] = useState(0)
   const el = useRef<HTMLTextAreaElement>(null), timer = useRef(0), sending = useRef(false), stopped = useRef(0), adding = useRef(new Set<Promise<unknown>>()), toEnd = useRef(true), reads = useRef(new Set<Promise<unknown>>()), gone = useRef(false)
   const [menu, setMenu] = useState<Typed | null>(null), keys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null), plus = useRef<number | null>(null), away = useRef(-1), warm = useRef(0)
-  // A time that is over means nothing anymore.
-  const holdKey = `draft:${p.id}:hold`
-  const [hold, putHold] = useState<Hold | null>(() => { const h = keep.get<Hold | null>(holdKey, null); return pending.has(p.id) || h?.until && Date.parse(h.until) < Date.now() ? null : h }), setHold = (h: Hold | null) => { putHold(h); keep.set(holdKey, h) }
+  const newTask = p.id === 'new', holdKey = `draft:${p.id}:hold`
+  const where = useRef<Destination | undefined>(undefined)
+  // A review can outlive a change made by another window. Keep that window’s copy intact.
+  const [saved] = useState(() => ({ version: newTask ? scheduledVersion() : null, draft: d.current }))
+  const stale = () => newTask && saved.version !== scheduledVersion()
+  const persist = (change?: Hold | null, leaving = false) => {
+    if (stale()) {
+      // The failed save may be the only copy of these edits. Release its
+      // account together with the text, never onto the other window's draft.
+      const dirty = unsaved.get(p.id) || replacingSchedule || !sameDraft(saved.draft, d.current)
+      if (leaving || gone.current) {
+        if (dirty) keepConflict(d.current)
+        saved.draft = d.current
+        unsaved.delete(p.id)
+        unsavedDestination = null
+        replacingSchedule = undefined
+      } else {
+        unsaved.set(p.id, dirty ? d.current : null)
+        say('Another window changed this draft. Copy your words before leaving')
+      }
+      return false
+    }
+    const ok = store(p.id, d.current, change, false, where.current)
+    if (ok) saved.draft = d.current
+    if (newTask) saved.version = scheduledVersion()
+    return ok
+  }
+  const [helper, setHelper] = useState<Helper | null>(() => newTask ? d.current.helper ?? null : null)
+  const latestHelper = useRef(helper), destination = useRef(0), failedFiles = useRef(0)
+  useLayoutEffect(() => { latestHelper.current = helper }, [helper])
+  if (helper && world.ready && !validHelper(helper, p.value.agent, p.accounts?.of(p.value.agent) ?? '')) setHelper(null)
+  const [hold, putHold] = useState<Hold | null>(() => composing(p.id) || (newTask && replacingSchedule) ? null : newTask ? readSchedule()?.hold ?? null : keep.get(holdKey, null))
+  const setHold = (h: Hold | null) => {
+    if (h && d.current.damaged) { say('Check your attachments first'); return }
+    if (newTask ? !persist(h) : !keep.set(holdKey, h)) { say('Couldn’t save this time. Try again'); return }
+    putHold(h)
+  }
   useEffect(() => { if ((menu || open || hold) && !lists) void readLists().then(again, () => {}) }, [menu, open, hold])
-  const save = () => { clearTimeout(timer.current); timer.current = 0; return store(p.id, d.current) }
+  const save = () => { clearTimeout(timer.current); timer.current = 0; return persist() }
   /// `typed`: the browser can undo it. `undone`: it is an undo itself.
   const put = (c: Partial<Draft>, how?: 'typed' | 'undone') => {
     const was = d.current, had = was.text.trim() !== '' || was.files.length > 0
@@ -153,7 +321,15 @@ export function Composer(p: Props) {
     // Also while you go on typing, so that a crash of the page takes less than a word.
     timer.current ||= window.setTimeout(save, 400); again()
   }
-  useEffect(() => { gone.current = false; settle(p.id); readAll(d.current.files); addEventListener('pagehide', save); return () => { gone.current = true; removeEventListener('pagehide', save); save() } }, [])
+  useEffect(() => {
+    gone.current = false; settle(p.id); readAll(d.current.files)
+    const flush = () => {
+      if (!timer.current && !unsaved.has(p.id)) return
+      clearTimeout(timer.current); timer.current = 0; persist(undefined, true)
+    }
+    addEventListener('pagehide', flush)
+    return () => { gone.current = true; removeEventListener('pagehide', flush); flush() }
+  }, [])
   const some = text.trim() !== '' || files.length > 0, early = some && !!p.asks && born !== p.asks.key
 
   /// Looks what a file is, and takes what an agent can use of it instead (chips.tsx). Enter waits for it.
@@ -163,6 +339,15 @@ export function Composer(p: Props) {
   }
   const readAll = (l: string[]) => { for (const f of l) if (!d.current.texts[f]) read(f) }
   const add = (more: string[]) => { if (!more.length) return; put({ files: [...new Set([...d.current.files, ...more])] }); readAll(more) }
+  // Picking up the same draft after navigation also means waiting for its unfinished pastes.
+  useLayoutEffect(() => {
+    for (const [file, id] of savingFiles) if (id === p.id) {
+      adding.current.add(file)
+      setComing(adding.current.size)
+      void file.then(done, done)
+      function done() { adding.current.delete(file); setComing(adding.current.size) }
+    }
+  }, [])
   // Reading a paste or picking a file can finish after a switch to another chat and back.
   const attach = (path: string, asText?: string) => {
     if (gone.current) {
@@ -170,7 +355,7 @@ export function Composer(p: Props) {
       if (box) return box.attach(path, asText)
       const d = draft(p.id)
       if (asText) d.texts = { ...d.texts, [path]: asText }
-      store(p.id, { ...d, files: [...new Set([...d.files, path])] })
+      store(p.id, { ...d, files: [...new Set([...d.files, path])] }, undefined, false, newTask ? draftDestination() ?? where.current : undefined)
       return
     }
     if (asText) put({ texts: { ...d.current.texts, [path]: asText } })
@@ -178,46 +363,109 @@ export function Composer(p: Props) {
   }
   /// Enter waits for this box. A restart also waits for files in other boxes.
   const later = (f: Promise<string | null>, asText?: string) => {
-    const x = f.then((path) => {
+    const origin = where.current
+    const x = f.catch(() => { say('Couldn’t read this file. Try adding it again'); return null }).then((path) => {
+      // Enter can be waiting in a remounted box, or on an earlier, slower paste.
+      // Remember failures even after the failed promise leaves the wait list.
+      if (!path && !asText) {
+        const box = boxes.get(p.id)
+        if (box) box.failedFiles.current++
+        return failedSave(p.id)
+      }
+      // Enter can come after the folder/account switch but before the file arrives.
+      // The late file still belongs to the destination selected when it was pasted.
+      if (newTask && (path || asText)) {
+        const box = boxes.get(p.id), target = box ? box.where.current : draftDestination() ?? where.current
+        if (!origin || !target || origin.project !== target.project || origin.account !== target.account || origin.agent !== target.agent || origin.fake !== target.fake) {
+          if (box) box.destination.current++
+          const project = origin?.project ? world.projects.get(origin.project)?.name : 'No folder'
+          const account = world.agents.find(a => a.kind === origin?.agent)?.accounts?.find(a => a.id === origin?.account)?.name
+          keepFollowUp(asText ?? '', path, origin ? [project, agentName(origin.agent), account].filter(Boolean).join(' · ') : 'Earlier draft')
+          return
+        }
+      }
       if (path) attach(path, asText)
       else if (asText && gone.current) giveBack(p.id, asText, [])
       else if (asText) { toEnd.current = true; put({ text: joined(d.current.text, asText) }) }
     }).finally(() => { savingFiles.delete(x); adding.current.delete(x); setComing(adding.current.size) })
     savingFiles.set(x, p.id); adding.current.add(x); setComing(adding.current.size)
   }
-  const bring = (b: Blob, name: string, asText?: string) => later(keepFile(b, name), asText)
+  const bring = (b: Blob, name: string, asText?: string) => later(chips().then(m => m.keepFile(b, name)), asText)
 
+  // A file can finish saving before the next render replaces its progress chip.
+  const hasInput = () => adding.current.size || d.current.files.length || d.current.text.trim()
   const send = async (when: When, answer = false) => {
-    if (sending.current || pending.has(p.id) || (!some && !adding.current.size)) return
-    const word = files.length || coming || hold ? null : stops(text)
+    if (d.current.damaged) { say('Check your attachments first'); return }
+    if (sending.current || pending.has(p.id) || !hasInput()) return
+    const target = destination.current, failures = failedFiles.current
+    const word = d.current.files.length || adding.current.size || hold ? null : stops(d.current.text)
     if (word && p.stop && (p.run || p.asks)) {
       if (word === 'alone') { put({ text: '' }); p.stop(); return }
       when = 'now'
-    } else if (word && /^\W*\p{L}+( on)?\W*$/u.test(text)) { put({ text: '' }); say('Nothing is running'); return }
+    } else if (word && /^\W*\p{L}+( on)?\W*$/u.test(d.current.text)) { put({ text: '' }); say('Nothing is running'); return }
     sending.current = true
+    if (newTask && !follow) {
+      const before = d.current
+      try { follow = await import('./follow-start') }
+      catch { sending.current = false; say('Couldn’t open the message editor. Try again'); return }
+      if (before !== d.current || gone.current) { sending.current = false; return }
+    }
     if (adding.current.size + reads.current.size) {
       while (adding.current.size + reads.current.size) await Promise.all([...adding.current, ...reads.current])
       // It turned out to have a password, or it can't be read. You see that before it goes.
       if ((await chips()).needsYou(d.current.files)) { sending.current = false; return }
     }
     const was = d.current, waits = hold
-    if (gone.current) { sending.current = false; return }
+    if (gone.current || !hasInput()) { sending.current = false; return }
+    if (failures !== failedFiles.current) {
+      sending.current = false; say('A file couldn’t be added. Check your message before sending again'); return
+    }
+    if (helper !== latestHelper.current || (helper && !validHelper(helper, p.value.agent, p.accounts?.of(p.value.agent) ?? ''))) {
+      sending.current = false; say('Check the subagent model before sending'); return
+    }
+    if (target !== destination.current) {
+      sending.current = false; say('Check the destination and settings before sending'); return
+    }
+    if (waits && !waits.limit && !(Date.parse(waits.until ?? '') > Date.now())) { sending.current = false; say('Choose a new time or select Don’t wait'); return }
+    if (newTask && readSchedule()?.hold?.until !== waits?.until) { sending.current = false; say('The time changed in another window. Check your draft'); return }
     if (!save()) { sending.current = false; say('Savrion couldn’t save this draft. Copy it somewhere safe before closing'); return }
     // The box is empty at once. If the engine says no, your words come back.
-    put({ text: '', files: [], texts: {} }); sent(p.id); setFull(false); setOpen(null); setMenu(null); if (waits) putHold(null)
-    const request = { first: was, next: d.current }
+    put({ text: '', files: [], texts: {}, damaged: undefined }); sent(p.id); setFull(false); setOpen(null); setMenu(null); if (waits) putHold(null)
+    // Overview and New task share this draft, even while the first send is pending.
+    const request: Pending = { first: was, next: d.current, scheduled: saved.version ?? undefined,
+      starting: newTask && saved.version === null, origin: newTask ? where.current : undefined }
     pending.set(p.id, request)
-    const ok = await p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits).catch(() => false)
+    const ok = await p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits, helper?.id).catch(() => false)
     sending.current = false
     // A reply from before a window handoff can't clear its edits or settle a newer send.
     if (pending.get(p.id) !== request) return
     pending.delete(p.id)
+    if (request.separate) { settled(ok); return }
+    // A remount may already have read the replacement and its new account.
+    if (request.scheduled && request.scheduled !== scheduledVersion()) {
+      // Restore only the editor that asked for approval. Its stale save guard protects the newer disk copy.
+      if (!ok && boxes.get(p.id)?.where === where && !hasInput() &&
+          JSON.stringify(request.origin) === JSON.stringify(where.current)) {
+        put(request.first)
+        putHold(waits)
+        save()
+      } else if (!ok && !sameDraft(draft(p.id), request.first)) { separate(request.first); settled(false) }
+      return
+    }
     const box = boxes.get(p.id)
-    if (box) box.finish(ok ? undefined : was, waits)
-    else if (ok && !elsewhere(p.id) && sameDraft(draft(p.id), together(was, request.next))) {
+    if (box && !ok && request.starting && !request.scheduled &&
+        JSON.stringify(request.origin) !== JSON.stringify(box.where.current)) {
+      // The destination changed before a second draft was typed or saved.
+      separate(request.first)
+      settled(false)
+      if (sameDraft(draft(p.id), request.first)) box.finish()
+      return
+    }
+    if (box) box.finish(ok ? undefined : request.first, waits)
+    else if (ok && !stale() && !elsewhere(p.id) && sameDraft(draft(p.id), together(request.first, request.next))) {
       // Another window might have taken over the draft while this one waited.
-      store(p.id, request.next)
-      if (waits) keep.set(holdKey, null)
+      store(p.id, request.next, null)
+      if (waits && !newTask) keep.set(holdKey, null)
     }
   }
   const halts = p.run || !!p.halts
@@ -243,20 +491,23 @@ export function Composer(p: Props) {
     const e = el.current!, at = e.selectionEnd; e.focus({ preventScroll: true }); e.setSelectionRange(at, at)
     setOpen(null); away.current = -1; plus.current = at; setMenu(typedAt(e.value, at, at))
   }
-  const host: Host = { project: p.project ?? null, task: p.task ?? null, value: p.value, run: p.run || !!p.asks, context: p.context, down: p.down, big: full, el, text, files, add, swap: (a, b, t) => { plus.current = null; setMenu(null); el.current?.focus({ preventScroll: true }); swap(a, b, t) }, set: p.set, open: setOpen, pick, hold, setHold, later, tell: (t) => void p.send(t, [], p.run || p.asks ? 'when_done' : 'now', true) }
+  const host: Host = { newTask, project: p.project ?? null, task: p.task ?? null, value: p.value, run: p.run || !!p.asks, context: p.context, down: p.down, big: full, el, text, files, add, swap: (a, b, t) => { plus.current = null; setMenu(null); el.current?.focus({ preventScroll: true }); swap(a, b, t) }, set: p.set, open: setOpen, pick, hold, setHold, later, tell: (t) => void p.send(t, [], p.run || p.asks ? 'when_done' : 'now', true) }
   useLayoutEffect(() => {
     // Kept at once: going back in the chat puts another box here, which reads what is kept.
     const give = (t: string, f: string[], durable = false) => {
       const text = joined(d.current.text, t)
-      if (durable && !store(p.id, { ...d.current, text, files: [...new Set([...d.current.files, ...f])] })) return false
-      add(f); write(text); return save()
+      if (durable && !store(p.id, { ...d.current, text, files: [...new Set([...d.current.files, ...f])] }, undefined, true, where.current)) return false
+      add(f); write(text); return durable || save()
     }
     const finish = (back?: Draft, waits?: Hold | null) => {
       if (back) { toEnd.current = true; put(together(back, d.current)) }
-      if (waits && !hold) setHold(back ? waits : null)
+      if (newTask && (waits || readSchedule())) {
+        setHold(back ? waits ?? null : null)
+        if (!back && !d.current.text && !d.current.files.length) { d.current = draft(p.id); again() }
+      } else if (waits && !hold) setHold(back ? waits : null)
       save()
     }
-    const box = { current: () => d.current, give, finish, attach, flush: () => { if (timer.current || unsaved.has(p.id)) save() } }
+    const box = { current: () => d.current, where, destination, failedFiles, give, finish, attach, flush: () => { if (timer.current || unsaved.has(p.id)) save() } }
     boxes.set(p.id, box); return () => { if (boxes.get(p.id) === box) boxes.delete(p.id) }
   })
   useLayoutEffect(() => {
@@ -307,7 +558,7 @@ export function Composer(p: Props) {
     if (menu && keys.current?.(e)) return
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      if (!some && !adding.current.size) { if (!e.ctrlKey && !e.altKey && !e.repeat) p.empty?.(); return }
+      if (!hasInput()) { if (!e.ctrlKey && !e.altKey && !e.repeat) p.empty?.(); return }
       void send(!p.run && !p.asks ? 'now' : e.ctrlKey ? 'now' : e.altKey ? 'when_done' : 'after_step')
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !text && !e.altKey && !e.ctrlKey) {
       if (p.arrows?.(e.key === 'ArrowUp' ? -1 : 1)) e.preventDefault()
@@ -322,15 +573,20 @@ export function Composer(p: Props) {
   const back = (f: string) => { const t = d.current.texts[f]; put({ files: d.current.files.filter((x) => x !== f) }); write(joined(d.current.text, t)) }
   const long = text.length > 1500 || text.split('\n').length > 12
   const account = p.accounts?.of(p.value.agent), agent = account ? world.agents.find((a) => a.kind === p.value.agent) : undefined
+  // File reads can outlive the choice that was on screen when Enter was pressed.
+  useLayoutEffect(() => { destination.current++ }, [p.id, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, p.unavailable, hold])
   useLayoutEffect(() => {
-    if (p.id !== 'new' || !some || !world.agents.length) return
-    const { agent, model, effort } = p.value
-    keep.set(destinationKey, { agent, model, effort, account: account ?? '', project: p.draftProject ?? p.project ?? '', fake: world.agents.some((a) => a.kind === 'fake') } satisfies Destination)
-  }, [p.id, some, p.value.agent, p.value.model, p.value.effort, account, p.project, p.draftProject, world.agents.length])
+    if (p.id !== 'new' || !world.agents.length || stale()) return
+    const { agent, model, effort, setting } = p.value
+    where.current = { agent, model, effort, setting, account: account ?? '', project: p.draftProject ?? p.project ?? '', works: p.draftWorks, fake: world.agents.some((a) => a.kind === 'fake') }
+    // Keep the choice in the same scheduled record as the words and time.
+    d.current = { ...d.current, helper: helper ?? undefined }
+    if ((some || (hold && !pending.has(p.id))) && !save()) say('Couldn’t save this draft. Copy it somewhere safe before closing')
+  }, [p.id, some, helper, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, world.agents.length])
   const model = modelLabel(p.value.agent, p.value.model, p.value.effort, agent && asAccount(agent, account)) || agentName(p.value.agent)
   const box = (
     <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); el.current?.focus() } }}>
-      <Chips files={files} texts={texts} coming={coming} remove={(f) => { put({ files: d.current.files.filter((x) => x !== f) }); el.current?.focus() }} back={back} open={read} />
+      <Chips confirmFiles={d.current.damaged ? () => put({ damaged: undefined }) : undefined} files={files} texts={texts} coming={coming} remove={(f) => { put({ files: d.current.files.filter((x) => x !== f) }); el.current?.focus() }} back={back} open={read} />
       {early && <div className="box-n"><span>You began this before the question. Enter sends it after.</span>{p.asks!.free && <B k="gho" h={26} onClick={() => void send('after_step', true)}>Send it as the answer</B>}</div>}
       {hold && lists && <lists.Waits hold={hold} clear={() => { setHold(null); el.current?.focus() }} />}
       <textarea ref={el} data-first rows={1} dir="auto" value={text} aria-label={p.label} placeholder={over ? 'Let go to add the file' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
@@ -347,7 +603,7 @@ export function Composer(p: Props) {
         <span className={cx('drop', p.down && 'down')}>
           <Pick lead={<AgentLogo a={p.value.agent} z={14} />} aria-haspopup="dialog" aria-expanded={open === 'model'} data-opens={open === 'model' ? 'on' : undefined} aria-label={`Model: ${model}`} onClick={() => setOpen(open === 'model' ? null : 'model')}>{model}</Pick>
           {/* It stays open for the effort, but typing and Enter already work in the box again. */}
-          {open === 'model' && <ModelMenu value={p.value} fixed={p.fixed} accounts={p.accounts} set={(c) => { p.set(c); if (c.model) el.current?.focus() }} close={() => setOpen(null)} />}
+          {open === 'model' && <ModelMenu helpers={newTask ? [helper, setHelper] : undefined} value={p.value} fixed={p.fixed} accounts={p.accounts} set={(c) => { p.set(c); if (c.model) el.current?.focus() }} close={() => setOpen(null)} />}
         </span>
         <span className={cx('drop', p.down && 'down')}>
           <Pick lead={<Icon n={icons[p.value.setting]} z={14} />} aria-haspopup="menu" aria-expanded={open === 'mode'} data-opens={open === 'mode' ? 'on' : undefined} aria-label={`Setting: ${settingName[p.value.setting]}`} onClick={() => setOpen(open === 'mode' ? null : 'mode')}>{settingName[p.value.setting]}</Pick>
@@ -370,3 +626,8 @@ const Fullness = ({ c, open, press }: { c: Context; open: boolean; press: () => 
   return <button type="button" className={cx('mem', n >= 85 && 'warn')} aria-haspopup="dialog" aria-expanded={open} data-opens={open ? 'on' : undefined} aria-label={t} title={t} onClick={press}><Ring p={n}>{n >= 60 ? `${n}%` : null}</Ring></button>
 }
 export const escStops = () => { if (!justClosed()) act.stop?.() }
+
+export const draftState = {
+  pending, unsaved, boxes, retire, joined, sameDraft, draft, store,
+  retain(id: string, changed: () => boolean) { retained = { id, changed } },
+}

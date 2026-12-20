@@ -79,7 +79,8 @@ function Add({ a, close }: { a: AgentInfo; close: () => void }) {
     if (!can) return
     setWait(true); setBad('')
     try {
-      await ask({ cmd: 'account.add', args: { agent: a.kind, name: name.trim(), folder: own ? folder.trim() : null, same } })
+      const path = !own || /^Linux/i.test(navigator.platform) ? folder : folder.trim()
+      await ask({ cmd: 'account.add', args: { agent: a.kind, name: name.trim(), folder: own ? path : null, same } })
       if (own) void ask({ cmd: 'agents.check', args: {} }).catch(() => {})
       say(own ? `${name.trim()} is in the list` : `${name.trim()} is in the list. Now sign in to it`); close()
     } catch (p) { setBad((p as Problem).text); setWait(false) }

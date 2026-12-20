@@ -216,6 +216,10 @@ fn direct_program(file: &Path) -> bool {
     if !meta.is_file() || !computer::allowed(file) {
         return false;
     }
+    #[cfg(target_os = "macos")]
+    if !crate::mac_node::executable(file) {
+        return false;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -229,6 +233,10 @@ fn direct_program(file: &Path) -> bool {
 
 /// Not the text that Claude's package has in the place of its program until its own script ran.
 fn is_program(file: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    if !crate::mac_node::executable(file) {
+        return false;
+    }
     has_header(file) && computer::allowed(file)
 }
 
@@ -315,6 +323,21 @@ mod tests {
         assert_eq!(h.find(Codex, &[]), None);
         let cli = h.put("local/Programs/OpenAI/Codex/bin/codex.exe", "MZ");
         h.is(Codex, &[], &cli);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_agent_skips_a_non_executable_first_copy() {
+        use std::os::unix::fs::PermissionsExt;
+        let h = home();
+        let stale = h.put("stale/codex", "unfinished");
+        let valid = h.put("tools/codex", "fixture");
+        std::fs::set_permissions(stale, std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::set_permissions(&valid, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            h.find(Codex, &["stale", "tools"]),
+            Some(valid.canonicalize().unwrap())
+        );
     }
 
     #[test]

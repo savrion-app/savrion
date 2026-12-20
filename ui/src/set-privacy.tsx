@@ -4,13 +4,14 @@ import { bytes, useAsk } from './setdata'
 import { Block, Line } from './setkit'
 import { agentName, useWorld } from './store'
 import { useUpdates } from './updates'
+import './set-privacy.css'
 
 /// Settings, Privacy: what leaves this computer and what stays on it. Only what is true of this version.
 
 export function Privacy() {
   const u = useUpdates(), looks = !!u?.can && u.on, w = useWorld(), { data, problem, again } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), s = data?.storage, here = new Set(w.agents.filter((a) => a.version !== null).map((a) => a.kind))
   const size = (n: number | undefined) => <span className="val">{n === undefined ? (problem ? 'Not known' : '…') : bytes(n)}</span>
-  return <div className="set-in">
+  return <div className="set-in set-privacy">
     <Block t="Leaves this computer" note={`When Savrion starts, agents may contact their providers to check your usage limits. Tasks and automations can also send data.${looks ? ' Savrion checks for updates once a day.' : ''}`}>
       {here.has('claude') && <Line r={{ t: 'Claude', icon: <AgentLogo a="claude" z={20} />, note: 'your messages, and the code and output it reads', ui: <span className="val">to Anthropic</span> }} />}
       {here.has('codex') && <Line r={{ t: 'Codex', icon: <AgentLogo a="codex" z={20} />, note: 'your messages, and the code and output it reads', ui: <span className="val">to OpenAI</span> }} />}

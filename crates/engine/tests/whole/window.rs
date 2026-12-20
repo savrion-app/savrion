@@ -67,6 +67,16 @@ impl Place {
         let p = Self {
             tmp: tempfile::tempdir().unwrap(),
         };
+        // Some tests put data here before either program starts.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+            std::fs::set_permissions(p.tmp.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+            std::fs::DirBuilder::new()
+                .mode(0o700)
+                .create(p.data())
+                .unwrap();
+        }
         let shop = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/shop");
         for file in ["package.json", "src/cart.js", "test/cart.test.js"] {
             let to = p.project().join(file);
@@ -491,6 +501,7 @@ impl Window {
 pub fn start_call(project: &Project, text: &str, setting: Setting) -> Call {
     let (project, text) = (project.id.clone(), text.into());
     Call::TaskStart {
+        subagent_model: None,
         project,
         text,
         files: vec![],

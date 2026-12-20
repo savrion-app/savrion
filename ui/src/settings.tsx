@@ -1,4 +1,6 @@
 import { Fragment, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { startupLabel } from './startup-label'
+import { appShortcut, shortcutLabel } from './command'
 import { openFeedback, repo } from './feedback-open'
 import { tell } from './ask'
 import { howToSetUp, notThere } from './composer'
@@ -13,9 +15,9 @@ import { useRules } from './setdata'
 import { type Picture } from './colour'
 import { Block, Found, Line, PaletteIcon, Reset, Seg, Select, Switch } from './setkit'
 import { GetCodex, SignB, SignHow, SignMore } from './signs'
-import { agentName, agentPrefs, keep, modelOf, useSignal, useWorld } from './store'
-import { change, keyList, keyOf, pressedKeys, type Settings as Chosen, settings, type Shortcut as Short, shortcuts, sizes, standard, useSettings } from './theme'
-import { fonts, refused, sameKeys } from './themeset'
+import { agentName, agentPrefs, keep, modelOf, shell, useSignal, useWorld } from './store'
+import { bindingOf, change, pressedKeys, type Settings as Chosen, settings, sizes, standard, useSettings } from './theme'
+import { fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
 import { fullest, usageTitle, usageWords } from './usage'
@@ -25,6 +27,7 @@ import { isLight, narrow, say, type SetPage as Page, set, themes, tight, useLaye
 const Models = part(() => import('./set-models').then((m) => m.Models)), Rules = part(() => import('./set-rules').then((m) => m.Rules)), Usage = part(() => import('./set-usage').then((m) => m.Usage))
 const Resources = part(() => import('./set-resources').then((m) => m.Resources)), Privacy = part(() => import('./set-privacy').then((m) => m.Privacy)), Project = part(() => import('./set-project').then((m) => m.Project))
 const General = part(() => import('./set-general').then((m) => m.General))
+const Support = part(() => import('./set-support').then((m) => m.Support))
 const OldPage = part(() => import('./set-old').then((m) => m.OldPage))
 const Plugins = part(() => import('./set-plugins').then((m) => m.Plugins))
 const Allowed = part(() => import('./set-allowed').then((m) => m.Allowed))
@@ -39,8 +42,8 @@ const RuleRow = part(() => import('./set-rules').then((m) => m.RuleRow))
 type Row = { page: 'look' | 'layout'; group: string; t: string; note?: string; icon: Picture; words: string; ui: ReactNode }
 const faces = (kind: 'chat' | 'code', own: string) => (): [string, ReactNode][] => [[own, own], ...fonts(kind).map((f): [string, ReactNode] => [f, <span style={{ fontFamily: `'${f}'` }}>{f}</span>])]
 const rows = (s: Chosen): Row[] => [
-  { page: 'look', group: 'Look', t: 'Theme', icon: 'palette', words: 'dark light match windows night day black white paper oled warm cream nebula fjord moss purple blue green', ui: <Select label="Theme" value={skinNames[s.theme]} of={() => themes.map((k) => [skinNames[k], skinNames[k]])} set={(t) => change({ theme: themes.find((k) => skinNames[k] === t)! })} /> },
-  { page: 'look', group: 'Look', t: 'Colour', icon: 'palette', words: 'accent color logo switches violet ocean aurora gold ember rose moon purple blue green pink grey', ui: <Accents /> },
+  { page: 'look', group: 'Look', t: 'Theme', icon: 'palette', words: `${skinNames.system} system dark light night day black white paper oled warm cream nebula fjord moss purple blue green`, ui: <Select label="Theme" value={skinNames[s.theme]} of={() => themes.map((k) => [skinNames[k], skinNames[k]])} set={(t) => change({ theme: themes.find((k) => skinNames[k] === t)! })} /> },
+  { page: 'look', group: 'Look', t: 'Colour', icon: 'palette', words: 'accent color custom hue your own colour logo switches violet ocean aurora gold ember rose moon purple blue green pink grey', ui: <Accents /> },
   { page: 'look', group: 'Look', t: 'Planet', icon: 'moon', words: 'sidebar background sun horizon decoration', ui: <PlanetPick /> },
   { page: 'look', group: 'Look', t: 'Logo', note: 'your own image in the sidebar and on the start screen', icon: 'photo', words: 'icon picture brand mark own image', ui: <LogoPick /> },
   { page: 'look', group: 'Look', t: 'App icon', note: 'in the taskbar, in your colour', icon: 'app', words: 'taskbar tray icon background white dark automatic none alt tab windows', ui: <IconPick /> },
@@ -56,7 +59,7 @@ const rows = (s: Chosen): Row[] => [
   { page: 'layout', group: 'Layout', t: 'Rows', icon: 'rows', words: 'density compact roomy spacing height', ui: <Seg label="Rows" value={s.rows} of={[['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']]} set={(rows) => change({ rows })} /> },
   { page: 'layout', group: 'Layout', t: 'Chat width', note: 'full helps with wide tables and code', icon: 'width', words: 'narrow wide window', ui: <Seg label="Chat width" value={s.width} of={[['narrow', 'Narrow'], ['normal', 'Normal'], ['full', 'Full']]} set={(width) => change({ width })} /> },
   { page: 'layout', group: 'Layout', t: 'Corners', icon: 'corner', words: 'round sharp square radius edges', ui: <Seg label="Corners" value={s.corners} of={[['sharp', 'Sharp'], ['normal', 'Normal'], ['round', 'Round']]} set={(corners) => change({ corners })} /> },
-  { page: 'layout', group: 'Time', t: 'Clock in the title bar', note: 'full screen hides the one of Windows', icon: 'clock', words: 'time clock hour full screen title bar', ui: <Seg label="Clock in the title bar" value={s.clock} of={[['full', 'In full screen'], ['always', 'Always'], ['off', 'Off']]} set={(clock) => change({ clock })} /> },
+  { page: 'layout', group: 'Time', t: 'Clock in the title bar', note: 'full screen hides the system clock', icon: 'clock', words: 'time clock hour full screen title bar', ui: <Seg label="Clock in the title bar" value={s.clock} of={[['full', 'In full screen'], ['always', 'Always'], ['off', 'Off']]} set={(clock) => change({ clock })} /> },
   { page: 'layout', group: 'Time', t: 'Times in lists', note: 'in the sidebar and the overview', icon: 'clock', words: 'time clock ago minutes hours date', ui: <Seg label="Times in lists" value={s.times} of={[['ago', '12m'], ['clock', '14:08']]} set={(times) => change({ times })} /> },
   { page: 'layout', group: 'Motion', t: 'Motion', note: 'less keeps only soft fades', icon: 'motion', words: 'animation movement reduce off calm', ui: <Seg label="Motion" value={s.motion} of={[['full', 'Full'], ['less', 'Less'], ['off', 'Off']]} set={(motion) => change({ motion })} /> },
   { page: 'layout', group: 'Motion', t: 'Answers appear', icon: 'chat', words: 'stream streaming word typing live writing at once', ui: <Seg label="Answers appear" value={s.answers} of={[['words', 'Word by word'], ['once', 'All at once']]} set={(answers) => change({ answers })} /> },
@@ -71,19 +74,19 @@ const Layout = () => {
 
 // ---------- Shortcuts
 
-const Caps = ({ k }: { k: string }) => <span className="keys">{k.split(' ').map((x, i) => (x === 'or' || x === 'to' ? <i key={i}>{x}</i> : <kbd key={i}>{x}</kbd>))}</span>
+const Caps = ({ k }: { k: string }) => <span className="keys">{shortcutLabel(k).split(' ').map((x, i) => (x === 'or' || x === 'to' ? <i key={i}>{x}</i> : <kbd key={i}>{x}</kbd>))}</span>
 const put = (s: Short, k: string) => { const keys = { ...settings.keys }; if (k === s.k) delete keys[s.id]; else keys[s.id] = k; change({ keys }) }
 /// One shortcut. A click asks for new keys, in place.
 function Shortcut({ s, q }: { s: Short; q?: string }) {
   useSettings()
-  const [on, setOn] = useState(false), [why, setWhy] = useState<string | null>(null), k = keyOf(s.id), twice = sameKeys(s)
+  const [on, setOn] = useState(false), [why, setWhy] = useState<string | null>(null), k = bindingOf(s.id), twice = sameKeys(s)
   const row = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), asked = useRef(false)
   const close = () => { setOn(false); setWhy(null) }
   useLayoutEffect(() => { if (on) row.current!.focus(); else if (asked.current && (!document.activeElement || document.activeElement === document.body)) button.current?.focus(); asked.current = on }, [on])
   useEffect(() => {
     if (!on) return
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) return
+      if (!appShortcut(e) || (e.key === 'Tab' && !e.ctrlKey && !e.altKey)) return
       e.stopImmediatePropagation()
       // The buttons in this row still work with the keyboard.
       if ((e.target as Element).closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return
@@ -100,25 +103,30 @@ function Shortcut({ s, q }: { s: Short; q?: string }) {
     addEventListener('keydown', key, true); addEventListener('pointerdown', out, true)
     return () => { removeEventListener('keydown', key, true); removeEventListener('pointerdown', out, true) }
   }, [on])
-  const note = twice.length ? <small><Mark s="warn" z={12} />{`Same as ${twice.map((o) => o.t).join(' and ')}`}</small> : k !== s.k ? <small>{`It was ${s.k}`}</small> : null
+  const note = twice.length ? <small><Mark s="warn" z={12} />{`Same as ${twice.map((o) => o.t).join(' and ')}`}</small> : k !== s.k ? <small>{`It was ${shortcutLabel(s.k)}`}</small> : null
   const name = <span><Found t={s.t} q={q} />{note}</span>, now = k ? <Caps k={k} /> : <span className="unset">Not set</span>
   if (s.fixed) return <div className="sc" title="These keys are fixed">{name}{now}</div>
   if (!on) return <button ref={button} type="button" className="sc" title="Change these keys" onClick={() => setOn(true)}>{name}{now}</button>
   return <div ref={row} className="sc ask-k" data-keys tabIndex={-1} role="group" aria-label={`New keys for ${s.t}`}>
     <span>{s.t}<small role="status">{why ? <><Mark s="warn" z={12} />{why}</> : 'Press the new keys'}</small></span>
-    {k !== s.k && <B h={26} onClick={() => { put(s, s.k); close() }}>{`Back to ${s.k}`}</B>}{k && <B k="gho" h={26} onClick={() => { put(s, ''); close() }}>No keys</B>}<B k="gho" h={26} icon="x" lab="Keep them as they are, Esc" onClick={close} /></div>
+    {k !== s.k && <B h={26} onClick={() => { put(s, s.k); close() }}>{`Back to ${shortcutLabel(s.k)}`}</B>}{k && <B k="gho" h={26} onClick={() => { put(s, ''); close() }}>No keys</B>}<B k="gho" h={26} icon="x" lab="Keep them as they are, Esc" onClick={close} /></div>
 }
 function Find({ label, hint, q, set, keys, done }: { label: string; hint: string; q: string; set: (q: string) => void; keys?: boolean; done?: () => void }) {
   const el = useRef<HTMLInputElement>(null)
   return <label className={cx('set-find', q && 'full')} data-keys={keys ? '' : undefined}><Icon n="search" /><input ref={el} aria-label={label} placeholder={hint} title={hint} value={q} spellCheck={false} onChange={(e) => set(e.target.value)}
     onKeyDown={(e) => {
+      if (!appShortcut(e.nativeEvent)) return
       if (e.key === 'Enter') return done?.()
       // Pressing the keys themselves also finds them.
       const k = keys ? pressedKeys(e.nativeEvent) : ''
-      if (/^(Ctrl|Alt) |^(Shift )?F\d/.test(k) && !/^Ctrl [ACVX]$/.test(k)) { e.preventDefault(); e.stopPropagation(); set(k) }
+      if (/^(Ctrl|Alt) |^(Shift )?F\d/.test(k) && !/^Ctrl [ACVX]$/.test(k)) { e.preventDefault(); e.stopPropagation(); set(shortcutLabel(k)) }
     }} />{q && <B k="gho" h={24} icon="x" lab="Clear" onClick={() => { set(''); el.current!.focus() }} />}</label>
 }
-const fits = (s: Short, f: string) => s.t.toLowerCase().includes(f) || keyOf(s.id).toLowerCase().startsWith(f)
+function fits(s: Short, f: string) {
+  // Keep the final plus in Ctrl++, and compare against what is printed on the keycaps.
+  const chord = f.replace(/\b(ctrl|cmd|shift|alt|option)\s*\+\s*(?=\S)/g, '$1 ').replace(/ -$/, ' −')
+  return s.t.toLowerCase().includes(f) || shortcutLabel(bindingOf(s.id)).toLowerCase().startsWith(chord)
+}
 function Keys() {
   const [q, setQ] = useState(''), f = q.trim().toLowerCase()
   useSettings(); useLayer(() => setQ(''), q !== '')
@@ -164,27 +172,31 @@ const Agent = ({ a, q }: { a: AgentInfo; q?: string }) => {
     {ready(a) ? <span title={m.join(', ')}>{m.length > 3 ? `${m.slice(0, 2).join(', ')} and ${m.length - 2} more` : m.join(', ')}</span>
       : <span>{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : howToSetUp(a) : <><SignHow a={a} /><SignB a={a} h={28} /><SignMore a={a} /></>}</span>}</div>
 }
+// Show the switches and account rows together so loading a row cannot move a switch under the pointer.
 function Agents() {
   const w = useWorld(), [wait, setWait] = useState(false), [done, setDone] = useState(false), mine = w.agents.filter((a) => !a.acp), good = mine.filter(ready), bad = mine.filter((a) => !ready(a))
   const check = async () => { setWait(true); setDone(false); const r = await tell({ cmd: 'agents.check', args: {} }); setWait(false); setDone(!!r) }
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 4000); return () => clearTimeout(t) }, [done])
   const act = <B icon="refresh-cw" off={wait} onClick={() => void check()}><span role="status">{wait ? 'Checking' : done ? 'Checked just now' : 'Check again'}</span></B>
   return <div className="set-in">
-    {good.length > 0 && <Block t="Ready to work" note="You sign in with each agent itself. One that is off isn’t offered for new tasks" act={act}>{good.map((a) => <Fragment key={a.kind}><Ready a={a} check={() => void check()} />{(a.key || a.old) && <Suspense fallback={null}><PayRow a={a} /></Suspense>}{(a.kind === 'claude' || a.kind === 'codex') && <Suspense fallback={null}><Accounts a={a} /></Suspense>}</Fragment>)}</Block>}
+    {good.length > 0 && <Block t="Ready to work" note="You sign in with each agent itself. One that is off isn’t offered for new tasks" act={act}>
+      {good.map((a) => <Fragment key={a.kind}><Ready a={a} check={() => void check()} />{(a.key || a.old) && <PayRow a={a} />}{(a.kind === 'claude' || a.kind === 'codex') && <Accounts a={a} />}</Fragment>)}
+      {good.some((a) => a.kind === 'claude' || a.kind === 'codex') && <p className="set-foot">These models are for main tasks. Claude Code and Codex choose their own subagent models.</p>}
+    </Block>}
     {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
-    <Suspense fallback={null}><More check={() => void check()} /></Suspense>
+    <More check={() => void check()} />
   </div>
 }
 
 // ---------- the whole
 
-// Three line icons that only stand here, from Lucide too.
-const lines = { models: '<path d="m12 14 4-4"/><path d="M3.340 19a10 10 0 1 1 17.320 0"/>', usage: '<path d="M5 21v-6M12 21V3M19 21V9"/>', resources: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M9 1.500V4M15 1.500V4M9 20v2.500M15 20v2.500M1.500 9H4M1.500 15H4M20 9h2.500M20 15h2.500"/>' }
+// Local line icons for the settings sidebar. Models, usage and resources are from Lucide.
+const lines = { heart: '<path d="M12 21C9 18 2 14 2 8.5a5 5 0 0 1 10-1 5 5 0 0 1 10 1C22 14 15 18 12 21Z"/>', models: '<path d="m12 14 4-4"/><path d="M3.340 19a10 10 0 1 1 17.320 0"/>', usage: '<path d="M5 21v-6M12 21V3M19 21V9"/>', resources: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M9 1.500V4M15 1.500V4M9 20v2.500M15 20v2.500M1.500 9H4M1.500 15H4M20 9h2.500M20 15h2.500"/>' }
 const Line16 = ({ n }: { n: keyof typeof lines }) => <svg aria-hidden className="i" width="16rem" height="16rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: lines[n] }} />
 /// A line between groups, as in the design. `finds`: what a page has, for the search, with other names for it.
 type Nav = { page: Page; t: string; icon: ReactNode; gap?: boolean; finds?: [string, string][] }
 const nav: Nav[] = [
-  { page: 'general', t: 'General', icon: <Icon n="settings" />, finds: [['Start Savrion with Windows', 'autostart startup boot sign in login tray background automations restart'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program']] },
+  { page: 'general', t: 'General', icon: <Icon n="settings" />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program']] },
   { page: 'look', t: 'Appearance', icon: <PaletteIcon /> }, { page: 'keys', t: 'Shortcuts', icon: <Icon n="keyboard" /> },
   { page: 'agents', t: 'Agents', icon: <Icon n="bot" />, gap: true },
   { page: 'plugins', t: 'Plugins', icon: <Icon n="component" />, finds: [['Skills, tool servers and plugins of your agents', 'mcp server skill plugin extension connector tools slash command add install switch off']] },
@@ -195,6 +207,7 @@ const nav: Nav[] = [
   { page: 'resources', t: 'Resources', icon: <Line16 n="resources" />, finds: [['What each task takes of this computer', 'memory ram cpu processor disk space slow sleep performance'], ['Kept after a delete', 'deleted files put back restore recover bin trash kept rescued full']] },
   { page: 'privacy', t: 'Privacy', icon: <Icon n="lock" />, finds: [['What leaves this computer', 'privacy data sent tracking telemetry anthropic openai crash'], ['What is kept here', 'chats storage size folder delete history files export'], ['What is kept out of chats', 'env secrets passwords keys tokens hidden']] },
   { page: 'old', t: 'Bring chats over', icon: <Icon n="history" />, finds: [['Projects and chats of Claude Code and Codex', 'import old chats sessions history migrate t3 code move other app']] },
+  { page: 'support', t: 'Support', icon: <Line16 n="heart" />, finds: [['Support Savrion', 'donate donation sponsor github help contribute']] },
 ]
 type Open = (p: Page, project?: Id) => void
 const Tabs = ({ page, open }: { page: Page; open: Open }) => <Seg tabs label="Appearance" value={page as 'look' | 'layout'} of={[['look', 'Look'], ['layout', 'Text and layout']]} set={open} />
@@ -212,7 +225,16 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
     agents: w.all.filter((a) => [fullName(a), 'sign in account version models add an agent acp', ...a.models.map((m) => m.name)].some((x) => x.toLowerCase().includes(f))),
     rules: (rules ?? []).filter((r) => r.text.toLowerCase().includes(f)), projects: [...w.projects.values()].filter((x) => x.name.toLowerCase().includes(f) || x.folder.toLowerCase().includes(f)),
   } : null
-  const finds = (x: Nav) => (x.finds ?? []).filter((y) => [x.t, ...y].some((z) => z.toLowerCase().includes(f)))
+  // The desktop returns null where General has no sound switch. Check once per search, not per keystroke.
+  const [hasSounds, setHasSounds] = useState(false), searching = !!f
+  useEffect(() => {
+    if (!searching) return
+    let active = true
+    void shell()?.notificationSounds?.().then(v => { if (active) setHasSounds(v !== null) },
+      () => { if (active) setHasSounds(false) })
+    return () => { active = false }
+  }, [searching])
+  const finds = (x: Nav) => (x.finds ?? []).filter((y) => (hasSounds || y[0] !== 'Notification sounds') && [x.t, ...y].some((z) => z.toLowerCase().includes(f)))
   const hits = (x: Nav) => (!hit ? 0 : x.page === 'look' ? hit.look.length : x.page === 'keys' ? hit.keys.length : x.page === 'agents' ? hit.agents.length : finds(x).length + (x.page === 'rules' ? hit.rules.length : 0))
   const sum = hit ? nav.reduce((n, x) => n + hits(x), hit.projects.length) : 0
   const title = hit ? `${count(sum, 'setting')} with “${q.trim()}”` : page === 'layout' ? 'Appearance' : page === 'project' ? (p ? shownName(p.name) : 'Project') : `${nav.find((x) => x.page === page)!.t}${page === 'rules' && p ? ` for ${shownName(p.name)}` : ''}`
@@ -250,7 +272,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
           {nav.filter((x) => finds(x).length).map((x) => <Block key={x.page} t={x.t}>{finds(x).map(([t]) => <button key={t} type="button" className="ln to" onClick={() => to(x.page)}>{x.icon}<span className="ln-t"><b><Found t={t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
           {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><Icon n="folder-git-2" /><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
           {!sum && <p className="nothing-s">No setting has that word. Try another one, such as “dark” or “font”.</p>}
-        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : page === 'agents' ? <Agents /> : <Suspense fallback={null}>{page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'plugins' ? <Plugins /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
+        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'plugins' ? <Plugins /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
       </section></div>
     </main>
     {s.sidebar === 'right' && side}

@@ -1,4 +1,5 @@
 import { arrived, remove } from './beside'
+import { editingQueue } from './chat'
 import { saveBeforeMove, takeBackDraft } from './composer'
 import { Menu } from './kit/kit'
 import type { WinSaid } from './link'
@@ -12,10 +13,30 @@ import { act, cols, go, medium, nextTask, openTask, say, sUi, togglePanel, ui, v
 /// Windows with one chat: what the desktop window says about them, and what you can do with them. The same file works in the main
 /// window and in those windows, where `mine` is the chat. The desktop side is chats.rs.
 
+const readyToMove = (id: Id) => {
+  if (!editingQueue(id)) return true
+  say('Finish editing the queued message before moving or closing this chat')
+  return false
+}
 const boxOf = (id: Id) => {
   const out: Record<string, string> = {}, k = 'draft:' + id
   for (let i = 0; i < localStorage.length; i++) { const n = localStorage.key(i)!; if (n === k || n.startsWith(k + ':')) out[n] = localStorage.getItem(n)! }
   return out
+}
+// The native close button can be pressed while a paste or a page capture is still saving.
+async function handOver(attempt: number) {
+  const send = shell()?.windows
+  if (!send || !mine) return
+  try {
+    const [, saved] = await Promise.all([act.save?.(), saveBeforeMove(mine)])
+    if (saved) {
+      if (!readyToMove(mine)) return await send({ do: 'blocked', attempt })
+      await send({ do: 'done', attempt, draft: boxOf(mine) })
+      return
+    }
+  } catch { /* Leave the draft with this window. */ }
+  await send({ do: 'blocked', attempt }).catch(() => {})
+  say('Couldn’t save your draft. Keep this window open and try again.')
 }
 export function hear(h: WinSaid) {
   if (h.is === 'list') {
@@ -23,13 +44,21 @@ export function hear(h: WinSaid) {
     const v = view(); if (!mine && 'task' in v && elsewhere(v.task)) vacate()
     wins.s.fire(); sWorld.fire(); sUi.fire()
   } else if (h.is === 'close') {
-    // What you typed goes along. A file that is still being added is waited for, as long as the window waits.
-    void Promise.allSettled([act.save?.(), mine && saveBeforeMove(mine)]).then(() => shell()?.windows?.({ do: 'done', draft: mine ? boxOf(mine) : {} }))
+    void handOver(h.attempt)
   } else if (h.is === 'left') {
-    takeBackDraft(h.task)
-    // Not only from the storage both windows have: what was written there last may come a moment later.
-    if (h.draft) { for (const k of Object.keys(boxOf(h.task))) if (!(k in h.draft)) localStorage.removeItem(k); for (const [k, v] of Object.entries(h.draft)) localStorage.setItem(k, v) }
-    for (const k of ['panel', 'panelW']) localStorage.removeItem(`${k}:${h.task}`)
+    // Shared storage can arrive later. If copying fails use the handover in memory.
+    try {
+      if (h.draft) {
+        const previous = boxOf(h.task)
+        for (const [k, v] of Object.entries(h.draft)) if (previous[k] !== v) localStorage.setItem(k, v)
+        for (const k of Object.keys(previous)) if (!(k in h.draft)) localStorage.removeItem(k)
+      }
+      takeBackDraft(h.task)
+    } catch {
+      const kept = takeBackDraft(h.task, h.draft ?? undefined)
+      say(kept ? 'Your draft is in this window. Keep it open until you can save.' : 'Couldn’t read this draft. Check the message before sending.')
+    }
+    try { for (const k of ['panel', 'panelW']) localStorage.removeItem(`${k}:${h.task}`) } catch { /* Optional layout preferences. */ }
     const t = world.tasks.get(h.task)
     if (t?.deleted) say(`“${short(t.title)}” is deleted`, { undo: () => void bringBack([t]) })
     else if (h.then === 'beside') arrived(h.task)
@@ -45,7 +74,7 @@ export async function popOut(id: Id, mouse = false) {
   const w = shell()?.windows, t = world.tasks.get(id); if (!w || !t) return
   if (elsewhere(id)) return void w({ do: 'open', task: id })
   // First this window lets go of it, with everything that stands in its box. So the chat is never open twice.
-  if (!(await saveBeforeMove(id)) || elsewhere(id)) return
+  if (!(await saveBeforeMove(id)) || elsewhere(id) || !readyToMove(id)) return
   wins.all = [...wins.all, { task: id, top: false, narrow: false }]
   const v = view(), was = v
   if (cols().includes(id)) remove(id)
@@ -56,7 +85,7 @@ export async function popOut(id: Id, mouse = false) {
 }
 // Wait before the desktop starts its short close timeout.
 const back = async (then: 'open' | 'beside' | 'nothing') => {
-  if (mine && await saveBeforeMove(mine)) void shell()?.windows?.({ do: 'leave', then })
+  if (mine && await saveBeforeMove(mine) && readyToMove(mine)) void shell()?.windows?.({ do: 'leave', then })
 }
 /// Ctrl Shift N: out of the main window, and from its own window back into it.
 export const ownKey = (t: Task | undefined) => { if (mine) back('open'); else if (t) void popOut(t.id) }

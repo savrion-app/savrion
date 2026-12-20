@@ -1,0 +1,60 @@
+/* The chosen mode and its explanation stay together as the page narrows. */
+.permissions .seg.big {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  padding: 3px;
+  border-radius: calc(10px * var(--rad));
+}
+.permissions .seg.big button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rem;
+  padding: 4px;
+  min-height: max(34px, 34rem);
+  font-size: 13rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.permissions .seg .i { color: var(--d) }
+.permissions .seg [aria-checked=true] .i { color: inherit }
+.permissions #permission-explainer { margin-top: 8px; color: var(--s) }
+.permissions #permission-explainer:has(strong) {
+  display: flex;
+  align-items: flex-start;
+  gap: 9rem;
+  padding: 10rem 12rem;
+  border-radius: calc(8px * var(--rad));
+  background: var(--r);
+  line-height: 19rem;
+  overflow-wrap: anywhere;
+}
+.permissions #permission-explainer .i { margin-top: 1rem; color: var(--amf) }
+.permissions #permission-explainer strong { display: block; color: var(--t); font-weight: 500 }
+.set-page .permissions .block:is(:first-child, :last-of-type) h2 { font-size: 13rem; letter-spacing: normal }
+.permissions .allow {
+  display: grid;
+  grid-template-columns: 20rem minmax(0, 1fr) auto auto;
+  min-height: calc(40rem + var(--more, 0px));
+}
+.permissions .allow-u { text-align: right }
+.permissions .allow-g h3 { min-height: 28rem; align-items: center }
+.permissions .set-foot { margin-top: 24px; align-items: flex-start }
+.permissions .set-foot .i { margin-top: 2rem }
+.permissions .ln { flex-wrap: nowrap }
+.permissions .ln-t { min-width: 0; overflow-wrap: anywhere }
+@container set (width < 840rem) {
+  .permissions .allow { grid-template-columns: 20rem minmax(0, 1fr) auto }
+  .permissions .allow-u { grid-column: 2; text-align: left }
+  .permissions .allow .b { grid-column: 3; grid-row: 1 / span 2 }
+}
+@container set (width < 480rem) {
+  .permissions .seg.big { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@container set (width < 260rem) {
+  .permissions .seg.big { grid-template-columns: minmax(0, 1fr) }
+  .permissions .allow .b { grid-column: 2; grid-row: 3; justify-self: start }
+  .permissions .allow { grid-template-columns: 20rem minmax(0, 1fr) }
+  .permissions .ln { flex-wrap: wrap }
+}

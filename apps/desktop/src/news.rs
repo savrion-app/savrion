@@ -7,6 +7,8 @@ use protocol::{
     TaskState,
 };
 use std::collections::HashMap;
+mod history;
+use history::{History, Occurrence};
 
 /// One thing to tell the user.
 #[derive(Debug, Clone, PartialEq)]
@@ -37,7 +39,7 @@ pub enum Notice {
 /// What can be shown outside the window. The real one is in toast.rs and main.rs, tests use their own.
 pub trait Outside: Send + Sync {
     /// Only while the window isn't in front.
-    fn tell(&self, notice: &Notice);
+    fn tell(&self, notice: &Notice, first: bool);
     fn take_back(&self, task: &Id);
     /// The tasks that wait for the user, newest first: the number on the taskbar and the tray.
     fn waiting(&self, tasks: &[(Id, String)]);
@@ -51,50 +53,97 @@ pub trait Outside: Send + Sync {
 pub struct News {
     tasks: HashMap<Id, Task>,
     /// Every automation, with its last run and whether Savrion switched it off.
-    autos: HashMap<Id, (Option<Id>, bool)>,
+    autos: HashMap<Id, LastAuto>,
+    history: History,
+    // At most one pending main-turn receipt per known task, across pipe writes.
+    finished: HashMap<Id, u64>,
 }
 
 impl News {
+    #[cfg(test)]
+    fn hear(&mut self, push: &Push) -> Vec<Notice> {
+        self.announcements(push)
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect()
+    }
+
     /// What there is to tell after this message of the engine. Nothing for what was already so before.
-    pub fn hear(&mut self, push: &Push) -> Vec<Notice> {
+    /// Record the identity before focus and mute checks, while the task still describes this event.
+    pub fn announcements(&mut self, push: &Push) -> Vec<(Notice, bool)> {
         let mut said = vec![];
         match push {
             Push::Snapshot { snapshot } => {
                 // After a new engine, only what changed in the meantime is news.
+                self.finished.clear();
                 let old = std::mem::take(&mut self.tasks);
                 for task in &snapshot.tasks {
                     if let Some(before) = old.get(&task.id) {
-                        said.extend(news(Some(before), task));
+                        said.extend(
+                            news(Some(before), task)
+                                .into_iter()
+                                .map(|n| self.history.task(task, n)),
+                        );
                     }
                     self.tasks.insert(task.id.clone(), task.clone());
                 }
                 let old_autos = std::mem::take(&mut self.autos);
                 for a in &snapshot.autos {
                     if let Some(before) = old_autos.get(&a.id) {
-                        said.extend(auto_news(Some(before), a));
+                        said.extend(
+                            auto_news(Some(before), a)
+                                .map(|n| self.history.automation(Some(before), a, n)),
+                        );
                     }
                     self.autos.insert(a.id.clone(), last(a));
                 }
                 said.extend(
                     old.keys()
                         .filter(|id| !self.tasks.contains_key(*id))
-                        .map(over),
+                        .map(|id| (over(id), false)),
                 );
             }
             Push::Changes { changes } => {
+                // The hub keeps only the last task state in a batch. A quick
+                // answer can skip Working, but its main turn receipt survives.
                 for change in changes {
                     match change {
+                        Change::Event { event }
+                            if event.helper.is_none()
+                                && matches!(event.body, protocol::Body::TurnDone { .. }) =>
+                        {
+                            if self.tasks.get(&event.task).is_some_and(|t| {
+                                t.deleted.is_none() && t.chat == event.chat && t.seq < event.seq
+                            }) {
+                                self.finished.insert(event.task.clone(), event.seq);
+                            }
+                        }
                         Change::Task { task } => {
-                            said.extend(news(self.tasks.get(&task.id), task));
+                            let end = self.finished.remove(&task.id);
+                            said.extend(
+                                after_turn(self.tasks.get(&task.id), task, end)
+                                    .into_iter()
+                                    .map(|n| self.history.task(task, n)),
+                            );
                             self.tasks.insert(task.id.clone(), task.clone());
                         }
                         Change::Auto { auto } => {
-                            said.extend(auto_news(self.autos.get(&auto.id), auto));
+                            let before = self.autos.get(&auto.id);
+                            said.extend(
+                                auto_news(before, auto)
+                                    .map(|n| self.history.automation(before, auto, n)),
+                            );
                             self.autos.insert(auto.id.clone(), last(auto));
                         }
+                        Change::AutoGone { id } => {
+                            self.autos.remove(id);
+                            self.history.forget(&format!("auto:{id}"));
+                        }
                         Change::TaskGone { id } => {
+                            self.finished.remove(id);
                             self.tasks.remove(id);
-                            said.push(over(id));
+                            self.history.forget(id);
+                            said.push((over(id), false));
                         }
                         _ => {}
                     }
@@ -114,6 +163,42 @@ impl News {
     }
 }
 
+impl History {
+    fn task(&mut self, t: &Task, n: Notice) -> (Notice, bool) {
+        let event = match &n {
+            Notice::Asked { question, .. } => Occurrence::Question {
+                chat: t.chat.clone(),
+                id: question.id.clone(),
+            },
+            Notice::Done { .. } | Notice::Failed { .. } => Occurrence::Result {
+                chat: t.chat.clone(),
+                since: t.since.clone(),
+                seq: t.seq,
+                state: t.state as u8,
+            },
+            Notice::Over { .. } => return (n, false),
+        };
+        (n, self.first(&t.id, event))
+    }
+
+    fn automation(
+        &mut self,
+        before: Option<&LastAuto>,
+        a: &Automation,
+        n: Notice,
+    ) -> (Notice, bool) {
+        // A pause without a new run has no event ID. A run that triggers a
+        // pause does, so a replay of that run should stay quiet.
+        let first = a.runs.last().is_none_or(|r| {
+            if before.and_then(|b| b.run.as_ref()) == Some(&r.id) {
+                return true;
+            }
+            self.first(&format!("auto:{}", a.id), Occurrence::Run(r.id.clone()))
+        });
+        (n, first)
+    }
+}
+
 /// Without a look at it nothing goes on. "Answered" is left out: the page knows if it was read, we don't.
 fn waits(t: &Task) -> bool {
     t.deleted.is_none()
@@ -123,22 +208,49 @@ fn waits(t: &Task) -> bool {
         )
 }
 
-fn last(a: &Automation) -> (Option<Id>, bool) {
-    (a.runs.last().map(|r| r.id.clone()), a.paused.is_some())
+struct LastAuto {
+    run: Option<Id>,
+    paused: bool,
+    idle: bool,
+}
+
+fn last(a: &Automation) -> LastAuto {
+    LastAuto {
+        run: a.runs.last().map(|r| r.id.clone()),
+        paused: a.paused.is_some(),
+        idle: !a.on && a.running.is_none(),
+    }
 }
 
 /// What no task tells: an automation that failed before it had one, that reached the user's limit, or that was switched off.
 /// Its place in a notice is `auto:` and its id.
-fn auto_news(before: Option<&(Option<Id>, bool)>, a: &Automation) -> Option<Notice> {
-    let (before, now) = (before?, last(a));
-    let run = a.runs.last().filter(|_| before.0 != now.0);
+fn auto_news(before: Option<&LastAuto>, a: &Automation) -> Option<Notice> {
+    let before = before?;
+    let run = a.runs.last().filter(|r| before.run.as_ref() != Some(&r.id));
+    // A scheduled run can only start while enabled. If we last saw the
+    // automation paused and idle, a later automatic run proves a missed
+    // resume. Run now can start while paused, so its ID alone is insufficient.
+    let resumed = |r: &protocol::AutoRun| {
+        before.idle
+            && !a.on
+            && matches!(
+                &r.why,
+                protocol::AutoWhy::Time {}
+                    | protocol::AutoWhy::Task { .. }
+                    | protocol::AutoWhy::Files { .. }
+            )
+            && before
+                .run
+                .as_ref()
+                .is_some_and(|id| a.runs.iter().any(|old| &old.id == id))
+    };
     let told = |state, text: &str| match state {
         AutoState::Failed => run.is_some_and(|r| r.task.is_none()),
         AutoState::Stopped => text.starts_with("Stopped at your limit"),
         _ => false,
     };
     let text = match (&a.paused, run) {
-        (Some(why), _) if !before.1 => why.clone(),
+        (Some(why), _) if !before.paused || run.is_some_and(resumed) => why.clone(),
         (_, Some(r)) if told(r.state, &r.text) => r.text.clone(),
         _ => return None,
     };
@@ -151,7 +263,27 @@ fn over(id: &Id) -> Notice {
 }
 
 fn news(before: Option<&Task>, t: &Task) -> Vec<Notice> {
+    after_turn(before, t, None)
+}
+
+fn after_turn(before: Option<&Task>, t: &Task, end: Option<u64>) -> Vec<Notice> {
+    let answered_again = before.is_some_and(|b| {
+        b.deleted.is_none()
+            && b.chat == t.chat
+            && end.is_some_and(|seq| b.seq < seq && seq <= t.seq)
+    });
     let was = |state| before.is_some_and(|b| b.state == state);
+    // Reconnect may skip Working. A cancelled schedule or a settings edit can
+    // change the queue or sequence, but neither starts a new state interval.
+    let scheduled = |task: &Task| task.queue.first().is_some_and(|q| q.schedule.is_some());
+    let first_answer = t.state == TaskState::Answered
+        && before.is_some_and(|b| {
+            b.state == TaskState::Answered
+                && b.chat == t.chat
+                && scheduled(b)
+                && t.since != b.since
+                && t.seq > b.seq
+        });
     let question = |t: &Task| t.question.as_ref().map(|q| q.id.clone());
     let mut said = vec![];
     if before.is_some_and(|b| waits(b) && (b.state != t.state || question(b) != question(t)))
@@ -175,7 +307,13 @@ fn news(before: Option<&Task>, t: &Task) -> Vec<Notice> {
                 });
             }
         }
-        TaskState::Ready | TaskState::Answered | TaskState::Done if !was(t.state) => {
+        // Imported history arrives as Answered before anyone continues it here.
+        TaskState::Answered if t.put.from.as_ref().is_some_and(|from| !from.on) => {}
+        // A scheduled first message waits in Answered. It has no answer yet.
+        TaskState::Answered if scheduled(t) => {}
+        TaskState::Ready | TaskState::Answered | TaskState::Done
+            if !was(t.state) || first_answer || answered_again =>
+        {
             said.push(Notice::Done {
                 task,
                 title,
@@ -183,7 +321,18 @@ fn news(before: Option<&Task>, t: &Task) -> Vec<Notice> {
                 merges: t.state == TaskState::Ready,
             });
         }
-        TaskState::Failed if !was(TaskState::Failed) => {
+        // A scheduled retry can miss Starting on reconnect and fail before
+        // writing a chat event. Require a later state interval in the same chat.
+        TaskState::Failed
+            if !was(TaskState::Failed)
+                || before.is_some_and(|b| {
+                    b.deleted.is_none()
+                        && b.chat == t.chat
+                        && scheduled(b)
+                        && t.since > b.since
+                        && (t.seq > b.seq || (t.seq == b.seq && scheduled(t)))
+                }) =>
+        {
             let text = t
                 .problem
                 .as_ref()
@@ -445,6 +594,7 @@ mod tests {
             also: vec![],
             no_undo: vec![],
             subagents: 0,
+            subagent_model: None,
             asked_by: None,
             put: Default::default(),
             solve: None,
@@ -519,6 +669,364 @@ mod tests {
                 caps: vec![],
             },
         }
+    }
+
+    #[test]
+    fn scheduled_arrival_review_and_cancellation_have_no_answer_to_announce() {
+        let mut n = News::default();
+        let mut pending = scheduled();
+        assert!(n.announcements(&change(pending.clone())).is_empty());
+        pending.seq += 1;
+        pending.queue[0].schedule.as_mut().unwrap().review = true;
+        assert!(n.announcements(&change(pending.clone())).is_empty());
+        let mut restarted = News::default();
+        assert!(
+            restarted
+                .announcements(&world(vec![pending.clone()]))
+                .is_empty()
+        );
+        pending.queue.clear();
+        assert!(restarted.announcements(&world(vec![pending])).is_empty());
+        assert!(restarted.waiting().is_empty());
+    }
+
+    fn scheduled() -> Task {
+        let mut t = task("later", TaskState::Answered);
+        t.queue.push(Queued {
+            id: "first".into(),
+            text: "Check the change".into(),
+            files: vec![],
+            when: When::WhenDone,
+            until: None,
+            limit: None,
+            schedule: Some(Schedule {
+                at: 1_800_000_000_000,
+                revision: "approved".into(),
+                review: false,
+                after_plan: None,
+            }),
+        });
+        t
+    }
+
+    #[test]
+    fn scheduled_retry_can_fail_again_before_the_agent_reads_anything() {
+        let mut n = News::default();
+        let mut draft = scheduled();
+        draft.state = TaskState::Failed;
+        draft.problem = Some(Problem {
+            kind: ProblemKind::Offline,
+            text: "Connection lost".into(),
+            detail: None,
+        });
+        draft.queue[0].schedule.as_mut().unwrap().review = true;
+        let old = world(vec![draft.clone()]);
+        assert!(n.announcements(&old).is_empty());
+
+        // Approval rotates the revision. The retry has not started yet.
+        draft.queue[0].schedule.as_mut().unwrap().revision = "retry".into();
+        assert!(n.announcements(&change(draft.clone())).is_empty());
+
+        // Starting was missed. A failed handoff writes no new chat event.
+        draft.since = "2026-12-15T00:00:02.000Z".into();
+        draft.queue[0].schedule.as_mut().unwrap().revision = "held".into();
+        let failed = world(vec![draft.clone()]);
+        assert!(matches!(
+            n.announcements(&failed).as_slice(),
+            [(Notice::Failed { text, .. }, true)] if text == "Connection lost"
+        ));
+        assert!(n.announcements(&failed).is_empty());
+        assert!(n.announcements(&old).is_empty());
+        assert!(matches!(
+            n.announcements(&failed).as_slice(),
+            [(Notice::Failed { .. }, false)]
+        ));
+
+        // If the retry reached the agent, its queue entry is already gone.
+        draft.queue.clear();
+        draft.seq += 2;
+        draft.since = "2026-12-15T00:00:03.000Z".into();
+        assert!(matches!(
+            n.announcements(&world(vec![draft.clone()])).as_slice(),
+            [(Notice::Failed { .. }, true)]
+        ));
+        // Ordinary unscheduled reconnects keep the previous behavior.
+        draft.since = "2026-12-15T00:00:04.000Z".into();
+        draft.seq += 1;
+        assert!(n.announcements(&world(vec![draft])).is_empty());
+    }
+
+    #[test]
+    fn scheduled_retry_ignores_other_chats_and_stale_or_cancelled_drafts() {
+        let mut before = scheduled();
+        before.state = TaskState::Failed;
+        before.seq = 5;
+        let mut after = before.clone();
+        after.queue.clear();
+        assert!(news(Some(&before), &after).is_empty());
+        after.since = "2026-12-15T00:00:02.000Z".into();
+        assert!(news(Some(&before), &after).is_empty());
+        after.queue = before.queue.clone();
+        after.seq -= 1;
+        assert!(news(Some(&before), &after).is_empty());
+        after.seq = before.seq;
+        after.chat = "different".into();
+        assert!(news(Some(&before), &after).is_empty());
+    }
+
+    #[test]
+    fn scheduled_answer_after_a_missed_working_state_sounds_once() {
+        let mut n = News::default();
+        let pending = scheduled();
+        let old = world(vec![pending.clone()]);
+        assert!(n.announcements(&old).is_empty());
+        let mut answer = pending;
+        answer.queue.clear();
+        answer.seq = 5;
+        answer.since = "2026-12-15T12:00:02.000Z".into();
+        let answered = world(vec![answer.clone()]);
+        assert!(matches!(
+            n.announcements(&answered).as_slice(),
+            [(Notice::Done { .. }, true)]
+        ));
+        assert!(n.announcements(&answered).is_empty());
+        assert!(n.announcements(&old).is_empty());
+        assert!(matches!(
+            n.announcements(&answered).as_slice(),
+            [(Notice::Done { .. }, false)]
+        ));
+        let mut restarted = News::default();
+        assert!(restarted.announcements(&answered).is_empty());
+        answer.seq += 1;
+        assert!(restarted.announcements(&change(answer)).is_empty());
+    }
+
+    #[test]
+    fn scheduled_result_requests_sound_once_in_the_windows_notice() {
+        let data = tempfile::tempdir().unwrap();
+        let log = data.path().join("outside.txt");
+        let output = crate::shell::Seam(log.clone());
+        let choices = serde_json::json!({
+            "revision":1, "enabled":true, "asked":false, "done":true,
+            "failed":false, "automation":false, "tray":false
+        });
+        std::fs::write(data.path().join("notification-sounds"), choices.to_string()).unwrap();
+        let pending = scheduled();
+        let mut answer = pending.clone();
+        answer.queue.clear();
+        answer.seq = 5;
+        answer.since = "2026-12-15T12:00:02.000Z".into();
+        let old = world(vec![pending]);
+        let result = world(vec![answer]);
+        let mut n = News::default();
+        for update in [&old, &result, &old, &result] {
+            for (notice, first) in n.announcements(update) {
+                output.tell(&notice, first);
+            }
+        }
+        let xml = std::fs::read_to_string(log).unwrap();
+        let lines: Vec<_> = xml.lines().collect();
+        assert_eq!(lines.len(), 2);
+        let silent = r#"<audio silent="true"/>"#;
+        assert!(lines[0].contains("</toast>") && !lines[0].contains(silent));
+        assert!(lines[1].contains(silent));
+        assert_eq!(lines[1].replace(silent, ""), lines[0]);
+    }
+
+    #[test]
+    fn reconnect_keeps_the_notice_but_silences_a_repeated_sound() {
+        let mut news = News::default();
+        let working = task("a", TaskState::Working);
+        let ask = asking("a", "npm test");
+        let old = world(vec![working.clone()]);
+        assert!(news.announcements(&old).is_empty());
+        let spoken = |events: Vec<(Notice, bool)>| {
+            events
+                .into_iter()
+                .filter_map(|(n, first)| (!matches!(n, Notice::Over { .. })).then_some(first))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(spoken(news.announcements(&change(ask.clone()))), [true]);
+        news.announcements(&old);
+        assert_eq!(spoken(news.announcements(&world(vec![ask]))), [false]);
+        assert_eq!(
+            spoken(news.announcements(&change(asking("a", "npm run build")))),
+            [true]
+        );
+        for state in [TaskState::Done, TaskState::Failed] {
+            let mut first = task("a", state);
+            first.seq = 20;
+            let batch = Push::Changes {
+                changes: vec![
+                    Change::Task {
+                        task: first.clone(),
+                    },
+                    Change::Task {
+                        task: working.clone(),
+                    },
+                    Change::Task {
+                        task: first.clone(),
+                    },
+                ],
+            };
+            assert_eq!(spoken(news.announcements(&batch)), [true, false]);
+            news.announcements(&old);
+            first.seq += 1;
+            assert_eq!(spoken(news.announcements(&change(first))), [true]);
+        }
+    }
+
+    #[test]
+    fn fast_answers_match_only_their_own_main_turn_across_batches() {
+        let mut n = News::default();
+        let mut a = task("a", TaskState::Answered);
+        let mut b = task("b", TaskState::Ready);
+        b.chat = "d".into();
+        let old = world(vec![a.clone(), b.clone()]);
+        assert!(n.announcements(&old).is_empty());
+        a.seq = 5;
+        b.seq = 6;
+        let done = |t: &Task, helper: Option<Id>| Change::Event {
+            event: Event {
+                v: 1,
+                seq: t.seq,
+                at: t.since.clone(),
+                task: t.id.clone(),
+                chat: t.chat.clone(),
+                turn: 2,
+                helper,
+                body: Body::TurnDone {
+                    ms: 10,
+                    lines: t.lines,
+                },
+            },
+        };
+        // The writer can flush after the receipt but before the task update.
+        let mut split = News::default();
+        assert!(split.announcements(&old).is_empty());
+        let receipt = Push::Changes {
+            changes: vec![done(&a, None)],
+        };
+        assert!(split.announcements(&receipt).is_empty());
+        assert!(split.announcements(&change(b.clone())).is_empty());
+        assert!(matches!(
+            split.announcements(&change(a.clone())).as_slice(),
+            [(Notice::Done { task, .. }, true)] if task == "a"
+        ));
+        assert!(split.announcements(&receipt).is_empty());
+        assert!(split.announcements(&change(a.clone())).is_empty());
+
+        // Reconnecting between the two messages invalidates the old receipt.
+        let mut reconnect = News::default();
+        assert!(reconnect.announcements(&old).is_empty());
+        assert!(reconnect.announcements(&receipt).is_empty());
+        assert!(reconnect.announcements(&old).is_empty());
+        assert!(reconnect.announcements(&change(a.clone())).is_empty());
+
+        // A matching task ID alone is not enough if the chat changed.
+        assert!(reconnect.announcements(&old).is_empty());
+        assert!(reconnect.announcements(&receipt).is_empty());
+        let mut switched = a.clone();
+        switched.chat = "different".into();
+        assert!(reconnect.announcements(&change(switched)).is_empty());
+
+        // A removed task cannot pass a receipt to a restored task with the same ID.
+        assert!(reconnect.announcements(&old).is_empty());
+        assert!(reconnect.announcements(&receipt).is_empty());
+        reconnect.announcements(&Push::Changes {
+            changes: vec![Change::TaskGone { id: a.id.clone() }],
+        });
+        assert!(reconnect.finished.is_empty());
+
+        // The hub coalesces Working away, but the two turn receipts remain.
+        let batch = Push::Changes {
+            changes: vec![
+                done(&a, None),
+                done(&b, None),
+                Change::Task { task: b.clone() },
+                Change::Task { task: a.clone() },
+            ],
+        };
+        assert!(matches!(
+            n.announcements(&batch).as_slice(),
+            [(Notice::Done { task: x, .. }, true), (Notice::Done { task: y, .. }, true)]
+                if x == "b" && y == "a"
+        ));
+        assert!(n.announcements(&batch).is_empty());
+        assert!(n.announcements(&old).is_empty());
+        assert!(matches!(
+            n.announcements(&batch).as_slice(),
+            [(Notice::Done { .. }, false), (Notice::Done { .. }, false)]
+        ));
+
+        let previous = a.clone();
+        a.seq += 1;
+        let mut other = a.clone();
+        other.chat = "old-chat".into();
+        for event in [
+            done(&previous, None),
+            done(&other, None),
+            done(&a, Some("helper".into())),
+        ] {
+            assert!(
+                n.announcements(&world(vec![previous.clone(), b.clone()]))
+                    .is_empty()
+            );
+            let update = Push::Changes {
+                changes: vec![event, Change::Task { task: a.clone() }],
+            };
+            assert!(n.announcements(&update).is_empty());
+        }
+    }
+
+    #[test]
+    fn importing_a_batch_of_old_chats_is_not_a_batch_of_answers() {
+        let mut n = News::default();
+        let mut old = task("old", TaskState::Answered);
+        old.put.from = Some(OldFrom {
+            agent: AgentKind::Fake,
+            folder: String::new(),
+            gone: false,
+            on: false,
+        });
+        let mut other = old.clone();
+        other.id = "other".into();
+        other.chat = "other-chat".into();
+        let batch = Push::Changes {
+            changes: vec![
+                Change::Task { task: old.clone() },
+                Change::Task { task: other },
+                Change::Task {
+                    task: task("live", TaskState::Done),
+                },
+            ],
+        };
+        assert!(matches!(
+            n.announcements(&batch).as_slice(),
+            [(Notice::Done { task, .. }, true)] if task == "live"
+        ));
+        old.put.from.as_mut().unwrap().on = true;
+        old.state = TaskState::Working;
+        assert!(n.announcements(&change(old.clone())).is_empty());
+        old.state = TaskState::Answered;
+        old.seq += 3;
+        assert!(matches!(
+            n.announcements(&change(old)).as_slice(),
+            [(Notice::Done { task, .. }, true)] if task == "old"
+        ));
+    }
+
+    #[test]
+    fn old_tasks_do_not_allocate_sound_history() {
+        let mut news = News::default();
+        let old = world(
+            (0..5000)
+                .map(|id| task(&id.to_string(), TaskState::Done))
+                .collect(),
+        );
+        assert!(news.announcements(&old).is_empty());
+        assert!(news.announcements(&old).is_empty());
+        assert!(news.history.is_empty());
     }
 
     #[test]
@@ -614,6 +1122,89 @@ mod tests {
         };
         assert_eq!((task.as_str(), text.as_str()), ("auto:x", "Code 1"));
         assert!(toast(&told[0]).unwrap().1.contains("open|auto:x"));
+
+        // A pause caused by a new failed run has a run ID. Keep its replay quiet.
+        let mut replay = News::default();
+        let before = auto(vec![run("7", "failed", Some("t"), "No")], None);
+        let pause = |id: &str| {
+            auto(
+                vec![run(id, "failed", Some("t"), "No")],
+                Some("It failed 3 times in a row, so Savrion switched it off, as you chose"),
+            )
+        };
+        let spoken = |n: &mut News, event: &Push| {
+            let notices = n.announcements(event);
+            let [(Notice::Failed { .. }, first)] = notices.as_slice() else {
+                panic!("{notices:?}")
+            };
+            *first
+        };
+        assert!(replay.announcements(&before).is_empty());
+        assert!(spoken(&mut replay, &pause("8")));
+        assert!(replay.announcements(&before).is_empty());
+        assert!(!spoken(&mut replay, &pause("8")));
+        assert!(replay.announcements(&before).is_empty());
+        assert!(spoken(&mut replay, &pause("9")));
+
+        // A user enabled a paused automation while the desktop was reconnecting.
+        // Another timer ran and failed. The pause reason is identical.
+        let paused = |ids: &[&str], manual: bool| {
+            let runs = ids
+                .iter()
+                .copied()
+                .map(|id| run(id, "failed", Some(id), "No"))
+                .collect();
+            let Push::Changes { mut changes } = auto(
+                runs,
+                Some("It failed once, so Savrion switched it off, as you chose"),
+            ) else {
+                unreachable!()
+            };
+            let Change::Auto { mut auto } = changes.remove(0) else {
+                unreachable!()
+            };
+            auto.plan.starts = Starts::Time {
+                every: Every::Day { at: 480 },
+            };
+            auto.plan.pause_after = Some(1);
+            auto.on = false;
+            auto.fails = if manual { 2 } else { 1 };
+            if manual {
+                auto.runs.last_mut().unwrap().why = AutoWhy::Hand {};
+            }
+            let Push::Snapshot { mut snapshot } = world(vec![]) else {
+                unreachable!()
+            };
+            snapshot.autos.push(auto);
+            Push::Snapshot { snapshot }
+        };
+        let old = paused(&["10"], false);
+        let fresh = paused(&["10", "11"], false);
+        let mut missed = News::default();
+        assert!(missed.announcements(&old).is_empty());
+        assert!(spoken(&mut missed, &fresh));
+        assert!(missed.announcements(&fresh).is_empty());
+        assert!(missed.announcements(&old).is_empty());
+        assert!(!spoken(&mut missed, &fresh));
+
+        // Run now works while switched off. Missing history cannot prove order.
+        let mut unknown = News::default();
+        assert!(unknown.announcements(&old).is_empty());
+        assert!(
+            unknown
+                .announcements(&paused(&["10", "12"], true))
+                .is_empty()
+        );
+        assert!(unknown.announcements(&paused(&["15"], false)).is_empty());
+
+        // A genuine pause without a new run may happen after a manual resume.
+        let resumed = auto(vec![run("9", "failed", Some("t"), "No")], None);
+        let independent = auto(
+            vec![run("9", "failed", Some("t"), "No")],
+            Some("Check access"),
+        );
+        assert!(replay.announcements(&resumed).is_empty());
+        assert!(spoken(&mut replay, &independent));
         // Its task tells this itself.
         assert!(
             n.hear(&auto(vec![run("3", "failed", Some("t"), "No")], None))

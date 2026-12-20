@@ -30,6 +30,7 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
     }
     let now = time::now();
     let mut new = old.clone();
+    new.subagent_model = None;
     new.id = time::new_id();
     new.chat = time::new_id();
     new.title = named(&old.title);

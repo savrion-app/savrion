@@ -86,15 +86,23 @@ await withEdge(async (p) => {
     await until(p, `!document.querySelector('${q}')`, `${what} is gone again`, 3000)
   }
   const max = async () => { await p.key('n', { ctrl: true }); await wait(300); await p.run(`document.querySelector('.start [aria-haspopup=dialog]').click()`); await wait(300); await p.run(`(async () => { const b = document.querySelector('.bar[role=slider]'); b.focus(); for (let i = 0; i < 5; i++) { key('ArrowLeft'); await sleep(30) } for (let i = 0; i < 5; i++) { key('ArrowRight'); await sleep(30) } })()`) }
-  await p.open('?full&speed=50'); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(`localStorage.setItem('settings', JSON.stringify({ planet: 'both' }))`); await p.open('?full&speed=50', true); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(800)
+  await p.open('?full&speed=50'); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(`localStorage.setItem('settings', JSON.stringify({ planet: 'both' }))`); await p.open('?full&speed=50&keep', true); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(800)
   await max(); await light('.spark', 'sparks at Max'); await p.key('Escape'); await wait(300)
   await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1400, y: 300 }); await wait(100)
   assert.match(await p.run(`document.querySelector('.start .sky .turn').style.rotate`), /^[1-9]/, 'the planet follows the mouse')
   await p.run(`task('Fix double charge on retry').click()`); await wait(600)
+  // A full list can leave 150px or less below the tasks. The planet then stays mounted but CSS hides it.
+  const showHorizon = async () => {
+    await p.size(1440, 1200)
+    await until(p, `document.querySelector('.side .horizon .planet')?.getBoundingClientRect().width > 0`, 'a visible sidebar planet before merging')
+  }
+  await showHorizon()
   await p.run(`[...document.querySelectorAll('main button')].find((b) => /^Merge into/.test(b.textContent.trim())).click()`)
+  assert.ok(await p.run(() => document.querySelector('.side .horizon > div') !== null), 'the saved sidebar planet is present')
   // It doesn't need you any more, so the count of the overview rolls down.
   await until(p, `document.querySelector('.ov-count.rolling')?.dataset.now === '6'`, 'a count that rolls', 2000)
   await light('.side .horizon .shoot', 'a shooting star after the merge', 14_000)
+  await p.size(1440, 900)
   // Everything that needs you goes at once: the overview's planet lights up.
   await p.run(`(async () => { const press = async (q, t) => { for (let i = 0; i < 400; i++) { const b = [...document.querySelectorAll(q)].find((b) => t.test(b.textContent)); if (b) return b.click(); await sleep(50) } throw new Error('Not there: ' + q + t) }; for (const b of document.querySelectorAll('.side .nav.task.you')) b.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); await sleep(100); [...document.querySelectorAll('.side > .nav')].find((b) => /Overview/.test(b.textContent)).click(); await sleep(600);
     document.querySelector('.picks [aria-haspopup=menu]').click(); await sleep(200); await press('.menu [role^=menuitem], .menu button', /delete/i);
@@ -107,7 +115,7 @@ await withEdge(async (p) => {
 
   // With the sidebar on the right: it slides in from the right, the planet's light comes from there, the switch itself fades,
   // and fast switches still leave nothing behind.
-  const right = async (q) => { await p.open(q); await p.run(`localStorage.setItem('settings', JSON.stringify({ sidebar: 'right', planet: 'both' }))`); await p.open(q, true); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(800) }
+  const right = async (q) => { await p.open(q); await p.run(`localStorage.setItem('settings', JSON.stringify({ sidebar: 'right', planet: 'both' }))`); await p.open(q + "&keep", true); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(800) }
   await right('?full&speed=50')
   assert.equal(await p.run(`document.documentElement.dataset.side`), 'right')
   assert.equal(await p.run(`getComputedStyle(document.querySelector('.start .sky .turn')).animationName`), 'dawn-r', 'the sun rises from the right')
@@ -117,11 +125,13 @@ await withEdge(async (p) => {
   assert.ok((await from()) > 0, 'the sidebar slides in from the right')
   await wait(400)
   await p.run(`task('Fix double charge on retry').click()`); await wait(600)
+  await showHorizon()
   await p.run(`[...document.querySelectorAll('main button')].find((b) => /^Merge into/.test(b.textContent.trim())).click()`)
   await until(p, `!!document.querySelector('.side .horizon .shoot')`, 'a shooting star on the right', 14_000)
   const shoot = await p.run(`(() => { const k = document.querySelector('.side .horizon .shoot').getAnimations()[0].effect.getKeyframes(), x = (t) => parseFloat(t.split('translate(')[1]); return { a: x(k[0].transform), b: x(k.at(-1).transform), flip: k[0].transform.includes('scale(-1, 1)') } })()`)
   assert.ok(shoot.flip && shoot.a < shoot.b, 'the shooting star comes from the chat, now on the left')
   await light('.side .horizon .shoot', 'the shooting star on the right', 100)
+  await p.size(1440, 900)
   // The switch itself fades like a theme, and is kept.
   await p.run(`(async () => { key(',',{c:1}); await sleep(300); document.querySelectorAll('[role=tab]')[1].click(); await sleep(400) })()`)
   const flipTo = (t) => p.run(`(async () => { [...document.querySelectorAll('[role=radiogroup][aria-label=Sidebar] button')].find((b) => b.textContent === '${t}').click(); await sleep(0); return !!document.querySelector('.old.veil') })()`)

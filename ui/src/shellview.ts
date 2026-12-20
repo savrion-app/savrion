@@ -1,3 +1,4 @@
+import { shortcutLabel, terminalAction, terminalShortcut as forApp } from './command'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -36,11 +37,7 @@ const look = () => ({ theme: theme(), fontFamily: css('--mono'), fontSize: Math.
 /// What the part around the screen does with what happens in it.
 export type Ears = { web: (url: string) => void; file: (path: string, line?: number) => void; find: () => void; paste: (text: string) => void; failed: (p: Problem) => void }
 
-/// Keys that are always the app's own. Everything else goes to what runs in the terminal.
-export function forApp(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey'>): boolean {
-  const c = e.ctrlKey && !e.altKey
-  return (c && e.shiftKey && !/^[cv]$/i.test(e.key)) || (c && (['Tab', '`', '+', '=', '-', '0', ',', '/'].includes(e.key) || e.code === 'Backquote')) || (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'b') || (!e.ctrlKey && !e.altKey && (e.key === 'F6' || e.key === 'F11'))
-}
+export { forApp }
 
 /// Until Windows 11 the terminal of Windows breaks long lines itself and draws them again after a new width. xterm.js has to know,
 /// or else both do it and lines double. Windows 11 calls itself 13 or higher here.
@@ -90,17 +87,17 @@ export class Screen {
 
   private key(e: KeyboardEvent): boolean {
     if (e.type !== 'keydown') return true
-    if (forApp(e)) return false
-    const k = e.key.toLowerCase(), c = e.ctrlKey && !e.altKey
-    if (c && k === 'c' && (e.shiftKey || this.x.hasSelection())) { e.preventDefault(); this.copy(); return false }
-    // The browser pastes by itself, and then it comes here as a paste.
-    if ((c && k === 'v') || (e.shiftKey && k === 'insert')) return false
-    if (c && !e.shiftKey && k === 'insert') { this.copy(); return false }
-    if (c && !e.shiftKey && k === 'f') { e.preventDefault(); this.ears?.find(); return false }
-    return true
+    switch (terminalAction(e, this.x.hasSelection())) {
+      case 'host': return false
+      case 'copy': e.preventDefault(); this.copy(); return false
+      // Browser paste reaches the existing multiline confirmation through the paste listener.
+      case 'paste': return false
+      case 'find': e.preventDefault(); this.ears?.find(); return false
+      case 'shell': return true
+    }
   }
   copy() { const t = this.x.getSelection(); if (t) { copy(t); this.x.clearSelection() } }
-  private hint(on: boolean) { this.host.title = on ? 'Ctrl click to open' : '' }
+  private hint(on: boolean) { this.host.title = on ? shortcutLabel('Ctrl click to open') : '' }
   private web(e: MouseEvent, url: string) { if (e.ctrlKey || e.metaKey) this.ears?.web(url) }
   private files(y: number): ILink[] | undefined {
     const line = this.x.buffer.active.getLine(y - 1); if (!line) return

@@ -133,11 +133,12 @@ fn wanted(range: &str, all: u64) -> Option<(u64, u64)> {
 /// Judged by its real name.
 fn secret(found: &Path, top: &Path) -> Option<bool> {
     let top = top.canonicalize().ok()?;
-    let hidden = found
-        .strip_prefix(&top)
-        .ok()?
-        .components()
-        .any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
+    let hidden = found.strip_prefix(&top).ok()?.components().any(|c| {
+        let name = c.as_os_str().to_string_lossy();
+        name.starts_with('.')
+            || name.eq_ignore_ascii_case("auth.json")
+            || name.eq_ignore_ascii_case("credentials.json")
+    });
     Some(hidden)
 }
 
@@ -184,8 +185,13 @@ fn kind_of(file: &Path) -> Option<&'static str> {
 /// What a page says about where an element was written, checked: the file really is in the project. `named` is a whole path or one
 /// from the top. The page can say anything, so nothing outside the folder is even looked for.
 pub fn known(top: &Path, named: &str) -> Option<String> {
+    known_path(top, named.split(['?', '#']).next()?)
+}
+
+/// URL syntax has already been removed. Keep literal punctuation in decoded names.
+pub fn known_path(top: &Path, named: &str) -> Option<String> {
     let top = files::plain(&top.canonicalize().ok()?);
-    let clean = named.split(['?', '#']).next()?.replace('\\', "/");
+    let clean = named.replace('\\', "/");
     let front = format!("{}/", top.to_string_lossy().replace('\\', "/"));
     let rest = match clean.get(..front.len()) {
         Some(f) if f.eq_ignore_ascii_case(&front) => &clean[front.len()..],
@@ -300,6 +306,10 @@ mod tests {
         assert_eq!(get("/").status, 200);
         assert!(get("/").headers.contains("text/html"));
         assert_eq!(get("/a%20b/").bytes, b"deep");
+        fs::write(dir.path().join("a b/page#2.html"), "right page").unwrap();
+        let link = address("task", "a b/page#2.html").unwrap();
+        assert_eq!(link.path(), "/a%20b/page%232.html");
+        assert_eq!(get(link.path()).bytes, b"right page");
         assert!(get("/a%20b/app.js").headers.contains("javascript"));
         for p in [
             "/.env",
@@ -324,6 +334,33 @@ mod tests {
         ] {
             assert_eq!(get(p).status, 404, "{p}");
         }
+    }
+
+    #[test]
+    fn preview_keeps_sign_in_json_private() {
+        let dir = site();
+        let top = dir.path();
+        for name in [
+            "credentials.json",
+            "auth.json",
+            "a b/CrEdEnTiAlS.JsOn",
+            "a b/AUTH.JSON",
+            "data.json",
+        ] {
+            fs::write(top.join(name), b"{}").unwrap();
+        }
+        for path in [
+            "/credentials.json",
+            "/auth.json",
+            "/a%20b/CrEdEnTiAlS.JsOn",
+            "/a%20b/%41UTH.JSON",
+        ] {
+            for range in [None, Some("bytes=0-0")] {
+                assert_eq!(answer(top, "", path, range).status, 404, "{path}");
+            }
+        }
+        assert_eq!(known(top, "/auth.json"), None);
+        assert_eq!(answer(top, "", "/data.json", None).bytes, b"{}");
     }
 
     #[test]

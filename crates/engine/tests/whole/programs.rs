@@ -107,6 +107,38 @@ fn one<'a>(w: &'a Window, task: &Id, name: &str) -> Option<&'a Program> {
 }
 
 #[tokio::test]
+async fn update_needs_consent_for_a_website_started_after_the_calm_check() {
+    let p = Place::new();
+    with_server(&p);
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let Ok(Reply::Calm { calm }) = w.ask(Call::EngineCalm {}).await else {
+        panic!()
+    };
+    assert!(calm.runs.is_empty());
+    let port = free();
+    let task = start_in(
+        &mut w,
+        &project.id,
+        &serve(port),
+        Setting::OnItsOwn,
+        WorksIn::Folder,
+    )
+    .await;
+    w.allow_all(&task, TaskState::Answered).await;
+    running(&mut w, &task, port).await;
+    let stop = serde_json::from_str(r#"{"cmd":"engine.stopForUpdate","args":{}}"#).unwrap();
+    let Ok(Reply::Calm { calm }) = w.ask(stop).await else {
+        panic!("the update must ask before closing the website")
+    };
+    assert!(!calm.runs.is_empty());
+    assert_eq!(visit(port, "").as_deref(), Some("play"));
+    w.ask(Call::EngineStop {}).await.unwrap();
+    closes(port).await;
+}
+
+#[tokio::test]
 async fn a_website_goes_on_until_the_user_stops_it() {
     let p = Place::new();
     with_server(&p);

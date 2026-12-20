@@ -1,5 +1,6 @@
+import { appShortcut } from './command'
 import { useEffect, useRef, useState } from 'react'
-import { base, Icon, Menu } from './kit/kit'
+import { base, Menu } from './kit/kit'
 import { giveBack } from './composer'
 import { ask, shell, Signal, sTrouble, trouble, useSignal, world } from './store'
 import { piece } from './part'
@@ -118,8 +119,9 @@ export const inline = (t: string) => t.split(/(`[^`]+`)/).map((x, i) => (x.start
 /// The plan in the chat. As long as it waits for you, each step has Comment and Leave out.
 export const PlanRow = piece(() => import('./plan').then((m) => m.PlanRow))
 
+const Asker = piece(() => import('./subagents-planet').then((m) => m.Asker))
 /// Says which subagent asks, when it isn't the agent itself.
-export const AskedBy = ({ t }: { t: Task }) => t.asked_by ? <p className="asked-by"><Icon n="bot" z={14} />Asked by the subagent <button type="button" className="link" onClick={() => { go({ at: 'chat', task: t.id }); showSubs(t.id, t.asked_by!.helper) }}>{shownText(t.asked_by.title || 'without a name')}</button></p> : null
+export const AskedBy = ({ t }: { t: Task }) => t.asked_by ? <p className="asked-by"><Asker task={t.id} id={t.asked_by.helper} />Asked by the subagent <button type="button" className="link" onClick={() => { go({ at: 'chat', task: t.id }); showSubs(t.id, t.asked_by!.helper) }}>{shownText(t.asked_by.title || 'without a name')}</button></p> : null
 export type Asking = { pick: number; arrows: (d: 1 | -1) => boolean; enter: () => void; words: (text: string) => Promise<boolean> }
 /// The card with a question stands in question.tsx. main.tsx reads it early, so that it's there before the first question.
 export const QuestionCard = piece(() => import('./question').then((m) => m.QuestionCard))
@@ -138,7 +140,7 @@ export const HaltCard = piece(() => import('./halt').then((m) => m.HaltCard))
 
 // Ctrl Z takes the answer back on every screen, as long as there is no text of your own to undo.
 addEventListener('keydown', (e) => {
-  if (!e.ctrlKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || !canUndo()) return
+  if (!appShortcut(e) || !e.ctrlKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || !canUndo()) return
   const t = e.target as HTMLElement
   if (t.closest?.('input,textarea') && (t as HTMLTextAreaElement).value) return
   e.preventDefault(); e.stopPropagation(); if (!e.repeat) void undoAnswer()

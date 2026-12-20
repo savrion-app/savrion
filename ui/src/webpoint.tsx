@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { giveBack, savePageNotes } from './composer'
-import { keepFile } from './files'
+import { keepFile } from './chips'
 import { B, Icon } from './kit/kit'
 import { shownText } from './shown'
-import { keep } from './store'
+import { draftFiles } from './store'
 import type { Task } from './types'
 import { act, say, scale } from './ui'
 import { useLayer } from './ui'
@@ -61,7 +61,7 @@ export function Pointing({ task, page, done }: { task: Task; page: Page; done: (
   // A new window has its own counter. Reusing the same number would link both notes to the same remove button.
   const [first] = useState(() => {
     let last = counted.get(task.id) ?? 0
-    for (const file of keep.get<string[]>('draft:' + task.id + ':files', [])) {
+    for (const file of draftFiles('draft:' + task.id).files) {
       const n = Number(/page-note-(\d+)\.(?:png|txt)$/.exec(file)?.[1])
       if (Number.isSafeInteger(n)) last = Math.max(last, n)
     }
@@ -108,10 +108,11 @@ export function Pointing({ task, page, done }: { task: Task; page: Page; done: (
     for (const n of notes) {
       const raw = n.mark ? ((await ask(task, { do: 'where', sel: n.mark.sel, tag: n.mark.tag, words: n.mark.words })) as { file: string; line: number | null } | null | undefined) : null
       const b = await cut(n.src, n.view, n.box).catch(() => null), pic = b && (await keepFile(b, `page-note-${n.n}.png`))
+      if (!pic) { say('Couldn’t save the picture. Try adding the notes again'); return false }
       const told = tellNote({ n: n.n, text: n.text, title: n.view.title, url: page.file ? `${page.file} (a file of the project)` : n.view.url, sel: n.mark?.sel ?? '', tag: n.mark?.tag ?? '', words: n.words, box: n.box, where: raw ?? null })
       const txt = await keepFile(new Blob([told], { type: 'text/plain' }), `page-note-${n.n}.txt`)
       if (!txt) return false
-      files.push(...(pic ? [pic] : []), txt); lines.push(`Note ${n.n}: ${n.text || 'look at this'}`)
+      files.push(pic, txt); lines.push(`Note ${n.n}: ${n.text || 'look at this'}`)
     }
     if (!giveBack(task.id, lines.join('\n'), files, true)) { say('Couldn’t save the page notes in your draft'); return false }
     counted.set(task.id, first + notes.length - 1)

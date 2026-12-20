@@ -119,6 +119,55 @@ fn what_codex_tells_of_each_subagent() {
 }
 
 #[test]
+fn codex_reports_a_reroute_for_only_the_active_subagent_turn() {
+    let mut a = alone(Setting::AskMe);
+    a.says(spawn("t", "turn", "one", "First"));
+    a.says(turn("one", "turn-1", None));
+    a.says(spawn("one", "turn-1", "two", "Second"));
+    a.says(turn("two", "turn-2", None));
+    let helpers = known(&bodies(&mut a));
+    let reroute = |thread: &str, turn: &str, to: &str| {
+        json!({ "method": "model/rerouted", "params": {
+            "threadId": thread, "turnId": turn, "fromModel": "gpt-6-mini",
+            "toModel": to, "reason": "highRiskCyberActivity"
+        } })
+    };
+    let updates = |all: &[Body]| {
+        all.iter()
+            .filter_map(|b| match b {
+                Body::HelperInfo {
+                    id, model: Some(m), ..
+                } => Some((id.clone(), m.clone())),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    a.says(reroute("two", "turn-2", "fixture-replacement"));
+    let all = bodies(&mut a);
+    assert_eq!(
+        updates(&all),
+        [(helpers[1].0.clone(), "fixture-replacement".to_string())]
+    );
+    assert!(all.iter().any(|b| matches!(b, Body::Note { text }
+        if text.contains("subagent") && text.contains("risky security work"))));
+    a.says(reroute("two", "turn-2", "fixture-replacement"));
+    a.says(reroute("two", "turn-1", "wrong-turn"));
+    a.says(reroute("two", "turn-2", "  "));
+    a.says(reroute("t", "turn", "main-only"));
+    a.says(reroute("unknown", "turn-2", "unknown"));
+    assert!(updates(&bodies(&mut a)).is_empty());
+    assert_eq!(a.chat.helpers.len(), 2);
+    assert_eq!(a.chat.helpers[0].model.as_deref(), Some("gpt-6-mini"));
+    assert_eq!(
+        a.chat.helpers[1].model.as_deref(),
+        Some("fixture-replacement")
+    );
+    a.says(turn("two", "turn-2", Some("completed")));
+    a.says(reroute("two", "turn-2", "late"));
+    assert!(updates(&bodies(&mut a)).is_empty());
+}
+
+#[test]
 fn one_is_stopped_with_those_it_started() {
     let mut a = alone(Setting::AskMe);
     a.says(spawn("t", "turn", "one", "First"));

@@ -253,6 +253,91 @@ fn github_asks_to_wait_and_nothing_goes_out() {
 }
 
 #[test]
+fn issue_changes_refuse_pulls_but_allow_pull_comments() {
+    let p = Pretend::new();
+    p.set("GET repos/tide/pool", json!({ "body": { "full_name": "tide/pool" } }));
+    for post in [
+        Post::Edit { number: 418, title: Some("Other title".into()), text: None },
+        Post::Close { number: 418 },
+        Post::Reopen { number: 418 },
+    ] {
+        assert!(p.hub.post(&p.repo, &post).is_err(), "{post:?}");
+    }
+    assert!(p.calls().iter().all(|c| c["key"].as_str().unwrap().starts_with("GET ")));
+    p.hub.post(&p.repo, &Post::Comment { number: 418, text: "Thanks".into() }).unwrap();
+    assert_eq!(p.last(), ("POST repos/tide/pool/issues/418/comments".into(), json!({ "body": "Thanks" })));
+}
+
+#[test]
+fn issue_changes_stop_when_the_repository_cannot_be_confirmed() {
+    let p = Pretend::new();
+    let repo = "GET repos/tide/pool";
+    p.set("PATCH repos/tide/pool/issues/389", json!({ "body": { "number": 389 } }));
+    for reply in [
+        json!({ "status": 502, "body": {} }),
+        json!({ "status": 202, "body": { "full_name": "tide/pool" } }),
+        json!({ "body": {} }),
+        json!({ "body": { "full_name": false } }),
+        json!({ "body": { "full_name": "other/project" } }),
+    ] {
+        p.set(repo, reply.clone());
+        for post in [
+            Post::Edit { number: 389, title: None, text: Some("New words".into()) },
+            Post::Close { number: 389 },
+            Post::Reopen { number: 389 },
+        ] {
+            let before = p.calls().len();
+            assert!(p.hub.post(&p.repo, &post).is_err(), "{post:?} with {reply}");
+            let calls = p.calls();
+            assert_eq!(calls.len(), before + 1);
+            assert_eq!(calls[before]["key"], repo);
+        }
+    }
+}
+
+#[test]
+fn issue_changes_require_the_exact_issue_before_each_write() {
+    let p = Pretend::new();
+    p.set("GET repos/tide/pool", json!({ "body": { "full_name": "Tide/Pool" } }));
+    let get = "GET repos/tide/pool/issues/389";
+    let patch = "PATCH repos/tide/pool/issues/389";
+    let url = "https://github.com/Tide/Pool/issues/389";
+    p.set(patch, json!({ "body": { "html_url": url } }));
+    p.set(get, json!({ "body": { "number": 389, "html_url": url } }));
+    for (post, expected) in [
+        (Post::Edit { number: 389, title: Some("Title".into()), text: None }, json!({ "title": "Title" })),
+        (Post::Edit { number: 389, title: None, text: Some("Body".into()) }, json!({ "body": "Body" })),
+        (Post::Close { number: 389 }, json!({ "state": "closed" })),
+        (Post::Reopen { number: 389 }, json!({ "state": "open" })),
+    ] {
+        let before = p.calls().len();
+        p.hub.post(&p.repo, &post).unwrap();
+        let calls = p.calls();
+        let new = &calls[before..];
+        assert_eq!(new[0]["key"], "GET repos/tide/pool");
+        assert!(new.iter().any(|c| c["key"] == get));
+        assert_eq!(new.iter().filter(|c| c["key"] == patch).count(), 1);
+        assert_eq!(p.last(), (patch.into(), expected));
+    }
+
+    let before = p.calls().len();
+    for body in [
+        json!({ "number": 389, "html_url": url, "pull_request": null }),
+        json!({ "number": 389, "html_url": "https://github.com/tide/pool/pull/389" }),
+        json!({ "number": 389, "html_url": "https://github.com/other/pool/issues/389" }),
+        json!({ "number": 390, "html_url": url }),
+        json!({ "number": 389 }),
+        json!({ "html_url": url }),
+    ] {
+        p.set(get, json!({ "body": body }));
+        assert!(p.hub.post(&p.repo, &Post::Close { number: 389 }).is_err(), "{body}");
+    }
+    p.mode("offline");
+    assert!(p.hub.post(&p.repo, &Post::Reopen { number: 389 }).is_err());
+    assert!(p.calls()[before..].iter().all(|c| c["key"].as_str().unwrap().starts_with("GET ")));
+}
+
+#[test]
 fn posts_are_exactly_what_was_clicked() {
     let p = Pretend::new();
     let post = |post: Post| p.hub.post(&p.repo, &post);
@@ -296,10 +381,57 @@ fn posts_are_exactly_what_was_clicked() {
     post(Post::Ready { number: 420 }).unwrap();
     assert_eq!(p.last().1["variables"], json!({ "id": "PR_420" }));
     post(Post::Rerun { number: 412, run: "7001".into() }).unwrap();
-    post(Post::Close { number: 418 }).unwrap();
+    // 389 is the issue. 418 is a pull request and can only be closed on GitHub.
+    p.set("GET repos/tide/pool", json!({ "body": { "full_name": "tide/pool" } }));
+    p.set("PATCH repos/tide/pool/issues/389", json!({ "body": { "number": 389, "state": "closed" } }));
+    post(Post::Close { number: 389 }).unwrap();
+    assert_eq!(p.last().0, "PATCH repos/tide/pool/issues/389");
     assert_eq!(p.last().1, json!({ "state": "closed" }));
     let (_, number) = post(Post::Issue { title: "New\nthing".into(), text: "Text".into() }).unwrap();
     assert_eq!((number, p.last().1["title"].as_str()), (Some(430), Some("New thing")));
+}
+
+#[test]
+fn pull_handoff_checks_the_exact_repository_and_number() {
+    let p = Pretend::new();
+    let mut page = p.hub.page(&p.repo, 418, None, false).unwrap();
+    assert_eq!(page.pull.url, "https://github.com/tide/pool/pull/418");
+    page.pull.url = "https://other.example/tide/pool/pull/418".into();
+    let refreshed = p.hub.page(&p.repo, 418, Some(page), false).unwrap();
+    assert_eq!(refreshed.pull.url, "https://github.com/tide/pool/pull/418");
+    let good: Value = serde_json::from_str(include_str!("pool.json")).unwrap();
+    let key = "graphql SavrionPull";
+    for url in [
+        "https://github.com/tide/lake/pull/418",
+        "https://github.com/tide/pool/pull/418?extra",
+        "https://github.com/tide/pool/pull/418#another",
+        "https://github.com/tide/pool/pull/419",
+        "https://github.com@other.example/tide/pool/pull/418",
+    ] {
+        let mut bad = good[key].clone();
+        bad["body"]["data"]["repository"]["pullRequest"]["url"] = json!(url);
+        p.set(key, bad);
+        assert_eq!(p.hub.page(&p.repo, 418, None, true).unwrap().pull.url, "", "{url}");
+    }
+    let mut wrong = good[key].clone();
+    let pull = &mut wrong["body"]["data"]["repository"]["pullRequest"];
+    pull["number"] = json!(419);
+    pull["url"] = json!("https://github.com/tide/pool/pull/419");
+    p.set(key, wrong);
+    assert!(p.hub.page(&p.repo, 418, None, true).is_err());
+
+    let key = "graphql SavrionPulls";
+    let mut list = good[key].clone();
+    let repo = &mut list["body"]["data"]["repository"];
+    repo["open"]["nodes"][0]["url"] = json!("https://github.com/tide/pool/pull/0");
+    repo["open"]["nodes"][0]["number"] = json!(0);
+    repo["open"]["nodes"][1]["url"] = json!("https://github.com/Tide/Pool/pull/418");
+    repo["merged"]["nodes"][0]["url"] = json!("https://github.com/tide/pool/issues/405");
+    p.set(key, list);
+    let rows = p.hub.pulls(&p.repo, true).unwrap().unwrap();
+    assert!(rows.pulls[0].url.is_empty());
+    assert_eq!(rows.pulls[1].url, "https://github.com/tide/pool/pull/418");
+    assert!(rows.merged[0].url.is_empty());
 }
 
 /// Reading finds it by its new name. A post at the old one would fail, or look as if it worked.

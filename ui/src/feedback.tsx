@@ -6,8 +6,8 @@ import { B, cx, Dialog, Icon } from './kit/kit'
 import { shell } from './store'
 import { say } from './ui'
 
-/// A filled in page for a new issue on GitHub. Savrion sends nothing itself: you see all of it here, then on that page, and there
-/// you send it or you don't. No names of files, projects or chats are filled in.
+/// Opening the link sends its title and short body to GitHub. Long text and
+/// pictures use the clipboard. The user publishes the issue on GitHub.
 
 declare const __VERSION__: string
 type Kind = 'wrong' | 'idea'
@@ -57,8 +57,8 @@ export function Feedback({ close }: { close: () => void }) {
     shell()?.openUrl(url); setDone({ text: paste })
   }
   const finish = () => { if (was.shot) URL.revokeObjectURL(was.shot.url); Object.assign(was, { kind: 'wrong', title: '', text: '', about: null, shot: null }); close() }
-  if (done) return <Dialog label="Send feedback" close={close} className="fold-d feed"><h2>The page is open in your browser</h2>
-    <p>Look at it there and press Create to send it. Until then nothing is sent.</p>
+  if (done) return <Dialog label="Send feedback" close={close} className="fold-d feed"><h2>Review your issue on GitHub</h2>
+    <p>Check your draft in the browser. Only selecting Create on GitHub publishes the issue. If the page didn’t open, go back and try again.</p>
     {(done.text || d.shot) && <ol className="feed-s">
       {done.text && <li><span>Your text is too long for a link. Click in the large field there and press Ctrl V.</span><B h={28} icon={copied === 'text' ? 'check' : 'copy'} onClick={() => void copyText(done.text!)}>{copied === 'text' ? 'Copied' : 'Copy the text'}</B></li>}
       {d.shot && <li><img src={d.shot.url} alt="Your picture" /><span>{done.text ? 'After that, copy the picture and press Ctrl V there again.' : 'Click in the large field there and press Ctrl V to add your picture.'}</span><B h={28} icon={copied === 'picture' ? 'check' : 'copy'} onClick={() => void copyPicture()}>{copied === 'picture' ? 'Copied' : 'Copy the picture'}</B></li>}
@@ -75,7 +75,7 @@ export function Feedback({ close }: { close: () => void }) {
       <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { void add(e.target.files?.[0]); e.target.value = '' }} />
       <label className="feed-a"><span>Goes along</span><input className="feed-t" value={d.about ?? ''} onChange={(e) => put({ about: e.target.value })} /></label>
     </div>
-    <p className="feed-n"><Icon n="eye" z={14} /><span>This opens a page on GitHub with what you see here. You send it there, with your own account. Everyone can read it.</span></p>
+    <p className="feed-n"><Icon n="eye" z={14} /><span>Remove private details first. Opening the link sends your title and any text in the link to GitHub. Long text and pictures use the clipboard. Select Create on GitHub to make the issue public.</span></p>
     <div className="acts"><B k="gho" h={32} keys="Esc" onClick={close}>Cancel</B><B k="pri" h={32} icon="external-link" off={!d.title.trim()} onClick={() => void send()}>Open on GitHub</B></div>
   </Dialog>
 }

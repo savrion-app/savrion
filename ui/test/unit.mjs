@@ -113,6 +113,70 @@ test('subagents: what one does in plain words, and the newest state wins', async
   const subs = Object.create(Subs.prototype, { all: { value: new Map() }, signal: { value: { fire() {} } } })
   subs.put(one({ seq: 9, steps: 5 })); subs.put(one({ seq: 4, steps: 3 })); assert.equal(subs.all.get('a').steps, 5)
 })
+// Only skip the disk request. Use the actual per-chat cache, live updates and planet allocator.
+async function offlineOrbit(t) {
+  const { Subs, subsOf } = await load('subagents.ts')
+  t.mock.method(Subs.prototype, 'read', function () { this.state = 'ready' })
+  return subsOf
+}
+const reviewer = (id, seq = 1, parent = null) => ({ id, parent, seq, title: 'Reviewer', state: 'working', agent: 'codex' })
+
+test('Orbit keeps a nested helper’s planet when it resumes and scopes equal nicknames to each chat', async (t) => {
+  const open = await offlineOrbit(t)
+  const a = open('orbit-first', 'a'), b = open('orbit-second', 'b')
+  a.put(reviewer('parent')); a.put(reviewer('child', 2, 'parent')); b.put(reviewer('child'))
+  const before = a.variant('child')
+  assert.notEqual(before, a.variant('parent'))
+  a.put({ ...reviewer('child', 3, 'parent'), state: 'done' })
+  a.put(reviewer('other'))
+  a.put({ ...reviewer('child', 5, 'parent'), title: 'Second pass' })
+  a.put({ ...reviewer('child', 4, 'parent'), state: 'failed' })
+  assert.equal(open('orbit-first', 'a').variant('child'), before)
+  assert.equal(a.all.get('child').state, 'working')
+  assert.equal(a.all.get('child').title, 'Second pass')
+  assert.equal(b.all.size, 1)
+  assert.equal(b.all.get('child').title, 'Reviewer')
+  const rewound = open('orbit-first', 'new-chat')
+  assert.equal(rewound.all.size, 0)
+  rewound.put(reviewer('child'))
+  assert.equal(rewound.variant('child'), b.variant('child'))
+})
+
+// Count history reads instead of timing a particular machine. A lookup by ID is still cheap.
+class OrbitHistory extends Map {
+  visits = 0;
+  *count(items) { for (const item of items) { this.visits++; yield item } }
+  keys() { return this.count(super.keys()) }
+  values() { return this.count(super.values()) }
+  entries() { return this.count(super.entries()) }
+  [Symbol.iterator]() { return this.entries() }
+  forEach(fn, receiver) { this.visits += this.size; super.forEach(fn, receiver) }
+}
+test('Orbit assigns new planets without revisiting the whole history on each arrival', async (t) => {
+  const open = await offlineOrbit(t)
+  const live = open('orbit-live', 'live'), replay = open('orbit-replay', 'replay')
+  live.all = new OrbitHistory()
+  const helpers = Array.from({ length: 500 }, (_, i) => reviewer('id-' + i, i + 1, i % 2 ? 'id-' + (i - 1) : null))
+  const ids = helpers.map((s) => { live.put(s); return live.variant(s.id) })
+  assert.ok(live.all.visits <= helpers.length, 'assign planets in a single pass')
+  for (const s of helpers) replay.put(s)
+  assert.deepEqual(ids, helpers.map((s) => replay.variant(s.id)))
+  for (let i = 0; i < ids.length; i += 10) assert.equal(new Set(ids.slice(i, i + 10).map((v) => v % 10)).size, 10)
+})
+test('Orbit checks the provider badge incrementally and retracts it after a correction', async (t) => {
+  const open = await offlineOrbit(t), live = open('orbit-badges', 'badges')
+  live.all = new OrbitHistory()
+  for (let i = 0; i < 500; i++) {
+    live.put(reviewer('helper-' + i))
+    assert.equal(live.mixed, false)
+  }
+  assert.ok(live.all.visits <= live.all.size, 'adding one provider should not recount every old one')
+  for (const [seq, agent] of [undefined, 'fake', 'claude', 'codex', 'claude', undefined].entries()) {
+    live.put({ ...reviewer('nested', seq, 'helper-1'), agent })
+    assert.equal(live.mixed, agent === 'claude')
+  }
+})
+
 test('subagents: the chat keeps one line each, also for one that goes on after the answer, and one has a chat of its own', () => {
   const all = [e('turn.started'), e('helper.started', { id: 'h', title: 'Look', asked: 'Look at it.', stop: true }), e('step.started', { step: step('s', 'read') }, 'h'), e('question.asked', { question: { id: 'q', kind: 'choice', asked: '', step: null, steps: [], parts: [{ title: 'Which?', line: null, many: false, free: true, answers: [{ id: '1', label: 'This one', line: null, main: false }] }] } }, 'h'),
     e('question.answered', { question: 'q', given: [{ answers: ['1'], text: null }], by: 'you' }), e('message.agent', { id: 'a', text: 'It goes on.' }), e('turn.done', { ms: 9, lines: { files: 0, added: 0, removed: 0 } }), e('step.done', { step: step('s', 'read'), ok: true, ms: 5, output: null, full: null }, 'h'), e('message.agent', { id: 'b', text: 'Found it.' }, 'h'), e('helper.done', { id: 'h', ok: true, end: 'done', why: null })]
@@ -386,7 +450,119 @@ test('the newest note of Claude is the live line, and its long thinking never is
   add('message.agent', { id: 'a', text: 'Done.' }); assert.equal(noteOf(r.list), null)
   step(); add('turn.done', { ms: 1, lines: { files: 0, added: 0, removed: 0 } }); assert.equal(noteOf(r.list), null)
 })
-test('the test server closes', () => vite.close())
+// Distinct module instances share storage, just as two windows do.
+for (const mode of ['settle', 'quota', 'edit', 'same']) test('recovered drafts across windows: ' + mode, async () => {
+  const key = 'draft:starting', set = localStorage.setItem
+  const pending = { text: 'First prompt', files: ['one.txt'] }
+  const other = { text: 'Different account', files: ['two.txt'] }
+  const snapshot = () => store.keep.get(key, []).map(({ text, files }) => ({ text, files }))
+  keep.delete(key)
+  try {
+    const a = await load('start-recovery.tsx?window=a-' + mode), b = await load('start-recovery.tsx?window=b-' + mode)
+    assert.notEqual(a.keepFollowUp, b.keepFollowUp)
+    if (mode === 'quota') {
+      localStorage.setItem = (k, v) => {
+        if (k === key) throw new DOMException('Full', 'QuotaExceededError')
+        set(k, v)
+      }
+      a.keepConflict(pending)
+      assert.equal(a.copiesSaved(), false)
+      localStorage.setItem = set
+      b.keepConflict(other)
+      assert.equal(a.copiesSaved(), true)
+      assert.deepEqual(snapshot(), [other, pending])
+    } else if (mode === 'edit') {
+      const revise = a.keepFollowUp(pending.text, pending.files[0])
+      b.keepConflict(other)
+      revise('Revised')
+      assert.deepEqual(snapshot(), [{ ...pending, text: 'Revised' }, other])
+    } else {
+      assert.equal(a.separate(pending), true)
+      b.keepConflict(mode === 'same' ? pending : other)
+      a.settled(true)
+      assert.deepEqual(snapshot(), [mode === 'same' ? pending : other])
+      b.keepConflict({ text: 'Later', files: [] })
+      assert.deepEqual(snapshot(), [mode === 'same' ? pending : other, { text: 'Later', files: [] }])
+    }
+  } finally { localStorage.setItem = set; keep.delete(key) }
+})
+
+test('recovery format keeps duplicate legacy rows and assigns separate stable IDs to new copies', async () => {
+  const key = 'draft:starting', legacy = { text: 'First prompt', files: ['original.txt'], source: 'Claude Code' }
+  const saved = () => store.keep.get(key, [])
+  try {
+    store.keep.set(key, [legacy, legacy])
+    const a = await load('start-recovery.tsx?window=legacy-a')
+    const change = a.keepFollowUp(legacy.text, legacy.files[0], legacy.source)
+    a.keepConflict(legacy)
+    assert.equal(a.separate(legacy), true)
+    const snapshot = saved(), ids = snapshot.slice(2).map(row => row.id)
+    assert.deepEqual(snapshot.slice(0, 2), [legacy, legacy])
+    assert.equal(new Set(ids).size, 3)
+    for (const id of ids) assert.match(id, /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i)
+    // The earlier renderer ignores unknown fields and rewrites retained rows as read.
+    store.keep.set(key, snapshot.slice(1))
+    change('Updated')
+    assert.deepEqual(saved().map(row => row.id), [undefined, ...ids])
+    assert.equal(saved()[1].text, 'Updated')
+    a.settled(true)
+    assert.deepEqual(saved().map(row => row.id), [undefined, ids[0], ids[1]])
+    assert.deepEqual(saved()[0], legacy)
+  } finally { keep.delete(key) }
+})
+
+for (const [label, raw] of [['truncated', '[{"text":'], ['unsupported', '{"version":9}'], ['null', 'null']]) {
+  test('recovery format refuses to overwrite ' + label + ' storage and retries after repair', async () => {
+    const key = 'draft:starting', legacy = { text: 'Restored', files: [] }
+    keep.set(key, raw)
+    try {
+      const a = await load('start-recovery.tsx?window=damaged-' + label)
+      a.keepConflict({ text: 'Still local', files: ['local.txt'] })
+      assert.equal(a.copiesSaved(), false)
+      assert.equal(keep.get(key), raw)
+      store.keep.set(key, [legacy])
+      assert.equal(a.copiesSaved(), true)
+      assert.equal(a.copiesSaved(), true)
+      assert.deepEqual(store.keep.get(key, []).map(({ text, files }) => ({ text, files })),
+        [legacy, { text: 'Still local', files: ['local.txt'] }])
+    } finally { keep.delete(key) }
+  })
+}
+
+test('recovery format retries a failed last-copy removal without losing an intervening recovery', async () => {
+  const key = 'draft:starting', remove = localStorage.removeItem
+  keep.delete(key)
+  try {
+    const a = await load('start-recovery.tsx?window=remove-a')
+    assert.equal(a.separate({ text: 'Accepted', files: [] }), true)
+    localStorage.removeItem = k => { if (k === key) throw new DOMException('Unavailable', 'SecurityError'); remove(k) }
+    a.settled(true)
+    assert.equal(a.copiesSaved(), false)
+    localStorage.removeItem = remove
+    const b = await load('start-recovery.tsx?window=remove-b')
+    b.keepConflict({ text: 'Other', files: ['keep.txt'] })
+    const other = store.keep.get(key, [])[1]
+    assert.equal(other.text, 'Other')
+    assert.equal(a.copiesSaved(), true)
+    assert.deepEqual(store.keep.get(key, []), [other])
+  } finally { localStorage.removeItem = remove; keep.delete(key) }
+})
+
+test('restart waits for the same unfinished tasks as the engine, including a separate chat asking a question', async () => {
+  const update = await load('update.tsx')
+  const waits = update.waitsForTask
+  for (const state of ['question', 'merging', 'working', 'starting']) {
+    assert.equal(waits({ state }), true, state)
+    assert.equal(waits({ state, deleted: 'yesterday' }), false)
+  }
+  for (const state of ['stopped', 'failed', 'ready', 'answered', 'done', 'merged']) assert.equal(waits({ state }), false, state)
+  for (const work of [{ setup: { running: true } }, { setup: { waits: true } }, { running_checks: {} }]) {
+    assert.equal(waits({ ...work, state: 'ready' }), true)
+    assert.equal(waits({ ...work, state: 'ready', deleted: 'yesterday' }), false)
+  }
+  assert.equal(waits({ state: 'ready', setup: { running: false, waits: false }, running_checks: null }), false)
+})
+
 test('work in your own folder: the lines in the chat, and nothing of it waits for you', async () => {
   const r = new Rows(), undo = (o) => ({ undo: { back: [], part: [], left: [], ...o }, commit: 'c1' }), last = () => r.list.filter((x) => x.k === 'line').at(-1)
   r.add(e('task.placed', { from: 'alone', to: 'folder', project: '01M9XC3N1E', folder: 'C:\\letters', brought: ['a.md', 'b.md'], stayed: [{ path: 'c.md', why: 'It was there already.' }] }))
@@ -409,3 +585,220 @@ test('Earlier: finished, looked at, another day and 8 hours; back on top when yo
   assert.ok(away(t('done', 30, { seq: 6 }), null, noon)); assert.ok(away(t('done', 30, { seq: 6 }), 'e1', noon), 'looking at it there does not move it')
   assert.ok(!away(t('working', 0), 'e1', noon)); assert.ok(byTop(t('working', 0), { ...base, id: 'e2', created: '2026-06-01T00:00:00Z' }) < 0, 'on top again')
 })
+
+test('repeat switches reuse the virtual sidebar rows and still reveal a folded selection', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { stripTypeScriptTypes } = await import('node:module')
+  const src = readFileSync(new URL('../src/side.tsx', import.meta.url), 'utf8')
+  const hook = src.slice(src.indexOf('function useLines('), src.indexOf('type Do ='))
+  // Memo slots use the same dependency comparison as React. Count work by identity, not elapsed time.
+  const memo = []
+  let slot = 0
+  function useMemo(make, deps) {
+    const i = slot++, last = memo[i]
+    if (!last || !deps.every((d, j) => Object.is(d, last.deps[j]))) memo[i] = { deps, value: make() }
+    return memo[i].value
+  }
+  const tasks = new Map(), projects = new Map([['p', {id: 'p', used: '2'}]])
+  const add = (id, project = 'p') => tasks.set(id, {id, project, created: '1', put: {pinned: false}})
+  for (let i = 0; i < 5000; i++) add('t' + i)
+  const folds = {all: new Set([':merged'])}, sFolds = {v: 0}, sWorld = {v: 0}
+  const env = {
+    CHATS: ':chats', EARLIER: ':merged', PINS: ':pins', LATER: ':later',
+    useWorld: () => ({tasks, projects}), useSignal: () => {}, sWorld, sFolds, folds, sAny: {}, useMemo,
+    earlierCutoff: () => 0, away: t => t.old, groupOf: t => t.project || ':chats',
+    shelved: t => t.archived, byTop: () => 0,
+  }
+  const render = new Function(...Object.keys(env), stripTypeScriptTypes(hook) + '\nreturn useLines')(...Object.values(env))
+  const rows = id => { slot = 0; return render(id) }
+  const ids = id => rows(id).filter(l => l.k === 'task').map(l => l.key)
+  const initial = rows('t0')
+  assert.equal(initial.length, 5001)
+  assert.ok(rows('t1') === initial, 'switching within one expanded project rebuilt all 5000 rows')
+  assert.ok(rows(null) === initial)
+  folds.all.add('p'); sFolds.v++
+  assert.deepEqual(ids('t0'), ['t0'])
+  assert.deepEqual(ids('t1'), ['t1'])
+  assert.deepEqual(ids(null), [])
+  add('own', ''); folds.all.add(':chats'); sFolds.v++
+  assert.deepEqual(ids('own'), ['own'])
+  tasks.get('t1').old = true
+  tasks.get('t2').old = true
+  tasks.get('t3').put.pinned = true
+  tasks.get('t4').archived = true
+  tasks.get('t5').deleted = true
+  sWorld.v++
+  assert.deepEqual(ids('t1'), ['t3', 't1'])
+  assert.deepEqual(ids('t2'), ['t3', 't2'])
+  assert.deepEqual(ids('t4'), ['t3'])
+  assert.equal(rows(null).find(l => l.k === 'later')?.n, 1)
+  folds.all.delete('p'); sFolds.v++
+  assert.equal(ids(null).length, 4996)
+  assert.ok(!ids(null).includes('t5'))
+  tasks.get('t0').old = true
+  assert.equal(ids(null).length, 4995, 'aging into Earlier invalidates rows without a task update')
+  assert.ok(ids('t0').includes('t0'))
+})
+
+for (const mode of ['add', 'edit', 'remove']) test('overlapping recovery writes survive reopening: ' + mode, async () => {
+  const saved = globalThis.localStorage, data = new Map()
+  let interrupt
+  globalThis.localStorage = {
+    get length() { return data.size },
+    key: i => [...data.keys()][i] ?? null,
+    getItem: k => data.get(k) ?? null,
+    removeItem: k => data.delete(k),
+    setItem(k, v) {
+      if (k === 'draft:starting' && interrupt) {
+        const run = interrupt
+        interrupt = null
+        run()
+      }
+      data.set(k, v)
+    },
+  }
+  try {
+    const a = await load('start-recovery.tsx?overlap=a-' + mode), b = await load('start-recovery.tsx?overlap=b-' + mode)
+    const earlier = { text: 'Older words', files: ['earlier.png'] }
+    if (mode === 'add') interrupt = () => b.keepConflict(earlier)
+    if (mode === 'edit') {
+      const revise = b.keepFollowUp(earlier.text, earlier.files[0])
+      interrupt = () => revise('Revised words')
+    }
+    if (mode === 'remove') {
+      assert.equal(b.separate(earlier), true)
+      interrupt = () => b.settled(true)
+    }
+    a.keepConflict({ text: 'Different words', files: ['other.png'] })
+    assert.equal(interrupt, null)
+    const reopened = await load('start-recovery.tsx?overlap=c-' + mode)
+    const copies = reopened.recoveryList()
+    assert.deepEqual(copies.map(c => [c.text, ...c.files]).sort(), [
+      ['Different words', 'other.png'],
+      ...(mode === 'remove' ? [] : [[mode === 'edit' ? 'Revised words' : 'Older words', 'earlier.png']]),
+    ].sort())
+  } finally { globalThis.localStorage = saved }
+})
+
+for (const mode of ['edit', 'settle']) test('retrying a refused recovery list after ' + mode, async () => {
+  const saved = globalThis.localStorage, data = new Map()
+  let denied = true
+  globalThis.localStorage = {
+    get length() { return data.size },
+    key: i => [...data.keys()][i] ?? null,
+    getItem: k => data.get(k) ?? null,
+    removeItem: k => data.delete(k),
+    setItem(k, v) {
+      if (denied && k === 'draft:starting') throw new DOMException('Full', 'QuotaExceededError')
+      data.set(k, v)
+    },
+  }
+  try {
+    const a = await load('start-recovery.tsx?retry92=' + mode)
+    const update = mode === 'edit' ? a.keepFollowUp('Original') : a.separate({ text: 'Original', files: [] })
+    assert.equal(a.copiesSaved(), false)
+    denied = false
+    if (mode === 'edit') update('Later')
+    else a.settled(true)
+    assert.equal(a.copiesSaved(), true)
+    const expected = mode === 'edit' ? ['Later'] : []
+    assert.deepEqual(a.recoveryList().map(c => c.text), expected)
+    const reopened = await load('start-recovery.tsx?retry92after=' + mode)
+    assert.deepEqual(reopened.recoveryList().map(c => c.text), expected)
+    assert.deepEqual(store.keep.get('draft:starting', []).map(c => c.text), expected)
+  } finally { globalThis.localStorage = saved }
+})
+
+for (const mode of ['undo', 'remove older', 'remove during edit']) test('recovered drafts keep the latest edit: ' + mode, async () => {
+  const saved = globalThis.localStorage, data = new Map()
+  let denied = false, during
+  globalThis.localStorage = {
+    get length() { return data.size },
+    key: i => [...data.keys()][i] ?? null,
+    getItem: k => data.get(k) ?? null,
+    removeItem(k) {
+      if (k === 'draft:starting' && during) { const call = during; during = null; call() }
+      data.delete(k)
+    },
+    setItem(k, v) {
+      if (denied && k === 'draft:starting') throw new DOMException('Full', 'QuotaExceededError')
+      data.set(k, v)
+    },
+  }
+  try {
+    const a = await load('start-recovery.tsx?editor92=' + mode)
+    const update = a.keepFollowUp('Original')
+    if (mode === 'undo') {
+      denied = true
+      update('Other')
+      assert.equal(a.copiesSaved(), false)
+      denied = false
+      update('Original')
+      assert.equal(a.copiesSaved(), true)
+      assert.deepEqual(a.recoveryList().map(c => c.text), ['Original'])
+    } else {
+      const b = await load('start-recovery.tsx?remove92=' + mode)
+      const older = b.recoveryList()[0]
+      if (mode === 'remove older') update('Other')
+      else during = () => update('Other')
+      b.removeCopy(older)
+    }
+    const reopened = await load('start-recovery.tsx?read92=' + mode)
+    assert.deepEqual(reopened.recoveryList().map(c => c.text), [mode === 'undo' ? 'Original' : 'Other'])
+  } finally { globalThis.localStorage = saved }
+})
+
+test('recovered drafts retain a revision written at the instant an older entry is removed', async () => {
+  const saved = globalThis.localStorage, data = new Map()
+  let remove
+  globalThis.localStorage = {
+    get length() { return data.size },
+    key: i => [...data.keys()][i] ?? null,
+    getItem: k => data.get(k) ?? null,
+    removeItem(k) {
+      if (k.startsWith('draft:starting:copy:') && remove) { const call = remove; remove = null; call() }
+      data.delete(k)
+    },
+    setItem: (k, v) => data.set(k, v),
+  }
+  try {
+    const a = await load('start-recovery.tsx?revision=editor')
+    const update = a.keepFollowUp('Original')
+    const b = await load('start-recovery.tsx?revision=viewer')
+    remove = () => update('Newer words')
+    b.removeCopy(b.recoveryList()[0])
+    assert.equal(remove, null)
+    const reopened = await load('start-recovery.tsx?revision=after')
+    assert.deepEqual(reopened.recoveryList().map(c => c.text), ['Newer words'])
+    reopened.removeCopy(reopened.recoveryList()[0])
+    assert.equal(data.size, 0)
+  } finally { globalThis.localStorage = saved }
+})
+
+for (const part of ['list', 'copy']) test('recovered drafts stay readable with a damaged ' + part, async () => {
+  const saved = globalThis.localStorage, data = new Map()
+  globalThis.localStorage = {
+    get length() { return data.size },
+    key: i => [...data.keys()][i] ?? null,
+    getItem: k => data.get(k) ?? null,
+    removeItem: k => data.delete(k),
+    setItem: (k, v) => data.set(k, v),
+  }
+  try {
+    const a = await load('start-recovery.tsx?broken92=' + part)
+    a.keepConflict({ text: 'Intact', files: ['safe.png'] })
+    const damaged = part === 'list' ? 'draft:starting' : 'draft:starting:copy:broken'
+    data.set('draft:starting', '[]')
+    data.set(damaged, '{"text":')
+    const b = await load('start-recovery.tsx?broken92again=' + part)
+    assert.deepEqual(b.recoveryList().map(c => c.text), ['Intact'])
+    b.keepConflict({ text: 'Local', files: [] })
+    assert.equal(b.copiesSaved(), false)
+    assert.equal(data.get(damaged), '{"text":')
+    data.delete(damaged)
+    assert.equal(b.copiesSaved(), true)
+    assert.deepEqual(b.recoveryList().map(c => c.text), ['Intact', 'Local'])
+  } finally { globalThis.localStorage = saved }
+})
+
+test('the test server closes', () => vite.close())

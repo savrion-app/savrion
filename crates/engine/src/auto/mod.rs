@@ -207,7 +207,20 @@ impl Auto {
 
     /// For the first window.
     pub fn show(&self, e: &Engine) {
-        for k in lock(&self.s).all.iter().filter(|k| k.a.deleted.is_none()) {
+        let mut s = lock(&self.s);
+        // Recovery is complete, but no worker has woken yet. A due message
+        // can finish before the first tick of the automation loop.
+        if s.all
+            .iter()
+            .any(|k| k.live() && matches!(k.a.plan.starts, Starts::Task { .. }))
+        {
+            let extras = lock(&e.extras);
+            s.known = Some(
+                e.hub
+                    .task_states(|t| tick::observed(t, || tick::has_turn(extras.get(&t.id)))),
+            );
+        }
+        for k in s.all.iter().filter(|k| k.a.deleted.is_none()) {
             e.hub.change(Change::Auto { auto: k.a.clone() });
         }
     }

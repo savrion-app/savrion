@@ -329,6 +329,31 @@ async fn messages_now_and_after_a_step() {
     );
 }
 
+#[tokio::test]
+async fn denial_after_undo_reads_after_step_messages_before_finishing() {
+    let dir = shop();
+    let mut s = fake(dir.path(), "fix").await;
+    until(&mut s, |_| None, |o| matches!(o, Out::Step { .. })).await;
+    s.tx.send(In::Stop).unwrap();
+    until(&mut s, |_| None, ended).await;
+
+    // Queue all three before yielding to the agent. Only the last one belongs to a later turn.
+    let no =
+        "The user took back their answer to your last question. The user doesn't want that step.";
+    send(&s, "replacement", no, When::AfterStep);
+    send(&s, "more", "also this", When::AfterStep);
+    send(&s, "later", "after the reply", When::WhenDone);
+    let all = until(&mut s, |_| None, ended).await;
+    let read = all.iter().filter_map(|out| match out {
+        Out::Read { id } => Some(id.as_str()),
+        _ => None,
+    });
+    assert_eq!(read.collect::<Vec<_>>(), ["replacement", "more"]);
+    assert!(!all.iter().any(|o| matches!(o, Out::Step { .. })));
+    let next = until(&mut s, |_| None, |o| matches!(o, Out::Read { .. })).await;
+    assert!(matches!(next.last(), Some(Out::Read { id }) if id == "later"));
+}
+
 /// What the user answers again after Undo is followed, and edits the folder already has aren't offered again.
 #[tokio::test]
 async fn an_answer_given_again_and_the_folder_are_followed() {

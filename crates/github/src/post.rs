@@ -56,7 +56,7 @@ impl Github {
                 if let Some(text) = text {
                     body["body"] = json!(text);
                 }
-                self.fresh(repo, "PATCH", format!("repos/{r}/issues/{number}"), body)?
+                self.change_issue(repo, *number, body)?
             }
             Post::Ready { number } => {
                 let node = text(&self.raw(repo, *number)?["node_id"]);
@@ -65,12 +65,8 @@ impl Github {
                 self.graph(query, json!({ "id": node }))?;
                 Value::Null
             }
-            Post::Close { number } => {
-                self.fresh(repo, "PATCH", format!("repos/{r}/issues/{number}"), json!({ "state": "closed" }))?
-            }
-            Post::Reopen { number } => {
-                self.fresh(repo, "PATCH", format!("repos/{r}/issues/{number}"), json!({ "state": "open" }))?
-            }
+            Post::Close { number } => self.change_issue(repo, *number, json!({ "state": "closed" }))?,
+            Post::Reopen { number } => self.change_issue(repo, *number, json!({ "state": "open" }))?,
             Post::AskReview { number, people } => {
                 let path = format!("repos/{r}/pulls/{number}/requested_reviewers");
                 self.fresh(repo, "POST", path, json!({ "reviewers": people }))?
@@ -89,6 +85,29 @@ impl Github {
             }
         };
         Ok((page(&done), None))
+    }
+
+    // GitHub accepts pull numbers on the issue endpoint too. Only comments are shared.
+    fn change_issue(&self, repo: &Repo, number: u32, body: Value) -> Result<Value, Problem> {
+        // now() falls back to the old name on lookup failure. Require positive confirmation here.
+        let answer = self.send("GET", &format!("repos/{}", repo.name()), None)?;
+        let current = crate::parse(&answer.body)?;
+        let name = &current["full_name"];
+        if answer.status != 200 || name.as_str().and_then(Repo::named).is_none() {
+            return Err(problem(ProblemKind::GithubMoved, "Couldn't verify the repository. Nothing was posted.", None));
+        }
+        named(repo, name)?;
+        let path = format!("repos/{}/issues/{number}", repo.name());
+        let issue = self.get(&path)?.0;
+        let expected = format!("{}/issues/{number}", repo.url());
+        if number == 0
+            || issue.get("pull_request").is_some()
+            || issue["number"].as_u64() != Some(u64::from(number))
+            || !issue["html_url"].as_str().is_some_and(|url| url.eq_ignore_ascii_case(&expected))
+        {
+            return Err(problem(ProblemKind::GithubMoved, "Couldn't verify this issue. Nothing was posted.", None));
+        }
+        self.write("PATCH", path, body)
     }
 
     fn fresh(&self, repo: &Repo, method: &'static str, path: String, body: Value) -> Result<Value, Problem> {
@@ -154,7 +173,7 @@ impl Github {
     }
 
     /// An error when someone pushed since the user looked, or chose another branch for it.
-    fn still(&self, repo: &Repo, number: u32, head: &str, into: Option<&str>) -> Result<(), Problem> {
+    pub fn still(&self, repo: &Repo, number: u32, head: &str, into: Option<&str>) -> Result<(), Problem> {
         let now = self.raw(repo, number)?;
         named(repo, &now["base"]["repo"]["full_name"])?;
         if text(&now["head"]["sha"]) != head {

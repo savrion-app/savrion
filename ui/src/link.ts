@@ -1,9 +1,10 @@
 import { address, home } from './pics'
 import type { Push, Request } from './protocol'
 import { keep, type Win } from './store'
-import type { View } from './ui'
+import { say, type View } from './ui'
 import type { UpdateDo, Updates } from './updates'
 import type { Do, Heard } from './webpage'
+import type { SoundChoices, SoundEdit } from './sound-choices'
 
 // Listen before the first message box appears, even while the updates screen is still loading.
 let typed = 0
@@ -11,8 +12,8 @@ globalThis.addEventListener?.('input', () => { typed = Date.now() }, true)
 export const recentInput = () => Date.now() - typed < 60_000
 
 export type Then = 'nothing' | 'open' | 'beside'
-export type WinDo = { do: 'list' } | { do: 'open'; task: string; mouse?: boolean } | { do: 'go'; task: string | null; go: object } | { do: 'leave'; task?: string; then: Then } | { do: 'done'; draft: Record<string, string> } | { do: 'top' | 'narrow'; on: boolean } | { do: 'title'; text: string }
-export type WinSaid = { is: 'list'; all: Win[] } | { is: 'left'; task: string; draft: Record<string, string> | null; then: Then } | { is: 'close' } | { is: 'go'; go: { task?: string; auto?: string; new?: boolean; search?: boolean; view?: View } }
+export type WinDo = { do: 'list' } | { do: 'open'; task: string; mouse?: boolean } | { do: 'go'; task: string | null; go: object } | { do: 'leave'; task?: string; then: Then } | { do: 'blocked'; attempt: number } | { do: 'done'; attempt: number; draft: Record<string, string> } | { do: 'top' | 'narrow'; on: boolean } | { do: 'title'; text: string }
+export type WinSaid = { is: 'list'; all: Win[] } | { is: 'left'; task: string; draft: Record<string, string> | null; then: Then } | { is: 'close'; attempt: number } | { is: 'go'; go: { task?: string; auto?: string; new?: boolean; search?: boolean; view?: View } }
 
 /// Everything the interface needs from outside. The app has one through Tauri, `npm run dev` has one that plays a recording.
 export interface Link {
@@ -22,7 +23,7 @@ export interface Link {
   /// None of these are part of the protocol, because only the window can do them.
   pickFolder(): Promise<string | null>
   pickFiles(): Promise<string[]>
-  openUrl(url: string): void
+  openUrl(url: string, error?: 'inline'): void | Promise<boolean>
   /// Explorer, at the folder of a project or the copy of a task, with `path` in it selected. Refuses with a Problem.
   showFolder(at: { project?: string; task?: string; path?: string }): Promise<void>
   /// The editors that are here, with an id and a name. The first one is used until the user chooses.
@@ -37,6 +38,7 @@ export interface Link {
   /// Files that are dropped on the window. `over` is true while they hang above it.
   /// `folder`: only one folder was dropped, and this is its path.
   onDrop(f: (files: string[] | null, over: boolean, folder?: string, at?: [number, number]) => void): void
+  notificationSounds?(edit?: SoundEdit): Promise<SoundChoices | null>
   /// Whether Savrion starts with Windows, in the tray. Null: this system can't do it.
   startup(): Promise<boolean | null>
   setStartup(on: boolean): Promise<void>
@@ -51,7 +53,7 @@ export interface Link {
   cameBack?(): Promise<'page' | 'window' | null>
   /// Windows with one chat: what should happen, and what did. Not there: this is the only window. See chats.rs.
   windows?(what: WinDo): Promise<unknown>
-  onWindows?(f: (h: WinSaid) => void): void
+  onWindows?(f: (h: WinSaid) => void): void | Promise<void>
   /// New versions appear in main. Every chat window answers typing checks.
   updates?(what: UpdateDo): Promise<Updates>
   onUpdates?(f: (u: Updates | null, probe?: number) => void): void
@@ -60,20 +62,26 @@ export interface Link {
 }
 
 async function tauri(): Promise<Link> {
-  const [{ invoke, Channel }, { getCurrentWindow }, { getCurrentWebview }] = await Promise.all([
+  const [{ invoke, Channel, convertFileSrc }, { getCurrentWindow }, { getCurrentWebview }] = await Promise.all([
     import('@tauri-apps/api/core'), import('@tauri-apps/api/window'), import('@tauri-apps/api/webview')])
   // Where the engine keeps pasted files: the window knows it, also when SAVRION_DATA points elsewhere.
   void invoke<string>('data_folder').then(home).catch(() => {})
+  // WebKit uses pic://localhost/. Keep the validated path segments encoded individually.
+  const pictureRoot = convertFileSrc('', 'pic')
   const win = getCurrentWindow(), view = getCurrentWebview()
-  const pick = (options: object) => invoke<string | string[] | null>('plugin:dialog|open', { options })
   return {
     attach(on) { const ch = new Channel<Push>(); ch.onmessage = on; void invoke('attach', { ch }) },
     send(r) { void invoke('send', { m: JSON.stringify(r) }) },
-    pickFolder: async () => (await pick({ directory: true })) as string | null,
+    // Cancel resolves to null. A rejected desktop call may contain a private path or sign-in URL.
+    pickFolder: () => invoke<string | null>('plugin:dialog|open', { options: { directory: true } })
+      .catch(() => { say('Couldn’t open the folder picker'); return null }),
     // The window keeps picked and dropped pictures in our own folder first, so they can be shown.
     pickFiles: () => invoke<string[]>('pick_files'),
-    picture: (file, task) => address(file, task),
-    openUrl: (url) => void invoke('plugin:opener|open_url', { url }),
+    picture: (file, task) => address(file, task)?.replace('http://pic.localhost/', pictureRoot) ?? null,
+    openUrl: async (url, error) => {
+      try { await invoke('plugin:opener|open_url', { url }); return true }
+      catch { if (error !== 'inline') say('Couldn’t open this link'); return false }
+    },
     showFolder: (at) => invoke('show_in_folder', at),
     openEditor: (at) => invoke('open_in_editor', { ...at, with: keep.get<string | null>('editor', null) }),
     editors: () => invoke('editors'),
@@ -92,15 +100,21 @@ async function tauri(): Promise<Link> {
       void win.listen<string[]>('dropped', (e) => f(e.payload, false))
       void win.listen<string>('dropped_folder', (e) => f([e.payload], false, e.payload))
     },
+    notificationSounds: (edit) => invoke<SoundChoices | null>('notification_sounds', { edit: edit ?? null }),
     startup: () => invoke<boolean | null>('starts_with_windows'), setStartup: (on) => invoke('start_with_windows', { on }),
     appIcon: (pixels) => invoke('app_icon', pixels),
     saveAs: (name) => invoke<string | null>('plugin:dialog|save', { options: { defaultPath: name } }),
-    browser: (task, project, what) => invoke('browser', { task, project, what }), onBrowser: (f) => void win.listen<Heard>('browser', (e) => f(e.payload)),
+    // The embedded tab uses WebView2. Other systems follow the existing external-browser path.
+    ...(/^Win/i.test(navigator.platform) ? {
+      browser: (task, project, what) => invoke('browser', { task, project, what }),
+      onBrowser: (f) => void win.listen<Heard>('browser', (e) => f(e.payload)),
+    } satisfies Pick<Link, 'browser' | 'onBrowser'> : {}),
     cameBack: () => invoke<'page' | 'window' | null>('came_back'),
     windows: (what) => invoke('windows', { what }),
     onWindows(f) {
-      void win.listen<Win[]>('chats', (e) => f({ is: 'list', all: e.payload })); void win.listen<Extract<WinSaid, { is: 'left' }>>('chats-left', (e) => f({ ...e.payload, is: 'left' }))
-      void win.listen('savrion-close', () => f({ is: 'close' })); void win.listen<Extract<WinSaid, { is: 'go' }>['go']>('savrion-go', (e) => f({ is: 'go', go: e.payload }))
+      const ready = win.listen<Win[]>('chats', (e) => f({ is: 'list', all: e.payload })); void win.listen<Extract<WinSaid, { is: 'left' }>>('chats-left', (e) => f({ ...e.payload, is: 'left' }))
+      void win.listen<number>('savrion-close', (e) => f({ is: 'close', attempt: e.payload })); void win.listen<Extract<WinSaid, { is: 'go' }>['go']>('savrion-go', (e) => f({ is: 'go', go: e.payload }))
+      return ready.then(() => {})
     },
     updates: (what) => invoke('updates', { what }), onUpdates(f) { void win.listen<Updates>('updates', (e) => f(e.payload)); void win.listen<number>('updates-typed', (e) => f(null, e.payload)) },
     onSpelling: (f) => void win.listen<string[]>('savrion-spelling', (e) => f(e.payload)),
@@ -110,3 +124,17 @@ async function tauri(): Promise<Link> {
 export const connect = (): Promise<Link> =>
   // The recording is left out of the real app by the build, so it can never show up there.
   import.meta.env.MODE === 'demo' ? import('./demo').then((m) => m.demo()) : tauri()
+
+export function watchWindows(l: Link, load: () => Promise<{ hear: (event: WinSaid) => void }>) {
+  // Register before asking. A later broadcast wins even while the screen is loading.
+  let live = false, loading: ReturnType<typeof load> | undefined
+  const screen = () => loading ??= load()
+  const ready = l.onWindows?.(event => {
+    if (event.is === 'list') live = true
+    void screen().then(m => m.hear(event))
+  })
+  void Promise.resolve(ready).then(() => l.windows?.({ do: 'list' })).then(all => {
+    if (live || !Array.isArray(all)) return
+    return screen().then(m => { if (!live) m.hear({ is: 'list', all }) })
+  })
+}

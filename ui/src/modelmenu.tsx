@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { accountName, asAccount, eachAccount, type PickAccount, rateKey, type Seen } from './accounts'
-import { type Choice, estimateOf, howToSetUp, isReady, notThere } from './composer'
+import { helperModels } from './helper-model'
+import { type ModelMenuProps, estimateOf, howToSetUp, isReady, notThere } from './composer'
 import { AgentLogo, cx, Icon, Ring, usePop } from './kit/kit'
 import { GetCodex, SignB, SignHow, SignMore } from './signs'
 import { agentName, agentPrefs, effortName, modelOf, useWorld } from './store'
@@ -46,7 +47,23 @@ function AccountLines({ a, p, fixed }: { a: AgentInfo; p: PickAccount; fixed: bo
     return <button key={id} type="button" role="radio" aria-checked={on} data-account={id || 'usual'} title={l ? usageTitle(s) : undefined} className={cx('model acc-o', on && 'on')} onClick={() => { if (!on) p.set(a.kind, id) }}>{l ? <Ring p={Math.min(100, l.used)} z={14} w={2.4} /> : <Icon n="bot" z={14} className="dim" />}<b>{accountName(a.kind, s.account)}</b><small>{words}</small>{on && <Icon n="check" z={16} />}</button>
   })}{fixed && <p className="plan-how">With another account this chat starts a new session there, with what was said so far.</p>}</div>
 }
-export function ModelMenu({ value, fixed, set, close, accounts }: { value: Choice; /** In a chat the agent stays the same. */ fixed: boolean; set: (c: Partial<Choice>) => void; close: () => void; accounts?: PickAccount }) {
+function HelperModels({ a, helpers }: { a: Seen; helpers: NonNullable<ModelMenuProps['helpers']> }) {
+  const [picked, choose] = helpers, options = helperModels(a.kind, a.account ?? '')
+  if (!options.length) return null
+  return <div className="effort">
+    <div className="effort-h"><b>Default for new subagents</b><span>Some subagents choose their own model.</span></div>
+    <div role="radiogroup" aria-label="Default for new subagents">
+      {[{ id: '', name: 'Agent decides' }, ...options].map(({ id, name }) => {
+        const on = (picked?.id ?? '') === id
+        return <button key={id} type="button" className={cx('model', 'acc-o', on && 'on')} role="radio" aria-checked={on} data-subagent-model={id}
+          onClick={() => choose(!id || !a.version ? null : { id, version: a.version })}>
+          <b>{name}</b>{on && <Icon n="check" z={16} />}
+        </button>
+      })}
+    </div>
+  </div>
+}
+export function ModelMenu({ value, fixed, set, close, accounts, helpers }: ModelMenuProps) {
   const box = usePop(close)
   // Each agent only with the models the engine says it has. One that can't work yet shows how to set it up instead.
   const w = useWorld(), list = w.agents.map((a) => (accounts ? asAccount(a, accounts.of(a.kind)) : a)).filter((a) => (!fixed || a.kind === value.agent) && (!agentPrefs.off.includes(a.kind) || a.kind === value.agent) && (!isReady(a) ? a.kind !== 'fake' : a.acp || a.models.length > 0))
@@ -64,6 +81,7 @@ export function ModelMenu({ value, fixed, set, close, accounts }: { value: Choic
         })), ...(isReady(a) && a.acp && !a.acp.asks_first ? [<p key={a.kind + ' asks'} className="plan-how">{late}</p>] : [])])}
         {!list.length && <p className="menu-f">No model is known yet. The agent then picks its own.</p>}
       </div>
+      {helpers && here && !fixed && !accounts?.of(here.kind) && <HelperModels a={here} helpers={helpers} />}
       {now && now.efforts.length > 1 && <EffortBar key={now.id} list={now.efforts} value={value.effort ?? now.efforts[0]} agent={here} set={(effort) => set({ effort })} />}
     </div>
   )

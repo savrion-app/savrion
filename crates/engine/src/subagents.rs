@@ -10,6 +10,28 @@ use store::Store;
 /// How much of what one said last goes along with the list.
 const SAID: usize = 240;
 
+/// Check the requested agent, not the one impersonating it in a test. Only
+/// the recording has a verified fallback and a single, fixed account.
+pub fn check_model(
+    fake: bool,
+    agent: AgentKind,
+    account: Option<&str>,
+    model: Option<&str>,
+) -> Result<(), Problem> {
+    let Some(id) = model else { return Ok(()) };
+    if fake
+        && agent == AgentKind::Fake
+        && account == Some("")
+        && agents::subagent_models(agent).contains(&id)
+    {
+        return Ok(());
+    }
+    Err(crate::problem(
+        "That subagent model isn't available for this agent and account. Let the agent choose.",
+        None,
+    ))
+}
+
 #[derive(Default)]
 pub struct Subagents(Vec<One>);
 
@@ -46,17 +68,31 @@ fn said(text: &str) -> Option<String> {
 }
 
 impl Subagents {
-    pub fn read(store: &Store, chat: &Id) -> Result<Self, Problem> {
+    pub fn read(store: &Store, chat: &Id, current: AgentKind, fake: bool) -> Result<Self, Problem> {
         let mut all = Self::default();
         let (events, _) = store.read(chat, None, u32::MAX).map_err(disk)?;
+        // The current agent may have taken over after a helper finished.
+        // A saved checkpoint also records the agent at that point in a branch.
+        let mut agent = events
+            .iter()
+            .find_map(|e| match e.body {
+                Body::Moved { from, .. } => Some(from),
+                _ => None,
+            })
+            .unwrap_or(current);
         for e in &events {
-            all.add(e);
+            match e.body {
+                Body::Moved { to, .. } | Body::Point { agent: to, .. } => agent = to,
+                _ => {
+                    all.add(e, agent, fake);
+                }
+            }
         }
         Ok(all)
     }
 
     /// The one that this event changed.
-    pub fn add(&mut self, e: &Event) -> Option<&Subagent> {
+    pub fn add(&mut self, e: &Event, agent: AgentKind, fake: bool) -> Option<&Subagent> {
         let i = match &e.body {
             Body::HelperStarted { id, .. }
             | Body::HelperInfo { id, .. }
@@ -90,6 +126,10 @@ impl Subagents {
                     s.title = title.clone();
                 }
                 s.parent = parent.clone().or(s.parent.take());
+                // Later starts can just add detail to the same helper.
+                if !fake && agent != AgentKind::Fake {
+                    s.agent.get_or_insert(agent);
+                }
                 s.role = role.clone().or(s.role.take());
                 s.model = model.clone().or(s.model.take());
                 s.can_stop |= stop;
@@ -158,6 +198,7 @@ impl Subagents {
         self.0.push(One {
             shown: Subagent {
                 id: id.clone(),
+                agent: None,
                 title: String::new(),
                 parent: None,
                 role: None,

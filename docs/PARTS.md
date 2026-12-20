@@ -1,5 +1,71 @@
 # The parts and how they fit
 
+## Desktop platform checks
+
+Linux account folders use device and inode identity when both exist. An absolute Linux path keeps its trailing spaces. Migration checks the expected file and folder types for accounts, recovery and automations. On Mac, the Node wrapper resolver uses system search paths when Finder supplies no PATH and respects an explicit PATH. The manual packaging trials live in packaging/mac and packaging/linux.
+
+## Starting an agent
+
+The agent launcher creates a single command for each invocation. On macOS a recognised Node wrapper can use a resolved interpreter with the wrapper path as its first argument. Windows still uses the shared hidden process flags.
+
+## Opening a terminal from the keyboard
+
+On the first visit, the terminal panel focuses its Open button before the browser paints the panel. Enter then opens the terminal. The test checks focus when the button appears and verifies the keyboard shortcuts inside the simulated terminal.
+
+## Local preview paths
+
+For file URLs, the browser removes the query and fragment before decoding the filename. A number sign encoded as %23 stays part of that name. Page source hints still use URL syntax. Both paths use the same project and secret-file checks.
+
+## Waiting for a restart
+
+The restart prompt follows the engine’s task states, including a question in another window, a merge, running checks and project setup. The engine has the final say when the user clicks. While the user types, the updater refreshes the list of unfinished tasks so the sidebar can explain why it is still waiting.
+
+## Drafts across windows
+
+The editor separates readable attachment paths from damaged entries. It keeps the original list when saving the destination on open. The user can check the remaining files and confirm before sending or scheduling. The page annotation tool counts only readable paths. Pasted files are saved by the attachment module.
+
+The main window subscribes to window changes before asking which chats are detached. A live list takes precedence over the startup reply, even if the reply arrives while the window code loads. A file read or save failure cancels a waiting send and any move already waiting for that chat. Page annotations enter the draft only when every picture and text file is saved.
+
+If a different window replaces a scheduled draft, local edits can be recovered separately in New task. When writing recovery copies, Savrion applies the changes since the last successful save to the latest list on disk. Each new recovery copy has a stable ID. Each edit gets its own storage key before the shared list changes. Reopening also checks for keys missing from the list, so an overlapping write cannot hide a new copy. Removing a copy retires only the revision you saw. The previous list format stays readable. Recovery rows load with the editor. The folder menus load on demand. The current choice stays visible when selecting a folder. A malformed attachment path gets a placeholder so the remaining text and files stay accessible.
+
+While an ordinary first message waits for confirmation, Savrion saves the original text, follow-up and destination details in a temporary local record. On restart, the main window checks the text, file list, destination and scheduling state. If they match, it saves the original and file paths under Earlier draft before putting just the follow-up in the editor. A retry checks the send ID, original text and attachment paths before reusing a saved copy. If clearing an attachment fails, the editor tries to restore the previous draft before opening. Check whether the task started before sending again. A new task or different account takes priority. The editor loads this code on the first send or when it finds an interrupted send.
+
+## Subagent lists and saved pictures
+
+Each task assigns planets in creation order. The overview keeps up to three planets in place as the row controls appear. Each planet describes its current step on hover and in the accessibility tree. Helpers waiting for an answer come first and omit the previous step. Clicking a planet opens the task. Adding a helper updates the colour choices and agent badges without walking the full history again. Reading a replacement list rebuilds both. A correction to the reported agent can remove a badge. The list and open helper chat also follow the display name for the reported model as the agent updates its model list.
+
+The desktop asks Tauri for the local picture origin. Windows uses http://pic.localhost and WebKit uses pic://localhost. The path validator encodes each part once. The image policy allows those origins only for images.
+
+## Drafts during startup and restart
+
+The waiting box accepts follow-up text while a new task starts. It keeps that text for the next turn. If another window takes over the task, New task holds a separate recovery copy. Closing a detached window waits for a queued edit to be saved or cancelled. A file read can finish after the account, model or project changes. The composer checks the current destination before sending and holds a late attachment separately if its original destination has changed.
+
+Once the engine accepts a task, the waiting box saves further typing against the new chat ID. The New task box is then free to send another task while the first chat loads. A separate text key protects a follow-up when writing its normal key fails. A successful save retires the extra copy. If neither key accepts the transfer, keep the existing saved text and warn before the user sends again.
+
+Search checks for a draft before starting a task from a query. Overview and New task share an editor key. When an Overview send is still waiting, writing a second task keeps the earlier text and files in a separate recovery copy. A late reply cannot change the screen after another navigation request.
+
+Overview and chat use the same scheduled message labels. One deadline wakes the filtered Overview list. Due reviews move Scheduled above In progress and suppress the all-clear. A clock marks automatic delivery still waiting. A yellow question mark means the user must review.
+
+Scheduled drafts pair the saved text and time with their project, account, model and work location. Review checks that pair again on confirmation, including when the delay was removed. When storage refuses to replace a scheduled message, the retry remembers which saved revision it is replacing. A new task does not inherit the previous time. An optional helper model also has to match the currently advertised version and capabilities.
+
+A new-task draft stores the permission choice shown in its editor. If a folder changes with a saved attachment, the agent and account stay with the file. A missing account or model choice requires review. The stored permission choice and folder default are compared so a folder move cannot grant extra access to an attached draft.
+
+The edit and close dialogs check the pull again before opening GitHub. Cancelling or receiving a conflicting account, repository or pull update invalidates an outstanding lookup even if the old values return.
+
+Pull review drafts include the project, repository, GitHub login and pull number. Replies also include the original comment ID. Older local text is available on request in a read-only area. A late successful post checks the saved copy and any edits made while posting before clearing it.
+
+The composer can load independently of the history rows. A failed history import offers a retry without replacing the editor. Settings displays a loading status until its selected page arrives.
+
+On Windows the tray and updater share one quit decision. The main and detached windows confirm draft saves before the engine stops and again before exiting. While quitting, a stopped engine waits to reconnect until cancellation. The desktop discards expired internal calls before writing to a new engine. A page that cannot answer can be closed explicitly without updating.
+
+## Mac package notices
+
+The Mac bundle builder and checker accept `--reviewed` to collect locked runtime dependencies for the architectures in the desktop and engine. Both commands use offline Cargo metadata and check the reviewed Rust and interface inventory. The objc2 workspace notice and linked MIT terms are pinned for the reviewed versions. A basic bundle without this flag is for local testing only.
+
+## Linux package notices
+
+The Linux packager reads the exact dependency versions and licences from the reviewed build graph. When the dlopen2, dlopen2_derive or libappindicator-sys archive lacks its workspace licence files, the packager checks the package name, version and licence before including the matching files from packaging/attribution. A missing file, changed text or unknown version stops packaging. Run `python3 -B -E -s -S packaging/linux/test_package.py` to exercise the notice output with temporary inputs.
+
 ## Windows beta builds
 
 Projects require Git 2.45 or newer. The first matching Git on the search path determines the result. Agent discovery skips clearly broken Windows executables and allows app execution aliases. The setup prompts link to Git and Codex CLI installation instructions. The desktop chat client alone does not confirm that the CLI is available.
@@ -179,6 +245,10 @@ The fake agent: `SAVRION_FAKE=fix|question|plan|fail|crash|subagents|fifty` pick
 
 ### store
 
+On startup the store applies each line of `list.jsonl` as it reads it. A temporary map points each task ID to its position. Updating a task preserves its position. Removing it shifts later positions, and recreating it adds it to the end. The map is dropped before compaction. Unknown rows survive compaction.
+
+When the chat index is empty, the store reads fewer than 128 chats directly. Larger collections use four readers, rising to eight on Windows for at least 1,024 chats. A four-file queue feeds one database writer. Missing files and incomplete lines still go through the per-chat recovery path.
+
 `Result` is `anyhow::Result`. One engine can open a data folder at a time. Store functions can be called from any thread.
 
 ```rust
@@ -269,7 +339,7 @@ impl Git {
 
 ### Window and engine messages
 
-All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`.
+All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and engine both require protocol 2. First-beta windows lack the review step for scheduled drafts. The storage format is also 2 so older engines refuse to rewrite those drafts.
 
 - Start screen. `project.clone { id, url, into }` accepts a web address, `git@host:path`, `account/repository` (GitHub) or a
   local folder. The reply is `Project`. While it runs, the engine emits `Change::Cloning { id, phase, percent }` (`is:
@@ -295,6 +365,8 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`.
   copy has only that folder, and what the repository leaves out stays out (`git/src/above.rs`). `task.commit` still works there.
 - Plan. `Question::plan: PlanParts | null` with `done_when: string | null` and `will_change: string[]`. Only from the
   plan's own headings ("Done when", "Verification", "Files to modify" and the like); null when it has none.
+- Queued messages. `queue.promote` changes the saved message by ID so an earlier edit cannot replace its latest text. An invalid saved time keeps a message on hold. Bulk release follows the selected project, account and usage limit.
+- Removing a message already handed to an agent saves its ID in `Extra.removing` before requesting cancellation. A read or timeout reports uncertainty. Pending messages stay out of automatic delivery across restarts. A failed removal save restores the message in its original position.
 - Overview usage. `Queued::until` and `Queued::limit`: a message held back until a time, or until that limit of the
   task's agent starts again, also when the agent has nothing to do. Set them with `task.send` (same two fields) or
   `queue.hold { task, queued, until, limit }`; both null lets it go. A held message still goes after a restart, not
@@ -361,10 +433,12 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`.
   the user folds it; that also closes every folder inside it. When the window goes away, its folders close by
   themselves. After a new connection, ask again for what is open. An error means that the folder isn't there anymore, or
   that it isn't a real folder of the copy. Open a file with `task.read`.
-- Each Windows terminal starts in the task’s working folder when the user requests it. It runs with the user’s permissions. Savrion keeps the terminal output separate from the chat. The terminal does not provide an isolated environment. On other platforms `term.open` returns an error.
+- On macOS, the main window and detached chats share a WebKit profile. An explicit `SAVRION_DATA` folder on macOS 14 or later gets a separate profile based on the folder path and creation time. The ordinary profile stays unchanged. The Dock can restore a hidden or minimized main window even if a detached chat is visible. This also works without a tray icon. The application menu and Command-Q use the same busy-agent prompt as Quit in the tray. A second quit request waits for the current decision. Dock Quit goes through the runtime’s final exit notification, where Savrion saves open chat positions before cleanup. Command activates app shortcuts while Control stays available to the terminal. Links open in the system browser.
+- On macOS and Linux, the engine and window check the same private folder (`~/.savrion` or `SAVRION_DATA`) before using the local socket. Linux can start in the tray at sign-in through a user-selected XDG autostart entry. Tests redirect startup to the temporary profile.
+- Each terminal starts in the task’s working folder when the user requests it. It runs with the user’s permissions. Savrion keeps the terminal output separate from the chat. The terminal does not provide an isolated environment. On macOS and Linux, `pty_unix.rs` opens a pseudo-terminal. It checks system copies of bash, zsh or sh under /bin and /usr/bin. The task’s PATH cannot select the shell.
   - `term.open { task, cols, rows }` replies `Term { term: TermInfo }`. More than one per task is fine. All terminals are
     in `World::terms` and come as `Change::Term`, so a new window finds them again: show them, and attach when one is on
-    the screen. The shell is PowerShell 7, else Windows PowerShell, else cmd.
+    the screen. On Windows the shell is PowerShell 7, else Windows PowerShell, else cmd.
   - `term.attach { term }` replies `TermText { at, data }`: the last output, up to about 1 MB. **Clear the view and write it.** Your place is
     then `at` plus the length of `data`, counted in bytes of UTF-8 (`new TextEncoder().encode(data).length`). Then
     `Change::TermOutput { term, at, data }` comes to this window. If its `at` is your place, write it. If `at` is later,
@@ -403,6 +477,7 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`.
 - `apps/desktop/src/editors.rs`: which editors are here. The page only knows their ids, and keeps the choice as `editor`.
 - `crates/agents/src/signin.rs`, `agent.signin`, `agent.signin.code`, `agent.signin.stop` and the change `agent_signin`: the agent's own sign-in, without a window. Only the address of the page goes to the window; the rest of what it says is thrown away, and a code is passed on and never kept. `ui/src/signin.tsx` has the button `SignB`, the line `SignHow` and the link and code `SignMore`. Take them from `signs.tsx` in the first script.
 - `system::own_menu`: the right click of a text box comes from WebView2, which knows whether the word is wrong. `spelling.rs` asks Windows for better ones, in the languages of Windows.
+- The message box loads separately from the scrollable history in `chat-history.tsx`. An open chat loads its history as soon as the task is ready. A new task waits until the composer or import choice has drawn before preloading it. `ui/test/startup-chat.mjs` checks the first send and reopening a task. `ui/test/startup-stall.mjs` holds the history file back and checks that typing survives both transitions.
 - Files of their own, so that the first script stays small: `halt.tsx`, `notready.tsx`, `modelmenu.tsx`, `mdmore.tsx`. Also `question.tsx` (the card of a question, with `wants.tsx`), `plan.tsx`, `merge.tsx`, `panelview.tsx`, `diffbox.tsx`, `hl.tsx` (colours of code) and `themeset.ts`. They are read right after the first drawing; a chat that opens before that waits for them (`pieces` in `main.tsx`). Import them with `part` or `piece` (`part.ts`), or they are back in the first script.
 
 ### Text of an agent
@@ -511,6 +586,8 @@ A task with a copy can clash with the newest code of the project, with its pull 
 - The pretend agent solves by keeping both. `leave the marks` and `slowly` in the words of the user change that (`fake_solve.rs`). Screens: `?full&clash`, `&solved`, `&left`, `&onpull`, `&manyfiles`, `?full&pair`, `?full&newclash` (`demo-clash.ts`), and `node test/clash.mjs`.
 
 ### Where a task works
+
+Moving work out of a project copy checks destination conflicts before writing. If a file cannot move, keep the original copy. A chat with no project can still leave files in its original folder.
 
 In `crates/protocol/src/folder.rs`. A task has `Task::works`:
 
@@ -660,6 +737,8 @@ The first message goes to the same agent in a **copy** of the session (`--fork-s
 
 ### The browser tab of a task
 
+Local previews check the resolved path before opening a file. The same rules for hidden files and recognized sign-in filenames apply to full and partial reads.
+
 Detached windows resolve the browser’s working folder from the task updates on their own connection. This keeps the first file usable even if the main window has yet to receive the same update.
 
 When a chat creates its first file and asks to open it in the same turn, the engine tells the window where the file lives before sending the browser request. An empty chat still shows no folder. On Windows the main view uses `webview` and the page browser uses `browser/pages`. A launcher repeating the main profile in `WEBVIEW2_USER_DATA_FOLDER` would override both paths. At startup Savrion removes that redundant override from its process.
@@ -688,11 +767,18 @@ When a chat creates its first file and asks to open it in the same turn, the eng
 - **Desktop**: `apps/desktop/src/chats.rs`, one command `windows` with `Do`. Labels are `chat-<n>`, and `<data>/windows.json` keeps chat, place, on top and width. A place on a screen that is gone moves to one that is there. They come back after the main window was drawn.
 - **Rights**: `capabilities/chats.json` is a part of what the main window may do. A new permission for the main window isn't there by itself.
 - **The pipe**: every window has its own connection (`link.rs`, by label). It ends with its window. The engine answers a message and a question once, whoever asks. Events for one window go with `emit_to`, and the page listens on its own window only.
-- **Closing** hides it at once, asks the page for what isn't sent (`savrion-close`, then `done`), and gives that to the main window. After 1.5 s it closes without an answer. An agent never stops by it.
+- **Closing** hides the detached chat while its page saves the message, attachments and page notes. The chat still owns the draft until its matching `done` reply. A failed save brings it back. A second failure or 15 seconds without a reply asks before discarding anything. Reopening cancels the pending close. If the main window cannot copy the draft into storage, it keeps the returned text and files in memory and warns the user.
 - **Side by side**: `row` in `ui.ts` (ids, and which is active), `split.tsx` draws it, `beside.ts` puts a chat in or takes it out, `dragchat.ts` is the dragging. Every chat needs 480 px. Too narrow, then as many as fit are drawn, always with the active one, and the others come back with the room.
 - **For every part inside a chat**: `const { on } = useCol()`. Only the active chat may listen to keys, fill `act` or be found by Ctrl F. Forget it, and a key works in two chats.
 - **Notifications** come once, from the program, not from a window (`shell.rs`). A click opens the window that has the chat.
 - Tests: `ui/test/windows.mjs` (demo, `window.fromWindow` plays the desktop), `node test/window/windows.mjs` (real windows, off screen), and `chats.rs`.
+
+### Windows notification sounds
+
+- **Settings → General → Notifications.** The master switch and all five choices start off. Choose questions, completed tasks, failures, automation alerts or the first tray reminder. Muting keeps those choices, the text and the buttons. Windows decides whether eligible alerts make a sound.
+- `apps/desktop/src/sounds.rs` saves one versioned record in `notification-sounds` per profile. Missing, damaged, unreadable and old one-byte records stay quiet. A stale edit reloads the saved choices. After a failed write, sound stays off for this session until the user retries that change or mutes the master.
+- `news.rs` and `news/history.rs` remember alerts before focus and mute checks. An engine reconnect can restore a visible alert silently. The desktop matches question IDs, task results by chat, state, time and sequence, and automation run IDs. The main window also reads standalone turn completions. It holds a sequence number for a known chat until the next task update, removal or reconnect. Detached chats do not produce another alert. History resets on app restart. Pauses lack a unique ID and can sound again.
+- Silent tests in `ui/test/sounds-events.mjs` and `ui/test/settings-click.mjs` cover individual choices, failed saves, restart and two simulated windows. Rust fixtures cover toast buttons, reconnects and 5,000 old tasks. Actual playback and Windows mute still need a manual check.
 
 ### What an agent started goes on
 
@@ -801,13 +887,17 @@ On Windows the shared process launcher in each crate uses `CREATE_NO_WINDOW`. Te
 | Settings, pages in their own files | `ui/src/set-models.tsx`, `set-rules.tsx`, `set-usage.tsx`, `set-resources.tsx`, `set-held.tsx`, `set-privacy.tsx`, `set-project.tsx`, with `setdata.ts` (calls, numbers in words) and `setpages.css`. What new tasks of one project start with: `starts.ts`. For the demo: `setdemo.ts` |
 | Where a task works, and chats without a folder (screens) | `ui/src/works.ts` (which tasks work directly, the group "Chats", names), `where.tsx` and `where.css` (folder and "In its own copy" at the box), `inplace.tsx` (read right after the start: the line under an answer, the place next to the title, the line above the box when another task works in the same folder), `folder.tsx` and `folder.css` (read when needed: the windows of Undo and Commit, files that were made, giving a chat a folder), `addproject.tsx` (clone or start from nothing), `demo-folder.ts` (`?full&folder`; `?copies` lets new demo tasks start in a copy of tidepool); test: `ui/test/folder.mjs` |
 | Getting a new copy ready | `crates/engine/src/setup/` (`found.rs` reads the project, `own.rs` the ignored files, `runs.rs` what a command runs of the project, `spare.rs` keeps an installed `node_modules` ready), `crates/engine/src/task/ready.rs` (one task), `crates/git/src/ready.rs`; `ui/src/setup-list.tsx` (`SetupEditor`, the list itself), `setup.tsx` (window and question), `ready.tsx` (the row in the chat), `setup-open.tsx`, `setup.css`, `demo-setup.ts` |
-| Own pictures and glass | `ui/src/look.tsx` (the choices), `picture.ts` (makes them small), `logo.tsx`, `glass.ts` (one still picture behind the app, tamed so that text keeps 4.5 : 1), `glass.css`, `battery.ts` |
+| Own pictures and glass (10% by default, saved choices take precedence) | `ui/src/look.tsx` (the choices), `picture.ts` (makes them small), `logo.tsx`, `glass.ts` (one still picture behind the app, tamed so that text keeps 4.5 : 1), `glass.css`, `battery.ts` |
 | The icon in Windows | `ui/src/appicon.ts` (draws it in your colour, every size, for a dark and a light taskbar), `apps/desktop/src/icon.rs` (checks and keeps the pixels in `appicon.bin`, gives them to the window and the tray). The usual background is `icon` in `standard` (theme.ts) |
 | Numbers and rules for Settings, in the engine | `crates/engine/src/house.rs` (the user's rules: `rules.read`, `rules.set`), `used.rs` (`usage.read`, from the chats), `load.rs` (`resources.read`, `storage.read`), types in `crates/protocol/src/settings.rs` |
 | Installer, checks on GitHub, licences | `packaging/`, `.github/` |
 | New versions of Savrion itself | `apps/desktop/src/update.rs` and `update/` (`source.rs`: where and which key, the only place; `release.rs`: the signed list; `here.rs`: fetching, sums and signatures with Windows' own parts; `mend.rs`: a setup that was cut off), `crates/engine/src/calm.rs` (`engine.calm`), `crates/engine/src/format.rs` (data of a newer version), `packaging/release.mjs` (key and signature). Window: `ui/src/updates.ts` (state), `update.tsx` (the line and what is new), `set-updates.tsx`, `update.css`, `demo-updates.ts`. Tests: `packaging/test-update.mjs` (the real programs, the whole way), `packaging/test.mjs`, `ui/test/updates.mjs`. See [Release guide](RELEASE.md). |
 
 ## Installing and updating
+
+An update without explicit consent to stop websites makes a final check at engine shutdown. If a website started since the earlier check, the window shows the warning again. Setup can reopen a verified installation after staging fails before a swap. Recovery preserves uncertain backups.
+
+When free space is known, the updater checks both the download and installation drives. On Quit, setup starts only after the engine confirms shutdown. If GitHub returns 404 for the update list, Savrion treats it as no available update. If the listed installer is missing, automatic checks wait an hour before retrying. A manual check explains the missing download. Signature and integrity checks still apply.
 
 The Windows app uses the Latest release in `savrion-app/savrion`. Only the public P-256 verification point ships with the app. A temporary local server and separate test key exercise delivery in isolated tests. Feedback opens the same repository in normal builds. Demo tests use an example repository.
 
@@ -830,7 +920,7 @@ An inaccessible lock stops setup. Failed restores keep the backup for another at
 
 ## Subagents
 
-The code says helper, the screen says subagent.
+The code says helper, the screen says subagent. Orbit assigns planets from helper IDs in task creation order and resolves duplicate colours within groups of ten. Search and grouping preserve those assignments. The list puts questions first. Mixed tasks show only known launchers. Replay follows handoffs and checkpoints, without guessing from model names. The sidebar retains its regular status icons. Motion stops for hidden or offscreen icons and reduced motion.
 
 - **The engine makes the list**, only from saved lines (`Subagents::add`), so it's the same in every window and after a restart. `subagents.read` gives it, and each change comes as `Change::Subagent`. The one with the higher `seq` counts. What an agent doesn't tell is None, and then the window shows nothing. There is no total and no percentage, because no agent says how much is left.
 - `Task.subagents` is how many work now, `Task.asked_by` which one asks `Task.question`.
@@ -889,3 +979,13 @@ The code says helper, the screen says subagent.
 - **Stop works in every state**, also when the task looks finished. Nothing of an agent goes on after its turn, except a program that the user can open and stop: see "What an agent started goes on".
 - **One place judges paths.** Two judges that must agree will one day not agree.
 - Include regression tests when fixing a safety issue. Use simulated services and temporary projects.
+
+### Starting from a GitHub issue
+
+The editor keeps custom points separate from the issue text. Rewriting a point requires approval again after an edit. A rejected shortcut leaves Start available. Before creating a new task the engine checks the current account, repository, issue or pull request and saved text against the review held in memory. A successful start uses that review once.
+
+For an existing chat, the task worker checks that the issue or pull request belongs to that task. It runs the GitHub checks in the background. The current commit is checked separately because the pull request page can be stale. The worker checks the chat and quoted file again before accepting the message. A rejected local send can reuse the preview after a fresh check.
+
+### Opening old chats
+
+When the event index needs rebuilding, the task list reads completed chat files one at a time and closes them. A partial last line goes through the normal repair path. The file stays authoritative. When the event index is empty, the first listing groups up to 128 chats per database transaction. Any group that cannot be indexed falls back to checking each chat separately. For 128 or more tasks, up to four readers overlap file opens while a single writer updates the database. A bounded queue keeps only four waiting files.

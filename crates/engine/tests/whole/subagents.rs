@@ -4,6 +4,101 @@
 use crate::window::*;
 use protocol::*;
 
+#[tokio::test]
+async fn subagent_models_are_advertised_only_by_the_verified_agent() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    w.until("all three test agents", |w| {
+        [AgentKind::Fake, AgentKind::Claude, AgentKind::Codex]
+            .iter()
+            .all(|kind| w.agents.iter().any(|a| a.kind == *kind))
+    })
+    .await;
+    for agent in &w.agents {
+        let info = serde_json::to_value(agent).unwrap();
+        let listed = &info["subagent_models"];
+        if agent.kind == AgentKind::Fake {
+            assert_eq!(listed, &serde_json::json!(["fake", "fake-effort"]));
+        } else {
+            assert!(listed.is_null() || listed == &serde_json::json!([]));
+        }
+    }
+}
+
+#[tokio::test]
+async fn subagent_model_is_checked_per_task_and_survives_restart() {
+    use serde_json::{from_value, json, to_value};
+    let p = Place::new();
+    let engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let start = start_call(&project, "plan discounts", Setting::OnItsOwn);
+    let make = |agent: &str, account: Option<&str>, model: &str| {
+        let mut wire = to_value(&start).unwrap();
+        let args = &mut wire["args"];
+        args["agent"] = json!(agent);
+        args["account"] = json!(account);
+        args["subagent_model"] = json!(model);
+        from_value::<Call>(wire).unwrap()
+    };
+    for bad in [
+        make("fake", None, "fake-effort"),
+        make("fake", Some(""), "other"),
+        make("fake", Some("another"), "fake"),
+        make("claude", Some(""), "fake"),
+        make("codex", Some(""), "fake"),
+    ] {
+        assert!(
+            w.ask(bad).await.is_err(),
+            "unexpected subagent model accepted"
+        );
+    }
+    let Ok(Reply::Task { task }) = w.ask(make("fake", Some(""), "fake-effort")).await else {
+        panic!("valid choice was refused")
+    };
+    let task = task.id;
+    w.state(&task, TaskState::Question).await;
+    assert_eq!(
+        list(&mut w, &task).await[0].model.as_deref(),
+        Some("fake-effort")
+    );
+    drop(engine);
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let saved = to_value(w.task(&task)).unwrap();
+    assert_eq!(saved["subagent_model"], "fake-effort");
+    assert!(saved["model"].is_null());
+    assert_eq!(
+        list(&mut w, &task).await[0].model.as_deref(),
+        Some("fake-effort")
+    );
+    let Ok(Reply::Task { task: branch }) = w
+        .ask(Call::TaskBranch {
+            task: task.clone(),
+            upto: None,
+        })
+        .await
+    else {
+        panic!("missing branch")
+    };
+    assert!(to_value(branch).unwrap()["subagent_model"].is_null());
+    w.ask(Call::TaskMove {
+        task: task.clone(),
+        agent: AgentKind::Claude,
+        model: None,
+        until: None,
+        limit: None,
+        account: Some(String::new()),
+        handover: None,
+    })
+    .await
+    .unwrap();
+    w.until("handoff", |w| w.task(&task).agent == AgentKind::Claude)
+        .await;
+    assert!(to_value(w.task(&task)).unwrap()["subagent_model"].is_null());
+}
+
 async fn list(w: &mut Window, task: &Id) -> Vec<Subagent> {
     match w.ask(Call::SubagentsRead { task: task.clone() }).await {
         Ok(Reply::Subagents { subagents }) => subagents,
@@ -44,8 +139,17 @@ fn ends(w: &Window, task: &Id) -> bool {
 #[tokio::test]
 async fn several_at_once_and_two_that_go_on_after_the_answer() {
     let p = Place::new();
-    let _engine = p.start("3");
+    // Both final reports must follow the first answer, even when waiting for
+    // the question or counting the changed files takes longer than the recording.
+    let gate = p.data().join("wait-for-first-answer");
+    let _engine = Engine(
+        p.command("3", &["--fake"])
+            .env("SAVRION_FAKE_BACKGROUND_GATE", &gate)
+            .spawn()
+            .unwrap(),
+    );
     let mut w = p.window().await;
+    std::fs::write(&gate, []).unwrap();
     let project = w.add_project(&p.project()).await;
     let task = w
         .start_task(&project, "subagents please", Setting::OnItsOwn)
@@ -78,6 +182,8 @@ async fn several_at_once_and_two_that_go_on_after_the_answer() {
     let t = w.task(&task).clone();
     assert_eq!(t.state, TaskState::Working);
     assert!(t.subagents > 0, "two go on in the background");
+    assert_eq!(t.subagents, 2);
+    std::fs::remove_file(gate).unwrap();
     w.until("the last one is done", |w| w.task(&task).subagents == 0)
         .await;
     w.until("the end", |w| {
@@ -122,6 +228,45 @@ async fn several_at_once_and_two_that_go_on_after_the_answer() {
         .filter(|e| matches!(e.body, Body::StepDone { .. }))
         .count();
     assert_eq!(steps, 4);
+}
+
+#[tokio::test]
+async fn background_helpers_can_finish_before_the_question_is_answered() {
+    let p = Place::new();
+    let _engine = p.start("30");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let task = w
+        .start_task(&project, "subagents please", Setting::OnItsOwn)
+        .await;
+    w.state(&task, TaskState::Question).await;
+    let question = w.task(&task).question.as_ref().unwrap().id.clone();
+    // Let all except the one asking the question finish, including both
+    // background helpers. This recording runs without a test gate.
+    w.until("six helpers finished", |w| {
+        w.events
+            .iter()
+            .filter(|e| e.task == task && matches!(e.body, Body::HelperDone { .. }))
+            .count()
+            == 6
+    })
+    .await;
+    assert!(!ends(&w, &task));
+    let all = list(&mut w, &task).await;
+    assert_eq!(count(&all, SubagentState::Working), 1);
+    assert_eq!(count(&all, SubagentState::Done), 5);
+    assert_eq!(count(&all, SubagentState::Failed), 1);
+    w.answer(&task, &question, "1").await.unwrap().unwrap();
+    w.until("the final answer and no more work", |w| {
+        ends(w, &task)
+            && matches!(w.task(&task).state, TaskState::Ready | TaskState::Answered)
+            && w.events.iter().any(|e| e.task == task &&
+                matches!(&e.body, Body::Agent { text, .. } if text.starts_with("The last two are done.")))
+    }).await;
+    assert_eq!(w.task(&task).subagents, 0);
+    let all = list(&mut w, &task).await;
+    assert_eq!(count(&all, SubagentState::Done), 6);
+    assert_eq!(count(&all, SubagentState::Failed), 1);
 }
 
 #[tokio::test]

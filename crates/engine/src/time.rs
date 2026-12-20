@@ -58,19 +58,78 @@ pub fn text(ms: u64) -> Time {
 
 /// Back to milliseconds since 1970.
 pub fn millis(time: &str) -> Option<u64> {
-    let n = |from: usize, to: usize| time.get(from..to)?.parse::<u64>().ok();
+    let utc = time
+        .strip_suffix('Z')
+        .or_else(|| time.strip_suffix("+00:00"))?;
+    let date = utc.get(..19)?;
+    let n = |from: usize, to: usize| {
+        let digits = date.get(from..to)?;
+        if !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse::<u64>().ok()
+    };
+    if date.get(4..5)? != "-"
+        || date.get(7..8)? != "-"
+        || date.get(10..11)? != "T"
+        || date.get(13..14)? != ":"
+        || date.get(16..17)? != ":"
+    {
+        return None;
+    }
+    let mut ms = 0;
+    if utc.len() > 19 {
+        let digits = utc[19..].strip_prefix('.')?;
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        for (digit, factor) in digits.bytes().zip([100, 10, 1]) {
+            ms += u64::from(digit - b'0') * factor;
+        }
+    }
     let (year, month, day) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
+    let (hour, minute, second) = (n(11, 13)?, n(14, 16)?, n(17, 19)?);
+    let last = match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    if year < 1970 || day == 0 || day > last || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
     let year = year - u64::from(month <= 2);
     let yoe = year % 400;
     let doy = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
     let days = year / 400 * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    let seconds = days * 86_400 + n(11, 13)? * 3600 + n(14, 16)? * 60 + n(17, 19)?;
-    Some(seconds * 1000 + n(20, 23).unwrap_or(0))
+    let seconds = days * 86_400 + hour * 3600 + minute * 60 + second;
+    Some(seconds * 1000 + ms)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_deadlines_cannot_turn_into_earlier_times() {
+        for at in [
+            "2026-13-01T10:00:00Z",
+            "2026-02-29T10:00:00Z",
+            "2026-04-31T10:00:00Z",
+            "2026-03-00T10:00:00Z",
+            "0000-01-01T00:00:00Z",
+            "1969-12-31T23:59:59Z",
+            "2026/12/14T13:19:08Z",
+            "2026-12-14T24:00:00Z",
+            "2026-12-14T23:60:00Z",
+            "2026-12-14T23:59:60Z",
+            "2026-12-14T23:59:00.badZ",
+            "2026-12-14T23:59:00Zx",
+        ] {
+            assert_eq!(millis(at), None, "{at}");
+        }
+    }
 
     #[test]
     fn times_go_there_and_back() {
@@ -86,6 +145,14 @@ mod tests {
             assert_eq!(millis(&text(ms)), Some(ms));
         }
         assert_eq!(millis("2026-12-14T13:19:08Z"), Some(1_797_254_348_000));
+        assert_eq!(
+            millis("2026-12-14T13:19:08.1+00:00"),
+            Some(1_797_254_348_100)
+        );
+        assert_eq!(
+            millis("2026-12-14T13:19:08.123456Z"),
+            Some(1_797_254_348_123)
+        );
         assert_eq!(millis("yesterday"), None);
     }
 

@@ -17,7 +17,23 @@ await withEdge(async (p) => {
   const settings = async () => { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await until(p, `[...document.querySelectorAll('.side-l .nav')].some((b) => b.innerText.startsWith('Plugins'))`, 'the pages'); await named('.side-l .nav', 'Plugins') }
   const list = () => until(p, `document.querySelector('.pl-page .pl')`, 'the list')
   const scope = async (t) => { await press('[aria-label^="Where the switches count"]'); await wait(80); await named('.menu .mi', t); await wait(150) }
-  const slash = async () => { await p.key('Escape'); await until(p, `document.querySelector('.box textarea')`, 'the box'); if (await p.run(() => /No folder/.test(document.querySelector('[aria-label^=Folder]').innerText))) { await press('[aria-label^=Folder]'); await wait(150); await named('.menu .mi', 'tidepool') } await p.run(() => document.querySelector('.box textarea').focus()); await p.type('/'); await wait(250); const t = await p.run(() => document.body.innerText); await p.key('Backspace'); return t }
+  const slash = async () => {
+    await p.key('Escape')
+    await until(p, `document.querySelector('.box textarea')`, 'the box')
+    if (await p.run(() => /No folder/.test(document.querySelector('[aria-label^=Folder]').innerText))) {
+      await press('[aria-label^=Folder]')
+      await until(p, `[...document.querySelectorAll('.menu .mi')].some(b => b.innerText.trim().startsWith('tidepool'))`, 'the project')
+      await named('.menu .mi', 'tidepool')
+      await until(p, `document.querySelector('[aria-label^=Folder]')?.innerText.includes('tidepool')`, 'the chosen folder')
+    }
+    await p.run(() => document.querySelector('.box textarea').focus())
+    await p.type('/')
+    await until(p, `document.querySelector('#pmt [role=option]')`, 'the slash menu')
+    const t = await text('#pmt')
+    await p.key('Backspace')
+    await until(p, `!document.querySelector('#pmt')`, 'the slash menu closed')
+    return t
+  }
   await p.size(1440, 900)
 
   await box('x=1'); await settings(); await list(); await snap('list')

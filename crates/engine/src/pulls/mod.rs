@@ -37,6 +37,8 @@ pub struct Pulls {
     /// What is being posted now. A second click on the same thing is refused.
     posting: Mutex<Vec<(Id, Post)>>,
     signing: Mutex<Option<SignIn>>,
+    /// Bind generated quote files to the context in which this engine showed them.
+    quotes: Mutex<HashMap<String, quote::Receipt>>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -121,6 +123,23 @@ impl Known {
         pull.stopped = self.stopped.get(&pull.number).cloned();
     }
 
+    fn repository(&self) -> &str {
+        self.shown.repo.as_deref().unwrap_or(&self.from)
+    }
+
+    fn matches_source(&self, from: &str, repo: &str) -> bool {
+        self.from == from && self.repository().eq_ignore_ascii_case(repo)
+    }
+
+    fn accept_page(&mut self, from: &str, repo: &str, page: PullPage) -> Option<PullPage> {
+        if !self.matches_source(from, repo) {
+            return None;
+        }
+        let page = self.learn(page);
+        wait::judge_one(self, &page.pull);
+        Some(self.learn(page))
+    }
+
     /// A newer look at one pull request, also for the list.
     fn learn(&mut self, mut page: PullPage) -> PullPage {
         self.dress(&mut page.pull);
@@ -173,6 +192,7 @@ impl Pulls {
             turns: Mutex::default(),
             posting: Mutex::default(),
             signing: Mutex::default(),
+            quotes: Mutex::default(),
         }
     }
 
@@ -262,6 +282,7 @@ impl Pulls {
 
     /// The project is gone, so nothing of it waits anymore.
     pub fn forget(&self, id: &Id) {
+        lock(&self.quotes).retain(|_, receipt| &receipt.project != id);
         let mut all = lock(&self.all);
         all.remove(id);
         let _ = std::fs::remove_file(self.dir.join(format!("{id}.json")));
@@ -336,12 +357,15 @@ impl Pulls {
             Err(p) => Err(p),
             Ok(place) => {
                 self.change(e, id, |k| {
+                    if k.from != place.from {
+                        return;
+                    }
                     k.shown.repo.get_or_insert_with(|| place.repo.name().into());
                     k.shown.url.get_or_insert_with(|| place.repo.url());
                 });
                 match (age, what) {
                     (GitHubAge::Kept, _) => Ok(()),
-                    (_, GitHubWhat::Pulls) => self.read_pulls(e, id, &place.repo, age),
+                    (_, GitHubWhat::Pulls) => self.read_pulls(e, id, &place.from, &place.repo, age),
                     (_, GitHubWhat::Issues) => {
                         self.hub.issues(&place.repo, pages).map(|(issues, more)| {
                             self.change(e, id, |k| {
@@ -368,6 +392,7 @@ impl Pulls {
         &self,
         e: &Arc<Engine>,
         id: &Id,
+        from: &str,
         repo: &Repo,
         age: GitHubAge,
     ) -> Result<(), Problem> {
@@ -383,24 +408,30 @@ impl Pulls {
                 || k.shown.pulls.iter().any(moving)
         });
         let lists = self.hub.pulls(repo, again)?;
-        self.change(e, id, |k| {
+        let learned = self.change(e, id, |k| {
+            if !k.matches_source(from, repo.name()) {
+                return None;
+            }
             k.shown.pulls_at = Some(time::now());
-            let Some(l) = lists else { return };
-            k.whole = Some(Instant::now());
-            (k.shown.me, k.shown.can_write, k.shown.ways) = (Some(l.me), l.can_write, l.ways);
-            k.shown.url = Some(format!("https://github.com/{}", l.repo));
-            k.shown.repo = Some(l.repo);
-            (k.shown.pulls, k.shown.merged) = (l.pulls, l.merged);
-            let open = |n: &u32| k.shown.pulls.iter().any(|p| p.number == *n);
-            k.read.retain(|n, _| open(n));
-            k.stopped.retain(|n, _| open(n));
-            wait::judge_list(k);
+            if let Some(l) = lists {
+                k.whole = Some(Instant::now());
+                (k.shown.me, k.shown.can_write, k.shown.ways) = (Some(l.me), l.can_write, l.ways);
+                k.shown.url = Some(format!("https://github.com/{}", l.repo));
+                k.shown.repo = Some(l.repo);
+                (k.shown.pulls, k.shown.merged) = (l.pulls, l.merged);
+                let open = |n: &u32| k.shown.pulls.iter().any(|p| p.number == *n);
+                k.read.retain(|n, _| open(n));
+                k.stopped.retain(|n, _| open(n));
+                wait::judge_list(k);
+            }
+            Some((k.repository().to_owned(), k.shown.merged.clone()))
         });
-        let merged = lock(&self.all)
-            .get(id)
-            .map(|k| k.shown.merged.clone())
-            .unwrap_or_default();
-        merged.into_iter().for_each(|p| tell_task(e, id, p));
+        let Some(Some((name, merged))) = learned else {
+            return Ok(());
+        };
+        merged
+            .into_iter()
+            .for_each(|p| tell_task(e, id, from, &name, p));
         Ok(())
     }
 
@@ -430,15 +461,17 @@ impl Pulls {
         let page = self
             .hub
             .page(&repo, number, kept, age == GitHubAge::Again)?;
+        let learned = self.change(e, id, |k| k.accept_page(&from, repo.name(), page));
+        let page = learned.ok_or_else(gone)?.ok_or_else(|| {
+            of_kind(
+                ProblemKind::GithubMoved,
+                "The repository changed. Open the pull request again.",
+            )
+        })?;
         if page.pull.state == PullState::Merged {
-            tell_task(e, id, page.pull.clone());
+            tell_task(e, id, &from, repo.name(), page.pull.clone());
         }
-        let learned = self.change(e, id, |k| {
-            let page = k.learn(page);
-            wait::judge_one(k, &page.pull);
-            k.learn(page)
-        });
-        learned.ok_or_else(gone)
+        Ok(page)
     }
 
     pub fn seen(
@@ -581,6 +614,19 @@ impl Pulls {
         };
         let p = e.hub.project(&project).ok_or_else(gone)?;
         let place = self.place(e, &p)?;
+        let receipt = {
+            let quotes = lock(&self.quotes);
+            quote
+                .as_ref()
+                .map(|path| quotes.get(path).cloned().ok_or_else(quote::changed))
+                .transpose()?
+        };
+        if files.iter().any(|f| files::is_github(&e.data, f)) {
+            return Err(quote::changed());
+        }
+        if let Some(receipt) = &receipt {
+            receipt.check(&project, &place, number, pull)?;
+        }
         let (on, into) = match pull {
             false => (self.on_issue(&place.repo, number), None),
             true => {
@@ -590,10 +636,16 @@ impl Pulls {
                 (on, solve.then(|| crate::task::solve::first(into)))
             }
         };
-        let files = quote.into_iter().chain(files).collect();
+        if let (Some(receipt), Some(path)) = (&receipt, &quote) {
+            receipt.verify(self, e, path, on.head.as_deref())?;
+            // Atomically claim this preview after all slow checks. A second window cannot reuse it.
+            lock(&self.quotes).remove(path).ok_or_else(quote::changed)?;
+        }
+        let files = quote.iter().cloned().chain(files).collect();
         // A pull request needs a copy of its own.
         let works = Some(WorksIn::Copy);
         let start = Call::TaskStart {
+            subagent_model: None,
             project,
             text,
             files,
@@ -607,7 +659,13 @@ impl Pulls {
         };
         let title = agents::one_line(&title);
         let own = (!title.is_empty()).then(|| (time::new_id(), title));
-        e.start_on(start, own, Some(on), into)
+        let result = e.start_on(start, own, Some(on), into);
+        if result.is_err()
+            && let (Some(path), Some(receipt)) = (quote, receipt)
+        {
+            lock(&self.quotes).insert(path, receipt);
+        }
+        result
     }
 
     // ---------- the sign-in
@@ -648,15 +706,61 @@ impl Pulls {
         }
     }
 
+    fn reviewed_viewer(
+        &self,
+        e: &Engine,
+        id: &Id,
+        from: &str,
+        repo: &Repo,
+        me: &str,
+    ) -> Result<(), Problem> {
+        if me.is_empty() || !self.hub.fresh_viewer()?.eq_ignore_ascii_case(me) {
+            return Err(quote::changed());
+        }
+        let now = self.here(e, id)?;
+        if now.from != from
+            || &now.repo != repo
+            || lock(&self.all).get(id).is_some_and(|known| {
+                !known.matches_source(from, repo.name())
+                    || known
+                        .shown
+                        .me
+                        .as_deref()
+                        .is_some_and(|v| !v.eq_ignore_ascii_case(me))
+            })
+        {
+            return Err(quote::changed());
+        }
+        Ok(())
+    }
+
     /// Writes a part of GitHub down for an agent.
     pub fn quote(&self, e: &Arc<Engine>, id: &Id, part: GitHubPart) -> Result<Reply, Problem> {
-        let repo = self.repo(e, id)?;
-        let (name, text) = quote::write(self, e, id, &repo, part)?;
-        let path = files::keep_github(&e.data, &name, &text)?;
-        Ok(Reply::Quote {
-            path: path.to_string_lossy().into_owned(),
-            text,
-        })
+        let Place { repo, from, .. } = self.here(e, id)?;
+        let me = self.hub.me()?;
+        let number = match &part {
+            GitHubPart::Issue { number, .. }
+            | GitHubPart::Pull { number }
+            | GitHubPart::Check { number, .. }
+            | GitHubPart::Talk { number, .. } => *number,
+        };
+        let (name, text, revision) = quote::write(self, e, id, &repo, part)?;
+        self.reviewed_viewer(e, id, &from, &repo, &me)?;
+        let path = files::keep_github(&e.data, &name, &text)?
+            .to_string_lossy()
+            .into_owned();
+        let receipt = quote::Receipt {
+            project: id.clone(),
+            from,
+            repo,
+            me,
+            number,
+            revision,
+            hash: quote::hash(&text),
+            bytes: text.len(),
+        };
+        lock(&self.quotes).insert(path.clone(), receipt);
+        Ok(Reply::Quote { path, text })
     }
 }
 
@@ -665,15 +769,9 @@ fn ms() -> u64 {
 }
 
 /// The task with this pull request, if there is one, hears that it was merged.
-fn tell_task(e: &Arc<Engine>, project: &Id, pull: Pull) {
-    let known = lock(&e.pulls.all)
-        .get(project)
-        .map(|k| (k.from.clone(), k.shown.repo.clone()));
-    let Some((from, name)) = known else { return };
-    // Another repository can have a pull request with the same number.
-    let here = |r: &str| {
-        from.eq_ignore_ascii_case(r) || name.as_ref().is_some_and(|n| n.eq_ignore_ascii_case(r))
-    };
+fn tell_task(e: &Arc<Engine>, project: &Id, from: &str, repo: &str, pull: Pull) {
+    // Match the source of the reply, even if the project changed again.
+    let here = |r: &str| from.eq_ignore_ascii_case(r) || repo.eq_ignore_ascii_case(r);
     for t in e.hub.tasks_of(project) {
         let this = |g: &TaskGitHub| g.pull == Some(pull.number) && !g.merged && here(&g.repo);
         if t.github.as_ref().is_some_and(this) {
@@ -685,5 +783,75 @@ fn tell_task(e: &Arc<Engine>, project: &Id, pull: Pull) {
                 nobody(),
             );
         }
+    }
+}
+
+/// A quote for an existing chat gets the same checks as a new task. Keep network
+/// calls off the worker, then check the destination again before claiming it.
+pub(crate) struct CheckedQuote {
+    path: String,
+    chat: Id,
+}
+
+impl Pulls {
+    pub(crate) fn has_quote(&self, data: &Path, files: &[String]) -> bool {
+        files
+            .iter()
+            .any(|f| lock(&self.quotes).contains_key(f) || files::is_github(data, f))
+    }
+
+    pub(crate) fn check_chat_quote(
+        &self,
+        e: &Arc<Engine>,
+        task: &Task,
+        files: &[String],
+    ) -> Result<CheckedQuote, Problem> {
+        let path = files.first().ok_or_else(quote::changed)?;
+        let receipt = lock(&self.quotes)
+            .get(path)
+            .cloned()
+            .ok_or_else(quote::changed)?;
+        if self.has_quote(&e.data, &files[1..]) {
+            return Err(quote::changed());
+        }
+        receipt.destination(task)?;
+        let place = self.here(e, &task.project)?;
+        let pull = matches!(receipt.revision, quote::Revision::Pull(_));
+        receipt.check(&task.project, &place, receipt.number, pull)?;
+        let head = if pull {
+            self.on_pull(e, &task.project, &place.repo, receipt.number)?
+                .ok_or_else(quote::changed)?
+                .0
+                .head
+        } else {
+            None
+        };
+        receipt.verify(self, e, path, head.as_deref())?;
+        Ok(CheckedQuote {
+            path: path.clone(),
+            chat: task.chat.clone(),
+        })
+    }
+
+    pub(crate) fn send_checked(
+        &self,
+        e: &Engine,
+        checked: CheckedQuote,
+        task: &Task,
+        send: impl FnOnce() -> Result<Reply, Problem>,
+    ) -> Result<Reply, Problem> {
+        if checked.chat != task.chat || task.deleted.is_some() {
+            return Err(quote::changed());
+        }
+        let receipt = lock(&self.quotes)
+            .remove(&checked.path)
+            .ok_or_else(quote::changed)?;
+        receipt.destination(task)?;
+        receipt.check_file(e, &checked.path)?;
+        let result = send();
+        if result.is_err() {
+            lock(&self.quotes).insert(checked.path, receipt);
+        }
+        result
     }
 }

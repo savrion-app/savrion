@@ -6,6 +6,235 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
 
+#[path = "schedule_routes.rs"]
+mod schedule_routes;
+
+fn scheduled(project: &Project, agent: AgentKind, at: u64) -> Call {
+    Call::TaskSchedule {
+        subagent_model: None,
+        project: project.id.clone(),
+        text: "fix the total on the receipt".into(),
+        files: vec![],
+        agent,
+        model: None,
+        effort: None,
+        setting: Setting::AskMe,
+        works: Some(WorksIn::Copy),
+        after_plan: None,
+        account: Some(String::new()),
+        at,
+    }
+}
+
+async fn schedule(w: &mut Window, project: &Project, agent: AgentKind, at: u64) -> Task {
+    let task = match w.ask(scheduled(project, agent, at)).await {
+        Ok(Reply::Task { task }) => task,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(task.state, TaskState::Answered);
+    assert_eq!(task.queue.len(), 1);
+    let q = &task.queue[0];
+    assert_eq!(q.until, None, "older engines must not release this");
+    let pending = q.schedule.as_ref().unwrap();
+    assert_eq!(pending.at, at);
+    assert!(!pending.revision.is_empty());
+    task
+}
+
+#[tokio::test]
+async fn scheduled_first_message_waits_through_restart_and_can_be_cancelled() {
+    let p = Place::new();
+    let engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    assert!(
+        w.ask(scheduled(&project, AgentKind::Fake, 0))
+            .await
+            .is_err()
+    );
+    let later = crate::time::millis(&crate::time::after(3_600_000)).unwrap();
+    let mut implicit = scheduled(&project, AgentKind::Fake, later);
+    if let Call::TaskSchedule { account, .. } = &mut implicit {
+        *account = None;
+    }
+    assert!(w.ask(implicit).await.is_err());
+    assert!(w.tasks.is_empty());
+    let cancelled = schedule(&mut w, &project, AgentKind::Fake, later).await;
+    w.ask(Call::TaskUnqueue {
+        task: cancelled.id.clone(),
+        queued: cancelled.queue[0].id.clone(),
+    })
+    .await
+    .unwrap();
+    let at = crate::time::millis(&crate::time::after(2_000)).unwrap();
+    let task = schedule(&mut w, &project, AgentKind::Fake, at).await;
+    assert!(!task.queue[0].schedule.as_ref().unwrap().review);
+    assert_eq!(task.seq, 0);
+    drop((w, engine));
+
+    // Let the deadline pass while the engine is closed.
+    let now = crate::time::millis(&crate::time::now()).unwrap();
+    sleep(Duration::from_millis(at.saturating_sub(now))).await;
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    w.allow_all(&task.id, TaskState::Ready).await;
+    assert!(w.task(&task.id).queue.is_empty());
+    let events = w.chat(&task.id).await;
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(&e.body, Body::User { .. }))
+            .count(),
+        1
+    );
+    assert!(w.task(&cancelled.id).queue.is_empty());
+    assert_eq!(w.task(&cancelled.id).seq, 0);
+}
+
+#[tokio::test]
+async fn scheduled_first_message_edits_require_fresh_approval_after_restart() {
+    let p = Place::new();
+    let engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let at = crate::time::millis(&crate::time::after(3_600_000)).unwrap();
+    let task = schedule(&mut w, &project, AgentKind::Fake, at).await;
+    let q = &task.queue[0];
+    let approve = |queued: &Id, revision: String| Call::QueueApprove {
+        task: task.id.clone(),
+        queued: queued.clone(),
+        revision,
+    };
+    let edited = "fix the total on the receipt and explain";
+    w.ask(Call::QueueEdit {
+        task: task.id.clone(),
+        queued: q.id.clone(),
+        text: edited.into(),
+    })
+    .await
+    .unwrap();
+    drop((w, engine));
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let updated = &w.task(&task.id).queue[0];
+    assert_eq!(updated.text, edited);
+    let pending = updated.schedule.clone().unwrap();
+    assert!(pending.review);
+    let old = q.schedule.as_ref().unwrap().revision.clone();
+    assert_ne!(pending.revision, old);
+    let current = updated.id.clone();
+    assert_ne!(current, q.id);
+    assert!(w.ask(approve(&q.id, old.clone())).await.is_err());
+    assert!(w.ask(approve(&current, old)).await.is_err());
+    assert!(
+        w.ask(approve(&q.id, pending.revision.clone()))
+            .await
+            .is_err()
+    );
+    assert_eq!(w.task(&task.id).queue[0].text, edited);
+    w.ask(approve(&current, pending.revision)).await.unwrap();
+    w.allow_all(&task.id, TaskState::Ready).await;
+    let events = w.chat(&task.id).await;
+    let sent: Vec<_> = events
+        .iter()
+        .filter_map(|e| match &e.body {
+            Body::User { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, [edited]);
+}
+
+#[tokio::test]
+async fn scheduled_first_message_unverified_providers_cannot_skip_review() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let mut held = vec![];
+    let later = crate::time::millis(&crate::time::after(3_600_000)).unwrap();
+    let off = w
+        .ask(scheduled(&project, AgentKind::OpenCode, later))
+        .await
+        .unwrap_err();
+    assert!(
+        off.text.contains("OpenCode is switched off"),
+        "{}",
+        off.text
+    );
+    for agent in [AgentKind::Claude, AgentKind::Codex] {
+        let at = crate::time::millis(&crate::time::after(2_000)).unwrap();
+        let task = schedule(&mut w, &project, agent, at).await;
+        let q = &task.queue[0];
+        assert!(q.schedule.as_ref().unwrap().review);
+        for bypass in [
+            Call::QueueHold {
+                task: task.id.clone(),
+                queued: q.id.clone(),
+                until: None,
+                limit: None,
+            },
+            Call::QueuePromote {
+                task: task.id.clone(),
+                queued: q.id.clone(),
+            },
+        ] {
+            assert!(w.ask(bypass).await.is_err());
+        }
+        held.push(task);
+    }
+    // Let a safe message on a later timer complete before checking the others.
+    let at = crate::time::millis(&crate::time::after(2_000)).unwrap();
+    let safe = schedule(&mut w, &project, AgentKind::Fake, at).await;
+    w.allow_all(&safe.id, TaskState::Ready).await;
+    for task in held {
+        assert_eq!(w.task(&task.id).seq, 0);
+        assert_eq!(w.task(&task.id).queue[0].schedule, task.queue[0].schedule);
+    }
+}
+
+#[tokio::test]
+async fn scheduled_first_message_cannot_send_a_replaced_attachment() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let file = p.project().join("notes.txt");
+    std::fs::write(&file, "draft").unwrap();
+    let at = crate::time::millis(&crate::time::after(3_600_000)).unwrap();
+    let mut call = scheduled(&project, AgentKind::Fake, at);
+    if let Call::TaskSchedule { files, .. } = &mut call {
+        files.push(file.to_str().unwrap().into());
+    }
+    let Ok(Reply::Task { task }) = w.ask(call).await else {
+        panic!("expected a scheduled draft");
+    };
+    let q = &task.queue[0];
+    let pending = q.schedule.as_ref().unwrap();
+    assert!(pending.review);
+    std::fs::write(&file, "different contents").unwrap();
+    let approve = Call::QueueApprove {
+        task: task.id.clone(),
+        queued: q.id.clone(),
+        revision: pending.revision.clone(),
+    };
+    // Direct replies can arrive before the first batched task update.
+    w.until("scheduled draft", |w| w.tasks.contains_key(&task.id))
+        .await;
+    let refused = w.ask(approve).await.unwrap_err();
+    assert!(
+        refused.text.contains("attach the files again"),
+        "{}",
+        refused.text
+    );
+    assert_eq!(w.task(&task.id).seq, 0);
+    assert_eq!(w.task(&task.id).queue[0].files, q.files);
+    // A new snapshot also checks the state after the refusal.
+    let fresh = p.window().await;
+    assert_eq!(fresh.task(&task.id).seq, 0);
+    assert_eq!(fresh.task(&task.id).queue, task.queue);
+}
+
 fn text(reply: Result<Reply, Problem>) -> String {
     match reply {
         Ok(Reply::Text { text }) => text,

@@ -1,3 +1,4 @@
+import { appShortcut } from './command'
 import { useState } from 'react'
 import { allOf, partOf, tell, toTool, useGiven } from './ask'
 import { cx, Icon, Mark } from './kit/kit'
@@ -78,7 +79,7 @@ export const openSearch = () => { if (mine) void shell()?.windows?.({ do: 'go', 
 /// Ctrl K, and which tasks you opened last. Belongs once in the window.
 export function searchKeys() {
   const key = (e: KeyboardEvent) => {
-    if (!e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || (e.target as Element).closest?.('[data-keys]')) return
+    if (!appShortcut(e) || !e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || (e.target as Element).closest?.('[data-keys]')) return
     e.preventDefault(); e.stopPropagation()
     if (search.open) toggle(false); else if (!(layerOpen() && document.querySelector('[role=dialog][aria-modal]'))) openSearch()
   }

@@ -3,7 +3,7 @@
 Savrion is a fast, light desktop app for Windows that runs coding agents (Claude Code, Codex and others) side by side. Rust engine (`crates/`), Tauri 2 window (`apps/desktop`), React 19 + TypeScript + plain CSS (`ui/`). It was called Astrion until 16 December 2026; the project folder can still have that name.
 
 ## Read first
-1. `notes/HANDOFF.md`, if it's there: where the work stands now, what is next, what to be careful with. `notes/` is kept out of Git, so search tools such as `rg` skip it: open it by its path.
+1. `notes/HANDOFF.md`, if it's there: where the work stands now, what is next, what to be careful with. `notes/` is kept out of Git, so search tools such as `rg` skip it: open it by its path. If available, read `notes/DECISIONS.md` for product choices and `notes/ROADMAP.md` for priorities. Distinguish the published release from local work and prototypes.
 2. `docs/PARTS.md`: how the parts talk, and what the tests taught. Long: search the heading you need.
 3. `docs/GAPS.md`: what is missing or still untested. `docs/RELEASE.md`: making a release. Local history, if available, is in `notes/ROUNDS.md`.
 

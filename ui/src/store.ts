@@ -85,6 +85,17 @@ export const keep = {
   /// False: full or closed, so it isn't kept.
   set(k: string, v: unknown) { try { k = kept(k); if (v === null || v === '') localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } },
 }
+export function draftFiles(key: string) {
+  const saved = keep.get<unknown>(key + ':files', [])
+  const files: string[] = [], bad: unknown[] = []
+  if (Array.isArray(saved)) {
+    for (const f of saved) {
+      if (typeof f === 'string' && f) files.push(f)
+      else bad.push(f)
+    }
+  } else bad.push(saved)
+  return { files, damaged: bad.length ? { files, bad } : undefined }
+}
 /// The chats that have a window of their own, as the desktop window says it. A chat is open in one place.
 export type Win = { task: Id; top: boolean; narrow: boolean }
 export const wins = { all: keep.get<Win[]>('windows', []), s: new Signal() }

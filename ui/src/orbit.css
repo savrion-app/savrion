@@ -1,0 +1,88 @@
+.orbit-planet {
+  display: inline-block;
+  position: relative;
+  vertical-align: middle;
+  flex: none;
+  isolation: isolate;
+  pointer-events: none;
+}
+.orbit-planet > * { position: absolute; inset: 0; transition: opacity .42s, filter .42s, background-color .3s, color .3s }
+.orbit-world { width: 100%; height: 100%; z-index: 0 }
+.orbit-planet[data-state=done] .orbit-world { opacity: .79; filter: saturate(.91) }
+.orbit-planet[data-state=failed] .orbit-world { filter: brightness(.53) saturate(.09) }
+.orbit-mark {
+  inset: auto -8% -6% auto;
+  z-index: 2;
+  width: max(7px, .4em);
+  height: max(7px, .4em);
+  padding: .045em;
+  border-radius: 50%;
+  color: white;
+  background: #137b58;
+}
+.orbit-planet[data-state=failed] .orbit-mark { background: #d5334b }
+.orbit-planet[data-state=needs] .orbit-mark { padding: 0; color: var(--ama); background: var(--amf); box-shadow: 0 0 6px #f0b42988 }
+.orbit-planet[data-state=working] .orbit-mark { opacity: 0 }
+.orbit-glow { inset: -21%; z-index: -2; background: radial-gradient(closest-side, var(--amf), transparent); opacity: 0 }
+.orbit-planet[data-state=needs] .orbit-glow { opacity: .46; animation: orbit-pulse 2.8s ease-in-out infinite paused }
+.orbit-moon { opacity: 0; transform: translate(50%, -21%) }
+.orbit-moon::after {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(3px, .17em);
+  height: max(3px, .17em);
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, var(--moon), var(--tint) 75%);
+  box-shadow: 0 .02em .055em #070e2366;
+}
+.orbit-light { opacity: 0 }
+.orbit-planet[data-state=working] .orbit-moon { opacity: 1; animation: orbit-flight var(--period) var(--phase) linear infinite paused }
+.orbit-planet[data-state=working] .orbit-light { opacity: 1; animation: orbit-sweep 10s var(--phase) ease-in-out infinite alternate paused }
+.orbit-planet[data-moving][data-state] :is(.orbit-light, .orbit-moon, .orbit-glow) { animation-play-state: running }
+
+/* Flatten a circle into a tilted ellipse. Undo the transforms on the moon
+   itself. Change depth at the two ends, clear of the surface. */
+@keyframes orbit-flight {
+  0% { transform: rotate(-23deg) scaleY(.35) rotate(0deg) translateX(55%) rotate(0deg) scaleY(2.857); z-index: 1 }
+  25% { transform: rotate(-23deg) scaleY(.35) rotate(90deg) translateX(55%) rotate(-90deg) scaleY(2.857) scale(1.18); z-index: 1 }
+  49.99% { transform: rotate(-23deg) scaleY(.35) rotate(180deg) translateX(55%) rotate(-180deg) scaleY(2.857); z-index: 1 }
+  50% { transform: rotate(-23deg) scaleY(.35) rotate(180deg) translateX(55%) rotate(-180deg) scaleY(2.857); z-index: -1 }
+  75% { transform: rotate(-23deg) scaleY(.35) rotate(270deg) translateX(55%) rotate(-270deg) scaleY(2.857) scale(.82); z-index: -1 }
+  100% { transform: rotate(-23deg) scaleY(.35) rotate(360deg) translateX(55%) rotate(-360deg) scaleY(2.857); z-index: -1 }
+}
+@keyframes orbit-pulse { 0%, 100% { scale: .71 } 50% { scale: 1.15 } }
+@keyframes orbit-sweep { from { transform: translateX(-65%) } to { transform: translateX(95%) } }
+/* The SVG highlight triggers layout on every move. Sample the same ease-in-out
+   curve on the 16 and 24 px chat and list planets, moving at most 0.8 px per step.
+   The moon still moves continuously, with its own speed and starting position. */
+:is(.sa, .sv-h, .subs-l, .step) .orbit-planet[data-state=working] .orbit-light {
+  animation-name: orbit-list-sweep;
+  animation-timing-function: steps(10);
+}
+/* Align repaints for helpers that appear together. Each of the eight 1.25 s
+   intervals below has ten steps. The initial light shifts by at most one step. */
+@supports (animation-delay: round(nearest, 1s, 125ms)) {
+  :is(.sa, .sv-h, .subs-l, .step) .orbit-planet[data-state=working] .orbit-light {
+    animation-delay: round(nearest, var(--phase), 125ms);
+  }
+}
+@keyframes orbit-list-sweep {
+  0% { transform: translateX(-65%) }
+  12.5% { transform: translateX(-60%) }
+  25% { transform: translateX(-44.3%) }
+  37.5% { transform: translateX(-18.2%) }
+  50% { transform: translateX(15%) }
+  62.5% { transform: translateX(48.2%) }
+  75% { transform: translateX(74.3%) }
+  87.5% { transform: translateX(90%) }
+  100% { transform: translateX(95%) }
+}
+/* Full motion has no data-motion attribute. Both Less and Off keep the state marks still. */
+[data-motion] .orbit-planet :is(.orbit-light, .orbit-moon, .orbit-glow) { animation: none !important }
+[data-motion] .orbit-planet[data-state=working] .orbit-light { opacity: 0 }
+@media (prefers-reduced-motion: reduce) {
+  .orbit-planet :is(.orbit-light, .orbit-moon, .orbit-glow) { animation: none !important }
+  .orbit-planet[data-state=working] .orbit-light { opacity: 0 }
+}

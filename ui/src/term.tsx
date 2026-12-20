@@ -3,7 +3,8 @@ import { type KeyboardEvent as Key, type ReactNode, useEffect, useLayoutEffect, 
 import { openChecks } from './checks-open'
 import { B, count, cx, Dialog, Icon, Mark, Menu, type MenuItem, Over } from './kit/kit'
 import { AskSite, asksFirst, opens } from './md'
-import { checkName, StepLine } from './rowview'
+import { checkName } from './row-tools'
+import { StepLine } from './rowview'
 import { shown, shownName, shownText } from './shown'
 import type { Screen } from './shellview'
 import { agentName, ask, chatOf, hears, keep, shell, Signal, sTerms, terms, useSignal, useWorld, world } from './store'
@@ -55,7 +56,8 @@ export default function Term({ task }: { task: Task }) {
   if (!s.on || !s.panes.includes(s.on)) s.on = s.panes[0] ?? null
   const open = (o?: { split?: boolean; run?: string }) => { if (busy) return; setBusy(true); void openOne(task, o).finally(() => setBusy(false)) }
   // Once you know what it is, the key and a click on Terminal open one at once.
-  useEffect(() => { if (tabs.focus !== 'term') return; if (none) tabs.focus = null; else if (!here.length && !s.agent && !task.deleted) { if (keep.get('termknown', false)) { tabs.focus = null; open() } else { tabs.focus = null; panel.current!.querySelector<HTMLElement>('.sh-none .b')?.focus() } } })
+  // The first Enter after opening the panel belongs to its button, even before paint.
+  useLayoutEffect(() => { if (tabs.focus !== 'term') return; if (none) tabs.focus = null; else if (!here.length && !s.agent && !task.deleted) { if (keep.get('termknown', false)) { tabs.focus = null; open() } else { tabs.focus = null; panel.current!.querySelector<HTMLElement>('.sh-none .b')?.focus() } } })
   const pick = (id: Id) => { if (!s.panes.includes(id)) s.panes = [id]; s.on = id; s.agent = false; tabs.focus = 'term'; sShows.fire() }
   const tab = (id: Id) => {
     const t = terms.get(id)!, on = !s.agent && s.panes.includes(id), n = label.get(id)!

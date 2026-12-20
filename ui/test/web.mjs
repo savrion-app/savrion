@@ -62,6 +62,33 @@ await withEdge(async (p) => {
   await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: o[0] + 100, y: o[1] + 285 }); await sees('button', '.web-t'); await shot('point')
   await press(o[0] + 100, o[1] + 285); await until(p, `document.querySelector('.web-note textarea')`, 'a note'); await p.type('Make this button green'); await shot('note'); await p.key('Enter'); await sees('1 note', '.web-b')
   await press(o[0] + 30, o[1] + 150, o[0] + 260, o[1] + 240); await until(p, `document.querySelector('.web-note textarea')`, 'a second note'); await p.type('Show the total here'); await p.key('Enter'); await sees('2 notes', '.web-b'); assert.equal(await n('.web-c'), 2)
+  // The second note can fail after both files of the first are already on disk.
+  const composer = () => p.run(() => [document.querySelector('.dock .box textarea').value, document.querySelectorAll('.dock .chips .chip').length])
+  const beforeNotes = await composer()
+  for (const fail of ['page-note-2.txt', 'page-note-2.png']) {
+    await p.run(name => {
+      window.rejectedNote = false
+      window.heard = r => {
+        if (r.cmd !== 'file.keep' || r.args.name !== name) return
+        const clone = window.structuredClone
+        window.structuredClone = (data, options) => {
+          const result = clone(data, options)
+          if (result.t === 'reply' && result.id === r.id) {
+            window.structuredClone = clone
+            result.result = { err: { kind: 'offline', text: 'Page note save failed', detail: null } }
+            window.rejectedNote = true
+          }
+          return result
+        }
+      }
+    }, fail)
+    await click('.web-b .b', 'Add to message')
+    await until(p, () => window.rejectedNote && (!document.querySelector('.web-p') ||
+      document.querySelector('.web-b .pri:not([aria-disabled])')), 'save settled for ' + fail)
+    assert.equal(await n('.web-c'), 2, fail + ' must leave both notes available for retry')
+    assert.deepEqual(await composer(), beforeNotes, fail + ' must not attach half a note')
+  }
+  // The normal successful retry below must add each picture and description once.
   await p.run(() => { window.kept = []; window.heard = (r) => { if (r.cmd === 'file.keep') window.kept.push(r.args) } })
   await click('.web-b .b', 'Add to message'); await until(p, `document.querySelectorAll('.chips .chip').length === 2`, 'two chips'); await until(p, fits, 'the page again'); await wait(300); await shot('chips')
   assert.equal(await p.run(`document.querySelector('.dock .box textarea, .box textarea').value`), 'Note 1: Make this button green\nNote 2: Show the total here')

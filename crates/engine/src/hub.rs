@@ -125,6 +125,10 @@ impl Hub {
                 s.autos.remove(id);
             }
             Change::Skills { list } => {
+                // Compare under the existing lock without copying every earlier list.
+                if s.skills.contains(list) {
+                    return;
+                }
                 s.skills
                     .retain(|l| l.project != list.project || l.agent != list.agent);
                 s.skills.push(list.clone());
@@ -208,6 +212,10 @@ impl Hub {
         lock(&self.0).projects.get(id).cloned()
     }
 
+    pub fn has_project(&self, id: &str) -> bool {
+        lock(&self.0).projects.contains_key(id)
+    }
+
     pub fn projects(&self) -> Vec<Project> {
         lock(&self.0).projects.values().cloned().collect()
     }
@@ -229,13 +237,22 @@ impl Hub {
         lock(&self.0).tasks.values().cloned().collect()
     }
 
+    /// Capture the startup baseline without cloning chat details or queued messages.
+    pub fn task_states(
+        &self,
+        include: impl Fn(&Task) -> bool,
+    ) -> std::collections::HashMap<Id, TaskState> {
+        let hub = lock(&self.0);
+        let mut states = std::collections::HashMap::with_capacity(hub.tasks.len());
+        for t in hub.tasks.values().filter(|t| include(t)) {
+            states.insert(t.id.clone(), t.state);
+        }
+        states
+    }
+
     /// Waits until a task changed. For one listener: the loop of the automations.
     pub async fn tasks_changed(&self) {
         self.1.notified().await
-    }
-
-    pub fn skills(&self) -> Vec<SkillList> {
-        lock(&self.0).skills.clone()
     }
 
     pub fn task_of_chat(&self, chat: &str) -> Option<Id> {
@@ -286,7 +303,9 @@ impl Hub {
         t.deleted.is_none()
             && (t.moving.is_some()
                 || t.goes_on.as_ref().is_some_and(|g| g.at.is_some())
-                || t.queue.iter().any(|q| q.until.is_some()))
+                || t.queue
+                    .iter()
+                    .any(|q| q.until.is_some() || q.schedule.as_ref().is_some_and(|s| !s.review)))
     }
 
     /// Tasks with something to do at a time of their own. See `Engine::wake`.
@@ -542,6 +561,74 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn startup_project() -> Project {
+        Project {
+            id: "shop".into(),
+            name: "Example storefront".into(),
+            folder: "/example/projects/storefront".into(),
+            base: Some("main".into()),
+            tasks: 5000,
+            used: "2026-12-14T13:19:08.120Z".into(),
+            works: Some(WorksIn::Folder),
+        }
+    }
+
+    #[test]
+    fn project_membership_tracks_removal_and_return() {
+        let hub = Hub::default();
+        for _ in 0..2 {
+            assert!(!hub.has_project("shop"));
+            hub.change(Change::Project {
+                project: startup_project(),
+            });
+            assert!(hub.has_project("shop"));
+            assert!(!hub.has_project("other"));
+            hub.change(Change::ProjectGone { id: "shop".into() });
+            assert!(!hub.has_project("shop"));
+        }
+    }
+
+    #[test]
+    fn startup_skills_only_publish_changed_lists_per_project_and_agent() {
+        let hub = Hub::default();
+        let w = connected(&hub);
+        let list = |project: &str, agent, about: Option<&str>| SkillList {
+            project: project.into(),
+            agent,
+            skills: about
+                .into_iter()
+                .map(|text| Skill {
+                    name: "check".into(),
+                    about: text.into(),
+                })
+                .collect(),
+        };
+        let original = list("shop", AgentKind::Codex, Some("Check"));
+        let other = list("tools", AgentKind::Codex, Some("Check"));
+        let claude = list("shop", AgentKind::Claude, Some("Check"));
+        let changed = list("shop", AgentKind::Codex, Some("Check again"));
+        let empty = list("shop", AgentKind::Codex, None);
+        let updates = [&original, &other, &claude, &changed, &empty];
+        for entry in updates {
+            for _ in 0..2 {
+                hub.change(Change::Skills {
+                    list: entry.clone(),
+                });
+            }
+        }
+        let expected = updates.map(|entry| Change::Skills {
+            list: entry.clone(),
+        });
+        assert_eq!(lock(&w.out).changes, expected);
+        // An empty update must clear an earlier list, including in the next window.
+        let late = connected(&hub);
+        let snapshot: Push = serde_json::from_slice(&lock(&late.out).direct[0]).unwrap();
+        let Push::Snapshot { snapshot } = snapshot else {
+            panic!("expected a snapshot")
+        };
+        assert_eq!(snapshot.skills, [other, claude, empty]);
+    }
 
     fn delta(id: &str, add: &str) -> Change {
         Change::Delta {

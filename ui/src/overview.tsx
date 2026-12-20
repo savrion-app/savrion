@@ -1,19 +1,22 @@
 import './overview.css'
-import { type KeyboardEvent as Key, memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent as Key, memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { alone, AskedBy, partOf, tell, undoMerge, useLeft, useOnce } from './ask'
 import { broken, state } from './autowords'
-import { type Choice, Composer, draftDestination, notThere } from './composer'
+import { type Choice, Composer, draftDestination, followStart, notThere } from './composer'
 import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
 import { TitleBar } from './frame'
 import { Planet } from './kit/planet'
 import { AgentLogo, ago, B, base, clock, count, cx, fileIcon, Icon, Mark, Menu, type MenuItem, Pm, Ring, signOf } from './kit/kit'
 import { Views } from './ghkit'
-import { part } from './part'
+import { part, piece } from './part'
 import { asked, hold, openSearch, ovOnly, OwnIcon, useAnswers, when } from './nav'
 import { useFiles } from './panel'
 import { askedFor, brief, plainly, stepsOf, wished } from './plain'
 import { shown, shownName } from './shown'
-import { addProject } from './start'
+import { usePassed } from './schedule-time'
+import { scheduledVersion, useSchedule } from './schedule-loader'
+import { firstSchedule, firstTime, localTime, scheduleLabel, unanswered } from './schedule'
+import { addProject, startMessage } from './start'
 import { SignB, SignMore } from './signs'
 import { LaterFold } from './later'
 import { agentName, agentPrefs, autos, busy, keep, modelOf, needsYou, sAny, sAutos, shelved, Signal, useSignal, useWorld, world } from './store'
@@ -24,12 +27,13 @@ import type { AgentKind, Id, Limit, Project, Question, Task, WorksIn } from './t
 import { FolderPick, WorksPick } from './where'
 import { away, CHATS, groupOf, placeName } from './works'
 import { accountName, accountOf, eachAccount, rateKey } from './accounts'
-import { fullest, runsOut, usageWords } from './usage'
-import { act, calm, go, isLight, layerOpen, looked, move, narrow, openTask, say, useUi, waitingTasks } from './ui'
+import { fullest, runsOut, usageWords, validHoldTime } from './usage'
+import { act, calm, go, isLight, layerOpen, looked, move, narrow, navigationRequest, openTask, say, useUi, view, waitingTasks } from './ui'
+import { RecoveredStarts } from './start-recovery'
 
 
 /// What stays the same when you come back here: the open row, the project, and how much of each list shows.
-const mem = { open: null as Id | null, only: ovOnly.id, merged: false, more: { needs: 0, prog: 0, done: 0, merged: 0 }, top: 0, stopped: new Set<Id>() }
+const mem = { open: null as Id | null, only: ovOnly.id, merged: false, more: { needs: 0, prog: 0, scheduled: 0, done: 0, merged: 0 }, top: 0, stopped: new Set<Id>() }
 const sMem = new Signal()
 const Pairs = part(() => import('./clash').then((m) => m.Pairs))
 const put = (m: Partial<typeof mem>) => { Object.assign(mem, m); if ('only' in m) ovOnly.set(mem.only); sMem.fire() }
@@ -165,6 +169,17 @@ function Merging({ t }: { t: Task }) {
     <span className="ov-s strong" title={text} data-merge={t.id}>{text}</span>
     {!runs && <span className="ov-more stay"><B h={26} keys="Z" onClick={() => undoMerge(t)}>Undo</B></span>}</>
 }
+const ActiveFaces = piece(() => import('./subagents-planet').then((m) => m.ActiveFaces))
+function Helpers({ task }: { task: Task }) {
+  // Loading a helper list can involve reading the task's history.
+  const ref = useRef<HTMLElement>(null), [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [])
+  return <small className="ov-helpers" ref={ref} onClick={() => openTask(task)}>{count(task.subagents, 'subagent')}{visible && <ActiveFaces task={task.id} />}</small>
+}
 type RunProps = { t: Task; p?: string; tick: number; menu: Open }
 const Run = memo(({ t, p, menu }: RunProps) => {
   const w = t.queue.length, on = busy(t), long = ago(t.since)
@@ -172,10 +187,10 @@ const Run = memo(({ t, p, menu }: RunProps) => {
   const says = t.state === 'starting' ? 'Starting' : on ? (t.now ? shown(brief(t.now)) : long === 'now' ? 'Just started working' : `Working for ${long}`) : `Stopped at ${clock(t.since)}`
   return (
     <div className="ov-run" data-row={t.id} onContextMenu={right(t, menu)}>
-      <button type="button" className="ov-n" data-n onClick={() => openTask(t)}><Name t={t} p={p} /></button>
+      <button type="button" className="ov-n" data-n aria-description={t.state !== 'merging' && t.subagents > 0 ? count(t.subagents, 'subagent') : undefined} onClick={() => openTask(t)}><Name t={t} p={p} /></button>
       {t.state === 'merging' ? <Merging t={t} /> : <>
         <span className="ov-mark"><Mark s={signOf(t.state)} /></span>
-        <span className="ov-s" title={says}>{says}{t.subagents > 0 && <small>{count(t.subagents, 'subagent')}</small>}{w > 0 && <small>{w === 1 ? '1 message waits' : `${w} messages wait`}</small>}</span>
+        <span className={t.subagents > 0 ? 'ov-s ov-with-helpers' : 'ov-s'} title={says}><span>{says}</span>{t.subagents > 0 && <Helpers task={t} />}{w > 0 && <small>{w === 1 ? '1 message waits' : `${w} messages wait`}</small>}</span>
         <span className="ov-more"><AgentLogo a={t.agent} /><Pm a={t.lines.added} d={t.lines.removed} /><B h={26} onClick={() => void tell({ cmd: on ? 'task.stop' : 'task.continue', args: { task: t.id } })}>{on ? 'Stop' : 'Continue'}</B><Dots t={t} menu={menu} /></span></>}
       <Time at={t.created} />
     </div>
@@ -194,15 +209,16 @@ const tight = () => world.agents.flatMap(eachAccount).flatMap((a) => { const l =
 const uses = (t: Task, a: AgentKind, acc: Id) => t.agent === a && (t.account ?? '') === acc && !t.deleted
 const planKey = (a: AgentKind, acc: Id) => (acc ? `${a} ${acc}` : a), called = (a: AgentKind, acc: Id) => (world.agents.find((x) => x.kind === a)?.accounts?.length ? `${agentName(a)} (${accountName(a, acc)})` : agentName(a))
 const headOf = (a: AgentKind, l: Limit, acc: Id) => { const w = usageWords(planKey(a, acc), l), n = called(a, acc); return l.used >= 100 ? `${n} is used up` : w.startsWith('runs out') ? `${n} ${w}` : `${n} is almost used up` }
-/// Messages to tasks of this agent that wait for it.
-const waitingFor = (a: AgentKind, acc: Id) => [...world.tasks.values()].filter((t) => uses(t, a, acc)).flatMap((t) => t.queue.map((q) => ({ t, q })))
+/// Bulk queue holds and releases apply only to the tasks in this view.
+const waitingFor = (a: AgentKind, acc: Id) => [...world.tasks.values()].filter((t) => uses(t, a, acc) && fits(t) && !shelved(t)).flatMap((t) => t.queue.filter(q => !q.schedule).map((q) => ({ t, q })))
 /// The next time it is this time of day.
 const nextAt = (hm: string) => { const [h, m] = hm.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); return d.toISOString() }
 const roomy = (a: AgentKind) => world.agents.find((x) => x.kind !== a && x.version !== null && x.signed_in !== false && (fullest(x)?.used ?? 0) < 85)
 /// On the line of a plan that runs out: start the next task on an agent with room, or hold what waits until a time or until the limit starts again.
 function LimitActs({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
   const [menu, setMenu] = useState<{ x: number; y: number; h: number } | null>(null), [working, once] = useOnce(), [at, setAt] = useState('')
-  const all = waitingFor(a, acc), free = all.filter((x) => !x.q.until), held = all.filter((x) => x.q.until), other = roomy(a)
+  // A personal time or a different limit must keep waiting.
+  const all = waitingFor(a, acc), free = all.filter((x) => x.q.until == null), held = all.filter((x) => x.q.limit === l.name && validHoldTime(x.q.until)), other = roomy(a)
   const back = l.resets && Date.parse(l.resets) > Date.now() ? l.resets : null
   const put = (until: string | null, limit: string | null, list = free) => { setMenu(null); once(() => Promise.all(list.map(({ t, q }) => tell({ cmd: 'queue.hold', args: { task: t.id, queued: q.id, until, limit } }))).then((r) => { if (r.every(Boolean)) say(until || limit ? `${count(list.length, 'message')} wait${list.length === 1 ? 's' : ''}` : 'They go now') })) }
   // Every task of this agent that still has work goes on with the other one. A working or asking one is stopped first by the engine.
@@ -312,13 +328,15 @@ const byUse = (m: Map<Id, Project>) => [...m.values()].sort((a, b) => b.used.loc
 const parts = () => {
   const all = [...world.tasks.values()].filter((t) => !t.deleted && !shelved(t)), rank = (t: Task) => (t.state === 'merging' ? 0 : t.state === 'stopped' ? 2 : 1)
   return {
-    needs: waitingTasks(),
+    needs: waitingTasks().filter(t => firstTime(t) == null),
+    scheduled: all.filter(t => firstTime(t) != null).sort((a, b) => firstTime(a)! - firstTime(b)!),
     // Done in your own folder, or just answered: nothing waits for you there, but this is where you find it back.
-    done: all.filter((t) => (t.state === 'done' || t.state === 'answered') && !needsYou(t) && (t.put.pinned || !away(t, null))).sort((a, b) => b.since.localeCompare(a.since)),
+    done: all.filter((t) => (t.state === 'done' || t.state === 'answered') && firstTime(t) == null && !unanswered(t) && !needsYou(t) && (t.put.pinned || !away(t, null))).sort((a, b) => b.since.localeCompare(a.since)),
     merged: all.filter((t) => t.state === 'merged').sort((a, b) => b.since.localeCompare(a.since)),
     prog: all.filter((t) => busy(t) || t.state === 'merging' || t.state === 'stopped').sort((a, b) => rank(a) - rank(b) || b.created.localeCompare(a.created)),
   }
 }
+
 
 export function Overview() {
   const w = useWorld(); useSignal(sAny); useSignal(sMem)
@@ -328,7 +346,11 @@ export function Overview() {
   useLayoutEffect(() => { const b = box.current!; b.scrollTop = mem.top; return () => { mem.top = b.scrollTop } }, [])
   if (mem.only && mem.only !== CHATS && !w.projects.has(mem.only)) mem.only = null
   const pairs = w.clashes.filter((c) => !mem.only || c.project === mem.only), asks = pairs.filter((c) => !c.first).length
-  const all = parts(), needs = all.needs.filter(fits), prog = all.prog.filter(fits), done = all.done.filter(fits), merged = all.merged.filter(fits)
+  const all = parts(), needs = all.needs.filter(fits), prog = all.prog.filter(fits), scheduled = all.scheduled.filter(fits), done = all.done.filter(fits), merged = all.merged.filter(fits)
+  // One wake-up for the list. Keep listening for clock changes after the last deadline.
+  const now = Date.now(), next = scheduled.find(t => firstTime(t)! > now)
+  usePassed(next ? firstTime(next)! : scheduled.length ? firstTime(scheduled[0])! : undefined)
+  const reviewDue = scheduled.some(t => firstTime(t)! <= now && firstSchedule(t)!.review)
   // The project you used last goes without a name, so that the others stand out.
   const home = byUse(w.projects)[0]?.id, name = (t: Task) => (t.project !== home && !mem.only ? placeName(t) || undefined : undefined)
 
@@ -371,22 +393,38 @@ export function Overview() {
   if (![...w.tasks.values()].some((t) => !t.deleted)) return <div className="ov" ref={box} data-part="chat"><div className="ov-in"><DayOne /></div></div>
   const day = new Date().toDateString(), today = merged.filter((t) => new Date(t.since).toDateString() === day), list = today.length && !mem.more.merged ? today.slice(0, PAGE) : merged.slice(0, PAGE + mem.more.merged)
   const away = mem.only ? [...all.needs, ...all.prog].filter((t) => !fits(t)) : [], you = away.filter(needsYou), files = (today.length ? today : merged).reduce((n, t) => n + t.lines.files, 0)
-  const rest = (k: 'needs' | 'prog' | 'done', n: number) => { const left = n - PAGE - mem.more[k]; return left > 0 && <B k="gho" h={30} className="ov-all" onClick={() => put({ more: { ...mem.more, [k]: mem.more[k] + PAGE } })}>{left > PAGE ? `Show ${PAGE} more, ${left} are left` : `Show ${left} more`}</B> }
+  const rest = (k: 'needs' | 'prog' | 'scheduled' | 'done', n: number) => { const left = n - PAGE - mem.more[k]; return left > 0 && <B k="gho" h={30} className="ov-all" onClick={() => put({ more: { ...mem.more, [k]: mem.more[k] + PAGE } })}>{left > PAGE ? `Show ${PAGE} more, ${left} are left` : `Show ${left} more`}</B> }
+  const progress = <Fragment key="progress">
+    {prog.length > 0 && <Head title="In progress" n={prog.length} end="since start" k=":prog" />}
+    <div data-part="prog">{prog.slice(0, PAGE + mem.more.prog).map((t) => <Run key={t.id} t={t} p={name(t)} tick={tick} menu={show} />)}</div>
+    {rest('prog', prog.length)}
+  </Fragment>
   return (
     <div className="ov" ref={box} data-part="chat">
       <div className="ov-in">
-        {needs.length || asks || mem.only ? <Head title="Needs you" n={needs.length + asks} end={needs.length + asks ? 'waiting' : undefined} k=":needs" /> : <Calm n={prog.length} />}
+        {!needs.length && !asks && reviewDue ? null : needs.length || asks || mem.only ? <Head title="Needs you" n={needs.length + asks} end={needs.length + asks ? 'waiting' : undefined} k=":needs" /> : <Calm n={prog.length} />}
         {pairs.length > 0 && <Suspense fallback={null}><Pairs only={mem.only} /></Suspense>}
         <div data-part="needs">
           {needs.slice(0, PAGE + mem.more.needs).map((t, n) => <Need key={t.id} t={t} p={name(t)} open={n === i} tick={tick} pick={pick} step={step} first={n === 0} last={n === needs.length - 1} menu={show} keys={keys} />)}
-          {!needs.length && !asks && mem.only && <div className="ov-none" data-row=":none"><Mark s="ready" /><span>{mem.only ? `Nothing needs you in ${w.projects.get(mem.only)?.name ?? 'your chats'}.` : 'Nothing needs you. You’ll see it here when something does.'}</span>{!prog.length && !mem.only && <B k="pri" h={30} keys={keyOf('new')} onClick={() => go({ at: 'new' })}>New task</B>}</div>}
+          {!needs.length && !asks && !reviewDue && mem.only && <div className="ov-none" data-row=":none"><Mark s="ready" /><span>{mem.only ? `Nothing needs you in ${w.projects.get(mem.only)?.name ?? 'your chats'}.` : 'Nothing needs you. You’ll see it here when something does.'}</span>{!prog.length && !mem.only && <B k="pri" h={30} keys={keyOf('new')} onClick={() => go({ at: 'new' })}>New task</B>}</div>}
         </div>
         {rest('needs', needs.length)}
         <FailedAutos />
         {tight().map(({ a, l, acc }) => <LimitLine key={planKey(a, acc)} a={a} l={l} acc={acc} />)}
-        {prog.length > 0 && <Head title="In progress" n={prog.length} end="since start" k=":prog" />}
-        <div data-part="prog">{prog.slice(0, PAGE + mem.more.prog).map((t) => <Run key={t.id} t={t} p={name(t)} tick={tick} menu={show} />)}</div>
-        {rest('prog', prog.length)}
+        {!reviewDue && progress}
+        {scheduled.length > 0 && <Head title="Scheduled" n={scheduled.length} k=":scheduled" />}
+        <div data-part="scheduled">{scheduled.slice(0, PAGE + mem.more.scheduled).map((t) => {
+          const { at, review } = firstSchedule(t)!, due = at <= now
+          const date = localTime(new Date(at), 'medium')
+          return <div key={t.id} className="ov-run" data-row={t.id} onContextMenu={right(t, show)}>
+            <button type="button" className="ov-n" data-n onClick={() => openTask(t)}><Name t={t} p={name(t)} /></button>
+            <span className="ov-mark">{due && review ? <Mark s="ask" /> : <Icon n="clock" z={14} label="Scheduled" />}</span>
+            <span className="ov-s" title={date}>{scheduleLabel(review, due, date)}{due && ' · ' + date}</span>
+            <span className="ov-more"><AgentLogo a={t.agent} /><B h={26} onClick={() => openTask(t)}>Review</B></span>
+          </div>
+        })}</div>
+        {rest('scheduled', scheduled.length)}
+        {reviewDue && progress}
         {done.length > 0 && <Head title="Done" n={done.length} k=":done" />}
         <div data-part="done">{done.slice(0, PAGE + mem.more.done).map((t) => <Merged key={t.id} t={t} p={name(t)} menu={show} />)}</div>
         {rest('done', done.length)}
@@ -424,7 +462,7 @@ export function OverviewBar() {
   useEffect(() => { filterOpen.f = some ? () => setOpen(true) : undefined; return () => { filterOpen.f = undefined } }, [some])
   // Only what this button stopped goes on again, not what you stopped for another reason.
   const halted = all.filter((t) => t.state === 'stopped' && mem.stopped.has(t.id))
-  const live = (id?: Id) => all.filter((t) => (!id || groupOf(t) === id) && (needsYou(t) || (t.state !== 'merged' && t.state !== 'answered' && t.state !== 'done'))).length
+  const live = (id?: Id) => all.filter((t) => (!id || groupOf(t) === id) && (firstTime(t) != null || needsYou(t) || (t.state !== 'merged' && t.state !== 'answered' && t.state !== 'done'))).length
   const each = (l: Task[], cmd: 'task.stop' | 'task.continue') => { for (const t of l) void tell({ cmd, args: { task: t.id } }) }
   const Each = (o: { icon: 'pause' | 'play'; lab: string; text: string; do: () => void }) => <B k="gho" className="ov-each" icon={o.icon} lab={o.lab} onClick={o.do}><span>{o.text}</span></B>
   return (
@@ -443,6 +481,7 @@ export function OverviewBar() {
 // ---------- the first day: a place to write, and what is set up
 
 function DayOne() {
+  useSchedule()
   const w = useWorld(), list = byUse(w.projects)
   const [pid, setPid] = useState(() => mem.only ?? keep.get('project', '')), [works, setWorks] = useState<WorksIn | null>(null), p = w.projects.get(pid)
   const here = w.agents.filter((a) => a.version !== null && !agentPrefs.off.includes(a.kind)), agent = here.find((a) => a.signed_in !== false) ?? here[0]
@@ -468,16 +507,26 @@ function DayOne() {
   return (
     <div className="ov-one">
       {full ? <B k="pri" onClick={() => go({ at: 'new', project: resume?.project ?? p?.id })}>{resume ? 'Continue your draft' : 'New task'}</B> :
-      <Composer key="new" id="new" project={p?.id} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} down set={(c) => { const n = { ...now, ...c }; if (c.agent) setPicked(true); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }} above={<ModeLine setting={now.setting} />}
+      <Composer key="new" id="new" unavailable={!ready || !!missingModel} project={p?.id} draftWorks={p ? works ?? p.works ?? 'folder' : 'alone'} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} down set={(c) => { const n = { ...now, ...c }; if (c.agent) setPicked(true); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }} above={<ModeLine setting={now.setting} />}
         lead={<FolderPick p={p} set={setPid} />}
-        send={async (text, files) => {
+        send={async (text, files, _when, _late, hold, helper) => {
           if (!ready) { say('Choose an agent that is ready to start'); return false }
           if (missingModel) { say('This model is unavailable. Choose another model.'); return false }
-          const r = await tell({ cmd: 'task.start', args: { project: p?.id ?? '', text, files, ...now, after_plan: afterPlan(), works: p ? works : 'alone' } })
+          const request = navigationRequest()
+          // Another window can replace the ordinary draft while Overview waits too.
+          const follow = !hold && scheduledVersion() === null ? followStart() : null
+          const r = await startMessage({ ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account: '', after_plan: afterPlan(), works: p ? works ?? p.works ?? 'folder' : 'alone' }, hold)
+          follow?.finish(r?.is === 'task' ? r.task.id : undefined)
           if (r?.is !== 'task') return false
-          keep.set('project', p?.id ?? ''); world.tasks.has(r.task.id) || world.tasks.set(r.task.id, r.task); looked(r.task); go({ at: 'chat', task: r.task.id })
+          if (!world.tasks.has(r.task.id)) world.tasks.set(r.task.id, r.task)
+          if (navigationRequest() === request && view().at === 'overview') {
+            keep.set('project', p?.id ?? '')
+            looked(r.task)
+            go({ at: 'chat', task: r.task.id })
+          }
           return true
         }} />}
+      <RecoveredStarts />
       {!full && p && <WorksPick works={works ?? p.works ?? 'folder'} set={setWorks} />}
       {/* A folder isn't a step: without one everything works. So there is only a count while an agent isn't ready. */}
       <h2 className="ov-h">{rows.every(([ok]) => ok) ? <span>Ready</span> : <><span>Set up</span><em>{rows.filter(([ok]) => ok).length} of {rows.length}</em><i className="ov-segs" aria-hidden>{rows.map(([ok], i) => <i key={i} className={ok ? 'in' : undefined} />)}</i></>}</h2>

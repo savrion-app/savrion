@@ -294,6 +294,9 @@ impl Worker {
                 }
             }
         };
+        if self.task.agent != was.0.agent || self.task.account != was.0.account {
+            self.task.subagent_model = None;
+        }
         self.extra.going = Some(line);
         // From here on everything is about the other chat.
         (self.subagents, self.renewed, self.undone, self.nudge) = (None, None, None, None);

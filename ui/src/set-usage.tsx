@@ -9,13 +9,14 @@ import { agentName, modelOf, useWorld, world } from './store'
 import type { AgentKind, Limit, UsageLimit, UsageRow } from './types'
 import { openTask } from './ui'
 import { runsOut } from './usage'
+import './set-meters.css'
 
 /// Settings, Usage: how full your plans are, and what used them.
 
 const HOUR = 3_600_000, spans: Record<string, number> = { '5 hours': 5 * HOUR, Week: 168 * HOUR }
 const fresh = (l: Limit) => !l.resets || Date.parse(l.resets) > Date.now()
 const tone = (l: Limit, out: number | null) => (l.used >= 100 ? 'full' : out ? 'soon' : '')
-const words = (l: Limit, out: number | null) => (l.used >= 100 ? (l.resets ? `Used up until ${clock(l.resets)}` : 'Used up') : out ? `Out around ${clock(new Date(out).toISOString())}${l.resets ? `, ${took(Date.parse(l.resets) - out)} before it starts again` : ''}` : l.used <= 0 ? 'Nothing used yet' : l.resets ? 'Lasts until it starts again' : `${Math.round(l.used)}% used`)
+const words = (l: Limit, out: number | null) => (l.used >= 100 ? (l.resets ? `Used up until ${clock(l.resets)}` : 'Used up') : out ? `Out around ${clock(new Date(out).toISOString())}${l.resets ? `, ${took(Date.parse(l.resets) - out)} before reset` : ''}` : l.used <= 0 ? 'Nothing used yet' : l.resets ? 'Should last until reset' : `${Math.round(l.used)}% used`)
 const Whose = ({ a }: { a: Seen }) => <span className="plan-n"><AgentLogo a={a.kind} z={20} /><span><b>{agentName(a.kind)}</b>{!!a.accounts?.length && <small>{accountName(a.kind, a.account)}</small>}</span></span>
 function Plan({ a }: { a: Seen }) {
   const list = a.limits.filter(fresh), main = list.find((l) => l.name === '5 hours') ?? list[0], rest = list.filter((l) => l !== main)
@@ -43,8 +44,9 @@ function Chart({ rows, limits }: { rows: UsageRow[]; limits: UsageLimit[] }) {
   const [by, setBy] = useState<'plan' | 'tokens'>(five.length ? 'plan' : 'tokens'), plan = by === 'plan', of = new Map<AgentKind, Map<number, number>>()
   for (const x of plan ? five : rows) { const m = of.get(x.agent) ?? new Map<number, number>(); of.set(x.agent, m); fill(m, dayOf(x.hour * HOUR), 'used' in x ? x.used : x.input + x.output, !plan) }
   const top = plan ? 100 : Math.max(1, ...[...of.values()].flatMap((m) => days.map((d) => m.get(d) ?? 0))), all = [...of].sort(([a], [b]) => a.localeCompare(b))
-  if (!all.length) return null
-  return <section aria-label="The last 2 weeks"><div className="use-h"><h2>{plan ? 'Highest 5-hour use per day' : 'New tokens per day'}</h2>{five.length > 0 && <Seg label="What the bars show" value={by} of={[['plan', 'Plan'], ['tokens', 'Tokens']]} set={setBy} />}</div>
+  if (!all.length && !five.length) return null
+  return <section aria-label="The last 2 weeks"><div className="use-h"><h2>{plan ? 'Highest 5-hour use per day' : 'New tokens per day'}, last 2 weeks</h2>{five.length > 0 && <Seg label="What the bars show" value={by} of={[['plan', 'Plan'], ['tokens', 'Tokens']]} set={setBy} />}</div>
+    {!all.length && <p className="nothing-s">No token counts for these days.</p>}
     {all.map(([k, m], i) => <Days key={k} kind={k} days={days} top={top} of={m} say={(n) => (plan ? `${Math.round(n)}%` : tokens(n))} last={i === all.length - 1} />)}</section>
 }
 
@@ -54,17 +56,24 @@ export function Usage() {
   const w = useWorld(), { data, problem, again } = useAsk({ cmd: 'usage.read', args: { days: 30 } }, 'usage', 30_000)
   const [by, setBy] = useState<'task' | 'model' | 'project'>('task'), [span, setSpan] = useState('7'), [more, setMore] = useState(false)
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => dayOf(r.hour * HOUR) > dayOf(Date.now()) - Number(span)), [data, span])
-  const list = sums(rows, (r) => (by === 'task' ? r.task : by === 'model' ? `${r.agent} ${modelName(r)}` : r.project), (r) => r.input + r.output), most = list[0]?.n || 1, sum = list.reduce((n, g) => n + g.n, 0), shown = more ? list : list.slice(0, 8)
+  const list = sums(rows, (r) => (by === 'task' ? r.task : by === 'model' ? `${r.agent} ${modelName(r)}` : r.project), (r) => r.input + r.output), sum = list.reduce((n, g) => n + g.n, 0), shown = more ? list : list.slice(0, 8)
   const turn = <T,>(f: (v: T) => void) => (v: T) => { f(v); setMore(false) }
+  const plans = w.agents.filter((a) => a.version !== null && (!a.acp || a.limits.length > 0)).flatMap(eachAccount)
   return <div className="set-in use-p">
-    <section aria-label="Plans"><div className="use-h"><h2>Plans</h2><span>As each agent says it. Savrion doesn’t buy extra usage</span></div>{w.agents.filter((a) => a.version !== null && (!a.acp || a.limits.length > 0)).flatMap(eachAccount).map((a) => <Plan key={rateKey(a)} a={a} />)}{!w.agents.some((a) => a.version !== null) && <p className="nothing-s">No agent is installed yet.</p>}</section>
+    <section aria-label="Plans"><div className="use-h"><h2>Accounts</h2><span>Reported by each agent. Savrion doesn’t buy extra usage.</span></div>
+      {plans.length ? <>
+        <div className="plan plan-columns" aria-hidden><span>Account</span><span>Current usage</span><span>{plans.some(a => a.limits.filter(fresh).length > 1) && 'Other limits'}</span></div>
+        {plans.map((a) => <Plan key={rateKey(a)} a={a} />)}
+      </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : 'No agent is installed yet.'}</p>}
+    </section>
     <Caps />
     <section aria-label="What used it"><div className="use-h"><h2>What used it</h2><Seg label="Days" value={span} of={spansOf} set={turn(setSpan)} /><Seg label="Grouped by" value={by} of={[['task', 'Tasks'], ['model', 'Models'], ['project', 'Projects']]} set={turn(setBy)} /></div>
       {!data ? (problem ? <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p> : <div className="wait-s tall" aria-label="Adding it up" />)
         : list.length ? <div className="tab use-t" role="table" aria-label="What used it"><div role="row" className="tab-h"><span role="columnheader">{by === 'task' ? 'Task' : by === 'model' ? 'Model' : 'Project'}</span><span role="columnheader">Share</span><span role="columnheader">New tokens</span><span role="columnheader" title="What an agent had read before. It costs far less of a plan">Read again</span><span role="columnheader">Answers</span></div>
           {shown.map((g) => {
             const r = g.of.at(-1)!, t = by === 'task' ? world.tasks.get(r.task) : undefined, name = by === 'task' ? t?.title ?? r.title : by === 'model' ? modelName(r) : projectName(r.project), old = g.of.reduce((n, x) => n + x.cached, 0)
-            const cells = <><span role="cell">{by === 'project' ? <Icon n="folder-git-2" z={15} className="dim" /> : <AgentLogo a={r.agent} z={15} />}<b title={name}>{name}</b></span><span role="cell"><i className="part" style={{ '--at': g.n / most } as object} /><em>{Math.round((g.n / (sum || 1)) * 100)}%</em></span><span role="cell" className="much" title={g.n.toLocaleString('en')}>{tokens(g.n)}</span><span role="cell" title={old.toLocaleString('en')}>{tokens(old)}</span><span role="cell">{g.of.reduce((n, x) => n + x.turns, 0)}</span></>
+            const share = sum ? g.n / sum : 0
+            const cells = <><span role="cell">{by === 'project' ? <Icon n="folder-git-2" z={15} className="dim" /> : <AgentLogo a={r.agent} z={15} />}<b title={name}>{name}</b></span><span role="cell"><i className="part" style={{ '--at': share } as object} /><em>{Math.round(share * 100)}%</em></span><span role="cell" className="much" title={g.n.toLocaleString('en')}>{tokens(g.n)}</span><span role="cell" title={old.toLocaleString('en')}>{tokens(old)}</span><span role="cell">{g.of.reduce((n, x) => n + x.turns, 0)}</span></>
             return t && !t.deleted ? <button type="button" role="row" key={g.key} className="tab-r" title={`Open ${name}`} onClick={() => openTask(t)}>{cells}</button> : <div role="row" key={g.key} className="tab-r">{cells}</div>
           })}
           {list.length > 8 && <B k="gho" className="more-b" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Show less' : `${list.length - 8} more`}</B>}</div>

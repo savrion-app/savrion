@@ -1,4 +1,4 @@
-// Send feedback: a filled in page on GitHub, nothing sent, and no names. node test/feedback.mjs, after npm run demo
+// Feedback opens a prefilled GitHub draft. Only the user publishes it.
 import assert from 'node:assert/strict'
 import { wait, withEdge } from './edge.mjs'
 
@@ -25,14 +25,25 @@ await withEdge(async (p) => {
   await p.run(`document.querySelector('.feed textarea').dispatchEvent((() => { const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob('${PNG}'), (c) => c.charCodeAt(0))], 'C of sam.png', { type: 'image/png' })); return new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }) })())`)
   await until(p, `document.querySelector('.feed-p img')`, 'the picture')
   // Closed and opened again, it's still there.
-  await p.key('Escape'); await wait(200); await click('.feed-l', 'Send'); await until(p, `document.querySelector('.feed-p img')`, 'what you wrote'); await click('.feed .b', 'Open on GitHub')
+  await p.key('Escape'); await wait(200); await click('.feed-l', 'Send'); await until(p, `document.querySelector('.feed-p img')`, 'what you wrote')
+  const notice = await p.run(() => document.querySelector('.feed-n').innerText)
+  assert.match(notice, /Opening the link sends your title and any text in the link to GitHub/)
+  assert.match(notice, /Long text and pictures use the clipboard/)
+  assert.match(notice, /Select Create on GitHub to make the issue public/)
+  assert.equal(await p.run(() => (window.opened ?? []).length), 0, 'review before opening GitHub')
+  await click('.feed .b', 'Open on GitHub')
   const url = new URL((await p.run(`window.opened`)).at(-1)); assert.equal(url.origin + url.pathname, 'https://github.com/savrion-example/savrion/issues/new')
   assert.deepEqual([...url.searchParams], [['title', 'A map & more'], ['body', `So I can see\n#1 at once\n\n${about}`]]); assert.ok((await p.run(`copies`))[0] > 50)
-  assert.match(await p.run(`document.querySelector('.feed').innerText`), /nothing is sent[\s\S]*Ctrl V to add your picture/)
+  const followUp = () => p.run(() => document.querySelector('.feed').innerText)
+  assert.match(await followUp(), /Only selecting Create on GitHub publishes the issue[\s\S]*Ctrl V to add your picture/)
+  assert.doesNotMatch(await followUp(), /nothing is sent/i)
 
   // Too long for a link: the text goes by the clipboard, all of it.
   await click('.feed .b', 'Back'); await p.run(`document.querySelector('.feed textarea').focus()`); await p.type('é'.repeat(1500)); await click('.feed .b', 'Open on GitHub')
   const long = new URL((await p.run(`window.opened`)).at(-1)); assert.ok(long.href.length < 2000); assert.equal(long.searchParams.get('body'), ''); const copy = (await p.run(`copies`)).at(-1); assert.ok(copy.includes('é'.repeat(1500)) && copy.endsWith(about))
+  assert.equal(long.searchParams.get('title'), 'A map & more')
+  assert.match(await followUp(), /Only selecting Create on GitHub publishes the issue[\s\S]*too long for a link/)
+  assert.equal(await p.run(() => window.opened.length), 2, 'one draft per explicit click')
   await click('.feed .b', 'Copy the picture'); assert.equal(typeof (await p.run(`copies`)).at(-1), 'number'); await click('.feed .b', 'Done'); await click('.feed-l', 'Send'); assert.deepEqual((await all()).slice(0, 2), ['', ''])
   assert.ok(!/sam|tidepool/i.test(url.href + long.href)); assert.deepEqual(p.errors, [])
 })

@@ -13,6 +13,8 @@ mod installed;
 mod job;
 mod kept;
 mod key;
+#[cfg(any(target_os = "macos", all(test, unix)))]
+mod mac_node;
 mod page;
 mod plugs;
 pub mod pty;
@@ -21,6 +23,7 @@ mod real_tests;
 pub mod run;
 mod signin;
 mod step;
+mod subagent_model;
 
 use protocol::*;
 use std::collections::HashSet;
@@ -201,13 +204,10 @@ pub struct Session {
 /// Must be called inside a Tokio runtime. Dropping the `Session` ends the agent and all its programs, except those of
 /// `Out::Kept`.
 pub async fn start(kind: AgentKind, how: Start) -> Result<Session, Problem> {
-    match kind {
-        AgentKind::Claude => claude::start(how).await,
-        AgentKind::Fake => Ok(fake::start(how)),
-        AgentKind::Codex => codex::start(how).await,
-        AgentKind::OpenCode | AgentKind::Acp(_) => acp::start(kind, how).await,
-    }
+    start_with_subagent_model(kind, how, None).await
 }
+
+pub use subagent_model::{start_with_subagent_model, subagent_models};
 
 /// Where a path really is, written exactly as it will be used, from `top` or as a whole path. Follows links without
 /// opening them and never touches anything outside `top`. Unknown for anything odd, also for an empty path.

@@ -14,7 +14,7 @@ await withEdge(async (p) => {
     await p.type('first request')
     await p.key('Enter')
     await until(p, () => window.request, 'sent request')
-    await until(p, () => document.querySelector('.chat .box textarea') && !localStorage.getItem('draft:new'), 'confirmed first message clears its draft')
+    await until(p, () => document.querySelector('.chat > .dock .box:not(.waits) textarea') && !localStorage.getItem('draft:new'), 'confirmed first message clears its draft')
     return p.run(() => window.request)
   }
   const one = await request(), two = await request()
@@ -35,10 +35,11 @@ await withEdge(async (p) => {
   await until(p, () => document.querySelector('.box .chip'), 'attachment')
   await p.type('keep this message')
   await p.key('Enter')
-  await until(p, () => window.started?.files.length && !document.querySelector('.box textarea'), 'sending')
+  await until(p, () => window.started?.files.length && document.activeElement?.matches('.box.waits textarea'), 'sending')
+  await p.type('keep this follow-up')
   await p.open('?empty&still&keep', true)
   await until(p, () => document.querySelector('.box textarea'), 'new chat after restart')
-  if (await p.run(box) !== 'keep this message') faults.push('lost the message during send')
+  if (await p.run(box) !== 'keep this message\nkeep this follow-up') faults.push('lost the message or follow-up during send')
   if (await p.run(() => !localStorage.getItem('draft:new:files')?.includes('note.txt'))) faults.push('lost the attachment')
   else await until(p, () => document.querySelector('.box .chip')?.innerText.includes('note.txt'), 'restored chip')
 
@@ -118,6 +119,27 @@ await withEdge(async (p) => {
   await p.key('Enter')
   await until(p, () => window.filesSent || document.body.innerText.includes('couldn’t save this draft'), 'send outcome')
   if (!await p.run(() => window.filesSent?.length === 1)) faults.push('blocked a saved paste because a second copy would not fit')
+
+  // The file reply can settle before React repaints the "Adding a file" chip.
+  await p.open('?empty&still')
+  await until(p, () => document.activeElement?.matches('.start .box textarea') && document.documentElement.dataset.parts !== undefined, 'ready to paste')
+  await p.run(() => {
+    window.sentPastes = []
+    window.heard = ({ cmd, args }) => {
+      if (cmd === 'task.start') window.sentPastes.push(args.files)
+      if (cmd === 'file.keep') {
+        const press = n => n ? queueMicrotask(() => press(n - 1)) :
+          document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+        press(20)
+      }
+    }
+    const data = new DataTransfer()
+    data.setData('text/plain', 'paste'.repeat(5000))
+    document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await until(p, () => window.sentPastes.length || document.querySelector('.chip-x'), 'file saved')
+  await p.run(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))))
+  assert.deepEqual(await p.run(() => window.sentPastes.map(files => files.length)), [1], 'Enter while the file chip updates sends the attachment once')
 
   // Finishing a paste after switching away and back must use the live draft.
   await p.open('?full&still')

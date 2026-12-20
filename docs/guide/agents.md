@@ -40,7 +40,9 @@ Savrion can try a Windows program that speaks the [Agent Client Protocol](https:
 
 1. Install the agent and sign in using its own instructions. Open **Settings → Agents → More agents → Add an agent**.
 2. Choose a preset or enter **Name** and **Command**. Check the command against the provider’s instructions for your version. Keep keys and passwords out of this field. Savrion saves the command on disk.
-3. Select **Add it** only if you trust the program. Savrion starts it to check the connection. The agent may create an empty chat. If setup fails, correct the installation or sign-in and choose **Check again**.
+3. Select **Add it** only if you trust the program. Savrion starts it under your Windows account to check the connection. The agent can access your files and may create an empty chat. If setup fails, correct the installation or sign-in and choose **Check again**.
+
+An enabled agent’s command can run again when Savrion starts. To stop a task in progress, use **Stop** in the task. Turning off the agent blocks new messages.
 
 | Agent | Command from the provider |
 | --- | --- |

@@ -21,6 +21,20 @@ fn only_one_place_starts_programs() {
     assert_eq!((count("tests"), count("tests/common")), (0, 1), "start programs with common::program");
 }
 
+#[cfg(unix)]
+#[test]
+fn looking_keeps_whitespace_at_the_end_of_the_chosen_repository() {
+    let w = World::empty();
+    for ending in ["", " ", "\t", "\r", "\n"] {
+        let selected = w.user.join(format!("demo{ending}"));
+        fs::create_dir(&selected).unwrap();
+        sh(&selected, &["init", "-q"]);
+        let found = w.git.look(&selected).unwrap();
+        assert!(found.git);
+        assert_eq!(found.folder, selected.canonicalize().unwrap());
+    }
+}
+
 #[test]
 fn looking_tells_the_kinds_of_folders_apart() {
     let w = World::new();

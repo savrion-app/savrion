@@ -48,8 +48,11 @@ await withEdge(async (p) => {
     await start('full&copies&theirs'); await until(p, has('pull request #218 of someone else'), 'asks'); const t = await text(); assert.ok(!t.includes('Yes, for every new copy') && !t.includes('Never for this project'))
   })
   await test('the list: from the project menu, changed with the keyboard, and only saved on Save', async () => {
-    await p.open('?full&copies'); await until(p, `document.querySelector('.side .nav')`, 'the side')
-    await p.run(() => { const b = document.querySelector('.side [aria-label^="More for"], .side .sec .b, .side [aria-haspopup=menu]'); b.click() }); await wait(250)
+    await p.open('?full&copies')
+    const projectMenu = '.side h2 [aria-label="More for tidepool"][aria-haspopup=menu]'
+    await until(p, "document.querySelector(" + JSON.stringify(projectMenu) + ")", 'the tidepool project menu')
+    await p.run(s => document.querySelector(s).click(), projectMenu)
+    await until(p, () => document.querySelector('.menu .mi'), 'the project actions')
     if (!await p.run(() => [...document.querySelectorAll('.mi')].some((b) => b.innerText.startsWith('Getting copies ready')))) throw new Error('not in this menu: ' + await p.run(() => [...document.querySelectorAll('.mi')].map((b) => b.innerText).join('|')))
     await by('.mi', 'Getting copies ready'); await until(p, `document.querySelectorAll('.setup-c input').length === 2`, 'the list'); const t = await text()
     assert.match(t, /Git leaves these out/); assert.match(t, /The agent can read everything in these files/); assert.match(t, /uv isn’t on this computer/); assert.match(t, /Show 2 other files/)

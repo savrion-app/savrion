@@ -39,7 +39,7 @@ export default function Files({ task, files }: { task: Task; files: FileChange[]
 }
 
 /// A file as a whole path, the way a message names it: in your own folder, or in the task's copy.
-const wholeOf = (task: Id, path: string) => { const f = world.tasks.get(task)?.folder; return f ? `${f}\\${path.replace(/\//g, '\\')}` : inCopy(task, path) }
+const wholeOf = (task: Id, path: string) => inCopy(task, path, world.tasks.get(task)?.folder)
 export function addToMessage(task: Id, paths: string[]) {
   const ok = paths.filter((p) => !secret(p)), whole = ok.map((p) => wholeOf(task, p)).filter((p) => p !== null)
   if (ok.length < paths.length) say('A file with secrets can’t go with a message')

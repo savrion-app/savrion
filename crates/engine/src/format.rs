@@ -7,35 +7,60 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-pub const FORMAT: u64 = 1;
+// Older engines discard scheduled drafts and pending cancellations on a list rewrite.
+pub const FORMAT: u64 = 2;
 
 fn file(data: &Path) -> PathBuf {
     data.join("format.json")
 }
 
-fn read(data: &Path) -> Option<Value> {
-    serde_json::from_slice(&std::fs::read(file(data)).ok()?).ok()
-}
-
-/// What to say to the user when a newer Savrion kept this data. None: this one can go on. Changes nothing.
-pub fn newer(data: &Path, mine: u64, version: &str) -> Option<String> {
-    let kept = read(data)?;
-    if kept["format"].as_u64()? <= mine {
-        return None;
+fn checked(data: &Path, mine: u64, version: &str) -> Result<Option<Value>, String> {
+    let bytes = match std::fs::read(file(data)) {
+        Ok(bytes) => bytes,
+        // The earliest versions didn't write a marker.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(format!(
+                "Savrion couldn't read the version of your saved chats. {e}"
+            ));
+        }
+    };
+    let kept = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+    match kept["format"].as_u64() {
+        None | Some(0) => {
+            if ["list.jsonl", "chats", "aside"]
+                .iter()
+                .all(|name| matches!(data.join(name).try_exists(), Ok(false)))
+            {
+                return Ok(None);
+            }
+            return Err("Savrion couldn't check the version of your chats. The format.json file is damaged. Keep the data folder intact and restore that file from a matching backup.".into());
+        }
+        Some(n) if n <= mine => return Ok(Some(kept)),
+        _ => {}
     }
     let by = kept["by"].as_str().unwrap_or("a newer version");
-    Some(format!(
+    Err(format!(
         "Your chats were last used by Savrion {by}, and this is the older version {version}. It doesn't understand everything \
          that the newer one keeps, so it doesn't open them. Nothing was changed.\n\nInstall the newer version again and all \
          your chats are there."
     ))
 }
 
+/// Check the saved data before opening it, without writing anything.
+pub fn newer(data: &Path, mine: u64, version: &str) -> Option<String> {
+    checked(data, mine, version).err()
+}
+
 /// From now on this data is ours.
 #[allow(dead_code, reason = "the window only reads")]
 pub fn keep(data: &Path, mine: u64, version: &str) -> std::io::Result<()> {
     let now = serde_json::json!({ "format": mine, "by": version });
-    if read(data).as_ref() == Some(&now) {
+    if checked(data, mine, version)
+        .map_err(std::io::Error::other)?
+        .as_ref()
+        == Some(&now)
+    {
         return Ok(());
     }
     computer::save(&file(data), now.to_string().as_bytes())
@@ -44,6 +69,55 @@ pub fn keep(data: &Path, mine: u64, version: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_marker_still_allows_migration_but_read_errors_do_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        std::fs::write(data.join("list.jsonl"), "").unwrap();
+        assert_eq!(newer(data, FORMAT, "candidate"), None, "legacy store");
+        std::fs::create_dir(file(data)).unwrap();
+        assert!(newer(data, FORMAT, "candidate").is_some());
+        assert!(keep(data, FORMAT, "candidate").is_err());
+        assert!(file(data).is_dir());
+    }
+
+    #[test]
+    fn unknown_format_of_an_existing_store_is_not_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        std::fs::write(data.join("list.jsonl"), "").unwrap();
+        for damaged in ["{", "{}", r#"{"format":"3"}"#, r#"{"format":0}"#] {
+            std::fs::write(file(data), damaged).unwrap();
+            assert!(newer(data, FORMAT, "candidate").is_some());
+            assert!(keep(data, FORMAT, "candidate").is_err());
+            assert_eq!(std::fs::read_to_string(file(data)).unwrap(), damaged);
+        }
+    }
+
+    #[test]
+    fn a_late_newer_marker_wins_before_saving() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        assert_eq!(newer(data, FORMAT, "candidate"), None);
+        keep(data, FORMAT + 1, "future").unwrap();
+        assert!(keep(data, FORMAT, "candidate").is_err());
+        assert!(newer(data, FORMAT, "candidate").unwrap().contains("future"));
+    }
+
+    #[test]
+    fn scheduled_drafts_require_a_newer_format_than_the_first_beta() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        keep(data, 1, "0.1.0").unwrap();
+        assert_eq!(newer(data, FORMAT, "candidate"), None);
+        keep(data, FORMAT, "candidate").unwrap();
+        let before = std::fs::read(file(data)).unwrap();
+        let warning = newer(data, 1, "0.1.0").expect("the old beta would discard scheduled drafts");
+        assert!(warning.contains("candidate"));
+        assert_eq!(std::fs::read(file(data)).unwrap(), before);
+        assert_eq!(newer(data, FORMAT, "candidate"), None);
+    }
 
     #[test]
     fn an_older_version_leaves_newer_data_alone_and_says_so() {

@@ -1,0 +1,41 @@
+import { until, withEdge } from './edge.mjs'
+import assert from 'node:assert/strict'
+
+// Set a per-task working location different from the project's default.
+await withEdge(async p => {
+  await p.size(1440, 900)
+  await p.open('?full&still&copies')
+  await until(p, () => document.querySelector('.side > .nav'), 'loaded')
+  await p.run(() => document.querySelector('.side > .nav').click())
+  await until(p, () => document.querySelector('.start textarea'), 'new task')
+  if (!await p.run(() => !!document.querySelector('[aria-label="Folder: tidepool"]'))) {
+    await p.run(() => document.querySelector('[aria-label^="Folder:"]').click())
+    await until(p, () => document.querySelector('.menu .mi'), 'folders')
+    await p.run(() => [...document.querySelectorAll('.menu .mi')].find(x => x.innerText.startsWith('tidepool')).click())
+  }
+  await until(p, () => document.querySelector('.start .where .pick'), 'working location')
+  const works = () => document.querySelector('.start .where .pick').getAttribute('aria-label')
+  const original = await p.run(works)
+  await p.run(() => document.querySelector('.start .where .pick').click())
+  await until(p, () => document.querySelector('.menu.works .mi[aria-checked="false"]'), 'other location')
+  await p.run(() => document.querySelector('.menu.works .mi[aria-checked="false"]').click())
+  await until(p, () => !document.querySelector('.menu.works'), 'location picked')
+  const selected = await p.run(works)
+  assert.notEqual(selected, original)
+  await p.run(() => document.querySelector('.start textarea').focus())
+  await p.type('/later')
+  await until(p, () => document.querySelector('.pmt-i.on'), 'send later')
+  await p.key('Enter')
+  await until(p, () => document.querySelector('.pmt-hold'), 'time choices')
+  await p.key('Enter')
+  await until(p, () => document.querySelector('.pmt-wait'), 'time chosen')
+  await p.type('Preserve location')
+  await until(p, () => JSON.parse(localStorage['draft:scheduled-new']).draft.text === 'Preserve location', 'saved')
+  await p.open('?full&still&copies&keep', true)
+  await until(p, () => document.querySelector('.side > .nav'), 'loaded after restart')
+  await p.run(() => document.querySelector('.side > .nav').click())
+  await until(p, () => document.querySelector('.start textarea')?.value === 'Preserve location' && document.querySelector('.start .where .pick'), 'restored')
+  assert.equal(await p.run(works), selected)
+  assert.deepEqual(p.errors, [])
+  console.log('ok   scheduled draft restores working location')
+})

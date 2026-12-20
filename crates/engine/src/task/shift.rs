@@ -393,8 +393,10 @@ fn to_folder(
         key,
         top: top.clone(),
     };
-    let (came, left) = e.git.desk_put(&desk, &task.id, puts, same, false)?;
-    if same && !left.is_empty() {
+    // A successful move removes the old copy, so it cannot keep any files left behind.
+    let all = same || task.works == WorksIn::Copy;
+    let (came, left) = e.git.desk_put(&desk, &task.id, puts, all, false)?;
+    if all && !left.is_empty() {
         let text = "Its work can't go to your folder yet, because these files changed there too:";
         return Err(because(text, &left));
     }

@@ -797,6 +797,99 @@ async fn begin(w: &mut Window, call: Call) -> Id {
 }
 
 #[tokio::test]
+async fn github_task_requires_the_reviewed_issue_and_account() {
+    let h = Hub::new();
+    let _engine = h.start();
+    let mut w = h.p.window().await;
+    let project = w.add_project(&h.p.project()).await.id;
+    let g = read(&mut w, &project, GitHubWhat::Issues, GitHubAge::Looked).await;
+    assert_eq!(g.issues[0].number, 389);
+    let issue = || GitHubPart::Issue {
+        number: 389,
+        picked: vec![],
+    };
+    let (path, _) = quote(&mut w, &project, issue()).await;
+    let start = || task_of(&project, 389, false, path.clone());
+    h.edit(|all| all["GET user"]["body"]["login"] = json!("another"));
+    assert_eq!(kind(w.ask(start()).await), ProblemKind::GithubMoved);
+    h.edit(|all| all["GET user"]["body"]["login"] = json!("sam"));
+    // Same visible date. The issue's actual text is different.
+    h.edit(|all| all["GET repos/tide/pool/issues/389"]["body"]["body"] = json!("Rewritten"));
+    assert_eq!(kind(w.ask(start()).await), ProblemKind::GithubMoved);
+    let (new, _) = quote(&mut w, &project, issue()).await;
+    let task = begin(&mut w, task_of(&project, 389, false, new.clone())).await;
+    w.allow_all(&task, TaskState::Ready).await;
+    assert_eq!(w.task(&task).github.as_ref().unwrap().issue, Some(389));
+    assert_eq!(
+        kind(w.ask(task_of(&project, 389, false, new)).await),
+        ProblemKind::GithubMoved
+    );
+    assert!(h.changes().is_empty());
+}
+
+#[tokio::test]
+async fn github_task_rejects_retargeted_or_replaced_quotes() {
+    let h = Hub::new();
+    let _engine = h.start();
+    let mut w = h.p.window().await;
+    let project = w.add_project(&h.p.project()).await.id;
+    let (path, text) = quote(
+        &mut w,
+        &project,
+        GitHubPart::Issue {
+            number: 389,
+            picked: vec![],
+        },
+    )
+    .await;
+    let start = || task_of(&project, 389, false, path.clone());
+    let other = Place::new();
+    other.git(&[
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/tide/pool.git",
+    ]);
+    let second = w.add_project(&other.project()).await.id;
+    assert_ne!(second, project);
+    assert_eq!(
+        kind(w.ask(task_of(&second, 389, false, path.clone())).await),
+        ProblemKind::GithubMoved
+    );
+    let mut disguised = task_of(&second, 389, false, path.clone());
+    if let Call::GithubTask { quote, files, .. } = &mut disguised {
+        files.push(quote.take().unwrap());
+    }
+    assert_eq!(kind(w.ask(disguised).await), ProblemKind::GithubMoved);
+    assert_eq!(
+        kind(w.ask(task_of(&project, 390, false, path.clone())).await),
+        ProblemKind::GithubMoved
+    );
+    assert_eq!(
+        kind(w.ask(task_of(&project, 389, true, path.clone())).await),
+        ProblemKind::GithubMoved
+    );
+    h.p.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "https://github.com/tide/other.git",
+    ]);
+    assert_eq!(kind(w.ask(start()).await), ProblemKind::GithubMoved);
+    h.p.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "https://github.com/tide/pool.git",
+    ]);
+    std::fs::write(&path, "x".repeat(text.len())).unwrap();
+    assert_eq!(kind(w.ask(start()).await), ProblemKind::GithubMoved);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(kind(w.ask(start()).await), ProblemKind::GithubMoved);
+    assert!(h.changes().is_empty());
+}
+
+#[tokio::test]
 async fn from_an_issue_to_a_pull_request() {
     let h = Hub::new();
     let _engine = h.start();
@@ -1371,4 +1464,107 @@ async fn what_is_new_comes_into_the_folder_or_nothing_does() {
     assert_eq!(h.p.git(&["rev-parse", "HEAD"]), there);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "theirs\n");
     assert_eq!(h.p.git(&["status", "--porcelain"]), "");
+}
+
+#[tokio::test]
+async fn existing_issue_chat_checks_the_reviewed_quote_before_accepting_it() {
+    let h = Hub::new();
+    let _engine = h.start();
+    let mut w = h.p.window().await;
+    let project = w.add_project(&h.p.project()).await.id;
+    let _ = read(&mut w, &project, GitHubWhat::Issues, GitHubAge::Looked).await;
+    let issue = || GitHubPart::Issue {
+        number: 389,
+        picked: vec![],
+    };
+    let (first, _) = quote(&mut w, &project, issue()).await;
+    let task = begin(&mut w, task_of(&project, 389, false, first.clone())).await;
+    w.allow_all(&task, TaskState::Ready).await;
+    let send = |files| Call::TaskSend {
+        task: task.clone(),
+        text: "Check the latest notes".into(),
+        files,
+        when: When::AfterStep,
+        until: None,
+        limit: None,
+    };
+    let (path, _) = quote(&mut w, &project, issue()).await;
+    h.edit(|all| all["GET user"]["body"]["login"] = json!("another"));
+    assert_eq!(
+        kind(w.ask(send(vec![path.clone()])).await),
+        ProblemKind::GithubMoved
+    );
+    h.edit(|all| all["GET user"]["body"]["login"] = json!("sam"));
+    assert_eq!(
+        kind(w.ask(send(vec![first])).await),
+        ProblemKind::GithubMoved
+    );
+    assert_eq!(
+        kind(w.ask(send(vec![path.clone(), path.clone()])).await),
+        ProblemKind::GithubMoved
+    );
+    h.edit(|all| {
+        all["GET repos/tide/pool/issues/389"]["body"]["body"] = json!("Changed since preview")
+    });
+    assert_eq!(
+        kind(w.ask(send(vec![path])).await),
+        ProblemKind::GithubMoved
+    );
+    let (new, _) = quote(&mut w, &project, issue()).await;
+    let (edited, _) = quote(&mut w, &project, issue()).await;
+    std::fs::write(&edited, "Not what the user saw").unwrap();
+    assert_eq!(
+        kind(w.ask(send(vec![edited])).await),
+        ProblemKind::GithubMoved
+    );
+    assert!(!w.chat(&task).await.iter().any(|e| {
+        matches!(&e.body, Body::User { text, .. } if text == "Check the latest notes")
+    }));
+    w.ask(send(vec![new.clone()])).await.unwrap();
+    assert_eq!(kind(w.ask(send(vec![new])).await), ProblemKind::GithubMoved);
+    assert!(h.changes().is_empty());
+}
+
+#[tokio::test]
+async fn existing_pull_chat_rejects_a_new_head_even_if_the_page_is_stale() {
+    let h = Hub::new();
+    let _engine = h.start();
+    let mut w = h.p.window().await;
+    let project = w.add_project(&h.p.project()).await.id;
+    let head = pull(&mut w, &project, 418).await.pull.head;
+    let part = || GitHubPart::Pull { number: 418 };
+    let (path, _) = quote(&mut w, &project, part()).await;
+    let task = begin(&mut w, task_of(&project, 418, true, path)).await;
+    w.allow_all(&task, TaskState::Ready).await;
+    let send = |file: String| Call::TaskSend {
+        task: task.clone(),
+        text: "Check this pull request".into(),
+        files: vec![file],
+        when: When::AfterStep,
+        until: None,
+        limit: None,
+    };
+    let (other, _) = quote(
+        &mut w,
+        &project,
+        GitHubPart::Issue {
+            number: 389,
+            picked: vec![],
+        },
+    )
+    .await;
+    assert_eq!(kind(w.ask(send(other)).await), ProblemKind::GithubMoved);
+    let (path, _) = quote(&mut w, &project, part()).await;
+    h.edit(|all| {
+        all["GET repos/tide/pool/pulls/418"]["body"]["head"]["sha"] = json!("f".repeat(40))
+    });
+    assert_eq!(
+        kind(w.ask(send(path.clone())).await),
+        ProblemKind::GithubMoved
+    );
+    let stale = task_of(&project, 418, true, path.clone());
+    assert_eq!(kind(w.ask(stale).await), ProblemKind::GithubMoved);
+    h.edit(|all| all["GET repos/tide/pool/pulls/418"]["body"]["head"]["sha"] = json!(head));
+    w.ask(send(path)).await.unwrap();
+    assert!(h.changes().is_empty());
 }

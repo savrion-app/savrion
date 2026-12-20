@@ -1,9 +1,10 @@
 import './latin'
+import { afterStart } from './after-start'
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
+import { ChatView, History } from './chat'
 import { hearPages } from './browse'
-import { ChatView } from './chat'
 import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
 import { Chips } from './files'
@@ -11,21 +12,21 @@ import { part } from './part'
 import { readLists } from './composer'
 import { Speak, TaskTitle, TitleBar, Toast } from './frame'
 import { useKeys } from './keys'
-import { connect } from './link'
+import { connect, watchWindows } from './link'
 import { colours } from './md'
 // Its styles are needed for the first picture; the movement itself comes a moment later, in a file of its own.
 import './motion.css'
 import { search, sSearch, toggle } from './nav'
 import { laterBox } from './putaway'
 import { Panel } from './panel'
-import { DiffBox } from './rowview'
+import { DiffBox } from './row-tools'
 import { NewTask } from './start'
 import { FeedbackHost } from './feedback-open'
 import { GoHost } from './goopen'
 import { FolderHost, inPlace } from './where'
 import { Safe } from './safe'
-import { Sidebar } from './side'
-import { mine, recall, sTrouble, sWorld, trouble, use, useSignal, type Win, world } from './store'
+import { ProjectFilter, Sidebar } from './side'
+import { keep, mine, recall, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
 import { begin, useSettings } from './theme'
 import { cols, go, leave, narrow, reopen, row, say, screens, ui, useUi, useView, view } from './ui'
 
@@ -43,11 +44,21 @@ const LaterBox = part(() => import('./later').then((m) => m.default))
 function Shelf() { useSignal(laterBox.s); return laterBox.of ? <Suspense fallback={null}><LaterBox key={laterBox.of.join()} /></Suspense> : null }
 const FindInChat = ({ id }: { id: string }) => <Suspense fallback={null}><FindLater id={id} /></Suspense>, RightClick = () => <Suspense fallback={null}><MenusLater /></Suspense>, Shortcuts = () => <Suspense fallback={null}><KeysLater /></Suspense>
 // Pieces of a chat that not every chat shows. They are read with the rest, and a chat that opens before that waits for them.
-const pieces = [Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow]
+const pieces = [TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow]
 // `data-parts` tells the tests that every screen can be drawn at once.
 // A window with one chat only reads what it can show.
-requestIdleCallback(() => void Promise.all([...(mine ? [] : [Settings, Overview, OverviewBar, Automations, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }]), Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, ...pieces, DiffBox, colours, ...inPlace, { read: readLists }].map((p) => p.read())).then(() => { document.documentElement.dataset.parts = '' }), { timeout: 1000 })
-screens.wait = (v) => { const l = v.at === 'chat' ? (row.ids.length > 1 ? [...pieces, Split] : pieces) : v.at === 'settings' ? [Settings] : v.at === 'overview' ? [Overview, OverviewBar] : v.at === 'review' ? [Review] : v.at === 'pulls' ? [Pulls, PullsBar] : v.at === 'issues' ? [Issues, IssuesBar] : v.at === 'pull' ? [PullView, PullBar] : v.at === 'send' ? [ToPull] : v.at === 'autos' || v.at === 'auto' ? [Automations] : []; const w = l.map((x) => x.wait()).filter(Boolean); return w.length ? Promise.all(w) : null }
+// Warm chat first once the composer has painted. Opening or restoring a chat can still request its pieces immediately.
+const preload = async () => {
+  // A slow history file should not hold up the composer or unrelated screens.
+  const history = History.read().then(() => true, () => false)
+  const chat = await Promise.allSettled(pieces.map(p => p.wait()))
+  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }]), Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
+  const screens = await Promise.allSettled(rest.map(p => p.read()))
+  if (await history && [...chat, ...screens].every(p => p.status === 'fulfilled')) {
+    document.documentElement.dataset.parts = ''
+  }
+}
+screens.wait = (v) => { const l = v.at === 'chat' ? (row.ids.length > 1 ? [...pieces, Split] : pieces) : v.at === 'settings' ? [Settings] : v.at === 'overview' ? [Overview, OverviewBar, ProjectFilter] : v.at === 'review' ? [TaskTitle, Review] : v.at === 'pulls' ? [Pulls, PullsBar, ProjectFilter] : v.at === 'issues' ? [Issues, IssuesBar, ProjectFilter] : v.at === 'pull' ? [PullView, PullBar] : v.at === 'send' ? [TaskTitle, ToPull] : v.at === 'autos' || v.at === 'auto' ? [Automations] : []; const w = l.map((x) => x.wait()).filter(Boolean); return w.length ? Promise.all(w) : null }
 /// Search draws nothing while it's closed. Its keys live in useKeys.
 function Find() { useSignal(sSearch); return search.open ? <Safe part="extra" name="search" off={() => toggle(false)}><Suspense fallback={null}><Search /></Suspense></Safe> : null }
 
@@ -86,10 +97,16 @@ function App() {
 begin()
 // What was kept can come from another version. Without it the window starts like new, and the engine sends everything again.
 try { recall(); reopen() } catch (e) { console.warn(e) }
-if (!mine) requestIdleCallback(() => void import('./appicon').then((m) => m.follow()), { timeout: 3000 })
+afterStart(document.getElementById('root')!, () => view().at === 'new', preload,
+  mine ? undefined : () => void import('./appicon').then((m) => m.follow()))
 requestIdleCallback(() => void import('./motion').then((m) => m.beginMotion()), { timeout: 1000 })
-const draw = () => createRoot(document.getElementById('root')!).render(<StrictMode><Safe part="whole" name="whole"><App /></Safe></StrictMode>)
+async function draw() {
+  if (!mine && keep.get('draft:interrupted', null)) {
+    try { (await import('./follow-start')).recoverInterrupted() } catch { say('Check the last task before sending again') }
+  }
+  createRoot(document.getElementById('root')!).render(<StrictMode><Safe part="whole" name="whole"><App /></Safe></StrictMode>)
+}
 // The screen you left is drawn at once and whole, so its files are read first. That takes a few milliseconds from the disk, and never more than half a second.
 const first = screens.wait?.(view())
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
-void connect().then((l) => { l.onWindows?.((h) => void import('./windows').then((m) => m.hear(h))); void l.windows?.({ do: 'list' }).then((all) => import('./windows').then((m) => m.hear({ is: 'list', all: all as Win[] }))); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })
+void connect().then((l) => { watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })

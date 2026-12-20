@@ -63,7 +63,7 @@ async function drive(use) {
   process.once('exit', end); process.once('SIGINT', stop); process.once('SIGTERM', stop)
   try {
     const open = new Map(), errors = [], out = edge.stdio[3], on = edge.stdio[4]
-    let n = 0, loaded = () => {}, session, rest = ''
+    let n = 0, crashed, loaded = () => {}, session, rest = ''
     const cdp = (method, params = {}) => new Promise((ok, no) => {
       if (gone) return no(new Error('Edge closed by itself'))
       open.set(++n, { ok, no }); out.write(JSON.stringify({ id: n, method, params, ...(session && !method.startsWith('Target.') ? { sessionId: session } : {}) }) + '\0')
@@ -74,6 +74,7 @@ async function drive(use) {
       for (const x of all) {
         const m = JSON.parse(x)
         if (m.id) { const w = open.get(m.id); open.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result) }
+        else if (m.method === 'Inspector.targetCrashed' && m.sessionId === session) crashed?.()
         else if (m.method === 'Page.loadEventFired') loaded()
         else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
         else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((x) => x.value ?? x.description).join(' ').slice(0, 600))
@@ -91,6 +92,19 @@ async function drive(use) {
     }
     await use({
       cdp, run, errors,
+      crashRenderer: async () => {
+        await cdp('Inspector.enable')
+        let timer
+        try {
+          await new Promise((resolve, reject) => {
+            crashed = resolve
+            timer = setTimeout(() => reject(new Error('No renderer crash event')), 15000)
+            // A crashed renderer cannot acknowledge the request. Wait for the
+            // inspector's separate notification on this isolated session.
+            void cdp('Page.crash').catch(reject)
+          })
+        } finally { clearTimeout(timer); crashed = undefined }
+      },
       // Only inspect failed local assets on demand. Leave query strings and unrelated requests out of the log.
       failedAssets: () => run(() => performance.getEntriesByType('resource').flatMap((entry) => {
         const url = new URL(entry.name)
@@ -99,6 +113,7 @@ async function drive(use) {
         return entry.responseStatus === 0 ? [`${url.pathname.slice(8)} no HTTP response`] : []
       })),
       /// Files whose name fits are held back, as on a slow disk, until this is called without a name.
+      held: () => slow.held.length,
       slow: (files = null) => { slow.files = files; if (!files) for (const f of slow.held.splice(0)) f() },
       size: (width, height, dpr = 1) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false }),
       media: (f) => cdp('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),

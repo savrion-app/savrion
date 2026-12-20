@@ -11,13 +11,46 @@ use store::Extra;
 
 /// A worker broke. Its agent went with it.
 pub fn worker_broke(e: &Engine, id: &Id, detail: String) {
-    let (Some(mut task), Some(extra)) = (e.hub.task(id), lock(&e.extras).get(id).cloned()) else {
+    let (Some(mut task), Some(mut extra)) = (e.hub.task(id), lock(&e.extras).get(id).cloned())
+    else {
         return;
     };
+    task::schedule::revoke(&mut task);
     if let (Some(desk), false) = (Ground::of(&task, &extra).desk(), extra.start.is_empty()) {
         let _ = e.git.desk_over(desk, &task.id, true);
     }
-    let text = "Something in Savrion broke. Your files and the chat are still here.";
+    // Out::Read appends the user's message before publishing the shorter
+    // queue. A panic in between leaves the hub one save behind the chat.
+    let before = task.queue.len();
+    if before > 0
+        && let Ok((events, _)) = e.store.read(&task.chat, None, 2000)
+    {
+        task.queue.retain(|q| {
+            let Some(receipt) = events.iter().rev().find(|event| {
+                event.task == task.id
+                    && event.chat == task.chat
+                    && event.helper.is_none()
+                    && matches!(&event.body, Body::User { id, .. } if id == &q.id)
+            }) else {
+                return true;
+            };
+            task.seq = task.seq.max(receipt.seq);
+            extra.turn = extra.turn.max(receipt.turn);
+            extra.removing.retain(|id| id != &q.id);
+            false
+        });
+    }
+    // A worker can break even after publishing the shorter queue. Keep the
+    // guard across another restart, scoped to this chat and its next receipt.
+    extra.interrupted_chat = Some(task.chat.clone());
+    lock(&e.extras).insert(id.clone(), extra.clone());
+    let text = if !task.queue.is_empty() {
+        "Savrion stopped unexpectedly. Check the chat before sending queued messages again."
+    } else if before > 0 {
+        "The agent received your message before Savrion stopped. Check the chat before continuing."
+    } else {
+        "Something in Savrion broke. Your files and the chat are still here."
+    };
     task.state = TaskState::Failed;
     task.since = time::now();
     task.problem = Some(problem(text, Some(detail)));
@@ -31,6 +64,7 @@ pub fn worker_broke(e: &Engine, id: &Id, detail: String) {
 
 /// The engine ended while this task was busy. The chat tells how far it came.
 pub fn after_restart(e: &Engine, task: &mut Task, extra: &mut Extra) -> Result<(), Problem> {
+    task::schedule::revoke(task);
     // Its steps ended with the engine, and nobody knows when.
     if let (Some(desk), false) = (Ground::of(task, extra).desk(), extra.start.is_empty()) {
         let _ = e.git.desk_over(desk, &task.id, true);
@@ -82,7 +116,7 @@ pub fn after_restart(e: &Engine, task: &mut Task, extra: &mut Extra) -> Result<(
     let some = |b: &Body| matches!(b, Body::HelperStarted { .. } | Body::HelperDone { .. });
     let mut cut_off = 0;
     if task.subagents > 0 || events.iter().any(|e| e.helper.is_some() || some(&e.body)) {
-        let all = Subagents::read(&e.store, &chat)?;
+        let all = Subagents::read(&e.store, &chat, task.agent, e.fake)?;
         for one in all.working() {
             cut_off += 1;
             let (id, end) = (one.id.clone(), Some(HelperEnd::Stopped));
@@ -98,13 +132,20 @@ pub fn after_restart(e: &Engine, task: &mut Task, extra: &mut Extra) -> Result<(
 
     // The agent never read these, so the user gets them back. Without its first message a task has nothing to go on with.
     if turn > 0 {
-        while let Some(q) = task.queue.first().cloned() {
+        // A pending cancellation may already have reached the agent. Do not
+        // promise the user it was unread or put it back in the composer.
+        while let Some(i) = task
+            .queue
+            .iter()
+            .position(|q| q.schedule.is_none() && !extra.removing.contains(&q.id))
+        {
+            let q = task.queue[i].clone();
             add(Body::Unsent {
                 id: q.id,
                 text: q.text,
                 files: q.files,
             })?;
-            task.queue.remove(0);
+            task.queue.remove(i);
         }
     }
 

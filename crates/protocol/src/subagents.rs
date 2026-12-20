@@ -18,6 +18,8 @@ pub struct AskedBy { pub helper: Id, pub title: String }
 /// One subagent, as far as its agent tells. What isn't known is None, and then nothing is shown for it.
 pub struct Subagent {
     pub id: Id,
+    /// The agent that launched this helper. Absent for recordings and unknown origins.
+    #[serde(default)] #[ts(optional = nullable)] pub agent: Option<AgentKind>,
     /// What the agent called it. Can be empty.
     pub title: String,
     /// The subagent that started this one. None: the agent itself did.

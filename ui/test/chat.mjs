@@ -324,8 +324,14 @@ await withEdge(async (p) => {
     assert.equal(m.length, 1, JSON.stringify(m)); assert.match(m[0].head, /^Claude/); assert.deepEqual(m[0].models, ['Opus 5.5', 'Sonnet 5.5']); await shut()
     assert.match(m[0].head, /39% used/)
     // Settings: the menu of an agent has only its models, and one that isn't ready has none.
-    await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await wait(250); await p.run(() => document.querySelectorAll('.side-l .nav')[3].click()); await wait(250)
-    await click('[aria-label^="Model for new tasks"]'); await wait(150)
+    await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
+    await until(p, `document.querySelectorAll('.side-l .nav')[3]?.innerText.includes('Agents')`, 'Agents settings')
+    await click('.side-l .nav', 3)
+    await until(p, `document.querySelector('[aria-label^="Model for new tasks"]')`, 'the model setting')
+    assert.match(await p.run(() => document.querySelector('.block[aria-label="Ready to work"]')?.innerText ?? ''), /These models are for main tasks\. Claude Code and Codex choose their own subagent models\./)
+    assert.equal(await p.run(() => document.querySelectorAll('.set-page [data-subagent-model]').length), 0, 'real agents have no separate subagent model picker')
+    await click('[aria-label^="Model for new tasks"]')
+    await until(p, `document.querySelector('[role=menuitemradio]')`, 'the settings model menu')
     assert.deepEqual(await p.run(() => [...document.querySelectorAll('[role=menuitemradio]')].map((x) => x.textContent.trim())), ['Opus 5.5', 'Sonnet 5.5']); await shut()
     await until(p, `document.querySelectorAll('[aria-label^="Model for new tasks"]').length === 1`, 'signed-out Codex has no model menu')
     await until(p, `[...document.querySelectorAll('.set-page .b')].some((b) => b.innerText.trim().startsWith('Sign in'))`, 'the button to sign in')
@@ -339,12 +345,17 @@ await withEdge(async (p) => {
   })
   await test('messages that wait can be changed and moved', async () => {
     const rows = () => p.run(() => [...document.querySelectorAll('.q > span')].map((x) => x.textContent))
+    const expectRows = async (expected, why) => {
+      await until(p, `JSON.stringify([...document.querySelectorAll('.q > span')].map(x => x.textContent)) === ${JSON.stringify(JSON.stringify(expected))}`, why, 5000)
+      assert.deepEqual(await rows(), expected, why)
+    }
     await open('?full&still', 'Rewrite'); const [a, b] = await rows()
-    await p.run(() => document.querySelector('.grab').focus()); await p.key('ArrowDown'); await wait(200); assert.deepEqual(await rows(), [b, a])
+    assert.ok(a && b && a !== b, 'two different queued messages')
+    await p.run(() => document.querySelector('.grab').focus()); await p.key('ArrowDown'); await expectRows([b, a], 'keyboard move')
     const [x, y] = await p.run(() => { const r = document.querySelectorAll('.grab')[1].getBoundingClientRect(); return [r.x + 8, r.y + 10] })
     await p.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); for (const d of [10, 30, 50]) await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y - d, button: 'left', buttons: 1 }); await p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: y - 50, button: 'left', clickCount: 1 })
-    await wait(250); assert.deepEqual(await rows(), [a, b], 'dragged back')
-    await press('.q [aria-label=Edit]'); await p.type(' please'); await p.key('Enter'); await wait(250); assert.deepEqual(await rows(), [a + ' please', b])
+    await expectRows([a, b], 'dragged back')
+    await press('.q [aria-label=Edit]'); await p.type(' please'); await p.key('Enter'); await expectRows([a + ' please', b], 'saved edit')
     await press('.q [aria-label=Edit]'); await p.type(' not this'); await p.key('Escape'); await wait(150); assert.deepEqual(await rows(), [a + ' please', b]); assert.ok(!(await text()).includes('You stopped it'))
   })
   await test('a folder without Git says nothing about commits', async () => {
@@ -419,6 +430,10 @@ await withEdge(async (p) => {
     await open('?full&still&bareplan', 'Pause a sub'); await wait(300); assert.equal(await p.run(() => !!document.querySelector('.goal')), false)
   })
   // Hold the forecast still across the press and cancellation. Only this page sees the test clock.
+  const overview = async () => {
+    await until(p, `document.querySelectorAll('.side > .nav')[2]?.querySelector('span')?.textContent === 'Overview'`, 'Overview in the sidebar')
+    await click('.side > .nav', 2)
+  }
   const usageAt = async (hour, forecast = false) => {
     const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{
       const now = new Date(2026, 11, 16, ${hour}, 55).getTime()
@@ -428,7 +443,7 @@ await withEdge(async (p) => {
       }
     }` })
     try { await open(forecast ? '?full&still&forecast' : '?full&still') } finally { await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }) }
-    await p.run(() => [...document.querySelectorAll('.side > .nav')][2].click()); await until(p, `document.querySelector('.ov-hold')`, 'the usage line')
+    await overview(); await until(p, `document.querySelector('.ov-hold')`, 'the usage line')
   }
   await test('the usage line holds messages until the limit starts again, and a held one can go now', async () => {
     await usageAt(14)
@@ -440,13 +455,13 @@ await withEdge(async (p) => {
     assert.equal(await p.run(() => document.querySelectorAll('.q.held').length), 2)
     await p.run(() => [...document.querySelectorAll('.q.held .b')].find((x) => x.innerText === 'Send now').click()); await until(p, `document.querySelectorAll('.q.held').length === 1`, 'it goes, the other still waits')
     // A time of your own from the menu.
-    await open('?full&still'); await p.run(() => [...document.querySelectorAll('.side > .nav')][2].click()); await until(p, `document.querySelector('.ov-hold .drop .b')`, 'the menu button')
+    await open('?full&still'); await overview(); await until(p, `document.querySelector('.ov-hold .drop .b')`, 'the menu button')
     await click('.ov-hold .drop .b'); await until(p, has('Tomorrow morning'), 'the menu'); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.includes('Tomorrow morning')).click())
     await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')?.innerText`, 'held in the chat')
     assert.match(await p.run(() => document.querySelector('.q.held').innerText), /Goes at .*09:00/); assert.ok(!(await p.run(() => document.querySelector('.q.held').innerText)).includes('limit'))
   })
   await test('Move hands the tasks of a used-up agent to the other one, and the chat says so', async () => {
-    await open('?full&still'); await p.run(() => [...document.querySelectorAll('.side > .nav')][2].click()); await until(p, `document.querySelector('.ov-hold')`, 'the usage line')
+    await open('?full&still'); await overview(); await until(p, `document.querySelector('.ov-hold')`, 'the usage line')
     await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText === 'Move to Claude').click()); await until(p, has('moved to Claude'), 'said')
     await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, has('Moved from Codex to'), 'the line in the chat')
     assert.match(await p.run(() => document.querySelector('[aria-label^=Model]').getAttribute('aria-label')), /Opus|Sonnet|Claude/)

@@ -32,7 +32,13 @@ Yes. **Full access** is selected at first start. Use **Ask me** and read each re
 
 ### Who can read my chats?
 
-Savrion stores chats and attachments locally without encryption. Anyone using your Windows account could read them. Your agent may send messages, code and command output to its provider. **Settings → Privacy** lists local storage and connections. Keep secrets out of prompts and sample projects.
+Savrion saves chats, attachments and drafts on your computer without encryption. Anyone using your Windows account could read them. Even an unsent draft can contain a password you pasted. Keep secrets out of the message box.
+
+### What can leave my computer?
+
+Agents may contact their providers at startup to check usage limits. When you send a task or an automation runs, the agent may send messages, code and command output to its provider. Commands can use the internet, even with a local model. Git and GitHub actions can send project data to your hosting service.
+
+Installed copies also check GitHub for updates daily by default. To turn this off, open **Settings → General → Look for new versions**. See **Settings → Privacy** for storage and connection details.
 
 Sign-in codes typed in Savrion and passwords in Git addresses pass through it. Keep credentials out of Git addresses.
 

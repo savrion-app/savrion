@@ -147,10 +147,10 @@ impl Own {
         };
         if let Some(push) = push {
             let mut news = lock(&self.news);
-            for notice in news.hear(&push) {
+            for (notice, first) in news.announcements(&push) {
                 match notice {
                     crate::news::Notice::Over { task } => outside.take_back(&task),
-                    notice => outside.tell(&notice),
+                    notice => outside.tell(&notice, first),
                 }
             }
             let now = news.waiting();
@@ -165,7 +165,11 @@ impl Own {
 }
 
 fn task_push(json: &str) -> Option<Push> {
-    if json.starts_with(r#"{"t":"snapshot""#) || json.contains(r#"{"is":"task"#) {
+    if json.starts_with(r#"{"t":"snapshot""#)
+        || json.contains(r#"{"is":"task"#)
+        || json.contains(r#"{"is":"auto"#)
+        || json.contains(r#""type":"turn.done""#)
+    {
         serde_json::from_str(json).ok()
     } else {
         None
@@ -349,6 +353,19 @@ fn handled_here(own: Option<&Own>, json: &str) -> bool {
     reply_id(json) == Some(PAGE_ACK) || own.is_some_and(|own| own.hear(json))
 }
 
+fn still_requested(own: Option<&Own>, id: Option<u64>) -> bool {
+    let Some(id) = id.filter(|id| *id >= OURS && *id != PAGE_ACK) else {
+        return true;
+    };
+    let Some(own) = own else { return false };
+    let mut waiting = lock(&own.waiting);
+    if waiting.get(&id).is_some_and(|tx| !tx.is_closed()) {
+        return true;
+    }
+    waiting.remove(&id);
+    false
+}
+
 /// Until the engine is gone. `own`: only for the main window.
 async fn talk(
     app: &tauri::AppHandle,
@@ -395,6 +412,10 @@ async fn talk(
             }
             Some(m) = from_page.recv() => {
                 let id = serde_json::from_str(&m).ok().and_then(|m: serde_json::Value| m["id"].as_u64());
+                // A timed-out quit must not stop a replacement engine after reconnecting.
+                if !still_requested(own, id) {
+                    continue;
+                }
                 waiting.extend(id.filter(|id| *id < OURS));
                 if frame::write(&mut write, m.as_bytes()).await.is_err() {
                     break;
@@ -445,10 +466,11 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
         std::future::pending::<()>().await;
     }
     loop {
+        crate::shell::wait_for_quit_decision().await;
         let problem = match open(&data).await {
             Ok(Ok(pipe)) => return pipe,
             // An engine that still works with an older version goes away when its tasks are done.
-            Ok(Err(p)) => Some(p.text),
+            Ok(Err(text)) => Some(text),
             Err(_) if started.is_none_or(|s| s.elapsed() > Duration::from_secs(3)) => {
                 started = Some(Instant::now());
                 start(&data)
@@ -475,34 +497,56 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
     }
 }
 
-/// The inner error is what the engine said.
-async fn open(data: &Path) -> io::Result<Result<Pipe, Problem>> {
+/// Only an outer error prompts connect to start an engine.
+async fn open(data: &Path) -> io::Result<Result<Pipe, String>> {
     let text = std::fs::read_to_string(place::address(data))?;
     let (name, secret) = text
         .trim()
         .split_once('\n')
         .ok_or(io::ErrorKind::InvalidData)?;
-    #[cfg(windows)]
-    let mut pipe = tokio::net::windows::named_pipe::ClientOptions::new().open(name)?;
-    #[cfg(unix)]
-    let mut pipe = tokio::net::UnixStream::connect(name).await?;
-    // The page counts from 1.
-    let call = protocol::Call::Hello {
-        v: protocol::VERSION,
-        secret: secret.trim().into(),
+    let pipe = async {
+        #[cfg(windows)]
+        {
+            tokio::net::windows::named_pipe::ClientOptions::new().open(name)
+        }
+        #[cfg(unix)]
+        {
+            place::local_socket(data, name)?;
+            tokio::net::UnixStream::connect(name).await
+        }
     };
-    frame::write(
-        &mut pipe,
-        &serde_json::to_vec(&protocol::Request { id: 0, call })?,
-    )
-    .await?;
-    match serde_json::from_slice(&frame::read(&mut pipe).await?)? {
-        Push::Reply {
-            result: Outcome::Err(p),
-            ..
-        } => Ok(Err(p)),
-        _ => Ok(Ok(pipe)),
-    }
+    handshake(pipe, secret.trim(), Duration::from_secs(5)).await
+}
+
+async fn handshake<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
+    pipe: impl Future<Output = io::Result<T>>,
+    secret: &str,
+    wait: Duration,
+) -> io::Result<Result<T, String>> {
+    let attempt = async {
+        let mut pipe = pipe.await?;
+        // The page counts from 1.
+        let call = protocol::Call::Hello {
+            v: protocol::VERSION,
+            secret: secret.into(),
+        };
+        frame::write(
+            &mut pipe,
+            &serde_json::to_vec(&protocol::Request { id: 0, call })?,
+        )
+        .await?;
+        match serde_json::from_slice(&frame::read(&mut pipe).await?)? {
+            Push::Reply {
+                result: Outcome::Err(p),
+                ..
+            } => Ok(Err(p.text)),
+            _ => Ok(Ok(pipe)),
+        }
+    };
+    // A stalled connection is not evidence that the engine is missing.
+    tokio::time::timeout(wait, attempt)
+        .await
+        .unwrap_or_else(|_| Ok(Err("Savrion's engine doesn't answer.".into())))
 }
 
 fn start(data: &Path) -> io::Result<()> {
@@ -516,6 +560,11 @@ fn start(data: &Path) -> io::Result<()> {
         let mut c = hidden::command(&engine);
         c.args(std::env::args().filter(|a| a == "--fake"))
             .current_dir(data);
+        // A relative override would otherwise resolve inside the data folder a second time.
+        #[cfg(unix)]
+        if std::env::var_os("SAVRION_DATA").is_some_and(|p| !p.is_empty()) {
+            c.env("SAVRION_DATA", data);
+        }
         c.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -541,6 +590,171 @@ fn start(data: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quit_timeout_cannot_stop_a_new_engine() {
+        let link = Link::new();
+        let pending = link.ask(Call::EngineStop {});
+        let own = Some(link.own.as_ref());
+        assert!(still_requested(own, Some(OURS)));
+        drop(pending);
+        assert!(!still_requested(own, Some(OURS)));
+        assert!(lock(&link.own.waiting).is_empty());
+        assert!(!still_requested(own, Some(OURS + 1)));
+        assert!(still_requested(own, Some(1)));
+        assert!(still_requested(None, Some(PAGE_ACK)));
+    }
+
+    #[tokio::test]
+    async fn stalled_handshake_retries_without_starting_another_engine() {
+        // One byte blocks the hello write. A larger pipe accepts it but gives no reply.
+        for capacity in [1, 4096] {
+            let (client, _silent) = tokio::io::duplex(capacity);
+            let attempt = handshake(
+                std::future::ready(Ok(client)),
+                "test",
+                Duration::from_millis(10),
+            );
+            let result = tokio::time::timeout(Duration::from_secs(2), attempt)
+                .await
+                .expect("a stalled engine left the window waiting")
+                .expect("only a missing engine should trigger a start");
+            assert!(matches!(result, Err(text) if text == "Savrion's engine doesn't answer."));
+        }
+    }
+
+    #[tokio::test]
+    async fn handshake_accepts_an_answer_but_distinguishes_a_missing_engine() {
+        let (client, mut engine) = tokio::io::duplex(4096);
+        let reply = Push::Reply {
+            id: 0,
+            result: Outcome::Ok(protocol::Reply::Done),
+        };
+        frame::write(&mut engine, &serde_json::to_vec(&reply).unwrap())
+            .await
+            .unwrap();
+        let wait = Duration::from_secs(2);
+        let connected = handshake(std::future::ready(Ok(client)), "test", wait).await;
+        assert!(matches!(connected, Ok(Ok(_))));
+        let missing = std::future::ready(Err::<Pipe, _>(io::ErrorKind::NotFound.into()));
+        assert!(
+            matches!(handshake(missing, "test", wait).await, Err(e) if e.kind() == io::ErrorKind::NotFound)
+        );
+    }
+
+    #[test]
+    fn automation_changes_reach_desktop_notifications_without_a_task() {
+        let json = r#"{"t":"changes","changes":[{"is":"auto_gone","id":"a"}]}"#;
+        assert!(matches!(task_push(json), Some(Push::Changes { .. })));
+    }
+
+    #[test]
+    fn only_the_main_pipe_announces_quick_answers_after_reconnect() {
+        use crate::news::Notice;
+        use protocol::{Body, Event, Lines, Task, TaskState};
+
+        #[derive(Default)]
+        struct Log(Mutex<Vec<(Id, bool)>>);
+        impl Outside for Log {
+            fn tell(&self, n: &Notice, first: bool) {
+                let Notice::Done { task, .. } = n else {
+                    panic!("unexpected notice {n:?}");
+                };
+                lock(&self.0).push((task.clone(), first));
+            }
+            fn take_back(&self, _: &Id) {}
+            fn waiting(&self, _: &[(Id, String)]) {}
+            fn still_here(&self) {}
+        }
+        let link = Link::new();
+        let log = Arc::new(Log::default());
+        link.outside(log.clone());
+        let main = Some(link.own.as_ref());
+        let task = |id: &str, seq: u64| -> Task {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "project": "", "chat": id, "title": id,
+                "agent": protocol::AgentKind::Fake, "setting": protocol::Setting::AskMe,
+                "state": TaskState::Answered, "since": "", "created": "",
+                "lines": Lines::default(), "queue": [], "seq": seq,
+            }))
+            .unwrap()
+        };
+        let snapshot = serde_json::to_string(&Push::Snapshot {
+            snapshot: serde_json::from_value(serde_json::json!({
+                "projects": [], "agents": [], "tasks": [task("a", 1), task("b", 1)]
+            }))
+            .unwrap(),
+        })
+        .unwrap();
+        let answer = |id: &str| {
+            let event = Event {
+                v: 1,
+                seq: 4,
+                at: String::new(),
+                task: id.into(),
+                chat: id.into(),
+                turn: 2,
+                helper: None,
+                body: Body::TurnDone {
+                    ms: 10,
+                    lines: Lines::default(),
+                },
+            };
+            serde_json::to_string(&Push::Changes {
+                changes: vec![Change::Event { event }, Change::Task { task: task(id, 4) }],
+            })
+            .unwrap()
+        };
+        // A pipe flush can separate the receipt and its task. Exercise the
+        // real JSON filter as well as delivery to the main and detached windows.
+        let (a, b) = (answer("a"), answer("b"));
+        let Push::Changes { changes } = serde_json::from_str::<Push>(&a).unwrap() else {
+            unreachable!()
+        };
+        let split = Link::new();
+        let split_log = Arc::new(Log::default());
+        split.outside(split_log.clone());
+        let owner = Some(split.own.as_ref());
+        for first in [true, false] {
+            assert!(!handled_here(owner, &snapshot));
+            for change in changes.clone() {
+                let frame = serde_json::to_string(&Push::Changes {
+                    changes: vec![change],
+                })
+                .unwrap();
+                assert!(!handled_here(None, &frame));
+                assert!(!handled_here(owner, &frame));
+            }
+            assert_eq!(
+                std::mem::take(&mut *lock(&split_log.0)),
+                vec![("a".to_owned(), first)]
+            );
+        }
+        assert!(!handled_here(main, &snapshot));
+        // A detached chat gets this receipt first. The main window alone tells Windows.
+        assert!(!handled_here(None, &a));
+        assert!(lock(&log.0).is_empty());
+        assert!(!handled_here(main, &a));
+        assert!(!handled_here(None, &a));
+        assert!(!handled_here(main, &a));
+        assert_eq!(*lock(&log.0), vec![("a".to_owned(), true)]);
+
+        // A reconnect replays A. The exact same sequence on B is independently eligible.
+        assert!(!handled_here(main, &snapshot));
+        for json in [&a, &b] {
+            assert!(!handled_here(None, json));
+            assert!(!handled_here(main, json));
+            assert!(!handled_here(None, json));
+        }
+        assert_eq!(
+            *lock(&log.0),
+            vec![
+                ("a".to_owned(), true),
+                ("a".to_owned(), false),
+                ("b".to_owned(), true)
+            ]
+        );
+    }
 
     #[test]
     fn a_detached_page_uses_the_folder_on_its_own_pipe() {

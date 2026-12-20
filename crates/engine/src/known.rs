@@ -126,6 +126,7 @@ mod tests {
             found: true,
             signed_in,
             models: models.iter().map(model).collect(),
+            subagent_models: vec![],
             limits: vec![],
             estimates: vec![],
             key: None,

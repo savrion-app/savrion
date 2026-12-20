@@ -1,6 +1,10 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { scheduledVersion, useSchedule } from './schedule-loader'
+import { RecoveredStarts } from './start-recovery'
+import type { Hold } from './prompt'
+import type { Call } from './types'
 import { tell } from './ask'
-import { type Choice, Composer, draftDestination } from './composer'
+import { type Choice, Composer, attachmentDestination, draftDestination, followStart } from './composer'
 import { Chips } from './files'
 import { afterPlan, choseMode, FirstMode, lastChoice, ModeLine } from './first'
 import { Mark } from './kit/kit'
@@ -8,13 +12,23 @@ import { Planet } from './kit/planet'
 import { piece } from './part'
 import { agentTells } from './paysay'
 import { own as starts } from './starts'
-import { agentName, agentPrefs, drop, keep, modelOf, shell, Signal, useSignal, useWorld, world } from './store'
-import { Timer } from './rowview'
-import { act, go, isLight, useUi, useView, view } from './ui'
+import { agentName, agentPrefs, drop, elsewhere, keep, modelOf, shell, Signal, useSignal, useWorld, world } from './store'
+import { Timer } from './row-tools'
+import { act, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
 import { accountOf, asAccount, type PickAccount } from './accounts'
-import type { AgentInfo, AgentKind, Id, Project, WorksIn } from './types'
+import type { AgentInfo, AgentKind, Id, Project, Setting, WorksIn } from './types'
 import { FirstWays, FolderPick, WorksPick } from './where'
 import { setUsual, usually } from './works'
+
+/// The start screen and Overview share the same draft, including its time.
+export async function startMessage(args: Extract<Call, { cmd: 'task.start' }>['args'], hold?: Hold | null) {
+  if (!hold && scheduledVersion() === null) return tell({ cmd: 'task.start', args })
+  try {
+    const call = await (await import('./schedule-review')).review(args, hold ?? null)
+    if (call) return tell(call)
+  } catch { say('Couldn’t open the review. Your message is still here') }
+  return null
+}
 
 /// One at a time: a second press while the folder window is open, or while the engine reads the folder, waits for the first.
 let adding: Promise<Project | null> | null = null
@@ -52,11 +66,24 @@ const NoGit = lazy(() => import('./computer').then((m) => ({ default: m.NoGit })
 const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 
 export function NewTask() {
+  const [version, reset] = useState(0)
+  return <StartForm key={version} reset={() => reset(n => n + 1)} />
+}
+// A folder switch or reload is not a request for more access.
+// Empty boxes still use the project's defaults. A deliberate mode pick wins.
+function draftMode(prior: Setting | undefined, next: Setting): Setting {
+  if (prior === 'plan_first' || next === 'plan_first') return 'plan_first'
+  if (prior === 'ask_me' || next === 'ask_me') return 'ask_me'
+  if (prior === 'automatic' || next === 'automatic') return 'automatic'
+  return next
+}
+function StartForm({ reset }: { reset: () => void }) {
+  useSchedule()
   const w = useWorld(), v = useView()
   useUi()
   // A draft keeps its folder, including an explicit No folder. The last project is only a suggestion for an empty box.
   const saved = draftDestination()
-  const [pid, selectFolder] = useState(() => saved?.project ?? (v.at === 'new' && v.project !== undefined ? v.project : keep.get('project', ''))), [works, setWorks] = useState<Record<string, WorksIn>>({})
+  const [pid, selectFolder] = useState(() => saved?.project ?? (v.at === 'new' && v.project !== undefined ? v.project : keep.get('project', ''))), [works, setWorks] = useState<Record<string, WorksIn>>(() => saved?.project && (saved.works === 'copy' || saved.works === 'folder') ? { [saved.project]: saved.works } : {})
   useEffect(() => { if (v.at === 'new' && v.project !== undefined && !draftDestination()) setPid(v.project) }, [v])
   useLayoutEffect(() => { drop.folder = (folder) => { void tell({ cmd: 'project.add', args: { folder } }).then((r) => { if (r?.is === 'project') setPid(r.project.id) }); return true }; return () => { drop.folder = undefined } }, [pid])
   // The very first time: no folder and no chat yet.
@@ -74,18 +101,27 @@ export function NewTask() {
   useSignal(starts.s); const mine = p ? starts.of(p.id) : {}, fake = w.agents.some((a) => a.kind === 'fake'), fits = mine.agent && (mine.agent === 'fake') === fake
   const restored = saved?.project === pid && saved.fake === fake ? saved : null
   const preset = restored ?? (fits ? mine : null)
-  const choice: Choice = picked ? chosen : { ...chosen, ...(preset?.agent && { agent: preset.agent, model: preset.model ?? null, effort: preset.effort ?? null }), ...(mine.setting && { setting: mine.setting }) }
+  const choice: Choice = picked ? chosen : { ...chosen, ...(preset?.agent && { agent: preset.agent, model: preset.model ?? null, effort: preset.effort ?? null }), setting: draftMode(saved?.setting, mine.setting ?? chosen.setting) }
   // A refresh may change the suggestion, but a draft for a chosen agent stays with that agent.
   const kept = (choice.agent === 'fake') === fake && w.agents.some((a) => a.kind === choice.agent && a.version !== null && on(a))
   const kind = picked === 'agent' || preset || kept || !agent ? choice.agent : agent.kind
   // Your message shows at once, while the engine starts the agent. If that fails, it's back in the box.
-  const [sent, setSent] = useState<{ text: string; files: string[]; at: string } | null>(null), found = w.agents.find((a) => a.kind === kind)
+  const [sent, setSent] = useState<{ text: string; files: string[]; at: string; follow: ReturnType<typeof followStart> } | null>(null), found = w.agents.find((a) => a.kind === kind)
   // Which account, when an agent has more than one. A choice here is for this task: the project has its own.
   const [acc, setAcc] = useState<Partial<Record<AgentKind, Id>>>({})
+  useLayoutEffect(() => () => sent?.follow.end(), [sent])
   function setPid(id: Id) {
     if (id === pid) return
     // The box saves on layout, so change the account and project in the same render.
     selectFolder(id)
+    // A folder's defaults must not send an attached file to a different account.
+    const owner = attachmentDestination()
+    if (owner) {
+      setAcc({ [owner.agent]: owner.account })
+      setChoice({ agent: owner.agent, model: owner.model, effort: owner.effort, setting: draftMode(owner.setting, starts.of(id).setting ?? now.setting) })
+      setPicked('agent')
+      return
+    }
     setAcc({})
     if (Object.keys(starts.of(id)).length) setPicked(null)
   }
@@ -102,16 +138,21 @@ export function NewTask() {
   const wanted = choice.agent === kind ? choice.model : null, selected = pick(wanted)
   const missingModel = wanted && !selected && (picked === 'agent' || preset)
   const m = selected ?? pick(agentPrefs.model[kind] ?? null) ?? pick(null)
-  const now: Choice = missingModel ? choice : { agent: kind, model: m?.id ?? null, effort: choice.effort && m?.efforts.includes(choice.effort) ? choice.effort : m ? (m.efforts.includes('high') ? 'high' : m.efforts[0] ?? null) : null, setting: choice.setting }
-  // Send without being signed in: the card above the box says it, not a message that lies over the choice below.
-  const [pressed, setPressed] = useState(0)
   const missingAccount = !!account && !info?.account
   const bad = info && (info.version === null || info.signed_in === false) ? info : undefined
+  // An account can temporarily show the usual account’s models. Don't save those over a draft.
+  const restoring = restored?.agent === kind && restored.account === account && restored.model === wanted
+  const missingEffort = restoring && selected && choice.effort && !selected.efforts.includes(choice.effort)
+  const waiting = restoring && (!info || missingAccount || bad)
+  const now: Choice = missingModel || missingEffort || waiting ? choice : { agent: kind, model: m?.id ?? null, effort: choice.effort && m?.efforts.includes(choice.effort) ? choice.effort : m ? (m.efforts.includes('high') ? 'high' : m.efforts[0] ?? null) : null, setting: choice.setting }
+  // Send without being signed in: the card above the box says it, not a message that lies over the choice below.
+  const [pressed, setPressed] = useState(0)
   const unavailable = w.ready && pid && !p ? 'This project is unavailable. Choose a folder or No folder.'
     : !w.agents.length ? pressed ? 'No agents are ready yet. Your message stays here.' : null
     : !info || !on(info) ? `${agentName(kind)} is unavailable. Choose another agent in the model menu.`
     : missingAccount ? 'This account is unavailable. Choose again in the model menu.'
-    : missingModel && !bad ? 'This model is unavailable. Choose another model.' : null
+    : missingModel && !bad ? 'This model is unavailable. Choose another model.'
+    : missingEffort && !bad ? 'This effort is unavailable. Choose a model or effort again.' : null
   const change = (c: Partial<Choice>) => { const n = { ...now, ...c }; setPicked(c.setting ? picked ?? 'mode' : 'agent'); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }
   const choose = (c: Partial<Choice>) => {
     // When the last extra account disappears, picking a model explicitly chooses the usual account.
@@ -122,7 +163,18 @@ export function NewTask() {
   if (hi) return <Welcome mode={mode} setting={now.setting} done={(id) => { keep.set('greeted', true); setGreet(false); if (id) setPid(id); setTimeout(() => act.focus?.()) }} />
   if (sent) return <div key="sent" className="chat" data-part="chat">
     <div className="chat-mid loading"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={sent.files} />{sent.text}</div></div></div></div>
-    <div className="dock"><div className="busy"><Mark s="work" /><span>Starting {agentName(kind)}</span><small><Timer from={sent.at} /></small></div><div className="box waits" aria-hidden><p>Message {agentName(kind)}</p></div></div>
+    <div className="dock"><div className="busy"><Mark s="work" /><span>Starting {agentName(kind)}</span><small><Timer from={sent.at} /></small></div>
+      <div className="box waits"><textarea autoFocus rows={3} dir="auto" aria-label="Follow-up draft" placeholder="Keep typing while this task starts"
+        onChange={e => sent.follow.write(e.currentTarget.value)}
+        onCompositionStart={() => sent.follow.begin()}
+        onCompositionEnd={e => { sent.follow.write(e.currentTarget.value); sent.follow.end() }}
+        onBlur={() => sent.follow.end()}
+        onKeyDown={e => {
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+          e.stopPropagation()
+          if (!e.shiftKey) e.preventDefault()
+        }} /></div>
+    </div>
   </div>
   return (
     <div className="start" data-part="chat">
@@ -133,20 +185,40 @@ export function NewTask() {
         {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
         {w.git && <Suspense fallback={null}><NoGit /></Suspense>}
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
-        <Composer key="new" id="new" project={p?.id} draftProject={pid} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} down above={<>{p && <Brings project={p.id} />}{info && agentTells(info) ? <PayLine a={info} /> : first || mine.setting ? undefined : <ModeLine setting={now.setting} />}</>}
+        <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} down above={<>{p && <Brings project={p.id} />}{info && agentTells(info) ? <PayLine a={info} /> : first || mine.setting ? undefined : <ModeLine setting={now.setting} />}</>}
           lead={<FolderPick p={p} set={setPid} />}
-          send={async (text, files) => {
+          send={async (text, files, _when, _late, hold, helper) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
-            setSent({ text, files, at: new Date().toISOString() })
-            const r = await tell({ cmd: 'task.start', args: { project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: p ? works[p.id] ?? usually(p.id) ?? null : 'alone' } })
-            if (r?.is !== 'task') { setSent(null); return false }
+            const follow = !hold && scheduledVersion() === null ? followStart() : null
+            if (follow) setSent({ text, files, at: new Date().toISOString(), follow })
+            const request = navigationRequest()
+            const r = await startMessage({ ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, hold)
+            const current = () => view() === v && v.at === 'new' && request === navigationRequest()
+            if (r?.is !== 'task' && follow?.composing) await follow.composing
+            const replaced = follow?.finish(r?.is === 'task' ? r.task.id : undefined)
+            if (r?.is !== 'task') {
+              // Read a different draft and its own destination only after the old send settles.
+              if (replaced) setTimeout(reset)
+              else setSent(null)
+              return false
+            }
             if (p) setUsual(p.id, once === p.id ? 'folder' : null)
             keep.set('project', p?.id ?? ''); world.tasks.has(r.task.id) || world.tasks.set(r.task.id, r.task)
             // Starting can take a moment. If you opened something else in the meantime, you stay there.
-            if (view().at === 'new') go({ at: 'chat', task: r.task.id })
+            // Retire the sent prompt now. Keep the follow-up editor bound to the
+            // acknowledged task while its controls and any input method finish.
+            const open = async () => {
+              const next = { at: 'chat' as const, task: r.task.id }
+              if (follow && current() && !elsewhere(next.task)) await screens.wait?.(next)?.catch(() => undefined)
+              if (follow?.composing) await follow.composing
+              if (current() && !elsewhere(next.task)) go(next)
+              else setSent(s => s?.follow === follow ? null : s)
+            }
+            void open()
             return true
           }} />
+        <RecoveredStarts />
         {p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
         {first && <FirstWays set={setPid} />}
       </div>

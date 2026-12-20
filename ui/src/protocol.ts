@@ -79,7 +79,11 @@ found: boolean,
 /**
  * None: we don't know until it runs.
  */
-signed_in: boolean | null, models: Array<Model>, limits: Array<Limit>, 
+signed_in: boolean | null, models: Array<Model>, 
+/**
+ * Verified defaults for new subagents on the usual account. Missing means unavailable.
+ */
+subagent_models?: Array<string>, limits: Array<Limit>, 
 /**
  * How long a turn of this user with this agent usually takes, per effort. Only an effort with enough turns of its
  * own is here: no estimate is better than a wrong one.
@@ -458,13 +462,17 @@ export type BroughtState = "asks" | "yes" | "no" | "changed";
 
 export type Call = { "cmd": "hello", "args": { v: number, secret: string, } } | { "cmd": "project.add", "args": { folder: string, } } | { "cmd": "project.trust", "args": { folder: string, stamp: string, trust: boolean, } } | { "cmd": "project.remove", "args": { project: string, } } | { "cmd": "project.clone", "args": { id: string, url: string, into: string, } } | { "cmd": "project.clone.stop", "args": { id: string, } } | { "cmd": "project.new", "args": { into: string, name: string, commit: boolean, } } | { "cmd": "project.checks", "args": { project: string, } } | { "cmd": "project.checks.set", "args": { project: string, checks: CheckList, } } | { "cmd": "allow.remove", "args": { rule: string, } } | { "cmd": "away.read", "args": Record<symbol, never> } | { "cmd": "away.set", "args": { waits: boolean, } } | { "cmd": "allow.bring_back", "args": { rule: string, } } | { "cmd": "project.setup", "args": { project: string, } } | { "cmd": "project.setup.set", "args": { project: string, setup: SetupList, } } | { "cmd": "task.start", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, works?: WorksIn | null, 
 /**
+ * Requires an explicit account and an adapter with verified fallback behavior.
+ */
+subagent_model?: string | null, 
+/**
  * What an approved plan goes on with, when the task begins with Plan first. None: Full access.
  */
 after_plan?: Setting | null, 
 /**
  * None: what the project uses.
  */
-account?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
+account?: string | null, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
 /**
  * Also to another account of the same agent. None: what the project uses.
  */
@@ -492,7 +500,7 @@ password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said
 /**
  * "": the usual one. 
  */
-account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> };
+account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> };
 
 /**
  * All empty and not `soon`: nobody would notice.
@@ -1601,7 +1609,7 @@ plan?: PlanParts | null, };
 
 export type QuestionKind = "permission" | "choice" | "plan";
 
-export type Queued = { id: string, text: string, files: Array<string>, when: When, 
+export type Queued = { schedule?: Schedule | null, id: string, text: string, files: Array<string>, when: When, 
 /**
  * Held back until then, also when the agent has nothing to do. Then it goes as `when` says. See `queue.hold`.
  */
@@ -1626,13 +1634,17 @@ more: boolean, } | { "is": "auto_week", next: string | null, week: Array<AutoMom
  */
 export type Request = { id: number, } & ({ "cmd": "hello", "args": { v: number, secret: string, } } | { "cmd": "project.add", "args": { folder: string, } } | { "cmd": "project.trust", "args": { folder: string, stamp: string, trust: boolean, } } | { "cmd": "project.remove", "args": { project: string, } } | { "cmd": "project.clone", "args": { id: string, url: string, into: string, } } | { "cmd": "project.clone.stop", "args": { id: string, } } | { "cmd": "project.new", "args": { into: string, name: string, commit: boolean, } } | { "cmd": "project.checks", "args": { project: string, } } | { "cmd": "project.checks.set", "args": { project: string, checks: CheckList, } } | { "cmd": "allow.remove", "args": { rule: string, } } | { "cmd": "away.read", "args": Record<symbol, never> } | { "cmd": "away.set", "args": { waits: boolean, } } | { "cmd": "allow.bring_back", "args": { rule: string, } } | { "cmd": "project.setup", "args": { project: string, } } | { "cmd": "project.setup.set", "args": { project: string, setup: SetupList, } } | { "cmd": "task.start", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, works?: WorksIn | null, 
 /**
+ * Requires an explicit account and an adapter with verified fallback behavior.
+ */
+subagent_model?: string | null, 
+/**
  * What an approved plan goes on with, when the task begins with Plan first. None: Full access.
  */
 after_plan?: Setting | null, 
 /**
  * None: what the project uses.
  */
-account?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
+account?: string | null, } } | { "cmd": "task.schedule", "args": { project: string, text: string, files: Array<string>, agent: AgentKind, model: string | null, subagent_model?: string | null, effort: Effort | null, setting: Setting, at: number, works?: WorksIn | null, after_plan?: Setting | null, account?: string | null, } } | { "cmd": "task.place", "args": { task: string, project: string, works: WorksIn, bring: boolean, } } | { "cmd": "task.undo", "args": { task: string, from: string | null, files: Array<string> | null, look: boolean, } } | { "cmd": "task.commit.draft", "args": { task: string, } } | { "cmd": "task.commit", "args": { task: string, seen: string, message: string, leave: Array<string>, } } | { "cmd": "task.save", "args": { task: string, path: string, to: string, over: boolean, } } | { "cmd": "task.lost", "args": { task: string, paths: Array<string>, } } | { "cmd": "held.read", "args": Record<symbol, never> } | { "cmd": "held.back", "args": { id: string, name?: string | null, } } | { "cmd": "held.delete", "args": { id: string, } } | { "cmd": "task.send", "args": { task: string, text: string, files: Array<string>, when: When, until?: string | null, limit?: string | null, } } | { "cmd": "task.unqueue", "args": { task: string, queued: string, } } | { "cmd": "queue.approve", "args": { task: string, queued: string, revision: string, } } | { "cmd": "queue.promote", "args": { task: string, queued: string, } } | { "cmd": "task.answer", "args": { task: string, question: string, given: Array<Given>, } } | { "cmd": "task.answer.undo", "args": { task: string, question: string, } } | { "cmd": "question.wait", "args": { task: string, question: string, } } | { "cmd": "queue.edit", "args": { task: string, queued: string, text: string, } } | { "cmd": "queue.move", "args": { task: string, queued: string, before: string | null, } } | { "cmd": "queue.hold", "args": { task: string, queued: string, until: string | null, limit: string | null, } } | { "cmd": "task.stop", "args": { task: string, } } | { "cmd": "task.move", "args": { task: string, agent: AgentKind, model: string | null, until?: string | null, limit?: string | null, 
 /**
  * Also to another account of the same agent. None: what the project uses.
  */
@@ -1660,7 +1672,7 @@ password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said
 /**
  * "": the usual one. 
  */
-account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> });
+account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> });
 
 export type Resources = { 
 /**
@@ -1699,6 +1711,15 @@ mine: boolean,
  * The sentence with the words, or a part of it.
  */
 text: string, };
+
+/**
+ * The first message waits here until delivery or an explicit review.
+ */
+export type Schedule = { at: number, review: boolean, revision: string, 
+/**
+ * What an approved plan will actually run with. Only set for Plan first.
+ */
+after_plan?: Setting | null, };
 
 /**
  * How much the agent decides.
@@ -1914,6 +1935,10 @@ size: number, };
  */
 export type Subagent = { id: string, 
 /**
+ * The agent that launched this helper. Absent for recordings and unknown origins.
+ */
+agent?: AgentKind | null, 
+/**
  * What the agent called it. Can be empty.
  */
 title: string, 
@@ -1977,7 +2002,11 @@ line: number | null, old: boolean, solved: boolean, outdated: boolean,
  */
 said: Array<Said>, };
 
-export type Task = { id: string, project: string, chat: string, title: string, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, state: TaskState, 
+export type Task = { id: string, project: string, chat: string, title: string, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, 
+/**
+ * Requested default for new helpers, distinct from the model a helper reports.
+ */
+subagent_model?: string | null, state: TaskState, 
 /**
  * When it got this state. The sidebar counts from here.
  */

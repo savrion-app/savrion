@@ -288,8 +288,8 @@ impl Term {
     fn run(
         self: Arc<Self>,
         e: &Arc<Engine>,
-        mut output: std::fs::File,
-        mut input: std::fs::File,
+        mut output: pty::Reader,
+        mut input: pty::Writer,
         mut types: tokio::sync::mpsc::UnboundedReceiver<(Vec<u8>, Asker)>,
     ) {
         // Small, so a shell that writes a lot waits here and nothing piles up.

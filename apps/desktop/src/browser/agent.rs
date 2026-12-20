@@ -378,9 +378,12 @@ fn address(top: &Path, at: &str) -> Result<To, String> {
             false => Err(no.into()),
         };
     }
-    let path = at.split(['?', '#']).next().unwrap_or_default();
+    // to_file_path already stripped query and fragment before decoding the filename.
+    let path = file
+        .as_deref()
+        .unwrap_or_else(|| at.split(['?', '#']).next().unwrap_or_default());
     // macOS can expand /var to /private/var and Windows expands short folder names.
-    // Strip only the exact project prefix. Let site::known validate the remainder
+    // Strip only the exact project prefix. Let site::known_path validate the remainder
     // without first opening an arbitrary path supplied by the agent.
     let path = Path::new(path)
         .strip_prefix(top)
@@ -390,7 +393,7 @@ fn address(top: &Path, at: &str) -> Result<To, String> {
     let html = [".html", ".htm"]
         .iter()
         .any(|e| path.to_ascii_lowercase().ends_with(e));
-    match html.then(|| site::known(top, path)) {
+    match html.then(|| site::known_path(top, path)) {
         Some(Some(file)) => Ok(To::File(file)),
         Some(None) => Err("There is no such html file in the project.".into()),
         None => Err(no.into()),
@@ -474,6 +477,26 @@ pub fn console(events: &[(String, Value)]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_url_keeps_encoded_hashes_in_the_project_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path();
+        std::fs::create_dir(top.join("site #2")).unwrap();
+        for path in ["site #2/index.html", "old.html", "old.html#new.html"] {
+            std::fs::write(top.join(path), "example").unwrap();
+            let mut url = Url::from_file_path(top.join(path)).unwrap();
+            url.set_query(Some("test=1"));
+            url.set_fragment(Some("section"));
+            assert_eq!(address(top, url.as_str()), Ok(To::File(path.into())));
+        }
+        let missing = Url::from_file_path(top.join("old.html#missing.html")).unwrap();
+        assert!(address(top, missing.as_str()).is_err());
+        assert_eq!(
+            address(top, "old.html?test=1#section"),
+            Ok(To::File("old.html".into()))
+        );
+    }
 
     #[test]
     fn only_this_computer_and_this_project_open() {

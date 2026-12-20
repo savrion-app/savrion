@@ -80,6 +80,59 @@ await withEdge(async (p) => {
   assert.deepEqual(await p.run(() => window.starts), [''])
   did('a removed account keeps the draft until you choose again')
 
+  // A restored Client draft uses the same model ID as Personal but a different effort.
+  await box('accounts')
+  await p.run(() => {
+    localStorage['draft:new'] = JSON.stringify('Only for Client')
+    localStorage['draft:new:destination'] = JSON.stringify({
+      agent: 'codex', account: 'acc-client', model: 'gpt-6.2-sol', effort: 'extra', project: '', works: 'alone', fake: false,
+    })
+  })
+  await p.open('?full&still&accounts&keep', true)
+  await until(p, `document.querySelector('.start textarea')?.value === 'Only for Client'`, 'restored Client draft')
+  await sees(/Codex isn’t signed in/)
+  const destination = () => p.run(() => {
+    const { account, model, effort } = JSON.parse(localStorage['draft:new:destination'])
+    return { account, model, effort }
+  })
+  const expected = { account: 'acc-client', model: 'gpt-6.2-sol', effort: 'extra' }
+  assert.deepEqual(await destination(), expected, 'Personal cannot replace the signed-out Client effort')
+  await p.run(() => {
+    window.starts = []
+    window.heard = r => { if (r.cmd === 'task.start') window.starts.push(r.args) }
+    window.refreshClient = state => {
+      const copy = window.structuredClone
+      window.structuredClone = (value, options) => {
+        const result = copy(value, options)
+        if (result.t !== 'snapshot') return result
+        window.structuredClone = copy
+        const agents = result.snapshot.agents, codex = agents.find(a => a.kind === 'codex')
+        if (state === 'missing') codex.accounts = []
+        else {
+          const client = codex.accounts.find(a => a.id === 'acc-client')
+          client.signed_in = true
+          if (state === 'ready') client.models = [{ id: 'gpt-6.2-sol', name: 'Client model', efforts: ['medium', 'extra'], default: true }]
+        }
+        return { t: 'changes', changes: [{ is: 'agents', agents }] }
+      }
+      window.restart()
+    }
+    window.refreshClient('missing')
+  })
+  await sees(/account is unavailable/)
+  assert.deepEqual(await destination(), expected)
+  await p.run(() => window.refreshClient('waiting'))
+  await sees(/effort is unavailable/)
+  await press('.box textarea'); await p.key('Enter'); await wait(250)
+  assert.deepEqual(await p.run(() => window.starts), [], 'do not send with a substituted effort')
+  assert.deepEqual(await destination(), expected)
+  await p.run(() => window.refreshClient('ready'))
+  await until(p, `document.querySelector('.start [aria-label^="Model:"]')?.innerText.includes('Client model, extra')`, 'original Client choice')
+  await press('.box textarea'); await p.key('Enter')
+  await until(p, 'window.starts.length', 'send to restored account')
+  assert.deepEqual(await p.run(() => window.starts.map(({ account, model, effort }) => ({ account, model, effort }))), [expected])
+  did('restoring an account preserves its own model and effort')
+
   // Accounts.
   await box('x=1'); assert.equal(await p.run(() => document.querySelectorAll('.side-b .use').length), 2, 'one ring for each agent')
   await settings('Agents'); await until(p, `document.querySelectorAll('.acc').length === 2`, 'both agents'); await named('.acc .b', 'Add an account'); await until(p, `document.activeElement?.placeholder === 'Work'`, 'the name'); await p.type('Work'); assert.ok(await p.run(() => [...document.querySelectorAll('.acc-c > span')].every((e) => e.getBoundingClientRect().width > 200)), 'the choices are readable'); await snap('add-account', ['dark'])

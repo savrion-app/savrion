@@ -74,6 +74,8 @@ Var Held        ; how much that is, such as "3 things, 3.0 GB", or nothing
 Var HeldBox
 Var Left        ; what couldn't be deleted
 Var Failed
+Var Staging ; 1 only while unpacking over a verified install, before any swap
+Var StageCheck ; checking staging paths, or blocked and checking only the original files
 Var Retry       ; the staging folders belong to setup, independently of the destination files
 Var Accepted    ; destination names already present and approved by the last CheckDestination
 Var Tries       ; how often setup looked; every fifth time it asks the engine to stop
@@ -266,6 +268,23 @@ Function Again
     Exec '${START}$Tray'
   ${EndIf}
 FunctionEnd
+; Setup can discover a conflict before the updater even decides to quit.
+; A tray restart during that interval sees the existing window and exits.
+; Only wait for the window. A refused update must not stop an engine.
+Function WaitForWindow
+  StrCpy $2 0
+  ${Do}
+    StrCpy $Why ""
+    !insertmacro TryLock "window.lock" $LockWindow "window"
+    Call Release
+    ${If} $Why == ""
+    ${OrIf} $2 >= ${PATIENCE}
+      Return
+    ${EndIf}
+    Sleep 1000
+    IntOp $2 $2 + 1
+  ${Loop}
+FunctionEnd
 !insertmacro Running ""
 !insertmacro Running "un."
 
@@ -323,8 +342,8 @@ Function .onInit
       StrCpy $Older 1
     ${EndIf}
   ${EndIf}
-  ; Going back is fine when the user does it. Something that runs by itself may never do it: an old version can have a
-  ; hole that was closed since.
+  ; Only an interactive install may go back. Older versions can lack security fixes
+  ; and may be unable to open the newer data format.
   ${If} $Older = 1
     ${If} ${Silent}
     ${OrIf} $Update = 1
@@ -362,7 +381,7 @@ Function StartPage
   ${EndIf}
   ${If} $Older = 1
     !insertmacro MUI_HEADER_TEXT "Go back to Savrion ${VERSION}?" "You have the newer version $Old."
-    StrCpy $0 "Your chats stay where they are. The older version may not show everything that the newer one saved."
+    StrCpy $0 "This older version may not open any of your chats. Setup leaves your data in place.$\r$\n$\r$\nBefore going back, quit Savrion and back up the entire Savrion data folder. If your chats won't open, reinstall the newer version ($Old)."
   ${Else}
     !insertmacro MUI_HEADER_TEXT "Update Savrion to ${VERSION}" "You have version $Old."
     StrCpy $0 "Your chats and tasks stay where they are. If an agent is working, setup waits for it."
@@ -452,6 +471,7 @@ FunctionEnd
   ${EndIf}
 !macroend
 Function CheckDestination
+  StrCpy $StageCheck ""
   !insertmacro ResolveFolder "$INSTDIR" 0
   !insertmacro ResolveFolder "${DATA}" 1
   StrLen $2 "$1\"
@@ -460,6 +480,7 @@ Function CheckDestination
     Goto conflict
   ${EndIf}
   StrCpy $Retry 0
+  StrCpy $StageCheck "checking"
   !insertmacro CheckStage "${NEW}"
   !insertmacro CheckStage "${OLD}"
   ${If} $Retry = 1
@@ -481,6 +502,8 @@ Function CheckDestination
       StrCmpS $1 "Savrion setup" +2
       Goto conflict
   ${EndIf}
+  StrCpy $StageCheck ""
+  identify:
   ; A marker only identifies the staging folders. Establish ownership of the
   ; destination independently, even on a retry.
   StrCpy $9 0
@@ -490,6 +513,7 @@ Function CheckDestination
     ClearErrors
     GetDLLVersion "$INSTDIR\savrion.exe" $0 $1
     ${If} ${Errors}
+    ${AndIf} $Retry = 1
       ClearErrors
       GetDLLVersion "${OLD}\savrion.exe" $0 $1
     ${EndIf}
@@ -535,8 +559,37 @@ Function CheckDestination
   ${EndIf}
   StrCpy $Accepted ""
   !insertmacro Each CheckName
+  ${If} $StageCheck == "blocked"
+    ${If} $9 = 1
+    ${AndIf} ${FileExists} "$INSTDIR\LICENSE.txt"
+    ${AndIf} ${FileExists} "$INSTDIR\third-party.txt"
+      Call Again
+    ${EndIf}
+    Goto conflict
+  ${EndIf}
   Return
   conflict:
+    Call Release
+    ; A staging conflict alone may leave a complete install. Never run an
+    ; unverified destination or one that might still need its backup.
+    ${If} $StageCheck == "checking"
+    ${AndIf} $Restart = 1
+    ${AndIf} $Update = 1
+      Call WaitForWindow
+    ${Else}
+      Goto refused
+    ${EndIf}
+    ${If} $Why == ""
+      System::Call 'kernel32::GetFileAttributesW(w "${OLD}") i .r0 ?e'
+      Pop $1
+      ${If} $0 = -1
+      ${AndIf} $1 = 2
+        StrCpy $StageCheck "blocked"
+        StrCpy $Retry 0
+        Goto identify
+      ${EndIf}
+    ${EndIf}
+    refused:
     MessageBox MB_ICONSTOP "Savrion can't use this folder without risking other files. Run setup again and choose an empty private folder." /SD IDOK
     SetErrorLevel 6
     Quit
@@ -544,6 +597,13 @@ FunctionEnd
 
 Function Unpack
   File "${FILES}\savrion.exe"
+  !ifdef TRY
+    ReadEnvStr $0 "SAVRION_TEST_ABORT_UNPACK"
+    ${If} $0 == "1"
+      Abort
+    ${EndIf}
+    ClearErrors
+  !endif
   File "${FILES}\savrion-engine.exe"
   File "${FILES}\LICENSE.txt"
   File "${FILES}\third-party.txt"
@@ -742,6 +802,29 @@ Function CheckRestored
   ${EndIf}
 FunctionEnd
 
+Function StagingFailed
+  Call Release
+  ${If} $Staging = 1
+    StrCpy $Staging 0
+    Call Again
+  ${EndIf}
+  SetErrorLevel 5
+FunctionEnd
+
+Function .onInstFailed
+  ${If} $Staging = 1
+    Call StagingFailed
+  ${EndIf}
+FunctionEnd
+
+Function CheckStaging
+  ${If} $Failed = 1
+    Call StagingFailed
+    MessageBox MB_ICONSTOP "Savrion couldn't prepare the new files. Check the free space and close programs using the setup folder." /SD IDOK
+    Quit
+  ${EndIf}
+FunctionEnd
+
 Section
   ${If} ${Silent}
     Call CheckDestination
@@ -760,26 +843,30 @@ Section
     Call CheckRestored
   ${EndIf}
   !insertmacro CleanAll
+  ; CheckDestination leaves $9 set only for a recognized installation.
+  StrCpy $Staging $9
   ; A locked staging file must not be mistaken for part of a new attempt.
   ${If} ${FileExists} "${OLD}\*.*"
   ${OrIf} ${FileExists} "${NEW}\*.*"
     StrCpy $Failed 1
-    Call CheckRestored
+    Call CheckStaging
   ${EndIf}
 
   ; First everything next to the old programs, then change them in one go. If that fails, the old version is put back.
   ClearErrors
   SetOutPath "${NEW}"
   !insertmacro Failure
-  Call CheckRestored
+  Call CheckStaging
   FileOpen $0 "${NEW}\installing" w
   !insertmacro Failure
-  Call CheckRestored
+  Call CheckStaging
   FileWrite $0 "Savrion setup"
   FileClose $0
   !insertmacro Failure
-  Call CheckRestored
+  Call CheckStaging
   Call Unpack
+  !insertmacro Failure
+  Call CheckStaging
   SetOutPath "$INSTDIR"
   CreateDirectory "${OLD}"
   !insertmacro Failure
@@ -796,6 +883,7 @@ Section
     ${EndIf}
     System::Call 'kernel32::CopyFileW(w "${TRYDATA}\arriving-backed-up", w "$INSTDIR\LICENSE.txt", i 1) i .r0'
   !endif
+  StrCpy $Staging 0
   ${If} $Failed = 0
     !insertmacro Each Swap
     ${If} $Failed = 1
@@ -996,6 +1084,10 @@ Section Uninstall
   ${EndIf}
   ; Savrion doesn't start with Windows anymore. Only the program itself knows where that stands.
   ${If} ${FileExists} "$INSTDIR\savrion.exe"
+    ; Either inherited override sends startup cleanup to a test file instead of the Run entry.
+    ; This is the last Savrion helper. Only the test uninstaller supplies its own isolated data.
+    System::Call 'kernel32::SetEnvironmentVariable(t "SAVRION_POS", p 0)'
+    System::Call 'kernel32::SetEnvironmentVariable(t "SAVRION_DATA", p 0)'
     !ifdef TRY
       !insertmacro Data
     !endif

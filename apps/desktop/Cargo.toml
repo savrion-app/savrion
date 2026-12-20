@@ -17,6 +17,9 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tokio = { workspace = true, features = ["io-util", "macros", "net", "sync", "time"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "System_UserProfile", "UI_Notifications", "Win32_Globalization", "Win32_System_Com", "Win32_UI_Shell"] }

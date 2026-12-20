@@ -22,8 +22,8 @@ use tauri::{
 
 /// The size of the first one.
 const FIRST: (f64, f64) = (900.0, 780.0);
-/// So long the page has to hand over what wasn't sent. A page that hangs doesn't keep its window.
-const PATIENCE: Duration = Duration::from_millis(1500);
+/// A slow save needs a decision, not an automatic discard.
+const PATIENCE: Duration = Duration::from_secs(15);
 
 /// What is kept for the next start.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -41,6 +41,10 @@ struct Saved {
 struct One {
     label: String,
     saved: Saved,
+    /// The detached window still owns the draft until its matching save succeeds.
+    pending: Option<(u64, Then)>,
+    /// The previous close was blocked. A second attempt can ask before discarding.
+    blocked: bool,
     /// It's on its way out, and what comes after it.
     leaving: Option<Then>,
     crashes: crash::Crashes,
@@ -87,8 +91,13 @@ pub enum Do {
         task: Option<String>,
         then: Then,
     },
+    /// Saving failed. Keep the window and its draft.
+    Blocked {
+        attempt: u64,
+    },
     /// The page saved what wasn't sent, as it stands in its storage. Now the window can go.
     Done {
+        attempt: u64,
         draft: HashMap<String, String>,
     },
     Top {
@@ -133,6 +142,8 @@ impl Chats {
         self.all().push(One {
             label: label.clone(),
             saved,
+            pending: None,
+            blocked: false,
             leaving: None,
             crashes: crash::Crashes::default(),
             back: false,
@@ -150,6 +161,33 @@ impl Chats {
         all.iter()
             .find(|o| o.saved.task == task)
             .map(|o| o.label.clone())
+    }
+
+    fn request(&self, label: &str, then: Then) -> Option<u64> {
+        self.with(label, |o| {
+            if o.pending.is_some() || o.leaving.is_some() {
+                return None;
+            }
+            let attempt = self.next.fetch_add(1, Ordering::SeqCst);
+            o.pending = Some((attempt, then));
+            Some(attempt)
+        })?
+    }
+
+    fn cancel(&self, label: &str, attempt: u64) -> bool {
+        self.with(label, |o| {
+            o.pending.take_if(|(id, _)| *id == attempt).is_some()
+        }) == Some(true)
+    }
+
+    fn approve(&self, label: &str, attempt: u64) -> bool {
+        self.with(label, |o| {
+            if let Some((_, then)) = o.pending.take_if(|(id, _)| *id == attempt) {
+                o.leaving = Some(then);
+                return true;
+            }
+            false
+        }) == Some(true)
     }
 
     fn labels(&self) -> Vec<String> {
@@ -223,7 +261,12 @@ pub async fn windows(window: WebviewWindow, what: Do) -> Result<Value, String> {
             let of = task.map_or(Some(me), |t| chats(&app).of(&t));
             leave(&app, &of.unwrap_or_default(), then);
         }
-        Do::Done { draft } => finish(&app, &me, Some(draft)),
+        Do::Blocked { attempt } => blocked(&app, &me, attempt, false),
+        Do::Done { attempt, draft } => {
+            if chats(&app).approve(&me, attempt) {
+                finish(&app, &me, Some(draft));
+            }
+        }
         Do::Top { on } if me != "main" => {
             window.set_always_on_top(on).map_err(|e| e.to_string())?;
             chats(&app).with(&me, |o| o.saved.top = on);
@@ -311,7 +354,10 @@ fn build(app: &AppHandle, label: &str, focus: bool) -> tauri::Result<WebviewWind
         .skip_taskbar(test.is_some())
         .always_on_top(saved.top)
         // The same folder as the main window: then they share the programs of WebView2.
-        .data_directory(place::data().join("webview"))
+        .data_directory(place::data().join("webview"));
+    #[cfg(target_os = "macos")]
+    let window = app.state::<crate::mac_profile::Profile>().apply(window);
+    let window = window
         .on_navigation(move |url| {
             let ours = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost");
             if !ours {
@@ -389,6 +435,7 @@ pub fn front(app: &AppHandle, label: &str) {
         // Not made yet: Savrion began in the tray.
         return begin(app);
     };
+    chats(app).with(label, |o| o.pending = None);
     let _ = w.show();
     let _ = w.unminimize();
     if crate::seam(&format!("front {label}")).is_none() {
@@ -412,23 +459,66 @@ pub fn all_back(app: &AppHandle) {
     }
 }
 
-/// Out of sight at once. It's gone when the page handed over what wasn't sent.
+/// Keep ownership here until the detached page has handed over its message box.
 fn leave(app: &AppHandle, label: &str, then: Then) {
-    let first = chats(app).with(label, |o| o.leaving.replace(then).is_none());
-    if first != Some(true) {
+    let Some(attempt) = chats(app).request(label, then) else {
+        return;
+    };
+    let Some(w) = app.get_webview_window(label) else {
+        // A saved window that was never created has no live draft to flush.
+        if chats(app).approve(label, attempt) {
+            finish(app, label, None);
+        }
+        return;
+    };
+    if w.hide().is_err() || app.emit_to(label, "savrion-close", attempt).is_err() {
+        return blocked(app, label, attempt, false);
+    }
+    let (app, label) = (app.clone(), label.to_owned());
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(PATIENCE).await;
+        blocked(&app, &label, attempt, true);
+    });
+}
+
+/// A stale timeout, prompt or save reply must not affect a newer close request.
+fn blocked(app: &AppHandle, label: &str, attempt: u64, timed_out: bool) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    let state = chats(app);
+    let Some((ask, prompt)) = state
+        .with(label, |o| {
+            let (_, then) = o.pending.filter(|(id, _)| *id == attempt)?;
+            let ask = timed_out || o.blocked;
+            o.blocked = true;
+            // Retire this attempt before opening a dialog, even if the save later finishes.
+            let prompt = state.next.fetch_add(1, Ordering::SeqCst);
+            o.pending = Some((prompt, then));
+            Some((ask, prompt))
+        })
+        .flatten()
+    else {
+        return;
+    };
+    if !ask || crate::test_place().is_some() {
+        if state.cancel(label, prompt) {
+            front(app, label);
+        }
         return;
     }
-    tell(app);
-    let Some(w) = app.get_webview_window(label) else {
-        return finish(app, label, None);
-    };
-    let _ = w.hide();
-    let _ = app.emit_to(label, "savrion-close", ());
-    let (app, label) = (app.clone(), label.to_owned());
-    std::thread::spawn(move || {
-        std::thread::sleep(PATIENCE);
-        finish(&app, &label, None);
-    });
+    let (done, label) = (app.clone(), label.to_owned());
+    app.dialog()
+        .message("The chat hasn’t confirmed that it saved your draft. Closing now could lose text or attachments.")
+        .title("Close this chat window?")
+        .buttons(MessageDialogButtons::OkCancelCustom("Close anyway".into(), "Keep open".into()))
+        .show(move |close| {
+            if close {
+                if chats(&done).approve(&label, prompt) {
+                    finish(&done, &label, None);
+                }
+            } else if chats(&done).cancel(&label, prompt) {
+                front(&done, &label);
+            }
+        });
 }
 
 fn finish(app: &AppHandle, label: &str, draft: Option<HashMap<String, String>>) {
@@ -539,6 +629,15 @@ pub fn keep(app: &AppHandle) {
     chats(app).save();
 }
 
+/// Dock Quit can skip shell::end. Don't rewrite an unopened profile during startup.
+#[cfg(target_os = "macos")]
+pub fn keep_on_exit(app: &AppHandle) {
+    let c = chats(app);
+    if c.begun.load(Ordering::SeqCst) && c.any() {
+        c.save();
+    }
+}
+
 /// Its page crashed. It's loaded again, and when that keeps happening the chat goes back to the main window.
 fn gone(window: &WebviewWindow, what: crash::Gone) {
     // When all of WebView2 is gone, the main window makes everything new.
@@ -646,6 +745,28 @@ mod tests {
         // Its name isn't given again.
         c.all().clear();
         assert_ne!(c.add(saved("one")), label);
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn closing_waits_for_a_matching_save_and_keeps_ownership_until_then() {
+        let d = folder("handover");
+        let c = Chats::new(&d);
+        let label = c.add(saved("one"));
+        let first = c.request(&label, Then::Nothing).unwrap();
+        assert!(c.any());
+        assert_eq!(c.list().as_array().unwrap().len(), 1);
+        assert!(c.request(&label, Then::Open).is_none());
+        assert!(c.cancel(&label, first));
+        let next = c.request(&label, Then::Beside).unwrap();
+        assert_ne!(first, next);
+        assert!(!c.approve(&label, first));
+        assert!(!c.cancel(&label, first));
+        assert!(c.any());
+        assert!(c.approve(&label, next));
+        assert!(!c.any());
+        assert_eq!(c.with(&label, |o| o.leaving), Some(Some(Then::Beside)));
+        assert!(!c.approve(&label, next));
         let _ = fs::remove_dir_all(d);
     }
 

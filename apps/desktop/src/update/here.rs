@@ -160,6 +160,8 @@ pub fn signed(key: &str, message: &[u8], signature: &str) -> bool {
 }
 
 pub enum Miss {
+    /// The release or one of its files is absent (HTTP 404).
+    Missing,
     /// Nobody answered: there is no internet now.
     Away,
     /// It broke off, or the answer wasn't the file.
@@ -247,9 +249,13 @@ pub fn get(address: &str, mut take: impl FnMut(&[u8]) -> io::Result<()>) -> Resu
             &mut len,
             null_mut(),
         ) == 0
-            || status != 200
         {
             return Err(Miss::Broken);
+        }
+        match status {
+            200 => {}
+            404 => return Err(Miss::Missing),
+            _ => return Err(Miss::Broken),
         }
         let mut part = vec![0u8; 1 << 16];
         loop {
@@ -351,6 +357,10 @@ mod tests {
 
         let (at, _t) =
             server("HTTP/1.1 404 Not Found\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
+        assert!(matches!(fetch(&at), Err(Miss::Missing)));
+        let (at, _t) = server(
+            "HTTP/1.1 500 Server Error\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
+        );
         assert!(matches!(fetch(&at), Err(Miss::Broken)));
         let (at, _t) =
             server("HTTP/1.1 200 OK\r\nContent-Length: 500\r\nConnection: close\r\n\r\nhalf");

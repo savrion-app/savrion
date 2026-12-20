@@ -1,3 +1,4 @@
+import { appShortcut, shortcutLabel } from './command'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { piece } from './part'
@@ -16,7 +17,7 @@ import { act, go, layerOpen, looked, medium, say, speak, tight, useCol } from '.
 export function MergeLine({ task, chat }: { task: Task; chat?: boolean }) {
   const m = task.merge, left = useLeft(m?.until), s = Math.ceil(left / 1000), done = task.state === 'merged', counting = !done && !!m && !m.started && s > 0
   const phase = done ? 3 : counting ? 0 : m && !m.started ? 1 : 2, into = m?.into ?? intoOf(task)
-  useEffect(() => { if (!done) speak(m ? `Merging into ${m.into} in 10 seconds. Press ${chat ? 'Ctrl Z' : 'Z'} to undo` : 'Merging') }, [])
+  useEffect(() => { if (!done) speak(m ? `Merging into ${m.into} in 10 seconds. Press ${chat ? shortcutLabel('Ctrl Z') : 'Z'} to undo` : 'Merging') }, [])
   const steps = [['Checks', 1], [`Merge into ${into}`, 2]] as const
   return <div className={cx('merging', done && 'done')}>
     {done ? <Mark s="merged" z={22} /> : counting ? <span className="mring" role="timer"><Ring p={(left / 10000) * 100} z={30} w={2.4}>{s}</Ring></span> : <Mark s="work" z={22} />}
@@ -62,7 +63,7 @@ export function ReadyActs({ task }: { task: Task }) {
   const { on } = useCol()
   useLayoutEffect(() => { if (!on) return; act.merge = merge; return () => { act.merge = undefined } })
   useEffect(() => {
-    const on = (e: KeyboardEvent) => { if (e.defaultPrevented || e.repeat || layerOpen() || !e.ctrlKey || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'm') return; e.preventDefault(); act.merge?.() }
+    const on = (e: KeyboardEvent) => { if (!appShortcut(e) || e.repeat || layerOpen() || !e.ctrlKey || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'm') return; e.preventDefault(); act.merge?.() }
     addEventListener('keydown', on); return () => removeEventListener('keydown', on)
   }, [])
   return <><B k="pri" icon="eye" onClick={() => go({ at: 'review', task: task.id })}>Review</B>

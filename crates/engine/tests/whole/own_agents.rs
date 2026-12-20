@@ -195,6 +195,7 @@ fn call(project: &Project, agent: AgentKind, text: &str, setting: Setting, works
         } => {
             let works = Some(works);
             Call::TaskStart {
+                subagent_model: None,
                 project,
                 text,
                 files,

@@ -6,6 +6,52 @@ use protocol::*;
 use std::path::PathBuf;
 
 #[tokio::test]
+async fn startup_keeps_loose_and_attached_tasks_until_a_removed_project_returns() {
+    let p = Place::new();
+    let removed = p.data().parent().unwrap().join("detached");
+    std::fs::create_dir(&removed).unwrap();
+    let engine = p.start("50");
+    let mut w = p.window().await;
+    let kept = w.add_project(&p.project()).await;
+    let gone = w.add_project(&removed).await;
+    let mut ids = Vec::new();
+    for (project, works) in [
+        ("", WorksIn::Alone),
+        (kept.id.as_str(), WorksIn::Folder),
+        (gone.id.as_str(), WorksIn::Folder),
+    ] {
+        let id = start_in(
+            &mut w,
+            project,
+            "make a tiny snake game",
+            Setting::OnItsOwn,
+            works,
+        )
+        .await;
+        w.state(&id, TaskState::Done).await;
+        ids.push(id);
+    }
+    w.ask(Call::ProjectRemove { project: gone.id })
+        .await
+        .unwrap();
+    w.until("removed task hidden", |w| !w.tasks.contains_key(&ids[2]))
+        .await;
+    drop(w);
+    drop(engine);
+
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    assert_eq!(w.tasks.len(), 2);
+    assert_eq!(w.task(&ids[0]).works, WorksIn::Alone);
+    assert_eq!(w.task(&ids[1]).project, kept.id);
+    assert!(!w.tasks.contains_key(&ids[2]));
+    let back = w.add_project(&removed).await;
+    w.state(&ids[2], TaskState::Done).await;
+    assert_eq!(w.task(&ids[2]).project, back.id);
+    assert_eq!(w.tasks.len(), 3);
+}
+
+#[tokio::test]
 async fn a_chat_without_a_folder_makes_files_where_you_can_find_them() {
     let p = Place::new();
     let engine = p.start("50");
@@ -222,4 +268,27 @@ async fn a_chat_gets_its_own_copy_of_a_project() {
             .join("src/cart.js")
             .is_file()
     );
+
+    // Moving to a different project would discard the copy, including any files left behind.
+    let copy = p.data().join("copies").join(&chat);
+    let paths = ["index.html", "script.js", "style.css"];
+    let before = paths.map(|name| std::fs::read(copy.join(name)).unwrap());
+    let other = Place::new();
+    let dest = other.project();
+    std::fs::write(dest.join("index.html"), "mine").unwrap();
+    let target = w.add_project(&dest).await;
+    let problem = place(&mut w, &chat, &target.id, WorksIn::Folder, true)
+        .await
+        .unwrap_err();
+    assert!(problem.text.contains("index.html"), "{problem:?}");
+    assert_eq!(read(&dest, "index.html"), "mine");
+    assert!(!dest.join("script.js").exists());
+    assert!(!dest.join("style.css").exists());
+    assert_eq!(
+        paths.map(|name| std::fs::read(copy.join(name)).unwrap()),
+        before
+    );
+    assert_eq!(w.task(&chat).works, WorksIn::Copy);
+    assert_eq!(w.task(&chat).project, project.id);
+    assert_eq!(w.task(&chat).state, TaskState::Ready);
 }

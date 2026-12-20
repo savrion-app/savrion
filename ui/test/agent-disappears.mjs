@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { until, withEdge } from './edge.mjs'
 
 await withEdge(async (p) => {
-  const ready = () => until(p, '!!document.querySelector(".start .box textarea")', 'new task')
+  // The outgoing form stays on screen briefly during the send animation.
+  const ready = () => until(p, '!!document.querySelector(".start:not(.leaving) .box textarea") && !document.querySelector(".start.leaving")', 'new task')
   const model = async (name) => {
     await p.run(() => document.querySelector('[aria-label^="Model:"]').click())
     await until(p, `[...document.querySelectorAll('.model[role=option] b')].some(b => b.innerText === ${JSON.stringify(name)})`, name)
@@ -246,7 +247,7 @@ await withEdge(async (p) => {
         window.heard = r => { if (r.cmd === 'task.start') window.restored.push(r.args) }
       })
       await send()
-      await until(p, () => document.querySelector('.chat .box textarea') && !localStorage.getItem('draft:new'), 'confirmed restored draft')
+      await until(p, () => document.querySelector('.chat > .dock .box:not(.waits) textarea') && !localStorage.getItem('draft:new'), 'confirmed restored draft')
       assert.deepEqual(await p.run(() => window.restored.map(({agent,text}) => [agent,text])), [['codex',draft]])
       await p.key('n', { ctrl: true })
       await ready()

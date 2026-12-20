@@ -37,7 +37,19 @@ await withEdge(async (p) => {
   })
   await test('keys: letters in Review, and in the terminal', async () => {
     await open('?full&still', 'Fix double charge'); await there('.review .sect'); await key('у', 'KeyE', 69); await until(p, `document.querySelector('.review [aria-pressed=true], .review .sect.read, .review .read')`, 'a file that is read')
-    await p.key('`', { ctrl: true }); await until(p, `document.querySelector('.sh-none .b, .sh-x')`, 'the terminal'); await p.key('Enter'); await there('.sh-x'); await wait(500)
+    // Enter can arrive as soon as the terminal button is drawn.
+    await p.run(() => {
+      const observer = new MutationObserver(() => {
+        const button = document.querySelector('.sh-none .b')
+        if (!button) return
+        window.terminalFocused = button === document.activeElement
+        observer.disconnect()
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    })
+    await p.key('`', { ctrl: true }); await until(p, `document.querySelector('.sh-none .b, .sh-x')`, 'the terminal')
+    assert.equal(await p.run(() => window.terminalFocused), true, 'the first terminal button has keyboard focus when mounted')
+    await p.key('Enter'); await there('.sh-x'); await wait(500)
     await p.type('hello'); await p.key('Enter'); await wait(250); await said('')
     await ctrl('с', 'C'); assert.deepEqual((await said('term.input')).map((a) => a.data), ['\x03'], 'without a selection it stops the program')
     const [x, y] = await p.run(() => { const r = document.querySelector('.sh-x').getBoundingClientRect(); return [r.left + 40, r.top + 10] }); await mouse(x, y, 'left', 2); await there('.sh-add')
@@ -117,7 +129,7 @@ await withEdge(async (p) => {
   await test('words: a table goes to Excel and to a chat app', async () => {
     await answered('Here:\n\n| Plan | Price |\n|:--|--:|\n| Small<br>team | $1,200 |\n| =1+1 | 007 |\n')
     await p.run(() => { window.clips = []; navigator.clipboard.write = async (all) => { for (const x of all) window.clips.push({ html: await (await x.getType('text/html')).text(), text: await (await x.getType('text/plain')).text() }) }; navigator.clipboard.writeText = async (t) => { window.clips.push(t) } })
-    await there('.tablewrap td br'); await p.run(() => document.querySelector('.tablewrap').scrollIntoView({ block: 'center' })); await mouse(...await spot('.tablewrap td')); await mouse(...await spot('.table-c')); await there('[role=menu]'); await photo('table-menu')
+    await there('.tablewrap td br'); await p.run(() => document.querySelector('.tablewrap').scrollIntoView({ block: 'center' })); await mouse(...await spot('.tablewrap td')); await there('.table-c'); await mouse(...await spot('.table-c')); await there('[role=menu]'); await photo('table-menu')
     await pick('Copy the table'); const [one] = await p.run(() => window.clips); assert.match(one.html, /<table><tr><th[^>]*>Plan/); assert.match(one.text, /Small team\t\$1,200/); await sees('Copied. Paste it in Excel')
     await right('.tablewrap td'); await pick('Copy as text'); assert.match((await p.run(() => window.clips))[1], /^```\nPlan +Price\n/)
   })
@@ -130,7 +142,9 @@ await withEdge(async (p) => {
     await p.size(500, 800); await wait(300); assert.ok(await p.run(() => document.querySelector('.scroll').scrollWidth <= document.querySelector('.scroll').clientWidth + 1), 'nothing is too wide'); await photo('formulas-small')
   })
   await test('words: a path of Windows opens the file', async () => {
-    await answered('See `src\\cart.js`, `cart.js(12,5)` and `node src/cart.js`.'); await until(p, `document.querySelectorAll('.path').length >= 2`, 'two links')
+    await answered('See `src\\cart.js`, `cart.js(12,5)` and `node src/cart.js`.');
+    // Older replies already contain two links. Wait for this answer, then check the paths.
+    await until(p, () => [...document.querySelectorAll('[data-chat] .md')].some(e => e.textContent.includes('node src/cart.js') && e.querySelectorAll('.path').length >= 2), 'two links in the new answer')
     assert.deepEqual(await p.run(() => [...document.querySelectorAll('.path')].slice(-2).map((e) => e.dataset.file)), ['src/cart.js', 'cart.js:12'])
   })
   await test('menu: spelling comes first, and replaces the word', async () => {

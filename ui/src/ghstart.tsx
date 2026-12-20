@@ -36,10 +36,19 @@ export function useChoice(): [Choice, (c: Partial<Choice>) => void] {
 export const agentNow = () => { const a = keep.get<Choice | null>('choice', null)?.agent; return agentName(a && world.agents.some((x) => x.kind === a && x.version !== null) ? a : world.agents.find((x) => x.version !== null)?.kind ?? 'claude') }
 
 /// Writes down what comes from GitHub, so that it can go along. Null while it isn't there.
-export function useQuote(project: Id, part: GitHubPart | null) {
-  const [q, set] = useState<{ path: string; text: string } | null>(null), [problem, setProblem] = useState<Problem | null>(null), k = JSON.stringify(part)
-  useEffect(() => { let on = true; set(null); setProblem(null); if (part) ask({ cmd: 'github.quote', args: { project, part } }).then((r) => { if (on && r.is === 'quote') set(r) }, (p: Problem) => { if (on) setProblem(p) }); return () => { on = false } }, [project, k])
-  return { quote: q, problem }
+export function useQuote(project: Id, part: GitHubPart | null, revision: string | null = null) {
+  const key = JSON.stringify([project, revision, part])
+  const [result, set] = useState<{ key: string; quote: { path: string; text: string } | null; problem: Problem | null } | null>(null)
+  useEffect(() => {
+    let on = true
+    set(null)
+    if (part) ask({ cmd: 'github.quote', args: { project, part } }).then((r) => {
+      if (on && r.is === 'quote') set({ key, quote: r, problem: null })
+    }, (problem: Problem) => { if (on) set({ key, quote: null, problem }) })
+    return () => { on = false }
+  }, [key])
+  // A new render precedes cleanup of the previous request.
+  return part && result?.key === key ? result : { quote: null, problem: null }
 }
 export async function startTask(b: { project: Id; number: number; pull: boolean; title: string; solve?: boolean }, c: Choice, text: string, quote: string, files: string[]): Promise<boolean> {
   const r = await tell({ cmd: 'github.task', args: { project: b.project, number: b.number, pull: b.pull, title: b.title, quote, text, files, ...c, after_plan: afterPlan(), solve: b.solve ?? false } })

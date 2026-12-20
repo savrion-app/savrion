@@ -1,6 +1,7 @@
 // Tests the installer: node packaging/test.mjs
 // It runs in a temporary folder with stand-ins for the programs, and never touches the registry, the start menu or your chats.
 // --real <setup.exe>  installs the real one for this account, and removes it and its data again. Only on GitHub's computers.
+import './test-downgrade.mjs'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -75,6 +76,59 @@ try {
     assert(all.every((f) => existsSync(join(fresh, f))))
   })
   writeFileSync(join(project, 'mine.txt'), 'mine'); makeData()
+
+  for (const blocked of ['folder', 'marker', 'leftover', 'unpack']) await step(`an update restarts the previous tray app after blocked staging: ${blocked}`, async () => {
+    const folder = join(top, 'blocked-' + blocked), fresh = join(folder, '.savrion-new')
+    const began = join(data, 'began'), held = join(top, 'held')
+    mkdirSync(folder)
+    for (const f of all) copyFileSync(join(f.startsWith('savrion') ? before : join(top, 'Programs', 'Savrion'), f), join(folder, f))
+    const originals = all.map(f => readFileSync(join(folder, f)))
+    let hold
+    if (blocked === 'folder') writeFileSync(fresh, 'mine')
+    else if (blocked !== 'unpack') {
+      mkdirSync(fresh)
+      const marker = join(fresh, 'installing')
+      writeFileSync(marker, 'Savrion setup')
+      const file = blocked === 'marker' ? marker : join(fresh, 'LICENSE.txt')
+      if (file !== marker) writeFileSync(file, 'leftover')
+      hold = start(join(now, 'savrion.exe'), ['--hold', `"${file}"`, `"${held}"`]); running.push(hold)
+      await until(() => existsSync(held), 'staging lock')
+    }
+    env = { ...process.env, SAVRION_DATA: data, SAVRION_TEST_ABORT_UNPACK: blocked === 'unpack' ? '1' : '0' }
+    try {
+      // The updater launches setup before its own window has released window.lock.
+      const owner = blocked === 'folder' ? await work('window', join(now, 'savrion.exe')) : null
+      const setupProcess = start(setup, ['/S', '/UPDATE', '/R', '/TRAY', `/D=${folder}`])
+      if (owner) await waits(setupProcess, owner, () => assert(!existsSync(began), 'the old window still owns the tray'))
+      const code = await setupProcess.end
+      assert.equal(code, blocked === 'folder' || blocked === 'marker' ? 6 : 5)
+      await until(() => existsSync(began) && readFileSync(began, 'utf8') === '--fake --tray', 'old tray app restarted', 5)
+      unlinkSync(began)
+      assert.deepEqual(all.map(f => readFileSync(join(folder, f))), originals)
+      if (blocked === 'folder') assert.equal(readFileSync(fresh, 'utf8'), 'mine')
+    } finally {
+      env = process.env
+      if (hold) { unlinkSync(held); await hold.end }
+    }
+  })
+
+  await step('a blocked update cannot start an unverified app or bypass a backup', async () => {
+    env = { ...process.env, SAVRION_DATA: data }
+    try {
+      for (const backup of [false, true]) {
+        const folder = join(top, backup ? 'pending-recovery' : 'unknown-owner')
+        mkdirSync(folder)
+        for (const f of all) copyFileSync(join(top, 'Programs', 'Savrion', f), join(folder, f))
+        if (backup) mkdirSync(join(folder, '.savrion-old'))
+        else writeFileSync(join(folder, 'uninstall.exe'), 'unrelated')
+        writeFileSync(join(folder, '.savrion-new'), 'mine')
+        assert.equal(await start(setup, ['/S', '/UPDATE', '/R', `/D=${folder}`]).end, 6)
+        await wait(700)
+        assert(!existsSync(join(data, 'began')), 'unsafe restart')
+        assert.equal(readFileSync(join(folder, '.savrion-new'), 'utf8'), 'mine')
+      }
+    } finally { env = process.env }
+  })
 
   await step('a file arriving after the destination check survives a first install', async () => {
     const mine = Buffer.from('created while setup ran\r\n')
@@ -295,7 +349,10 @@ try {
     writeFileSync(join(dir, 'LICENSE.txt'), 'replacement')
     const held = join(top, 'held'), hold = start(join(now, 'savrion.exe'), ['--hold', `"${join(dir, 'LICENSE.txt')}"`, `"${held}"`]); running.push(hold)
     await until(() => existsSync(held), 'the replacement file is held')
-    assert.equal(await install().end, 5)
+    env = { ...process.env, SAVRION_DATA: data }
+    try { assert.equal(await install('/UPDATE', '/R', '/TRAY').end, 5) } finally { env = process.env }
+    await wait(500)
+    assert(!existsSync(join(data, 'began')), 'failed recovery must not start a mixed install')
     assert.equal(readFileSync(join(old, 'LICENSE.txt'), 'utf8'), 'original')
     assert(same(join(fresh, 'savrion.exe'), join(now, 'savrion.exe')))
     assert(existsSync(join(fresh, 'installing')))
@@ -346,11 +403,16 @@ try {
   })
   await step('uninstalling waits for an agent, and keeps the chats and files that aren\'t ours', async () => {
     writeFileSync(join(data, 'startup.txt'), 'x'); mkdirSync(join(data, 'update')); writeFileSync(join(data, 'update/setup.exe'), 'x')
-    writeFileSync(join(dir, 'theirs.txt'), 'x'); const w = await work('engine'); uninstall()
+    const alternate = join(top, 'uninstall override')
+    mkdirSync(alternate); writeFileSync(join(alternate, 'startup.txt'), 'keep')
+    writeFileSync(join(dir, 'theirs.txt'), 'x'); const w = await work('engine')
+    env = { ...process.env, SAVRION_DATA: alternate, SAVRION_POS: '-6000,60' }
+    try { uninstall() } finally { env = process.env }
     await wait(3000); assert(existsSync(join(dir, 'savrion.exe'))); assert.equal(w.exitCode, null)
     unlinkSync(busy); assert.equal(await w.end, 0)
     await until(() => !existsSync(join(dir, 'uninstall.exe')), 'the program is gone'); await wait(1000)
     assert.deepEqual(readdirSync(dir), ['theirs.txt']); assert(existsSync(chats)); unlinkSync(join(dir, 'theirs.txt'))
+    assert.equal(readFileSync(join(alternate, 'startup.txt'), 'utf8'), 'keep')
     assert(!existsSync(join(data, 'startup.txt')), 'it doesn\'t start with Windows anymore'); assert(!existsSync(join(data, 'update')), 'a new version that was fetched')
   })
   const aside = join(data, 'aside'), film = join(aside, '1/17-0/film.mov')

@@ -10,6 +10,7 @@ import { ago, B, clock, count, cx, Icon, Mark, Menu, type MenuItem, Pm, Ring } f
 import { copy } from './md'
 import { openSearch, ovOnly } from './nav'
 import { useGlide } from './overview'
+import { exactPull } from './pull-guard'
 import { shownText } from './shown'
 import { agentName, sAny, Signal, useSignal, useWorld, world } from './store'
 import { keyOf, listTime } from './theme'
@@ -36,11 +37,11 @@ export function onCheck(g: GitHub, p: Pull, c: Ci) {
   else onTask(g, p)
 }
 export function pullItems(g: GitHub, p: Pull): MenuItem[] {
-  const t = taskOf(g.project, p.number)
+  const t = taskOf(g.project, p.number), link = exactPull(g, p)
   return [
     { t: 'Open', icon: 'eye', r: 'Enter', do: () => openPull(g, p) },
     t ? { t: 'Go to its task', icon: 'message-square', do: () => openTask(t) } : p.state === 'merged' || p.state === 'closed' ? null : { t: 'Open as a task', icon: 'square-pen', do: () => onTask(g, p) },
-    null, { t: 'Open on GitHub', icon: 'external-link', do: () => visit(p.url) }, { t: 'Copy the link', icon: 'copy', do: () => copy(p.url) }, { t: 'Copy the name of the branch', icon: 'git-branch', do: () => copy(p.branch) },
+    null, link ? { t: 'Open on GitHub', icon: 'external-link', do: () => visit(p.url) } : null, link ? { t: 'Copy the link', icon: 'copy', do: () => copy(p.url) } : null, { t: 'Copy the name of the branch', icon: 'git-branch', do: () => copy(p.branch) },
   ].filter((x, i, l) => x !== null || (i > 0 && l[i - 1] !== null)) as MenuItem[]
 }
 

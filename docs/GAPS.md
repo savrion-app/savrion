@@ -2,13 +2,38 @@
 
 Savrion is a Windows beta. Automated tests use temporary projects and simulated services. Checks with a command-line agent and a simulated model verify the integration, but cannot predict what a live model will do.
 
-Hosted Linux and macOS checks passed on `daad340`. The built-in browser and automatic updates still require Windows. Desktop use and installation on Mac and Linux remain unverified.
+On one Windows PC, rebuilding an empty index for 5,000 simulated chats took about 8 seconds from launch until the message box was ready, down from about 12 seconds with four readers. Repeat starts still missed one second. Some Windows accessibility calls during startup took about half a second, so the measurements include time spent waiting for Windows. Histories with many deletions still need timing because each removal shifts the later entries. The hidden Windows accessibility test also spends about two seconds invoking each task button. A direct click in that window is much faster. Screen reader behavior on a visible desktop remains unverified.
+
+The private Windows build missed the startup and switching goals on a test PC. See [measurements for small and large chat histories](guide/what-changed.md#how-fast-does-it-open). The installer verification workflow still needs a hosted run. Native macOS and Linux trials remain unverified.
+
+One screen-size run reported overlapping subagent rows in the chat at 1280 × 720 with 200% text. Six repeat runs with enlarged text and another full check of that screen passed. The cause remains unknown.
+
+The Windows upgrade rehearsal used a pretend agent and a temporary signing key. It checked cancellation and a draft in a separate chat. The revised restart prompt and the sidebar message have automated coverage and still need a native check in a build containing those changes.
+
+The headless editor test covers an invalid file entry alongside a good one and a malformed list. It checks confirmation and reopening. It does not cover broken JSON or a missing file on disk.
+
+Draft recovery tests simulate overlapping additions, edits and removals, failed storage and slow window discovery. Browser tests reopen an incomplete list and restore a storage snapshot taken before a first reply. They check a changed account and edited text. On Windows, a headless Edge test crashes the renderer before confirmation and again after refusing a text or attachment write. It checks two reopens with no automatic resend. The browser stays running. This does not cover a full native crash, loss of power or a failed rollback. If storage fills or the app stops between writes, the two messages can still appear together or more than once. Simultaneous native window writes and crashes during a save still need testing. Another window may need to reopen to see a change. The compatibility list stores a second copy, so storage can fill sooner. Older versions can show stale text after a conflict. Older drafts without revision keys still rely on the shared list. Test native window handoff and recovery on disposable data before upgrading. Keep copies of externally attached files and project folders alongside your backup.
+
+Hosted Linux and macOS checks passed on `daad340`. The built-in browser and automatic updates still require Windows. Desktop use and installation on Mac and Linux remain unverified. Offline Linux tests check the X11 and Wayland trial scripts with simulated inputs. Both still need a disconnected Linux test machine. Linux package tests cover temporary inputs, including the three workspace licence fallbacks. Check the full notice file with the real Linux dependency graph before distribution. The picture bridge has synthetic coverage on Windows, Linux and Mac. Test real image drops, pastes and restored previews after reopening the app on WebKit. The Mac dependency collector has synthetic coverage. Review the real per-architecture output and the upstream objc2 Apple SDK warning before distribution.
 
 **Run Savrion as a standard user.** Agents and programs they start can use your Windows permissions. Keep a separate backup, review unfamiliar projects before running code, and use Ask me when you want to approve steps. See [Permissions](#how-much-an-agent-may-decide) and [Folder trust](#a-project-that-brings-its-own-git-settings).
 
+## Next update under development
+
+Overview checks cover keyboard navigation, pointer targeting and the browser accessibility tree with simulated helpers. Spoken output with Windows Narrator and updates from real providers still need a manual check.
+
+See [what changed since the Windows beta](guide/what-changed.md) for the steps to try and precautions before upgrading.
+
+- Scheduled first messages for real accounts need your review at send time. Attachments require immediate sending. A recovered message may need a new time and destination. Test sleep and restart with real accounts before relying on delivery.
+- Only the simulated agent supports choosing a subagent model so far.
+- Pull request edits and closures finish on GitHub. Cancellation can stop a pending check but cannot recall a link already passed to the browser. Draft edits in Savrion last until the window closes. Review comments are saved separately by login and repository. Check the signed-in GitHub account before posting, especially after switching it outside Savrion.
+- A repeated automation pause can make another sound. Tests inspect the Windows notification instructions for scheduled replies and reconnects. Actual sound playback and native notification settings still need testing.
+- On Mac, quitting from the Dock can bypass the busy-agent warning. Use Quit Savrion in the app menu to check first.
+
 ## Windows integration
-- Older unsent drafts lack project and account details. Check the destination before sending. Switching projects during an attachment upload or pending send still needs testing.
-- For a local file URL with an encoded number sign in the folder name, try a path relative to the project instead.
+- Browser tests cover delayed chat controls, a restart during handoff and failed browser storage writes. Repeat these checks in native windows. If storage is full, copy unsaved changes somewhere safe before closing. A recovered draft may include a message that already went through. Check the conversation before sending again.
+- Older unsent drafts lack project and account details. Check the destination before sending. A simulated file read covers switching projects and accounts mid-paste. Check slow storage and separate native windows before releasing. Verify Windows tray Quit and a waiting installer with both a full disk and an unresponsive chat.
+- The local preview tests cover encoded number signs in file URLs. A raw relative path still treats a number sign as a fragment.
 - Retest opening the first HTML file of a new chat with a real agent. The launcher fix covers an override equal to Savrion’s main WebView2 folder. Other overrides and managed Windows policies remain unverified.
 - Compare the model picker with the visible models offered by the same Codex CLI account. Claude can omit plan percentages. Check the first reading, stopped tasks and switching accounts with real plans.
 - Windows x64 builds need testing on a separate PC with no developer tools, with old and current Git versions, and with a desktop chat app but no command-line agent. Discovery tests use temporary programs. An executable header check cannot establish that an agent starts or can sign in.
@@ -42,12 +67,18 @@ Tests cover simulated requests for information from tools and simulated provider
 - The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
 
+## Queued messages
+
+Removal, restart and timed release have simulated coverage. Real provider behavior during cancellation, sleep and changes of account needs manual verification. Older versions do not understand pending removal markers.
+
 ## Subagents
+
+Mixed tasks show the agent that launched each helper when the history identifies it. Real handoffs and native desktop rendering still need checking. Unknown launchers remain unlabelled.
 Built from the official types of the Claude Agent SDK, the schema of codex.exe and the open source of Codex, and tested with the fake agent and made-up messages. Not yet seen with a real agent:
 1. Whether Claude's `stop_task` also stops a subagent that Claude waits for. The documentation only speaks of a running task. If it doesn't, the button stays on "Stopping".
 2. What a subagent used: Claude gives its own total, Codex the fresh input and the output. The two can't be compared.
 3. A message to one running subagent isn't possible, because neither agent lets us. A message with "Now" stops the turn, and with it Claude's subagents.
-4. Subagent model selection and concurrency controls are unavailable.
+4. Only the simulated agent offers **Default for new subagents**. Real agents choose their own subagent models. There is no control for how many subagents run at once.
 5. Older conversations may lack the role, question or end state of a subagent.
 6. The engine reads the chat to build the initial list. Large-chat loading and rendering under heavy activity have only limited test coverage.
 
@@ -56,6 +87,8 @@ Built from the official types of the Claude Agent SDK, the schema of codex.exe a
 - Savrion tells the agent when a merge refreshes its files. The response of a live Claude or Codex session has not been verified.
 
 ## Working in your own folder, and chats without one
+
+A disk failure or concurrent change during a move can leave some files at the destination. Check both folders before retrying.
 The screens work in the demo, in Edge (test/folder.mjs, test/sizes.mjs), and with the real engine and its test agent (a script in Edge, not the app itself). Still open:
 - The line in a chat after bringing files back says "Brought back" only in the window where you did it: `files.undone` doesn't say which moment it went to. With a `from` in that event it would be right everywhere.
 - When Git doesn't know your name, the Commit window asks for it (`git.name`). A merge that stops on the same problem still only says so.
@@ -104,7 +137,9 @@ Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open b
    - With very long names the question leaves less than 120 px of the chat at 1024x768 and 1280x720, because every command and file name stays in view before a yes.
 3. Questions, a picture per answer: the engine fills `answer.picture` (only a picture really inside the copy) and `answer.preview` (Claude's text preview); Codex gives neither. Not yet seen with a real Claude question in the real window.
 4. Open in editor: the editors are found in the usual places too (tested with made-up folders) and chosen in Settings, General. Not yet seen with a real editor. Only the known ones can be chosen, not a program of your own. Visual Studio and JetBrains don't get project files.
-5. Some settings are unavailable, including sound, language, device management, agent version selection and theme sharing. The existing settings have these limitations.
+5. Some settings are unavailable, including language, device management, agent version selection and theme sharing. The existing settings have these limitations.
+   - Under **Settings → General → Notification sounds**, you can choose which alerts may play the Windows sound. Tests check the saved choices and notification instructions silently. Real playback, system mute and changes across open windows still need checking.
+   - **Settings → Support** offers GitHub and feedback buttons when a repository is configured. Donations are unavailable.
    - Usage: no API prices and no saved resets. Use outside Savrion is only in the plan's own percentage. The numbers come from the chats: before the first change of model in a chat, its model isn't known.
    - Models: no public tests. A task that moved to another agent counts for the last one. Passed checks are from the last run, not the first.
    - Resources: no limits, sleep is always after 5 minutes, and copies of merged tasks can't be removed there. Only Windows gives memory and processor; elsewhere they are 0.
@@ -154,12 +189,14 @@ Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
 - Live handling of quoted paths, unusual characters, skill selection and input methods remains unverified.
 - Skills are known once an agent has started in the project. Before that the list has none. Commands of an agent that aren't skills aren't there.
 - The memory card does not break down token usage by file or message.
-- A new task cannot be scheduled from the message box. File references in sent messages are plain text.
+- A first message can be scheduled in the message box. For real accounts, review it again when it is due. Overview flags due reviews in Scheduled. The sidebar does not count them as questions. File references in sent messages are plain text.
 - The first file search reads names from disk and can take several seconds on large projects. Later searches reuse those names.
 - `@` begins with the files that were written last, by their time on disk. So what isn’t committed yet comes first when you changed it in the last two weeks; older uncommitted work only comes when you type its name. For a new task in its own copy there is no such order.
 - Saved prompts belong to the local window profile. Sharing across projects or devices is limited.
 
 ## GitHub
+
+Tests for new tasks and existing chats use a pretend GitHub provider. Try real account switches and a new commit arriving during review. A quote is checked when the message enters the queue. A later change on GitHub does not recall a queued message. After restarting the engine, reopen the GitHub preview before sending it.
 Tests use a simulated `gh` and local repositories. Live device sign-in, lists, comments, pull requests and merges still need verification on a test repository.
 - Only the project's remote on github.com. No GitHub Enterprise, no names of an ssh config, no GitLab, no Linear.
 - A task that works in your own folder can become a pull request too. After it's merged on GitHub, its changes are still in your folder without a commit, so a pull there can stop on them. A task from GitHub always gets its own copy.
@@ -175,7 +212,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Conflict resolution has been tested with local repositories and a simulated agent. Review the combination of both changes before merging.
 - Secret checks recognise some key formats and filenames. Review every outgoing change for sensitive data.
 - A team review request does not count as a personal request. Choose reviewers when opening the pull request.
-- Editing or closing a pull request is unavailable in the interface.
+- On open or draft pull requests you own or can write to, **Draft changes** and **Close on GitHub…** appear when Savrion can verify the destination. Copy edits into GitHub and save them there. Closing the Savrion window clears the draft. Confirm closure on GitHub in your browser. Check the signed-in account before either action.
 - Not yet seen in the real window, and no real agent has read a quoted issue.
 
 ## Automations
@@ -188,7 +225,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Content from other people is marked as untrusted. A live agent may still follow instructions in it. Restrict who can trigger an automation and avoid Full access for untrusted input.
 - Staying awake: Windows itself confirmed the request, and that it was gone afterwards and after a crash. Not tried: a whole night, a closed lid, and Modern Standby on the battery, where Windows can still let it sleep. macOS and Linux can't do it yet.
 - They only run while the engine does. It stays on as long as one is switched on. After a restart of the computer it starts by itself only when the user chose "Start Savrion with Windows"; otherwise a missed run waits until Savrion opens, and then says why it's late.
-- Start with Windows is only tested through its stand-in. Not yet tried: a real sign-in to Windows, the real Run key, starting in the tray, and the window that gets large again from there. macOS and Linux can't do it yet.
+- Start with Windows is only tested through its stand-in. Not yet tried: a real sign-in to Windows, the real Run key, starting in the tray, and the window that gets large again from there. Linux has an opt-in XDG autostart entry. Its behavior at login, including tray availability, still needs a native check. macOS login startup is pending.
 - The share of the plan is what the plan itself reports, so your own work at that moment counts too. Only tested with pretend numbers.
 - "Left for you" and the choices it made itself are read from what the agent writes under that heading. Whether a real agent keeps to it wasn't seen yet. The message of Windows about a run doesn't name them; the list, the run and the chat do.
 - Preliminary commands run with your permissions in the project folder. Concurrent file changes may be missed.
@@ -203,7 +240,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
   - Files changed from a terminal don't mark earlier checks as old. The state of the task (Ready or Answered) does follow them, once the window asks for the changed files again.
   - In a folder with 20,000 files the marks of `.gitignore` come some 4 seconds after the names, and so does a new file there.
   - Hidden cmd and PowerShell tests passed, including Ctrl+C during heavy output. Console performance can vary under load.
-  - Terminals on macOS and Linux don't exist yet.
+  - macOS and Linux have an embedded terminal backend. Shell selection passed fixture checks. Opening, resizing, job control and cleanup need native checks. Detached jobs may survive hangup. See [the Linux checks](../packaging/linux/NATIVE.md) for startup and package verification.
   - Not there, because the engine has no call for it: making, renaming and deleting a file or folder, and searching the text in files. "Find a file" reads the project folder by folder the first time, which is slow with thousands of folders; what `.gitignore` leaves out isn't found.
   - Closing a terminal does not ask for confirmation when a program is running. Save your work first.
   - An open file above 256 KB that another program changes shows the change only after a step of the agent, output of a terminal, or coming back to the window.
@@ -257,6 +294,8 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Going on after a limit needs Savrion or its engine to run. With the computer asleep, it goes on when that wakes up.
 
 ## The browser tab
+
+Local previews filter known sensitive filenames. Keep private data outside the preview folder. Arbitrarily named files can contain secrets too.
 - A connection can close after a page action has already reached the browser. Check the page before trying the action again. Forced window closure during a slow attachment save still needs testing.
 - In the Windows desktop test, a page received all 50 keystrokes from the pretend agent even though the test switched tabs during typing. Live model behaviour on real projects remains unverified.
 - A chat of Codex that began before this has no such tool: Codex only takes it when a chat begins. An ACP agent without http servers doesn't get it. OpenCode itself wasn't tried.
@@ -315,18 +354,24 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Feedback is unavailable without a configured repository. If enabled, opening a prefilled issue shares its contents with GitHub before submission. Remove private information first. Live submission and image pasting are unverified.
 
 ## Installer and updates
+
+If setup falls back to an older version, that version still uses its own startup recovery logic. The first beta cannot benefit from later startup fixes until the new binaries are in place.
 - The tests cover waiting for work to finish and warning about a running website separately. Starting a website during the final shutdown check still needs a combined test.
 - If a crash leaves an incomplete setup marker, setup can refuse to continue. Keep the staging folders until the contents have been checked. The empty-folder interval at the start and end of setup is difficult to reproduce.
-- The temporary installer passed 26 checks with stand-in files. These covered missing folders, retrying an interrupted first install, preserving unrelated or changed files and retrying recovery after a locked file was released.
-- An earlier local update run passed 15 checks with temporary app copies, simulated signing material, a local server and a pretend agent. The latest interface passed type checks and headless update tests. Desktop checks are pending for cancellation, typing in a detached chat and retaining the automatic update setting across restarts.
-- A normal Windows installation still needs verification, including Start menu entries, uninstall registration, startup settings, interactive setup and publisher warnings.
-- How chats are kept has had only one form so far (number 1), so no real change to a newer form was tested. Only that newer data is refused and left alone.
+- The temporary installer passed 36 checks with stand-in files. These covered missing folders, retrying an interrupted first install, preserving unrelated or changed files and retrying recovery after a locked file was released.
+- The first beta passed 16 update checks with temporary app copies, simulated signing material, a local server and a pretend agent. Cancellation and typing in a detached chat passed. Retaining the automatic update setting across restarts still needs checking.
+- The detached chat’s native close button still needs testing with a failed save, a frozen page and a slow paste. A forced close can discard unsaved work. The native confirmation is suppressed in automated window tests.
+- Reopening Savrion while setup is replacing files can still delay or prevent an update. A normal Windows installation still needs verification, including Start menu entries, uninstall registration, startup settings, interactive setup and publisher warnings.
+- Measure opening a new task, sending the first message and restoring an existing chat on the Windows release build. Browser tests under load gave mixed results after deferring the chat screen. A one-second desktop start remains a goal.
+- The development build uses data format 2 to preserve scheduled messages and pending cancellations. The first beta uses format 1 and refuses to open a folder marked format 2. Keep a private backup before upgrading.
 - Restarting while something runs that an agent started was tested in the interface and in the engine, each by itself.
-- Windows signing and production update delivery remain unverified. Local tests do not cover GitHub redirects, HTTPS delivery or proxies. See [Release guide](RELEASE.md).
+- Both public downloads for the first beta matched the verified files. Windows publisher signing, an upgrade through the public channel and proxy behavior still need verification. See [Release guide](RELEASE.md).
 - A disk that gets full halfway wasn't made. Too little room beforehand is tested, and so is a write that fails, each by itself.
 - Interrupting setup simulates a process crash. It does not reproduce the loss of pending disk writes during a power failure.
 - Installing after Quit uses the same steps, but nothing in a test can press Quit in the tray.
 - It doesn't look at whether the internet is paid by the megabyte. A download that broke off starts from the beginning.
+- On Mac the Dock’s Quit action can bypass the busy-agent prompt. The pinned runtime exposes only a final notification for this path. Use Command-Q or the application menu to check for active agents first. Test both paths on a Mac.
+- Mac shortcuts and browser routing passed simulated checks. Dock reopen, Command-Q while busy, Command shortcuts, detached chats and profile isolation still need a native Mac run. Custom data folders require macOS 14 or later. Moving such a folder changes its WebKit profile, so prior drafts may be unavailable.
 - macOS and Linux don't look for updates.
 - `packaging/test-update.mjs` doesn't run on GitHub yet, only by hand.
 - No "skip this version": only looking can be switched off.
@@ -354,3 +399,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 ## Windows permissions
 
 Run Savrion without administrator privileges. It does not currently warn when started as administrator. An elevated engine can give agents and other software running under your account more access than intended. Elevated operation is untested.
+
+### Large histories
+
+Measure the first start without a chat index separately from later starts. The 5,000-task Windows test uses short synthetic chats. It does not cover long real projects.

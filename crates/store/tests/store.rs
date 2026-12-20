@@ -10,6 +10,29 @@ fn id(s: &str) -> Id {
     s.to_string()
 }
 
+#[test]
+fn scheduled_first_message_is_not_a_legacy_sendable_queue_entry() {
+    let d = tempfile::tempdir().unwrap();
+    let mut t = task("later");
+    t.state = TaskState::Answered;
+    t.queue.push(
+        serde_json::from_value(serde_json::json!({
+            "id":"pending","text":"Review later","files":[],"when":"after_step",
+            "schedule":{"at":1900000000000u64,"review":true,"revision":"draft"}
+        }))
+        .unwrap(),
+    );
+    let s = Store::open(d.path()).unwrap();
+    s.put_task(&t, &Extra::default()).unwrap();
+    drop(s);
+    let list = fs::read_to_string(d.path().join("list.jsonl")).unwrap();
+    let row: serde_json::Value = serde_json::from_str(list.lines().last().unwrap()).unwrap();
+    assert_eq!(row["task"]["task"]["queue"], serde_json::json!([]));
+    let saved = Store::open(d.path()).unwrap().tasks().unwrap().remove(0).0;
+    assert_eq!(saved.queue, t.queue);
+    assert_eq!(serde_json::to_value(&saved.queue[0]).unwrap()["schedule"]["revision"], "draft");
+}
+
 fn said(text: &str) -> Body {
     Body::Agent { id: id("m"), text: text.into() }
 }
@@ -69,6 +92,7 @@ fn task(name: &str) -> Task {
         no_undo: vec![],
         beside: vec![],
         subagents: 0,
+        subagent_model: None,
         asked_by: None,
         put: Put::default(),
         solve: None,
@@ -204,7 +228,10 @@ fn the_list_survives_and_shrinks() {
         copy: "C:/copies/a".into(),
         start: "abc".into(),
         turn: 4,
+        removing: vec!["waiting".into()],
+        interrupted_chat: Some("chat".into()),
         handover: None,
+        pending_handoff: None,
         merged: true,
         before_plan: None,
         old: None,
@@ -441,6 +468,7 @@ fn messages_in_the_queue_leave_no_secrets_behind() {
         files: vec![],
         when: When::WhenDone,
         until: None,
+        schedule: None,
         limit: None,
     };
     let mut t = task("a");
@@ -490,6 +518,7 @@ fn hiding_and_saving_at_the_same_time() {
             files: vec![],
             when: When::Now,
             until: None,
+            schedule: None,
             limit: None,
         }];
         std::thread::scope(|x| {
@@ -579,6 +608,7 @@ fn child_saves_until_killed() {
             files: vec![],
             when: When::Now,
             until: None,
+            schedule: None,
             limit: None,
         }];
         s.put_task(&t, &Extra::default()).unwrap();
@@ -686,6 +716,7 @@ fn measure() {
             files: vec![],
             when: When::Now,
             until: None,
+            schedule: None,
             limit: None,
         }];
         s.put_task(&t, &Extra::default()).unwrap();
@@ -733,4 +764,202 @@ fn a_branch_has_the_first_part_and_the_old_chat_stays_whole() {
     drop(s);
     let s = Store::open(d.path()).unwrap();
     assert_eq!(s.read(&id("new"), None, 100).unwrap().0.len(), 5);
+}
+
+#[cfg(windows)]
+#[test]
+fn listing_old_chats_needs_only_read_access_to_complete_events() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let t = task("archived");
+    let s = Store::open(d.path()).unwrap();
+    s.put_task(&t, &Extra::default()).unwrap();
+    s.append(&t.id, &t.chat, 1, None, said("hello")).unwrap();
+    drop(s);
+    fs::remove_file(d.path().join("index.db")).unwrap();
+    let path = d.path().join("chats").join(&t.chat).join("events.jsonl");
+    let reader = fs::OpenOptions::new().read(true).share_mode(1).open(&path).unwrap();
+    let s = Store::open(d.path()).unwrap();
+    assert_eq!(s.tasks().unwrap()[0].0.seq, 1);
+    drop(reader);
+    // Listing a dormant task should leave no open handle behind.
+    drop(fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap());
+    assert_eq!(s.append(&t.id, &t.chat, 2, None, said("again")).unwrap().seq, 2);
+}
+
+#[test]
+#[ignore = "manual timing on a private scratch folder"]
+fn rebuild_many_finished_chats() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let rows: Vec<_> = (0..500).map(|i| (task(&format!("old{i}")), Extra::default())).collect();
+    s.put_tasks(&rows).unwrap();
+    for (t, _) in &rows {
+        let dir = d.path().join("chats").join(&t.chat);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("events.jsonl"), b"{\"seq\":1}\n{\"seq\":2}\n").unwrap();
+    }
+    drop(s);
+    for pass in ["rebuild", "indexed"] {
+        let start = Instant::now();
+        let tasks = Store::open(d.path()).unwrap().tasks().unwrap();
+        println!("{pass} 500 chats {:?}", start.elapsed());
+        assert_eq!(tasks.len(), 500);
+        assert!(tasks.iter().all(|(t, _)| t.seq == 2));
+    }
+}
+
+#[test]
+fn listing_after_an_interrupted_write_repairs_only_the_incomplete_tail() {
+    for missing in [1, 4] {
+        let d = tempfile::tempdir().unwrap();
+        let t = task("recover");
+        let s = Store::open(d.path()).unwrap();
+        s.put_task(&t, &Extra::default()).unwrap();
+        for n in 1..=2 {
+            s.append(&t.id, &t.chat, n, None, said("hello")).unwrap();
+        }
+        drop(s);
+        let path = d.path().join("chats").join(&t.chat).join("events.jsonl");
+        let original = fs::read(&path).unwrap();
+        fs::write(&path, &original[..original.len() - missing]).unwrap();
+        let s = Store::open(d.path()).unwrap();
+        let retained = if missing == 1 { 2 } else { 1 };
+        assert_eq!(s.tasks().unwrap()[0].0.seq, retained);
+        let repaired = fs::read(&path).unwrap();
+        assert_eq!(repaired.last(), Some(&b'\n'));
+        assert!(original.starts_with(&repaired));
+        assert_eq!(s.append(&t.id, &t.chat, 3, None, said("continued")).unwrap().seq, retained + 1);
+        assert_eq!(s.read(&t.chat, None, 10).unwrap().0.len(), retained as usize + 1);
+    }
+}
+
+#[test]
+fn rebuilding_a_missing_index_groups_small_chats() {
+    let d = tempfile::tempdir().unwrap();
+    let rows: Vec<_> = (0..256).map(|i| (task(&format!("old{i}")), Extra::default())).collect();
+    let s = Store::open(d.path()).unwrap();
+    s.put_tasks(&rows).unwrap();
+    drop(s);
+    for (t, _) in &rows {
+        let dir = d.path().join("chats").join(&t.chat);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("events.jsonl"), b"{\"seq\":1}\n{\"seq\":2}\n").unwrap();
+    }
+    let s = Store::open(d.path()).unwrap();
+    let tasks = s.tasks().unwrap();
+    assert_eq!(tasks.len(), rows.len());
+    assert!(tasks.iter().all(|(t, _)| t.seq == 2));
+    // A transaction per chat would write the same index pages hundreds of times.
+    let bytes = fs::metadata(d.path().join("index.db-wal")).unwrap().len();
+    assert!(bytes < 1024 * 1024, "{bytes} bytes for 512 short events");
+}
+
+#[test]
+fn rebuilding_a_batch_keeps_good_missing_and_interrupted_chats_separate() {
+    let d = tempfile::tempdir().unwrap();
+    let rows = ["complete", "missing", "partial"].map(|name| (task(name), Extra::default()));
+    let s = Store::open(d.path()).unwrap();
+    s.put_tasks(&rows).unwrap();
+    drop(s);
+    for (i, body) in [(0, "{\"seq\":3}\n"), (2, "{\"seq\":5}\n{\"seq\":")] {
+        let dir = d.path().join("chats").join(&rows[i].0.chat);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("events.jsonl"), body).unwrap();
+    }
+    let s = Store::open(d.path()).unwrap();
+    for (t, _) in s.tasks().unwrap() {
+        let seq = match t.id.as_str() {
+            "complete" => 3,
+            "missing" => 0,
+            "partial" => 5,
+            _ => panic!("unexpected task"),
+        };
+        assert_eq!(t.seq, seq);
+        assert_eq!(s.append(&t.id, &t.chat, 1, None, said("again")).unwrap().seq, seq + 1);
+    }
+    drop(s);
+    let s = Store::open(d.path()).unwrap();
+    let mut seq: Vec<_> = s.tasks().unwrap().iter().map(|(t, _)| t.seq).collect();
+    seq.sort();
+    assert_eq!(seq, [1, 4, 6]);
+}
+
+#[test]
+fn a_failed_batch_releases_readers_and_retries_other_chats() {
+    let d = tempfile::tempdir().unwrap();
+    let rows: Vec<_> = (0..256).map(|i| (task(&format!("batch{i}")), Extra::default())).collect();
+    let s = Store::open(d.path()).unwrap();
+    s.put_tasks(&rows).unwrap();
+    drop(s);
+    for (t, _) in &rows {
+        let dir = d.path().join("chats").join(&t.chat);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("events.jsonl"), b"{\"seq\":3}\n").unwrap();
+    }
+    let db = rusqlite::Connection::open(d.path().join("index.db")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER stop_batch BEFORE INSERT ON chats
+        WHEN NEW.chat = 'chat-batch0' BEGIN SELECT RAISE(FAIL, 'test failure'); END;",
+    )
+    .unwrap();
+    drop(db);
+    let s = Store::open(d.path()).unwrap();
+    let tasks = s.tasks().unwrap();
+    assert_eq!(tasks.len(), rows.len());
+    assert!(tasks.iter().all(|(t, _)| t.seq == 3));
+}
+
+#[test]
+fn replay_preserves_updated_and_recreated_task_order() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let rows: Vec<_> = (0..256).map(|i| (task(&format!("row{i}")), Extra::default())).collect();
+    s.put_tasks(&rows).unwrap();
+    for i in [3, 0, 3, 100, 255] {
+        s.drop_task(&rows[i].0.id).unwrap();
+    }
+    let mut again = rows[3].clone();
+    again.0.title = "Recreated".into();
+    again.1.turn = 72;
+    let mut changed = rows[254].clone();
+    changed.0.title = "Updated".into();
+    changed.1.turn = 11;
+    s.put_tasks(&[again, changed, rows[0].clone()]).unwrap();
+    let live = s.tasks().unwrap();
+    assert_eq!(live.len(), 254);
+    assert_eq!(live[251].0.title, "Updated");
+    assert_eq!(live[252].0.title, "Recreated");
+    assert_eq!(live[253].0.id, "row0");
+    drop(s);
+    let reopened = Store::open(d.path()).unwrap().tasks().unwrap();
+    assert_eq!(reopened, live);
+}
+
+#[test]
+fn parallel_rebuild_keeps_sequence_numbers_across_missing_and_torn_files() {
+    let dir = tempfile::tempdir().unwrap();
+    // Uneven groups, with a different gap in every worker's input.
+    let rows: Vec<_> = (0..1031).map(|i| (task(&format!("parallel{i}")), Extra::default())).collect();
+    let s = Store::open(dir.path()).unwrap();
+    s.put_tasks(&rows).unwrap();
+    drop(s);
+    for (i, (task, _)) in rows.iter().enumerate() {
+        if i % 127 == 0 {
+            continue;
+        }
+        let folder = dir.path().join("chats").join(&task.chat);
+        fs::create_dir(&folder).unwrap();
+        let tail = if i % 113 == 0 { "{\"seq\":" } else { "" };
+        fs::write(folder.join("events.jsonl"), format!("{{\"seq\":{}}}\n{tail}", i + 1)).unwrap();
+    }
+    for _ in 0..2 {
+        let s = Store::open(dir.path()).unwrap();
+        let restored = s.tasks().unwrap();
+        assert_eq!(restored.len(), rows.len());
+        for (i, (task, _)) in restored.iter().enumerate() {
+            assert_eq!(task.id, rows[i].0.id);
+            assert_eq!(task.seq, if i % 127 == 0 { 0 } else { i as u64 + 1 });
+        }
+    }
 }

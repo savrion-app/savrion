@@ -36,10 +36,12 @@ impl Worker {
             return;
         }
         let one = match &mut self.subagents {
-            Some(all) => all.add(e).cloned(),
+            Some(all) => all.add(e, self.task.agent, self.e.fake).cloned(),
             // The first one since this worker began. Those from before are in the chat, with this line as the last.
             none => {
-                let all = Subagents::read(&self.e.store, &self.task.chat).unwrap_or_default();
+                let all =
+                    Subagents::read(&self.e.store, &self.task.chat, self.task.agent, self.e.fake)
+                        .unwrap_or_default();
                 none.insert(all).changed_by(e.seq).cloned()
             }
         };

@@ -12,6 +12,21 @@ pub struct Lines {
 }
 
 impl Lines {
+    /// A temporary reader for rebuilding the index. Only the normal writer repairs a torn tail.
+    pub fn complete(path: &Path) -> Result<Option<Lines>> {
+        let file = match File::open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let len = file.metadata()?.len();
+        let mut lines = Lines { file, len };
+        if len != 0 && lines.read(len - 1, len)? != b"\n" {
+            return Ok(None);
+        }
+        Ok(Some(lines))
+    }
+
     /// Opens or makes the file. A line that was cut off by a crash is taken away: `append` never returned for it.
     pub fn open(path: &Path) -> Result<Lines> {
         let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path);
@@ -77,7 +92,10 @@ impl Lines {
     pub fn scan(&mut self, from: u64, mut each: impl FnMut(u64, &[u8]) -> Result<()>) -> Result<()> {
         self.file.seek(SeekFrom::Start(from))?;
         let mut pos = from;
-        let mut reader = BufReader::with_capacity(1 << 20, &self.file).take(self.len - from);
+        // Most chats are much smaller than the maximum scan buffer.
+        let remaining = self.len - from;
+        let capacity = remaining.clamp(1, 1 << 20) as usize;
+        let mut reader = BufReader::with_capacity(capacity, &self.file).take(remaining);
         let mut line = Vec::new();
         while reader.read_until(b'\n', &mut line)? > 0 {
             each(pos, &line)?;

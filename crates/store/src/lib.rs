@@ -47,9 +47,18 @@ pub struct Extra {
     /// The commit the task began with.
     pub start: String,
     pub turn: u32,
+    /// Requests to remove messages that may already have reached the agent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removing: Vec<Id>,
+    /// After a worker panic, only an explicit retry can replay this chat's message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interrupted_chat: Option<Id>,
     /// After a move to another agent: the handover and the file with notes, sent along with the next message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handover: Option<(String, PathBuf)>,
+    /// Old route until the matching agent.moved line is durable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_handoff: Option<Box<PendingHandoff>>,
     /// Its work is in the project. The next message begins with the newest code, and what changes is counted from there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub merged: bool,
@@ -75,6 +84,17 @@ pub struct Extra {
     /// The chat is back already, and the files aren't yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub going: Option<Going>,
+}
+
+/// Only the destination. The handover text itself lives in the masked chat line.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PendingHandoff {
+    pub seq: u64,
+    pub agent: protocol::AgentKind,
+    pub account: Id,
+    pub model: Option<String>,
+    pub effort: Option<protocol::Effort>,
+    pub file: PathBuf,
 }
 
 /// How a task was when the user went back from there.
@@ -158,7 +178,14 @@ pub struct Old {
 #[allow(clippy::large_enum_variant)] // lives for one line at a time
 enum Item {
     Project(Project),
-    Task { task: Task, extra: Extra },
+    Task {
+        task: Task,
+        extra: Extra,
+        // Older engines treat a queued first message as ready when the user types again.
+        // Store a scheduled draft separately, after the usual masking of text and paths.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        scheduled: Vec<protocol::Queued>,
+    },
     DropProject(Id),
     DropTask(Id),
 }
@@ -198,6 +225,18 @@ pub struct Store {
     /// Chats with something new that was said.
     said: Mutex<BTreeSet<Id>>,
     _lock: File,
+}
+
+// Small lists are quicker to read directly. Only large Windows rebuilds
+// benefit from extra concurrent file opens. The queue stays at four files.
+fn index_readers(count: usize) -> usize {
+    if count < 128 {
+        1
+    } else if cfg!(windows) && count >= 1024 {
+        8
+    } else {
+        4
+    }
 }
 
 impl Store {
@@ -485,6 +524,14 @@ impl Store {
     /// save the task.
     pub fn tasks(&self) -> Result<Vec<(Task, Extra)>> {
         let mut tasks = held(&self.list).tasks.clone();
+        // Rebuild only before any chat has been handed out. Keep the map closed
+        // to writers while reading files, then use normal per-chat checks below.
+        if tasks.len() > 1 {
+            let chats = held(&self.chats);
+            if chats.is_empty() {
+                let _ = self.rebuild_empty_index(&tasks);
+            }
+        }
         for (t, _) in &mut tasks {
             // One broken chat must not take the other tasks along.
             if let Ok(seq) = self.seq(&t.chat) {
@@ -492,6 +539,51 @@ impl Store {
             }
         }
         Ok(tasks)
+    }
+
+    // The index is disposable. If a batch fails, the regular seq path retries
+    // each chat independently, including any interrupted last writes.
+    fn rebuild_empty_index(&self, tasks: &[(Task, Extra)]) -> Result<()> {
+        let mut db = held(&self.index);
+        if db.query_row("SELECT EXISTS(SELECT 1 FROM chats)", [], |r| r.get::<_, bool>(0))? {
+            return Ok(());
+        }
+        // File opens can block for several milliseconds apiece on Windows.
+        // Overlap those waits on large rebuilds, keeping just one database writer.
+        let open = |(task, _): &(Task, Extra)| {
+            file_name(&task.chat).ok()?;
+            Lines::complete(&self.events(&task.chat)).ok().flatten().map(|lines| (task.chat.clone(), lines))
+        };
+        let mut write = |files: &mut dyn Iterator<Item = (Id, Lines)>| -> Result<()> {
+            let mut files = files.peekable();
+            while files.peek().is_some() {
+                let tx = db.transaction()?;
+                for (chat, mut lines) in files.by_ref().take(128) {
+                    index_lines(&tx, &chat, &mut lines, false)?;
+                }
+                tx.commit()?;
+            }
+            Ok(())
+        };
+        let readers = index_readers(tasks.len());
+        if readers == 1 {
+            return write(&mut tasks.iter().filter_map(open));
+        }
+        std::thread::scope(|scope| {
+            let (send, receive) = std::sync::mpsc::sync_channel(4);
+            for group in tasks.chunks(tasks.len().div_ceil(readers)) {
+                let send = send.clone();
+                std::thread::Builder::new().spawn_scoped(scope, move || {
+                    for file in group.iter().filter_map(open) {
+                        if send.send(file).is_err() {
+                            break;
+                        }
+                    }
+                })?;
+            }
+            drop(send);
+            write(&mut receive.into_iter())
+        })
     }
 
     /// Cheap when nothing but `seq` changed: then nothing is written.
@@ -512,7 +604,7 @@ impl Store {
             }
             read = old.queue.iter().any(|q| !task.queue.iter().any(|n| n.id == q.id));
         }
-        list.put(Item::Task { task, extra: x.clone() })?;
+        list.put(Item::task(task, x.clone()))?;
         if read {
             // The task itself is safe already. If this fails, the next message tries it again.
             let _ = list.write_again();
@@ -523,7 +615,7 @@ impl Store {
     /// Many tasks at once, with one flush for all of them.
     pub fn put_tasks(&self, tasks: &[(Task, Extra)]) -> Result<()> {
         let mut list = held(&self.list);
-        let rows = tasks.iter().map(|(task, extra)| Item::Task { task: task.clone(), extra: extra.clone() });
+        let rows = tasks.iter().map(|(task, extra)| Item::task(task.clone(), extra.clone()));
         list.put_all(rows.collect())
     }
 
@@ -591,26 +683,44 @@ impl Store {
             {
                 return Ok(seq);
             }
+            // Keep the chat lock while indexing, but do not keep thousands of writers
+            // open after a rebuild. A torn tail or damaged index takes the repair path.
+            if let Some(mut lines) = Lines::complete(&self.events(chat))?
+                && let Ok(seq) = catch_up(&mut held(&self.index), chat, &mut lines, true)
+            {
+                return Ok(seq);
+            }
             self.load(chat, &mut c, false)?;
         }
         Ok(c.seq)
     }
 }
 
+impl Item {
+    fn task(mut task: Task, extra: Extra) -> Self {
+        let scheduled = task.queue.extract_if(.., |q| q.schedule.is_some()).collect();
+        Self::Task { task, extra, scheduled }
+    }
+}
+
 impl List {
     fn open(path: &Path) -> Result<List> {
         let mut lines = Lines::open(path)?;
-        let (mut strange, mut rows) = (Vec::new(), Vec::new());
+        // Apply each row as it arrives. Keeping old versions until the end of
+        // the scan costs memory, and searching the list per row is quadratic.
+        let mut positions = HashMap::new();
+        let mut list =
+            List { path: path.into(), lines: None, strange: Vec::new(), projects: Vec::new(), tasks: Vec::new() };
         lines.scan(0, |_, line| {
             match serde_json::from_slice::<Row>(line) {
-                Ok(row) => rows.push(row.item),
-                Err(_) => strange.extend_from_slice(line),
+                Ok(row) => list.take(row.item, Some(&mut positions)),
+                Err(_) => list.strange.extend_from_slice(line),
             }
             Ok(())
         })?;
         let len = lines.len;
-        let mut list = List { path: path.into(), lines: Some(lines), strange, projects: Vec::new(), tasks: Vec::new() };
-        rows.into_iter().for_each(|item| list.take(item));
+        list.lines = Some(lines);
+        drop(positions);
         // Most lines are old states by now. Without success we simply go on with the long file.
         if len > 1 << 20 && len > 4 * list.fresh()?.len() as u64 {
             let _ = list.write_again();
@@ -622,7 +732,7 @@ impl List {
     fn fresh(&self) -> Result<Vec<u8>> {
         let mut fresh = self.strange.clone();
         let projects = self.projects.iter().cloned().map(Item::Project);
-        let tasks = self.tasks.iter().cloned().map(|(task, extra)| Item::Task { task, extra });
+        let tasks = self.tasks.iter().cloned().map(|(task, extra)| Item::task(task, extra));
         for item in projects.chain(tasks) {
             serde_json::to_writer(&mut fresh, &Row { v: V, item })?;
             fresh.push(b'\n');
@@ -658,22 +768,46 @@ impl List {
             lines.append(serde_json::to_vec(row)?, last).context("can't save the list of tasks")?;
         }
         self.lines = Some(lines);
-        rows.into_iter().for_each(|row| self.take(row.item));
+        rows.into_iter().for_each(|row| self.take(row.item, None));
         Ok(())
     }
 
-    fn take(&mut self, item: Item) {
+    fn take(&mut self, item: Item, positions: Option<&mut HashMap<Id, usize>>) {
         match item {
             Item::Project(p) => match self.projects.iter_mut().find(|o| o.id == p.id) {
                 Some(old) => *old = p,
                 None => self.projects.push(p),
             },
-            Item::Task { task, extra } => match self.tasks.iter_mut().find(|(o, _)| o.id == task.id) {
-                Some(old) => *old = (task, extra),
-                None => self.tasks.push((task, extra)),
-            },
+            Item::Task { mut task, extra, scheduled } => {
+                if !scheduled.is_empty() {
+                    task.queue.splice(..0, scheduled);
+                }
+                let old = match positions {
+                    Some(by_id) => {
+                        let next = self.tasks.len();
+                        let index = *by_id.entry(task.id.clone()).or_insert(next);
+                        self.tasks.get_mut(index)
+                    }
+                    None => self.tasks.iter_mut().find(|(o, _)| o.id == task.id),
+                };
+                match old {
+                    Some(slot) => *slot = (task, extra),
+                    None => self.tasks.push((task, extra)),
+                }
+            }
             Item::DropProject(id) => self.projects.retain(|p| p.id != id),
-            Item::DropTask(id) => self.tasks.retain(|(t, _)| t.id != id),
+            Item::DropTask(id) => {
+                self.tasks.retain(|(t, _)| t.id != id);
+                if let Some(by_id) = positions
+                    && let Some(removed) = by_id.remove(&id)
+                {
+                    for index in by_id.values_mut() {
+                        if *index > removed {
+                            *index -= 1;
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -744,9 +878,15 @@ fn add_to_index(db: &mut Connection, chat: &Id, seq: u64, from: u64, to: u64) ->
 /// Gives back the last `seq`.
 fn catch_up(db: &mut Connection, chat: &Id, lines: &mut Lines, check: bool) -> Result<u64> {
     let tx = db.transaction()?;
+    let seq = index_lines(&tx, chat, lines, check)?;
+    tx.commit()?;
+    Ok(seq)
+}
+
+fn index_lines(tx: &Connection, chat: &Id, lines: &mut Lines, check: bool) -> Result<u64> {
     tx.execute("INSERT OR IGNORE INTO chats(chat, len, seq) VALUES(?, 0, 0)", [chat])?;
-    let (n, mut len, mut seq) = known(&tx, chat)?.context("the index lost a chat")?;
-    if len > lines.len || (check && len > 0 && !last_line_fits(&tx, n, len, lines)?) {
+    let (n, mut len, mut seq) = known(tx, chat)?.context("the index lost a chat")?;
+    if len > lines.len || (check && len > 0 && !last_line_fits(tx, n, len, lines)?) {
         tx.execute("DELETE FROM lines WHERE n = ?", [n])?;
         (len, seq) = (0, 0);
     }
@@ -767,7 +907,6 @@ fn catch_up(db: &mut Connection, chat: &Id, lines: &mut Lines, check: bool) -> R
         }
         tx.execute("UPDATE chats SET len = ?, seq = ? WHERE n = ?", params![lines.len, seq, n])?;
     }
-    tx.commit()?;
     Ok(seq)
 }
 
@@ -963,6 +1102,19 @@ pub fn now() -> Time {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn index_readers_are_bounded_and_only_scale_for_large_rebuilds() {
+        for n in [0, 1, 127] {
+            assert_eq!(index_readers(n), 1);
+        }
+        for n in [128, 256, 1023] {
+            assert_eq!(index_readers(n), 4);
+        }
+        for n in [1024, 5000, usize::MAX] {
+            assert_eq!(index_readers(n), if cfg!(windows) { 8 } else { 4 });
+        }
+    }
 
     /// No type of today gets here. A new one with a fixed word in a field that `hide::OURS` doesn't know would.
     #[test]

@@ -103,6 +103,7 @@ enum Halt {
 }
 
 struct Fake {
+    subagent_model: Option<String>,
     rx: UnboundedReceiver<In>,
     out: UnboundedSender<Out>,
     how: Start,
@@ -149,13 +150,14 @@ enum Next {
 
 const LEFT_OUT: &str = "Okay, I left that out. Tell me how you want to go on.";
 
-pub fn start(how: Start) -> Session {
+pub fn start(how: Start, subagent_model: Option<String>) -> Session {
     let (tx, rx) = unbounded_channel();
     let (out, out_rx) = unbounded_channel();
     let speed = setting(&how, "SAVRION_FAKE_SPEED")
         .and_then(|s| s.parse().ok())
         .unwrap_or(1.0);
     let mut fake = Fake {
+        subagent_model,
         page: page::Page::new(how.plugs.page.clone()),
         rx,
         out,
@@ -280,7 +282,7 @@ impl Fake {
                 first = false;
                 let played = match next {
                     Next::Play(name, from) => self.play(name, from).await,
-                    Next::LeftOut => self.say(LEFT_OUT).await.map_err(End::Halt),
+                    Next::LeftOut => self.left_out().await.map_err(End::Halt),
                     Next::Knows => self.say(&self.memory.words()).await.map_err(End::Halt),
                     Next::Append(file) => self.append(file).await.map_err(End::Halt),
                     Next::Run(command) => self.run(command).await.map_err(End::Halt),
@@ -491,7 +493,7 @@ impl Fake {
                         parent: None,
                         asked: None,
                         role: None,
-                        model: None,
+                        model: self.subagent_model.clone(),
                         stop: false,
                     });
                     self.helper = Some(id);
@@ -743,6 +745,18 @@ impl Fake {
             full: None,
             code,
         });
+        self.after_step().await?;
+        Ok(true)
+    }
+
+    // A replacement denial finishes the interrupted step without running it again.
+    // Take its queued follow-ups before announcing the end of the turn.
+    async fn left_out(&mut self) -> Result<(), Halt> {
+        self.say(LEFT_OUT).await?;
+        self.after_step().await
+    }
+
+    async fn after_step(&mut self) -> Result<(), Halt> {
         while let Some(i) = self
             .queue
             .iter()
@@ -757,7 +771,7 @@ impl Fake {
             self.say(&format!("Got it, I'll take that along: \"{text}\""))
                 .await?;
         }
-        Ok(true)
+        Ok(())
     }
 
     async fn question(&mut self, kind: QuestionKind, parts: Vec<Part>) -> Result<(), Halt> {

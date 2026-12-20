@@ -19,6 +19,8 @@ static class StandIn {
     }
     // The line that starts Savrion with Windows goes. In a test that is a file.
     if (args.Length == 1 && args[0] == "--uninstall") {
+      // An inherited test position would make startup::kept skip the real startup entry.
+      if (Environment.GetEnvironmentVariable("SAVRION_POS") != null) return 7;
       File.Delete(Path.Combine(Environment.GetEnvironmentVariable("SAVRION_DATA"), "startup.txt")); return 0;
     }
     // Setup starts Savrion again.

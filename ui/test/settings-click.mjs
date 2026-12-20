@@ -37,6 +37,99 @@ try {
     did('privacy covers automatic checks, drafts and sign-in details')
     if (process.argv[2] === 'privacy') return
 
+    await named('.side-l .nav', 'General')
+    const sound = '[role="switch"][aria-label="Notification sounds"]'
+    const checked = (on) => until(p, `document.querySelector('${sound}')?.getAttribute("aria-checked") === "${on}"`, 'sounds ' + on)
+    await until(p, `document.querySelector('${sound}')`, 'sound switch')
+    assert.equal(await p.run(`document.querySelector('${sound}').getAttribute("aria-checked")`), 'false', 'sound starts off')
+    did('notification sounds start off on a fresh profile')
+    await p.run(`document.querySelector('${sound}').focus()`)
+    await p.key('Tab')
+    const soundFocused = () => p.run(`document.activeElement === document.querySelector('${sound}')`)
+    assert.equal(await soundFocused(), false)
+    await p.key('Tab', { shift: true })
+    assert.equal(await soundFocused(), true)
+    await p.key('Enter')
+    await checked(true)
+    assert.equal(await soundFocused(), true)
+    await p.key(' ')
+    await checked(false)
+    assert.equal(await soundFocused(), true)
+    await p.key(' ')
+    await checked(true)
+    did('Tab, Shift+Tab, Enter and Space keep focus and change both choices')
+    await named('.side-l .nav', 'Privacy')
+    await named('.side-l .nav', 'General')
+    await checked(true)
+    await click(sound)
+    await checked(false)
+    await named('.side-l .nav', 'Privacy')
+    await named('.side-l .nav', 'General')
+    await checked(false)
+    await click(sound)
+    await checked(true)
+    assert.deepEqual(p.errors, [])
+    did('notification sounds follow the switch across settings pages')
+    // Two copies of General share a simulated desktop profile, just like separate windows.
+    await p.run(() => {
+      const peer = document.createElement('iframe')
+      peer.id = 'peer'; peer.width = 1200; peer.height = 800; peer.src = '?full&still&keep'
+      document.body.append(peer)
+    })
+    const other = 'document.querySelector("#peer").contentDocument'
+    await until(p, `${other}.querySelector('.side-b .nav')`, 'second window')
+    await p.run(`if (!${other}.querySelector('aside[aria-label="Settings"]')) [...${other}.querySelectorAll('.side-b .nav')].at(-1).click()`)
+    const general = `[...${other}.querySelectorAll('.side-l .nav')].find(x => x.innerText.trim().startsWith('General'))`
+    await until(p, general, 'second settings')
+    await p.run(`${general}.click()`)
+    const peerSwitch = `${other}.querySelector('${sound}')`
+    const peerChecked = (on) => until(p, `${peerSwitch}?.getAttribute("aria-checked") === "${on}"`, 'second window sounds ' + on)
+    await peerChecked(true)
+    await click(sound)
+    await checked(false)
+    await peerChecked(false)
+    await p.run(`${peerSwitch}.click()`)
+    await peerChecked(true)
+    await checked(true)
+    await p.run(() => document.querySelector('#peer').remove())
+    did('two open settings pages follow each other when muted and unmuted')
+    if (process.argv[2] === 'sounds') {
+      const restart = async (value) => {
+        await p.open('?full&still&keep', true)
+        await until(p, () => document.querySelector('.side') && document.documentElement.dataset.parts !== undefined, 'after restart')
+        if (!(await has('aside[aria-label="Settings"]'))) await settings('General')
+        else await named('.side-l .nav', 'General')
+        await checked(value)
+      }
+      await restart(true)
+      did('the simulated desktop remembers an explicit opt-in after restart')
+      const failOnce = async (previous) => {
+        await p.run(() => {
+          const save = Storage.prototype.setItem
+          Storage.prototype.setItem = function (key, value) {
+            if (key !== 'demo-notification-sounds') return save.call(this, key, value)
+            Storage.prototype.setItem = save
+            throw new DOMException('Synthetic save failure', 'QuotaExceededError')
+          }
+        })
+        await p.run(`document.querySelector('${sound}').focus()`)
+        await p.key('Enter')
+        await until(p, () => document.querySelector('.toast')?.innerText.includes('Couldn’t save notification sounds. Try again.'), 'save failure message')
+        await checked(previous)
+        assert.equal(await soundFocused(), true)
+        await restart(previous)
+        await click(sound)
+        await checked(!previous)
+        await restart(!previous)
+      }
+      await failOnce(true)
+      did('a failed mute keeps the prior choice, then a successful mute persists across restart')
+      await failOnce(false)
+      did('a failed opt-in stays muted across restart, then retry succeeds')
+      assert.deepEqual(p.errors, [])
+      return
+    }
+
     await start(); await settings()
 
     // ---------- the icon in Windows

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './set-plugins.css'
 import { tell } from './ask'
 import { BroughtWindow } from './brought'
@@ -24,6 +24,12 @@ const fromOf = (o: PlugOf) => ({ you: 'Yours', project: 'From this project', plu
 const words = { works: 'Works', sign_in: 'Needs a sign-in', failed: 'Doesn’t work' }
 /// The worst of what its agents said. Works in one and not in the other is not "Works".
 const seenOf = (p: Plug) => { const l = live(p).flatMap((o) => (o.seen ? [o.seen.state] : [])); return l.find((s) => s.is === 'failed') ?? l.find((s) => s.is === 'sign_in') ?? l[0] }
+// A remembered failure on a disabled or unapproved connection needs no action here.
+const issue = (p: Plug) => {
+  if (p.kind !== 'server' || (free(p).length ? !isOn(p) : asksOf(p))) return
+  const state = seenOf(p)?.is
+  if (state === 'failed' || state === 'sign_in') return state
+}
 
 /// Why there is no switch, in a few words. The whole reason stands under it.
 const asksOf = (p: Plug) => { const l = p.of.flatMap((o) => (o.brought && o.brought !== 'yes' ? [o.brought] : [])); return l.find((s) => s === 'changed') ?? l.find((s) => s === 'asks') ?? l[0] }
@@ -45,7 +51,7 @@ function Row({ p, q, act, where }: { p: Plug; q: string; act: Do; where: string 
   const from = [...new Set(p.of.map(fromOf))].join(', '), about = p.about || p.brings.join(', ')
   // One reason for all, or one for each agent that differs.
   const why = [...new Map(p.of.filter((o) => o.stuck).map((o) => [o.stuck!, o])).values()], mixed = can.length > 0 && p.of.some((o) => o.never || o.off || o.stuck)
-  const state: ReactNode = busy ? <><Mark s="work" />Checking</> : !can.length ? noSwitch(p) : !on ? 'Off' : seen ? <><Mark s={seen.is === 'works' ? 'ready' : seen.is === 'failed' ? 'fail' : 'warn'} />{words[seen.is]}</> : p.kind === 'server' ? 'Not checked yet' : ''
+  const state: ReactNode = busy ? <><Mark s="work" />Checking</> : !can.length && !issue(p) ? noSwitch(p) : !on ? 'Off' : seen ? <><Mark s={seen.is === 'works' ? 'ready' : seen.is === 'failed' ? 'fail' : 'warn'} />{words[seen.is]}</> : p.kind === 'server' ? 'Not checked yet' : ''
   return <div className={cx('pl', !on && 'off', open && 'open')} data-plug={p.id}>
     <div className="pl-r">
       <button type="button" className="pl-b" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -141,10 +147,27 @@ export function Plugins() {
   const w = useWorld(), projects = [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), [at, setAt] = useState<Id | null>(null), project = at && w.projects.has(at) ? at : null
   const [page, setPage] = useState<PlugPage | null>(null), [bad, setBad] = useState<Problem | null>(null), [q, setQ] = useState(''), [menu, setMenu] = useState(false), [add, setAdd] = useState(false), [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), [look, setLook] = useState(false), now = useRef(0), shownFor = useRef(project)
   shownFor.current = project
+  // A switch can move between Needs attention and Tool servers after a change.
+  const focused = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    const id = focused.current
+    focused.current = undefined
+    if (id && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>(`.pl-page [data-plug="${CSS.escape(id)}"] [role=switch]`)?.focus()
+    }
+  }, [page])
   // Only the last answer counts, and only for the project you look at.
   const put = async (f: () => ReturnType<typeof ask>, wrong = (p: Problem) => say(p.text)) => {
     const mine = ++now.current, from = project
-    try { const r = await f(); if (mine === now.current && from === shownFor.current && r.is === 'plugins') { setPage(r.page); setBad(null) } return true } catch (p) { wrong(p as Problem); return false }
+    try {
+      const r = await f()
+      if (mine === now.current && from === shownFor.current && r.is === 'plugins') {
+        focused.current = document.querySelector<HTMLElement>('.pl-page [data-plug]:has([role=switch]:focus-visible)')?.dataset.plug
+        setPage(r.page)
+        setBad(null)
+      }
+      return true
+    } catch (p) { wrong(p as Problem); return false }
   }
   const read = () => void put(() => ask({ cmd: 'plugins.read', args: { project } }), setBad)
   useEffect(() => { read() }, [project])
@@ -159,6 +182,14 @@ export function Plugins() {
   }
   const act: Do = { look: () => setLook(true), page: put, project, busy, check: (l) => void check(l) }, f = q.trim().toLowerCase()
   const plugs = page?.plugs ?? [], list = f ? plugs.filter((p) => [p.name, p.about, ...p.of.flatMap((o) => [fromOf(o), nameOf(o.agent)])].some((x) => x.toLowerCase().includes(f))) : plugs
+  const failed: Plug[] = [], signIn: Plug[] = [], rest: Plug[] = []
+  for (const p of list) {
+    const state = issue(p)
+    if (state === 'failed') failed.push(p)
+    else if (state === 'sign_in') signIn.push(p)
+    else rest.push(p)
+  }
+  const attention = [...failed, ...signIn]
   const servers = plugs.filter((p) => p.kind === 'server' && free(p).length > 0 && isOn(p))
   if (!page) return <div className="set-in">{bad ? <p className="nothing-s" role="alert">{bad.text} <B k="gho" h={26} onClick={read}>Try again</B></p> : <div className="wait-s tall" role="status" aria-label="Reading what Claude Code and Codex have" />}</div>
   return <div className="set-in pl-page">
@@ -174,8 +205,9 @@ export function Plugins() {
     {look && project && <BroughtWindow project={project} all close={(done) => { setLook(false); if (done) read() }} />}
     {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>{nameOf(t.agent)}: <code>{shownName(t.file)}</code> {t.why}</span></p>)}</div>}
     {add && <Add close={() => setAdd(false)} act={act} where={where} />}
+    {attention.length > 0 && <Kind key={`attention ${project}`} k="server" t="Needs attention" note="Open a connection to see what went wrong or how to sign in" list={attention} q={q.trim()} act={act} where={where} />}
     {!plugs.length && !add && !page.trouble.length ? <div className="none-s"><b>Nothing here yet</b><p>Claude Code and Codex have no skills, tool servers or plugins on this computer.</p></div>
       : f && !list.length ? <p className="nothing-s">Nothing with “{q.trim()}”.</p>
-        : kinds.map(([k, t, note]) => { const l = list.filter((p) => p.kind === k); return (!f || l.length > 0) && <Kind key={`${k} ${project}`} k={k} t={t} note={f ? count(l.length, 'result') : note} list={l} q={q.trim()} act={act} where={where} /> })}
+        : kinds.map(([k, t, note]) => { const l = rest.filter((p) => p.kind === k); return (l.length > 0 || (!f && (k !== 'server' || !attention.length))) && <Kind key={`${k} ${project}`} k={k} t={t} note={f ? count(l.length, 'result') : note} list={l} q={q.trim()} act={act} where={where} /> })}
   </div>
 }

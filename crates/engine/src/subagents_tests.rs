@@ -28,6 +28,61 @@ fn store() -> (tempfile::TempDir, Store) {
 }
 
 #[test]
+fn subagent_launchers_survive_handoffs() {
+    let (_tmp, s) = store();
+    put(&s, None, started("a", json!({"model":"gpt"})));
+    put(
+        &s,
+        None,
+        json!({"type":"agent.moved","data":{"from":"claude","to":"codex","model":null,"handover":"","notes":""}}),
+    );
+    put(&s, None, started("b", json!({"model":"opus"})));
+    put(&s, None, started("a", json!({"role":"review"})));
+    put(
+        &s,
+        None,
+        json!({"type":"chat.point","data":{"agent":"claude","model":null,"effort":null,"session":null,"at":null,"whole":true}}),
+    );
+    put(&s, None, started("c", json!({})));
+    let list = Subagents::read(&s, &"c".into(), AgentKind::Claude, false)
+        .unwrap()
+        .list(true);
+    let rows = serde_json::to_value(list).unwrap();
+    assert_eq!(rows[0]["agent"], "claude");
+    assert_eq!(rows[1]["agent"], "codex");
+    assert_eq!(rows[2]["agent"], "claude");
+    let mut legacy = rows[0].clone();
+    legacy.as_object_mut().unwrap().remove("agent");
+    let old: Subagent = serde_json::from_value(legacy).unwrap();
+    assert_eq!(old.agent, None);
+    let fake = Subagents::read(&s, &"c".into(), AgentKind::Claude, true).unwrap();
+    assert!(fake.list(true).iter().all(|row| row.agent.is_none()));
+}
+
+#[test]
+fn subagent_launchers_match_live_and_saved_events() {
+    let (_tmp, s) = store();
+    let mut live = Subagents::default();
+    let first = put(&s, None, started("a", json!({})));
+    let agent = AgentKind::Codex;
+    assert_eq!(live.add(&first, agent, false).unwrap().agent, Some(agent));
+    let unknown = put(
+        &s,
+        None,
+        json!({"type":"helper.done","data":{"id":"b","ok":true}}),
+    );
+    assert_eq!(live.add(&unknown, agent, false).unwrap().agent, None);
+    let saved = Subagents::read(&s, &"c".into(), agent, false).unwrap();
+    assert_eq!(saved.list(true), live.list(true));
+    let mut fake = Subagents::default();
+    assert_eq!(fake.add(&first, agent, true).unwrap().agent, None);
+    assert_eq!(
+        fake.add(&first, AgentKind::Fake, false).unwrap().agent,
+        None
+    );
+}
+
+#[test]
 fn the_list_says_what_each_one_does() {
     let (_tmp, s) = store();
     let begin = |id: &str, kind: &str, f: &str| json!({ "type": "step.started", "data": { "step": step(id, kind, f) } });
@@ -58,7 +113,7 @@ fn the_list_says_what_each_one_does() {
         json!({ "type": "question.asked", "data": { "question": question } }),
     );
 
-    let all = Subagents::read(&s, &"c".into()).unwrap();
+    let all = Subagents::read(&s, &"c".into(), AgentKind::Claude, false).unwrap();
     assert_eq!(all.working().count(), 2);
     let list = all.list(true);
     let (a, b) = (&list[0], &list[1]);
@@ -100,7 +155,9 @@ fn the_list_says_what_each_one_does() {
         None,
         json!({ "type": "helper.done", "data": { "id": "a", "ok": false, "end": "failed", "why": "No connection" } }),
     );
-    let list = Subagents::read(&s, &"c".into()).unwrap().list(true);
+    let list = Subagents::read(&s, &"c".into(), AgentKind::Claude, false)
+        .unwrap()
+        .list(true);
     assert_eq!((list[0].state, list[0].files), (SubagentState::Failed, 1));
     assert_eq!(list[0].said.as_deref(), Some("No connection"));
     assert_eq!((list[1].state, &list[1].asks), (SubagentState::Done, &None));
@@ -108,7 +165,7 @@ fn the_list_says_what_each_one_does() {
 
     // It goes on later, with the same number.
     put(&s, None, started("b", json!({})));
-    let again = Subagents::read(&s, &"c".into()).unwrap();
+    let again = Subagents::read(&s, &"c".into(), AgentKind::Claude, false).unwrap();
     assert_eq!(
         again.working().map(|s| s.id.as_str()).collect::<Vec<_>>(),
         ["b"]

@@ -2,7 +2,7 @@ import './palette.css'
 import { openFeedback, repo } from './feedback-open'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { tell } from './ask'
-import { putText } from './composer'
+import { fromSearch } from './composer'
 import { keysOpen } from './frame'
 import { B, clock, count, cx, Dialog, Icon, Mark, signOf } from './kit/kit'
 import { change, keyOf } from './theme'
@@ -184,9 +184,11 @@ const here = (): Project | undefined => {
 /// Puts your words in the box of a new task. Nothing starts until you send it.
 function write(text: string) {
   const at = view().at === 'new'
-  if (!at) keep.set('draft:new', text)
-  go({ at: 'new', project: here()?.id ?? '' })
-  setTimeout(() => { if (at) putText.f?.(text, []); act.focus?.() })
+  const result = fromSearch(text, at)
+  if (result === 'busy') return 'Check your existing draft in New task first. You can copy these words here.'
+  if (result === 'failed') return 'Couldn’t save this message. Copy your words or try again.'
+  if (!at) go({ at: 'new', project: here()?.id ?? '' })
+  setTimeout(() => { if (view().at === 'new') act.focus?.() })
 }
 
 // ---------- the window
@@ -228,7 +230,12 @@ function Window({ close }: { close: () => void }) {
     do: () => void bringBack([t]).then((ok) => { const now = world.tasks.get(t.id); if (ok && now) { say(`“${short(t.title)}” is back`); go({ at: 'chat', task: t.id }) } }),
   } : ({ key: t.id, lead: <Mark s={signOf(t.state)} />, name: t.title, sub: `${placeName(t)}, ${says(t)}`, end, go: 'Open', do: () => openTask(t), ask: t.question ? { t, q: t.question } : undefined })
   const action = (a: Action): Hit => ({ key: a.t, lead: a.icon === 'overview' ? <OwnIcon n="overview" z={15} /> : <Icon n={a.icon} z={15} />, name: a.t, end: a.keys, go: 'Do it', do: a.do })
-  const start: Hit = { key: ':start', lead: <Icon n="square-pen" z={15} />, name: `Start a task about ${q}`, go: 'Start a task', do: () => write(q) }
+  const [warning, warn] = useState('')
+  const start: Hit = { key: ':start', lead: <Icon n="square-pen" z={15} />, name: `Start a task about ${q}`, go: 'Start a task', do: () => {
+    const problem = write(q)
+    if (problem) warn(problem)
+    else close()
+  } }
 
   const line = (s: SaidLine): Hit[] => {
     const t = world.tasks.get(s.task)
@@ -256,7 +263,7 @@ function Window({ close }: { close: () => void }) {
     else for (const [i, title] of (['Tasks', 'Projects', 'Actions'] as const).entries()) { if (i === 2 && lines.length) groups.push({ title: 'In chats', hits: [...lines.slice(0, most), ...(lines.length > most ? [{ key: ':more', lead: <span className="dim"><Icon n="chevron-down" z={15} /></span>, name: `Show ${count(lines.length - most, 'more place')}`, go: 'Show', do: () => setEvery(q) }] : [])] }); const hits = i === 2 ? [...found[2], start] : found[i]; if (hits.length) groups.push({ title, hits }) }
   }
   const hits = groups.flatMap((g) => g.hits.filter((h) => h)), i = Math.min(at, hits.length - 1), cur = hits[i]
-  const take = (h: Hit | undefined) => { if (!h) return; if (h.key !== ':more') close(); h.do() }
+  const take = (h: Hit | undefined) => { if (!h) return; if (h.key !== ':more' && h.key !== ':start') close(); h.do() }
   const ask = cur?.ask && q ? cur.ask : undefined
   useLayoutEffect(() => { if (none) alt.current = [() => take(hits[0])]; else if (!ask) alt.current = [] })
   useLayoutEffect(() => { list.current?.querySelector('.hit.on')?.scrollIntoView({ block: 'nearest' }); if (i === 0 && list.current) list.current.scrollTop = 0 }, [i, text])
@@ -285,8 +292,8 @@ function Window({ close }: { close: () => void }) {
 
   return (
     <Dialog label="Search" close={close} className={cx('find', q && 'typed')}>
-      <div className="find-h"><Icon n="search" /><input ref={input} data-first role="combobox" aria-label="Search" aria-expanded aria-controls="find-l" aria-activedescendant={cur ? `find-${i}` : undefined} autoComplete="off" spellCheck={false} placeholder="Find a task, a project or something to do" value={text} onChange={(e) => { setText(e.target.value); setAt(0) }} />
-        {text && <B k="gho" h={26} icon="x" lab="Clear" onClick={() => { setText(''); setAt(0); input.current?.focus() }} />}</div>
+      <div className="find-h"><Icon n="search" /><input ref={input} data-first role="combobox" aria-label="Search" aria-expanded aria-controls="find-l" aria-activedescendant={cur ? `find-${i}` : undefined} autoComplete="off" spellCheck={false} placeholder="Find a task, a project or something to do" value={text} onChange={(e) => { setText(e.target.value); setAt(0); warn('') }} />
+        {text && <B k="gho" h={26} icon="x" lab="Clear" onClick={() => { setText(''); setAt(0); warn(''); input.current?.focus() }} />}</div>
       <div ref={list} className="find-l" id="find-l" role="listbox" aria-label="Results" onPointerDown={(e) => { if (!(e.target as Element).closest('button')) e.preventDefault() }}>
         {none && <div className="find-n"><b>Nothing is called “{q}”</b><span>{heard.fresh ? 'Looked at all names, and at everything that was said in your chats.' : 'Some chats are still being read. They come here by themselves.'}</span></div>}
         {groups.map((g, n) => {
@@ -301,7 +308,7 @@ function Window({ close }: { close: () => void }) {
           })}</div>
         })}
       </div>
-      <div className="find-f">{!q && groups[0]?.title === 'Last opened' && i === 0 && <small>Enter goes back to your last task</small>}<B k="pri" keys="Enter" onClick={() => take(cur)}>{cur?.go ?? 'Open'}</B></div>
+      <div className="find-f">{warning && <small role="alert">{warning}</small>}{!q && groups[0]?.title === 'Last opened' && i === 0 && <small>Enter goes back to your last task</small>}<B k="pri" keys="Enter" onClick={() => take(cur)}>{cur?.go ?? 'Open'}</B></div>
     </Dialog>
   )
 }

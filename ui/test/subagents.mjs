@@ -19,10 +19,108 @@ await withEdge(async (p) => {
   const n = (s) => p.run((s) => document.querySelectorAll(s).length, s), text = (s) => p.run((s) => document.querySelector(s)?.innerText ?? '', s)
   const sees = (t, s = 'body') => until(p, `(document.querySelector(${JSON.stringify(s)})?.innerText ?? '').includes(${JSON.stringify(t)})`, `${t} in ${s}`)
   const open = async (q, title = 'Dark mode', w = 1440, h = 900) => { await p.size(w, h); await p.open(q); await p.run(() => { window.asked = []; window.heard = (r) => window.asked.push(r) }); await until(p, `document.querySelector('.nav.task, .show-side') || document.querySelector('.side > .nav')`, 'the window'); await wait(150); if (!(await n('.nav.task'))) await (await n('.show-side') ? click('.show-side') : click('.side > .nav', 'New task')); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), title); await there('.subs-l .line') }
-  const names = () => p.run(() => [...document.querySelectorAll('.sa-n')].map((e) => e.innerText)), at = () => p.run(() => document.activeElement?.querySelector('.sa-n')?.innerText)
+  // Rows use content-visibility:auto. Their nodes can arrive before Edge paints their names.
+  const names = async () => {
+    await until(p, () => [...document.querySelectorAll('.sa-n')].every(e => e.innerText.trim()), 'subagent names painted')
+    return p.run(() => [...document.querySelectorAll('.sa-n')].map((e) => e.innerText))
+  }
+  const at = () => p.run(() => document.activeElement?.querySelector('.sa-n')?.innerText)
   // One that fails doesn't hide the others.
   const failed = []
   const part = async (name, f) => { if (only && only !== name) return; try { await f() } catch (e) { if (process.env.SHOT) writeFileSync(process.env.SHOT.replace('.png', `-${name.replaceAll(' ', '-')}.png`), await p.shot()); failed.push(name); p.errors.length = 0; return console.error(`not ok  ${name}\n${e.stack}`) } assert.deepEqual(p.errors.splice(0), [], name); console.log(`ok  ${name}`) }
+
+  await part('orbit', async () => {
+    const variants = (s) => p.run((s) => [...document.querySelectorAll(s + ' .orbit-planet')].map((e) => [e.dataset.planet, e.dataset.variant]), s)
+    await p.media({ 'prefers-color-scheme': 'dark', 'prefers-reduced-motion': 'no-preference' })
+    try {
+      await open('?full&still&subagents')
+      await click('.subs-l .line'); await there('.sa-h[data-sa="week"]')
+      const planets = await variants('.sa-h')
+      assert.equal(planets.length, await n('.sa-h'), 'one planet for each visible helper')
+      assert.equal(await n('.side .orbit-planet, .sa-all [aria-label="Needs you"]'), 0)
+      await there('.sa-h [data-planet="week"][data-state="working"]')
+      await there('.sa-h [data-planet="shots"][data-state="failed"]')
+      const week = `document.querySelector('.sa-h [data-planet="week"]')`
+      const moving = `${week}.getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect.getTiming().iterations === Infinity)`
+      await until(p, moving, 'visible working planet moves')
+      await p.run(`${week}.style.translate = '-200vw'`)
+      await until(p, `!${moving}`, 'offscreen planet rests')
+      await p.run(`${week}.style.removeProperty('translate')`)
+      await until(p, moving, 'working planet resumes')
+      await click('.sa-g', 'Finished'); await there('.sa-h [data-planet="month"][data-state="done"]')
+      const byId = new Map(await variants('.sa-h'))
+      assert.equal(byId.size, 10)
+      assert.equal(new Set(byId.values()).size, 10, 'ten distinct planets')
+      for (const [id, variant] of planets) assert.equal(byId.get(id), variant, 'expanding a group keeps its planets')
+      const same = async (s) => {
+        await there(s + ' .orbit-planet')
+        for (const [id, variant] of await variants(s)) {
+          assert.ok(byId.has(id) && variant, 'the helper in ' + s + ' also appears in the list')
+          assert.equal(variant, byId.get(id), 'stable planet in ' + s)
+        }
+      }
+      await same('.subs-l'); await same('.work .line')
+      await click('.sa-h', 'Week view'); await click('.sa-o .b', 'Open its chat'); await same('.sv-h')
+      await click('.sv-h .b', 'Back'); await click('.side > .nav', 'Overview'); await same('.ov-s')
+      await p.media({ 'prefers-color-scheme': 'light', 'prefers-reduced-motion': 'reduce' })
+      await open('?full&still&subagents&subask')
+      await click('.subs-l .line'); await there('.sa-h [data-planet="week"][data-state="needs"]')
+      assert.equal(await p.run(() => document.querySelector('.sa-h').closest('section').ariaLabel), 'Needs you')
+      assert.equal(await n('.sa-h[data-sa="week"]'), 1)
+      assert.equal(await text('.sa-sum'), 'Needs you: 1, 4 working, 1 failed')
+      assert.equal(await text('.subs-l b'), '5 subagents active', 'the total includes the helper waiting for an answer')
+      assert.ok(await p.run(() => { const s = document.querySelector('.sa-sum'); return s.scrollWidth <= s.clientWidth }), 'all status counts fit the panel heading')
+      assert.equal(await p.run(() => [...document.querySelectorAll('.sa-h .orbit-planet')].some((e) => e.getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect.getTiming().iterations === Infinity))), false, 'no looping motion with reduced motion')
+    } finally { await p.media({}) }
+  })
+
+  await part('orbit-motion', async () => {
+    // A real scroll, including a different helper coming into view while the tab is hidden.
+    // Mock only document.hidden. Freezing the whole browser would mask a running animation.
+    const hide = hidden => p.run(hidden => {
+      if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      else delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+    const loops = () => p.run(() => [...document.querySelectorAll('.sa-h .orbit-planet')].flatMap(el =>
+      el.getAnimations({ subtree: true }).filter(a => a.playState === 'running' && a.effect.getTiming().iterations === Infinity).map(a => a.animationName)))
+    const mode = value => p.run(v => {
+      if (v) document.documentElement.dataset.motion = v
+      else delete document.documentElement.dataset.motion
+    }, value)
+    const first = '.sa-h [data-state=working]'
+    const flying = `document.querySelector('${first}')?.getAnimations({ subtree: true }).some(a => a.animationName === 'orbit-flight' && a.playState === 'running')`
+    await p.media({ 'prefers-reduced-motion': 'no-preference' })
+    try {
+      await open('?full&fifty&still', 'Split')
+      await click('.subs-l .line')
+      await until(p, flying, 'first moon moves')
+      await hide(true)
+      assert.deepEqual(await loops(), [], 'hidden tab pauses moving planets')
+      await p.run(() => document.querySelector('.sa-all .sheet-b').scrollTo({ top: 100000, behavior: 'instant' }))
+      await p.run(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))
+      assert.deepEqual(await loops(), [], 'scrolling a hidden list starts no animations')
+      await hide(false)
+      await until(p, `!${flying} && [...document.querySelectorAll('${first}')].at(-1)?.hasAttribute('data-moving')`, 'only the newly visible helpers resume')
+      assert.ok((await loops()).includes('orbit-flight'))
+      await p.media({ 'prefers-reduced-motion': 'reduce' })
+      assert.deepEqual(await loops(), [], 'Windows reduced motion stops active loops')
+      await p.media({ 'prefers-reduced-motion': 'no-preference' })
+      await open('?full&still&subagents&subask')
+      await click('.subs-l .line')
+      await until(p, `document.querySelector('.sa-h [data-state=needs]')?.getAnimations({ subtree: true }).some(a => a.animationName === 'orbit-pulse' && a.playState === 'running')`, 'visible question pulses')
+      await hide(true)
+      assert.deepEqual(await loops(), [], 'a hidden question rests')
+      await hide(false)
+      await until(p, flying, 'working helper resumes')
+      await mode('off')
+      assert.deepEqual(await loops(), [], 'Motion Off stops loops')
+      await mode('less')
+      assert.deepEqual([...new Set(await loops())], [], 'Motion Less keeps soft fades only')
+      await mode(null)
+      await until(p, flying, 'switching back to Full resumes motion')
+    } finally { await hide(false); await mode(null); await p.media({}) }
+  })
 
   await part('line', async () => {
     await open('?full&still&subagents')
@@ -37,11 +135,21 @@ await withEdge(async (p) => {
     assert.deepEqual((await names()).slice(0, 2), ['Week view', 'Print and small screens'], 'the ones that work come first, in the order they began')
     const all = await names(); assert.equal(all.indexOf('Colours in the emails'), all.indexOf('Find other places with fixed colours') + 1, 'one of its own stands under it')
     assert.ok(all.includes('Pictures for the guide'), 'a failed one is in view'); assert.ok(!all.includes('Month view'), 'finished ones are folded')
-    await sees('5 of 10 working, 1 failed', '.sa-sum'); await click('.sa-g', 'Finished'); assert.ok((await names()).includes('Month view')); await click('.sa-g', 'Finished')
+    await sees('5 of 10 working, 1 failed', '.sa-sum'); await click('.sa-g', 'Finished'); await there('.sa-h[data-sa=month]'); assert.ok((await names()).includes('Month view')); await click('.sa-g', 'Finished'); await not('.sa-h[data-sa=month]')
     await click('.sa-h', 'Week view'); await sees('What Claude asked it', '.sa-o'); await sees('Writing', '.sa.open'); await click('.sa-asked .more', 'Show all'); await sees('which colours you chose', '.sa-asked')
     await click('.sa-h', 'Pictures'); await sees('isn’t installed here', '.sa-o'); assert.equal(await n('.sa.open'), 1)
     // Nothing is invented: no percentage, and no part of a total of steps or files.
     assert.ok(!/%|\d+ of \d+ (step|file)/.test(await text('.sa-all')))
+  })
+
+  await part('parent cycle', async () => {
+    await open('?full&still&subagents&helpercycle')
+    await click('.subs-l .line'); await there('.sa-h[data-sa="other-mail"]')
+    const ids = await p.run(() => [...document.querySelectorAll('.sa-h')].map(e => e.dataset.sa))
+    for (const id of ['week', 'print']) assert.equal(ids.filter(i => i === id).length, 1, id + ' is still visible once')
+    assert.equal(ids.indexOf('other-mail'), ids.indexOf('other') + 1, 'ordinary children stay nested')
+    await click('.sa-g', 'Finished'); await there('.sa-h[data-sa="month"]')
+    assert.equal(await n('.sa-h'), 10)
   })
 
   await part('keys', async () => {

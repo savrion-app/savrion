@@ -6,7 +6,7 @@ use crate::engine::{Engine, blocking};
 use crate::hub::lock;
 use crate::problem;
 use git::Names as Read;
-use protocol::{Hit, Id, Problem, Reply};
+use protocol::{Hit, Id, Problem, Project, Reply, WorksIn};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -17,10 +17,31 @@ const FRESH: Duration = Duration::from_millis(1500);
 const KEEP: Duration = Duration::from_secs(600);
 
 #[derive(Default)]
-pub struct Finder(Mutex<HashMap<Id, Arc<Place>>>);
+pub struct Finder(Mutex<HashMap<Source, Arc<Place>>>);
+
+#[derive(Clone, Eq, Hash, PartialEq)]
+enum Source {
+    Task(Id),
+    Project(Id),
+    Empty,
+}
+
+/// A move keeps the ID. A branch switch can also keep the folder.
+/// A new copy sees committed files only, unlike work in the folder itself.
+#[derive(PartialEq)]
+enum Location {
+    Task(std::path::PathBuf, String),
+    Project {
+        folder: String,
+        base: Option<String>,
+        copy: bool,
+    },
+    Empty,
+}
 
 /// The copy of a task, or what a new task of a project begins with.
 struct Place {
+    location: Location,
     /// Held while the names are read for the first time, so that a second question waits for the same names.
     first: Mutex<()>,
     now: Mutex<Kept>,
@@ -37,7 +58,7 @@ struct Kept {
 /// None: nothing changed since the commit `had`.
 fn read(
     e: &Engine,
-    project: &Id,
+    project: Option<&Project>,
     task: Option<&Id>,
     had: Option<&str>,
 ) -> Result<Option<Read>, Problem> {
@@ -45,14 +66,10 @@ fn read(
         return Ok(Some(e.git.names(task)?));
     }
     // A chat without a folder that hasn't begun.
-    if project.is_empty() {
-        return Ok(None);
+    match project {
+        Some(p) => e.git.names_at_start(p, had),
+        None => Ok(None),
     }
-    let p = e
-        .hub
-        .project(project)
-        .ok_or_else(|| problem("This project is gone.", None))?;
-    e.git.names_at_start(&p, had)
 }
 
 impl Finder {
@@ -66,17 +83,35 @@ impl Finder {
         limit: u32,
     ) -> Result<Reply, Problem> {
         // A task that is just starting has no copy yet. It will have the files of a new one.
-        let task = task.filter(|t| {
+        let started = task.and_then(|t| {
             lock(&e.extras)
-                .get(*t)
-                .is_some_and(|x| !x.copy.as_os_str().is_empty())
+                .get(t)
+                .filter(|x| !x.copy.as_os_str().is_empty())
+                .map(|x| (t, Location::Task(x.copy.clone(), x.start.clone())))
         });
-        let key = task.unwrap_or(project).clone();
-        let place = e.finder.place(e, &key);
+        // Take one snapshot for both the cache key and the read. The user's
+        // choice can change again before a background reader starts.
+        let (key, location, project, task) = if let Some((id, location)) = started {
+            (Source::Task(id.clone()), location, None, Some(id))
+        } else if project.is_empty() {
+            (Source::Empty, Location::Empty, None, None)
+        } else {
+            let p = e
+                .hub
+                .project(project)
+                .ok_or_else(|| problem("This project is gone.", None))?;
+            let location = Location::Project {
+                folder: p.folder.clone(),
+                base: p.base.clone(),
+                copy: p.works == Some(WorksIn::Copy),
+            };
+            (Source::Project(p.id.clone()), location, Some(p), None)
+        };
+        let place = e.finder.place(e, &key, location);
         {
             let _first = lock(&place.first);
             if lock(&place.now).names.is_none() {
-                let new = read(e, project, task, None)?.unwrap_or_default();
+                let new = read(e, project.as_ref(), task, None)?.unwrap_or_default();
                 let (commit, names) = (new.commit.clone(), Arc::new(Names::new(new)));
                 let mut now = lock(&place.now);
                 (now.names, now.commit, now.read) = (Some(names), commit, Instant::now());
@@ -96,10 +131,9 @@ impl Finder {
             )
         };
         if begin {
-            let (e, place, project, task) =
-                (e.clone(), place.clone(), project.clone(), task.cloned());
+            let (e, task) = (e.clone(), task.cloned());
             let work = move || {
-                let new = read(&e, &project, task.as_ref(), commit.as_deref());
+                let new = read(&e, project.as_ref(), task.as_ref(), commit.as_deref());
                 let new = new.map(|n| n.map(|n| (n.commit.clone(), Arc::new(Names::new(n)))));
                 let mut now = lock(&place.now);
                 // When it can't be read, the old names still help.
@@ -117,9 +151,9 @@ impl Finder {
         })
     }
 
-    fn place(&self, e: &Arc<Engine>, key: &Id) -> Arc<Place> {
+    fn place(&self, e: &Arc<Engine>, key: &Source, location: Location) -> Arc<Place> {
         let mut all = lock(&self.0);
-        if let Some(p) = all.get(key) {
+        if let Some(p) = all.get(key).filter(|p| p.location == location) {
             return p.clone();
         }
         let now = Instant::now();
@@ -131,10 +165,15 @@ impl Finder {
             reading: false,
         };
         let place = Arc::new(Place {
+            location,
             first: Mutex::default(),
             now: Mutex::new(kept),
         });
-        all.insert(key.clone(), place.clone());
+        // Drop the previous index even when moving back. A pending reader
+        // can only update its old Arc. Keep one expiry timer per ID.
+        if all.insert(key.clone(), place.clone()).is_some() {
+            return place;
+        }
         let (e, key) = (Arc::downgrade(e), key.clone());
         tokio::runtime::Handle::current().spawn(async move {
             loop {

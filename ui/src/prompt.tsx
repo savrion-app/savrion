@@ -13,6 +13,8 @@ import { agentName, ask, chatOf, keep, modelLabel, modelOf, pushed, settingName,
 import { keyOf } from './theme'
 import type { Context, Hit, Id, Problem, Task } from './types'
 import { fullest } from './usage'
+import { usePassed } from './schedule-time'
+import { holdLabel, localTime, nextLocal } from './schedule'
 import { go, say, speak, useLayer, useUi } from './ui'
 import { giveAny } from './works'
 
@@ -30,7 +32,7 @@ export type Host = {
   /// Puts this in the place of that part of the message, as if you typed it, so Ctrl Z takes it back.
   swap: (a: number, b: number, text: string) => void
   set: (c: Partial<Choice>) => void; open: (what: 'mode' | 'model' | Sheet) => void; pick: () => void
-  hold: Hold | null; setHold: (h: Hold | null) => void
+  newTask?: boolean; hold: Hold | null; setHold: (h: Hold | null) => void
   /// Goes along as a file as soon as it's there.
   later: (f: Promise<string | null>) => void
   /// Sends something else than what is in the box.
@@ -253,7 +255,7 @@ function commands(at: Typed, host: Host): Cmd[] {
     { id: 'plan', t: 'Plan first', s: planned ? `It’s on. Press to go back to ${settingName[back]}` : 'See the plan before anything changes', icon: 'plan', also: 'think before', r: planned ? <Icon n="check" z={15} label="On" /> : undefined, do: then(() => { if (!planned) keep.set('before-plan', v.setting); host.set({ setting: planned ? back : 'plan_first' }) }) },
     { id: 'model', t: m && m.efforts.length > 1 ? 'Model and effort' : 'Model', s: modelLabel(v.agent, v.model, v.effort) || 'Which one does the work', icon: 'memory', also: 'effort fast reasoning thinking switch', do: then(() => host.open('model')) },
     { id: 'mode', t: 'What it may do', s: settingName[v.setting], icon: 'shield', also: 'permissions approvals setting always allow full access mode auto', r: keyOf('mode'), do: then(() => host.open('mode')) },
-    ...some(t, () => ({ id: 'hold', t: 'Send later', s: host.hold?.t ?? 'At a time, or when your limit starts again', icon: 'clock', also: 'hold until wait schedule time limit', do: then(() => host.open('hold')) })),
+    ...some(t || host.newTask, () => ({ id: 'hold', t: 'Send later', s: host.hold ? holdLabel(host.hold) : host.newTask ? 'Choose a time to review this task' : 'At a time, or when your limit starts again', icon: 'clock', also: 'hold until wait schedule time limit', do: then(() => host.open('hold')) })),
     // Codex has no way to ask for this. It does it by itself when its memory is full.
     ...some(t && c && (v.agent === 'claude' || v.agent === 'codex'), () => ({ id: 'compact', t: 'Compact', s: 'Sum up older messages, to make room', icon: 'fold', also: 'summarize shrink memory room', r: `${full}% full`, do: then(() => host.tell('/compact')) })),
     ...some(t && c, () => ({ id: 'memory', t: 'Memory of this chat', s: `${full}% used`, icon: 'db', also: 'context usage tokens status cost', do: then(() => host.open('memory')) })),
@@ -285,24 +287,29 @@ export const PromptMenu = (p: Part) => (p.at.kind === '/' ? <Commands {...p} /> 
 
 // ---------- when it goes, and how full the memory is
 
-/// The next time it is this time of day.
-const next = (hm: string) => { const [h, m] = hm.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); return d }
 export function HoldMenu({ host, close }: { host: Host; close: () => void }) {
-  const [own, setOwn] = useState(''), morning = next('09:00'), hour = new Date(Date.now() + 3.6e6)
+  const [own, setOwn] = useState(''), morning = nextLocal('09:00'), hour = new Date(Date.now() + 3.6e6)
   const task = host.task ? world.tasks.get(host.task) : undefined, agent = task && world.agents.find((a) => a.kind === task.agent)
   const account = task?.account ? agent?.accounts?.find((x) => x.id === task.account) : agent
   const l = account && fullest(account)
-  const put = (d: Date) => { host.setHold({ until: d.toISOString(), limit: null, t: `Goes at ${clock(d.toISOString())}` }); close() }
+  const put = (d: Date | null) => {
+    if (!d) { say('The clock skips that time. Choose another time.'); return }
+    host.setHold({ until: d.toISOString(), limit: null, t: `${host.newTask && host.value.agent !== 'fake' ? 'Review' : 'Goes'} at ${localTime(d)}` })
+    close()
+  }
   const items: MenuItem[] = [
     ...(l?.resets ? [{ t: `When the ${l.name.toLowerCase()} limit starts again`, r: clock(l.resets), icon: 'refresh-cw' as const, do: () => host.setHold({ until: null, limit: l.name, t: `Goes at ${clock(l.resets!)}, when the ${l.name.toLowerCase()} limit starts again` }) }] : []),
-    { t: 'In an hour', r: clock(hour.toISOString()), icon: 'clock', do: () => put(hour) },
-    { t: morning.getDate() === new Date().getDate() ? 'This morning' : 'Tomorrow morning', r: clock(morning.toISOString()), icon: 'sun', do: () => put(morning) },
+    { t: 'In an hour', r: localTime(hour), icon: 'clock', do: () => put(new Date(Date.now() + 3.6e6)) },
+    ...(morning ? [{ t: morning.getDate() === new Date().getDate() ? 'This morning' : 'Tomorrow morning', r: localTime(morning), icon: 'sun' as const, do: () => put(morning) }] : []),
     ...(host.hold ? [null, { t: 'Don’t wait', icon: 'x' as const, do: () => host.setHold(null) }] : []),
   ]
-  return <Menu className="pmt-hold" label="Send later" close={close} items={items} foot={<form className="pmt-at" onSubmit={(e) => { e.preventDefault(); if (own) put(next(own)) }}><label>At<input type="time" value={own} onChange={(e) => setOwn(e.target.value)} /></label><B k="gho" h={26} off={!own} onClick={() => put(next(own))}>Wait</B></form>} />
+  return <Menu className="pmt-hold" label="Send later" close={close} items={items} foot={<form className="pmt-at" onSubmit={(e) => { e.preventDefault(); if (own) put(nextLocal(own)) }}><label>At<input type="time" value={own} onChange={(e) => setOwn(e.target.value)} /></label><B k="gho" h={26} off={!own} onClick={() => put(nextLocal(own))}>Wait</B></form>} />
 }
 /// Above your message: it doesn't go now.
-export const Waits = ({ hold, clear }: { hold: Hold; clear: () => void }) => <div className="pmt-wait" role="status"><Icon n="clock" z={14} /><span>{hold.t}</span><B k="gho" h={26} icon="x" lab="Don’t wait" onClick={clear} /></div>
+export function Waits({ hold, clear }: { hold: Hold; clear: () => void }) {
+  const passed = usePassed(hold.until == null ? undefined : Date.parse(hold.until))
+  return <div className="pmt-wait" role="status"><Icon n="clock" z={14} /><span>{passed ? 'That time has passed. Choose a new time or select Don’t wait.' : holdLabel(hold)}</span><B k="gho" h={26} icon="x" lab="Don’t wait" onClick={clear} /></div>
+}
 
 const tokens = (n: number) => (n < 1000 ? `${n}` : n < 999_500 ? `${Math.round(n / 1000)}K` : `${+(n / 1e6).toFixed(1)}M`)
 const parts: Record<Filled, string> = { start: 'Rules and tools', msg: 'Messages and thinking', read: 'Files it read', edit: 'Changes it made', run: 'Commands and tools' }

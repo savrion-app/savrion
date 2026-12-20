@@ -8,7 +8,15 @@ use tokio::process::{Child, Command};
 /// The only place that makes a command. Without this flag a program without a console, such as our window,
 /// opens a terminal on the screen for every program it starts. Their children share the hidden console.
 pub fn command(program: impl AsRef<OsStr>) -> Command {
-    let mut c = Command::new(program);
+    let program = program.as_ref();
+    #[cfg(target_os = "macos")]
+    let node = crate::mac_node::interpreter(program);
+    #[cfg(not(target_os = "macos"))]
+    let node: Option<std::path::PathBuf> = None;
+    let mut c = Command::new(node.as_deref().map_or(program, Path::as_os_str));
+    if node.is_some() {
+        c.arg(program);
+    }
     #[cfg(windows)]
     c.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
     c.kill_on_drop(true);

@@ -1,4 +1,5 @@
 import './overview.css'
+import { issueScope, issueRevision, matchesIssue, classify } from './issue-review'
 import { type KeyboardEvent as Key, memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useOnce } from './ask'
 import { type Choice, ModelMenu } from './composer'
@@ -35,7 +36,7 @@ function lists(): { mine: Line[]; free: Line[]; busy: Line[]; others: Line[]; la
   const link = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)/i.exec(mem.find.trim()), q = link ? link[2] : mem.find.trim().toLowerCase().replace(/^#/, '')
   const all = issuesOf(shownProjects()), labels = [...new Set(all.flatMap((x) => x.i.labels))].sort((a, b) => a.localeCompare(b))
   const some = all.filter(({ g, i }) => (!mem.label || i.labels.includes(mem.label)) && (!q || (`${i.number}` === q && (!link || g.repo?.toLowerCase() === link[1].toLowerCase())) || (!link && `${i.title} ${i.author} ${i.labels.join(' ')}`.toLowerCase().includes(q))))
-    .map(({ g, i }): Line => ({ g, i, t: taskOf(g.project, i.number, true) })).sort((a, b) => (mem.order === 'old' ? a.i.opened.localeCompare(b.i.opened) : mem.order === 'talked' ? b.i.updated.localeCompare(a.i.updated) : b.i.opened.localeCompare(a.i.opened)))
+    .map(({ g, i }): Line => { const t = taskOf(g.project, i.number, true); return { g, i, t: t?.github?.repo === g.repo ? t : undefined } }).sort((a, b) => (mem.order === 'old' ? a.i.opened.localeCompare(b.i.opened) : mem.order === 'talked' ? b.i.updated.localeCompare(a.i.updated) : b.i.opened.localeCompare(a.i.opened)))
   return { busy: some.filter((l) => l.t && l.t.state !== 'merged'), mine: some.filter((l) => !(l.t && l.t.state !== 'merged') && l.i.mine), free: some.filter((l) => !(l.t && l.t.state !== 'merged') && !l.i.mine && !l.i.people.length), others: some.filter((l) => !(l.t && l.t.state !== 'merged') && !l.i.mine && l.i.people.length > 0), labels }
 }
 const Row = memo(({ l, on, many, pick }: { l: Line; on: boolean; many: boolean; pick: (l: Line) => void }) => {
@@ -85,31 +86,57 @@ export function Issues() {
         {!flat.length && (mem.find || mem.label ? <div className="ov-none"><span>Nothing found{mem.find && ` for “${mem.find}”`}.</span><B k="gho" h={30} onClick={() => put({ find: '', label: null })}>Show all</B></div> : <Nothing icon={<GhIcon n="issue" z={26} className="grn" />} title="No open issues" text="When someone reports something on GitHub, it comes here. You can start a task on it."><B h={34} icon="plus" onClick={() => put({ write: true })}>New issue</B></Nothing>)}
         {(flat.length > shows.length || more.length > 0) && <B k="gho" h={30} className="is-m" onClick={() => { put({ more: mem.more + PAGE }); if (flat.length <= shows.length + PAGE) void older() }}>Show more</B>}
       </div></div>}
-    {right && (cur ? <Read key={key(cur)} l={cur} back={small ? () => setBack(true) : undefined} /> : <div className="is-b" data-part="chat">{small && <B k="gho" icon="arrow-left" onClick={() => setBack(true)}>All issues</B>}</div>)}
+    {right && (cur ? <Read key={issueScope(cur.g, cur.i)} l={cur} back={small ? () => setBack(true) : undefined} /> : <div className="is-b" data-part="chat">{small && <B k="gho" icon="arrow-left" onClick={() => setBack(true)}>All issues</B>}</div>)}
     <ConnectHost />{mem.write && <Write />}
   </div>
 }
 
 /// `was`: how it stands in the issue, for a point that came from there.
 type Point = { id: number; text: string; was?: string }
+const unsaved = new Map<string, Point[]>()
 function Read({ l, back }: { l: Line; back?: () => void }) {
-  const { g, i, t } = l, { page, problem, again } = useIssue(g.project, i.number), [c, set] = useChoice(), [open, setOpen] = useState<'mode' | 'model' | null>(null), [quoted, setQuoted] = useState(false), [working, once] = useOnce()
-  const k = `issue:${g.project}:${i.number}`, [points, setPoints] = useState<Point[] | null>(() => keep.get<Point[] | null>(k, null)), ids = useRef(1000), list = useRef<HTMLDivElement>(null), p = world.projects.get(g.project), title = shownText(i.title)
+  const { g, i, t } = l, { page, problem, again, revision } = useIssue(g.project, i.number), [c, set] = useChoice(), [open, setOpen] = useState<'mode' | 'model' | null>(null), [quoted, setQuoted] = useState(false), [working, once] = useOnce()
+  const k = 'issue:v2:' + issueScope(g, i)
+  const [legacy] = useState(() => keep.get<Point[] | null>(`issue:${g.project}:${i.number}`, null))
+  const [points, setPoints] = useState<Point[] | null>(() => unsaved.get(k) ?? keep.get<Point[] | null>(k, null)), focusNew = useRef(false), list = useRef<HTMLDivElement>(null), p = world.projects.get(g.project), title = shownText(i.title)
   // Only what the issue itself has as a list. What you changed stays until the task starts.
-  const now = points ?? page?.points.map((text, n) => ({ id: n, text, was: text })) ?? [], change = (n: Point[]) => { setPoints(n); keep.set(k, n) }, asks = now.map((x) => x.text.trim()).filter(Boolean)
-  // A point that stands in the issue goes along as a part of it, in the words of who wrote it. Only what you wrote goes as yours.
-  const picked = asks.filter((x) => page?.points.includes(x))
-  // What someone else wrote never becomes yours because the issue changed since.
-  const yours = now.filter((x) => x.text.trim() && !picked.includes(x.text.trim()) && x.text.trim() !== x.was?.trim()).map((x) => x.text.trim())
-  const add = () => { change([...now, { id: ids.current++, text: '' }]); requestAnimationFrame(() => [...list.current!.querySelectorAll('textarea')].at(-1)?.focus()) }
-  const [part, setPart] = useState<GitHubPart | null>(null), { quote } = useQuote(g.project, page ? part : null), n = page?.comments.length ?? i.comments, into = p?.base ?? 'main'
+  const now = points ?? page?.points.map((text, n) => ({ id: n, text, was: text })) ?? []
+  const change = (n: Point[]) => {
+    setPoints(n)
+    if (keep.set(k, n)) unsaved.delete(k)
+    else { unsaved.set(k, n); say('Points are only saved in this window. Copy them before closing.') }
+  }
+  const { picked, yours, removed, rewritten } = classify(now, page?.points ?? [])
+  const [approved, approve] = useState(''), review = JSON.stringify([revision, now])
+  const needs = rewritten && approved !== review
+  const add = () => {
+    // A previous visit may already have saved custom points in this list.
+    const id = now.reduce((next, point) => Math.max(next, point.id + 1), 1000)
+    focusNew.current = true
+    change([...now, { id, text: '' }])
+  }
+  useLayoutEffect(() => {
+    if (!focusNew.current) return
+    focusNew.current = false
+    list.current?.querySelectorAll('textarea').item(points!.length - 1)?.focus()
+  }, [points])
+  const [part, setPart] = useState<GitHubPart | null>(null), selection = JSON.stringify(picked)
+  const requested = part?.is === 'issue' && JSON.stringify(part.picked) === selection ? part : null
+  const { quote, problem: quoteProblem } = useQuote(g.project, page && !removed ? requested : null, revision), n = page?.comments.length ?? i.comments, into = p?.base ?? 'main'
   // What goes along is written down a moment after you stop typing, so that it's there when you press Start.
-  useEffect(() => { const x = setTimeout(() => setPart({ is: 'issue', number: i.number, picked }), part ? 400 : 0); return () => clearTimeout(x) }, [picked.join('\n')])
-  const start = () => once(async () => {
-    if (!quote || (part?.is === 'issue' && part.picked.join('\n') !== picked.join('\n'))) { say('One moment, the issue is still on its way'); return }
-    const text = `Solve issue #${i.number}.${picked.length ? ` It’s done when ${picked.length === 1 ? 'the point I picked from it is' : `the ${picked.length} points I picked from it are`} true.` : ''}${yours.length ? `\n\n${picked.length ? 'And also' : 'Done'} when:\n${yours.map((x) => `- ${x}`).join('\n')}` : ''}`
-    if (await startTask({ project: g.project, number: i.number, pull: false, title: i.title }, c, text, quote.path, [])) keep.set(k, null)
-  })
+  useEffect(() => { const x = setTimeout(() => setPart({ is: 'issue', number: i.number, picked }), part ? 400 : 0); return () => clearTimeout(x) }, [selection])
+  const start = () => {
+    const current = hubs.get(g.project)
+    if (!revision || !page || current?.problem || revision !== issueRevision(current, i.number) || !matchesIssue(current, i.number, page)) { say('Refresh the issue and check the GitHub account first.'); return }
+    if (needs || removed || !quote || !requested) { say('Check the points and wait for the GitHub quote.'); return }
+    // Rejected keyboard submissions must not lock the next approved click.
+    once(async () => {
+      const text = `Solve issue #${i.number}.${picked.length ? ` It’s done when ${picked.length === 1 ? 'the point I picked from it is' : `the ${picked.length} points I picked from it are`} true.` : ''}${yours.length ? `\n\n${picked.length ? 'And also' : 'Done'} when:\n${yours.map((x) => `- ${x}`).join('\n')}` : ''}`
+      if (await startTask({ project: g.project, number: i.number, pull: false, title: i.title }, c, text, quote.path, [])) {
+        if (JSON.stringify(unsaved.get(k) ?? keep.get(k, null)) === JSON.stringify(points) && keep.set(k, null)) unsaved.delete(k)
+      }
+    })
+  }
   const said = page ? [{ id: 'text', author: page.issue.author, at: page.issue.opened, text: page.text }, ...page.comments] : []
   return <div className="is-b" data-part="chat">
     <header>{back && <B k="gho" icon="arrow-left" lab="Back to the list, Esc" onClick={back} />}<h2 dir="auto">{title}</h2><Open url={i.url} lab={medium()} /></header>
@@ -121,17 +148,20 @@ function Read({ l, back }: { l: Line; back?: () => void }) {
       {page?.more && <p className="is-more"><span>There are more comments on GitHub.</span><B k="gho" h={26} onClick={() => visit(i.url)}>Read them there</B></p>}
     </div>
     {t && t.state !== 'merged' ? <div className="is-c has"><Mark s={signOf(t.state)} /><span><b dir="auto">{t.title}</b><small>{agentName(t.agent)} has a task on this. {stateName[t.state]}</small></span><B k="pri" h={30} icon="message-square" onClick={() => openTask(t)}>Go to its task</B></div>
-      : <form className="is-c" aria-label="Start a task on this issue" onSubmit={(e) => { e.preventDefault(); start() }}>
+      : !page ? null : <form className="is-c" aria-label="Start a task on this issue" onSubmit={(e) => { e.preventDefault(); start() }}>
         <h3>Done when<small>{page?.points.length ? 'taken from the issue, change what you like' : 'optional, the agent checks itself against it'}</small></h3>
         <div className="is-p" ref={list}>{now.map((x, n) => <div key={x.id}><i aria-hidden /><textarea rows={1} dir="auto" value={x.text} aria-label={`Point ${n + 1}`} placeholder="What has to be true" onChange={(e) => change(now.map((y) => (y.id === x.id ? { ...y, text: e.target.value } : y)))}
           onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); if (e.ctrlKey) start(); else if (x.text.trim()) add() } else if (e.key === 'Backspace' && !x.text) { e.preventDefault(); change(now.filter((y) => y.id !== x.id)) } }} /><B k="gho" h={26} icon="x" lab={`Remove point ${n + 1}`} onClick={() => { const was = now; change(now.filter((y) => y.id !== x.id)); say('Point removed', { undo: () => change(was), as: 'point' }) }} /></div>)}
           <B k="gho" h={28} icon="plus" className="is-add" onClick={add}>Add one</B></div>
-        <Quoted quote={quote} problem={null} open={quoted} set={setQuoted} who={agentName(c.agent)} />
+        {!!legacy?.length && <details><summary>Older local points from an unknown account or repository</summary><pre>{legacy.map(x => x.text).join('\n')}</pre></details>}
+        {removed && <p role="alert">Some points changed on GitHub. Remove or rewrite them before starting.</p>}
+        {rewritten && <label><input type="checkbox" checked={!needs} onChange={(e) => approve(e.target.checked ? review : '')} /> Send edited GitHub points as my instructions</label>}
+        <Quoted quote={quote} problem={quoteProblem} open={quoted} set={setQuoted} who={agentName(c.agent)} />
         <p className="is-w">Nothing is posted on GitHub. If you merge it there, #{i.number} closes.</p>
         <div className="is-g"><span className="gh-from"><Icon n="git-branch" z={14} />from {into}</span>
           <span className="drop"><Pick lead={<AgentLogo a={c.agent} z={14} />} aria-haspopup="dialog" aria-expanded={open === 'model'} data-opens={open === 'model' ? 'on' : undefined} aria-label={`Model: ${modelLabel(c.agent, c.model, c.effort)}`} onClick={() => setOpen(open === 'model' ? null : 'model')}>{modelLabel(c.agent, c.model, c.effort)}</Pick>{open === 'model' && <ModelMenu value={c} fixed={false} set={set} close={() => setOpen(null)} />}</span>
           <span className="drop"><Pick lead={<Icon n={icons[c.setting]} z={14} />} aria-haspopup="menu" aria-expanded={open === 'mode'} data-opens={open === 'mode' ? 'on' : undefined} aria-label={`Setting: ${settingName[c.setting]}`} onClick={() => setOpen(open === 'mode' ? null : 'mode')}>{settingName[c.setting]}</Pick>{open === 'mode' && <ModeMenu value={c.setting} agent={agentName(c.agent)} set={(setting: Choice['setting']) => set({ setting })} close={() => setOpen(null)} />}</span>
-          <span className="gap" /><B k="pri" h={30} icon="play" off={working || !page} keys="Ctrl Enter" onClick={start}>Start task</B></div>
+          <span className="gap" /><B k="pri" h={30} icon="play" off={working || !page || !!g.problem || removed || needs || !quote} keys="Ctrl Enter" onClick={start}>Start task</B></div>
       </form>}
   </div>
 }

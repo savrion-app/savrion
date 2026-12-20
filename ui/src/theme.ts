@@ -1,3 +1,4 @@
+import { remappable, remapped, shortcutLabel } from './command'
 import { keep, Signal, useSignal } from './store'
 import { ago, clock } from './kit/kit'
 import { isLight, setTheme, skinOf, type Skin, type Theme, themes, ui } from './ui'
@@ -49,7 +50,7 @@ export type Settings = {
   keys: Record<string, string>
 }
 export const sizes = [11, 12, 13, 14, 15, 16, 18, 20]
-export const standard: Settings = { v: 1, theme: 'system', accent: 'violet', text: 13, chat: '', code: '', rows: 'normal', width: 'normal', planet: 'start', motion: 'full', contrast: 'normal', corners: 'normal', times: 'ago', syntax: 'theme', answers: 'words', clock: 'full', sidebar: 'left', glass: 30, back: 'aurora', battery: true, logo: '', logoName: '', icon: 'auto', keys: {} }
+export const standard: Settings = { v: 1, theme: 'system', accent: 'violet', text: 13, chat: '', code: '', rows: 'normal', width: 'normal', planet: 'start', motion: 'full', contrast: 'normal', corners: 'normal', times: 'ago', syntax: 'theme', answers: 'words', clock: 'full', sidebar: 'left', glass: 10, back: 'aurora', battery: true, logo: '', logoName: '', icon: 'auto', keys: {} }
 
 /// Takes anything, also from an older version or a file somebody changed by hand, and keeps what makes sense.
 export function clean(x: unknown): Settings {
@@ -229,20 +230,21 @@ export function show() {
 
 /// Where a key works. The same key can do two things in two places.
 type Where = 'any' | 'ask' | 'box' | 'review' | 'overview' | 'side'
-export type Shortcut = { id: string; t: string; k: string; where: Where; fixed?: boolean }
-const part = (name: string, where: Where, list: [id: string, t: string, k: string, fixed?: 1][]) => ({ name, list: list.map(([id, t, k, fixed]): Shortcut => ({ id, t, k, where: where === 'box' && !k.includes('Enter') ? 'any' : where, fixed: !!fixed })) })
-/// The one list of keys, in three columns. A new key only has to be added here.
-export const keyList = [
-  [part('Anywhere', 'any', [['next', 'Next task that needs you', 'Ctrl J'], ['new', 'New task', 'Ctrl N'], ['search', 'Search', 'Ctrl K'], ['find', 'Find in the chat or the changes', 'Ctrl F'], ['attach', 'Add photos and files to your message', 'Ctrl U'], ['undo', 'Undo a delete, a merge or an answer', 'Ctrl Z', 1], ['rename', 'Rename the task', 'F2'], ['pin', 'Pin the task, or take it off the top', 'Ctrl Shift P'], ['later', 'Put the task away until later', 'Ctrl Shift L'], ['archive', 'Archive the task', 'Ctrl Shift A'], ['last', 'Last used task', 'Ctrl Tab'], ['back', 'Back', 'Alt ←'], ['forward', 'Forward', 'Alt →'], ['settings', 'Settings', 'Ctrl ,'], ['keys', 'All shortcuts', 'Ctrl /']]),
-    part('When an agent asks', 'ask', [['answer', 'Choose an answer', 'Alt 1 to Alt 4', 1], ['take', 'Take the selected answer', 'Enter', 1], ['other', 'Another answer', '↑ or ↓', 1]])],
-  [part('In a chat', 'box', [['send', 'Send, or line up while it works', 'Enter'], ['line', 'New line', 'Shift Enter', 1], ['now', 'Interrupt and send now', 'Ctrl Enter'], ['done', 'Send when the task is done', 'Alt Enter'], ['point', 'Point at a file or a folder', '@', 1], ['menu', 'Everything the box can do, at the start of a message', '/', 1], ['stop', 'Stop', 'Esc', 1], ['mode', 'How much may it decide', 'Alt M'], ['detail', 'Show steps and thinking', 'Ctrl O'], ['mine', 'Your last message, in an empty box', '↑', 1]]),
-    part('Reviewing', 'review', [['read', 'Mark file as read', 'E'], ['comment', 'Comment', 'C'], ['lines', 'Mark more lines for a comment', 'Shift ↓', 1], ['next-comment', 'Next comment', 'J'], ['next-change', 'Next change', 'F7'], ['prev-change', 'Previous change', 'Shift F7'], ['wrap', 'Wrap long lines', 'W'], ['send-back', 'Send back', 'S'], ['merge', 'Merge, with 10 seconds to undo', 'Ctrl Shift M'], ['undo-merge', 'Undo the merge', 'Z']])],
-  [part('Window', 'any', [['side', 'Hide or show the sidebar', 'Ctrl B'], ['panel', 'Hide or show the changes', 'Ctrl Alt B'], ['files', 'Find a file of the task', 'Ctrl P'], ['term', 'Terminal', 'Ctrl `'], ['own', 'The chat in its own window, or back', 'Ctrl Shift N'], ['close', 'Close the side panel or this chat', 'Ctrl W'], ['part', 'Next part of the window', 'F6'], ['larger', 'Larger', 'Ctrl +'], ['smaller', 'Smaller', 'Ctrl −'], ['size', 'Normal size', 'Ctrl 0'], ['full', 'Full screen', 'F11']]),
-    part('In the sidebar', 'side', [['side-fold', 'Fold or open a project', '← or →', 1], ['side-more', 'Select more tasks', 'Shift ↓', 1], ['side-del', 'Delete what is selected', 'Del', 1]]),
-    part('In the overview', 'overview', [['ov-next', 'Next one that needs you', 'J', 1], ['ov-prev', 'The one before', 'K', 1], ['ov-answer', 'Choose an answer', '1 to 9', 1], ['ov-open', 'Open the task', 'Enter', 1], ['ov-filter', 'Choose which project you see', 'F', 1], ['ov-undo', 'Undo the merge', 'Z', 1]])],
+export type Binding = { id: string; k: string; where: Where; fixed?: boolean }
+const part = (name: string, where: Where, list: [id: string, k: string, fixed?: 1][]) => ({ name, list: list.map(([id, k, fixed]): Binding => ({ id, k, where: where === 'box' && !k.includes('Enter') ? 'any' : where, fixed: !!fixed })) })
+/// The one list of keys, in three columns. The names load with Settings in themeset.ts.
+export const bindings = [
+  [part('Anywhere', 'any', [['next', 'Ctrl J'], ['new', 'Ctrl N'], ['search', 'Ctrl K'], ['find', 'Ctrl F'], ['attach', 'Ctrl U'], ['undo', 'Ctrl Z', 1], ['rename', 'F2'], ['pin', 'Ctrl Shift P'], ['later', 'Ctrl Shift L'], ['archive', 'Ctrl Shift A'], ['last', 'Ctrl Tab'], ['back', 'Alt ←'], ['forward', 'Alt →'], ['settings', 'Ctrl ,'], ['keys', 'Ctrl /']]),
+    part('When an agent asks', 'ask', [['answer', 'Alt 1 to Alt 4', 1], ['take', 'Enter', 1], ['other', '↑ or ↓', 1]])],
+  [part('In a chat', 'box', [['send', 'Enter'], ['line', 'Shift Enter', 1], ['now', 'Ctrl Enter'], ['done', 'Alt Enter'], ['point', '@', 1], ['menu', '/', 1], ['stop', 'Esc', 1], ['mode', 'Alt M'], ['detail', 'Ctrl O'], ['mine', '↑', 1]]),
+    part('Reviewing', 'review', [['read', 'E'], ['comment', 'C'], ['lines', 'Shift ↓', 1], ['next-comment', 'J'], ['next-change', 'F7'], ['prev-change', 'Shift F7'], ['wrap', 'W'], ['send-back', 'S'], ['merge', 'Ctrl Shift M'], ['undo-merge', 'Z']])],
+  [part('Window', 'any', [['side', 'Ctrl B'], ['panel', 'Ctrl Alt B'], ['files', 'Ctrl P'], ['term', 'Ctrl `'], ['own', 'Ctrl Shift N'], ['close', 'Ctrl W'], ['part', 'F6'], ['larger', 'Ctrl +'], ['smaller', 'Ctrl −'], ['size', 'Ctrl 0'], ['full', 'F11']]),
+    part('In the sidebar', 'side', [['side-fold', '← or →', 1], ['side-more', 'Shift ↓', 1], ['side-del', 'Del', 1]]),
+    part('In the overview', 'overview', [['ov-next', 'J', 1], ['ov-prev', 'K', 1], ['ov-answer', '1 to 9', 1], ['ov-open', 'Enter', 1], ['ov-filter', 'F', 1], ['ov-undo', 'Z', 1]])],
 ]
-export const shortcuts = keyList.flat().flatMap((p) => p.list)
-export const keyOf = (id: string) => settings.keys[id] ?? shortcuts.find((s) => s.id === id)!.k
+const shortcuts = bindings.flat().flatMap((p) => p.list)
+export const bindingOf = (id: string) => settings.keys[id] ?? shortcuts.find((s) => s.id === id)!.k
+export const keyOf = (id: string) => shortcutLabel(bindingOf(id))
 const names: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', ' ': 'Space', '-': '−', '=': '+' }
 /// What was pressed, as the words on the keys: "Ctrl Shift M". Empty while only Ctrl, Alt or Shift is down.
 export function pressedKeys(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey'>): string {
@@ -255,10 +257,9 @@ export function pressedKeys(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 
 /// Every screen listens for its own standard keys. When you changed one, your key becomes the standard one before any
 /// screen sees it, and the old one does nothing anymore.
 function translate(e: KeyboardEvent) {
-  if (!e.isTrusted || e.isComposing || !Object.keys(settings.keys).length || e.getModifierState('AltGraph')) return
+  if (!e.isTrusted || !Object.keys(settings.keys).length || !remappable(e)) return
   const at = e.target as HTMLElement, box = at.closest?.('.box'), typing = at.closest?.('input,textarea')
-  if (at.closest?.('[data-keys]')) return
-  const works = (s: Shortcut) => s.where === 'any' || (s.where === 'review' && !!document.querySelector('.review') && (!typing || /^(Ctrl|Alt|F\d)/.test(k)))
+  const works = (s: Binding) => s.where === 'any' || (s.where === 'review' && !!document.querySelector('.review') && (!typing || /^(Ctrl|Alt|F\d)/.test(k)))
     // In an empty box Enter takes the selected answer, and that stays so.
     || (s.where === 'box' && !!box && at.tagName === 'TEXTAREA' && ((at as HTMLTextAreaElement).value.trim() !== '' || !!box.querySelector('.chips')))
   const k = pressedKeys(e), all = k ? shortcuts.filter((s) => !s.fixed && works(s)) : []
@@ -269,6 +270,6 @@ function translate(e: KeyboardEvent) {
   if (now || /^(Ctrl|Alt) |^F\d/.test(k)) e.preventDefault()
   if (now) {
     const p = now.k.split(' '), key = p.at(-1)!, was = Object.entries(names).find(([, n]) => n === key && n !== '+')?.[0] ?? (key.length === 1 && !p.includes('Shift') ? key.toLowerCase() : key)
-    at.dispatchEvent(new KeyboardEvent('keydown', { key: was, ctrlKey: p.includes('Ctrl'), altKey: p.includes('Alt'), shiftKey: p.includes('Shift'), repeat: e.repeat, bubbles: true, cancelable: true }))
+    at.dispatchEvent(remapped(new KeyboardEvent('keydown', { key: was, ctrlKey: p.includes('Ctrl'), altKey: p.includes('Alt'), shiftKey: p.includes('Shift'), repeat: e.repeat, bubbles: true, cancelable: true })))
   }
 }
