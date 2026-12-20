@@ -1,19 +1,15 @@
-import { lazy, Suspense } from 'react'
 import { tell, useOnce } from './ask'
 import { giveBack } from './composer'
+import { going } from './going'
 import { B, clock, type MenuItem } from './kit/kit'
 import type { Row, Rows } from './rows'
-import { agentName, busy, type Chat, Signal, useSignal, useTask, world } from './store'
+import { agentName, busy, type Chat, useTask, world } from './store'
 import type { GoesOn, Task } from './types'
 import { go, openTask, say, speak } from './ui'
 
 /// Going back to a message, a new chat from a message, and handing a task to another agent. The windows for it are read when you
-/// first need them.
-
-export type Going = { is: 'back'; task: string; message: string; text: string; files: string[] } | { is: 'kept'; task: string } | { is: 'hand'; task: string; /** The same agent with this account. */ account?: string }
-export const going = { it: null as Going | null, s: new Signal(), set(x: Going | null) { this.it = x; this.s.fire() } }
-const Window = lazy(() => import('./goback').then((m) => ({ default: m.GoWindow })))
-export function GoHost() { useSignal(going.s); return going.it ? <Suspense fallback={null}><Window key={JSON.stringify(going.it)} /></Suspense> : null }
+/// first need them. What is open lives in going.tsx, which the first screen has.
+export { going, type Going } from './going'
 
 type Me = Extract<Row, { k: 'me' }>
 /// A message that the agent has. One that waits, or that was sent this moment, can simply be changed.

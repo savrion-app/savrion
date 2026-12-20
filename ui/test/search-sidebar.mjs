@@ -32,6 +32,9 @@ await withEdge(async (p) => {
   await search(); await p.type('theme')
   await until(p, () => [...document.querySelectorAll('.find-l [role=group]')].some((g) => g.getAttribute('aria-label') === 'Settings'), 'settings group')
   assert.ok(await p.run(() => [...document.querySelectorAll('[aria-label=Settings] .hit')].some((h) => /^Theme\s+Settings, Appearance/.test(h.innerText.trim()))))
+  // A file that only has the letters of it somewhere comes after the setting itself.
+  await wait(300)
+  assert.ok(await p.run(() => { const g = [...document.querySelectorAll('.find-l [role=group]')].map((x) => x.getAttribute('aria-label')); return !g.includes('Files') || g.indexOf('Files') > g.indexOf('Settings') }), 'Theme before a file that only has its letters')
   // Nothing found: one clear way on.
   await clear(); await p.type('zzqqx'); await there('.find-n', 'nothing found'); assert.match(await on(), /Start a task with/)
   await p.key('Escape'); await until(p, () => !document.querySelector('.find-h'), 'closed')
@@ -49,10 +52,14 @@ await withEdge(async (p) => {
   assert.equal(await p.run(() => document.querySelector('.ov-count').innerText), '99+')
   assert.match(await p.run(() => document.querySelector('.ov-count').getAttribute('aria-label')), /^[\d,]{4,} need you$/)
   const before = await p.run(() => { const all = [...document.querySelectorAll('.side-l [data-line]')], i = all.findIndex((l) => l.dataset.line === 'older'); return all.slice(1, i).filter((l) => l.dataset.line === 'task').length })
-  assert.ok(before >= 12 && before < 20, `a short list before Older, not ${before}`)
+  assert.ok(before >= 6 && before < 14, `a short list before Older, so that the next projects show too, not ${before}`)
   assert.ok(await p.run(() => document.querySelector('.side-l').classList.contains('more')), 'the list fades into the footer')
   await p.run(() => document.querySelector('.nav.older').focus()); await p.key('ArrowRight')
   await there('.nav.older[aria-expanded=true]', 'Older opened by key'); await p.key('ArrowLeft'); await there('.nav.older[aria-expanded=false]', 'and closed')
+  // Opened with a click at the bottom edge, its first tasks glide into view, and Older stays on screen.
+  await p.run(() => { const l = document.querySelector('.side-l'), o = document.querySelector('.nav.older'); l.scrollTop = o.offsetTop - l.clientHeight + 20; o.click() })
+  await until(p, () => { const l = document.querySelector('.side-l').getBoundingClientRect(), o = document.querySelector('.nav.older').getBoundingClientRect(), all = [...document.querySelectorAll('.side-l [data-line]')], i = all.findIndex((x) => x.dataset.line === 'older'), next = all[i + 3]?.getBoundingClientRect(); return o.top >= l.top && next && next.bottom <= l.bottom - 30 }, 'older tasks in view')
+  await p.run(() => document.querySelector('.nav.older').click()); await there('.nav.older[aria-expanded=false]', 'closed again')
   // Scrolling through all of them stays quick: only what is in view is drawn.
   assert.ok(await p.run(() => document.querySelectorAll('.side-l .nav.task').length < 80))
   await p.size(900, 820); await wait(300)

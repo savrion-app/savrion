@@ -8,7 +8,7 @@ import { OverviewNav } from './nav'
 import { shownName, shownText } from './shown'
 import { agentName, elsewhere, keep, needsYou, onMoment, sAny, shelved, Signal, useSignal, useTask, sWorld, useWorld, wins, world } from './store'
 import { chosen, laterBox } from './putaway'
-import { markOf, remove, rename, taskItems } from './tasks'
+import { markOf, remove, rename } from './tasks'
 import { accountName, eachAccount, rateKey, type Seen } from './accounts'
 import { fullest, usageTitle, usageWords } from './usage'
 import { part } from './part'
@@ -19,19 +19,22 @@ import { cols, dragEdge, go, isLight, move, narrow, openTask, set, sideWidth, un
 
 const UpdateLine = part(() => import('./update').then((m) => m.UpdateLine))
 const PairNav = part(() => import('./clash').then((m) => m.PairNav)), ClashLine = part(() => import('./clash').then((m) => m.ClashLine))
-/// The menus of a project and of More, and taking a project off the list, read after the first screen.
-export const projectMenu = () => import('./side-project')
+/// The menus of a task, of a project and of More, and taking a project off the list, read after the first screen.
+/// Once read, a right click opens its menu at once.
+let menus: typeof import('./side-project') | null = null
+export const projectMenu = () => import('./side-project').then((m) => (menus = m))
+const later = <T,>(f: (m: typeof import('./side-project')) => T) => (menus ? f(menus) : () => projectMenu().then(f))
 const Gone = part(() => projectMenu().then((m) => m.Gone))
 
 /// Everything in the list is one line: the name of a project, a task, or the fold with what is from earlier. So only the lines
 /// near the view have to be drawn, however many projects and tasks there are.
 /// `sub`: it stands under a line above it, such as two tasks that change the same lines under their clash.
-type Line = { k: 'head'; key: string; p: Project | null; folded: boolean } | { k: 'task'; key: Id; t: Id; of: string; sub?: boolean } | { k: 'none' | 'pins'; key: string } | { k: 'later'; key: string; n: number } | { k: 'fold' | 'older'; key: string; n: number; folded: boolean } | { k: 'clash'; key: string; c: TaskClash }
+type Line = { k: 'head'; key: string; p: Project | null; folded: boolean } | { k: 'task'; key: Id; t: Id; of: string; sub?: boolean } | { k: 'none' | 'pins'; key: string } | { k: 'later'; key: string; n: number } | { k: 'fold' | 'older'; key: string; n: number; folded: boolean } | { k: 'clash'; key: string; c: TaskClash } | { k: 'less'; key: string; of: string }
 // The name it's saved under is older than what it holds.
 const EARLIER = ':merged', PINS = ':pins', LATER = ':later', AHEAD = 10
 /// A project shows its newest tasks, and the rest stands under Older, which you open yourself. `older:` and the id in the folds
-/// means it's open. Fewer than four aren't worth a fold.
-const OLDER = 'older:', MOST = 12, FEWEST = 4
+/// means it's open. Fewer than four aren't worth a fold. Six, so that the next projects are in view too, as in Codex and Claude.
+const OLDER = 'older:', MOST = 6, FEWEST = 4
 /// What needs your eyes now never goes under Older: a question, what failed, what works, and the task that is open.
 const up = (t: Task) => t.state === 'question' || t.state === 'failed' || t.state === 'working' || t.state === 'starting'
 
@@ -86,9 +89,12 @@ function sidebarLines(w: typeof world, groups: Map<Id, Task[]>, off: number, now
     for (const t of shown) {
       if (done.has(t.id)) continue
       const c = pair.get(t.id), both = c ? list.filter((x) => c.tasks.includes(x.id)) : []
-      if (both.length > 1) { out.push({ k: 'clash', key: 'clash:' + c!.id, c: c! }); for (const x of both) one(x, true) } else one(t)
+      // A task can clash with two others, and the engine keeps one clash per pair. It stands under the first of them only, so that
+      // no task is in the list twice: the next clash shows the rest.
+      const rest = both.filter((x) => !done.has(x.id))
+      if (both.length > 1 && rest.length) { out.push({ k: 'clash', key: 'clash:' + c!.id, c: c! }); for (const x of rest) one(x, true) } else one(t)
     }
-    if (older.length) { const open = folds.all.has(OLDER + of); out.push({ k: 'older', key: OLDER + of, n: older.length, folded: !open }); if (open) for (const t of older) one(t) }
+    if (older.length) { const open = folds.all.has(OLDER + of); out.push({ k: 'older', key: OLDER + of, n: older.length, folded: !open }); if (open) { for (const t of older) one(t); if (older.length > 8) out.push({ k: 'less', key: 'less:' + of, of }) } }
   }
   if (groups.get(PINS)!.length) { out.push({ k: 'pins', key: PINS }); put(PINS, false) }
   // Chats without a folder stand where the newest of them belongs between the projects, and are only there when there are any.
@@ -134,10 +140,15 @@ function Head({ l, tab, it }: { l: Line & { k: 'head' }; tab: boolean; it: Do })
 function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) => void }) {
   const v = useView(), u = useUi(), now = 'task' in v ? v.task : null, lines = useLines(now), sel = picks.all
   useSignal(sPicks); drawn.all = lines
-  const el = useRef<HTMLElement>(null), [tall, setTall] = useState({ head: 42, task: 30, none: 28, fold: 32, pins: 32, later: 32, older: 30, clash: 30 }), [r, setR] = useState({ from: 0, to: 60 }), [tick, setTick] = useState(0)
+  const el = useRef<HTMLElement>(null), [tall, setTall] = useState({ head: 42, task: 30, none: 28, fold: 32, pins: 32, later: 32, older: 30, clash: 30, less: 30 }), [r, setR] = useState({ from: 0, to: 60 }), [tick, setTick] = useState(0)
   const [text, setText] = useState(drafts)
   useEffect(() => { const i = setInterval(() => setTick((n) => n + 1), 30_000); return () => clearInterval(i) }, [])
   useEffect(() => setText(drafts()), [v])
+  // Lines that came since the last list, such as a new task or what a fold opens, rise into place. Only for a moment: a line that
+  // scrolls into view later just stands there.
+  const seen = useRef<{ keys: Set<string> | null; fresh: Set<string>; at: number }>({ keys: null, fresh: new Set(), at: 0 })
+  useMemo(() => { const s = seen.current, keys = new Set(lines.map((l) => l.key)); s.fresh = s.keys ? new Set(lines.filter((l) => !s.keys!.has(l.key)).map((l) => l.key)) : new Set(); s.keys = keys; s.at = performance.now() }, [lines])
+  const rise = performance.now() - seen.current.at < 400 ? seen.current.fresh : null
   const n = lines.length, pos = useMemo(() => { const p = new Float64Array(n + 1); for (let i = 0; i < n; i++) p[i + 1] = p[i] + tall[lines[i].k]; return p }, [lines, tall])
   const find = (y: number) => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (pos[m + 1] <= y) a = m + 1; else b = m } return a }
   const look = useRef(() => {}); look.current = () => {
@@ -163,6 +174,15 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
   const there = !!now && lines.some((l) => l.key === now)
   useLayoutEffect(() => { if (now && there) { show(now); setCur(now) } }, [now, there, u.side, tall])
   const wants = useRef(''), focus = (key: string) => { setCur(key); wants.current = key; show(key) }
+  // Opening Older brings its first tasks into view, gliding, while Older itself stays on screen.
+  const opened = useRef(''), older = (key: string, open: boolean) => { fold(key, open); if (open) opened.current = key }
+  useLayoutEffect(() => {
+    const i = opened.current ? lines.findIndex((l) => l.key === opened.current) : -1, b = el.current!
+    if (i < 0 || lines[i].k !== 'older' || lines[i].folded) return
+    opened.current = ''
+    const end = pos[Math.min(n, i + 6)] + 44, top = Math.min(pos[i] - tall.task, end - b.clientHeight)
+    if (end > b.scrollTop + b.clientHeight && top > b.scrollTop) b.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  })
   useLayoutEffect(() => {
     const b = el.current!
     if (wants.current) { const e = b.querySelector<HTMLElement>(`[data-key="${CSS.escape(wants.current)}"]`); if (e) { wants.current = ''; e.focus({ preventScroll: true }) } }
@@ -182,8 +202,9 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
     if (to >= 0) {
       if (e.shiftKey && lines[to].k === 'task') { if (!picks.all.size || !picks.from) picks.from = l.k === 'task' ? l.key : lines[to].key; range(lines[to].key) }
       focus(lines[to].key)
-    } else if (e.key === 'ArrowLeft') { if (l.k === 'task' || l.k === 'clash') { if (id !== PINS) focus(l.k === 'task' && l.sub ? lines.slice(0, i).findLast((x) => x.k === 'clash')!.key : id) } else if (l.k === 'older') fold(id, false); else if (l.k !== 'later') fold(id, true) }
-    else if (e.key === 'ArrowRight' && (l.k === 'head' || l.k === 'fold' || l.k === 'older')) fold(id, l.k === 'older')
+    } else if (e.key === 'ArrowLeft') { if (l.k === 'task' || l.k === 'clash') { if (id !== PINS) focus(l.k === 'task' && l.sub ? lines.slice(0, i).findLast((x) => x.k === 'clash')!.key : id) } else if (l.k === 'older') older(id, false); else if (l.k === 'less') { older(OLDER + l.of, false); focus(OLDER + l.of) } else if (l.k !== 'later') fold(id, true) }
+    else if (e.key === 'ArrowRight' && (l.k === 'head' || l.k === 'fold')) fold(id, false)
+    else if (e.key === 'ArrowRight' && l.k === 'older') older(id, true)
     else if (e.key === 'Delete' && l.k === 'task') remove(picks.all.size > 1 && picks.all.has(l.key) ? picked() : [world.tasks.get(l.key)!])
     else if (e.key === 'F2' && l.k === 'task') rename(world.tasks.get(l.key)!)
     else if (e.key === 'Enter' && e.target === el.current) el.current!.querySelector<HTMLElement>(`[data-key="${CSS.escape(cur)}"]`)?.click()
@@ -196,8 +217,9 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
     switch (l.k) {
       case 'head': return <Head l={l} tab={tab} it={it} />
       case 'task': return <Item id={l.t} tab={tab} sel={sel.has(l.t)} draft={text.has(l.t)} sub={l.sub} tick={tick} it={it} />
-      case 'clash': return <Suspense fallback={<div className="nav" />}><ClashLine c={l.c} tab={tab} sub /></Suspense>
-      case 'older': return <button type="button" className="nav quiet older" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!l.folded} title={l.folded ? `${count(l.n, 'more task')} of this project, from before` : 'Show only the newest'} onClick={() => fold(l.key)}><Icon n="chevron-right" className="tw" /><span>Older</span><small>{l.n.toLocaleString('en')}</small></button>
+      case 'clash': return <Suspense fallback={<div className="nav cl-nav cl-head"><i className="i" /><span>Both change the same lines</span></div>}><ClashLine c={l.c} tab={tab} sub /></Suspense>
+      case 'older': return <button type="button" className="nav quiet older" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!l.folded} title={l.folded ? `${count(l.n, 'more task')} of this project, from before` : 'Show only the newest'} onClick={() => older(l.key, l.folded)}><Icon n="chevron-right" className="tw" /><span>Older</span><small>{l.n.toLocaleString('en')}</small></button>
+      case 'less': return <button type="button" className="nav quiet older less" data-key={l.key} tabIndex={tab ? 0 : -1} title="Fold the older tasks again" onClick={() => { older(OLDER + l.of, false); focus(OLDER + l.of) }}><Icon n="chevron-right" className="tw" /><span>Show only the newest</span></button>
       case 'pins': return <h2><span className="side-p"><span>Pinned</span></span></h2>
       case 'later': return <button type="button" className="nav quiet" data-key={l.key} tabIndex={tab ? 0 : -1} aria-haspopup="dialog" title="Put away, or in the archive" onClick={() => laterBox.open([])}><Icon n="clock" /><span>Later</span><small>{l.n}</small></button>
       case 'none': return <p className="none">No tasks yet</p>
@@ -206,7 +228,7 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
   }
   return (
     <nav ref={el} className="side-l" aria-label="Your tasks" tabIndex={-1} onKeyDown={key} onFocus={(e) => { const k = (e.target as HTMLElement).dataset.key; if (k && k !== cur) setCur(k) }}>
-      <div style={{ paddingTop: pos[from], paddingBottom: pos[n] - pos[to] }}>{lines.slice(from, to).map((l, i) => <div key={l.key} data-line={l.k} data-i={from + i}>{row(l)}</div>)}</div>
+      <div style={{ paddingTop: pos[from], paddingBottom: pos[n] - pos[to] }}>{lines.slice(from, to).map((l, i) => <div key={l.key} data-line={l.k} data-i={from + i} data-new={rise?.has(l.key) || undefined}>{row(l)}</div>)}</div>
       <Horizon />
     </nav>
   )
@@ -270,8 +292,8 @@ export function Sidebar() {
       else if (e.shiftKey) { const v = view(); if (!picks.from && 'task' in v) picks.from = v.task; range(id) }
       else { pick([]); picks.from = id; openTask(t) }
     },
-    task: (id, e) => { const all = picks.all.has(id) ? picked() : [world.tasks.get(id)!]; if (!picks.all.has(id)) pick([]); open(taskItems(all), e, all.length > 1 ? count(all.length, 'task') : undefined) },
-    project: (p, e) => open(() => projectMenu().then((m) => m.projectItems(p, setGone)), e),
+    task: (id, e) => { const all = picks.all.has(id) ? picked() : [world.tasks.get(id)!]; if (!picks.all.has(id)) pick([]); open(later((m) => m.taskItems(all)), e, all.length > 1 ? count(all.length, 'task') : undefined) },
+    project: (p, e) => open(later((m) => m.projectItems(p, setGone)), e),
   }
   return <>
     {over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
@@ -282,11 +304,11 @@ export function Sidebar() {
       <button type="button" className={cx('nav', v.at === 'new' && 'on')} aria-current={v.at === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" /><span>New task</span><small>{keyOf('new')}</small></button>
       <OverviewNav />{w.clashes.length > 0 && <Suspense fallback={null}><PairNav skip={listed ? nested : undefined} /></Suspense>}
       <button type="button" className="nav side-plugins" onClick={() => go({ at: 'settings', page: 'plugins' })}><Icon n="component" /><span>Plugins</span></button>
-      <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open(() => projectMenu().then((m) => m.moreItems()), e)}><Icon n="ellipsis" /><span>More</span></button>
+      <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open(later((m) => m.moreItems()), e)}><Icon n="ellipsis" /><span>More</span></button>
       {listed ? <List it={it.current} cur={cur} setCur={setCur} /> : <Projects />}
       <div className="side-b">
         <Suspense fallback={null}><UpdateLine /></Suspense>
-        {n > 0 && <div className="nav picks" role="status"><span>{n} selected</span><B k="gho" h={26} keys="Esc" onClick={() => pick([])}>Clear</B><B k="gho" h={26} icon="ellipsis" lab="What to do with them" aria-haspopup="menu" onClick={(e) => open(taskItems(picked()), e, count(n, 'task'))} /></div>}
+        {n > 0 && <div className="nav picks" role="status"><span>{n} selected</span><B k="gho" h={26} keys="Esc" onClick={() => pick([])}>Clear</B><B k="gho" h={26} icon="ellipsis" lab="What to do with them" aria-haspopup="menu" onClick={(e) => open(later((m) => m.taskItems(picked())), e, count(n, 'task'))} /></div>}
         {w.agents.flatMap(eachAccount).map((a) => <Usage key={rateKey(a)} a={a} />)}<button type="button" className="nav" onClick={() => go({ at: 'settings', page: 'look' })}><Icon n="settings" /><span>Settings</span><small>{keyOf('settings')}</small></button></div>
     </aside>
     {menu && <Menu className="at" style={{ left: menu.x, top: menu.y }} label={menu.label ?? 'More'} head={menu.label && <div className="menu-h">{menu.label}</div>} items={menu.items} close={() => setMenu(null)} />}

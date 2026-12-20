@@ -4,7 +4,7 @@ import { allOf, partOf, tell, toTool, useGiven } from './ask'
 import { cx, Icon, Mark } from './kit/kit'
 import { autos, keep, mine, sAny, sAutos, shell, Signal, useSignal, useWorld, world } from './store'
 import { keyOf } from './theme'
-import { going } from './goopen'
+import { going } from './going'
 import type { Given, Id, Question, Task } from './types'
 import { go, layerOpen, speak, sView, useView, view, waitingTasks } from './ui'
 

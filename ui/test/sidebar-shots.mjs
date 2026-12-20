@@ -41,11 +41,15 @@ await withEdge(async (p) => {
 
     await start('?full&pair&still'); await shot('20-clash-nested')
     await start('?full&tasks&still'); await shot('30-5000-tasks')
-    await click('.nav.older', 'Older'); await wait(300); await shot('31-older-open')
+    await click('.nav.older', 'Older'); await wait(700); await away(); await shot('31-older-open')
     await p.run(() => { const l = document.querySelector('.side-l'); l.scrollTop = 900 }); await wait(300); await shot('32-scrolled')
     await click('.nav.older', 'Older'); await wait(200)
     for (let i = 0; i < 4; i++) { await p.run(() => { const l = document.querySelector('.side-l'); l.scrollTop = l.scrollHeight }); await wait(150) }
     await shot('33-end')
+    // The last project's Older opened, and at its end the way back to only the newest.
+    await p.run(() => [...document.querySelectorAll('.nav.older[aria-expanded=false]')].at(-1)?.click()); await wait(600)
+    for (let i = 0; i < 4; i++) { await p.run(() => { const l = document.querySelector('.side-l'); l.scrollTop = l.scrollHeight }); await wait(150) }
+    await hover('.nav.less'); await shot('34-older-end'); await away()
     await start('?full&long&still'); await shot('40-long-names')
   }
 })

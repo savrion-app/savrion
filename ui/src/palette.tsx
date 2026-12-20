@@ -219,12 +219,15 @@ function useFiles(q: string, project: Id | undefined, task: Id | null) {
   return { paths: on && got?.key === key ? got.paths : [], waits: on && got?.key !== key }
 }
 
-/// Every setting by its name, read with the settings themselves the first time you type.
+/// Every setting by its name. Read once, when the window is idle after Search's file came, so that neither opening Search nor the
+/// first letter waits for it.
 type SetRow = { page: SetPage; t: string; where: string; words: string }
-let index: SetRow[] | null = null
-function useSettingsIndex(on: boolean) {
+let index: Finder<SetRow> | null = null, reading: Promise<Finder<SetRow>> | null = null
+const readIndex = () => (reading ??= import('./settings').then((m) => { const f = new Finder<SetRow>(); f.list = m.settingsIndex().map((x) => f.entry(x, x.t, `${x.where} ${x.words}`)); return (index = f) }, (e) => { reading = null; throw e }))
+if (typeof requestIdleCallback === 'function') requestIdleCallback(() => void readIndex().catch(() => {}), { timeout: 5000 })
+function useSettingsIndex() {
   const [list, setList] = useState(index)
-  useEffect(() => { if (on && !list) void import('./settings').then((m) => setList((index = m.settingsIndex())), () => {}) }, [on])
+  useEffect(() => { if (!list) void readIndex().then(setList, () => {}) }, [])
   return list
 }
 
@@ -264,7 +267,7 @@ function Window({ close }: { close: () => void }) {
   const [text, setText] = useState(''), [at, setAt] = useState(0), input = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), alt = useRef<(() => void)[]>([])
   const q = text.trim(), p = here(), v = view(), open = 'task' in v && v.task ? world.tasks.get(v.task) : undefined, heard = useSaid(q), [every, setEvery] = useState('')
   // The files are those of the open task when it works in this project. Otherwise those of the project's folder.
-  const mine = open && p && open.project === p.id && !open.deleted ? open : undefined, files = useFiles(q, p?.id, mine?.id ?? null), sets = useSettingsIndex(!!q)
+  const mine = open && p && open.project === p.id && !open.deleted ? open : undefined, files = useFiles(q, p?.id, mine?.id ?? null), sets = useSettingsIndex()
   const [warning, warn] = useState('')
   /// Words that go into the box of a new task. Search stays open when that box has a draft of its own.
   const put = (text: string) => () => { const problem = write(text); if (problem) warn(problem); else close() }
@@ -299,11 +302,14 @@ function Window({ close }: { close: () => void }) {
     const ps = new Finder<Project>(); ps.list = [...world.projects.values()].map((x) => ps.entry(x, x.name, x.folder, x.used))
     const as = new Finder<Action>(); as.list = actions().map((a) => as.entry(a, a.t, a.also ?? ''))
     const cs = new Finder<Cmd>(); cs.list = commands(p, mine).map((c) => cs.entry(c, c.t, `${c.sub} ${c.also}`))
-    const ss = new Finder<SetRow>(); ss.list = (sets ?? []).map((x) => ss.entry(x, x.t, `${x.where} ${x.words}`))
     const project = (x: Project): Hit => ({ key: x.id, lead: <Icon n="folder-git-2" z={15} />, name: x.name, sub: `${count(x.tasks, 'task')}, ${x.folder}`, go: 'New task here', do: () => go({ at: 'new', project: x.id }) })
     const ts = taskFinder(), most = every === q ? 60 : 6, lines = heard.said.flatMap(line), real = heard.waits || lines.length > 0 || files.paths.length > 0
-    const found: [string, Hit[]][] = [['Tasks', ts.find(q, 7, false, real).map((f) => task(f.of))], ['Files', files.paths.slice(0, 5).map(file)], ['Projects', ps.find(q, 3, false, real).map((f) => project(f.of))],
-      ['Commands', cs.find(q, 4, false, real).map((f) => command(f.of))], ['Settings', ss.find(q, 4, false, real).map((f) => setting(f.of))], ['Actions', as.find(q, 5, false, real).map((f) => action(f.of))]]
+    // A file whose path has all the words comes right after the tasks. One the engine only found by a few letters here and there
+    // comes after the settings, so that “theme” finds the setting Theme first.
+    const words = fold(q).match(WORD) ?? [], whole = (path: string) => { const f = fold(path); return words.every((w) => f.includes(w)) }
+    const paths = files.paths.slice(0, 5).sort((a, b) => +whole(b) - +whole(a)), near = paths.some(whole)
+    const found: [string, Hit[]][] = [['Tasks', ts.find(q, 7, false, real).map((f) => task(f.of))], ...(near ? [['Files', paths.map(file)] as [string, Hit[]]] : []), ['Projects', ps.find(q, 3, false, real).map((f) => project(f.of))],
+      ['Commands', cs.find(q, 4, false, real).map((f) => command(f.of))], ['Settings', (sets?.find(q, 4, false, real) ?? []).map((f) => setting(f.of))], ...(near ? [] : [['Files', paths.map(file)] as [string, Hit[]]]), ['Actions', as.find(q, 5, false, real).map((f) => action(f.of))]]
     const empty = found.every(([, l]) => !l.length)
     none = empty && !lines.length && !heard.waits && !files.waits
     if (none) {
@@ -311,9 +317,9 @@ function Window({ close }: { close: () => void }) {
       groups.push({ title: '', hits: [{ ...start, name: `Start a task with “${q}”`, two: `Puts it in a new message${p ? ` for ${p.name}` : ''}. Nothing starts until you send it.`, end: 'Alt 1' }] })
       if (some.length) groups.push({ title: q.split(/\s+/).length > 2 ? 'Has some of the words' : 'Has one of the words', hits: some })
     } else if (empty && !lines.length) groups.push({ title: '', hits: [start] })
-    else for (const [i, [title, l]] of found.entries()) {
+    else for (const [title, l] of found) {
       // What was said comes after the tasks and files, which are short.
-      if (i === 2 && lines.length) groups.push({ title: 'In chats', hits: [...lines.slice(0, most), ...(lines.length > most ? [{ key: ':more', lead: <span className="dim"><Icon n="chevron-down" z={15} /></span>, name: `Show ${count(lines.length - most, 'more place')}`, go: 'Show', do: () => setEvery(q) }] : [])] })
+      if (title === 'Projects' && lines.length) groups.push({ title: 'In chats', hits: [...lines.slice(0, most), ...(lines.length > most ? [{ key: ':more', lead: <span className="dim"><Icon n="chevron-down" z={15} /></span>, name: `Show ${count(lines.length - most, 'more place')}`, go: 'Show', do: () => setEvery(q) }] : [])] })
       const hits = title === 'Actions' ? [...l, start] : l
       if (hits.length) groups.push({ title, hits })
     }

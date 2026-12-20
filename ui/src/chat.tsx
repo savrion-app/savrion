@@ -16,7 +16,7 @@ import { Runs } from './runs-open'
 import { part, useThere } from './part'
 import { hideSubs, openOf } from './subagents-open'
 import type { Question, Queued, Task } from './types'
-import { going } from './goopen'
+import { going } from './going'
 import { looked, medium, move, readTo, say, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.

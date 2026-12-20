@@ -69,6 +69,9 @@ export const icons = {
   "stop": "<rect width='11' height='11' x='6.5' y='6.5' rx='2' />",
   "pin": "<path d='M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2v.8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9a2 2 0 0 1-1.1-1.7V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/>",
   "archive": "<rect width='20' height='5' x='2' y='3' rx='1'/><path d='M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4'/>",
+  "git-pull-request": "<circle cx='18' cy='18' r='3' /><circle cx='6' cy='6' r='3' /><path d='M13 6h3a2 2 0 0 1 2 2v7' /><path d='M6 9v12' />",
+  "chart-column": "<path d='M3 3v16a2 2 0 0 0 2 2h16' /><path d='M18 17V9' /><path d='M13 17V5' /><path d='M8 17v-3' />",
+  "cpu": "<rect width='16' height='16' x='4' y='4' rx='2' /><rect width='6' height='6' x='9' y='9' rx='1' /><path d='M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2' />",
   "circle-dot": "<circle cx='12' cy='12' r='10'/><circle cx='12' cy='12' r='1.5'/>",
 }
 export type IconName = keyof typeof icons

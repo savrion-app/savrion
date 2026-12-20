@@ -8,6 +8,7 @@ import type { Problem, Project } from './types'
 import { go, readTo, say, unread } from './ui'
 import { getNew } from './works'
 import { laterBox } from './putaway'
+export { taskItems } from './task-menu'
 
 // The menu of a project in the sidebar, and taking one off the list. Read after the first screen, because only a click needs it.
 
@@ -20,13 +21,13 @@ export function projectItems(p: Project, gone: (p: Project) => void): MenuItem[]
 }
 
 export const moreItems = (): MenuItem[] => [
-  { t: 'Pull requests', do: () => go({ at: 'pulls' }) },
-  { t: 'Issues', do: () => go({ at: 'issues' }) },
-  { t: 'Later', do: () => laterBox.open([]) },
+  { t: 'Pull requests', icon: 'git-pull-request', do: () => go({ at: 'pulls' }) },
+  { t: 'Issues', icon: 'circle-dot', do: () => go({ at: 'issues' }) },
+  { t: 'Later', icon: 'clock', do: () => laterBox.open([]) },
   null,
-  { t: 'Usage', do: () => go({ at: 'settings', page: 'usage' }) },
-  { t: 'Resources', do: () => go({ at: 'settings', page: 'resources' }) },
-  { t: 'Shortcuts', do: () => go({ at: 'settings', page: 'keys' }) },
+  { t: 'Usage', icon: 'chart-column', do: () => go({ at: 'settings', page: 'usage' }) },
+  { t: 'Resources', icon: 'cpu', do: () => go({ at: 'settings', page: 'resources' }) },
+  { t: 'Shortcuts', icon: 'keyboard', do: () => go({ at: 'settings', page: 'keys' }) },
 ]
 
 export function Gone({ p, close }: { p: Project; close: () => void }) {

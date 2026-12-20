@@ -651,6 +651,27 @@ test('repeat switches reuse the virtual sidebar rows and still reveal a folded s
   assert.ok(ids('t0').includes('t0'))
 })
 
+test('a task that clashes with two others stands once in the sidebar, so the arrows reach every line', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { stripTypeScriptTypes } = await import('node:module')
+  const src = readFileSync(new URL('../src/side.tsx', import.meta.url), 'utf8')
+  const hook = src.slice(src.indexOf('function useLines('), src.indexOf('type Do ='))
+  const tasks = new Map(['a', 'b', 'c', 'd'].map((id) => [id, { id, project: 'p', created: '1', put: { pinned: false } }])), projects = new Map([['p', { id: 'p', used: '2' }]])
+  // The engine keeps one clash per pair: a with b, and a with c.
+  const clashes = [{ id: 'ab', project: 'p', tasks: ['a', 'b'], first: null }, { id: 'ac', project: 'p', tasks: ['a', 'c'], first: null }]
+  const env = {
+    CHATS: ':chats', EARLIER: ':merged', PINS: ':pins', LATER: ':later', OLDER: 'older:', MOST: 6, FEWEST: 4, up: () => false,
+    useWorld: () => ({ tasks, projects, clashes }), useSignal: () => {}, sWorld: { v: 0 }, sFolds: { v: 0 }, folds: { all: new Set([':merged']) }, sAny: {}, useMemo: (f) => f(),
+    earlierCutoff: () => 0, away: () => false, groupOf: (t) => t.project, shelved: () => false, byTop: () => 0,
+  }
+  const lines = new Function(...Object.keys(env), stripTypeScriptTypes(hook) + '\nreturn useLines')(...Object.values(env))(null)
+  const keys = lines.map((l) => l.key)
+  assert.equal(new Set(keys).size, keys.length, `every line once: ${keys}`)
+  assert.deepEqual(lines.filter((l) => l.k === 'task').map((l) => l.key).sort(), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(lines.filter((l) => l.k === 'clash').map((l) => l.key).sort(), ['clash:ab', 'clash:ac'], 'both clashes still show')
+  assert.ok(lines.filter((l) => l.k === 'task' && ['a', 'b', 'c'].includes(l.key)).every((l) => l.sub), 'the three stand under their clashes')
+})
+
 for (const mode of ['add', 'edit', 'remove']) test('overlapping recovery writes survive reopening: ' + mode, async () => {
   const saved = globalThis.localStorage, data = new Map()
   let interrupt

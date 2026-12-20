@@ -1,20 +1,25 @@
 // Plays the recorded session from the first start to the merge, only with keys and clicks, and then clicks and types at random.
 // Nothing may break: no error, no empty screen. The same number gives the same clicks: node test/click.mjs 7, and 4 times slower: ... 7 4
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gzipSync } from 'node:zlib'
-import { build } from 'vite'
+import { build, createLogger } from 'vite'
 import { until, wait, withEdge } from './edge.mjs'
 
 // The first screen waits for this file. What isn't needed right away loads later, see `part` in main.tsx and `reader` in md.tsx.
 // Measured in the real app's build, not the recording's.
-const built = mkdtempSync(join(tmpdir(), 'savrion-size-'))
-await build({ root: join(import.meta.dirname, '..'), logLevel: 'error', build: { outDir: built, emptyOutDir: true } })
-const main = readdirSync(join(built, 'assets')).find((f) => /^index-.*\.js$/.test(f)), kb = gzipSync(readFileSync(join(built, 'assets', main))).length / 1024
+// The number is the one `npm run build` prints for it ("gzip: … kB", 1000 bytes to a kB, compressed by Vite itself), so the test
+// and the build never disagree. Node's own gzip in KiB said 145 where Vite said 150.
+const built = mkdtempSync(join(tmpdir(), 'savrion-size-')), said = []
+const logger = { ...createLogger('silent'), info: (m) => { said.push(String(m)) } }
+await build({ root: join(import.meta.dirname, '..'), customLogger: logger, logLevel: 'info', build: { outDir: built, emptyOutDir: true } })
+const main = readdirSync(join(built, 'assets')).find((f) => /^index-.*\.js$/.test(f))
+const told = said.join('\n').split('\n').find((l) => l.includes(main))?.match(/gzip:\s*([\d.]+)\s*kB/)
 rmSync(built, { recursive: true, force: true })
-assert.ok(kb < 150, `the script of the first screen is ${kb.toFixed(1)} KB compressed, more than 150`)
+assert.ok(told, `Vite says how large ${main} is`)
+const kb = +told[1]
+assert.ok(kb < 150, `the script of the first screen is ${kb.toFixed(2)} kB compressed, more than 150`)
 
 // A new number each time, and numbers that once broke something, on a computer four times slower, as they broke then.
 // SLOW=4 plays the new number four times slower too. When anything fails, the last line says how to play it again.
