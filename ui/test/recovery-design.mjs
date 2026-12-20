@@ -135,6 +135,20 @@ await withEdge(async p => {
     await wait(400)
     await shot(`${theme}-13-search`)
     await p.key('Escape')
+    // Add to the task fails on a full disk: it says so, the copy stays, and pressing again works once there's room.
+    await show({ theme, copies: [follow] })
+    await p.run(() => {
+      window.put = Storage.prototype.setItem
+      Storage.prototype.setItem = function (k, v) { if (k.startsWith('draft:') && !k.startsWith('draft:starting') && k !== 'draft:new') throw new DOMException('Full', 'QuotaExceededError'); return window.put.call(this, k, v) }
+      ;[...document.querySelectorAll('[data-recovered-start] .b')].find(b => b.innerText.startsWith('Add to the task')).click()
+    })
+    await until(p, () => /Couldn.t add it/.test(document.querySelector('.toast')?.innerText ?? ''), 'the error is shown')
+    assert.equal(await p.run(() => document.querySelectorAll('[data-recovered-start]').length), 1)
+    await p.run(() => {
+      Storage.prototype.setItem = window.put
+      ;[...document.querySelectorAll('[data-recovered-start] .b')].find(b => b.innerText.startsWith('Add to the task')).click()
+    })
+    await until(p, () => !document.querySelector('[data-recovered-start]') && document.querySelector('.chat .dock .box textarea')?.value.includes('Also keep the old export button'), 'added on the second press')
     // A full disk: the copy stays in this window and says so, in words and with a warning mark.
     await show({ theme, copies: [unsent, legacy] })
     await p.run(() => {

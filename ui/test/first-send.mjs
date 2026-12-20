@@ -209,7 +209,10 @@ await withEdge(async p => {
   await until(p, () => document.querySelector('[data-recovered-start]'), 'recovery card')
   assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] textarea')].map(e => e.value)),
     ['Open a synthetic task'])
-  assert.match(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), /wasn.t sent|started a task|Not confirmed/)
+  // The fixture has no task from that moment: the answer is exactly "wasn't sent", as in first-crash.mjs.
+  // Before the world loads it can't tell yet; once it can, the answer must be exactly this one.
+  await until(p, () => document.querySelector('[data-recovered-start] h3')?.textContent === 'Your message wasn’t sent', 'classified as not sent')
+  assert.match(await p.run(() => document.querySelector('[data-recovered-start] .rc-go').textContent), /Put back in the box/)
   console.log('ok   first send interrupted before reply')
   assert.equal(await p.run(() => localStorage.getItem('draft:interrupted')), null)
   assert.deepEqual(p.errors, [])

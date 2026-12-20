@@ -88,7 +88,12 @@ function plan(c: Copy, found: Task | null | undefined, target: Task | undefined)
     if (!target) return { icon: 'message-square', title: 'Follow-up not sent', why: 'Its task is gone. Your words are kept here.', main: back }
     if (elsewhere(target.id)) return { icon: 'message-square', title: 'Follow-up not sent', why: 'Its task is open in another window. Add it there, or copy the words.', main: open(target) }
     return { icon: 'message-square', title: 'Follow-up not sent', why: 'Its task opened in another window before it went. Add it when you’re ready.',
-      main: { t: 'Add to the task', icon: 'arrow-right', do: () => { if (giveBack(target.id, c.text, files(c), true)) { removeCopy(c); go({ at: 'chat', task: target.id }) } else say('Couldn’t add it, the disk may be full. Your copy stays here') } } }
+      main: { t: 'Add to the task', icon: 'arrow-right', do: () => {
+        if (giveBack(target.id, c.text, files(c), true)) { removeCopy(c); go({ at: 'chat', task: target.id }); return true }
+        // It can be pressed again once there's room.
+        say('Couldn’t add it, the disk may be full. Your copy stays here')
+        return false
+      } } }
   }
   if (found) return { icon: 'check', title: 'Your message started a task', why: 'The reply never came, so Savrion kept this copy. Check the task before you send it again.', main: open(found), more: back }
   const who = c.where?.agent ? agentName(c.where.agent) : 'the agent'
