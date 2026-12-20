@@ -99,7 +99,7 @@ await withEdge(async (p) => {
     await menu('Where do we'); await until(p, `document.querySelector('.menu .mi')`, 'the menu'); const plain = await items()
     assert.ok(!plain.includes('Read the changes') && !plain.includes('Make a pull request') && !plain.some((x) => x.startsWith('Open pull request')), plain.join())
     assert.ok(!plain.join().includes('|,|') && plain[0] !== '|' && plain.at(-1) !== '|', 'no empty group')
-    assert.deepEqual(plain.slice(-3), ['|', 'Archive', 'Delete']); assert.ok(plain.includes('Go on in a new chat'))
+    assert.deepEqual(plain.slice(-3), ['Archive', '|', 'Delete'], 'delete alone, last (menus)'); assert.ok(plain.includes('Continue in a new chat'))
     assert.equal(await p.run(() => [...document.querySelectorAll('.menu .mi')].filter((b) => !b.querySelector('.i')).length), 0, 'every item has an icon')
     await p.key('Escape')
   })
