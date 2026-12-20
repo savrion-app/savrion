@@ -10,6 +10,7 @@ import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
 import { Chips } from './files'
 import { part } from './part'
+import { Menu } from './kit/kit'
 import { readLists } from './composer'
 import { Speak, TaskTitle, TitleBar, Toast } from './frame'
 import { useKeys } from './keys'
@@ -53,7 +54,7 @@ const preload = async () => {
   // A slow history file should not hold up the composer or unrelated screens.
   const history = History.read().then(() => true, () => false)
   const chat = await Promise.allSettled(pieces.map(p => p.wait()))
-  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Plugins, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }, { read: projectMenu }]), Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
+  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Plugins, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }, { read: projectMenu }]), Menu, Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
   const screens = await Promise.allSettled(rest.map(p => p.read()))
   if (await history && [...chat, ...screens].every(p => p.status === 'fulfilled')) {
     document.documentElement.dataset.parts = ''
