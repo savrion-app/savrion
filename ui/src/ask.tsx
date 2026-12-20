@@ -6,18 +6,28 @@ import { ask, shell, Signal, sTrouble, trouble, useSignal, world } from './store
 import { piece } from './part'
 import { shown, shownName } from './shown'
 import type { Given, Problem, Question, Reply, Task } from './types'
-import { say, speak } from './ui'
+import { say, speak, unsayAs } from './ui'
 
 /// Sends something and shows in plain words what went wrong, if it did. `own`: shows a plain problem itself, in place,
 /// instead of a note at the bottom. A problem with a way out is still asked.
 export function tell(call: Parameters<typeof ask>[0], done?: string, own?: (p: Problem) => void): Promise<Reply | null> {
+  unsayAs(againOf(call))
   return ask(call).then((r) => { if (done) say(done); if (call.cmd === 'task.answer') answered(call.args); return r },
-    async (p: Problem) => own && !outs.includes(p.kind) ? (own(p), null) : await wayOut(p, call) ? tell(call, done, own) : null)
+    async (p: Problem) => own && !outs.includes(p.kind) ? (own(p), null) : await wayOut(p, call, () => void tell(call, done, own)) ? tell(call, done, own) : null)
 }
 const outs: Problem['kind'][] = ['git_missing', 'git_untrusted', 'folder_gone']
+/// These set something to a value, or only read or stop, so doing them twice changes nothing more. When one fails, the
+/// small words offer to try again. A message or a new task isn't here: the message box keeps that text.
+const again = new Set(['task.set', 'task.pin', 'task.archive', 'task.later', 'task.goes_on', 'task.stop', 'task.program.stop', 'task.checks.stop', 'task.move.cancel', 'subagent.stop',
+  'auto.on', 'auto.stop', 'agents.check', 'plugins.check', 'queue.hold', 'project.setup.set', 'project.checks.set', 'away.set', 'awake.set', 'cap.set'])
+/// One offer to try again per thing it is about. Anything new you do with that thing takes the old offer away, so a late
+/// press can't undo what you chose after it.
+const againOf = (call: Parameters<typeof ask>[0]) => { const a = call.args as { task?: string; id?: string; project?: string } | undefined; return 'again ' + (a?.task ?? a?.id ?? a?.project ?? call.cmd) }
 /// Some problems have a way out. Then that is asked instead of only said.
-function wayOut(problem: Problem, call: Parameters<typeof ask>[0]) {
-  if (problem.kind !== 'git_missing' && problem.kind !== 'git_untrusted' && problem.kind !== 'folder_gone') { say(problem.text); return false }
+function wayOut(problem: Problem, call: Parameters<typeof ask>[0], retry: () => void) {
+  if (problem.kind !== 'git_missing' && problem.kind !== 'git_untrusted' && problem.kind !== 'folder_gone') {
+    say(problem.text, again.has(call.cmd) ? { act: { t: 'Try again', do: retry }, as: againOf(call) } : {}); return false
+  }
   const a = call.args as { project?: string; task?: string; folder?: string }, project = world.projects.get(a.project ?? world.tasks.get(a.task ?? '')?.project ?? '')
   const prompt = { problem, project, folder: a.folder ?? project?.folder ?? '' }
   if (problem.kind === 'folder_gone' || (call.cmd !== 'project.add' && call.cmd !== 'project.move')) { trouble.now = prompt; sTrouble.fire(); return false }

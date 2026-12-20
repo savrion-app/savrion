@@ -7,7 +7,7 @@ import { ovOnly } from './nav'
 import { shownText } from './shown'
 import { sAny, shell, useSignal, useWorld } from './store'
 import type { Ci, Pull } from './types'
-import { go, tight, useUi, useView, type View } from './ui'
+import { go, narrow, tight, useUi, useView, type View } from './ui'
 import { connect } from './ghconnect'
 
 /// The small parts that the pages about GitHub share.
@@ -62,7 +62,7 @@ const titles: Record<Hub, string> = { overview: 'Overview', pulls: 'Pull request
 const to = (at: Hub): View => ({ at })
 /// `chip`: what the list shows when that isn't a project.
 export function Views({ on, chip: other, clear = () => ovOnly.set(null) }: { on: Hub; chip?: string; clear?: () => void }) {
-  useHubs(); useSignal(sAny); useUi(); const w = useWorld(), all = shownProjects(), [open, setOpen] = useState(false), [need, setNeed] = useState(0), at = useRef<HTMLElement>(null), small = tight() || need > 0
+  useHubs(); useSignal(sAny); useUi(); const w = useWorld(), all = shownProjects(), [open, setOpen] = useState(false), [need, setNeed] = useState(0), at = useRef<HTMLElement>(null), small = narrow() || need > 0
   useEffect(() => setOpen(false), [small])
   // Large text, a long language or a project beside them: what doesn't fit next to each other becomes one button.
   useLayoutEffect(() => {

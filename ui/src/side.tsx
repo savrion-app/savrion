@@ -13,6 +13,7 @@ import { markOf, remove, rename } from './tasks'
 import { accountName, eachAccount, rateKey, type Seen } from './accounts'
 import { fullest, limitNow, unknownWhy, usagePeek, usageTitle } from './usage'
 import { part } from './part'
+import { addProject } from './start'
 import { away, byTop, CHATS, earlierCutoff, groupOf } from './works'
 import { keyOf, listTime, onRight, useSettings } from './theme'
 import type { Id, Project, Task, TaskClash } from './types'
@@ -112,6 +113,8 @@ function sidebarLines(w: typeof world, groups: Map<Id, Task[]>, off: number, now
   const n = groups.get(EARLIER)!.length, folded = folds.all.has(EARLIER)
   if (n) { out.push({ k: 'fold', key: EARLIER, n, folded }); put(EARLIER, folded) }
   if (off) out.push({ k: 'later', key: LATER, n: off })
+  // Nothing at all yet: the list says so, with the way to begin.
+  if (!out.length && !w.projects.size) out.push({ k: 'none', key: 'none' })
   return out
 }
 
@@ -223,7 +226,7 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
       case 'less': return <button type="button" className="nav quiet older less" data-key={l.key} tabIndex={tab ? 0 : -1} title="Fold the older tasks again" onClick={() => { older(OLDER + l.of, false); focus(OLDER + l.of) }}><Icon n="chevron-right" className="tw" /><span>Show only the newest</span></button>
       case 'pins': return <h2><span className="side-p"><span>Pinned</span></span></h2>
       case 'later': return <button type="button" className="nav quiet" data-key={l.key} tabIndex={tab ? 0 : -1} aria-haspopup="dialog" title="Put away, or in the archive" onClick={() => laterBox.open([])}><Icon n="clock" /><span>Later</span><small>{l.n}</small></button>
-      case 'none': return <p className="none">No tasks yet</p>
+      case 'none': return l.key === 'none' ? <NoProjects /> : <p className="none"><span>No tasks yet</span><B k="gho" h={24} icon="plus" tabIndex={-1} onClick={() => go({ at: 'new', project: l.key.slice(4) })}>New task</B></p>
       case 'fold': return <button type="button" className="nav quiet" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!l.folded} title="Finished on another day, and you looked at it. Write in one and it’s back on top" onClick={() => fold(EARLIER)}><Icon n="chevron-right" className="tw" /><span>Earlier</span><small>{l.n}</small></button>
     }
   }
@@ -241,8 +244,11 @@ function range(to: Id) {
 }
 export const ProjectFilter = part(() => import('./project-filter').then((m) => m.ProjectFilter))
 function Projects() {
-  return <nav className="side-l" aria-label="Projects"><Suspense fallback={null}><ProjectFilter /></Suspense><Horizon /></nav>
+  const w = useWorld()
+  return <nav className="side-l" aria-label="Projects">{!w.projects.size && <NoProjects />}<Suspense fallback={null}><ProjectFilter /></Suspense><Horizon /></nav>
 }
+/// Before the first project: the list says so, with the way to add one.
+const NoProjects = () => <p className="none"><span>No projects yet</span><B k="gho" h={24} icon="folder" onClick={() => void addProject().then((x) => x && go({ at: 'new', project: x.id }))}>Choose a folder</B></p>
 /// How much of a plan is used, as a gauge, and only what matters next to it: when it runs out, or that it's used up. Pointing
 /// at it shows the number and the time until it starts again. A plan without a number says so, instead of leaving the row out.
 /// The words come from the same place as the Usage page. The name read out starts with the words you see (a11y.mjs).
@@ -302,7 +308,7 @@ export function Sidebar() {
   }
   return <>
     {over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
-    <aside ref={el} className={cx('side', over && 'over')} aria-label="Tasks" data-part="side">
+    <aside ref={el} className={cx('side', over && 'over')} aria-label="Tasks" data-part="side" onPointerEnter={menus ? undefined : () => void projectMenu()} onFocus={menus ? undefined : () => void projectMenu()}>
       {!over && <div className="grip right" role="separator" aria-orientation="vertical" aria-label="Width of the sidebar" aria-valuenow={Math.round(sideWidth())} aria-valuemin={220} aria-valuemax={520} tabIndex={0} onPointerDown={(e) => { const w = sideWidth(), k = e.currentTarget.parentElement!.offsetWidth / w; dragEdge(e, 'sideW', (d) => Math.min(520, Math.max(220, w + (out * d) / k))) }} onDoubleClick={() => set('sideW', null)}
         onKeyDown={(e) => { const d = (e.key === 'ArrowLeft' ? -24 : e.key === 'ArrowRight' ? 24 : 0) * out; if (d) { e.preventDefault(); set('sideW', Math.min(520, Math.max(220, sideWidth() + d))) } }} />}
       <SideTop />

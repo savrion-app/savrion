@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { undoMerge, useLeft } from './ask'
 import { B, cx, Mark, Ring } from './kit/kit'
 import { Logo } from './logo'
@@ -73,8 +74,9 @@ export const TaskTitle = piece<{ id: string }>(() => import('./task-title').then
 /// One small text. It goes away by itself, but not while you point at it or stand on its button.
 function Small({ t }: { t: Told }) {
   const [held, hold] = useState(false), gone = () => unsay(t.id)
-  useEffect(() => { if (held) return; const i = setTimeout(gone, t.undo ? 10_000 : 2500 + t.text.length * 45); return () => clearTimeout(i) }, [held, t])
+  useEffect(() => { if (held) return; const i = setTimeout(gone, t.undo || t.act ? 10_000 : 2500 + t.text.length * 45); return () => clearTimeout(i) }, [held, t])
   return <div className="toast" onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}><span dir="auto">{t.text}</span>
+    {t.act && <B h={26} icon="retry" onClick={() => { gone(); t.act!.do() }}>{t.act.t}</B>}
     {t.undo && <B h={26} icon="undo-2" keys="Ctrl Z" onClick={() => { gone(); t.undo!() }}>Undo</B>}<B k="gho" h={26} icon="x" lab="Close" onClick={gone} /></div>
 }
 /// A merge that counts down follows you to every screen, until a moment after it's done. Where its own line is in view it isn't said twice.
@@ -90,9 +92,21 @@ export function undoLast(): boolean {
   if (s && !(t && Date.parse(t.since) > s.at)) { unsay(s.id); s.undo!() } else if (t) undoMerge(t)
   return !!(s || t)
 }
+/// All small words stand together in this one place, also the work Savrion waits for. It moves to where it is seen best.
+let made: HTMLDivElement | null = null
+export const toastPlace = () => made ??= (() => {
+  const a = document.createElement('div'); a.className = 'toast-a'; a.setAttribute('role', 'status'); new ResizeObserver(fit).observe(a); return a
+})()
+/// In a chat that place is right above the message box, in line with it: the chat gets shorter instead of being covered.
+const slots = new Set<HTMLElement>()
+const slot = (el: HTMLElement | null) => { if (!el) return; slots.add(el); sToast.fire(); return () => { slots.delete(el); el.style.height = ''; sToast.fire() } }
+export const ToastSlot = () => <div className="toast-in" ref={slot} />
+/// The slot grows and shrinks with what stands in it, smoothly, so the chat above makes room instead of jumping.
+const fit = () => { const a = toastPlace(), s = a.parentElement; if (s?.matches('.toast-in')) s.style.height = `${a.childElementCount ? a.offsetHeight : 0}px` }
 export function Toast() {
-  useSignal(sToast); useSignal(sAny); useView(); useUi()
-  const el = useRef<HTMLDivElement>(null), was = useRef(new Set<string>()), [done, setDone] = useState<string[]>([]), v = view(), now = merging()
+  useSignal(sToast); useSignal(sAny); useView(); useUi(); useCol()
+  const toasts = toastPlace()
+  const was = useRef(new Set<string>()), [done, setDone] = useState<string[]>([]), v = view(), now = merging()
   useEffect(() => {
     // A merge that didn't happen, for example because Savrion closed or a file changed during the check, says why.
     for (const id of was.current) { const t = world.tasks.get(id); if (t && t.state !== 'merging' && t.state !== 'merged' && t.problem) say(t.problem.text) }
@@ -106,23 +120,39 @@ export function Toast() {
     for (const id of ready) speak(`${world.tasks.get(id)!.title} is merged`)
     setDone((d) => [...d, ...ready]); setTimeout(() => setDone((d) => d.filter((x) => !ready.includes(x))), 6000)
   })
-  const [seen, setSeen] = useState('')
-  // Always right above the message box or the bar at the bottom, so that it never lies over a button you need.
+  const [seen, setSeen] = useState(''), merges = now.length + done.length > 0
+  // In a chat in the slot above its message box; elsewhere at the bottom of the page, above a bar that stands there.
+  // Placed again when something changes here or the window changes size, not on a timer.
   useLayoutEffect(() => {
-    if (!now.length && !done.length && !told.length) return
+    // With nothing to say nothing is measured. The place stays in the window, also when the chat it stood in is closed.
+    if (!toasts.isConnected) document.body.append(toasts)
+    if (!now.length && !done.length && !told.length && !world.waits.length) return
     const place = () => {
-      const on = document.querySelector('.col.on'), m = (on ?? document.querySelector('.app > main, main.app, .set-page'))?.getBoundingClientRect(), low = (on ?? document).querySelector('.dock, .review > .bar, .start .first-m:not(.short)')?.getBoundingClientRect(), a = el.current!
-      a.style.left = `${m?.left ?? 0}px`; a.style.bottom = `${Math.min(innerHeight - 160, low ? innerHeight - low.top + 10 : 24)}px`
-      // In the overview the line can be scrolled away, or stand in a project that is hidden.
-      setSeen([...document.querySelectorAll<HTMLElement>('[data-merge]')].filter((x) => { const r = x.getBoundingClientRect(); return r.top >= 40 && r.bottom <= innerHeight }).map((x) => x.dataset.merge).join(' '))
+      const on = document.querySelector('.col.on'), home = [...slots].find((s) => s.isConnected && (!on || on.contains(s)))
+      for (const s of slots) if (s !== home) s.style.height = '0px'
+      if (home) {
+        if (toasts.parentElement !== home) { home.append(toasts); toasts.removeAttribute('style') }
+        fit(); return
+      }
+      if (toasts.parentElement !== document.body) document.body.append(toasts)
+      const m = (on ?? document.querySelector('.app > main, main.app, .set-page'))?.getBoundingClientRect(), low = (on ?? document).querySelector('.dock, .review > .bar, .start .first-m:not(.short)')?.getBoundingClientRect()
+      Object.assign(toasts.style, { left: `${m?.left ?? 0}px`, width: `${m?.width ?? innerWidth}px`, bottom: `${Math.min(innerHeight - 160, low ? innerHeight - low.top + 10 : 24)}px` })
     }
-    place()
-    const i = setInterval(place, 150); return () => clearInterval(i)
+    place(); addEventListener('resize', place); return () => removeEventListener('resize', place)
+  })
+  // In the overview the line of a merge can be scrolled away, or stand in a project that is hidden. Then the merge is said here.
+  useLayoutEffect(() => {
+    if (!merges) return
+    let f = 0
+    const look = () => { f = 0; setSeen([...document.querySelectorAll<HTMLElement>('[data-merge]')].filter((x) => { const r = x.getBoundingClientRect(); return r.top >= 40 && r.bottom <= innerHeight }).map((x) => x.dataset.merge).join(' ')) }
+    const later = () => { f ||= requestAnimationFrame(look) }
+    look(); addEventListener('scroll', later, { capture: true, passive: true }); addEventListener('resize', later)
+    return () => { cancelAnimationFrame(f); removeEventListener('scroll', later, { capture: true }); removeEventListener('resize', later) }
   })
   const own = (t: Task) => ('task' in v && v.task === t.id) || seen.split(' ').includes(t.id)
-  return <><div className="toast-a" ref={el} role="status">{now.filter((t) => !own(t)).map((t) => <Merge key={t.id} t={t} done={false} />)}
+  return <>{createPortal(<>{now.filter((t) => !own(t)).map((t) => <Merge key={t.id} t={t} done={false} />)}
     {done.map((id) => world.tasks.get(id)).filter((t): t is Task => t?.state === 'merged' && !own(t)).map((t) => <Merge key={t.id} t={t} done />)}
-    {told.map((t) => <Small key={t.id} t={t} />)}</div><Deleting /></>
+    {told.map((t) => <Small key={t.id} t={t} />)}</>, toasts)}<Deleting /></>
 }
 export function Speak() {
   useSignal(sSpeak)

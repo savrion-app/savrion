@@ -55,7 +55,9 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const save = (m: Mine) => { setMine(m); keep.set(key, m.read.length || m.comments.length ? m : null) }
   const toChat = () => { go({ at: 'chat', task: task.id }); setTimeout(() => act.focus?.(), 60) }
   const box = useRef<HTMLDivElement>(null), parts = useRef(new Map<string, Part>()).current
-  const [cur, setCur] = useState<Sel | null>(null), [rest, setRest] = useState(false), [at, setAt] = useState(''), [sending, setSending] = useState(false), [wrap, setWrap] = useState(() => keep.get('wrap', false)), [menu, setMenu] = useState(false)
+  const [cur, setCur] = useState<Sel | null>(null), [rest, setRest] = useState(false), [at, setAt] = useState(''), [sending, setSending] = useState(false), [wrap, setWrap] = useState(() => keep.get<boolean | null>('wrap', null)), [menu, setMenu] = useState(false)
+  // Until you choose, long lines wrap when the code has little room, so that nothing scrolls sideways.
+  const roomy = useRoomy(box), wraps = wrap ?? !roomy
   const main = useMemo(() => files?.filter((f) => !dull(f)) ?? [], [files]), other = useMemo(() => files?.filter(dull) ?? [], [files])
   const shown = useMemo(() => (rest ? [...main, ...other] : main.length ? main : other), [main, other, rest])
   const isRead = (f: FileChange) => mine.read.includes(stamp(f)), left = main.filter((f) => !isRead(f)).length
@@ -242,7 +244,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
         : e.shiftKey && k === 'n' ? (mine.comments.length ? nextComment : null) : e.shiftKey ? null
         : k === 'e' ? () => { const f = here && isRead(here) ? shown.find((x) => !isRead(x)) : here; if (f) read(f, true) }
         : k === 'c' ? () => remark(here) : k === 'j' || k === 'k' ? () => fileStep(k === 'j' ? 1 : -1) : k === 'n' || k === 'p' ? () => void jump(k === 'n' ? 1 : -1)
-        : k === 's' ? () => void send() : k === 'w' ? () => wrapping(!wrap)
+        : k === 's' ? () => void send() : k === 'w' ? () => wrapping(!wraps)
         : k === 'z' && task.state === 'merging' ? () => undoMerge(task) : null
       if (f) { e.preventDefault(); f() }
     }
@@ -251,7 +253,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   useEffect(() => { if (task.state === 'merged') speak(`Merged into ${intoOf(task)}`) }, [task.state])
 
   // ---------- which changes you see, and how
-  const cols = useCols(box, wrap), chat = chatOf(task)
+  const cols = useCols(box, wraps), chat = chatOf(task)
   useSignal(chat.signal); useEffect(() => { void chat.load() }, [chat])
   // Before every message of yours the engine keeps how the files were. Since the first message is the same as everything.
   // After a merge it counts from the first message that came then: what is merged isn't a change anymore.
@@ -264,7 +266,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const items: MenuItem[] = [
     ...(asks.length ? [{ t: 'Everything this task changed', radio: true, on: !since, do: () => see(null) },
       ...asks.map((m, i) => ({ t: i ? `Since “${short(m.text, 40)}”` : 'Since your last message', sub: i ? undefined : short(m.text, 44), r: clock(m.at), radio: true, on: since === m.commit, do: () => see(m.commit) })), null] : []),
-    { t: 'Wrap long lines', r: keyOf('wrap'), radio: true, on: wrap, do: () => wrapping(!wrap) }, null,
+    { t: 'Wrap long lines', r: keyOf('wrap'), radio: true, on: wraps, do: () => wrapping(!wraps) }, null,
     { t: 'Find', icon: 'search', r: keyOf('find'), do: () => act.find?.() },
     ...(shown.length > 1 ? [{ t: 'Next file', icon: 'chevrons-down', r: keyOf('next-file'), do: () => fileStep(1) }, { t: 'Previous file', icon: 'chevrons-up', r: keyOf('prev-file'), do: () => fileStep(-1) }] as const : []),
     { t: 'Next change', icon: 'arrow-down', r: keyOf('next-change'), do: () => void jump(1) }, { t: 'Previous change', icon: 'arrow-up', r: keyOf('prev-change'), do: () => void jump(-1) },
@@ -398,6 +400,16 @@ export function asMessage(c: Omit<Comment, 'id' | 'open'>) {
   return `${[`On ${what}${shows.length ? '. This is the code there, not my words:' : ':'}`, ...shows].join('\n')}\n\n${c.text.trim()}${c.fix ? '' : '\nOnly answer this, don’t change anything.'}`
 }
 /// How many signs fit on a line of code, when long lines go on below themselves. 0: they don't.
+/// Whether the code has room for about 80 characters.
+function useRoomy(box: RefObject<HTMLDivElement | null>) {
+  const [roomy, setRoomy] = useState(true)
+  useLayoutEffect(() => {
+    const b = box.current; if (!b) return
+    const look = () => setRoomy(b.clientWidth >= 640 * scale()), ro = new ResizeObserver(look); ro.observe(b); look()
+    return () => ro.disconnect()
+  }, [])
+  return roomy
+}
 function useCols(box: RefObject<HTMLDivElement | null>, on: boolean) {
   const [cols, setCols] = useState(0)
   useLayoutEffect(() => {

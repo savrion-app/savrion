@@ -96,17 +96,18 @@ function itemsFor(e: MouseEvent): MenuItem[] {
     const id = r.items.find((x) => x.k === 'step' && x.step.kind === 'command' && (cmd ? x.step.title === cmd : step?.querySelector('.line')?.getAttribute('title') === (x.step.why ?? x.step.title))), run = id?.k === 'step' ? id.step.title : undefined
     out.push([...(run ? [{ t: 'Copy the command', icon: 'copy', do: () => copy(run) } as const] : []), ...(text ? [{ t: 'Copy what it said', icon: 'copy', do: () => copy(text) } as const] : []), ...(note ? [{ t: 'Copy this text', icon: 'copy', do: () => copy(note.textContent!) } as const] : [])])
   }
-  const i = row ? +row.dataset.i! : -1, main = !!chat && !chat.deleted && !openOf(chat.id).chat, back = r?.k === 'me' && main && canGoBack(chat, r)
-  // A new chat from this message. It goes in with the chat items below, so that there is one "new chat" and not two.
-  const answer = (r?.k === 'say' || r?.k === 'foot') && main ? answerAt(chatOf(chat!).rows, i) : null
-  const here = back ? () => void branch(chat!, r.id, r) : answer ? () => void branch(chat!, answer) : undefined
-  // Named by what they do: going back takes away what came after, the other only fills the box.
-  if (r?.k === 'me') out.push([...(back ? [{ t: 'Edit, undo what came after', icon: 'pencil', do: () => goBack(chat!, r) } as const] : []), ...(putText.f ? [{ t: 'Copy into the message box', icon: 'arrow-down', do: () => putText.f!(r.text, r.files) } as const] : [])], [{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }])
+  const i = row ? +row.dataset.i! : -1, main = !!chat && !chat.deleted && !openOf(chat.id).chat
+  // Your own message: copy it, go back to it, or take its words along. Each says what it does, and a new chat starts from this message.
+  const fork = r?.k === 'me' ? (main && canGoBack(chat, r) ? r.id : null) : (r?.k === 'say' || r?.k === 'foot') && main ? answerAt(chatOf(chat!).rows, i) : null
+  if (r?.k === 'me') out.push([{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }])
   if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text) }, ...(act.quote ? [{ t: 'Ask about this answer', icon: 'message-square', do: () => { act.quote!(r.text); act.focus?.() } } as const] : [])])
+  if (r?.k === 'me') out.push([
+    ...(fork ? [{ t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) } as const] : []),
+    ...(putText.f ? [{ t: 'Edit as a new message', icon: 'pencil', do: () => putText.f!(r.text, r.files) } as const] : []),
+  ])
   if (r?.k === 'line' && r.raw) out.push([{ t: 'Copy the details', icon: 'copy', do: () => copy(r.raw!) }])
-  // The chat itself, also where nothing stands.
-  if (chat && v.at === 'chat' && at('[data-chat]')) out.push(goItems(chat, here))
-  else if (here) out.push([{ t: 'New chat from here', icon: 'git-branch', do: here }])
+  // Going on elsewhere: from this message, or with the whole chat. Also where nothing stands.
+  out.push([...(fork ? [{ t: 'New chat from here', icon: 'git-branch', do: () => void branch(chat!, fork, r?.k === 'me' ? r : undefined) } as const] : []), ...(chat && v.at === 'chat' && at('[data-chat]') ? goItems(chat, !fork) : [])])
   return out.filter((l) => l.length).flatMap((l, i) => (i ? [null, ...l] : l))
 }
 /// Every table in the order it's drawn, also inside a list or a quote.

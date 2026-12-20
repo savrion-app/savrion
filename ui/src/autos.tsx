@@ -148,8 +148,8 @@ function List() {
   </div></div>
 }
 const Bolt = () => <svg aria-hidden width="44rem" height="44rem" viewBox="0 0 24 24"><defs><linearGradient id="au-b" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stopColor="#D9CCFF" /><stop offset=".55" stopColor="#A58BFF" /><stop offset="1" stopColor="#6E4BF0" /></linearGradient></defs><path d="M13.6 2.6c.5-.7 1.6-.2 1.4.6L13.6 9h5.2c.9 0 1.4 1 .8 1.7l-9.3 10.8c-.5.7-1.6.2-1.4-.7L10.5 15H5.2c-.9 0-1.4-1-.8-1.7z" fill="url(#au-b)" /></svg>
-/// Before the first one: what an automation is, in the three parts you choose, and what its runs will look like.
-const Empty = () => <div className="au-empty"><div className="au-ein">
+/// Before the first one (autos' teaching empty state, kept over the short one of menus): what an automation is, in the three parts you choose, and what its runs will look like.
+const None = () => <div className="au-empty"><div className="au-ein">
   <Bolt /><h2>Let work start by itself</h2>
   <p>An automation is a task that Savrion starts for you. You say once what to do, it runs on its own, and every run reports here.</p>
   <ol className="au-how" aria-label="How an automation works">
@@ -170,5 +170,5 @@ function Screen({ id, one }: { id?: Id; one: boolean }) {
   // Deleted here or in another window.
   useEffect(() => { if (id && world.ready && !a) go({ at: 'autos' }) }, [id, !a])
   if (one) return id ? a ? <Edit key={id} a={a} /> : <TitleBar /> : <Fresh />
-  return <><TitleBar right={autos.size > 0 && <B icon="plus" onClick={() => go({ at: 'auto' })}>New automation</B>}><h1 title="Automations">Automations</h1></TitleBar><div className="body">{autos.size ? <List /> : world.ready ? <Empty /> : null}</div></>
+  return <><TitleBar right={autos.size > 0 && <B icon="plus" onClick={() => go({ at: 'auto' })}>New automation</B>}><h1 title="Automations">Automations</h1></TitleBar><div className="body">{autos.size ? <List /> : world.ready ? <None /> : null}</div></>
 }

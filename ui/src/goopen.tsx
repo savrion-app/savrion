@@ -26,14 +26,14 @@ export const limited = (t: Task) => t.state === 'failed' && t.problem?.kind === 
 export const goesOn = (t: Task): GoesOn | null => t.goes_on ?? null
 export const setGoesOn = (t: Task, on: boolean) => tell({ cmd: 'task.goes_on', args: { task: t.id, on } })
 
-/// For the menu of a task, the three dots and the right click in a chat. `here`: the right click was on a message, and the new
-/// chat goes on from that one instead of from the end. One item either way, so the menu never shows two that look the same.
-export function goItems(t: Task, here?: () => void): MenuItem[] {
+/// For the menu of a task, the three dots and the right click in a chat.
+/// `fork`: false where the menu already has a new chat from one message.
+export function goItems(t: Task, fork = true): MenuItem[] {
   if (t.deleted || t.state === 'merging') return []
   const said = t.seq > 0
   return [
-    ...(here ? [{ t: 'New chat from here', icon: 'git-branch', do: here } as const] : said ? [{ t: 'Go on in a new chat', icon: 'git-branch', do: () => void branch(t, null) } as const] : []),
     ...(said ? [{ t: 'Hand over to another agent…', icon: 'bot', do: () => going.set({ is: 'hand', task: t.id }) } as const] : []),
+    ...(said && fork ? [{ t: 'Continue in a new chat', icon: 'git-branch', do: () => void branch(t, null) } as const] : []),
     ...(t.kept?.length ? [{ t: 'Earlier versions of this chat', icon: 'history', r: t.kept.length, do: () => going.set({ is: 'kept', task: t.id }) } as const] : []),
     ...(busy(t) || t.state === 'question' || t.state === 'stopped' || limited(t) ? [{ t: 'Go on by itself after a limit', icon: t.goes_on ? 'check' : 'clock', on: !!t.goes_on, do: () => void setGoesOn(t, !t.goes_on).then((r) => r && say(t.goes_on ? 'After a limit it waits for you' : 'When a limit starts again, it goes on by itself')) } as const] : []),
   ]
