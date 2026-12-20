@@ -4,7 +4,7 @@ import { say } from './ui'
 
 // A rejected first send and a second New task draft may belong to different
 // accounts. Never put them into the same editor, even after restarting.
-type Copy = { id?: string; revision?: string; text: string; files: string[]; source?: string }
+type Copy = { id?: string; revision?: string; text: string; files: string[]; source?: string; unreadable?: boolean }
 const key = 'draft:starting', changed = new Signal()
 let copies: Copy[] | undefined, waiting: Copy | undefined, dirty = false
 // Keep object identity for the pending send and the live follow-up callback.
@@ -119,6 +119,16 @@ export function keepConflict({ text, files }: Copy) {
   if (save()) say('Your unsaved edits are separate in New task')
   changed.fire()
 }
+// A scheduled draft this version couldn't read. Keep its words here before
+// the record is cleared, and say so once.
+export function keepDamaged({ text, files }: { text: string; files: string[] }) {
+  const copy = { ...identity(), text, files, unreadable: true }
+  read().push(copy)
+  if (!save()) { copies = read().filter(d => d !== copy); return false }
+  say('Savrion couldn’t read an earlier scheduled draft. Its words are kept under New task')
+  changed.fire()
+  return true
+}
 export function separate(first: Copy, id?: string) {
   waiting = { ...identity(id), text: first.text, files: first.files }
   read().push(waiting)
@@ -137,7 +147,7 @@ export function RecoveredStarts() {
   const all = read()
   return <>{all.map((copy, i) => copy !== waiting && typeof copy?.text === 'string' && Array.isArray(copy.files) &&
     <details key={typeof copy.revision === 'string' ? copy.revision : i} data-recovered-start className="first-r">
-      <summary>{typeof copy.source === 'string' ? 'Unsent attachment · ' + copy.source : 'Earlier draft · Check whether the task started before sending again'}</summary>
+      <summary>{typeof copy.source === 'string' ? 'Unsent attachment · ' + copy.source : copy.unreadable === true ? 'Earlier scheduled draft · Savrion couldn’t read all of it' : 'Earlier draft · Check whether the task started before sending again'}</summary>
       {copy.text && <textarea readOnly aria-label="Earlier draft" value={copy.text} rows={3} style={{ width: '100%', userSelect: 'text' }} />}
       {copy.files.map((file, n) => <p key={n}>{typeof file === 'string' ? file : 'Unreadable attachment path'}</p>)}
       <B k="gho" onClick={() => removeCopy(copy)}>Remove this copy</B>

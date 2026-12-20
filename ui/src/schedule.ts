@@ -100,6 +100,30 @@ export function scheduledDraft(keep: Storage) {
     return saved
   } catch { return unreadable }
 }
+// The words of a record this version can't read, or the raw record when no words are found.
+export function damagedWords(raw: string) {
+  try {
+    const d = JSON.parse(raw)?.draft
+    const text = typeof d?.text === 'string' ? d.text : ''
+    const files: string[] = Array.isArray(d?.files) ? d.files.filter((f: unknown) => typeof f === 'string') : []
+    if (text.trim() || files.length) return { text, files }
+  } catch { /* keep the raw record below */ }
+  return { text: raw, files: [] }
+}
+// A damaged record refuses every save, so New task could never save again.
+// Hand its words to `rescue` first, then clear only that exact record.
+// A storage read error is not damage: then nothing is moved or cleared.
+export function setAsideDamaged(rescue: (words: { text: string; files: string[] }) => boolean, store: Pick<globalThis.Storage, 'getItem' | 'removeItem'> = localStorage) {
+  try {
+    const raw = store.getItem(key)
+    if (raw === null) return true
+    const readable = scheduledDraft({ get: () => { const v = JSON.parse(raw); if (v === null) throw Error(); return v }, set: () => false })
+    if (readable?.draft) return true
+    if (!rescue(damagedWords(raw))) return false
+    if (store.getItem(key) === raw) store.removeItem(key)
+    return store.getItem(key) !== raw
+  } catch { return false }
+}
 export function saveScheduled(keep: Storage, draft: Draft, hold: Hold | null) {
   const saved = scheduledDraft(keep)
   if (saved && !saved.draft) return false

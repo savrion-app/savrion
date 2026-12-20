@@ -19,4 +19,5 @@ export function useSchedule() {
 export const readSchedule = () => api?.scheduledDraft(api.scheduledStorage)
 export const writeSchedule = (d: import('./schedule').Draft, h: import('./prompt').Hold | null) =>
   api?.saveScheduled(api.scheduledStorage, d, h) ?? false
+export const setAsideSchedule = (rescue: Parameters<Module['setAsideDamaged']>[0]) => api?.setAsideDamaged(rescue) ?? false
 export const loadSchedule = load
