@@ -24,6 +24,8 @@ import { act, fits, go, lastTask, nextTask, openTab, openTask, say, type SetPage
 // ---------- finding
 
 /// `own` and `also` are places in the list of all words, so that every word is compared only once per search.
+/// Words that also find the items of goItems in goopen.tsx, by their icon.
+const goWords: Record<string, string> = { bot: 'hand over move switch agent claude codex opencode', 'git-branch': 'branch fork new chat go on from here', history: 'earlier versions back', clock: 'limit go on by itself wait', check: 'limit go on by itself wait' }
 type Entry<T> = { of: T; name: string; own: number[]; also: number[]; at: string; plus: number }
 type Found<T> = { of: T; at: string; score: number }
 
@@ -155,7 +157,8 @@ function actions(): Action[] {
       { t: `${deleteWord([t])} this task`, icon: 'trash', also: 'remove throw away trash', do: () => remove([t]) } as const,
       ...(busy(t) ? [{ t: 'Stop this task', icon: 'pause', keys: 'Esc', also: 'pause cancel halt', do: () => void tell({ cmd: 'task.stop', args: { task: t.id } }) } as const] : []),
       ...(t.state === 'stopped' || t.state === 'failed' ? [{ t: 'Continue this task', icon: 'play', also: 'resume try again go on', do: () => void tell({ cmd: 'task.continue', args: { task: t.id } }) } as const] : []),
-      ...goItems(t).flatMap((x) => (x && x.do ? [{ t: String(x.t), icon: x.icon!, also: 'hand over move switch agent claude codex opencode branch fork new chat earlier versions back limit', do: x.do } as const] : [])),
+      // Each with its own words: with one set for all, a search for one of them could pick another.
+      ...goItems(t).flatMap((x) => (x && x.do ? [{ t: String(x.t), icon: x.icon!, also: goWords[x.icon as string] ?? 'go on', do: x.do } as const] : [])),
       { t: 'Go to a file', icon: 'file-code', keys: keyOf('files'), also: 'find files folder open tree of this task', first: true, do: () => openTab('files') } as const,
       { t: 'Subagents of this task', icon: 'bot', also: 'helpers agents workers background running', do: () => { go({ at: 'chat', task: t.id }); showSubs(t.id) } } as const,
       { t: 'Open the terminal', icon: 'square-terminal', keys: keyOf('term'), also: 'shell console command powershell', first: true, do: () => openTab('term') } as const,
