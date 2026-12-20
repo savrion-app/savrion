@@ -101,6 +101,21 @@ impl Hub {
         }
     }
 
+    /// The number of the last event of a task, as its chat file says. Only that changes, so a newer state of the task
+    /// that a worker published meanwhile stays.
+    pub fn set_seq(&self, id: &str, seq: u64) {
+        let mut s = lock(&self.0);
+        let Some(task) = s.tasks.get(id).filter(|t| t.seq != seq).cloned() else {
+            return;
+        };
+        self.change_locked(
+            &mut s,
+            Change::Task {
+                task: Task { seq, ..task },
+            },
+        );
+    }
+
     fn change_locked(&self, s: &mut State, change: Change) {
         match &change {
             Change::Project { project } => {
@@ -235,6 +250,20 @@ impl Hub {
 
     pub fn tasks(&self) -> Vec<Task> {
         lock(&self.0).tasks.values().cloned().collect()
+    }
+
+    /// Only the tasks that are wanted. For what looks now and then: copying thousands of old tasks each time costs.
+    pub fn tasks_where(&self, wanted: impl Fn(&Task) -> bool) -> Vec<Task> {
+        lock(&self.0)
+            .tasks
+            .values()
+            .filter(|t| wanted(t))
+            .cloned()
+            .collect()
+    }
+
+    pub fn any_task(&self, wanted: impl Fn(&Task) -> bool) -> bool {
+        lock(&self.0).tasks.values().any(wanted)
     }
 
     /// Capture the startup baseline without cloning chat details or queued messages.

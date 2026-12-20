@@ -53,13 +53,20 @@ impl Words {
     }
 
     fn read_on(&mut self, chat: &Id) -> Result<()> {
-        let Ok(mut file) = File::open(self.file(chat)) else { return Ok(()) };
-        let size = file.metadata()?.len();
+        let path = self.file(chat);
         let known: Option<(i64, u64)> = self
             .db
             .prepare_cached("SELECT n, len FROM chats WHERE chat = ?")?
             .query_row([chat], |r| Ok((r.get(0)?, r.get(1)?)))
             .optional()?;
+        // Opening a file can take milliseconds on Windows, and this runs for every chat after each start. Its size
+        // alone says that nothing is new.
+        let size = |m: std::fs::Metadata| m.len();
+        if known.is_some_and(|(_, len)| fs::metadata(&path).map(size).ok() == Some(len)) {
+            return Ok(());
+        }
+        let Ok(mut file) = File::open(&path) else { return Ok(()) };
+        let size = file.metadata()?.len();
         if known.is_some_and(|(_, len)| len == size) {
             return Ok(());
         }

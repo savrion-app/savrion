@@ -223,6 +223,7 @@ fn run(data: &Path) -> Result<(), String> {
         tokio::spawn(awake::run(e.clone()));
         tokio::spawn(pulls::run(e.clone()));
         tokio::spawn(clashes::run(e.clone()));
+        tokio::spawn(Engine::check_chats(Arc::downgrade(&e)));
         tokio::spawn(bring::run(e.clone()));
         tokio::spawn(later::run(e.clone()));
 

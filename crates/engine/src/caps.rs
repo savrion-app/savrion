@@ -364,7 +364,7 @@ impl Caps {
 
     /// Tasks that wait at a limit go on when it isn't reached anymore.
     fn wake(&self, e: &Arc<Engine>, cap: Option<&Id>) {
-        for t in e.hub.tasks() {
+        for t in e.hub.tasks_where(|t| t.capped.is_some()) {
             if let Some(c) = t
                 .capped
                 .clone()

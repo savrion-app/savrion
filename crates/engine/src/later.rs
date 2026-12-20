@@ -21,7 +21,7 @@ pub async fn run(e: Arc<Engine>) {
     loop {
         let now = time::now();
         let mut next = Duration::from_secs(3600);
-        for t in e.hub.tasks() {
+        for t in e.hub.tasks_where(|t| t.put.later.is_some()) {
             let Some(l) = t
                 .put
                 .later

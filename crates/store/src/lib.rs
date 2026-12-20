@@ -28,6 +28,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File, TryLockError};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub use words::Said;
@@ -224,6 +225,9 @@ pub struct Store {
     words: Mutex<Words>,
     /// Chats with something new that was said.
     said: Mutex<BTreeSet<Id>>,
+    /// Chats whose last number `tasks_now` took from the index or the list, without a look at their file. With the
+    /// length and number the index had for it then: while its file stays closed, only the length needs a look.
+    unchecked: Mutex<HashMap<Id, Option<(u64, u64)>>>,
     _lock: File,
 }
 
@@ -237,6 +241,12 @@ fn index_readers(count: usize) -> usize {
     } else {
         4
     }
+}
+
+/// Threads for `check_all`. Fewer than for a rebuild at the start: the window starts at the same time, and an opened
+/// chat must not wait long for the index.
+fn check_threads(count: usize) -> usize {
+    if count < 128 { 1 } else { 4 }
 }
 
 impl Store {
@@ -262,6 +272,7 @@ impl Store {
             index: Mutex::new(open_index(dir).or_else(|_| new_index(dir))?),
             words: Mutex::new(Words::open(dir)?),
             said: Mutex::default(),
+            unchecked: Mutex::default(),
             _lock: lock,
         })
     }
@@ -305,6 +316,7 @@ impl Store {
     ) -> Result<u64> {
         let cell = self.chat(chat)?;
         let mut c = held(&cell);
+        self.written(chat);
         let values = hide::values(env);
         let path = self.events(chat);
         let dir = path.parent().context("no folder")?;
@@ -362,6 +374,7 @@ impl Store {
         let cell = self.chat(from)?;
         let mut c = held(&cell);
         let dir = self.events(to).parent().context("no folder")?.to_path_buf();
+        self.written(to);
         if dir.exists() {
             fs::remove_dir_all(&dir)?;
         }
@@ -521,7 +534,8 @@ impl Store {
     }
 
     /// `Task::seq` is always the last event that is really in the chat file, also when the engine crashed before it could
-    /// save the task.
+    /// save the task. That can mean reading every chat, and before any chat is open it holds all of them meanwhile: the
+    /// engine uses `tasks_now` and `listed`.
     pub fn tasks(&self) -> Result<Vec<(Task, Extra)>> {
         let mut tasks = held(&self.list).tasks.clone();
         // Rebuild only before any chat has been handed out. Keep the map closed
@@ -539,6 +553,86 @@ impl Store {
             }
         }
         Ok(tasks)
+    }
+
+    /// Like `tasks`, without opening or even looking at a chat file, so it takes the same time for 5 or 5,000 chats.
+    /// `Task::seq` comes from the index, or from the list for a chat the index doesn't know, as when it was thrown away.
+    /// That is right unless the engine stopped between saving an event and the index or the list. Until `check` or
+    /// `check_all` has looked at the file of a chat, use its number only to show it.
+    pub fn tasks_now(&self) -> Result<Vec<(Task, Extra)>> {
+        let mut tasks = self.listed();
+        // A broken index only means that all numbers come from the list.
+        let known = last_numbers(&held(&self.index)).unwrap_or_default();
+        let mut unchecked = held(&self.unchecked);
+        for (t, _) in &mut tasks {
+            let known = known.get(&t.chat).copied();
+            if let Some((_, seq)) = known {
+                t.seq = t.seq.max(seq);
+            }
+            unchecked.insert(t.chat.clone(), known);
+        }
+        Ok(tasks)
+    }
+
+    /// The tasks as the list has them, for what needs neither the chats nor `Task::seq`. Reads no file.
+    pub fn listed(&self) -> Vec<(Task, Extra)> {
+        held(&self.list).tasks.clone()
+    }
+
+    /// Brings the index of a chat from `tasks_now` up to date with its file. `found` gets the number of the last event
+    /// while nothing else can write to the chat, so a number given out there stays true until the next event. False: the
+    /// chat was checked already, and `found` isn't called.
+    pub fn check(&self, chat: &Id, found: impl FnOnce(u64)) -> Result<bool> {
+        if !held(&self.unchecked).contains_key(chat) {
+            return Ok(false);
+        }
+        let cell = self.chat(chat)?;
+        let mut c = held(&cell);
+        // Another thread may have checked it while this one waited.
+        let Some(known) = held(&self.unchecked).get(chat).copied() else {
+            return Ok(false);
+        };
+        // Its file wasn't opened since `tasks_now`, so it is as the index said if the length is: no wait for the index,
+        // which an opened chat needs.
+        let seq = match known {
+            Some((len, seq)) if c.lines.is_none() && fs::metadata(self.events(chat)).is_ok_and(|m| m.len() == len) => {
+                Ok(seq)
+            }
+            _ => self.seq_of(chat, &mut c),
+        };
+        // Also after an error: the next try is when the chat opens, as before.
+        held(&self.unchecked).remove(chat);
+        found(seq?);
+        Ok(true)
+    }
+
+    /// `check` for each of these chats, in this order, on a few threads of their own: opening a file can take
+    /// milliseconds on Windows. The engine works on while this goes on, and opening one of these chats checks it first.
+    /// `begin` runs first on each thread, as to give it a low priority.
+    pub fn check_all(&self, chats: &[Id], found: impl Fn(&Id, u64) + Sync, begin: impl Fn() + Sync) {
+        let next = AtomicUsize::new(0);
+        let work = || {
+            begin();
+            while let Some(chat) = chats.get(next.fetch_add(1, Ordering::Relaxed)) {
+                // One broken chat must not stop the others.
+                let _ = self.check(chat, |seq| found(chat, seq));
+            }
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..check_threads(chats.len()) {
+                // Without a thread there is nothing to do but wait for the next start, or the chat to open.
+                let _ = std::thread::Builder::new().spawn_scoped(scope, work);
+            }
+        });
+    }
+
+    /// Chats that `check` didn't look at yet.
+    pub fn unchecked(&self) -> usize {
+        held(&self.unchecked).len()
+    }
+
+    pub fn unchecked_chat(&self, chat: &Id) -> bool {
+        held(&self.unchecked).contains_key(chat)
     }
 
     // The index is disposable. If a batch fails, the regular seq path retries
@@ -630,6 +724,7 @@ impl Store {
         // The file has to be closed first. An empty chat also clears its lines in the index.
         held(&cell).lines = None;
         held(&self.chats).remove(chat);
+        held(&self.unchecked).remove(chat);
         let dir = self.dir.join("chats").join(chat);
         if dir.exists() {
             fs::remove_dir_all(dir)?;
@@ -659,6 +754,7 @@ impl Store {
             return Ok(false);
         }
         fs::create_dir_all(path.parent().context("no folder")?)?;
+        self.written(chat);
         let mut lines = Lines::open(&path)?;
         let mut index = held(&self.index);
         c.seq = match catch_up(&mut index, chat, &mut lines, true) {
@@ -672,10 +768,22 @@ impl Store {
         Ok(true)
     }
 
+    /// What the index said of this chat at the start doesn't count any more: its file is opened or written. Call it with
+    /// the chat locked.
+    fn written(&self, chat: &Id) {
+        if let Some(known) = held(&self.unchecked).get_mut(chat) {
+            *known = None;
+        }
+    }
+
     /// The last event of a chat, without opening its file when the index already knows all of it.
     fn seq(&self, chat: &Id) -> Result<u64> {
         let cell = self.chat(chat)?;
         let mut c = held(&cell);
+        self.seq_of(chat, &mut c)
+    }
+
+    fn seq_of(&self, chat: &Id, c: &mut Chat) -> Result<u64> {
         if c.lines.is_none() {
             let len = fs::metadata(self.events(chat)).map_or(0, |m| m.len());
             if let Ok(Some((_, known, seq))) = known(&held(&self.index), chat)
@@ -690,7 +798,7 @@ impl Store {
             {
                 return Ok(seq);
             }
-            self.load(chat, &mut c, false)?;
+            self.load(chat, c, false)?;
         }
         Ok(c.seq)
     }
@@ -711,18 +819,25 @@ impl List {
         let mut positions = HashMap::new();
         let mut list =
             List { path: path.into(), lines: None, strange: Vec::new(), projects: Vec::new(), tasks: Vec::new() };
+        let (mut all, mut strange) = (0, 0);
         lines.scan(0, |_, line| {
+            all += 1;
             match serde_json::from_slice::<Row>(line) {
                 Ok(row) => list.take(row.item, Some(&mut positions)),
-                Err(_) => list.strange.extend_from_slice(line),
+                Err(_) => {
+                    strange += 1;
+                    list.strange.extend_from_slice(line)
+                }
             }
             Ok(())
         })?;
         let len = lines.len;
         list.lines = Some(lines);
         drop(positions);
-        // Most lines are old states by now. Without success we simply go on with the long file.
-        if len > 1 << 20 && len > 4 * list.fresh()?.len() as u64 {
+        // Most lines are old states by now. Without success we simply go on with the long file. Counted in lines: writing
+        // all tasks only to measure them took longer than reading them.
+        let fresh = list.projects.len() + list.tasks.len() + strange;
+        if len > 1 << 20 && all > 4 * fresh {
             let _ = list.write_again();
         }
         Ok(list)
@@ -855,6 +970,14 @@ fn renew(index: &mut Connection, dir: &Path) -> Result<()> {
     *index = Connection::open_in_memory()?;
     *index = new_index(dir)?;
     Ok(())
+}
+
+/// The last number of each chat the index knows. One query instead of one for each chat.
+/// Length and last number of each chat in the index.
+fn last_numbers(db: &Connection) -> Result<HashMap<Id, (u64, u64)>> {
+    let mut q = db.prepare("SELECT chat, len, seq FROM chats")?;
+    let rows = q.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 fn known(db: &Connection, chat: &Id) -> Result<Option<(i64, u64, u64)>> {
