@@ -2,7 +2,7 @@ import './side-shortcuts.css'
 import { appShortcut, selectMore } from './command'
 import { type KeyboardEvent as Key, memo, type MouseEvent as Click, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { dragChat, SideTop } from './frame'
-import { B, count, cx, Icon, Mark, Menu, type MenuItem, Ring } from './kit/kit'
+import { B, count, cx, Gauge, Icon, Mark, Menu, type MenuItem } from './kit/kit'
 import { Planet } from './kit/planet'
 import { OverviewNav } from './nav'
 import { shownName, shownText } from './shown'
@@ -10,7 +10,7 @@ import { agentName, elsewhere, keep, needsYou, onMoment, sAny, shelved, Signal, 
 import { chosen, laterBox } from './putaway'
 import { markOf, remove, rename } from './tasks'
 import { accountName, eachAccount, rateKey, type Seen } from './accounts'
-import { fullest, usageTitle, usageWords } from './usage'
+import { fullest, unknownWhy, usagePeek, usageTitle, usageWords } from './usage'
 import { part } from './part'
 import { away, byTop, CHATS, earlierCutoff, groupOf } from './works'
 import { keyOf, listTime, onRight, useSettings } from './theme'
@@ -125,7 +125,7 @@ const Item = memo(({ id, tab, sel, draft, sub, it }: { id: Id; tab: boolean; sel
   if (!t) return null
   const on = 'task' in v && v.task === id, you = needsYou(t), news = !on && unread(t)
   return <button type="button" data-key={id} tabIndex={tab ? 0 : -1} className={cx('nav task', on && 'on', !on && cols().includes(id) && 'by', you && 'you', sel && 'sel', sub && 'sub')} aria-current={on || undefined} aria-selected={sel || undefined} title={t.title} onPointerDown={(e) => dragChat(e, id)} onClick={(e) => it.open(e, id)} onContextMenu={(e) => it.task(id, e)}>
-    <Mark s={markOf(t)} /><span dir="auto">{t.title}</span>{draft && !on && <Icon n="pencil" z={13} label="Text you didn’t send yet" />}{t.subagents > 0 && <small className="subs-c" title={`${count(t.subagents, 'subagent')} working`} aria-label={`${count(t.subagents, 'subagent')} working`}><Icon n="bot" z={13} />{t.subagents}</small>}{elsewhere(id) && <Icon n="external-link" z={13} label="In its own window" />}{goesOn(t) && <small className="subs-c" title={goesOn(t)}><Icon n="globe" z={13} label={goesOn(t)} /></small>}{news && <i className="new" role="img" aria-label="New" />}{you && <small>{listTime(t.since)}</small>}</button>
+    <Mark s={markOf(t)} live since={t.since} /><span dir="auto">{t.title}</span>{draft && !on && <Icon n="pencil" z={13} label="Text you didn’t send yet" />}{t.subagents > 0 && <small className="subs-c" title={`${count(t.subagents, 'subagent')} working`} aria-label={`${count(t.subagents, 'subagent')} working`}><Icon n="bot" z={13} />{t.subagents}</small>}{elsewhere(id) && <Icon n="external-link" z={13} label="In its own window" />}{goesOn(t) && <small className="subs-c" title={goesOn(t)}><Icon n="globe" z={13} label={goesOn(t)} /></small>}{news && <i className="new" role="img" aria-label="New" />}{you && <small>{listTime(t.since)}</small>}</button>
 })
 function Head({ l, tab, it }: { l: Line & { k: 'head' }; tab: boolean; it: Do }) {
   useSignal(sAny)
@@ -242,14 +242,17 @@ export const ProjectFilter = part(() => import('./project-filter').then((m) => m
 function Projects() {
   return <nav className="side-l" aria-label="Projects"><Suspense fallback={null}><ProjectFilter /></Suspense><Horizon /></nav>
 }
-/// How much of a plan is used, as a ring, and when it runs out or starts again.
+/// How much of a plan is used, as a gauge, and when it runs out or starts again. Pointing at it shows the number and the time
+/// until it starts again. A plan without a number says so, instead of leaving the row out.
 function Usage({ a }: { a: Seen }) {
-  const l = fullest(a)
-  if (!l) return null
-  const n = Math.min(100, Math.round(l.used)), words = usageWords(rateKey(a), l), name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
-  const details = usageTitle(a)
-  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={name + ', ' + details + '. Open usage'} className={cx('nav use', (n >= 85 || words.startsWith('runs out')) && 'tight')} title={details}>
-    <Ring p={n} z={16} w={2.6} /><span title={name}>{name}</span>{!words.endsWith('% used') && <small>{words}</small>}</button>
+  const l = fullest(a), why = l ? null : unknownWhy(a), [, look] = useState(0)
+  if (!l && !why) return null
+  const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
+  if (!l) return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, usage not known. ${why}. Open usage`} className="nav use unknown" title={why!}>
+    <Gauge p={null} /><span title={name}>{name}</span><small>Not known</small></button>
+  const n = Math.min(100, Math.round(l.used)), words = usageWords(rateKey(a), l), details = usageTitle(a), plain = words.endsWith('% used')
+  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} onPointerEnter={() => look((x) => x + 1)} aria-label={name + ', ' + details + '. Open usage'} className={cx('nav use', (n >= 85 || words.startsWith('runs out')) && 'tight')} title={details}>
+    <Gauge p={n} /><span title={name}>{name}</span>{!plain && <small className="use-w">{words}</small>}<small className="use-peek" aria-hidden>{usagePeek(l)}</small></button>
 }
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {
