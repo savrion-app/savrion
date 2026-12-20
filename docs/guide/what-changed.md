@@ -10,6 +10,39 @@
 
 Check the project, account and permissions before sending an older draft. If Savrion can’t tell which GitHub account and repository an old review belongs to, open **Older local draft** to read it. Copy only what you want to post.
 
+**Notification sounds are off** until you turn them on in **Settings → General → Notification sounds**. 0.1.0 played the usual Windows sound.
+
+## First start
+
+The first screen lists every agent Savrion knows, with its state and one step: **Get Claude Code**, **Get Codex CLI**, a sign-in, **Check again** or **Turn on**. **What each needs** compares installation, sign-in, models and payment. A first chat needs no folder or Git. Three examples under the message box show what to try.
+
+## Find and switch
+
+- **Ctrl K** searches tasks, files, chats, commands and settings. **Ctrl Enter** opens a task beside the current one, or a file in your editor.
+- Each project in the sidebar shows its newest tasks. The rest fold under **Older**. Questions, failures, work in progress and clashes never fold.
+- **Plugins** in the sidebar opens a screen with your MCP servers, plugins and skills. A plugin that both Claude Code and Codex have is one row, with a switch for each agent on its page.
+
+## In a chat
+
+- Code in answers has a file name, line numbers, **Copy** and **Open in your editor**. Changes show added and removed lines. Long blocks fold.
+- Select words in an answer and choose **Ask about this** to quote them above the message box.
+- The title shows the project and branch, with **Open in editor**. The side panel shows the task’s **Done when** points, its changes and whether it clashes with your other tasks.
+
+## Review and Overview
+
+- In **Review**, comment on lines (**C**). The comments collect under the files. **Send back** gives them to the agent as one message. **See the message** shows the exact text first. A comment marked **Only an answer** asks the agent not to change code.
+- **Run it** opens the page of a program the task started, in the browser next to the chat.
+- Review has keys for files (**J**, **K**), changes (**N**, **P**) and comments (**Shift N**). Change them in **Settings → Shortcuts**.
+- In **Overview**, point at a finished task to **Review**, **Merge** or **Open** it. A task with a question offers **Answer**. A task that clashes with main has no **Merge** on its row.
+
+## If a send isn’t confirmed
+
+If Savrion stops while you send a message, it keeps a copy as a card under the message box. The card says whether the message started a task and where it was going. It offers one next step: **Open task**, **Put back in the box**, **Search your chats** or **Add to the task**. **Copy** and **Discard** are always there.
+
+## Updates
+
+**Settings → General** shows each step of an update: checking, downloading, ready and installing. When a version is ready, the sidebar says **Restart to update**. If agents are still busy, **Restart when agents finish** waits for them, and **Don’t restart** cancels it. If an update fails, Settings says why and offers one step, such as **Try again** or **Check again**. **Check now** says when it couldn’t check, instead of saying you’re up to date.
+
 ## Set a reminder for a new task
 
 1. In **New task**, type `/later`, choose **Send later** and pick a time. Write your first message without attachments and press Enter.
@@ -24,12 +57,14 @@ To include attachments, choose **Don’t wait** and send the message yourself. R
 
 - **Subagents** have individual planets. **Needs you** appears first when a question is waiting. The group labels tell you the status without relying on colour. Only the simulated agent lets you choose a separate model for subagents.
 - **Changes** shows reported checks above the files. Select the result to open **Review**. An earlier check ran before the latest edit.
-- **Settings → General → Notification sounds** lets you choose alerts for questions, completed tasks, failures, automations and the tray. Muting keeps those choices. Playback still needs testing with Windows notifications.
-- **Settings → Support** links to feedback and GitHub when configured. Donations aren’t available.
+- **Automations** shows the agent, what it’s allowed to do and the project for each automation. Each run has its own shape, so a failure doesn’t rely on colour.
+- Usage meters show how much of a plan is used and when it starts again, with the same words in the sidebar, **Settings → Agents** and **Usage**.
+- **Settings → General → Notification sounds** lets you choose alerts for questions, completed tasks, failures, automations and the tray.
+- **Settings → Support** has links to report a problem or read the guide, and the versions of Savrion and your agents with **Copy**. Donations aren’t available.
 
 ### Keyboard and display
 
-With a subagent row selected, use **Up** and **Down** to move, **Right** to expand details and **Left** to collapse them. **Esc** closes the list. In **Settings → Appearance → Text and layout**, adjust **Text size**, choose **High** contrast or set **Motion** to **Off**. The planets also respect the system’s reduced motion setting. Screen reader use still needs testing.
+Keyboard focus shows as a violet glow. Press **Ctrl /** for all shortcuts. With a subagent row selected, use **Up** and **Down** to move, **Right** to expand details and **Left** to collapse them. **Esc** closes the list. In **Settings → Appearance → Text and layout**, adjust **Text size**, choose **High** contrast or set **Motion** to **Off**. The interface also respects the system’s reduced motion setting. Screen reader use still needs testing.
 
 ## Edit or close a pull request
 
@@ -39,20 +74,5 @@ In **Overview → Pull requests**, select an open or draft request and choose **
 - **Close on GitHub…** opens a confirmation step. Choose **Open on GitHub** and check the account and branch. Use **Close pull request** there only if you want to close it without merging.
 
 The GitHub steps have been tested with simulated responses. Live accounts still need verification.
-
-## How fast does it open?
-
-Opening in one second is still a goal. Here’s what we saw in one private Windows 0.1.1 build on a single PC with a simulated agent and sample chats.
-
-| Measurement | 5 chats | 5,000 chats |
-| --- | ---: | ---: |
-| First start with no chat index | 3.09 s | 17.79 s |
-| Typical repeat start | 1.64 s | 1.53 s |
-| Idle memory | 206 MB | 293 MB |
-| Returning to a previously opened task | 55 ms | 78 ms |
-
-Startup ends when the message box is ready to type. Each first start is a single measurement. Repeat starts use the median of seven launches. The memory figures are one idle sample per history. Switching uses the median of 20 return visits. Opening a task for the first time took longer. Other apps and disk activity can affect all of these numbers.
-
-The [first beta measurements](performance.md) used fresh profiles, so they are not a direct comparison.
 
 [Known limitations](../GAPS.md) · [Common questions](faq.md)

@@ -1,13 +1,13 @@
 # Set up a coding agent
 
-Start with **Claude Code** or **Codex CLI**. Already have one? Open **Settings → Agents → Check again**. If it appears under **Ready to work**, choose it in the message box and try a [first task](start.md).
+Start with **Claude Code** or **Codex CLI**. The first screen and **Settings → Agents** show each agent with its state and one step to get it ready. **What each needs** compares installation, sign-in, models and payment. Already have one? Choose **Check again**. If it appears under **Ready to work**, choose it in the message box and try a [first task](start.md).
 
 Savrion uses the agent installed on your computer. Each provider sets its own account requirements, prices and limits. **Full access** is selected at first start. Choose **Ask me** and try a spare folder without secrets. An agent can run commands outside the folder.
 
 ## Claude Code or Codex CLI
 
 1. Follow the Windows instructions for [Claude Code](https://code.claude.com/docs/en/setup) or [Codex CLI](https://developers.openai.com/codex/cli/). Install the command-line program on Windows. The desktop chat app alone may leave Savrion unable to find it.
-2. Select **Check again** in Savrion. Follow the sign-in instructions beside the agent. If sign-in happens on the first task, follow the prompt then.
+2. Select **Check again** in Savrion. Follow the sign-in instructions beside the agent. If the agent asks you to sign in during your first task, follow its prompt.
 3. If the agent is still missing, open a fresh PowerShell window and run `claude --version` or `codex --version`. If Windows can’t find it, check the provider’s installation instructions. If it prints a version, return to **Settings → Agents** and check again.
 
 ## OpenCode
@@ -60,5 +60,11 @@ For a manual entry, use one line. If the program name is ambiguous, put the full
 - **OpenCode.** Savrion supplies its own permission rules. A tool you blocked in OpenCode may prompt for approval here. OpenCode’s helper agents are disabled.
 - **Usage.** Savrion’s token and spending limits don’t cover these agents. Check usage with your provider. Multiple accounts in Savrion are available for Claude Code and Codex only.
 - **Messages.** A follow-up normally waits for the current turn to finish. If an agent fails to respond, stop the task and check the agent’s own setup before retrying.
+
+## MCP servers, plugins and skills
+
+Open **Plugins** in the sidebar to see what Claude Code and Codex can use, in one list with tabs for **MCP servers**, **Plugins** and **Skills**. Each row shows which agents have it and a switch. Select a row for its page, with the connection, the last check and a switch for each agent where the agent supports it. Items that need a sign-in or fail to start appear first, with the step that helps.
+
+To add an MCP server, choose **Add from a link** and paste its address or command. Savrion shows what it will add before anything runs. Choose **Yes, add it** only if you trust it.
 
 [First task](start.md) · [Common questions](faq.md) · [Known limitations](../GAPS.md#agents-through-acp)
