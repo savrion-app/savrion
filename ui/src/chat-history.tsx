@@ -9,6 +9,7 @@ import { rowAt, spot } from './said'
 import type { Task } from './types'
 import { act, layerOpen, say, scale, speak, useCol } from './ui'
 import { finds, firstOf } from './chat'
+import { copy } from './md'
 
 const OVER = 600
 /// Where you were in each task, also after a restart: the row at the top of the view and how far into it. None: at the end.
@@ -221,8 +222,11 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       clearTimeout(soon); setPick(null)
       if (a >= 0 && b >= 0) soon = window.setTimeout(() => {
         const g = getSelection(), text = g?.toString().trim(); if (!g || !text || !g.rangeCount) return
-        const r = [...g.getRangeAt(0).getClientRects()].at(-1), v = box.current?.getBoundingClientRect()
-        if (r && v && r.bottom > v.top && r.bottom < v.bottom) setPick({ x: Math.min(r.right, v.right - 90 * scale()), y: Math.min(r.bottom + 6, v.bottom - 34 * scale()), text })
+        // Above where the selection starts, as a reader's eye is there. Below its end when the top of the view is too close.
+        const rs = [...g.getRangeAt(0).getClientRects()].filter((x) => x.width), a = rs[0], z = rs.at(-1), v = box.current?.getBoundingClientRect(), k = scale(), w = 210 * k, h = 32 * k
+        if (!a || !z || !v || z.bottom < v.top || a.top > v.bottom) return
+        const up = a.top - h - 8 > v.top + 4, y = up ? a.top - h - 8 : Math.min(z.bottom + 8, v.bottom - h - 4)
+        setPick({ x: Math.max(v.left + 8, Math.min(up ? a.left : z.left, v.right - w - 8)), y, text })
       }, 250)
     }
     const gone = () => setPick(null), b = box.current!
@@ -247,7 +251,9 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     <div className="chat-mid">
       {msg?.k === 'me' && <button type="button" className="own" title={msg.text.slice(0, 400)} aria-label={chat.helper ? 'Go to what it was asked' : 'Go to your message'} onClick={() => { const i = s.keys.indexOf(msg.key); to(s.pre[i] - 20) }}><i>{chat.helper ? 'Asked' : 'You'}</i><span dir="auto">{msg.text.slice(0, 300)}</span><small>{clock(msg.at)}</small><Icon n="arrow-up" z={16} /></button>}
       <div className={cx('scroll', whole && 'whole')} ref={box} tabIndex={-1} role="log" aria-label={chat.helper ? 'Chat of a subagent' : `Chat with ${agentName(task.agent)}`} aria-live="off" data-chat><div ref={size} className="size"><div ref={win} className="rows">{rows}</div></div></div>
-      {pick && <B className="quote" style={{ left: pick.x, top: pick.y }} onPointerDown={(e) => e.preventDefault()} onClick={() => { act.quote?.(pick.text); getSelection()?.removeAllRanges() }}>Quote</B>}
+      {pick && <div className="quote" role="toolbar" aria-label="Selected text" style={{ left: pick.x, top: pick.y }} onPointerDown={(e) => e.preventDefault()}>
+        {act.quote && <B k="gho" icon="message-square" onClick={() => { act.quote!(pick.text); getSelection()?.removeAllRanges(); setPick(null); act.focus?.() }}>Ask about this</B>}
+        <B k="gho" icon="copy" onClick={() => { copy(pick.text); getSelection()?.removeAllRanges(); setPick(null) }}>Copy</B></div>}
       {far && <B className="latest" icon="arrow-down" onClick={() => to(end(), true)}>Latest</B>}
     </div>
   )

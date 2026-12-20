@@ -232,7 +232,7 @@ await withEdge(async (p) => {
   await test('edit your own message and quote', async () => {
     await open('?full&still', 'Where do'); await click('.me [aria-label^=Edit]'); await until(p, has('Go back to this message'), 'the question first'); await p.key('Escape')
     await open('?full&still', 'Upgrade'); await p.run(() => { const n = [...document.querySelectorAll('.say p')].at(-1).firstChild, r = document.createRange(); r.selectNodeContents(n); getSelection().removeAllRanges(); getSelection().addRange(r) })
-    await until(p, `document.querySelector('.quote')`, 'the button'); await press('.quote'); assert.match(await box(), /^> .+\n\n$/); assert.ok(await inBox())
+    await until(p, `document.querySelector('.quote')`, 'the button'); await press('.quote .b'); assert.match(await box(), /^> .+\n\n$/); assert.ok(await inBox())
   })
   await test('after a choice in a menu you can go on typing', async () => {
     for (const q of ['new', 'chat']) {

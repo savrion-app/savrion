@@ -191,3 +191,10 @@ export function code(text: string, name: string): ReactNode {
   if (l.text) return text
   return text.split('\n').map((s, i) => { const r = line(s, l, inside); inside = r[1]; return <span key={i}>{i ? '\n' : ''}{paint(s, r[0])}</span> })
 }
+/// Colours lines that are drawn one by one, such as the lines of a block in an answer. Each keeps where the last one ended.
+export function lines(texts: string[], name: string): ReactNode[] {
+  const l = langOf(name)
+  if (l.text) return texts
+  let inside = ''
+  return texts.map((s) => { const r = line(s, l, inside); inside = r[1]; return paint(s, r[0]) })
+}

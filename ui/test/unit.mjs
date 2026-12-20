@@ -801,4 +801,42 @@ for (const part of ['list', 'copy']) test('recovered drafts stay readable with a
   } finally { globalThis.localStorage = saved }
 })
 
+test('a block of code knows its file, its numbers and its changes only from what the agent wrote', async () => {
+  const { shape } = await load('codeshape.ts'), n = (s) => s.lines.map((l) => l.n), k = (s) => s.lines.map((l) => l.k)
+  // The name after the marks, in each way agents write it, and where the file starts.
+  for (const info of ['ts title="src/a.ts"', 'ts:src/a.ts', 'src/a.ts', 'ts src/a.ts', "tsx file='src/a.ts'"]) assert.equal(shape('a\nb', info).name, 'src/a.ts', info)
+  assert.deepEqual(n(shape('a\nb\nc', 'ts:src/a.ts:12')), [12, 13, 14]); assert.equal(shape('a', 'ts:src/a.ts#L7').line, 7)
+  // A language alone is no file, also one with a dot. Commands and what a program said get no numbers.
+  for (const info of ['ts', '.env', 'c++', 'sh', '']) assert.equal(shape('a\nb\nc', info).name, null, info)
+  assert.equal(shape('a\nb\nc', 'ts').numbered, true); assert.equal(shape('a\nb', 'ts').numbered, false)
+  for (const info of ['sh', 'console', 'powershell', 'text', '']) assert.equal(shape('a\nb\nc\nd', info).numbered, false, info)
+  // A first line that only names the file moves to the top. Copy gives the code without it.
+  const py = shape('# scripts/seed.py\nimport db\ndb.seed()', 'py'); assert.equal(py.name, 'scripts/seed.py'); assert.deepEqual(py.lines.map((l) => l.text), ['import db', 'db.seed()']); assert.equal(py.copy, 'import db\ndb.seed()')
+  for (const first of ['#!/usr/bin/env node', '# Seed the database', '#include <a.h>', '// TODO: a.ts later']) assert.equal(shape(`${first}\nx\ny`, 'c').name, null, first)
+  // A change: names from --- and +++, each side counts its own lines, a second part gets a line between.
+  const d = shape('diff --git a/v.ts b/v.ts\nindex 1a2b..3c4d 100644\n--- a/v.ts\n+++ b/v.ts\n@@ -12,3 +12,3 @@ build\n a\n-b\n+c\n d\n@@ -40,1 +40,2 @@\n x\n+y\n\\ No newline at end of file\n', 'diff')
+  assert.equal(d.name, 'v.ts'); assert.equal(d.diff, true); assert.equal(d.added, 2); assert.equal(d.removed, 1)
+  assert.deepEqual(k(d), ['', 'del', 'add', '', 'hunk', '', 'add', 'note']); assert.deepEqual(n(d), [12, 13, 13, 14, null, 40, 41, null])
+  assert.equal(d.copy.startsWith('diff --git'), true, 'Copy gives the change as written')
+  // A file that went away keeps its old name. A change without numbers has only its signs.
+  assert.equal(shape('--- a/old.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-x', 'diff').name, 'old.ts')
+  const bare = shape('-a\n+b', 'diff'); assert.equal(bare.numbered, false); assert.deepEqual(k(bare), ['del', 'add'])
+  assert.equal(shape('@@ -1,2 +1,2 @@\n-a\n+b\n c', '').diff, true, 'a change without a language is still one'); assert.equal(shape('- a list\n- of things', '').diff, false)
+  assert.equal(shape('a\n-b\n+c', 'ts diff').diff, true); assert.equal(shape('a', 'ts diff').lang, 'ts')
+})
+
+test('a block of code draws its name, numbers and Copy, and long ones fold', async () => {
+  await md.colours.read(); const { FOLD } = await load('codebox.tsx')
+  const html = (t) => renderToStaticMarkup(createElement(Markdown, { text: t }))
+  const a = html('```ts title="src/a.ts"\nconst a = b\n```')
+  assert.match(a, /class="codebox num"/); assert.match(a, /src\/a\.ts/); assert.match(a, />Copy</); assert.match(a, /data-n="1"/)
+  assert.doesNotMatch(a, />1</, 'numbers are drawn by CSS, so they never get into a copy')
+  const long = html('```ts\n' + Array.from({ length: 40 }, (_, i) => `const n${i} = ${i}`).join('\n') + '\n```')
+  assert.match(long, /folded/); assert.equal(long.match(/class="cl"/g).length, FOLD); assert.match(long, /Show 24 more lines/)
+  const few = html('```ts\n' + Array.from({ length: FOLD + 6 }, (_, i) => `x${i}`).join('\n') + '\n```')
+  assert.doesNotMatch(few, /folded/, 'a few lines more than the fold show at once')
+  const d = html('```diff\n--- a/b.ts\n+++ b/b.ts\n@@ -1,2 +1,2 @@\n-a\n+b\n c\n```')
+  assert.match(d, /class="codebox diff num"/); assert.match(d, /class="cl del" data-n="1"/); assert.match(d, /class="cl add" data-n="1"/); assert.match(d, /aria-label="1 lines added, 1 removed"|1 line/)
+})
+
 test('the test server closes', () => vite.close())

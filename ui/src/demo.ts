@@ -1,4 +1,5 @@
 import { webDemo } from './demo-web'
+import { CODES } from './demo-code'
 import { lookAt } from './demo-files'
 import { allowedDemo, awayCalls, awayDemo } from './demo-allowed'
 import { computerDemo } from './demo-computer'
@@ -325,9 +326,11 @@ function full() {
   if (!on('still')) setTimeout(() => void feed(work, g.id, 'output', 'vite v8.4.3 building for production...\n' + Array.from({ length: 60 }, (_, i) => `✓ module ${i + 1} of 60 transformed\n`).join('')), 800)
   else setTimeout(() => changes({ is: 'delta', task: work.id, chat: work.chat, id: g.id, kind: 'output', add: 'vite v8.4.3 building for production...\n✓ module 1 of 60 transformed\n✓ module 2 of 60 transformed' }), 300)
 
+  // &codes: answers with every kind of code block. See demo-code.ts.
+  if (on('codes')) { past = true; const c = task(tide, 'Code in answers'); for (const [i, a] of CODES.entries()) { me(c, ['Explain the new config.', 'Show me the change.', 'Put every plan in one list.', 'Build it again.', 'Write a seed script.', 'What did the log say?'][i]); pass(2); says(c, a); done(c, 9000 + i * 1000) } set(c, { state: 'answered' }) }
   if (on('many')) {
     past = true; const huge = task(tide, 'Ten thousand messages')
-    for (let i = 0; i < 2500; i++) { me(huge, `Question ${i}: what does part ${i} do?`); did(huge, step('read', `src/part${i}.ts`), 200); says(huge, i % 5 ? `Part ${i} keeps the numbers of week ${i % 52}. It reads \`src/part${i}.ts\` and gives back a list.` : ANSWER); done(huge, 4000 + i) }
+    for (let i = 0; i < 2500; i++) { me(huge, `Question ${i}: what does part ${i} do?`); did(huge, step('read', `src/part${i}.ts`), 200); says(huge, i % 5 ? `Part ${i} keeps the numbers of week ${i % 52}. It reads \`src/part${i}.ts\` and gives back a list.` : on('codes') ? CODES[(i / 5) % CODES.length] : ANSWER); done(huge, 4000 + i) }
     set(huge, { state: 'answered' })
   }
   subsOf.fill((title) => task(tide, title, on('reroutehelpers') ? 'codex' : 'claude'))

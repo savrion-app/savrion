@@ -69,7 +69,7 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   if (onSelected(e)) {
     const text = getSelection()!.toString(), s = selected()
     return [{ t: 'Copy', icon: 'copy', r: 'Ctrl C', do: () => copy(text) },
-      ...(act.quote && at('[data-chat],.panel') ? [{ t: 'Quote in your message', icon: 'message-square', do: () => { act.quote!(text.trim()); getSelection()?.removeAllRanges() } } as const] : []),
+      ...(act.quote && at('[data-chat],.panel') ? [{ t: 'Ask about this', sub: 'Quotes it in your message', icon: 'message-square', do: () => { act.quote!(text.trim()); getSelection()?.removeAllRanges(); act.focus?.() } } as const] : []),
       ...(act.comment && s ? [{ t: s.a === s.b ? 'Comment on this line' : 'Comment on these lines', icon: 'pencil', r: 'C', do: () => { getSelection()?.removeAllRanges(); act.comment!(s.file, s.a, s.b) } } as const] : []),
       ...(act.find && text.length < 100 && !text.trim().includes('\n') ? [{ t: 'Find this', icon: 'search', r: 'Ctrl F', do: () => act.find!() } as const] : [])]
   }
@@ -84,7 +84,10 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   }
   if (path) out.push([...(v.at !== 'review' && chat ? [{ t: 'Open in Review', icon: 'eye', do: () => go({ at: 'review', task: chat.id, file: path }) } as const] : []), { t: 'Copy path', icon: 'copy', do: () => copy(path) }])
   const code = at('.codebox')?.querySelector('pre'), row = at('.row[data-i]'), r = row && chat ? chatOf(chat).rows.list[+row.dataset.i!] : undefined
-  if (code && r) { const i = [...row!.querySelectorAll('.codebox pre')].indexOf(code); out.push([{ t: 'Copy the code', icon: 'copy', do: () => copy(codeAt(r.k === 'say' || r.k === 'plan' ? r.text : '', i) ?? code.textContent!) }]) }
+  if (code && r) {
+    const i = [...row!.querySelectorAll('.codebox pre')].indexOf(code), all = () => codeAt(r.k === 'say' || r.k === 'plan' ? r.text : '', i) ?? code.innerText
+    out.push([{ t: 'Copy the code', icon: 'copy', do: () => copy(all()) }, ...(act.quote ? [{ t: 'Ask about this code', icon: 'message-square', do: () => { act.quote!(all()); act.focus?.() } } as const] : [])])
+  }
   const table = at('.tablewrap'), whole = r && (r.k === 'say' || r.k === 'plan') && table && [...row!.querySelectorAll('.tablewrap')].indexOf(table)
   if (typeof whole === 'number') { const t = tables(blocks((r as { text: string }).text))[whole]; if (t) out.push([...tableItems(t)]) }
   if (r?.k === 'work') {
@@ -96,7 +99,7 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   if (r?.k === 'me' && main && canGoBack(chat, r)) out.push([{ t: 'Edit and go back to here', icon: 'undo-2', do: () => goBack(chat!, r) }, { t: 'New chat from here', icon: 'git-branch', do: () => void branch(chat!, r.id, r) }])
   if ((r?.k === 'say' || r?.k === 'foot') && main) { const id = answerAt(chatOf(chat!).rows, i); if (id) out.push([{ t: 'New chat from here', icon: 'git-branch', do: () => void branch(chat!, id) }]) }
   if (r?.k === 'me') out.push([{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }, ...(putText.f ? [{ t: 'Edit and send again', icon: 'pencil', do: () => putText.f!(r.text, r.files) } as const] : [])])
-  if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text) }, ...(act.quote ? [{ t: 'Quote in your message', icon: 'message-square', do: () => act.quote!(r.text) } as const] : [])])
+  if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text) }, ...(act.quote ? [{ t: 'Ask about this answer', icon: 'message-square', do: () => { act.quote!(r.text); act.focus?.() } } as const] : [])])
   if (r?.k === 'line' && r.raw) out.push([{ t: 'Copy the details', icon: 'copy', do: () => copy(r.raw!) }])
   // The chat itself, also where nothing stands.
   if (chat && v.at === 'chat' && at('[data-chat]')) out.push(goItems(chat))

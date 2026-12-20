@@ -302,6 +302,13 @@ These parts show only what the engine already reports. Click tests: `node test/t
 - **Browser** is a tab of every task in a folder, also before a website runs. Before, it came only once a page or a server was found.
 - There's no "Whole task / this answer" choice above the changes yet, and a copy has no Commit of its own: it merges.
 
+## Code in answers
+- **Open in your editor** opens the file, not the line: the window's `open_in_editor` takes no line yet. A click on the name shows the line in the panel.
+- **Find in the chat** finds words in the folded part of a long block, but doesn't open the fold to show them.
+- **Ask about this** puts the words in the box as a `>` quote, not as a quote card above the box as in `ChatQuote.png`.
+- A name in a block is a file of the project by its shape only; a file that isn't there says so when you open it.
+- A long chat (`?many&codes`) spends most of a scroll on style, before this change too: about 60 ms a screen on a busy computer. Not looked into yet.
+
 ## The browser tab
 
 Local previews filter known sensitive filenames. Keep private data outside the preview folder. Arbitrarily named files can contain secrets too.
