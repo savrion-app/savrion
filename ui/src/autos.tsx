@@ -68,15 +68,16 @@ function Row({ a, menu, held }: { a: Automation; menu: (e: Click, a: Automation)
   const p = a.plan, s = state(a), project = shownName(world.projects.get(p.project)?.name ?? 'Its project is gone'), t = a.running?.state === 'waiting' && a.running.task ? world.tasks.get(a.running.task) : null
   const left = !a.running && !a.paused ? leftWords(a.runs.at(-1)) : ''
   const start = whole(p.starts), next = nextWords(a), open = () => go({ at: 'auto', id: a.id }), text = line(s.text), [may, mayWhy] = allowedWords[p.setting]
+  // When it comes next stands under when it starts. An event or a start by hand has no time to show, so its words may take two lines.
+  const soon = next.text === 'on change' || next.text === 'by hand' ? '' : next.text === 'off' || next.text === 'runs now' ? next.text : next.text && `next ${next.text}`
   const who = [agentName(p.agent), p.model && modelLabel(p.agent, p.model, p.effort)].filter(Boolean).join(', ')
-  return <li className={cx('au-g au-row', !a.on && !a.running && !a.paused && 'au-off', held && 'held')} data-auto={a.id} onContextMenu={(e) => menu(e, a)} onClick={(e) => { if (!(e.target as Element).closest('button')) open() }}>
+  return <li className={cx('au-g au-row', !a.on && !a.running && !a.paused && 'au-off', held && 'au-held')} data-auto={a.id} onContextMenu={(e) => menu(e, a)} onClick={(e) => { if (!(e.target as Element).closest('button')) open() }}>
     <button type="button" className="au-name" title={p.name} dir="auto" onClick={open}>{shownName(p.name)}</button>
     <span className="c-ag" title={who}><AgentLogo a={p.agent} z={16} /></span>
-    <span className="au-st c-st" title={start + (p.first ? ', if a command finds work' : '')}><StartsIcon s={p.starts} /><span>{start}</span></span>
-    <span className={cx('c-next', next.text === 'on change' || next.text === 'by hand' || next.text === 'off' ? 'dim' : undefined)} title={next.title}>{next.text}</span>
+    <span className="au-st c-st" title={start + (p.first ? ', if a command finds work' : '') + (soon ? `\n${next.title}` : '')}><StartsIcon s={p.starts} /><span className={cx('au-rs', !soon && 'two')}><span>{start}</span>{soon && <small className="c-next">{soon}</small>}</span></span>
     <span className="au-st c-may" title={mayWhy}><Icon n={modeIcons[p.setting]} z={14} /><span>{may}</span></span><span className="c-pro" title={project}>{project}</span>
     <Bars a={a} />
-    <span className="au-st c-res" title={text}>{s.sign && <Mark s={s.sign} />}{s.sign === 'fail' || s.sign === 'ask' ? <b>{text}</b> : <span>{text}</span>}{a.waiting > 0 && <small>{a.waiting === 1 ? 'one more waits' : `${a.waiting} more wait`}</small>}{left && <small className="au-left">{left}</small>}{s.at && <small>{listed(s.at)}</small>}{t && <B h={26} k="pri" onClick={() => openTask(t)}>Answer</B>}</span>
+    <span className="au-st c-res" title={text}>{s.sign && <Mark s={s.sign} />}<span className="au-rs">{s.sign === 'fail' || s.sign === 'ask' ? <b>{text}</b> : <span>{text}</span>}{(s.at || left || a.waiting > 0) && <small>{s.at && <span>{listed(s.at)}</span>}{left && <span className="au-left">{left}</span>}{a.waiting > 0 && <span>{a.waiting === 1 ? 'one more waits' : `${a.waiting} more wait`}</span>}</small>}</span>{t && <B h={26} k="pri" onClick={() => openTask(t)}>Answer</B>}</span>
     <span className="c-meta">{[next.text && (next.text === 'on change' || next.text === 'off' || next.text === 'by hand' || next.text === 'runs now' ? next.text : `next ${next.text}`), may, project].filter(Boolean).join(' · ')}</span>
     <B k="gho" h={26} icon="ellipsis" className="au-dots" lab={`More for ${p.name}`} aria-haspopup="menu" onClick={(e) => menu(e, a)} />
     <Switch label={`${p.name}: on`} on={a.on} set={(on) => setOn(a, on)} />
@@ -139,7 +140,7 @@ function List() {
     setMenu(b ? { id: a.id, x: b.right - 232, y: b.bottom + 4 } : { id: a.id, x: e.clientX, y: e.clientY })
   }
   return <div className="au" data-part="autos"><div className="au-in">
-    <div className="au-g au-head" aria-hidden><span>Name</span><span className="c-ag">Agent</span><span>Starts</span><span className="c-next">Next</span><span className="c-may">Allowed to</span><span className="c-pro">Project</span><span className="c-last">Last 7 runs</span><span /><span>On</span></div>
+    <div className="au-g au-head" aria-hidden><span>Name</span><span className="c-ag">Agent</span><span>Starts</span><span className="c-may">Allowed to</span><span className="c-pro">Project</span><span className="c-last">Last 7 runs</span><span /><span>On</span></div>
     <ul className="au-l0" aria-label="Automations">{all.map((a) => <Row key={a.id} a={a} menu={open} held={menu?.id === a.id} />)}</ul>
     <Key />
     <Latest />
@@ -153,8 +154,8 @@ const Empty = () => <div className="au-empty"><div className="au-ein">
   <p>An automation is a task that Savrion starts for you. You say once what to do, it runs on its own, and every run reports here.</p>
   <ol className="au-how" aria-label="How an automation works">
     <li><em>1</em><b>When it starts</b><span>At a time, when files change, when a task is done, or when something happens on GitHub.</span><span className="au-hi" aria-hidden><Icon n="clock" z={15} /><Icon n="file-code" z={15} /><Icon n="list-checks" z={15} /><GhLogo z={15} /></span></li>
-    <li><em>2</em><b>What it does</b><span>Your own words, as you would write them to an agent: “Update the packages and run the tests.”</span></li>
-    <li><em>3</em><b>What it’s allowed to</b><span>From only reading and planning to doing anything. Nothing starts before you switch it on.</span></li>
+    <li><em>2</em><b>What it does</b><span>Your own words, as you would write them to an agent: “Update the packages and run the tests.”</span><span className="au-hi" aria-hidden><AgentLogo a="claude" z={15} /><AgentLogo a="codex" z={15} /></span></li>
+    <li><em>3</em><b>What it’s allowed to</b><span>From only reading and planning to doing anything. Nothing starts before you switch it on.</span><span className="au-hi" aria-hidden>{(['plan_first', 'ask_me', 'automatic', 'on_its_own'] as const).map((m) => <Icon key={m} n={modeIcons[m]} z={15} />)}</span></li>
   </ol>
   <div className="au-ekey"><span>Each run leaves a mark in the list:</span><span className="au-key"><i><u className="did" />did something</i><i><u className="nil" />nothing to do</i><i><u className="bad" />failed</i></span></div>
   <B icon="plus" k="pri" h={34} onClick={() => go({ at: 'auto' })}>New automation</B>
