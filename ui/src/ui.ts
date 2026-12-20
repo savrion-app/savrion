@@ -158,8 +158,9 @@ export const narrow = () => wide() < 800
 /// Then the panel lies over the chat. Next to another chat there is never room for it.
 export const medium = () => wide() < (mine ? 960 : 1100) || cols().length > 1
 const CHAT = 740, PANEL = 404, SIDE = 296
-/// In rem. In a small window the sidebar gives way before the chat does.
-export const sideWidth = () => Math.round(Math.max(220, Math.min(ui.sideW ?? SIDE, wide() - 500)))
+/// In rem. In a small window the sidebar gives way before the chat does: below about 1100 it narrows with the window, to 244 at 900,
+/// unless you chose a width yourself.
+export const sideWidth = () => Math.round(Math.max(220, Math.min(ui.sideW ?? Math.min(SIDE, Math.max(236, wide() * 0.27)), wide() - 500)))
 /// Little room next to the sidebar, so that words there make place for signs.
 export const tight = () => narrow() || wide() - (ui.side ? sideWidth() : 0) < 640
 /// The chat keeps a width that reads well. On a wide screen the rest goes to the changes, up to a line of code that is still easy to read.

@@ -1,34 +1,39 @@
 import './side-shortcuts.css'
 import { appShortcut, selectMore } from './command'
 import { type KeyboardEvent as Key, memo, type MouseEvent as Click, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { openChecks } from './checks-open'
-import { openSetup } from './setup-open'
-import { tell } from './ask'
 import { dragChat, SideTop } from './frame'
-import { B, count, cx, Dialog, Icon, Mark, Menu, type MenuItem, Ring } from './kit/kit'
+import { B, count, cx, Icon, Mark, Menu, type MenuItem, Ring } from './kit/kit'
 import { Planet } from './kit/planet'
-import { copy } from './md'
 import { OverviewNav } from './nav'
 import { shownName, shownText } from './shown'
-import { agentName, elsewhere, keep, needsYou, onMoment, sAny, shell, shelved, Signal, useSignal, useTask, sWorld, useWorld, wins, world } from './store'
+import { agentName, elsewhere, keep, needsYou, onMoment, sAny, shelved, Signal, useSignal, useTask, sWorld, useWorld, wins, world } from './store'
 import { chosen, laterBox } from './putaway'
 import { markOf, remove, rename, taskItems } from './tasks'
 import { accountName, eachAccount, rateKey, type Seen } from './accounts'
 import { fullest, usageTitle, usageWords } from './usage'
 import { part } from './part'
-import { away, byTop, CHATS, earlierCutoff, getNew, groupOf } from './works'
+import { away, byTop, CHATS, earlierCutoff, groupOf } from './works'
 import { keyOf, listTime, onRight, useSettings } from './theme'
-import type { Id, Problem, Project, Task } from './types'
-import { cols, dragEdge, go, isLight, move, narrow, openTask, readTo, say, set, sideWidth, unread, useLayer, useUi, useView, view } from './ui'
+import type { Id, Project, Task, TaskClash } from './types'
+import { cols, dragEdge, go, isLight, move, narrow, openTask, set, sideWidth, unread, useLayer, useUi, useView, view } from './ui'
 
 const UpdateLine = part(() => import('./update').then((m) => m.UpdateLine))
-const PairNav = part(() => import('./clash').then((m) => m.PairNav))
+const PairNav = part(() => import('./clash').then((m) => m.PairNav)), ClashLine = part(() => import('./clash').then((m) => m.ClashLine))
+/// The menus of a project and of More, and taking a project off the list, read after the first screen.
+export const projectMenu = () => import('./side-project')
+const Gone = part(() => projectMenu().then((m) => m.Gone))
 
 /// Everything in the list is one line: the name of a project, a task, or the fold with what is from earlier. So only the lines
 /// near the view have to be drawn, however many projects and tasks there are.
-type Line = { k: 'head'; key: string; p: Project | null; folded: boolean } | { k: 'task'; key: Id; t: Id; of: string } | { k: 'none' | 'pins'; key: string } | { k: 'later'; key: string; n: number } | { k: 'fold'; key: string; n: number; folded: boolean }
+/// `sub`: it stands under a line above it, such as two tasks that change the same lines under their clash.
+type Line = { k: 'head'; key: string; p: Project | null; folded: boolean } | { k: 'task'; key: Id; t: Id; of: string; sub?: boolean } | { k: 'none' | 'pins'; key: string } | { k: 'later'; key: string; n: number } | { k: 'fold' | 'older'; key: string; n: number; folded: boolean } | { k: 'clash'; key: string; c: TaskClash }
 // The name it's saved under is older than what it holds.
 const EARLIER = ':merged', PINS = ':pins', LATER = ':later', AHEAD = 10
+/// A project shows its newest tasks, and the rest stands under Older, which you open yourself. `older:` and the id in the folds
+/// means it's open. Fewer than four aren't worth a fold.
+const OLDER = 'older:', MOST = 12, FEWEST = 4
+/// What needs your eyes now never goes under Older: a question, what failed, what works, and the task that is open.
+const up = (t: Task) => t.state === 'question' || t.state === 'failed' || t.state === 'working' || t.state === 'starting'
 
 /// What you folded stays folded. Earlier starts that way.
 const folds = { all: new Set(keep.get<string[]>('folded', [EARLIER])) }, sFolds = new Signal()
@@ -49,7 +54,8 @@ function useLines(now: Id | null): Line[] {
   const w = useWorld(); useSignal(sAny); useSignal(sFolds)
   // What a task is called or does doesn't change the list. So it's only made again when one comes, goes, or moves to Earlier.
   const at = Date.now(), cutoff = earlierCutoff(at)
-  let stamp = '', off = 0; const old = new Set<Id>(); for (const t of w.tasks.values()) if (t.deleted) stamp += 'x'; else if (shelved(t)) { off++; stamp += 'y' } else if (t.put.pinned) stamp += 'z'; else if (away(t, now, at, cutoff)) { old.add(t.id); stamp += t.id + ' ' }
+  // What starts to work or asks something comes out from under Older, so that list is made again then too.
+  let stamp = '', off = 0, ups = ''; const old = new Set<Id>(); for (const t of w.tasks.values()) if (t.deleted) stamp += 'x'; else if (shelved(t)) { off++; stamp += 'y' } else if (t.put.pinned) stamp += 'z'; else if (away(t, now, at, cutoff)) { old.add(t.id); stamp += t.id + ' ' } else if (up(t)) ups += t.id + ' '
   const groups = useMemo(() => {
     const all = new Map<Id, Task[]>([...w.projects.keys(), CHATS, EARLIER, PINS].map((id) => [id, []]))
     for (const t of w.tasks.values()) if (!t.deleted && !shelved(t)) all.get(t.put.pinned ? PINS : old.has(t.id) ? EARLIER : groupOf(t))?.push(t)
@@ -58,22 +64,41 @@ function useLines(now: Id | null): Line[] {
   }, [w.projects, w.tasks, sWorld.v, w.tasks.size, stamp])
   // Switching between expanded groups only changes the highlight. Keep the rows and their height offsets.
   const active = now ? w.tasks.get(now) : null
-  const reveal = active && !active.put.pinned && folds.all.has(old.has(active.id) ? EARLIER : groupOf(active)) ? active.id : null
-  return useMemo(() => sidebarLines(w, groups, off, reveal), [groups, off, reveal, sFolds.v])
+  const mine = active && !active.put.pinned && !old.has(active.id) ? groups.get(groupOf(active)) : undefined, deep = !!mine && mine.length >= MOST + FEWEST && !folds.all.has(OLDER + groupOf(active!)) && mine.indexOf(active!) >= MOST
+  const reveal = active && !active.put.pinned && (deep || folds.all.has(old.has(active.id) ? EARLIER : groupOf(active))) ? active.id : null
+  return useMemo(() => sidebarLines(w, groups, off, reveal), [groups, off, reveal, sFolds.v, ups])
 }
 function sidebarLines(w: typeof world, groups: Map<Id, Task[]>, off: number, now: Id | null): Line[] {
   // A project with only tasks from earlier isn't empty, it's calm. Then it says nothing.
   const busyOnce = new Set([...groups.get(EARLIER)!, ...groups.get(PINS)!].map((t) => t.project))
   const out: Line[] = [], put = (of: string, folded: boolean) => { for (const t of groups.get(of) ?? []) if (!folded || t.id === now) out.push({ k: 'task', key: t.id, t: t.id, of }) }
+  // Two tasks that change the same lines stand together under their clash, until you chose which goes first.
+  const clashes = (w.clashes ?? []).filter((c) => !c.first)
+  const project = (of: string, folded: boolean) => {
+    const list = groups.get(of) ?? []
+    if (folded || list.length < MOST + FEWEST) {
+      if (folded || !clashes.length) return put(of, folded)
+    }
+    const pair = new Map<Id, TaskClash>(); for (const c of clashes) if (c.project === of) for (const x of c.tasks) pair.set(x, c)
+    const long = list.length >= MOST + FEWEST, shown: Task[] = [], older: Task[] = []
+    for (const t of list) (!long || shown.length < MOST || t.id === now || up(t) || pair.has(t.id) ? shown : older).push(t)
+    const done = new Set<Id>(), one = (t: Task, sub = false) => { done.add(t.id); out.push(sub ? { k: 'task', key: t.id, t: t.id, of, sub } : { k: 'task', key: t.id, t: t.id, of }) }
+    for (const t of shown) {
+      if (done.has(t.id)) continue
+      const c = pair.get(t.id), both = c ? list.filter((x) => c.tasks.includes(x.id)) : []
+      if (both.length > 1) { out.push({ k: 'clash', key: 'clash:' + c!.id, c: c! }); for (const x of both) one(x, true) } else one(t)
+    }
+    if (older.length) { const open = folds.all.has(OLDER + of); out.push({ k: 'older', key: OLDER + of, n: older.length, folded: !open }); if (open) for (const t of older) one(t) }
+  }
   if (groups.get(PINS)!.length) { out.push({ k: 'pins', key: PINS }); put(PINS, false) }
   // Chats without a folder stand where the newest of them belongs between the projects, and are only there when there are any.
   const chats = groups.get(CHATS)!, used = chats[0]?.created ?? ''
-  const own = () => { const folded = folds.all.has(CHATS); out.push({ k: 'head', key: CHATS, p: null, folded }); put(CHATS, folded) }
+  const own = () => { const folded = folds.all.has(CHATS); out.push({ k: 'head', key: CHATS, p: null, folded }); project(CHATS, folded) }
   let said = !chats.length
   for (const p of [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used))) {
     const folded = folds.all.has(p.id)
     if (!said && used > p.used) { said = true; own() }
-    out.push({ k: 'head', key: p.id, p, folded }); put(p.id, folded)
+    out.push({ k: 'head', key: p.id, p, folded }); project(p.id, folded)
     if (!folded && !groups.get(p.id)?.length && !busyOnce.has(p.id)) out.push({ k: 'none', key: 'none' + p.id })
   }
   if (!said) own()
@@ -83,14 +108,17 @@ function sidebarLines(w: typeof world, groups: Map<Id, Task[]>, off: number, now
   return out
 }
 
-type Do = { open: (e: Click, id: Id) => void; menu: (items: MenuItem[], e: Click, label?: string) => void; task: (id: Id, e: Click) => void; project: (p: Project, e: Click) => void }
+/// A clash stands in the list, above its tasks, when both are there in an open project. Otherwise it stays on top.
+const nested = (c: TaskClash) => !folds.all.has(c.project) && c.tasks.filter((id) => { const t = world.tasks.get(id); return t && !t.deleted && !shelved(t) && !t.put.pinned && groupOf(t) === c.project }).length > 1
+
+type Do = { open: (e: Click, id: Id) => void; menu: (items: MenuItem[] | (() => Promise<MenuItem[]>), e: Click, label?: string) => void; task: (id: Id, e: Click) => void; project: (p: Project, e: Click) => void }
 /// What its agent started and that still runs, such as a website.
 const goesOn = (t: Task) => { const on = t.programs?.filter((p) => p.state === 'running') ?? []; return on.length ? `Running: ${on.map((p) => p.name).join(', ')}` : '' }
-const Item = memo(({ id, tab, sel, draft, it }: { id: Id; tab: boolean; sel: boolean; draft: boolean; tick: number; it: Do }) => {
+const Item = memo(({ id, tab, sel, draft, sub, it }: { id: Id; tab: boolean; sel: boolean; draft: boolean; sub?: boolean; tick: number; it: Do }) => {
   const t = useTask(id), v = useView(); useSignal(sAny); useSignal(wins.s)
   if (!t) return null
   const on = 'task' in v && v.task === id, you = needsYou(t), news = !on && unread(t)
-  return <button type="button" data-key={id} tabIndex={tab ? 0 : -1} className={cx('nav task', on && 'on', !on && cols().includes(id) && 'by', you && 'you', sel && 'sel')} aria-current={on || undefined} aria-selected={sel || undefined} title={t.title} onPointerDown={(e) => dragChat(e, id)} onClick={(e) => it.open(e, id)} onContextMenu={(e) => it.task(id, e)}>
+  return <button type="button" data-key={id} tabIndex={tab ? 0 : -1} className={cx('nav task', on && 'on', !on && cols().includes(id) && 'by', you && 'you', sel && 'sel', sub && 'sub')} aria-current={on || undefined} aria-selected={sel || undefined} title={t.title} onPointerDown={(e) => dragChat(e, id)} onClick={(e) => it.open(e, id)} onContextMenu={(e) => it.task(id, e)}>
     <Mark s={markOf(t)} /><span dir="auto">{t.title}</span>{draft && !on && <Icon n="pencil" z={13} label="Text you didn’t send yet" />}{t.subagents > 0 && <small className="subs-c" title={`${count(t.subagents, 'subagent')} working`} aria-label={`${count(t.subagents, 'subagent')} working`}><Icon n="bot" z={13} />{t.subagents}</small>}{elsewhere(id) && <Icon n="external-link" z={13} label="In its own window" />}{goesOn(t) && <small className="subs-c" title={goesOn(t)}><Icon n="globe" z={13} label={goesOn(t)} /></small>}{news && <i className="new" role="img" aria-label="New" />}{you && <small>{listTime(t.since)}</small>}</button>
 })
 function Head({ l, tab, it }: { l: Line & { k: 'head' }; tab: boolean; it: Do }) {
@@ -100,13 +128,13 @@ function Head({ l, tab, it }: { l: Line & { k: 'head' }; tab: boolean; it: Do })
   return <h2 onContextMenu={p ? (e) => it.project(p, e) : undefined}>
     <button type="button" className="side-p" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!folded} title={p ? shownName(p.folder) : 'Without a folder'} onClick={() => fold(l.key)}><span dir="auto">{name}</span><Icon n="chevron-right" z={12} className="tw" /></button>
     <B k="gho" h={26} tabIndex={-1} icon="plus" lab={p ? `New task in ${name}` : 'New chat without a folder'} onClick={() => go({ at: 'new', project: p?.id ?? '' })} />{p && <B k="gho" h={26} tabIndex={-1} icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" onClick={(e) => it.project(p, e)} />}
-    {n > 0 && <small aria-label={n === 1 ? '1 needs you' : `${n} need you`}><Mark s="ask" z={13} />{n}</small>}</h2>
+    {n > 0 && <small aria-label={n === 1 ? '1 needs you' : `${n} need you`}><Mark s="ask" z={13} />{n > 99 ? '99+' : n}</small>}</h2>
 }
 
 function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) => void }) {
   const v = useView(), u = useUi(), now = 'task' in v ? v.task : null, lines = useLines(now), sel = picks.all
   useSignal(sPicks); drawn.all = lines
-  const el = useRef<HTMLElement>(null), [tall, setTall] = useState({ head: 42, task: 30, none: 28, fold: 32, pins: 32, later: 32 }), [r, setR] = useState({ from: 0, to: 60 }), [tick, setTick] = useState(0)
+  const el = useRef<HTMLElement>(null), [tall, setTall] = useState({ head: 42, task: 30, none: 28, fold: 32, pins: 32, later: 32, older: 30, clash: 30 }), [r, setR] = useState({ from: 0, to: 60 }), [tick, setTick] = useState(0)
   const [text, setText] = useState(drafts)
   useEffect(() => { const i = setInterval(() => setTick((n) => n + 1), 30_000); return () => clearInterval(i) }, [])
   useEffect(() => setText(drafts()), [v])
@@ -119,6 +147,8 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
       const e = b.querySelector<HTMLElement>(`[data-line=${k}]:not([data-i="0"])`), h = e?.getBoundingClientRect().height
       if (h && Math.abs(h - tall[k]) > 0.3) { setTall({ ...tall, [k]: h }); return }
     }
+    // The edges fade only where there is more to scroll to.
+    b.classList.toggle('less', b.scrollTop > 2); b.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 2)
     const step = (i: number) => Math.floor(i / AHEAD) * AHEAD, from = Math.max(0, step(find(b.scrollTop)) - AHEAD), to = Math.min(n, step(find(b.scrollTop + b.clientHeight)) + 2 * AHEAD)
     if (from !== r.from || to !== r.to) setR({ from, to })
   }
@@ -145,15 +175,15 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
     if (!appShortcut(e.nativeEvent) || e.ctrlKey || e.altKey) return
     const i = Math.max(0, lines.findIndex((l) => l.key === cur)), l = lines[i]
     if (!l) return
-    const id = l.k === 'task' ? l.of : l.key, can = (x: Line | undefined) => !!x && x.k !== 'none' && x.k !== 'pins'
+    const id = l.k === 'task' ? l.of : l.k === 'clash' ? l.c.project : l.key, can = (x: Line | undefined) => !!x && x.k !== 'none' && x.k !== 'pins'
     const step = (d: 1 | -1, far = 1) => { let j = i; for (let k = 0; k < far; k++) { let x = j + d; while (lines[x] && !can(lines[x])) x += d; if (!lines[x]) break; j = x } return j }
     const page = Math.max(1, Math.floor(el.current!.clientHeight / tall.task) - 2)
     const to = e.key === 'ArrowDown' ? step(1) : e.key === 'ArrowUp' ? step(-1) : e.key === 'PageDown' ? step(1, page) : e.key === 'PageUp' ? step(-1, page) : e.key === 'Home' ? 0 : e.key === 'End' ? lines.findLastIndex(can) : -1
     if (to >= 0) {
       if (e.shiftKey && lines[to].k === 'task') { if (!picks.all.size || !picks.from) picks.from = l.k === 'task' ? l.key : lines[to].key; range(lines[to].key) }
       focus(lines[to].key)
-    } else if (e.key === 'ArrowLeft') { if (l.k === 'task') { if (id !== PINS) focus(id) } else if (l.k !== 'later') fold(id, true) }
-    else if (e.key === 'ArrowRight' && (l.k === 'head' || l.k === 'fold')) fold(id, false)
+    } else if (e.key === 'ArrowLeft') { if (l.k === 'task' || l.k === 'clash') { if (id !== PINS) focus(l.k === 'task' && l.sub ? lines.slice(0, i).findLast((x) => x.k === 'clash')!.key : id) } else if (l.k === 'older') fold(id, false); else if (l.k !== 'later') fold(id, true) }
+    else if (e.key === 'ArrowRight' && (l.k === 'head' || l.k === 'fold' || l.k === 'older')) fold(id, l.k === 'older')
     else if (e.key === 'Delete' && l.k === 'task') remove(picks.all.size > 1 && picks.all.has(l.key) ? picked() : [world.tasks.get(l.key)!])
     else if (e.key === 'F2' && l.k === 'task') rename(world.tasks.get(l.key)!)
     else if (e.key === 'Enter' && e.target === el.current) el.current!.querySelector<HTMLElement>(`[data-key="${CSS.escape(cur)}"]`)?.click()
@@ -165,7 +195,9 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
     const tab = l.key === at
     switch (l.k) {
       case 'head': return <Head l={l} tab={tab} it={it} />
-      case 'task': return <Item id={l.t} tab={tab} sel={sel.has(l.t)} draft={text.has(l.t)} tick={tick} it={it} />
+      case 'task': return <Item id={l.t} tab={tab} sel={sel.has(l.t)} draft={text.has(l.t)} sub={l.sub} tick={tick} it={it} />
+      case 'clash': return <Suspense fallback={<div className="nav" />}><ClashLine c={l.c} tab={tab} sub /></Suspense>
+      case 'older': return <button type="button" className="nav quiet older" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!l.folded} title={l.folded ? `${count(l.n, 'more task')} of this project, from before` : 'Show only the newest'} onClick={() => fold(l.key)}><Icon n="chevron-right" className="tw" /><span>Older</span><small>{l.n.toLocaleString('en')}</small></button>
       case 'pins': return <h2><span className="side-p"><span>Pinned</span></span></h2>
       case 'later': return <button type="button" className="nav quiet" data-key={l.key} tabIndex={tab ? 0 : -1} aria-haspopup="dialog" title="Put away, or in the archive" onClick={() => laterBox.open([])}><Icon n="clock" /><span>Later</span><small>{l.n}</small></button>
       case 'none': return <p className="none">No tasks yet</p>
@@ -214,7 +246,7 @@ function Horizon() {
 }
 
 export function Sidebar() {
-  const w = useWorld(), v = useView(), over = narrow(); useUi(); useSignal(sPicks)
+  const w = useWorld(), v = useView(), over = narrow(), listed = !(v.at === 'overview' || v.at === 'pulls' || v.at === 'issues'); useUi(); useSignal(sPicks); useSignal(sFolds)
   const [menu, setMenu] = useState<{ items: MenuItem[]; label?: string; x: number; y: number } | null>(null), [gone, setGone] = useState<Project | null>(null), [cur, setCur] = useState('')
   const el = useRef<HTMLElement>(null), n = picked().length
   useSignal(sWorld)
@@ -224,9 +256,11 @@ export function Sidebar() {
   // It comes in from its own side, and its edge grows the other way on the right.
   const out = onRight() ? -1 : 1
   useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${-40 * out}px)`, opacity: 0 }, {}], 220) }, [])
-  const open = (items: MenuItem[], e: Click, label?: string) => {
+  /// `items` can come a moment later, from a file of their own. The place is taken at once, from the click.
+  const open = (items: MenuItem[] | (() => Promise<MenuItem[]>), e: Click, label?: string) => {
     e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = e.type !== 'contextmenu' || (!e.clientX && !e.clientY)
-    setMenu({ items, label, x: key ? r.left + (e.type === 'contextmenu' ? 40 : 0) : e.clientX, y: key ? r.bottom + 4 : e.clientY })
+    const at = { label, x: key ? r.left + (e.type === 'contextmenu' ? 40 : 0) : e.clientX, y: key ? r.bottom + 4 : e.clientY }
+    if (Array.isArray(items)) setMenu({ items, ...at }); else void items().then((l) => setMenu({ items: l, ...at }))
   }
   const it = useRef<Do>(null!); it.current ??= {
     menu: open,
@@ -237,9 +271,7 @@ export function Sidebar() {
       else { pick([]); picks.from = id; openTask(t) }
     },
     task: (id, e) => { const all = picks.all.has(id) ? picked() : [world.tasks.get(id)!]; if (!picks.all.has(id)) pick([]); open(taskItems(all), e, all.length > 1 ? count(all.length, 'task') : undefined) },
-    project: (p, e) => { const news = [...world.tasks.values()].filter((t) => t.project === p.id && !t.deleted && unread(t)); open([
-      { t: 'New task here', icon: 'square-pen', do: () => go({ at: 'new', project: p.id }) }, { t: 'Open folder', icon: 'folder', do: () => void shell()?.showFolder({ project: p.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder')) }, { t: 'Copy path', icon: 'copy', do: () => copy(p.folder) }, ...(p.base ? [{ t: 'Get what’s new from GitHub', icon: 'arrow-down', do: () => getNew(p) } as const] : []), { t: 'Find the folder', icon: 'folder', r: 'if you moved it', do: () => void import('./computer').then((m) => m.findFolder(p)) }, { t: 'Getting copies ready', icon: 'package', do: () => openSetup(p.id) }, { t: 'Checks', icon: 'list-checks', r: 'yours to run', do: () => openChecks(p.id) },
-      ...(news.length ? [{ t: 'Mark all as read', icon: 'check', do: () => news.forEach(readTo) } as const] : []), null, { t: 'Take it off the list', icon: 'x', r: 'your files stay', do: () => setGone(p) }], e) },
+    project: (p, e) => open(() => projectMenu().then((m) => m.projectItems(p, setGone)), e),
   }
   return <>
     {over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
@@ -248,25 +280,16 @@ export function Sidebar() {
         onKeyDown={(e) => { const d = (e.key === 'ArrowLeft' ? -24 : e.key === 'ArrowRight' ? 24 : 0) * out; if (d) { e.preventDefault(); set('sideW', Math.min(520, Math.max(220, sideWidth() + d))) } }} />}
       <SideTop />
       <button type="button" className={cx('nav', v.at === 'new' && 'on')} aria-current={v.at === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" /><span>New task</span><small>{keyOf('new')}</small></button>
-      <OverviewNav />{w.clashes.length > 0 && <Suspense fallback={null}><PairNav /></Suspense>}
+      <OverviewNav />{w.clashes.length > 0 && <Suspense fallback={null}><PairNav skip={listed ? nested : undefined} /></Suspense>}
       <button type="button" className="nav side-plugins" onClick={() => go({ at: 'settings', page: 'plugins' })}><Icon n="component" /><span>Plugins</span></button>
-      <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open([
-        { t: 'Pull requests', do: () => go({ at: 'pulls' }) },
-        { t: 'Issues', do: () => go({ at: 'issues' }) },
-        { t: 'Later', do: () => laterBox.open([]) },
-        null,
-        { t: 'Usage', do: () => go({ at: 'settings', page: 'usage' }) },
-        { t: 'Resources', do: () => go({ at: 'settings', page: 'resources' }) },
-        { t: 'Shortcuts', do: () => go({ at: 'settings', page: 'keys' }) },
-      ], e)}><Icon n="ellipsis" /><span>More</span></button>
-      {v.at === 'overview' || v.at === 'pulls' || v.at === 'issues' ? <Projects /> : <List it={it.current} cur={cur} setCur={setCur} />}
+      <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open(() => projectMenu().then((m) => m.moreItems()), e)}><Icon n="ellipsis" /><span>More</span></button>
+      {listed ? <List it={it.current} cur={cur} setCur={setCur} /> : <Projects />}
       <div className="side-b">
         <Suspense fallback={null}><UpdateLine /></Suspense>
         {n > 0 && <div className="nav picks" role="status"><span>{n} selected</span><B k="gho" h={26} keys="Esc" onClick={() => pick([])}>Clear</B><B k="gho" h={26} icon="ellipsis" lab="What to do with them" aria-haspopup="menu" onClick={(e) => open(taskItems(picked()), e, count(n, 'task'))} /></div>}
         {w.agents.flatMap(eachAccount).map((a) => <Usage key={rateKey(a)} a={a} />)}<button type="button" className="nav" onClick={() => go({ at: 'settings', page: 'look' })}><Icon n="settings" /><span>Settings</span><small>{keyOf('settings')}</small></button></div>
     </aside>
     {menu && <Menu className="at" style={{ left: menu.x, top: menu.y }} label={menu.label ?? 'More'} head={menu.label && <div className="menu-h">{menu.label}</div>} items={menu.items} close={() => setMenu(null)} />}
-    {gone && <Dialog label="Take this project off the list?" close={() => setGone(null)} className="ask"><h2>Take “{gone.name}” off the list?</h2><p>Your folder and its files stay. {gone.tasks > 0 && `Its ${count(gone.tasks, 'task')} also ${gone.tasks === 1 ? 'leaves' : 'leave'} the list.`}</p>
-      <div className="acts"><B data-first h={34} onClick={() => setGone(null)}>Keep it</B><B h={34} onClick={() => { setGone(null); void tell({ cmd: 'project.remove', args: { project: gone.id } }) }}>Take it off</B></div></Dialog>}
+    {gone && <Suspense fallback={null}><Gone p={gone} close={() => setGone(null)} /></Suspense>}
   </>
 }

@@ -56,7 +56,7 @@ export function OverviewNav() {
   const at = useView().at, on = at === 'overview' || at === 'pulls' || at === 'issues' || at === 'pull', n = waitingTasks().length + world.clashes.filter((c) => !c.first).length
   return <>
     <button type="button" className="nav" onClick={openSearch}><Icon n="search" /><span>Search</span><small>{keyOf('search')}</small></button>
-    <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={toOverview}><OwnIcon n="overview" /><span>Overview</span>{n > 0 && <small className="ov-count" aria-label={n === 1 ? '1 needs you' : `${n} need you`}>{n}</small>}</button>
+    <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={toOverview}><OwnIcon n="overview" /><span>Overview</span>{n > 0 && <small className="ov-count" title={n > 99 ? `${n.toLocaleString('en')} need you` : undefined} aria-label={n === 1 ? '1 needs you' : `${n.toLocaleString('en')} need you`}>{n > 99 ? '99+' : n}</small>}</button>
     <AutosNav />
   </>
 }

@@ -25,7 +25,7 @@ import { FeedbackHost } from './feedback-open'
 import { GoHost } from './goopen'
 import { FolderHost, inPlace } from './where'
 import { Safe } from './safe'
-import { ProjectFilter, Sidebar } from './side'
+import { ProjectFilter, projectMenu, Sidebar } from './side'
 import { keep, mine, recall, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
 import { begin, useSettings } from './theme'
 import { cols, go, leave, narrow, reopen, row, say, screens, ui, useUi, useView, view } from './ui'
@@ -52,7 +52,7 @@ const preload = async () => {
   // A slow history file should not hold up the composer or unrelated screens.
   const history = History.read().then(() => true, () => false)
   const chat = await Promise.allSettled(pieces.map(p => p.wait()))
-  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }]), Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
+  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }, { read: projectMenu }]), Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
   const screens = await Promise.allSettled(rest.map(p => p.read()))
   if (await history && [...chat, ...screens].every(p => p.status === 'fulfilled')) {
     document.documentElement.dataset.parts = ''

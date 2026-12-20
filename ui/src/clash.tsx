@@ -98,8 +98,12 @@ export function Pairs({ only }: { only: string | null }) {
   useWorld(); useSignal(sAny)
   return <>{world.clashes.filter((c) => !only || c.project === only).map((c) => <Pair key={c.id} c={c} />)}</>
 }
-/// In the sidebar: both tasks in one line, until you answered.
-export function PairNav() {
+/// In the sidebar: both tasks in one line, until you answered. `skip`: the ones that stand in the list itself, above their two tasks.
+export function PairNav({ skip }: { skip?: (c: TaskClash) => boolean }) {
   useWorld(); useSignal(sAny)
-  return <>{world.clashes.filter((c) => !c.first).map((c) => <button key={c.id} type="button" className="nav cl-nav" title={c.tasks.map((x) => name(x, 200)).join('\n')} onClick={() => go({ at: 'overview' })}><Clashes /><span><i dir="auto">{name(c.tasks[0], 200)}</i> and <i dir="auto">{name(c.tasks[1], 200)}</i> clash</span></button>)}</>
+  return <>{world.clashes.filter((c) => !c.first && !skip?.(c)).map((c) => <ClashLine key={c.id} c={c} />)}</>
+}
+/// The line of one clash. In the list its two tasks stand under it.
+export function ClashLine({ c, tab, sub }: { c: TaskClash; tab?: boolean; sub?: boolean }) {
+  return <button type="button" className={cx('nav cl-nav', sub && 'cl-head')} data-key={sub ? 'clash:' + c.id : undefined} tabIndex={tab === undefined ? undefined : tab ? 0 : -1} title={`${c.tasks.map((x) => name(x, 200)).join('\n')}\nchange the same lines. Choose which goes first`} onClick={() => go({ at: 'overview' })}><Clashes />{sub ? <span>Both change the same lines</span> : <span><i dir="auto">{name(c.tasks[0], 200)}</i> and <i dir="auto">{name(c.tasks[1], 200)}</i> clash</span>}</button>
 }

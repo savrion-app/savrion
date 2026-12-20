@@ -270,6 +270,8 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Chats that are brought over while the same chat is busy in the other program: it gets what was saved at that moment.
 - Seen in a headless Edge with made-up chats and with the engine in tests, not in the real window.
 - Importing large histories runs in the background. Search omits conversations until they have been copied.
+- Search can't run a project command directly: the engine has no call for one script, so a prompt or a skill goes into a new task's box, and checks only run all together. "Find in this chat" isn't offered from Search. A file found without an open task can only be mentioned in a new task, because the editor opens files of a task.
+- Older, nested clashes and Search's new groups are tested in headless Edge with the demo (`test/search-sidebar.mjs`), not in the real window with 5,000 real tasks. A clash with one task under Earlier stays on top instead of in the list.
 
 ## What an agent started goes on
 - A background program without a listening port or visible window normally ends with the turn. This includes many watchers and queue workers.
