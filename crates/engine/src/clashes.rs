@@ -23,6 +23,8 @@ pub struct Clashes {
     list: Mutex<Vec<TaskClash>>,
     poked: Notify,
     seen: Mutex<Seen>,
+    /// For `stands.rs`, which looks in the same round.
+    stands: Mutex<crate::stands::Seen>,
 }
 
 /// What was looked at last, so that nothing is looked at twice.
@@ -53,6 +55,7 @@ impl Clashes {
             list: Mutex::new(list.unwrap_or_default()),
             poked: Notify::new(),
             seen: Mutex::default(),
+            stands: Mutex::default(),
         }
     }
 
@@ -64,6 +67,14 @@ impl Clashes {
     /// Something changed in a task or in a project.
     pub fn poke(&self) {
         self.poked.notify_one();
+    }
+
+    /// `git.look`: a window came to the front, or opened this task.
+    pub fn look_at(&self, task: Option<Id>) {
+        if let Some(task) = task {
+            crate::stands::asked(&self.stands, task);
+        }
+        self.poke();
     }
 
     /// Changes the list, and tells the windows if it's another one.
@@ -123,8 +134,15 @@ impl Clashes {
     fn look(&self, e: &Arc<Engine>) {
         for project in e.hub.projects() {
             self.follow(e, &project.id);
-            let all = works(e, &project.id);
-            let Some(newest) = (!all.is_empty()).then(|| e.git.newest_commit(&project)) else {
+            let tasks = e.hub.tasks_of(&project.id);
+            let all = works(e, &tasks);
+            let shown = crate::stands::tasks(e, &self.stands, &tasks);
+            let wants = !all.is_empty() || crate::stands::wants_tip(e, &shown);
+            let newest = wants.then(|| e.git.newest_commit(&project));
+            // Cheap, so first: the branch in the folder, and how far each copy is behind.
+            let tip = newest.as_ref().and_then(|n| n.as_deref().ok());
+            crate::stands::look(e, &self.stands, &project, &tasks, &shown, tip);
+            let Some(newest) = newest.filter(|_| !all.is_empty()) else {
                 continue;
             };
             // The folder can be away for a moment, such as on a USB stick.
@@ -293,12 +311,8 @@ impl Clashes {
     }
 }
 
-fn works(e: &Engine, project: &Id) -> Vec<Work> {
-    e.hub
-        .tasks_of(project)
-        .into_iter()
-        .filter_map(|t| open(e, &t))
-        .collect()
+fn works(e: &Engine, tasks: &[Task]) -> Vec<Work> {
+    tasks.iter().filter_map(|t| open(e, t)).collect()
 }
 
 /// Some: it has work in a copy of its own that isn't in the project yet.

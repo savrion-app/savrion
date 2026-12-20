@@ -55,6 +55,7 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
     (new.queue, new.checks, new.also, new.no_undo, new.beside) =
         (vec![], vec![], vec![], vec![], vec![]);
     (new.programs, new.kept) = (vec![], vec![]);
+    (new.head, new.behind) = (None, None);
     new.goes_on = old.goes_on.as_ref().map(|_| GoesOn::default());
     // Its pull request stays with the old one.
     new.github = None;

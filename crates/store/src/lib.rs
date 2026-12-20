@@ -591,7 +591,7 @@ impl Store {
     /// Values of `.env` files are also hidden in the queue. So after a restart a message that still waits has
     /// `[hidden: NAME]` in their place. Until then the engine has the real text in memory.
     pub fn put_task(&self, t: &Task, x: &Extra) -> Result<()> {
-        let mut task = t.clone();
+        let mut task = shown_only(t);
         let cell = self.chat(&t.chat)?;
         // First the list and then the values, or `hide` could write the list just before this old text gets in.
         let mut list = held(&self.list);
@@ -615,7 +615,7 @@ impl Store {
     /// Many tasks at once, with one flush for all of them.
     pub fn put_tasks(&self, tasks: &[(Task, Extra)]) -> Result<()> {
         let mut list = held(&self.list);
-        let rows = tasks.iter().map(|(task, extra)| Item::task(task.clone(), extra.clone()));
+        let rows = tasks.iter().map(|(task, extra)| Item::task(shown_only(task), extra.clone()));
         list.put_all(rows.collect())
     }
 
@@ -1053,6 +1053,12 @@ fn left_out(body: &Body) -> Body {
     let kind = serde_json::to_value(body).ok().and_then(|v| v.get("type").cloned());
     let why = "Left out, because Savrion couldn't take the secrets of your .env files out of it.";
     Body::Unknown { raw: serde_json::json!({ "type": kind, "text": why }) }
+}
+
+/// Without what is only shown and looked at again after a start: what is open in the user's folder, and how far a copy is
+/// behind. A stale branch name after a restart would say something that isn't true.
+fn shown_only(t: &Task) -> Task {
+    Task { head: None, behind: None, ..t.clone() }
 }
 
 fn hide_task(t: &mut Task, values: &[(String, String)]) {

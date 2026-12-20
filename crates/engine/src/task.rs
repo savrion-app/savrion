@@ -1163,6 +1163,15 @@ impl Worker {
         self.publish_with(None)
     }
 
+    /// `clashes` looked where the task stands. Only shown: nothing is saved.
+    fn heard_stands(&mut self, head: Option<Head>, behind: Option<u32>) {
+        if self.task.head == head && self.task.behind == behind {
+            return;
+        }
+        (self.task.head, self.task.behind) = (head, behind);
+        self.e.hub.update_task(self.task.clone());
+    }
+
     fn publish_with(&mut self, new_message: Option<Queued>) -> Result<(), Problem> {
         self.extra
             .removing
@@ -2650,6 +2659,10 @@ impl Worker {
             TaskSolveBack { .. } => return self.solve_back(to),
             TaskClashes { found, .. } => {
                 self.heard_clash(found);
+                Ok(Reply::Done)
+            }
+            TaskStands { head, behind, .. } => {
+                self.heard_stands(head, behind);
                 Ok(Reply::Done)
             }
             TaskMergeUndo { .. } => self.undo_merge(),
@@ -4166,6 +4179,8 @@ mod tests {
             capped: None,
             kept: vec![],
             goes_on: None,
+            head: None,
+            behind: None,
         };
         let extra = Extra {
             start: "0".repeat(40),

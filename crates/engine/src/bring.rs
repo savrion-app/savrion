@@ -437,6 +437,8 @@ fn task_of(
         capped: None,
         kept: vec![],
         goes_on: None,
+        head: None,
+        behind: None,
     }
 }
 

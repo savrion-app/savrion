@@ -690,6 +690,25 @@ How it's built:
 New words to handle in lists: `TaskState` `done`; `Body` `task.placed`, `files.undone`, `commit.done`; `Reply` `undo`, `commit_draft`,
 `lost`, `held`.
 
+### Where a task stands: the branch in the folder, and how far a copy is behind
+For the title and the panel of a chat. `crates/git/src/stand.rs` (only reads, never waits for a hold), `crates/engine/src/stands.rs`.
+- `Task::head: Head | null`, only for `works: "folder"`: what is open in the user's folder. `Head { branch, commit }`: `branch` is
+  the name, or null when no branch is open (detached HEAD), and then `commit` is the short id. A new repository without commits
+  has a branch and no commit. null: not known yet, or no Git of its own (also a project inside a larger repository).
+- `Task::behind: number | null`, only for `works: "copy"`: how many commits `Project::base` has that the copy doesn't. `0` is up to
+  date. null: not known yet, merged, in the archive, a folder without Git, or a copy that didn't begin on that branch (a pull
+  request). Counted from the newest commit of the project whose files are those the copy began with, or was brought up to by a
+  solve or after a merge (the `clean` tree of `Extra.start`), within the last 5,000 commits.
+- Only for tasks that did something since the engine started (they have a worker) and tasks a window named in
+  `git.look { task }`: with 5,000 old tasks a switch of branch would otherwise be 5,000 changes. A task without a worker
+  doesn't get one for this; its task in the hub changes (`Engine::stands`).
+- Looked at in the round of `clashes.rs`: after each turn, when a window connects, on `git.look { task }` (reply `Done` at
+  once, the answer comes later as a `task` change; send it with the open task when a chat opens or the window comes to the
+  front), and otherwise every 30 seconds, only while a window is open. Per project one `symbolic-ref` when a task works in the folder, and for copies one
+  `rev-list` of the history only when the newest commit or a `start` changed, plus one count per copy that is behind. A
+  folder that can't be read keeps what was known. Only a change goes to the windows (`TaskStands`, internal).
+- Never saved (`store` leaves both out), so after a start both are null until the first look.
+
 ### proxy
 
 ```rust

@@ -54,6 +54,7 @@ mod recover;
 mod rules;
 mod schedule_clock;
 mod setup;
+mod stands;
 mod stop;
 mod subagents;
 mod task;
@@ -325,6 +326,8 @@ async fn window(
     }
     hello.reply(Ok(Reply::Done));
     e.hub.add_window(&window);
+    // What is open in the folders, and how far copies are behind, can have changed while no window looked.
+    e.clashes.poke();
     let writer = window.clone();
     let mut writing = tokio::spawn(async move { writer.write(to).await });
     loop {

@@ -192,6 +192,15 @@ pub struct Task {
     #[serde(default)] #[ts(as = "Option<Vec<KeptPart>>", optional)] pub kept: Vec<KeptPart>,
     /// The user switched on that it goes on by itself after a limit. See `task.goes_on`.
     #[serde(default)] #[ts(optional = nullable)] pub goes_on: Option<GoesOn>,
+    /// For a task in the user's own folder (`works` is `folder`): what is open in that folder now. None: not known yet,
+    /// or the folder has no Git of its own. Only for tasks that did something since the engine started, or that a window
+    /// named in `git.look`. Looked at again after each turn, when a window connects or sends `git.look`, and otherwise
+    /// every 30 seconds while a window is open. Only shown, and never saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub head: Option<Head>,
+    /// For a task in its own copy: how many commits the project's branch (`Project::base`) has that the copy doesn't.
+    /// 0: up to date. None: not known yet, merged, archived, or it can't be told, such as for a copy of a pull request or
+    /// of a folder without Git. Looked at like `head`. Only shown, and never saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub behind: Option<u32>,
 }
 
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
@@ -837,6 +846,12 @@ pub enum Call {
     #[serde(rename = "task.solve.back")] TaskSolveBack { task: Id },
     /// The engine itself found this, or found that it fits again. A window can't send it.
     #[serde(skip)] #[ts(skip)] TaskClashes { task: Id, found: Option<Solve> },
+    /// The engine looked where the task stands: `Task::head` and `Task::behind`. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskStands { task: Id, head: Option<Head>, behind: Option<u32> },
+    /// The window came to the front, or opened `task`: look again at the branch in the user's folders and how far copies
+    /// are behind. From then on that task is looked at too, as every task that did something since the engine started.
+    /// Cheap, and the answer comes later as a change of the task. The reply is `Done` at once.
+    #[serde(rename = "git.look")] GitLook { #[serde(default)] #[ts(optional = nullable)] task: Option<Id> },
     /// The answer to a clash of two tasks: which one goes first. `text` goes along to the agent that puts them together.
     /// Without `first` the question stays open and `text` goes to both tasks. The reply is `Done`.
     #[serde(rename = "clash.answer")] ClashAnswer { id: Id, first: Option<Id>, #[serde(default)] #[ts(optional = nullable)] text: Option<String> },

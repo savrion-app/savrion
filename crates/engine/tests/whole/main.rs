@@ -36,6 +36,7 @@ mod programs;
 mod pulls;
 mod ready;
 mod solving;
+mod stands;
 mod subagents;
 mod tabs;
 #[allow(unused)]
