@@ -13,10 +13,10 @@ const states = {
   off: { says: /Automatic updates are off/, dialog: null },
   looking: { says: /Asking GitHub/, dialog: null },
   getting: { says: /62%/, dialog: null },
-  ready: { q: 'newversion', says: /0\.2\.0 is ready/, dialog: /Restart when they’re done/ },
+  ready: { q: 'newversion', says: /0\.2\.0 is ready/, dialog: /Restart when agents finish/ },
   waiting: { says: /Restarts by itself/, dialog: /isn’t done yet/ },
-  installing: { says: /restarting/, dialog: /comes back in a few seconds/ },
-  installed: { q: 'updated', says: /Updated since your last start/, dialog: /You have it now/ },
+  installing: { says: /restarting/, dialog: /opens again/ },
+  installed: { q: 'updated', says: /Updated since your last start/, dialog: /Savrion is now 0\.2\.0/ },
   failed: { says: /didn’t install/, dialog: /didn’t install[\s\S]*Try again/ },
   gone: { says: /didn’t install[\s\S]*Check again/, dialog: /Check again/ },
   drafts: { says: /draft hasn’t been saved/, dialog: /didn’t restart/ },
@@ -86,7 +86,7 @@ await withEdge(async (p) => {
       await p.run(`[...document.querySelectorAll('[aria-label=Updates] .b')].find((b) => b.innerText === 'Check now').click()`)
       await until(p, `/62%/.test(document.querySelector('[aria-label=Updates]').innerText)`, 'the download')
       await p.run(`[...document.querySelectorAll('.side-l .nav, .side button')].find((b) => b.innerText.trim().startsWith('Back')).click()`)
-      await until(p, `/Getting the new version/.test(document.querySelector('.nav.upd')?.innerText)`, 'the download in the sidebar')
+      await until(p, `/Downloading the new version/.test(document.querySelector('.nav.upd')?.innerText)`, 'the download in the sidebar')
       await wait(400)
       if (theme === 'dark') console.log('asked'.padEnd(10), '|', (await p.run(`document.querySelector('.nav.upd').innerText`)).replace(/\n/g, ' / '))
       const r = await p.run(`(() => { const b = document.querySelector('.side-b').getBoundingClientRect(); return { x: 0, y: Math.max(0, b.top - 12), width: b.width + 1, height: b.height + 12 } })()`)

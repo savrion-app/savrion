@@ -6,10 +6,11 @@ import type { Updates } from './updates'
 /// `&slowget`: the download takes a minute. `?upd=<state>` starts in one state, for pictures: looking, getting, current, off, offline, pending, broken, unsigned, room, failed,
 /// gone (failed, and the download is gone too), drafts, waiting, installing, cant, long.
 export function updatesOf(on: (k: string) => boolean, title: () => string | undefined): Pick<Link, 'updates' | 'onUpdates'> {
-  const news = ['Chats open twice as fast on a busy computer.', 'You can search in what agents wrote, also in chats from last year.', 'A photo from an iPhone can go straight into the message box.']
+  // Demo only: these lines stand in for the notes a real version brings in its signed list. They promise nothing.
+  const news = ['Demo note: a real version lists its changes here.', 'Demo note: each line is one change, in a few words.', 'Demo note: the full notes are on GitHub, under Release notes.']
   const state = new URLSearchParams(location.search).get('upd')
   const long = state === 'long'
-  const ready = long ? { version: '0.12.0-beta.3+windows-x64', news: [...news, 'When an agent asks for permission while you are in another window, Savrion now shows the question in the notification itself, so you can answer without switching back.', 'Settings, Usage shows the cost of each project for the last thirty days, split by agent and by model, with the busiest hour of each day.', 'Very long words likeaveryveryveryveryveryveryveryveryverylongpathwithoutanyspacesinit wrap instead of pushing the window wider.'] } : { version: '0.2.0', news }
+  const ready = long ? { version: '0.12.0-beta.3+windows-x64', news: [...news, 'Demo note: a long line, to show how the list wraps when one change needs more words than fit on a line, also in a narrow window.', 'Demo note: a second long line, so that the list is longer than the dialog and scrolls inside it instead of pushing the buttons away.', 'Demo note: very long words likeaveryveryveryveryveryveryveryveryverylongpathwithoutanyspacesinit wrap instead of pushing the window wider.'] } : { version: '0.2.0', news }
   const all = ['newversion', 'updated', 'looks', 'noinstall'].some(on) || (!!state && state !== 'cant')
   const failure = (version: string) => `Savrion ${version} couldn’t be installed. You still have 0.1.0, and nothing changed.`
   const problems: Record<string, string> = {

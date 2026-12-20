@@ -32,18 +32,18 @@ await withEdge(async (p) => {
   await load('?full&still'); assert.equal(await text('.upd'), null); await general(); assert.match(await text('[aria-label=Updates]'), /Savrion 0\.1\.0/); assert.equal(await p.run(`document.querySelectorAll('[aria-label=Updates] button').length`), 0)
 
   // One is ready. It says so in one line, and nothing opens by itself.
-  await load('?full&still&newversion'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /New version\s+Restart when it suits you/); assert.equal(await text('[role=dialog]'), null); await shot('line')
-  await click('.upd'); assert.match(await text('.upd-d'), /Savrion 0\.2\.0[\s\S]*You have 0\.1\.0[\s\S]*twice as fast[\s\S]*Your chats stay/); await shot('new')
+  await load('?full&still&newversion'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /Restart to update\s+Savrion 0\.2\.0 is ready/); assert.equal(await text('[role=dialog]'), null); await shot('line')
+  await click('.upd'); assert.match(await text('.upd-d'), /Savrion 0\.2\.0 is ready[\s\S]*You have 0\.1\.0[\s\S]*Demo note[\s\S]*Your chats stay/); await shot('new')
   // The release notes open on GitHub, and the dialog stays.
   await click('.upd-d .b', 'Release notes'); assert.deepEqual(await p.run(`window.opened`), ['https://github.com/savrion-app/savrion/releases/tag/v0.2.0']); assert.ok(await text('.upd-d')); await p.size(480, 700); await wait(200); assert.match(await text('.upd-d'), /Restart when/, 'it stays when the sidebar folds away'); await shot('new-480'); await p.size(1440, 900)
   await p.key('Escape'); await until(p, `!document.querySelector('[role=dialog]')`, 'the end of the window'); assert.deepEqual(await asked(), [])
   // Closing the dialog and restoring the wide sidebar are separate updates.
   await until(p, `document.querySelector('.nav.upd')`, 'the update line after widening the window')
-  await click('.upd'); await p.run(`(() => { const b = [...document.querySelectorAll('.upd-d .b')].find((b) => b.innerText.includes('Restart')); b.click(); b.click() })()`); await wait(150); assert.equal(await text('.upd-d .acts'), null, 'nothing to click while it restarts'); assert.deepEqual(await asked(), [{ do: 'install', anyway: false }], 'a second click does nothing'); assert.match(await text('.upd-d'), /comes back in a few seconds/)
+  await click('.upd'); await p.run(`(() => { const b = [...document.querySelectorAll('.upd-d .b')].find((b) => b.innerText.includes('Restart')); b.click(); b.click() })()`); await wait(150); assert.equal(await text('.upd-d .acts'), null, 'nothing to click while it restarts'); assert.deepEqual(await asked(), [{ do: 'install', anyway: false }], 'a second click does nothing'); assert.match(await text('.upd-d'), /installs 0\.2\.0 and opens again/)
 
   // A task works: it waits, says for what, and can be told not to.
-  await load('?full&still&newversion&busywork'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await click('.upd'); assert.match(await text('.upd-d .acts'), /Restart when they’re done/); await click('.upd-d .b', 'Restart'); assert.match(await text('.upd-d'), /isn’t done yet/); await shot('waits')
-  await click('.upd-d .b', 'Fine'); assert.match(await text('.upd'), /Restarts after “/); await click('.upd'); await click('.upd-d .b', 'Don’t restart'); assert.equal((await asked()).at(-1).do, 'cancel'); await p.key('Escape'); await until(p, `/Restart when it suits you/.test(document.querySelector('.upd').innerText) && !document.querySelector('.upd-d')`, 'the line as it was')
+  await load('?full&still&newversion&busywork'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await click('.upd'); assert.match(await text('.upd-d .acts'), /Restart when agents finish/); await click('.upd-d .b', 'Restart'); assert.match(await text('.upd-d'), /isn’t done yet/); await shot('waits')
+  await click('.upd-d .b', 'Fine'); assert.match(await text('.upd'), /Waiting to restart\s+Until “/); await click('.upd'); await click('.upd-d .b', 'Don’t restart'); assert.equal((await asked()).at(-1).do, 'cancel'); await p.key('Escape'); await until(p, `/Restart to update/.test(document.querySelector('.upd').innerText) && !document.querySelector('.upd-d')`, 'the line as it was')
 
   // A website that an agent started would end: that is asked first.
   await load('?full&still&newversion&serves'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await click('.upd'); await click('.upd-d .b', 'Restart'); assert.match(await text('.upd-d'), /This ends “localhost:5173”/); await click('.upd-d .b', 'Later'); assert.equal((await asked()).at(-1).do, 'cancel')
@@ -53,7 +53,7 @@ await withEdge(async (p) => {
   await load('?full&still&updated'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /Savrion is now 0\.2\.0/); await click('.upd'); await click('.upd-d .b', 'Close'); await until(p, `!document.querySelector('.upd')`, 'the end of the line'); assert.deepEqual(await asked(), [{ do: 'seen' }])
 
   // Settings: look now, what came of it, and off.
-  await load('?full&still&looks'); assert.equal(await text('.upd'), null); await general(); await click('[aria-label=Updates] .b', 'Check now'); await until(p, `/40%/.test(document.querySelector('[aria-label=Updates]').innerText)`, 'how far it is'); await until(p, `/0\\.2\\.0 is ready/.test(document.querySelector('[aria-label=Updates]').innerText)`, 'the new one'); await shot('settings'); await click('[aria-label=Updates] .b', 'What is new'); assert.match(await text('.upd-d'), /twice as fast/); await p.key('Escape'); await until(p, `!document.querySelector('[role=dialog]')`, 'the end of the window'); assert.match(await text('main, .set-in'), /Look for new versions/)
+  await load('?full&still&looks'); assert.equal(await text('.upd'), null); await general(); await click('[aria-label=Updates] .b', 'Check now'); await until(p, `/40%/.test(document.querySelector('[aria-label=Updates]').innerText)`, 'how far it is'); await until(p, `/0\\.2\\.0 is ready/.test(document.querySelector('[aria-label=Updates]').innerText)`, 'the new one'); await shot('settings'); await click('[aria-label=Updates] .b', 'What is new'); assert.match(await text('.upd-d'), /Demo note/); await p.key('Escape'); await until(p, `!document.querySelector('[role=dialog]')`, 'the end of the window'); assert.match(await text('main, .set-in'), /Look for new versions/)
   await click('[role=switch]', 'Look for new versions'); assert.deepEqual((await asked()).at(-1), { do: 'on', on: false })
   await p.size(480, 800); await wait(250); assert.equal(await p.run(`document.documentElement.scrollWidth > innerWidth`), false); await shot('settings-480'); await p.size(1440, 900)
   // A failed preference write keeps checks off here and offers a retry without toggling back on.
@@ -85,7 +85,7 @@ await withEdge(async (p) => {
   // A failed install says so in the sidebar, once. Its one step tries the install again.
   await load('?full&still&noinstall'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /didn’t install\s+You still have 0\.1\.0/)
   await click('.upd'); assert.match(await text('.upd-d [role=alert]'), /Nothing on this computer changed/); assert.match(await text('.upd-d h2'), /0\.2\.0 didn’t install/); await shot('failed')
-  await p.key('Escape'); await until(p, `!document.querySelector('.upd-d')`, 'the end of the window'); await until(p, `/New version/.test(document.querySelector('.nav.upd')?.innerText)`, 'the plain line after it was seen')
+  await p.key('Escape'); await until(p, `!document.querySelector('.upd-d')`, 'the end of the window'); await until(p, `/Restart to update/.test(document.querySelector('.nav.upd')?.innerText)`, 'the plain line after it was seen')
   await general(); assert.match(await text('[aria-label=Updates] [role=alert]'), /didn’t install/, 'Settings still says it'); await click('[aria-label=Updates] .upd-why .b', 'Try again'); assert.deepEqual((await asked()).at(-1), { do: 'install', anyway: false })
   // Without the download, the safe step is to look again.
   await load('?full&still&upd=gone'); await general(); await click('[aria-label=Updates] .upd-why .b', 'Check again'); assert.equal((await asked()).at(-1).do, 'look')

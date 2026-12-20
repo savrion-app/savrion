@@ -34,28 +34,32 @@ export function begin() {
 }
 /// Null: not known yet, or this is a window with one chat.
 export function useUpdates() { useSignal(s); begin(); return now }
+/// What the desktop window said last, outside of a screen.
+export const updatesNow = () => now
 export const asked = { open: false, s: new Signal() }
 export const openNew = (open = true) => { asked.open = open; asked.s.fire() }
 
 /// Where the notes of one version are. The same repository the desktop window looks in (apps/desktop/src/update/source.rs).
 export const notesOf = (version: string) => `https://github.com/savrion-app/savrion/releases/tag/v${version.replace(/^v/, '')}`
-
 /// What went wrong, read from the desktop window's words (update.rs). `text`: the reason in plain words. `step`: the one safe thing to do next.
 /// `calm`: nothing is wrong with this computer, it only has to wait.
 export type Why = { kind: 'offline' | 'pending' | 'broken' | 'unsigned' | 'room' | 'save' | 'install' | 'drafts' | 'engine' | 'other'
   title: string; text: string; step: { t: string; do: 'look' | 'install' } | null; calm: boolean }
-export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version'>): Why {
+/// `on: false`: Savrion doesn't look by itself, so no text may promise that it tries again.
+export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version'> & { on?: boolean }): Why {
   const again = { t: 'Check again', do: 'look' } as const, retry = u.ready ? { t: 'Try again', do: 'install' } as const : again, look = { t: 'Try again', do: 'look' } as const
   const is = (title: string, text: string, step: Why['step'], calm = false) => ({ title, text, step, calm })
-  if (/no connection/i.test(problem)) return { kind: 'offline', ...is('Couldn’t check for new versions', 'There is no connection to GitHub right now. Savrion tries again by itself later.', look, true) }
-  if (/isn.t available yet/i.test(problem)) return { kind: 'pending', ...is('The new version isn’t out yet', 'Its installer isn’t on GitHub yet. Savrion looks again by itself later.', again, true) }
-  if (/didn.t come in whole/i.test(problem)) return { kind: 'broken', ...is('The download stopped halfway', 'What came in was thrown away, and nothing of it ran. Savrion tries again tomorrow, or now if you ask.', { t: 'Download again', do: 'look' }, true) }
+  const self = u.on !== false
+  if (/no connection/i.test(problem)) return { kind: 'offline', ...is('Couldn’t check for new versions', `There is no connection to GitHub right now.${self ? ' Savrion tries again by itself later.' : ''}`, look, true) }
+  if (/isn.t available yet/i.test(problem)) return { kind: 'pending', ...is('The new version isn’t out yet', `Its installer isn’t on GitHub yet.${self ? ' Savrion looks again by itself later.' : ''}`, again, true) }
+  if (/didn.t come in whole/i.test(problem)) return { kind: 'broken', ...is('The download stopped halfway', `What came in was thrown away, and nothing of it ran.${self ? ' Savrion tries again tomorrow, or now if you ask.' : ''}`, { t: 'Download again', do: 'look' }, true) }
   if (/wasn.t signed/i.test(problem)) return { kind: 'unsigned', ...is('A download was thrown away', 'It wasn’t signed by the makers of Savrion, so nothing of it ran. Your copy is as it was.', again) }
   if (/not enough room/i.test(problem)) return { kind: 'room', ...is('The disk is full', 'There isn’t enough room on this disk for the new version. Free some space, then try again.', look) }
   if (/couldn.t be saved/i.test(problem)) return { kind: 'save', ...is('The new version couldn’t be saved', problem, look) }
   const failed = /^Savrion (\S+) couldn.t be installed/i.exec(problem)
-  if (failed) return { kind: 'install', ...is(`Savrion ${failed[1]} didn’t install`, 'Nothing on this computer changed. You can try again now, or Savrion tries again by itself tomorrow.', retry) }
-  if (/draft/i.test(problem)) return { kind: 'drafts', ...is('Savrion didn’t restart', problem, retry) }
+  if (failed) return { kind: 'install', ...is(`Savrion ${failed[1]} didn’t install`, `Nothing on this computer changed. You can try again now${self ? ', or Savrion tries again by itself tomorrow' : ''}.`, retry) }
+  // A draft that is still being saved only has to wait a moment: nothing is wrong.
+  if (/draft/i.test(problem)) return { kind: 'drafts', ...is('Savrion didn’t restart', problem, retry, true) }
   if (/engine/i.test(problem)) return { kind: 'engine', ...is('Savrion didn’t restart', problem, retry) }
   return { kind: 'other', ...is('The update stopped', problem, again) }
 }
