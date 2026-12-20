@@ -1,5 +1,5 @@
 // Windows only. Run after test-migration.mjs with the same two target subfolders.
-// node packaging/test-window-migration.mjs --run try12 candidate
+// node packaging/test-window-migration.mjs --run <first-beta build name> <candidate build name>
 // Both names refer to direct subfolders of the workspace target or CARGO_TARGET_DIR.
 // This tests draft recovery across a forced close, upgrade and restart. No setup or real agents.
 import assert from 'node:assert/strict'
@@ -19,9 +19,9 @@ const first = [
   '2be3e964349a39c4b7008c4b56d0509d58d4552d988db0817a76e2b1a7df0e00',
 ]
 function names(args) {
-  assert(args.length === 3 && args[0] === '--run' && args[1] === 'try12' &&
-    /^[a-z0-9][a-z0-9_-]*$/i.test(args[2]) && args[2].toLowerCase() !== 'try12',
-  'Use --self-test or --run try12 <candidate build name>')
+  assert(args.length === 3 && args[0] === '--run' && args.slice(1).every(n => /^[a-z0-9][a-z0-9_-]*$/i.test(n)) &&
+    args[1].toLowerCase() !== args[2].toLowerCase(),
+  'Use --self-test or --run <first-beta build name> <candidate build name>')
   return args.slice(1)
 }
 function plain(path) {
@@ -30,13 +30,13 @@ function plain(path) {
   assert(!info.isSymbolicLink())
   return info
 }
-function pair(name) {
+function pair(name, original) {
   return files.map((file, i) => {
     const path = join(target, name, file)
     assert(plain(path).isFile())
     const bytes = readFileSync(path)
     const sha = createHash('sha256').update(bytes).digest('hex')
-    assert.equal(first[i] === sha, name === 'try12', 'Expected the original Windows pair followed by a newer pair')
+    assert.equal(first[i] === sha, original, 'Expected the original Windows pair followed by a newer pair')
     const markers = i ? ['engine.lock', 'SAVRION_FAKE_SPEED'] : ['SAVRION_POS', 'SAVRION_UPDATES', 'WEBVIEW2_USER_DATA_FOLDER']
     assert(['SAVRION_DATA', ...markers].every(s => bytes.includes(s)), 'Missing test isolation support')
     return bytes
@@ -242,7 +242,7 @@ function localFolder(path) {
 async function run([old, next]) {
   assert(process.platform === 'win32' && typeof WebSocket === 'function')
   localFolder(target)
-  const beta = pair(old), candidate = pair(next)
+  const beta = pair(old, true), candidate = pair(next, false)
   const temp = resolve(tmpdir())
   localFolder(temp)
   assert(py('-c', 'import psutil,tempfile; print(tempfile.gettempdir())').toLowerCase() === temp.toLowerCase())
@@ -267,8 +267,8 @@ if (args.length === 1 && args[0] === '--self-test') {
   verify(env, data)
   for (const key of Object.keys(env).filter(k => /^(SAVRION_|WEBVIEW2_|USERPROFILE|APPDATA|LOCALAPPDATA|HOME)/.test(k) && k !== 'SAVRION_FAKE_SPEED'))
     assert.throws(() => verify({ ...env, [key]: 'other' }, data))
-  for (const name of ['try12', '..', 'a/b', 'C:\\Users\\profile', 'savrion.exe'])
-    assert.throws(() => names(['--run', 'try12', name]))
+  for (const name of ['first-beta', 'FIRST-BETA', '..', 'a/b', 'C:\\Users\\profile', 'savrion.exe'])
+    assert.throws(() => names(['--run', 'first-beta', name]))
   assert.throws(() => checkVersion({ format: 1, by: '0.1.0' }, 2))
   assert.throws(() => checkVersion({ format: 2, by: '0.1.0' }, 2))
   const good = join(data, 'files', '0'.repeat(26), 'proof.txt')

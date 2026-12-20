@@ -1,6 +1,6 @@
 // Windows, local builds only. From the repository root:
 // node packaging/test-migration.mjs --self-test
-// node packaging/test-migration.mjs --run try12 candidate
+// node packaging/test-migration.mjs --run <first-beta build name> <candidate build name>
 // Both names refer to direct subfolders of the workspace target or CARGO_TARGET_DIR.
 // Exercises the real engine pipe. No desktop, installer, WebView drafts or provider accounts.
 import assert from 'node:assert/strict'
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 
 const target = resolve(process.env.CARGO_TARGET_DIR || fileURLToPath(new URL('../target', import.meta.url)))
 const engine = 'savrion-engine.exe'
-// SHA-256 of target/try12/savrion-engine.exe, the first Windows build.
+// SHA-256 of savrion-engine.exe from the first Windows beta build.
 const baseline = '2be3e964349a39c4b7008c4b56d0509d58d4552d988db0817a76e2b1a7df0e00'
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 function builds(args) {
@@ -297,7 +297,7 @@ async function run(names) {
     checkEngine(contents)
     return contents
   })
-  assert.equal(hash(bytes[0]), baseline, 'Expected the original try12 Windows engine first')
+  assert.equal(hash(bytes[0]), baseline, 'Expected the original first-beta Windows engine first')
   assert.notEqual(hash(bytes[1]), baseline, 'Identical builds')
   const top = mkdtempSync(join(target, 'migration-'))
   try {
@@ -314,9 +314,9 @@ async function run(names) {
   }
 }
 function guards() {
-  for (const bad of ['../try12', 'C:\\profile', 'savrion.exe', 'TRY12', '--profile'])
-    assert.throws(() => builds(['--run', 'try12', bad]))
-  assert.throws(() => builds(['--run', 'try12', 'next', '--data']))
+  for (const bad of ['../first-beta', 'C:\\profile', 'savrion.exe', 'FIRST-BETA', '--profile'])
+    assert.throws(() => builds(['--run', 'first-beta', bad]))
+  assert.throws(() => builds(['--run', 'first-beta', 'next', '--data']))
   assert.throws(() => checkEngine(Buffer.alloc(100)))
   const old = { format: 1, by: '0.1.0' }, next = { format: 2, by: '0.1.1' }
   assert.equal(version(old, 1), old.by)
