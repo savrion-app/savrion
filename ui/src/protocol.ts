@@ -64,7 +64,11 @@ trouble: string | null,
  * It asks before every step, so Savrion can keep the files first. False: it can do steps and only tell about them
  * afterwards, so the window says what can't be protected.
  */
-asks_first: boolean, };
+asks_first: boolean, 
+/**
+ * The agent that Savrion knows by name, when its command is that one's: see `agents.known`. For its logo.
+ */
+preset: string | null, };
 
 export type AgentInfo = { kind: AgentKind, 
 /**
@@ -176,6 +180,11 @@ picture?: string | null, };
  * The subagent that asked `Task::question`. The title can be empty.
  */
 export type AskedBy = { helper: string, title: string, };
+
+/**
+ * Whether an agent that Savrion knows asks before each step, as far as its makers say.
+ */
+export type AsksFirst = "yes" | "unconfirmed";
 
 /**
  * What an agent wants to say on GitHub. It stands there only when `state` is `posted`.
@@ -496,7 +505,7 @@ solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { 
 /**
  * Used once. 
  */
-password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said: PageSaid, } } | { "cmd": "files.find", "args": { project: string, task: string | null, text: string, first: Array<string>, limit: number, } } | { "cmd": "rules.read", "args": Record<symbol, never> } | { "cmd": "rules.set", "args": { rules: Array<HouseRule>, } } | { "cmd": "usage.read", "args": { days: number, } } | { "cmd": "resources.read", "args": Record<symbol, never> } | { "cmd": "storage.read", "args": Record<symbol, never> } | { "cmd": "project.move", "args": { project: string, folder: string, } } | { "cmd": "project.extras", "args": { project: string, } } | { "cmd": "project.extras.get", "args": { project: string, id: string, } } | { "cmd": "git.trust", "args": { folder: string, } } | { "cmd": "git.name", "args": { project: string, name: string, email: string, all: boolean, } } | { "cmd": "git.check", "args": Record<symbol, never> } | { "cmd": "wait.stop", "args": { id: string, } } | { "cmd": "agents.check", "args": Record<symbol, never> } | { "cmd": "agent.signin", "args": { agent: AgentKind, 
+password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said: PageSaid, } } | { "cmd": "files.find", "args": { project: string, task: string | null, text: string, first: Array<string>, limit: number, } } | { "cmd": "rules.read", "args": Record<symbol, never> } | { "cmd": "rules.set", "args": { rules: Array<HouseRule>, } } | { "cmd": "usage.read", "args": { days: number, } } | { "cmd": "resources.read", "args": Record<symbol, never> } | { "cmd": "storage.read", "args": Record<symbol, never> } | { "cmd": "project.move", "args": { project: string, folder: string, } } | { "cmd": "project.extras", "args": { project: string, } } | { "cmd": "project.extras.get", "args": { project: string, id: string, } } | { "cmd": "git.trust", "args": { folder: string, } } | { "cmd": "git.name", "args": { project: string, name: string, email: string, all: boolean, } } | { "cmd": "git.check", "args": Record<symbol, never> } | { "cmd": "wait.stop", "args": { id: string, } } | { "cmd": "agents.check", "args": Record<symbol, never> } | { "cmd": "agents.known", "args": Record<symbol, never> } | { "cmd": "agent.signin", "args": { agent: AgentKind, 
 /**
  * "": the usual one. 
  */
@@ -1031,6 +1040,27 @@ messages: number,
  * How many files went back with it. They come along when it comes back.
  */
 files: number, };
+
+/**
+ * An agent that Savrion knows by name, and whether its program is on this computer.
+ */
+export type KnownAgent = { 
+/**
+ * Also the name of its logo.
+ */
+id: string, name: string, 
+/**
+ * What starts it. `agent.add` with this command turns it on.
+ */
+command: string, 
+/**
+ * Its program is in a folder where programs are. Nothing of it was started to find out.
+ */
+found: boolean, asks: AsksFirst, 
+/**
+ * A line for a terminal that installs it, when a package manager can.
+ */
+get: string | null, sign_in: string, link: string, };
 
 /**
  * None of `until`, `limit` and `ci`: until the user brings it back.
@@ -1623,7 +1653,7 @@ export type Reply = { "is": "done" } | { "is": "project", project: Project, } | 
 /**
  * There are older ones. 
  */
-more: boolean, } | { "is": "text", text: string, } | { "is": "look", look: FileLook, } | { "is": "files", files: Array<FileChange>, state: string, } | { "is": "undo", undo: Undo, } | { "is": "calm", calm: Calm, } | { "is": "back", look: BackLook, } | { "is": "commit_draft", draft: CommitDraft, } | { "is": "lost", lost: Lost, } | { "is": "held", held: Array<Held>, } | { "is": "away", waits: boolean, } | { "is": "awake", awake: Awake, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "checks", saved: CheckList | null, suggested: CheckList, } | { "is": "setup", setup: ProjectSetup, } | { "is": "tree", folder: string, entries: Array<TreeEntry>, } | { "is": "found", hits: Array<Hit>, fresh: boolean, } | { "is": "term", term: TermInfo, } | { "is": "auto", auto: Automation, } | { "is": "auto_runs", runs: Array<AutoRun>, 
+more: boolean, } | { "is": "text", text: string, } | { "is": "look", look: FileLook, } | { "is": "files", files: Array<FileChange>, state: string, } | { "is": "undo", undo: Undo, } | { "is": "calm", calm: Calm, } | { "is": "back", look: BackLook, } | { "is": "commit_draft", draft: CommitDraft, } | { "is": "lost", lost: Lost, } | { "is": "held", held: Array<Held>, } | { "is": "away", waits: boolean, } | { "is": "awake", awake: Awake, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "known", agents: Array<KnownAgent>, } | { "is": "checks", saved: CheckList | null, suggested: CheckList, } | { "is": "setup", setup: ProjectSetup, } | { "is": "tree", folder: string, entries: Array<TreeEntry>, } | { "is": "found", hits: Array<Hit>, fresh: boolean, } | { "is": "term", term: TermInfo, } | { "is": "auto", auto: Automation, } | { "is": "auto_runs", runs: Array<AutoRun>, 
 /**
  * There are older ones. 
  */
@@ -1668,7 +1698,7 @@ solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { 
 /**
  * Used once. 
  */
-password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said: PageSaid, } } | { "cmd": "files.find", "args": { project: string, task: string | null, text: string, first: Array<string>, limit: number, } } | { "cmd": "rules.read", "args": Record<symbol, never> } | { "cmd": "rules.set", "args": { rules: Array<HouseRule>, } } | { "cmd": "usage.read", "args": { days: number, } } | { "cmd": "resources.read", "args": Record<symbol, never> } | { "cmd": "storage.read", "args": Record<symbol, never> } | { "cmd": "project.move", "args": { project: string, folder: string, } } | { "cmd": "project.extras", "args": { project: string, } } | { "cmd": "project.extras.get", "args": { project: string, id: string, } } | { "cmd": "git.trust", "args": { folder: string, } } | { "cmd": "git.name", "args": { project: string, name: string, email: string, all: boolean, } } | { "cmd": "git.check", "args": Record<symbol, never> } | { "cmd": "wait.stop", "args": { id: string, } } | { "cmd": "agents.check", "args": Record<symbol, never> } | { "cmd": "agent.signin", "args": { agent: AgentKind, 
+password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said: PageSaid, } } | { "cmd": "files.find", "args": { project: string, task: string | null, text: string, first: Array<string>, limit: number, } } | { "cmd": "rules.read", "args": Record<symbol, never> } | { "cmd": "rules.set", "args": { rules: Array<HouseRule>, } } | { "cmd": "usage.read", "args": { days: number, } } | { "cmd": "resources.read", "args": Record<symbol, never> } | { "cmd": "storage.read", "args": Record<symbol, never> } | { "cmd": "project.move", "args": { project: string, folder: string, } } | { "cmd": "project.extras", "args": { project: string, } } | { "cmd": "project.extras.get", "args": { project: string, id: string, } } | { "cmd": "git.trust", "args": { folder: string, } } | { "cmd": "git.name", "args": { project: string, name: string, email: string, all: boolean, } } | { "cmd": "git.check", "args": Record<symbol, never> } | { "cmd": "wait.stop", "args": { id: string, } } | { "cmd": "agents.check", "args": Record<symbol, never> } | { "cmd": "agents.known", "args": Record<symbol, never> } | { "cmd": "agent.signin", "args": { agent: AgentKind, 
 /**
  * "": the usual one. 
  */

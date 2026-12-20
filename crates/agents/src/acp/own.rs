@@ -1,7 +1,7 @@
 //! What starts an agent: OpenCode from where its installer put it, and the agents that the user added from the command
 //! that they typed. No shell ever reads that command.
 
-use super::opencode;
+use super::{known, opencode};
 use crate::*;
 use std::path::Path;
 
@@ -11,9 +11,40 @@ pub struct Own {
     pub id: AcpId,
     pub name: String,
     pub command: String,
+    /// It once did a step without asking first, while Savrion wanted it to ask.
+    pub unasked: bool,
 }
 
 static OWN: Mutex<Vec<Own>> = Mutex::new(Vec::new());
+/// Those that did a step without asking first since Savrion started.
+static UNASKED: Mutex<Vec<AgentKind>> = Mutex::new(Vec::new());
+
+/// It did a step without asking first, while Savrion wanted a question.
+pub(crate) fn saw_unasked(kind: AgentKind) {
+    let mut all = UNASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    if !all.contains(&kind) {
+        all.push(kind);
+    }
+}
+
+/// Whether it ever did a step without asking first. The engine keeps that on disk.
+pub fn did_unasked(kind: AgentKind) -> bool {
+    let now = UNASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    now.contains(&kind) || matches!(kind, AgentKind::Acp(id) if own(id).is_some_and(|o| o.unasked))
+}
+
+/// Whether Savrion can hold each step of it until the user's yes: its makers say it asks first, and it never did a step
+/// without asking.
+pub fn asks_first(kind: AgentKind) -> bool {
+    match kind {
+        AgentKind::OpenCode => true,
+        AgentKind::Acp(id) => {
+            let known = own(id).and_then(|o| known::of(&o.command));
+            known.is_some_and(|k| k.asks == AsksFirst::Yes) && !did_unasked(kind)
+        }
+        _ => false,
+    }
+}
 
 /// From now on these are the agents of the user.
 pub fn use_own(all: Vec<Own>) {
@@ -85,7 +116,7 @@ pub fn from_line(line: &str) -> Result<Program, Problem> {
 }
 
 /// Splits at spaces, except between double quotes. A `\` is just a `\`, as in the name of a folder.
-fn words(line: &str) -> Option<Vec<String>> {
+pub(super) fn words(line: &str) -> Option<Vec<String>> {
     if line.chars().any(char::is_control) {
         return None;
     }
@@ -107,6 +138,11 @@ fn words(line: &str) -> Option<Vec<String>> {
 /// The program behind a name or a whole path. Never from a folder where an agent can write.
 pub(super) fn find(name: &str) -> Option<Program> {
     computer::refresh();
+    find_now(name)
+}
+
+/// The same, without first reading again where Windows keeps programs.
+pub(super) fn find_now(name: &str) -> Option<Program> {
     let plain = |exe: PathBuf| Program { exe, args: vec![] };
     let path = Path::new(name);
     let there = |p: &Path| p.is_file() && computer::allowed(p);

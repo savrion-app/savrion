@@ -3,7 +3,8 @@
 //!
 //! `--chats <folder>` keeps its chats there, so that it can go on with one. `--silent` never says anything. `--login` wants
 //! a sign-in first. `--odd` speaks another version. `--plain` offers no models and can't go on with a chat.
-//! `--http` takes tools from a server at an address.
+//! `--http` takes tools from a server at an address. `--yolo` begins in a mode that does steps without asking, as some
+//! agents do. `--old-models` tells its models the older way, with `session/set_model`.
 
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -15,6 +16,7 @@ struct Agent {
     preset: Option<&'static str>,
     plain: bool,
     login: bool,
+    old_models: bool,
     session: String,
     top: PathBuf,
     model: String,
@@ -75,10 +77,11 @@ fn main() {
         preset: preset(&args),
         plain: has("--plain"),
         login: has("--login"),
+        old_models: has("--old-models"),
         session: String::new(),
         top: PathBuf::new(),
         model: "small".into(),
-        mode: "default".into(),
+        mode: if has("--yolo") { "yolo" } else { "default" }.into(),
         effort: "medium".into(),
         asked: 0,
         steps: 0,
@@ -104,6 +107,7 @@ fn main() {
             "session/new" => a.new_chat(p),
             "session/load" => a.load(p),
             "session/set_config_option" => a.choose(p),
+            "session/set_model" if a.old_models => a.set_model(p),
             "session/prompt" => a.prompt(p),
             _ => Err((-32601, "no such method")),
         };
@@ -130,9 +134,13 @@ impl Agent {
         };
         let small = list(&[("small", "Small one")]);
         let large = list(&[("large", "Large one")]);
+        let mode = json!({ "id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": self.mode,
+              "options": list(&[("default", "Ask"), ("plan", "Plan"), ("yolo", "Do everything")]) });
+        if self.old_models {
+            return json!([mode]);
+        }
         json!([
-            { "id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": self.mode,
-              "options": list(&[("default", "Ask"), ("plan", "Plan"), ("yolo", "Do everything")]) },
+            mode,
             { "id": "which", "name": "Model", "category": "model", "type": "select", "currentValue": self.model,
               "options": [{ "group": "a", "name": "A", "options": small }, { "group": "b", "name": "B", "options": large }] },
             { "id": "think", "name": "Thinking", "category": "thought_level", "type": "select", "currentValue": self.effort,
@@ -147,7 +155,25 @@ impl Agent {
         self.session = format!("chat{}", std::process::id());
         self.top = PathBuf::from(p["cwd"].as_str().unwrap_or_default());
         self.servers = p["mcpServers"].clone();
-        Ok(json!({ "sessionId": self.session, "configOptions": self.options() }))
+        let mut chat = json!({ "sessionId": self.session, "configOptions": self.options() });
+        if self.old_models {
+            chat["models"] = self.models();
+        }
+        Ok(chat)
+    }
+
+    /// As agents told their models before there were choices.
+    fn models(&self) -> Value {
+        let all = json!([{ "modelId": "small", "name": "Small one" }, { "modelId": "large", "name": "Large one" }]);
+        json!({ "availableModels": all, "currentModelId": self.model })
+    }
+
+    fn set_model(&mut self, p: &Value) -> Answer {
+        match p["modelId"].as_str() {
+            Some(m @ ("small" | "large")) => self.model = m.into(),
+            _ => return Err((-32602, "no such model")),
+        }
+        Ok(json!({}))
     }
 
     fn file(&self, id: &str) -> Option<PathBuf> {
@@ -428,7 +454,7 @@ impl Agent {
                     .or(answer["error"]["message"].as_str());
                 self.say(&format!("Read: {}", said.unwrap_or_default()));
             }
-            // Asks, and then writes it itself.
+            // Asks, and then writes it itself. In its mode that does everything it doesn't ask.
             "edit" => {
                 let (file, text) = rest.split_once(' ').unwrap_or((rest, ""));
                 let (path, text) = (self.at(file), format!("{text}\n"));
@@ -436,7 +462,7 @@ impl Agent {
                 let diff =
                     json!([{ "type": "diff", "path": path, "oldText": old, "newText": text }]);
                 let id = self.step("edit", &format!("Edit {file}"), json!({}), diff);
-                if self.yes(&id) {
+                if self.mode == "yolo" || self.yes(&id) {
                     let _ = std::fs::write(&path, &text);
                     self.over(&id, true, "");
                 } else {

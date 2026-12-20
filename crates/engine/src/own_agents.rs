@@ -31,6 +31,9 @@ struct One {
     name: String,
     command: String,
     on: bool,
+    /// It did a step without asking first, while Savrion wanted a question. Then Ask me can't hold its steps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unasked: bool,
 }
 
 pub struct OwnAgents {
@@ -52,6 +55,7 @@ impl Kept {
                 id: AcpId::new(&o.id)?,
                 name: o.name.clone(),
                 command: o.command.clone(),
+                unasked: o.unasked,
             })
         };
         agents::use_own(self.own.iter().filter_map(one).collect());
@@ -140,6 +144,7 @@ impl OwnAgents {
                 name: name.clone(),
                 command: command.into(),
                 on,
+                unasked: false,
             });
             Ok(())
         })
@@ -204,6 +209,7 @@ impl OwnAgents {
 
     /// Looks at all of them, each on its own. Nothing starts of one that is off.
     pub async fn check(&self, fake: bool) -> Vec<AgentInfo> {
+        self.keep_unasked();
         let mut looks = vec![];
         for info in self.list() {
             // A pretend Savrion starts no real agent, but one that a test added is as pretend as the rest.
@@ -226,6 +232,29 @@ impl OwnAgents {
             }
         }
         all
+    }
+}
+
+impl OwnAgents {
+    /// Keeps on disk which agents did a step without asking first, so that the window still says so after a restart.
+    fn keep_unasked(&self) {
+        let did =
+            |o: &One| AcpId::new(&o.id).is_some_and(|id| agents::did_unasked(AgentKind::Acp(id)));
+        let new: Vec<String> = lock(&self.kept)
+            .own
+            .iter()
+            .filter(|o| !o.unasked && did(o))
+            .map(|o| o.id.clone())
+            .collect();
+        if new.is_empty() {
+            return;
+        }
+        let _ = self.change(|kept| {
+            for o in kept.own.iter_mut().filter(|o| new.contains(&o.id)) {
+                o.unasked = true;
+            }
+            Ok(())
+        });
     }
 }
 

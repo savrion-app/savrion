@@ -96,6 +96,29 @@ pub struct AcpInfo {
     /// It asks before every step, so Savrion can keep the files first. False: it can do steps and only tell about them
     /// afterwards, so the window says what can't be protected.
     pub asks_first: bool,
+    /// The agent that Savrion knows by name, when its command is that one's: see `agents.known`. For its logo.
+    #[serde(default)]
+    pub preset: Option<String>,
+}
+
+/// Whether an agent that Savrion knows asks before each step, as far as its makers say.
+#[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
+pub enum AsksFirst { Yes, /** Nobody confirmed it. Savrion treats it as one that may not ask. */ Unconfirmed }
+
+/// An agent that Savrion knows by name, and whether its program is on this computer.
+pub struct KnownAgent {
+    /// Also the name of its logo.
+    pub id: String,
+    pub name: String,
+    /// What starts it. `agent.add` with this command turns it on.
+    pub command: String,
+    /// Its program is in a folder where programs are. Nothing of it was started to find out.
+    pub found: bool,
+    pub asks: AsksFirst,
+    /// A line for a terminal that installs it, when a package manager can.
+    pub get: Option<String>,
+    pub sign_in: String,
+    pub link: String,
 }
 }
 

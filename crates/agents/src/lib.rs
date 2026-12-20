@@ -219,7 +219,9 @@ pub fn place(top: &std::path::Path, file: &str) -> Place {
 }
 
 pub use accounts::{account_env, sign_out};
-pub use acp::{Own, check as check_acp, from_line, name, unasked, use_own};
+pub use acp::{
+    Own, asks_first, check as check_acp, did_unasked, from_line, known, name, unasked, use_own,
+};
 pub use job::{git_guard, is_ours, running};
 pub use kept::{Kept, PATIENCE, Paused, Run, Serves, addresses, cannot, listens, start_again};
 pub use key::use_key;
