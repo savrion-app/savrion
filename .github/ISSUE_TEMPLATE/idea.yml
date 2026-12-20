@@ -1,12 +1,14 @@
 name: Suggest an idea
 description: Describe something you want to do in Savrion.
 title: "[Idea] "
+labels: ["enhancement", "needs triage"]
 body:
   - type: markdown
     attributes:
       value: |
         This idea will be public. Please use made-up examples and keep private information out.
-        For security concerns, read SECURITY.md.
+        To talk an idea through first, or to see what others think, start a thread in [Ideas](https://github.com/savrion-app/savrion/discussions/categories/ideas).
+        Savrion is a small project. Not every idea can be built, and a reply can take a while.
   - type: textarea
     id: goal
     attributes:
@@ -18,10 +20,27 @@ body:
     id: outcome
     attributes:
       label: What would make that easier?
-      description: A short example is enough.
+      description: A short example is enough. A sketch or screenshot helps.
     validations:
       required: true
   - type: textarea
     id: workaround
     attributes:
       label: How do you handle it now?
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Is it about a specific agent?
+      options:
+        - No, it's about Savrion in general
+        - Claude Code
+        - Codex CLI
+        - OpenCode
+        - Another agent (Agent Client Protocol)
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before posting
+      options:
+        - label: I searched existing issues and discussions for this idea.
+          required: true

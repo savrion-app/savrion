@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/savrion-app/savrion/discussions/categories/q-a
+    about: Questions about setup, agents or how something works. Other people can answer too.
+  - name: Read the guide and FAQ
+    url: https://github.com/savrion-app/savrion/blob/main/docs/guide/faq.md
+    about: Common questions, such as why Windows says the publisher is unknown.
+  - name: Report a security problem privately
+    url: https://github.com/savrion-app/savrion/security/advisories/new
+    about: Bypassed permissions, leaked secrets or unsafe updates. Please don't open a public issue.

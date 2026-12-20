@@ -1,24 +1,55 @@
 name: Report a bug
 description: Tell us what went wrong in Savrion.
 title: "[Bug] "
+labels: ["bug", "needs triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        This report will be public. For leaked keys or bypassed permissions, stop here and read SECURITY.md.
+        This report will be public. For leaked keys, bypassed permissions or other security problems, stop here and [report it privately](https://github.com/savrion-app/savrion/security/advisories/new).
         Use an example project. Remove names, private code, personal paths and sign-in details.
-  - type: input
-    id: versions
+        Savrion is a small project. A reply can take a while, especially during holidays.
+  - type: textarea
+    id: about
     attributes:
       label: Savrion and Windows versions
-      description: Include the agent and its version if relevant. Write unknown if unsure.
+      description: |
+        In Savrion, open **Settings → Support** and select **Copy** next to **This copy**, then paste it here. It lists versions only, no names or folders.
+        If your version has no Copy button, find the Savrion version under **Windows Settings → Apps → Installed apps** and add your Windows version, for example Windows 11 24H2.
+      placeholder: |
+        Savrion 0.1.0
+        Windows 11, 24H2 or newer
+      render: text
     validations:
       required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Which agent were you using?
+      options:
+        - Claude Code
+        - Codex CLI
+        - OpenCode
+        - Another agent (Agent Client Protocol)
+        - Test agent
+        - No agent involved
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: agent-version
+    attributes:
+      label: Agent version and permission setting
+      description: For example Claude Code 2.1.206 with Ask me, or Codex CLI 0.144.4 with Full access. Write unknown if unsure.
   - type: textarea
     id: steps
     attributes:
-      label: What did you do?
-      description: Give the shortest steps that show the problem, including any permission setting that matters.
+      label: Steps to reproduce
+      description: The shortest steps that show the problem.
+      placeholder: |
+        1. Open an example project
+        2. Start a task with ...
+        3. Select ...
     validations:
       required: true
   - type: textarea
@@ -31,13 +62,23 @@ body:
     id: actual
     attributes:
       label: What happened instead?
-      description: Include a short error message if safe. Leave out raw logs and private screenshots.
+      description: Include a short error message if safe. A screenshot helps. Leave out raw logs and private screenshots.
     validations:
       required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - Once so far
   - type: checkboxes
-    id: privacy
+    id: checks
     attributes:
       label: Before posting
       options:
+        - label: I searched existing issues for this problem.
+          required: true
         - label: I checked this report for private information.
           required: true

@@ -2,11 +2,15 @@
 
 ## Report a security problem privately
 
-Please keep security details out of public issues, discussions and pull requests. In the official GitHub repository, use **Security → Report a vulnerability** if available. If there is no private reporting option, hold the details until a private channel is available.
+Please keep security details out of public issues, discussions and pull requests. Instead, [report a vulnerability privately](https://github.com/savrion-app/savrion/security/advisories/new) on GitHub, or open the repository’s **Security** tab and choose **Report a vulnerability**. Only you and the maintainers can see the report.
 
 Include your Savrion and Windows versions, the agent and permission setting, what could happen and steps using a harmless example. Omit real keys, sign-in codes, chat history and private code. Test only with projects and accounts you control.
 
 We welcome reports about permission prompts being bypassed, secrets in output, unsafe file changes, another process controlling the engine or unexpected installer and update behavior. Report problems in third-party tools to their makers too.
+
+## What happens next
+
+Savrion is a small project with a very small team, so a first reply can take a while, longer during holidays. We confirm the problem, work on a fix in a private advisory and agree with you when to publish the details. Please give us a reasonable time to release a fix before sharing them. We credit you in the advisory if you want.
 
 ## Before you run an agent
 
