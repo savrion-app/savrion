@@ -387,3 +387,4 @@ textarea:focus-visible, input:focus-visible { outline: none }
 .start-in:has(> .first-m) { overflow-y: auto } .start-in:has(> .first-m) > * { flex-shrink: 0 }
 .model-f { display: flex; align-items: center; gap: 10px; min-height: 34rem; margin-bottom: 4px; padding: 0 12px; color: var(--d) } .model-f input { flex: 1; min-width: 0; height: 30rem; min-height: 24px; color: var(--t); user-select: text }
 .models:has(.model-f) > .model-f { position: sticky; z-index: 1; top: -6px; background: var(--pop) } .models:has(.model-f) > .effort { position: sticky; z-index: 1; bottom: -6px }
+.nav.use > .use-l { flex: none; display: grid; place-items: center; width: 16rem; height: 16rem } .nav.use > .use-l + span { min-width: 48rem }

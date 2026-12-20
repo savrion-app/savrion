@@ -20,15 +20,16 @@ export const fullName = (k: AgentKind, fallback?: string) => (k === 'claude' ? '
 
 /// Where to get it. A page, or a command when there is no page for Windows.
 export const getIt: Partial<Record<AgentKind, { page?: string; command?: string; label: string }>> = {
-  claude: { page: 'https://docs.claude.com/en/docs/claude-code/setup', label: 'Get Claude Code' },
-  codex: { page: 'https://developers.openai.com/codex/cli/', label: 'Get Codex CLI' },
+  // Checked 20 December 2026: the older docs.claude.com and developers.openai.com addresses only send you on to these.
+  claude: { page: 'https://code.claude.com/docs/en/setup', label: 'Get Claude Code' },
+  codex: { page: 'https://learn.chatgpt.com/docs/codex/cli', label: 'Get Codex CLI' },
   opencode: { command: 'npm i -g opencode-ai@latest', label: 'Copy the command' },
 }
 
 /// What each one asks of you. True for the versions Savrion was tried with, as of December 2026.
 export type Facts = { install: string; signin: string; models: string; pays: string; offline: string }
 const facts: Partial<Record<AgentKind, Facts>> = {
-  claude: { install: 'Claude Code, from Anthropic’s guide', signin: 'Your Claude account, or an Anthropic API key', models: 'Opus, Sonnet and Haiku', pays: 'Your Claude plan, or per use with a key', offline: 'Needs the internet' },
+  claude: { install: 'One command in PowerShell, from Anthropic’s guide', signin: 'Your Claude account, or an Anthropic API key', models: 'Opus, Sonnet and Haiku', pays: 'A paid Claude plan (Free has no Claude Code), or per use with a key', offline: 'Needs the internet' },
   codex: { install: 'Codex CLI, from OpenAI’s guide', signin: 'Your ChatGPT account, or an OpenAI API key', models: 'GPT models of OpenAI', pays: 'Your ChatGPT plan, or per use with a key', offline: 'Needs the internet' },
   opencode: { install: 'One command. It needs Node.js', signin: 'Keys you add in OpenCode itself', models: 'Many providers, and models on this computer', pays: 'Each provider. Models on this computer are free', offline: 'Works with a model on this computer' },
 }

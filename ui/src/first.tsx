@@ -1,7 +1,7 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Choice } from './composer'
 import { B } from './kit/kit'
-import { keep, settingName } from './store'
+import { keep } from './store'
 import type { Setting } from './types'
 import { act } from './ui'
 
@@ -20,32 +20,7 @@ export const afterPlan = (own?: Setting): Setting => {
 /// The last choice for a new task, with what you chose for how much it may decide.
 export const lastChoice = (agent: Choice['agent']): Choice => ({ ...(keep.get<Choice | null>('choice', null) ?? { agent, model: null, effort: null }), setting: firstMode() })
 
-const says: Partial<Record<Setting, string>> = { on_its_own: 'Agents can run anything on this computer without asking.', automatic: 'Agents ask before something risky or outside their folder.', ask_me: 'Agents ask before every edit and every command.' }
-const three = ['on_its_own', 'automatic', 'ask_me'] as const
-
-/// In the first start, with the choice itself.
-/// Next to the box it says the same as the box: `value` and `set` are of the new task.
-export function FirstMode({ value, set }: { value?: Setting; set?: (s: Setting) => void }) {
-  const [own, setNow] = useState<Setting>(firstMode), now = value ?? own
-  const note = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    const seen = new IntersectionObserver(([e]) => {
-      if (e.intersectionRatio === 1) { keep.set(TOLD, true); seen.disconnect() }
-    }, { threshold: 1 })
-    seen.observe(note.current!)
-    return () => seen.disconnect()
-  }, [])
-  const pick = (s: Setting) => { setNow(s); choseMode(s); set?.(s) }
-  return <div className="first-m"><span className="seg big" role="radiogroup" aria-label="How much may agents decide?" onKeyDown={(e: KeyboardEvent<HTMLElement>) => {
-    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
-    if (!d) return
-    e.preventDefault()
-    const i = (three.findIndex((s) => s === now) + d + three.length) % three.length
-    pick(three[i]); (e.currentTarget.children[i] as HTMLElement).focus()
-  }}>{three.map((s) => <button key={s} type="button" role="radio" aria-checked={s === now} tabIndex={s === now || (!says[now] && s === three[0]) ? 0 : -1} onClick={() => pick(s)}>{settingName[s]}</button>)}</span>
-    <p ref={note} aria-live="polite">{says[now] ?? 'Agents only read, and show you a plan first.'} You can change this any time.</p></div>
-}
-
+export const says: Partial<Record<Setting, string>> = { on_its_own: 'Agents can run anything on this computer without asking.', automatic: 'Agents ask before something risky or outside their folder.', ask_me: 'Agents ask before every edit and every command.' }
 /// Once above the box, for who was past the first start already. It's in nobody's way: you can type and send.
 export function ModeLine({ setting }: { setting: Setting }) {
   const [told, setTold] = useState(() => keep.get(TOLD, false) || keep.get<Setting | null>(MODE, null) !== null)

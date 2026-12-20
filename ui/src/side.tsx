@@ -5,7 +5,7 @@ import { openChecks } from './checks-open'
 import { openSetup } from './setup-open'
 import { tell } from './ask'
 import { dragChat, SideTop } from './frame'
-import { B, count, cx, Dialog, Icon, Mark, Menu, type MenuItem, Ring } from './kit/kit'
+import { AgentLogo, B, count, cx, Dialog, Icon, Mark, Menu, type MenuItem, Ring } from './kit/kit'
 import { Planet } from './kit/planet'
 import { copy } from './md'
 import { OverviewNav } from './nav'
@@ -195,7 +195,8 @@ function Usage({ a }: { a: Seen }) {
   const n = Math.min(100, Math.round(l.used)), words = usageWords(rateKey(a), l), name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
   const details = usageTitle(a)
   return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={name + ', ' + details + '. Open usage'} className={cx('nav use', (n >= 85 || words.startsWith('runs out')) && 'tight')} title={details}>
-    <Ring p={n} z={16} w={2.6} /><span title={name}>{name}</span>{!words.endsWith('% used') && <small>{words}</small>}</button>
+    {/* Nothing used yet: the agent's own logo, as an empty ring reads as something that is loading. */}
+    {l.used > 0 ? <Ring p={n} z={16} w={2.6} /> : <span className="use-l"><AgentLogo a={a.kind} z={15} /></span>}<span title={name}>{name}</span>{!words.endsWith('% used') && <small>{words}</small>}</button>
 }
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {

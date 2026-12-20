@@ -24,7 +24,7 @@ await withEdge(async (p) => {
     await open('empty&noagent'); await until(p, has('isn’t installed yet'), 'no agent')
     assert.match(await text(), /choose Windows/i)
     await by('.fr-a button', 'Get Codex CLI')
-    assert.deepEqual(await p.run(() => window.opened), ['https://developers.openai.com/codex/cli/'])
+    assert.deepEqual(await p.run(() => window.opened), ['https://learn.chatgpt.com/docs/codex/cli'])
   })
   await test('long project names still leave the first warning in view before import', async () => {
     await p.size(480, 400)
