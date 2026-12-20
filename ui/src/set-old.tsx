@@ -75,7 +75,7 @@ export function OldPage() {
     <Block t="Good to know">
       <p className="old-s">Savrion only copies. Nothing is sent, and your chats over there stay as they are. Sign-ins and settings don’t come along.</p>
       <p className="old-s">You can go on with a chat here, with the same agent. Claude Code normally deletes a chat after 30 days. A copy here stays.</p>
-      <p className="old-s">The list of T3 Code itself isn’t read. Chats you had there with Claude Code or Codex are in here, because those programs keep them.</p>
+      <p className="old-s">Other apps that run these agents keep their own lists, which aren’t read. Chats you had there with Claude Code or Codex are in here, because those programs keep them.</p>
       {leftOut(old) && <p className="old-s">{leftOut(old)}</p>}
     </Block>
   </div>

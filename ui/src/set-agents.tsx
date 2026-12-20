@@ -109,10 +109,10 @@ export function More({ check }: { check: () => void }) {
   return <Block t="More agents" note="Agents keep their own sign-ins and keys. When enabled, their commands can run during startup checks.">
     {all.map((a) => <One key={a.kind} a={a} check={check} />)}
     {found.map((k) => <Found key={k.id} k={k} />)}
-    <div className="agent-choice"><Icon n="layers" z={16} /><span><b>Local models</b> Start Ollama or LM Studio, choose a model in OpenCode, then turn on OpenCode here.</span></div>
-    <div className="agent-choice"><Icon n="bot" z={16} /><span><b>Another agent</b> Use an experimental preset or your own ACP command.</span>
-      {!add && <B h={28} onClick={() => setAdd(true)}>Add an agent</B>}</div>
+    <div className="ln agent-choice"><span className="ln-t"><b>Local models</b><span>Start Ollama or LM Studio, choose a model in OpenCode, then turn on OpenCode here.</span></span></div>
+    <div className="ln agent-choice"><span className="ln-t"><b>Another agent</b><span>Use an experimental preset or your own ACP command.</span></span>
+      {!add && <B k="gho" icon="plus" onClick={() => setAdd(true)}>Add an agent</B>}</div>
     {add && <Add known={known ?? starting} close={() => setAdd(false)} />}
-    <p className="agent-note">Turning an agent off blocks new messages. Use Stop to end work in progress.</p>
+    <p className="set-foot agent-note">Turning an agent off blocks new messages. Use Stop to end work in progress.</p>
   </Block>
 }

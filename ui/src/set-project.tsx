@@ -12,7 +12,6 @@ import { copy } from './md'
 import { modes } from './mode'
 import { shownName } from './shown'
 import { bytes, countsIn, useAsk, useRuleFiles, useRules } from './setdata'
-import { Pic } from './colour'
 import { Block, Line, Seg } from './setkit'
 import { lastPick, nextAgent, said, startOf } from './start-of'
 import { own, type Own } from './starts'
@@ -49,19 +48,18 @@ export function Project({ id, rules, leave }: { id: Id; rules: () => void; leave
   const last = lastPick(), a = nextAgent(w.agents, last), g = a && startOf(a, last), general = a && g ? `${agentName(a.kind)}, ${said(g.m, g.effort)}` : ''
   const ruleNote = [n === undefined ? null : n ? `${count(n, 'rule')} of yours` : 'none of yours', files.files ? (files.files.length ? files.files.map(shownName).join(', ') : 'no CLAUDE.md or AGENTS.md') : null].filter(Boolean).join(' · ')
   return <div className="set-in pro-page">
-    <header className="pro-hero">
-      <span className="pro-pic"><Pic n="folder" z={34} /></span>
-      <div className="pro-id"><h2 title={p.name}>{shownName(p.name)}</h2>
+    <header className="pro-hero" aria-label={shownName(p.name)}>
+      <div className="pro-id">
         <button type="button" className="pro-path" title="Copy the path" onClick={() => { copy(p.folder); say('Path copied') }}><code>{shownName(p.folder)}</code><Icon n="copy" z={12} /></button>
-        <p className="pro-facts">{p.base ? <span><Icon n="git-branch" z={13} />{shownName(p.base)}</span> : <span className="warn"><Icon n="git-branch" z={13} />No commit yet</span>}<span>{count(tasks.length, 'task')}</span>{p.used && <span>Used {ago(p.used)}</span>}<Hub id={id} small /></p></div>
-      <div className="pro-acts"><B icon="folder" onClick={() => openFolder(id)}>Open folder</B><B k="gho" onClick={() => void import('./computer').then((x) => x.findFolder(p))}>Find the folder</B></div>
+        <p className="pro-facts">{p.base ? <span><Icon n="git-branch" z={12} />{shownName(p.base)}</span> : <span className="warn"><Icon n="git-branch" z={12} />No commit yet</span>}<span>{count(tasks.length, 'task')}</span>{p.used && <span>Used {ago(p.used)}</span>}<Hub id={id} small /></p></div>
+      <div className="pro-acts"><B k="gho" icon="folder" onClick={() => openFolder(id)}>Open folder</B><B k="gho" onClick={() => void import('./computer').then((x) => x.findFolder(p))}>Find the folder</B></div>
     </header>
-    <Block t="Where it works" note="New tasks, and the copies they work in">
+    <Block t="Where it works">
       <Line r={{ t: 'New tasks work', note: works === 'copy' ? 'each in a copy of its own, so they don’t get in each other’s way' : works === 'alone' ? 'without the folder' : 'right in your folder, where you see each change at once', icon: 'route', ui: <Seg label="New tasks work" value={works === 'copy' ? 'copy' : 'folder'} of={[['copy', 'In a copy'], ['folder', 'In the folder']]} set={(x) => { setUsual(id, x); own.s.fire() }} /> }} />
       <Copies p={p} />
       <Line r={{ t: 'Getting copies ready', note: 'what a task with its own copy needs first', icon: 'package', ui: <div className="cmds">{setup && <code title={[...setup.steps, ...setup.files].map(shownName).join('\n')}>{inShort(setup)}</code>}<B k={setup ? 'gho' : 'def'} onClick={() => openSetup(id)}>{setup ? 'Change' : 'Set up'}</B></div> }} />
     </Block>
-    <Block t="Git" note="What Savrion reads in the folder">
+    <Block t="Git">
       {w.git && <Line r={{ t: 'Git isn’t ready', note: w.git.text, icon: 'ban' }} />}
       <Line r={{ t: 'Starts from and merges into', note: p.base ? 'the branch every task begins at, and goes back to' : 'this folder has no commit yet, so tasks start from the folder as it is', icon: 'branch', ui: <span className="val">{p.base ? <code>{shownName(p.base)}</code> : 'The folder as it is'}</span> }} />
       <Hub id={id} />
@@ -118,7 +116,6 @@ function Remove({ p, tasks, leave }: { p: P; tasks: number; leave: () => void })
     say(`${p.name} is off the list${tasks ? `, with ${count(tasks, 'task')}` : ''}. The folder stays`, { undo: () => void ask({ cmd: 'project.add', args: { folder: p.folder } }).catch((e: Problem) => say(e.text)) })
   }
   return <section className={cx('pro-danger', sure && 'sure')} aria-label="Remove">
-    <span className="pro-danger-i"><Pic n="trash" z={18} /></span>
     <div><b>Remove from Savrion</b><p>{sure ? `${shownName(p.name)} and ${tasks ? count(tasks, 'task') : 'its tasks'} leave the list. Your folder, its branches and the chats in it stay, and Undo brings it back.` : 'Your folder, branches and chats stay where they are.'}</p></div>
     {sure ? <span className="pro-danger-b"><B k="gho" onClick={() => setSure(false)}>Cancel</B><B className="red" off={busy} onClick={() => void remove()}>{busy ? 'Removing' : `Remove ${shownName(p.name)}`}</B></span> : <B k="gho" onClick={() => setSure(true)}>Remove…</B>}
   </section>

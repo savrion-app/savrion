@@ -40,11 +40,11 @@ export function Resources() {
       {merged.length > 0 && <div role="row" className="tab-r"><span role="cell"><Mark s="merged" z={15} /><b title={count(merged.length, 'merged task')}>{count(merged.length, 'merged task')}</b><small title="their copies of the code">their copies of the code</small></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell" className="much">{bytes(add(merged))}</span></div>}
       {rest.length > 0 && <div role="row" className="tab-r"><span role="cell"><Icon n="trash" z={15} className="dim" /><b title={count(rest.length, 'deleted task')}>{count(rest.length, 'deleted task')}</b><small title="their copies stay for 30 days, for Undo">their copies stay for 30 days, for Undo</small></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell">{bytes(add(rest))}</span></div>}
     </div>
-    <section className="res-details">
+    <section className="res-details" aria-label="Saving memory">
       <h2>Saving memory</h2>
-      <p className="set-foot"><Icon n="moon" z={15} /><span>Idle agents go to sleep after 5 minutes. Your chats and files stay here. Your next message wakes the agent.</span></p>
+      <div className="ln"><span className="ln-t"><b>Idle agents go to sleep</b><span>After 5 minutes. Your chats and files stay here, and your next message wakes the agent.</span></span></div>
+      {disk && <div className="ln res-d"><span className="ln-t"><b>Free on the drive</b><span title={disk.folder}>{full ? <>The disk is nearly full. What is kept below takes {bytes(held)}, until you delete it for good.</> : <>The drive with Savrion’s own files, {disk.folder}.</>}</span></span><span className="val">{bytes(disk.free)}</span></div>}
     </section>
-    {disk && <p className="set-foot res-d"><Icon n="database" z={15} /><span>{full ? <>The disk is nearly full: {bytes(disk.free)} is free. What is kept below takes {bytes(held)}, until you delete it for good.</> : <>{bytes(disk.free)} is still free on the drive with Savrion’s own files, {disk.folder}.</>}</span></p>}
     <KeptAfter sum={setHeld} changed={changed} />
   </div>
 }

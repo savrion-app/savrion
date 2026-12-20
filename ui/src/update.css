@@ -44,14 +44,14 @@
 .upd-d li::before { content: ''; position: absolute; left: 3px; top: 8rem; width: 6rem; height: 6rem; border-radius: 50%; background: var(--upd-g) }
 .dialog .upd-n { margin: 18px 0 0; color: var(--s); font-size: 13rem; line-height: 19rem; overflow-wrap: anywhere } .upd-d .upd-bar { max-width: none; margin-top: 18px } .upd-d .upd-bar + .upd-n { margin-top: 10px }
 
-/* Settings, General: which version, and how it goes. */
-.set-version { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin: 8px 0 14px; padding: 18px 20px; border-radius: calc(14px * var(--rad)); overflow: hidden; container-type: inline-size;
-  background: radial-gradient(70% 140% at 0% 0%, var(--upd-glow), transparent 55%), color-mix(in srgb, var(--t) 3.5%, transparent) }
-.set-version > .upd-orb { align-self: flex-start }
-.set-version .ln-t { display: flex; flex: 1 1 260rem; min-width: 0; flex-direction: column; gap: 2px; overflow-wrap: anywhere }
-.set-version .ln-t > b { font-size: 18rem; font-weight: 600; line-height: 24rem; letter-spacing: -.02em } .set-version .ln-t > [role=status] { color: var(--s) }
-.set-version .upd-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; color: var(--d); font-size: 12.5rem; font-variant-numeric: tabular-nums } .set-version .upd-meta > span + .upd-link { margin-left: 0 }
-.set-version .upd-bar { align-self: stretch } .set-version .upd-unsaved { margin-top: 6px; color: var(--t) }
-.set-version .upd-why { flex: 1 0 100%; margin-top: 4px; background: color-mix(in srgb, var(--t) 5%, transparent) }
-.version-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; align-self: flex-start }
-@container (max-width: 520px) { .set-version .version-actions { margin-left: 60rem } .set-version .version-actions:empty { display: none } .set-version .upd-why { grid-template-columns: auto minmax(0, 1fr) } .set-version .upd-why > .b { grid-column: 2; justify-self: start; margin-top: 6px } }
+/* Settings, General: which version, and how it goes. The first row of the page: the mark, the version, the next step on the right. */
+.set-version { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0 0 var(--sp-2); padding: 0 0 var(--sp-4); border-bottom: 1px solid var(--l); container-type: inline-size }
+.set-version > .upd-orb { align-self: flex-start } .set-version > .upd-orb::before { display: none }
+.set-version .ln-t { display: flex; flex: 1 1 260rem; min-width: 0; flex-direction: column; overflow-wrap: anywhere }
+.set-version .ln-t > b { font-size: var(--fs-3); line-height: var(--lh-3); font-weight: var(--fw-2); color: var(--t) } .set-version .ln-t > [role=status] { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--s) }
+.set-version .upd-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px var(--sp-3); margin-top: 2px; color: var(--d); font-size: var(--fs-1); font-variant-numeric: tabular-nums } .set-version .upd-meta > span + .upd-link { margin-left: 0 }
+.set-version .upd-bar { align-self: stretch; height: 4px; background: var(--f) } .set-version .upd-bar > i { background: var(--ion) } .set-version .upd-unsaved { margin-top: var(--sp-1); color: var(--t) }
+.set-version .upd-why { flex: 1 0 100%; margin-top: var(--sp-1); border-radius: var(--rd-2); background: var(--r) } .set-version .upd-why b { font-weight: var(--fw-2) }
+.version-actions { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; margin-left: auto; margin-right: calc(var(--sp-3) * -1); align-self: center }
+.version-actions > .b.pri:last-child { margin-right: var(--sp-3) }
+@container (max-width: 520px) { .set-version .version-actions { margin-left: 44rem } .set-version .version-actions:empty { display: none } .set-version .upd-why { grid-template-columns: auto minmax(0, 1fr) } .set-version .upd-why > .b { grid-column: 2; justify-self: start; margin-top: var(--sp-1) } }

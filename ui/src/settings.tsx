@@ -23,7 +23,7 @@ import { fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } 
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
 import { planNow, usageTitle } from './usage'
-import { isLight, narrow, say, type SetPage as Page, set, themes, tight, useLayer, useUi } from './ui'
+import { isLight, narrow, say, type SetPage as Page, set, themes, useLayer, useUi } from './ui'
 
 // The other pages come in files of their own, read as soon as the settings open.
 const Models = part(() => import('./set-models').then((m) => m.Models)), Rules = part(() => import('./set-rules').then((m) => m.Rules)), Usage = part(() => import('./set-usage').then((m) => m.Usage))
@@ -132,11 +132,11 @@ function Keys() {
   const [q, setQ] = useState(''), f = q.trim().toLowerCase()
   useSettings(); useLayer(() => setQ(''), q !== '')
   const cols = keyList.map((c) => c.map((p) => ({ ...p, list: p.list.filter((s) => !f || fits(s, f)) })).filter((p) => p.list.length)).filter((c) => c.length)
-  return <div className="set-in wider">
+  return <div className="set-in">
     <div className="keys-t"><Find label="Search shortcuts" hint="Search, or press a key combination" q={q} set={setQ} keys /><Reset to={{ keys: {} }}>Reset all</Reset></div>
-    <div className="keys-c">{cols.map((c) => <div key={c[0].name}>{c.map((p) => <section key={p.name} aria-label={p.name}><h2>{p.name}</h2>{p.list.map((s) => <Shortcut key={s.id} s={s} />)}</section>)}</div>)}</div>
+    <div className="keys-c">{cols.flat().map((p) => <section key={p.name} aria-label={p.name}><h2>{p.name}</h2>{p.list.map((s) => <Shortcut key={s.id} s={s} />)}</section>)}</div>
     {!cols.length && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="No shortcut has that name or those keys." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
-    <p className="set-foot"><Icon n="keyboard" z={15} /><span>Click a row to change its keys. Single letters only work while you aren’t typing.</span></p>
+    <p className="set-foot"><span>Click a row to change its keys. Single letters only work while you aren’t typing.</span></p>
   </div>
 }
 
@@ -169,7 +169,7 @@ function Ready({ a, q, check }: { a: AgentInfo; q?: string; check: () => void })
 const Agent = ({ a, q }: { a: AgentInfo; q?: string }) => {
   const m = a.models.map((x) => x.name)
   return <div className="agent"><AgentLogo a={a.kind} z={20} /><span><b><Found t={fullName(a)} q={q} /></b>{a.version && <i>{a.version}</i>}</span>
-    {ready(a) ? <span>{a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span> : <span className="not"><Mark s="warn" />{notThere(a)}</span>}
+    {ready(a) ? <span>{a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span> : <span className="not"><Mark s="warn" z={12} />{notThere(a)}</span>}
     {ready(a) ? <span title={m.join(', ')}>{m.length > 3 ? `${m.slice(0, 2).join(', ')} and ${m.length - 2} more` : m.join(', ')}</span>
       : <span>{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : a.kind === 'claude' && !a.found ? <>Install Claude Code, then check again. <GetClaude /></> : howToSetUp(a) : <><SignHow a={a} /><SignB a={a} h={28} /><SignMore a={a} /></>}</span>}</div>
 }
@@ -180,11 +180,11 @@ function Agents() {
   const w = useWorld(), [wait, setWait] = useState(false), [done, setDone] = useState(false), mine = w.agents.filter((a) => !a.acp), good = mine.filter(ready), bad = mine.filter((a) => !ready(a))
   const check = async () => { setWait(true); setDone(false); const r = await tell({ cmd: 'agents.check', args: {} }); setWait(false); setDone(!!r) }
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 4000); return () => clearTimeout(t) }, [done])
-  const act = <span className="set-acts"><Compare /><B icon="refresh-cw" off={wait} onClick={() => void check()}><span role="status">{wait ? 'Checking' : done ? 'Checked just now' : 'Check again'}</span></B></span>
+  const act = <span className="set-acts"><Compare /><B k="gho" icon="refresh-cw" off={wait} onClick={() => void check()}><span role="status">{wait ? 'Checking' : done ? 'Checked just now' : 'Check again'}</span></B></span>
   return <div className="set-in">
-    {good.length > 0 && <Block t="Ready to work" note="You sign in with each agent itself. One that is off isn’t offered for new tasks" act={act}>
+    {good.length > 0 && <Block t="Ready to work" note="You sign in with each agent itself. One that is off isn’t offered for new tasks." act={act}>
       {good.map((a) => <Fragment key={a.kind}><Ready a={a} check={() => void check()} />{(a.key || a.old) && <PayRow a={a} />}{(a.kind === 'claude' || a.kind === 'codex') && <Accounts a={a} />}</Fragment>)}
-      {good.some((a) => a.kind === 'claude' || a.kind === 'codex') && <p className="set-foot">These models are for main tasks. Claude Code and Codex choose their own subagent models.</p>}
+      {good.some((a) => a.kind === 'claude' || a.kind === 'codex') && <p className="set-foot">The model is for main tasks. Claude Code and Codex choose their own subagent models.</p>}
     </Block>}
     {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
     <More check={() => void check()} />
@@ -223,7 +223,7 @@ const Tabs = ({ page, open }: { page: Page; open: Open }) => <Seg tabs label="Ap
 
 /// Takes the place of the sidebar and the chat. `open` goes to another page, `leave` goes back to the work.
 export function Settings({ page, project, open, leave }: { page: Page; project?: Id; open: Open; leave: () => void }) {
-  const s = useSettings(), u = useUi(), w = useWorld(), over = narrow(), small = tight(), [q, setQ] = useState(''), f = q.trim().toLowerCase(), look = page === 'look' || page === 'layout', light = isLight()
+  const s = useSettings(), u = useUi(), w = useWorld(), over = narrow(), [q, setQ] = useState(''), f = q.trim().toLowerCase(), look = page === 'look' || page === 'layout', light = isLight()
   const box = useRef<HTMLElement>(null), rules = useRules(), [every, setEvery] = useState(false), p = project ? w.projects.get(project) : undefined
   useEffect(() => { for (const x of [General, Models, Allowed, Rules, RuleRow, Usage, Resources, Privacy, Project, OldPage]) void x.read().catch(() => {}) }, [])
   useLayer(leave); useLayer(() => setQ(''), q !== ''); useLayer(() => set('over', null), over && u.over === 'side')
@@ -248,9 +248,9 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
   const sum = hit ? nav.reduce((n, x) => n + hits(x), hit.projects.length) : 0
   const title = hit ? (sum ? `${count(sum, 'setting')} with “${q.trim()}”` : 'Settings') : page === 'layout' ? 'Appearance' : page === 'project' ? (p ? shownName(p.name) : 'Project') : `${nav.find((x) => x.page === page)!.t}${page === 'rules' && p ? ` for ${shownName(p.name)}` : ''}`
   const work = [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), few = every || work.length <= 6 ? work : work.filter((x, i) => i < 5 || (page === 'project' && x.id === project))
-  // In a small window these stand on the page itself, because the title bar has no place for them.
+  // The title stands on the page, in the column, with what belongs to the whole page on its right.
   const tabs = !hit && look && <Tabs page={page} open={open} />, back = !hit && look && <Reset icon="undo-2" to={usual(page)}>Back to default</Reset>
-  const go = (p: Page) => <B h={26} onClick={() => to(p)}>Open page</B>
+  const go = (p: Page) => <B k="gho" h={26} after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => to(p)}>Open page</B>
   // On the right the sidebar also comes last in the page, so that Tab goes the way you see.
   const side = (over ? u.over === 'side' : u.side) && <>{over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
       <aside className={cx('side', over && 'over')} aria-label="Settings" data-part="side">
@@ -271,16 +271,16 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
   return <>
     {s.sidebar === 'left' && side}
     <main data-part="chat">
-      <TitleBar right={!small && back}><div className="set-t"><h1 title={title}>{title}</h1>{!small && tabs}</div></TitleBar>
+      <TitleBar />
       <div className="body"><section ref={box} className="set-page scroll">
-        {small && tabs && <div className="set-bar">{tabs}{back}</div>}
+        <header className="set-h"><div className="set-t"><h1 title={title}>{title}</h1></div>{back}{tabs && <div className="set-tabs">{tabs}</div>}</header>
         {hit ? <div className="set-in">
           {hit.look.length > 0 && <Block t="Appearance" act={go(hit.look[0].page)}>{hit.look.map((r) => <Line key={r.t} r={r} q={q.trim()} />)}</Block>}
           {hit.keys.length > 0 && <Block t="Shortcuts" act={go('keys')}>{hit.keys.map((x) => <Shortcut key={x.id} s={x} q={q.trim()} />)}</Block>}
           {hit.agents.length > 0 && <Block t="Agents" act={go('agents')}>{hit.agents.map((a) => <Agent key={a.kind} a={a} q={q.trim()} />)}</Block>}
           {hit.rules.length > 0 && <Block t="Rules" act={go('rules')}><Suspense fallback={null}>{hit.rules.map((r) => <RuleRow key={r.id} r={r} q={q.trim()} />)}</Suspense></Block>}
-          {nav.filter((x) => finds(x).length).map((x) => <Block key={x.page} t={x.t}>{finds(x).map(([t]) => <button key={t} type="button" className="ln to" onClick={() => to(x.page)}>{x.icon}<span className="ln-t"><b><Found t={t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
-          {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><Icon n="folder-git-2" /><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
+          {nav.filter((x) => finds(x).length).map((x) => <Block key={x.page} t={x.t}>{finds(x).map(([t]) => <button key={t} type="button" className="ln to" onClick={() => to(x.page)}><span className="ln-t"><b><Found t={t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
+          {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
           {!sum && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="Try another word, such as “dark” or “font”." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
         </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
       </section></div>

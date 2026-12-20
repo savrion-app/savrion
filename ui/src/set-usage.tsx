@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AgentLogo, B, clock, count, Icon, Meter } from './kit/kit'
 import { dateOf, dayOf, projectName, sums, tokens, useAsk } from './setdata'
-import { Seg } from './setkit'
+import { Seg, Select } from './setkit'
 import { eachAccount, accountName, rateKey, type Seen } from './accounts'
 import { Caps } from './caps'
 import { notThere } from './composer'
@@ -23,9 +23,9 @@ function Plan({ a }: { a: Seen }) {
   const k = rateKey(a), m = limitNow(k, main), out = m.out, end = main.resets ? Date.parse(main.resets) : 0, span = spans[main.name], from = end - span, at = (t: number) => `${Math.min(100, Math.max(0, ((t - from) / span) * 100))}%`
   return <div className="plan">
     <Whose a={a} />
-    <div className={`plan-m ${m.tone}`} title={m.line}><Meter p={m.pct} z={50} tone={m.tone}>{m.pct}%</Meter>
+    <div className={`plan-m ${m.tone}`} title={m.line}><Meter p={m.pct} z={36} tone={m.tone}>{m.pct}%</Meter>
       <div><b>{limitHead(m, main)}</b>{end > 0 && span ? <><div className="when" aria-hidden><i style={{ left: at(Date.now()), right: `calc(100% - ${at(out ?? end)})` }} />{out && <u style={{ left: at(out) }} />}<s style={{ left: at(Date.now()) }} /></div><small><span>{clock(new Date(from).toISOString())}</span><span>{main.name}, starts again {clock(main.resets!)}</span></small></> : <small><span>{main.name}</span></small>}</div></div>
-    <div className="plan-r">{rest.map((l) => { const o = limitNow(k, l); return <div key={l.name} className={o.tone} title={o.line}><Meter p={o.pct} z={20} tone={o.tone} /><span><b>{o.pct}% <i>{l.name}</i></b>{l.resets && <small>starts again {clock(l.resets)}</small>}</span></div> })}</div></div>
+    <div className="plan-r">{rest.map((l) => { const o = limitNow(k, l); return <div key={l.name} className={o.tone} title={o.line}><Meter p={o.pct} z={16} tone={o.tone} /><span><b>{o.pct}% <i>{l.name}</i></b>{l.resets && <small>starts again {clock(l.resets)}</small>}</span></div> })}</div></div>
 }
 
 /// One bar for each day. What the bars say is also in words, for who can't see them.
@@ -66,7 +66,7 @@ export function Usage() {
       </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : 'No agent is installed yet.'}</p>}
     </section>
     <Caps />
-    <section aria-label="What used it"><div className="use-h"><h2>What used it</h2><Seg label="Days" value={span} of={spansOf} set={turn(setSpan)} /><Seg label="Grouped by" value={by} of={[['task', 'Tasks'], ['model', 'Models'], ['project', 'Projects']]} set={turn(setBy)} /></div>
+    <section aria-label="What used it"><div className="use-h"><h2>What used it</h2><Seg label="Grouped by" value={by} of={[['task', 'Tasks'], ['model', 'Models'], ['project', 'Projects']]} set={turn(setBy)} /><Select label="Days" value={spansOf.find((x) => x[0] === span)![1]} of={() => spansOf.map(([, t]) => [t, t])} set={(t) => turn(setSpan)(spansOf.find((x) => x[1] === t)![0])} /></div>
       {!data ? (problem ? <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p> : <div className="wait-s tall" aria-label="Adding it up" />)
         : list.length ? <div className="tab use-t" role="table" aria-label="What used it"><div role="row" className="tab-h"><span role="columnheader">{by === 'task' ? 'Task' : by === 'model' ? 'Model' : 'Project'}</span><span role="columnheader">Share</span><span role="columnheader">New tokens</span><span role="columnheader" title="What an agent had read before. It costs far less of a plan">Read again</span><span role="columnheader">Answers</span></div>
           {shown.map((g) => {
@@ -78,6 +78,6 @@ export function Usage() {
           {list.length > 8 && <B k="gho" className="more-b" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Show less' : `${list.length - 8} more`}</B>}</div>
           : <p className="nothing-s">{span === '1' ? 'Nothing was used today.' : `No task used anything in the last ${span} days.`}</p>}</section>
     {data && <Chart key={data.limits.some((l) => l.name === '5 hours') ? 'plan' : 'no'} rows={data.rows} limits={data.limits} />}
-    {data && data.rows.length > 0 && <p className="set-foot"><Icon n="eye" z={15} /><span>Counted from {count(new Set(data.rows.map((r) => r.task)).size, 'chat')} in Savrion. What you use in other programs is in the plans above, not in this list.</span></p>}
+    {data && data.rows.length > 0 && <p className="set-foot"><span>Counted from {count(new Set(data.rows.map((r) => r.task)).size, 'chat')} in Savrion. What you use in other programs is in the plans above, not in this list.</span></p>}
   </div>
 }

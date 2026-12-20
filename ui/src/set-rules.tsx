@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pic } from './colour'
-import { B, count, cx, Icon, Menu, Savrion } from './kit/kit'
+import { B, count, cx, Icon, Menu } from './kit/kit'
 import { countsIn, house, readBy, readRules, setRules, useRuleFiles, useRules } from './setdata'
 import { Found, Switch } from './setkit'
 import { shownName } from './shown'
@@ -55,24 +54,23 @@ export function Rules({ project }: { project?: Id }) {
   const add = (text = '') => { setIdea(text); setAt('new') }
   const on = list.filter((r) => r.on).length, projects = only ? [only] : [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), few = every ? projects : projects.slice(0, 5)
   return <div className="set-in rules-page">
-    <p className="rul-lead">Agents follow two kinds of rules: <b>yours</b>, which Savrion gives them, and <b>the files in each project</b>, which they read by themselves.</p>
     <section className="rul-sec" aria-label="Your rules">
-      <div className="rul-h"><span className="rul-ic you"><Savrion z={18} /></span><div><h2>Yours</h2><p>{only ? `The ones that count in ${shownName(only.name)}. ` : ''}Every agent gets these with your next message.</p></div>
-        {rules && at !== 'new' && <B icon="plus" onClick={() => add()}>Add rule</B>}</div>
+      <div className="rul-h block-h"><h2>Yours</h2>{rules && at !== 'new' && <B k="gho" icon="plus" onClick={() => add()}>Add rule</B>}</div>
+      <p className="block-n">{only ? `The ones that count in ${shownName(only.name)}. ` : ''}Savrion gives these to every agent with your next message.{list.length > 0 && ` ${on === list.length ? `${count(on, 'rule')} on` : `${on} of ${count(list.length, 'rule')} on`}. Click a rule to change its words.`}</p>
       {at === 'new' && <Edit r={fresh()} done={done} />}
-      {!rules ? (bad ? <div className="rul-bad" role="alert"><Icon n="triangle-alert" z={16} /><div><b>Your rules can’t be read now</b><p>{bad.text}. Nothing was changed; try again in a moment.</p></div><B off={trying} icon="refresh-cw" onClick={again}>{trying ? 'Trying' : 'Try again'}</B></div> : <div className="wait-s" aria-label="Reading your rules" />)
-        : list.length ? <><div className="rules">{list.map((r) => (at === r.id ? <Edit key={r.id} r={r} done={done} /> : <RuleRow key={r.id} r={r} edit={() => setAt(r.id)} />))}</div>
-          <p className="rul-count">{on === list.length ? `${count(on, 'rule')} on` : `${on} of ${count(list.length, 'rule')} on`}. Click a rule to change its words.</p></>
+      {!rules ? (bad ? <div className="rul-bad" role="alert"><Icon n="triangle-alert" z={16} /><div><b>Your rules can’t be read now</b><p>{bad.text}. Nothing was changed; try again in a moment.</p></div><B k="gho" off={trying} icon="refresh-cw" onClick={again}>{trying ? 'Trying' : 'Try again'}</B></div> : <div className="wait-s" aria-label="Reading your rules" />)
+        : list.length ? <div className="rules">{list.map((r) => (at === r.id ? <Edit key={r.id} r={r} done={done} /> : <RuleRow key={r.id} r={r} edit={() => setAt(r.id)} />))}</div>
           : at !== 'new' && <div className="rul-empty"><b>No rules of your own yet</b><p>A rule is something you would otherwise say in every task. Start with one of these, or write your own.</p>
-            <div className="rul-ideas">{IDEAS.map((t) => <button key={t} type="button" onClick={() => add(t)}><Icon n="plus" z={13} />{t}</button>)}</div></div>}
+            <div className="rul-ideas">{IDEAS.map((t) => <button key={t} type="button" onClick={() => add(t)}><Icon n="plus" z={14} />{t}</button>)}</div></div>}
     </section>
     <section className="rul-sec" aria-label="In the project">
-      <div className="rul-h"><span className="rul-ic file"><Pic n="note" z={18} /></span><div><h2>{only ? `In ${shownName(only.name)}` : 'In your projects'}</h2><p>CLAUDE.md and AGENTS.md in the folder. Agents read them when they start, and anyone can change them like any other file.</p></div></div>
+      <div className="rul-h block-h"><h2>{only ? `In ${shownName(only.name)}` : 'In your projects'}</h2></div>
+      <p className="block-n">CLAUDE.md and AGENTS.md in the folder. Agents read them by themselves when they start, and anyone can change them like any other file.</p>
       {projects.length ? <div className="rul-pros">{few.map((p, i) => <Files key={p.id} p={p} i={i} alone={!!only} />)}
-        {projects.length > few.length || every ? <button type="button" className="rul-all" aria-expanded={every} onClick={() => setEvery(!every)}><Icon n={every ? 'chevron-down' : 'chevron-right'} z={14} />{every ? 'Fewer projects' : `All ${count(projects.length, 'project')}`}</button> : null}</div>
+        {projects.length > few.length || every ? <B k="gho" className="rul-all" icon={every ? 'chevron-down' : 'chevron-right'} aria-expanded={every} onClick={() => setEvery(!every)}>{every ? 'Fewer projects' : `All ${count(projects.length, 'project')}`}</B> : null}</div>
         : <p className="nothing-s">No projects yet. Their CLAUDE.md and AGENTS.md show here once you add one.</p>}
     </section>
-    <p className="set-foot"><Icon n="eye" z={15} /><span>A rule is an instruction, not a lock: an agent can miss one. What it may do at all, you choose at each task.</span></p>
+    <p className="set-foot"><span>A rule is an instruction, not a lock: an agent can miss one. What it may do at all, you choose at each task.</span></p>
   </div>
 }
 
@@ -81,10 +79,10 @@ function Files({ p, i, alone }: { p: Project; i: number; alone: boolean }) {
   const { files, problem } = useRuleFiles(p.id)
   const show = (path?: string) => void shell()?.showFolder({ project: p.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder'))
   return <div className="rul-pro" style={{ '--i': i } as object}>
-    {!alone && <div className="rul-pro-h"><Icon n="folder-git-2" z={15} /><b title={p.folder}>{shownName(p.name)}</b><small title={p.folder}>{shownName(p.folder)}</small></div>}
+    {!alone && <div className="rul-pro-h"><b title={p.folder}>{shownName(p.name)}</b><small title={p.folder}>{shownName(p.folder)}</small></div>}
     {problem ? <p className="rul-none"><Icon n="triangle-alert" z={14} />The file names of {shownName(p.name)} can’t be read now. {problem.text}</p>
       : !files ? <div className="wait-s rul-wait" aria-label={`Looking for rules files in ${p.name}`} />
-        : files.length ? files.map((f) => <div key={f} className="rul-file"><Icon n="file-text" z={15} /><code title={f}>{shownName(f)}</code><small>{readBy(f)}</small><B k="gho" h={26} onClick={() => show(f)}>Show in folder</B></div>)
+        : files.length ? files.map((f) => <div key={f} className="rul-file"><span><code title={f}>{shownName(f)}</code><small>{readBy(f)}</small></span><B k="gho" h={26} onClick={() => show(f)}>Show in folder</B></div>)
           : <p className="rul-none">No CLAUDE.md or AGENTS.md here. Agents then follow only yours, and what they find in the code.</p>}
   </div>
 }

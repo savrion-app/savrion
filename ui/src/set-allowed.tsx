@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { tell } from './ask'
 import { choseMode, firstMode } from './first'
 import { B, count, Icon } from './kit/kit'
-import { Pic } from './colour'
 import { icons, modes } from './mode'
 import { modeWords } from './modemenu'
 import { Block, Line, roam, Switch } from './setkit'
@@ -27,10 +26,8 @@ const sub = (r: AllowRule) => [r.kind === 'edits' ? 'Only where the task works, 
 async function remove(r: AllowRule) {
   if (await tell({ cmd: 'allow.remove', args: { rule: r.id } })) say(r.kind === 'command' ? 'Agents ask before this command again' : 'Agents ask about this again', { undo: () => void tell({ cmd: 'allow.bring_back', args: { rule: r.id } }) })
 }
-const pictures = { command: 'terminal', edits: 'edit', site: 'globe', page: 'window', search: 'search' } as const
 const Rule = ({ r }: { r: AllowRule }) => (
-  <div className="allow">
-    <Pic n={pictures[r.kind]} />
+  <div className="allow" data-kind={r.kind}>
     <span>{r.kind === 'command' || r.kind === 'site' ? <code title={name(r)}>{name(r)}</code> : <b>{name(r)}</b>}{sub(r) && <small>{sub(r)}</small>}</span>
     <small className="allow-u">{r.used ? `used ${when(r.used)}${r.uses > 1 ? `, ${count(r.uses, 'time')} in all` : ''}` : `not used yet, from ${when(r.made)}`}</small>
     <B k="gho" h={26} onClick={() => void remove(r)} aria-label={`Remove ${name(r)}`}>Remove</B>
@@ -43,7 +40,7 @@ function Waits() {
   useEffect(() => { void tell({ cmd: 'away.read', args: {} }).then((r) => { if (r?.is === 'away') setWaits(r.waits) }) }, [])
   if (waits === null) return null
   const set = (on: boolean) => { setWaits(!on); void tell({ cmd: 'away.set', args: { waits: !on } }).then((r) => { if (!r) setWaits(on) }) }
-  return <Block t="If you don’t answer"><Line r={{ t: 'Go on when you’re away', icon: 'moon', note: 'In Full access a question waits a minute. Then the agent decides, and says what it chose', ui: <Switch label="Go on when you’re away" on={!waits} set={set} /> }} /></Block>
+  return <Block t="If you don’t answer"><Line r={{ t: 'Go on when you’re away', note: 'In Full access a question waits a minute. Then the agent decides, and says what it chose', ui: <Switch label="Go on when you’re away" on={!waits} set={set} /> }} /></Block>
 }
 
 export function Allowed() {
@@ -57,20 +54,20 @@ export function Allowed() {
     groups.get(key)!.rules.push(r)
   }
   return <div className="set-in permissions">
-    <Block t="New tasks start on" note="A project can have its own, on its page. You can change it at each task">
+    <Block t="New tasks start on" note="A project can have its own, on its page. You can change it at each task.">
       <div className="seg big" role="radiogroup" aria-label="How much an agent may decide" aria-describedby="permission-explainer" onKeyDown={roam}>
         {[...modes].reverse().map((m) => <button key={m} type="button" role="radio" aria-checked={m === mode} tabIndex={m === mode ? 0 : -1} onClick={() => { choseMode(m); setMode(m) }}>
-          <Icon n={icons[m]} z={15} />{settingName[m]}
+          <Icon n={icons[m]} z={14} />{settingName[m]}
         </button>)}
       </div>
       <p id="permission-explainer" aria-live="polite" aria-atomic="true">
         {mode === 'on_its_own' ? <>
-          <Icon n="triangle-alert" z={17} />
+          <Icon n="triangle-alert" z={14} />
           <span><strong>{modeWords[mode]}</strong> The agent can read private files, delete work outside this project or send data online. Undo can’t reverse every action.</span>
         </> : modeWords[mode]}
       </p>
     </Block>
-    <Block t="Runs without asking" note={all.length ? 'Only exactly these. A command asks again when the file that says what it does has changed, such as package.json' : undefined}>
+    <Block t="Runs without asking" note={all.length ? 'Only exactly these. A command asks again when the file that says what it does has changed, such as package.json.' : undefined}>
       {!all.length && <div className="none-s"><b>Nothing yet</b><p>When an agent asks before a step, the arrow next to Allow once lets it go from now on, in that task or in the whole project. What you allow there stands here.</p></div>}
       {[...groups.values()].map((g) => {
         const t = g.task ? w.tasks.get(g.task) : null, p = shownName(w.projects.get(g.project)?.name ?? 'A project')
@@ -78,7 +75,7 @@ export function Allowed() {
           <h3>{g.task ? <>Only in {t && !t.deleted ? <button type="button" className="a" onClick={() => go({ at: 'chat', task: t.id })}>{shownName(t.title)}</button> : <b>{shownName(t?.title ?? 'a deleted task')}</b>}<small>{p}</small></> : <>Every task of <b>{p}</b></>}</h3>
           {g.rules.map((r) => <Rule key={r.id} r={r} />)}</section>
       })}
-      <p className="set-foot"><Icon n="shield-check" z={15} /><span>Only you can add one, with the answer to a question. An agent can’t write in this list or ask for a place in it. Deleting a project, pushing, installing something new and commands that Savrion can’t fully read ask each time, except with Full access.</span></p>
+      <p className="set-foot"><span>Only you can add one, with the answer to a question. An agent can’t write in this list or ask for a place in it. Deleting a project, pushing, installing something new and commands that Savrion can’t fully read ask each time, except with Full access.</span></p>
     </Block>
     <Waits />
   </div>
