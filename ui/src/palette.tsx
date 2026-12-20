@@ -311,8 +311,12 @@ function Window({ close }: { close: () => void }) {
     // comes after the settings, so that “theme” finds the setting Theme first.
     const words = fold(q).match(WORD) ?? [], whole = (path: string) => { const f = fold(path); return words.every((w) => f.includes(w)) }
     const paths = files.paths.slice(0, 5).sort((a, b) => +whole(b) - +whole(a)), near = paths.some(whole)
-    const found: [string, Hit[]][] = [['Tasks', ts.find(q, 7, false, real).map((f) => task(f.of))], ...(near ? [['Files', paths.map(file)] as [string, Hit[]]] : []), ['Projects', ps.find(q, 3, false, real).map((f) => project(f.of))],
-      ['Commands', cs.find(q, 4, false, real).map((f) => command(f.of))], ['Settings', (sets?.find(q, 4, false, real) ?? []).map((f) => setting(f.of))], ...(near ? [] : [['Files', paths.map(file)] as [string, Hit[]]]), ['Actions', as.find(q, 5, false, real).map((f) => action(f.of))]]
+    // Words with a typo only count when nothing anywhere has the words as typed: else “Hand over” finds the setting with “and”
+    // before the action Hand over, because the settings come first.
+    const all = (strict: boolean): [string, Hit[]][] => [['Tasks', ts.find(q, 7, false, strict).map((f) => task(f.of))], ...(near ? [['Files', paths.map(file)] as [string, Hit[]]] : []), ['Projects', ps.find(q, 3, false, strict).map((f) => project(f.of))],
+      ['Commands', cs.find(q, 4, false, strict).map((f) => command(f.of))], ['Settings', (sets?.find(q, 4, false, strict) ?? []).map((f) => setting(f.of))], ...(near ? [] : [['Files', paths.map(file)] as [string, Hit[]]]), ['Actions', as.find(q, 5, false, strict).map((f) => action(f.of))]]
+    let found = all(true)
+    if (!real && found.every(([, l]) => !l.length)) found = all(false)
     const empty = found.every(([, l]) => !l.length)
     none = empty && !lines.length && !heard.waits && !files.waits
     if (none) {
