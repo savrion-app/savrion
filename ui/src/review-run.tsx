@@ -42,15 +42,16 @@ export function RunIt({ task, small }: { task: Task; small?: boolean }) {
   const state = !p ? 'A page of this project' : p.state === 'running' ? (p.command ? `Running, ${shownText(p.command)}` : 'Running') : p.state === 'starting' ? 'Starting' : p.state === 'other' ? 'Another program is there now' : 'Not running now'
   return (
     <section className="runit" aria-label={`Run it: ${name}, ${state.toLowerCase()}`}>
+      <h3 title="What this task made, to try before you merge">Run it</h3>
       <button type="button" className="runit-b" title={`Open ${name}`} onClick={() => runIt(task)}>
+        <span className="runit-f">
+          <Icon n="play" z={16} />
+          <span className="runit-t"><code title={name}>{name}</code><small title={state}>{state}</small></span>
+          {p?.state === 'starting' ? <Mark s="work" /> : <span className="runit-dot" data-on={on && p?.state !== 'other' ? 'on' : undefined} aria-hidden />}
+        </span>
         {!small && <span className="runit-pic" data-live={on || undefined}>
           {pic ? <img src={pic.src} alt="" draggable={false} /> : <span className="runit-ph" aria-hidden><Icon n={p && !p.address ? 'monitor' : 'globe'} z={22} /><code>{name}</code></span>}
         </span>}
-        <span className="runit-f">
-          <span className="runit-go"><Icon n="play" z={13} /></span>
-          <span className="runit-t"><span className="runit-n"><b>Run it</b><code title={name}>{name}</code></span><small title={state}>{state}</small></span>
-          {p?.state === 'starting' ? <Mark s="work" /> : <span className="runit-dot" data-on={on && p?.state !== 'other' ? 'on' : undefined} aria-hidden />}
-        </span>
       </button>
     </section>
   )

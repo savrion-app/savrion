@@ -344,7 +344,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
           {task.state === 'merged' ? <><MergeLine task={task} />
             {tight() ? <B k="gho" icon="square-pen" lab="New task" onClick={() => go({ at: 'new' })} /> : <B k="gho" keys={medium() ? undefined : keyOf('new')} onClick={() => go({ at: 'new' })}>New task</B>}
             {waitingTasks().length > 0 && !tight() && <B k="gho" keys={medium() ? undefined : keyOf('next')} onClick={nextTask}>Next that needs you</B>}
-            {unsent.length > 0 && <B icon="undo-2" off={sending} onClick={() => void send()}>{sending ? 'Sending' : `Send ${count(unsent.length, 'comment')}`}</B>}
+            {unsent.length > 0 && <B k="gho" icon="undo-2" off={sending} onClick={() => void send()}>{sending ? 'Sending' : `Send ${count(unsent.length, 'comment')}`}</B>}
             <B k="pri" icon="message-square" onClick={toChat}>Go on in the chat</B></> : <>
             {says && !run && !(tight() && unsent.length) && <small>{says}</small>}
             {run ? <><small role="status">Merge waits for your checks</small><B k="gho" icon="pause" onClick={() => stopChecks(task)}>Stop checks</B></>
@@ -352,7 +352,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span key={unsent.length} className="rv-roll">{backLabel}</span></B>}
             {/* Where it can go besides your own folder. Nothing is sent by this click: the page shows first what goes. */}
             {!waits && task.lines.files > 0 && !tight() && <B k="gho" onClick={() => (task.github?.pull && !task.github.merged && task.github.state === state ? go({ at: 'pull', project: task.project, number: task.github.pull }) : go({ at: 'send', task: task.id }))}>{task.github?.pull && !task.github.merged ? (task.github.state === state ? `Pull request #${task.github.pull}` : `Push to #${task.github.pull}`) : 'Pull request'}</B>}
-            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'def'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : undefined} keys={!ready || run || medium() ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : `Merge into ${into}`}</B>}</>}
+            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'gho'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : undefined} keys={!ready || run || medium() ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : `Merge into ${into}`}</B>}</>}
         </>}
       </footer>
     </div>
@@ -363,14 +363,15 @@ function Open({ task, file }: { task: Task; file?: string }) {
 function Tray({ list, who, later, going, fold, go, drop }: { list: Comment[]; who: string; later: boolean; going: boolean; fold: boolean; go: (c: Comment) => void; drop: (c: Comment) => void }) {
   const [see, setSee] = useState(false), [shut, setShut] = useState(true), closed = fold && shut
   const where = list.map((c) => `${shownName(base(c.file))}:${c.line}`).join(', ')
+  // How it goes says the header when you point at it; at rest only the comments show.
+  const how = later ? `One message, for after ${who}’s current step.` : `One message, with the file and line of each.`
   return (
-    <section className={cx('tray', fold && 'fold')} data-going={going || undefined} aria-label={`Comments for ${who}`}>
-      <header>{fold ? <button type="button" className="tray-t" aria-expanded={!shut} onClick={() => setShut(!shut)}><Icon n="chevron-right" className="tw" /><b className="tray-h">For {who}</b><em>{list.length}</em>{closed && <span className="tray-w" title={where}>{where}</span>}</button>
+    <section className={cx('tray', fold && 'fold')} data-going={going || undefined} aria-label={`Comments for ${who}`} aria-description={how}>
+      <header title={how}>{fold ? <button type="button" className="tray-t" aria-expanded={!shut} onClick={() => setShut(!shut)}><Icon n="chevron-right" z={16} className="tw" /><b className="tray-h">For {who}</b><em>{list.length}</em>{closed && <span className="tray-w" title={where}>{where}</span>}</button>
         : <><h3>For {who}</h3><em key={list.length} className="rv-roll">{list.length}</em></>}<span className="gap" />{!closed && <button type="button" className="more" aria-expanded={see} onClick={() => setSee(!see)}>{see ? 'Show the list' : 'See the message'}</button>}</header>
       {closed ? null : see ? <Preview list={list} who={who} />
-        : <ol>{list.map((c) => <li key={c.id}><button type="button" className="tray-c" title={`${shownName(c.file)}, ${linesOf(c).toLowerCase()}`} onClick={() => go(c)}><code>{shownName(base(c.file))}:{c.line}{c.to ? `–${c.to.line}` : ''}</code><span dir="auto">{c.text.trim()}</span>{!c.fix && <small>Only an answer</small>}</button>
+        : <ol>{list.map((c) => <li key={c.id}><button type="button" className="tray-c" title={`${shownName(c.file)}, ${linesOf(c).toLowerCase()}\n${c.text.trim()}`} onClick={() => go(c)}><Icon n="message-square" z={16} /><code>{shownName(base(c.file))}:{c.line}{c.to ? `–${c.to.line}` : ''}</code><span dir="auto">{c.text.trim()}</span>{!c.fix && <small>Only an answer</small>}</button>
           <B k="gho" h={24} icon="x" lab="Remove the comment" onClick={() => drop(c)} /></li>)}</ol>}
-      {!closed && <p className="tray-f">{later ? `One message, for after ${who}’s current step.` : `One message, with the file and line of each.`}</p>}
     </section>
   )
 }
@@ -424,13 +425,13 @@ function useCols(box: RefObject<HTMLDivElement | null>, on: boolean) {
 }
 /// Without the agent's own reason for a file, its card says how much changed. That tells you how long it takes to read.
 const sizeOf = (f: FileChange) => f.binary ? 'Not text' : f.state === 'added' ? `New, ${count(f.added, 'line')}` : f.state === 'removed' ? `Deleted, ${count(f.removed, 'line')}` : f.state === 'renamed' && !f.added && !f.removed ? 'Only renamed' : count(f.added + f.removed, 'changed line')
-const FileCard = ({ f, on, read, n, show, mark }: { f: FileChange; on: boolean; read: boolean; n: number; show: () => void; mark: () => void }) => (
-  <div className={cx('fcard', on && 'on')}>
-    <button type="button" className={cx('check', read && 'in')} role="checkbox" aria-checked={read} aria-label={`${shownName(base(f.path))} is read`} onClick={mark}><i>{read && <Icon n="check" z={13} />}</i></button>
-    <button type="button" className="fcard-b" data-path={f.path} title={shownName(f.path)} aria-current={on || undefined} onClick={show}><b>{shownName(base(f.path))}</b><Pm a={f.added} d={f.removed} />{f.why ? <small className="why-f" dir="auto">{shown(f.why)}</small> : <small>{sizeOf(f)}, in {shownName(dir(f.path).slice(0, -1)) || 'the top folder'}</small>}{n > 0 && <em>{count(n, 'comment')}</em>}</button>
+const FileCard = ({ f, on, read, n, show, mark }: { f: FileChange; on: boolean; read: boolean; n: number; show: () => void; mark: () => void }) => {
+  const what = f.why ? shown(f.why) : `${sizeOf(f)}, in ${shownName(dir(f.path).slice(0, -1)) || 'the top folder'}`
+  return <div className={cx('fcard', on && 'on', read && 'read')}>
+    <button type="button" className={cx('check', read && 'in')} role="checkbox" aria-checked={read} aria-label={`${shownName(base(f.path))} is read`} title={read ? 'Read. Click to mark it as not read' : 'Mark as read'} onClick={mark}><i>{read && <Icon n="check" z={11} />}</i></button>
+    <button type="button" className="fcard-b" data-path={f.path} title={`${shownName(f.path)}\n${what}`} aria-current={on || undefined} onClick={show}><b>{shownName(base(f.path))}</b>{n > 0 && <em aria-label={count(n, 'comment')}><Icon n="message-square" z={12} />{n}</em>}<Pm a={f.added} d={f.removed} /><small className={f.why ? 'why-f' : undefined} dir="auto">{what}</small></button>
   </div>
-)
-
+}
 type Sel = { file: string; a: number; b: number; /** The end that moves, and the one that stays. */ head?: number; tail?: number }
 /// `y`: where a line stands in this file. `at`: which line stands there, and how far above it starts.
 type Part = { el: HTMLElement; d: Diff | null; y: (line: number) => number; at: (y: number) => [number, number] | null }
@@ -501,7 +502,7 @@ function Section({ as, task, f, from: since, box, parts, read, mark, eKey, cur, 
   return (
     <section ref={el} className={cx('sect', read && 'read')} aria-label={shownName(f.path)} data-path={f.path}>
       <header><Path p={f.path} /><Pm a={f.added} d={f.removed} /><span className="gap" />{/* The window only opens what is in the folder of the task. */}
-        {f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) && <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path, d ? firstOf(d) : null)} />}<B icon={read ? 'check' : undefined} keys={read || !eKey ? undefined : keyOf('read')} aria-pressed={read} onClick={mark}>{read ? 'Read' : 'Mark as read'}</B></header>
+        {f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) && <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path, d ? firstOf(d) : null)} />}<B k="gho" className={cx('rd-b', read && 'in')} keys={read || !eKey ? undefined : keyOf('read')} aria-pressed={read} onClick={mark}><i className={cx('mcheck', read && 'in')} aria-hidden>{read && <Icon n="check" z={11} />}</i>{read ? 'Read' : 'Mark as read'}</B></header>
       {tight() && f.why && <p className="sect-why" dir="auto">{shown(f.why)}</p>}
       {none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="code">{body}</div> : <div style={{ height: (f.added + f.removed + 8) * h }}>{near && <Ghost n={6} />}</div>}
     </section>

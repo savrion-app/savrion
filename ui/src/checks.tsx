@@ -112,7 +112,7 @@ export function Checks({ task }: { task: Task }) {
     {/* What failed goes back to the agent as one message, with each command and its exit code. You see it in the chat. */}
     {fixable && <div className="own-acts own-fix"><B icon="undo-2" onClick={() => void fix()}>Ask {agentName(task.agent)} to fix {bad === 1 ? 'it' : 'them'}</B></div>}
     {/* The first time, the offer stands outside the fold: your own checks don't exist until you set them up. */}
-    {!run && l && !l.saved && <div className="own-first"><p>{list.length ? 'Add your own commands, such as your tests, to run on this task’s code when you click.' : 'Choose commands, such as your tests, to run on this task’s code when you click.'}</p><B icon="list-checks" onClick={() => openChecks(task.project)}>Set up checks</B></div>}
+    {!run && l && !l.saved && (() => { const why = list.length ? 'Add your own commands, such as your tests, to run on this task’s code when you click.' : 'Choose commands, such as your tests, to run on this task’s code when you click.'; return <div className="own-first"><p>{why}</p><B icon="list-checks" title={why} onClick={() => openChecks(task.project)}>Set up checks</B></div> })()}
   </div>
 }
 /// One of your checks with its last result, or one the agent ran. The output opens under it, as the engine sent it.
