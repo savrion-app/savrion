@@ -801,4 +801,53 @@ for (const part of ['list', 'copy']) test('recovered drafts stay readable with a
   } finally { globalThis.localStorage = saved }
 })
 
+test('every update state has one meaning, and each failure one safe step', async () => {
+  const { phaseOf, whyOf, notesOf } = await load('updates.ts')
+  const base = { can: true, on: true, version: '0.1.0', doing: null, part: 0, ready: null, looked: null, problem: null, calm: null, done: null }
+  const ready = { version: '0.2.0', news: [] }
+  const phase = (o) => phaseOf({ ...base, ...o })
+  assert.equal(phase({ can: false }), 'cant'); assert.equal(phase({}), 'unknown'); assert.equal(phase({ looked: 1 }), 'current'); assert.equal(phase({ on: false, looked: 1 }), 'off')
+  assert.equal(phase({ doing: 'looking' }), 'looking'); assert.equal(phase({ doing: 'getting', part: 40 }), 'getting'); assert.equal(phase({ ready }), 'ready')
+  assert.equal(phase({ ready, doing: 'waiting' }), 'waiting'); assert.equal(phase({ ready, doing: 'installing', problem: 'x' }), 'installing', 'a restart outranks an old problem')
+  assert.equal(phase({ done: ready }), 'installed'); assert.equal(phase({ ready, problem: 'x' }), 'failed')
+  // The kinds of apps/desktop/src/update.rs, each with its words. The kind decides; the words only for a window older than `kind`.
+  const said = {
+    offline: 'There is no connection to the list of versions now. Savrion tries it again later.',
+    pending: 'The installer isn’t available yet. Savrion will try again later.',
+    unlisted: 'Savrion couldn’t check for updates right now. Try again later.',
+    broken: 'The new version didn’t come in whole, so it was thrown away. Savrion tries it again tomorrow.',
+    unsigned: 'What came in wasn’t signed by the makers of Savrion, so it was thrown away. Nothing of it ran.',
+    room: 'There is not enough room on this disk for the new version.',
+    save: 'The new version couldn’t be saved: Access is denied. (os error 5)',
+    install: 'Savrion 0.2.0 couldn’t be installed. You still have 0.1.0, and nothing changed.',
+    drafts: 'A draft hasn’t been saved yet. Try again in a moment.',
+    engine: 'Savrion’s engine doesn’t answer, so nothing was installed. Try it again.',
+    quitting: 'Savrion is busy quitting. Finish or cancel that first, then try the update again.',
+    gone: 'There is no new version anymore.',
+    changed: 'The new version on this disk was changed, so it was thrown away. Nothing of it ran.',
+    start: 'The new version couldn’t be started: Access is denied. (os error 5)',
+    uninstalled: 'This copy of Savrion wasn’t installed, so it can’t be updated.',
+  }
+  // What the words alone told apart before `kind`. The rest was "The update stopped".
+  const byWords = ['offline', 'pending', 'broken', 'unsigned', 'room', 'save', 'install', 'drafts', 'engine']
+  for (const [kind, text] of Object.entries(said)) {
+    const why = whyOf(text, { ...base, ready, kind })
+    assert.equal(why.kind, kind, text); assert.ok(why.step || kind === 'uninstalled', kind + ' has a next step'); assert.ok(why.title && why.text)
+    assert.ok(!/always|never/i.test(why.title + why.text), kind + ' promises nothing forever')
+    assert.equal(whyOf(text, { ...base, ready }).kind, byWords.includes(kind) ? kind : 'other', 'from the words alone: ' + text)
+  }
+  assert.equal(whyOf(said.offline, { ...base, kind: 'engine' }).kind, 'engine', 'the kind decides, not the words')
+  assert.equal(whyOf('Reworded: no internet', { ...base, kind: 'offline' }).title, 'Couldn’t check for new versions', 'new words keep their meaning')
+  assert.equal(whyOf(said.offline, { ...base, kind: null }).kind, 'offline', 'no kind: the words')
+  assert.deepEqual(whyOf(said.start, { ...base, ready, kind: 'start' }).step, { t: 'Try again', do: 'install' }, 'the download is still there')
+  assert.ok(['gone', 'changed'].every((k) => whyOf(said[k], { ...base, kind: k }).step?.do === 'look'))
+  assert.equal(whyOf('Reworded', { ...base, ready, kind: 'install' }).title, 'Savrion 0.2.0 didn’t install', 'the version without the words')
+  assert.ok(['offline', 'pending', 'broken', 'unlisted', 'drafts', 'quitting'].every((k) => whyOf(said[k], { ...base, kind: k }).calm), 'waiting is not an alarm')
+  assert.ok(['offline', 'pending', 'broken'].every((k) => whyOf(said[k], base).calm), 'waiting is not an alarm')
+  assert.deepEqual(whyOf(said.install, { ...base, ready }).step, { t: 'Try again', do: 'install' })
+  assert.deepEqual(whyOf(said.install, base).step, { t: 'Check again', do: 'look' }, 'without the download, look again')
+  assert.equal(whyOf(said.install, base).title, 'Savrion 0.2.0 didn’t install')
+  assert.equal(notesOf('v0.2.0'), 'https://github.com/savrion-app/savrion/releases/tag/v0.2.0')
+})
+
 test('the test server closes', () => vite.close())
