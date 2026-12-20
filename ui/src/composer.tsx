@@ -1,6 +1,6 @@
 import { type ReactNode, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
-import { destinationKey, loadSchedule, readSchedule, scheduledVersion, writeSchedule } from './schedule-loader'
-import { copiesSaved, keepConflict, keepFollowUp, separate, settled } from './start-recovery'
+import { destinationKey, loadSchedule, readSchedule, scheduledVersion, setAsideSchedule, writeSchedule } from './schedule-loader'
+import { copiesSaved, keepConflict, keepDamaged, keepFollowUp, separate, settled } from './start-recovery'
 import { type Helper, validHelper } from './helper-model'
 import { Chips } from './files'
 import { AgentLogo, B, cx, Dialog, Icon, Pick, Ring } from './kit/kit'
@@ -136,7 +136,10 @@ function store(id: string, d: Draft, change?: Hold | null, durable = false, wher
   if (id === 'new') {
     // Keep an older draft paired with its account if either write fails.
     const target = where ?? unsavedDestination, some = d.text.trim() || d.files.length
-    const saved = readSchedule(), timed = saved || change || scheduledVersion() !== null
+    let saved = readSchedule()
+    // A scheduled draft this version can't read would refuse every save. Keep its words as a copy and start clean.
+    if (saved && !saved.draft && setAsideSchedule(keepDamaged)) saved = readSchedule()
+    const timed = saved || change || scheduledVersion() !== null
     const old = keep.get<Destination | null>(destinationKey, null)
     const changed = target && some && JSON.stringify(target) !== JSON.stringify(old)
     if (replacingSchedule) change ??= null

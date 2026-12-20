@@ -1,4 +1,4 @@
-// Set SAVRION_DEMO to an absolute check52 demo folder. No agent or network account is involved.
+// Set SAVRION_DEMO to an absolute demo folder. No agent or network account is involved.
 import assert from 'node:assert/strict'
 import { until, wait, withEdge } from './edge.mjs'
 

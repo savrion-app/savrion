@@ -66,12 +66,92 @@ pub struct Says {
     ready: Option<New>,
     /// When it looked last, in milliseconds since 1970.
     looked: Option<u64>,
-    problem: Option<String>,
+    /// `problem` and `kind` in the JSON.
+    #[serde(flatten)]
+    problem: Problem,
     /// What works now, or what would end. Only after the user wanted to install.
     calm: Option<Calm>,
     /// This version came just now.
     done: Option<New>,
 }
+
+/// Which problem `problem` describes. The page picks icon, tone and next step from this, not from the words.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    /// No connection to the list of versions. Only on a check the user asked for.
+    Offline,
+    /// The list names an installer that isn't there yet. Only on a check the user asked for.
+    Pending,
+    /// The list of versions itself wasn't there. Only on a check the user asked for.
+    Unlisted,
+    Broken,
+    Unsigned,
+    Room,
+    Save,
+    /// The version tried at the last restart isn't the one that runs.
+    Install,
+    /// A draft is still saving, a window didn't answer, or typing came in during the restart.
+    Drafts,
+    Engine,
+    /// Savrion is busy quitting.
+    Quitting,
+    /// The new version is no longer here.
+    Gone,
+    /// The file on disk no longer matches what was signed.
+    Changed,
+    /// The installer couldn't be started. The download is still here.
+    Start,
+    /// This copy wasn't installed. See `Problem::uninstalled`.
+    Uninstalled,
+}
+
+mod problem {
+    use super::Kind;
+    use serde::Serialize;
+
+    /// `problem` in plain words and its `kind`, set and cleared together. Older pages read only `problem`.
+    #[derive(Serialize, Clone, Default, Debug, PartialEq)]
+    pub struct Problem {
+        problem: Option<String>,
+        /// Some whenever `problem` is. Only `uninstalled` may also come alone.
+        kind: Option<Kind>,
+    }
+
+    impl Problem {
+        /// A copy that wasn't installed, while there is a place to look: no failure, so no `problem`.
+        /// With `can: false` and no `kind` there is no place to look at all.
+        pub fn uninstalled() -> Self {
+            Self {
+                problem: None,
+                kind: Some(Kind::Uninstalled),
+            }
+        }
+
+        pub fn set(&mut self, why: Option<(Kind, String)>) {
+            (self.kind, self.problem) = why.map_or((None, None), |(k, t)| (Some(k), Some(t)));
+        }
+
+        pub fn fail(&mut self, kind: Kind, text: impl Into<String>) {
+            self.set(Some((kind, text.into())));
+        }
+
+        pub fn clear(&mut self) {
+            self.set(None);
+        }
+
+        #[cfg(test)]
+        pub fn text(&self) -> Option<&str> {
+            self.problem.as_deref()
+        }
+
+        #[cfg(test)]
+        pub fn kind(&self) -> Option<Kind> {
+            self.kind
+        }
+    }
+}
+use problem::Problem;
 
 /// In `update/state.json`.
 #[derive(Serialize, Deserialize, Default)]
@@ -227,7 +307,66 @@ fn stopped(stop: Option<Outcome>) -> Result<(), Option<Calm>> {
     }
 }
 
+/// Whether the list of versions was there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Listed {
+    Yes,
+    No,
+}
+
 impl Inner {
+    /// What a finished check shows. True when it must be saved.
+    fn checked(&mut self, end: Result<Listed, Miss>, by_user: bool, stopped: bool) -> bool {
+        let save = match &end {
+            // A signed list may appear before its installer is available.
+            Err(Miss::Away | Miss::Missing) => {
+                self.not_before = now() + HOUR;
+                false
+            }
+            _ => {
+                self.kept.looked = Some(now());
+                self.says.looked = self.kept.looked;
+                true
+            }
+        };
+        self.says.problem.set(match end {
+            Ok(Listed::Yes) => None,
+            Ok(Listed::No) | Err(_) if stopped => None,
+            // Being without internet is nothing to worry about, unless somebody waits for it.
+            Ok(Listed::No) | Err(Miss::Away | Miss::Missing) if !by_user => None,
+            // Without the list Savrion can't tell whether this version is the newest.
+            Ok(Listed::No) => Some((Kind::Unlisted, "Savrion couldn’t check for updates right now. Try again later.".into())),
+            Err(Miss::Away) => Some((Kind::Offline, "There is no connection to the list of versions now. Savrion tries it again later.".into())),
+            Err(Miss::Missing) => Some((Kind::Pending, "The installer isn’t available yet. Savrion will try again later.".into())),
+            Err(Miss::Broken) => Some((Kind::Broken, "The new version didn’t come in whole, so it was thrown away. Savrion tries it again tomorrow.".into())),
+            Err(Miss::Wrong) => Some((Kind::Unsigned, "What came in wasn’t signed by the makers of Savrion, so it was thrown away. Nothing of it ran.".into())),
+            Err(Miss::Kept(e)) if e.kind() == io::ErrorKind::StorageFull => Some((Kind::Room, "There is not enough room on this disk for the new version.".into())),
+            Err(Miss::Kept(e)) => Some((Kind::Save, format!("The new version couldn’t be saved: {e}"))),
+        });
+        save
+    }
+
+    /// A quit question is open, or quitting checks the drafts. A click must
+    /// still show something. A waiting restart tries again by itself.
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    fn quitting(&mut self, request: Restart) {
+        if matches!(request, Restart::Click(..)) {
+            self.says.problem.fail(
+                Kind::Quitting,
+                "Savrion is busy quitting. Finish or cancel that first, then try the update again.",
+            );
+        }
+    }
+
+    /// The version tried at the last start isn't the one that runs.
+    fn not_installed(&mut self, version: &str) {
+        let text = format!(
+            "Savrion {version} couldn’t be installed. You still have {}, and nothing changed.",
+            self.says.version
+        );
+        self.says.problem.fail(Kind::Install, text);
+    }
+
     fn refused(&mut self, request: Restart, calm: Option<Calm>) {
         // Only a user request can turn into an explicit delayed restart.
         self.says.doing =
@@ -258,11 +397,14 @@ impl Inner {
         match drafts {
             None | Some(Drafts { saving: true, .. }) => {
                 if matches!(request, Restart::Click(..)) {
-                    self.says.problem = Some(if drafts.is_some() {
-                        "A draft hasn’t been saved yet. Try again in a moment.".into()
-                    } else {
-                        "Couldn’t check your drafts. Try again.".into()
-                    });
+                    self.says.problem.fail(
+                        Kind::Drafts,
+                        if drafts.is_some() {
+                            "A draft hasn’t been saved yet. Try again in a moment."
+                        } else {
+                            "Couldn’t check your drafts. Try again."
+                        },
+                    );
                 }
                 return false;
             }
@@ -275,14 +417,15 @@ impl Inner {
                     }
                     return false;
                 }
-                Restart::Click(..) => self.says.problem = None,
+                Restart::Click(..) => self.says.problem.clear(),
                 _ => {}
             },
         }
         let Some(calm) = calm else {
             self.says.doing = None;
-            self.says.problem = Some(
-                "Savrion’s engine doesn’t answer, so nothing was installed. Try it again.".into(),
+            self.says.problem.fail(
+                Kind::Engine,
+                "Savrion’s engine doesn’t answer, so nothing was installed. Try it again.",
             );
             return false;
         };
@@ -346,7 +489,8 @@ pub fn at_work(data: &Path) -> bool {
 
 impl Updates {
     pub fn new(data: &Path) -> Arc<Updates> {
-        let source = source::source().filter(|_| installed().is_some());
+        let place = source::source();
+        let source = place.clone().filter(|_| installed().is_some());
         let folder = data.join("update");
         let kept: Kept = computer::load(&folder.join("state.json")).unwrap_or_default();
         let (a, b, c) = mine();
@@ -355,6 +499,12 @@ impl Updates {
             on: !kept.off,
             version: format!("{a}.{b}.{c}"),
             looked: kept.looked,
+            // Only where there is a place to look: a build of its own has nothing to install from.
+            problem: if place.is_some() && source.is_none() {
+                Problem::uninstalled()
+            } else {
+                Problem::default()
+            },
             ..Says::default()
         };
         Arc::new(Updates {
@@ -410,10 +560,7 @@ impl Updates {
                     (i.kept.done, i.kept.tried) = (Some(t.new), None);
                     self.save(i);
                 } else {
-                    i.says.problem = Some(format!(
-                        "Savrion {} couldn’t be installed. You still have {}, and nothing changed.",
-                        t.new.version, i.says.version
-                    ));
+                    i.not_installed(&t.new.version);
                 }
             }
             i.says.done = i.kept.done.clone();
@@ -532,36 +679,19 @@ impl Updates {
     fn look(&self, app: &AppHandle, source: &Source, by_user: bool) {
         self.stop.store(false, Ordering::SeqCst);
         self.say(app, |i| {
-            (i.says.doing, i.says.problem, i.says.calm) = (Some("looking"), None, None)
+            (i.says.doing, i.says.calm) = (Some("looking"), None);
+            i.says.problem.clear();
         });
         let end = self.newest(app, source);
         self.say(app, |i| {
             i.says.doing = None;
-            match &end {
-                // A signed list may appear before its installer is available.
-                Err(Miss::Away | Miss::Missing) => i.not_before = now() + HOUR,
-                _ => {
-                    i.kept.looked = Some(now());
-                    i.says.looked = i.kept.looked;
-                    self.save(i);
-                }
+            if i.checked(end, by_user, self.stop.load(Ordering::SeqCst)) {
+                self.save(i);
             }
-            i.says.problem = match end {
-                Ok(()) => None,
-                Err(_) if self.stop.load(Ordering::SeqCst) => None,
-                // Being without internet is nothing to worry about, unless somebody waits for it.
-                Err(Miss::Away | Miss::Missing) if !by_user => None,
-                Err(Miss::Away) => Some("There is no connection to the list of versions now. Savrion tries it again later.".into()),
-                Err(Miss::Missing) => Some("The installer isn’t available yet. Savrion will try again later.".into()),
-                Err(Miss::Broken) => Some("The new version didn’t come in whole, so it was thrown away. Savrion tries it again tomorrow.".into()),
-                Err(Miss::Wrong) => Some("What came in wasn’t signed by the makers of Savrion, so it was thrown away. Nothing of it ran.".into()),
-                Err(Miss::Kept(e)) if e.kind() == io::ErrorKind::StorageFull => Some("There is not enough room on this disk for the new version.".into()),
-                Err(Miss::Kept(e)) => Some(format!("The new version couldn’t be saved: {e}")),
-            };
         });
     }
 
-    fn newest(&self, app: &AppHandle, source: &Source) -> Result<(), Miss> {
+    fn newest(&self, app: &AppHandle, source: &Source) -> Result<Listed, Miss> {
         let mut list = vec![];
         let result = here::get(&format!("{}{}", source.at, source::LIST), |part| {
             list.extend(part);
@@ -573,8 +703,8 @@ impl Updates {
         });
         match result {
             Ok(()) => {}
-            // A missing list means no release. An empty or invalid list still fails verification.
-            Err(Miss::Missing) => return Ok(()),
+            // A missing list means no release, or that it moved. An empty or invalid list still fails verification.
+            Err(Miss::Missing) => return Ok(Listed::No),
             Err(Miss::Kept(_)) => return Err(Miss::Wrong),
             Err(other) => return Err(other),
         }
@@ -587,7 +717,7 @@ impl Updates {
                 .as_ref()
                 .is_none_or(|(old, _)| version > release::version(&old.version));
         if !better {
-            return Ok(());
+            return Ok(Listed::Yes);
         }
         self.say(app, |i| (i.says.doing, i.says.part) = (Some("getting"), 0));
         fs::create_dir_all(&self.folder).map_err(Miss::Kept)?;
@@ -609,7 +739,7 @@ impl Updates {
         // What others on this computer could have changed on the way doesn't count: it's read once more.
         whole(&r, &file).ok_or(Miss::Wrong)?;
         self.say(app, |i| put(i, r, file));
-        Ok(())
+        Ok(Listed::Yes)
     }
 
     fn fetch(
@@ -659,6 +789,7 @@ impl Updates {
         let calm = calm(app);
         #[cfg(windows)]
         let Some(claim) = shell::windows_quit::QUITTING.claim() else {
+            self.say(app, |i| i.quitting(request));
             return;
         };
         // Ask after the engine replies, as close as possible to the restart decision.
@@ -674,8 +805,11 @@ impl Updates {
         }
         let mut setup = match self.setup(&["/R", if quiet { "/TRAY" } else { "" }]) {
             Ok(setup) => setup,
-            Err(why) => {
-                self.say(app, |i| (i.says.doing, i.says.problem) = (None, Some(why)));
+            Err((kind, why)) => {
+                self.say(app, |i| {
+                    i.says.doing = None;
+                    i.says.problem.fail(kind, why);
+                });
                 return;
             }
         };
@@ -701,8 +835,10 @@ impl Updates {
                 i.kept.tried = None;
                 i.says.doing = matches!(request, Restart::Delayed(_)).then_some("waiting");
                 if matches!(request, Restart::Click(..)) {
-                    i.says.problem =
-                        Some("Check your drafts before trying the update again.".into());
+                    i.says.problem.fail(
+                        Kind::Drafts,
+                        "Check your drafts before trying the update again.",
+                    );
                 }
                 self.save(i);
             });
@@ -715,14 +851,29 @@ impl Updates {
     }
 
     /// Starts setup, hidden. It changes nothing before Savrion is gone.
-    fn setup(&self, how: &[&str]) -> Result<std::process::Child, String> {
+    fn setup(&self, how: &[&str]) -> Result<std::process::Child, (Kind, String)> {
+        self.setup_with(installed(), how, start)
+    }
+
+    /// `folder`: where this copy was installed. `start`: starts the installer.
+    fn setup_with(
+        &self,
+        folder: Option<PathBuf>,
+        how: &[&str],
+        start: impl FnOnce(&Path, &Path, &[&str]) -> io::Result<std::process::Child>,
+    ) -> Result<std::process::Child, (Kind, String)> {
+        let why = |kind, text: &str| (kind, text.to_owned());
         let (r, file) = self
             .inner()
             .ready
             .clone()
-            .ok_or("There is no new version anymore.")?;
-        let folder =
-            installed().ok_or("This copy of Savrion wasn’t installed, so it can’t be updated.")?;
+            .ok_or_else(|| why(Kind::Gone, "There is no new version anymore."))?;
+        let folder = folder.ok_or_else(|| {
+            why(
+                Kind::Uninstalled,
+                "This copy of Savrion wasn’t installed, so it can’t be updated.",
+            )
+        })?;
         // Nobody can change it anymore between this look and its start.
         let Some(held) = whole(&r, &file) else {
             let mut i = self.inner();
@@ -730,7 +881,10 @@ impl Updates {
             i.kept.looked = None;
             self.save(&mut i);
             self.tidy();
-            return Err("The new version on this disk was changed, so it was thrown away. Nothing of it ran.".into());
+            return Err(why(
+                Kind::Changed,
+                "The new version on this disk was changed, so it was thrown away. Nothing of it ran.",
+            ));
         };
         let mut i = self.inner();
         i.kept.tried = Some(Tried {
@@ -746,7 +900,10 @@ impl Updates {
         started.map_err(|e| {
             i.kept.tried = None;
             self.save(&mut i);
-            format!("The new version couldn’t be started: {e}")
+            (
+                Kind::Start,
+                format!("The new version couldn’t be started: {e}"),
+            )
         })
     }
 }
@@ -957,6 +1114,44 @@ mod tests {
     }
 
     #[test]
+    fn restart_while_quitting_says_so_and_a_waiting_restart_stays_queued() {
+        let mut i = Inner::default();
+        i.quitting(Restart::Click(false, 0));
+        assert!(i.says.problem.text().unwrap().contains("busy quitting"));
+        let mut i = Inner::default();
+        i.says.doing = Some("waiting");
+        i.quitting(Restart::Delayed(0));
+        assert_eq!(i.says.doing, Some("waiting"));
+        assert_eq!(i.says.problem.text(), None);
+        i.quitting(Restart::Quiet);
+        assert_eq!(i.says.problem.text(), None);
+    }
+
+    #[test]
+    fn a_missing_version_list_is_not_up_to_date_on_a_manual_check() {
+        let mut i = Inner::default();
+        assert!(i.checked(Ok(Listed::No), true, false));
+        assert!(
+            i.says
+                .problem
+                .text()
+                .unwrap()
+                .contains("couldn’t check for updates")
+        );
+        // The daily check stays silent and waits for the next day.
+        let mut i = Inner::default();
+        assert!(i.checked(Ok(Listed::No), false, false));
+        assert_eq!(i.says.problem.text(), None);
+        assert!(i.kept.looked.is_some());
+        let mut i = Inner::default();
+        assert!(i.checked(Ok(Listed::No), true, true));
+        assert_eq!(i.says.problem.text(), None);
+        let mut i = Inner::default();
+        assert!(i.checked(Ok(Listed::Yes), true, false));
+        assert_eq!(i.says.problem.text(), None);
+    }
+
+    #[test]
     fn pending_saves_or_missing_replies_block_even_an_explicit_restart() {
         let saving = Drafts {
             saving: true,
@@ -976,11 +1171,11 @@ mod tests {
                 assert!(!i.prepare(request, Some(Calm::default()), reply));
                 assert_eq!(i.says.doing, delayed.then_some("waiting"));
                 assert_eq!(
-                    i.says.problem.is_some(),
+                    i.says.problem.text().is_some(),
                     matches!(request, Restart::Click(..))
                 );
                 assert!(i.prepare(request, Some(Calm::default()), Some(Drafts::default())));
-                assert_eq!(i.says.problem, None);
+                assert_eq!(i.says.problem.text(), None);
             }
         }
     }
@@ -1291,5 +1486,160 @@ mod tests {
                 saving: false
             })
         );
+    }
+
+    fn kind_of(i: &Inner) -> Option<Kind> {
+        assert_eq!(
+            i.says.problem.text().is_some(),
+            i.says.problem.kind().is_some()
+        );
+        i.says.problem.kind()
+    }
+
+    #[test]
+    fn every_failed_check_names_its_kind() {
+        let kept = || Miss::Kept(io::Error::other("denied"));
+        let cases = [
+            (Ok(Listed::No), Kind::Unlisted),
+            (Err(Miss::Away), Kind::Offline),
+            (Err(Miss::Missing), Kind::Pending),
+            (Err(Miss::Broken), Kind::Broken),
+            (Err(Miss::Wrong), Kind::Unsigned),
+            (
+                Err(Miss::Kept(io::ErrorKind::StorageFull.into())),
+                Kind::Room,
+            ),
+            (Err(kept()), Kind::Save),
+        ];
+        for (end, kind) in cases {
+            let mut i = Inner::default();
+            i.checked(end, true, false);
+            assert_eq!(kind_of(&i), Some(kind));
+        }
+        // A new check, or one that went well, clears both.
+        let mut i = Inner::default();
+        i.checked(Err(Miss::Broken), true, false);
+        i.checked(Ok(Listed::Yes), true, false);
+        assert_eq!(kind_of(&i), None);
+        // Without internet nobody waits for it, unless the user asked.
+        let mut i = Inner::default();
+        i.checked(Err(Miss::Away), false, false);
+        assert_eq!(kind_of(&i), None);
+    }
+
+    #[test]
+    fn every_refused_restart_names_its_kind() {
+        let mut i = Inner::default();
+        i.quitting(Restart::Click(false, 0));
+        assert_eq!(kind_of(&i), Some(Kind::Quitting));
+        let saving = Some(Drafts {
+            saving: true,
+            ..Drafts::default()
+        });
+        for drafts in [None, saving] {
+            let mut i = Inner::default();
+            assert!(!i.prepare(Restart::Click(false, 0), Some(Calm::default()), drafts));
+            assert_eq!(kind_of(&i), Some(Kind::Drafts));
+            assert!(i.prepare(
+                Restart::Click(false, 0),
+                Some(Calm::default()),
+                Some(Drafts::default())
+            ));
+            assert_eq!(kind_of(&i), None);
+        }
+        let mut i = Inner::default();
+        assert!(!i.prepare(Restart::Click(false, 0), None, Some(Drafts::default())));
+        assert_eq!(kind_of(&i), Some(Kind::Engine));
+        let mut i = Inner::default();
+        i.says.version = "0.1.0".into();
+        i.not_installed("0.2.0");
+        assert_eq!(kind_of(&i), Some(Kind::Install));
+        assert!(
+            i.says
+                .problem
+                .text()
+                .unwrap()
+                .starts_with("Savrion 0.2.0 couldn’t be installed")
+        );
+    }
+
+    #[test]
+    fn every_setup_failure_names_its_kind() {
+        let data = tempfile::tempdir().unwrap();
+        let u = Updates::new(data.path());
+        let never = |_: &Path, _: &Path, _: &[&str]| -> io::Result<std::process::Child> {
+            Err(io::ErrorKind::Unsupported.into())
+        };
+        let kind = |folder: Option<PathBuf>| u.setup_with(folder, &[], never).err().map(|e| e.0);
+        let here = Some(data.path().to_owned());
+        assert_eq!(kind(here.clone()), Some(Kind::Gone));
+        let file = data.path().join("setup.exe");
+        fs::write(&file, b"not a program").unwrap();
+        let sum = here::sum_of(&mut File::open(&file).unwrap()).unwrap();
+        let list = serde_json::json!({ "what": release::WHAT, "version": "9.0.0", "file": "setup.exe", "size": 13, "sha256": sum });
+        let r: Release = serde_json::from_value(list).unwrap();
+        u.inner().ready = Some((r, file.clone()));
+        assert_eq!(kind(None), Some(Kind::Uninstalled));
+        // The installer couldn't start: the download stays, and so does nothing of the attempt.
+        assert_eq!(kind(here.clone()), Some(Kind::Start));
+        {
+            let i = u.inner();
+            assert!(i.ready.is_some() && i.kept.tried.is_none());
+        }
+        fs::write(&file, b"changed by someone").unwrap();
+        assert_eq!(kind(here), Some(Kind::Changed));
+        assert!(u.inner().ready.is_none());
+    }
+
+    #[test]
+    fn kind_travels_next_to_problem_and_old_pages_keep_reading_problem() {
+        let mut i = Inner::default();
+        let json = |i: &Inner| serde_json::to_value(&i.says).unwrap();
+        assert_eq!(json(&i)["problem"], serde_json::Value::Null);
+        assert_eq!(json(&i)["kind"], serde_json::Value::Null);
+        i.checked(Err(Miss::Away), true, false);
+        assert_eq!(json(&i)["kind"], "offline");
+        assert!(
+            json(&i)["problem"]
+                .as_str()
+                .unwrap()
+                .contains("no connection")
+        );
+        let names = [
+            (Kind::Offline, "offline"),
+            (Kind::Pending, "pending"),
+            (Kind::Unlisted, "unlisted"),
+            (Kind::Broken, "broken"),
+            (Kind::Unsigned, "unsigned"),
+            (Kind::Room, "room"),
+            (Kind::Save, "save"),
+            (Kind::Install, "install"),
+            (Kind::Drafts, "drafts"),
+            (Kind::Engine, "engine"),
+            (Kind::Quitting, "quitting"),
+            (Kind::Gone, "gone"),
+            (Kind::Changed, "changed"),
+            (Kind::Start, "start"),
+            (Kind::Uninstalled, "uninstalled"),
+        ];
+        // ui/src/updates.ts knows these names.
+        for (kind, name) in names {
+            assert_eq!(serde_json::to_value(kind).unwrap(), name);
+        }
+    }
+
+    #[test]
+    fn a_copy_that_was_not_installed_says_so_without_a_problem() {
+        let data = tempfile::tempdir().unwrap();
+        // The test program has no uninstall.exe next to it.
+        let says = serde_json::to_value(&Updates::new(data.path()).inner().says).unwrap();
+        assert_eq!(says["can"], false);
+        assert_eq!(says["problem"], serde_json::Value::Null);
+        let expected = if source::source().is_some() {
+            serde_json::json!("uninstalled")
+        } else {
+            serde_json::Value::Null
+        };
+        assert_eq!(says["kind"], expected);
     }
 }

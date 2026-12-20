@@ -120,13 +120,18 @@ pub(crate) fn recover(e: &Engine, t: &mut Task, x: &mut Extra) {
         return;
     };
     if let Some(event) = events.last().filter(|event| event.seq == route.seq) {
-        let Some(handover) = committed(t, &route, event) else {
-            x.pending_handoff = Some(route);
-            t.state = TaskState::Failed;
-            t.problem = Some(unresolved());
-            return;
-        };
-        apply(t, x, *route, handover);
+        match committed(t, &route, event) {
+            Some(handover) => apply(t, x, *route, handover),
+            // Another line took the move's place, so the move was never saved.
+            // Keeping the stage would refuse this task after every restart.
+            None => {
+                let name = crate::handover::name(t.agent);
+                t.problem = Some(problem(
+                    &format!("The handoff didn't finish. {name} is still selected for this task."),
+                    None,
+                ));
+            }
+        }
     }
     // A failed cleanup still leaves the stage for the next restart.
     let _ = e.store.put_task(t, x);

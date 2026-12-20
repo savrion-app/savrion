@@ -269,6 +269,45 @@ test('unreadable or corrupt scheduled drafts stay intact even if storage accepts
     assert.equal(writes, 0)
   }
 })
+function raw(entries) {
+  return { getItem: k => entries.has(k) ? entries.get(k) : null, removeItem: k => entries.delete(k) }
+}
+test('a damaged scheduled draft is kept as a copy and cleared, so New task can save again', () => {
+  const key = 'draft:scheduled-new'
+  const cases = [
+    [JSON.stringify({ draft: { text: 'Words from a newer version', files: ['a.txt', 3] }, hold: { until: 5 } }), { text: 'Words from a newer version', files: ['a.txt'] }],
+    [JSON.stringify({ draft, hold, moving: { 'draft:other': 1 } }), { text: draft.text, files: draft.files }],
+    ['{not json', { text: '{not json', files: [] }],
+    ['null', { text: 'null', files: [] }],
+  ]
+  for (const [record, words] of cases) {
+    const entries = new Map([[key, record]]), kept = []
+    assert.equal(schedule.setAsideDamaged(w => { kept.push(w); return true }, raw(entries)), true)
+    assert.deepEqual(kept, [words])
+    assert.equal(entries.has(key), false)
+    // Before the fix, every save was refused for good.
+    const keep = memory()
+    assert.equal(saveScheduled(keep, draft, hold), true)
+  }
+})
+test('a damaged scheduled draft stays when its copy fails, when storage fails or when it is readable', () => {
+  const key = 'draft:scheduled-new', record = '{"saved":"another window"}'
+  const entries = new Map([[key, record]])
+  assert.equal(schedule.setAsideDamaged(() => false, raw(entries)), false)
+  assert.equal(entries.get(key), record)
+  const failing = { getItem: () => { throw Error('unavailable') }, removeItem: () => { throw Error('unavailable') } }
+  let asked = 0
+  assert.equal(schedule.setAsideDamaged(() => { asked++; return true }, failing), false)
+  assert.equal(asked, 0)
+  const good = new Map([[key, JSON.stringify({ draft, hold })]])
+  assert.equal(schedule.setAsideDamaged(() => { asked++; return true }, raw(good)), true)
+  assert.equal(asked, 0)
+  assert.ok(good.has(key))
+  // Another window replaced the record while the copy was saved: leave its record alone.
+  const moved = new Map([[key, record]])
+  assert.equal(schedule.setAsideDamaged(() => { moved.set(key, JSON.stringify({ draft, hold })); return true }, raw(moved)), true)
+  assert.ok(moved.has(key))
+})
 test('corrupt helper choices cannot silently replace a saved scheduled draft', () => {
   for (const helper of [false, null, {}, { id: '', version: '1' }, { id: 'm', version: 1 }, { id: 'm', version: '' }]) {
     const keep = memory()

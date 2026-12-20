@@ -166,6 +166,41 @@ async fn handoff_recovery_requires_the_matching_destination_account() {
     let (mut t, mut x) = w.e.store.tasks().unwrap().pop().unwrap();
     handoff::recover(&w.e, &mut t, &mut x);
     original_route(&t, &x);
-    assert_eq!(t.state, TaskState::Failed);
-    assert!(x.pending_handoff.is_some());
+    assert_eq!(t.state, TaskState::Stopped);
+    assert!(x.pending_handoff.is_none());
+    assert!(t.problem.as_ref().unwrap().text.contains("didn't finish"));
+}
+
+// The chat write failed, but a later line took the move's place. A restart
+// must not keep refusing the task.
+#[tokio::test]
+async fn handoff_restart_clears_a_stage_whose_move_was_never_saved() {
+    let tmp = tempfile::tempdir().unwrap();
+    let w = original(tmp.path());
+    let route = stage(&w, tmp.path());
+    let note = Body::Note {
+        text: "Savrion couldn't save the handoff.".into(),
+    };
+    let event =
+        w.e.store
+            .append(&w.task.id, &w.task.chat, w.extra.turn, None, note)
+            .unwrap();
+    assert_eq!(event.seq, route.seq);
+    for restart in 0..2 {
+        let (mut t, mut x) = w.e.store.tasks().unwrap().pop().unwrap();
+        handoff::recover(&w.e, &mut t, &mut x);
+        original_route(&t, &x);
+        assert!(x.pending_handoff.is_none(), "restart {restart}");
+        assert_eq!(t.state, TaskState::Stopped);
+        assert!(
+            w.e.store
+                .tasks()
+                .unwrap()
+                .pop()
+                .unwrap()
+                .1
+                .pending_handoff
+                .is_none()
+        );
+    }
 }

@@ -18,17 +18,42 @@ pub fn data() -> PathBuf {
     std::path::absolute(&folder).unwrap_or(folder)
 }
 
+/// The window calls this first, so it can show why it can't start.
+#[cfg(unix)]
+pub fn checked_data() -> Result<PathBuf, String> {
+    static DATA: std::sync::OnceLock<Result<PathBuf, String>> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| {
+        private_data(var("SAVRION_DATA"), var("HOME"))
+            .map_err(|why| format!("Savrion can't open a private data folder. {why}"))
+    })
+    .clone()
+}
+
 /// Both programs call this before writing a log, taking a lock or reading the engine address.
 #[cfg(unix)]
 pub fn data() -> PathBuf {
-    static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    DATA.get_or_init(|| {
-        private_data(var("SAVRION_DATA"), var("HOME")).unwrap_or_else(|why| {
-            eprintln!("Savrion can't open a private data folder. {why}");
-            std::process::exit(1)
-        })
+    checked_data().unwrap_or_else(|why| {
+        eprintln!("{why}");
+        std::process::exit(1)
     })
-    .clone()
+}
+
+/// The existing part of a path without links, then the missing rest.
+/// A home behind a link (automounted, network or relocated) is normal. From
+/// here on only the real folders are checked and used, so a link can't change later.
+#[cfg(unix)]
+fn without_links(path: &Path) -> std::io::Result<PathBuf> {
+    let (mut at, mut rest) = (path, vec![]);
+    loop {
+        match std::fs::canonicalize(at) {
+            Ok(real) => return Ok(rest.into_iter().rev().fold(real, |p, name| p.join(name))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                rest.push(at.file_name().ok_or_else(denied)?);
+                at = at.parent().ok_or(e)?;
+            }
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -75,6 +100,9 @@ fn private_data(given: Option<PathBuf>, home: Option<PathBuf>) -> std::io::Resul
             "Choose a folder with a single-line UTF-8 path and no .. components.",
         ));
     }
+    let parent = without_links(parent)?;
+    let data = parent.join(data.file_name().ok_or_else(denied)?);
+    let parent = parent.as_path();
     // Let this target's Unix socket implementation check the full byte length
     // before creating folders or changing permissions on an existing profile.
     std::os::unix::net::SocketAddr::from_pathname(data.join("engine.sock"))?;
@@ -195,7 +223,7 @@ fn check_entries(data: &Path, user: libc::uid_t, migrate: bool) -> std::io::Resu
         "auto",
     ];
     missing.extend(directories);
-    let (mut empty, mut list, mut chats) = (true, false, false);
+    let (mut empty, mut list, mut chats, mut started) = (true, false, false, true);
     for entry in fs::read_dir(data)? {
         let entry = entry?;
         let info = match fs::symlink_metadata(entry.path()) {
@@ -223,9 +251,11 @@ fn check_entries(data: &Path, user: libc::uid_t, migrate: bool) -> std::io::Resu
         empty = false;
         list |= name == "list.jsonl" && info.is_file();
         chats |= name == "chats" && info.is_dir();
+        // An engine that started once and stopped leaves only these.
+        started &= name == "engine.log" || name == "engine.lock";
     }
     // Tighten an old default only when empty or recognizable as an existing chat store.
-    if migrate && !empty && !(list && chats) {
+    if migrate && !empty && !(list && chats) && !started {
         return Err(denied());
     }
     for slot in missing {
@@ -282,7 +312,8 @@ mod tests {
     }
 
     fn sandbox() -> tempfile::TempDir {
-        let tmp = tempfile::tempdir().unwrap();
+        // Linkless, as Savrion returns it (/var is a link on macOS).
+        let tmp = tempfile::tempdir_in(fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         set_mode(tmp.path(), 0o700);
         tmp
     }
@@ -571,6 +602,38 @@ mod tests {
         set_mode(&data, 0o700);
         assert!(private_data(None, Some(tmp.path().into())).is_err());
         assert_eq!(fs::read_to_string(data).unwrap(), "kept");
+    }
+
+    #[test]
+    fn a_home_behind_a_link_is_accepted_and_used_without_the_link() {
+        let tmp = sandbox();
+        let real = tmp.path().join("real-home");
+        fs::create_dir(&real).unwrap();
+        set_mode(&real, 0o700);
+        let home = tmp.path().join("home");
+        symlink(&real, &home).unwrap();
+        let data = private_data(None, Some(home.clone())).unwrap();
+        assert_eq!(data, fs::canonicalize(&real).unwrap().join(".savrion"));
+        assert_eq!(mode(&data), 0o700);
+        let explicit = private_data(Some(home.join("nested/data")), None).unwrap();
+        assert_eq!(
+            explicit,
+            fs::canonicalize(&real).unwrap().join("nested/data")
+        );
+    }
+
+    #[test]
+    fn an_old_folder_with_only_a_log_and_lock_becomes_private() {
+        let tmp = sandbox();
+        let data = tmp.path().join(".savrion");
+        fs::create_dir(&data).unwrap();
+        for name in ["engine.log", "engine.lock"] {
+            fs::write(data.join(name), "").unwrap();
+            set_mode(&data.join(name), 0o644);
+        }
+        set_mode(&data, 0o755);
+        assert!(private_data(None, Some(tmp.path().into())).is_ok());
+        assert_eq!(mode(&data), 0o700);
     }
 
     #[test]
