@@ -29,7 +29,7 @@ await withEdge(async (p) => {
   await p.size(1440, 900)
 
   // Nothing to say: no line, and without a place to look no buttons either.
-  await load('?full&still'); assert.equal(await text('.upd'), null); await general(); assert.match(await text('[aria-label=Updates]'), /Savrion 0\.1\.0/); assert.equal(await p.run(`document.querySelectorAll('[aria-label=Updates] button').length`), 0)
+  await load('?full&still'); assert.equal(await text('.upd'), null); await general(); assert.match(await text('[aria-label=Updates]'), /Savrion 0\.1\.0/); assert.equal(await p.run(`document.querySelectorAll('[aria-label=Updates] button').length`), 0); assert.match(await text('[aria-label=Updates]'), /doesn’t look for new versions/); assert.doesNotMatch(await text('[aria-label=Updates]'), /installed/)
 
   // One is ready. It says so in one line, and nothing opens by itself.
   await load('?full&still&newversion'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /Restart to update\s+Savrion 0\.2\.0 is ready/); assert.equal(await text('[role=dialog]'), null); await shot('line')
@@ -91,8 +91,13 @@ await withEdge(async (p) => {
   await load('?full&still&upd=gone'); await general(); await click('[aria-label=Updates] .upd-why .b', 'Check again'); assert.equal((await asked()).at(-1).do, 'look')
   // A broken download on an automatic check is calm, stays in Settings, and offers to download again.
   await load('?full&still&upd=broken'); assert.equal(await text('.upd'), null); await general(); assert.equal(await p.run(`document.querySelector('[aria-label=Updates] .upd-why').getAttribute('role')`), 'status'); assert.match(await text('[aria-label=Updates]'), /Download again/)
-  // A copy that wasn't installed says why, and offers nothing to click.
-  await load('?full&still&upd=cant'); await general(); assert.match(await text('[aria-label=Updates]'), /wasn’t installed/); assert.equal(await p.run(`document.querySelectorAll('[aria-label=Updates] .b').length`), 0)
+  // A copy that wasn't installed says why, and where an installed one comes from.
+  await load('?full&still&upd=cant'); await general(); assert.match(await text('[aria-label=Updates]'), /wasn’t installed/); assert.deepEqual(await p.run(`[...document.querySelectorAll('[aria-label=Updates] .b')].map((b) => b.innerText)`), ['Get the installer'])
+  await click('[aria-label=Updates] .b', 'Get the installer'); assert.deepEqual(await p.run(`window.opened`), ['https://github.com/savrion-app/savrion/releases/latest']); assert.deepEqual(await asked(), [])
+  // A window from before `kind` can't tell this from a build of its own: no link.
+  await load('?full&still&upd=cant&oldkind'); await general(); assert.match(await text('[aria-label=Updates]'), /wasn’t installed/); assert.equal(await p.run(`document.querySelectorAll('[aria-label=Updates] .b').length`), 0)
+  // The words alone still tell a failed install apart.
+  await load('?full&still&noinstall&oldkind'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /didn’t install\s+You still have 0\.1\.0/)
 
   // The window asks whether something is typed, before it goes on by itself.
   await load('?full&still&newversion'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await p.run(`Object.keys(localStorage).filter((k) => k.startsWith('draft:')).forEach((k) => localStorage.removeItem(k))`); const typed = async () => { await p.run(`askTyped()`); await wait(100); return p.run(`updatesAsked.filter((w) => w.do === 'typed').at(-1)`) }

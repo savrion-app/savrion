@@ -1,9 +1,9 @@
 import './update.css'
 import { B, clock } from './kit/kit'
 import { Line, Switch } from './setkit'
-import { useWorld } from './store'
+import { shell, useWorld } from './store'
 import { Bar, Notes, Orb, Problem, waitsForTask } from './update'
-import { installNow, lookNow, openNew, phaseOf, update, type Updates, updatesNow, useUpdates, whyOf } from './updates'
+import { installerAt, installNow, lookNow, openNew, phaseOf, update, type Updates, updatesNow, useUpdates, whyOf } from './updates'
 
 /// Settings, General: which version this is, how it goes with a newer one, and what to do next.
 export function UpdateHeader() {
@@ -24,6 +24,8 @@ export function UpdateHeader() {
       {(busy || phase === 'installing') && <Bar p={phase === 'getting' ? u.part : undefined} label={phase === 'getting' ? 'How much of the new version is downloaded' : phase === 'installing' ? 'Restarting' : 'Looking for a new version'} />}
       {u.unsaved && <span role="alert" className="upd-unsaved">Savrion couldn’t save this choice. It may change back next time you open Savrion.</span>}
     </div>
+    {/* Only when the desktop window says so: a build of its own (no `kind`) has no installer to point at. */}
+    {!u.can && u.kind === 'uninstalled' && <div className="version-actions"><B h={32} icon="external-link" title="The newest installer, on GitHub" onClick={() => void shell()?.openUrl(installerAt)}>Get the installer</B></div>}
     {u.can && <div className="version-actions">
       {u.unsaved && <B k="gho" onClick={() => void update({ do: 'on', on: u.on })}>Retry</B>}
       {phase === 'waiting' ? <B k="gho" h={32} onClick={() => void update({ do: 'cancel' })}>Don’t restart</B>
@@ -46,7 +48,8 @@ export function UpdatePreference() {
 function says(u: Updates) {
   const works = u.calm?.works ?? []
   switch (phaseOf(u)) {
-    case 'cant': return 'This copy wasn’t installed, so it doesn’t look for new versions.'
+    // Null: the desktop window knows of no place to look. Missing: a window too old to say why.
+    case 'cant': return u.kind === null ? 'This copy doesn’t look for new versions.' : 'This copy wasn’t installed, so it doesn’t look for new versions.'
     case 'looking': return 'Asking GitHub for the newest version…'
     case 'getting': return `Downloading the new version, ${u.part}%. You can keep working.`
     case 'installing': return 'Savrion is restarting. It closes, installs and opens again.'

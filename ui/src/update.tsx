@@ -36,7 +36,7 @@ export function NewVersion() {
   }} /> : null
 }
 /// A restart that didn't happen, or an install that didn't work. Only these come to the sidebar: the rest waits in Settings.
-const restartish = (why: Why) => why.kind === 'install' || why.kind === 'drafts' || why.kind === 'engine'
+const restartish = (why: Why) => why.kind === 'install' || why.kind === 'drafts' || why.kind === 'engine' || why.kind === 'quitting' || why.kind === 'start'
 /// One name, and how many more.
 const named = (all: string[]) => `“${all[0]}”${all.length > 1 ? ` and ${all.length - 1} more` : ''}`
 const waits = (u: Updates) => (u.calm?.works.length ? `Until ${named(u.calm.works)} ${u.calm.works.length > 1 ? 'are' : 'is'} done` : 'Until you stop typing')

@@ -10,7 +10,11 @@ export type Updates = {
   /** False: there is no place to look yet, or this copy wasn't installed. */ can: boolean; on: boolean; version: string
   unsaved?: boolean; doing: 'looking' | 'getting' | 'waiting' | 'installing' | null; /** How much is here, of 100. */ part: number
   ready: New | null; looked: number | null; problem: string | null; /** What works, or what would end, after you chose to restart. */ calm: Calm | null; /** This version came just now. */ done: New | null
+  /** Which problem `problem` is. `uninstalled` also comes alone, with `can: false`: there is a place to look, but this copy wasn't installed.
+   * Null: no problem. Missing: a desktop window older than this field. */ kind?: Kind | null
 }
+/// The kinds of apps/desktop/src/update.rs `Kind`.
+export type Kind = 'offline' | 'pending' | 'unlisted' | 'broken' | 'unsigned' | 'room' | 'save' | 'install' | 'drafts' | 'engine' | 'quitting' | 'gone' | 'changed' | 'start' | 'uninstalled'
 export type UpdateDo = { do: 'state' | 'look' | 'cancel' | 'seen' } | { do: 'on'; on: boolean } | { do: 'install'; anyway: boolean } | { do: 'typed'; probe?: number; any: boolean; now: boolean; saving?: boolean }
 
 let now: Updates | null = null, begun = false
@@ -41,27 +45,50 @@ export const openNew = (open = true) => { asked.open = open; asked.s.fire() }
 
 /// Where the notes of one version are. The same repository the desktop window looks in (apps/desktop/src/update/source.rs).
 export const notesOf = (version: string) => `https://github.com/savrion-app/savrion/releases/tag/v${version.replace(/^v/, '')}`
-/// What went wrong, read from the desktop window's words (update.rs). `text`: the reason in plain words. `step`: the one safe thing to do next.
-/// `calm`: nothing is wrong with this computer, it only has to wait.
-export type Why = { kind: 'offline' | 'pending' | 'broken' | 'unsigned' | 'room' | 'save' | 'install' | 'drafts' | 'engine' | 'other'
-  title: string; text: string; step: { t: string; do: 'look' | 'install' } | null; calm: boolean }
+/// Where an installed copy comes from.
+export const installerAt = 'https://github.com/savrion-app/savrion/releases/latest'
+/// What went wrong, from the desktop window's `kind` (update.rs), or from its words when an older window sends none.
+/// `text`: the reason in plain words. `step`: the one safe thing to do next. `calm`: nothing is wrong with this computer, it only has to wait.
+export type Why = { kind: Kind | 'other'; title: string; text: string; step: { t: string; do: 'look' | 'install' } | null; calm: boolean }
 /// `on: false`: Savrion doesn't look by itself, so no text may promise that it tries again.
-export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version'> & { on?: boolean }): Why {
+export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version'> & { on?: boolean; kind?: Kind | null }): Why {
   const again = { t: 'Check again', do: 'look' } as const, retry = u.ready ? { t: 'Try again', do: 'install' } as const : again, look = { t: 'Try again', do: 'look' } as const
   const is = (title: string, text: string, step: Why['step'], calm = false) => ({ title, text, step, calm })
   const self = u.on !== false
-  if (/no connection/i.test(problem)) return { kind: 'offline', ...is('Couldn’t check for new versions', `There is no connection to GitHub right now.${self ? ' Savrion tries again by itself later.' : ''}`, look, true) }
-  if (/isn.t available yet/i.test(problem)) return { kind: 'pending', ...is('The new version isn’t out yet', `Its installer isn’t on GitHub yet.${self ? ' Savrion looks again by itself later.' : ''}`, again, true) }
-  if (/didn.t come in whole/i.test(problem)) return { kind: 'broken', ...is('The download stopped halfway', `What came in was thrown away, and nothing of it ran.${self ? ' Savrion tries again tomorrow, or now if you ask.' : ''}`, { t: 'Download again', do: 'look' }, true) }
-  if (/wasn.t signed/i.test(problem)) return { kind: 'unsigned', ...is('A download was thrown away', 'It wasn’t signed by the makers of Savrion, so nothing of it ran. Your copy is as it was.', again) }
-  if (/not enough room/i.test(problem)) return { kind: 'room', ...is('The disk is full', 'There isn’t enough room on this disk for the new version. Free some space, then try again.', look) }
-  if (/couldn.t be saved/i.test(problem)) return { kind: 'save', ...is('The new version couldn’t be saved', problem, look) }
-  const failed = /^Savrion (\S+) couldn.t be installed/i.exec(problem)
-  if (failed) return { kind: 'install', ...is(`Savrion ${failed[1]} didn’t install`, `Nothing on this computer changed. You can try again now${self ? ', or Savrion tries again by itself tomorrow' : ''}.`, retry) }
-  // A draft that is still being saved only has to wait a moment: nothing is wrong.
-  if (/draft/i.test(problem)) return { kind: 'drafts', ...is('Savrion didn’t restart', problem, retry, true) }
-  if (/engine/i.test(problem)) return { kind: 'engine', ...is('Savrion didn’t restart', problem, retry) }
-  return { kind: 'other', ...is('The update stopped', problem, again) }
+  const kind = u.kind ?? kindOf(problem), tried = /^Savrion (\S+) couldn.t be installed/i.exec(problem)?.[1] ?? u.ready?.version
+  switch (kind) {
+    case 'offline': return { kind, ...is('Couldn’t check for new versions', `There is no connection to GitHub right now.${self ? ' Savrion tries again by itself later.' : ''}`, look, true) }
+    case 'pending': return { kind, ...is('The new version isn’t out yet', `Its installer isn’t on GitHub yet.${self ? ' Savrion looks again by itself later.' : ''}`, again, true) }
+    case 'unlisted': return { kind, ...is('Couldn’t check for new versions', 'The list of versions isn’t on GitHub right now.', look, true) }
+    case 'broken': return { kind, ...is('The download stopped halfway', `What came in was thrown away, and nothing of it ran.${self ? ' Savrion tries again tomorrow, or now if you ask.' : ''}`, { t: 'Download again', do: 'look' }, true) }
+    case 'unsigned': return { kind, ...is('A download was thrown away', 'It wasn’t signed by the makers of Savrion, so nothing of it ran. Your copy is as it was.', again) }
+    case 'room': return { kind, ...is('The disk is full', 'There isn’t enough room on this disk for the new version. Free some space, then try again.', look) }
+    case 'save': return { kind, ...is('The new version couldn’t be saved', problem, look) }
+    case 'install': return { kind, ...is(tried ? `Savrion ${tried} didn’t install` : 'The update didn’t install', `Nothing on this computer changed. You can try again now${self ? ', or Savrion tries again by itself tomorrow' : ''}.`, retry) }
+    // A draft that is still being saved only has to wait a moment: nothing is wrong.
+    case 'drafts': return { kind, ...is('Savrion didn’t restart', problem, retry, true) }
+    case 'quitting': return { kind, ...is('Savrion didn’t restart', problem, retry, true) }
+    case 'engine': return { kind, ...is('Savrion didn’t restart', problem, retry) }
+    // The download is still here, so trying the install again is safe.
+    case 'start': return { kind, ...is('Savrion didn’t restart', problem, retry) }
+    case 'changed': return { kind, ...is('A download was thrown away', problem, again) }
+    case 'uninstalled': return { kind, ...is('This copy can’t update', 'It wasn’t installed, so it doesn’t look for new versions.', null) }
+    case 'gone': return { kind, ...is('The update stopped', problem, again) }
+    default: return { kind: 'other', ...is('The update stopped', problem, again) }
+  }
+}
+/// The words of a desktop window older than `kind`.
+function kindOf(problem: string): Kind | null {
+  if (/no connection/i.test(problem)) return 'offline'
+  if (/isn.t available yet/i.test(problem)) return 'pending'
+  if (/didn.t come in whole/i.test(problem)) return 'broken'
+  if (/wasn.t signed/i.test(problem)) return 'unsigned'
+  if (/not enough room/i.test(problem)) return 'room'
+  if (/couldn.t be saved/i.test(problem)) return 'save'
+  if (/^Savrion (\S+) couldn.t be installed/i.test(problem)) return 'install'
+  if (/draft/i.test(problem)) return 'drafts'
+  if (/engine/i.test(problem)) return 'engine'
+  return null
 }
 
 /// What to show, from what the desktop window says. Pure, so the unit test can go through every one.

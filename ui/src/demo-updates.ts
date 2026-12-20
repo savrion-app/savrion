@@ -1,5 +1,5 @@
 import type { Link } from './link'
-import type { Updates } from './updates'
+import type { Kind, Updates } from './updates'
 
 /// The desktop window's part of updates, played. `?newversion`: one is ready. `&busywork`: a task works. `&serves`: a program runs.
 /// `?updated`: this version came just now. `?looks`: Check now finds one. `?noinstall`: it didn't work. `?noupdates`: no place to look.
@@ -22,10 +22,15 @@ export function updatesOf(on: (k: string) => boolean, title: () => string | unde
     failed: failure('0.2.0'), gone: failure('0.2.0'),
     drafts: 'A draft hasn’t been saved yet. Try again in a moment.',
   }
+  // As the desktop window names them. `&oldkind`: a window from before `kind`, which only sends the words.
+  const kinds: Record<string, Kind> = { offline: 'offline', pending: 'pending', broken: 'broken', unsigned: 'unsigned', room: 'room', failed: 'install', gone: 'install', drafts: 'drafts', cant: 'uninstalled' }
+  const kindOf = (s: string | null | undefined): Pick<Updates, 'kind'> => (on('oldkind') ? {} : { kind: s ? kinds[s] ?? null : null })
   const busyTitle = 'Fix double charge on retry'
   let u: Updates = { can: all, on: state !== 'off', version: on('updated') ? '0.2.0' : '0.1.0', doing: null, part: 0,
     ready: on('newversion') || on('noinstall') || ['failed', 'drafts', 'waiting', 'installing', 'long'].includes(state ?? '') ? ready : null,
-    looked: all && state !== 'unknown' ? Date.now() - 3.6e6 : null, problem: on('noinstall') ? failure('0.2.0') : problems[state ?? ''] ?? null, calm: null, done: on('updated') ? ready : null }
+    looked: all && state !== 'unknown' ? Date.now() - 3.6e6 : null, problem: on('noinstall') ? failure('0.2.0') : problems[state ?? ''] ?? null, calm: null, done: on('updated') ? ready : null,
+    // `?noupdates`: no place to look at all. `?upd=cant`: a place to look, but this copy wasn't installed.
+    ...kindOf(on('noinstall') ? 'failed' : state) }
   if (state === 'looking') u = { ...u, doing: 'looking' }
   if (state === 'getting') u = { ...u, doing: 'getting', part: 62 }
   if (state === 'waiting') u = { ...u, doing: 'waiting', calm: { works: [busyTitle], runs: [], waits: [], soon: false } }
@@ -47,16 +52,16 @@ export function updatesOf(on: (k: string) => boolean, title: () => string | unde
           const finds = on('looks') || ['broken', 'room', 'gone', 'unsigned', 'pending'].includes(state ?? '')
           // `&slowget`: slow enough to look at the download.
           const slow = on('slowget') ? 60 : 1
-          setTimeout(() => to(on('nonet') ? { doing: null, problem: problems.offline } : finds ? { doing: 'getting', part: 12 } : { doing: null, looked: Date.now() }), 300)
+          setTimeout(() => to(on('nonet') ? { doing: null, problem: problems.offline, ...kindOf('offline') } : finds ? { doing: 'getting', part: 12 } : { doing: null, looked: Date.now() }), 300)
           if (finds && !on('nonet')) for (const [at, part] of [[500, 40], [700, 62], [850, 100]]) setTimeout(() => to({ part }), at * (part > 62 ? slow : 1))
           if (finds && !on('nonet')) setTimeout(() => to({ doing: null, ready, looked: Date.now() }), 900 * slow)
-          return to({ doing: 'looking', problem: null })
+          return to({ doing: 'looking', problem: null, ...kindOf(null) })
         }
         case 'install': {
           if (!u.ready || u.doing) return u
-          if (on('busywork')) return to({ doing: 'waiting', problem: null, calm: { ...calm, works: [title() ?? 'fix it'] } })
+          if (on('busywork')) return to({ doing: 'waiting', problem: null, ...kindOf(null), calm: { ...calm, works: [title() ?? 'fix it'] } })
           if (on('serves') && !w.anyway) return to({ calm: { ...calm, runs: ['localhost:5173'] } })
-          return to({ doing: 'installing', problem: null, calm: null })
+          return to({ doing: 'installing', problem: null, ...kindOf(null), calm: null })
         }
         default: return u
       }
