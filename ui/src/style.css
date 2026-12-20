@@ -420,3 +420,4 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .queue.shut { min-height: 0 !important; overflow: visible } .q.q-all { width: 100%; gap: 8px; padding: 0 8px 0 10px; color: var(--d); background: var(--h); text-align: start; cursor: pointer } .q.q-all:hover { background: var(--f) } .q.q-all > .i { flex: none } .q.q-all b { flex: none; color: var(--t); font-weight: 500; animation: rise 200ms var(--ease) } .q.q-all small { flex: none; font-size: 12rem } .q.q-all .q-tw { rotate: 180deg; transition: translate 160ms var(--ease) } .q.q-all:hover .q-tw { translate: 0 -1px }
 .queue h3 { display: flex; align-items: center; min-height: 18rem } .queue h3 .q-fold { margin: -4px 0 -4px auto; color: var(--d) }
 @media (prefers-reduced-motion: reduce) { .q.q-all b { animation: none } }
+.nav.use > .use-l { flex: none; display: grid; place-items: center; width: 16rem; height: 16rem } .nav.use > .use-l + span { min-width: 48rem }

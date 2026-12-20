@@ -4,7 +4,11 @@ import { B } from './kit/kit'
 import { shell } from './store'
 
 export function GetCodex() {
-  return <B h={28} icon="external-link" title="Open OpenAI’s instructions for installing Codex CLI on Windows" onClick={() => shell()?.openUrl('https://developers.openai.com/codex/cli/')}>Get Codex CLI</B>
+  return <B h={28} icon="external-link" title="Open OpenAI’s instructions for installing Codex CLI on Windows" onClick={() => shell()?.openUrl('https://learn.chatgpt.com/docs/codex/cli')}>Get Codex CLI</B>
+}
+
+export function GetClaude() {
+  return <B h={28} icon="external-link" title="Open Anthropic’s guide for installing Claude Code on Windows" onClick={() => shell()?.openUrl('https://code.claude.com/docs/en/setup')}>Get Claude Code</B>
 }
 
 /// The sign-in of an agent, read only when one isn't signed in.

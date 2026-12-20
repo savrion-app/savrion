@@ -6,7 +6,7 @@ import type { Call } from './types'
 import { tell } from './ask'
 import { type Choice, Composer, attachmentDestination, draftDestination, followStart } from './composer'
 import { Chips } from './files'
-import { afterPlan, choseMode, FirstMode, lastChoice, ModeLine } from './first'
+import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
 import { Mark } from './kit/kit'
 import { Planet } from './kit/planet'
 import { piece } from './part'
@@ -55,6 +55,10 @@ export function AddProject({ done }: { done: (p: Project) => void }) {
 
 /// What Claude Code and Codex have on this computer, asked once: at the very first start.
 const Welcome = piece(() => import('./set-old').then((m) => m.Welcome))
+/// The choice of how much agents may decide: only at the very first start, so it loads then. Its place is kept.
+const FirstMode = piece<{ value?: Setting; set?: (s: Setting) => void }>(() => import('./firstmode').then((m) => m.FirstMode), () => <div className="first-m" aria-hidden style={{ minHeight: '30rem' }} />)
+/// At the first start, under the box: what the one permission control in the box means, in one line.
+const FirstLine = piece<{ value: Setting }>(() => import('./firstmode').then((m) => m.FirstLine), () => <div className="first-m short" aria-hidden style={{ minHeight: '24rem' }} />)
 
 const NotReady = lazy(() => import('./notready').then((m) => ({ default: m.NotReady })))
 
@@ -62,6 +66,11 @@ const Brings = piece(() => import('./brought').then((m) => m.BroughtLine))
 const PayLine = piece(() => import('./pays').then((m) => m.PayLine))
 
 const NoGit = lazy(() => import('./computer').then((m) => ({ default: m.NoGit })))
+
+/// While Savrion is new to you: every agent with what it needs, and examples under the box. Its place is kept while it loads.
+type AgentsProps = { chosen: AgentKind; account: string; pressed: number; n: number }
+const AgentsAtStart = piece<AgentsProps>(() => import('./firstrun').then((m) => m.AgentsAtStart), ({ n }) => <section className="fr" aria-hidden style={{ minHeight: `${30 + n * 62}rem` }} />)
+const Examples = piece(() => import('./firstrun').then((m) => m.Examples))
 
 const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 
@@ -89,6 +98,8 @@ function StartForm({ reset }: { reset: () => void }) {
   useLayoutEffect(() => { drop.folder = (folder) => { void tell({ cmd: 'project.add', args: { folder } }).then((r) => { if (r?.is === 'project') setPid(r.project.id) }); return true }; return () => { drop.folder = undefined } }, [pid])
   // The very first time: no folder and no chat yet.
   const p = w.projects.get(pid), first = w.ready && !w.projects.size && ![...w.tasks.values()].some((t) => !t.deleted)
+  // No task made here yet: chats brought over from Claude Code or Codex don't count.
+  const intro = w.ready && ![...w.tasks.values()].some((t) => !t.deleted && !t.put?.from)
   const [greet, setGreet] = useState(() => !keep.get('greeted', false)), hi = first && greet
   const [once, setOnce] = useState(''), how = p ? works[p.id] ?? usually(p.id) ?? p.works ?? 'folder' : 'alone'
   useSignal(agentPrefs.s)
@@ -160,6 +171,7 @@ function StartForm({ reset }: { reset: () => void }) {
     if (missingAccount && c.agent === kind) setAcc({ ...acc, [kind]: '' })
     change(c)
   }
+  // Only before bringing chats over. At the first start itself the box has the one control, and a line under it says what it means.
   const mode = first && <FirstMode value={now.setting} set={(setting) => change({ setting })} />
   if (hi) return <Welcome mode={mode} setting={now.setting} done={(id) => { keep.set('greeted', true); setGreet(false); if (id) setPid(id); setTimeout(() => act.focus?.()) }} />
   if (sent) return <div key="sent" className="chat" data-part="chat">
@@ -180,10 +192,10 @@ function StartForm({ reset }: { reset: () => void }) {
   return (
     <div className="start" data-part="chat">
       <div className="sky low" aria-hidden><div><Planet id="st" w={3600} h={420} top={300} R={1500} k={2} light={isLight()} /></div></div>
-      <div className="start-in">
+      <div className={intro ? 'start-in fr-in' : 'start-in'}>
         <h1>{first ? 'What do you want to work on?' : hello()}</h1>
-        {mode}
-        {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
+        {intro && <AgentsAtStart chosen={kind} account={account} pressed={pressed} n={w.all.filter((a) => a.kind !== 'fake').length} />}
+        {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && !(intro && w.all.some((a) => a.kind === bad.kind)) && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
         {w.git && <Suspense fallback={null}><NoGit /></Suspense>}
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
         <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} down above={<>{p && <Brings project={p.id} />}{info && agentTells(info) ? <PayLine a={info} /> : first || mine.setting ? undefined : <ModeLine setting={now.setting} />}</>}
@@ -219,6 +231,8 @@ function StartForm({ reset }: { reset: () => void }) {
             void open()
             return true
           }} />
+        {first && <FirstLine value={now.setting} />}
+        {intro && <Examples project={p ? p.name : null} />}
         {p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
         <RecoveredStarts />
         {first && <FirstWays set={setPid} />}

@@ -21,13 +21,13 @@ await withEdge(async (p) => {
   did('the first warning fits in a small window even with setup help')
   await p.size(1440, 900)
 
-  // ---------- the first start: the choice is there, and Full access is chosen
+  // ---------- the first start: one control, the one in the box, Full access chosen, and one line under the box that says it
   await fresh('empty')
-  await until(p, `document.querySelectorAll('.first-m [role=radio]').length`, 'the choice'); assert.deepEqual(await many('.first-m [role=radio]'), ['Full access', 'Automatic', 'Ask me'])
-  assert.equal(await text('.first-m [aria-checked=true]'), 'Full access'); assert.match(await text('.first-m p'), /Agents can run anything on this computer without asking\. You can change this any time\./)
-  await p.run(`document.querySelector('.first-m [aria-checked=true]').focus()`); await p.key('ArrowRight'); await p.key('ArrowRight'); assert.equal(await text('.first-m [aria-checked=true]'), 'Ask me'); assert.match(await text('.first-m p'), /before every edit/)
+  await until(p, `document.querySelector('.first-m.short p')`, 'the line'); assert.equal(await p.run(`document.querySelectorAll('.start [role=radiogroup]').length`), 0, 'one permission control: the one in the box')
+  assert.equal(await setting(), 'Full access'); assert.match(await text('.first-m p'), /Agents run anything without asking/); assert.match(await p.run(`document.querySelector('.first-m p').title`), /Agents can run anything on this computer without asking\. You can change this any time\./)
+  await named('.first-m .b', 'Change'); await named('.mode', 'Ask me'); assert.equal(await setting(), 'Ask me'); assert.match(await text('.first-m p'), /before every edit/)
   await p.open('?full&keep', true); await until(p, `document.querySelector('[aria-label^="Setting:"]')`, 'the box'); assert.equal(await setting(), 'Ask me'); assert.equal(await text('.mode-l'), '')
-  did('the first start has the choice, with the arrow keys too, and it counts for the first task')
+  did('the first start has one control, in the box, a line under it says what it means, and it counts for the first task')
 
   // ---------- someone who was past the first start: one line, that is in nobody's way
   await fresh('full'); assert.equal(await setting(), 'Full access'); assert.match(await text('.mode-l'), /Agents can run anything/)

@@ -16,6 +16,8 @@ Draft recovery tests simulate overlapping additions, edits and removals, failed 
 
 Hosted Linux and macOS checks passed on `daad340`. The built-in browser and automatic updates still require Windows. Desktop use and installation on Mac and Linux remain unverified. Offline Linux tests check the X11 and Wayland trial scripts with simulated inputs. Both still need a disconnected Linux test machine. Linux package tests cover temporary inputs, including the three workspace licence fallbacks. Check the full notice file with the real Linux dependency graph before distribution. The picture bridge has synthetic coverage on Windows, Linux and Mac. Test real image drops, pastes and restored previews after reopening the app on WebKit. The Mac dependency collector has synthetic coverage. Review the real per-architecture output and the upstream objc2 Apple SDK warning before distribution.
 
+The first start lists every agent with its state and one action, and examples under the box. Headless demo tests cover it, but not a real window with real agents. The install links and the sign-in and payment facts per agent were not checked against the providers' current pages. Offline comes from Windows' own network state: a network that blocks the agents still counts as online.
+
 **Run Savrion as a standard user.** Agents and programs they start can use your Windows permissions. Keep a separate backup, review unfamiliar projects before running code, and use Ask me when you want to approve steps. See [Permissions](#how-much-an-agent-may-decide) and [Folder trust](#a-project-that-brings-its-own-git-settings).
 
 ## Next update under development

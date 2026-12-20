@@ -2,7 +2,7 @@ import './side-shortcuts.css'
 import { appShortcut, selectMore } from './command'
 import { type KeyboardEvent as Key, memo, type MouseEvent as Click, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { dragChat, SideTop } from './frame'
-import { B, count, cx, Icon, Mark, Menu, type MenuItem, Meter } from './kit/kit'
+import { AgentLogo, B, count, cx, Icon, Mark, Menu, type MenuItem, Meter } from './kit/kit'
 import { Planet } from './kit/planet'
 import { OverviewNav } from './nav'
 import { shownName, shownText } from './shown'
@@ -251,7 +251,8 @@ function Usage({ a }: { a: Seen }) {
   const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
   const details = usageTitle(a)
   return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, ${u.short || u.line}. ${details}. Open usage`} className={cx('nav use', u.tone && 'tight')} title={details} data-hover={u.line}>
-    <Meter p={u.pct} z={16} tone={u.tone} /><span title={name}>{name}</span>{u.short && <>{' '}<small className="use-say">{u.short}</small></>}</button>
+    {/* Nothing used yet: the agent's own logo, as an empty ring reads as something that is loading (firstrun). */}
+    {u.state !== 'fresh' ? <Meter p={u.pct} z={16} tone={u.tone} /> : <span className="use-l"><AgentLogo a={a.kind} z={15} /></span>}<span title={name}>{name}</span>{u.short && <>{' '}<small className="use-say">{u.short}</small></>}</button>
 }
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {
