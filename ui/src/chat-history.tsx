@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { B, clock, cx, Icon } from './kit/kit'
 import { Glide, hands } from './follow'
-import { asText, type Row } from './rows'
+import { asText, type Row, stopLines } from './rows'
 import { RowView } from './rowview'
 import { agentName, busy, type Chat, keep, useSignal } from './store'
 import { rowAt, spot } from './said'
@@ -40,8 +40,9 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   const [own, setOwn] = useState<string | null>(null), [far, setFar] = useState(false)
   // What you just sent shows at once, also before the engine has it.
   // The first message goes to the agent when the copy is ready, but it stands above that from the beginning.
-  const now = chat.mine.filter((m) => !m.waits), first = now.length || chat.helper ? null : firstOf(task, chat), early = !chat.rows.list.some((r) => r.k === 'me')
-  const soon: Row[] = first ? [{ k: 'me', key: 'q' + first.id, id: first.id, text: first.text, files: first.files, at: task.created, commit: null }] : now.map((m) => ({ k: 'me', key: m.key, id: m.key, text: m.text, files: m.files, at: m.at, commit: null }))
+  // One that couldn't be sent stays where it was, with what you can do about it.
+  const now = chat.mine.filter((m) => !m.waits || m.failed), first = now.some((m) => !m.failed) || chat.helper ? null : firstOf(task, chat), early = !chat.rows.list.some((r) => r.k === 'me')
+  const soon: Row[] = [...first ? [{ k: 'me', key: 'q' + first.id, id: first.id, text: first.text, files: first.files, at: task.created, commit: null } as const] : [], ...now.map((m): Row => ({ k: 'me', key: m.key, id: m.key, text: m.text, files: m.files, at: m.at, commit: null, unsent: m.failed && m }))]
   const all: Row[] = !soon.length ? chat.rows.list : early && chat.rows.list.some((r) => r.k === 'ready') ? [...soon, ...chat.rows.list] : [...chat.rows.list, ...soon]
   const [whole, setWhole] = useState(false), [pick, setPick] = useState<{ x: number; y: number; text: string } | null>(null)
   const [want] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.all[here] ?? null; met.add(chat); return w })
@@ -242,10 +243,12 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     if (a >= 0 && b > a) { if (a <= s.b && b >= s.a) parts[0] = [Math.min(a, s.a), Math.max(b, s.b)]; else if (b < s.a) parts.unshift([a, b]); else parts.push([a, b]) }
   }
   s.from = parts[0][0]
+  // A stop is said by its card, so the lines about it at the end don't say it again.
+  const quiet = task.state === 'stopped' && !chat.helper ? stopLines(all) : all.length
   for (const [n, [from, to]] of parts.entries()) { if (n) rows.push(<div key="between" aria-hidden style={{ height: s.pre[from] - s.pre[parts[0][1]] }} />); for (let i = from; i < to; i++) {
     const r = all[i]
     // What went wrong stands in the card below already.
-    const twice = !chat.helper && r.k === 'line' && r.icon === 'fail' && i === all.length - 1 && task.state === 'failed'
+    const twice = !chat.helper && r.k === 'line' && ((r.icon === 'fail' && i === all.length - 1 && task.state === 'failed') || (i >= quiet && task.state === 'stopped'))
     rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
   } }
   return (

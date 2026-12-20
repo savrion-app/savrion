@@ -46,3 +46,4 @@
 @media (prefers-reduced-motion: reduce) { .codebox .cb-more svg { transition: none } }
 :root[data-motion] .codebox .cb-more svg { transition: none }
 @media (forced-colors: active) { .codebox { border: 1px solid CanvasText } .codebox.diff .cl.add { border-left: 3px solid Highlight } .codebox.diff .cl.del { border-left: 3px dashed CanvasText } }
+/* A change of several files: the name of each above its lines. */ .codebox .cl.file { color: var(--t); font-family: var(--sans); font-size: 12.5rem; font-weight: 500; margin: 8px 0 2px } .codebox .cl.file:first-child { margin-top: 0 }

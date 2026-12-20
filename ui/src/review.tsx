@@ -9,13 +9,14 @@ import { noDiff, readDiff, useDiff } from './changes'
 import { Ghost, useFiles } from './panel'
 import { Path } from './row-tools'
 import { shown, shown as plain, shownName } from './shown'
-import { agentName, busy, chatOf, keep, shell, useSignal, useTask, world } from './store'
+import { agentName, busy, chatOf, keep, useSignal, useTask, world } from './store'
 import { clashing, intoOf, short } from './tasks'
 import { part } from './part'
 import { direct } from './works'
 import { keyOf, useSettings } from './theme'
 import type { FileChange, Problem, Task } from './types'
 import { Runs } from './runs-open'
+import { editAt } from './goto'
 import { Checks, notNow, runChecks, stopChecks, useChecks } from './checks'
 import { act, go, layerOpen, looked, medium, nextTask, readTo, say, scale, speak, tight, useUi, type View, view, waitingTasks } from './ui'
 
@@ -414,7 +415,7 @@ function Section({ as, task, f, from: since, box, parts, read, mark, eKey, cur, 
   return (
     <section ref={el} className={cx('sect', read && 'read')} aria-label={shownName(f.path)} data-path={f.path}>
       <header><Path p={f.path} /><Pm a={f.added} d={f.removed} /><span className="gap" />{/* The window only opens what is in the folder of the task. */}
-        {f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) && <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path)} />}<B icon={read ? 'check' : undefined} keys={read || !eKey ? undefined : keyOf('read')} aria-pressed={read} onClick={mark}>{read ? 'Read' : 'Mark as read'}</B></header>
+        {f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) && <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path, d ? firstOf(d) : null)} />}<B icon={read ? 'check' : undefined} keys={read || !eKey ? undefined : keyOf('read')} aria-pressed={read} onClick={mark}>{read ? 'Read' : 'Mark as read'}</B></header>
       {tight() && f.why && <p className="sect-why" dir="auto">{shown(f.why)}</p>}
       {none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="code">{body}</div> : <div style={{ height: (f.added + f.removed + 8) * h }}>{near && <Ghost n={6} />}</div>}
     </section>
@@ -456,4 +457,12 @@ const reviewFinds = (files: FileChange[], diffOf: (f: FileChange) => Promise<Dif
 }
 
 /// A file of the copy, in the user's own editor. Only the window can do that, and it checks again that the file is in the copy.
-const edit = (task: Task, path: string) => void shell()?.openEditor({ task: task.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file'))
+/// The first changed line as the file is now. Lines that were taken out: the line that now stands where they were.
+const firstOf = (d: Diff) => {
+  const i = d.sign.findIndex((s) => s === '+' || s === '-')
+  if (i < 0) return null
+  if (d.sign[i] === '+') return d.num[i]
+  const next = d.sign.findIndex((s, j) => j > i && (s === '+' || s === ' '))
+  return next >= 0 ? d.num[next] : Math.max(1, (d.num[d.sign.findLastIndex((s, j) => j < i && s === ' ')] ?? 0) + 1)
+}
+const edit = (task: Task, path: string, line: number | null) => void editAt(task.id, path, { line })

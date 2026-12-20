@@ -87,8 +87,12 @@ const sPaint = new Signal()
 export const colours = { read: () => Promise.all([import('./hl'), import('./codebox')]).then(([h, c]) => { paint = h; Box = c.Code; sPaint.fire() }), get paint() { return paint } }
 function Code({ text, info }: { text: string; info: string }) {
   const [, again] = useReducer((x: number) => x + 1, 0)
-  useEffect(() => (Box ? undefined : sPaint.sub(again)), [])
-  return Box ? <Box text={text} info={info} /> : <div className="codebox"><div className="codebox-h"><span className="cb-lang">{info.split(/\s/)[0] || 'Code'}</span></div><div className="cb-b"><pre tabIndex={0}><code>{text}</code></pre></div></div>
+  // The box can come between the first drawing and this effect: then it is drawn now, instead of never.
+  const drawn = !!Box
+  useEffect(() => { if (Box) { if (!drawn) again(); return } return sPaint.sub(again) }, [])
+  // Until the box is there, or when it can't load: Copy works, and a long block is as high as it will be folded, so nothing jumps.
+  const long = text.split('\n').length > 22
+  return Box ? <Box text={text} info={info} /> : <div className="codebox"><div className="codebox-h"><span className="cb-lang">{info.split(/\s/)[0] || 'Code'}</span><span className="gap" /><CopyB lab="Copy the code" word text={() => text} /></div><div className="cb-b"><pre tabIndex={0} style={long ? { maxHeight: '16lh', overflow: 'auto' } : undefined}><code>{text}</code></pre></div></div>
 }
 /// Gets a tick for a moment, right where you look. `word`: says Copy next to the icon.
 export function CopyB({ lab, text, h = 26, word }: { lab: string; text: () => string; h?: number; word?: boolean }) {

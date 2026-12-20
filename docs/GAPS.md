@@ -70,6 +70,9 @@ Tests cover simulated requests for information from tools and simulated provider
 ## Queued messages
 
 Removal, restart and timed release have simulated coverage. Real provider behavior during cancellation, sleep and changes of account needs manual verification. Older versions do not understand pending removal markers.
+While the agent works, two or more waiting messages are one row ("2 waiting", the next one, when it goes). It opens with a click and stays open for that task until fewer than two wait. A message you edit keeps it open. With nothing running they are all shown, as before.
+
+A message that couldn't be saved by the engine (not one with a time) stays in the chat under your words, with the reason, how often it was tried, Retry, Edit, Copy and Remove. It is kept on this computer (`notsent:<chat>` in the page's storage) until you send, edit or remove it, also after a restart. It isn't shared with a chat in its own window until that window opens the chat again.
 
 ## Subagents
 
@@ -303,7 +306,8 @@ These parts show only what the engine already reports. Click tests: `node test/t
 - There's no "Whole task / this answer" choice above the changes yet, and a copy has no Commit of its own: it merges.
 
 ## Code in answers
-- **Open in your editor** opens the file, not the line: the window's `open_in_editor` takes no line yet. A click on the name shows the line in the panel.
+- **Open in your editor** opens a block at its line (`a.ts:12` in the name, or the first changed line of a change), and a changed file at its first change. VS Code, Cursor, Windsurf and VSCodium get `--goto file:line:col`, JetBrains `--line`/`--column`, Zed and Sublime Text `file:line:col`, Notepad++ `-n`/`-c`. Visual Studio and Notepad open only the file. Only the arguments are tested (`editors.rs`); no real editor was started. Whether JetBrains counts `--column` from 1 isn't checked. A block whose name has no line opens at the top.
+- A block named after a file has line numbers only when the agent said where it starts (`a.ts:12`); otherwise they could pass for the file's own. A change of several files shows each file's name in a line of its own; Open in your editor is then not offered for the block.
 - **Find in the chat** finds words in the folded part of a long block, but doesn't open the fold to show them.
 - **Ask about this** puts the words as a card above the box, and your message shows them above your words. Underneath they are `>` lines at the top of the message, so the agent gets plain text. `ChatQuote.png` also has a remark of its own under each quote; here one message follows all of them. A `>` line you type yourself becomes a card once an empty line follows it.
 - A name in a block is a file of the project by its shape only; a file that isn't there says so when you open it.

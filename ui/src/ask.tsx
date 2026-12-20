@@ -9,11 +9,13 @@ import { showSubs } from './subagents-open'
 import type { Given, Problem, Question, Reply, Task } from './types'
 import { go, say, speak } from './ui'
 
-/// Sends something and shows in plain words what went wrong, if it did.
-export function tell(call: Parameters<typeof ask>[0], done?: string): Promise<Reply | null> {
+/// Sends something and shows in plain words what went wrong, if it did. `own`: shows a plain problem itself, in place,
+/// instead of a note at the bottom. A problem with a way out is still asked.
+export function tell(call: Parameters<typeof ask>[0], done?: string, own?: (p: Problem) => void): Promise<Reply | null> {
   return ask(call).then((r) => { if (done) say(done); if (call.cmd === 'task.answer') answered(call.args); return r },
-    async (p: Problem) => await wayOut(p, call) ? tell(call, done) : null)
+    async (p: Problem) => own && !outs.includes(p.kind) ? (own(p), null) : await wayOut(p, call) ? tell(call, done, own) : null)
 }
+const outs: Problem['kind'][] = ['git_missing', 'git_untrusted', 'folder_gone']
 /// The way out of a problem that a task ended with.
 export const outOf = (p: Problem, t: Task) => { trouble.now = { problem: p, project: world.projects.get(t.project), folder: p.detail ?? '' }; sTrouble.fire() }
 /// Some problems have a way out. Then that is asked instead of only said.

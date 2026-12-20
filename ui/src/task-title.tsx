@@ -9,6 +9,7 @@ import { keyOf, useSettings } from './theme'
 import type { FileChange, Problem, Task } from './types'
 import { act, medium, nextTask, openTab, say, togglePanel, useCol, useLayer, useUi, view, waitingTasks } from './ui'
 import { Place } from './where'
+import { editAt } from './goto'
 
 export function TaskTitle({ id }: { id: string }) {
   useWorld()
@@ -82,7 +83,7 @@ function Editor({ t }: { t: Task }) {
       .then(([files, name]) => setMenu({ files: files.filter((f) => f.state !== 'removed' && !f.binary && !f.path.endsWith('/')), name })).finally(() => { going.current = false })
   }
   const files = menu?.files ?? [], items: MenuItem[] = [
-    ...files.slice(0, FEW).map((f) => ({ t: <bdi className="mono">{shownName(base(f.path))}</bdi>, sub: f.path.includes('/') ? shownName(f.path.slice(0, f.path.length - base(f.path).length - 1)) : undefined, icon: fileIcon(f.path), do: () => void shell()!.openEditor({ task: t.id, path: f.path }).catch(fail('Couldn’t open the file')) })),
+    ...files.slice(0, FEW).map((f) => ({ t: <bdi className="mono">{shownName(base(f.path))}</bdi>, sub: f.path.includes('/') ? shownName(f.path.slice(0, f.path.length - base(f.path).length - 1)) : undefined, icon: fileIcon(f.path), do: () => void editAt(t.id, f.path, { changed: f.state !== 'added' }) })),
     ...(files.length > FEW ? [{ t: `All ${count(files.length, 'file')}`, sub: 'In Files, next to the chat', icon: 'file-code', do: () => openTab('files', false) } as const] : []),
     ...(files.length ? [null] : []),
     { t: 'Show in Explorer', icon: 'folder', do: () => void shell()!.showFolder({ task: t.id }).catch(fail('Couldn’t open the folder')) },

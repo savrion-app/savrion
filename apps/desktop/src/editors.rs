@@ -214,25 +214,78 @@ pub fn chosen(all: Vec<Editor>, id: Option<&str>) -> Option<Editor> {
     all.into_iter().nth(at)
 }
 
+/// Where in a file to open it: a line and maybe a column, both counted from 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct At {
+    pub line: u32,
+    pub column: Option<u32>,
+}
+
+impl At {
+    /// Nothing below 1, because editors read a 0 differently or not at all. A column only with a line.
+    pub fn new(line: Option<u32>, column: Option<u32>) -> Option<Self> {
+        Some(Self {
+            line: line.filter(|l| *l > 0)?,
+            column: column.filter(|c| *c > 0),
+        })
+    }
+    /// `file:12` or `file:12:3`, as VS Code's `--goto`, Zed and Sublime Text read it.
+    fn after(self, file: &Path) -> OsString {
+        let mut s = file.as_os_str().to_owned();
+        s.push(format!(":{}", self.line));
+        if let Some(c) = self.column {
+            s.push(format!(":{c}"));
+        }
+        s
+    }
+}
+
 impl Editor {
-    /// Opens a file. The path is a whole one, so it can't be read as an option.
-    pub fn command(&self, file: &Path) -> Option<std::process::Command> {
+    /// Opens a file, at a line when one is given and the editor can go there. The path is a whole one, so it can't be
+    /// read as an option.
+    pub fn command(&self, file: &Path, at: Option<At>) -> Option<std::process::Command> {
         if !file.is_absolute() || (self.ide && is_project(file)) {
             return None;
         }
         let mut c = crate::hidden::command(&self.program);
-        let name = self.program.to_string_lossy().to_ascii_lowercase();
-        match self.id {
-            // In the window that is open, instead of a new one for every file.
-            "visualstudio" => c.arg("/Edit"),
-            "sublime" | "notepad++" | "zed" => &mut c,
-            _ if self.ide => &mut c,
-            // The programs of VS Code itself.
-            _ if name.ends_with(".cmd") || name.ends_with(".exe") => c.arg("--"),
-            _ => &mut c,
-        };
-        c.arg(file);
+        c.args(self.args(file, at));
         Some(c)
+    }
+
+    fn args(&self, file: &Path, at: Option<At>) -> Vec<OsString> {
+        let name = self.program.to_string_lossy().to_ascii_lowercase();
+        let plain = || vec![file.as_os_str().to_owned()];
+        match (self.id, at) {
+            // In the window that is open, instead of a new one for every file. It has no way to go to a line from
+            // outside that doesn't run a command in it, so only the file.
+            ("visualstudio", _) => vec!["/Edit".into(), file.into()],
+            ("zed" | "sublime", Some(at)) => vec![at.after(file)],
+            ("notepad++", Some(at)) => {
+                let mut out = vec![OsString::from(format!("-n{}", at.line))];
+                out.extend(at.column.map(|c| OsString::from(format!("-c{c}"))));
+                out.push(file.into());
+                out
+            }
+            ("sublime" | "notepad++" | "zed", None) => plain(),
+            // JetBrains.
+            (_, Some(at)) if self.ide => {
+                let mut out: Vec<OsString> = vec!["--line".into(), at.line.to_string().into()];
+                if let Some(c) = at.column {
+                    out.extend(["--column".into(), c.to_string().into()]);
+                }
+                out.push(file.into());
+                out
+            }
+            _ if self.ide => plain(),
+            // The programs of VS Code itself. The path is a whole one, so after `--goto` it can't be an option either.
+            (_, Some(at)) if name.ends_with(".cmd") || name.ends_with(".exe") => {
+                vec!["--goto".into(), at.after(file)]
+            }
+            _ if name.ends_with(".cmd") || name.ends_with(".exe") => {
+                vec!["--".into(), file.into()]
+            }
+            _ => plain(),
+        }
     }
 }
 
@@ -369,16 +422,87 @@ mod tests {
             r"C:\a\Directory.Build.props",
         ] {
             assert!(
-                e("visualstudio", true).command(Path::new(file)).is_none(),
+                e("visualstudio", true)
+                    .command(Path::new(file), None)
+                    .is_none(),
                 "{file}"
             );
-            assert!(e("vscode", false).command(Path::new(file)).is_some());
+            assert!(e("vscode", false).command(Path::new(file), None).is_some());
         }
         let c = e("visualstudio", true)
-            .command(Path::new(r"C:\a\x.cs"))
+            .command(Path::new(r"C:\a\x.cs"), None)
             .unwrap();
         let args: Vec<_> = c.get_args().collect();
         assert_eq!(args, ["/Edit", r"C:\a\x.cs"]);
-        assert!(e("vscode", false).command(Path::new("x.ts")).is_none());
+        assert!(
+            e("vscode", false)
+                .command(Path::new("x.ts"), None)
+                .is_none()
+        );
+    }
+
+    /// What each editor is given to open a file at a line. Only the arguments: nothing is started.
+    #[test]
+    fn each_editor_opens_at_the_line_its_own_way() {
+        let e = |id, program: &str, ide| Editor {
+            id,
+            name: "x",
+            program: program.into(),
+            ide,
+        };
+        let file = Path::new(r"C:\a\src\x.ts");
+        let args = |ed: &Editor, at| -> Vec<String> {
+            ed.command(file, at)
+                .unwrap()
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        };
+        let line = At::new(Some(12), None);
+        let both = At::new(Some(12), Some(3));
+        let code = e("vscode", r"C:\p\Microsoft VS Code\bin\code.cmd", false);
+        let cursor = e("cursor", r"C:\p\cursor\cursor.exe", false);
+        for ed in [&code, &cursor] {
+            assert_eq!(args(ed, None), ["--", r"C:\a\src\x.ts"]);
+            assert_eq!(args(ed, line), ["--goto", r"C:\a\src\x.ts:12"]);
+            assert_eq!(args(ed, both), ["--goto", r"C:\a\src\x.ts:12:3"]);
+        }
+        let storm = e("webstorm", r"C:\p\WebStorm\bin\webstorm64.exe", true);
+        assert_eq!(args(&storm, None), [r"C:\a\src\x.ts"]);
+        assert_eq!(args(&storm, line), ["--line", "12", r"C:\a\src\x.ts"]);
+        assert_eq!(
+            args(&storm, both),
+            ["--line", "12", "--column", "3", r"C:\a\src\x.ts"]
+        );
+        for id in ["zed", "sublime"] {
+            let ed = e(id, r"C:\p\x.exe", false);
+            assert_eq!(args(&ed, None), [r"C:\a\src\x.ts"]);
+            assert_eq!(args(&ed, line), [r"C:\a\src\x.ts:12"]);
+            assert_eq!(args(&ed, both), [r"C:\a\src\x.ts:12:3"]);
+        }
+        let npp = e("notepad++", r"C:\p\notepad++.exe", false);
+        assert_eq!(args(&npp, None), [r"C:\a\src\x.ts"]);
+        assert_eq!(args(&npp, both), ["-n12", "-c3", r"C:\a\src\x.ts"]);
+        // Visual Studio can't be told a line from outside: only the file.
+        let vs = e("visualstudio", r"C:\p\devenv.exe", true);
+        assert_eq!(args(&vs, both), ["/Edit", r"C:\a\src\x.ts"]);
+        // A program without a known way: only the file.
+        assert_eq!(
+            args(&e("vscode", r"C:\p\code", false), both),
+            [r"C:\a\src\x.ts"]
+        );
+    }
+
+    #[test]
+    fn a_line_starts_at_one() {
+        assert_eq!(At::new(None, Some(3)), None);
+        assert_eq!(At::new(Some(0), Some(3)), None);
+        assert_eq!(
+            At::new(Some(7), Some(0)),
+            Some(At {
+                line: 7,
+                column: None
+            })
+        );
     }
 }

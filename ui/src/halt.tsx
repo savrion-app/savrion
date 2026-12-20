@@ -10,7 +10,8 @@ import { act, move, speak, useCol } from './ui'
 import { direct, undoWork } from './works'
 
 /// Stopped or failed: what happened, what is kept, and what you can do.
-export function HaltCard({ task, undo, doing, why }: { task: Task; undo: string | null; doing: string | null; why?: string | null }) {
+/// `said`: the lines about the stop at the end of the chat, which this card says instead.
+export function HaltCard({ task, undo, doing, why, said = [] }: { task: Task; undo: string | null; doing: string | null; why?: string | null; said?: string[] }) {
   const [sure, setSure] = useState(false), [raw, setRaw] = useState(false), since = useRef(performance.now()), el = useRef<HTMLDivElement>(null)
   const fail = task.state === 'failed', who = agentName(task.agent), n = task.lines.files, p = task.problem, waits = task.queue.length
   useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(10px)' }, {}], 260) }, [])
@@ -30,7 +31,7 @@ export function HaltCard({ task, undo, doing, why }: { task: Task; undo: string 
           {undo && n > 0 && <span className="drop"><B keys="Alt 2" data-opens={sure ? 'on' : undefined} aria-haspopup="menu" onClick={back}>Undo this turn</B>{sure && <UndoTurn task={task} commit={undo} files={n} close={() => setSure(false)} />}</span>}
           {fail && p?.detail && <><span className="gap" /><B k="gho" aria-expanded={raw} onClick={() => setRaw(!raw)} after={<Icon n={raw ? 'chevron-down' : 'chevron-right'} z={14} />}>Details</B></>}</>}>
         {out && <><p><SignHow a={out} /></p><SignMore a={out} /></>}
-        <p>{out ? 'It goes on by itself after that. ' : ''}{limitWords(task)}{keeps}{waits > 0 && ` If you continue, ${who} first reads your ${waits === 1 ? 'message' : `${waits} messages`} below.`}{!waits && !fail && ' Continue, or say what should be different.'}</p>
+        <p>{out ? 'It goes on by itself after that. ' : ''}{said.map((s) => s.replace(/\.?$/, '. ')).join('')}{limitWords(task)}{keeps}{waits > 0 && ` If you continue, ${who} first reads your ${waits === 1 ? 'message' : `${waits} messages`} below.`}{!waits && !fail && ' Continue, or say what should be different.'}</p>
         {raw && <pre className="raw" tabIndex={0}>{p?.detail}</pre>}
       </Card>
     </div>

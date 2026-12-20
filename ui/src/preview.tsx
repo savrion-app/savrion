@@ -9,10 +9,11 @@ import { noDiff, readDiff } from './changes'
 import { Ghost } from './panel'
 import { Path } from './row-tools'
 import { shownName } from './shown'
-import { agentName, ask, busy, shell } from './store'
+import { agentName, ask, busy } from './store'
 import { linkIn, type Tree, up } from './tree'
 import type { FileChange, Problem, Task } from './types'
-import { act, bigPanel, medium, say, scale, showFile, speak, tabs } from './ui'
+import { act, bigPanel, medium, scale, showFile, speak, tabs } from './ui'
+import { editAt } from './goto'
 
 /// One file of a task's copy: text with the colours of its language, Markdown as a page, or a picture. It's read again while
 /// the agent works, and your place stays.
@@ -31,7 +32,7 @@ export function Preview({ t, task, open, change, back, add }: Props) {
   // Enter in the folders goes to the file as soon as it's there.
   const focus = () => { const s = el.current!.querySelector<HTMLElement>('.fp-s'); if (tabs.focus === 'file' && s) { tabs.focus = null; s.focus({ preventScroll: true }) } }
   useEffect(focus)
-  const edit = () => void shell()?.openEditor({ task: task.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file'))
+  const edit = () => void editAt(task.id, path, { line: line ?? null, changed: !!change && change.state !== 'added' })
   const who = agentName(task.agent)
   return <section ref={el} className="fp" aria-label={shownName(path)} data-path={path} onKeyDown={(e) => {
     if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && own.find) { e.preventDefault(); e.stopPropagation(); own.find() }

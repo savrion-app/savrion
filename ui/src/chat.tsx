@@ -1,23 +1,23 @@
 import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, inline, NextStep, partOf, QuestionCard, tell, useGiven, useLeft, useOnce } from './ask'
-import { type Choice, Composer, giveBack } from './composer'
-import { B, count, cx, Dialog, Icon, Mark, Ring, took } from './kit/kit'
+import { type Choice, Composer } from './composer'
+import { B, Dialog, Icon, Mark, Ring, took } from './kit/kit'
 import { Details, Panel, useOpened } from './panel'
-import { noteOf } from './rows'
+import { noteOf, stopLines } from './rows'
 import { Timer } from './row-tools'
-import { heldWords, movingWhen } from './usage'
+import { movingWhen } from './usage'
 import { agentName, busy, type Chat, chatOf, stoppable, drop, useSignal, useTask } from './store'
 import { intoOf } from './tasks'
 import { useSettings } from './theme'
 import { Beside } from './where'
 import { giveDropped, moving } from './works'
 import { Runs } from './runs-open'
-import { part, useThere } from './part'
+import { part, piece, useThere } from './part'
 import { hideSubs, openOf } from './subagents-open'
-import type { Question, Queued, Task } from './types'
+import type { Problem, Question, Task } from './types'
 import { going } from './goopen'
-import { looked, medium, move, readTo, say, scale, speak, tabs, useCol, useUi } from './ui'
+import { looked, medium, move, readTo, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
 const Clash = part(() => import('./clash').then((m) => m.ClashCard))
@@ -84,99 +84,15 @@ function Moving({ task }: { task: Task }) {
   const words = `Moves to ${agentName(m.agent)} ${movingWhen(m, task.agent)}`
   return <div className="queue still"><div className="q held moving"><Icon n="clock" z={13} /><span title={words}>{words}</span><B k="gho" h={24} off={busy} onClick={() => once(() => tell({ cmd: 'task.move.cancel', args: { task: task.id } }))}>Don’t move</B></div></div>
 }
-function Queue({ task, chat }: { task: Task; chat: Chat }) {
-  useSignal(chat.signal)
-  // Until the engine agrees, the new order is only here.
-  const [order, setOrder] = useState<string[] | null>(null), [lift, setLift] = useState<string | null>(null), list = useRef<HTMLDivElement>(null)
-  const all = order ? order.flatMap((id) => task.queue.find((q) => q.id === id) ?? []).concat(task.queue.filter((q) => !order.includes(q.id))) : task.queue
-  // A message that already stands in the chat isn't waiting anymore.
-  const first = firstOf(task, chat), queue = all.filter((q) => q !== first && !chat.mine.some((m) => !m.waits && m.text === q.text)), soonest = chat.mine.filter((m) => m.waits && !queue.some((q) => q.text === m.text))
-  if (!queue.length && !soonest.length) return null
-  const run = busy(task) || task.state === 'question', groups = run ? [queue.filter((q) => q.when !== 'when_done'), queue.filter((q) => q.when === 'when_done')] : [queue]
-  const tells = (id: string, g: Queued[], to: number) => {
-    const rest = g.filter((q) => q.id !== id), o = [...rest.slice(0, to).map((q) => q.id), id, ...rest.slice(to).map((q) => q.id)]
-    setOrder([...o, ...queue.filter((q) => !g.includes(q)).map((q) => q.id)])
-    return rest[to]?.id ?? null
-  }
-  const send = (id: string, before: string | null) => void tell({ cmd: 'queue.move', args: { task: task.id, queued: id, before } }).finally(() => setOrder(null))
-  const drag = (q: Queued, g: Queued[]) => (e: React.PointerEvent) => {
-    e.preventDefault(); setLift(q.id)
-    let before: string | null | undefined
-    const at = (m: PointerEvent) => {
-      const rows = [...list.current!.querySelectorAll<HTMLElement>('[data-q]')].filter((r) => r.dataset.q !== q.id && g.some((x) => x.id === r.dataset.q))
-      before = tells(q.id, g, rows.filter((r) => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < m.clientY }).length)
-    }
-    const end = () => { removeEventListener('pointermove', at); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); setLift(null); if (before !== undefined) send(q.id, before) }
-    addEventListener('pointermove', at); addEventListener('pointerup', end); addEventListener('pointercancel', end)
-  }
-  const row = (q: Queued, g: Queued[]) => <Waiting key={q.id} task={task} q={q} run={busy(task)} lift={lift === q.id} grip={g.length > 1 ? <button type="button" className="b gho only grab" aria-label="Move, with the arrow up and down" title="Drag to move" onPointerDown={drag(q, g)} onKeyDown={(e) => {
-    const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, to = g.indexOf(q) + d
-    if (d) { e.preventDefault(); e.stopPropagation(); if (to >= 0 && to < g.length) { send(q.id, tells(q.id, g, to)); speak(`Now number ${to + 1} of ${g.length}`) } }
-  }}><svg aria-hidden className="i" width="14rem" height="14rem" viewBox="0 0 14 14" fill="currentColor">{[3.5, 7, 10.5].map((y) => [5, 9].map((x) => <circle key={x + ' ' + y} cx={x} cy={y} r="1" />))}</svg></button> : null} />
-  const name = (n: number) => (!run ? count(queue.length + soonest.length, 'queued message') : n ? 'When it’s done' : task.state === 'question' ? 'After the question' : 'After this step')
-  // While nothing runs, these messages are what happens next, so what you can do with them stays in view.
-  return <div className={cx('queue', !run && 'still')} ref={list}>{groups.map((g, n) => (g.length > 0 || (!n && soonest.length > 0)) && <section key={n}><h3>{name(n)}</h3>{g.map((q) => row(q, g))}{!n && soonest.map((m) => <div className="q soon" key={m.key}><span dir="auto">{m.text || count(m.files.length, 'file')}</span></div>)}</section>)}</div>
-}
-const Scheduled = lazy(() => import('./schedule-row'))
 // A window handover only copies the composer. Keep dirty rows here until their
 // edits are saved, explicitly discarded or recovered after a row replacement.
-const editing = new Map<object, string>()
+export const editing = new Map<object, string>()
 export const editingQueue = (id: string) => {
   for (const task of editing.values()) if (task === id) return true
   return false
 }
-function Waiting({ task, q, run, grip, lift }: { task: Task; q: Queued; run: boolean; grip: ReactNode; lift: boolean }) {
-  const [edit, setEdit] = useState<string | null>(null), [busy, once] = useOnce(), left = useRef<string | null>(null), pen = useRef<HTMLDivElement>(null)
-  left.current = edit !== null && edit.trim() !== q.text ? edit : null
-  // A scheduled edit changes the row id. Its replacement can arrive before our save reply.
-  // Unlike Remove and Send, a second edit can begin as soon as the first save succeeds.
-  const saving = useRef<Promise<void> | null>(null), [writing, setWriting] = useState(false)
-  const dirty = writing || left.current !== null
-  useLayoutEffect(() => {
-    if (dirty) editing.set(left, task.id)
-    else editing.delete(left)
-  }, [dirty, task.id])
-  useEffect(() => () => {
-    const recover = () => {
-      editing.delete(left)
-      if (!left.current) return
-      if (!giveBack(task.id, left.current, [])) {
-        say('Couldn’t save your changes. Copy them from this chat before closing the window')
-        return
-      }
-      say(q.schedule ? 'Your unsaved changes are in the box' : 'The agent already has the old message. Your new words are in the box')
-    }
-    if (saving.current) void saving.current.finally(recover)
-    else recover()
-  }, [])
-  const off = () => tell({ cmd: 'task.unqueue', args: { task: task.id, queued: q.id } })
-  const shut = () => { left.current = null; setEdit(null); setTimeout(() => pen.current?.querySelector<HTMLElement>('[data-pen]')?.focus()) }
-  const save = () => {
-    if (saving.current) return
-    const t = edit!.trim()
-    if (!t || t === q.text) return shut()
-    setWriting(true)
-    saving.current = tell({ cmd: 'queue.edit', args: { task: task.id, queued: q.id, text: t } }).then(r => {
-      saving.current = null
-      setWriting(false)
-      if (r) shut()
-    })
-  }
-  if (edit !== null) return <div className="q edit" data-q={q.id} ref={pen}>
-    <textarea autoFocus readOnly={writing} dir="auto" rows={1} aria-label="Change the message that waits" value={edit} onFocus={(e) => e.target.setSelectionRange(edit.length, edit.length)} onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => {
-      if (e.nativeEvent.isComposing) return
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); if (!writing) shut() }
-    }} />
-    <B k="gho" h={26} keys="Enter" off={writing} onClick={save}>Save</B><B k="gho" h={26} icon="x" lab="Leave it as it was, Esc" off={writing} onClick={shut} /></div>
-  // A held message says when it goes. Send now lets it go as it was sent; the cross takes it away.
-  const held = heldWords(q)
-  const release = () => once(() => tell({ cmd: 'queue.hold', args: { task: task.id, queued: q.id, until: null, limit: null } }))
-  return <div className={cx('q', lift && 'lift', (held || q.schedule) && 'held')} data-q={q.id} ref={pen}>{grip}<span title={q.text} dir="auto">{q.text || count(q.files.length, 'file')}</span>{q.text && q.files.length > 0 && <small>{count(q.files.length, 'file')}</small>}
-    {held && <small className="q-when" title={held}><Icon n="clock" z={12} />{held.split(', when')[0]}</small>}
-    {q.schedule ? <Suspense fallback={null}><Scheduled task={task} q={q} busy={busy} /></Suspense> : held ? <B k="gho" h={24} off={busy} onClick={release}>{!run ? 'Send now' : q.when === 'when_done' ? 'Send when done' : 'Send after this step'}</B> : <B k="gho" h={24} off={busy} onClick={() => once(() => tell({ cmd: 'queue.promote', args: { task: task.id, queued: q.id } }))}>{run ? 'Interrupt and send' : 'Send only this'}</B>}
-    <B k="gho" h={24} icon="pencil" lab="Edit" data-pen off={busy} onClick={() => setEdit(q.text)} /><B k="gho" h={24} icon="x" lab="Remove" off={busy} onClick={() => once(off)} /></div>
-}
-
+// The messages that wait come in a file of their own, with the other pieces of a chat.
+export const Queue = piece(() => import('./queue').then((m) => m.Queue))
 export function ChatView({ id }: { id: string }) {
   const now = useTask(id), kept = useRef<Task | null>(null)
   // A card whose file isn't there yet, in the first second or on a slow disk: the chat stays as it was, and then moves once.
@@ -231,7 +147,7 @@ function Open({ task }: { task: Task }) {
           <Beside task={task} />
           {task.solve && !task.deleted && task.state !== 'merging' && task.state !== 'merged' && task.state !== 'question' ? <Suspense fallback={null}><Clash task={task} beside={beside} /></Suspense> : <NextStep task={task} beside={beside} />}
           {asks && q ? <Suspense fallback={null}><SetupCard key={q.id} task={task} ask={asks} /></Suspense> : q && <QuestionCard key={q.id} task={task} q={q} api={api} details={() => setSheet(!sheet)} />}
-          {halted && !moving.has(task.id) && chat.state === 'ready' && <HaltCard key={task.since} task={task} undo={last?.k === 'me' ? last.commit : null} doing={doing} why={chat.rows.stopped} />}
+          {halted && !moving.has(task.id) && chat.state === 'ready' && <HaltCard key={task.since} task={task} undo={last?.k === 'me' ? last.commit : null} doing={doing} why={chat.rows.stopped} said={task.state === 'stopped' ? list.slice(stopLines(list)).flatMap((r) => (r.k === 'line' && r.soft !== 'You stopped it' ? [[r.soft, r.text].filter(Boolean).join(' ')] : [])) : []} />}
           {task.deleted ? <div className="strip"><Icon n="trash" z={15} /><span>You deleted this task. It stays for 30 days.</span><span className="gap" /><B off={backing} onClick={() => once(() => tell({ cmd: 'task.bring_back', args: { task: task.id } }))}>Bring it back</B></div> : <Composer key={task.id} id={task.id} project={task.project} task={task.id} label={`Message ${who}`} hint={hint} run={run} halts={stoppable(task)} fixed context={task.context} accounts={{ of: (k) => (k === task.agent ? task.account ?? '' : ''), set: (_, account) => going.set({ is: 'hand', task: task.id, account }) }} above={<>{task.project && !task.deleted && !q && <Suspense fallback={null}><Brings project={task.project} task={task.id} /></Suspense>}{!run && (task.put.later || task.put.archived || (task.put.from && !task.put.from.on)) && <Suspense fallback={null}><PutLine task={task} /></Suspense>}<Moving task={task} /><Queue task={task} chat={chat} /></>}
             value={{ agent: task.agent, model: task.model, effort: task.effort, setting: task.setting, ...want }} asks={q && !asks ? { key: `${q.id} ${partOf(q)}`, free: q.kind !== 'permission' && !!q.parts[partOf(q)]?.free } : null}
             set={(c) => {
@@ -241,8 +157,12 @@ function Open({ task }: { task: Task }) {
             send={async (text, f, when, late, hold) => {
               // An answer is only text. The agent reads a file by its path.
               if (q && api.current && !late && (q.kind !== 'choice' || q.parts[partOf(q)]?.free)) return api.current.words([text, ...f].filter(Boolean).join('\n'))
-              const waits = !!hold || (when !== 'now' && (run || !!q)), off = chat.show(text, f, waits), r = await tell({ cmd: 'task.send', args: { task: task.id, text, files: f, when, until: hold?.until ?? null, limit: hold?.limit ?? null } })
-              if (r) setTimeout(off, waits ? 400 : 5000); else off()
+              // A message that couldn't be saved stays in the chat, with Retry and Copy, and the box is free. Not one with a time.
+              let why: Problem | null = null
+              const waits = !!hold || (when !== 'now' && (run || !!q)), off = chat.show(text, f, waits), shown = chat.mine.at(-1)!, r = await tell({ cmd: 'task.send', args: { task: task.id, text, files: f, when, until: hold?.until ?? null, limit: hold?.limit ?? null } }, undefined, hold ? undefined : (p) => { why = p })
+              if (r) setTimeout(off, waits ? 400 : 5000)
+              else if (why) { const now = new Date().toISOString(); chat.unsent({ ...shown, waits: false, when, failed: { why: (why as Problem).text, tries: 1, last: now } }, shown); speak('Not sent. ' + (why as Problem).text); return true }
+              else off()
               return !!r
             }}
             stop={() => void tell({ cmd: 'task.stop', args: { task: task.id } })}

@@ -149,7 +149,8 @@ await withEdge(async (p) => {
     await open('?full&still&notes&long', 'Upgrade to Vite')
     await p.size(480, 400)
     await until(p, "document.documentElement.dataset.w === 'narrow' && !document.querySelector('.side .nav.task')", 'the narrow chat layout')
-    await until(p, 'document.querySelectorAll(".dock .q").length === 2 && document.querySelector(".busy.said")', 'both queues and activity')
+    await until(p, 'document.querySelector(".dock .q-all")?.innerText.includes("2 waiting") && document.querySelector(".busy.said")', 'both waiting messages in one row, and activity')
+    await p.run(() => document.querySelector('.q-all').click()); await until(p, 'document.querySelectorAll(".dock .q").length === 2', 'both queues open')
     await p.run(() => document.querySelector('.box textarea').focus())
     await p.type('Line of the draft.\n'.repeat(10))
     await p.run(() => dropFiles(['C:\\Users\\sam\\a.docx', 'C:\\Users\\sam\\b.pdf']))
@@ -232,7 +233,9 @@ await withEdge(async (p) => {
   await test('edit your own message and quote', async () => {
     await open('?full&still', 'Where do'); await click('.me [aria-label^=Edit]'); await until(p, has('Go back to this message'), 'the question first'); await p.key('Escape')
     await open('?full&still', 'Upgrade'); await p.run(() => { const n = [...document.querySelectorAll('.say p')].at(-1).firstChild, r = document.createRange(); r.selectNodeContents(n); getSelection().removeAllRanges(); getSelection().addRange(r) })
-    await until(p, `document.querySelector('.quote')`, 'the button'); await press('.quote .b'); assert.match(await box(), /^> .+\n\n$/); assert.ok(await inBox())
+    await until(p, `document.querySelector('.quote')`, 'the button'); await press('.quote .b')
+    // The quote is a card above the box; the box keeps only your own words.
+    await until(p, `document.querySelector('.dock .qc')`, 'a quote card'); assert.equal(await box(), ''); assert.ok(await inBox())
   })
   await test('after a choice in a menu you can go on typing', async () => {
     for (const q of ['new', 'chat']) {
@@ -260,7 +263,14 @@ await withEdge(async (p) => {
   await test('what is refused comes back with the reason', async () => {
     await open('?full&refuse', 'Where do'); await p.type('Please look again'); await p.key('Enter')
     await until(p, () => [...document.querySelectorAll('.bubble')].at(-1).textContent === 'Please look again', 'it shows at once', 450); assert.equal(await box(), '')
-    await until(p, has('The disk is full'), 'the reason'); await wait(80); assert.equal(await box(), 'Please look again'); assert.ok(await p.run(() => [...document.querySelectorAll('.bubble')].at(-1).textContent !== 'Please look again'))
+    // It stays in place with the reason, Retry and Copy, and the box stays free. No note lies over the chat.
+    await until(p, `document.querySelector('.me.unsent .ns')?.innerText.includes('The disk is full')`, 'the reason in place'); assert.equal(await box(), ''); assert.ok(!(await p.run(() => document.querySelector('.toast')?.innerText ?? '')).includes('disk is full'), 'no note')
+    assert.equal(await p.run(() => document.querySelector('.me.unsent .bubble').textContent), 'Please look again')
+    await p.run(() => [...document.querySelectorAll('.ns .b')].find((b) => b.innerText === 'Retry').click()); await until(p, `document.querySelector('.ns')?.innerText.includes('Tried 2 times')`, 'tried again, said in place')
+    assert.ok(await p.run(() => Object.keys(localStorage).some((k) => k.startsWith('notsent:'))), 'kept for a restart')
+    await p.run(() => [...document.querySelectorAll('.ns .b')].find((b) => b.innerText === 'Edit').click()); await until(p, `!document.querySelector('.me.unsent')`, 'out of the chat'); assert.equal(await box(), 'Please look again')
+    assert.ok(!(await p.run(() => Object.keys(localStorage).some((k) => k.startsWith('notsent:') && localStorage.getItem(k) !== '[]'))), 'nothing left to keep')
+    await p.run(() => { const t = document.querySelector('.box textarea'); t.focus(); t.select() }); await p.key('Backspace'); await until(p, `!document.querySelector('.box textarea').value`, 'box empty again')
     const mode = () => p.run(() => document.querySelector('[aria-label^=Setting]').innerText); const was = await mode()
     await press('[aria-label^=Setting]'); await press('.mode', 2); assert.equal(await mode(), 'Ask me'); await wait(900); assert.equal(await mode(), was)
     await open('?full&refuse'); await p.type('A new one'); await p.key('Enter'); await wait(150); assert.equal(await p.run(() => document.querySelector('.bubble')?.textContent), 'A new one'); await until(p, `document.querySelector('.start .box')`, 'back'); await wait(80); assert.equal(await box(), 'A new one')

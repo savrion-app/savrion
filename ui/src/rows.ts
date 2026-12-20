@@ -1,5 +1,6 @@
 import { askedFor, called } from './plain'
 import type { LeftAlone, CheckKind, Event, Question, SetupEnd, SetupWhat, Step, TodoItem } from './protocol'
+import type { Mine } from './store'
 
 /// What an agent did between two texts, shown as one line each inside the folded work.
 export type Item =
@@ -40,7 +41,7 @@ export type ReadyItem = { id: string; what: SetupWhat; title: string; state: 'ru
 export type Ready = { k: 'ready'; key: string; items: ReadyItem[]; at: string }
 export type Row =
   | Ready
-  | { k: 'me'; key: string; id: string; text: string; files: string[]; at: string; commit: string | null }
+  | { k: 'me'; key: string; id: string; text: string; files: string[]; at: string; commit: string | null; /** It couldn't be sent: it stands here until it is. */ unsent?: Mine }
   | Work
   | { k: 'say'; key: string; text: string; live: boolean }
   | { k: 'line'; key: string; /** A part that can come back: the id in `task.kept`. */ kept?: string; /** The chat that this one came from. */ from?: string; icon: 'place' | 'commit' | 'yes' | 'no' | 'fold' | 'set' | 'merge' | 'undo' | 'fail' | 'what' | 'note'; soft: string; text: string; at: string; raw?: string; /** What an Undo left or a move didn't bring, opened under the line. */ left?: LeftAlone[]; /** An Undo of files, which can be taken back, and the moment of the Undo before it. */ undone?: boolean; after?: string; /** What was moved away before a command deleted it. */ away?: string[]; /** The question it answers, and what you chose. */ q?: string; chose?: string; /** The agent decided it, because you weren’t there. */ alone?: boolean; /** Words about a plan: `code` in them is shown as code. */ code?: boolean }
@@ -76,6 +77,8 @@ export class Rows {
 
   /// `self`: the subagent whose own chat this is.
   private undid?: string
+  /// Where the merge that waits goes. Its Undo comes before it began, so the line says so.
+  private mergeTo = ''
   constructor(names: Rows['names'] = (s) => s, private self: string | null = null, private project: (id: string) => string | undefined = () => undefined) { this.names = names }
   asks(question: string) { return this.asked.has(question) }
 
@@ -304,7 +307,9 @@ export class Rows {
         break
       }
       case 'commit.done': { const { lines: { files: n }, branch, message } = e.data; this.line(e, 'commit', 'Committed', `${n} ${n === 1 ? 'file' : 'files'} on ${branch}`, message); break }
-      case 'merge.undone': this.line(e, 'undo', 'You undid the merge. Nothing was merged'); break
+      // Undo only exists in the seconds before a merge begins. Said so, the line reads in time order before a later merge.
+      case 'merge.waiting': this.mergeTo = e.data.into; break
+      case 'merge.undone': this.line(e, 'undo', 'You took back the merge before it began.', this.mergeTo ? `Nothing went into ${this.mergeTo}` : 'Nothing was merged'); break
       case 'merge.done': this.line(e, 'merge', 'Merged into', `${e.data.into}, ${e.data.lines.files} ${e.data.lines.files === 1 ? 'file' : 'files'}`); break
       case 'turn.done':
         this.close(e.at, 'done', e.data.ms)
@@ -325,7 +330,7 @@ export class Rows {
       case 'turn.failed': this.close(e.at, 'failed'); this.line(e, 'fail', '', e.data.problem.text, e.data.problem.detail ?? undefined); this.turnFrom = ''; break
       case 'unknown': this.line(e, 'what', 'Something this version of Savrion doesn’t know', '', JSON.stringify(e.data.raw, null, 2)); break
       // Numbers about use, the plan and the waiting merge are shown from the task itself.
-      case 'usage': case 'plan.limit': case 'context.size': case 'merge.waiting': case 'chat.point': break
+      case 'usage': case 'plan.limit': case 'context.size': case 'chat.point': break
     }
   }
   /// Steps that follow each other are one row.
@@ -387,3 +392,6 @@ export const asText = (list: Row[], agent: string) => list.map((r) => {
     case 'ready': return r.items.map((x) => `- ${x.title}${x.state === 'done' ? '' : ` (${x.state})`}`).join('\n')
   }
 }).filter(Boolean).join('\n\n')
+/// Where the lines about a stop begin, at the end of a stopped chat ("The question closed without an answer", "You stopped it").
+/// The card under the chat says them, once.
+export function stopLines(l: Row[]) { let i = l.length; while (i > 0) { const r = l[i - 1]; if (r.k !== 'line' || r.icon !== 'no') break; i-- } return i }

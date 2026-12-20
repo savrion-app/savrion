@@ -38,8 +38,9 @@ await withEdge(async (p) => {
     await open('', 'Code in answers')
     await show('vite.config.ts')
     const b = await p.run(`(() => { const b = ${box('vite.config.ts')}; return { cls: b.className, head: b.querySelector('.codebox-h').innerText.replace(/\\s+/g, ' ').trim(), first: b.querySelector('.cl').dataset.n, lines: b.querySelectorAll('.cl').length, sel: b.querySelector('pre').innerText.split('\\n')[0] } })()`)
-    assert.match(b.cls, /\bnum\b/); assert.match(b.head, /^vite\.config\.ts Copy$/, 'the name and a labelled Copy')
-    assert.equal(b.first, '1'); assert.equal(b.lines, 10)
+    // The agent didn't say where in the file it starts, so there are no numbers that could pass for the file's own.
+    assert.doesNotMatch(b.cls, /\bnum\b/); assert.match(b.head, /^vite\.config\.ts Copy$/, 'the name and a labelled Copy')
+    assert.equal(b.first, undefined); assert.equal(b.lines, 10)
     assert.equal(b.sel, "import { defineConfig } from 'vite'", 'the numbers aren’t part of the text')
     const vite = box('vite.config.ts')
     await hover('.copy-w', 'Copy', vite); await shot('code-file-hover-copy')
@@ -92,7 +93,7 @@ await withEdge(async (p) => {
     // A name in the first line goes to the top, and is drawn once.
     await show('scripts/seed.py')
     const py = await p.run(`(() => { const b = ${box('scripts/seed.py')}; return { first: b.querySelector('pre').innerText.split('\\n')[0], n: b.querySelector('.cl').dataset.n } })()`)
-    assert.equal(py.first, 'from app import db'); assert.equal(py.n, '1')
+    assert.equal(py.first, 'from app import db'); assert.equal(py.n, undefined, 'no start line, no numbers')
     await show('Shell'); await shot('code-command')
   })
 
@@ -100,6 +101,11 @@ await withEdge(async (p) => {
     await show('vite.config.ts')
     await click('.codebox-h .b', 'Open in your editor', 1, box('vite.config.ts')); await wait(150)
     const ed = await p.run('window.edited'); assert.equal(ed.length, 1); assert.equal(ed[0].path, 'vite.config.ts'); assert.ok(ed[0].task)
+    assert.equal(ed[0].line, undefined, 'the agent named no line, so the file opens at the top')
+    // A change opens at its first changed line: `@@ -12,5 +12,6 @@`, one line of context, then the new line 13.
+    await show('diff:vite.config.ts'); await click('.codebox-h .b', 'Open in your editor', 1, box('diff:vite.config.ts')); await wait(150)
+    const at = await p.run('window.edited.at(-1)'); assert.equal(at.path, 'vite.config.ts'); assert.equal(at.line, 13)
+    await show('vite.config.ts')
     // By keyboard: Tab goes from the name to Open in your editor, then to Copy.
     await p.run(`${box('vite.config.ts')}.querySelector('.codebox-h .path').focus()`); await p.key('Tab')
     assert.equal(await p.run(`document.activeElement.getAttribute('aria-label')`), 'Open in your editor'); await shot('code-editor-focus')
