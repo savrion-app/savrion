@@ -1,0 +1,5 @@
+# The Rust that builds releases, on GitHub and on your own computer. Raise it together with RUST in .github/workflows.
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

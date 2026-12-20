@@ -1,0 +1,272 @@
+# Builds the Windows installer from public code and keeps it as a workflow artifact. docs/RELEASE.md explains the steps around it.
+# It makes no GitHub release, uploads no release files and uses no secrets. The update list (windows-x64.txt) is signed by the
+# owner on their own computer, with a key that is never on GitHub.
+# It runs when started by hand. A pushed v1.2.3 tag starts it too, but only when the repository variable
+# SAVRION_BUILD_ON_TAG is 'true'; without it, the run is skipped.
+name: Windows release build
+on:
+  workflow_dispatch:
+    inputs:
+      twice:
+        type: boolean
+        description: Build a second time in another folder, and fail if the files differ
+        required: false
+        default: false
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build, hash and test the installer
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.SAVRION_BUILD_ON_TAG == 'true')
+    runs-on: windows-2025
+    # No cache, so the build only uses the commit and the pinned tools. A cold build and the tests take about an hour.
+    timeout-minutes: 150
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      artifact: ${{ steps.keep.outputs.artifact-id }}
+      sha256: ${{ steps.files.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The version, and a tag that matches it
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' Cargo.toml)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Cargo.toml has no version like 1.2.3"; exit 1; }
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
+            echo "::error::The tag $GITHUB_REF_NAME is not v$version from Cargo.toml"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # Every file in the installer gets the time of this commit. See packaging/build.mjs.
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Rust, the version in rust-toolchain.toml
+        run: |
+          set -euo pipefail
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$rust" --profile minimal
+          rustc -V | grep -F "rustc $rust "
+      - name: NSIS, the copy that Tauri uses
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\nsis.zip"
+          Invoke-WebRequest https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($hash -ne 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8') { throw "Not the file we know: $hash" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\nsis"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\nsis" -Recurse -Filter makensis.exe | Sort-Object { $_.FullName.Length } | Select-Object -First 1
+          "MAKENSIS=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Record the tools
+        run: |
+          set -euo pipefail
+          node packaging/build-info.mjs | tee "$RUNNER_TEMP/build-info.txt"
+          { echo '### Tools'; echo '```'; cat "$RUNNER_TEMP/build-info.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # The same command as on the owner's computer. It runs npm ci, builds the interface, then cargo --release --locked,
+      # the licence texts and makensis, and stops above 40 MB or when a local path is inside a program.
+      - name: Build it
+        run: node packaging/build.mjs
+      - name: Hash the files before testing
+        id: files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p keep/programs
+          cp "target/packaging/Savrion-$VERSION-setup.exe" keep/
+          cp target/packaging/app/savrion.exe target/packaging/app/savrion-engine.exe keep/programs/
+          cp "$RUNNER_TEMP/build-info.txt" keep/
+          (cd keep && sha256sum "Savrion-$VERSION-setup.exe" programs/savrion.exe programs/savrion-engine.exe > SHA256SUMS.txt)
+          cat keep/SHA256SUMS.txt
+          echo "sha256=$(sha256sum "keep/Savrion-$VERSION-setup.exe" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          { echo '### SHA-256, not signed'; echo '```'; cat keep/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install, update and remove it, with the real programs
+        run: node packaging/test.mjs --real keep/Savrion-*-setup.exe
+      - name: The same with agents that work, links and broken files
+        run: node packaging/test.mjs
+      - name: The tests changed nothing
+        run: cd keep && sha256sum --check --strict SHA256SUMS.txt
+      - name: Keep the files for 30 days
+        id: keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: savrion-${{ steps.version.outputs.version }}-windows-x64-unsigned
+          path: keep/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  # The same build in another folder, to show that paths and times don't end up in the files.
+  rebuild:
+    name: Build again in another folder
+    if: github.event_name == 'workflow_dispatch' && inputs.twice
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\again\target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: again/savrion
+      - name: The version, and the commit time
+        id: version
+        working-directory: again/savrion
+        run: |
+          set -euo pipefail
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' Cargo.toml)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: again/savrion/.node-version
+          package-manager-cache: false
+      - name: Rust, the version in rust-toolchain.toml
+        working-directory: again/savrion
+        run: |
+          set -euo pipefail
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$rust" --profile minimal
+          rustc -V | grep -F "rustc $rust "
+      - name: NSIS, the copy that Tauri uses
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\nsis.zip"
+          Invoke-WebRequest https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($hash -ne 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8') { throw "Not the file we know: $hash" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\nsis"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\nsis" -Recurse -Filter makensis.exe | Sort-Object { $_.FullName.Length } | Select-Object -First 1
+          "MAKENSIS=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Record the tools
+        working-directory: again/savrion
+        run: node packaging/build-info.mjs | tee "$RUNNER_TEMP/build-info.txt"
+      - name: Build it
+        working-directory: again/savrion
+        run: node packaging/build.mjs
+      - name: Hash the files
+        working-directory: again/savrion
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p keep/programs
+          cp "target/packaging/Savrion-$VERSION-setup.exe" keep/
+          cp target/packaging/app/savrion.exe target/packaging/app/savrion-engine.exe keep/programs/
+          cp "$RUNNER_TEMP/build-info.txt" keep/
+          (cd keep && sha256sum "Savrion-$VERSION-setup.exe" programs/savrion.exe programs/savrion-engine.exe > SHA256SUMS.txt)
+          cat keep/SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: savrion-${{ steps.version.outputs.version }}-windows-x64-rebuild
+          path: again/savrion/keep/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  # No checkout and nothing from the build runs here.
+  compare:
+    name: Both builds are the same
+    needs: [build, rebuild]
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: savrion-${{ needs.build.outputs.version }}-windows-x64-unsigned
+          path: first
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: savrion-${{ needs.build.outputs.version }}-windows-x64-rebuild
+          path: second
+      - name: Compare
+        run: |
+          set -uo pipefail
+          { echo '### Two builds'; echo '```'; diff first/SHA256SUMS.txt second/SHA256SUMS.txt && echo 'The same bytes.'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### Tools of each build'; echo '```'; diff first/build-info.txt second/build-info.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          while read -r _ name; do
+            # sha256sum on Windows marks binary files with a star.
+            name=${name#\*}
+            if ! cmp --silent "first/$name" "second/$name"; then
+              echo "::error::$name differs in $(cmp -l "first/$name" "second/$name" | wc -l) bytes"
+              status=1
+            fi
+          done < first/SHA256SUMS.txt
+          exit "$status"
+
+  # No checkout, build tools or execution of downloaded files in this job.
+  provenance:
+    name: Verify the tested installer and record where it was built
+    needs: build
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: candidate
+      - name: Match the exact file tested on Windows
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $EXPECTED =~ ^[0-9a-f]{64}$ ]]
+          file="candidate/Savrion-$VERSION-setup.exe"
+          [[ -f $file && ! -L $file ]]
+          printf '%s  %s\n' "$EXPECTED" "$file" | sha256sum --check --strict -
+          (cd candidate && sha256sum --check --strict SHA256SUMS.txt)
+          printf 'Source %s · SHA-256 %s\n' "$GITHUB_SHA" "$EXPECTED" >> "$GITHUB_STEP_SUMMARY"
+      # SLSA build provenance, signed by GitHub for this run. It needs only the two permissions above, no secret.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            candidate/Savrion-*-setup.exe
+            candidate/programs/*.exe
+          create-storage-record: false
+
+  # PLACEHOLDER, switched off. Publisher signing by SignPath Foundation, once they accept the project.
+  # Before switching it on (docs/RELEASE.md, "Publisher signing later"):
+  # - an environment `release` with the owner as required reviewer, only for v* tags; the SignPath API token lives only there
+  # - setup.nsi and build.mjs split in two rounds: programs and uninstaller first, then the installer around the signed files
+  # - signpath/github-action-submit-signing-request pinned by commit SHA, with wait-for-completion and an output folder
+  # - the provenance job attests the signed files, and the owner signs windows-x64.txt for the signed installer
+  # The update key stays off GitHub after that too.
+  sign:
+    name: Publisher signing (not set up)
+    if: false
+    needs: [build, provenance]
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Nothing is signed yet
+        run: echo 'SignPath signing is not set up. See docs/RELEASE.md.'

@@ -374,6 +374,7 @@ If setup falls back to an older version, that version still uses its own startup
 - Mac shortcuts and browser routing passed simulated checks. Dock reopen, Command-Q while busy, Command shortcuts, detached chats and profile isolation still need a native Mac run. Custom data folders require macOS 14 or later. Moving such a folder changes its WebKit profile, so prior drafts may be unavailable.
 - macOS and Linux don't look for updates.
 - `packaging/test-update.mjs` doesn't run on GitHub yet, only by hand.
+- The Windows release build workflow (`release.yml`) hasn't run on GitHub yet. Whether two builds give the same bytes is unknown until a run with the second build. A build on a personal computer differs from the GitHub build when its Visual C++ tools, Windows SDK or NSIS differ. See [Compare two builds](RELEASE.md#compare-two-builds).
 - No "skip this version": only looking can be switched off.
 
 ## Chats in their own window, and side by side
