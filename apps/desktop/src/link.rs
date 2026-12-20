@@ -451,6 +451,7 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
     let data = place::data();
     let began = Instant::now();
     let mut started: Option<Instant> = None;
+    let mut first_start: Option<std::time::SystemTime> = None;
     let mut told = false;
     // A newer Savrion kept the chats, and this one can't do anything with them.
     if let Some(text) =
@@ -473,17 +474,20 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
             Ok(Err(text)) => Some(text),
             Err(_) if started.is_none_or(|s| s.elapsed() > Duration::from_secs(3)) => {
                 started = Some(Instant::now());
+                first_start.get_or_insert_with(std::time::SystemTime::now);
                 start(&data)
                     .err()
                     .map(|e| format!("Savrion's engine can't be started: {e}"))
             }
             Err(_) => None,
         };
+        // The engine stops before it changes the data format when it can't back up the data first.
+        let waits = || crate::format::waits(&data, first_start?);
         let slow = || {
             (began.elapsed() > Duration::from_secs(20))
                 .then(|| "Savrion's engine doesn't answer.".to_owned())
         };
-        if !told && let Some(text) = problem.or_else(slow) {
+        if !told && let Some(text) = problem.or_else(waits).or_else(slow) {
             told = true;
             let log = format!(
                 "{text}\n\nDetails are in {}",
