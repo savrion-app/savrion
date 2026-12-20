@@ -3,6 +3,7 @@ import type { AgentKind, TaskState } from '../types'
 import { agentName } from '../store'
 import { useLayer, useUi } from '../ui'
 import { icons, type IconName, logos } from './icons'
+import './marks.css'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 
@@ -41,22 +42,48 @@ export const Pick = ({ lead, children, ...p }: { lead?: ReactNode } & ButtonHTML
   <button type="button" title={typeof children === 'string' ? children : undefined} {...p} className={cx('pick', p.className)}>{lead}<span>{children}</span><Icon n="chevron-down" z={12} /></button>
 )
 
-const State = ({ label, z, spin, children }: { label: string; z: number; spin?: boolean; children: ReactNode }) =>
-  <svg role="img" aria-label={label} className={cx('i', spin && 'spin')} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 14 14" fill="none">{children}</svg>
 const round = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 export type Sign = 'ask' | 'warn' | 'ready' | 'work' | 'fail' | 'pause' | 'merged' | 'idle'
-/// The one mark that says how a task is doing, the same everywhere.
-export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
+/// One family: a round shade in the colour of the state with a glyph on it, so the shape says it as well as the colour.
+/// Purple is busy (the Savrion mark), amber needs you, red failed, green went well, grey rests.
+const tone: Record<Sign, string> = { work: 'vio', ask: 'amb', warn: 'amb', ready: 'grn', fail: 'red', pause: 'gry', merged: 'gry', idle: 'gry' }
+const names: Record<Sign, string> = { work: 'Working', ask: 'Asks you', warn: 'Problem', ready: 'Ready', fail: 'Failed', pause: 'Stopped', merged: 'Merged', idle: 'Answered' }
+const glyph = (s: Sign) => {
   switch (s) {
-    case 'ask': return <State label="Asks you" z={z}><circle cx="7" cy="7" r="6" fill="var(--amf)" /><path d="M5.3 5.5a1.7 1.7 0 1 1 2.6 1.5c-.6.35-.9.65-.9 1.2M7 10.3v.1" stroke="var(--ama)" strokeWidth="1.45" {...round} /></State>
-    case 'warn': return <State label="Problem" z={z}><path d="M7 1.9L12.7 11.9H1.3z" fill="var(--amf)" stroke="var(--amf)" strokeWidth="1.9" strokeLinejoin="round" /><path d="M7 5v3.2M7 10.6v.1" stroke="var(--ama)" strokeWidth="1.7" strokeLinecap="round" /></State>
-    case 'ready': return <State label="Ready" z={z}><circle cx="7" cy="7" r="6" fill="var(--grn)" /><path d="M4.4 7.2l1.8 1.8 3.4-3.8" stroke="var(--on)" strokeWidth="1.5" {...round} /></State>
-    case 'fail': return <State label="Failed" z={z}><circle cx="7" cy="7" r="6" fill="var(--red)" /><path d="M4.9 4.9l4.2 4.2M9.1 4.9l-4.2 4.2" stroke="var(--on)" strokeWidth="1.5" strokeLinecap="round" /></State>
-    case 'work': return <State label="Working" z={z} spin>{[1, .3, .38, .46, .55, .65, .76, .88].map((o, n) => <path key={n} d="M7 1.3v2.5" transform={`rotate(${n * 45} 7 7)`} stroke="var(--blu)" strokeOpacity={o} strokeWidth="1.5" strokeLinecap="round" />)}</State>
-    case 'pause': return <Icon n="pause" z={z} className="dim" label="Stopped" />
-    case 'merged': return <Icon n="git-merge" z={z} className="vio" label="Merged" />
-    case 'idle': return <Icon n="message-square" z={z} className="dim" label="Answered" />
+    case 'ask': return <path d="M5.25 5.45a1.75 1.75 0 1 1 2.65 1.5c-.55.33-.9.65-.9 1.25M7 10.15v.05" strokeWidth="1.55" {...round} />
+    case 'warn': return <path d="M7 3.9v3.6M7 10.05v.05" strokeWidth="1.7" strokeLinecap="round" />
+    case 'ready': return <path d="M4.35 7.2l1.85 1.85 3.5-3.9" strokeWidth="1.6" {...round} />
+    case 'fail': return <path d="M5 5l4 4M9 5L5 9" strokeWidth="1.6" strokeLinecap="round" />
+    case 'pause': return <path d="M5.6 4.9v4.2M8.4 4.9v4.2" strokeWidth="1.6" strokeLinecap="round" />
+    case 'merged': return <><path d="M4.75 10.4V5.9a3.4 3.4 0 0 0 3.4 3.4" strokeWidth="1.4" {...round} /><circle cx="4.75" cy="4.7" r="1.3" className="st-dot" /><circle cx="9.3" cy="9.3" r="1.3" className="st-dot" /></>
+    case 'idle': return <path d="M3.9 5.2c0-.75.55-1.3 1.3-1.3h3.6c.75 0 1.3.55 1.3 1.3v2.55c0 .75-.55 1.3-1.3 1.3H6.7L5 10.35V9.05c-.65-.1-1.1-.6-1.1-1.3z" className="st-dot" />
+    case 'work': return null
   }
+}
+/// The Savrion mark: busy. Its light breathes behind it.
+const Brand = () => <><defs><radialGradient id="st-g" gradientUnits="userSpaceOnUse" cx="10.5" cy="2.5" r="12.2"><stop offset="0" stopColor="var(--logo-0)" /><stop offset=".28" stopColor="var(--logo-1)" /><stop offset=".62" stopColor="var(--logo-2)" /><stop offset="1" stopColor="var(--logo-3)" /></radialGradient>
+  <mask id="st-m"><rect width="14" height="14" fill="#fff" /><path d="M.4 10.85C5.6 10.35 9.95 6.45 10.9.35" fill="none" stroke="#000" strokeWidth="1.45" /></mask></defs>
+  <circle cx="7" cy="7" r="6.1" fill="url(#st-g)" mask="url(#st-m)" /></>
+const Glyph = ({ s, label, z, className }: { s: Sign; label?: string; z: number; className?: string }) =>
+  <svg {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className={className} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 14 14" fill="none">
+    {s === 'work' ? <Brand /> : <><circle cx="7" cy="7" r="7" className="st-bg" /><g className="st-fg">{glyph(s)}</g></>}</svg>
+/// What moves only moves where it can be seen: a mark that scrolls away stands still.
+let seen: IntersectionObserver | undefined
+const watch = (e: HTMLElement | null) => {
+  if (!e || typeof IntersectionObserver === 'undefined') return
+  seen ??= new IntersectionObserver((l) => { for (const x of l) (x.target as HTMLElement).dataset.off = x.isIntersecting ? '' : '1' })
+  seen.observe(e); return () => seen!.unobserve(e)
+}
+/// Done fades from bright to calm in this time after it finished.
+const FRESH = 5200
+/// The one mark that says how a task is doing, the same everywhere. `live`: a question pulses, as in the list of tasks.
+/// `since`: when the state began, so that a task that just finished shines for a moment.
+export const Mark = ({ s, z = 14, live, since }: { s: Sign; z?: number; live?: boolean; since?: string }) => {
+  const label = names[s], fresh = s === 'ready' && since ? Date.now() - Date.parse(since) : Infinity
+  const glow = s === 'work' || (live && s === 'ask'), shine = fresh >= 0 && fresh < FRESH
+  if (!glow && !shine) return <Glyph s={s} label={label} z={z} className={cx('i st', 'st-' + tone[s])} />
+  return <i ref={watch} className={cx('i st st-w', 'st-' + tone[s])} style={{ '--z': z + 'rem', ...(shine ? { '--ago': -fresh + 'ms' } : null) } as CSSProperties}>
+    {glow && <i className={s === 'work' ? 'st-glow' : 'st-call'} />}<Glyph s={s} label={label} z={z} />{shine && <><i className="st-flash" /><Glyph s={s} z={z} className="st-hi" /></>}</i>
 }
 export const signOf = (s: TaskState): Sign => ({ starting: 'work', working: 'work', question: 'ask', stopped: 'pause', failed: 'fail', ready: 'ready', answered: 'idle', done: 'idle', merging: 'work', merged: 'merged' } as const)[s]
 
@@ -69,6 +96,17 @@ export const Ring = ({ p, z = 14, w = 2.2, children }: { p: number; z?: number; 
 /// something that loads. It doesn't turn; a new number glides to its place. `children`: the number in the middle, for a large one.
 export const Meter = ({ p, z = 16, tone, children }: { p: number; z?: number; tone?: '' | 'soon' | 'full'; children?: ReactNode }) =>
   <i aria-hidden className={cx('meter', tone)} style={{ '--p': p, '--z': z + 'rem' } as CSSProperties}>{children && <b>{children}</b>}</i>
+/// How much of a plan is used: an arc with a round end on a soft track. Calm in the colour of Savrion while there is room, amber
+/// when it gets tight and red when it is gone, shifting smoothly in between. A new number fills in. Null: not known, a grey dash.
+export const Gauge = ({ p, z = 16 }: { p: number | null; z?: number }) => {
+  const id = 'gt' + useId().replace(/[^\w-]/g, ''), w = z * 0.16, r = (z - w) / 2, c = 2 * Math.PI * r, at = p === null ? 0 : Math.min(100, Math.max(0, p)), h = z / 2
+  const warm = Math.min(1, Math.max(0, (at - 60) / 25)) * 100, hot = Math.min(1, Math.max(0, (at - 88) / 12)) * 100
+  const tone = `color-mix(in oklch, color-mix(in oklch, var(--ion) ${100 - warm}%, var(--st-amb)) ${100 - hot}%, var(--st-red))`
+  return <i className={cx('gauge', p === null && 'g-none')} style={{ '--g': tone } as CSSProperties}><svg aria-hidden width={z + 'rem'} height={z + 'rem'} viewBox={`0 0 ${z} ${z}`}>
+    <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" className="g-t0" /><stop offset="1" className="g-t1" /></linearGradient></defs>
+    <circle className="g-track" cx={h} cy={h} r={r} strokeWidth={w} stroke={p === null ? undefined : `url(#${id})`} />
+    {p === null ? <path className="g-dash" d={`M${h - z * 0.14} ${h}h${z * 0.28}`} strokeWidth={w * 0.9} /> : <circle className="g-arc" cx={h} cy={h} r={r} strokeWidth={w} strokeDasharray={`${(c * at) / 100} ${c}`} opacity={at > 0 ? 1 : 0} transform={`rotate(-90 ${h} ${h})`} />}</svg></i>
+}
 /// Goes around what scrolls, for a bar that lies over the content instead of next to it. So a coloured line runs to the edge.
 export function Over({ children }: { children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null)

@@ -1,0 +1,33 @@
+/* The marks of a task (Mark in kit.tsx). One family: a round shade of the colour of the state, and a glyph on it in that colour.
+   Movement is transform and opacity of plain boxes only, so the compositor does it, and a mark out of view stands still. */
+:root { --st-vio: var(--ion); --st-amb: #FFC53D; --st-red: #FF7B72; --st-grn: #4CC38A; --st-gry: #A3A7AE; --st-a: 22% }
+.st-amb { --st-a: 30% }
+:root[data-theme=light] { --st-amb: #A86400; --st-red: #BE2F29; --st-grn: #13774A; --st-gry: #62666E; --st-a: 14% }
+:root[data-theme=light] .st-amb { --st-bg: #F2AE1C; --st-a: 22% }
+.st { --st: var(--st-gry) } .st-amb { --st: var(--st-amb) } .st-red { --st: var(--st-red) } .st-grn { --st: var(--st-grn) } .st-vio { --st: var(--st-vio) }
+.st .st-bg { fill: color-mix(in srgb, var(--st-bg, var(--st)) var(--st-a), transparent) } .st .st-fg { stroke: var(--st) } .st .st-dot { fill: var(--st); stroke: none }
+.st-w { position: relative; display: grid; place-items: center; width: var(--z); height: var(--z) } .st-w > * { grid-area: 1 / 1 } .st-w > svg { display: block; position: relative }
+.st-w > i { width: var(--z); height: var(--z); border-radius: 50%; pointer-events: none }
+/* Working: the light behind the mark breathes. */
+.st-glow { background: radial-gradient(closest-side, color-mix(in srgb, var(--logo-1, var(--ion)) 80%, transparent), transparent); transform: scale(1.45); opacity: .3; animation: st-breathe 2.6s ease-in-out infinite alternate }
+@keyframes st-breathe { to { transform: scale(2.05); opacity: .8 } }
+/* Waiting for you: a soft wave leaves the mark now and then. Standing still, it stays as a halo. */
+.st-call { background: color-mix(in srgb, var(--st-bg, var(--st)) 55%, transparent); transform: scale(1.3); opacity: .35; animation: st-call 2.4s cubic-bezier(.25, .6, .3, 1) infinite }
+@keyframes st-call { 0% { transform: scale(1); opacity: .75 } 70%, 100% { transform: scale(2); opacity: 0 } }
+/* Just done: bright and full, then calm, and a short bloom as it lands. Nothing stays behind once it is calm. */
+.st-hi { position: absolute; opacity: 0; animation: st-calm 5.2s cubic-bezier(.4, 0, .6, 1) var(--ago) backwards } .st-hi .st-bg { fill: var(--st-bg, var(--st)) } .st-hi .st-fg { stroke: var(--on) } .st-hi .st-dot { fill: var(--on) }
+@keyframes st-calm { 0%, 35% { opacity: 1 } 100% { opacity: 0 } }
+.st-flash { background: radial-gradient(closest-side, color-mix(in srgb, var(--st) 70%, transparent), transparent); opacity: 0; animation: st-bloom 1.4s ease-out var(--ago) backwards }
+@keyframes st-bloom { from { transform: scale(1); opacity: .9 } to { transform: scale(2.4); opacity: 0 } }
+.st-w[data-off='1'] > * { animation-play-state: paused }
+/* Less or no motion: the marks stand still, a question keeps its halo and a finished task is calm at once. */
+[data-motion] .st-w > :is(i, .st-hi) { animation: none !important }
+@media (prefers-reduced-motion: reduce) { .st-w > :is(i, .st-hi) { animation: none !important } }
+@media (forced-colors: active) { .st .st-bg { fill: Canvas } .st .st-fg { stroke: CanvasText } .st .st-dot { fill: CanvasText } .st-w > i { display: none } }
+/* The plan gauge (Gauge in kit.tsx). The track is a soft gradient of its own colour, the arc fills in when the number changes. */
+.gauge { display: inline-flex; flex: none } .gauge svg { display: block; overflow: visible } .gauge circle { fill: none; stroke-linecap: round }
+.gauge .g-t0 { stop-color: color-mix(in srgb, var(--g) 42%, transparent) } .gauge .g-t1 { stop-color: color-mix(in srgb, var(--g) 18%, transparent) }
+.gauge .g-arc { stroke: var(--g); transition: stroke-dasharray 650ms var(--ease), stroke 650ms var(--ease), opacity 300ms }
+.gauge.g-none .g-track { stroke: color-mix(in srgb, var(--d) 30%, transparent) } .gauge .g-dash { stroke: var(--d); stroke-linecap: round }
+:root[data-theme=light] .gauge .g-t0 { stop-color: color-mix(in srgb, var(--g) 30%, transparent) } :root[data-theme=light] .gauge .g-t1 { stop-color: color-mix(in srgb, var(--g) 14%, transparent) }
+@media (forced-colors: active) { .gauge .g-track, .gauge .g-dash { stroke: GrayText } .gauge .g-arc { stroke: CanvasText } }

@@ -10,7 +10,7 @@ await withEdge(async (p) => {
     await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] }); await wait(250)
   }
   const away = () => p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
-  const still = () => p.run(() => [...document.querySelectorAll('.meter, .meter *')].flatMap((e) => [...e.getAnimations()].filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity).map(() => e.className)))
+  const still = () => p.run(() => [...document.querySelectorAll('.meter, .meter *, .gauge, .gauge *')].flatMap((e) => [...e.getAnimations()].filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity).map(() => e.className)))
   const settings = async (page) => {
     if (!(await p.run(() => !!document.querySelector('aside[aria-label="Settings"], .set-in')))) await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
     await see('document.querySelector(".side-l .nav")')
@@ -26,17 +26,18 @@ await withEdge(async (p) => {
   ]) {
     await p.open(query)
     await see('document.querySelectorAll(".nav.use").length === 2', 'two plans in the sidebar')
-    const side = await p.run(() => Object.fromEntries([...document.querySelectorAll('.nav.use')].map((b) => [b.querySelector(':scope > span').innerText, b.querySelector('.use-say')?.innerText ?? ''])))
+    const side = await p.run(() => Object.fromEntries([...document.querySelectorAll('.nav.use')].map((b) => [b.querySelector(':scope > span').innerText, b.querySelector('.use-w')?.innerText ?? ''])))
     assert.equal(side.Claude, '', 'a plan with room is quiet')
     const time = side.Codex.match(codexShort)?.[1]
     assert.ok(time, `${query}: sidebar said "${side.Codex}"`)
-    // A meter is drawn still: no spinning, and a soft disc behind the arc.
+    // The sidebar has the plan gauge of claude/status: still, an arc on a soft track, and the row marked when it is tight.
     assert.deepEqual(await still(), [], 'nothing turns')
-    assert.ok(await p.run(() => [...document.querySelectorAll('.nav.use .meter')].every((i) => getComputedStyle(i).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(i, '::before').backgroundImage.startsWith('conic-gradient'))), 'filled arc on a disc')
-    assert.equal(await p.run(() => document.querySelector('.nav.use[aria-label^="Codex"] .meter').className.includes('soon')), true, 'a nearly full plan is marked, in the accent')
+    assert.ok(await p.run(() => [...document.querySelectorAll('.nav.use .gauge')].every((i) => i.querySelector('.g-track') && i.querySelector('.g-arc'))), 'an arc on a track')
+    assert.equal(await p.run(() => document.querySelector('.nav.use[aria-label^="Codex"]').className.includes('tight')), true, 'a nearly full plan is marked')
     // Hover: the number and the time.
     await hover('.nav.use[aria-label^="Codex"]')
-    assert.match(await p.run(() => getComputedStyle(document.querySelector('.nav.use[aria-label^="Codex"]'), '::after').content.slice(1, -1)), new RegExp(`^91% used, (out around|starts again at) ${time}$`))
+    assert.match(await p.run(() => { const e = document.querySelector('.nav.use[aria-label^="Codex"] .use-peek'); return getComputedStyle(e).display === 'none' ? '' : e.innerText }), /^91% · resets in /)
+    assert.match(await p.run(() => document.querySelector('.nav.use[aria-label^="Codex"]').title), new RegExp(`91% used, starts again at`))
     await away()
     // The Usage page says the same.
     await settings('Usage')
