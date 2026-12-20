@@ -79,7 +79,7 @@ await withEdge(async (p) => {
   })
   await test('what was said is found, and opens at that place in a long chat', async () => {
     await open('full&many'); await p.key('k', { ctrl: true }); await until(p, `document.querySelector('.find input')`, 'search')
-    await p.type('zebra'); await until(p, has('Nothing is called “zebra”'), 'nothing'); assert.ok((await text()).includes('everything that was said')); await p.key('Escape')
+    await p.type('zebra'); await until(p, has('Nothing found for “zebra”'), 'nothing'); assert.ok((await text()).includes('settings and chats')); await p.key('Escape')
     const said = { word: 'question 700', text: 'Question 700: what does part 700 do?' }; await p.key('k', { ctrl: true }); await until(p, `document.querySelector('.find input')`, 'search'); await p.type(said.word); await until(p, `!!document.querySelector('.hit.said')`, 'the sentence'); await p.key('Enter')
     await until(p, `[...document.querySelectorAll('.row')].some((r) => r.innerText.includes(${JSON.stringify(said.text)}) && r.getBoundingClientRect().top > 40 && r.getBoundingClientRect().top < innerHeight - 200)`, 'the message is in view'); assert.ok(await p.run(() => !!document.querySelector('.latest')), 'far from the end')
     await wait(500); assert.ok(await p.run((t) => [...document.querySelectorAll('.row')].some((r) => r.innerText.includes(t) && r.getBoundingClientRect().top > 0 && r.getBoundingClientRect().bottom < innerHeight), said.text), 'and it stays there')

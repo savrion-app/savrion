@@ -7,6 +7,7 @@ import './computer.css'
 import type { Extras, Problem, Project } from './types'
 import { Timer } from './row-tools'
 import { say } from './ui'
+import { toastPlace } from './frame'
 
 /// What this computer lacks, and what you can do about it: Git, a folder that Git doesn't trust, a project whose folder
 /// moved, and work that doesn't end. Only loaded when one of them is there.
@@ -71,9 +72,8 @@ export function Trouble() {
 }
 
 export default function Computer() {
-  // With the other small words at the bottom, so nothing lies over anything.
-  const at = document.querySelector('.toast-a')
-  return <>{at && createPortal(<Waits />, at)}<Trouble /></>
+  // With the other small words, so nothing lies over anything.
+  return <>{createPortal(<Waits />, toastPlace())}<Trouble /></>
 }
 
 /// After a clone: what it didn't bring along, and from where that comes. Nothing is fetched before a yes.

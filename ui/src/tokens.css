@@ -15,7 +15,7 @@
   --l: #212327; --l2: #33363B; --t: #EDEEF0; --s: #A8ABB2; --d: #868A92; --q: #565A62;
   --blu: #6AA6FF; --grn: #4CC38A; --amf: #F0B429; --ama: #17130A; --red: #FF7B72; --vio: #B79CFF; --add: #10231A; --del: #2A1719;
   --pri: #EDEEF0; --onp: #111214; --on: #0B0C0E; --scrim: rgba(4, 5, 6, .6); --sh: 0 8px 24px rgba(0, 0, 0, .32), 0 0 0 1px rgba(255, 255, 255, .04); --ion: #A996FF; --bar: #3A3D43; --barh: #5F636B; --chk: #62666E;
-  --sans: Geist, 'Segoe UI', system-ui, sans-serif; --mono: 'Geist Mono', Consolas, monospace; --ease: cubic-bezier(.2, .8, .2, 1); --rad: 1;
+  --msh: var(--sh); --sans: Geist, 'Segoe UI', system-ui, sans-serif; --mono: 'Geist Mono', Consolas, monospace; --ease: cubic-bezier(.2, .8, .2, 1); --rad: 1;
 }
 @media (prefers-color-scheme: light) { :root:not([data-theme=dark]) { --p: #FFFFFF; --bg: #F3F4F5 } }
 :root[data-theme=light] {

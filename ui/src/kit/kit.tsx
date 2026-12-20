@@ -2,6 +2,7 @@ import { type ButtonHTMLAttributes, type CSSProperties, type ReactNode, useEffec
 import type { AgentKind, TaskState } from '../types'
 import { agentName, presetOf, Signal, useSignal } from '../store'
 import { useLayer, useUi } from '../ui'
+import { piece } from '../part'
 import { icons, type IconName, logos } from './icons'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
@@ -110,24 +111,14 @@ export const Card = ({ mark, title, n, children, acts, label }: { mark: ReactNod
 )
 
 export type MenuItem = null | { t: ReactNode; sub?: ReactNode; icon?: IconName; lead?: ReactNode; r?: ReactNode; on?: boolean; radio?: boolean; red?: boolean; off?: boolean; do?: () => void }
-/// A menu that opens next to what you pressed. Arrows move, Enter takes, Esc closes.
-export function Menu({ items, close, label, className, style, head, foot }: { items: MenuItem[]; close: () => void; label: string; className?: string; style?: CSSProperties; head?: ReactNode; foot?: ReactNode }) {
-  const box = usePop(close)
-  return (
-    <div ref={box} className={cx('menu', className)} style={style} role="menu" aria-label={label}>
-      {head}
-      {items.map((m, i) => m === null ? <hr key={i} /> : (
-        <button key={i} type="button" role={m.radio ? 'menuitemradio' : 'menuitem'} aria-checked={m.radio ? !!m.on : undefined} aria-disabled={m.off || undefined} tabIndex={-1}
-          className={cx('mi', !!m.sub && 'two', m.on && 'on')} onClick={() => { if (m.off && !m.do) return; close(); m.do?.() }}>
-          {m.lead ?? (m.icon && <Icon n={m.icon} z={m.sub ? 18 : 15} className={m.red ? 'red' : undefined} />)}
-          <span className="mi-t"><b title={typeof m.t === 'string' ? m.t : undefined}>{m.t}</b>{m.sub && <small title={typeof m.sub === 'string' ? m.sub : undefined}>{m.sub}</small>}</span>
-          {m.r && <span className="mi-r">{m.r}</span>}{m.radio && <span className="mi-c">{m.on && <Icon n="check" z={15} />}</span>}
-        </button>
-      ))}
-      {foot}
-    </div>
-  )
+/// Groups of items, with a quiet line between groups and no empty group. Red items always stand last, in a group of their own.
+export const groups = (...g: (MenuItem[] | false | null | undefined)[]): MenuItem[] => {
+  const all = g.filter((x): x is MenuItem[] => !!x).map((x) => x.filter((m) => m !== null)), red = all.flatMap((x) => x.filter((m) => m!.red))
+  return [...all.map((x) => x.filter((m) => !m!.red)), red].filter((x) => x.length).flatMap((x, i) => (i ? [null, ...x] : x))
 }
+/// A menu that opens next to what you pressed. It comes in a file of its own (menu.tsx), read right after the first
+/// drawing, so that the first script stays small; the very first menu can open a moment later than the others.
+export const Menu = piece(() => import('./menu').then((m) => m.Menu))
 
 /// Keyboard, outside click and place for anything that pops up. Gives the focus back when it closes.
 export function usePop(close: () => void) {
@@ -196,3 +187,4 @@ export const fileIcon = (p: string): IconName => p.endsWith('/') ? 'folder' : /\
 const cut = (p: string) => p.slice(0, -1).lastIndexOf('/') + 1
 export const base = (p: string) => p.slice(cut(p))
 export const dir = (p: string) => p.slice(0, cut(p))
+

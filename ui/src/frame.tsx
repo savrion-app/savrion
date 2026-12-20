@@ -1,13 +1,12 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { undoMerge, useLeft } from './ask'
-import { B, cx, Mark, Ring } from './kit/kit'
+import { type ReactNode, useEffect, useState } from 'react'
+import { undoMerge } from './ask'
+import { B, cx } from './kit/kit'
 import { Logo } from './logo'
-import { agentName, mine, sAny, shell, useSignal, withShell, world, keep } from './store'
-import { Deleting, intoOf, mergeNow } from './tasks'
+import { agentName, mine, sAny, shell, useSignal, withShell, world } from './store'
 import { keyOf, useSettings } from './theme'
 import { part, piece } from './part'
 import type { Task } from './types'
-import { canBack, canForward, go, narrow, speak, sSpeak, say, sToast, spoken, step, type Told, told, toggleSide, unsay, useCol, useUi, useView, view, waitingTasks } from './ui'
+import { canBack, canForward, go, narrow, speak, sSpeak, sToast, spoken, step, told, toggleSide, unsay, useCol, useUi, useView, waitingTasks } from './ui'
 
 // ---------- the title bar
 
@@ -70,60 +69,27 @@ export const TaskTitle = piece<{ id: string }>(() => import('./task-title').then
 
 // ---------- small words at the bottom, and what a screen reader hears
 
-/// One small text. It goes away by itself, but not while you point at it or stand on its button.
-function Small({ t }: { t: Told }) {
-  const [held, hold] = useState(false), gone = () => unsay(t.id)
-  useEffect(() => { if (held) return; const i = setTimeout(gone, t.undo ? 10_000 : 2500 + t.text.length * 45); return () => clearTimeout(i) }, [held, t])
-  return <div className="toast" onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}><span dir="auto">{t.text}</span>
-    {t.undo && <B h={26} icon="undo-2" keys="Ctrl Z" onClick={() => { gone(); t.undo!() }}>Undo</B>}<B k="gho" h={26} icon="x" lab="Close" onClick={gone} /></div>
-}
-/// A merge that counts down follows you to every screen, until a moment after it's done. Where its own line is in view it isn't said twice.
-function Merge({ t, done }: { t: Task; done: boolean }) {
-  const m = t.merge, s = Math.ceil(useLeft(m?.until) / 1000), runs = !m || m.started || s <= 0, into = intoOf(t)
-  return <div className="toast"><span className="toast-m">{done ? <Mark s="merged" z={16} /> : runs ? <Mark s="work" z={16} /> : <Ring p={s * 10} z={16} />}</span><span title={t.title}><b dir="auto">{t.title}</b><i>{done ? `merged into ${into}` : runs ? mergeNow(t, into) : `merges into ${into} in ${s} ${s === 1 ? 'second' : 'seconds'}`}</i></span>
-    {!done && !runs && <B k="pri" h={26} icon="undo-2" keys="Ctrl Z" onClick={() => undoMerge(t)}>Undo</B>}</div>
-}
-const merging = () => [...world.tasks.values()].filter((t) => t.state === 'merging' && !t.deleted && (!mine || t.id === mine))
+export const merging = () => [...world.tasks.values()].filter((t) => t.state === 'merging' && !t.deleted && (!mine || t.id === mine))
 /// The last thing that can still be undone, for Ctrl Z.
 export function undoLast(): boolean {
   const t = merging().filter((t) => t.merge && !t.merge.started).sort((a, b) => b.since.localeCompare(a.since))[0], s = told.findLast((x) => x.undo)
   if (s && !(t && Date.parse(t.since) > s.at)) { unsay(s.id); s.undo!() } else if (t) undoMerge(t)
   return !!(s || t)
 }
-export function Toast() {
-  useSignal(sToast); useSignal(sAny); useView(); useUi()
-  const el = useRef<HTMLDivElement>(null), was = useRef(new Set<string>()), [done, setDone] = useState<string[]>([]), v = view(), now = merging()
-  useEffect(() => {
-    // A merge that didn't happen, for example because Savrion closed or a file changed during the check, says why.
-    for (const id of was.current) { const t = world.tasks.get(id); if (t && t.state !== 'merging' && t.state !== 'merged' && t.problem) say(t.problem.text) }
-    const ready = [...was.current].filter((id) => world.tasks.get(id)?.state === 'merged')
-    // A new merge makes the news of the one you undid old.
-    for (const x of told) if (x.as === 'merge' && [...world.tasks.values()].some((t) => (t.state === 'merging' || t.state === 'merged') && Date.parse(t.since) > x.at)) unsay(x.id)
-    was.current = new Set(now.map((t) => t.id))
-    if (!ready.length) return
-    // What you marked as read was about what is merged now. Comments you didn't send stay.
-    for (const id of ready) { const k = 'review:' + id, m = keep.get<{ comments: unknown[] } | null>(k, null); if (m) keep.set(k, m.comments.length ? { ...m, read: [] } : null) }
-    for (const id of ready) speak(`${world.tasks.get(id)!.title} is merged`)
-    setDone((d) => [...d, ...ready]); setTimeout(() => setDone((d) => d.filter((x) => !ready.includes(x))), 6000)
-  })
-  const [seen, setSeen] = useState('')
-  // Always right above the message box or the bar at the bottom, so that it never lies over a button you need.
-  useLayoutEffect(() => {
-    if (!now.length && !done.length && !told.length) return
-    const place = () => {
-      const on = document.querySelector('.col.on'), m = (on ?? document.querySelector('.app > main, main.app, .set-page'))?.getBoundingClientRect(), low = (on ?? document).querySelector('.dock, .review > .bar, .start .first-m:not(.short)')?.getBoundingClientRect(), a = el.current!
-      a.style.left = `${m?.left ?? 0}px`; a.style.bottom = `${Math.min(innerHeight - 160, low ? innerHeight - low.top + 10 : 24)}px`
-      // In the overview the line can be scrolled away, or stand in a project that is hidden.
-      setSeen([...document.querySelectorAll<HTMLElement>('[data-merge]')].filter((x) => { const r = x.getBoundingClientRect(); return r.top >= 40 && r.bottom <= innerHeight }).map((x) => x.dataset.merge).join(' '))
-    }
-    place()
-    const i = setInterval(place, 150); return () => clearInterval(i)
-  })
-  const own = (t: Task) => ('task' in v && v.task === t.id) || seen.split(' ').includes(t.id)
-  return <><div className="toast-a" ref={el} role="status">{now.filter((t) => !own(t)).map((t) => <Merge key={t.id} t={t} done={false} />)}
-    {done.map((id) => world.tasks.get(id)).filter((t): t is Task => t?.state === 'merged' && !own(t)).map((t) => <Merge key={t.id} t={t} done />)}
-    {told.map((t) => <Small key={t.id} t={t} />)}</div><Deleting /></>
-}
+/// All small words stand together in this one place, also the work Savrion waits for. It moves to where it is seen best.
+let made: HTMLDivElement | null = null
+export const toastPlace = () => made ??= (() => {
+  const a = document.createElement('div'); a.className = 'toast-a'; a.setAttribute('role', 'status'); new ResizeObserver(fit).observe(a); return a
+})()
+/// In a chat that place is right above the message box, in line with it: the chat gets shorter instead of being covered.
+export const slots = new Set<HTMLElement>()
+const slot = (el: HTMLElement | null) => { if (!el) return; slots.add(el); sToast.fire(); return () => { slots.delete(el); el.style.height = ''; sToast.fire() } }
+export const ToastSlot = () => <div className="toast-in" ref={slot} />
+/// The slot grows and shrinks with what stands in it, smoothly, so the chat above makes room instead of jumping.
+export const fit = () => { const a = toastPlace(), s = a.parentElement; if (s?.matches('.toast-in')) s.style.height = `${a.childElementCount ? a.offsetHeight : 0}px` }
+/// The small words themselves and a merge that counts down come in a file of their own (toasts.tsx), right after the first
+/// drawing, so that the first script stays small.
+export const Toast = piece(() => import('./toasts').then((m) => m.Toast))
 export function Speak() {
   useSignal(sSpeak)
   useEffect(() => {

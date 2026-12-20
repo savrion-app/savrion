@@ -165,8 +165,8 @@ const CHAT = 740, PANEL = 404, SIDE = 296
 /// In rem. In a small window the sidebar gives way before the chat does: below about 1100 it narrows with the window, to 244 at 900,
 /// unless you chose a width yourself.
 export const sideWidth = () => Math.round(Math.max(220, Math.min(ui.sideW ?? Math.min(SIDE, Math.max(236, wide() * 0.27)), wide() - 500)))
-/// Little room next to the sidebar, so that words there make place for signs.
-export const tight = () => narrow() || wide() - (ui.side ? sideWidth() : 0) < 640
+/// Little room next to the sidebar, so that words there make place for signs. Below about 1000 wide the screens put things under each other.
+export const tight = () => narrow() || wide() - (ui.side ? sideWidth() : 0) < 720
 /// The chat keeps a width that reads well. On a wide screen the rest goes to the changes, up to a line of code that is still easy to read.
 /// `least`: a file or a terminal needs more room than a list, unless you chose a width.
 export function panelWidth(least = PANEL) {
@@ -256,16 +256,18 @@ export const act: {
   attach?: (text: string, name: string) => void
 } = {}
 
-/// Small words at the bottom. `undo` puts a button next to them, and then they stay longer. A new one with the same `as` takes the place of the last.
-export type Told = { id: number; at: number; text: string; undo?: () => void; as?: string }
+/// Small words at the bottom. `undo` puts a button next to them, `act` another one such as Try again, and then they stay longer.
+/// A new one with the same `as` takes the place of the last.
+export type Told = { id: number; at: number; text: string; undo?: () => void; act?: { t: string; do: () => void }; as?: string }
 export const sToast = new Signal()
 export let told: Told[] = []
 let tolds = 0
-export function say(text: string, o: { undo?: () => void; as?: string } = {}) {
-  // Only what can still be undone stays next to something new.
-  told = [...told.filter((t) => t.undo && (!o.as || t.as !== o.as)), { id: ++tolds, at: Date.now(), text, ...o }].slice(-3); sToast.fire()
+export function say(text: string, o: { undo?: () => void; act?: Told['act']; as?: string } = {}) {
+  // Only what still has a button stays next to something new.
+  told = [...told.filter((t) => (t.undo || t.act) && (!o.as || t.as !== o.as)), { id: ++tolds, at: Date.now(), text, ...o }].slice(-3); sToast.fire()
 }
 export function unsay(id: number) { if (told.some((t) => t.id === id)) { told = told.filter((t) => t.id !== id); sToast.fire() } }
+export function unsayAs(as: string) { if (told.some((t) => t.as === as)) { told = told.filter((t) => t.as !== as); sToast.fire() } }
 /// Read out by a screen reader, never shown.
 export const sSpeak = new Signal()
 export let spoken = ''

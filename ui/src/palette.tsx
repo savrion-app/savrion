@@ -365,7 +365,7 @@ function Window({ close }: { close: () => void }) {
       <div className="find-h"><Icon n="search" /><input ref={input} data-first role="combobox" aria-label="Search" aria-expanded aria-controls="find-l" aria-activedescendant={cur ? `find-${i}` : undefined} autoComplete="off" spellCheck={false} placeholder="Find a task, file, chat, command or setting" value={text} onChange={(e) => { setText(e.target.value); setAt(0); warn('') }} />
         {text && <B k="gho" h={26} icon="x" lab="Clear" onClick={() => { setText(''); setAt(0); warn(''); input.current?.focus() }} />}</div>
       <div ref={list} className="find-l" id="find-l" role="listbox" aria-label="Results" onPointerDown={(e) => { if (!(e.target as Element).closest('button')) e.preventDefault() }}>
-        {none && <div className="find-n"><b>Nothing is called “{q}”</b><span>{heard.fresh ? `Looked at all names${p ? `, the files of ${p.name}` : ''}, the settings, and everything that was said in your chats.` : 'Some chats are still being read. They come here by themselves.'}</span></div>}
+        {none && <div className="find-n"><b>Nothing found for “{q}”</b><span>{heard.fresh ? `Looked in names${p ? `, the files of ${p.name}` : ''}, settings and chats.` : 'Some chats are still being read. They come here by themselves.'}</span></div>}
         {groups.map((g, n) => {
           const from = groups.slice(0, n).reduce((s, x) => s + x.hits.length, 0)
           return <div key={g.title} role="group" aria-label={g.title || 'Start'}>{g.title && <h3 aria-hidden>{g.title}</h3>}{g.hits.map((h, m) => {
