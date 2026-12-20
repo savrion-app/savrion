@@ -6,10 +6,13 @@
 
 /* The mark of each one */
 .pi { --z: 32; flex: none; width: calc(var(--z) * 1rem); height: calc(var(--z) * 1rem); display: grid; place-items: center; border-radius: calc(var(--z) * .28rem * var(--rad)); color: var(--t); transition: scale 160ms var(--ease) }
-.pi.brand { background: linear-gradient(145deg, color-mix(in srgb, var(--t) 9%, var(--p)), color-mix(in srgb, var(--t) 4%, var(--p))) }
+.pi.brand { --bc: var(--t); background: linear-gradient(145deg, color-mix(in srgb, var(--bc) 15%, color-mix(in srgb, var(--t) 6%, var(--p))), color-mix(in srgb, var(--t) 4%, var(--p)) 80%) }
+.pi.brand path { fill: var(--bc) } .pi.brand.ink { background: linear-gradient(145deg, color-mix(in srgb, var(--t) 10%, var(--p)), color-mix(in srgb, var(--t) 4%, var(--p))) } .pi.brand.ink path { fill: currentColor }
+.pi.brand.lift path { fill: color-mix(in oklab, var(--bc) 68%, #fff) } [data-theme=light] .pi.brand.lift path { fill: var(--bc) }
 .pi.mono { --hue: 270; font-weight: 600; font-size: calc(var(--z) * .44rem); letter-spacing: -.02em; background: linear-gradient(140deg, hsl(var(--hue) 82% 64% / .44), hsl(calc(var(--hue) + 38) 80% 52% / .14)); color: hsl(var(--hue) 95% 90%) }
 [data-theme=light] .pi.mono { background: linear-gradient(140deg, hsl(var(--hue) 88% 72% / .5), hsl(calc(var(--hue) + 38) 85% 74% / .2)); color: hsl(var(--hue) 65% 30%) }
-[data-theme=light] .pi.brand { background: linear-gradient(145deg, #F1F2F4, #E9EBEE) }
+[data-theme=light] .pi.brand { background: linear-gradient(145deg, color-mix(in srgb, var(--bc) 10%, #F3F4F6), #ECEDF0 80%) } [data-theme=light] .pi.brand.ink { background: linear-gradient(145deg, #F1F2F4, #E9EBEE) }
+.pl-screen mark { background: var(--sel); color: var(--t); border-radius: calc(3px * var(--rad)); padding: 1px 0 }
 
 /* Search and kinds */
 .pl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 6px }
@@ -51,8 +54,8 @@
 /* Needs attention */
 .pl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400rem), 1fr)); gap: 10px; margin-top: 4px }
 .pl-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 4px 12px 4px 4px; border-radius: calc(12px * var(--rad)); background: linear-gradient(135deg, color-mix(in srgb, var(--amf) 7%, var(--r)), var(--r) 55%); animation: rise 260ms var(--ease) backwards; transition: background 140ms }
-.pl-card:has([aria-label$="Doesn’t work"]) { background: linear-gradient(135deg, color-mix(in srgb, var(--red) 9%, var(--r)), var(--r) 55%) }
-.pl-card::after { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--on-1), var(--on-0)); opacity: 0; transition: opacity 160ms } .pl-card:hover { background-color: var(--h) } .pl-card .pl-open { grid-template-columns: 36rem minmax(0, 1fr); gap: 2px 12px; min-height: 64rem } .pl-card .pl-n b { display: flex; align-items: center; gap: 10px } .pl-card .pl-n b > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis } .pl-card .pl-st { flex: none; justify-content: flex-start; font-weight: 400 }
+.pl-card:has([aria-label$="Doesn’t work"]) { --tint: var(--red) } .pl-card { --tint: var(--amf); --bg: var(--r); background: linear-gradient(135deg, color-mix(in srgb, var(--tint) 8%, var(--bg)), var(--bg) 55%) } .pl-card:hover { --bg: var(--h) } [data-theme=light] .pl-card:hover { --bg: var(--f) }
+.pl-card::after { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--on-1), var(--on-0)); opacity: 0; transition: opacity 160ms } .pl-card .pl-open { grid-template-columns: 36rem minmax(0, 1fr); gap: 2px 12px; min-height: 64rem } .pl-card .pl-n b { display: flex; align-items: center; gap: 10px } .pl-card .pl-n b > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis } .pl-card .pl-st { flex: none; justify-content: flex-start; font-weight: 400 }
 .pl-card .pl-n > small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere }
 .pl-card-r { display: flex; align-items: center; gap: 10px } .pl-card .pl-err { margin-left: 52rem }
 
@@ -90,8 +93,8 @@
 .pl-det > .pl-err { margin-left: 74rem }
 .pl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220rem, 300rem); gap: 28px 40px; margin-top: 18px }
 .pl-det h3 { margin: 0 0 8px; font-size: 13.5rem; font-weight: 600 } .pl-main > section + section { margin-top: 26px }
-.pl-agent { display: grid; grid-template-columns: 34rem minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 8px 0 } .pl-agent > svg { justify-self: center; width: 34rem; height: 34rem; padding: 7rem; border-radius: 50%; background: var(--r) } .pl-agent > span:nth-child(2) { display: grid; min-width: 0 } .pl-agent b { font-weight: 500 } .pl-agent small { color: var(--d); font-size: 12.5rem; overflow-wrap: anywhere } .pl-agent + .pl-agent { box-shadow: inset 0 1px var(--l) } .pl-agent .pl-err { margin-left: 46rem }
-.pl-pill { padding: 2px 10px; border-radius: 99px; font-size: 12rem; font-weight: 500; color: var(--d); background: var(--r) } .pl-pill.on { color: #fff; background: linear-gradient(90deg, var(--on-0), var(--on-1)) }
+.pl-agent { display: grid; grid-template-columns: 34rem minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 8px 0 } .pl-agent > svg { justify-self: center; width: 34rem; height: 34rem; padding: 7rem; border-radius: 50%; background: var(--r) } .pl-agent > span:nth-child(2) { display: grid; min-width: 0 } .pl-agent b { font-weight: 500 } .pl-agent small { color: var(--d); font-size: 12.5rem; overflow-wrap: anywhere } .pl-agent + .pl-agent { margin-top: 2px } .pl-agent .pl-err { margin-left: 46rem }
+.pl-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 99px; font-size: 12rem; font-weight: 500; color: var(--d); background: var(--r) } .pl-pill.on { color: var(--t) } .pl-pill.on .i { color: var(--grn) }
 .pl-note { margin: 8px 0 0; font-size: 12.5rem; line-height: 19rem; color: var(--d); max-width: 72ch; text-wrap: pretty; overflow-wrap: anywhere }
 .pl-code { display: flex; align-items: flex-start; gap: 8px; padding: 9px 6px 9px 12px; border-radius: calc(8px * var(--rad)); background: var(--cmd) } [data-theme=light] .pl-code { background: var(--r) } .pl-code code { flex: 1; min-width: 0; padding-top: 3px } .pl-code + .pl-code { margin-top: 6px }
 .pl-names { margin: 10px 0 0; color: var(--s); line-height: 22rem } .pl-names code { margin: 0 4px; padding: 1px 6px; border-radius: calc(5px * var(--rad)); background: var(--r) }
@@ -121,4 +124,4 @@
   .pl-hero { grid-template-columns: 44rem minmax(0, 1fr) } .pl-hero > .pi { --z: 44 !important } .pl-hs { grid-column: 1 / -1; justify-self: start }
 }
 @media (prefers-reduced-motion: reduce) { .pl-orb, .pl-wait i { animation: none } }
-@media (forced-colors: active) { .pl-find, .pl-tabs, .pl-card, .pl-about-c, .pl-add textarea, .pl-add input, .pl-who i { border: 1px solid CanvasText } .pl-tabs [aria-selected=true] { outline: 1px solid Highlight } }
+@media (forced-colors: active) { .pl-find, .pl-tabs, .pl-card, .pl-about-c, .pl-add textarea, .pl-add input, .pl-who i { border: 1px solid CanvasText } .pl-tabs [aria-selected=true] { outline: 1px solid Highlight } .pl-screen mark { forced-color-adjust: none } }

@@ -178,8 +178,10 @@ function Detail({ it, items, act }: { it: m.Item; items: m.Item[]; act: Act }) {
         <section aria-label="Works in"><h3>Works in</h3>
           {ag.map((a) => {
             const f = m.forAgent(it, a), own = it.parts.length > 1 && m.free(f.part).length > 0, key = `${it.key}>${a}`, p = act.pending.get(key)
-            return <div key={a} className="pl-agent"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b><small>{f.why}{f.o.from.is !== 'you' ? ` · ${m.fromOf(f.o)}` : ''}</small></span>
-              {own ? <span className={cx('pl-sw', act.pending.has(key) && 'wait')} aria-busy={act.pending.has(key) || undefined}><Switch label={`${name} in ${m.nameOf(a)}`} on={typeof p === 'boolean' ? p : m.isOn(f.part)} set={(to) => act.turn(key, [f.part], to)} /></span> : <span className={cx('pl-pill', f.on && 'on')}>{f.on ? 'On' : 'Off'}</span>}
+            // Below the name only what the right side doesn't say already: "On" or "Off" alone is there.
+            const sub = [f.why === 'On' || f.why === 'Off' ? '' : f.why, f.o.from.is !== 'you' ? m.fromOf(f.o) : ''].filter(Boolean).join(' · ')
+            return <div key={a} className="pl-agent"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b>{sub && <small>{sub}</small>}</span>
+              {own ? <span className={cx('pl-sw', act.pending.has(key) && 'wait')} aria-busy={act.pending.has(key) || undefined}><Switch label={`${name} in ${m.nameOf(a)}`} on={typeof p === 'boolean' ? p : m.isOn(f.part)} set={(to) => act.turn(key, [f.part], to)} /></span> : <span className={cx('pl-pill', f.on && 'on')}>{f.on && <Icon n="check" z={12} />}{f.on ? 'On' : 'Off'}</span>}
               <Failed f={act.failed.get(key)} name={`${name} in ${m.nameOf(a)}`} /></div>
           })}
           {missing.map((a) => <div key={a} className="pl-agent none"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b><small>{it.kind === 'server' ? 'Doesn’t have it. Add it from a link to give it to both' : `Doesn’t have this ${m.kindWord[it.kind][0].toLowerCase()}`}</small></span><span className="pl-pill">Not there</span></div>)}
@@ -194,7 +196,7 @@ function Detail({ it, items, act }: { it: m.Item; items: m.Item[]; act: Act }) {
           {!it.parts.some((p) => p.of.some((o) => o.seen)) && <p className="pl-note">Not checked yet. It’s checked when an agent starts it, or when you press Check now.</p>}
           {it.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')) && <span className="pl-acts"><B icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B></span>}
         </section>}
-        {it.kind === 'plugin' && <section aria-label="Comes with"><h3>Comes with</h3>{it.brings.length > 0 && <p className="pl-note">{m.mcp(it.brings.join(' and '))}{inner.length ? '. These are in your list:' : '.'}</p>}{inner.map((x) => <Mini key={x.key} x={x} />)}</section>}
+        {it.kind === 'plugin' && <section aria-label="Comes with"><h3>Comes with</h3>{it.brings.length > 0 && <p className="pl-note">{m.mcp(it.brings.join(' and '))}.{inner.length ? (inner.length >= it.brings.reduce((n, b) => n + (parseInt(b) || 1), 0) ? ' All of them are in your list:' : ` ${inner.length} of them ${inner.length === 1 ? 'is' : 'are'} in your list:`) : ''}</p>}{inner.map((x) => <Mini key={x.key} x={x} />)}</section>}
         {parent && <section aria-label="Part of"><h3>Part of</h3><Mini x={parent} /><p className="pl-note">Switch the plugin off to leave it out.</p></section>}
       </div>
       <aside className="pl-about-c" aria-label="About">
