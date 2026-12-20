@@ -15,7 +15,8 @@ await withEdge(async p=>{
   for(const [scheme,w,h] of [['dark',1440,900],['light',1440,900],['dark',900,820],['dark',420,760]]){
     await p.media({'prefers-color-scheme':scheme})
     await p.size(w,h)
-    await until(p, `innerWidth === ${w} && innerHeight === ${h}`, 'settings applied the window size')
+    // The layout follows the size a moment later: check the narrow one, not the wide one at 420 px.
+    await until(p, `innerWidth === ${w} && innerHeight === ${h} && (document.documentElement.dataset.w === 'narrow') === ${w===420}`, 'settings applied the window size')
     await p.run(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))));return true})
     await wait(350)
     const result=await p.run(()=>{const e=document.querySelector('.support-page'); return [e.innerText,e.scrollWidth-e.clientWidth,window.opened??[]]})
@@ -26,6 +27,11 @@ await withEdge(async p=>{
     for(const t of ['Report a problem','Ask a question','Read the guide','What’s new','This copy','Star Savrion on GitHub']) assert.ok(result[0].includes(t),t)
     assert.ok(result[1]<=1,`no overflow at ${scheme} ${w}, exceeded by ${result[1]}px`)
     assert.deepEqual(result[2],[])
+    assert.ok(await p.run(()=>[...document.querySelectorAll('.support-page .ln')].every(row=>{
+      const rect=el=>el.getBoundingClientRect()
+      const name=rect(row.querySelector('b')), detail=rect(row.querySelector('.ln-t span'))
+      return name.left-rect(row).left < 55 && name.bottom<=detail.top+2 && Math.abs(name.left-detail.left)<2
+    })),'descriptions under left-aligned names')
     // Shade, not outlines: no group on this page has a visible border.
     assert.deepEqual(await p.run(()=>[...document.querySelectorAll('.support-page *')].filter(e=>{const s=getComputedStyle(e);return ['Top','Right','Bottom','Left'].some(k=>parseFloat(s['border'+k+'Width'])>0&&s['border'+k+'Style']!=='none'&&s['border'+k+'Color']!=='rgba(0, 0, 0, 0)')&&!e.matches('.ln + .ln')}).map(e=>e.className)),[],'no outlined frames')
     // Every tile fits its text, and the tiles sit in a grid with equal widths.

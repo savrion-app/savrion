@@ -278,7 +278,9 @@ test('the sidebar, the lists and the Usage page say the same about a plan', asyn
   limitNow('b', l(40), t0); n = limitNow('b', l(70), t0 + 3.6e6); assert.equal(n.state, 'soon'); assert.match(n.head, /^Out around .+, 3h before the reset$/); assert.match(n.short, /^out around /); assert.match(n.line, /^70% used, out around /); agree(n, 'runs out')
   // 2 points an hour reaches the reset first: it lasts. Quiet in the sidebar while there's plenty left.
   limitNow('c', l(50), t0); n = limitNow('c', l(52), t0 + 3.6e6); assert.equal(n.state, 'lasts'); assert.match(n.head, /^Should last until the reset at /); assert.equal(n.short, ''); assert.equal(n.tone, ''); agree(n, 'lasts, quiet')
-  limitNow('d', l(80), t0); n = limitNow('d', l(80), t0 + 3.6e6); assert.equal(n.state, 'lasts'); assert.equal(n.short, 'lasts until the reset'); agree(n, 'lasts, nearly full')
+  limitNow('d', l(80), t0); n = limitNow('d', l(81), t0 + 3.6e6); assert.equal(n.state, 'lasts'); assert.equal(n.short, 'lasts until the reset'); agree(n, 'lasts, nearly full')
+  // Nobody used it for an hour: that says nothing about how fast the next task uses it. Only the number and the reset.
+  limitNow('h', l(95), t0); n = limitNow('h', l(95), t0 + 3.6e6); assert.equal(n.state, 'used'); assert.match(n.line, /^95% used, starts again at /); assert.match(n.short, /^95%, resets /); assert.doesNotMatch(n.line + n.short + n.head, /last/i); agree(n, 'no use seen')
   n = limitNow('e', l(100), t0); assert.equal(n.state, 'full'); assert.equal(n.tone, 'full'); assert.equal(n.head, n.short.replace(/^u/, 'U')); agree(n, 'used up')
   n = limitNow('f', l(0), t0); assert.equal(n.state, 'fresh'); assert.equal(n.short, ''); assert.equal(n.head, 'Nothing used yet'); agree(n, 'fresh')
   n = limitNow('g', l(39, null), t0); assert.equal(n.head, '39% used'); assert.equal(n.line, '39% used'); assert.equal(n.pct, 39); agree(n, 'no reset known')

@@ -18,9 +18,9 @@ export function pace(kind: string, l: Limit, now = Date.now()): { out: number | 
   const first = rates(), k = `${kind} ${l.name}`, f = first[k], reset = l.resets ? Date.parse(l.resets) : Infinity
   if (!f || f.resets !== l.resets || l.used < f.used) { first[k] = { resets: l.resets, used: l.used, at: now }; keep.set('rates', first); return { out: null, known: false } }
   const grew = l.used - f.used, out = grew > 0 ? now + (100 - l.used) / (grew / (now - f.at)) : Infinity
-  // Less than 10 minutes says too little about the speed. A few percent is too little to say when it runs out,
-  // but enough to say that it lasts, when even that speed reaches the reset first.
-  const known = now - f.at >= 10 * 60_000 && l.used < 100 && (grew >= 3 || out >= reset)
+  // Less than 10 minutes says too little about the speed, and so does no use at all: the next task can be fast.
+  // A few percent is too little to say when it runs out, but enough to say that it lasts, when even that speed reaches the reset first.
+  const known = now - f.at >= 10 * 60_000 && l.used < 100 && grew > 0 && (grew >= 3 || out >= reset)
   return { out: known && out < reset ? out : null, known }
 }
 
