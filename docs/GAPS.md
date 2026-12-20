@@ -166,6 +166,9 @@ Full access is the default. Choose Ask me for individual approvals or Plan first
 - Shortcuts were tested with the signs that Russian, Ukrainian, Greek, Hebrew and Arabic keyboards send, not with such a keyboard.
 - `\(` and `$` formulas: a formula that can't be read shows as it was written. Macros of your own aren't there.
 - A table was not pasted in a real Excel or chat app.
+- `ui/test/back.mjs` (part "hand") fails on `claude/sidebar` too: Search ranks "Bring chats over" above "Hand over to another agent…" for the words "Hand over".
+- `ui/test/search-sidebar.mjs` ("narrower at 900") fails on `claude/sidebar` too.
+- "Try again" in the small words is checked in the demo only (`?refuse`, renaming a task). A failure that comes from the engine itself was not tried.
 
 ## Signing in to an agent
 - Sign-in tests simulate the agent's login flow. Opening a browser, entering a code and completing login with a live account are unverified.

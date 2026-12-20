@@ -840,6 +840,14 @@ Settings, Plugins. One row for the same thing in both agents, with a switch for 
 - **`/` menu:** the engine keeps the whole lists and gives the window them without what is off (`show_skills`).
 - Integration tests use isolated settings folders and simulated services. See `crates/agents/src/real_plugs.rs` and `crates/agents/tests/codex_more/plugs.rs`.
 
+### Menus, small words and empty states
+`ui/src/kit/kit.tsx` (`Menu`, `groups`, `Empty`), `task-menu.tsx`, `side-project.tsx`, `menus.tsx` (right click), `frame.tsx` (`Toast`, `ToastSlot`), `ui.ts` (`say`, `unsay`, `unsayAs`), `ask.tsx` (`tell`).
+
+- **Menus** are built with `groups(...)`: a quiet line between groups, no empty group, and every red item last in a group of its own. An item that can't be done now is left out, not greyed. Keys: arrows, Home, End, Enter, Esc, and a letter goes to the next item that starts with it. The menus of the sidebar are read when the pointer or focus first comes to the sidebar, so the first right click opens at once.
+- **One name per effect.** On your message: "Go back to this message…" (the chat goes back, `goBack`), "Edit as a new message" (the words go in the box, the chat stays), "New chat from here" (`branch` from that message). The whole chat: "Continue in a new chat" (`branch` from now); a menu that has "New chat from here" leaves it out.
+- **Small words** stand in one `.toast-a`. In a chat it sits in the `.toast-in` slot at the top of the dock, in line, so the chat gets shorter instead of being covered; elsewhere at the bottom of the main area. It is placed again when the words change or the window resizes, not on a timer. `say(text, { undo })` adds Undo (Ctrl Z), `say(text, { act })` another button. `tell()` offers "Try again" only for commands in its `again` list, which set something or stop something; a message or a new task isn't in it, because the box keeps that text. One offer per task, automation or project: anything new sent for it takes the old offer away.
+- **Empty states** use `Empty`: a title, at most one line of help, one button. Shaded inside a page with other things on it, plain (`k="page"`) for a page with nothing else, `k="low"` for a search without a result. Screens: `?full&still` (no automations), `?noplugs`, `?empty` (no projects).
+
 ### Pin, archive and Later
 
 `Task.put` (crates/protocol/src/chats.rs) says where a task stands. `task.pin`, `task.archive`, `task.later`. `crates/engine/src/later.rs` brings tasks back: at a time, when a limit starts again, or when CI is done. A task that fails or asks something comes back by itself (`task/put.rs`). Archive stops the agent, and a message brings the task back. The window asks `shelved(task)` (ui/src/store.ts) before it shows a task in a list. The actions with their Undo are in ui/src/putaway.ts.

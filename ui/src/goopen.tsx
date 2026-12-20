@@ -42,11 +42,13 @@ export const setGoesOn = (t: Task, on: boolean) => tell({ cmd: 'task.goes_on', a
 
 export const others = (t: Task) => world.agents.filter((a) => (a.kind !== t.agent || !!a.accounts?.length) && a.version !== null && a.signed_in !== false)
 /// For the menu of a task, the three dots and the right click in a chat.
-export function goItems(t: Task): MenuItem[] {
+/// `fork`: false where the menu already has a new chat from one message.
+export function goItems(t: Task, fork = true): MenuItem[] {
   if (t.deleted || t.state === 'merging') return []
   const said = t.seq > 0
   return [
-    ...(said ? [{ t: 'Hand over to another agent…', icon: 'bot', do: () => going.set({ is: 'hand', task: t.id }) } as const, { t: 'New chat that goes on from here', icon: 'git-branch', do: () => void branch(t, null) } as const] : []),
+    ...(said ? [{ t: 'Hand over to another agent…', icon: 'bot', do: () => going.set({ is: 'hand', task: t.id }) } as const] : []),
+    ...(said && fork ? [{ t: 'Continue in a new chat', icon: 'git-branch', do: () => void branch(t, null) } as const] : []),
     ...(t.kept?.length ? [{ t: 'Earlier versions of this chat', icon: 'history', r: t.kept.length, do: () => going.set({ is: 'kept', task: t.id }) } as const] : []),
     ...(busy(t) || t.state === 'question' || t.state === 'stopped' || limited(t) ? [{ t: 'Go on by itself after a limit', icon: t.goes_on ? 'check' : 'clock', on: !!t.goes_on, do: () => void setGoesOn(t, !t.goes_on).then((r) => r && say(t.goes_on ? 'After a limit it waits for you' : 'When a limit starts again, it goes on by itself')) } as const] : []),
   ]
@@ -57,7 +59,7 @@ export function goItems(t: Task): MenuItem[] {
 /// Next to your own message.
 export function MeActs({ r, chat }: { r: Me; chat: Chat }) {
   const t = useTask(chat.task)
-  return t && canGoBack(t, r) ? <><B k="gho" h={26} icon="git-branch" lab="New chat from here" onClick={() => void branch(t, r.id, r)} /><B k="gho" h={26} icon="pencil" lab="Edit and go back to here" aria-haspopup="dialog" onClick={() => goBack(t, r)} /></> : null
+  return t && canGoBack(t, r) ? <><B k="gho" h={26} icon="git-branch" lab="New chat from here" onClick={() => void branch(t, r.id, r)} /><B k="gho" h={26} icon="undo-2" lab="Go back to this message" aria-haspopup="dialog" onClick={() => goBack(t, r)} /></> : null
 }
 /// On the line that says you went back, as long as that part isn't back.
 export function BringPart({ task, kept }: { task: string; kept: string }) {
