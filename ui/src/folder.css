@@ -15,3 +15,6 @@
 @media (forced-colors: active) { .file-u, .made-in { border: 1px solid } }
 /* What is committed, on the right of the bar under the changes. */
 .bar .bar-s { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--d) } .bar-s .mono { font-family: var(--mono); font-size: 12rem }
+/* Where the buttons leave no room beside them, it says so above them: a line of its own on purpose, not one that broke off. */
+.panel .bar:has(> .bar-s) { container-type: inline-size }
+@container (max-width: 560px) { .bar .bar-s { order: -1; flex-basis: 100%; margin: 0 0 0 4px; font-size: 12rem } }

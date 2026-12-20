@@ -16,6 +16,7 @@ import { putText } from './composer'
 import { answerAt, branch, BringPart, FromChat, MeActs } from './goopen'
 import { brought, direct, undoWork } from './works'
 import { DoneLine } from './where'
+import { Said } from './quotes'
 import { chatPictures, Chips, isShot, openInChat, picOf, Thumb } from './files'
 // A line of its height stands there until it's read, the first time.
 const HelperLine = part(() => import('./subagents-line').then((m) => m.HelperLine))
@@ -181,7 +182,7 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
   switch (r.k) {
     case 'me': return <div className="me">
       <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} />}<CopyB lab="Copy the message" text={() => r.text} /></div>
-      <div className="bubble" dir="auto"><Chips files={r.files} all={() => chatPictures(chat.rows.list, chat.task)} />{r.text}</div></div>
+      <div className="bubble" dir="auto"><Chips files={r.files} all={() => chatPictures(chat.rows.list, chat.task)} /><Said text={r.text} /></div></div>
     case 'work': return <WorkRow r={r} chat={chat} openAt={openAt} />
     case 'ready': return <Suspense fallback={<div className="ready-w" />}><ReadyRow r={r} chat={chat} openAt={openAt} /></Suspense>
     // All at once: while it is being written you only see that, then the whole answer at once.

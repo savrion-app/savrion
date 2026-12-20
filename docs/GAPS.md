@@ -297,7 +297,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 These parts show only what the engine already reports. Click tests: `node test/task-frame.mjs` (demo `?full&donewhen`, `&pair`, `&clash`, `&folder`).
 - **Branch in the title.** Shown for a branch on GitHub, for your own folder only after a commit from this chat (`commit.done`), and for a copy as "copy of main". The engine doesn't report which branch is open in your folder now, and a copy has no branch of its own until it's pushed. A `branch` field on `Task` would fill this.
 - **Open in editor** opens the files a task changed, one at a time, or shows the folder in Explorer. A whole folder doesn't open as a project, because an editor can run what an agent wrote there. Not seen with a real editor yet.
-- **Done when** takes the points from the last plan of the chat, and how far the work is from the agent's own list of steps. Which points are met isn't known, so they have no tick. A plan in an older part of a long chat that isn't loaded doesn't show.
+- **Done when** takes the points from the last plan of the chat, and how far the work is from the agent's own list of steps. Which points are met isn't known, so they have no tick. The count says so: "2 of 4 steps", not "2 of 4". A plan in an older part of a long chat that isn't loaded doesn't show.
 - **Does it fit**: other tasks are compared after every turn and every 30 seconds, so "No clash with your other tasks" can be up to 30 seconds old. Whether the branch a copy goes into has moved on is only known at the merge ("Checked against main when you merge"). "Up to date with main" needs the engine to compare the copy with the branch before that.
 - **Browser** is a tab of every task in a folder, also before a website runs. Before, it came only once a page or a server was found.
 - There's no "Whole task / this answer" choice above the changes yet, and a copy has no Commit of its own: it merges.
@@ -305,7 +305,7 @@ These parts show only what the engine already reports. Click tests: `node test/t
 ## Code in answers
 - **Open in your editor** opens the file, not the line: the window's `open_in_editor` takes no line yet. A click on the name shows the line in the panel.
 - **Find in the chat** finds words in the folded part of a long block, but doesn't open the fold to show them.
-- **Ask about this** puts the words in the box as a `>` quote, not as a quote card above the box as in `ChatQuote.png`.
+- **Ask about this** puts the words as a card above the box, and your message shows them above your words. Underneath they are `>` lines at the top of the message, so the agent gets plain text. `ChatQuote.png` also has a remark of its own under each quote; here one message follows all of them. A `>` line you type yourself becomes a card once an empty line follows it.
 - A name in a block is a file of the project by its shape only; a file that isn't there says so when you open it.
 - A long chat (`?many&codes`) spends most of a scroll on style, before this change too: about 60 ms a screen on a busy computer. Not looked into yet.
 

@@ -69,7 +69,7 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   if (onSelected(e)) {
     const text = getSelection()!.toString(), s = selected()
     return [{ t: 'Copy', icon: 'copy', r: 'Ctrl C', do: () => copy(text) },
-      ...(act.quote && at('[data-chat],.panel') ? [{ t: 'Ask about this', sub: 'Quotes it in your message', icon: 'message-square', do: () => { act.quote!(text.trim()); getSelection()?.removeAllRanges(); act.focus?.() } } as const] : []),
+      ...(act.quote && at('[data-chat],.panel') ? [{ t: 'Ask about this', icon: 'message-square', do: () => { act.quote!(text.trim()); getSelection()?.removeAllRanges(); act.focus?.() } } as const] : []),
       ...(act.comment && s ? [{ t: s.a === s.b ? 'Comment on this line' : 'Comment on these lines', icon: 'pencil', r: 'C', do: () => { getSelection()?.removeAllRanges(); act.comment!(s.file, s.a, s.b) } } as const] : []),
       ...(act.find && text.length < 100 && !text.trim().includes('\n') ? [{ t: 'Find this', icon: 'search', r: 'Ctrl F', do: () => act.find!() } as const] : [])]
   }

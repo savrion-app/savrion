@@ -50,11 +50,13 @@ await withEdge(async (p) => {
 
   await part('Done when and Does it fit', async () => {
     await until(p, `document.querySelector('.panel .dw')`, 'Done when')
-    assert.match(await text('.dw-h'), /Done when 2 of 4/)
+    assert.match(await text('.dw-h'), /Done when 2 of 4 steps/)
     assert.equal(await n('.dw-bar i.done'), 2)
     await click('.dw-h'); await sees('A build is faster', '.dw'); await sees('Steps of Claude', '.dw'); assert.equal(await n('.dw-g li'), 4)
     await shot('panel-done-when-open')
     await p.run(() => document.querySelector('.dw-h').focus()); await p.key('Enter'); await until(p, `!document.querySelector('.dw-g')`, 'the keyboard folds it')
+    // How much changed stands above the files, with Read the changes, not on a line of its own under the tabs.
+    await sees('4 files changed', '.sum-r'); assert.equal(await n('.panel-h .pm'), 0); assert.equal(await n('.sum-r [aria-label="Read the changes"]'), 1)
     await sees('No clash with your other tasks', '.fits'); await sees('Checked against main when you merge', '.fits')
     const tabs = await p.run(`[...document.querySelectorAll('.panel .tabs [role=tab]')].map((t) => t.dataset.tab)`)
     assert.deepEqual(tabs, ['changes', 'files', 'web', 'term'], 'Browser for every task in a folder, before Terminal')

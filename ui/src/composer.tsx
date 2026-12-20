@@ -14,6 +14,7 @@ import type { AgentInfo, AgentKind, Context, Effort, Setting, When, WorksIn } fr
 import { act, justClosed, layerOpen, say, useCol } from './ui'
 import { asAccount, type PickAccount } from './accounts'
 import { other, sent, settle, wrote } from './undo'
+import { QuoteCards, quoted, quotesOf } from './quotes'
 
 export type Choice = { agent: AgentKind; model: string | null; effort: Effort | null; setting: Setting }
 /// How long a turn usually takes at this effort, for this user. Only when the engine has enough turns of its own.
@@ -271,6 +272,8 @@ const LONG = 40, SIGNS = 20_000
 export function Composer(p: Props) {
   const d = useRef<Draft>(null!), { on } = useCol(); d.current ??= draft(p.id)
   const [, again] = useReducer((n: number) => n + 1, 0), { text, files, texts, born } = d.current
+  // Quotes at the top of the draft stand as cards above the box; the box itself holds only your own words.
+  const { quotes, head, rest } = quotesOf(text)
   const [open, setOpen] = useState<'mode' | 'model' | Sheet | null>(null), [over, setOver] = useState(false), [full, setFull] = useState(false), [coming, setComing] = useState(0)
   const el = useRef<HTMLTextAreaElement>(null), timer = useRef(0), sending = useRef(false), stopped = useRef(0), adding = useRef(new Set<Promise<unknown>>()), toEnd = useRef(true), reads = useRef(new Set<Promise<unknown>>()), gone = useRef(false)
   const [menu, setMenu] = useState<Typed | null>(null), keys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null), plus = useRef<number | null>(null), away = useRef(-1), warm = useRef(0)
@@ -473,7 +476,7 @@ export function Composer(p: Props) {
 
   const write = (t: string) => { toEnd.current = true; put({ text: t }); el.current?.focus() }
   /// As if you typed it, so that Ctrl Z takes it back.
-  const swap = (a: number, b: number, t: string) => { const e = el.current; if (!e || (a === b && !t)) return; e.focus({ preventScroll: true }); e.setSelectionRange(a, b); if (!document.execCommand(t ? 'insertText' : 'delete', false, t)) write(e.value.slice(0, a) + t + e.value.slice(b)) }
+  const swap = (a: number, b: number, t: string) => { const e = el.current; if (!e || (a === b && !t)) return; e.focus({ preventScroll: true }); e.setSelectionRange(a, b); if (!document.execCommand(t ? 'insertText' : 'delete', false, t)) write(quotesOf(d.current.text).head + e.value.slice(0, a) + t + e.value.slice(b)) }
   /// Looks whether a list belongs to what stands before the cursor. One you closed stays closed, until you begin a new one.
   const look = (t: string, at: number) => {
     const x = typedAt(t, at, plus.current), mine = x?.kind === '/' && plus.current !== null
@@ -491,7 +494,7 @@ export function Composer(p: Props) {
     const e = el.current!, at = e.selectionEnd; e.focus({ preventScroll: true }); e.setSelectionRange(at, at)
     setOpen(null); away.current = -1; plus.current = at; setMenu(typedAt(e.value, at, at))
   }
-  const host: Host = { newTask, project: p.project ?? null, task: p.task ?? null, value: p.value, run: p.run || !!p.asks, context: p.context, down: p.down, big: full, el, text, files, add, swap: (a, b, t) => { plus.current = null; setMenu(null); el.current?.focus({ preventScroll: true }); swap(a, b, t) }, set: p.set, open: setOpen, pick, hold, setHold, later, tell: (t) => void p.send(t, [], p.run || p.asks ? 'when_done' : 'now', true) }
+  const host: Host = { newTask, project: p.project ?? null, task: p.task ?? null, value: p.value, run: p.run || !!p.asks, context: p.context, down: p.down, big: full, el, text: rest, files, add, swap: (a, b, t) => { plus.current = null; setMenu(null); el.current?.focus({ preventScroll: true }); swap(a, b, t) }, set: p.set, open: setOpen, pick, hold, setHold, later, tell: (t) => void p.send(t, [], p.run || p.asks ? 'when_done' : 'now', true) }
   useLayoutEffect(() => {
     // Kept at once: going back in the chat puts another box here, which reads what is kept.
     const give = (t: string, f: string[], durable = false) => {
@@ -519,7 +522,7 @@ export function Composer(p: Props) {
     act.mode = () => setOpen((o) => (o === 'mode' ? null : 'mode'))
     act.focus = () => el.current?.focus()
     // Above your own words, and several after each other, each with its own remark.
-    act.quote = (t) => write(`${d.current.text.trim() ? d.current.text.trimEnd() + '\n\n' : ''}${t.trim().split('\n').map((l) => '> ' + l).join('\n')}\n\n`)
+    act.quote = (t) => { const q = quotesOf(d.current.text); write(q.head + quoted(t) + q.rest) }
     act.attach = (t, name) => { void bring(new Blob([t], { type: 'text/plain' }), name, t); el.current?.focus() }
     putText.f = boxes.get(p.id)!.give
     return () => { act.files = act.save = act.stop = act.mode = act.focus = act.quote = act.attach = undefined; putText.f = null }
@@ -571,6 +574,8 @@ export function Composer(p: Props) {
     else if (t.length > SIGNS || t.split('\n').length > LONG) { e.preventDefault(); bring(new Blob([t], { type: 'text/plain' }), 'pasted-text.txt', t) }
   }
   const back = (f: string) => { const t = d.current.texts[f]; put({ files: d.current.files.filter((x) => x !== f) }); write(joined(d.current.text, t)) }
+  /// Takes one quote away. Your own words stay as they are.
+  const unquote = (i: number) => { const q = quotesOf(d.current.text); put({ text: q.quotes.filter((_, n) => n !== i).map(quoted).join('') + q.rest }); el.current?.focus() }
   const long = text.length > 1500 || text.split('\n').length > 12
   const account = p.accounts?.of(p.value.agent), agent = account ? world.agents.find((a) => a.kind === p.value.agent) : undefined
   // File reads can outlive the choice that was on screen when Enter was pressed.
@@ -587,10 +592,11 @@ export function Composer(p: Props) {
   const box = (
     <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); el.current?.focus() } }}>
       <Chips confirmFiles={d.current.damaged ? () => put({ damaged: undefined }) : undefined} files={files} texts={texts} coming={coming} remove={(f) => { put({ files: d.current.files.filter((x) => x !== f) }); el.current?.focus() }} back={back} open={read} />
+      {quotes.length > 0 && <QuoteCards quotes={quotes} out={unquote} el={el} />}
       {early && <div className="box-n"><span>You began this before the question. Enter sends it after.</span>{p.asks!.free && <B k="gho" h={26} onClick={() => void send('after_step', true)}>Send it as the answer</B>}</div>}
       {hold && lists && <lists.Waits hold={hold} clear={() => { setHold(null); el.current?.focus() }} />}
-      <textarea ref={el} data-first rows={1} dir="auto" value={text} aria-label={p.label} placeholder={over ? 'Let go to add the file' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
-        const t = e.target.value, by = (e.nativeEvent as InputEvent).inputType?.startsWith('history'); if (by) undid.current = true; put({ text: t }, by ? 'undone' : 'typed'); if (open) setOpen(null); look(t, e.target.selectionStart)
+      <textarea ref={el} data-first rows={1} dir="auto" value={rest} aria-label={p.label} placeholder={over ? 'Let go to add the file' : quotes.length ? 'What do you want to know?' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
+        const t = e.target.value, by = (e.nativeEvent as InputEvent).inputType?.startsWith('history'); if (by) undid.current = true; put({ text: head + t }, by ? 'undone' : 'typed'); if (open) setOpen(null); look(t, e.target.selectionStart)
         if (p.project && Date.now() - warm.current > 300_000) { warm.current = Date.now(); void readLists().then(() => lists!.warm(p.project!, p.task ?? null), () => {}) }
       }} onSelect={(e) => { if (menu && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) look(e.currentTarget.value, e.currentTarget.selectionStart) }} onKeyDown={typed} onPaste={pasted} />
       {menu && lists && <lists.PromptMenu key={menu.kind} at={menu} host={host} keys={keys} shut={shutMenu} />}
@@ -610,7 +616,7 @@ export function Composer(p: Props) {
           {open === 'mode' && <ModeMenu value={p.value.setting} agent={p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)} set={(setting) => p.set({ setting })} close={() => setOpen(null)} task={p.task} />}
         </span>
         <span className="gap" />
-        {(long || full) && <B k="gho" icon="square-pen" lab={full ? 'Back to the small box, Esc' : 'Write in a larger box'} onClick={() => { shut.current.at = el.current?.selectionStart ?? text.length; setFull(!full) }} />}
+        {(long || full) && <B k="gho" icon="square-pen" lab={full ? 'Back to the small box, Esc' : 'Write in a larger box'} onClick={() => { shut.current.at = el.current?.selectionStart ?? rest.length; setFull(!full) }} />}
         {p.context && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
         {halts && some && <button type="button" className="esc" title="Stop, Esc" onClick={stop}>Esc stops</button>}
         <PlanetButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? 'after_step' : 'now'); else if (halts) stop(); else el.current?.focus() }} />

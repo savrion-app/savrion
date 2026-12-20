@@ -825,6 +825,20 @@ test('a block of code knows its file, its numbers and its changes only from what
   assert.equal(shape('a\n-b\n+c', 'ts diff').diff, true); assert.equal(shape('a', 'ts diff').lang, 'ts')
 })
 
+test('quotes you ask about stand apart from your own words', async () => {
+  const { quotesOf, quoted } = await load('quotes.ts')
+  const box = quoted('The rest are defaults') + quoted('two\nlines') + 'Which ones?'
+  assert.deepEqual(quotesOf(box), { quotes: ['The rest are defaults', 'two\nlines'], head: '> The rest are defaults\n\n> two\n> lines\n\n', rest: 'Which ones?' })
+  // While you type a > yourself it stays words, until an empty line follows it.
+  assert.deepEqual(quotesOf('> a').quotes, []); assert.deepEqual(quotesOf('a\n\n> b\n\n').quotes, [], 'only at the top')
+  // A message as sent is trimmed: a quote alone still is one.
+  assert.deepEqual(quotesOf('> only this', true), { quotes: ['only this'], head: '> only this', rest: '' })
+  assert.equal(quotesOf(box.trim(), true).rest, 'Which ones?')
+  // Your message in the chat: the quote quiet above your words, without its >.
+  const { Said } = await load('quotecards.tsx'), said = renderToStaticMarkup(createElement(Said, { text: box.trim() }))
+  assert.match(said, /^<div class="bq"><i class="qm" aria-hidden="true"><\/i><span>The rest are defaults<\/span><\/div>/); assert.ok(said.endsWith('</div>Which ones?') && !said.includes('&gt;'), said)
+})
+
 test('a block of code draws its name, numbers and Copy, and long ones fold', async () => {
   await md.colours.read(); const { FOLD } = await load('codebox.tsx')
   const html = (t) => renderToStaticMarkup(createElement(Markdown, { text: t }))

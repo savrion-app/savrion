@@ -10,6 +10,7 @@ import type { Task } from './types'
 import { act, layerOpen, say, scale, speak, useCol } from './ui'
 import { finds, firstOf } from './chat'
 import { copy } from './md'
+import { quotesOf } from './quotes'
 
 const OVER = 600
 /// Where you were in each task, also after a restart: the row at the top of the view and how far into it. None: at the end.
@@ -249,7 +250,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   } }
   return (
     <div className="chat-mid">
-      {msg?.k === 'me' && <button type="button" className="own" title={msg.text.slice(0, 400)} aria-label={chat.helper ? 'Go to what it was asked' : 'Go to your message'} onClick={() => { const i = s.keys.indexOf(msg.key); to(s.pre[i] - 20) }}><i>{chat.helper ? 'Asked' : 'You'}</i><span dir="auto">{msg.text.slice(0, 300)}</span><small>{clock(msg.at)}</small><Icon n="arrow-up" z={16} /></button>}
+      {msg?.k === 'me' && <button type="button" className="own" title={msg.text.slice(0, 400)} aria-label={chat.helper ? 'Go to what it was asked' : 'Go to your message'} onClick={() => { const i = s.keys.indexOf(msg.key); to(s.pre[i] - 20) }}><i>{chat.helper ? 'Asked' : 'You'}</i><span dir="auto">{(quotesOf(msg.text, true).rest || msg.text).slice(0, 300)}</span><small>{clock(msg.at)}</small><Icon n="arrow-up" z={16} /></button>}
       <div className={cx('scroll', whole && 'whole')} ref={box} tabIndex={-1} role="log" aria-label={chat.helper ? 'Chat of a subagent' : `Chat with ${agentName(task.agent)}`} aria-live="off" data-chat><div ref={size} className="size"><div ref={win} className="rows">{rows}</div></div></div>
       {pick && <div className="quote" role="toolbar" aria-label="Selected text" style={{ left: pick.x, top: pick.y }} onPointerDown={(e) => e.preventDefault()}>
         {act.quote && <B k="gho" icon="message-square" onClick={() => { act.quote!(pick.text); getSelection()?.removeAllRanges(); setPick(null); act.focus?.() }}>Ask about this</B>}

@@ -124,7 +124,7 @@ await withEdge(async (p) => {
   })
 
   await part('Ask about this, on selected text', async () => {
-    await p.run(() => { navigator.clipboard.writeText = async (t) => { window.copied.push(t) } })
+    await p.run(() => { navigator.clipboard.writeText = async (t) => { window.copied.push(t) }; for (const b of document.querySelectorAll('.toast [aria-label=Close]')) b.click() })
     await show('vite.config.ts')
     // Select a few words of the answer, as a mouse does.
     await p.run(`(() => { const p = [...document.querySelectorAll('[data-chat] .r-say .md p')].find((e) => e.innerText.startsWith('The rest are defaults')); const r = document.createRange(); r.setStart(p.firstChild, 0); r.setEnd(p.firstChild, 'The rest are defaults'.length); getSelection().removeAllRanges(); getSelection().addRange(r) })()`)
@@ -134,10 +134,25 @@ await withEdge(async (p) => {
     assert.equal(await p.run(`document.querySelector('.quote').getBoundingClientRect().bottom <= getSelection().getRangeAt(0).getBoundingClientRect().top`), true)
     await shot('code-ask-about-this')
     await click('.quote .b', 'Ask about this')
-    await until(p, `document.querySelector('.dock textarea')?.value.includes('> The rest are defaults')`, 'quoted in the box')
+    // A card above the box, as in ChatQuote.png; the box itself stays free for your question.
+    await until(p, `document.querySelector('.dock .qc')`, 'quoted above the box')
+    assert.equal(await text('.dock .qc span'), 'The rest are defaults')
+    assert.equal(await p.run(`document.querySelector('.dock textarea').value`), '', 'the box holds only your own words')
     assert.equal(await p.run(`document.activeElement === document.querySelector('.dock textarea')`), true, 'and you can write on at once')
     assert.equal(await n('.quote'), 0)
-    await shot('code-asked')
+    await p.type('Which ones?'); await shot('code-asked')
+    // A second quote comes under the first, and your words stay.
+    await p.run(`(() => { const p = [...document.querySelectorAll('[data-chat] .r-say .md p')].find((e) => e.innerText.startsWith('The rest are defaults')); const r = document.createRange(); r.setStart(p.firstChild, 'The rest are '.length); r.setEnd(p.firstChild, 'The rest are defaults that already matched yours'.length); getSelection().removeAllRanges(); getSelection().addRange(r) })()`)
+    await until(p, `document.querySelector('.quote')`, 'the bar again'); await click('.quote .b', 'Ask about this')
+    await until(p, `document.querySelectorAll('.dock .qc').length === 2`, 'two cards')
+    assert.equal(await p.run(`document.querySelector('.dock textarea').value`), 'Which ones?')
+    await shot('code-asked-two')
+    // The cross takes one out; Backspace at the start of the box takes the last one.
+    await click('.dock .qc .b', 'Take this quote out'); await until(p, `document.querySelectorAll('.dock .qc').length === 1`, 'one card')
+    assert.equal(await text('.dock .qc span'), 'defaults that already matched yours')
+    await p.run(`(() => { const t = document.querySelector('.dock textarea'); t.focus(); t.setSelectionRange(0, 0) })()`); await p.key('Backspace')
+    await until(p, `!document.querySelector('.dock .qc')`, 'no card'); assert.equal(await p.run(`document.querySelector('.dock textarea').value`), 'Which ones?')
+    await p.run(`(() => { const t = document.querySelector('.dock textarea'); t.select() })()`); await p.key('Backspace')
     // Copy from the same bar.
     await p.run(`(() => { const c = [...document.querySelectorAll('[data-chat] .codebox .cl')].find((l) => l.innerText.includes('sourcemap')); const r = document.createRange(); r.selectNodeContents(c); getSelection().removeAllRanges(); getSelection().addRange(r) })()`)
     await until(p, `document.querySelector('.quote')`, 'the bar over selected code')
