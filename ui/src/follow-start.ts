@@ -34,7 +34,8 @@ export function followStart() {
   let accepted: { id: string; before: Draft; last: Draft } | undefined
   let recovery: ReturnType<typeof keepFollowUp> | undefined
   let saved = version()
-  const token = crypto.randomUUID(), at = request.at ?? new Date().toISOString()
+  // The send ID: a copy kept after a crash has it, and the engine keeps it on the task it started.
+  const token = request.send ?? crypto.randomUUID(), at = request.at ?? new Date().toISOString()
   const record = () => {
     if (saved && !keep.set(interrupted, { token, text: first.text, follow, context: saved.slice(1), at })) say('Check your draft before sending again if the app closes')
   }
@@ -94,7 +95,7 @@ export function followStart() {
         }
       }
       if (request.separate || !changed()) return false
-      if (!task) separate(request.first, undefined, request.origin, at)
+      if (!task) separate(request.first, token, request.origin, at)
       request.separate = true
       return true
     },

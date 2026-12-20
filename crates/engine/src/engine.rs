@@ -1393,6 +1393,7 @@ impl Engine {
                 after_plan,
                 account,
                 at,
+                send,
             } => {
                 if account.is_none() {
                     return Err(problem(
@@ -1419,6 +1420,7 @@ impl Engine {
                     works,
                     after_plan,
                     account,
+                    send,
                 };
                 (start, Some(at))
             }
@@ -1436,6 +1438,7 @@ impl Engine {
             works: wanted,
             after_plan,
             account,
+            send,
         } = call
         else {
             return Err(problem("This isn't a new task.", None));
@@ -1550,6 +1553,8 @@ impl Engine {
             capped: None,
             kept: vec![],
             goes_on: None,
+            // Only to find the task again. A send ID is short, so anything else is left out.
+            send: send.filter(|s| !s.is_empty() && s.len() <= 100),
         };
         let extra = Extra {
             session: None,

@@ -10,6 +10,8 @@ await withEdge(async p => {
     window.heard = r => {
       if (['task.start', 'task.send', 'task.schedule'].includes(r.cmd)) starts.push(r.cmd)
       if (r.cmd !== 'task.start') return
+      // The send ID outlives the renderer, so the copy can be checked against it.
+      localStorage.setItem('test:send', r.args.send ?? '')
       const enqueue = window.queueMicrotask.bind(window)
       window.queueMicrotask = fn => {
         if (String(fn).includes('structuredClone')) window.waitingForReply = true
@@ -67,6 +69,10 @@ await withEdge(async p => {
       assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] textarea')].map(e => e.value)), ['Check this example'])
       assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] .chip-m > span')].map(e => e.textContent)), attachment ? ['example.txt'] : [])
       assert.equal(await p.run(() => localStorage.getItem('draft:new:files')), null)
+      // The kept copy has the ID that went with task.start, so a task that began finds it.
+      const sent = await p.run(() => localStorage.getItem('test:send'))
+      assert.match(sent, /^[0-9a-f-]{36}$/)
+      assert.deepEqual(await p.run(() => Object.keys(localStorage).filter(k => k.startsWith('draft:starting:copy:')).map(k => JSON.parse(localStorage[k]).id)), [sent])
       // The pretend engine starts empty again, so no task has this message.
       assert.match(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), /wasn.t sent/)
       assert.ok(await p.run(() => [...document.querySelectorAll('[data-recovered-start] button')].some(b => b.innerText === 'Put back in the box')))

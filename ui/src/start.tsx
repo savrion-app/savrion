@@ -187,13 +187,13 @@ function StartForm({ reset }: { reset: () => void }) {
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
         <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} down above={<>{p && <Brings project={p.id} />}{info && agentTells(info) ? <PayLine a={info} /> : first || mine.setting ? undefined : <ModeLine setting={now.setting} />}</>}
           lead={<FolderPick p={p} set={setPid} />}
-          send={async (text, files, _when, _late, hold, helper) => {
+          send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
             const follow = !hold && scheduledVersion() === null ? followStart() : null
             if (follow) setSent({ text, files, at: new Date().toISOString(), follow })
             const request = navigationRequest()
-            const r = await startMessage({ ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, hold)
+            const r = await startMessage({ ...(helper && { subagent_model: helper }), ...(send && { send }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, hold)
             const current = () => view() === v && v.at === 'new' && request === navigationRequest()
             if (r?.is !== 'task' && follow?.composing) await follow.composing
             const replaced = follow?.finish(r?.is === 'task' ? r.task.id : undefined)

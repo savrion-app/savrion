@@ -7,7 +7,8 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-// Older engines discard scheduled drafts and pending cancellations on a list rewrite.
+// Older engines discard scheduled drafts, pending cancellations and the send ID of a task (`Task::send`) on a list
+// rewrite. All three came with 2, before 2 was released: data of format 1 simply lacks them.
 pub const FORMAT: u64 = 2;
 
 fn file(data: &Path) -> PathBuf {

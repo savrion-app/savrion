@@ -656,6 +656,7 @@ impl Pulls {
             works,
             after_plan,
             account: None,
+            send: None,
         };
         let title = agents::one_line(&title);
         let own = (!title.is_empty()).then(|| (time::new_id(), title));

@@ -4166,6 +4166,7 @@ mod tests {
             capped: None,
             kept: vec![],
             goes_on: None,
+            send: None,
         };
         let extra = Extra {
             start: "0".repeat(40),

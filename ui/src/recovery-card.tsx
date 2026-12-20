@@ -20,13 +20,18 @@ const firstLine = (c: Copy) => c.text.split('\n').map(s => s.trim()).find(Boolea
 
 /// The task a first message started. Null: no task began in that place at that moment, so it wasn't sent.
 /// Undefined: Savrion can't tell (not loaded yet, a copy without a time, or a task from that moment with
-/// other words, such as one renamed since). The engine doesn't keep a send ID yet, so this goes by words,
-/// place and time; see notes/designs/claude/recovery/REVIEW.md.
+/// other words, such as one renamed since). The engine keeps the send ID on the task, so a copy with one is
+/// found for sure, also after a rename. Copies and tasks from before that go by words, place and time;
+/// see notes/designs/claude/recovery/REVIEW.md.
 export function startedBy(c: Copy): Task | null | undefined {
+  if (!world.ready) return undefined
+  if (c.id) for (const t of world.tasks.values()) if (t.send === c.id) return t
   const at = Date.parse(c.at ?? ''), line = firstLine(c), w = c.where
-  if (!world.ready || !(at > 0)) return undefined
+  if (!(at > 0)) return undefined
   let found: Task | null = null, near = false
   for (const t of world.tasks.values()) {
+    // It has the ID of another send, so it came from that one.
+    if (t.send) continue
     // The engine makes the task the moment the message arrives: seconds after the send, never before it.
     const made = Date.parse(t.created)
     if (!(made >= at - 5_000 && made <= at + 120_000)) continue
