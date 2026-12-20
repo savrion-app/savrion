@@ -91,6 +91,18 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.nav.task')].find((x) => x.title.startsWith('Upgrade')).focus()); await p.key('P', { ctrl: true, shift: true }); await until(p, `document.querySelector('[data-line=pins]')`, 'pinned'); assert.equal((await side())[1], 'Upgrade to Vite 8')
     await p.key('P', { ctrl: true, shift: true }); await until(p, `!document.querySelector('[data-line=pins]')`, 'off again')
   })
+  await test('task menu: only what a task has, in groups, each item with an icon', async () => {
+    await open('full'); await until(p, `document.querySelector('.nav.task')`, 'the tasks')
+    const items = () => p.run(() => [...document.querySelector('.menu').children].map((x) => x.tagName === 'HR' ? '|' : x.querySelector('b').innerText))
+    await menu('Fix double charge'); await until(p, `document.querySelector('.menu .mi')`, 'the menu'); const changed = await items(); await p.key('Escape')
+    assert.ok(changed.includes('Read the changes'), changed.join())
+    await menu('Where do we'); await until(p, `document.querySelector('.menu .mi')`, 'the menu'); const plain = await items()
+    assert.ok(!plain.includes('Read the changes') && !plain.includes('Make a pull request') && !plain.some((x) => x.startsWith('Open pull request')), plain.join())
+    assert.ok(!plain.join().includes('|,|') && plain[0] !== '|' && plain.at(-1) !== '|', 'no empty group')
+    assert.deepEqual(plain.slice(-3), ['|', 'Archive', 'Delete']); assert.ok(plain.includes('Go on in a new chat'))
+    assert.equal(await p.run(() => [...document.querySelectorAll('.menu .mi')].filter((b) => !b.querySelector('.i')).length), 0, 'every item has an icon')
+    await p.key('Escape')
+  })
   // Give the usual and the Work account different limits in the demo snapshot.
   const plans = async () => {
     await open('full&still&accounts')

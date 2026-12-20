@@ -252,13 +252,13 @@ export function Sidebar() {
       <OverviewNav />{w.clashes.length > 0 && <Suspense fallback={null}><PairNav /></Suspense>}
       <button type="button" className={cx('nav side-plugins', v.at === 'plugins' && 'on')} aria-current={v.at === 'plugins' || undefined} onClick={() => go({ at: 'plugins' })}><Icon n="component" /><span>Plugins</span></button>
       <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open([
-        { t: 'Pull requests', do: () => go({ at: 'pulls' }) },
-        { t: 'Issues', do: () => go({ at: 'issues' }) },
-        { t: 'Later', do: () => laterBox.open([]) },
+        { t: 'Pull requests', icon: 'git-merge', do: () => go({ at: 'pulls' }) },
+        { t: 'Issues', icon: 'circle-dot', do: () => go({ at: 'issues' }) },
+        { t: 'Later', icon: 'clock', do: () => laterBox.open([]) },
         null,
-        { t: 'Usage', do: () => go({ at: 'settings', page: 'usage' }) },
-        { t: 'Resources', do: () => go({ at: 'settings', page: 'resources' }) },
-        { t: 'Shortcuts', do: () => go({ at: 'settings', page: 'keys' }) },
+        { t: 'Usage', icon: 'gauge', do: () => go({ at: 'settings', page: 'usage' }) },
+        { t: 'Resources', icon: 'monitor', do: () => go({ at: 'settings', page: 'resources' }) },
+        { t: 'Shortcuts', icon: 'keyboard', r: keyOf('keys'), do: () => go({ at: 'settings', page: 'keys' }) },
       ], e)}><Icon n="ellipsis" /><span>More</span></button>
       {v.at === 'overview' || v.at === 'pulls' || v.at === 'issues' ? <Projects /> : <List it={it.current} cur={cur} setCur={setCur} />}
       <div className="side-b">

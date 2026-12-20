@@ -116,7 +116,8 @@ hr { border: 0; height: 1px; background: var(--l2) }
 
 .menu { position: absolute; z-index: 30; left: 0; bottom: calc(100% + 8px); min-width: 232rem; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; padding: 5px; border-radius: calc(12px * var(--rad)); background: var(--pop); box-shadow: var(--sh); animation: pop 170ms var(--ease); transform-origin: 20px 100%; font-size: 13rem; line-height: 20rem; white-space: normal }
 .down > .menu { bottom: auto; top: calc(100% + 8px); transform-origin: 20px 0 } .menu.end { left: auto; right: 0; transform-origin: calc(100% - 20px) 0 } .menu.at { position: fixed; bottom: auto }
-.menu hr { margin: 5px 10px }
+/* Groups part by shade: a soft band that fades out at both ends, not a ruled line. */
+.menu hr { height: 1px; margin: 5px 8px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--l2) 75%, transparent) 14%, color-mix(in srgb, var(--l2) 75%, transparent) 86%, transparent) }
 .mi { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 30rem; padding: 4px 10px; border-radius: calc(8px * var(--rad)) } .mi > .i { color: var(--s) } .mi > .red { color: var(--red) }
 .mi:hover, .mi:focus { background: var(--f); outline: none } .mi-t { flex: 1; min-width: 0 } .mi-t b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis } .mi-t small { display: block; line-height: 17rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .mi.two { padding: 7px 10px } .mi.two b { font-weight: 500 } .mi-r { color: var(--d); font-size: 12rem } .mi:is(:hover, :focus) :is(small, .mi-r) { color: var(--s) } /* grey stays at 4.5:1 on the lit ground */ .mi-c { width: 15rem }

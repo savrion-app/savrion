@@ -49,7 +49,7 @@ const focusBox = "document.querySelector('.box textarea').focus()", savedPrompts
 const glass = "(() => { const i = document.querySelector('.glass-r input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '60'); i.dispatchEvent(new Event('input', { bubbles: true })) })()"
 const begin = ["document.querySelector('.box textarea').focus()", { text: 'Build a page for orders' }, "document.querySelector('.box textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))"]
 const inCard = (t) => `[...document.querySelectorAll('.card .acts .b')].find((b) => b.innerText.startsWith(${JSON.stringify(t)})).click()`
-const toMe = [task('Fix double'), 300, click('.review .bar .b'), 500, click('.me [aria-label^="Edit and go back"]')]
+const toMe = [task('Fix double'), 300, click('.review .bar .b'), 500, click('.me [aria-label^="Edit, undo what came after"]')]
 const atLimit = [task('Fix double'), 300, click('.review .bar .b'), 500, "window.failed('Fix double', { kind: 'plan_limit', text: 'Your Claude plan is used up', detail: null })", 500]
 const earlier = [ready('.r-line .info .info-b'), `(() => { const e = document.querySelector('.r-line .info .info-b').closest('.info'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 12, clientY: r.y + 8 })) })()`,
   // The longer-words mode extends each word, including “Earlier”.

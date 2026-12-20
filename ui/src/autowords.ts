@@ -133,3 +133,20 @@ export function state(a: Automation): { sign: 'work' | 'ask' | 'fail' | 'pause' 
   if (!last) return { sign: null, text: 'No runs yet', at: null }
   return { sign: last.state === 'failed' ? 'fail' : last.state === 'stopped' ? 'pause' : null, text: (a.fails > 1 && last.state === 'failed' ? `Failed ${a.fails} times in a row. ` : '') + last.text, at: last.ended }
 }
+
+/// What an automation may do, as the end of "Allowed to …", and the longer words for its tooltip.
+export const allowedWords: Record<AutoPlan['setting'], [string, string]> = {
+  on_its_own: ['do anything', 'Full access: works without asking, and can run anything on this computer'],
+  automatic: ['safe steps', 'Automatic: asks before something risky or outside its folder'],
+  ask_me: ['ask, then act', 'Ask me: asks before every edit and command, so a run waits for you'],
+  plan_first: ['read and plan', 'Plan first: only reads, then shows you a plan'],
+}
+/// The Next column. A time when it starts at a time, otherwise what starts it, so that it is never empty.
+export function nextWords(a: Automation, now = new Date()): { text: string; title: string } {
+  const s = a.plan.starts
+  if (a.running) return { text: 'runs now', title: 'It runs now' }
+  if (!a.on) return { text: 'off', title: 'It is off. Switch it on and it starts again' }
+  if (s.on === 'hand') return { text: 'by hand', title: 'Only when you press Run now' }
+  if (s.on === 'time') return a.next ? { text: soon(a.next, now), title: `Starts ${listed(a.next, now)}` } : { text: '', title: '' }
+  return { text: 'on change', title: `Starts ${whole(s).replace(/^\w/, (x) => x.toLowerCase())}` }
+}

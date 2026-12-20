@@ -29,7 +29,7 @@ export const others = (t: Task) => world.agents.filter((a) => (a.kind !== t.agen
 /// Next to your own message.
 export function MeActs({ r, chat }: { r: Me; chat: Chat }) {
   const t = useTask(chat.task)
-  return t && canGoBack(t, r) ? <><B k="gho" h={26} icon="git-branch" lab="New chat from here" onClick={() => void branch(t, r.id, r)} /><B k="gho" h={26} icon="pencil" lab="Edit and go back to here" aria-haspopup="dialog" onClick={() => goBack(t, r)} /></> : null
+  return t && canGoBack(t, r) ? <><B k="gho" h={26} icon="git-branch" lab="New chat from here" onClick={() => void branch(t, r.id, r)} /><B k="gho" h={26} icon="pencil" lab="Edit, undo what came after" aria-haspopup="dialog" onClick={() => goBack(t, r)} /></> : null
 }
 /// On the line that says you went back, as long as that part isn't back.
 export function BringPart({ task, kept }: { task: string; kept: string }) {

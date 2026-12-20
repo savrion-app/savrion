@@ -24,7 +24,7 @@ await withEdge(async (p) => {
   const part = async (name, f) => { if (only && only !== name) return; const t = Date.now(); await f(); assert.deepEqual(p.errors, [], name); console.log(`${name}: good, ${Math.round((Date.now() - t) / 100) / 10} s`) }
 
   const T = 'Fix double', box = () => p.run(`document.querySelector('.box textarea').value`), hover = (s) => p.run(`document.querySelector(${str(s)}).scrollIntoView({ block: 'center' })`)
-  const back = async () => { await hover('.r-me .bubble'); await wait(200); await click('.me [aria-label^="Edit and go back"]'); await there('.goback .go-c') }
+  const back = async () => { await hover('.r-me .bubble'); await wait(200); await click('.me [aria-label^="Edit, undo what came after"]'); await there('.goback .go-c') }
   const menuOf = async (t, i = 0) => { await p.run(`(() => { const e = [...document.querySelectorAll(${str(t)})].at(${i}), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 12, clientY: r.y + 8 })) })()`); await there('.menu'); await wait(250) }
   await part('back', async () => {
     await open('?full&still'); await toTask(T); const before = await p.run(`document.querySelectorAll('.r-say').length`), words = await text('.bubble')

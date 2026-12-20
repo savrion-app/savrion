@@ -162,7 +162,7 @@ await withEdge(async (p) => {
 
   await part('its chat', async () => {
     await open('?full&still&subagents'); await click('.subs-l .line'); await click('.sa-h', 'Week view'); await click('.sa-o .b', 'Open its chat')
-    await there('.sv-h'); await sees('Give the week view the colours', '[data-chat]'); assert.equal(await n('.box textarea'), 0, 'you can’t write in it'); assert.equal(await n('[data-chat] [aria-label="Edit and go back to here"]'), 0)
+    await there('.sv-h'); await sees('Give the week view the colours', '[data-chat]'); assert.equal(await n('.box textarea'), 0, 'you can’t write in it'); assert.equal(await n('[data-chat] [aria-label="Edit, undo what came after"]'), 0)
     assert.ok(!(await text('[data-chat]')).includes('Give the calendar a dark mode'), 'only its own work')
     await p.key('f', { ctrl: true }); await there('.finder input'); await p.type('darker'); await sees('1 of 1', '.finder'); await p.key('Escape')
     await click('.sa-g', 'Finished'); await click('.sa-h', 'Month view'); await sees('Month view', '.sv-h'); assert.equal(await n('.sa.on'), 1, 'the list says whose chat it is'); assert.equal(await n('.sa-o'), 0)
