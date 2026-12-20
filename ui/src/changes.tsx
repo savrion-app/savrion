@@ -1,15 +1,16 @@
 /// What stands in the Changes part of the panel: the files that changed, with their lines, and the goal of a plan.
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Diff, flowOf, Lines } from './diff'
 import { Ghost, type Opened } from './panel'
-import { count, fileIcon, Icon, Mark, Pm } from './kit/kit'
+import { count, cx, fileIcon, Icon, Mark, Pm } from './kit/kit'
 import { checkName, Path } from './row-tools'
 import { shown, shownName } from './shown'
-import { ask } from './store'
+import { agentName, ask, chatOf, useSignal, useWorld, world } from './store'
 import { part } from './part'
 import { direct } from './works'
 import type { FileChange, PlanParts, Problem, Task } from './types'
-import { calm, go, openTab, say, scale, showFile } from './ui'
+import { calm, go, openTab, openTask, say, scale, showFile } from './ui'
+import { intoOf } from './tasks'
 import './changes.css'
 
 /// Read-only hint above the diff. Review still owns the commands and their output.
@@ -92,4 +93,42 @@ export function Goal({ p }: { p: PlanParts }) {
     {done.length > 0 && <section aria-label="Done when"><h3>Done when</h3><ul>{done.map((d, i) => <li key={i}><i className="goal-o" aria-hidden /><span dir="auto">{inline(d)}</span></li>)}</ul></section>}
     {n > 0 && <section aria-label="Will change"><h3>Will change<small>{count(n, 'file')}</small></h3><ul>{p.will_change.map((f) => <li key={f}><Icon n={fileIcon(f)} z={14} /><Path p={f} /></li>)}</ul></section>}
   </div>
+}
+
+/// The user's own choice, open or shut, for each task. Until then it's open when nothing has changed yet, so the panel isn't empty.
+const dwOpen = new Map<string, boolean>()
+/// "Done when" of the plan the agent began with, and its own list of steps. Which of the points are met isn't known: the engine
+/// doesn't say it yet, so they have no tick. How far the work is comes from the steps.
+export function DoneWhen({ task, files }: { task: Task; files: boolean }) {
+  const chat = chatOf(task); useSignal(chat.signal)
+  const [, again] = useState(0), ev = chat.events
+  // Only looked through again when events came, not on every word that streams in.
+  const q = useMemo(() => ev.findLast((e) => e.type === 'question.asked' && e.data.question.kind === 'plan' && !!e.data.question.plan?.done_when?.trim()), [ev, ev.length])
+  const goals = q?.type === 'question.asked' ? doneLines(q.data.question.plan!.done_when) : [], steps = chat.rows.todo.length > 1 ? chat.rows.todo : [], n = steps.filter((x) => x.state === 'done').length
+  if (!goals.length && !steps.length) return null
+  const open = dwOpen.get(task.id) ?? !files, name = goals.length ? 'Done when' : 'Steps'
+  return <section className={cx('dw', open && 'on')} aria-label={name}>
+    <button type="button" className="dw-h" aria-expanded={open} onClick={() => { dwOpen.set(task.id, !open); again((x) => x + 1) }}><Icon n="chevron-right" z={13} className="tw" /><b>{name}</b>
+      {steps.length > 0 ? <><span className="dw-bar" role="img" aria-label={`${n} of ${count(steps.length, 'step')} done`}>{steps.map((x, i) => <i key={i} className={x.state} />)}</span><small>{n} of {steps.length}</small></> : <small className="dw-n">{count(goals.length, 'point')}</small>}</button>
+    {open && <div className="dw-b">
+      {goals.length > 0 && <ul className="dw-g" aria-label="Done when">{goals.map((d, i) => <li key={i}><i className="goal-o" aria-hidden /><span dir="auto">{inline(d)}</span></li>)}</ul>}
+      {steps.length > 0 && <>{goals.length > 0 && <h4>Steps of {agentName(task.agent)}</h4>}<ol className="dw-s" aria-label={`Steps of ${agentName(task.agent)}`}>{steps.map((x, i) => <li key={i} className={x.state}>{x.state === 'done' ? <Icon n="check" z={13} /> : x.state === 'doing' ? <Mark s="work" z={13} /> : <i aria-hidden />}<span dir="auto">{inline(x.text)}</span></li>)}</ol></>}
+    </div>}
+  </section>
+}
+
+/// Under the files of a copy: does it fit with the other tasks and with the branch it goes into. Only what the engine knows: other
+/// tasks are compared after every turn and every 30 seconds. Whether the branch moved on is only seen at the merge.
+export function Fits({ task, state }: { task: Task; state: string | null }) {
+  useWorld()
+  const pair = world.clashes?.find((c) => c.tasks.includes(task.id)), other = pair && world.tasks.get(pair.tasks.find((x) => x !== task.id) ?? '')
+  const s = task.solve, into = intoOf(task), g = task.github, pull = g?.pull && !g.merged ? g.pull : null
+  return <ul className="fits" aria-label="Does it fit">
+    {other ? <li className="warn"><Mark s="warn" z={14} /><span>Clashes with <button type="button" title={other.title} onClick={() => openTask(other)}><bdi>{shown(other.title)}</bdi></button></span></li>
+      : <li className="ok"><Icon n="check" z={14} /><span>No clash with your other tasks</span></li>}
+    {s ? (s.stage === 'solved' ? <li className="ok"><Icon n="check" z={14} /><span>Fits on <bdi>{shownName(s.into)}</bdi> again</span></li>
+      : <li className="warn"><Mark s="warn" z={14} /><span>Doesn’t fit on <bdi>{shownName(s.into)}</bdi> yet. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></span></li>)
+      : <li><Icon n="git-branch" z={14} /><span>Checked against <bdi>{shownName(into)}</bdi> when you merge</span></li>}
+    {pull !== null && <li><Icon n="git-merge" z={14} /><span><button type="button" onClick={() => go({ at: 'pull', project: task.project, number: pull })}>Pull request #{pull}</button>{state && (g!.state === state ? ' has everything' : ', with newer changes to push')}</span></li>}
+  </ul>
 }

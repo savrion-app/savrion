@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { tell, useOnce } from './ask'
 import { pic, showPictures, shows, Thumb } from './files'
 import { agentName, ask, busy, chatOf, shell, world } from './store'
-import { B, base, count, cx, Dialog, fileIcon, Icon, Menu, type MenuItem, Pm } from './kit/kit'
+import { B, base, clock, count, cx, Dialog, fileIcon, Icon, Menu, type MenuItem, Pm } from './kit/kit'
 import { useFiles } from './panel'
 import { Path } from './row-tools'
 import { shown, shownName } from './shown'
@@ -172,8 +172,9 @@ function ToGitHub({ task, off }: { task: Task; off: boolean }) {
 export function DirectActs({ task }: { task: Task }) {
   const on = busy(task) || task.state === 'question', git = task.works === 'folder' && world.projects.get(task.project)?.base, last = chatOf(task).events.findLast((e) => e.type === 'commit.done' || e.type === 'turn.done' || e.type === 'files.undone')
   return <><B icon="undo-2" off={on} title={on ? `You can undo it as soon as ${agentName(task.agent)} is done` : undefined} onClick={() => undoWork(task)}>Undo everything</B>
-    {git && (last?.type === 'commit.done' ? <small className="dim">Committed on {shownName(last.data.branch)}</small> : <B k="gho" icon="git-branch" off={on} onClick={() => openCommit(task)}>Commit</B>)}
-    {git && <ToGitHub task={task} off={on} />}</>
+    {git && last?.type !== 'commit.done' && <B k="gho" icon="git-commit" off={on} onClick={() => openCommit(task)}>Commit</B>}
+    {git && <ToGitHub task={task} off={on} />}
+    {git && <small className="bar-s" role="status">{last?.type === 'commit.done' ? <>Committed on <bdi className="mono">{shownName(last.data.branch)}</bdi>, {clock(last.at)}</> : 'Nothing of this is committed yet'}</small>}</>
 }
 
 // ---------- the files of a chat without a folder

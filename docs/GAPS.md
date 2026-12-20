@@ -293,6 +293,15 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - A branch doesn't take the pull request, the checks or running programs along.
 - Going on after a limit needs Savrion or its engine to run. With the computer asleep, it goes on when that wakes up.
 
+## Title and panel of a chat
+These parts show only what the engine already reports. Click tests: `node test/task-frame.mjs` (demo `?full&donewhen`, `&pair`, `&clash`, `&folder`).
+- **Branch in the title.** Shown for a branch on GitHub, for your own folder only after a commit from this chat (`commit.done`), and for a copy as "copy of main". The engine doesn't report which branch is open in your folder now, and a copy has no branch of its own until it's pushed. A `branch` field on `Task` would fill this.
+- **Open in editor** opens the files a task changed, one at a time, or shows the folder in Explorer. A whole folder doesn't open as a project, because an editor can run what an agent wrote there. Not seen with a real editor yet.
+- **Done when** takes the points from the last plan of the chat, and how far the work is from the agent's own list of steps. Which points are met isn't known, so they have no tick. A plan in an older part of a long chat that isn't loaded doesn't show.
+- **Does it fit**: other tasks are compared after every turn and every 30 seconds, so "No clash with your other tasks" can be up to 30 seconds old. Whether the branch a copy goes into has moved on is only known at the merge ("Checked against main when you merge"). "Up to date with main" needs the engine to compare the copy with the branch before that.
+- **Browser** is a tab of every task in a folder, also before a website runs. Before, it came only once a page or a server was found.
+- There's no "Whole task / this answer" choice above the changes yet, and a copy has no Commit of its own: it merges.
+
 ## The browser tab
 
 Local previews filter known sensitive filenames. Keep private data outside the preview folder. Arbitrarily named files can contain secrets too.

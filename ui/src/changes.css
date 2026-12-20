@@ -12,3 +12,23 @@
 .nav.change-checks:hover { background: color-mix(in srgb, var(--tone) 15%, transparent) }
 .nav.change-checks > span { white-space: normal; overflow-wrap: anywhere }
 .change-checks small, .change-checks .i { color: var(--s) }
+/* Done when: one line with how far the steps are, the points and the steps after a click. */
+.dw { margin: 2px 0 6px }
+.dw-h { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34rem; padding: 0 18px; color: var(--t) } .dw-h:hover { background: var(--h) } .dw-h b { font-weight: 500; font-size: 13rem }
+.dw-h small { margin-left: 0; color: var(--s); font-size: 12rem; font-variant-numeric: tabular-nums; white-space: nowrap }
+.dw-bar { display: flex; gap: 3px; margin-left: auto; width: min(88rem, 30%); height: 4px } .dw-bar i { flex: 1; border-radius: 2px; background: var(--l2); transition: background 300ms var(--ease) }
+.dw-bar i.done { background: linear-gradient(90deg in oklab, var(--vio), var(--ion)) }
+.dw-bar i.doing { background: linear-gradient(90deg in oklab, color-mix(in oklab, var(--vio) 70%, transparent), transparent); background-size: 200% 100%; animation: dw-go 1.6s var(--ease) infinite alternate }
+@keyframes dw-go { from { background-position: 100% 0 } to { background-position: 0 0 } }
+.dw-h .dw-n { margin-left: auto }
+.dw-b { padding: 2px 18px 10px 39rem; animation: rise 180ms var(--ease) }
+.dw-b h4 { margin: 10px 0 4px; font-size: 12rem; font-weight: 500; color: var(--d) }
+.dw-g, .dw-s { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px } .dw-g li, .dw-s li { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; line-height: 20rem; color: var(--s) } .dw-g li > span, .dw-s li > span { min-width: 0; overflow-wrap: anywhere }
+.dw-s li > .i, .dw-s li > i { flex: none; margin-top: 3rem } .dw-s li.done { color: var(--d) } .dw-s li.done > .i { color: var(--grn) } .dw-s li.doing { color: var(--t) }
+.dw-s li > i { width: 13rem; height: 13rem; border-radius: 50%; background: var(--l2) }
+.dw code, .fits code { font: 400 12rem var(--mono) }
+/* Does it fit: three quiet lines under the files of a copy. */
+.fits { list-style: none; margin: 10px 0 12px; padding: 0 18px; display: grid; gap: 2px; font-size: 12.5rem; color: var(--s) }
+.fits li { display: flex; align-items: flex-start; gap: 10px; min-height: 26rem; padding: 3px 0; line-height: 20rem } .fits li > .i, .fits li > svg { flex: none; margin-top: 3rem; color: var(--d) } .fits li.ok > .i { color: var(--grn) }
+.fits li > span { min-width: 0; overflow-wrap: anywhere } .fits button { color: var(--t); text-decoration: underline; text-decoration-color: var(--l2); text-underline-offset: 3px } .fits button:hover { text-decoration-color: currentColor }
+.fits bdi { font-family: var(--mono); font-size: 12rem }

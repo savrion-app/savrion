@@ -13,3 +13,5 @@
 @media (max-width: 520px) { .made-s { display: none } }
 .mi.bring { border-top: 1px solid var(--l2); border-radius: 0 0 calc(8px * var(--rad)) calc(8px * var(--rad)); margin-top: 4px } .tick { flex: none; display: grid; place-items: center; width: 16rem; height: 16rem; border-radius: calc(4px * var(--rad)); box-shadow: inset 0 0 0 1.5px var(--chk) } .tick.on { background: var(--ion); box-shadow: none; color: #fff }
 @media (forced-colors: active) { .file-u, .made-in { border: 1px solid } }
+/* What is committed, on the right of the bar under the changes. */
+.bar .bar-s { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--d) } .bar-s .mono { font-family: var(--mono); font-size: 12rem }

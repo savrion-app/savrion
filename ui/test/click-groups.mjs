@@ -9,7 +9,7 @@ const tests = [
   'ready', 'pays', 'agents', 'plugins', 'accounts', 'chats',
   'windows', 'files', 'feedback', 'updates', 'allowed', 'pending',
   'merge-name', 'agent-presets', 'check-results', 'update-drafts', 'approval-copy',
-  'agent-disappears',
+  'agent-disappears', 'task-frame',
   'attachment-retry', 'schedule-conflict-first', 'schedule-conflict-quota',
   'appearance-design', 'changes-design', 'model-pages', 'permissions-design',
   'schedule-location', 'schedule-recovery', 'settings-design', 'settings-meters',
