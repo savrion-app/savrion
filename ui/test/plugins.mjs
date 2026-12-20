@@ -70,7 +70,7 @@ await withEdge(async (p) => {
   await p.run(() => document.querySelector('.pl-t input').focus()); await p.type('sentry'); await until(p, `document.querySelectorAll('.pl').length === 1`, 'one is left'); await p.key('Escape'); await until(p, `document.querySelectorAll('.pl').length > 5`, 'all are back')
   await box('plugbad&manyplugs'); await settings(); await list(); await sees(/wrong at line 14/); await named('.pl-page .b', '48 more'); await until(p, `document.querySelectorAll('.pl').length > 60`, 'all of them'); await snap('trouble')
   await box('plugfail'); await settings(); await sees(/can’t be read now/); await named('.set-in .b', 'Try again'); await list()
-  await box('noplugs'); await settings(); await sees(/Nothing here yet/); await snap('empty')
+  await box('noplugs'); await settings(); await sees(/No plugins yet/); await snap('empty')
   console.log('ok searching, many of them, a broken file, and none')
 
   for (const w of [1000, 480]) {

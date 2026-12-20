@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import './set-plugins.css'
 import { tell } from './ask'
 import { BroughtWindow } from './brought'
-import { AgentLogo, ago, B, count, cx, Icon, Mark, Menu } from './kit/kit'
+import { AgentLogo, ago, B, count, cx, Empty, Icon, Mark, Menu } from './kit/kit'
 import { copy } from './md'
 import { Block, Found, Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
@@ -192,22 +192,23 @@ export function Plugins() {
   const attention = [...failed, ...signIn]
   const servers = plugs.filter((p) => p.kind === 'server' && free(p).length > 0 && isOn(p))
   if (!page) return <div className="set-in">{bad ? <p className="nothing-s" role="alert">{bad.text} <B k="gho" h={26} onClick={read}>Try again</B></p> : <div className="wait-s tall" role="status" aria-label="Reading what Claude Code and Codex have" />}</div>
+  const none = !plugs.length && !add && !page.trouble.length
   return <div className="set-in pl-page">
-    <div className="pl-t">
+    {!none && <div className="pl-t">
       <span className="drop down"><B aria-label={`Where the switches count: ${project ? where : 'Everywhere'}`} aria-haspopup="menu" aria-expanded={menu} icon={project ? 'folder-git-2' : 'layers'} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(!menu)}><span className="pl-w" title={where}>{project ? where : 'Everywhere'}</span></B>
         {menu && <Menu label="Where the switches count" close={() => setMenu(false)} items={[{ t: 'Everywhere', radio: true, on: !project, do: () => setAt(null) }, ...projects.map((p) => ({ t: shownName(p.name), radio: true, on: p.id === project, do: () => setAt(p.id) }))]} />}</span>
       <label className={cx('set-find', q && 'full')}><Icon n="search" z={15} /><input type="text" aria-label="Search plugins" placeholder="Search" value={q} spellCheck={false} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }} />{q && <B k="gho" h={24} icon="x" lab="Clear the search" onClick={() => setQ('')} />}</label>
       <B icon="refresh-cw" off={!servers.length || busy.size > 0} title="Starts each tool server for a moment" onClick={() => act.check(servers)}>{busy.size ? 'Checking' : 'Check all'}</B>
-      {!add && <B icon="plus" onClick={() => setAdd(true)}>Add a tool server</B>}
-    </div>
-    <p className="pl-i">{project ? `What you switch here counts only in ${where}.` : 'Off means that Savrion starts an agent without it. Outside Savrion nothing changes.'}</p>
+      {!add && plugs.length > 0 && <B icon="plus" onClick={() => setAdd(true)}>Add a tool server</B>}
+    </div>}
+    {!none && <p className="pl-i">{project ? `What you switch here counts only in ${where}.` : 'Off means that Savrion starts an agent without it. Outside Savrion nothing changes.'}</p>}
     {project && plugs.some((p) => asksOf(p) && asksOf(p) !== 'no') && <div className="pl-ask" role="note"><Mark s="ask" /><span>{where} brings its own skills or tool servers, and they wait for your yes.</span><B aria-haspopup="dialog" onClick={() => setLook(true)}>Look at them</B></div>}
     {look && project && <BroughtWindow project={project} all close={(done) => { setLook(false); if (done) read() }} />}
     {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>{nameOf(t.agent)}: <code>{shownName(t.file)}</code> {t.why}</span></p>)}</div>}
     {add && <Add close={() => setAdd(false)} act={act} where={where} />}
     {attention.length > 0 && <Kind key={`attention ${project}`} k="server" t="Needs attention" note="Open a connection to see what went wrong or how to sign in" list={attention} q={q.trim()} act={act} where={where} />}
-    {!plugs.length && !add && !page.trouble.length ? <div className="none-s"><b>Nothing here yet</b><p>Claude Code and Codex have no skills, tool servers or plugins on this computer.</p></div>
-      : f && !list.length ? <p className="nothing-s">Nothing with “{q.trim()}”.</p>
+    {none ? <Empty t="No plugins yet" help="Plugins give agents extra tools, such as a database or a browser. Claude Code and Codex have none on this computer." act={<B k="pri" h={32} icon="plus" onClick={() => setAdd(true)}>Add a tool server</B>} />
+      : f && !list.length ? <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="Looked at the names and what they do." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />
         : kinds.map(([k, t, note]) => { const l = rest.filter((p) => p.kind === k); return (l.length > 0 || (!f && (k !== 'server' || !attention.length))) && <Kind key={`${k} ${project}`} k={k} t={t} note={f ? count(l.length, 'result') : note} list={l} q={q.trim()} act={act} where={where} /> })}
   </div>
 }

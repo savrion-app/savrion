@@ -124,7 +124,7 @@ await withEdge(async p => {
   await until(p, () => document.querySelector('.set-general'), 'general without sounds')
   assert.equal(await read(0), undefined)
   await search()
-  await until(p, () => document.querySelector('.set-page .nothing-s, .set-page button.ln.to'), 'sound search')
+  await until(p, () => document.querySelector('.set-page .blank, .set-page button.ln.to'), 'sound search')
   assert.deepEqual(await p.run(() => [...document.querySelectorAll('.set-page button.ln.to')].map(x => x.innerText)), [])
   assert.deepEqual(await p.run(() => window.forbidden), [])
   assert.deepEqual(p.errors, [])

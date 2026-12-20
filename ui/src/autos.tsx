@@ -6,7 +6,7 @@ import { Cause, Comments, sSaid } from './autogithub'
 import { lateWords, leftWords, listed, soon, state, used, whole, whyWords } from './autowords'
 import { TitleBar } from './frame'
 import { GhLogo } from './ghkit'
-import { AgentLogo, B, count, cx, Icon, Mark, Menu, type MenuItem, took } from './kit/kit'
+import { AgentLogo, B, count, cx, Empty, Icon, Mark, Menu, type MenuItem, took } from './kit/kit'
 import { Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { autos, sAutos, settingName, sWorld, useSignal, world } from './store'
@@ -134,8 +134,7 @@ function List() {
     {menu && m && <Menu key={menu.id + menu.x} className="at" style={{ left: menu.x, top: menu.y }} label={m.plan.name} close={() => setMenu(null)} items={itemsOf(m)} />}
   </div></div>
 }
-const Bolt = () => <svg aria-hidden width="44rem" height="44rem" viewBox="0 0 24 24"><defs><linearGradient id="au-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFD873" /><stop offset="1" stopColor="#F0B429" /></linearGradient></defs><path d="M13.6 2.6c.5-.7 1.6-.2 1.4.6L13.6 9h5.2c.9 0 1.4 1 .8 1.7l-9.3 10.8c-.5.7-1.6.2-1.4-.7L10.5 15H5.2c-.9 0-1.4-1-.8-1.7z" fill="url(#au-b)" /></svg>
-const Empty = () => <div className="au-empty"><Bolt /><h2>No automations yet</h2><p>Work that starts by itself, such as updating packages every Monday.</p><B icon="plus" k="pri" h={34} onClick={() => go({ at: 'auto' })}>New automation</B></div>
+const None = () => <div className="au-empty"><Empty k="page" t="No automations yet" help="Work that starts by itself, such as updating packages every Monday." act={<B icon="plus" k="pri" h={34} onClick={() => go({ at: 'auto' })}>New automation</B>} /></div>
 
 /// The offer stands around all three screens, because a new automation goes from one to the other.
 export const Automations = (p: { id?: Id; one: boolean }) => <><Screen {...p} /><OfferStartup /></>
@@ -145,5 +144,5 @@ function Screen({ id, one }: { id?: Id; one: boolean }) {
   // Deleted here or in another window.
   useEffect(() => { if (id && world.ready && !a) go({ at: 'autos' }) }, [id, !a])
   if (one) return id ? a ? <Edit key={id} a={a} /> : <TitleBar /> : <Fresh />
-  return <><TitleBar right={autos.size > 0 && <B icon="plus" onClick={() => go({ at: 'auto' })}>New automation</B>}><h1 title="Automations">Automations</h1></TitleBar><div className="body">{autos.size ? <List /> : world.ready ? <Empty /> : null}</div></>
+  return <><TitleBar right={autos.size > 0 && <B icon="plus" onClick={() => go({ at: 'auto' })}>New automation</B>}><h1 title="Automations">Automations</h1></TitleBar><div className="body">{autos.size ? <List /> : world.ready ? <None /> : null}</div></>
 }

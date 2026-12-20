@@ -17,6 +17,7 @@ import { part, useThere } from './part'
 import { hideSubs, openOf } from './subagents-open'
 import type { Question, Queued, Task } from './types'
 import { going } from './going'
+import { ToastSlot } from './frame'
 import { looked, medium, move, readTo, say, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
@@ -224,6 +225,7 @@ function Open({ task }: { task: Task }) {
       {sub ? <div className="chat" data-part="chat"><Suspense fallback={null}><SubView key={sub} task={task} id={sub} List={List} /></Suspense></div> : <div className="chat" data-part="chat">
         {chat.state === 'ready' ? <List key={chat.id + scale()} chat={chat} task={task} /> : <div className="chat-mid loading">{chat.problem ? <div className="empty"><p>{chat.problem.text}</p><B onClick={() => void chat.load()}>Try again</B></div> : slow && <div className="ghosts" role="img" aria-label="Loading"><i /><i /><i /></div>}</div>}
         <div className="dock" data-part="box" ref={dock}>
+          <ToastSlot />
           {chat.state === 'ready' && <><Todo task={task} chat={chat} /><Busy task={task} chat={chat} /></>}
           {!!task.programs?.length && !task.deleted && !task.put.archived && <Suspense fallback={null}><Runs task={task} /></Suspense>}
           {task.subagents > 0 && !task.deleted && <Suspense fallback={null}><SubLine task={task} /></Suspense>}

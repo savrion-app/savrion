@@ -6,13 +6,14 @@ import { tell } from './ask'
 import { howToSetUp, notThere } from './composer'
 import { Accents, BackPick, Glass, IconPick, LogoPick, Look, PlanetPick, skinNames } from './look'
 import { SideTop, TitleBar } from './frame'
-import { AgentLogo, B, count, cx, Icon, Mark, Menu, Ring } from './kit/kit'
+import { AgentLogo, B, count, cx, Empty, Icon, Mark, Menu, Ring } from './kit/kit'
 import { Planet } from './kit/planet'
 import { copy } from './md'
 import { part } from './part'
 import './setpages.css'
 import { useRules } from './setdata'
 import { type Picture } from './colour'
+import { addProject } from './start'
 import { Block, Found, Line, PaletteIcon, Reset, Seg, Select, Switch } from './setkit'
 import { GetCodex, SignB, SignHow, SignMore } from './signs'
 import { agentName, agentPrefs, keep, modelOf, shell, useSignal, useWorld } from './store'
@@ -134,7 +135,7 @@ function Keys() {
   return <div className="set-in wider">
     <div className="keys-t"><Find label="Search shortcuts" hint="Search, or press a key combination" q={q} set={setQ} keys /><Reset to={{ keys: {} }}>Reset all</Reset></div>
     <div className="keys-c">{cols.map((c) => <div key={c[0].name}>{c.map((p) => <section key={p.name} aria-label={p.name}><h2>{p.name}</h2>{p.list.map((s) => <Shortcut key={s.id} s={s} />)}</section>)}</div>)}</div>
-    {!cols.length && <p className="nothing-s">Nothing has that name or key.</p>}
+    {!cols.length && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="No shortcut has that name or those keys." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
     <p className="set-foot"><Icon n="keyboard" z={15} /><span>Click a row to change its keys. Single letters only work while you aren’t typing.</span></p>
   </div>
 }
@@ -243,7 +244,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
   const finds = (x: Nav) => (x.finds ?? []).filter((y) => (hasSounds || y[0] !== 'Notification sounds') && [x.t, ...y].some((z) => z.toLowerCase().includes(f)))
   const hits = (x: Nav) => (!hit ? 0 : x.page === 'look' ? hit.look.length : x.page === 'keys' ? hit.keys.length : x.page === 'agents' ? hit.agents.length : finds(x).length + (x.page === 'rules' ? hit.rules.length : 0))
   const sum = hit ? nav.reduce((n, x) => n + hits(x), hit.projects.length) : 0
-  const title = hit ? `${count(sum, 'setting')} with “${q.trim()}”` : page === 'layout' ? 'Appearance' : page === 'project' ? (p ? shownName(p.name) : 'Project') : `${nav.find((x) => x.page === page)!.t}${page === 'rules' && p ? ` for ${shownName(p.name)}` : ''}`
+  const title = hit ? (sum ? `${count(sum, 'setting')} with “${q.trim()}”` : 'Settings') : page === 'layout' ? 'Appearance' : page === 'project' ? (p ? shownName(p.name) : 'Project') : `${nav.find((x) => x.page === page)!.t}${page === 'rules' && p ? ` for ${shownName(p.name)}` : ''}`
   const work = [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), few = every || work.length <= 6 ? work : work.filter((x, i) => i < 5 || (page === 'project' && x.id === project))
   // In a small window these stand on the page itself, because the title bar has no place for them.
   const tabs = !hit && look && <Tabs page={page} open={open} />, back = !hit && look && <Reset icon="undo-2" to={usual(page)}>Back to default</Reset>
@@ -258,7 +259,8 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
           const on = !hit && (x.page === page || (x.page === 'look' && look)), n = hits(x)
           return <button key={x.page} type="button" className={cx('nav', x.gap && 'gap-t', on && 'on', hit && (n ? 'hits' : 'none-of'))} aria-current={on ? 'page' : undefined} onClick={() => to(x.page)}>{x.icon}<span>{x.t}</span>{n > 0 && <small>{n}</small>}</button>
         })}
-          {work.length > 0 && <div className="nav-h">Projects</div>}
+          <div className="nav-h">Projects</div>
+          {!work.length && <button type="button" className="nav quiet" title="A folder with files you want to work on" onClick={() => void addProject().then((x) => x && to('project', x.id))}><Icon n="folder" /><span>Open a folder</span></button>}
           {few.map((x) => { const on = !hit && page === 'project' && project === x.id; return <button key={x.id} type="button" title={x.folder} className={cx('nav', on && 'on', hit && (hit.projects.includes(x) ? 'hits' : 'none-of'))} aria-current={on ? 'page' : undefined} onClick={() => to('project', x.id)}><Icon n="folder-git-2" /><span>{shownName(x.name)}</span></button> })}
           {work.length > 6 && <button type="button" className="nav" aria-expanded={every} onClick={() => setEvery(!every)}><Icon n={every ? 'chevron-down' : 'chevron-right'} /><span>{every ? 'Fewer projects' : 'All projects'}</span><small>{work.length}</small></button>}
           {look && s.planet === 'both' && <div className="horizon" aria-hidden><div><Planet id="set" w={296} h={300} top={176} R={640} cx={130} sx={204} k={light ? 1.12 : 1} light={light} /></div></div>}</nav>
@@ -277,7 +279,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
           {hit.rules.length > 0 && <Block t="Rules" act={go('rules')}><Suspense fallback={null}>{hit.rules.map((r) => <RuleRow key={r.id} r={r} q={q.trim()} />)}</Suspense></Block>}
           {nav.filter((x) => finds(x).length).map((x) => <Block key={x.page} t={x.t}>{finds(x).map(([t]) => <button key={t} type="button" className="ln to" onClick={() => to(x.page)}>{x.icon}<span className="ln-t"><b><Found t={t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
           {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><Icon n="folder-git-2" /><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
-          {!sum && <p className="nothing-s">No setting has that word. Try another one, such as “dark” or “font”.</p>}
+          {!sum && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="Try another word, such as “dark” or “font”." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
         </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'plugins' ? <Plugins /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
       </section></div>
     </main>
