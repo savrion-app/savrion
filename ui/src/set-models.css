@@ -53,6 +53,7 @@
   .mod-stats { margin-left: 0 }
   .model-page .mod-t .tab-r { grid-template-columns: 1fr 1fr auto auto }
   .model-page .mod-t .tab-r > :nth-child(4)::before { content: 'Usual ' ; color: var(--s) }
+  .model-page .mod-t .tab-r > :nth-child(5)[title]::after { content: ' tokens'; color: var(--s) }
   .model-page .mod-t .tab-r::before { inset: 0 -8px }
   .mod-empty ol { grid-template-columns: minmax(0, 1fr) }
   .mod-go { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 4px 0 } .mod-go i { grid-column: 1 / -1; grid-row: 2 }

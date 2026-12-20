@@ -1,6 +1,7 @@
 import './overview.css'
 import { Fragment, type KeyboardEvent as Key, memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { alone, AskedBy, partOf, tell, undoMerge, useLeft, useOnce } from './ask'
+import { alone, partOf, tell, undoMerge, useLeft, useOnce } from './ask'
+import { AskedBy } from './ask-more'
 import { broken, state } from './autowords'
 import { type Choice, Composer, draftDestination, followStart, notThere } from './composer'
 import { afterPlan, choseMode, lastChoice, ModeLine } from './first'

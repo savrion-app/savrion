@@ -33,7 +33,7 @@ await withEdge(async (p) => {
     // A meter is drawn still: no spinning, and a soft disc behind the arc.
     assert.deepEqual(await still(), [], 'nothing turns')
     assert.ok(await p.run(() => [...document.querySelectorAll('.nav.use .meter')].every((i) => getComputedStyle(i).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(i, '::before').backgroundImage.startsWith('conic-gradient'))), 'filled arc on a disc')
-    assert.equal(await p.run(() => document.querySelector('.nav.use[aria-label^="Codex"] .meter').className.includes('soon')), true, 'a nearly full plan is amber')
+    assert.equal(await p.run(() => document.querySelector('.nav.use[aria-label^="Codex"] .meter').className.includes('soon')), true, 'a nearly full plan is marked, in the accent')
     // Hover: the number and the time.
     await hover('.nav.use[aria-label^="Codex"]')
     assert.match(await p.run(() => getComputedStyle(document.querySelector('.nav.use[aria-label^="Codex"]'), '::after').content.slice(1, -1)), new RegExp(`^91% used, (out around|starts again at) ${time}$`))
