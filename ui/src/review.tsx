@@ -378,7 +378,7 @@ function Preview({ list, who }: { list: Comment[]; who: string }) {
   useEffect(() => { void import('./hl').then((m) => setPaint(() => m.code)) }, [])
   return <div className="tray-p" aria-label={`The message to ${who}`}>
     <ol>{list.map((c) => {
-      const code = c.code.split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/).map(shown), old = c.sign === '-' && (!c.to || c.to.sign === '-'), has = !!c.code.trim() && code.length <= 40
+      const lines = c.code.split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/).map(shown), cut = Math.min(...lines.filter((l) => l.trim()).map((l) => /^\s*/.exec(l)![0].length)), code = lines.map((l) => l.slice(Number.isFinite(cut) ? cut : 0)), old = c.sign === '-' && (!c.to || c.to.sign === '-'), has = !!c.code.trim() && code.length <= 40
       return <li key={c.id} className="tray-pc">
         <span className="tray-chip" title={shownName(c.file)}><Icon n="file-code" z={12} /><span>{shownName(base(c.file))}</span><em>{c.to ? `lines ${c.line} to ${c.to.line}` : `line ${c.line}`}{old ? ', removed' : ''}</em></span>
         {has && <div className="codebox tray-code"><pre tabIndex={0}>{paint ? paint(code.join('\n'), c.file) : code.join('\n')}</pre></div>}

@@ -86,7 +86,9 @@ await withEdge(async (p) => {
 
   await part('merge once', async () => {
     await open('?full&still'); await task('Fix double charge'); await there('.review .sect'); await wait(400); await asked()
-    await click('.review .bar .b', 'Merge into', 2); await sees('Nothing is merged yet')
+    // A real double click: the second click counts as the second, so it doesn't land on Undo where Merge was.
+    { const [x, y] = await spot('.review .bar .b', 'Merge into'); await mouse('mouseMoved', x, y, { button: 'none' }); for (const n of [1, 2]) { await mouse('mousePressed', x, y, { clickCount: n }); await mouse('mouseReleased', x, y, { clickCount: n }) } }
+    await sees('Nothing is merged yet')
     assert.equal((await asked()).filter((r) => r.cmd === 'task.merge').length, 1, 'two fast clicks merge once')
     await p.run(() => document.activeElement?.blur()); await p.key('z'); await until(p, `!${has('Nothing is merged yet')}`, 'undone')
   })
