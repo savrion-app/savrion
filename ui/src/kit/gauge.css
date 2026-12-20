@@ -1,0 +1,9 @@
+/* The plan gauge (gauge.tsx). The track is a soft gradient of its own colour, the arc fills in when the number changes. */
+:root { --g-amb: #FFC53D; --g-red: #FF7B72 } :root[data-theme=light] { --g-amb: #A86400; --g-red: #BE2F29 }
+.gauge { display: inline-flex; flex: none } .gauge svg { display: block; overflow: visible } .gauge circle { fill: none; stroke-linecap: round }
+.gauge .g-t0 { stop-color: color-mix(in srgb, var(--g) 42%, transparent) } .gauge .g-t1 { stop-color: color-mix(in srgb, var(--g) 18%, transparent) }
+.gauge .g-arc { stroke: var(--g); transition: stroke-dasharray 650ms var(--ease), stroke 650ms var(--ease), opacity 300ms }
+.gauge.g-none .g-track { stroke: color-mix(in srgb, var(--d) 30%, transparent) } .gauge .g-dash { stroke: var(--d); stroke-linecap: round }
+:root[data-theme=light] .gauge .g-t0 { stop-color: color-mix(in srgb, var(--g) 30%, transparent) } :root[data-theme=light] .gauge .g-t1 { stop-color: color-mix(in srgb, var(--g) 14%, transparent) }
+@media (prefers-reduced-motion: reduce) { .gauge .g-arc { transition: none } }
+@media (forced-colors: active) { .gauge .g-track, .gauge .g-dash { stroke: GrayText } .gauge .g-arc { stroke: CanvasText } }
