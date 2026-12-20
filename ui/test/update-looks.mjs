@@ -32,6 +32,16 @@ const only = process.env.ONLY?.split(',')
 await withEdge(async (p) => {
   const shot = async (n, clip) => { if (SHOTS) writeFileSync(join(SHOTS, n + '.png'), Buffer.from((await p.cdp('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) })).data, 'base64')) }
   const wide = async (w) => { await p.size(w, w > 600 ? 900 : 760); await until(p, `innerWidth === ${w}`, 'the width') }
+  // A loaded computer can draw the new width later than a fixed wait: measure only once the page stands still for two frames.
+  // The orb turns and the bar moves by themselves, so they don't count.
+  const still = async (at) => {
+    const t = Date.now(), place = `JSON.stringify([...document.querySelectorAll(${JSON.stringify(at)})].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom] }))`
+    while (!(await p.run(`new Promise((y) => { const a = ${place}; requestAnimationFrame(() => requestAnimationFrame(() => y(a === ${place}))) })`))) {
+      if (Date.now() - t > 25_000) throw new Error(`Waited too long for: a still page at ${at}`)
+      await wait(60)
+    }
+  }
+  const shade = '[aria-label=Updates], [aria-label=Updates] *:not(.upd-orb, .upd-orb *, .upd-bar *)'
   for (const theme of ['dark', 'light']) {
     await p.media({ 'prefers-color-scheme': theme })
     for (const [name, s] of Object.entries(states)) {
@@ -51,7 +61,7 @@ await withEdge(async (p) => {
       await p.run(`[...document.querySelectorAll('.set-n button, .side button, .side-l .nav')].find((b) => b.innerText.trim() === 'General')?.click()`)
       await until(p, `document.querySelector('[aria-label=Updates]')`, `the updates of ${name}`)
       for (const w of [1440, 480]) {
-        await wide(w); await wait(450)
+        await wide(w); await wait(450); await still(shade)
         const top = await p.run(`document.querySelector('[aria-label=Updates]').innerText`)
         assert.match(top, s.says, `${name} at ${w}: ${top}`)
         assert.equal(await p.run(`document.documentElement.scrollWidth > innerWidth`), false, `${name} spills sideways at ${w}`)
@@ -67,7 +77,7 @@ await withEdge(async (p) => {
         await wait(450)
         assert.match(await p.run(`document.querySelector('.upd-d').innerText`), s.dialog, `${name} dialog`)
         await shot(`${name}-dialog-${theme}-1440`)
-        await wide(480); await wait(300)
+        await wide(480); await wait(300); await still('.upd-d, .upd-d *:not(.upd-orb, .upd-orb *, .upd-bar *)')
         assert.equal(await p.run(`document.querySelector('.upd-d').scrollWidth <= document.querySelector('.upd-d').clientWidth + 1`), true, `${name} dialog spills sideways`)
         await shot(`${name}-dialog-${theme}-480`)
         await wide(1440); await wait(200)
