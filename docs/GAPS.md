@@ -332,6 +332,9 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 ## Plugins: skills, tool servers and plugins of the agents
 - Live authentication with tool servers has not been tested. Connection status depends on what the agent reports.
 - Only tool servers can be added. A skill or a plugin from a link isn't built.
+- There is no catalogue to browse. The Find more part of the screen (Fits this project, Popular) exists only in the demo, with example data; the engine would need a source for it, see the README of the design.
+- A skill or a server that both agents have has one switch for both. A switch for one agent needs `agent` in `plugins.switch`.
+- Logos are only there for about 60 known services, matched by name or address. A logo of the server itself (its favicon) isn't fetched.
 - Signing in to a server is for the user: the row shows the command to type.
 - A value that a server needs has to be an environment variable of Windows. Savrion can't keep keys for servers yet.
 - Skills that come with the agents themselves aren't in the list. Connectors of the Claude account are only known after a chat.

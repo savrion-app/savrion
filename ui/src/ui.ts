@@ -5,7 +5,7 @@ import { busy, elsewhere, keep, mine, needsYou, sAny, seen, shell, Signal, sTask
 /// What is on the screen: which view, and how the window is set up. Nothing here knows the engine.
 
 export type SetPage = 'general' | 'look' | 'layout' | 'keys' | 'agents' | 'models' | 'allowed' | 'rules' | 'usage' | 'resources' | 'privacy' | 'old' | 'plugins' | 'support' | 'project'
-export type View = { at: 'new'; project?: Id } | { at: 'overview' } | { at: 'autos' } | { at: 'auto'; /** None: a new one. */ id?: Id } | { at: 'chat'; task: Id } | { at: 'review'; task: Id; file?: string } | { at: 'pulls' } | { at: 'issues' } | { at: 'pull'; project: Id; number: number } | { at: 'send'; task: Id } | { at: 'settings'; page: SetPage; project?: Id }
+export type View = { at: 'new'; project?: Id } | { at: 'overview' } | { at: 'autos' } | { at: 'plugins'; /** One of them, by the key of its row. */ item?: string } | { at: 'auto'; /** None: a new one. */ id?: Id } | { at: 'chat'; task: Id } | { at: 'review'; task: Id; file?: string } | { at: 'pulls' } | { at: 'issues' } | { at: 'pull'; project: Id; number: number } | { at: 'send'; task: Id } | { at: 'settings'; page: SetPage; project?: Id }
 export const sView = new Signal()
 
 let past: View[] = [{ at: 'new' }]
@@ -45,6 +45,8 @@ const away = (v: View) => {
   void w({ do: 'go', task: id, go: { view: v } }); return true
 }
 export function go(v: View) {
+  // Plugins was a page of the settings. It's a screen of its own now, next to the sidebar with your work.
+  if (v.at === 'settings' && v.page === 'plugins') v = { at: 'plugins' }
   if (same(v, view()) || away(v)) return
   if (v.at === 'chat' && cols().includes(v.task)) return turnTo(v.task)
   if (later(v, () => go(v))) return
@@ -58,6 +60,8 @@ export function go(v: View) {
 const gone = (v: View) => (v.at === 'pull' && !world.projects.has(v.project)) || ('task' in v && (world.tasks.get(v.task)?.deleted ?? (!world.tasks.has(v.task) || elsewhere(v.task))))
 // A task that was deleted, here or somewhere else, has no screen anymore.
 sWorld.sub(() => { if (!mine && world.ready && gone(view())) { past[at] = { at: 'new' }; sView.fire(); sUi.fire() } })
+/// Where Back goes.
+export const before = (): View | undefined => past[at - 1]
 export const canBack = () => past.slice(0, at).some((v) => !gone(v))
 export const canForward = () => past.slice(at + 1).some((v) => !gone(v))
 export function step(by: -1 | 1) {

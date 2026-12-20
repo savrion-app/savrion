@@ -29,7 +29,6 @@ const Resources = part(() => import('./set-resources').then((m) => m.Resources))
 const General = part(() => import('./set-general').then((m) => m.General))
 const Support = part(() => import('./set-support').then((m) => m.Support))
 const OldPage = part(() => import('./set-old').then((m) => m.OldPage))
-const Plugins = part(() => import('./set-plugins').then((m) => m.Plugins))
 const Allowed = part(() => import('./set-allowed').then((m) => m.Allowed))
 const Accounts = part(() => import('./set-accounts').then((m) => m.Accounts))
 const PayRow = part(() => import('./pays').then((m) => m.PayRow))
@@ -199,7 +198,7 @@ const nav: Nav[] = [
   { page: 'general', t: 'General', icon: <Icon n="settings" />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program']] },
   { page: 'look', t: 'Appearance', icon: <PaletteIcon /> }, { page: 'keys', t: 'Shortcuts', icon: <Icon n="keyboard" /> },
   { page: 'agents', t: 'Agents', icon: <Icon n="bot" />, gap: true },
-  { page: 'plugins', t: 'Plugins', icon: <Icon n="component" />, finds: [['Skills, tool servers and plugins of your agents', 'mcp server skill plugin extension connector tools slash command add install switch off']] },
+  { page: 'plugins', t: 'Plugins', icon: <Icon n="component" />, finds: [['Skills, MCP servers and plugins of your agents', 'mcp server skill plugin extension connector tools slash command add install switch off']] },
   { page: 'models', t: 'Models', icon: <Line16 n="models" />, finds: [['How each model does in your projects', 'models compare best winner opus gpt sonnet merged checks quality score']] },
   { page: 'allowed', t: 'Permissions', icon: <Icon n="shield-check" />, finds: [['How much an agent may decide', 'full access automatic ask me plan first mode setting approvals yolo default new tasks'], ['What runs without asking', 'always allow allowed commands permission remove sites edits']] },
   { page: 'rules', t: 'Rules', icon: <Icon n="list-checks" />, finds: [['Rules for every agent', 'instructions custom prompt claude.md agents.md always never language memory']] },
@@ -216,7 +215,7 @@ const Tabs = ({ page, open }: { page: Page; open: Open }) => <Seg tabs label="Ap
 export function Settings({ page, project, open, leave }: { page: Page; project?: Id; open: Open; leave: () => void }) {
   const s = useSettings(), u = useUi(), w = useWorld(), over = narrow(), small = tight(), [q, setQ] = useState(''), f = q.trim().toLowerCase(), look = page === 'look' || page === 'layout', light = isLight()
   const box = useRef<HTMLElement>(null), rules = useRules(), [every, setEvery] = useState(false), p = project ? w.projects.get(project) : undefined
-  useEffect(() => { for (const x of [General, Models, Allowed, Rules, RuleRow, Usage, Resources, Privacy, Project, OldPage, Plugins]) void x.read().catch(() => {}) }, [])
+  useEffect(() => { for (const x of [General, Models, Allowed, Rules, RuleRow, Usage, Resources, Privacy, Project, OldPage]) void x.read().catch(() => {}) }, [])
   useLayer(leave); useLayer(() => setQ(''), q !== ''); useLayer(() => set('over', null), over && u.over === 'side')
   useLayoutEffect(() => { box.current?.scrollTo(0, 0) }, [page, project, !f])
   const to: Open = (p, id) => { setQ(''); set('over', null); open(p, id) }
@@ -272,7 +271,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
           {nav.filter((x) => finds(x).length).map((x) => <Block key={x.page} t={x.t}>{finds(x).map(([t]) => <button key={t} type="button" className="ln to" onClick={() => to(x.page)}>{x.icon}<span className="ln-t"><b><Found t={t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
           {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><Icon n="folder-git-2" /><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
           {!sum && <p className="nothing-s">No setting has that word. Try another one, such as “dark” or “font”.</p>}
-        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'plugins' ? <Plugins /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
+        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
       </section></div>
     </main>
     {s.sidebar === 'right' && side}

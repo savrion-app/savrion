@@ -2,7 +2,7 @@ import { skillsOf } from './demo-prompt'
 import type { AgentKind, BroughtItem, Change, Id, Plug, PlugFrom, PlugOf, PlugPlan, PlugState, Reply, Request, World } from './types'
 
 /// Skills, tool servers and plugins. Like demo.ts it's never part of the real app.
-/// ?noplugs: none. ?plugbad: a file can't be read. ?plugfail: the list can't be read, the first time. ?manyplugs: 60 skills more.
+/// ?noplugs: none. ?plugbad: a file can't be read. ?plugfail: the list can't be read, the first time. ?manyplugs: 60 skills and 10 servers more. ?plugswitchfail: the first switch doesn't work.
 
 type Needs = { brought: (project: Id) => BroughtItem[]; on: (k: string) => boolean; wait: (ms: number) => Promise<unknown>; no: (text: string) => never; long: (s: string) => string; changes: (c: Change) => void; world: World }
 const STUCK = { asks: 'It’s in the folder of this project. It’s used when you say yes to it.', changed: 'It changed since you said yes, so it waits until you say yes to it again.', no: 'You said no to this one.' }
@@ -23,14 +23,17 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
     plug('skill:release-notes', 'release-notes', 'Writes what changed since the last version, in words a customer understands.', [of('claude', you), of('codex', you)]),
     plug('skill:db-migrate', 'db-migrate', 'Makes a migration for the database and tries it on a copy first.', [of('claude', you)]),
     plug('skill:frontend-design:design', 'design', 'Chooses colours and type before it writes a page', [of('claude', pack, { stuck: PACK })]),
-    ...(on('manyplugs') ? Array.from({ length: 60 }, (_, i) => plug(`skill:many-${i}`, `skill-${i}`, 'One of many', [of(i % 2 ? 'codex' : 'claude', you)])) : []),
+    ...(on('manyplugs') ? [
+      ...[['github', 'Online, at api.githubcopilot.com'], ['linear', 'Online, at mcp.linear.app'], ['figma', 'Online, at mcp.figma.com'], ['notion', 'Online, at mcp.notion.com'], ['stripe', 'Online, at mcp.stripe.com'], ['supabase', 'Online, at mcp.supabase.com'], ['redis', 'Runs redis-mcp-server on this computer'], ['cloudflare', 'Online, at bindings.mcp.cloudflare.com'], ['vercel', 'Online, at mcp.vercel.com'], ['context7', 'Runs @upstash/context7-mcp on this computer']].map(([n, about], i) => plug(`server:${n}`, n, about, [of('claude', you, { seen: seen({ is: 'works' }, 30 + i) }), ...(i % 3 ? [of('codex', you)] : [])])),
+      ...Array.from({ length: 60 }, (_, i) => plug(`skill:many-${i}`, `skill-${i}`, 'One of many', [of(i % 2 ? 'codex' : 'claude', you)])),
+    ] : []),
   ]
   const own: Plug[] = [
     plug('skill:orders', 'orders', 'How an order goes through this shop', [of('codex', { is: 'project' })]),
     plug('server:shop-db', 'shop-db', 'Runs scripts/db.js on this computer', [of('claude', { is: 'project' }, { runs: 'node scripts/db.js' })]),
   ]
   const mine = (project: Id) => { const b = brought(project); return (b.length ? b.map((i) => plug(i.id, i.name, i.about, i.agents.map((a) => of(a, { is: 'project' }, { runs: i.kind === 'server' ? i.runs[0] : null, brought: i.state, never: i.state !== 'yes', stuck: i.state === 'yes' ? null : STUCK[i.state] })))) : own.map((p) => ({ ...p, of: p.of.map((o) => ({ ...o, brought: 'yes' as const })) }))) }
-  const here = new Map<Id, Map<string, boolean>>(); let gone: Plug | null = null, fails = on('plugfail')
+  const here = new Map<Id, Map<string, boolean>>(); let gone: Plug | null = null, fails = on('plugfail'), stuck = on('plugswitchfail')
   const page = (project: Id | null): Reply => ({ is: 'plugins', page: {
     plugs: [...list, ...(project && list.length ? mine(project) : [])].map((p) => ({ ...p, here: here.get(project ?? '')?.get(p.id) ?? null })),
     trouble: on('plugbad') ? [{ agent: 'codex', file: 'C:\\Users\\sam\\.codex\\config.toml', why: 'It can’t be read. Something is wrong at line 14.' }] : [],
@@ -49,6 +52,8 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
     switch (r.cmd) {
       case 'plugins.read': if (fails) { fails = false; return no('The settings of Claude Code and Codex can’t be read now.') } return page(r.args.project)
       case 'plugins.switch': {
+        await wait(160)
+        if (stuck) { stuck = false; return no('Savrion couldn’t save the choice, because the disk is full. Make some room and try again.') }
         const { id, project, on } = r.args, p = [...list, ...own].find((p) => p.id === id)!
         if (project) { const m = here.get(project) ?? new Map<string, boolean>(); if (on === null || on === p.everywhere) m.delete(id); else m.set(id, on); here.set(project, m) } else p.everywhere = !!on
         menu(); return page(project)
