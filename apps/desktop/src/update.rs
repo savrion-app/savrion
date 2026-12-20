@@ -1563,6 +1563,8 @@ mod tests {
         );
     }
 
+    // Checking the download's sum is Windows-only for now (`update/elsewhere.rs`).
+    #[cfg(windows)]
     #[test]
     fn every_setup_failure_names_its_kind() {
         let data = tempfile::tempdir().unwrap();
