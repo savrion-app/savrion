@@ -1,3 +1,4 @@
+@import './tokens.css';
 /* Text, and everything that holds text, is in rem: 1rem is 1px at the normal text size (see scale() in ui.ts).
    Space between things is in px, so that with large text the room goes to the words. */
 @font-face { font-family: Geist; font-weight: 100 900; font-display: block; src: url(@fontsource-variable/geist/files/geist-latin-wght-normal.woff2); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215 }
@@ -6,60 +7,13 @@
 @font-face { font-family: 'Geist Mono'; font-weight: 100 900; font-display: swap; src: url(@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215 }
 @font-face { font-family: 'Geist Mono'; font-weight: 100 900; font-display: swap; src: url(@fontsource-variable/geist-mono/files/geist-mono-latin-ext-wght-normal.woff2); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+2113 }
 
-:root {
-  color-scheme: dark; font-size: 6.25%;
-  --bg: #0B0C0E; --p: #131416; --r: #1C1D20; --h: #1E2023; --f: #2B2D32; --me: #1A1B1E; --qa: #212327; --pop: #1E2023; --cmd: #0B0C0E; --boxc: #1C1D20; --boxs: none;
-  --l: #212327; --l2: #33363B; --t: #EDEEF0; --s: #A8ABB2; --d: #868A92; --q: #565A62;
-  --blu: #6AA6FF; --grn: #4CC38A; --amf: #F0B429; --ama: #17130A; --red: #FF7B72; --vio: #B79CFF; --add: #10231A; --del: #2A1719;
-  --pri: #EDEEF0; --onp: #111214; --on: #0B0C0E; --scrim: rgba(4, 5, 6, .6); --sh: 0 18px 50px rgba(0, 0, 0, .5); --ion: #A996FF; --bar: #3A3D43; --barh: #5F636B; --chk: #62666E;
-  --sans: Geist, 'Segoe UI', system-ui, sans-serif; --mono: 'Geist Mono', Consolas, monospace; --ease: cubic-bezier(.2, .8, .2, 1); --rad: 1;
-}
-@media (prefers-color-scheme: light) { :root:not([data-theme=dark]) { --p: #FFFFFF; --bg: #F3F4F5 } }
-:root[data-theme=light] {
-  color-scheme: light;
-  --bg: #F3F4F5; --p: #FFFFFF; --r: #F3F4F5; --h: #E8E9EB; --f: #E6E7EA; --me: #F3F4F5; --qa: #F3F4F5; --pop: #FFFFFF; --cmd: #FFFFFF; --boxc: #FFFFFF; --boxs: 0 2px 16px rgba(20, 22, 26, .1);
-  --l: #E8E9EB; --l2: #CDD0D5; --t: #16171A; --s: #4C5058; --d: #62666E; --q: #9A9EA6;
-  --blu: #1D5FCC; --grn: #13774A; --amf: #F2AE1C; --ama: #2A1C00; --red: #BE2F29; --vio: #6A45C9; --add: #E6F5EC; --del: #FDECEB;
-  --pri: #16171A; --onp: #FFFFFF; --on: #FFFFFF; --scrim: rgba(20, 22, 26, .25); --sh: 0 18px 50px rgba(20, 22, 26, .18); --ion: #6A4FE8; --bar: #CDD0D5; --barh: #A5A9B1; --chk: #868A92;
-}
-
-/* More grounds: Black for OLED screens, Nebula, Fjord and Moss with a little colour, Paper for daylight. The test compares them with grounds in theme.ts. */
-:root[data-skin=black] {
-  --bg: #000000; --p: #050506; --r: #111214; --h: #151619; --qa: #17181B; --f: #222428; --me: #111214; --pop: #151619; --cmd: #000000; --boxc: #111214;
-  --l: #17181B; --t: #EDEEF0; --s: #A8ABB2;
-}
-:root[data-skin=nebula] {
-  --bg: #0C0916; --p: #151122; --r: #211B34; --h: #241E39; --qa: #272140; --f: #31294D; --me: #1D1830; --pop: #241E39; --cmd: #0C0916; --boxc: #211B34;
-  --l: #272140; --l2: #3B3257; --t: #EDEEF0; --s: #B1ABC4; --d: #918AA8; --q: #625A7C; --bar: #463C63; --barh: #6A5F8B; --chk: #6C6389;
-}
-:root[data-skin=fjord] {
-  --bg: #091217; --p: #0F1B22; --r: #182A33; --h: #1A2D37; --qa: #1C303A; --f: #243B47; --me: #15252D; --pop: #1A2D37; --cmd: #091217; --boxc: #182A33;
-  --l: #1C303A; --l2: #2C434F; --t: #EDEEF0; --s: #A9B7BF; --d: #869AA5; --q: #566B77; --bar: #35505D; --barh: #587380; --chk: #5E7885;
-}
-:root[data-skin=moss] {
-  --bg: #0C110D; --p: #131A14; --r: #1E2920; --h: #202C23; --qa: #232F26; --f: #2B3A2F; --me: #1A241C; --pop: #202C23; --cmd: #0C110D; --boxc: #1E2920;
-  --l: #232F26; --l2: #35463A; --t: #EDEEF0; --s: #ABB6AD; --d: #88968B; --q: #5A6A5E; --bar: #3D5043; --barh: #61766A; --chk: #66796C;
-}
-:root[data-skin=paper] {
-  --bg: #EFEBE3; --p: #FAF7F0; --r: #F0ECE4; --h: #E7E2D8; --qa: #F0ECE4; --f: #E3DED3; --me: #F0ECE4; --pop: #FFFDF8; --cmd: #FFFDF8; --boxc: #FFFDF8;
-  --l: #E7E2D8; --l2: #CFC8BA; --t: #1C1A16; --s: #4F4B44; --d: #625E56; --q: #9C978C; --bar: #CFC8BA; --chk: #858075;
-}
-/* Contrast: high makes grey text and lines brighter, soft calms the brightest text. Grey text never drops below 4.5. */
-:root[data-contrast=high] { --s: #C4C7CD; --d: #A8ABB2; --q: #7A7E86; --l2: #4A4E55; --chk: #8A8E96; --bar: #50545B }
-:root[data-theme=light][data-contrast=high] { --s: #2F3238; --d: #4C5058; --q: #6E727A; --l2: #A9ADB5; --chk: #62666E; --bar: #A9ADB5 }
-/* Glass: what lies behind can be a little brighter than a plain ground, so the greys are too. glass.ts keeps it inside what they can stand. */
-:root[data-glass] { --s: #CDD0D6; --d: #B9BCC3; --q: #7A7E86; --blu: #82B4FF; --red: #FF958D; --vio: #C3ADFF; --grn: #55CB92 }
-:root[data-theme=light][data-glass] { --s: #33363C; --d: #3F434A; --q: #6E727A; --grn: #0B5A36; --red: #9C1F1A; --blu: #174A9E; --vio: #52329F }
-:root[data-contrast=soft] { --t: #D3D5D9 } :root[data-theme=light][data-contrast=soft] { --t: #2E3035 }
-/* Corners: every rounded corner follows this. */
-:root[data-corners=sharp] { --rad: .4 } :root[data-corners=round] { --rad: 1.6 }
 
 * { margin: 0; box-sizing: border-box }
 html, body, #root { height: 100% }
-body { background: var(--p); color: var(--t); font: 400 13rem/20rem var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; cursor: default; user-select: none; overscroll-behavior: none }
+body { background: var(--p); color: var(--t); font: var(--fw-1) var(--fs-2)/var(--lh-2) var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; cursor: default; user-select: none; overscroll-behavior: none }
 button, input, textarea { font: inherit; color: inherit; border: 0; background: none; padding: 0; border-radius: 0 }
 button { cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent }
-h1, h2, h3 { font-size: inherit; font-weight: 600 }
+h1, h2, h3 { font-size: inherit; font-weight: var(--fw-2) }
 i, u, em { font-style: normal; text-decoration: none }
 small { font-size: 12rem; color: var(--d) }
 code, kbd, pre { font-family: var(--mono) }

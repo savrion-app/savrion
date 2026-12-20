@@ -30,15 +30,15 @@ test('text can be read with every accent, in dark and light', () => {
   }
   console.log(`the lowest contrast of text is ${least.toFixed(2)}`)
 })
-test('the grounds are the ones of style.css', () => {
-  const css = readFileSync(join(import.meta.dirname, '../src/style.css'), 'utf8'), at = css.search(/\[data-theme="?light"?\]\s*\{/)
+test('the grounds are the ones of tokens.css', () => {
+  const css = readFileSync(join(import.meta.dirname, '../src/tokens.css'), 'utf8'), at = css.search(/\[data-theme="?light"?\]\s*\{/)
   assert.ok(at > 0)
   const of = (s, k) => new RegExp(`--${k}:\\s*(#[0-9a-fA-F]{3,6})`).exec(s)?.[1].toUpperCase().replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3')
   const block = (sel) => { const i = css.indexOf(sel); assert.ok(i > 0, sel); return css.slice(i, css.indexOf('}', i)) }
   for (const [name, s] of [['dark', css.slice(0, at)], ['light', css.slice(at, css.indexOf('}', at))], ...['black', 'nebula', 'fjord', 'moss', 'paper'].map((x) => [x, block(`:root[data-skin=${x}]`)])]) for (const [k, v] of Object.entries(t.grounds[name])) assert.equal(of(s, k), v, `${name} --${k}`)
 })
 test('grey text stays readable at every contrast, on every ground', () => {
-  const css = readFileSync(join(import.meta.dirname, '../src/style.css'), 'utf8'), val = (sel, k) => new RegExp(`--${k}:\\s*(#[0-9a-fA-F]{6})`).exec(css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel))))?.[1]
+  const css = readFileSync(join(import.meta.dirname, '../src/tokens.css'), 'utf8'), val = (sel, k) => new RegExp(`--${k}:\\s*(#[0-9a-fA-F]{6})`).exec(css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel))))?.[1]
   const high = { dark: [':root[data-contrast=high]'], light: [':root[data-theme=light][data-contrast=high]'] }, soft = { dark: ':root[data-contrast=soft]', light: ':root[data-theme=light][data-contrast=soft]' }
   for (const skin of skins) {
     const day = skin === 'light' || skin === 'paper' ? 'light' : 'dark', g = t.grounds[skin]
@@ -49,7 +49,7 @@ test('grey text stays readable at every contrast, on every ground', () => {
   }
 })
 test('on glass, text can be read on any picture, in every theme', () => {
-  const css = readFileSync(join(import.meta.dirname, '../src/style.css'), 'utf8'), vals = (sel) => Object.fromEntries([...css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel))).matchAll(/--(\w+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]))
+  const css = readFileSync(join(import.meta.dirname, '../src/tokens.css'), 'utf8'), vals = (sel) => Object.fromEntries([...css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel))).matchAll(/--(\w+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]))
   const base = { dark: vals(':root {'), light: vals(':root[data-theme=light] {') }, on = { dark: vals(':root[data-glass]'), light: vals(':root[data-theme=light][data-glass]') }, hex = (r, g, b) => '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
   const pictures = { white: () => [255, 255, 255], black: () => [0, 0, 0], noise: () => [0, 0, 0].map(() => Math.floor(Math.random() * 256)), neon: (i) => [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255]][i % 6], half: (i) => (i % 2 ? [255, 255, 255] : [0, 0, 0]), spot: (i) => (i % 97 ? [12, 16, 40] : [255, 240, 200]) }
   let least = 21

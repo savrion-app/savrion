@@ -152,7 +152,7 @@ export const palette = (a: Settings['accent']) => (typeof a === 'number' ? own(a
 const day = { hot: '#5B34F2', a: '112,78,246', b: '128,92,255', c: '146,118,255', d: '170,148,255', e: '210,200,255', body: '#FBFAFF', limb: '212,200,255', i: '110,165,255', m: '255,140,220' }
 const dayIon = '#6A4FE8'
 
-/// The grounds that text stands on, the same as in style.css, where the test compares them.
+/// The grounds that text stands on, the same as in tokens.css, where the test compares them.
 export const grounds: Record<Skin, Record<'p' | 'bg' | 'r' | 'h' | 'qa' | 'f' | 't' | 's', string>> = {
   dark: { p: '#131416', bg: '#0B0C0E', r: '#1C1D20', h: '#1E2023', qa: '#212327', f: '#2B2D32', t: '#EDEEF0', s: '#A8ABB2' },
   light: { p: '#FFFFFF', bg: '#F3F4F5', r: '#F3F4F5', h: '#E8E9EB', qa: '#F3F4F5', f: '#E6E7EA', t: '#16171A', s: '#4C5058' },
