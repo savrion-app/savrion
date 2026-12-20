@@ -5,7 +5,7 @@ import { afterPlan, choseMode, lastChoice } from './first'
 import { taskOf } from './github'
 import { Dialog, Icon } from './kit/kit'
 import { shown } from './shown'
-import { agentName, ask, keep, modelOf, Signal, useSignal, useWorld, world } from './store'
+import { agentName, agentPrefs, ask, keep, modelOf, Signal, useSignal, useWorld, world, startEffort } from './store'
 import type { GitHubPart, Id, Problem, Pull } from './types'
 import { go, looked, openTask, say } from './ui'
 
@@ -29,8 +29,8 @@ const close = () => { now.b = null; sNow.fire() }
 export function useChoice(): [Choice, (c: Partial<Choice>) => void] {
   const w = useWorld(), here = w.agents.filter((a) => a.version !== null), first = here.find((a) => a.signed_in !== false) ?? here[0]
   const [was, put] = useState<Choice>(() => lastChoice(first?.kind ?? 'claude'))
-  const kind = here.some((a) => a.kind === was.agent) || !first ? was.agent : first.kind, m = modelOf(kind, was.model) ?? modelOf(kind, null)
-  const c: Choice = { agent: kind, model: m?.id ?? null, effort: was.effort && m?.efforts.includes(was.effort) ? was.effort : m ? (m.efforts.includes('high') ? 'high' : m.efforts[0] ?? null) : null, setting: was.setting }
+  const kind = here.some((a) => a.kind === was.agent) || !first ? was.agent : first.kind, m = (was.model ? modelOf(kind, was.model) : undefined) ?? modelOf(kind, agentPrefs.model[kind] ?? null) ?? modelOf(kind, null)
+  const c: Choice = { agent: kind, model: m?.id ?? null, effort: was.effort && m?.efforts.includes(was.effort) ? was.effort : startEffort(kind, m), setting: was.setting }
   return [c, (x) => { const n = { ...c, ...x }; put(n); keep.set('choice', n); if (x.setting) choseMode(x.setting) }]
 }
 export const agentNow = () => { const a = keep.get<Choice | null>('choice', null)?.agent; return agentName(a && world.agents.some((x) => x.kind === a && x.version !== null) ? a : world.agents.find((x) => x.version !== null)?.kind ?? 'claude') }

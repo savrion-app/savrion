@@ -21,7 +21,7 @@ import { firstSchedule, firstTime, localTime, scheduleLabel, unanswered } from '
 import { addProject, startMessage } from './start'
 import { SignB, SignMore } from './signs'
 import { LaterFold } from './later'
-import { agentName, agentPrefs, ask, autos, busy, keep, modelOf, needsYou, sAny, sAutos, shelved, Signal, useSignal, useWorld, world } from './store'
+import { agentName, agentPrefs, ask, autos, busy, keep, modelOf, needsYou, sAny, sAutos, shelved, Signal, useSignal, useWorld, world, startEffort } from './store'
 import { clashing, intoOf, markOf, mergeNow } from './tasks'
 import { taskItems } from './task-menu'
 import { keyOf, listTime } from './theme'
@@ -528,12 +528,12 @@ function DayOne() {
   const draft = draftDestination(), [incoming] = useState(draft)
   const was = draft && !picked ? { agent: draft.agent, model: draft.model, effort: draft.effort, setting: choice.setting } : choice
   const kind = picked || draft || here.some((a) => a.kind === was.agent) || !agent ? was.agent : agent.kind
-  const selected = modelOf(kind, was.model), missingModel = picked && was.model && !selected, m = selected ?? modelOf(kind, null)
+  const selected = modelOf(kind, was.model), missingModel = picked && was.model && !selected, m = (was.model ? selected : undefined) ?? modelOf(kind, agentPrefs.model[kind] ?? null) ?? modelOf(kind, null)
   const ready = here.some((a) => a.kind === kind && a.signed_in !== false)
   const available = draft && here.some((a) => a.kind === draft.agent && a.signed_in !== false && (!draft.model || a.models.some((m) => m.id === draft.model)))
   const resume = incoming ?? (draft && (draft.account || !available || (draft.project && !w.projects.has(draft.project))) ? draft : null)
   const full = resume || accountOf(kind, p?.id)
-  const now: Choice = missingModel ? was : { agent: kind, model: m?.id ?? null, effort: was.effort && m?.efforts.includes(was.effort) ? was.effort : m ? (m.efforts.includes('high') ? 'high' : m.efforts[0] ?? null) : null, setting: was.setting }
+  const now: Choice = missingModel ? was : { agent: kind, model: m?.id ?? null, effort: was.effort && m?.efforts.includes(was.effort) ? was.effort : startEffort(kind, m), setting: was.setting }
   const open = () => void addProject().then((x) => x && setPid(x.id))
   const rows: [boolean, string, string, ReactNode?][] = [
     ...w.agents.map((a): [boolean, string, string, ReactNode?] => {

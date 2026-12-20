@@ -13,7 +13,7 @@ import { type Picture, Pic } from './colour'
 import { Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { addProject } from './start'
-import { agentName, agentPrefs, autos, keep, modelLabel, modelOf, settingName, useWorld, world } from './store'
+import { agentName, agentPrefs, autos, keep, modelLabel, modelOf, settingName, useWorld, world, startEffort } from './store'
 import { offerStartup } from './startup'
 import { own } from './starts'
 import type { Automation, AutoMoment, AutoPlan, AutoRun, Every, Id, Reply, Setting, Starts } from './types'
@@ -102,7 +102,7 @@ const ideas: { t: string; sub: string; art: keyof typeof art | Picture; starts: 
 function choice(): Choice {
   const there = (k: string) => world.agents.some((a) => a.kind === k && a.version !== null && !agentPrefs.off.includes(k)), c = keep.get<Choice | null>('choice', null), mine = c && there(c.agent) ? c : null
   const kind = mine?.agent ?? (world.agents.find((a) => there(a.kind) && a.signed_in !== false) ?? world.agents[0])?.kind ?? 'claude', m = modelOf(kind, mine ? mine.model : agentPrefs.model[kind] ?? null) ?? modelOf(kind, null)
-  return { agent: kind, model: m?.id ?? null, effort: mine?.effort && m?.efforts.includes(mine.effort) ? mine.effort : m ? (m.efforts.includes('high') ? 'high' : m.efforts[0] ?? null) : null, setting: firstMode() }
+  return { agent: kind, model: m?.id ?? null, effort: mine?.effort && m?.efforts.includes(mine.effort) ? mine.effort : startEffort(kind, m), setting: firstMode() }
 }
 const draftOf = (id: Id | null) => `auto-draft:${id ?? 'new'}`, morning = () => at({ is: 'weekdays', at: 480 })
 

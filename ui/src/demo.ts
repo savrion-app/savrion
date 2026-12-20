@@ -541,6 +541,12 @@ async function answer(r: Request): Promise<Reply> {
       return done
     }
     case 'files.find': {
+      // The rules files of a project, as Settings, Rules looks for them: tidepool has three, docs-site one, the rest none.
+      if (!r.args.task && /^(claude|agents)\.md$/i.test(r.args.text)) {
+        if (on('refuse')) no('other', 'Savrion can’t read the names of the files.')
+        const all = ({ tidepool: ['CLAUDE.md', 'AGENTS.md', 'web/AGENTS.md'], 'docs-site': ['AGENTS.md'] } as Record<string, string[]>)[world.projects.find((p) => p.id === r.args.project)?.name ?? ''] ?? []
+        return { is: 'found', hits: on('empty') ? [] : all.filter((f) => f.toLowerCase().includes(r.args.text.toLowerCase())).map((path) => ({ path, files: null, at: [] })), fresh: true }
+      }
       const { text, first, limit } = r.args, hits = on('empty') ? [] : limit ? found((files.get(r.args.task ?? '') ?? []).filter((f) => f.state !== 'removed').map((f) => f.path), text, first, limit, !r.args.project) : []
       if (on('refuse')) no('other', 'Savrion can’t read the names of the files.')
       return { is: 'found', hits, fresh: true }

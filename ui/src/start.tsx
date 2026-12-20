@@ -12,7 +12,7 @@ import { Planet } from './kit/planet'
 import { piece } from './part'
 import { agentTells } from './paysay'
 import { own as starts } from './starts'
-import { agentName, agentPrefs, drop, elsewhere, keep, modelOf, shell, Signal, useSignal, useWorld, world } from './store'
+import { agentName, agentPrefs, drop, elsewhere, keep, modelOf, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
 import { Timer } from './row-tools'
 import { act, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
 import { accountOf, asAccount, type PickAccount } from './accounts'
@@ -149,14 +149,15 @@ function StartForm({ reset }: { reset: () => void }) {
   const pick = (id: string | null) => modelOf(kind, id, info?.models)
   const wanted = choice.agent === kind ? choice.model : null, selected = pick(wanted)
   const missingModel = wanted && !selected && (picked === 'agent' || preset)
-  const m = selected ?? pick(agentPrefs.model[kind] ?? null) ?? pick(null)
+  // Without a pick of its own, the model chosen in Settings for this agent, before the agent's default.
+  const m = (wanted ? selected : undefined) ?? pick(agentPrefs.model[kind] ?? null) ?? pick(null)
   const missingAccount = !!account && !info?.account
   const bad = info && (info.version === null || info.signed_in === false) ? info : undefined
   // An account can temporarily show the usual account’s models. Don't save those over a draft.
   const restoring = restored?.agent === kind && restored.account === account && restored.model === wanted
   const missingEffort = restoring && selected && choice.effort && !selected.efforts.includes(choice.effort)
   const waiting = restoring && (!info || missingAccount || bad)
-  const now: Choice = missingModel || missingEffort || waiting ? choice : { agent: kind, model: m?.id ?? null, effort: choice.effort && m?.efforts.includes(choice.effort) ? choice.effort : m ? (m.efforts.includes('high') ? 'high' : m.efforts[0] ?? null) : null, setting: choice.setting }
+  const now: Choice = missingModel || missingEffort || waiting ? choice : { agent: kind, model: m?.id ?? null, effort: choice.effort && m?.efforts.includes(choice.effort) ? choice.effort : startEffort(kind, m), setting: choice.setting }
   // Send without being signed in: the card above the box says it, not a message that lies over the choice below.
   const [pressed, setPressed] = useState(0)
   const unavailable = w.ready && pid && !p ? 'This project is unavailable. Choose a folder or No folder.'

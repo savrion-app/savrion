@@ -1,12 +1,82 @@
 import { useMemo, useState } from 'react'
-import { Select } from './setkit'
+import { Seg, Select } from './setkit'
 import './set-models.css'
-import { AgentLogo, count, Icon, took } from './kit/kit'
+import { AgentLogo, B, count, cx, Icon, Menu, took } from './kit/kit'
 import { likely, sums, tokens, useAsk } from './setdata'
-import { agentName, modelOf, sAny, useSignal, useWorld } from './store'
-import type { AgentKind, Task } from './types'
+import { type Last, lastPick, nextAgent, said, startOf } from './start-of'
+import { own } from './starts'
+import { agentName, agentPrefs, effortName, keep, modelOf, sAny, startEffort, useSignal, useWorld, world } from './store'
+import type { AgentInfo, AgentKind, Effort, Id, Task } from './types'
+import { go } from './ui'
 
-/// Settings, Models: how each model did in your own projects. Only numbers that are yours, and never a winner out of chance.
+/// Settings, Models: what new tasks start with, per agent, from the models each agent says it has. Below that, how each model
+/// did in your own projects: only numbers that are yours, and never a winner out of chance.
+
+const fullName = (k: AgentKind) => (k === 'claude' ? 'Claude Code' : k === 'codex' ? 'Codex' : agentName(k))
+const usable = (a: AgentInfo) => a.version !== null && a.signed_in !== false
+const isOff = (a: AgentInfo) => agentPrefs.off.includes(a.kind)
+
+/// A choice here counts for the next new task with this agent, also when you chose another model in the box before.
+function choose(k: AgentKind, c: { model?: string; effort?: Effort }) {
+  agentPrefs.set({ ...(c.model && { model: { ...agentPrefs.model, [k]: c.model } }), ...(c.effort && { effort: { ...agentPrefs.effort, [k]: c.effort } }) })
+  const l = keep.get<NonNullable<Last> | null>('choice', null); if (l?.agent === k) keep.set('choice', { ...l, model: null, effort: null })
+}
+
+export function Models() {
+  const w = useWorld(); useSignal(agentPrefs.s); useSignal(own.s)
+  const last = lastPick(), shown = w.agents.filter((a) => !a.acp || a.acp.on !== false || a.version !== null), next = nextAgent(shown, last)
+  return <div className="set-in model-page">
+    <Next a={next} last={last} />
+    <section className="mod-agents" aria-label="Per agent">
+      <div className="use-h"><h2>Per agent</h2><span>From the models each agent says it has now</span></div>
+      {shown.map((a, i) => <AgentModels key={a.kind} a={a} last={last} next={a.kind === next?.kind} i={i} />)}
+      {!shown.length && <p className="nothing-s">No agent was found on this computer. <B k="gho" h={26} onClick={() => go({ at: 'settings', page: 'agents' })}>Open Agents</B></p>}
+    </section>
+    <Compare />
+  </div>
+}
+
+/// What the next new task starts with, in one line, and the projects that start with something else.
+function Next({ a, last }: { a: AgentInfo | undefined; last: Last }) {
+  const w = useWorld(), s = a && startOf(a, last)
+  const projects = Object.entries(own.all).flatMap(([id, o]) => { const p = w.projects.get(id), x = o.agent && w.agents.find((y) => y.kind === o.agent); if (!p || !o.agent) return []; const m = x ? modelOf(o.agent, o.model ?? null, x.models) ?? modelOf(o.agent, null, x.models) : undefined; return [{ id, name: p.name, kind: o.agent, line: said(m, o.effort ?? (x ? startEffort(o.agent, m) : null)) }] })
+  return <section className="mod-next" aria-label="Used for new tasks">
+    {a && s ? <>
+      <div className="mod-next-l"><span className="mod-next-logo"><AgentLogo a={a.kind} z={26} /></span>
+        <div><small>New tasks start with</small><h2>{said(s.m, s.effort) || fullName(a.kind)}</h2>
+          <p>{fullName(a.kind)}{s.box ? ', as you picked it in the box last time.' : ', the agent you used last.'} The box where you write can change it for one task.</p></div></div>
+      {projects.length > 0 && <ul className="mod-own" aria-label="Projects that start with something else">{projects.map((p) => <li key={p.id}><button type="button" onClick={() => go({ at: 'settings', page: 'project', project: p.id as Id })}><AgentLogo a={p.kind} z={14} /><b>{p.name}</b><span>{p.line || fullName(p.kind)}</span><Icon n="chevron-right" z={12} className="dim" /></button></li>)}</ul>}
+    </> : <div className="mod-next-l"><span className="mod-next-logo none"><Icon n="bot" z={22} /></span><div><small>New tasks start with</small><h2>No agent is ready</h2><p>Install Claude Code or Codex, or switch one on, and its models show here.</p></div>
+      <B onClick={() => go({ at: 'settings', page: 'agents' })}>Open Agents</B></div>}
+  </section>
+}
+
+const PILLS = 6
+/// One agent: its models as you can pick them, the effort, and how long a turn of yours usually takes with it.
+function AgentModels({ a, last, next, i }: { a: AgentInfo; last: Last; next: boolean; i: number }) {
+  const [more, setMore] = useState(false), name = fullName(a.kind), off = isOff(a), ok = usable(a) && !off
+  const s = startOf(a, last), cur = s.m, list = a.models
+  const pills = list.length <= PILLS + 1 ? list : [...list.slice(0, PILLS).filter((m) => m.id !== cur?.id), ...(cur ? [cur] : [])].sort((x, y) => list.indexOf(x) - list.indexOf(y)).slice(0, PILLS)
+  const est = a.estimates.find((e) => e.effort === s.effort), why = a.version === null ? (a.found ? 'Not answering yet' : 'Not on this computer') : a.signed_in === false ? 'Signed out' : off ? 'Off for new tasks' : null
+  return <article className={cx('mod-a', !ok && 'mod-dim', next && 'mod-on')} style={{ '--i': i } as object} aria-label={name}>
+    <header><AgentLogo a={a.kind} z={20} /><b>{name}</b>{a.version && <i>{a.version}</i>}
+      {next && ok ? <span className="mod-tag">Next new task</span> : why ? <span className="mod-why">{why}<B k="gho" h={24} after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'agents' })}>Agents</B></span> : null}</header>
+    {list.length > 0 ? <>
+      <div className="mod-row"><span className="mod-k">Model</span>
+        <div className="mod-pills" role="radiogroup" aria-label={`Model for new tasks with ${name}`}>{pills.map((m) => <button key={m.id} type="button" role="radio" aria-checked={m.id === cur?.id} disabled={!ok} onClick={() => choose(a.kind, { model: m.id })}>
+          <span>{m.name}</span>{m.default && <small title={`${name} picks this one when nobody chooses`}>its default</small>}</button>)}
+          {list.length > pills.length && <span className="drop down"><button type="button" className="mod-more" disabled={!ok} aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(!more)}>{count(list.length - pills.length, 'more model')}<Icon n="chevron-down" z={12} /></button>
+            {more && <Menu className="end" label={`All models of ${name}`} close={() => setMore(false)} items={list.map((m) => ({ t: m.name, radio: true, on: m.id === cur?.id, do: () => choose(a.kind, { model: m.id }) }))} />}</span>}</div></div>
+      <div className="mod-row"><span className="mod-k">Effort</span>
+        {cur && cur.efforts.length ? <><Seg label={`Effort for new tasks with ${name}`} value={s.effort ?? cur.efforts[0]} of={cur.efforts.map((e) => [e, effortName[e]])} set={(effort) => ok && choose(a.kind, { effort })} />
+          <span className="mod-est">{est ? <>A turn usually takes <b>{took(est.ms)}</b> <small>from your last {count(est.turns, 'turn')}</small></> : <small>{a.estimates.length ? `No usual time yet at ${effortName[s.effort ?? cur.efforts[0]].toLowerCase()}` : 'The usual time of a turn shows after a few turns'}</small>}</span></>
+          : <span className="mod-est"><small>{cur ? 'This model has no effort to choose' : 'Pick a model first'}</small></span>}</div>
+      {a.subagent_models?.length ? <div className="mod-row"><span className="mod-k">Subagents</span><span className="mod-est"><small>{a.subagent_models.map((id) => modelOf(a.kind, id, a.models)?.name ?? id).join(', ')}, chosen by {name}</small></span></div> : null}
+    </> : <p className="mod-none">{why === 'Not on this computer' ? `Install ${name}, then its models show here.` : why === 'Signed out' ? `Sign in to ${name}, then its models show here.` : `${name} hasn’t said which models it has yet.`}</p>}
+  </article>
+}
+
+// ---------- how each model did
 
 const FEW = 10
 type Did = { key: string; agent: AgentKind; name: string; n: number; merged: number; checked: number; passed: number; ms: number | null; size: number | null }
@@ -18,61 +88,46 @@ const Share = ({ k, n, agent }: { k: number; n: number; agent: AgentKind }) => {
   const [a, b] = likely(k, n), p = Math.round((k / n) * 100)
   return <span role="cell" className={`band ${agent}`} title={`${k} of ${n}. Likely between ${Math.round(a * 100)}% and ${Math.round(b * 100)}%`}><i aria-hidden><u style={{ left: `${a * 100}%`, right: `${(1 - b) * 100}%` }} /><s style={{ left: `${(k / n) * 100}%` }} /></i><b>{p}%</b></span>
 }
-export function Models() {
-  const w = useWorld(); useSignal(sAny)
+function Compare() {
+  useSignal(sAny)
   const [period, setPeriod] = useState('30 days')
   const since = useMemo(() => Date.now() - parseInt(period, 10) * 864e5, [period])
-  const { data } = useAsk({ cmd: 'usage.read', args: { days: 30 } }, 'usage')
+  const { data, problem } = useAsk({ cmd: 'usage.read', args: { days: 30 } }, 'usage')
   // How long each task worked, and how many new tokens it used, from the same rows as Usage.
   const per = useMemo(() => {
     const rows = data?.rows.filter(r => r.hour >= Math.floor(since / 3.6e6)) ?? []
     return { ms: new Map(sums(rows, (r) => r.task, (r) => r.ms).map((g) => [g.key, g.n])), size: new Map(sums(rows, (r) => r.task, (r) => r.input + r.output).map((g) => [g.key, g.n])) }
   }, [data, since])
   const name = (t: Task) => modelOf(t.agent, t.model)?.name ?? t.model ?? agentName(t.agent)
-  const all: Did[] = sums([...w.tasks.values()].filter(t => decided(t, since)), (t) => `${t.agent} ${name(t)}`, () => 1).map((g) => {
+  const all: Did[] = sums([...world.tasks.values()].filter(t => decided(t, since)), (t) => `${t.agent} ${name(t)}`, () => 1).map((g) => {
     const checked = g.of.filter((t) => t.checks.length)
     return { key: g.key, agent: g.of[0].agent, name: name(g.of[0]), n: g.n, merged: g.of.filter((t) => t.state === 'merged').length, checked: checked.length, passed: checked.filter((t) => t.checks.every((c) => c.ok)).length,
       ms: middle(g.of.map((t) => per.ms.get(t.id) ?? 0)), size: middle(g.of.map((t) => per.size.get(t.id) ?? 0)) }
   }).sort((a, b) => b.n - a.n)
   const big = all.filter((m) => m.n >= FEW).sort((a, b) => b.merged / b.n - a.merged / a.n), [first, next] = big, clear = first && next && big.slice(1).every((m) => likely(first.merged, first.n)[0] > likely(m.merged, m.n)[1])
-  const names = big.map((m) => m.name), [t, s] = !all.length ? ['Nothing to compare yet', 'This page fills as you merge tasks, or delete ones you don’t want.']
-    : big.length < 2 ? ['Too early to compare', `It takes ${FEW} decided tasks with each of two models before the numbers say something.`]
-      : clear ? [`${first.name} does best in your work`, `More of its tasks ended in a merge than with ${names.slice(1).join(' and ')}.`]
-        : ['No clear winner yet for your work', `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are too close to call.`]
+  const names = big.map((m) => m.name), verdict = !all.length ? null
+    : big.length < 2 ? `Too early to compare: it takes ${FEW} decided tasks with each of two models.`
+      : clear ? `${first.name} does best in your work: more of its tasks ended in a merge than with ${names.slice(1).join(' and ')}.`
+        : `No clear winner yet: ${names.slice(0, -1).join(', ')} and ${names.at(-1)} are too close to call.`
   const total = all.reduce((n, m) => n + m.n, 0), short = all.filter((m) => m.n < FEW)
-  return <div className="set-in model-page">
-    <section className="mod-hero" aria-label="Verdict">
-      <div className="mod-hero-t"><h2>{t}</h2><p>{s}{all.length > 0 && <span> You chose which model got which task, so harder work may have gone to one of them.</span>}</p></div>
-      <div className="mod-stats" aria-label="Counted">
-        <span><b>{total}</b><small>{total === 1 ? 'decided task' : 'decided tasks'}</small></span>
-        <span><b>{all.length}</b><small>{all.length === 1 ? 'model' : 'models'}</small></span>
-        <span className="mod-period"><Select label="Compare models over the last" value={period} set={setPeriod} of={() => ['7 days', '14 days', '30 days'].map(n => [n, n])} /></span>
-      </div>
-    </section>
-    {all.length > 0 ? <section aria-label="In your projects">
-      <div className="use-h"><h2>In your projects</h2><span>Your tasks only, counted on this computer</span></div>
-      <div className="tab mod-t" role="table" aria-label="Models"><div role="row" className="tab-h"><span role="columnheader">Model</span><span role="columnheader">Merged <small>0 to 100%</small></span><span role="columnheader">Passed its checks</span><span role="columnheader">Usual time</span><span role="columnheader" title="New tokens per task, the middle one">Usual size</span></div>
-        {all.map((m) => <div role="row" className="tab-r" key={m.key}><span role="cell"><AgentLogo a={m.agent} z={16} /><b title={m.name}>{m.name}</b><small title={m.n >= FEW && m.n < 30 ? 'Under 30 tasks the likely range is still wide' : undefined}>{count(m.n, 'task')}</small></span><Share k={m.merged} n={m.n} agent={m.agent} /><Share k={m.passed} n={m.checked} agent={m.agent} /><span role="cell">{m.ms ? took(m.ms) : '–'}</span><span role="cell" title={m.size ? `${m.size.toLocaleString('en')} new tokens` : undefined}>{m.size ? tokens(m.size) : '–'}</span></div>)}</div>
-    </section> : <Empty period={period} />}
-    {short.length > 0 && all.length > 0 && <section className="mod-soon" aria-label="Before a fair comparison">
-      <div className="use-h"><h2>Before a fair comparison</h2><span>{FEW} decided tasks per model</span></div>
-      {short.map((m) => <div key={m.key} className={`mod-go ${m.agent}`}><span><AgentLogo a={m.agent} z={16} /><b title={m.name}>{m.name}</b><small>{m.n} of {FEW}</small></span>
+  return <section className="mod-cmp" aria-label="How each model did">
+    <div className="use-h"><h2>How each model did in your projects</h2><span>{all.length ? `${count(total, 'decided task')}, counted on this computer` : 'Your tasks only, counted on this computer'}</span>
+      <span className="mod-period"><Select label="Compare models over the last" value={period} set={setPeriod} of={() => ['7 days', '14 days', '30 days'].map(n => [n, n])} /></span></div>
+    {verdict && <p className="mod-verdict">{verdict}{' '}<span>You chose which model got which task, so harder work may have gone to one of them.</span></p>}
+    {problem && <p className="mod-warn" role="status">Times and sizes can’t be read now, so they show as a dash. {problem.text}</p>}
+    {all.length > 0 ? <div className="tab mod-t" role="table" aria-label="Models"><div role="row" className="tab-h"><span role="columnheader">Model</span><span role="columnheader">Merged <small>0 to 100%</small></span><span role="columnheader">Passed its checks</span><span role="columnheader">Usual time</span><span role="columnheader" title="New tokens per task, the middle one">Usual size</span></div>
+      {all.map((m) => <div role="row" className="tab-r" key={m.key}><span role="cell"><AgentLogo a={m.agent} z={16} /><b title={m.name}>{m.name}</b><small title={m.n >= FEW && m.n < 30 ? 'Under 30 tasks the likely range is still wide' : undefined}>{count(m.n, 'task')}</small></span><Share k={m.merged} n={m.n} agent={m.agent} /><Share k={m.passed} n={m.checked} agent={m.agent} /><span role="cell">{m.ms ? took(m.ms) : '–'}</span><span role="cell" title={m.size ? `${m.size.toLocaleString('en')} new tokens` : undefined}>{m.size ? tokens(m.size) : '–'}</span></div>)}</div>
+      : <ol className="mod-steps" aria-label="How this fills">
+        <li><span>1</span><b>Give tasks to different models</b><small>Above, or per task in the box where you write.</small></li>
+        <li><span>2</span><b>Decide about each task</b><small>Merge what you keep, delete what you don’t. Both count.</small></li>
+        <li><span>3</span><b>Compare after {FEW} each</b><small>Then you see how often each model’s work was kept. Nothing decided in the last {period}.</small></li>
+      </ol>}
+    {short.length > 0 && all.length > 0 && <div className="mod-soon" aria-label="Before a fair comparison">
+      {short.map((m) => <div key={m.key} className={`mod-go ${m.agent}`}><span><AgentLogo a={m.agent} z={16} /><b title={m.name}>{m.name}</b><small>{m.n} of {FEW} for a fair comparison</small></span>
         <i role="progressbar" aria-label={`${m.name}: ${m.n} of ${FEW}`} aria-valuemin={0} aria-valuemax={FEW} aria-valuenow={m.n} style={{ '--at': m.n / FEW } as object} />
         <small>{FEW - m.n === 1 ? '1 more task' : `${FEW - m.n} more tasks`}</small></div>)}
-    </section>}
+    </div>}
     <details className="mod-how"><summary><Icon n="eye" z={15} /><span>How this is measured</span><Icon n="chevron-right" z={14} className="tw" /></summary>
       <p>A task counts when you merged it, or deleted it while it had changes. Merged is how many of those you kept. Checks are from the last run. The band is the likely range: where two bands overlap, the difference may be chance. With fewer than {FEW} tasks you only see the count. Time and size are the middle task, from the same numbers as Usage.</p></details>
-  </div>
-}
-
-/// For most people the page starts empty. Then it says what fills it, and in which order.
-function Empty({ period }: { period: string }) {
-  return <section className="mod-empty" aria-label="How this fills">
-    <ol>
-      <li><span>1</span><b>Give tasks to different models</b><small>Pick the model in the box where you write, per task.</small></li>
-      <li><span>2</span><b>Decide about each task</b><small>Merge what you keep, delete what you don’t. Both count.</small></li>
-      <li><span>3</span><b>Compare after {FEW} each</b><small>Then you see how often each model’s work was kept.</small></li>
-    </ol>
-    <p className="nothing-s">No decided tasks in the last {period}.</p>
   </section>
 }
