@@ -109,12 +109,23 @@ await withEdge(async p => {
     assert.equal(await p.run(() => JSON.parse(localStorage['draft:starting'] ?? 'null')), null)
     await p.run(() => [...document.querySelectorAll('.toast .b')].find(b => b.innerText.startsWith('Undo')).click())
     await until(p, () => document.querySelector('.rc-check'), 'undo brings the copy back')
-    // Put back: the original goes in front of the follow-up, nothing is sent.
+    // Put back goes where the message was going (Claude in tidepool), not to what is selected now.
+    // A box with other words for another place stays as it is, and the copy stays.
     await show({ theme, copies: [unsent], box: 'Keep the desktop layout as it is.' })
     await p.run(() => { window.sent = []; const h = window.heard; window.heard = r => { if (r.cmd?.startsWith('task.')) window.sent.push(r.cmd); h?.(r) } })
+    assert.equal(await p.run(() => document.querySelector('.start .box textarea').getAttribute('aria-label')), 'New chat', 'the box is set to another place')
     await p.run(() => [...document.querySelectorAll('[data-recovered-start] .b')].find(b => b.innerText === 'Put back in the box').click())
-    await until(p, () => !document.querySelector('[data-recovered-start]'), 'card gone')
-    assert.equal(await p.run(() => document.querySelector('.start .box textarea').value), 'On mobile, the menu covers the headline. Can you fix the spacing?\nKeep the desktop layout as it is.')
+    await until(p, () => /different place/.test(document.querySelector('.toast')?.innerText ?? ''), 'says the box goes elsewhere')
+    assert.equal(await p.run(() => document.querySelectorAll('[data-recovered-start]').length), 1)
+    assert.equal(await p.run(() => document.querySelector('.start .box textarea').value), 'Keep the desktop layout as it is.')
+    // An empty box takes the copy's own place.
+    await show({ theme, copies: [unsent] })
+    await p.run(() => { window.sent = []; const h = window.heard; window.heard = r => { if (r.cmd?.startsWith('task.')) window.sent.push(r.cmd); h?.(r) } })
+    await p.run(() => [...document.querySelectorAll('[data-recovered-start] .b')].find(b => b.innerText === 'Put back in the box').click())
+    await until(p, () => !document.querySelector('[data-recovered-start]') && document.querySelector('.start .box textarea')?.value, 'card gone')
+    assert.equal(await p.run(() => document.querySelector('.start .box textarea').value), 'On mobile, the menu covers the headline. Can you fix the spacing?')
+    assert.equal(await p.run(() => document.querySelector('.start .box textarea').getAttribute('aria-label')), 'New task in tidepool')
+    assert.match(await p.run(() => document.querySelector('.start .box [aria-label^="Model:"]').innerText), /Opus 5\.5/)
     assert.match(await p.run(() => document.querySelector('.start .box').innerText), /mobile-header\.png/)
     assert.deepEqual(await p.run(() => window.sent), [])
     await wait(300)
@@ -128,6 +139,11 @@ await withEdge(async p => {
     assert.equal(await p.run(() => document.querySelectorAll('.toast').length), 1)
     assert.equal(await p.run(() => JSON.parse(localStorage['draft:starting']).length), 1)
     await shot(`${theme}-11-discard-undo`)
+    // Just after a crash the engine may still be starting it: no Put back yet, so it can't be sent twice.
+    // (OpenCode: the demo has no task of its own from this moment.)
+    await show({ theme, copies: [{ ...unsent, ago: 0, where: 'opencode' }] })
+    assert.equal(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), 'Still starting')
+    assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] .b')].map(b => b.innerText).filter(t => /Put back|Search/.test(t))), [])
     // Savrion can't tell: the step searches every chat for the words, nothing is sent.
     await show({ theme, copies: [legacy] })
     await p.run(() => document.querySelector('.rc .b.rc-go').click())

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { scheduledVersion, useSchedule } from './schedule-loader'
-import { RecoveredStarts } from './start-recovery'
+import { readNewAgain, RecoveredStarts } from './start-recovery'
 import type { Hold } from './prompt'
 import type { Call } from './types'
 import { tell } from './ask'
@@ -67,6 +67,7 @@ const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Still up?
 
 export function NewTask() {
   const [version, reset] = useState(0)
+  useLayoutEffect(() => { const f = () => reset(n => n + 1); readNewAgain.f = f; return () => { if (readNewAgain.f === f) readNewAgain.f = undefined } }, [])
   return <StartForm key={version} reset={() => reset(n => n + 1)} />
 }
 // A folder switch or reload is not a request for more access.

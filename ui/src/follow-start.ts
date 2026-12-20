@@ -127,8 +127,8 @@ export function recoverInterrupted() {
   } else {
     let where = null
     try { where = JSON.parse(String(mark.context[1])) } catch { /* no destination */ }
-    const ok = separate({ text: mark.text, files: d.files }, mark.token, where, typeof mark.at === 'string' ? mark.at : undefined)
-    settled(false)
+    const ok = separate({ text: mark.text, files: d.files }, mark.token, where, typeof mark.at === 'string' ? mark.at : null)
+    settled(false, false)
     if (!ok) return
   }
   // A rollback can also fail. Detach the original files before changing the

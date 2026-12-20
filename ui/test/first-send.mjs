@@ -204,7 +204,13 @@ await withEdge(async p => {
     assert.equal(await p.run(() => document.querySelectorAll('[data-recovered-start]').length), 0)
     assert.equal(await p.run(() => localStorage.getItem('draft:interrupted')), null)
   }
-  await restore(pendingDrafts)
+  // The marker's time, moved back: by now the task would surely be there.
+  const marked = (at) => pendingDrafts.map(([k, v]) => {
+    if (k !== 'draft:interrupted') return [k, v]
+    const { at: _, ...mark } = JSON.parse(v)
+    return [k, JSON.stringify(at === undefined ? mark : { ...mark, at })]
+  })
+  await restore(marked(new Date(Date.now() - 180_000).toISOString()))
   assert.equal(await p.run(() => document.querySelector('.start .box textarea').value), 'Keep this follow-up')
   await until(p, () => document.querySelector('[data-recovered-start]'), 'recovery card')
   assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] textarea')].map(e => e.value)),
@@ -215,6 +221,15 @@ await withEdge(async p => {
   assert.match(await p.run(() => document.querySelector('[data-recovered-start] .rc-go').textContent), /Put back in the box/)
   console.log('ok   first send interrupted before reply')
   assert.equal(await p.run(() => localStorage.getItem('draft:interrupted')), null)
+  // A marker from an older version has no time. Then Savrion can't tell whether it went, and says so.
+  await restore(marked(undefined))
+  await until(p, () => document.querySelector('[data-recovered-start] h3'), 'recovery card without a time')
+  // Only once the tasks are there does the card know what it can tell.
+  await until(p, () => document.querySelector('.nav.task'), 'tasks loaded')
+  await new Promise(r => setTimeout(r, 500))
+  assert.equal(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), 'Not confirmed as sent')
+  assert.doesNotMatch(await p.run(() => document.querySelector('[data-recovered-start]').innerText), /nothing reached/i)
+  console.log('ok   first send interrupted, marker without a time')
   assert.deepEqual(p.errors, [])
 })
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { keep, Signal, useSignal } from './store'
-import type { AgentKind } from './types'
+import type { AgentKind, Effort, Setting, WorksIn } from './types'
 import { say } from './ui'
 
 // A rejected first send and a second New task draft may belong to different
@@ -8,7 +8,7 @@ import { say } from './ui'
 // `kind`: first, a first message without a confirmed reply (also older copies);
 // follow, words for `task`; edit, a draft another window replaced. `where` and
 // `at` say where and when the message went, so the view can find its task.
-export type Where = { agent?: AgentKind; model?: string | null; project?: string; account?: string }
+export type Where = { agent?: AgentKind; model?: string | null; project?: string; account?: string; effort?: Effort | null; setting?: Setting; works?: WorksIn; fake?: boolean }
 export type Copy = { id?: string; revision?: string; text: string; files: string[]; source?: string; kind?: 'first' | 'follow' | 'edit'; at?: string; where?: Where | null; task?: string }
 const key = 'draft:starting', changed = new Signal(), now = () => new Date().toISOString()
 let copies: Copy[] | undefined, waiting: Copy | undefined, dirty = false
@@ -124,14 +124,20 @@ export function keepConflict({ text, files }: Copy) {
   if (save()) say('Your unsaved edits are separate in New task')
   changed.fire()
 }
-export function separate(first: Copy, id?: string, where?: Where | null, at = now()) {
-  waiting = { ...identity(id), text: first.text, files: first.files, kind: 'first', at, where }
+/// `at`: null when the time isn't known (a marker from an older version). Then nobody can tell whether it went.
+export function separate(first: Copy, id?: string, where?: Where | null, at: string | null = now()) {
+  waiting = { ...identity(id), text: first.text, files: first.files, kind: 'first', ...(at !== null && { at }), where }
   read().push(waiting)
   return save()
 }
-export function settled(ok: boolean) {
+// Sends that the engine answered in this window. Their copy surely didn't start a task.
+const answered = new Set<string>()
+export const answeredHere = (c: Copy) => !!c.id && answered.has(c.id)
+/// `reply`: false when no answer came, as after a crash. The engine may then still be starting the task.
+export function settled(ok: boolean, reply = true) {
   if (!waiting) return
   if (ok) copies = read().filter(d => d !== waiting)
+  else if (reply && waiting.id) answered.add(waiting.id)
   waiting = undefined
   save()
   changed.fire()
@@ -161,3 +167,5 @@ export function Checking({ task }: { task: string }) {
   return card ? <card.Check task={task} /> : <Suspense fallback={null}><Check task={task} /></Suspense>
 }
 export { changed as recoveryChanged }
+/// New task reads its draft and destination again, as when it opens. Set while New task is on screen.
+export const readNewAgain: { f?: () => void } = {}

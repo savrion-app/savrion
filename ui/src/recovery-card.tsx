@@ -1,21 +1,23 @@
-import { type CSSProperties, type MouseEvent, useId, useRef, useState } from 'react'
+import { type CSSProperties, type MouseEvent, useEffect, useId, useRef, useState } from 'react'
 import { Chips } from './chips'
-import { draftState, giveBack } from './composer'
+import { draftDestination, draftState, giveBack } from './composer'
 import { AgentLogo, B, cx, Icon, Mark, Menu, type MenuItem, signOf } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { CopyB, copy as copyText } from './md'
 import { openSearch, search } from './nav'
 import { readSchedule } from './schedule-loader'
-import { type Copy, addBack, notOnDisk, recoveryList, removeCopy, unsure } from './start-recovery'
+import { type Copy, type Where as Place, addBack, answeredHere, notOnDisk, readNewAgain, recoveryList, removeCopy, unsure } from './start-recovery'
 import { agentName, elsewhere, modelOf, sAny, sWorld, useSignal, world } from './store'
 import type { Task } from './types'
-import { act, calm, go, say } from './ui'
+import { act, calm, go, say, view } from './ui'
 import './recovery.css'
 
 // One card per message that is kept aside. It answers three things at once:
 // what wasn't confirmed, where it was going, and the one next step.
 const { boxes, store, draft, pending, joined } = draftState
 const files = (c: Copy) => c.files.filter((f): f is string => typeof f === 'string')
+/// The engine makes the task within this long after the send, also when it first makes a working copy.
+const LATE = 120_000
 const firstLine = (c: Copy) => c.text.split('\n').map(s => s.trim()).find(Boolean) ?? files(c)[0]?.split(/[\\/]/).pop() ?? ''
 
 /// The task a first message started. Null: no task began in that place at that moment, so it wasn't sent.
@@ -34,7 +36,7 @@ export function startedBy(c: Copy): Task | null | undefined {
     if (t.send) continue
     // The engine makes the task the moment the message arrives: seconds after the send, never before it.
     const made = Date.parse(t.created)
-    if (!(made >= at - 5_000 && made <= at + 120_000)) continue
+    if (!(made >= at - 5_000 && made <= at + LATE)) continue
     if (w?.project !== undefined && t.project !== w.project) continue
     if (w?.agent && t.agent !== w.agent) continue
     near = true
@@ -53,10 +55,35 @@ const clock = (iso?: string) => {
   return today ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`
 }
 
+/// The box goes to the same agent, account and folder. Unknown parts count as the same.
+const samePlace = (w: Place, d: ReturnType<typeof draftDestination> | undefined) => !!d && w.agent === d.agent &&
+  (w.project === undefined || w.project === d.project) && (!w.account || w.account === d.account) && (!w.model || w.model === d.model)
 /// Into the New task box, in front of anything you typed since. Nothing is sent.
+/// It goes where it was going, not to what is selected now: an empty box takes its place, a box with words for another place stays as it is.
 function putBack(c: Copy) {
   if (pending.has('new')) { say('Wait until the message in the box has gone'); return false }
-  const box = boxes.get('new'), now = box?.current() ?? draft('new'), f = files(c)
+  const box = boxes.get('new')
+  box?.flush()
+  const now = box?.current() ?? draft('new'), f = files(c), w = c.where
+  if (w?.agent && !samePlace(w, box?.where.current ?? draftDestination())) {
+    if (now.text.trim() || now.files.length || readSchedule()) {
+      say('The box has another message for a different place. Send or clear it first, your copy stays here')
+      return false
+    }
+    const there = { agent: w.agent, model: w.model ?? null, effort: w.effort ?? null, setting: w.setting, account: w.account ?? '', project: w.project ?? '', works: w.works, fake: w.fake ?? world.agents.some(a => a.kind === 'fake') }
+    if (!store('new', { text: c.text, files: f, texts: {}, born: null }, undefined, true, there)) {
+      say('Couldn’t put it back, the disk may be full. Your copy stays here')
+      return false
+    }
+    removeCopy(c)
+    // New task reads the draft with its own place again, as when it opens. The empty box on screen
+    // would otherwise be read first; it is gone with that screen and saved nothing since the flush.
+    if (boxes.get('new') === box) boxes.delete('new')
+    if (view().at === 'new' && readNewAgain.f) readNewAgain.f()
+    else go({ at: 'new', project: there.project })
+    say('It’s back in the box, going where it was going. Nothing was sent')
+    return true
+  }
   const back = { text: c.text, files: f, texts: {}, born: now.born, helper: now.helper }
   const text = c.text && now.text.trim() ? joined(c.text, now.text) : c.text || now.text
   if (!store('new', { ...now, text, files: [...new Set([...f, ...now.files])] }, undefined, true)) {
@@ -77,8 +104,10 @@ function discard(c: Copy) {
   say('Copy discarded', { undo: () => addBack(c), as: 'recovery' })
 }
 
+/// No answer came, and the task could still appear.
+const starting = (c: Copy) => !answeredHere(c) && Date.parse(c.at ?? '') + LATE > Date.now()
 type Step = { t: string; icon: IconName; do: () => unknown }
-type Plan = { icon: IconName; title: string; why: string; main: Step; more?: Step; live?: boolean }
+type Plan = { icon: IconName; title: string; why: string; main?: Step; more?: Step; live?: boolean }
 function plan(c: Copy, found: Task | null | undefined, target: Task | undefined): Plan {
   const back: Step = { t: 'Put back in the box', icon: 'undo-2', do: () => putBack(c) }
   const open = (t: Task): Step => ({ t: 'Open task', icon: 'arrow-right', do: () => go({ at: 'chat', task: t.id }) })
@@ -97,6 +126,9 @@ function plan(c: Copy, found: Task | null | undefined, target: Task | undefined)
   }
   if (found) return { icon: 'check', title: 'Your message started a task', why: 'The reply never came, so Savrion kept this copy. Check the task before you send it again.', main: open(found), more: back }
   const who = c.where?.agent ? agentName(c.where.agent) : 'the agent'
+  // After a crash the engine may still be starting it, for example while it makes a working copy.
+  // Until the task would surely be there, putting it back could send it twice.
+  if (found === null && starting(c)) return { icon: 'clock', title: 'Still starting', why: `It may still be on its way to ${who}. Savrion checks again in a moment, so it isn’t sent twice.`, live: true }
   if (found === null) return { icon: 'arrow-up', title: 'Your message wasn’t sent', why: `No task started with it, so nothing reached ${who}. Put it back in the box to send it.`, main: back }
   // Searching finds the words in every chat, also in a task that was renamed since.
   const look: Step = { t: 'Search your chats', icon: 'search', do: () => { search.text = firstLine(c).slice(0, 80); openSearch() } }
@@ -125,10 +157,13 @@ function Card({ c, n }: { c: Copy; n: number }) {
   // A second click while it leaves or moves does nothing. Opening a task can be pressed again.
   const once = (f: () => unknown) => () => { if (done.current) return; done.current = true; if (f() === false) done.current = false }
   // Opening a task or searching can be pressed again.
-  const main = p.main.t === 'Open task' || p.main.icon === 'search' ? p.main.do : once(p.main.do)
+  const main = !p.main ? undefined : p.main.t === 'Open task' || p.main.icon === 'search' ? p.main.do : once(p.main.do)
+  // Still starting: look again once the task would surely be there. A new world also looks again.
+  const [, again] = useState(0), wait = found === null && starting(c) ? Date.parse(c.at!) + LATE - Date.now() : 0
+  useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => again(n => n + 1), wait + 50); return () => clearTimeout(t) }, [wait > 0])
   const away = once(() => { setGoing(true); setTimeout(() => discard(c), calm() ? 0 : 260) })
   const right = (e: MouseEvent) => { if ((e.target as Element).closest('textarea')) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }
-  const items: MenuItem[] = [{ t: p.main.t, icon: p.main.icon, do: main }]
+  const items: MenuItem[] = p.main && main ? [{ t: p.main.t, icon: p.main.icon, do: main }] : []
   if (p.more) items.push({ t: p.more.t, icon: p.more.icon, do: once(p.more.do) })
   if (c.text) items.push({ t: 'Copy text', icon: 'copy', do: () => copyText(c.text) })
   items.push(null, { t: 'Discard', icon: 'trash', red: true, do: away })
@@ -148,7 +183,7 @@ function Card({ c, n }: { c: Copy; n: number }) {
     </div>}
     <Where c={c} task={task} found={!!found} />
     <div className="rc-a">
-      <B k="pri" className="rc-go" h={30} icon={p.main.icon === 'arrow-right' ? undefined : p.main.icon} after={p.main.icon === 'arrow-right' && <Icon n="arrow-right" z={14} />} onClick={main}>{p.main.t}</B>
+      {p.main && <B k="pri" className="rc-go" h={30} icon={p.main.icon === 'arrow-right' ? undefined : p.main.icon} after={p.main.icon === 'arrow-right' && <Icon n="arrow-right" z={14} />} onClick={main}>{p.main.t}</B>}
       {p.more && <B k="gho" h={30} icon={p.more.icon} onClick={once(p.more.do)}>{p.more.t}</B>}
       <span className="gap" />
       {/* When it isn't saved, copying is the step that keeps the words: it says so in words. */}
