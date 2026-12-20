@@ -23,7 +23,8 @@ await withEdge(async (p) => {
   // A task in a folder has the tab, where a website can run. With nothing found yet it says how to begin, and makes nothing.
   await open('plainly'); await click('[data-tab=web]'); await sees('Type an address above', '.web-n'); assert.equal((await p.run('window.browsed')).filter((x) => x.do === 'open').length, 0, 'no page is opened by itself')
   await open('runs&nobrowser'); assert.equal(await n('[data-tab=web]'), 0); await click('.runs .b', 'Open'); assert.deepEqual(await p.run('window.opened'), ['http://localhost:5173/'])
-  await open('site'); assert.equal((await p.run('window.browsed')).length, 0, 'nothing is made before the first use')
+  // Reading the last picture (for Run it in Review) is a file read: it makes nothing.
+  await open('site'); assert.equal((await p.run('window.browsed')).filter((x) => x.do !== 'last').length, 0, 'nothing is made before the first use')
   await click('.runs .b', 'Open'); await until(p, `document.querySelector('[data-tab=web][aria-selected=true]')`, 'the tab'); await until(p, fits, 'the page in its place')
   assert.equal(await p.run('window.opened'), undefined); assert.equal(await p.run(`document.querySelector('.web-a input').value`), 'localhost:5173')
   await wait(400); await shot('page')

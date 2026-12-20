@@ -36,6 +36,14 @@ Each task assigns planets in creation order. The overview keeps up to three plan
 
 The desktop asks Tauri for the local picture origin. Windows uses http://pic.localhost and WebKit uses pic://localhost. The path validator encodes each part once. The image policy allows those origins only for images.
 
+## Review: comments, Run it and the keys
+
+Line comments that are not sent yet collect under the files in Review (`Tray` in `review.tsx`). One click on Send back sends them as one message with `task.send`: each comment starts with its file and line, and the code there when it is short. "See the message" shows that text before it goes. While the agent is busy the message waits for the end of its step, as before. Run it (`review-run.tsx`) shows only when the task has something to open: a program it started with an address, the last page of its browser, or an HTML file it changed. It opens that in the browser next to the chat, else in your own browser. Its picture is the last one the task's browser kept (`page.last`). Discard goes through the same Delete window and Undo as the sidebar. In Review J and K go to the next and previous file, N and P to the next and previous change, Shift N to the next comment. These are in the shortcut list and can be changed there.
+
+## Overview rows
+
+Each task row shows its state, the agent's logo, the lines added and taken away, and the time. Pointing at a row or reaching it with the keyboard shows what you can do: Answer when it asks something, Review when it changed files, Merge when it is ready, Try again when it failed, and Open. Merge from Overview reads the files of the task first (`task.files`) and merges that state, with the same 10 seconds to undo. A conflict opens the chat, and a missing Git name opens Review. The buttons are in their own column, so the row keeps its size and place when they show. With less room they show as icons.
+
 ## Drafts during startup and restart
 
 The waiting box accepts follow-up text while a new task starts. It keeps that text for the next turn. If another window takes over the task, New task holds a separate recovery copy. Closing a detached window waits for a queued edit to be saved or cancelled. A file read can finish after the account, model or project changes. The composer checks the current destination before sending and holds a late attachment separately if its original destination has changed.

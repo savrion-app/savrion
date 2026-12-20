@@ -99,6 +99,7 @@ The screens work in the demo, in Edge (test/folder.mjs, test/sizes.mjs), and wit
 - When Git doesn't know your name, the Commit window asks for it (`git.name`). A merge that stops on the same problem still only says so.
 - Not yet with a real Claude or Codex, and not seen in the real window: dropping a folder on it, the window of Save as, and a page that opens in the browser. The rules for what may open are tested.
 - A copy can't be turned into "in the folder itself" from its menu: that would go around Review and Merge.
+- Review's Run it and the new Overview buttons are tried in the demo in Edge (test/review-keys.mjs), not with the real engine. Run it can't start a program the task did not start itself: there is no command for that yet.
 - The lines for `keeping` and `step.unkept`, and the Undo window for files that can be yours, are only tried in the demo, not with the real engine. A file outside the folder can't be opened from Review in an editor.
 - "Use its own copy" on a task that already runs stops the agent for a moment, moves the task and goes on (`inplace.tsx`). If the window closes in between, the task stays stopped, and Continue goes on.
 

@@ -115,7 +115,8 @@ await withEdge(async (p) => {
 
   // With the sidebar on the right: it slides in from the right, the planet's light comes from there, the switch itself fades,
   // and fast switches still leave nothing behind.
-  const right = async (q) => { await p.open(q); await p.run(`localStorage.setItem('settings', JSON.stringify({ sidebar: 'right', planet: 'both' }))`); await p.open(q + "&keep", true); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(800) }
+  // The app writes its first settings once it has started, so the test's own settings go in after that.
+  const right = async (q) => { await p.open(q); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(`localStorage.setItem('settings', JSON.stringify({ sidebar: 'right', planet: 'both' }))`); await p.open(q + "&keep", true); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(800) }
   await right('?full&speed=50')
   assert.equal(await p.run(`document.documentElement.dataset.side`), 'right')
   assert.equal(await p.run(`getComputedStyle(document.querySelector('.start .sky .turn')).animationName`), 'dawn-r', 'the sun rises from the right')

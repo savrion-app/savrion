@@ -1,0 +1,64 @@
+/* Review: your comments before they go, and Run it. Shade, no frames. */
+
+/* Below the files, outside their scroll: your comments, then Run it. Each keeps its own room, and the list scrolls inside. */
+.review-dock { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 50%; padding: 4px 8px 10px 10px }
+.review-dock > .tray { flex: 0 1 auto; min-height: 0; margin: 0 0 8px } .review-dock > .tray:last-child { margin-bottom: 0 }
+.review-dock > .runit { margin: 0 }
+/* In a small window: under the code, one line until you open it. */
+.review-dock.small { max-height: 46%; padding: 6px 12px 8px }
+.review-dock.small > .tray { margin: 0 }
+
+.tray { display: flex; flex-direction: column; padding: 10px 6px 9px 14px; border-radius: calc(12px * var(--rad)); background: linear-gradient(140deg, color-mix(in srgb, var(--ion) 16%, transparent), transparent 62%), var(--r); animation: rise 220ms var(--ease); transition: opacity 200ms var(--ease), translate 240ms var(--ease) }
+/* On its way to the agent: it sinks towards Send back. It comes back when sending fails. */
+.tray[data-going] { opacity: .45; translate: 0 6px }
+.tray > header, .review-l .tray > header { flex: none; display: flex; align-items: center; gap: 7px; min-height: 26rem; padding: 0 4px 0 0 } .tray h3, .tray-h { font-size: 14rem; font-weight: 600; color: var(--t) } .tray > header em { color: var(--d); font-variant-numeric: tabular-nums; font-style: normal } .tray > header .more { flex: none; font-size: 12rem; color: var(--s); padding: 2px 6px; border-radius: calc(6px * var(--rad)) } .tray > header .more:hover { background: var(--h); color: var(--t) }
+.tray-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 26rem; margin-left: -8px; padding: 0 6px; border-radius: calc(6px * var(--rad)); text-align: left } .tray-t:hover { background: var(--h) } .tray-t > .tw { flex: none; color: var(--d); transition: rotate 160ms var(--ease) } .tray-t[aria-expanded=true] > .tw { rotate: 90deg }
+.tray-w { flex: 1; min-width: 0; margin-left: 6px; font: 12rem/18rem var(--mono); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tray.fold { padding-top: 7px; padding-bottom: 7px } .tray.fold:has(.tray-t[aria-expanded=true]) { padding-bottom: 9px }
+.tray ol { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 6px 0 2px -8px; padding: 0 2px 0 0 } .tray li { position: relative; display: flex; align-items: flex-start; border-radius: calc(8px * var(--rad)); transition: background 120ms; animation: rise 200ms var(--ease) } .tray li:hover, .tray li:focus-within { background: var(--h) }
+.tray-c { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; padding: 6px 4px 6px 8px; text-align: left } .tray-c code { font: 500 12rem/18rem var(--mono); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tray-c > span { grid-column: 1 / -1; font-size: 13rem; line-height: 19rem; color: var(--t); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } .tray-c small { grid-row: 1; grid-column: 2; font-size: 11rem; color: var(--d); white-space: nowrap }
+.tray li > .b { margin: 4px 2px 0 0; opacity: 0; transition: opacity 120ms; color: var(--s) } .tray li:hover > .b, .tray li:focus-within > .b { opacity: 1 }
+.tray-m { flex: 0 1 auto; min-height: 0; margin: 6px 6px 2px 0; padding: 9px 11px; max-height: 260rem; overflow: auto; border-radius: calc(8px * var(--rad)); background: var(--bg); font: 12rem/18rem var(--mono); color: var(--s); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; animation: fade 160ms }
+.tray-f { flex: none; margin-top: 4px; font-size: 12rem; color: var(--d) }
+.review-dock.small .tray ol { max-height: 30vh } .review-dock.small .tray-m { max-height: 30vh }
+/* A number that changes rolls in, so you see that it did. */
+.rv-roll { display: inline-block; animation: rv-roll 220ms var(--ease) } @keyframes rv-roll { from { opacity: 0; transform: translateY(5px) } }
+
+.runit { flex: none; margin: 4px 8px 10px 10px; animation: rise 220ms var(--ease) } .runit-b { display: block; width: 100%; border-radius: calc(12px * var(--rad)); overflow: hidden; background: var(--r); text-align: left; transition: background 140ms } .runit-b:hover { background: var(--h) }
+.runit-pic { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: radial-gradient(110% 95% at 88% 120%, color-mix(in srgb, var(--ion) 42%, transparent), transparent 62%), radial-gradient(80% 70% at 0% 0%, color-mix(in srgb, var(--vio) 16%, transparent), transparent 70%), var(--bg) }
+.runit-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; transition: transform 420ms var(--ease) } .runit-b:hover .runit-pic img { transform: scale(1.025) }
+.runit-pic:not([data-live]) { filter: saturate(.4) } .runit-pic:not([data-live]) img { opacity: .6 }
+.runit-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; color: var(--s) } .runit-ph code { max-width: 90%; font: 12rem var(--mono); color: var(--t); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.runit-f { display: flex; align-items: center; gap: 10px; padding: 9px 12px 10px 10px } .runit-go { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--pri); color: var(--onp); transition: transform 160ms var(--ease) } .runit-go .i { margin-left: 2px } .runit-b:hover .runit-go { transform: scale(1.08) }
+.runit-t { flex: 1; min-width: 0; display: grid } .runit-n { display: flex; align-items: baseline; gap: 8px; min-width: 0 } .runit-t b { flex: none; font-weight: 600 } .runit-n code { min-width: 0; font: 12rem var(--mono); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .runit-t small { font-size: 12rem; color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.runit-dot { position: relative; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--q) } .runit-dot[data-on] { background: var(--grn) }
+/* It lives: a soft light breathes around the dot while the program runs. */
+.runit-dot[data-on]::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: color-mix(in srgb, var(--grn) 30%, transparent); animation: pulse 2.4s ease-in-out infinite }
+/* A low window keeps the room for the files: only the line stays. */
+@media (max-height: 640px) { .runit-pic { display: none } }
+@media (forced-colors: active) { .tray, .runit-b { border: 1px solid CanvasText } .runit-dot { background: CanvasText } }
+/* A file you mark as read: its check fills with a small spring. */
+.review .check.in i { animation: rv-check 260ms var(--ease) } @keyframes rv-check { 0% { scale: .55 } 60% { scale: 1.12 } }
+/* The list fades out above your comments, so a card cut at the edge reads as more below, not as a broken card. */
+.review-l:has(> .review-dock) > .scroll { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent) }
+/* In a small window the offer to set up checks is only its button: the code needs the room. */
+.checks-s .own-first { padding: 0 10px 8px 14px } .checks-s .own-first p { display: none }
+/* Nothing changed: a calm middle with the way on, not a lone line at the top. */
+.rv-none { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 380rem; margin: 18vh auto 0; padding: 0 24px; text-align: center; animation: rise 240ms var(--ease) }
+.rv-none-i { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: var(--s); background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--ion) 30%, transparent), transparent 70%), var(--r) }
+.rv-none h3 { margin-top: 4px; font-size: 16rem; font-weight: 600; color: var(--t) } .rv-none p { color: var(--s); line-height: 20rem; text-wrap: pretty } .rv-none .b { margin-top: 6px }
+.tray.fold > header > .gap { display: none }
+/* The message before it goes, drawn like a message: a card per comment, its place as a quiet chip, the code as code. */
+.tray-p { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 8px 6px 0 0; animation: fade 160ms }
+.tray-p > ol { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; list-style: none; padding: 0; display: grid; gap: 6px }
+.tray .tray-pc { display: grid; min-width: 0; gap: 7px; padding: 10px 12px 11px; border-radius: calc(10px * var(--rad)); background: color-mix(in srgb, var(--bg) 55%, transparent); animation: rise 200ms var(--ease) }
+.tray-chip { justify-self: start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 22rem; padding: 0 8px; border-radius: calc(6px * var(--rad)); background: var(--f); color: var(--s); font-size: 12rem } .tray-chip .i { flex: none; color: var(--d) } .tray-chip > span { font: 500 12rem var(--mono); color: var(--t); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tray-chip em { font-style: normal; white-space: nowrap }
+.tray-code { border-radius: calc(8px * var(--rad)) } .tray-code pre { padding: 8px 12px; font-size: 12rem; line-height: 18rem; max-height: 160rem; user-select: text }
+.tray-pc > p { font-size: 13rem; line-height: 19rem; color: var(--t); overflow-wrap: anywhere; user-select: text }
+.tray-only { display: inline-flex; align-items: center; gap: 6px; font-size: 12rem; color: var(--s) } .tray-only .i { color: var(--d) }
+.tray-pf { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 6px; min-height: 26px } .tray-pf small { font-size: 12rem; color: var(--d) }
+.tray:has(.tray-p) > .tray-f { display: none }
+.tray-code { min-width: 0; max-width: 100% }
+.tray .tray-pc:hover, .tray .tray-pc:focus-within { background: color-mix(in srgb, var(--bg) 55%, transparent) }
+/* In a small window the two offers under the checks share one row. */
+.checks-s .checks > .own-fix, .checks-s .checks > .own-first { display: inline-flex; vertical-align: top; padding: 0 0 8px 14px }

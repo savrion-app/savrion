@@ -329,7 +329,7 @@ function full() {
   }
   if (on('away')) { const t = task(tide, 'Clean up the exports', 'claude', { setting: 'on_its_own' }); me(t, 'Throw away the old exports.'); awayDemo(t, ev, done, me, asks, two(), on('soon')) }
   const many = task(tide, 'Keys for old orders'); story(many, 'fixed'); asks(many, choice())
-  pass(300); const ready = task(tide, 'Fix double charge on retry'); story(ready, 'fixed'); put(ready, [...fix(), lock()]); set(ready, { state: 'ready', checks: [{ kind: 'test', command: 'pnpm test payments', step: 'demo', ok: true, code: 0, at: now(), ms: 3200, edited_after: false, by: 'agent' as const }, ...(on('failcheck') ? [{ kind: 'types' as const, command: 'pnpm tsc --noEmit', step: 'demo2', ok: false, code: 2, at: now(), ms: 5100, edited_after: true, by: 'agent' as const }] : [])] })
+  pass(300); const ready = task(tide, 'Fix double charge on retry'); story(ready, 'fixed'); put(ready, [...fix(), lock()]); set(ready, { state: 'ready', checks: [{ kind: 'test', command: 'pnpm test payments', step: 'demo', ok: true, code: 0, at: now(), ms: 3200, edited_after: false, by: 'agent' as const }, ...(on('failcheck') || on('failnow') ? [{ kind: 'types' as const, command: 'pnpm tsc --noEmit', step: 'demo2', ok: false, code: 2, at: now(), ms: 5100, edited_after: !on('failnow'), by: 'agent' as const }] : [])] })
   if (on('big')) { put(ready, [big(10_000), ...fix()]) }
   past = false
   // &donewhen: it began with a plan that says when it's done, and keeps a list of its steps.
@@ -598,13 +598,16 @@ async function answer(r: Request): Promise<Reply> {
     case 'task.continue': { const w = t!.queue; set(t!, { queue: [], problem: null }); void play(t!, w.map((x) => x.text).join('\n') || 'Go on', []); return done }
     case 'task.set': { const { title, setting, model, effort } = r.args; if (setting || model || effort) ev(t!, { type: 'setting.changed', data: { setting: setting ?? t!.setting, model: model ?? t!.model, effort: effort ?? t!.effort } }); set(t!, { title: title ?? t!.title, setting: setting ?? t!.setting, model: model ?? t!.model, effort: effort ?? t!.effort }); return done }
     case 'task.restore': put(t!, []); set(t!, { state: 'answered' }); return done
-    case 'git.name': case 'task.place': case 'task.undo': case 'task.commit.draft': case 'task.commit': case 'task.save': return folderOf.answer(r, t!)!
+    case 'git.name': if (r.args.email.includes('@')) nameless = false; return folderOf.answer(r, t!)!
+    case 'task.place': case 'task.undo': case 'task.commit.draft': case 'task.commit': case 'task.save': return folderOf.answer(r, t!)!
     case 'task.delete': if (runs.get(t!.id)) runs.get(t!.id)!.stop = true; set(t!, { deleted: new Date().toISOString() }); return done
     case 'chat.read': { const l = subsOf.part(events.get(r.args.chat) ?? [], r.args.helper, r.args.main), e = r.args.before === null ? l : l.filter((x) => x.seq < r.args.before!); return { is: 'events', events: e.slice(-r.args.limit), more: e.length > r.args.limit } }
     case 'chat.output': return { is: 'text', text: outputs.get(r.args.full) ?? '' }
     case 'task.files': await wait(slow * speed); return { is: 'files', files: ofTask(t!, r.args.from).map(({ diff: _, ...x }) => x), state: stateOf(ofTask(t!, r.args.from)) }
     case 'task.diff': await wait(slow * speed); return { is: 'text', text: ofTask(t!, r.args.from).find((x) => x.path === r.args.file)?.diff ?? '' }
     case 'task.merge': {
+      // ?nameless: Git only finds out at the merge that it has no name for the commit.
+      if (nameless) no('git_name', "Git doesn't know your name and email address yet. Every commit needs them.")
       if (r.args.seen !== stateOf(ofTask(t!, null))) { const names = sneaked.get(t!.id) ?? []; no('other', `${names.length === 1 ? '1 file' : `${names.length} files`} changed since you looked. Look at the changes again, then merge.`, names.join('\n')) }
       sneaked.delete(t!.id)
       const into = world.projects.find((p) => p.id === t!.project)?.base ?? 'main', until = new Date(Date.now() + 10_000).toISOString()
@@ -626,6 +629,7 @@ const ofTask = (t: Task, from: string | null) => folderOf.since(t, from) ?? (fil
 const stateOf = (f: File[]) => { let h = 5381; for (const c of f.map((x) => x.path + x.diff).join('\n')) h = (h * 33 + c.charCodeAt(0)) >>> 0; return h.toString(36) }
 /// Files that were changed behind the window's back, and how long changes take to load. Only tests use these.
 const sneaked = new Map<string, string[]>()
+let nameless = on('nameless')
 let slow = 0
 
 /// The engine's folder in the recording.

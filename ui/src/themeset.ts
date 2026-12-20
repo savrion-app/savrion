@@ -48,6 +48,8 @@ const names: Record<string, string> = {
   'read': 'Mark file as read',
   'comment': 'Comment',
   'lines': 'Mark more lines for a comment',
+  'next-file': 'Next file',
+  'prev-file': 'Previous file',
   'next-comment': 'Next comment',
   'next-change': 'Next change',
   'prev-change': 'Previous change',
