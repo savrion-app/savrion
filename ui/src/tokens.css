@@ -13,7 +13,7 @@
   color-scheme: dark; font-size: 6.25%;
   --bg: #0B0C0E; --p: #131416; --r: #1C1D20; --h: #1E2023; --f: #2B2D32; --me: #1A1B1E; --qa: #212327; --pop: #1E2023; --cmd: #0B0C0E; --boxc: #1C1D20; --boxs: none;
   --l: #212327; --l2: #33363B; --t: #EDEEF0; --s: #A8ABB2; --d: #868A92; --q: #565A62;
-  --blu: #6AA6FF; --grn: #4CC38A; --amf: #F0B429; --ama: #17130A; --red: #FF7B72; --vio: #B79CFF; --add: #10231A; --del: #2A1719;
+  --blu: #6AA6FF; --grn: #4CC38A; --amf: #F0B429; --ama: #17130A; --red: #FF7B72; --vio: #B79CFF; --add: #192622; --del: #2B1E1F;
   --pri: #EDEEF0; --onp: #111214; --on: #0B0C0E; --scrim: rgba(4, 5, 6, .6); --sh: 0 8px 24px rgba(0, 0, 0, .32), 0 0 0 1px rgba(255, 255, 255, .04); --ion: #A996FF; --bar: #3A3D43; --barh: #5F636B; --chk: #62666E;
   --msh: var(--sh); --sans: Geist, 'Segoe UI', system-ui, sans-serif; --mono: 'Geist Mono', Consolas, monospace; --ease: cubic-bezier(.2, .8, .2, 1); --rad: 1;
 }
@@ -22,7 +22,7 @@
   color-scheme: light;
   --bg: #F3F4F5; --p: #FFFFFF; --r: #F3F4F5; --h: #E8E9EB; --f: #E6E7EA; --me: #F3F4F5; --qa: #F3F4F5; --pop: #FFFFFF; --cmd: #FFFFFF; --boxc: #FFFFFF; --boxs: none;
   --l: #E8E9EB; --l2: #CDD0D5; --t: #16171A; --s: #4C5058; --d: #62666E; --q: #9A9EA6;
-  --blu: #1D5FCC; --grn: #13774A; --amf: #F2AE1C; --ama: #2A1C00; --red: #BE2F29; --vio: #6A45C9; --add: #E6F5EC; --del: #FDECEB;
+  --blu: #1D5FCC; --grn: #13774A; --amf: #F2AE1C; --ama: #2A1C00; --red: #BE2F29; --vio: #6A45C9; --add: #EDF8F3; --del: #FDF1F0;
   --pri: #16171A; --onp: #FFFFFF; --on: #FFFFFF; --scrim: rgba(20, 22, 26, .25); --sh: 0 8px 24px rgba(20, 22, 26, .12), 0 0 0 1px rgba(20, 22, 26, .06); --ion: #6A4FE8; --bar: #CDD0D5; --barh: #A5A9B1; --chk: #868A92;
 }
 

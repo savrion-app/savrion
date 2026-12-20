@@ -171,7 +171,7 @@ export const syntax = {
   dark: { k: '#C3A6FF', s: '#8BD5A0', n: '#F2A65A', f: '#7CB7FF', t: '#E8C574', p: '#6FD3E3' },
   light: { k: '#6B3BC4', s: '#18703F', n: '#9A4700', f: '#1A5BBE', t: '#7E5300', p: '#0A6676' },
 }
-export const codeGrounds = { dark: ['#10231A', '#2A1719', '#0B0C0E'], light: ['#E6F5EC', '#FDECEB', '#FFFFFF'] }
+export const codeGrounds = { dark: ['#192622', '#2B1E1F', '#0B0C0E'], light: ['#EDF8F3', '#FDF1F0', '#FFFFFF'] }
 /// Makes a colour lighter or darker until it can be read on all of these grounds.
 export function readable(c: string, on: string[], up: boolean, need = 4.5): string {
   const [L, C, h] = lch(c)
