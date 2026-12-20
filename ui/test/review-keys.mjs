@@ -59,8 +59,9 @@ await withEdge(async (p) => {
     const lay = await p.run(() => { const l = document.querySelector('.review-l .scroll').getBoundingClientRect(), d = document.querySelector('.review-dock').getBoundingClientRect(), o = document.querySelector('.tray ol'); return { apart: l.bottom <= d.top + 1, files: l.height, scrolls: o.scrollHeight > o.clientHeight, run: !!document.querySelector('.review-dock .runit'), pic: !!document.querySelector('.review-dock .runit-pic') } })
     assert.ok(lay.apart && lay.files > 200 && lay.run && !lay.pic, `the files keep their room above the comments, Run it stays as a line: ${JSON.stringify(lay)}`)
     assert.ok(await p.run(() => document.querySelector('.checks') && document.querySelector('.review-l .scroll').contains(document.querySelector('.checks'))), 'the checks stay in the list')
-    // A small window: the comments stand under the code, as one line that opens.
-    await p.size(900, 820); await wait(400); await there('.review-dock.small .tray')
+    // A small window: the comments stand under the code, as one line that opens. 860: the sidebar of claude/sidebar gets
+    // narrower with the window, so at 900 the code still has its room.
+    await p.size(860, 820); await wait(400); await there('.review-dock.small .tray')
     assert.match(await text('.review-dock.small .tray'), /For Claude\s*5\s*retry\.ts:19/)
     assert.equal(await p.run(() => document.querySelector('.review-dock.small .tray ol')), null, 'folded at first')
     await click('.tray-t'); await there('.review-dock.small .tray ol'); assert.match(await text('.review-dock.small .tray ol'), /One[\s\S]*Five/)
