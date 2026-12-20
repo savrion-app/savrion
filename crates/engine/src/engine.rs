@@ -145,6 +145,62 @@ pub fn jobs() -> usize {
     JOBS.load(Ordering::SeqCst)
 }
 
+/// Names in the folders that `Engine::one_place` looks at. Asking the disk once per task takes long with thousands. None:
+/// the folder couldn't be read, so each task asks.
+struct There {
+    data: PathBuf,
+    tasks: Option<std::collections::HashSet<std::ffi::OsString>>,
+    copies: Option<std::collections::HashSet<std::ffi::OsString>>,
+}
+
+impl There {
+    fn read(data: &Path) -> There {
+        let names = |dir: &str| match std::fs::read_dir(data.join(dir)) {
+            Ok(all) => all
+                .map(|f| f.map(|f| f.file_name()))
+                .collect::<Result<_, _>>()
+                .ok(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Default::default()),
+            Err(_) => None,
+        };
+        There {
+            data: data.to_owned(),
+            tasks: names("tasks"),
+            copies: names("copies"),
+        }
+    }
+
+    /// It may have a desk file. `Git::desk` reads it.
+    fn desk(&self, task: &Id) -> bool {
+        let name = format!("{task}.desk");
+        self.tasks
+            .as_ref()
+            .is_none_or(|n| n.contains(std::ffi::OsStr::new(&name)))
+    }
+
+    fn copy(&self, task: &Id) -> bool {
+        match &self.copies {
+            Some(names) => names.contains(std::ffi::OsStr::new(task)),
+            None => self.data.join("copies").join(task).exists(),
+        }
+    }
+}
+
+/// A task that does nothing by itself after the start. Only the window uses the number of its last event, until a worker
+/// starts for it.
+fn resting(t: &Task, x: &Extra) -> bool {
+    use TaskState::*;
+    matches!(t.state, Answered | Done | Failed | Stopped | Ready | Merged)
+        && t.queue.is_empty()
+        && t.moving.is_none()
+        && t.goes_on.is_none()
+        && t.solve.is_none()
+        && t.running_checks.is_none()
+        && x.pending_handoff.is_none()
+        && x.going.is_none()
+        && x.interrupted_chat.is_none()
+}
+
 /// Runs work that blocks on a thread for that. A panic in it becomes a `Problem`.
 pub async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
@@ -236,21 +292,65 @@ impl Engine {
         }
     }
 
-    /// Savrion stopped while this task moved between a folder and its own copy. The place that was saved counts.
-    fn one_place(&self, t: &Task) {
+    /// After the start: `Store::tasks_now` took the number of the last event of each task from the index or the list.
+    /// This looks at the chat files themselves, newest task first, and corrects what differs. Opening a chat or starting
+    /// its worker checks that one first. Not a counted job: stopping in the middle loses nothing.
+    pub async fn check_chats(e: std::sync::Weak<Self>) {
+        // The window comes first, also with the pretend agent, so that its timings count.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        // An engine that ended meanwhile keeps nothing open for this.
+        let Some(e) = e.upgrade() else { return };
+        let _ = tokio::task::spawn_blocking(move || e.check_all_chats()).await;
+    }
+
+    fn check_all_chats(&self) {
+        let mut tasks: Vec<(Time, Id, Id)> = self
+            .hub
+            .tasks_where(|t| self.store.unchecked_chat(&t.chat))
+            .into_iter()
+            .map(|t| (t.since, t.chat, t.id))
+            .collect();
+        tasks.sort_by(|a, b| b.cmp(a));
+        let owner: HashMap<&Id, &Id> = tasks.iter().map(|(_, chat, id)| (chat, id)).collect();
+        let chats: Vec<Id> = tasks.iter().map(|(_, chat, _)| chat.clone()).collect();
+        let found = |chat: &Id, seq| {
+            if let Some(id) = owner.get(chat) {
+                self.hub.set_seq(id, seq);
+            }
+        };
+        // What the user opens meanwhile goes first.
+        self.store.check_all(&chats, found, git::after_others);
+    }
+
+    /// Makes the number of this task's last event true to its chat file, if that didn't happen yet. See `check_chats`.
+    fn check_seq(&self, id: &Id, chat: &Id) {
+        // An error leaves the number as it was, as at the start before.
+        let _ = self.store.check(chat, |seq| self.hub.set_seq(id, seq));
+    }
+
+    /// Savrion stopped while this task moved between a folder and its own copy. The place that was saved counts. `there`:
+    /// what is in the folders of tasks and copies, read once for all tasks.
+    fn one_place(&self, t: &Task, there: &There) {
         match t.works {
-            WorksIn::Copy if self.git.desk(&t.id).is_some() => drop(self.git.stand(&t.id)),
+            WorksIn::Copy if there.desk(&t.id) && self.git.desk(&t.id).is_some() => {
+                drop(self.git.stand(&t.id))
+            }
             WorksIn::Copy => {}
-            _ if self.data.join("copies").join(&t.id).exists() => drop(self.git.drop_copy(&t.id)),
+            _ if there.copy(&t.id) => drop(self.git.drop_copy(&t.id)),
             _ => {}
         }
     }
 
     fn load_tasks(&self, wanted: impl Fn(&Task) -> bool) -> Result<Vec<Id>, Problem> {
         let mut wake = Vec::new();
-        for (mut t, mut x) in self.store.tasks().map_err(disk)? {
+        let there = There::read(&self.data);
+        for (mut t, mut x) in self.store.tasks_now().map_err(disk)? {
             if wanted(&t) {
-                self.one_place(&t);
+                // What goes on by itself after the start needs the true number now. The rest waits for `check_chats`.
+                if !resting(&t, &x) {
+                    let _ = self.store.check(&t.chat, |seq| t.seq = seq);
+                }
+                self.one_place(&t, &there);
                 if x.pending_handoff.is_some() {
                     task::handoff::recover(self, &mut t, &mut x);
                 }
@@ -511,10 +611,11 @@ impl Engine {
                 main,
             } => self.later(to, move |e| {
                 e.check_chat(&chat)?;
-                if before.is_none()
-                    && let Some(task) = e.hub.task_of_chat(&chat)
-                {
-                    crate::bring::need(e, &task)?;
+                if let Some(task) = e.hub.task_of_chat(&chat) {
+                    e.check_seq(&task, &chat);
+                    if before.is_none() {
+                        crate::bring::need(e, &task)?;
+                    }
                 }
                 let limit = limit.clamp(1, 5000);
                 let (events, more) = if main || helper.is_some() {
@@ -854,19 +955,18 @@ impl Engine {
             }
         }
         // Also the tasks of projects that were taken out: they come back when the project does.
-        if let Ok(tasks) = self.store.tasks() {
-            let tasks: Vec<Id> = tasks.into_iter().map(|(t, _)| t.id).collect();
-            self.house.clean(&tasks);
-            crate::setup::spare::clean(&self.data);
-            let e = self.clone();
-            // Also after it: it can take a while, and nobody waits for it.
-            std::thread::spawn(move || e.git.desks_tidy());
-            files::clean(
-                &self.data,
-                &tasks,
-                SystemTime::now() - Duration::from_millis(task::KEEP),
-            );
-        }
+        // Only the ids: this runs at the start, and must not read thousands of chats.
+        let tasks: Vec<Id> = self.store.listed().into_iter().map(|(t, _)| t.id).collect();
+        self.house.clean(&tasks);
+        crate::setup::spare::clean(&self.data);
+        let e = self.clone();
+        // Also after it: it can take a while, and nobody waits for it.
+        std::thread::spawn(move || e.git.desks_tidy());
+        files::clean(
+            &self.data,
+            &tasks,
+            SystemTime::now() - Duration::from_millis(task::KEEP),
+        );
     }
 
     /// If the app ends in the 10 seconds before a merge, nothing merges.
@@ -889,6 +989,9 @@ impl Engine {
         if let Some(w) = workers.get(id).filter(|w| !w.is_closed()) {
             return Some(w.clone());
         }
+        // The worker goes on from the number in its task.
+        let chat = self.hub.task(id)?.chat;
+        self.check_seq(id, &chat);
         let task = self.hub.task(id)?;
         let extra = lock(&self.extras).get(id)?.clone();
         let (tx, rx) = unbounded_channel();
@@ -1104,6 +1207,9 @@ impl Engine {
                 && !self.hub.has_task(&t.id)
                 && self.hub.project(&project.id).is_some()
         })?;
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(Self::check_chats(Arc::downgrade(self)));
+        }
         for id in wake {
             self.worker(&id);
         }
@@ -1665,6 +1771,61 @@ mod tests {
             "lines": {"files":0, "added":0, "removed":0}, "queue": [], "works": "copy"
         }))
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_start_reads_no_idle_chat_and_corrects_its_number_after() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path();
+        let task = |id: &str| Task {
+            id: id.into(),
+            chat: format!("chat-{id}"),
+            works: WorksIn::Alone,
+            project: String::new(),
+            ..failed()
+        };
+        let (idle, held) = (task("idle"), task("held"));
+        let interrupted = Extra {
+            interrupted_chat: Some(held.chat.clone()),
+            ..Extra::default()
+        };
+        {
+            let s = Store::open(data).unwrap();
+            s.put_tasks(&[
+                (idle.clone(), Extra::default()),
+                (held.clone(), interrupted),
+            ])
+            .unwrap();
+            for t in [&idle, &held] {
+                for n in 0..3 {
+                    let body = Body::Agent {
+                        id: format!("m{n}"),
+                        text: "said".into(),
+                    };
+                    s.append(&t.id, &t.chat, 1, None, body).unwrap();
+                }
+            }
+        }
+        // The index is thrown away, so only the list knows of these chats, and it says 0.
+        for name in ["index.db", "index.db-wal", "index.db-shm"] {
+            let _ = std::fs::remove_file(data.join(name));
+        }
+        let e = Engine::open(data, true).unwrap();
+        let seq = |id: &str| e.hub.task(id).unwrap().seq;
+        assert_eq!(seq("idle"), 0, "an idle chat waits for the check");
+        assert_eq!(seq("held"), 3, "what goes on by itself is checked at once");
+        e.check_all_chats();
+        assert_eq!(seq("idle"), 3);
+
+        // A worker always starts from the end of its chat, also before the check after the start.
+        drop(e);
+        for name in ["index.db", "index.db-wal", "index.db-shm"] {
+            let _ = std::fs::remove_file(data.join(name));
+        }
+        let e = Engine::open(data, true).unwrap();
+        assert_eq!(e.hub.task("idle").unwrap().seq, 0);
+        assert!(e.worker(&"idle".to_string()).is_some());
+        assert_eq!(e.hub.task("idle").unwrap().seq, 3);
     }
 
     #[tokio::test]

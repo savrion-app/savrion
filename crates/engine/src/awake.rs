@@ -83,7 +83,7 @@ fn needed(e: &Engine) -> bool {
     let works = |t: &Task| {
         t.deleted.is_none() && matches!(t.state, TaskState::Starting | TaskState::Working)
     };
-    e.hub.tasks().iter().any(works) || e.auto.soon(SOON as i64)
+    e.hub.any_task(works) || e.auto.soon(SOON as i64)
 }
 
 pub async fn run(e: Arc<Engine>) {

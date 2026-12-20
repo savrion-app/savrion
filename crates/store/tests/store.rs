@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use store::{Extra, Store};
 
@@ -961,5 +962,109 @@ fn parallel_rebuild_keeps_sequence_numbers_across_missing_and_torn_files() {
             assert_eq!(task.id, rows[i].0.id);
             assert_eq!(task.seq, if i % 127 == 0 { 0 } else { i as u64 + 1 });
         }
+    }
+}
+
+#[test]
+fn listing_at_the_start_takes_numbers_from_the_index_or_the_list_until_checked() {
+    let d = tempfile::tempdir().unwrap();
+    let (a, b) = (task("a"), task("b"));
+    let s = Store::open(d.path()).unwrap();
+    s.put_tasks(&[(a.clone(), Extra::default()), (b.clone(), Extra::default())]).unwrap();
+    for _ in 0..3 {
+        s.append(&a.id, &a.chat, 1, None, said("x")).unwrap();
+    }
+    s.append(&b.id, &b.chat, 1, None, said("x")).unwrap();
+    // The list keeps the number it had when the task was saved.
+    let mut saved = b.clone();
+    (saved.seq, saved.title) = (1, "Saved".into());
+    s.put_task(&saved, &Extra::default()).unwrap();
+    drop(s);
+    // Lines the engine wrote just before it stopped, before the index heard of them.
+    let grow = |t: &Task, seqs: std::ops::RangeInclusive<u64>| {
+        let mut f = fs::OpenOptions::new().append(true).open(d.path().join("chats").join(&t.chat).join("events.jsonl"));
+        for seq in seqs {
+            writeln!(f.as_mut().unwrap(), "{{\"seq\":{seq}}}").unwrap();
+        }
+    };
+    grow(&a, 4..=5);
+
+    let s = Store::open(d.path()).unwrap();
+    let now = s.tasks_now().unwrap();
+    assert_eq!(now.iter().map(|(t, _)| t.seq).collect::<Vec<_>>(), [3, 1]);
+    let mut found = vec![];
+    assert!(s.check(&a.chat, |seq| found.push(seq)).unwrap());
+    assert!(!s.check(&a.chat, |seq| found.push(seq)).unwrap(), "only once");
+    assert_eq!(found, [5]);
+    assert_eq!(s.append(&a.id, &a.chat, 2, None, said("on")).unwrap().seq, 6);
+    drop(s);
+
+    // Without an index only the list is left, and it can be behind.
+    grow(&b, 2..=4);
+    for name in ["index.db", "index.db-wal", "index.db-shm"] {
+        let _ = fs::remove_file(d.path().join(name));
+    }
+    let s = Store::open(d.path()).unwrap();
+    assert_eq!(s.tasks_now().unwrap().iter().map(|(t, _)| t.seq).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(s.unchecked(), 2);
+    // Reading a chat doesn't need the check, and the check after it still finds the end.
+    assert_eq!(s.read(&b.chat, None, 10).unwrap().0.len(), 4);
+    let found = Mutex::new(vec![]);
+    let threads = Mutex::new(0);
+    let chats = [b.chat.clone(), a.chat.clone(), id("chat-gone")];
+    s.check_all(&chats, |chat, seq| found.lock().unwrap().push((chat.clone(), seq)), || *threads.lock().unwrap() += 1);
+    assert_eq!(*threads.lock().unwrap(), 1, "one thread for a few chats");
+    assert_eq!(*found.lock().unwrap(), [(b.chat.clone(), 4), (a.chat.clone(), 6)]);
+    assert_eq!(s.unchecked(), 0);
+    assert_eq!(s.append(&b.id, &b.chat, 2, None, said("on")).unwrap().seq, 5);
+}
+
+#[test]
+fn checking_many_chats_matches_a_full_rebuild_while_chats_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let rows: Vec<_> = (0..1031).map(|i| (task(&format!("checked{i}")), Extra::default())).collect();
+    let s = Store::open(dir.path()).unwrap();
+    s.put_tasks(&rows).unwrap();
+    drop(s);
+    for (i, (task, _)) in rows.iter().enumerate() {
+        if i % 127 == 0 {
+            continue;
+        }
+        let folder = dir.path().join("chats").join(&task.chat);
+        fs::create_dir(&folder).unwrap();
+        let tail = if i % 113 == 0 { "{\"seq\":" } else { "" };
+        let lines: String = (1..=i % 7 + 1).map(|n| format!("{{\"seq\":{n}}}\n")).collect();
+        fs::write(folder.join("events.jsonl"), format!("{lines}{tail}")).unwrap();
+    }
+    let s = Store::open(dir.path()).unwrap();
+    assert!(s.tasks_now().unwrap().iter().all(|(t, _)| t.seq == 0));
+    let chats: Vec<Id> = rows.iter().map(|(t, _)| t.chat.clone()).collect();
+    let found = Mutex::new(std::collections::HashMap::new());
+    std::thread::scope(|scope| {
+        // The engine goes on meanwhile: a chat gets new events, others are read.
+        scope.spawn(|| {
+            for (i, (t, _)) in rows.iter().enumerate().step_by(10) {
+                if i % 127 != 0 {
+                    s.append(&t.id, &t.chat, 1, None, said("new")).unwrap();
+                    assert!(!s.read(&t.chat, None, 100).unwrap().0.is_empty());
+                }
+            }
+        });
+        s.check_all(&chats, |chat, seq| assert!(found.lock().unwrap().insert(chat.clone(), seq).is_none()), || {});
+    });
+    let found = found.into_inner().unwrap();
+    // Chats that were written to first were checked then, and the others now. Each number is the end of its file.
+    drop(s);
+    let truth = Store::open(dir.path()).unwrap().tasks().unwrap();
+    let s = Store::open(dir.path()).unwrap();
+    for (i, (t, _)) in truth.iter().enumerate() {
+        if let Some(seq) = found.get(&t.chat) {
+            let written = i % 10 == 0 && i % 127 != 0;
+            assert!(*seq == t.seq || (written && *seq + 1 == t.seq), "{i}: {seq} {}", t.seq);
+        }
+        // A torn last line is left out, as before.
+        let expected = if i % 127 == 0 { 0 } else { (i % 7 + 1) as u64 + u64::from(i % 10 == 0) };
+        assert_eq!(t.seq, expected, "task {i}");
+        assert_eq!(s.read(&t.chat, None, 100).unwrap().0.len() as u64, expected, "task {i}");
     }
 }

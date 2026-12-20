@@ -12,7 +12,8 @@ const LOOK: Duration = Duration::from_millis(500);
 
 pub fn now(e: &Engine) -> Reply {
     let all = sys::programs();
-    let tasks = e.store.tasks().unwrap_or_default();
+    // Their folders, not their chats.
+    let tasks = e.store.listed();
     // What goes on is of its own task, also when others work in the same folder.
     let mut going: HashMap<Id, Vec<(Program, Vec<u32>)>> = HashMap::new();
     for (task, its) in lock(&e.serving).iter() {

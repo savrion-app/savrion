@@ -134,11 +134,17 @@ impl Own {
             }
             return true;
         }
-        if json.starts_with(r#"{"t":"snapshot""#) || json.contains(r#"{"is":"project"#) {
-            self.projects(json);
+        // Read once: the first list of a long history is megabytes.
+        let projects = json.starts_with(r#"{"t":"snapshot""#) || json.contains(r#"{"is":"project"#);
+        let tasks = about_tasks(json);
+        let push: Option<Push> = (projects || tasks)
+            .then(|| serde_json::from_str(json).ok())
+            .flatten();
+        if projects && let Some(push) = &push {
+            self.projects(push);
         }
         // Only these can change what needs the user. The rest, such as text that is being written, is passed on unread.
-        let push = task_push(json);
+        let push = push.filter(|_| tasks);
         if let Some(push) = &push {
             lock(&self.places).learn(push);
         }
@@ -164,16 +170,17 @@ impl Own {
     }
 }
 
-fn task_push(json: &str) -> Option<Push> {
-    if json.starts_with(r#"{"t":"snapshot""#)
+fn about_tasks(json: &str) -> bool {
+    json.starts_with(r#"{"t":"snapshot""#)
         || json.contains(r#"{"is":"task"#)
         || json.contains(r#"{"is":"auto"#)
         || json.contains(r#""type":"turn.done""#)
-    {
-        serde_json::from_str(json).ok()
-    } else {
-        None
-    }
+}
+
+fn task_push(json: &str) -> Option<Push> {
+    about_tasks(json)
+        .then(|| serde_json::from_str(json).ok())
+        .flatten()
 }
 
 #[derive(Default)]
@@ -213,23 +220,23 @@ impl Folders {
 }
 
 impl Own {
-    fn projects(&self, json: &str) {
+    fn projects(&self, push: &Push) {
         let mut known = lock(&self.projects);
-        match serde_json::from_str::<Push>(json) {
-            Ok(Push::Snapshot { snapshot }) => {
+        match push {
+            Push::Snapshot { snapshot } => {
                 *known = snapshot
                     .projects
-                    .into_iter()
-                    .map(|p| (p.id, p.folder))
+                    .iter()
+                    .map(|p| (p.id.clone(), p.folder.clone()))
                     .collect();
             }
-            Ok(Push::Changes { changes }) => {
+            Push::Changes { changes } => {
                 for c in changes {
                     match c {
                         Change::Project { project } => {
-                            drop(known.insert(project.id, project.folder))
+                            drop(known.insert(project.id.clone(), project.folder.clone()))
                         }
-                        Change::ProjectGone { id } => drop(known.remove(&id)),
+                        Change::ProjectGone { id } => drop(known.remove(id)),
                         _ => {}
                     }
                 }
@@ -393,6 +400,12 @@ async fn talk(
         tokio::select! {
             got = from_engine.recv() => {
                 let Some(Ok(json)) = got.map(String::from_utf8) else { break };
+                // The page needs the first list most, and it's never a reply. What this window learns from it can wait.
+                if own.is_some() && json.starts_with(r#"{"t":"snapshot""#) {
+                    let _ = page.send(InvokeResponseBody::Json(json.clone()));
+                    handled_here(own, &json);
+                    continue;
+                }
                 if let Some(folders) = &mut detached && let Some(push) = task_push(&json) {
                     folders.learn(&push);
                 }
@@ -646,6 +659,39 @@ mod tests {
     fn automation_changes_reach_desktop_notifications_without_a_task() {
         let json = r#"{"t":"changes","changes":[{"is":"auto_gone","id":"a"}]}"#;
         assert!(matches!(task_push(json), Some(Push::Changes { .. })));
+    }
+
+    #[test]
+    fn one_reading_of_the_first_list_learns_projects_and_task_folders() {
+        use protocol::{Lines, Task, TaskState};
+        let link = Link::new();
+        let main = Some(link.own.as_ref());
+        let task: Task = serde_json::from_value(serde_json::json!({
+            "id": "T1", "project": "p", "chat": "c", "title": "t",
+            "agent": protocol::AgentKind::Fake, "setting": protocol::Setting::AskMe,
+            "state": TaskState::Answered, "since": "", "created": "",
+            "lines": Lines::default(), "queue": [], "seq": 1, "folder": "C:/work",
+        }))
+        .unwrap();
+        let project = serde_json::json!({"id": "p", "name": "P", "folder": "C:/p", "base": null, "tasks": 1, "used": ""});
+        let snapshot = serde_json::to_string(&Push::Snapshot {
+            snapshot: serde_json::from_value(serde_json::json!({
+                "projects": [project], "agents": [], "tasks": [task]
+            }))
+            .unwrap(),
+        })
+        .unwrap();
+        assert!(!handled_here(main, &snapshot));
+        assert_eq!(link.project_folder("p").as_deref(), Some("C:/p"));
+        let data = Path::new("C:/data");
+        assert_eq!(link.task_folder(data, "T1"), Some(PathBuf::from("C:/work")));
+        assert_eq!(
+            link.task_folder(data, "T2"),
+            Some(data.join("copies").join("T2"))
+        );
+        let gone = r#"{"t":"changes","changes":[{"is":"project_gone","id":"p"}]}"#;
+        assert!(!handled_here(main, gone));
+        assert_eq!(link.project_folder("p"), None);
     }
 
     #[test]
