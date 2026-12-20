@@ -897,7 +897,11 @@ impl Engine {
     /// changes, and a worker that starts later begins with that.
     pub(crate) fn stands(&self, id: &Id, head: Option<Head>, behind: Option<u32>) {
         let workers = lock(&self.workers);
-        let call = Call::TaskStands { task: id.clone(), head: head.clone(), behind };
+        let call = Call::TaskStands {
+            task: id.clone(),
+            head: head.clone(),
+            behind,
+        };
         if let Some(w) = workers.get(id).filter(|w| !w.is_closed())
             && w.send((call, nobody())).is_ok()
         {

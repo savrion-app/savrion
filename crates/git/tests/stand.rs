@@ -77,10 +77,7 @@ fn how_far_copies_are_behind_the_project() {
     let w = World::new();
     let one = w.copy("one");
     assert_eq!(behind(&w, &[("one", &one.start)]), [Some(0)]);
-    assert_eq!(
-        w.git.began_with(&id("one"), &one.start).unwrap().unwrap(),
-        sh(&w.user, &["rev-parse", "HEAD^{tree}"])
-    );
+    assert_eq!(w.git.began_with(&id("one"), &one.start).unwrap().unwrap(), sh(&w.user, &["rev-parse", "HEAD^{tree}"]));
 
     // The agent works and commits in its copy: that isn't the project moving on.
     write(&one.folder, "src/a.ts", lines(&[(1, "by the agent")]));
@@ -162,12 +159,8 @@ fn a_long_history_is_searched_only_so_far() {
         }
         stream += &format!("M 100644 inline count.txt\ndata {}\n{text}\n", text.len());
     }
-    let mut child = program("git")
-        .current_dir(&w.user)
-        .args(["fast-import", "--quiet"])
-        .stdin(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child =
+        program("git").current_dir(&w.user).args(["fast-import", "--quiet"]).stdin(Stdio::piped()).spawn().unwrap();
     child.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
     assert!(child.wait().unwrap().success());
     sh(&w.user, &["reset", "-q", "--hard"]);

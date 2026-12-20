@@ -31,7 +31,10 @@ pub fn asked(seen: &Mutex<Seen>, task: Id) {
 /// A task that is looked at: one with a worker, one a window opened, and one that shows something now, so that it's
 /// cleared when it's no longer true.
 fn looked_at(e: &Engine, seen: &Mutex<Seen>, t: &Task) -> bool {
-    t.head.is_some() || t.behind.is_some() || e.has_worker(&t.id) || lock(seen).asked.contains(&t.id)
+    t.head.is_some()
+        || t.behind.is_some()
+        || e.has_worker(&t.id)
+        || lock(seen).asked.contains(&t.id)
 }
 
 /// The `start` of a task whose copy can be behind: one of its own, not merged, not in the archive.
@@ -47,7 +50,9 @@ fn copy_start(e: &Engine, t: &Task) -> Option<String> {
 
 /// The tasks of a project that `look` is about.
 pub fn tasks<'a>(e: &Engine, seen: &Mutex<Seen>, all: &'a [Task]) -> Vec<&'a Task> {
-    all.iter().filter(|t| t.deleted.is_none() && looked_at(e, seen, t)).collect()
+    all.iter()
+        .filter(|t| t.deleted.is_none() && looked_at(e, seen, t))
+        .collect()
 }
 
 /// If `look` needs the newest commit of the project.
@@ -57,13 +62,23 @@ pub fn wants_tip(e: &Engine, tasks: &[&Task]) -> bool {
 
 /// `tasks` from [`tasks`]. `tip`: the newest commit of the project's branch, "" without Git. None: it couldn't be read,
 /// so what was known stays.
-pub fn look(e: &Engine, seen: &Mutex<Seen>, project: &Project, all: &[Task], tasks: &[&Task], tip: Option<&str>) {
+pub fn look(
+    e: &Engine,
+    seen: &Mutex<Seen>,
+    project: &Project,
+    all: &[Task],
+    tasks: &[&Task],
+    tip: Option<&str>,
+) {
     // The outer None: not known now, so it stays as it was. The folder can be away for a moment, such as on a USB stick.
     let head = match tasks.iter().any(|t| t.works == WorksIn::Folder) {
         true => e.git.open_head(project).ok(),
         false => Some(None),
     };
-    let copies: Vec<(&Task, String)> = tasks.iter().filter_map(|t| Some((*t, copy_start(e, t)?))).collect();
+    let copies: Vec<(&Task, String)> = tasks
+        .iter()
+        .filter_map(|t| Some((*t, copy_start(e, t)?)))
+        .collect();
     let behind = match tip {
         Some(tip) => behind(e, seen, project, &copies, tip),
         None => HashMap::new(),
@@ -71,7 +86,9 @@ pub fn look(e: &Engine, seen: &Mutex<Seen>, project: &Project, all: &[Task], tas
     {
         let mut seen = lock(seen);
         let gone = |id: &Id| all.iter().any(|t| t.id == *id && t.deleted.is_some());
-        seen.behind.retain(|id, _| copies.iter().any(|(t, _)| t.id == *id) || !all.iter().any(|t| t.id == *id));
+        seen.behind.retain(|id, _| {
+            copies.iter().any(|(t, _)| t.id == *id) || !all.iter().any(|t| t.id == *id)
+        });
         seen.asked.retain(|id| !gone(id));
     }
     for &t in tasks {
