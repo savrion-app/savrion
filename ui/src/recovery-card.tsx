@@ -4,6 +4,7 @@ import { draftState, giveBack } from './composer'
 import { AgentLogo, B, cx, Icon, Mark, Menu, type MenuItem, signOf } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { CopyB, copy as copyText } from './md'
+import { openSearch, search } from './nav'
 import { readSchedule } from './schedule-loader'
 import { type Copy, addBack, notOnDisk, recoveryList, removeCopy, unsure } from './start-recovery'
 import { agentName, elsewhere, modelOf, sAny, sWorld, useSignal, world } from './store'
@@ -17,19 +18,27 @@ const { boxes, store, draft, pending, joined } = draftState
 const files = (c: Copy) => c.files.filter((f): f is string => typeof f === 'string')
 const firstLine = (c: Copy) => c.text.split('\n').map(s => s.trim()).find(Boolean) ?? files(c)[0]?.split(/[\\/]/).pop() ?? ''
 
-/// The task a first message started. Undefined: Savrion can't tell yet, or the copy is from an older version without a time.
+/// The task a first message started. Null: no task began in that place at that moment, so it wasn't sent.
+/// Undefined: Savrion can't tell (not loaded yet, a copy without a time, or a task from that moment with
+/// other words, such as one renamed since). The engine doesn't keep a send ID yet, so this goes by words,
+/// place and time; see notes/designs/claude/recovery/REVIEW.md.
 export function startedBy(c: Copy): Task | null | undefined {
-  const at = Date.parse(c.at ?? ''), line = firstLine(c)
+  const at = Date.parse(c.at ?? ''), line = firstLine(c), w = c.where
   if (!world.ready || !(at > 0)) return undefined
-  let found: Task | null = null
+  let found: Task | null = null, near = false
   for (const t of world.tasks.values()) {
+    // The engine makes the task the moment the message arrives: seconds after the send, never before it.
+    const made = Date.parse(t.created)
+    if (!(made >= at - 5_000 && made <= at + 120_000)) continue
+    if (w?.project !== undefined && t.project !== w.project) continue
+    if (w?.agent && t.agent !== w.agent) continue
+    near = true
     // The engine names a task after the first line, cut after about 60 characters.
     const title = t.title.replace(/…$/, '').trim()
-    if (t.deleted || !title || !line.startsWith(title) || Date.parse(t.created) < at - 60_000) continue
-    if (c.where?.project !== undefined && t.project !== c.where.project) continue
-    if (!found || t.created < found.created) found = t
+    if (t.deleted || !title || !line.startsWith(title)) continue
+    if (!found || made < Date.parse(found.created)) found = t
   }
-  return found
+  return found ?? (near ? undefined : null)
 }
 
 const clock = (iso?: string) => {
@@ -64,30 +73,37 @@ function discard(c: Copy) {
 }
 
 type Step = { t: string; icon: IconName; do: () => unknown }
-function plan(c: Copy, found: Task | null | undefined, target: Task | undefined) {
+type Plan = { icon: IconName; title: string; why: string; main: Step; more?: Step; live?: boolean }
+function plan(c: Copy, found: Task | null | undefined, target: Task | undefined): Plan {
   const back: Step = { t: 'Put back in the box', icon: 'undo-2', do: () => putBack(c) }
   const open = (t: Task): Step => ({ t: 'Open task', icon: 'arrow-right', do: () => go({ at: 'chat', task: t.id }) })
-  if (c.source) return { icon: 'paperclip' as IconName, title: 'Attachment kept aside', why: c.source === 'Earlier draft' ? 'It belongs to an earlier draft. Check where it goes before sending it.' : `It was added for ${c.source}, then the destination changed. Check where it goes before sending it.`, main: back }
-  if (c.kind === 'edit') return { icon: 'pencil' as IconName, title: 'Your edits, kept aside', why: 'Another window changed this draft. Your version stayed here.', main: back }
+  if (c.source) return { icon: 'paperclip', title: 'Attachment kept aside', why: c.source === 'Earlier draft' ? 'It belongs to an earlier draft. Check where it goes before you send it.' : 'The destination changed after you added it. Check where it goes before you send it.', main: back }
+  if (c.kind === 'edit') return { icon: 'pencil', title: 'Your edits, kept aside', why: 'Another window changed this draft. Your version is kept here.', main: back }
   if (c.kind === 'follow') {
-    if (!target) return { icon: 'message-square' as IconName, title: 'Follow-up not sent', why: 'Its task is gone. The words are still here.', main: back }
-    const away = elsewhere(target.id)
-    return {
-      icon: 'message-square' as IconName, title: 'Follow-up not sent', why: away ? 'The task is open in another window. Copy the words or open it there.' : 'Its task opened in another window before it could go. Add it there when you’re ready.',
-      main: away ? open(target) : { t: 'Add to the task', icon: 'arrow-right' as IconName, do: () => { if (giveBack(target.id, c.text, files(c), true)) { removeCopy(c); go({ at: 'chat', task: target.id }) } else say('Couldn’t add it, the disk may be full. Your copy stays here') } },
-    }
+    if (!target) return { icon: 'message-square', title: 'Follow-up not sent', why: 'Its task is gone. Your words are kept here.', main: back }
+    if (elsewhere(target.id)) return { icon: 'message-square', title: 'Follow-up not sent', why: 'Its task is open in another window. Add it there, or copy the words.', main: open(target) }
+    return { icon: 'message-square', title: 'Follow-up not sent', why: 'Its task opened in another window before it went. Add it when you’re ready.',
+      main: { t: 'Add to the task', icon: 'arrow-right', do: () => { if (giveBack(target.id, c.text, files(c), true)) { removeCopy(c); go({ at: 'chat', task: target.id }) } else say('Couldn’t add it, the disk may be full. Your copy stays here') } } }
   }
-  if (found) return { icon: 'arrow-up' as IconName, title: 'Your message started a task', why: 'There was no reply to confirm it. Check the task before you send it again.', main: open(found), more: back }
-  if (found === null) return { icon: 'arrow-up' as IconName, title: 'Your message wasn’t sent', why: 'No task started with it. Put it back in the box to send it again.', main: back }
-  return { icon: 'arrow-up' as IconName, title: 'Not confirmed as sent', why: 'There was no reply to confirm it. Check your tasks before you send it again.', main: back }
+  if (found) return { icon: 'check', title: 'Your message started a task', why: 'The reply never came, so Savrion kept this copy. Check the task before you send it again.', main: open(found), more: back }
+  const who = c.where?.agent ? agentName(c.where.agent) : 'the agent'
+  if (found === null) return { icon: 'arrow-up', title: 'Your message wasn’t sent', why: `No task started with it, so nothing reached ${who}. Put it back in the box to send it.`, main: back }
+  // Searching finds the words in every chat, also in a task that was renamed since.
+  const look: Step = { t: 'Search your chats', icon: 'search', do: () => { search.text = firstLine(c).slice(0, 80); openSearch() } }
+  return { icon: 'arrow-up', title: 'Not confirmed as sent', why: 'Savrion can’t tell whether it went. Search your chats for it before you send it again.', main: c.text ? look : back, more: c.text ? back : undefined, live: true }
 }
 
-function Where({ c }: { c: Copy }) {
+/// Where it went: the task it started or belongs to, else where it was going.
+function Where({ c, task, found }: { c: Copy; task?: Task; found: boolean }) {
+  const name = (p?: string) => p ? world.projects.get(p)?.name : 'No folder'
+  if (task) return <p className="rc-to task"><span>{found ? 'Started' : 'For'}</span><Mark s={signOf(task.state)} /><b dir="auto" title={task.title}>{task.title}</b>
+    <span className="rc-m">{[name(task.project), agentName(task.agent)].filter(Boolean).join(' · ')}</span></p>
+  if (c.source && c.source !== 'Earlier draft') return <p className="rc-to"><span>Added for</span><b title={c.source}>{c.source}</b></p>
   const w = c.where
   if (!w?.agent) return null
-  const project = w.project ? world.projects.get(w.project)?.name : 'No folder', a = world.agents.find(x => x.kind === w.agent)
-  const account = a?.accounts && a.accounts.length > 1 ? a.accounts.find(x => x.id === w.account)?.name : undefined
-  return <p className="rc-to"><span>To</span><AgentLogo a={w.agent} z={14} /><b>{[agentName(w.agent), modelOf(w.agent, w.model ?? null)?.name, account].filter(Boolean).join(' · ')}</b>{project && <><i aria-hidden>·</i><span title={project}>{project}</span></>}</p>
+  const a = world.agents.find(x => x.kind === w.agent), account = a?.accounts && a.accounts.length > 1 ? a.accounts.find(x => x.id === w.account)?.name : undefined
+  return <p className="rc-to"><span>To</span><AgentLogo a={w.agent} z={14} /><b>{[agentName(w.agent), modelOf(w.agent, w.model ?? null)?.name, account].filter(Boolean).join(' · ')}</b>
+    {w.project !== undefined && <span className="rc-m">{name(w.project)}</span>}</p>
 }
 
 function Card({ c, n }: { c: Copy; n: number }) {
@@ -98,8 +114,9 @@ function Card({ c, n }: { c: Copy; n: number }) {
   const [whole, setWhole] = useState(false), tall = c.text.split('\n').length > 6 || c.text.length > 520
   // A second click while it leaves or moves does nothing. Opening a task can be pressed again.
   const once = (f: () => unknown) => () => { if (done.current) return; done.current = true; if (f() === false) done.current = false }
-  const main = p.main.t === 'Open task' ? p.main.do : once(p.main.do)
-  const away = once(() => { setGoing(true); setTimeout(() => discard(c), calm() ? 0 : 200) })
+  // Opening a task or searching can be pressed again.
+  const main = p.main.t === 'Open task' || p.main.icon === 'search' ? p.main.do : once(p.main.do)
+  const away = once(() => { setGoing(true); setTimeout(() => discard(c), calm() ? 0 : 260) })
   const right = (e: MouseEvent) => { if ((e.target as Element).closest('textarea')) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }
   const items: MenuItem[] = [{ t: p.main.t, icon: p.main.icon, do: main }]
   if (p.more) items.push({ t: p.more.t, icon: p.more.icon, do: once(p.more.do) })
@@ -108,28 +125,24 @@ function Card({ c, n }: { c: Copy; n: number }) {
   const id = useId()
   return <section data-recovered-start data-state={c.source ? 'file' : c.kind ?? (found ? 'found' : found === null ? 'unsent' : 'unsure')} className={cx('rc', going && 'leaving')} aria-labelledby={id} onContextMenu={right} style={{ '--n': n } as CSSProperties}>
     <div className="rc-h">
-      <span className={cx('rc-mark', checks && found !== null && 'live')} aria-hidden><Icon n={p.icon} z={15} /></span>
+      <span className={cx('rc-mark', p.live && 'live')} aria-hidden><Icon n={p.icon} z={15} /></span>
       <div className="rc-t"><h3 id={id}>{p.title}</h3><p>{p.why}</p></div>
       {c.at && <time dateTime={c.at} title={new Date(c.at).toLocaleString()}>{clock(c.at)}</time>}
     </div>
     {notOnDisk() && <p className="rc-disk" role="alert"><Icon n="triangle-alert" z={14} />Only in this window: Savrion couldn’t save it, the disk may be full. Copy the words before you close Savrion.</p>}
-    <div className={cx('rc-q', tall && !whole && 'clamp')}>
+    {(c.text || list.length > 0 || bad > 0) && <div className={cx('rc-q', tall && !whole && 'clamp')}>
       {c.text && <textarea readOnly aria-label={c.kind === 'follow' ? 'Follow-up you wrote' : 'Message you wrote'} value={c.text} dir="auto" rows={1} spellCheck={false} />}
       {tall && <button type="button" className="rc-more" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? 'Show less' : 'Show all'}<Icon n="chevron-down" z={13} /></button>}
       {list.length > 0 && <Chips files={list} />}
       {bad > 0 && <small className="rc-bad"><Icon n="triangle-alert" z={13} />{bad === 1 ? 'One attachment can’t be read' : `${bad} attachments can’t be read`}</small>}
-      {!task && <Where c={c} />}
-    </div>
-    {task && <div className="rc-found">
-      <Mark s={signOf(task.state)} />
-      <span><b dir="auto" title={task.title}>{task.title}</b><small>{[task.project ? world.projects.get(task.project)?.name : 'No folder', agentName(task.agent), found && 'started ' + clock(task.created)].filter(Boolean).join(' · ')}</small></span>
-      <B k="pri" h={30} onClick={main} after={<Icon n="arrow-right" z={14} />}>{p.main.t}</B>
     </div>}
+    <Where c={c} task={task} found={!!found} />
     <div className="rc-a">
-      {!task && <B k="pri" h={30} icon={p.main.icon} onClick={main}>{p.main.t}</B>}
-      {p.more && <B h={30} icon={p.more.icon} onClick={once(p.more.do)}>{p.more.t}</B>}
+      <B k="pri" className="rc-go" h={30} icon={p.main.icon === 'arrow-right' ? undefined : p.main.icon} after={p.main.icon === 'arrow-right' && <Icon n="arrow-right" z={14} />} onClick={main}>{p.main.t}</B>
+      {p.more && <B k="gho" h={30} icon={p.more.icon} onClick={once(p.more.do)}>{p.more.t}</B>}
       <span className="gap" />
-      {c.text && <CopyB lab="Copy text" text={() => c.text} h={30} />}
+      {/* When it isn't saved, copying is the step that keeps the words: it says so in words. */}
+      {c.text && (notOnDisk() ? <B k="gho" h={30} icon="copy" onClick={() => copyText(c.text)}>Copy text</B> : <CopyB lab="Copy text" text={() => c.text} h={30} />)}
       <B k="gho" h={30} icon="trash" onClick={away}>Discard</B>
     </div>
     {menu && <Menu label="Kept message" className="at" style={{ left: menu.x, top: menu.y }} items={items} close={() => setMenu(null)} />}
@@ -151,9 +164,9 @@ export function Check({ task }: { task: string }) {
   if (!c) return null
   return <div className="strip rc-check" role="status">
     <span className="rc-mark sm" aria-hidden><Icon n="check" z={13} /></span>
-    <span className="rc-ct"><b>Your message from {clock(c.at)} started this task</b><small>New task still holds a copy. If you see the message here, it isn’t needed.</small></span>
+    <span className="rc-ct"><b>Your message from {clock(c.at)} started this task</b><small>New task still keeps a copy of “<span dir="auto">{firstLine(c)}</span>”. If you see it in this chat, the copy isn’t needed.</small></span>
     <span className="gap" />
     <B k="gho" h={30} onClick={() => { kept.add(c); again(n => n + 1) }}>Keep copy</B>
-    <B k="pri" h={30} onClick={() => { if (gone.current !== c) { gone.current = c; discard(c) } }}>Discard copy</B>
+    <B k="pri" className="rc-go" h={30} onClick={() => { if (gone.current !== c) { gone.current = c; discard(c) } }}>Discard copy</B>
   </div>
 }

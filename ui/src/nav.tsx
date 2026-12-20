@@ -72,7 +72,8 @@ function AutosNav() {
 
 export type Recent = { id: Id; at: string }
 export const sSearch = new Signal()
-export const search = { open: false }
+/// `text`: words to look for when it opens, such as a message that may have been sent.
+export const search: { open: boolean; text?: string } = { open: false }
 export const toggle = (on: boolean) => { if (search.open === on) return; search.open = on; sSearch.fire() }
 /// A window with one chat has no search. The main one comes forward with it.
 export const openSearch = () => { if (mine) void shell()?.windows?.({ do: 'go', task: null, go: { search: true } }); else toggle(true) }

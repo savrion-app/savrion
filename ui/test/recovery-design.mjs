@@ -52,8 +52,9 @@ await withEdge(async p => {
   const center = sel => p.run(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }, sel)
   const mouse = async (type, [x, y], button = 'none') => p.cdp('Input.dispatchMouseEvent', { type, x, y, button, clickCount: button === 'none' ? 0 : 1 })
 
-  const unsent = { text: 'On mobile, the menu covers the headline. Can you fix the spacing?', files: ['C:\\Users\\sam\\Pictures\\mobile-header.png'], kind: 'first', ago: 0.05, where: 'claude' }
-  const started = { text: 'Upgrade to Vite 8\nMove the build to Vite 8 and check that the page still loads on old iPads.', files: [], kind: 'first', ago: 0.02, where: 'claude' }
+  const unsent = { text: 'On mobile, the menu covers the headline. Can you fix the spacing?', files: ['C:\\Users\\sam\\Pictures\\mobile-header.png'], kind: 'first', ago: 0.1, where: 'claude' }
+  // The demo task began a minute before the page opened. The message went a few seconds before that.
+  const started = { text: 'Upgrade to Vite 8\nMove the build to Vite 8 and check that the page still loads on old iPads.', files: [], kind: 'first', ago: 63 / 3600, where: 'claude' }
   const many = { text: long, files: ['C:\\Users\\sam\\Pictures\\mobile-header.png', 'C:\\Users\\sam\\Pictures\\mobile-landscape.png', 'C:\\Users\\sam\\Documents\\Pages with the header.xlsx', 'C:\\Users\\sam\\Documents\\Brand guide 2026.pdf', 'C:\\Users\\sam\\notes.txt'], kind: 'first', ago: 0.05, where: 'codex' }
   const follow = { text: 'Also keep the old export button for one more release.', files: [], kind: 'follow', ago: 0.2, task: 'Fix double charge' }
   const file = { text: '', files: ['C:\\Users\\sam\\Pictures\\receipt.png'], source: 'tidepool · Claude · Work', ago: 0.4 }
@@ -65,8 +66,8 @@ await withEdge(async p => {
       assert.match(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), /wasn.t sent/)
       await shot(`${theme}${w}-1-not-sent`)
       await show({ theme, width, copies: [started] })
-      await until(p, () => document.querySelector('.rc-found'), 'the task it started')
-      assert.match(await p.run(() => document.querySelector('.rc-found').innerText), /Upgrade to Vite 8/)
+      await until(p, () => document.querySelector('.rc-to.task'), 'the task it started')
+      assert.match(await p.run(() => document.querySelector('.rc-to.task').innerText), /Started.*Upgrade to Vite 8/s)
       await settle()
       await shot(`${theme}${w}-2-started-a-task`)
       await show({ theme, width, copies: [many] })
@@ -78,8 +79,8 @@ await withEdge(async p => {
     }
     // Hover, keyboard focus, right click and the steps after a choice.
     await show({ theme, copies: [started] })
-    await until(p, () => document.querySelector('.rc-found .b.pri'), 'Open task')
-    await mouse('mouseMoved', await center('.rc-found .b.pri'))
+    await until(p, () => document.querySelector('.rc .b.rc-go'), 'Open task')
+    await mouse('mouseMoved', await center('.rc .b.rc-go'))
     await wait(250)
     await shot(`${theme}-5-hover-open-task`)
     await mouse('mouseMoved', [5, 5])
@@ -97,7 +98,7 @@ await withEdge(async p => {
     await shot(`${theme}-7-right-click`)
     await p.key('Escape')
     // Open the task: the chat asks whether the copy can go.
-    await p.run(() => document.querySelector('.rc-found .b.pri').click())
+    await p.run(() => document.querySelector('.rc .b.rc-go').click())
     await until(p, () => document.querySelector('.dock .rc-check'), 'check in the chat')
     await settle()
     await shot(`${theme}-8-chat-check`)
@@ -127,6 +128,13 @@ await withEdge(async p => {
     assert.equal(await p.run(() => document.querySelectorAll('.toast').length), 1)
     assert.equal(await p.run(() => JSON.parse(localStorage['draft:starting']).length), 1)
     await shot(`${theme}-11-discard-undo`)
+    // Savrion can't tell: the step searches every chat for the words, nothing is sent.
+    await show({ theme, copies: [legacy] })
+    await p.run(() => document.querySelector('.rc .b.rc-go').click())
+    await until(p, () => document.querySelector('.find-h input')?.value === 'Rename the settings page to Preferences everywhere.', 'search with the words')
+    await wait(400)
+    await shot(`${theme}-13-search`)
+    await p.key('Escape')
     // A full disk: the copy stays in this window and says so, in words and with a warning mark.
     await show({ theme, copies: [unsent, legacy] })
     await p.run(() => {
@@ -135,6 +143,7 @@ await withEdge(async p => {
       ;[...document.querySelectorAll('[data-recovered-start]')[1].querySelectorAll('.b')].find(b => b.innerText === 'Discard').click()
     })
     await until(p, () => document.querySelector('.rc-disk'), 'not saved warning')
+    await p.run(() => document.querySelector('.toast .b[aria-label=Close], .toast button:last-child')?.click())
     await wait(400)
     await shot(`${theme}-12-disk-full`)
   }

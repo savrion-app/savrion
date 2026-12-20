@@ -218,8 +218,8 @@ function StartForm({ reset }: { reset: () => void }) {
             void open()
             return true
           }} />
-        <RecoveredStarts />
         {p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
+        <RecoveredStarts />
         {first && <FirstWays set={setPid} />}
       </div>
       <AddProject done={(x) => setPid(x.id)} />

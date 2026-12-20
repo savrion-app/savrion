@@ -34,7 +34,7 @@ export function followStart() {
   let accepted: { id: string; before: Draft; last: Draft } | undefined
   let recovery: ReturnType<typeof keepFollowUp> | undefined
   let saved = version()
-  const token = crypto.randomUUID(), at = new Date().toISOString()
+  const token = crypto.randomUUID(), at = request.at ?? new Date().toISOString()
   const record = () => {
     if (saved && !keep.set(interrupted, { token, text: first.text, follow, context: saved.slice(1), at })) say('Check your draft before sending again if the app closes')
   }

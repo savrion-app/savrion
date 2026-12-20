@@ -804,7 +804,7 @@ for (const part of ['list', 'copy']) test('recovered drafts stay readable with a
 test('a kept first message finds only the task it started', async () => {
   const { startedBy } = await load('recovery-card.tsx'), { world } = store
   const was = new Map(world.tasks), ready = world.ready, at = Date.parse('2026-12-20T14:00:00Z')
-  const task = (id, title, created, o = {}) => world.tasks.set(id, { id, title, created: new Date(created).toISOString(), project: 'p1', deleted: null, ...o })
+  const task = (id, title, created, o = {}) => world.tasks.set(id, { id, title, created: new Date(created).toISOString(), project: 'p1', agent: 'claude', deleted: null, ...o })
   try {
     world.tasks.clear()
     const copy = { text: '\n  On mobile, the menu covers the headline and everything below it moves down too far.\nMore', files: [], at: new Date(at).toISOString(), where: { project: 'p1' } }
@@ -814,13 +814,23 @@ test('a kept first message finds only the task it started', async () => {
     assert.equal(startedBy(copy), null)
     task('old', 'On mobile, the menu covers the headline and everything below…', at - 3600_000)
     task('elsewhere', 'On mobile, the menu covers the headline and everything below…', at + 5000, { project: 'p2' })
+    task('too-late', 'On mobile, the menu covers the headline and everything below…', at + 600_000)
+    task('codex', 'On mobile, the menu covers the headline and everything below…', at + 2000, { agent: 'codex' })
+    // Older, in another folder, minutes later, or for another agent: no task began with it, so it wasn't sent.
+    assert.equal(startedBy({ ...copy, where: { project: 'p1', agent: 'claude' } }), null, 'older, other folder, too late or other agent')
+    world.tasks.delete('codex')
+    // A task from that moment and place with other words, maybe renamed since, or one deleted since: Savrion can't tell.
     task('gone', 'On mobile, the menu covers the headline and everything below…', at + 2000, { deleted: new Date(at).toISOString() })
+    assert.equal(startedBy(copy), undefined, 'deleted since')
+    world.tasks.delete('gone')
     task('other', 'Fix the spacing', at + 1000)
-    assert.equal(startedBy(copy), null, 'older, other folder, deleted or other words')
+    assert.equal(startedBy(copy), undefined, 'other words from that moment')
     task('later', 'On mobile, the menu covers the headline and everything below…', at + 9000)
     task('it', 'On mobile, the menu covers the headline and everything below…', at + 3000)
     assert.equal(startedBy(copy)?.id, 'it')
+    assert.equal(startedBy({ ...copy, where: { project: 'p1', agent: 'claude' } })?.id, 'it')
     assert.equal(startedBy({ ...copy, at: undefined }), undefined, 'older copies have no time')
+    world.tasks.clear()
     assert.equal(startedBy({ text: '', files: ['C:\\pics\\header.png'], at: copy.at, where: null }), null)
     task('file', 'header.png', at + 100, { project: '' })
     assert.equal(startedBy({ text: '', files: ['C:\\pics\\header.png'], at: copy.at, where: null })?.id, 'file')

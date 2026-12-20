@@ -142,15 +142,22 @@ export function addBack(copy: Copy) { read().push({ ...copy, revision: crypto.ra
 export const shown = (c: Copy) => c !== waiting && typeof c?.text === 'string' && Array.isArray(c.files)
 export const unsure = (c: Copy) => shown(c) && !c.source && (c.kind ?? 'first') === 'first'
 // The view loads by itself, only when there is a copy. The data stays here.
-const view = () => import('./recovery-card'), Cards = lazy(view), Check = lazy(() => view().then(m => ({ default: m.Check })))
+// It starts loading with the app when a copy is saved, so the cards are there with the first
+// picture of the screen and nothing below them moves.
+let card: typeof import('./recovery-card') | undefined
+const view = () => import('./recovery-card').then(m => { if (!card) { card = m; changed.fire() } return m })
+const Cards = lazy(view), Check = lazy(() => view().then(m => ({ default: m.Check })))
+try { if (typeof document === 'object' && localStorage.getItem(key) !== null) void view().catch(() => undefined) } catch { /* no storage */ }
 export function RecoveredStarts() {
   useSignal(changed)
   const all = read().filter(shown)
-  return all.length > 0 && <Suspense fallback={null}><Cards all={all} /></Suspense>
+  if (!all.length) return false
+  return card ? <card.default all={all} /> : <Suspense fallback={null}><Cards all={all} /></Suspense>
 }
 /// In a chat that a first message may have started.
 export function Checking({ task }: { task: string }) {
   useSignal(changed)
-  return read().some(unsure) && <Suspense fallback={null}><Check task={task} /></Suspense>
+  if (!read().some(unsure)) return false
+  return card ? <card.Check task={task} /> : <Suspense fallback={null}><Check task={task} /></Suspense>
 }
 export { changed as recoveryChanged }

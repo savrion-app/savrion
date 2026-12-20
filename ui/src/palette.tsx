@@ -223,7 +223,7 @@ const near = (text: string, q: string) => { const t = text.replace(/\s+/g, ' ').
 
 function Window({ close }: { close: () => void }) {
   useWorld(); useSignal(sAny)
-  const [text, setText] = useState(''), [at, setAt] = useState(0), input = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), alt = useRef<(() => void)[]>([])
+  const [text, setText] = useState(() => { const t = search.text ?? ''; search.text = undefined; return t }), [at, setAt] = useState(0), input = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), alt = useRef<(() => void)[]>([])
   const q = text.trim(), p = here(), heard = useSaid(q), [every, setEvery] = useState('')
   const task = (t: Task, end?: string): Hit => t.deleted ? {
     key: t.id, lead: <span className="dim"><Icon n="trash" z={15} /></span>, name: t.title, sub: `${placeName(t)}, ${says(t)}`, go: 'Bring back',

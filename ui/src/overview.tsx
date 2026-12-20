@@ -526,8 +526,8 @@ function DayOne() {
           }
           return true
         }} />}
-      <RecoveredStarts />
       {!full && p && <WorksPick works={works ?? p.works ?? 'folder'} set={setWorks} />}
+      <RecoveredStarts />
       {/* A folder isn't a step: without one everything works. So there is only a count while an agent isn't ready. */}
       <h2 className="ov-h">{rows.every(([ok]) => ok) ? <span>Ready</span> : <><span>Set up</span><em>{rows.filter(([ok]) => ok).length} of {rows.length}</em><i className="ov-segs" aria-hidden>{rows.map(([ok], i) => <i key={i} className={ok ? 'in' : undefined} />)}</i></>}</h2>
       {rows.map(([ok, t, s, b], i) => <div key={i} className="ov-set">{ok ? <Mark s="ready" /> : <svg className="i" role="img" aria-label="Not yet" width="14rem" height="14rem" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.4" stroke="var(--chk)" strokeWidth="1.2" /></svg>}<b title={t}>{t}</b><span title={s}>{s}</span>{b}</div>)}
