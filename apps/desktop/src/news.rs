@@ -604,6 +604,8 @@ mod tests {
             kept: vec![],
             capped: None,
             goes_on: None,
+            head: None,
+            behind: None,
         }
     }
 

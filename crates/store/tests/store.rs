@@ -101,6 +101,8 @@ fn task(name: &str) -> Task {
         capped: None,
         kept: vec![],
         goes_on: None,
+        head: None,
+        behind: None,
     }
 }
 

@@ -492,7 +492,7 @@ setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: num
 /**
  * It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. 
  */
-solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
+solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
 /**
  * Used once. 
  */
@@ -931,6 +931,12 @@ export type GoesOn = {
  * When. None: no limit stopped it now, or Savrion doesn't know when that one starts again.
  */
 at?: string | null, };
+
+/**
+ * What is open in a folder of the user. `branch` None: no branch is open (Git calls it a detached HEAD), and `commit`
+ * says where it is instead: the short commit id. A new repository without commits has a branch and no commit.
+ */
+export type Head = { branch: string | null, commit?: string | null, };
 
 /**
  * Something that a command was going to delete and that Savrion moved away first. Only the user deletes it for good.
@@ -1664,7 +1670,7 @@ setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: num
 /**
  * It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. 
  */
-solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
+solve?: boolean, } } | { "cmd": "github.draft", "args": { task: string, } } | { "cmd": "task.pull", "args": { task: string, seen: string, repo: string, branch_repo: string, branch: string, into: string, title: string, text: string, message: string, leave: Array<string>, reviewers: Array<string>, draft: boolean, } } | { "cmd": "task.push", "args": { task: string, seen: string, branch_repo: string, branch: string, message: string, leave: Array<string>, after: string | null, } } | { "cmd": "github.signin", "args": Record<symbol, never> } | { "cmd": "github.signin.stop", "args": Record<symbol, never> } | { "cmd": "task.solve", "args": { task: string, text?: string | null, } } | { "cmd": "task.solve.back", "args": { task: string, } } | { "cmd": "git.look", "args": { task?: string | null, } } | { "cmd": "clash.answer", "args": { id: string, first: string | null, text?: string | null, } } | { "cmd": "project.pull", "args": { project: string, } } | { "cmd": "file.keep", "args": { name: string, data: string, } } | { "cmd": "file.look", "args": { file: string, 
 /**
  * Used once. 
  */
@@ -2110,7 +2116,20 @@ kept?: Array<KeptPart>,
 /**
  * The user switched on that it goes on by itself after a limit. See `task.goes_on`.
  */
-goes_on?: GoesOn | null, };
+goes_on?: GoesOn | null, 
+/**
+ * For a task in the user's own folder (`works` is `folder`): what is open in that folder now. None: not known yet,
+ * or the folder has no Git of its own. Only for tasks that did something since the engine started, or that a window
+ * named in `git.look`. Looked at again after each turn, when a window connects or sends `git.look`, and otherwise
+ * every 30 seconds while a window is open. Only shown, and never saved.
+ */
+head?: Head | null, 
+/**
+ * For a task in its own copy: how many commits the project's branch (`Project::base`) has that the copy doesn't.
+ * 0: up to date. None: not known yet, merged, archived, or it can't be told, such as for a copy of a pull request or
+ * of a folder without Git. Looked at like `head`. Only shown, and never saved.
+ */
+behind?: number | null, };
 
 /**
  * Two tasks with a copy of their own that change the same lines, so the second can't merge after the first. One question

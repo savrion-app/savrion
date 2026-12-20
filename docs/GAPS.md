@@ -260,6 +260,10 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - "Get what's new from GitHub" is all or nothing. When it clashes with your own commits or with files you didn't commit, you get the list, and bringing it together is for you, with Git. No agent does that in your own folder yet. New versions of links and repositories inside the project are refused there too.
 - Review shows the result of combining changes. Once the files are in the copy, you can stop the agent and finish editing there.
 
+## Where a task stands, and Done when
+- `Task::head` and `Task::behind` (see PARTS, "Where a task stands") are tested with temporary repositories and the pretend agent, not yet in the real window. A branch switched outside Savrion shows within 30 seconds, or at once when the window sends `git.look`. A copy that began more than 5,000 commits ago, or from a pull request, has no count. The count is of commits on the project's branch, not whether they touch the same files: clashes say that.
+- Ticks for the "Done when" points of a plan don't exist yet. `PlanParts::done_when` is the plan's own text, and the agent's own steps (`todo` with `open`, `doing`, `done`) aren't linked to those points, so nothing can say which point is met without guessing. A proposal: when a plan is approved, split `done_when` into points (`PlanParts::points: Vec<String>`, one per list item), and tell the agent in the plan's approval to report each one with the existing todo list, using the point's text as the item. The engine then sets `Task::met: Vec<bool>` from todo items whose text matches a point exactly and whose state is `done`. A check the user runs (`task.checks.run`) could tick a point that names that command. Until then the panel shows the points without ticks.
+
 ## Chats: bringing them over, searching, and Later
 - Import tests use sample histories from simulated sessions and constructed examples. Coverage of older or unusual chat formats is incomplete.
 - Imports use Claude Code and Codex session files. Conversations stored only in third-party app indexes are unavailable.

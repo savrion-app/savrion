@@ -52,6 +52,7 @@ mod scan;
 mod shift;
 mod solve;
 mod some;
+mod stand;
 mod start;
 mod sys;
 mod tree;

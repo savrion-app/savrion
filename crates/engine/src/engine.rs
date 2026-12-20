@@ -470,6 +470,10 @@ impl Engine {
                 self.later(to, move |e| e.clashes.answer(e, &id, first, text))
             }
             ProjectPull { project } => self.later(to, move |e| crate::clashes::bring(e, &project)),
+            GitLook { task } => {
+                self.clashes.look_at(task);
+                to.reply(Ok(Reply::Done));
+            }
             GithubDraft { task } => self.later(to, move |e| {
                 let draft = e.pulls.draft(e, &task)?;
                 Ok(Reply::PullDraft { draft })
@@ -884,6 +888,28 @@ impl Engine {
     }
 
     /// The worker of a task. It starts when it's first needed.
+    /// If the task has a worker now: it did something since the engine started.
+    pub(crate) fn has_worker(&self, id: &Id) -> bool {
+        lock(&self.workers).get(id).is_some_and(|w| !w.is_closed())
+    }
+
+    /// `Task::head` and `Task::behind`, only shown. A task without a worker doesn't get one for this: the task in the hub
+    /// changes, and a worker that starts later begins with that.
+    pub(crate) fn stands(&self, id: &Id, head: Option<Head>, behind: Option<u32>) {
+        let workers = lock(&self.workers);
+        let call = Call::TaskStands { task: id.clone(), head: head.clone(), behind };
+        if let Some(w) = workers.get(id).filter(|w| !w.is_closed())
+            && w.send((call, nobody())).is_ok()
+        {
+            return;
+        }
+        // While `workers` is held no worker can start with the task as it was.
+        if let Some(mut task) = self.hub.task(id) {
+            (task.head, task.behind) = (head, behind);
+            self.hub.update_task(task);
+        }
+    }
+
     fn worker(self: &Arc<Self>, id: &Id) -> Option<UnboundedSender<(Call, Asker)>> {
         let mut workers = lock(&self.workers);
         if let Some(w) = workers.get(id).filter(|w| !w.is_closed()) {
@@ -1550,6 +1576,8 @@ impl Engine {
             capped: None,
             kept: vec![],
             goes_on: None,
+            head: None,
+            behind: None,
         };
         let extra = Extra {
             session: None,

@@ -13,6 +13,14 @@ pub enum WorksIn {
     Alone,
 }
 
+/// What is open in a folder of the user. `branch` None: no branch is open (Git calls it a detached HEAD), and `commit`
+/// says where it is instead: the short commit id. A new repository without commits has a branch and no commit.
+#[derive(Eq)]
+pub struct Head {
+    pub branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub commit: Option<String>,
+}
+
 /// A file that another task in the same folder changed too.
 #[derive(Eq)]
 pub struct AlsoChanged { pub path: String, pub task: Id }
