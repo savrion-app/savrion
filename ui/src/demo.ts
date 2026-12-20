@@ -311,7 +311,7 @@ function full() {
   }
   if (on('away')) { const t = task(tide, 'Clean up the exports', 'claude', { setting: 'on_its_own' }); me(t, 'Throw away the old exports.'); awayDemo(t, ev, done, me, asks, two(), on('soon')) }
   const many = task(tide, 'Keys for old orders'); story(many, 'fixed'); asks(many, choice())
-  pass(300); const ready = task(tide, 'Fix double charge on retry'); story(ready, 'fixed'); put(ready, [...fix(), lock()]); set(ready, { state: 'ready', checks: [{ kind: 'test', command: 'pnpm test payments', step: 'demo', ok: true, code: 0, at: now(), ms: 3200, edited_after: false, by: 'agent' as const }, ...(on('failcheck') ? [{ kind: 'types' as const, command: 'pnpm tsc --noEmit', step: 'demo2', ok: false, code: 2, at: now(), ms: 5100, edited_after: true, by: 'agent' as const }] : [])] })
+  pass(300); const ready = task(tide, 'Fix double charge on retry'); story(ready, 'fixed'); put(ready, [...fix(), lock()]); set(ready, { state: 'ready', checks: [{ kind: 'test', command: 'pnpm test payments', step: 'demo', ok: true, code: 0, at: now(), ms: 3200, edited_after: false, by: 'agent' as const }, ...(on('failcheck') || on('failnow') ? [{ kind: 'types' as const, command: 'pnpm tsc --noEmit', step: 'demo2', ok: false, code: 2, at: now(), ms: 5100, edited_after: !on('failnow'), by: 'agent' as const }] : [])] })
   if (on('big')) { put(ready, [big(10_000), ...fix()]) }
   past = false
   const work = task(tide, 'Upgrade to Vite 8'); past = true; clock = Date.now() - 60_000; story(work, 'fixed'); me(work, 'Now move the build to Vite 8, and check that the page still loads.'); for (const s of ['vite.config.ts', 'package.json', 'index.html']) did(work, step('read', s), 300)

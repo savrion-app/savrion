@@ -8,6 +8,8 @@ export const icons = {
   "check": "<path d='M20 6 9 17l-5-5' />",
   "chevron-down": "<path d='m6 9 6 6 6-6' />",
   "chevron-right": "<path d='m9 18 6-6-6-6' />",
+  "chevrons-down": "<path d='m7 6 5 5 5-5' /><path d='m7 13 5 5 5-5' />",
+  "chevrons-up": "<path d='m17 11-5-5-5 5' /><path d='m17 18-5-5-5 5' />",
   "chevrons-up-down": "<path d='m7 15 5 5 5-5' /><path d='m7 9 5-5 5 5' />",
   "compass": "<circle cx='12' cy='12' r='10' /><path d='m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z' />",
   "copy": "<rect width='14' height='14' x='8' y='8' rx='2' ry='2' /><path d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' />",

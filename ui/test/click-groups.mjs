@@ -18,7 +18,7 @@ const tests = [
   'overview-helpers', 'overview-actions', 'pull-change-warning', 'settings-loading', 'schedule-workplace', 'schedule-owner', 'schedule-next-time', 'schedule-remount', 'schedule-edit', 'scheduled-helper', 'settings-shortcut-search',
   'plugins-attention', 'startup-chat',
   'detached-close', 'schedule-destination', 'schedule-returned', 'startup-stall', 'glass-contrast',
-  'palette-draft', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'overview-handoff', 'overview-owner', 'schedule-retry', 'back', 'motion', 'first-crash',
+  'palette-draft', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'overview-handoff', 'overview-owner', 'schedule-retry', 'back', 'motion', 'first-crash', 'review-keys',
 ]
 const [mode, part] = process.argv.slice(2)
 const list = mode === '--list'

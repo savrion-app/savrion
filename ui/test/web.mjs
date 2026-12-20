@@ -22,7 +22,8 @@ await withEdge(async (p) => {
   // Nothing to show: no tab. A link to this computer opens here, another one doesn't.
   await open('plainly'); assert.equal(await n('[data-tab=web]'), 0)
   await open('runs&nobrowser'); assert.equal(await n('[data-tab=web]'), 0); await click('.runs .b', 'Open'); assert.deepEqual(await p.run('window.opened'), ['http://localhost:5173/'])
-  await open('site'); assert.equal((await p.run('window.browsed')).length, 0, 'nothing is made before the first use')
+  // Reading the last picture (for Run it in Review) is a file read: it makes nothing.
+  await open('site'); assert.equal((await p.run('window.browsed')).filter((x) => x.do !== 'last').length, 0, 'nothing is made before the first use')
   await click('.runs .b', 'Open'); await until(p, `document.querySelector('[data-tab=web][aria-selected=true]')`, 'the tab'); await until(p, fits, 'the page in its place')
   assert.equal(await p.run('window.opened'), undefined); assert.equal(await p.run(`document.querySelector('.web-a input').value`), 'localhost:5173')
   await wait(400); await shot('page')

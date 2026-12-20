@@ -7,6 +7,7 @@ import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
 import { TitleBar } from './frame'
 import { Planet } from './kit/planet'
 import { AgentLogo, ago, B, base, clock, count, cx, fileIcon, Icon, Mark, Menu, type MenuItem, Pm, Ring, signOf } from './kit/kit'
+import type { IconName } from './kit/icons'
 import { Views } from './ghkit'
 import { part, piece } from './part'
 import { asked, hold, openSearch, ovOnly, OwnIcon, useAnswers, when } from './nav'
@@ -19,13 +20,13 @@ import { firstSchedule, firstTime, localTime, scheduleLabel, unanswered } from '
 import { addProject, startMessage } from './start'
 import { SignB, SignMore } from './signs'
 import { LaterFold } from './later'
-import { agentName, agentPrefs, autos, busy, keep, modelOf, needsYou, sAny, sAutos, shelved, Signal, useSignal, useWorld, world } from './store'
-import { clashing, markOf, mergeNow, taskItems } from './tasks'
+import { agentName, agentPrefs, ask, autos, busy, keep, modelOf, needsYou, sAny, sAutos, shelved, Signal, useSignal, useWorld, world } from './store'
+import { clashing, intoOf, markOf, mergeNow, taskItems } from './tasks'
 import { keyOf, listTime } from './theme'
 import { FromNowOn, MoreLines, useSeen, Wants } from './wants'
-import type { AgentKind, Id, Limit, Project, Question, Task, WorksIn } from './types'
+import type { AgentKind, Id, Limit, Problem, Project, Question, Task, WorksIn } from './types'
 import { FolderPick, WorksPick } from './where'
-import { away, CHATS, groupOf, placeName } from './works'
+import { away, CHATS, direct, groupOf, placeName } from './works'
 import { accountName, accountOf, eachAccount, rateKey } from './accounts'
 import { fullest, runsOut, usageWords, validHoldTime } from './usage'
 import { act, calm, go, isLight, layerOpen, looked, move, narrow, navigationRequest, openTask, say, useUi, view, waitingTasks } from './ui'
@@ -138,15 +139,47 @@ type Open = (t: Task, x: number, y: number) => void
 const Name = ({ t, p }: { t: Task; p?: string }) => <><span className="ov-t" dir="auto" title={t.title}>{t.title}</span>{p && <small className="ov-p" title={p}>{p}</small>}</>
 const Time = ({ at }: { at: string }) => <span className="ov-time" title={clock(at)}>{listTime(at)}</span>
 const right = (t: Task, menu: Open) => (e: React.MouseEvent) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); menu(t, e.clientX || r.left + 40, e.clientY || r.bottom) }
+/// Whose work it is and how much it changed, at the same place in every row, so that the eye can run down the list.
+const Meta = ({ t }: { t: Task }) => <span className="ov-meta"><AgentLogo a={t.agent} /><Pm a={t.lines.added} d={t.lines.removed} /></span>
+/// Checks that failed on the newest changes. An older result isn't about what you would merge now.
+const failedChecks = (t: Task) => (t.checks ?? []).filter((c) => !c.edited_after && !c.ok).length
+/// Merges what the task changed, as the engine lists it now, with the usual 10 seconds to undo. A clash, running checks or a
+/// missing Git name go to the place where they are solved.
+async function mergeFrom(t: Task) {
+  if (clashing(t)) return go({ at: 'chat', task: t.id })
+  if (t.running_checks) return say('Merge waits until your checks are done')
+  if (t.problem?.kind === 'git_name') return go({ at: 'review', task: t.id })
+  const a = await ask({ cmd: 'task.files', args: { task: t.id, from: null } }).catch((p: Problem) => { say(p.text); return null })
+  if (a?.is !== 'files' || !a.state) return
+  looked(t)
+  await ask({ cmd: 'task.merge', args: { task: t.id, seen: a.state, message: null } }).catch((p: Problem) => (p.kind === 'git_name' || p.detail ? go({ at: 'review', task: t.id }) : say(p.text)))
+}
+/// A button of a row. With less room only its icon shows. The name stays, for the pointer and for a screen reader.
+const A = ({ icon, text, ...b }: { icon: IconName; text: string } & Omit<Parameters<typeof B>[0], 'icon' | 'lab' | 'children'>) => <B h={26} k="gho" icon={icon} lab={text} {...b}><span className="ov-al">{text}</span></B>
+/// What you can do with a row, when you point at it or it has the keyboard. The place is kept while hidden, so nothing moves.
+function Acts({ t, menu, answer }: { t: Task; menu: Open; answer?: () => void }) {
+  const [going, once] = useOnce(), files = t.lines.files > 0, on = busy(t)
+  const ready = t.state === 'ready' && files && !direct(t) && !clashing(t)
+  return <span className="ov-more">
+    {answer && t.question && <A k="def" icon="message-square" text="Answer" onClick={answer} />}
+    {t.state === 'failed' && <A k="def" icon="retry" text="Try again" onClick={() => void tell({ cmd: 'task.continue', args: { task: t.id } })} />}
+    {files && t.state !== 'merging' && t.state !== 'merged' && <A k={ready ? 'def' : 'gho'} icon="eye" text="Review" onClick={() => { looked(t); go({ at: 'review', task: t.id }) }} />}
+    {ready && <A icon="git-merge" text="Merge" off={going || !!t.running_checks} title={t.running_checks ? 'Waits until your checks are done' : `Merge into ${intoOf(t)} without reading the changes first. You have 10 seconds to undo it`} onClick={() => once(() => mergeFrom(t))} />}
+    {(on || t.state === 'stopped') && <A icon={on ? 'pause' : 'play'} text={on ? 'Stop' : 'Continue'} onClick={() => void tell({ cmd: on ? 'task.stop' : 'task.continue', args: { task: t.id } })} />}
+    <A icon="arrow-right" text="Open" onClick={() => openTask(t)} />
+    <Dots t={t} menu={menu} />
+  </span>
+}
 const Dots = ({ t, menu }: { t: Task; menu: Open }) => <B k="gho" h={26} icon="ellipsis" className="ov-dots" lab={`More for ${t.title}`} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu(t, r.left, r.bottom + 4) }} />
 
 type NeedProps = { t: Task; p?: string; open: boolean; tick: number; pick: (id: Id) => void; step: (d: 1 | -1) => void; first: boolean; last: boolean; menu: Open; keys: Keys }
 const Need = memo(({ t, p, open, pick, step, first, last, menu, keys }: NeedProps) => {
   const q = t.question, title = headline(t)
-  if (!open) { const [said, line] = lineOf(t); return (
-    <div className="ov-need" data-row={t.id} onContextMenu={right(t, menu)}>
+  if (!open) { const [said, line] = lineOf(t), bad = t.state === 'ready' ? failedChecks(t) : 0; return (
+    <div className="ov-need ov-task" data-row={t.id} onContextMenu={right(t, menu)}>
       <button type="button" className="ov-line" aria-expanded={false} aria-label={`${t.title}: ${title} ${said}`} onClick={() => pick(t.id)}><Mark s={markOf(t)} /><span className="ov-n" data-n><Name t={t} p={p} /></span>
-        <span className="ov-q" title={said}><span data-q><span>{line}</span>{q && q.parts.length > 1 && <small>{partOf(q) + 1} of {q.parts.length}</small>}</span></span><Time at={t.since} /></button>
+        <span className="ov-q" title={said}><span data-q><span>{line}</span>{q && q.parts.length > 1 && <small>{partOf(q) + 1} of {q.parts.length}</small>}{bad > 0 && <small className="ov-bad">{bad === 1 ? '1 check failed' : `${bad} checks failed`}</small>}</span></span></button>
+      <Acts t={t} menu={menu} answer={() => pick(t.id)} /><Meta t={t} /><Time at={t.since} />
     </div>
   ) }
   const x = { t, keys, dots: <Dots t={t} menu={menu} /> }
@@ -186,19 +219,20 @@ const Run = memo(({ t, p, menu }: RunProps) => {
   // Cut off at a small width, so the whole of it is behind the pointer.
   const says = t.state === 'starting' ? 'Starting' : on ? (t.now ? shown(brief(t.now)) : long === 'now' ? 'Just started working' : `Working for ${long}`) : `Stopped at ${clock(t.since)}`
   return (
-    <div className="ov-run" data-row={t.id} onContextMenu={right(t, menu)}>
+    <div className="ov-run ov-task" data-row={t.id} onContextMenu={right(t, menu)}>
       <button type="button" className="ov-n" data-n aria-description={t.state !== 'merging' && t.subagents > 0 ? count(t.subagents, 'subagent') : undefined} onClick={() => openTask(t)}><Name t={t} p={p} /></button>
       {t.state === 'merging' ? <Merging t={t} /> : <>
         <span className="ov-mark"><Mark s={signOf(t.state)} /></span>
         <span className={t.subagents > 0 ? 'ov-s ov-with-helpers' : 'ov-s'} title={says}><span>{says}</span>{t.subagents > 0 && <Helpers task={t} />}{w > 0 && <small>{w === 1 ? '1 message waits' : `${w} messages wait`}</small>}</span>
-        <span className="ov-more"><AgentLogo a={t.agent} /><Pm a={t.lines.added} d={t.lines.removed} /><B h={26} onClick={() => void tell({ cmd: on ? 'task.stop' : 'task.continue', args: { task: t.id } })}>{on ? 'Stop' : 'Continue'}</B><Dots t={t} menu={menu} /></span></>}
-      <Time at={t.created} />
+        <Acts t={t} menu={menu} /></>}
+      <Meta t={t} /><Time at={t.created} />
     </div>
   )
 })
 const Merged = memo(({ t, p, menu }: Omit<RunProps, 'tick'>) => (
-  <div className="ov-run ov-merged" data-row={t.id} onContextMenu={right(t, menu)}><button type="button" className="ov-n" data-n onClick={() => openTask(t)}><Name t={t} p={p} /></button>
-    <span className="ov-mark"><Mark s={signOf(t.state)} /></span><span className="ov-s">{t.lines.files ? count(t.lines.files, 'file') : 'Answered'}{t.works !== 'alone' && <Pm a={t.lines.added} d={t.lines.removed} />}</span><span className="ov-time">{clock(t.since)}</span></div>
+  <div className="ov-run ov-merged ov-task" data-row={t.id} onContextMenu={right(t, menu)}><button type="button" className="ov-n" data-n onClick={() => openTask(t)}><Name t={t} p={p} /></button>
+    <span className="ov-mark"><Mark s={signOf(t.state)} /></span><span className="ov-s">{t.state === 'merged' && t.lines.files ? `${count(t.lines.files, 'file')} in ${intoOf(t)}` : t.lines.files ? `${count(t.lines.files, 'file')} changed` : 'Answered'}</span>
+    <Acts t={t} menu={menu} /><Meta t={t} /><span className="ov-time">{clock(t.since)}</span></div>
 ))
 const Strip = ({ icon, title, text, children, k }: { icon: ReactNode; title: string; text: string; children?: ReactNode; k: string }) => <div className="ov-strip" data-row={k} role="note">{icon}<b title={title}>{title}</b><span title={text}>{text}</span>{children}</div>
 const Head = ({ title, n, end, k }: { title: string; n: number; end?: string; k: string }) => <h2 className="ov-h" data-row={k}><span data-n>{title}</span><em key={n}>{n}</em>{end && <small>{end}</small>}</h2>
@@ -416,11 +450,11 @@ export function Overview() {
         <div data-part="scheduled">{scheduled.slice(0, PAGE + mem.more.scheduled).map((t) => {
           const { at, review } = firstSchedule(t)!, due = at <= now
           const date = localTime(new Date(at), 'medium')
-          return <div key={t.id} className="ov-run" data-row={t.id} onContextMenu={right(t, show)}>
+          return <div key={t.id} className="ov-run ov-task" data-row={t.id} onContextMenu={right(t, show)}>
             <button type="button" className="ov-n" data-n onClick={() => openTask(t)}><Name t={t} p={name(t)} /></button>
             <span className="ov-mark">{due && review ? <Mark s="ask" /> : <Icon n="clock" z={14} label="Scheduled" />}</span>
             <span className="ov-s" title={date}>{scheduleLabel(review, due, date)}{due && ' · ' + date}</span>
-            <span className="ov-more"><AgentLogo a={t.agent} /><B h={26} onClick={() => openTask(t)}>Review</B></span>
+            <span className="ov-more"><B h={26} onClick={() => openTask(t)}>Review</B><Dots t={t} menu={show} /></span><Meta t={t} />
           </div>
         })}</div>
         {rest('scheduled', scheduled.length)}

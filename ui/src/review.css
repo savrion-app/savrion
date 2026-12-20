@@ -1,0 +1,21 @@
+/* Review: your comments before they go, and Run it. Shade, no frames. */
+
+.tray { margin: 10px 0 8px; padding: 10px 6px 9px 14px; border-radius: calc(12px * var(--rad)); background: linear-gradient(140deg, color-mix(in srgb, var(--ion) 16%, transparent), transparent 62%), var(--r); animation: rise 220ms var(--ease) }
+.tray > header { display: flex; align-items: center; gap: 7px; min-height: 26rem; padding-right: 4px } .tray h3 { font-size: 14rem; font-weight: 600 } .tray > header em { color: var(--d); font-variant-numeric: tabular-nums } .tray > header .more { font-size: 12rem; color: var(--s); padding: 2px 6px; border-radius: calc(6px * var(--rad)) } .tray > header .more:hover { background: var(--h); color: var(--t) }
+.tray ol { list-style: none; margin: 6px 0 2px -8px } .tray li { position: relative; display: flex; align-items: flex-start; border-radius: calc(8px * var(--rad)); transition: background 120ms } .tray li:hover, .tray li:focus-within { background: var(--h) }
+.tray-c { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; padding: 6px 4px 6px 8px; text-align: left } .tray-c code { font: 500 12rem/18rem var(--mono); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tray-c > span { grid-column: 1 / -1; font-size: 13rem; line-height: 19rem; color: var(--t); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } .tray-c small { grid-row: 1; grid-column: 2; font-size: 11rem; color: var(--d); white-space: nowrap }
+.tray li > .b { margin: 4px 2px 0 0; opacity: 0; transition: opacity 120ms; color: var(--s) } .tray li:hover > .b, .tray li:focus-within > .b { opacity: 1 }
+.tray-m { margin: 6px 6px 2px 0; padding: 9px 11px; max-height: 260rem; overflow: auto; border-radius: calc(8px * var(--rad)); background: var(--bg); font: 12rem/18rem var(--mono); color: var(--s); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; animation: fade 160ms }
+.tray-f { margin-top: 4px; font-size: 12rem; color: var(--d) }
+
+.runit { flex: none; margin: 4px 8px 10px 10px; animation: rise 220ms var(--ease) } .runit-b { display: block; width: 100%; border-radius: calc(12px * var(--rad)); overflow: hidden; background: var(--r); text-align: left; transition: background 140ms } .runit-b:hover { background: var(--h) }
+.runit-pic { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: radial-gradient(110% 95% at 88% 120%, color-mix(in srgb, var(--ion) 42%, transparent), transparent 62%), radial-gradient(80% 70% at 0% 0%, color-mix(in srgb, var(--vio) 16%, transparent), transparent 70%), var(--bg) }
+.runit-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; transition: transform 420ms var(--ease) } .runit-b:hover .runit-pic img { transform: scale(1.025) }
+.runit-pic:not([data-live]) { filter: saturate(.4) } .runit-pic:not([data-live]) img { opacity: .6 }
+.runit-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; color: var(--s) } .runit-ph code { max-width: 90%; font: 12rem var(--mono); color: var(--t); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.runit-f { display: flex; align-items: center; gap: 10px; padding: 9px 12px 10px 10px } .runit-go { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--pri); color: var(--onp); transition: transform 160ms var(--ease) } .runit-go .i { margin-left: 2px } .runit-b:hover .runit-go { transform: scale(1.08) }
+.runit-t { flex: 1; min-width: 0; display: grid } .runit-t b { font-weight: 600 } .runit-t small { font-size: 12rem; color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.runit-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--q) } .runit-dot[data-on] { background: var(--grn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--grn) 22%, transparent) }
+/* A low window keeps the room for the files: only the line stays. */
+@media (max-height: 640px) { .runit-pic { display: none } }
+@media (forced-colors: active) { .tray, .runit-b { border: 1px solid CanvasText } .runit-dot { background: CanvasText } }
