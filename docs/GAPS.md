@@ -2,7 +2,7 @@
 
 Savrion is a Windows beta. Automated tests use temporary projects and simulated services. Checks with a command-line agent and a simulated model verify the integration, but cannot predict what a live model will do.
 
-On one Windows PC, rebuilding an empty index for 5,000 simulated chats took about 8 seconds from launch until the message box was ready, down from about 12 seconds with four readers. Repeat starts still missed one second. Some Windows accessibility calls during startup took about half a second, so the measurements include time spent waiting for Windows. Histories with many deletions still need timing because each removal shifts the later entries. The hidden Windows accessibility test also spends about two seconds invoking each task button. A direct click in that window is much faster. Screen reader behavior on a visible desktop remains unverified.
+On one busy Windows PC, opening a chat file took about 2 ms each, and the first start with 5,000 simulated chats and no index took a median of 24.7 s until the message box was ready, against 5.3 s with 5 chats. The start no longer opens chat files: it now takes 4.7 s with 5,000 chats and 4.9 s with 5 on the same PC. That PC was so busy that 5 chats also missed 2.5 s, so the goal of 2.5 s with 5,000 chats is unproven. Returning to a task took a median of 150 to 165 ms with 5,000 chats and 60 to 90 ms with 5, before and after the change. The hidden Windows accessibility test walks the whole window for each step, so part of that difference can be the test. Idle memory stayed about 288 MB with 5,000 chats. Some Windows accessibility calls during startup took about half a second, so the measurements include time spent waiting for Windows. Histories with many deletions still need timing because each removal shifts the later entries. The hidden Windows accessibility test also spends about two seconds invoking each task button. A direct click in that window is much faster. Screen reader behavior on a visible desktop remains unverified.
 
 The private Windows build missed the startup and switching goals on a test PC. See [measurements for small and large chat histories](guide/what-changed.md#how-fast-does-it-open). The installer verification workflow still needs a hosted run. Native macOS and Linux trials remain unverified.
 
@@ -403,3 +403,7 @@ Run Savrion without administrator privileges. It does not currently warn when st
 ### Large histories
 
 Measure the first start without a chat index separately from later starts. The 5,000-task Windows test uses short synthetic chats. It does not cover long real projects.
+
+- The start shows the number of the last event of each task as the index or the list has it, and the engine checks the chat files in the background, newest task first. Until then a task can show that number a few events behind: only after the index was thrown away or the engine stopped just after saving an event. Opening the task, or anything that starts its agent, checks it first.
+- After a start without an index, that background check opens every chat file once, at low priority. On a slow disk this can take a minute with 5,000 chats, and Search learns the same chats at the same time.
+- The first list the window gets is still about 7 MB for 5,000 tasks, and the window reads all of it.

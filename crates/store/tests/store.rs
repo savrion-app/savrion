@@ -1020,6 +1020,33 @@ fn listing_at_the_start_takes_numbers_from_the_index_or_the_list_until_checked()
 }
 
 #[test]
+fn a_chat_written_again_after_the_start_is_checked_from_its_file() {
+    let d = tempfile::tempdir().unwrap();
+    let t = task("a");
+    let at = "2026-12-20T10:00:00.000Z".to_string();
+    let events = |texts: &[&str]| texts.iter().map(|x| (at.clone(), 1, said(x))).collect::<Vec<_>>();
+    let len = || fs::metadata(d.path().join("chats").join(&t.chat).join("events.jsonl")).unwrap().len();
+    let s = Store::open(d.path()).unwrap();
+    s.put_tasks(&[(t.clone(), Extra::default())]).unwrap();
+    assert_eq!(s.fill(&t.id, &t.chat, "", events(&["x", "x"]), |_, _| None).unwrap(), 2);
+    let two = len();
+    assert_eq!(s.fill(&t.id, &t.chat, "", events(&["x", "x", "x"]), |_, _| None).unwrap(), 3);
+    let three = len();
+    drop(s);
+
+    // The index knows 3 events and this length.
+    let s = Store::open(d.path()).unwrap();
+    assert_eq!(s.tasks_now().unwrap()[0].0.seq, 3);
+    // Two events of the same length together take the place of the three, before the check.
+    let long = "x".repeat(1 + (three - two) as usize);
+    assert_eq!(s.fill(&t.id, &t.chat, "", events(&[&long, "x"]), |_, _| None).unwrap(), 2);
+    assert_eq!(len(), three);
+    let mut found = vec![];
+    assert!(s.check(&t.chat, |seq| found.push(seq)).unwrap());
+    assert_eq!(found, [2], "not what the index said at the start");
+}
+
+#[test]
 fn checking_many_chats_matches_a_full_rebuild_while_chats_are_written() {
     let dir = tempfile::tempdir().unwrap();
     let rows: Vec<_> = (0..1031).map(|i| (task(&format!("checked{i}")), Extra::default())).collect();

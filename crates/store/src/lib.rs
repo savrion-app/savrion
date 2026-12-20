@@ -24,7 +24,7 @@ use protocol::{Body, Event, Id, Project, Setting, Task, Time};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File, TryLockError};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
@@ -225,8 +225,9 @@ pub struct Store {
     words: Mutex<Words>,
     /// Chats with something new that was said.
     said: Mutex<BTreeSet<Id>>,
-    /// Chats whose last number `tasks_now` took from the index or the list, without a look at their file.
-    unchecked: Mutex<HashSet<Id>>,
+    /// Chats whose last number `tasks_now` took from the index or the list, without a look at their file. With the
+    /// length and number the index had for it then: while its file stays closed, only the length needs a look.
+    unchecked: Mutex<HashMap<Id, Option<(u64, u64)>>>,
     _lock: File,
 }
 
@@ -315,6 +316,7 @@ impl Store {
     ) -> Result<u64> {
         let cell = self.chat(chat)?;
         let mut c = held(&cell);
+        self.written(chat);
         let values = hide::values(env);
         let path = self.events(chat);
         let dir = path.parent().context("no folder")?;
@@ -372,6 +374,7 @@ impl Store {
         let cell = self.chat(from)?;
         let mut c = held(&cell);
         let dir = self.events(to).parent().context("no folder")?.to_path_buf();
+        self.written(to);
         if dir.exists() {
             fs::remove_dir_all(&dir)?;
         }
@@ -562,10 +565,11 @@ impl Store {
         let known = last_numbers(&held(&self.index)).unwrap_or_default();
         let mut unchecked = held(&self.unchecked);
         for (t, _) in &mut tasks {
-            if let Some(seq) = known.get(&t.chat) {
-                t.seq = t.seq.max(*seq);
+            let known = known.get(&t.chat).copied();
+            if let Some((_, seq)) = known {
+                t.seq = t.seq.max(seq);
             }
-            unchecked.insert(t.chat.clone());
+            unchecked.insert(t.chat.clone(), known);
         }
         Ok(tasks)
     }
@@ -579,16 +583,23 @@ impl Store {
     /// while nothing else can write to the chat, so a number given out there stays true until the next event. False: the
     /// chat was checked already, and `found` isn't called.
     pub fn check(&self, chat: &Id, found: impl FnOnce(u64)) -> Result<bool> {
-        if !held(&self.unchecked).contains(chat) {
+        if !held(&self.unchecked).contains_key(chat) {
             return Ok(false);
         }
         let cell = self.chat(chat)?;
         let mut c = held(&cell);
         // Another thread may have checked it while this one waited.
-        if !held(&self.unchecked).contains(chat) {
+        let Some(known) = held(&self.unchecked).get(chat).copied() else {
             return Ok(false);
-        }
-        let seq = self.seq_of(chat, &mut c);
+        };
+        // Its file wasn't opened since `tasks_now`, so it is as the index said if the length is: no wait for the index,
+        // which an opened chat needs.
+        let seq = match known {
+            Some((len, seq)) if c.lines.is_none() && fs::metadata(self.events(chat)).is_ok_and(|m| m.len() == len) => {
+                Ok(seq)
+            }
+            _ => self.seq_of(chat, &mut c),
+        };
         // Also after an error: the next try is when the chat opens, as before.
         held(&self.unchecked).remove(chat);
         found(seq?);
@@ -621,7 +632,7 @@ impl Store {
     }
 
     pub fn unchecked_chat(&self, chat: &Id) -> bool {
-        held(&self.unchecked).contains(chat)
+        held(&self.unchecked).contains_key(chat)
     }
 
     // The index is disposable. If a batch fails, the regular seq path retries
@@ -713,6 +724,7 @@ impl Store {
         // The file has to be closed first. An empty chat also clears its lines in the index.
         held(&cell).lines = None;
         held(&self.chats).remove(chat);
+        held(&self.unchecked).remove(chat);
         let dir = self.dir.join("chats").join(chat);
         if dir.exists() {
             fs::remove_dir_all(dir)?;
@@ -742,6 +754,7 @@ impl Store {
             return Ok(false);
         }
         fs::create_dir_all(path.parent().context("no folder")?)?;
+        self.written(chat);
         let mut lines = Lines::open(&path)?;
         let mut index = held(&self.index);
         c.seq = match catch_up(&mut index, chat, &mut lines, true) {
@@ -753,6 +766,14 @@ impl Store {
         };
         c.lines = Some(lines);
         Ok(true)
+    }
+
+    /// What the index said of this chat at the start doesn't count any more: its file is opened or written. Call it with
+    /// the chat locked.
+    fn written(&self, chat: &Id) {
+        if let Some(known) = held(&self.unchecked).get_mut(chat) {
+            *known = None;
+        }
     }
 
     /// The last event of a chat, without opening its file when the index already knows all of it.
@@ -952,9 +973,10 @@ fn renew(index: &mut Connection, dir: &Path) -> Result<()> {
 }
 
 /// The last number of each chat the index knows. One query instead of one for each chat.
-fn last_numbers(db: &Connection) -> Result<HashMap<Id, u64>> {
-    let mut q = db.prepare("SELECT chat, seq FROM chats")?;
-    let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+/// Length and last number of each chat in the index.
+fn last_numbers(db: &Connection) -> Result<HashMap<Id, (u64, u64)>> {
+    let mut q = db.prepare("SELECT chat, len, seq FROM chats")?;
+    let rows = q.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
