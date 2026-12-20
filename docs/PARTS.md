@@ -8,6 +8,10 @@ Linux account folders use device and inode identity when both exist. An absolute
 
 The agent launcher creates a single command for each invocation. On macOS a recognised Node wrapper can use a resolved interpreter with the wrapper path as its first argument. Windows still uses the shared hidden process flags.
 
+## What a new task starts with
+
+A new task takes the agent from your last pick (`choice` in local storage), or else the first ready one. Its model is the one picked in the box; without that, the one set in Settings > Models (`agent-models`), or else the agent's own default. Its effort comes the same way: the box, then Settings > Models (`agent-efforts`, through `startEffort` in `ui/src/store.ts`), then High when the model has it. A project's own start (`project-starts`) comes before all of these. Settings > Models shows the result with helpers in `ui/src/start-of.ts`, kept out of the first script.
+
 ## Opening a terminal from the keyboard
 
 On the first visit, the terminal panel focuses its Open button before the browser paints the panel. Enter then opens the terminal. The test checks focus when the button appears and verifies the keyboard shortcuts inside the simulated terminal.

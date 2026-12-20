@@ -100,11 +100,15 @@ export function draftFiles(key: string) {
 export type Win = { task: Id; top: boolean; narrow: boolean }
 export const wins = { all: keep.get<Win[]>('windows', []), s: new Signal() }
 export const elsewhere = (id: Id) => (mine ? id !== mine : wins.all.some((w) => w.task === id))
-/// Your own choices per agent, for new tasks: the ones switched off, and the model each one starts with.
+/// Your own choices per agent, for new tasks: the ones switched off, and the model and effort each one starts with.
 export const agentPrefs = {
-  off: keep.get<string[]>('agents-off', []), model: keep.get<Record<string, string>>('agent-models', {}), s: new Signal(),
-  set(c: { off?: string[]; model?: Record<string, string> }) { Object.assign(this, c); keep.set('agents-off', this.off.length ? this.off : null); keep.set('agent-models', Object.keys(this.model).length ? this.model : null); this.s.fire() },
+  off: keep.get<string[]>('agents-off', []), model: keep.get<Record<string, string>>('agent-models', {}), effort: keep.get<Record<string, Effort>>('agent-efforts', {}), s: new Signal(),
+  set(c: { off?: string[]; model?: Record<string, string>; effort?: Record<string, Effort> }) {
+    Object.assign(this, c); keep.set('agents-off', this.off.length ? this.off : null); keep.set('agent-models', Object.keys(this.model).length ? this.model : null); keep.set('agent-efforts', Object.keys(this.effort).length ? this.effort : null); this.s.fire()
+  },
 }
+/// The effort a new task gets with this model: your own for the agent, else High, else the first it has.
+export const startEffort = (k: AgentKind, m: Model | undefined): Effort | null => { const e = agentPrefs.effort[k]; return !m ? null : e && m.efforts.includes(e) ? e : m.efforts.includes('high') ? 'high' : m.efforts[0] ?? null }
 /// How far you have read, per task.
 export const seen = {
   all: keep.get<Record<Id, number>>('seen', {}),

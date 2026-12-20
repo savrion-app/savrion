@@ -1,13 +1,14 @@
 import { heldCalls } from './demo-held'
 import type { HouseRule, Reply, Request, Task, UsageRow, World } from './types'
 
-/// What the engine says for the pages of the settings, for the demo and the tests. ?unused: nothing was used and there are no rules. ?busy: a computer that is almost full.
+/// What the engine says for the pages of the settings, for the demo and the tests. ?unused: nothing was used and there are no rules. ?busy: a computer that is almost full. ?rulesfail: your rules can’t be read.
 let rules: HouseRule[] | null = null
 const own = (w: World): HouseRule[] => ([['Show prices in euros, with a comma', 0], ['Never change files in the refunds folder without asking me first', 0], ['Use the date helper that is there, don’t add a library', null], ['Write commit messages in English', null]] as [string, number | null][]).map(([text, p], i) => ({ id: `rule${i}`, text, on: i !== 2, projects: p === null || !w.projects[p] ? [] : [w.projects[p].id] }))
 const live = (t: Task) => !t.deleted && ['working', 'starting', 'question', 'ready'].includes(t.state)
 export function settle(r: Request, w: World, on: (k: string) => boolean): Reply {
   const now = Math.floor(Date.now() / 3.6e6), none = on('unused')
   if (r.cmd === 'rules.set') { if (on('refuse')) throw { kind: 'other', text: 'The disk is full, so this couldn’t be saved', detail: null }; rules = r.args.rules.filter((x) => x.text.trim()); return { is: 'rules', rules } }
+  if (r.cmd === 'rules.read' && on('rulesfail')) throw { kind: 'other', text: 'The file with your rules is locked by another program', detail: null }
   if (r.cmd === 'rules.read') return { is: 'rules', rules: (rules ??= none ? [] : own(w)) }
   if (r.cmd === 'usage.read') {
     if (none) return { is: 'usage', rows: [], limits: [] }

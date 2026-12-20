@@ -172,19 +172,24 @@ try {
 
     // ---------- rules
     await start(); await settings('Rules'); await until(p, "document.querySelectorAll('.rule').length === 4", 'rules')
-    await named('.rules-t .b', 'Add rule'); await p.type('Answer in Dutch'); await p.key('Enter'); await until(p, "document.querySelectorAll('.rule').length === 5 && !document.querySelector('.rule-e')", 'added')
+    await named('.rul-h .b', 'Add rule'); await p.type('Answer in Dutch'); await p.key('Enter'); await until(p, "document.querySelectorAll('.rule').length === 5 && !document.querySelector('.rule-e')", 'added')
     did('a new rule with Enter')
-    await named('.rules-t .b', 'Add rule'); assert.ok(await p.run("[...document.querySelectorAll('.rule-e .b')].at(-1).matches('[aria-disabled=true], :disabled')"), 'an empty one can’t be added'); await p.key('Escape'); await wait(150); assert.ok(!(await has('.rule-e')) && (await has('.rule')), 'Esc leaves only the new rule')
+    await named('.rul-h .b', 'Add rule'); assert.ok(await p.run("[...document.querySelectorAll('.rule-e .b')].at(-1).matches('[aria-disabled=true], :disabled')"), 'an empty one can’t be added'); await p.key('Escape'); await wait(150); assert.ok(!(await has('.rule-e')) && (await has('.rule')), 'Esc leaves only the new rule')
     did('Esc leaves it')
     await click('.rule .tog', -1); assert.ok(await p.run("[...document.querySelectorAll('.rule')].at(-1).classList.contains('off')")); did('a rule turns off')
     await click('.rule [aria-label^=More]', 0); await named('.mi', 'Change'); await p.type(' and a dot'); await named('.rule-e .b', 'Save'); assert.match(await text('.rule b'), /and a dot$/); did('a rule changes')
     await click('.rule [aria-label^=More]', 0); await named('.mi', 'Delete'); await until(p, "document.querySelectorAll('.rule').length === 4", 'deleted'); await named('.toast .b', 'Undo'); await until(p, "document.querySelectorAll('.rule').length === 5", 'undo'); assert.match(await text('.rule b'), /and a dot$/)
     did('delete and Undo, at the same place')
     await click('.rule .drop .b', 0); await click('.menu .mi', 0); assert.match(await text('.rule .drop .b'), /All projects/); did('a rule counts in other projects')
+    await until(p, "document.querySelectorAll('.rul-file').length === 4", 'the rules files of the projects'); assert.match(await text('.rul-pros'), /tidepool[\s\S]*?CLAUDE\.md\s*Claude Code reads it/); assert.match(await text('.rul-pros'), /coach-app[\s\S]*No CLAUDE\.md or AGENTS\.md here/)
+    did('the CLAUDE.md and AGENTS.md of each project, with who reads them')
+    await click('.rule-t', 0); assert.ok(await has('.rule-e textarea')); await p.key('Escape'); await wait(150); assert.ok(!(await has('.rule-e'))); did('a click on the words changes a rule')
+    await start('full&unused&still'); await settings('Rules'); await until(p, "document.querySelector('.rul-ideas')", 'a start'); await named('.rul-ideas button', 'Write commit messages'); assert.equal(await p.run("document.querySelector('.rule-e textarea').value"), 'Write commit messages in English'); await p.key('Enter'); await until(p, "document.querySelectorAll('.rule').length === 1", 'added'); did('no rules yet: one click starts with an example, and you still keep it yourself')
+    await start('full&still&rulesfail'); await settings('Rules'); await until(p, "document.querySelector('.rul-bad')", 'can’t be read'); assert.match(await text('.rul-bad'), /locked by another program/); assert.ok(!(await has('.rul-h .b')), 'nothing to add to while it can’t be read'); did('rules that can’t be read say why, with Try again')
     await start('full&still&refuse'); await settings('Rules'); await until(p, "document.querySelector('.rule')", 'rules'); await click('.rule .tog', 0); await until(p, "document.querySelector('.toast')", 'says why'); assert.ok(!(await p.run("document.querySelector('.rule').classList.contains('off')"))); did('what can’t be saved goes back')
 
     // ---------- a project
-    await start(); await settings('tidepool'); await until(p, "document.querySelector('.pro-h')", 'project'); assert.match(await text('.pro-h'), /tidepool/)
+    await start(); await settings('tidepool'); await until(p, "document.querySelector('.pro-hero')", 'project'); assert.match(await text('.pro-hero'), /tidepool/)
     await click('[aria-label^="Start with"]'); await named('.menu .mi', 'GPT-6.2 Sol'); assert.match(await text('.own-c'), /Codex, GPT-6.2 Sol/)
     await click('[aria-label^="How much it may decide"]'); await named('.menu .mi', 'Plan first')
     await named('.side > .nav', 'Back'); await wait(200); await click('.side > .nav', 0); await until(p, "document.querySelector('.start')", 'new task')
@@ -193,15 +198,21 @@ try {
     await click('[aria-label^=Folder]'); await named('.menu.projects .mi', 'docs-site'); assert.doesNotMatch(await box(), /Plan first/)
     did('new tasks of one project start with their own agent and mode, and others don’t')
     await settings('tidepool'); await click('[aria-label="Start with: back to general"]'); await click('[aria-label^="How much it may decide: back"]'); assert.equal(await p.run("localStorage.getItem('project-starts')"), null); did('and back to general')
-    await named('.cmds .b', 'Set up'); await until(p, "document.querySelector('.own-set')", 'checks'); await p.key('Escape'); await wait(200); assert.ok(await has('.pro-h')); did('the checks open from here')
-    await named('.ln .b', 'Open'); await until(p, "document.querySelector('.rules-t')", 'rules'); assert.match(await text('h1'), /Rules for tidepool/); did('its rules')
-    await named('.side-l .nav', 'tidepool'); await named('.ln .b', 'Remove'); await until(p, "![...document.querySelectorAll('.side-l .nav')].some((x) => x.innerText.startsWith('tidepool'))", 'removed'); await named('.toast .b', 'Undo'); await until(p, "[...document.querySelectorAll('.side-l .nav')].some((x) => x.innerText.startsWith('tidepool'))", 'back in the list'); did('remove from the list and Undo')
+    await named('.pro-page [role=radio]', 'In a copy'); assert.equal(await p.run("JSON.parse(localStorage.getItem('usual'))[Object.keys(JSON.parse(localStorage.getItem('usual')))[0]]"), 'copy'); assert.match(await text('.pro-page .block'), /each in a copy of its own/); did('where new tasks of a project work')
+    assert.match(await text('.pro-page'), /Copies go to[\s\S]*copies of this project/); assert.match(await text('.pro-page'), /GitHub[\s\S]*tide\/tidepool/); did('where copies go, and the Git facts')
+    await named('.cmds .b', 'Set up'); await until(p, "document.querySelector('.own-set')", 'checks'); await p.key('Escape'); await wait(200); assert.ok(await has('.pro-hero')); did('the checks open from here')
+    await named('.ln .b', 'Open'); await until(p, "document.querySelector('.rules-page')", 'rules'); assert.match(await text('h1'), /Rules for tidepool/); did('its rules')
+    await named('.side-l .nav', 'tidepool'); await named('.pro-danger .b', 'Remove…'); await named('.pro-danger .b', 'Remove tidepool'); await until(p, "![...document.querySelectorAll('.side-l .nav')].some((x) => x.innerText.startsWith('tidepool'))", 'removed'); await named('.toast .b', 'Undo'); await until(p, "[...document.querySelectorAll('.side-l .nav')].some((x) => x.innerText.startsWith('tidepool'))", 'back in the list'); did('remove from the list and Undo')
 
     // ---------- the pages with numbers
     await start('full&still&judged'); await settings('Usage'); await until(p, "document.querySelectorAll('.use-t .tab-r').length > 3", 'usage')
     const first = await text('.use-t .tab-r'); await named('.use-h [role=radio]', 'Models'); assert.notEqual(await text('.use-t .tab-r'), first); await named('.use-h [role=radio]', 'Projects'); await named('.use-h [role=radio]', 'Today'); assert.ok((await has('.use-t .tab-r')) || (await has('.nothing-s')))
     await named('.use-h [role=radio]', 'Tokens'); assert.match(await p.run("document.querySelector('.days').getAttribute('aria-label')"), /Claude: the most was [\d.]+K/); did('usage by task, model, project, day and unit')
-    await named('.side-l .nav', 'Models'); await until(p, "document.querySelectorAll('.band').length", 'bands'); assert.match(await text('.mod-hero'), /No clear winner yet/); assert.match(await text('.mod-t'), /\d+%/); did('models are compared only when there is enough')
+    await named('.side-l .nav', 'Models'); await until(p, "document.querySelectorAll('.band').length", 'bands'); assert.match(await text('.mod-verdict'), /No clear winner yet/); assert.match(await text('.mod-t'), /\d+%/); did('models are compared only when there is enough')
+    await named('.mod-a[aria-label="Claude Code"] .mod-pills [role=radio]', 'Sonnet 5.5'); await named('.mod-a[aria-label="Claude Code"] .seg [role=radio]', 'Low')
+    assert.equal(await p.run("localStorage.getItem('agent-efforts')"), '{"claude":"low"}'); assert.match(await text('.mod-a[aria-label="Claude Code"]'), /Low\s*Medium\s*High(?!\s*Extra)/)
+    if (/Claude/.test(await p.run("document.querySelector('.mod-next .i').getAttribute('aria-label')"))) { assert.match(await text('.mod-next h2'), /Sonnet 5\.5, Low/); await named('.side > .nav', 'Back'); await wait(200); await click('.side > .nav', 0); await until(p, "document.querySelector('.start [aria-label^=\"Model:\"]')", 'new task'); assert.match(await p.run("document.querySelector('.start [aria-label^=\"Model:\"]').getAttribute('aria-label')"), /Sonnet 5\.5, low/i); await settings('Models') }
+    did('the model and effort per agent are what new tasks start with')
     await named('.side-l .nav', 'Resources'); await until(p, "document.querySelectorAll('.res .tab-r').length > 3", 'resources'); assert.match(await text('.res'), /Savrion itself/); await click('.res button.tab-r'); await until(p, "document.querySelector('.chat')", 'the chat'); did('a row of Resources opens its task')
 
     // ---------- what was kept after a delete
@@ -220,7 +231,7 @@ try {
 
     // ---------- search
     await start(); await settings(); await p.run("document.querySelector('.side .set-find input').focus()"); await p.type('memory'); await wait(250); assert.match(await text('main'), /What each task takes/); assert.match(await text('h1'), /with “memory”/)
-    await p.run("document.querySelector('.side .set-find input').select()"); await p.type('docs-site'); await wait(250); await click('.ln.to'); assert.ok(await has('.pro-h')); did('search finds pages and projects, and opens them')
+    await p.run("document.querySelector('.side .set-find input').select()"); await p.type('docs-site'); await wait(250); await click('.ln.to'); assert.ok(await has('.pro-hero')); did('search finds pages and projects, and opens them')
     assert.deepEqual(p.errors, [])
   })
   console.log(`${n} passed`)

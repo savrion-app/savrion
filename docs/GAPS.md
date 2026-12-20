@@ -335,6 +335,13 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Models compares only your own decided tasks. Prices and public test results aren't there, because Savrion has no such numbers.
 - The meters were checked in the demo in headless Edge, not yet in the real window with a real plan running out.
 
+## Settings: Models, Rules and a project (redone 20 December 2026)
+- Models, per agent: the model and effort for new tasks are kept in the window (`agent-models`, `agent-efforts`), like the rest of the agent choices. A pick in the box where you write still wins for the next task with that agent, and the page says so. New task, Overview and GitHub starts now use that model too (before, a fresh New task box ignored it and took the agent's default); automations use it when they have no model of their own. The box's own model menu wasn't changed (another branch redesigns it).
+- Models: the turn time per effort is only there once the engine has enough turns of one effort (`estimates`). Which models an extra account has isn't shown per account. Subagent models only show when the engine sends `subagent_models`.
+- Rules: the CLAUDE.md and AGENTS.md of a project come from the file names the engine knows (`files.find`), so a file Git ignores isn't listed. Their text isn't shown, and they can't be opened in the editor from here: the window can only open a file of a task's copy (`openEditor` needs a task), so the page offers Show in folder. Rules in an agent's own settings (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) aren't read, so they aren't shown; only an extra account says whether it has them (`AccountHas.rules`). How often a rule was broken isn't counted, and no rule is suggested.
+- A project: there is no command to rename it, so the name can't be changed here. Env files, the commit name (`git.name` only sets it) and the remote of a folder that isn't on GitHub aren't read. GitHub shows only what Savrion already knew (`github.read` with `kept`); it isn't asked for this page. Copies go where the engine keeps its data (`storage.read`, then `copies`); that place can't be chosen.
+- Checked in the demo in headless Edge (test/models-shots.mjs, test/settings-click.mjs, test/model-pages.mjs), not yet in the real window with real agents and real project files.
+
 ## Plugins: skills, tool servers and plugins of the agents
 - Live authentication with tool servers has not been tested. Connection status depends on what the agent reports.
 - Only tool servers can be added. A skill or a plugin from a link isn't built.

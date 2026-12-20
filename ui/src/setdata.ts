@@ -30,6 +30,25 @@ export async function setRules(rules: HouseRule[]) {
 export const useRules = () => { useSignal(house.s); useEffect(() => { if (!house.rules) void readRules().catch(() => {}) }, []); return house.rules }
 export const countsIn = (r: HouseRule, project: Id) => r.on && (!r.projects.length || r.projects.includes(project))
 
+/// The rules files in a project's own folder, which the agents read by themselves: CLAUDE.md and AGENTS.md, also deeper down.
+/// From the file names the engine knows of that folder. The top ones first.
+const RULE_FILE = /(^|\/)(claude|agents)\.md$/i, ruleFiles = new Map<Id, string[]>()
+export const readBy = (path: string) => (/claude\.md$/i.test(path) ? 'Claude Code reads it' : 'Codex and OpenCode read it')
+export function useRuleFiles(project: Id | undefined) {
+  const [got, setGot] = useState<{ files: string[] | null; problem: Problem | null }>(() => ({ files: (project && ruleFiles.get(project)) || null, problem: null }))
+  useEffect(() => {
+    if (!project) return
+    let on = true
+    Promise.all(['CLAUDE.md', 'AGENTS.md'].map((text) => ask({ cmd: 'files.find', args: { project, task: null, text, first: [], limit: 50 } }))).then((rs) => {
+      const files = [...new Set(rs.flatMap((r) => (r.is === 'found' ? r.hits.filter((h) => h.files === null && RULE_FILE.test(h.path)).map((h) => h.path) : [])))]
+        .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
+      ruleFiles.set(project, files); if (on) setGot({ files, problem: null })
+    }, (problem: Problem) => { if (on) setGot({ files: null, problem }) })
+    return () => { on = false }
+  }, [project])
+  return got
+}
+
 // ---------- numbers in words
 
 /// As Windows counts: 1 GB is 1024 MB.
