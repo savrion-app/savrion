@@ -122,6 +122,13 @@ pub(crate) fn recover(e: &Engine, t: &mut Task, x: &mut Extra) {
     if let Some(event) = events.last().filter(|event| event.seq == route.seq) {
         match committed(t, &route, event) {
             Some(handover) => apply(t, x, *route, handover),
+            // A move line that doesn't match the stage: can't tell what happened.
+            None if matches!(event.body, Body::Moved { .. }) => {
+                x.pending_handoff = Some(route);
+                t.state = TaskState::Failed;
+                t.problem = Some(unresolved());
+                return;
+            }
             // Another line took the move's place, so the move was never saved.
             // Keeping the stage would refuse this task after every restart.
             None => {

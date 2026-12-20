@@ -166,9 +166,8 @@ async fn handoff_recovery_requires_the_matching_destination_account() {
     let (mut t, mut x) = w.e.store.tasks().unwrap().pop().unwrap();
     handoff::recover(&w.e, &mut t, &mut x);
     original_route(&t, &x);
-    assert_eq!(t.state, TaskState::Stopped);
-    assert!(x.pending_handoff.is_none());
-    assert!(t.problem.as_ref().unwrap().text.contains("didn't finish"));
+    assert_eq!(t.state, TaskState::Failed);
+    assert!(x.pending_handoff.is_some());
 }
 
 // The chat write failed, but a later line took the move's place. A restart
