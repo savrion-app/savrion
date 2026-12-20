@@ -39,7 +39,7 @@ Draw only what can be seen. Nothing on a timer when an event can start it. Load 
 - Tests use the pretend agent and no AI usage. Don't read or print tokens or sign-in files. Don't touch `~/.claude`, `~/.codex`, WSL or the global Git settings.
 - Commit, push and publish only when the user asks for it.
 - `ui/src/protocol.ts` is made from `crates/protocol`; don't edit it by hand.
-- The first interface script stays under 150 KB gzipped. New screens load when they open.
+- The first interface script stays under 150 KB gzipped, as the build prints it (`ui/test/first-size.mjs`, part of `npm test`). New screens load when they open.
 - Use what is in `ui/src/kit` and `ui/src/style.css`; no interface libraries. No outlined frames, no orange text, real brand colours for logos, plain short English that a non-programmer understands.
 - A limit exists only when the user sets one. Texts say what is true now, no "always" or "never".
 - Say honestly what is untested. Put gaps in `docs/GAPS.md`, and how things work in `docs/PARTS.md`.

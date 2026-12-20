@@ -3,7 +3,7 @@ import { afterStart } from './after-start'
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
-import { ChatView, History } from './chat'
+import { ChatView, History, Queue } from './chat'
 import { hearPages } from './browse'
 import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
@@ -44,7 +44,7 @@ const LaterBox = part(() => import('./later').then((m) => m.default))
 function Shelf() { useSignal(laterBox.s); return laterBox.of ? <Suspense fallback={null}><LaterBox key={laterBox.of.join()} /></Suspense> : null }
 const FindInChat = ({ id }: { id: string }) => <Suspense fallback={null}><FindLater id={id} /></Suspense>, RightClick = () => <Suspense fallback={null}><MenusLater /></Suspense>, Shortcuts = () => <Suspense fallback={null}><KeysLater /></Suspense>
 // Pieces of a chat that not every chat shows. They are read with the rest, and a chat that opens before that waits for them.
-const pieces = [TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow]
+const pieces = [TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Queue]
 // `data-parts` tells the tests that every screen can be drawn at once.
 // A window with one chat only reads what it can show.
 // Warm chat first once the composer has painted. Opening or restoring a chat can still request its pieces immediately.
