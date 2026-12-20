@@ -4,6 +4,8 @@ import { until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], failed = []
 await withEdge(async (p) => {
+  // While the agent works, two or more waiting messages are one row (claude/chat). This opens it, so their words show.
+  const unfold = `document.querySelector('.queue.shut .q-all')?.click()`
   const box = () => p.run(() => document.querySelector('.box textarea').value), has = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`
   const click = (s, n = 0) => p.run((s, n) => [...document.querySelectorAll(s)].at(n).click(), s, n)
   const press = async (s) => {
@@ -104,13 +106,13 @@ await withEdge(async (p) => {
     await type('/effort'); await shows(); await p.key('Enter'); await until(p, `document.querySelector('.menu.models')`, 'the models'); await p.key('Escape'); await wait(80); assert.ok(await inBox())
     await type('/clear'); await shows(); assert.match(await on(), /^New task/)
     await p.run(() => document.querySelector('.box textarea').select()); await type('/usr/bin is missing'); await wait(60); assert.equal(await p.run(() => document.querySelector('.pmt')), null)
-    await p.key('Enter'); await until(p, has('/usr/bin is missing'), 'the message')
+    await p.key('Enter'); await until(p, `(${unfold}, ${has('/usr/bin is missing')})`, 'the message')
   })
   await test('a skill goes along in words', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/rel'); await shows(); await p.key('Enter'); await gone(); assert.equal(await box(), 'Use the skill “release-notes”. ')
   })
   await test('Compact is there for Claude and for Codex', async () => {
-    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/compact'); await shows(); await p.key('Enter'); await gone(); await until(p, `[...document.querySelectorAll('.q')].some((q) => q.innerText.includes('/compact'))`, 'it waits for the step')
+    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/compact'); await shows(); await p.key('Enter'); await gone(); await until(p, `(${unfold}, [...document.querySelectorAll('.q')].some((q) => q.innerText.includes('/compact')))`, 'it waits for the step')
     const codex = await p.run(() => [...document.querySelectorAll('.nav.task')].map((b) => b.title))
     for (const t of codex) { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title === t).click(), t); await wait(150); if (!await p.run(() => /GPT|Codex/i.test(document.querySelector('.box .pick')?.innerText ?? ''))) continue; await p.run(() => document.querySelector('.box textarea').focus()); await type('/com'); await wait(150); assert.ok((await list()).some((x) => x.startsWith('Compact'))); return }
     assert.fail('no chat with Codex')
@@ -462,7 +464,7 @@ await withEdge(async (p) => {
   await test('a message waits for its time', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/later'); await shows(); await p.key('Enter'); await until(p, `document.querySelector('.pmt-hold')`, 'the times')
     await p.key('Enter'); await until(p, has('Goes at'), 'the words'); assert.ok(await inBox())
-    await type('Check the links'); await p.key('Enter'); await until(p, `[...document.querySelectorAll('.q')].some((q) => q.innerText.includes('Check the links') && q.innerText.includes('Goes at'))`, 'it waits'); assert.equal(await p.run(() => document.querySelector('.pmt-wait')), null)
+    await type('Check the links'); await p.key('Enter'); await until(p, `(${unfold}, [...document.querySelectorAll('.q')].some((q) => q.innerText.includes('Check the links') && q.innerText.includes('Goes at')))`, 'it waits'); assert.equal(await p.run(() => document.querySelector('.pmt-wait')), null)
   })
   await test('your own prompts are kept, found and changed', async () => {
     await open('?full&still&copies'); await type('Write the tests first.'); await press('[data-plus]'); await shows(); await type('keep'); await p.key('Enter'); await until(p, has('Kept as'), 'kept'); await gone(); assert.equal(await box(), 'Write the tests first.')
