@@ -348,12 +348,6 @@ function full() {
     })
   }
   if (on('tasks')) for (let i = 0; i < 5000; i++) { const t = task(i % 3 ? tide : coach, `Task ${i} about part ${(i * 7) % 900}`); set(t, i % 4 ? { state: 'answered' } : { state: 'ready', lines: { files: 1 + (i % 9), added: i % 90, removed: i % 13 } }) }
-  // ?marks: a project with a task in every state, for pictures of the marks. The one that is ready finished just now.
-  if (on('marks')) {
-    const shop = project('pocket-ledger', 'C:\\Projects\\pocket-ledger'), mk = (title: string, c: Partial<Task>, agent: AgentKind = 'claude') => set(task(shop, title, agent), c)
-    for (const [title, state] of [['Round prices in the cart', 'merged'], ['Translate the help pages', 'stopped'], ['What is a webhook?', 'answered'], ['Export to CSV', 'failed'], ['Merge the refund fix', 'merging'], ['Start the API docs', 'starting'], ['Which currency for refunds?', 'question'], ['Add dark mode to settings', 'working']] as const) { pass(40); mk(title, { state }) }
-    clock = Date.now(); mk('Retry failed payments', { state: 'ready', lines: { files: 3, added: 42, removed: 7 } }, 'codex')
-  }
   folderOf.fill(tide)
   clock = Date.now(); past = false
 }

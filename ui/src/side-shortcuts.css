@@ -10,7 +10,3 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-.side .nav.use .use-peek { display: none; color: var(--t); font-variant-numeric: tabular-nums }
-.side .nav.use:hover .use-peek { display: inline }
-.side .nav.use:hover .use-w { display: none }
-.side .nav.use.unknown > small { color: var(--d) }

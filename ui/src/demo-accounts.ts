@@ -15,16 +15,6 @@ export function accountsDemo({ on, wait, no, long, changes, world, agents, id, s
     if (of('codex')) of('codex').accounts = [account('codex', 'acc-client', 'Client', { signed_in: false })]
     of('claude').usual = 'Personal'
   }
-  // ?use=0,40,85,100,x: the plan rings at these numbers, for pictures. Claude, its Work account, Codex, its Work and its Home account.
-  // x: the last number is from before the plan started again, so how much is used now isn't known.
-  const use = new URLSearchParams(location.search).get('use')?.split(',')
-  if (use) {
-    const reset = (h: number) => new Date(Date.now() + h * 3.6e6).toISOString(), lim = (v: string | undefined, h: number) => (v === 'x' ? [{ name: '5 hours', used: 64, resets: reset(-1) }] : v ? [{ name: '5 hours', used: +v, resets: reset(h) }] : [])
-    of('claude').limits = lim(use[0], 3.2); of('claude').accounts = use[1] ? [account('claude', 'acc-work', 'Work', { limits: lim(use[1], 1.4) })] : []
-    of('codex').limits = lim(use[2], 2.1); of('codex').accounts = [...(use[3] ? [account('codex', 'acc-cwork', 'Work', { limits: lim(use[3], 0.6) })] : []), ...(use[4] ? [account('codex', 'acc-home', 'Home', { limits: lim(use[4], 4) })] : [])]
-    // A new number for Claude, as after a turn: `dispatchEvent(new CustomEvent('demo-use', { detail: 72 }))`.
-    window.addEventListener('demo-use', (e) => { of('claude').limits = lim(String((e as CustomEvent<number>).detail), 3.2); changes({ is: 'agents', agents: [...agents] }) })
-  }
   let caps: Cap[] = on('caps') || on('capped') ? [{ id: 'cap1', agent: 'claude', unit: 'tokens', per: 'day', amount: 200_000, used: 146_200, more: 0 }, { id: 'cap2', agent: 'codex', unit: 'percent', per: 'week', limit: '5 hours', amount: 90, used: 91, more: 0 }, { id: 'cap3', agent: null, unit: 'tokens', per: 'task', amount: 1_500_000, used: null, more: 0 }] : []
   let gone: { agent: string; a: Account } | null = null
   const show = (): Reply => { changes({ is: 'agents', agents: [...agents] }); return { is: 'agents', agents: [...agents] } }, showCaps = () => changes({ is: 'caps', caps: [...caps] })
