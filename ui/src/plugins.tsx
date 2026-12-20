@@ -144,7 +144,7 @@ function Discover({ offers, items, act, project }: { offers: Offer[]; items: m.I
   const have = new Set(items.map((x) => x.name.toLowerCase().replace(/[^a-z0-9]/g, '')))
   const Card = ({ o }: { o: Offer }) => { const yours = have.has(o.name.toLowerCase().replace(/[^a-z0-9]/g, '')); return <div className="pl-offer" role="listitem">
     <PlugIcon name={o.name} runs={[o.add]} z={36} />
-    <span className="pl-n"><b>{o.name}<small><Icon n={o.reach.includes('computer') ? 'monitor' : 'globe'} z={12} />{o.reach}</small></b><small>{o.about}</small>{o.why && <small className="pl-why"><Icon n="file-code" z={12} />{o.why}</small>}</span>
+    <span className="pl-n"><b>{o.name}<small><Icon n={o.reach.includes('computer') ? 'monitor' : 'globe'} z={12} />{o.reach}</small></b><small title={o.about}>{o.about}</small>{o.why && <small className="pl-why" title={o.why}><Icon n="file-code" z={12} /><span>{o.why}</span></small>}</span>
     {yours ? <span className="pl-yours"><Icon n="check" z={14} />Yours</span> : <B h={30} icon="plus" lab={`Add ${o.name}`} onClick={() => act.add(o.add)} />}
   </div> }
   return <section className="pl-disc" aria-label="Find more">
