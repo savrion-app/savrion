@@ -62,6 +62,8 @@
     .ov:not(.gh) .ov-run:has(.ov-more:not(.stay)):not(:hover, :focus-within) > .ov-s:not(.ov-with-helpers) { grid-column: 3 / 5 }
   }
 }
+/* Below about 1000 wide a note gets its whole line under its name, and a pull request's name gets more room than what it waits for. */
+@container ov (max-width: 760rem) { .ov-strip { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding-block: 7px } .ov-strip > span:nth-of-type(2) { grid-column: 2 / 4; grid-row: 2; white-space: normal } .ov-strip .b, .ov-strip > .ov-hold { grid-column: 3; grid-row: 1 } .ov.gh .ov-in { --n: clamp(250rem, 54cqw, 420rem) } }
 /* Pull requests have a wider action strip with author, checks and risk. */
 @container ov (max-width: 900rem) { .gh .ov-run > .ov-more:not(.stay) { position: absolute; right: 12px; top: 0; bottom: 0; padding-left: 20px; background: linear-gradient(90deg, transparent, var(--h) 20px) } [data-theme=light] .gh .ov-run > .ov-more:not(.stay) { background: linear-gradient(90deg, transparent, var(--r) 20px) } .gh .ov-run:has(.ov-more:not(.stay)):is(:hover, :focus-within:has(:focus-visible)) > .ov-time { visibility: hidden } }
 @container ov (max-width: 600rem) {
