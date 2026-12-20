@@ -22,8 +22,8 @@ await withEdge(async (p) => {
   await test('a new user can find the Codex CLI setup from the first screen', async () => {
     await p.size(480, 400)
     await open('empty&noagent'); await until(p, has('isn’t installed yet'), 'no agent')
-    assert.match(await text(), /Choose Windows/)
-    await by('.first-r button', 'Get Codex CLI')
+    assert.match(await text(), /choose Windows/i)
+    await by('.fr-a button', 'Get Codex CLI')
     assert.deepEqual(await p.run(() => window.opened), ['https://developers.openai.com/codex/cli/'])
   })
   await test('long project names still leave the first warning in view before import', async () => {

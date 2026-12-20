@@ -63,6 +63,11 @@ const PayLine = piece(() => import('./pays').then((m) => m.PayLine))
 
 const NoGit = lazy(() => import('./computer').then((m) => ({ default: m.NoGit })))
 
+/// While Savrion is new to you: every agent with what it needs, and examples under the box. Its place is kept while it loads.
+type AgentsProps = { chosen: AgentKind; pressed: number; n: number }
+const AgentsAtStart = piece<AgentsProps>(() => import('./firstrun').then((m) => m.AgentsAtStart), ({ n }) => <section className="fr" aria-hidden style={{ minHeight: `${30 + n * 62}rem` }} />)
+const Examples = piece(() => import('./firstrun').then((m) => m.Examples))
+
 const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 
 export function NewTask() {
@@ -88,6 +93,8 @@ function StartForm({ reset }: { reset: () => void }) {
   useLayoutEffect(() => { drop.folder = (folder) => { void tell({ cmd: 'project.add', args: { folder } }).then((r) => { if (r?.is === 'project') setPid(r.project.id) }); return true }; return () => { drop.folder = undefined } }, [pid])
   // The very first time: no folder and no chat yet.
   const p = w.projects.get(pid), first = w.ready && !w.projects.size && ![...w.tasks.values()].some((t) => !t.deleted)
+  // No task made here yet: chats brought over from Claude Code or Codex don't count.
+  const intro = w.ready && ![...w.tasks.values()].some((t) => !t.deleted && !t.put?.from)
   const [greet, setGreet] = useState(() => !keep.get('greeted', false)), hi = first && greet
   const [once, setOnce] = useState(''), how = p ? works[p.id] ?? usually(p.id) ?? p.works ?? 'folder' : 'alone'
   useSignal(agentPrefs.s)
@@ -179,10 +186,11 @@ function StartForm({ reset }: { reset: () => void }) {
   return (
     <div className="start" data-part="chat">
       <div className="sky low" aria-hidden><div><Planet id="st" w={3600} h={420} top={300} R={1500} k={2} light={isLight()} /></div></div>
-      <div className="start-in">
+      <div className={intro ? 'start-in fr-in' : 'start-in'}>
         <h1>{first ? 'What do you want to work on?' : hello()}</h1>
+        {intro && <AgentsAtStart chosen={kind} pressed={pressed} n={w.all.filter((a) => a.kind !== 'fake').length} />}
         {mode}
-        {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
+        {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && !(intro && w.all.some((a) => a.kind === bad.kind)) && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
         {w.git && <Suspense fallback={null}><NoGit /></Suspense>}
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
         <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} down above={<>{p && <Brings project={p.id} />}{info && agentTells(info) ? <PayLine a={info} /> : first || mine.setting ? undefined : <ModeLine setting={now.setting} />}</>}
@@ -218,6 +226,7 @@ function StartForm({ reset }: { reset: () => void }) {
             void open()
             return true
           }} />
+        {intro && <Examples project={p ? p.name : null} />}
         <RecoveredStarts />
         {p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
         {first && <FirstWays set={setPid} />}

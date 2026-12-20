@@ -166,7 +166,7 @@ await withEdge(async (p) => {
     await focus('.sign-m input'); await p.type(' good '); await p.key('Enter'); await sees('You’re signed in to Claude'); await none('isn’t signed in'); assert.equal(await text(), 'make me a page')
     assert.ok(!(await p.run(() => JSON.stringify({ ...localStorage }).includes('half'))), 'a code is kept nowhere')
     await open('?empty&signedout&still'); await press('Sign in to Claude'); await sees('Finish it in your browser'); await press('Cancel'); await sees('Your browser opens'); assert.equal((await said('agent.signin.stop')).length, 1)
-    await open('?empty&signedno'); await press('Sign in to Claude'); await sees('The sign-in didn’t finish'); await there('.first-r .b')
+    await open('?empty&signedno'); await press('Sign in to Claude'); await sees('The sign-in didn’t finish'); await there('.fr-a .b')
   })
   await test('sign in: from a chat that failed, and it goes on by itself', async () => {
     await open('?full', 'Upgrade to Vite 8'); await p.run(() => window.failed('Upgrade to Vite 8', { kind: 'signed_out', text: 'You are signed out of Claude Code. Sign in again to go on.', detail: null })); await sees('Sign in to Claude'); await photo('sign-in-chat'); await wait(900); await said('')

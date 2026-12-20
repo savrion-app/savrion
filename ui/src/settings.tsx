@@ -9,12 +9,12 @@ import { SideTop, TitleBar } from './frame'
 import { AgentLogo, B, count, cx, Icon, Mark, Menu, Ring } from './kit/kit'
 import { Planet } from './kit/planet'
 import { copy } from './md'
-import { part } from './part'
+import { part, piece } from './part'
 import './setpages.css'
 import { useRules } from './setdata'
 import { type Picture } from './colour'
 import { Block, Found, Line, PaletteIcon, Reset, Seg, Select, Switch } from './setkit'
-import { GetCodex, SignB, SignHow, SignMore } from './signs'
+import { GetClaude, GetCodex, SignB, SignHow, SignMore } from './signs'
 import { agentName, agentPrefs, keep, modelOf, shell, useSignal, useWorld } from './store'
 import { bindingOf, change, pressedKeys, type Settings as Chosen, settings, sizes, standard, useSettings } from './theme'
 import { fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
@@ -170,14 +170,16 @@ const Agent = ({ a, q }: { a: AgentInfo; q?: string }) => {
   return <div className="agent"><AgentLogo a={a.kind} z={20} /><span><b><Found t={fullName(a)} q={q} /></b>{a.version && <i>{a.version}</i>}</span>
     {ready(a) ? <span>{a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span> : <span className="not"><Mark s="warn" />{notThere(a)}</span>}
     {ready(a) ? <span title={m.join(', ')}>{m.length > 3 ? `${m.slice(0, 2).join(', ')} and ${m.length - 2} more` : m.join(', ')}</span>
-      : <span>{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : howToSetUp(a) : <><SignHow a={a} /><SignB a={a} h={28} /><SignMore a={a} /></>}</span>}</div>
+      : <span>{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : a.kind === 'claude' && !a.found ? <>Install Claude Code, then check again. <GetClaude /></> : howToSetUp(a) : <><SignHow a={a} /><SignB a={a} h={28} /><SignMore a={a} /></>}</span>}</div>
 }
+/// What each agent asks of you, side by side. The same window as at the first start.
+const Compare = piece(() => import('./firstrun').then((m) => m.CompareButton))
 // Show the switches and account rows together so loading a row cannot move a switch under the pointer.
 function Agents() {
   const w = useWorld(), [wait, setWait] = useState(false), [done, setDone] = useState(false), mine = w.agents.filter((a) => !a.acp), good = mine.filter(ready), bad = mine.filter((a) => !ready(a))
   const check = async () => { setWait(true); setDone(false); const r = await tell({ cmd: 'agents.check', args: {} }); setWait(false); setDone(!!r) }
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 4000); return () => clearTimeout(t) }, [done])
-  const act = <B icon="refresh-cw" off={wait} onClick={() => void check()}><span role="status">{wait ? 'Checking' : done ? 'Checked just now' : 'Check again'}</span></B>
+  const act = <span className="set-acts"><Compare /><B icon="refresh-cw" off={wait} onClick={() => void check()}><span role="status">{wait ? 'Checking' : done ? 'Checked just now' : 'Check again'}</span></B></span>
   return <div className="set-in">
     {good.length > 0 && <Block t="Ready to work" note="You sign in with each agent itself. One that is off isn’t offered for new tasks" act={act}>
       {good.map((a) => <Fragment key={a.kind}><Ready a={a} check={() => void check()} />{(a.key || a.old) && <PayRow a={a} />}{(a.kind === 'claude' || a.kind === 'codex') && <Accounts a={a} />}</Fragment>)}

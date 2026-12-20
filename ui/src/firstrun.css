@@ -1,0 +1,99 @@
+/* The first start: the agents, examples under the box, and what each agent needs. Rows are told apart by shade, never by a line. */
+.fr { width: 100%; max-width: var(--box, 676rem); margin-bottom: 18px; container-type: inline-size; text-align: start }
+.fr-h { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 0 4px 10px 6px }
+.fr-h h2 { font-size: 14rem; line-height: 20rem; font-weight: 600; color: var(--t) }
+.fr-h > span { flex: 1 1 220rem; min-width: 0; color: var(--s); font-size: 12.5rem; line-height: 18rem }
+.fr-h > .b { flex: none; margin-left: auto; color: var(--s) } .fr-h > .b:hover { color: var(--t) }
+.fr-l2 { display: grid; gap: 4px }
+
+.fr-a { display: grid; grid-template-columns: 36rem minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; min-height: 58rem; padding: 10px 12px; border-radius: calc(12px * var(--rad)); background: var(--r); animation: rise 280ms var(--ease) backwards; transition: background 300ms var(--ease) }
+.fr-a[data-stand=ready], .fr-a.opt { background: color-mix(in srgb, var(--r) 62%, transparent) }
+.fr-a.pressed { background: var(--f) }
+/* Ready, or optional: one quiet line. */
+.fr-a[data-stand=ready], .fr-a.opt { min-height: 48rem; padding-block: 6px }
+.fr-a[data-stand=ready] .fr-t, .fr-a.opt .fr-t { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px }
+.fr-a[data-stand=ready] .fr-l, .fr-a.opt .fr-l { width: 32rem; height: 32rem; justify-self: center }
+/* Ready after you did something: a purple light passes over it once. */
+.fr-a.now { background: linear-gradient(100deg, color-mix(in srgb, var(--ion) 22%, var(--r)), var(--r) 70%) }
+.fr-t { min-width: 0; display: flex; flex-direction: column; gap: 1px }
+.fr-t b { font-size: 14rem; line-height: 20rem; font-weight: 500; color: var(--t); overflow-wrap: anywhere }
+.fr-t b > span { font-weight: 400; color: var(--s) }
+.fr-a[data-stand=ready] .fr-t b > span { color: var(--s) }
+.fr-t small { font-size: 12.5rem; line-height: 18rem; color: var(--s); text-wrap: pretty; overflow-wrap: anywhere }
+.fr-t small code { font-size: 12rem; color: var(--t) }
+.fr-t small i.sign-o { font-style: normal }
+.fr-x { display: flex; justify-content: flex-end; gap: 6px; min-width: 0 }
+.fr-a > .sign-m { grid-column: 2 / -1 }
+
+/* The logo on its own tile, with how it stands in the corner. */
+.fr-l { position: relative; display: grid; place-items: center; width: 36rem; height: 36rem; border-radius: calc(10px * var(--rad)); background: var(--f); color: var(--t) }
+[data-theme=light] .fr-l { background: #fff; box-shadow: 0 1px 3px rgba(20, 22, 26, .12) }
+.fr-dot { position: absolute; right: -2px; bottom: -2px; width: 11rem; height: 11rem; border-radius: 50%; background: var(--amf); box-shadow: 0 0 0 2.5px var(--r) }
+[data-stand=ready] .fr-dot { background: var(--grn); animation: fr-pop 420ms var(--ease) backwards } [data-stand=off] .fr-dot, .opt .fr-dot { background: var(--q) }
+@keyframes fr-pop { 0% { transform: scale(0) } 60% { transform: scale(1.25) } }
+
+.fr-off { display: grid; grid-template-columns: 36rem minmax(0, 1fr); align-items: center; gap: 4px 14px; padding: 10px 12px; margin-bottom: 4px; border-radius: calc(12px * var(--rad)); background: var(--r); animation: rise 280ms var(--ease) backwards }
+.fr-off > .pic, .fr-off > svg { justify-self: center }
+.fr-off b { display: block; font-weight: 500; color: var(--t); font-size: 14rem; line-height: 20rem } .fr-off small { display: block; color: var(--s); font-size: 12.5rem; line-height: 18rem; text-wrap: pretty }
+
+[data-theme=light] .fr-a, [data-theme=light] .fr-off { background: #fff; box-shadow: var(--boxs) }
+[data-theme=light] .fr-a[data-stand=ready], [data-theme=light] .fr-a.opt { background: rgba(255, 255, 255, .72) }
+[data-theme=light] .fr-a.now { background: linear-gradient(100deg, color-mix(in srgb, var(--ion) 14%, #fff), #fff 70%) }
+[data-theme=light] .fr-dot { box-shadow: 0 0 0 2.5px #fff }
+
+@container (max-width: 520px) {
+  .fr-a { grid-template-columns: 36rem minmax(0, 1fr) }
+  .fr-x { grid-column: 2 / -1; justify-content: flex-start }
+  .fr-h > .b { margin-left: -8px }
+}
+
+/* Examples under the box. */
+.fr-ex { width: 100%; max-width: var(--box, 676rem); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; padding: 0 4px; animation: rise 320ms var(--ease) 80ms backwards }
+.fr-ex > small { color: var(--d); font-size: 12.5rem; margin-right: 4px }
+.fr-ex button { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 32rem; padding: 4px 13px 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--r) 78%, transparent); color: var(--s); font-size: 13rem; line-height: 18rem; text-align: start; transition: background 160ms var(--ease), color 160ms var(--ease), transform 160ms var(--ease) }
+.fr-ex button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fr-ex button > svg { flex: none }
+.fr-ex button:hover { background: var(--h); color: var(--t) } .fr-ex button:active { transform: scale(.98) }
+.fr-ex button:focus-visible { outline: 2px solid var(--ion); outline-offset: 1px; color: var(--t) }
+[data-theme=light] .fr-ex button { background: rgba(255, 255, 255, .8); box-shadow: 0 1px 2px rgba(20, 22, 26, .06) } [data-theme=light] .fr-ex button:hover { background: #fff }
+
+/* The whole first start stands in the middle, with the box near the centre. */
+.start .start-in.fr-in, .start .start-in.fr-in:has(> .first-r) { padding-top: 20px; padding-bottom: 20px }
+.start .start-in.fr-in > :first-child { margin-top: auto }
+.start .start-in.fr-in > :last-child { margin-bottom: auto }
+.start .start-in.fr-in > h1 { margin-bottom: 26px }
+.start .start-in.fr-in > .first-m { margin: 0 0 12px; padding-top: 0 }
+.start .start-in.fr-in > .ways { margin-top: 10px }
+/* Little height: the box and the choice first, the agents after them. */
+@media (max-height: 640px) {
+  .start .start-in.fr-in > .fr { order: 1; margin: 16px 0 0 } .start .start-in.fr-in > .ways { order: 2 }
+  .start .start-in.fr-in:has(> .fr[data-ready="0"]) > h1 { display: none }
+  .start .start-in.fr-in > h1 { margin-bottom: 14px }
+  .fr-a { min-height: 0; padding: 6px 10px } .fr-h { padding-bottom: 6px }
+  .fr-h > span { display: none }
+}
+@media (max-height: 520px) { .fr-ex { display: none } }
+
+/* What each agent needs. */
+.dialog.cmp-d { width: 760rem; max-width: calc(100vw - 32px) }
+.cmp-d h2 { font-size: 17rem; font-weight: 600 }
+.cmp-p { margin-top: 6px; color: var(--s); font-size: 13.5rem; line-height: 20rem; text-wrap: pretty }
+.cmp { --n: 3; display: grid; grid-template-columns: 150rem repeat(var(--n), minmax(0, 1fr)); gap: 2px }
+.cmp-w { margin-top: 18px; container-type: inline-size }
+.cmp-a { display: grid; grid-template-columns: 36rem minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 8px 10px; border-radius: calc(10px * var(--rad)) calc(10px * var(--rad)) 0 0; background: var(--r) }
+.cmp-a .fr-l { grid-row: span 2 } .cmp-a b { font-weight: 500; color: var(--t); line-height: 18rem } .cmp-a small { color: var(--s); font-size: 12rem; line-height: 16rem }
+.cmp-a .fr-dot { box-shadow: 0 0 0 2.5px var(--r) }
+.cmp-r { display: contents }
+.cmp-c { display: flex; align-items: center; gap: 8px; padding: 9px 8px 9px 0; color: var(--s); font-size: 13rem; line-height: 18rem }
+.cmp-v { padding: 9px 10px; background: color-mix(in srgb, var(--r) 60%, transparent); color: var(--t); font-size: 13rem; line-height: 18rem; text-wrap: pretty; overflow-wrap: anywhere }
+.cmp-v > i { display: none }
+.cmp-r:last-of-type .cmp-v { border-radius: 0 0 calc(10px * var(--rad)) calc(10px * var(--rad)) }
+[data-theme=light] .cmp-a { background: var(--bg) } [data-theme=light] .cmp-v { background: color-mix(in srgb, var(--bg) 55%, transparent) } [data-theme=light] .cmp-a .fr-dot { box-shadow: 0 0 0 2.5px var(--bg) }
+.cmp-d .acts { justify-content: flex-end; margin-top: 18px }
+/* Narrow: each row of facts one under the other, with the agent's name in front. */
+@container (max-width: 560px) {
+  .cmp { grid-template-columns: minmax(0, 1fr) }
+  .cmp > .cmp-c, .cmp-a { display: none }
+  .cmp-r { display: grid; gap: 2px; margin-top: 8px } .cmp-r .cmp-c { padding: 0 0 4px }
+  .cmp-v { display: grid; grid-template-columns: 110rem minmax(0, 1fr); gap: 10px; border-radius: calc(8px * var(--rad)) } .cmp-v > i { display: block; font-style: normal; color: var(--s) }
+}

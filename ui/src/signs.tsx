@@ -7,6 +7,10 @@ export function GetCodex() {
   return <B h={28} icon="external-link" title="Open OpenAI’s instructions for installing Codex CLI on Windows" onClick={() => shell()?.openUrl('https://developers.openai.com/codex/cli/')}>Get Codex CLI</B>
 }
 
+export function GetClaude() {
+  return <B h={28} icon="external-link" title="Open Anthropic’s guide for installing Claude Code on Windows" onClick={() => shell()?.openUrl('https://docs.claude.com/en/docs/claude-code/setup')}>Get Claude Code</B>
+}
+
 /// The sign-in of an agent, read only when one isn't signed in.
 const of = <P extends object>(pick: (m: typeof import('./signin')) => React.ComponentType<P>) => { const X = lazy(() => import('./signin').then((m) => ({ default: pick(m) }))) as unknown as React.ComponentType<P>; return (p: P) => <Suspense fallback={null}><X {...p} /></Suspense> }
 export const SignHow = of<{ a: Seen }>((m) => m.SignHow), SignMore = of<{ a: Seen }>((m) => m.SignMore)
