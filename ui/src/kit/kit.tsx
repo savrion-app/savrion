@@ -1,6 +1,6 @@
 import { type ButtonHTMLAttributes, type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import type { AgentKind, TaskState } from '../types'
-import { agentName } from '../store'
+import { agentName, presetOf, Signal, useSignal } from '../store'
 import { useLayer, useUi } from '../ui'
 import { icons, type IconName, logos } from './icons'
 
@@ -10,8 +10,18 @@ export const Icon = ({ n, z = 16, className, label }: { n: IconName; z?: number;
   <svg {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className={cx('i', className)} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: icons[n] }} />
 )
+let brands: typeof import('../brands').brands | null = null, loading = false
+const sBrands = new Signal()
+/// The logo of an agent that Savrion knows by name. The drawings load the first time one is needed; until then a plain one.
+export const BrandLogo = ({ id, z = 14, label }: { id: string; z?: number; label?: string }) => {
+  useSignal(sBrands)
+  useEffect(() => { if (!brands && !loading) { loading = true; void import('../brands').then((m) => { brands = m.brands; sBrands.fire() }, () => { loading = false }) } }, [])
+  const b = brands?.[id]
+  return b ? <svg {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className="i" width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill={b.c ?? 'currentColor'} fillRule="evenodd" data-brand={id}
+    dangerouslySetInnerHTML={{ __html: b.d }} /> : <Icon n="bot" z={z} label={label} />
+}
 /// The agents keep the colours of their own logo.
-export const AgentLogo = ({ a, z = 14 }: { a: AgentKind; z?: number }) => a === 'fake' || a.startsWith('acp:') ? <Icon n="bot" z={z} /> : (
+export const AgentLogo = ({ a, z = 14 }: { a: AgentKind; z?: number }) => a === 'fake' || a.startsWith('acp:') ? (a !== 'fake' && presetOf(a) ? <BrandLogo id={presetOf(a)!} z={z} label={agentName(a)} /> : <Icon n="bot" z={z} />) : (
   <svg role="img" aria-label={agentName(a)} className="i" width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill={a === 'claude' ? '#D97757' : 'currentColor'} fillRule="evenodd"
     dangerouslySetInnerHTML={{ __html: logos[a as keyof typeof logos] }} />
 )

@@ -34,29 +34,52 @@ OpenCode connects to the model running on your computer. Pick **one** of these s
 
 **Check the provider before sharing code.** If the local model isn’t listed, stop and check the setup. Choosing a local model doesn’t prevent the agent, its tools or other services from using the internet.
 
+## Agents found on this computer
+
+Savrion knows the agents below by name. Open **Settings → Agents → More agents**. Each one whose program is installed appears there with its logo and **Turn on**. To find them, Savrion only looks for the program name in the folders where Windows keeps programs. It starts nothing until you choose **Turn on**. Then it starts the agent under your Windows account to check the connection, and the agent may create an empty chat. Install and sign in with the agent's own instructions first. **Check again** looks once more.
+
+| Agent | Command Savrion uses | Asks before each step |
+| --- | --- | --- |
+| [Copilot CLI](https://docs.github.com/en/copilot/reference/acp-server) | `copilot --acp --stdio` | Yes |
+| [Antigravity](https://antigravity.google/docs/cli/acp/) | `agy acp` | Yes |
+| [Gemini CLI](https://geminicli.com/docs/cli/acp-mode/) (legacy) | `gemini --acp` | Yes |
+| [Cursor CLI](https://cursor.com/cli) (legacy) | `cursor-agent acp` | Yes |
+| [Grok Build](https://docs.grok.com/build/cli/headless-scripting) | `grok agent stdio` | Not confirmed |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/integration-zed) | `qwen --acp` | Yes |
+| [Kimi Code](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp) | `kimi acp` | Yes |
+| [Kiro CLI](https://kiro.dev/docs/cli/acp/) | `kiro-cli acp` | Yes |
+| [Cline CLI](https://docs.cline.bot/cline-cli/acp-editor-integrations) | `cline --acp` | Yes |
+| [Goose](https://goose-docs.ai/docs/getting-started/installation) | `goose acp` | Yes, in its approve mode |
+| [Mistral Vibe](https://docs.mistral.ai/mistral-vibe/introduction) | `vibe-acp` | Yes |
+| [Kilo Code CLI](https://kilo.ai/docs/cli) | `kilo acp` | Yes |
+| [GitLab Duo CLI](https://docs.gitlab.com/user/gitlab_duo_cli/) | `duo acp` | Yes |
+| [Auggie](https://docs.augmentcode.com/cli/acp) | `auggie --acp` | Not confirmed |
+| [Factory Droid](https://docs.factory.com/integrations/zed) | `droid exec --output-format acp` | Not confirmed |
+| [Junie](https://junie.jetbrains.com/docs/junie-cli-acp.html) | `junie --acp=true` | Not confirmed |
+| [Devin CLI](https://docs.devin.ai/cli) | `devin acp` | Not confirmed |
+| [Qoder CLI](https://docs.qoder.com/cli/acp) | `qoder --acp` | Not confirmed |
+| [Amp](https://github.com/tao12345666333/amp-acp) (community adapter) | `amp-acp` | Not confirmed |
+| [Muse Code](https://dev.meta.ai/docs/muse-code) | `muse acp`, with `MUSE_EXPERIMENTAL_ACP=on` that Savrion sets | Not confirmed |
+
+Commands as the makers documented them in December 2026. Savrion has tried each command only with its own pretend agent, never with the real program. If an agent lists its models over ACP, they appear beside it after it's turned on.
+
+Not in the list: Aider and Roo Code have no ACP mode, and OpenHands runs its ACP mode only in WSL.
+
 ## Add another agent
 
-Savrion can try a Windows program that speaks the [Agent Client Protocol](https://agentclientprotocol.com/get-started/agents) (ACP) over standard input and output. These connections are experimental. A preset fills in the command. It doesn’t install the program or verify compatibility.
+Savrion can try any other Windows program that speaks the [Agent Client Protocol](https://agentclientprotocol.com/get-started/agents) (ACP) over standard input and output. These connections are experimental.
 
 1. Install the agent and sign in using its own instructions. Open **Settings → Agents → More agents → Add an agent**.
-2. Choose a preset or enter **Name** and **Command**. Check the command against the provider’s instructions for your version. Keep keys and passwords out of this field. Savrion saves the command on disk.
-3. Select **Add it** only if you trust the program. Savrion starts it under your Windows account to check the connection. The agent can access your files and may create an empty chat. If setup fails, correct the installation or sign-in and choose **Check again**.
+2. Choose a preset or enter **Name** and **Command**. A preset fills in the command from the table above. It doesn't install the program. Keep keys and passwords out of this field. Savrion saves the command on disk.
+3. Select **Add it** only if you trust the program. Savrion starts it under your Windows account to check the connection. If setup fails, correct the installation or sign-in and choose **Check again**.
 
-An enabled agent’s command can run again when Savrion starts. To stop a task in progress, use **Stop** in the task. Turning off the agent blocks new messages.
+An enabled agent's command can run again when Savrion starts. To stop a task in progress, use **Stop** in the task. Turning off the agent blocks new messages.
 
-| Agent | Command from the provider |
-| --- | --- |
-| [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server) | `copilot --acp --stdio` |
-| [Antigravity](https://antigravity.google/docs/changelog/) | `agy acp` |
-| [Kiro CLI](https://kiro.dev/docs/cli/acp/) | `kiro-cli acp` |
-| [Grok Build](https://docs.grok.com/build/cli/headless-scripting) | `grok agent stdio` |
-| [Gemini CLI](https://geminicli.com/docs/cli/acp-mode/) (legacy) | `gemini --acp` |
-
-For a manual entry, use one line. If the program name is ambiguous, put the full path to its executable in double quotes, followed by its arguments. For example, [Goose CLI](https://goose-docs.ai/docs/guides/goose-cli-commands/) uses `acp` after the path to the command-line program. Check that you picked the CLI executable, since the desktop app can have the same name.
+For a manual entry, use one line. If the program name is ambiguous, put the full path to its executable in double quotes, followed by its arguments. Check that you picked the command-line program, since a desktop app can have the same name, as Goose's does.
 
 ### Limits of experimental agents
 
-- **Permissions.** An added agent can act without asking, even with **Ask me**. **In its own copy** helps separate edits. Undo can miss changes outside the project or to files Savrion couldn’t back up.
+- **Permissions.** An agent marked **Asks before each step** sends each edit and command to Savrion first, so **Ask me** shows Savrion's normal approval card and **Automatic** lets through what isn't risky. With these settings Savrion also moves such an agent out of a mode that skips questions, such as *yolo* or *auto*. If it still does a step without asking, the chat says so, and from then on the agent is marked **It can do a step without asking first**. That mark also shows for agents whose asking isn't confirmed and for any command you add yourself: they can act without asking, even with **Ask me**. **In its own copy** helps separate edits. Undo can miss changes outside the project or to files Savrion couldn’t back up.
 - **OpenCode.** Savrion supplies its own permission rules. A tool you blocked in OpenCode may prompt for approval here. OpenCode’s helper agents are disabled.
 - **Usage.** Savrion’s token and spending limits don’t cover these agents. Check usage with your provider. Multiple accounts in Savrion are available for Claude Code and Codex only.
 - **Messages.** A follow-up normally waits for the current turn to finish. If an agent fails to respond, stop the task and check the agent’s own setup before retrying.

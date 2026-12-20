@@ -21,7 +21,7 @@ import { panelDemo } from './demo-panel'
 import { found, skillsOf } from './demo-prompt'
 import type { Link } from './link'
 import { address, home } from './pics'
-import type { AgentInfo, AgentKind, Body, Change, CheckList, Effort, Event, FileChange, Problem, Project, Push, Question, Reply, Request, Setting, Step, StepKind, Task, World } from './types'
+import type { AgentInfo, AgentKind, Body, Change, CheckList, Effort, Event, FileChange, KnownAgent, Problem, Project, Push, Question, Reply, Request, Setting, Step, StepKind, Task, World } from './types'
 
 /// A recorded session that answers like the engine, for `npm run dev` and the tests. It's never part of the real app.
 /// ?empty (the default) starts at the first start. ?full has a task in every state. ?long has very long names,
@@ -51,11 +51,24 @@ const agents: AgentInfo[] = [
 ]
 // A fresh install has used nothing of a plan yet.
 // OpenCode is on this computer, but off until you switch it on. And one that you added yourself.
-const acp = (kind: AgentInfo['kind'], name: string, command: string | null, x: Partial<AgentInfo> = {}, of: Partial<NonNullable<AgentInfo['acp']>> = {}): AgentInfo => ({ kind, version: null, found: true, signed_in: null, limits: [], estimates: [], models: [], acp: { name, command, on: false, trouble: null, asks_first: command === null, ...of }, ...x })
+/// As the engine knows them, with a few found on this pretend computer. `?nofound`: none.
+const known: KnownAgent[] = ([
+  ['copilot', 'Copilot CLI', 'copilot --acp --stdio', 'yes', 'winget install GitHub.Copilot'], ['antigravity', 'Antigravity', 'agy acp', 'yes', 'winget install Google.AntigravityCLI'],
+  ['gemini', 'Gemini CLI', 'gemini --acp', 'yes', 'npm i -g @google/gemini-cli'], ['cursor', 'Cursor CLI', 'cursor-agent acp', 'yes', null], ['grok', 'Grok Build', 'grok agent stdio', 'unconfirmed', 'npm i -g @xai-official/grok'],
+  ['qwen', 'Qwen Code', 'qwen --acp', 'yes', 'npm i -g @qwen-code/qwen-code'], ['kimi', 'Kimi Code', 'kimi acp', 'yes', 'npm i -g @moonshot-ai/kimi-code'], ['kiro', 'Kiro CLI', 'kiro-cli acp', 'yes', null],
+  ['cline', 'Cline CLI', 'cline --acp', 'yes', 'npm i -g cline'], ['goose', 'Goose', 'goose acp', 'yes', null], ['vibe', 'Mistral Vibe', 'vibe-acp', 'yes', 'uv tool install mistral-vibe'],
+  ['kilo', 'Kilo Code CLI', 'kilo acp', 'yes', 'npm i -g @kilocode/cli'], ['duo', 'GitLab Duo CLI', 'duo acp', 'yes', null], ['auggie', 'Auggie', 'auggie --acp', 'unconfirmed', 'npm i -g @augmentcode/auggie'],
+  ['droid', 'Factory Droid', 'droid exec --output-format acp', 'unconfirmed', 'npm i -g droid'], ['junie', 'Junie', 'junie --acp=true', 'unconfirmed', null], ['devin', 'Devin CLI', 'devin acp', 'unconfirmed', null],
+  ['qoder', 'Qoder CLI', 'qoder --acp', 'unconfirmed', null], ['amp', 'Amp', 'amp-acp', 'unconfirmed', null], ['muse', 'Muse Code', 'muse acp', 'unconfirmed', null],
+] as const).map(([id, name, command, asks, get]) => ({ id, name, command, asks, get, found: !on('nofound') && ['copilot', 'qwen', 'grok'].includes(id), sign_in: `Sign in with ${name} itself first.`, link: 'https://agentclientprotocol.com/get-started/agents' }))
+const presetOf = (command: string | null) => known.find((k) => k.command === command) ?? null
+const acp = (kind: AgentInfo['kind'], name: string, command: string | null, x: Partial<AgentInfo> = {}, of: Partial<NonNullable<AgentInfo['acp']>> = {}): AgentInfo => ({ kind, version: null, found: true, signed_in: null, limits: [], estimates: [], models: [], acp: { name, command, on: false, trouble: null, asks_first: command === null || presetOf(command)?.asks === 'yes', preset: presetOf(command)?.id ?? null, ...of }, ...x })
 const openOn = { version: '1.19.6', models: models([['default', 'Set in OpenCode', []], ['anthropic/sonnet', 'Sonnet 5.5 (anthropic)', ['low', 'medium', 'high']], ['openrouter/glm', 'GLM 5 (openrouter)', []]]) }
 agents.push(on('noopencode') ? acp('opencode', 'OpenCode', null, { found: false }) : on('opencode') ? acp('opencode', 'OpenCode', null, openOn, { on: true }) : acp('opencode', 'OpenCode', null))
 if (on('manymodels')) { const o = agents.find((a) => a.kind === 'opencode')!; o.models.push(...Array.from({ length: 300 }, (_, i) => ({ id: `openrouter/m${i}`, name: `Model ${i} (openrouter)`, efforts: [], default: false }))) }
-if (on('ownagent')) agents.push(acp('acp:gemini', 'Gemini', 'gemini --acp', { version: '0.42.0' }, { on: true }))
+// A command that Savrion doesn't know, so it may do steps without asking. `knownagent`: one that it knows and that asks.
+if (on('ownagent')) agents.push(acp('acp:gemini', 'Gemini', 'gemini-dev --acp', { version: '0.42.0' }, { on: true }))
+if (on('knownagent')) agents.push(acp('acp:qwen-code', 'Qwen Code', 'qwen --acp', { version: '0.9.0', models: [{ id: 'qwen3-coder', name: 'Qwen3 Coder', efforts: [], default: true }] }, { on: true }))
 if (on('ownbad')) agents.push(acp('acp:my-agent', 'My agent', 'node C:\\tools\\my-agent.js', {}, { on: true, trouble: 'It started, but it didn’t answer.' }))
 if (on('empty')) for (const a of agents) a.limits = a.limits.map((l) => ({ ...l, used: 0 }))
 if (on('noagent')) { agents.splice(1); Object.assign(agents[0], { version: null, found: false, signed_in: null, models: [] }) }
@@ -441,6 +454,7 @@ async function answer(r: Request): Promise<Reply> {
   switch (r.cmd) {
     case 'hello': case 'engine.stop': return done
     case 'agents.check': return { is: 'agents', agents }
+    case 'agents.known': return { is: 'known', agents: known }
     case 'agent.key': { const a = agents.find((x) => x.kind === r.args.agent)!; a.key = { ...a.key!, used: r.args.used, chosen: true }; changes({ is: 'agents', agents: [...agents] }); return { is: 'agents', agents } }
     // No browser here: with ?signedout it works after a moment, with ?signedno it never does, and with ?signcode it waits for the code "good".
     case 'agent.switch': case 'agent.add': case 'agent.remove': {
@@ -449,7 +463,7 @@ async function answer(r: Request): Promise<Reply> {
       else if (r.cmd === 'agent.add') {
         const { name, command } = r.args
         if (command.startsWith('missing')) no('other', '“missing” isn’t on this computer. Write the whole path of the program, or install it first.')
-        agents.push(acp(`acp:${name.toLowerCase()}`, name, command, { version: '1.0' }, { on: true }))
+        agents.push(acp(`acp:${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, command, { version: "1.0" }, { on: true }))
       } else { const i = agents.findIndex((x) => x.kind === r.args.agent), a = agents[i]; agents[i] = { ...a, ...(r.args.on ? a.kind === 'opencode' ? openOn : { version: '0.42.0' } : { version: null, models: [] }), acp: { ...a.acp!, on: r.args.on } } }
       changes({ is: 'agents', agents: [...agents] }); return { is: 'agents', agents: [...agents] }
     }
