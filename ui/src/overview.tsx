@@ -4,7 +4,7 @@ import { alone, partOf, tell, undoMerge, useLeft, useOnce } from './ask'
 import { AskedBy } from './ask-more'
 import { broken, state } from './autowords'
 import { type Choice, Composer, draftDestination, followStart, notThere } from './composer'
-import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
+import { afterPlan, choseMode, lastChoice } from './first'
 import { TitleBar } from './frame'
 import { Planet } from './kit/planet'
 import { AgentLogo, ago, B, base, clock, count, cx, fileIcon, Icon, Mark, Menu, type MenuItem, Meter, Pm, Ring, signOf } from './kit/kit'
@@ -545,7 +545,7 @@ function DayOne() {
   return (
     <div className="ov-one">
       {full ? <B k="pri" onClick={() => go({ at: 'new', project: resume?.project ?? p?.id })}>{resume ? 'Continue your draft' : 'New task'}</B> :
-      <Composer key="new" id="new" unavailable={!ready || !!missingModel} project={p?.id} draftWorks={p ? works ?? p.works ?? 'folder' : 'alone'} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} down set={(c) => { const n = { ...now, ...c }; if (c.agent) setPicked(true); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }} above={<ModeLine setting={now.setting} />}
+      <Composer key="new" id="new" unavailable={!ready || !!missingModel} project={p?.id} draftWorks={p ? works ?? p.works ?? 'folder' : 'alone'} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} down set={(c) => { const n = { ...now, ...c }; if (c.agent) setPicked(true); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }}
         lead={<FolderPick p={p} set={setPid} />}
         send={async (text, files, _when, _late, hold, helper, send) => {
           if (!ready) { say('Choose an agent that is ready to start'); return false }

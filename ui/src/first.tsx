@@ -1,9 +1,6 @@
-import { useState } from 'react'
 import type { Choice } from './composer'
-import { B } from './kit/kit'
 import { keep } from './store'
 import type { Setting } from './types'
-import { act } from './ui'
 
 /// What new tasks begin with, and the one time that Savrion says what that means.
 
@@ -21,10 +18,3 @@ export const afterPlan = (own?: Setting): Setting => {
 export const lastChoice = (agent: Choice['agent']): Choice => ({ ...(keep.get<Choice | null>('choice', null) ?? { agent, model: null, effort: null }), setting: firstMode() })
 
 export const says: Partial<Record<Setting, string>> = { on_its_own: 'Agents can run anything on this computer without asking.', automatic: 'Agents ask before something risky or outside their folder.', ask_me: 'Agents ask before every edit and every command.' }
-/// Once above the box, for who was past the first start already. It's in nobody's way: you can type and send.
-export function ModeLine({ setting }: { setting: Setting }) {
-  const [told, setTold] = useState(() => keep.get(TOLD, false) || keep.get<Setting | null>(MODE, null) !== null)
-  if (told || setting !== 'on_its_own') return null
-  const ok = () => { setTold(true); keep.set(TOLD, true); act.focus?.() }
-  return <div className="mode-l" role="note"><span>{says.on_its_own} You can change this any time.</span><B k="gho" h={26} onClick={() => act.mode?.()}>Change</B><B h={26} onClick={ok}>OK</B></div>
-}

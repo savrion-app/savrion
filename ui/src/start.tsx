@@ -6,7 +6,7 @@ import type { Call } from './types'
 import { tell } from './ask'
 import { type Choice, Composer, attachmentDestination, draftDestination, followStart } from './composer'
 import { Chips } from './files'
-import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
+import { afterPlan, choseMode, lastChoice } from './first'
 import { Mark } from './kit/kit'
 import { Planet } from './kit/planet'
 import { piece } from './part'
@@ -57,8 +57,6 @@ export function AddProject({ done }: { done: (p: Project) => void }) {
 const Welcome = piece(() => import('./set-old').then((m) => m.Welcome))
 /// The choice of how much agents may decide: only at the very first start, so it loads then. Its place is kept.
 const FirstMode = piece<{ value?: Setting; set?: (s: Setting) => void }>(() => import('./firstmode').then((m) => m.FirstMode), () => <div className="first-m" aria-hidden style={{ minHeight: '30rem' }} />)
-/// At the first start, under the box: what the one permission control in the box means, in one line.
-const FirstLine = piece<{ value: Setting }>(() => import('./firstmode').then((m) => m.FirstLine), () => <div className="first-m short" aria-hidden style={{ minHeight: '24rem' }} />)
 
 const NotReady = lazy(() => import('./notready').then((m) => ({ default: m.NotReady })))
 
@@ -199,8 +197,8 @@ function StartForm({ reset }: { reset: () => void }) {
         {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && !(intro && w.all.some((a) => a.kind === bad.kind)) && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
         {w.git && <Suspense fallback={null}><NoGit /></Suspense>}
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
-        <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} down above={<>{p && <Brings project={p.id} />}{info && agentTells(info) ? <PayLine a={info} /> : first || mine.setting ? undefined : <ModeLine setting={now.setting} />}</>}
-          lead={<FolderPick p={p} set={setPid} />}
+        <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} down above={<>{p && <Brings project={p.id} />}{info && agentTells(info) && <PayLine a={info} />}</>}
+          lead={<FolderPick p={p} set={setPid} />} under={p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
           send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
@@ -232,9 +230,7 @@ function StartForm({ reset }: { reset: () => void }) {
             void open()
             return true
           }} />
-        {first && <FirstLine value={now.setting} />}
-        {intro && <Examples project={p ? p.name : null} />}
-        {p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
+        <Examples project={p ? p.name : null} />
         <RecoveredStarts />
         {first && <FirstWays set={setPid} />}
       </div>

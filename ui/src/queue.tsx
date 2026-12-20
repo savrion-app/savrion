@@ -2,36 +2,37 @@ import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, use
 import { tell, useOnce } from './ask'
 import { editing, editingQueue, firstOf } from './chat'
 import { giveBack } from './composer'
-import { B, count, cx, Icon } from './kit/kit'
-import { heldWords } from './usage'
-import { busy, type Chat, useSignal } from './store'
+import { B, count, cx, Icon, usePop } from './kit/kit'
+import { heldWords, planNow, usageTitle } from './usage'
+import { asAccount } from './accounts'
+import { branchOf } from './task-title'
+import { shownName } from './shown'
+import { agentName, busy, type Chat, useSignal, world } from './store'
 import type { Queued, Task } from './types'
-import { move, say, speak } from './ui'
+import { say, speak } from './ui'
 
-/// The messages that wait: in order, each with what you can do with it. While the agent works, two or more are one row.
-/// The tasks whose waiting messages you opened. They fold again once fewer than two wait.
+/// The messages that wait: in order, each with what you can do with it. Two or more are one quiet line above the box, which
+/// opens them in a small popover. The tasks whose waiting messages you opened. They fold again once fewer than two wait.
 const opened = new Set<string>()
 export function Queue({ task, chat }: { task: Task; chat: Chat }) {
   useSignal(chat.signal)
-  const [open, setOpen] = useState(() => opened.has(task.id)), was = useRef(0)
+  const [open, setOpen] = useState(() => opened.has(task.id))
   // Until the engine agrees, the new order is only here.
   const [order, setOrder] = useState<string[] | null>(null), [lift, setLift] = useState<string | null>(null), list = useRef<HTMLDivElement>(null)
   const all = order ? order.flatMap((id) => task.queue.find((q) => q.id === id) ?? []).concat(task.queue.filter((q) => !order.includes(q.id))) : task.queue
   // A message that already stands in the chat isn't waiting anymore.
   const first = firstOf(task, chat), queue = all.filter((q) => q !== first && !chat.mine.some((m) => !m.waits && m.text === q.text)), soonest = chat.mine.filter((m) => m.waits && !m.failed && !queue.some((q) => q.text === m.text))
   const n = queue.length + soonest.length, run = busy(task) || task.state === 'question'
-  // Opening grows from the one row, and folding shrinks back to it, so the eye can follow.
-  useLayoutEffect(() => { const l = list.current; if (!was.current || !l) return; move(l, [{ height: was.current + 'px', overflow: 'hidden' }, { height: l.offsetHeight + 'px', overflow: 'hidden' }], 220); was.current = 0 }, [open])
   if (n < 2 && open) { opened.delete(task.id); setOpen(false) }
   if (!n) return null
-  const show = (on: boolean) => { was.current = list.current?.offsetHeight ?? 0; if (on) opened.add(task.id); else opened.delete(task.id); setOpen(on); speak(on ? count(n, 'waiting message') + ' shown' : 'Folded') }
-  // While the agent works, two or more waiting messages are one row, so the chat keeps its room. A message you edit keeps them open.
-  if (run && n > 1 && !open && !editingQueue(task.id)) {
-    const next = queue[0], words = next ? next.text || count(next.files.length, 'file') : soonest[0].text || count(soonest[0].files.length, 'file')
-    const when = next?.when === 'when_done' ? 'when it’s done' : task.state === 'question' ? 'after the question' : 'after this step'
-    return <div className="queue shut" ref={list}><button type="button" className="q q-all" aria-expanded={false} onClick={() => show(true)} title="Show the messages that wait">
-      <Icon n="layers" z={14} /><b key={n}>{n} waiting</b><span dir="auto">{words}</span><small>Next {when}</small><Icon n="chevron-down" z={14} className="q-tw" /></button></div>
-  }
+  const show = (on: boolean) => { if (on) opened.add(task.id); else opened.delete(task.id); setOpen(on); speak(on ? count(n, 'waiting message') + ' shown' : 'Folded') }
+  // Two or more waiting messages are one line, so the chat keeps its room. A message you edit keeps them open.
+  const folds = n > 1, shown = open || (folds && editingQueue(task.id))
+  const next = queue[0], words = next ? next.text || count(next.files.length, 'file') : soonest[0].text || count(soonest[0].files.length, 'file')
+  const when = !run ? 'when you send it' : next?.when === 'when_done' ? 'when it’s done' : task.state === 'question' ? 'after the question' : 'after this step'
+  const line = folds && <button type="button" className="q q-all" aria-expanded={shown} data-opens={shown ? 'on' : undefined} onClick={() => show(!shown)} title={`Show the messages that wait. The next goes ${when}`}>
+    <Icon n="layers" z={14} /><b key={n}>{n} waiting</b><span dir="auto">{words}</span><Icon n="chevron-right" z={14} className="q-tw" /></button>
+  if (folds && !shown) return <div className="queue shut" ref={list}>{line}</div>
   const groups = run ? [queue.filter((q) => q.when !== 'when_done'), queue.filter((q) => q.when === 'when_done')] : [queue]
   const tells = (id: string, g: Queued[], to: number) => {
     const rest = g.filter((q) => q.id !== id), o = [...rest.slice(0, to).map((q) => q.id), id, ...rest.slice(to).map((q) => q.id)]
@@ -55,8 +56,15 @@ export function Queue({ task, chat }: { task: Task; chat: Chat }) {
   }}><svg aria-hidden className="i" width="14rem" height="14rem" viewBox="0 0 14 14" fill="currentColor">{[3.5, 7, 10.5].map((y) => [5, 9].map((x) => <circle key={x + ' ' + y} cx={x} cy={y} r="1" />))}</svg></button> : null} />
   const name = (n: number) => (!run ? count(queue.length + soonest.length, 'queued message') : n ? 'When it’s done' : task.state === 'question' ? 'After the question' : 'After this step')
   // While nothing runs, these messages are what happens next, so what you can do with them stays in view.
-  const fold = run && n > 1 && <B k="gho" h={22} icon="chevron-down" className="q-fold" lab="Fold the waiting messages" onClick={() => show(false)} />
-  return <div className={cx('queue', !run && 'still')} ref={list}>{groups.map((g, n) => (g.length > 0 || (!n && soonest.length > 0)) && <section key={n}><h3>{name(n)}{fold && (n === 0 || !groups[0].length) && fold}</h3>{g.map((q) => row(q, g))}{!n && soonest.map((m) => <div className="q soon" key={m.key}><span dir="auto">{m.text || count(m.files.length, 'file')}</span></div>)}</section>)}</div>
+  const fold = folds && <B k="gho" h={22} icon="chevron-down" className="q-fold" lab="Fold the waiting messages" onClick={() => show(false)} />
+  const body = groups.map((g, n) => (g.length > 0 || (!n && soonest.length > 0)) && <section key={n}>{folds && <h3>{name(n)}{fold && (n === 0 || !groups[0].length) && fold}</h3>}{g.map((q) => row(q, g))}{!n && soonest.map((m) => <div className="q soon" key={m.key}><span dir="auto">{m.text || count(m.files.length, 'file')}</span></div>)}</section>)
+  if (folds) return <div className="queue shut">{line}<Pop list={list} close={() => { if (!editingQueue(task.id)) show(false) }}>{body}</Pop></div>
+  return <div className={cx('queue', !run && 'still')} ref={list}>{body}</div>
+}
+/// The waiting messages, opened: a small popover above their line.
+function Pop({ list, close, children }: { list: React.RefObject<HTMLDivElement | null>; close: () => void; children: ReactNode }) {
+  const box = usePop(close)
+  return <div ref={(e) => { box.current = e; list.current = e }} className="menu q-pop" role="dialog" aria-label="Messages that wait">{children}</div>
 }
 const Scheduled = lazy(() => import('./schedule-row'))
 function Waiting({ task, q, run, grip, lift }: { task: Task; q: Queued; run: boolean; grip: ReactNode; lift: boolean }) {
@@ -107,7 +115,12 @@ function Waiting({ task, q, run, grip, lift }: { task: Task; q: Queued; run: boo
   const release = () => once(() => tell({ cmd: 'queue.hold', args: { task: task.id, queued: q.id, until: null, limit: null } }))
   return <div className={cx('q', lift && 'lift', (held || q.schedule) && 'held')} data-q={q.id} ref={pen}>{grip}<span title={q.text} dir="auto">{q.text || count(q.files.length, 'file')}</span>{q.text && q.files.length > 0 && <small>{count(q.files.length, 'file')}</small>}
     {held && <small className="q-when" title={held}><Icon n="clock" z={12} />{held.split(', when')[0]}</small>}
-    {q.schedule ? <Suspense fallback={null}><Scheduled task={task} q={q} busy={busy} /></Suspense> : held ? <B k="gho" h={24} off={busy} onClick={release}>{!run ? 'Send now' : q.when === 'when_done' ? 'Send when done' : 'Send after this step'}</B> : <B k="gho" h={24} off={busy} onClick={() => once(() => tell({ cmd: 'queue.promote', args: { task: task.id, queued: q.id } }))}>{run ? 'Interrupt and send' : 'Send only this'}</B>}
+    {q.schedule ? <Suspense fallback={null}><Scheduled task={task} q={q} busy={busy} /></Suspense> : held ? <B k="gho" h={24} icon="arrow-up" lab={!run ? 'Send now' : q.when === 'when_done' ? 'Send when done' : 'Send after this step'} off={busy} onClick={release} /> : <B k="gho" h={24} icon="arrow-up" lab={run ? 'Interrupt and send' : 'Send only this'} off={busy} onClick={() => once(() => tell({ cmd: 'queue.promote', args: { task: task.id, queued: q.id } }))} />}
     <B k="gho" h={24} icon="pencil" lab="Edit" data-pen off={busy} onClick={() => setEdit(q.text)} /><B k="gho" h={24} icon="x" lab="Remove" off={busy} onClick={() => once(off)} /></div>
 }
 
+/// The quiet line under the box: the folder, the branch it works on, and how much of the agent's plan is used.
+export function Under({ task }: { task: Task }) {
+  const p = world.projects.get(task.project), b = branchOf(task), a = world.agents.find((x) => x.kind === task.agent), seen = a && asAccount(a, task.account ?? undefined), u = seen && planNow(seen)
+  return <>{p && <span title={p.folder}>{shownName(p.name)}</span>}{b && <span title={shownName(b.title)}>{b.copy && 'copy of '}<bdi>{shownName(b.name)}</bdi></span>}{u && u.state !== 'fresh' && <span title={usageTitle(seen)}>{agentName(task.agent)} {u.state === 'full' ? u.line : `${u.pct}% used`}</span>}</>
+}

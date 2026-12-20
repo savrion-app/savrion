@@ -60,14 +60,6 @@
 }
 
 /* Examples under the box. */
-.fr-ex { width: 100%; max-width: var(--box, 676rem); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; padding: 0 8px; animation: rise 320ms var(--ease) 80ms backwards }
-.fr-ex > small { color: var(--d); font-size: 12.5rem; margin-right: 4px }
-.fr-ex button { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 32rem; padding: 4px 13px 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--r) 78%, transparent); color: var(--s); font-size: 13rem; line-height: 18rem; text-align: start; transition: background 160ms var(--ease), color 160ms var(--ease), transform 160ms var(--ease) }
-.fr-ex button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.fr-ex button > svg { flex: none }
-.fr-ex button:hover { background: var(--h); color: var(--t) } .fr-ex button:active { transform: scale(.98) }
-.fr-ex button:focus-visible { outline: 2px solid var(--ion); outline-offset: 1px; color: var(--t) }
-[data-theme=light] .fr-ex button { background: rgba(255, 255, 255, .8); box-shadow: 0 1px 2px rgba(20, 22, 26, .06) } [data-theme=light] .fr-ex button:hover { background: #fff }
 
 /* The whole first start stands in the middle, with the box near the centre. */
 .start .start-in.fr-in, .start .start-in.fr-in:has(> .first-r) { padding-top: 20px; padding-bottom: 20px }
@@ -114,3 +106,8 @@
   .cmp-r { display: grid; gap: 2px; margin-top: 8px } .cmp-r .cmp-c { padding: 0 0 4px }
   .cmp-v { display: grid; grid-template-columns: 110rem minmax(0, 1fr); gap: 10px; border-radius: calc(8px * var(--rad)) } .cmp-v > i { display: block; font-style: normal; color: var(--s) }
 }
+/* Suggestions under the box: quiet rows like the sidebar's, with line icons. They go once you type. */
+.fr-ex { width: 100%; max-width: var(--box, 676rem); display: grid; gap: 0; margin-top: var(--sp-4) }
+.fr-ex button { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 30rem; padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--rd-1); color: var(--s); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); text-align: start; transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
+.fr-ex button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .fr-ex button > .i { flex: none; color: var(--d) }
+.fr-ex button:hover { background: var(--h); color: var(--t) } .fr-ex button:hover > .i { color: var(--s) }

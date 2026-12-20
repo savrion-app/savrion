@@ -50,20 +50,14 @@ export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light
   )
 })
 
-/// The send button. A particle goes round while an agent works. Without text it stops the agent.
+/// The send button: a plain round disc. Grey while the box is empty, bright once there is something to send, and a square to
+/// stop the agent when the box is empty while it works. What runs shows in the sidebar, so the button itself doesn't move.
 /// `quiet`: a card above has the bright button, so Stop stays grey.
-export const PlanetButton = ({ run, halts = run, full, quiet, onClick }: { run: boolean; halts?: boolean; full: boolean; quiet?: boolean; onClick: () => void }) => {
+export const SendButton = ({ run, halts = run, full, quiet, onClick }: { run: boolean; halts?: boolean; full: boolean; quiet?: boolean; onClick: () => void }) => {
   const stop = halts && !full
   return (
     <button type="button" className={`send${run ? ' run' : ''}${full ? ' full' : ''}${stop ? ' stop' : ''}${quiet && stop ? ' quiet' : ''}`} aria-label={stop ? 'Stop' : 'Send'} title={stop ? 'Stop, Esc' : 'Send, Enter'} aria-disabled={(!halts && !full) || undefined} onClick={onClick}>
-      <svg aria-hidden width="40" height="40" viewBox="0 0 40 40" fill="none">
-        <defs><radialGradient id="sendg" gradientUnits="userSpaceOnUse" cx="28" cy="8" r="30"><stop offset="0" stopColor="var(--logo-1)" /><stop offset=".42" stopColor="var(--logo-2)" /><stop offset="1" stopColor="var(--on-0)" /></radialGradient></defs>
-        <circle className="s-ring" cx="20" cy="20" r="18.7" stroke="var(--l2)" strokeWidth="1.2" />
-        <circle cx="20" cy="20" r="15.5" fill="var(--f)" /><circle className="s-disc" cx="20" cy="20" r="15.5" fill="url(#sendg)" />
-        <path className="s-arrow" d="M20 26v-11.6M14.6 19.4L20 14l5.4 5.4" stroke="var(--ink)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
-        <rect className="s-sq" x="14.5" y="14.5" width="11" height="11" rx="2.8" fill="var(--ink)" />
-        <g className="s-dot"><circle cx="20" cy="1.3" r="2.3" fill="var(--ion)" /></g>
-      </svg>
+      <svg aria-hidden width="16rem" height="16rem" viewBox="0 0 16 16" fill="none">{stop ? <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" /> : <path d="M8 13V3.5M3.8 7.6 8 3.4l4.2 4.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}</svg>
     </button>
   )
 }
