@@ -6,6 +6,7 @@ export const icons = {
   "arrow-up": "<path d='m5 12 7-7 7 7' /><path d='M12 19V5' />",
   "arrow-down": "<path d='M12 5v14' /><path d='m19 12-7 7-7-7' />",
   "check": "<path d='M20 6 9 17l-5-5' />",
+  "gauge": "<path d='m12 14 4-4' /><path d='M3.34 19a10 10 0 1 1 17.32 0' />",
   "chevron-down": "<path d='m6 9 6 6 6-6' />",
   "chevron-right": "<path d='m9 18 6-6-6-6' />",
   "chevrons-up-down": "<path d='m7 15 5 5 5-5' /><path d='m7 9 5-5 5 5' />",

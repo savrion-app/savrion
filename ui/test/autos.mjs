@@ -23,6 +23,15 @@ await withEdge(async (p) => {
     assert.match(await text('.side .nav.on'), /Automations 1 failed/)
     assert.match(await text('[data-auto=au1]'), /Every hour on weekdays.*Failed 2 times in a row/)
     assert.match(await text('[data-auto=au3]'), /How should cancelled lessons look\?.*Answer/)
+    // Every column has a name, an event says what starts it instead of an empty Next, and the bars have a key.
+    assert.match(await text('.au-head'), /Name Agent Starts Next Allowed to Project Last 7 runs On/)
+    assert.equal(await text('[data-auto=au4] .c-next'), 'on change'); assert.match(await p.run(`document.querySelector('[data-auto=au4] .c-next').title`), /^Starts when something in docs changes/)
+    assert.equal(await text('[data-auto=au5] .c-next'), 'off'); assert.equal(await text('[data-auto=au5] .c-may'), 'do anything'); assert.equal(await text('[data-auto=au1] .c-pro'), 'tidepool')
+    assert.equal(await p.run(`document.querySelector('[data-auto=au4] .c-ag').title`), 'Claude, Opus 5.5, high')
+    assert.match(await text('.au-keyrow'), /did something nothing to do failed/)
+    // A failed run is a cross, not only a colour, and the trigger text is whole.
+    assert.ok(await n('[data-auto=au1] .au-bars > .bad') >= 2); assert.equal(await n('[data-auto=au1] .au-bars > i'), 7)
+    assert.ok(await p.run(`(() => { const e = document.querySelector('[data-auto=au4] .c-st > span'); return e.scrollHeight <= e.clientHeight + 1 })()`), 'the trigger is not cut off')
     // The switch answers at once, and a second click puts it back.
     const on = () => p.run(`document.querySelector('[data-auto=au5] .tog').getAttribute('aria-checked')`)
     assert.equal(await on(), 'false'); await click('[data-auto=au5] .tog'); await until(p, `document.querySelector('[data-auto=au5] .tog').getAttribute('aria-checked') === 'true'`, 'on')

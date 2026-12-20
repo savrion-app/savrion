@@ -42,6 +42,24 @@ export function autosDemo({ on, world, long, send }: { on: (k: string) => boolea
     w.running = { ...run(w, 'waiting', 'How should cancelled lessons look?', 0), ended: null, task: ask?.id ?? null, began: new Date(Date.now() - 6 * MIN).toISOString() }
     add({ name: 'Keep the documentation true', project: p('docs-site'), text: 'Compare the documentation with the code as it is now, and correct what is no longer true.', starts: { on: 'files', only: 'docs', quiet: 5 } }, true, (a) => [run(a, 'done', 'Corrected two pages about hosting', 5 * 60 * MIN, { ...spent(230_000, 3, 2), why: { is: 'files', files: ['docs/hosting.md', 'docs/start.md'], count: 2 } })])
     add({ name: 'Find flaky tests', agent: 'codex', model: 'gpt-6.2-sol', text: 'Run the tests ten times and list the ones that don’t always pass.', starts: { on: 'time', every: { is: 'day', at: 120 } }, pause_after: 3, setting: 'on_its_own' }, false, (a) => [run(a, 'done', 'Found 2 in payments', 12 * DAY, { ...spent(700_000, 6), decided: 1, left: ['Sign in to the test server once, with `npm run login`. Without it 3 tests can’t run.'] })])
+    // With ?manyautos: a long list, for the pictures of a full screen. Every kind of start, agent, setting and result.
+    if (on('manyautos')) {
+      const kinds: [Partial<AutoPlan>, boolean, AutoState[]][] = [
+        [{ name: 'Repair a check that fails', starts: { on: 'github', event: { is: 'check', branch: null }, anyone: false }, setting: 'automatic' }, true, ['done', 'failed', 'done', 'done']],
+        [{ name: 'Look into every new issue', agent: 'codex', model: 'gpt-6.2-sol', starts: { on: 'github', event: { is: 'issue', label: 'bug' }, anyone: false }, setting: 'plan_first' }, true, ['nothing', 'done', 'nothing', 'done', 'done', 'nothing', 'done']],
+        [{ name: 'Write down what changed this week', starts: { on: 'time', every: { is: 'week', days: [4], at: 960 } }, setting: 'automatic' }, true, ['done', 'done', 'done', 'done', 'done', 'done', 'done']],
+        [{ name: 'Remove code that nobody uses', project: p('docs-site'), starts: { on: 'time', every: { is: 'month', day: 1, at: 540 } }, setting: 'ask_me' }, false, ['done', 'stopped']],
+        [{ name: 'Check the links of the documentation', project: p('docs-site'), agent: 'codex', model: 'gpt-6.2-sol', starts: { on: 'files', only: '*.md', quiet: 5 }, setting: 'on_its_own' }, true, ['failed', 'failed', 'failed']],
+        [{ name: 'Repair packages with a security problem', starts: { on: 'time', every: { is: 'weekdays', at: 480 } }, setting: 'automatic' }, true, ['nothing', 'nothing', 'nothing', 'done', 'nothing', 'nothing', 'nothing']],
+        [{ name: 'Answer reviews on my pull requests', starts: { on: 'github', event: { is: 'talk' }, anyone: false }, setting: 'ask_me' }, true, []],
+        [{ name: 'Look over every merged task', agent: 'codex', model: 'gpt-6.2-sol', starts: { on: 'task', merged: true }, setting: 'plan_first' }, true, ['done', 'nothing', 'done']],
+        [{ name: 'Tidy the translations', project: p('coach'), starts: { on: 'hand' }, setting: 'automatic' }, false, ['done']],
+      ]
+      const said: Record<AutoState, string> = { done: 'Repaired it, and the tests pass', nothing: 'Nothing to do', failed: 'The tests didn’t start: npm couldn’t find the package lock', stopped: 'You stopped it', waiting: '', working: '', looking: '', starting: '' }
+      for (const [o, isOn, l] of kinds) add({ ...o, text: o.name! }, isOn, (a) => l.map((st, i) => run(a, st, said[st], (i * 9 + 3) * 60 * MIN, st === 'done' ? spent(90_000 + i * 20_000, 1 + (i % 3), 1) : {})), l[0] === 'failed' ? { fails: l.filter((x, i) => x === 'failed' && l.slice(0, i).every((y) => y === 'failed')).length } : {})
+      const live = [...world.autos].find((a) => a.plan.name.startsWith('Repair a check'))!
+      live.running = { ...run(live, 'working', '', 0), ended: null, began: new Date(Date.now() - 3 * MIN).toISOString() }
+    }
     // Only with ?hub: somebody else's screen tests count the five above.
     if (!on('hub')) return
     const REPO = 'tide-labs/tidepool', issue = (n: number, title: string, by: string) => ({ is: 'github' as const, what: 'issue' as const, number: n, title, by, url: `https://github.com/${REPO}/issues/${n}`, tried: false })
