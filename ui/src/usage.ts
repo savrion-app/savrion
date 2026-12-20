@@ -1,5 +1,5 @@
 import { clock } from './kit/kit'
-import type { Seen } from './accounts'
+import { rateKey, type Seen } from './accounts'
 import { agentName, keep } from './store'
 import type { AgentInfo, Limit } from './types'
 
@@ -12,26 +12,42 @@ export const fullest = (a: Pick<Seen, 'limits'>): Limit | null => a.limits.filte
 type Rates = Record<string, { resets: string | null; used: number; at: number }>
 let kept: Rates | null = null
 const rates = () => (kept ??= keep.get<Rates>('rates', {}))
-/// When the limit runs out at the speed of use so far, as a time. Null: not known yet, or not before it starts again anyway.
-export function runsOut(kind: string, l: Limit, now = Date.now()): number | null {
-  const first = rates(), k = `${kind} ${l.name}`, f = first[k]
-  if (!f || f.resets !== l.resets || l.used < f.used) { first[k] = { resets: l.resets, used: l.used, at: now }; keep.set('rates', first); return null }
-  // Less than 10 minutes or a few percent says too little about the speed.
-  const rate = (l.used - f.used) / (now - f.at)
-  if (now - f.at < 10 * 60_000 || l.used - f.used < 3 || l.used >= 100) return null
-  const out = now + (100 - l.used) / rate
-  return l.resets && out >= Date.parse(l.resets) ? null : out
+/// How fast a limit fills, from the first number seen since it last started again.
+/// `out`: when it runs out at that speed, if before the reset. `known`: the speed is known well enough to say it lasts.
+export function pace(kind: string, l: Limit, now = Date.now()): { out: number | null; known: boolean } {
+  const first = rates(), k = `${kind} ${l.name}`, f = first[k], reset = l.resets ? Date.parse(l.resets) : Infinity
+  if (!f || f.resets !== l.resets || l.used < f.used) { first[k] = { resets: l.resets, used: l.used, at: now }; keep.set('rates', first); return { out: null, known: false } }
+  const grew = l.used - f.used, out = grew > 0 ? now + (100 - l.used) / (grew / (now - f.at)) : Infinity
+  // Less than 10 minutes says too little about the speed. A few percent is too little to say when it runs out,
+  // but enough to say that it lasts, when even that speed reaches the reset first.
+  const known = now - f.at >= 10 * 60_000 && l.used < 100 && (grew >= 3 || out >= reset)
+  return { out: known && out < reset ? out : null, known }
 }
-/// Next to a ring: when it runs out. When it starts again only counts once most is used: before that it reads as if it is all gone.
-export function usageWords(kind: string, l: Limit): string {
-  const out = runsOut(kind, l), back = l.resets ? clock(l.resets) : null
-  if (l.used >= 100) return back ? `used up until ${back}` : 'used up'
-  // A fresh plan: when it starts again says nothing yet.
-  if (l.used <= 0) return 'nothing used yet'
-  return out ? `runs out around ${clock(new Date(out).toISOString())}` : back && l.used >= 75 ? `starts again at ${back}` : `${Math.round(l.used)}% used`
+
+/// What one limit says, in every place that shows it: the sidebar, the menus, Agents, Overview and Usage (its sentence is in usage-head.ts,
+/// read with that page).
+/// full: used up. soon: runs out before the reset. fresh: nothing used. lasts: the speed so far reaches the reset. used: the speed isn't known yet.
+export type LimitState = 'full' | 'soon' | 'fresh' | 'lasts' | 'used'
+export type LimitNow = {
+  state: LimitState; /** 0 to 100, whole. */ pct: number; /** The colour of its ring. */ tone: '' | 'soon' | 'full'; out: number | null
+  /** When it starts again, as a time. */ back: string | null
+  /** In a list next to the ring, and on hover in the sidebar: always something. */ line: string
+  /** In the sidebar: only what matters, else empty. */ short: string
+}
+export function limitNow(kind: string, l: Limit, now = Date.now()): LimitNow {
+  const { out, known } = pace(kind, l, now), pct = Math.round(Math.min(100, Math.max(0, l.used))), back = l.resets ? clock(l.resets) : null
+  const state: LimitState = l.used >= 100 ? 'full' : out ? 'soon' : l.used <= 0 ? 'fresh' : known && back ? 'lasts' : 'used'
+  const tone = state === 'full' ? 'full' : state === 'soon' || pct >= 85 ? 'soon' : ''
+  const outAt = out ? clock(new Date(out).toISOString()) : '', usedUp = back ? `used up until ${back}` : 'used up'
+  const line = state === 'full' ? usedUp : state === 'fresh' ? 'nothing used yet' : `${pct}% used${state === 'soon' ? `, out around ${outAt}` : state === 'lasts' ? `, should last until ${back}` : back ? `, starts again at ${back}` : ''}`
+  const short = state === 'full' ? usedUp : state === 'soon' ? `out around ${outAt}` : pct < 75 ? '' : state === 'lasts' ? 'lasts until the reset' : `${pct}%${back ? `, resets ${back}` : ''}`
+  return { state, pct, tone, out, back, line, short }
 }
 /// Only current limits belong in the ring's title.
 export const usageTitle = (a: Pick<AgentInfo, 'limits'>) => a.limits.filter(current).map((x) => `${x.name}: ${Math.round(x.used)}% used${x.resets ? `, starts again at ${clock(x.resets)}` : ''}`).join('\n')
+/// An agent's plan as one ring: its fullest limit. Null: it reported none.
+/// The speed is kept per account, so that every place reads the same speed.
+export const planNow = (a: Seen): LimitNow | null => { const l = fullest(a); return l && limitNow(rateKey(a), l) }
 /// Match the engine's UTC timestamps. Date.parse alone silently rolls February 31 into March.
 export function validHoldTime(at?: string | null): boolean {
   if (!at || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)$/.test(at)) return false

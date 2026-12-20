@@ -3,7 +3,7 @@ import { destinationKey, loadSchedule, readSchedule, scheduledVersion, writeSche
 import { copiesSaved, keepConflict, keepFollowUp, separate, settled } from './start-recovery'
 import { type Helper, validHelper } from './helper-model'
 import { Chips } from './files'
-import { AgentLogo, B, cx, Dialog, Icon, Pick, Ring } from './kit/kit'
+import { AgentLogo, B, cx, Dialog, Icon, Meter, Pick } from './kit/kit'
 import { PlanetButton } from './kit/planet'
 import { endOf, type Typed, typedAt } from './mention'
 import { icons, menu as modeMenu, ModeMenu } from './mode'
@@ -619,11 +619,11 @@ export function Composer(p: Props) {
   )
   return <>{p.above}{full ? <Dialog close={() => { shut.current.at = el.current?.selectionStart ?? 0; setFull(false) }} label={p.label} className="write">{box}</Dialog> : box}{open === 'saved' && lists && <lists.SavedPrompts close={() => setOpen(null)} />}</>
 }
-/// How full the memory of the chat is. The number only shows when it starts to matter.
+/// How full the memory of the chat is. The number shows on hover, and by itself once it starts to matter.
 const Fullness = ({ c, open, press }: { c: Context; open: boolean; press: () => void }) => {
   const n = Math.min(100, Math.round((c.used / Math.max(1, c.max)) * 100))
   const t = `${n}% of the chat’s memory is used. When it’s full, older messages are summed up`
-  return <button type="button" className={cx('mem', n >= 85 && 'warn')} aria-haspopup="dialog" aria-expanded={open} data-opens={open ? 'on' : undefined} aria-label={t} title={t} onClick={press}><Ring p={n}>{n >= 60 ? `${n}%` : null}</Ring></button>
+  return <button type="button" className={cx('mem', n >= 60 && 'shows')} aria-haspopup="dialog" aria-expanded={open} data-opens={open ? 'on' : undefined} aria-label={t} title={t} onClick={press}><Meter p={n} z={15} tone={n >= 85 ? 'soon' : ''} /><b>{n}%</b></button>
 }
 export const escStops = () => { if (!justClosed()) act.stop?.() }
 

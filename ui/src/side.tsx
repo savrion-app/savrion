@@ -5,7 +5,7 @@ import { openChecks } from './checks-open'
 import { openSetup } from './setup-open'
 import { tell } from './ask'
 import { dragChat, SideTop } from './frame'
-import { B, count, cx, Dialog, Icon, Mark, Menu, type MenuItem, Ring } from './kit/kit'
+import { B, count, cx, Dialog, Icon, Mark, Menu, type MenuItem, Meter } from './kit/kit'
 import { Planet } from './kit/planet'
 import { copy } from './md'
 import { OverviewNav } from './nav'
@@ -14,7 +14,7 @@ import { agentName, elsewhere, keep, needsYou, onMoment, sAny, shell, shelved, S
 import { chosen, laterBox } from './putaway'
 import { markOf, remove, rename, taskItems } from './tasks'
 import { accountName, eachAccount, rateKey, type Seen } from './accounts'
-import { fullest, usageTitle, usageWords } from './usage'
+import { planNow, usageTitle } from './usage'
 import { part } from './part'
 import { away, byTop, CHATS, earlierCutoff, getNew, groupOf } from './works'
 import { keyOf, listTime, onRight, useSettings } from './theme'
@@ -188,14 +188,15 @@ export const ProjectFilter = part(() => import('./project-filter').then((m) => m
 function Projects() {
   return <nav className="side-l" aria-label="Projects"><Suspense fallback={null}><ProjectFilter /></Suspense><Horizon /></nav>
 }
-/// How much of a plan is used, as a ring, and when it runs out or starts again.
+/// How much of a plan is used, as a meter, and only what matters next to it: when it runs out, or that it's used up.
+/// The number and the reset show on hover and focus. The words come from the same place as the Usage page.
 function Usage({ a }: { a: Seen }) {
-  const l = fullest(a)
-  if (!l) return null
-  const n = Math.min(100, Math.round(l.used)), words = usageWords(rateKey(a), l), name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
+  const u = planNow(a)
+  if (!u) return null
+  const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
   const details = usageTitle(a)
-  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={name + ', ' + details + '. Open usage'} className={cx('nav use', (n >= 85 || words.startsWith('runs out')) && 'tight')} title={details}>
-    <Ring p={n} z={16} w={2.6} /><span title={name}>{name}</span>{!words.endsWith('% used') && <small>{words}</small>}</button>
+  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, ${u.line}. ${details}. Open usage`} className={cx('nav use', u.tone && 'tight')} title={details} data-hover={u.line}>
+    <Meter p={u.pct} z={16} tone={u.tone} /><span title={name}>{name}</span>{u.short && <small className="use-say">{u.short}</small>}</button>
 }
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {

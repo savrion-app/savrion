@@ -6,7 +6,7 @@ import { type Choice, Composer, draftDestination, followStart, notThere } from '
 import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
 import { TitleBar } from './frame'
 import { Planet } from './kit/planet'
-import { AgentLogo, ago, B, base, clock, count, cx, fileIcon, Icon, Mark, Menu, type MenuItem, Pm, Ring, signOf } from './kit/kit'
+import { AgentLogo, ago, B, base, clock, count, cx, fileIcon, Icon, Mark, Menu, type MenuItem, Meter, Pm, Ring, signOf } from './kit/kit'
 import { Views } from './ghkit'
 import { part, piece } from './part'
 import { asked, hold, openSearch, ovOnly, OwnIcon, useAnswers, when } from './nav'
@@ -27,7 +27,7 @@ import type { AgentKind, Id, Limit, Project, Question, Task, WorksIn } from './t
 import { FolderPick, WorksPick } from './where'
 import { away, CHATS, groupOf, placeName } from './works'
 import { accountName, accountOf, eachAccount, rateKey } from './accounts'
-import { fullest, runsOut, usageWords, validHoldTime } from './usage'
+import { fullest, limitNow, pace, validHoldTime } from './usage'
 import { act, calm, go, isLight, layerOpen, looked, move, narrow, navigationRequest, openTask, say, useUi, view, waitingTasks } from './ui'
 import { RecoveredStarts } from './start-recovery'
 
@@ -204,11 +204,11 @@ const Strip = ({ icon, title, text, children, k }: { icon: ReactNode; title: str
 const Head = ({ title, n, end, k }: { title: string; n: number; end?: string; k: string }) => <h2 className="ov-h" data-row={k}><span data-n>{title}</span><em key={n}>{n}</em>{end && <small>{end}</small>}</h2>
 
 /// A plan that is almost used up stops several tasks at once, so it's told once, here.
-const tight = () => world.agents.flatMap(eachAccount).flatMap((a) => { const l = fullest(a); return l && (l.used >= 85 || runsOut(rateKey(a), l)) ? [{ a: a.kind, l, acc: a.account ?? '' }] : [] })
+const tight = () => world.agents.flatMap(eachAccount).flatMap((a) => { const l = fullest(a); return l && (l.used >= 85 || pace(rateKey(a), l).out) ? [{ a: a.kind, l, acc: a.account ?? '' }] : [] })
 /// Each account has a plan of its own, so a line is only about the tasks that use it.
 const uses = (t: Task, a: AgentKind, acc: Id) => t.agent === a && (t.account ?? '') === acc && !t.deleted
 const planKey = (a: AgentKind, acc: Id) => (acc ? `${a} ${acc}` : a), called = (a: AgentKind, acc: Id) => (world.agents.find((x) => x.kind === a)?.accounts?.length ? `${agentName(a)} (${accountName(a, acc)})` : agentName(a))
-const headOf = (a: AgentKind, l: Limit, acc: Id) => { const w = usageWords(planKey(a, acc), l), n = called(a, acc); return l.used >= 100 ? `${n} is used up` : w.startsWith('runs out') ? `${n} ${w}` : `${n} is almost used up` }
+const headOf = (a: AgentKind, l: Limit, acc: Id) => { const u = limitNow(planKey(a, acc), l), n = called(a, acc); return u.state === 'full' ? `${n} is used up` : u.state === 'soon' && u.out ? `${n} runs out around ${clock(new Date(u.out).toISOString())}` : `${n} is almost used up` }
 /// Bulk queue holds and releases apply only to the tasks in this view.
 const waitingFor = (a: AgentKind, acc: Id) => [...world.tasks.values()].filter((t) => uses(t, a, acc) && fits(t) && !shelved(t)).flatMap((t) => t.queue.filter(q => !q.schedule).map((q) => ({ t, q })))
 /// The next time it is this time of day.
@@ -224,7 +224,7 @@ function LimitActs({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
   // Every task of this agent that still has work goes on with the other one. A working or asking one is stopped first by the engine.
   const going = [...world.tasks.values()].filter((t) => uses(t, a, acc) && (busy(t) || t.state === 'stopped' || t.state === 'question' || t.state === 'failed'))
   // Moving waits for the limit itself when it runs out soon: the engine moves them the moment the agent says it is used up.
-  const out = l.used < 100 ? runsOut(planKey(a, acc), l) : null, set = going.filter((t) => t.moving), when = out ? l.name : null
+  const out = l.used < 100 ? pace(planKey(a, acc), l).out : null, set = going.filter((t) => t.moving), when = out ? l.name : null
   const move = () => once(() => Promise.all(going.filter((t) => !t.moving).map((t) => tell({ cmd: 'task.move', args: { task: t.id, agent: other!.kind, model: null, until: out ? new Date(out).toISOString() : null, limit: when } }))).then((r) => { const n = r.filter(Boolean).length; if (n) say(out ? `${count(n, 'task')} move to ${agentName(other!.kind)} at ${clock(new Date(out).toISOString())}` : `${count(n, 'task')} moved to ${agentName(other!.kind)}`) }))
   const unmove = () => once(() => Promise.all(set.map((t) => tell({ cmd: 'task.move.cancel', args: { task: t.id } }))).then((r) => { if (r.some(Boolean)) say('They stay with ' + agentName(a)) }))
   const shut = () => setMenu(null)
@@ -244,7 +244,7 @@ function LimitActs({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
 /// The line of a plan that runs out. It follows every task, so a move that waits shows at once.
 function LimitLine({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
   useSignal(sAny)
-  return <Strip k={':limit' + planKey(a, acc)} icon={<span className={l.used >= 100 ? 'red' : 'ov-amf'}><Ring p={Math.min(100, l.used)} /></span>} title={headOf(a, l, acc)} text={movingOf(a, acc) || roomOf(a, l)}><LimitActs a={a} l={l} acc={acc} /></Strip>
+  return <Strip k={':limit' + planKey(a, acc)} icon={<span><Meter p={l.used} z={16} tone={l.used >= 100 ? 'full' : 'soon'} /></span>} title={headOf(a, l, acc)} text={movingOf(a, acc) || roomOf(a, l)}><LimitActs a={a} l={l} acc={acc} /></Strip>
 }
 /// An automation that failed before it had a task, or that Savrion switched off. One with a task stands above already, with that task.
 function FailedAutos() {

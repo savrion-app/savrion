@@ -1,29 +1,40 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Block, Line, Select, Switch } from './setkit'
 import { Pic } from './colour'
-import { Mark } from './kit/kit'
+import { B, count, Icon, Mark, Meter } from './kit/kit'
+import { bytes, useAsk } from './setdata'
 import { keep, shell } from './store'
 import { setStartup, useStartup } from './startup'
 import { startupLabel } from './startup-label'
 import { StayAwake } from './stayawake'
 import { UpdateHeader, UpdatePreference } from './set-updates'
-import { say } from './ui'
+import { go, say } from './ui'
+import './set-general.css'
 import { soundLabels, type SoundChoices, type SoundKey } from './sound-choices'
 
-/// General: what Savrion does as a program of this computer.
+/// General: what Savrion does as a program of this computer. The version and updates come first, from set-updates.tsx.
 export function General() {
   const on = useStartup()
   return <div className="set-in set-general">
     <UpdateHeader />
-    <Block t="The app">
-      <Line r={{ t: startupLabel(), icon: 'moon', note: on === null ? 'Unavailable on this computer' : on === undefined ? 'Checking availability…' : 'Automations can run while Savrion is open',
+    <Block t="The app" note="How Savrion runs on this computer">
+      <Line r={{ t: startupLabel(), icon: 'window', note: on === null ? 'Unavailable on this computer' : on === undefined ? 'Checking availability…' : 'Quietly in the tray, so automations can run on time',
         ui: on === null || on === undefined ? null : <Switch label={startupLabel()} on={on} set={(x) => void setStartup(x)} /> }} />
       <StayAwake />
       <UpdatePreference />
     </Block>
-    <Block t="Opens in"><Editor /></Block>
+    <Block t="Opens in" note="Where your work goes and opens"><Editor /><Copies /></Block>
     <NotificationSounds />
   </div>
+}
+
+/// Each task works in a copy of the code. How much room they take, and how much is left on the drive.
+function Copies() {
+  const { data } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), d = data?.storage
+  if (!d) return null
+  const mine = d.copies.reduce((n, c) => n + c.size, 0), used = d.size > 0 ? ((d.size - d.free) / d.size) * 100 : 0, tight = d.size > 0 && d.free < d.size * 0.1
+  return <Line r={{ t: 'Copies of the code', icon: 'folder', note: `${count(d.copies.length, 'copy', 'copies')}, ${bytes(mine)}. ${bytes(d.free)} free on this drive`,
+    ui: <span className="gen-copies" title={d.folder}>{d.size > 0 && <><Meter p={used} z={16} tone={tight ? 'soon' : ''} /><small>Drive {Math.round(used)}% full</small></>}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />
 }
 
 const soundChange = 'notification-sounds-changed'
@@ -74,7 +85,7 @@ function NotificationSounds() {
       try { const latest = await sounds(); if (request === revision.current) show(latest) } catch { /* Keep the last confirmed settings. */ }
     } finally { saving.current = false }
   }
-  return <Block t="Notifications">
+  return <Block t="Notifications" note="What you hear when something happens">
     <Line r={{ t: 'Notification sounds', icon: 'sound', note: <span id={hint}>Choose which alerts can use the Windows sound. Muting keeps your choices.</span>,
       ui: <Switch ref={master} describedBy={hint} label="Notification sounds" on={on.enabled} set={(x) => void save('enabled', x)} /> }} />
     {on.enabled && (Object.keys(soundLabels) as (keyof typeof soundLabels)[]).map(key =>

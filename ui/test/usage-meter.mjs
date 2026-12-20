@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import { withEdge, until, wait } from './edge.mjs'
+
+// Usage meters: they read as how full, never as loading. The sidebar, Agents and the Usage page say the same thing.
+await withEdge(async (p) => {
+  const see = (q, what = q) => until(p, q, what)
+  const hover = async (q) => {
+    const at = await p.run((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, q)
+    await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] }); await wait(250)
+  }
+  const away = () => p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
+  const still = () => p.run(() => [...document.querySelectorAll('.meter, .meter *')].flatMap((e) => [...e.getAnimations()].filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity).map(() => e.className)))
+  const settings = async (page) => {
+    if (!(await p.run(() => !!document.querySelector('aside[aria-label="Settings"], .set-in')))) await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
+    await see('document.querySelector(".side-l .nav")')
+    await p.run((t) => [...document.querySelectorAll('.side-l .nav')].find((e) => e.innerText.trim() === t).click(), page)
+  }
+  await p.size(1366, 820)
+
+  for (const [query, codexShort, codexHead] of [
+    // The speed is known: Codex runs out before its reset. Everyone says when.
+    ['?full&still&forecast', /^out around (\d\d:\d\d)$/, (t) => new RegExp(`^Out around ${t}, .+ before the reset$`)],
+    // Not known yet: how much, and when it starts again. Nobody says it lasts, or that it's used up.
+    ['?full&still', /^91%, resets (\d\d:\d\d)$/, (t) => new RegExp(`^91% used, starts again at ${t}$`)],
+  ]) {
+    await p.open(query)
+    await see('document.querySelectorAll(".nav.use").length === 2', 'two plans in the sidebar')
+    const side = await p.run(() => Object.fromEntries([...document.querySelectorAll('.nav.use')].map((b) => [b.querySelector(':scope > span').innerText, b.querySelector('.use-say')?.innerText ?? ''])))
+    assert.equal(side.Claude, '', 'a plan with room is quiet')
+    const time = side.Codex.match(codexShort)?.[1]
+    assert.ok(time, `${query}: sidebar said "${side.Codex}"`)
+    // A meter is drawn still: no spinning, and a soft disc behind the arc.
+    assert.deepEqual(await still(), [], 'nothing turns')
+    assert.ok(await p.run(() => [...document.querySelectorAll('.nav.use .meter')].every((i) => getComputedStyle(i).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(i, '::before').backgroundImage.startsWith('conic-gradient'))), 'filled arc on a disc')
+    assert.equal(await p.run(() => document.querySelector('.nav.use[aria-label^="Codex"] .meter').className.includes('soon')), true, 'a nearly full plan is amber')
+    // Hover: the number and the time.
+    await hover('.nav.use[aria-label^="Codex"]')
+    assert.match(await p.run(() => getComputedStyle(document.querySelector('.nav.use[aria-label^="Codex"]'), '::after').content.slice(1, -1)), new RegExp(`^91% used, (out around|starts again at) ${time}$`))
+    await away()
+    // The Usage page says the same.
+    await settings('Usage')
+    await see('document.querySelectorAll(".use-p .plan:not(.plan-columns)").length === 2', 'plans on Usage')
+    const head = await p.run(() => [...document.querySelectorAll('.use-p .plan')].find((x) => x.innerText.includes('Codex')).querySelector('.plan-m > div > b').innerText)
+    assert.match(head, codexHead(time))
+    assert.match(await p.run(() => [...document.querySelectorAll('.use-p .plan')].find((x) => x.innerText.includes('Codex')).querySelector('.meter > b').innerText), /^91%$/)
+    // And so does Agents.
+    await settings('Agents')
+    await see('document.querySelector(".ag .use .meter")', 'agents usage')
+    const agent = await p.run(() => [...document.querySelectorAll('.ag')].find((x) => x.innerText.includes('Codex')).querySelector('.use').innerText)
+    assert.ok(agent.includes(time) && agent.startsWith('91% used'), agent)
+    assert.deepEqual(await still(), [])
+    await p.key('Escape')
+  }
+
+  // A failed task: its memory meter is a meter, not something that loads.
+  await p.open('?full&still')
+  await see('document.querySelector(".side .nav")')
+  await p.run(() => [...document.querySelectorAll('.side .nav')].find((b) => b.innerText.includes('Fix broken anchors')).click())
+  await see('document.querySelector(".mem .meter")', 'memory meter')
+  assert.deepEqual(await still(), [])
+  assert.equal(await p.run(() => !!document.querySelector('.mem .spin, .mem [class*=spin]')), false)
+  assert.equal(await p.run(() => getComputedStyle(document.querySelector('.mem b')).display), 'none', 'the number waits for a hover while there is room')
+  await hover('.mem')
+  assert.match(await p.run(() => document.querySelector('.mem b').innerText), /^\d+%$/)
+  assert.notEqual(await p.run(() => getComputedStyle(document.querySelector('.mem b')).display), 'none')
+  await p.run(() => document.querySelector('.mem').focus())
+  assert.match(await p.run(() => document.activeElement.getAttribute('aria-label')), /% of the chat’s memory is used/)
+  if (process.env.SHOT) writeFileSync(process.env.SHOT + '-failed.png', await p.shot())
+  assert.deepEqual(p.errors, [])
+  console.log('ok usage meters: still, filled, the same words in the sidebar, Agents and Usage')
+})

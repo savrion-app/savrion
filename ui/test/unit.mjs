@@ -252,15 +252,36 @@ test('a plan ring and its title skip invalid and expired reset dates', async () 
   assert.equal(usageTitle({ limits: [bad, old] }), '')
 })
 test('a plan says when it runs out once the speed is known, otherwise when it starts again', async () => {
-  const { runsOut, usageWords } = await load('usage.ts'), t0 = Date.parse('2026-12-15T12:00:00Z'), back = new Date(t0 + 5 * 3.6e6).toISOString()
+  const { pace, limitNow } = await load('usage.ts'), runsOut = (k, l, t) => pace(k, l, t).out, usageWords = (k, l) => limitNow(k, l).line, t0 = Date.parse('2026-12-15T12:00:00Z'), back = new Date(t0 + 5 * 3.6e6).toISOString()
   assert.equal(runsOut('codex', { name: '5 hours', used: 40, resets: back }, t0), null, 'the first number says nothing about the speed')
   assert.equal(runsOut('codex', { name: '5 hours', used: 41, resets: back }, t0 + 5 * 60_000), null, 'five minutes say too little')
   // 30 points in an hour: the last 30 take another hour.
   assert.equal(runsOut('codex', { name: '5 hours', used: 70, resets: back }, t0 + 3.6e6), t0 + 2 * 3.6e6)
   assert.equal(runsOut('codex', { name: '5 hours', used: 41, resets: new Date(t0 + 3.6e6 + 60_000).toISOString() }, t0 + 3.6e6), null, 'it starts again before then: nothing new')
-  assert.match(usageWords('claude', { name: '5 hours', used: 91, resets: back }), /^starts again at /)
-  assert.equal(usageWords('claude', { name: '30 days', used: 1, resets: back }), '1% used', 'a fresh plan is not used up')
+  assert.match(usageWords('claude', { name: '5 hours', used: 91, resets: back }), /^91% used, starts again at /)
+  assert.match(usageWords('claude', { name: '30 days', used: 1, resets: back }), /^1% used/, 'a fresh plan is not used up')
   assert.match(usageWords('claude', { name: '5 hours', used: 100, resets: back }), /^used up until /)
+})
+test('the sidebar, the lists and the Usage page say the same about a plan', async () => {
+  const { limitNow: plain } = await load('usage.ts'), { limitHead } = await load('usage-head.ts'), limitNow = (k, x, t) => { const n = plain(k, x, t); return { ...n, head: limitHead(n, x) } }, t0 = Date.parse('2026-12-15T12:00:00Z'), back = new Date(t0 + 5 * 3.6e6).toISOString(), l = (used, resets = back) => ({ name: '5 hours', used, resets })
+  const at = (s) => s.match(/\d\d?:\d\d|\d+%/g) ?? []
+  const agree = (n, what) => {
+    // What the sidebar says in short is also in the sentence of the Usage page, with the same times and numbers.
+    for (const x of at(n.short)) assert.ok(n.head.includes(x) || n.line.includes(x), `${what}: "${n.short}" against "${n.head}"`)
+    assert.ok(n.line.length > 0 && (n.state === 'full' || n.state === 'fresh' || n.line.startsWith(`${n.pct}% used`)), what)
+  }
+  // The first number says nothing about the speed: no promise that it lasts, and no "used up" either.
+  let n = limitNow('a', l(91), t0); assert.equal(n.state, 'used'); assert.equal(n.tone, 'soon'); assert.match(n.head, /^91% used, starts again at /); assert.match(n.short, /^91%, resets /); assert.doesNotMatch(n.short + n.head, /should last|used up/i); agree(n, 'unknown speed')
+  // A little use in half an hour that could still reach 100% before the reset: still not known.
+  n = limitNow('a', l(92), t0 + 30 * 60_000); assert.equal(n.state, 'used'); agree(n, 'slow but not slow enough')
+  // 30 points an hour: out in another hour, three hours before the reset.
+  limitNow('b', l(40), t0); n = limitNow('b', l(70), t0 + 3.6e6); assert.equal(n.state, 'soon'); assert.match(n.head, /^Out around .+, 3h before the reset$/); assert.match(n.short, /^out around /); assert.match(n.line, /^70% used, out around /); agree(n, 'runs out')
+  // 2 points an hour reaches the reset first: it lasts. Quiet in the sidebar while there's plenty left.
+  limitNow('c', l(50), t0); n = limitNow('c', l(52), t0 + 3.6e6); assert.equal(n.state, 'lasts'); assert.match(n.head, /^Should last until the reset at /); assert.equal(n.short, ''); assert.equal(n.tone, ''); agree(n, 'lasts, quiet')
+  limitNow('d', l(80), t0); n = limitNow('d', l(80), t0 + 3.6e6); assert.equal(n.state, 'lasts'); assert.equal(n.short, 'lasts until the reset'); agree(n, 'lasts, nearly full')
+  n = limitNow('e', l(100), t0); assert.equal(n.state, 'full'); assert.equal(n.tone, 'full'); assert.equal(n.head, n.short.replace(/^u/, 'U')); agree(n, 'used up')
+  n = limitNow('f', l(0), t0); assert.equal(n.state, 'fresh'); assert.equal(n.short, ''); assert.equal(n.head, 'Nothing used yet'); agree(n, 'fresh')
+  n = limitNow('g', l(39, null), t0); assert.equal(n.head, '39% used'); assert.equal(n.line, '39% used'); assert.equal(n.pct, 39); agree(n, 'no reset known')
 })
 test('three or more files read one after the other are one line', async () => {
   const { readRun } = await load('rows.ts'), r = (id, kind = 'read', o = {}) => ({ k: 'step', id, step: step(id, kind), state: 'ok', from: '', ms: 0, output: '', full: null, ...o })

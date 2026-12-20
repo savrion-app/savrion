@@ -1,11 +1,60 @@
-.model-page .mod-h p { max-width: none }
-.model-page .mod-h h2 { font-size: 22rem }
-.model-page .mod-period { margin-right: -10px }
-.model-page .mod-period .b { font-size: 13rem; color: var(--t) }
+/* Settings, Models. Groups are shaded, never outlined; rows are separated by space and a hover. */
+.model-page { --mod-r: calc(14px * var(--rad)) }
+.model-page section + section, .model-page section + details { margin-top: 26px }
+
+/* The verdict, with what it is counted from. */
+.mod-hero { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 28px; padding: 20px 22px; border-radius: var(--mod-r); background: radial-gradient(90% 160% at 0% 0%, color-mix(in srgb, var(--on-0) 12%, transparent), transparent 62%), var(--r) }
+.mod-hero-t { flex: 1 1 360rem; min-width: 0 }
+.set-page .mod-hero h2 { display: block; min-height: 0; margin: 0; font-size: 22rem; line-height: 30rem; letter-spacing: -.02em; font-weight: 600 }
+.mod-hero p { margin-top: 4px; color: var(--t); max-width: 78ch; text-wrap: pretty } .mod-hero p span { color: var(--s) }
+.mod-stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 22px; margin-left: auto }
+.mod-stats > span:not(.mod-period) { display: flex; flex-direction: column; min-width: 0 }
+.mod-stats b { font-size: 20rem; line-height: 26rem; font-weight: 600; font-variant-numeric: tabular-nums }
+.mod-stats small { font-size: 12rem; color: var(--s); white-space: nowrap }
+.model-page .mod-period { margin: 0 -10px -4px 0 }
+.model-page .mod-period .b { font-size: 13rem; color: var(--t); background: var(--f) }
+
+/* The table: no lines between rows, a shade on hover. */
+.mod-t { --cols: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 80rem 80rem }
 .model-page .mod-t .tab-h small { color: var(--d); font-size: inherit; margin-left: 4px }
-.model-page .set-foot { margin-top: 9px; color: var(--s); align-items: flex-start }
-.model-page .set-foot .i { margin-top: 2rem }
+.model-page .mod-t .tab-r { position: relative; border-top: 0; min-height: calc(44rem + var(--more, 0px)) }
+.model-page .mod-t .tab-r::before { content: ''; position: absolute; inset: 0 -10px; border-radius: calc(9px * var(--rad)); background: var(--r); opacity: 0; transition: opacity .16s }
+.model-page .mod-t .tab-r:nth-child(even)::before { opacity: .5 }
+.model-page .mod-t .tab-r:hover::before { opacity: 1 }
+.model-page .mod-t .tab-r > span { position: relative }
+.model-page .mod-t .tab-r > span:first-child b { font-weight: 600 }
+.model-page .band u { opacity: .5; background: linear-gradient(90deg, color-mix(in srgb, var(--hue) 55%, transparent), var(--hue)) }
+
+/* How far each model is from a fair comparison. */
+.mod-go { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr) 160rem; align-items: center; gap: 16px; min-height: 38rem }
+.mod-go > span { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.mod-go > span > small { font-size: 12rem; color: var(--s); text-align: left; min-width: 0 }
+.mod-go b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mod-go i { --hue: var(--on-1); height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--hue) 45%, transparent), var(--hue)) left / calc(100% * var(--at)) 100% no-repeat, var(--f) }
+.mod-go.claude i { --hue: #D97757 } .mod-go.codex i { --hue: #7B83F5 }
+.mod-go > small { font-size: 12rem; color: var(--s); font-variant-numeric: tabular-nums; text-align: right }
+
+/* Empty: what fills the page, in order. */
+.mod-empty ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none }
+.mod-empty li { display: flex; flex-direction: column; gap: 3px; padding: 16px; border-radius: var(--mod-r); background: var(--r); min-width: 0 }
+.mod-empty li > span { display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 8px; border-radius: 50%; font-size: 12rem; font-weight: 600; color: #fff; background: linear-gradient(135deg, var(--on-0), var(--on-1)) }
+.mod-empty li b { font-weight: 600 } .mod-empty li small { font-size: 12rem; line-height: 18rem; color: var(--s); text-wrap: pretty }
+.mod-empty .nothing-s { margin-top: 12px }
+
+/* How it's measured: there when you want it. */
+.mod-how summary { display: inline-flex; align-items: center; gap: 8px; min-height: 30rem; padding: 0 10px; margin-left: -10px; border-radius: calc(8px * var(--rad)); color: var(--s); cursor: pointer; list-style: none }
+.mod-how summary::-webkit-details-marker { display: none }
+.mod-how summary:hover { background: var(--r); color: var(--t) }
+.mod-how summary .tw { transition: rotate .18s var(--ease) } .mod-how[open] summary .tw { rotate: 90deg }
+.mod-how p { margin: 6px 0 0; max-width: 92ch; padding-left: 23rem; color: var(--s); text-wrap: pretty }
+
 @container set (width < 700rem) {
-  .model-page .mod-h h2 { font-size: 19rem }
-  .model-page .mod-period { margin-right: 0 }
+  .set-page .mod-hero h2 { font-size: 19rem; line-height: 26rem }
+  .mod-stats { margin-left: 0 }
+  .model-page .mod-t .tab-r { grid-template-columns: 1fr 1fr auto auto }
+  .model-page .mod-t .tab-r > :nth-child(4)::before { content: 'Usual ' ; color: var(--s) }
+  .model-page .mod-t .tab-r::before { inset: 0 -8px }
+  .mod-empty ol { grid-template-columns: minmax(0, 1fr) }
+  .mod-go { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 4px 0 } .mod-go i { grid-column: 1 / -1; grid-row: 2 }
 }
+@media (forced-colors: active) { .mod-hero, .mod-empty li { border: 1px solid CanvasText } .mod-go i { forced-color-adjust: none } }

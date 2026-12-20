@@ -12,7 +12,7 @@ export const Icon = ({ n, z = 16, className, label }: { n: IconName; z?: number;
 )
 /// The agents keep the colours of their own logo.
 export const AgentLogo = ({ a, z = 14 }: { a: AgentKind; z?: number }) => a === 'fake' || a.startsWith('acp:') ? <Icon n="bot" z={z} /> : (
-  <svg role="img" aria-label={agentName(a)} className="i" width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill={a === 'claude' ? '#D97757' : 'currentColor'} fillRule="evenodd"
+  <svg role="img" aria-label={agentName(a)} className={'i ' + a} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill={a === 'claude' ? '#D97757' : 'currentColor'} fillRule="evenodd"
     dangerouslySetInnerHTML={{ __html: logos[a as keyof typeof logos] }} />
 )
 export const Savrion = ({ z = 18 }: { z?: number }) => (
@@ -61,6 +61,10 @@ export const Ring = ({ p, z = 14, w = 2.2, children }: { p: number; z?: number; 
   return <span className="ring"><svg aria-hidden width={z + 'rem'} height={z + 'rem'} viewBox={`0 0 ${z} ${z}`}><circle cx={z / 2} cy={z / 2} r={r} fill="none" stroke="var(--l2)" strokeWidth={w} />
     <circle className="fill" cx={z / 2} cy={z / 2} r={r} fill="none" stroke="currentColor" strokeWidth={w} strokeDasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${z / 2} ${z / 2})`} /></svg>{children && <b>{children}</b>}</span>
 }
+/// How full something is: a plan, or the memory of a chat. A still arc in one colour on a soft disc, so it never reads as
+/// something that loads. It doesn't turn; a new number glides to its place. `children`: the number in the middle, for a large one.
+export const Meter = ({ p, z = 16, tone, children }: { p: number; z?: number; tone?: '' | 'soon' | 'full'; children?: ReactNode }) =>
+  <i aria-hidden className={cx('meter', tone)} style={{ '--p': p, '--z': z + 'rem' } as CSSProperties}>{children && <b>{children}</b>}</i>
 /// Goes around what scrolls, for a bar that lies over the content instead of next to it. So a coloured line runs to the edge.
 export function Over({ children }: { children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null)
