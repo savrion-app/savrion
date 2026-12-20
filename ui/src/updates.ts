@@ -36,3 +36,50 @@ export function begin() {
 export function useUpdates() { useSignal(s); begin(); return now }
 export const asked = { open: false, s: new Signal() }
 export const openNew = (open = true) => { asked.open = open; asked.s.fire() }
+
+/// Where the notes of one version are. The same repository the desktop window looks in (apps/desktop/src/update/source.rs).
+export const notesOf = (version: string) => `https://github.com/savrion-app/savrion/releases/tag/v${version.replace(/^v/, '')}`
+
+/// What went wrong, read from the desktop window's words (update.rs). `text`: the reason in plain words. `step`: the one safe thing to do next.
+/// `calm`: nothing is wrong with this computer, it only has to wait.
+export type Why = { kind: 'offline' | 'pending' | 'broken' | 'unsigned' | 'room' | 'save' | 'install' | 'drafts' | 'engine' | 'other'
+  title: string; text: string; step: { t: string; do: 'look' | 'install' } | null; calm: boolean }
+export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version'>): Why {
+  const again = { t: 'Check again', do: 'look' } as const, retry = u.ready ? { t: 'Try again', do: 'install' } as const : again, look = { t: 'Try again', do: 'look' } as const
+  const is = (title: string, text: string, step: Why['step'], calm = false) => ({ title, text, step, calm })
+  if (/no connection/i.test(problem)) return { kind: 'offline', ...is('Couldn’t check for new versions', 'There is no connection to GitHub right now. Savrion tries again by itself later.', look, true) }
+  if (/isn.t available yet/i.test(problem)) return { kind: 'pending', ...is('The new version isn’t out yet', 'Its installer isn’t on GitHub yet. Savrion looks again by itself later.', again, true) }
+  if (/didn.t come in whole/i.test(problem)) return { kind: 'broken', ...is('The download stopped halfway', 'What came in was thrown away, and nothing of it ran. Savrion tries again tomorrow, or now if you ask.', { t: 'Download again', do: 'look' }, true) }
+  if (/wasn.t signed/i.test(problem)) return { kind: 'unsigned', ...is('A download was thrown away', 'It wasn’t signed by the makers of Savrion, so nothing of it ran. Your copy is as it was.', again) }
+  if (/not enough room/i.test(problem)) return { kind: 'room', ...is('The disk is full', 'There isn’t enough room on this disk for the new version. Free some space, then try again.', look) }
+  if (/couldn.t be saved/i.test(problem)) return { kind: 'save', ...is('The new version couldn’t be saved', problem, look) }
+  const failed = /^Savrion (\S+) couldn.t be installed/i.exec(problem)
+  if (failed) return { kind: 'install', ...is(`Savrion ${failed[1]} didn’t install`, 'Nothing on this computer changed. You can try again now, or Savrion tries again by itself tomorrow.', retry) }
+  if (/draft/i.test(problem)) return { kind: 'drafts', ...is('Savrion didn’t restart', problem, retry) }
+  if (/engine/i.test(problem)) return { kind: 'engine', ...is('Savrion didn’t restart', problem, retry) }
+  return { kind: 'other', ...is('The update stopped', problem, again) }
+}
+
+/// What to show, from what the desktop window says. Pure, so the unit test can go through every one.
+export type Phase = 'cant' | 'looking' | 'getting' | 'installing' | 'waiting' | 'failed' | 'ready' | 'installed' | 'current' | 'off' | 'unknown'
+export function phaseOf(u: Updates): Phase {
+  if (!u.can) return 'cant'
+  if (u.doing === 'installing') return 'installing'
+  if (u.doing === 'waiting') return 'waiting'
+  if (u.doing === 'looking') return 'looking'
+  if (u.doing === 'getting') return 'getting'
+  if (u.problem) return 'failed'
+  if (u.ready) return 'ready'
+  if (u.done) return 'installed'
+  if (!u.on) return 'off'
+  return u.looked ? 'current' : 'unknown'
+}
+
+/// Somebody here asked to look, so the sidebar may show the download. A download Savrion starts by itself stays out of sight.
+export const looking = { asked: false }
+let lookSent: Promise<void> | null = null, installSent: Promise<void> | null = null
+/// A second click before the answer asks nothing more.
+export const lookNow = () => { looking.asked = true; return lookSent ??= update({ do: 'look' }).finally(() => { lookSent = null }) }
+export const installNow = (anyway: boolean) => installSent ??= update({ do: 'install', anyway }).finally(() => { installSent = null })
+/// A failure that was looked at leaves the sidebar. Settings still says it until the next check.
+export const seenProblem = { at: null as string | null }

@@ -51,10 +51,6 @@ div.pics:not(.answers) { display: flex; flex-wrap: wrap; align-items: center; ju
 .block { display: grid; grid-template-columns: 208rem minmax(0, 1fr); margin-top: 26px } .block:first-child { margin-top: 6px } .block-h { padding: 8px 24px 0 0 } .set-page .block-h h2 { display: block; min-height: 0; margin: 0; font-size: 16rem; line-height: 24rem; letter-spacing: -.01em } .block-h p { margin-top: 2px; font-size: 12rem; line-height: 18rem; color: var(--d); text-wrap: pretty } .block-h .b { margin-top: 12px }
 .ln { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 40rem; padding: 5px 0 } [data-rows] .ln { min-height: calc(40rem + var(--more)) } .ln + .ln { border-top: 1px solid var(--l) } .ln-t { flex: 0 1 auto; max-width: calc(100% - 34rem); display: flex; flex-wrap: wrap; gap: 0 10px } .ln-t b { font-weight: 500 } .ln-t span { font-size: 12rem; color: var(--d) } .ln-t { align-items: baseline } .ln > .i ~ :last-child { margin-left: auto } .ln > .drop { margin-right: -11px } .set-page mark { background: var(--sel); color: var(--t); border-radius: calc(3px * var(--rad)); padding: 1px 0 }
 .set-general .ln > .ln-t:last-child { margin-left: 0 }
-.set-version { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 14px 0 6px }
-.set-version .ln-t { flex: 1 1 270rem; min-width: 0; max-width: calc(100% - 40rem - 14px); flex-direction: column; overflow-wrap: anywhere }
-.set-version .ln-t b { font-size: 18rem; font-weight: 600; line-height: 24rem; letter-spacing: -.02em }
-.version-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto }
 @container set (width >= 260px) {
   .set-general .ln:has(> .ln-t + .tog) { flex-wrap: nowrap }
   .set-general .ln:has(> .ln-t + .tog) > .ln-t { min-width: 0; overflow-wrap: anywhere }

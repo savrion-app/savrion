@@ -1,5 +1,57 @@
-/* A new version of Savrion: the line in the sidebar and what is new. */
-.nav.upd { min-height: 44rem; padding-block: 5px; text-align: left; color: var(--t) } .nav.upd > .i { width: 16rem } .nav.upd > span { line-height: 17rem } .nav.upd small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--s); font-size: 12rem }
-.dialog.upd-d { width: 460rem } .upd-d header { display: flex; align-items: center; gap: 14px } .upd-d header > .i { flex: none } .upd-d header h2 { margin: 0 } .upd-d header p { margin: 1px 0 0; color: var(--s); font-size: 13rem }
-.upd-d ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 9px; max-height: 44vh; overflow: auto } .upd-d li { position: relative; padding-left: 18px; line-height: 21rem; overflow-wrap: anywhere } .upd-d li::before { content: ''; position: absolute; left: 3px; top: 8rem; width: 5rem; height: 5rem; border-radius: 50%; background: var(--ion) }
-.dialog .upd-n { margin: 18px 0 0; color: var(--s); font-size: 13rem; line-height: 19rem; overflow-wrap: anywhere }
+/* A new version of Savrion: the line in the sidebar, what is new, and the top of Settings, General. Shades and a purple glow, no frames. */
+:root { --upd-g: linear-gradient(90deg, #6A4FE8, #B49BFF); --upd-glow: color-mix(in srgb, var(--ion) 26%, transparent) }
+[data-theme=light] { --upd-g: linear-gradient(90deg, #5B3FD9, #9A7CFF); --upd-glow: color-mix(in srgb, var(--ion) 16%, transparent) }
+
+/* The logo in its glow. A ring around it: how far, or that something happens. */
+.upd-orb { --zz: calc(var(--z) * 1rem); position: relative; isolation: isolate; font-style: normal; display: grid; place-items: center; flex: none; width: calc(var(--zz) + 8px); height: calc(var(--zz) + 8px); border-radius: 50% }
+.upd-orb > .i { width: var(--zz); height: var(--zz); transition: filter 300ms, opacity 300ms }
+.upd-orb::before { content: ''; position: absolute; z-index: -1; inset: -40%; border-radius: 50%; background: radial-gradient(closest-side, var(--upd-glow), transparent); pointer-events: none; opacity: 0; transition: opacity 400ms }
+.upd-orb:is(.upd-dot, .upd-spin)::before { opacity: 1 } .nav .upd-orb::before { inset: -20% }
+.upd-orbit { position: absolute; inset: 0; border-radius: 50%; -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  background: conic-gradient(#7650F2, #B49BFF calc(var(--p) * 1%), var(--l2) 0) }
+.upd-orb.upd-spin .upd-orbit { background: conic-gradient(transparent 0 55%, #7650F2 80%, #C9B6FF); animation: spin 1.4s linear infinite }
+.upd-orb.upd-dot::after { content: ''; position: absolute; top: 0; right: 0; width: calc(var(--zz) * .22 + 2px); height: calc(var(--zz) * .22 + 2px); min-width: 6px; min-height: 6px; border-radius: 50%; background: var(--upd-g); box-shadow: 0 0 8px var(--upd-glow); animation: upd-beat 2.4s var(--ease) 3 }
+.upd-orb.upd-bad > .i { filter: grayscale(1); opacity: .55 }
+@keyframes upd-beat { 50% { scale: 1.35; opacity: .75 } }
+
+/* How far it is. Without a number it glides back and forth. */
+.upd-bar { position: relative; height: 4px; margin-top: 12px; max-width: 440rem; border-radius: 2px; background: var(--l2); overflow: hidden }
+.upd-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--upd-g); transition: width 300ms var(--ease) }
+.upd-bar:not(.any) > i { background-size: 200% 100%; background-image: linear-gradient(90deg, #6A4FE8, #B49BFF, #6A4FE8); animation: upd-flow 1.8s linear infinite }
+.upd-bar.any > i { width: 34%; animation: upd-any 1.2s var(--ease) infinite alternate }
+@keyframes upd-flow { to { background-position: -200% 0 } }
+@keyframes upd-any { from { transform: translateX(-60%) } to { transform: translateX(255%) } }
+[data-motion] :is(.upd-orbit, .upd-bar > i, .upd-orb::after) { animation: none !important }
+[data-motion] .upd-bar.any > i { width: 100%; opacity: .45; transform: none }
+@media (prefers-reduced-motion: reduce) { .upd-bar.any > i { width: 100%; opacity: .45; transform: none } }
+
+/* What went wrong, on a shade of its own. The icon carries the colour; the words stay white and grey. */
+.upd-why { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; margin-top: 16px; padding: 12px 12px 12px 14px; border-radius: calc(10px * var(--rad)); background: color-mix(in srgb, var(--t) 5%, transparent); animation: rise 220ms var(--ease) }
+.upd-why.upd-bare { grid-template-columns: auto minmax(0, 1fr) } .upd-why > .i { align-self: start; margin-top: 2px; color: var(--red) } .upd-why.calm > .i { color: var(--d) }
+.upd-why b { display: block; color: var(--t); font-weight: 600; line-height: 20rem } .upd-why p { margin: 2px 0 0; color: var(--s); font-size: 13rem; line-height: 19rem; overflow-wrap: anywhere; text-wrap: pretty }
+@container (max-width: 420px) { .upd-why > .b { grid-column: 2 } }
+.upd-link { margin-left: -6px; padding: 0 7px; font-size: 12.5rem; font-weight: 500 }
+
+/* The line in the sidebar. */
+.nav.upd { min-height: 44rem; padding-block: 5px; text-align: left; color: var(--t); animation: rise 260ms var(--ease) } .nav.upd > :is(.i, .upd-orb, .ring) { width: 16rem; margin-inline: -4px } .nav.upd > .upd-orb { width: 24rem; height: 24rem; margin-inline: -4px } .nav.upd > .ring { flex: none; width: 16rem; margin-inline: 0 } .nav.upd > .ring .fill { stroke: var(--ion) }
+.nav.upd > span { line-height: 17rem } .nav.upd small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--s); font-size: 12rem } .nav.upd.upd-warn > .i { margin-inline: 0; color: var(--red) }
+
+/* What is new. */
+.dialog.upd-d { width: 480rem; background: radial-gradient(120% 70% at 0% 0%, var(--upd-glow), transparent 60%), var(--pop); container-type: inline-size }
+.upd-d header { display: flex; align-items: center; gap: 14px } .upd-d header h2 { margin: 0 } .upd-d header p { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; margin: 1px 0 0; color: var(--s); font-size: 13rem }
+.upd-d ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 9px; max-height: 44vh; overflow: auto } .upd-d li { position: relative; padding-left: 18px; line-height: 21rem; overflow-wrap: anywhere; animation: rise 300ms var(--ease) backwards }
+.upd-d li:nth-child(2) { animation-delay: 40ms } .upd-d li:nth-child(3) { animation-delay: 80ms } .upd-d li:nth-child(n+4) { animation-delay: 120ms }
+.upd-d li::before { content: ''; position: absolute; left: 3px; top: 8rem; width: 6rem; height: 6rem; border-radius: 50%; background: var(--upd-g) }
+.dialog .upd-n { margin: 18px 0 0; color: var(--s); font-size: 13rem; line-height: 19rem; overflow-wrap: anywhere } .upd-d .upd-bar { max-width: none; margin-top: 18px } .upd-d .upd-bar + .upd-n { margin-top: 10px }
+
+/* Settings, General: which version, and how it goes. */
+.set-version { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin: 8px 0 14px; padding: 18px 20px; border-radius: calc(14px * var(--rad)); overflow: hidden; container-type: inline-size;
+  background: radial-gradient(70% 140% at 0% 0%, var(--upd-glow), transparent 55%), color-mix(in srgb, var(--t) 3.5%, transparent) }
+.set-version > .upd-orb { align-self: flex-start }
+.set-version .ln-t { display: flex; flex: 1 1 260rem; min-width: 0; flex-direction: column; gap: 2px; overflow-wrap: anywhere }
+.set-version .ln-t > b { font-size: 18rem; font-weight: 600; line-height: 24rem; letter-spacing: -.02em } .set-version .ln-t > [role=status] { color: var(--s) }
+.set-version .upd-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; color: var(--d); font-size: 12.5rem; font-variant-numeric: tabular-nums } .set-version .upd-meta > span + .upd-link { margin-left: 0 }
+.set-version .upd-bar { align-self: stretch } .set-version .upd-unsaved { margin-top: 6px; color: var(--t) }
+.set-version .upd-why { flex: 1 0 100%; margin-top: 4px; background: color-mix(in srgb, var(--t) 5%, transparent) }
+.version-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; align-self: flex-start }
+@container (max-width: 520px) { .set-version .version-actions { margin-left: 60rem } .set-version .version-actions:empty { display: none } .set-version .upd-why { grid-template-columns: auto minmax(0, 1fr) } .set-version .upd-why > .b { grid-column: 2; justify-self: start; margin-top: 6px } }

@@ -801,4 +801,38 @@ for (const part of ['list', 'copy']) test('recovered drafts stay readable with a
   } finally { globalThis.localStorage = saved }
 })
 
+test('every update state has one meaning, and each failure one safe step', async () => {
+  const { phaseOf, whyOf, notesOf } = await load('updates.ts')
+  const base = { can: true, on: true, version: '0.1.0', doing: null, part: 0, ready: null, looked: null, problem: null, calm: null, done: null }
+  const ready = { version: '0.2.0', news: [] }
+  const phase = (o) => phaseOf({ ...base, ...o })
+  assert.equal(phase({ can: false }), 'cant'); assert.equal(phase({}), 'unknown'); assert.equal(phase({ looked: 1 }), 'current'); assert.equal(phase({ on: false, looked: 1 }), 'off')
+  assert.equal(phase({ doing: 'looking' }), 'looking'); assert.equal(phase({ doing: 'getting', part: 40 }), 'getting'); assert.equal(phase({ ready }), 'ready')
+  assert.equal(phase({ ready, doing: 'waiting' }), 'waiting'); assert.equal(phase({ ready, doing: 'installing', problem: 'x' }), 'installing', 'a restart outranks an old problem')
+  assert.equal(phase({ done: ready }), 'installed'); assert.equal(phase({ ready, problem: 'x' }), 'failed')
+  // The words of apps/desktop/src/update.rs. A change there must change whyOf too.
+  const said = {
+    offline: 'There is no connection to the list of versions now. Savrion tries it again later.',
+    pending: 'The installer isn’t available yet. Savrion will try again later.',
+    broken: 'The new version didn’t come in whole, so it was thrown away. Savrion tries it again tomorrow.',
+    unsigned: 'What came in wasn’t signed by the makers of Savrion, so it was thrown away. Nothing of it ran.',
+    room: 'There is not enough room on this disk for the new version.',
+    save: 'The new version couldn’t be saved: Access is denied. (os error 5)',
+    install: 'Savrion 0.2.0 couldn’t be installed. You still have 0.1.0, and nothing changed.',
+    drafts: 'A draft hasn’t been saved yet. Try again in a moment.',
+    engine: 'Savrion’s engine doesn’t answer, so nothing was installed. Try it again.',
+    other: 'The new version on this disk was changed, so it was thrown away. Nothing of it ran.',
+  }
+  for (const [kind, text] of Object.entries(said)) {
+    const why = whyOf(text, { ...base, ready })
+    assert.equal(why.kind, kind, text); assert.ok(why.step, kind + ' has a next step'); assert.ok(why.title && why.text)
+    assert.ok(!/always|never/i.test(why.title + why.text), kind + ' promises nothing forever')
+  }
+  assert.ok(['offline', 'pending', 'broken'].every((k) => whyOf(said[k], base).calm), 'waiting is not an alarm')
+  assert.deepEqual(whyOf(said.install, { ...base, ready }).step, { t: 'Try again', do: 'install' })
+  assert.deepEqual(whyOf(said.install, base).step, { t: 'Check again', do: 'look' }, 'without the download, look again')
+  assert.equal(whyOf(said.install, base).title, 'Savrion 0.2.0 didn’t install')
+  assert.equal(notesOf('v0.2.0'), 'https://github.com/savrion-app/savrion/releases/tag/v0.2.0')
+})
+
 test('the test server closes', () => vite.close())
