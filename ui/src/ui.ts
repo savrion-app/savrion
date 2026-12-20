@@ -264,7 +264,8 @@ export function unsay(id: number) { if (told.some((t) => t.id === id)) { told = 
 /// Read out by a screen reader, never shown.
 export const sSpeak = new Signal()
 export let spoken = ''
-export function speak(text: string) { spoken = text; sSpeak.fire() }
+// The same words twice in a row are read again: a screen reader only reads a change.
+export function speak(text: string) { spoken = spoken === text ? text + '\u00a0' : text; sSpeak.fire() }
 
 export const readTo = (t: Task) => seen.set(t.id, t.seq)
 /// Something new that you didn't see yet. While an agent works there is always something new, so then it doesn't count.

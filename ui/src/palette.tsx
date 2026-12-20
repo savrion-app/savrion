@@ -298,7 +298,7 @@ function Window({ close }: { close: () => void }) {
         {none && <div className="find-n"><b>Nothing is called “{q}”</b><span>{heard.fresh ? 'Looked at all names, and at everything that was said in your chats.' : 'Some chats are still being read. They come here by themselves.'}</span></div>}
         {groups.map((g, n) => {
           const from = groups.slice(0, n).reduce((s, x) => s + x.hits.length, 0)
-          return <div key={g.title} role="group" aria-label={g.title || 'Start'}>{g.title && <h3>{g.title}</h3>}{g.hits.map((h, m) => {
+          return <div key={g.title} role="group" aria-label={g.title || 'Start'}>{g.title && <h3 aria-hidden>{g.title}</h3>}{g.hits.map((h, m) => {
             const on = from + m === i
             return <div key={h.key} id={`find-${from + m}`} role="option" aria-selected={on} className={cx('hit', on && 'on', h.two && 'two', h.said && 'said')} onPointerMove={() => { if (!on) setAt(from + m) }} onClick={(e) => { if (!(e.target as Element).closest('.hit-q')) take(h) }}>
               {h.lead}{h.two ? <span><b>{h.name}</b><small>{h.two}</small></span> : <span className="hit-t" title={h.name}><Bold name={h.name} q={q} /></span>}

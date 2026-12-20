@@ -71,11 +71,11 @@ export function Views({ on, chip: other, clear = () => ovOnly.set(null) }: { on:
     const o = new ResizeObserver(fit); o.observe(box); o.observe(me); fit(); return () => o.disconnect()
   }, [small])
   const n: Record<Hub, number> = { overview: 0, pulls: listOf(all).you.length, issues: issuesOf(all).filter((x) => x.i.mine).length }, p = ovOnly.id ? w.projects.get(ovOnly.id) : undefined
-  const words = (v: Hub) => v === 'pulls' ? `${titles[v]}${n[v] ? `, ${n[v]} wait for you` : ''}` : `${titles[v]}${n[v] ? `, ${n[v]} for you` : ''}`
+  const words = (v: Hub) => v === 'pulls' ? `${titles[v]}${n[v] ? ` ${n[v]}, waiting for you` : ''}` : `${titles[v]}${n[v] ? ` ${n[v]}, for you` : ''}`
   const chip = (p || other) && !tight() && <span className="ov-chip"><span title={p?.folder}>{other ?? shownText(p!.name)}</span><B k="gho" h={26} icon="x" lab="Show all projects, Esc" onClick={clear} /></span>
   if (small) return <><span ref={at} className="drop down views-s"><h1><button type="button" className="views-b" aria-haspopup="menu" aria-expanded={open} data-opens={open ? 'on' : undefined} title={titles[on]} onClick={() => setOpen(!open)}><span>{titles[on]}</span>{n[on] > 0 && <em>{n[on]}</em>}<Icon n="chevron-down" z={14} /></button></h1>
     {open && <Menu label="Views" close={() => setOpen(false)} items={(['overview', 'pulls', 'issues'] as const).map((v) => ({ t: titles[v], radio: true, on: v === on, r: n[v] || undefined, do: () => go(to(v)) }))} />}</span>{chip}</>
-  return <><nav ref={at} className="views" aria-label="Views">{(['overview', 'pulls', 'issues'] as const).map((v) => <span key={v} role={v === on ? 'heading' : undefined} aria-level={v === on ? 1 : undefined}><button type="button" aria-current={v === on ? 'page' : undefined} aria-label={words(v)} onClick={() => go(to(v))}>{titles[v]}{n[v] > 0 && <em key={n[v]}>{n[v]}</em>}</button></span>)}</nav>{chip}</>
+  return <><nav ref={at} className="views" aria-label="Views">{(['overview', 'pulls', 'issues'] as const).map((v) => <span key={v} role={v === on ? 'heading' : undefined} aria-level={v === on ? 1 : undefined}><button type="button" aria-current={v === on ? 'page' : undefined} aria-label={words(v)} onClick={() => go(to(v))}>{titles[v]}{n[v] > 0 && <>{' '}<em key={n[v]}>{n[v]}</em></>}</button></span>)}</nav>{chip}</>
 }
 
 // ---------- what stands in the way, with its way out

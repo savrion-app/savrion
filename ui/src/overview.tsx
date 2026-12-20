@@ -145,7 +145,7 @@ const Need = memo(({ t, p, open, pick, step, first, last, menu, keys }: NeedProp
   const q = t.question, title = headline(t)
   if (!open) { const [said, line] = lineOf(t); return (
     <div className="ov-need" data-row={t.id} onContextMenu={right(t, menu)}>
-      <button type="button" className="ov-line" aria-expanded={false} aria-label={`${t.title}: ${title} ${said}`} onClick={() => pick(t.id)}><Mark s={markOf(t)} /><span className="ov-n" data-n><Name t={t} p={p} /></span>
+      <button type="button" className="ov-line" aria-expanded={false} onClick={() => pick(t.id)}><Mark s={markOf(t)} /><span className="ov-n" data-n><Name t={t} p={p} /></span>
         <span className="ov-q" title={said}><span data-q><span>{line}</span>{q && q.parts.length > 1 && <small>{partOf(q) + 1} of {q.parts.length}</small>}</span></span><Time at={t.since} /></button>
     </div>
   ) }
@@ -470,8 +470,8 @@ export function OverviewBar() {
       {small && <><B k="gho" icon="square-pen" lab={`New task, ${keyOf('new')}`} onClick={() => go({ at: 'new' })} /><B k="gho" icon="search" lab={`Search, ${keyOf('search')}`} onClick={openSearch} /></>}
       {some && <span className="drop down ov-filter"><B k="gho" className="only" lab="Filter, F" aria-haspopup="menu" aria-expanded={open} data-opens={open ? 'on' : undefined} onClick={() => setOpen(!open)}><OwnIcon n="filter" /></B>
         {open && <Menu className="end projects" label="Filter" close={() => setOpen(false)} items={[{ t: chats ? 'Everything' : 'All projects', icon: 'layers', radio: true, on: !mem.only, r: live(), do: () => put({ only: null }) }, null, ...byUse(w.projects).map((x): MenuItem => ({ t: x.name, icon: 'folder-git-2', radio: true, on: x === p, r: live(x.id) || '', do: () => put({ only: x.id }) })), ...(chats ? [{ t: 'Chats', icon: 'message-square', radio: true, on: mem.only === CHATS, r: live(CHATS) || '', do: () => put({ only: CHATS }) } as const] : [])]} />}</span>}
-      {on.length > 0 ? Each({ icon: 'pause', lab: on.length === 1 ? 'Stop the task that works now' : `Stop all ${on.length} tasks that work now`, text: 'Stop all', do: () => { put({ stopped: new Set(on.map((t) => t.id)) }); each(on, 'task.stop') } })
-        : halted.length > 0 && Each({ icon: 'play', lab: `Continue the ${count(halted.length, 'task')} you stopped here`, text: 'Continue all', do: () => { put({ stopped: new Set() }); each(halted, 'task.continue') } })}
+      {on.length > 0 ? Each({ icon: 'pause', lab: on.length === 1 ? 'Stop all: the task that works now' : `Stop all: ${on.length} tasks that work now`, text: 'Stop all', do: () => { put({ stopped: new Set(on.map((t) => t.id)) }); each(on, 'task.stop') } })
+        : halted.length > 0 && Each({ icon: 'play', lab: `Continue all: the ${count(halted.length, 'task')} you stopped here`, text: 'Continue all', do: () => { put({ stopped: new Set() }); each(halted, 'task.continue') } })}
     </>}>
       <Views on="overview" chip={mem.only === CHATS ? 'Chats' : undefined} clear={() => put({ only: null })} />
     </TitleBar>

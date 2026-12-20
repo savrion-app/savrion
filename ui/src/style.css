@@ -65,8 +65,12 @@ small { font-size: 12rem; color: var(--d) }
 code, kbd, pre { font-family: var(--mono) }
 hr { border: 0; height: 1px; background: var(--l2) }
 :focus { outline: none }
-:focus-visible { outline: 2px solid var(--blu); outline-offset: 1px }
-textarea:focus-visible, input:focus-visible { outline: none }
+/* Keyboard focus: a thin violet ring with a soft glow around it. Only for the keyboard (a click doesn't show it).
+   The ring is an outline, so it stays when a part has a shadow of its own; with forced colours it becomes the system colour. */
+:root { --glow: 0 0 0 5px color-mix(in srgb, var(--ion) 22%, transparent), 0 0 14px 3px color-mix(in srgb, var(--ion) 20%, transparent) }
+:focus-visible { outline: 2px solid var(--ion); outline-offset: 1px; box-shadow: var(--glow) }
+/* Fields show the caret, and these show focus with their own ground. */
+:where(textarea, input:not([type=checkbox], [type=radio], [type=range]), select, [contenteditable], .mi, .mode, .model, .side-l, .ft-r, .ov-need.open, .grip, .later-w, .dialog, [role=log]):focus-visible { outline: none; box-shadow: none }
 ::selection { background: color-mix(in srgb, var(--ion) 34%, transparent) }
 ::-webkit-scrollbar { width: 10px; height: 10px } ::-webkit-scrollbar-thumb { background: var(--bar); border-radius: calc(5px * var(--rad)); border: 3px solid transparent; background-clip: padding-box } ::-webkit-scrollbar-thumb:hover { background-color: var(--barh) } ::-webkit-scrollbar-corner { background: transparent }
 .i { flex: none; display: block }
@@ -104,7 +108,7 @@ textarea:focus-visible, input:focus-visible { outline: none }
 .menu hr { margin: 5px 10px }
 .mi { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 30rem; padding: 4px 10px; border-radius: calc(8px * var(--rad)) } .mi > .i { color: var(--s) } .mi > .red { color: var(--red) }
 .mi:hover, .mi:focus { background: var(--f); outline: none } .mi-t { flex: 1; min-width: 0 } .mi-t b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis } .mi-t small { display: block; line-height: 17rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.mi.two { padding: 7px 10px } .mi.two b { font-weight: 500 } .mi-r { color: var(--d); font-size: 12rem } .mi-c { width: 15rem }
+.mi.two { padding: 7px 10px } .mi.two b { font-weight: 500 } .mi-r { color: var(--d); font-size: 12rem } .mi:is(:hover, :focus) :is(small, .mi-r) { color: var(--s) } /* grey stays at 4.5:1 on the lit ground */ .mi-c { width: 15rem }
 .menu.confirm { width: 280rem; max-width: calc(100vw - 16px) } .menu.confirm > p { padding: 8px 10px 10px; color: var(--s) } .menu.projects { width: 320rem }
 .menu-h { display: flex; align-items: center; gap: 8px; min-height: 32rem; padding: 0 14px; color: var(--s) } .menu-h span { margin-left: auto; font-size: 12rem; color: var(--d) }
 .menu-f { margin: 6px 14px 8px; padding-top: 10px; border-top: 1px solid var(--l2); font-size: 12rem; line-height: 18rem; color: var(--s) }
@@ -282,7 +286,7 @@ textarea:focus-visible, input:focus-visible { outline: none }
 
 /* ---------- changes ---------- */
 .panel { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-radius: calc(12px * var(--rad)) 0 0 0 } .panel.over { position: fixed; z-index: 19; inset: 0 0 0 auto; width: min(460rem, 92vw); border-radius: calc(12px * var(--rad)) 0 0 calc(12px * var(--rad)); box-shadow: var(--sh) } .panel-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40rem; padding: 4px 12px 0 18px; flex: none } .panel-h > span:not(.gap):not(.pm) { color: var(--d); font-size: 12rem; white-space: nowrap } .panel-h > .i { color: var(--s) } .panel-h .tabs { display: flex; gap: 2px; min-width: 0 } .panel-h .tabs button { flex: 0 1 auto; min-width: 33rem } .panel-h .tabs button[aria-selected=true] { flex: none } .panel-h .tabs .i { flex: none } .panel-h .tabs span { min-width: 0; overflow: hidden; text-overflow: ellipsis } .panel-h:has(.tabs) { padding-left: 10px } .tabs button { display: flex; align-items: center; gap: 7px; min-height: 28rem; padding: 0 9px; border-radius: calc(6px * var(--rad)); color: var(--s); white-space: nowrap } .tabs button:hover { color: var(--t); background: var(--r) } .tabs [aria-selected=true] { color: var(--t); background: var(--h); font-weight: 500 } .tabs small { font-size: 12rem; color: var(--d); font-weight: 400 } .panel.big { position: absolute; z-index: 18; inset: 0; width: auto !important; border-radius: 0 } .panel-s { flex: 1; min-height: 0; padding-bottom: 12px; border-radius: calc(12px * var(--rad)) 0 0 0 }
-.grip { position: absolute; z-index: 4; left: -4px; top: 12px; bottom: 0; width: 8px; cursor: col-resize; display: grid; place-items: center; touch-action: none } .grip::before { content: ''; width: 5px; height: 44px; border-radius: calc(3px * var(--rad)); background: var(--ion); opacity: 0; transition: opacity 120ms } .grip:hover::before, .grip:focus-visible::before { opacity: 1 } .grip:focus-visible { outline: none }
+.grip { position: absolute; z-index: 4; left: -4px; top: 12px; bottom: 0; width: 8px; cursor: col-resize; display: grid; place-items: center; touch-action: none } .grip::before { content: ''; width: 5px; height: 44px; border-radius: calc(3px * var(--rad)); background: var(--ion); opacity: 0; transition: opacity 120ms } .grip:hover::before, .grip:focus-visible::before { opacity: 1 } .grip:focus-visible { outline: none } .grip:focus-visible::before { box-shadow: var(--glow) }
 .rest { margin: 4px 0 8px 54rem; color: var(--d) } .nothing { padding: 10px 18px; color: var(--d) } .file-h { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30rem; padding: 0 18px } .file-h > .i { color: var(--d) } .file-h:hover { background: var(--h) } .p { display: flex; flex: 1; min-width: 0; font: 400 12rem/20rem var(--mono); white-space: nowrap } .p i { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--s) } .p b { font-weight: 400; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis } .file-h .p { font-size: 12.5rem } .p i { flex-shrink: 50 }
 .file-n { padding: 6px 18px 10px 40px; color: var(--s) } .file-d { overflow: auto hidden; margin-bottom: 6px } .panel .bar, .review > .bar { border: 0 }
 .bar:not([role]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex: none; min-height: 56rem; padding: 8px 16px 8px 12px; background: var(--r) } .bar small { font-size: 13rem; color: var(--s) }

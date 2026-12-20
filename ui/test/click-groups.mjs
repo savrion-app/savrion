@@ -19,6 +19,7 @@ const tests = [
   'plugins-attention', 'startup-chat',
   'detached-close', 'schedule-destination', 'schedule-returned', 'startup-stall', 'glass-contrast',
   'palette-draft', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'overview-handoff', 'overview-owner', 'schedule-retry', 'back', 'motion', 'first-crash', 'schedule-damaged',
+  'keyboard', 'a11y',
 ]
 const [mode, part] = process.argv.slice(2)
 const list = mode === '--list'

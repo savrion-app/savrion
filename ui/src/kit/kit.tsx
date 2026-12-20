@@ -30,7 +30,7 @@ type BProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {
 export const B = ({ icon, k = 'def', h = 28, keys, lab, after, off, className, children, style, ...p }: BProps) => (
   <button type="button" aria-label={lab} title={lab} aria-disabled={off || undefined} {...p} onClick={off ? undefined : p.onClick}
     className={cx('b', k, !children && 'only', !!icon && !!children && 'has', className)} style={h === 28 ? style : ({ '--h': h, ...style } as CSSProperties)}>
-    {icon && <Icon n={icon} z={children ? 14 : 16} />}{children}{keys && <span className="kbd">{keys}</span>}{after}
+    {icon && <Icon n={icon} z={children ? 14 : 16} />}{children}{keys && <>{' '}<span className="kbd">{keys}</span></>}{after}
   </button>
 )
 export const Pick = ({ lead, children, ...p }: { lead?: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) => (
@@ -137,8 +137,8 @@ export function usePop(close: () => void) {
       const down = e.key === 'ArrowDown', up = e.key === 'ArrowUp'
       if (!down && !up && e.key !== 'Home' && e.key !== 'End' && e.key !== 'Tab') return
       // In a text these keys move the cursor, and between choices of one group they choose.
-      if (e.key !== 'Tab' && (e.target as HTMLElement).matches('textarea,[type=radio]')) return
-      const all = [...el.querySelectorAll<HTMLElement>('button,input,textarea,summary')].filter((x) => x.offsetParent && !(x as HTMLInputElement).disabled && ((x as HTMLInputElement).type !== 'radio' || (x as HTMLInputElement).checked || x === document.activeElement)), i = all.indexOf(document.activeElement as HTMLElement)
+      if (e.key !== 'Tab' && (e.target as HTMLElement).matches('textarea,select,[type=radio]')) return
+      const all = [...el.querySelectorAll<HTMLElement>('button,input,textarea,select,summary,a[href]')].filter((x) => x.offsetParent && !(x as HTMLInputElement).disabled && ((x as HTMLInputElement).type !== 'radio' || (x as HTMLInputElement).checked || x === document.activeElement)), i = all.indexOf(document.activeElement as HTMLElement)
       if (!all.length) return
       e.preventDefault()
       all[e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (up || (e.key === 'Tab' && e.shiftKey) ? -1 + all.length : 1)) % all.length].focus()

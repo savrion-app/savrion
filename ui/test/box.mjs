@@ -18,7 +18,7 @@ await withEdge(async (p) => {
     if (!t && !(await p.run(() => !!document.querySelector('.start .box')))) { await p.run(() => document.querySelector('.side > .nav').click()); await until(p, `document.querySelector('.start .box')`, 'the new task') }
     if (t) { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await wait(300) }
     else {
-      const want = folder ? 'tidepool' : 'No folder', is = `document.querySelector('[aria-label="${folder ? 'Folder: tidepool' : 'Folder: none'}"]')`
+      const want = folder ? 'tidepool' : 'No folder', is = `document.querySelector('[aria-label="${folder ? 'Folder: tidepool' : 'Folder: No folder'}"]')`
       if (!(await p.run(`!!${is}`))) { await click('[aria-label^="Folder:"]'); await until(p, `document.querySelector('.menu .mi')`, 'the folders'); await p.run((w) => [...document.querySelectorAll('.menu .mi')].find((b) => b.innerText.startsWith(w)).click(), want); await until(p, is, 'the folder') }
     }
     await p.run(() => document.querySelector('.box textarea').focus())
