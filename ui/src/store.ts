@@ -52,6 +52,8 @@ export const useWorld = () => { useSignal(sWorld); return world }
 const names: Record<string, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', fake: 'Test agent' }
 /// One that you took out again only has its id left: `my-agent`.
 export const agentName = (k: AgentKind) => names[k] ?? world.all.find((a) => a.kind === k)?.acp?.name ?? k.replace(/^acp:/, '').replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase())
+/// The agent that Savrion knows by name behind one that you added, for its logo.
+export const presetOf = (k: AgentKind) => world.all.find((a) => a.kind === k)?.acp?.preset ?? null
 /// OpenCode and what you added are only there for the rest of the window when they are on.
 const agentsAre = (all: AgentInfo[]) => { world.all = all; world.agents = all.filter((a) => a.acp?.on !== false) }
 export const settingName: Record<Setting, string> = { plan_first: 'Plan first', ask_me: 'Ask me', automatic: 'Automatic', on_its_own: 'Full access' }

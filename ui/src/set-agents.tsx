@@ -1,26 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import { tell } from './ask'
 import { howToSetUp, isReady, notThere } from './composer'
-import { AgentLogo, B, Icon, Mark, Menu } from './kit/kit'
+import { AgentLogo, B, BrandLogo, Icon, Mark, Menu } from './kit/kit'
 import { copy } from './md'
 import { SignHow } from './signs'
 import { Block, Switch } from './setkit'
-import { agentName, agentPrefs, ask, keep, modelOf, useSignal, useWorld } from './store'
-import type { AgentInfo, Problem } from './types'
+import { agentName, agentPrefs, ask, keep, modelOf, shell, useSignal, useWorld } from './store'
+import type { AgentInfo, KnownAgent, Problem } from './types'
 import { say } from './ui'
 import './set-agents.css'
 
 /// Settings, Agents: OpenCode, and any other agent that speaks the Agent Client Protocol. Only you can add one.
 
 const GET = 'npm i -g opencode-ai@latest'
-const presets = [
-  ['Copilot CLI', 'copilot --acp --stdio'],
-  ['Antigravity', 'agy acp'],
-  ['Kiro CLI', 'kiro-cli acp'],
-  ['Grok Build', 'grok agent stdio'],
-  ['Gemini CLI', 'gemini --acp'],
-] as const
-const says = (a: AgentInfo) => (a.acp!.asks_first ? 'Its models and keys stay in OpenCode' : 'It can do a step without asking first')
+/// Before Savrion said which agents it knows. The same names and commands.
+const starting: KnownAgent[] = ([
+  ['copilot', 'Copilot CLI', 'copilot --acp --stdio'],
+  ['antigravity', 'Antigravity', 'agy acp'],
+  ['kiro', 'Kiro CLI', 'kiro-cli acp'],
+  ['grok', 'Grok Build', 'grok agent stdio'],
+  ['gemini', 'Gemini CLI', 'gemini --acp'],
+] as const).map(([id, name, command]) => ({ id, name, command, found: false, asks: 'unconfirmed', get: null, sign_in: '', link: '' }))
+const legacy = new Set(['gemini', 'cursor'])
+const says = (a: AgentInfo) => (a.kind === 'opencode' ? 'Its models and keys stay in OpenCode' : a.acp!.asks_first ? 'It asks before each step' : 'It can do a step without asking first')
+const asksText = (k: KnownAgent) => (k.asks === 'yes' ? 'Asks before each step' : 'It can do a step without asking first')
 
 function One({ a, check }: { a: AgentInfo; check: () => void }) {
   useSignal(agentPrefs.s)
@@ -34,7 +37,7 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
   const remove = async () => { if (await tell({ cmd: 'agent.remove', args: { agent: a.kind } })) say(`${name} is off the list`, { undo: () => void tell({ cmd: 'agent.add', args: { name, command: command! } }) }) }
   const state = wait ? <span role="status">One moment</span> : !a.found && !own ? <span>Not installed</span> : !on ? <span>{own ? 'Off' : 'Found on this computer'}</span> : ok ? <span>{says(a)}</span> : <span className="not"><Mark s="warn" />{notThere(a)}</span>
   return <>
-    <div className={`agent ag${on ? '' : ' off'}`}><AgentLogo a={a.kind} z={20} /><span><b>{name}</b>{a.version && <i>{a.version}</i>}</span>
+    <div className={`agent ag${on ? '' : ' off'}`} data-agent={a.kind}><AgentLogo a={a.kind} z={20} /><span><b>{name}</b>{a.version && <i>{a.version}</i>}</span>
       {state}
       {cur ? <span className="drop down"><B k="gho" aria-label={`Model for new tasks, ${cur.name}`} aria-haspopup="menu" aria-expanded={menu === 'model'} data-opens={menu === 'model' ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(menu === 'model' ? null : 'model')}>{cur.name}</B>
         {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">For new tasks</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
@@ -48,8 +51,29 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
   </>
 }
 
-function Add({ close }: { close: () => void }) {
+/// One that Savrion knows and found on this computer, and that isn't in the list yet. Turn on adds it with its own command.
+function Found({ k }: { k: KnownAgent }) {
+  const [wait, setWait] = useState(false), [bad, setBad] = useState('')
+  const turn = async () => {
+    setWait(true); setBad('')
+    try {
+      const r = await ask({ cmd: 'agent.add', args: { name: k.name, command: k.command } }), a = r.is === 'agents' ? r.agents.find((x) => x.acp?.preset === k.id) : undefined
+      if (a && (!a.acp?.on || a.acp.trouble || !isReady(a))) say(`${k.name} is on, but it doesn’t work yet`)
+      else if (a) say(`${k.name} is on`)
+    } catch (p) { setBad((p as Problem).text) }
+    setWait(false)
+  }
+  return <>
+    <div className="agent ag off found" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b><i className="mono">{k.command}</i></span>
+      {wait ? <span role="status">Trying it</span> : <span>{asksText(k)}</span>}<span /><span />
+      <B h={28} off={wait} aria-label={`Turn on ${k.name}`} onClick={() => void turn()}>Turn on</B></div>
+    <div className="agent-more"><span>{bad ? <span role="alert" className="not"><Mark s="warn" />{bad}</span> : <small>Found on this computer. Turn on starts it as you to check it. {k.sign_in}</small>}</span></div>
+  </>
+}
+
+function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
   const [name, setName] = useState(''), [command, setCommand] = useState(''), [bad, setBad] = useState(''), [wait, setWait] = useState(false), first = useRef<HTMLInputElement>(null), can = !!name.trim() && !!command.trim() && !wait
+  const picked = known.find((x) => x.name === name && x.command === command)
   useEffect(() => first.current?.focus(), [])
   const send = async () => {
     if (!can) return
@@ -64,8 +88,10 @@ function Add({ close }: { close: () => void }) {
   }
   return <form className="agent-add" aria-label="Add an agent" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); close() } }}>
     <p>Experimental presets fill in the fields below. Install the agent and sign in separately first.</p>
-    <div role="group" aria-label="Experimental presets" style={{ minWidth: 0 }}>{presets.map(([title, line]) =>
-      <B key={title} off={wait} style={{ maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' }} aria-pressed={name === title && command === line} onClick={() => { setName(title); setCommand(line); setBad('') }}>{title}{title === 'Gemini CLI' && ' (legacy)'}</B>)}</div>
+    <div role="group" aria-label="Experimental presets" className="agent-presets">{known.map((k) =>
+      <B key={k.id} off={wait} after={k.found ? <small>found</small> : undefined} aria-pressed={name === k.name && command === k.command} onClick={() => { setName(k.name); setCommand(k.command); setBad('') }}><BrandLogo id={k.id} z={14} />{k.name}{legacy.has(k.id) && ' (legacy)'}</B>)}</div>
+    {picked?.link && <div className="agent-get"><span>{picked.get ? <>{picked.found ? 'It’s on this computer.' : <>Get it with <code>{picked.get}</code>.</>} </> : picked.found ? 'It’s on this computer. ' : ''}{picked.sign_in}</span>
+      <B h={28} k="gho" icon="external-link" onClick={() => shell()?.openUrl(picked.link)}>Its instructions</B></div>}
     <label><span>Name</span><input ref={first} type="text" value={name} maxLength={60} autoComplete="off" spellCheck={false} placeholder="Gemini" onChange={(e) => setName(e.target.value)} /></label>
     <label><span>Command</span><input type="text" className="mono" value={command} autoComplete="off" spellCheck={false} aria-invalid={!!bad} placeholder="gemini --acp" onChange={(e) => { setCommand(e.target.value); setBad('') }} /></label>
     <p>You can also enter another agent’s ACP command. For Goose CLI, put the full path to its program in double quotes followed by <code> acp</code>. The desktop app has the same file name.</p>
@@ -76,13 +102,17 @@ function Add({ close }: { close: () => void }) {
 }
 
 export function More({ check }: { check: () => void }) {
-  const all = useWorld().all.filter((a) => a.acp), [add, setAdd] = useState(false)
+  const world = useWorld(), all = world.all.filter((a) => a.acp), [add, setAdd] = useState(false), [known, setKnown] = useState<KnownAgent[] | null>(null)
+  // Looked for again whenever the list of agents changes, so also after Check again. It only looks on the disk.
+  useEffect(() => { let live = true; ask({ cmd: 'agents.known', args: {} }).then((r) => { if (live && r.is === 'known') setKnown(r.agents) }, () => {}); return () => { live = false } }, [world.all])
+  const added = new Set(all.map((a) => a.acp?.preset).filter(Boolean)), found = (known ?? []).filter((k) => k.found && !added.has(k.id))
   return <Block t="More agents" note="Agents keep their own sign-ins and keys. When enabled, their commands can run during startup checks.">
     {all.map((a) => <One key={a.kind} a={a} check={check} />)}
+    {found.map((k) => <Found key={k.id} k={k} />)}
     <div className="agent-choice"><Icon n="layers" z={16} /><span><b>Local models</b> Start Ollama or LM Studio, choose a model in OpenCode, then turn on OpenCode here.</span></div>
     <div className="agent-choice"><Icon n="bot" z={16} /><span><b>Another agent</b> Use an experimental preset or your own ACP command.</span>
       {!add && <B h={28} onClick={() => setAdd(true)}>Add an agent</B>}</div>
-    {add && <Add close={() => setAdd(false)} />}
+    {add && <Add known={known ?? starting} close={() => setAdd(false)} />}
     <p className="agent-note">Turning an agent off blocks new messages. Use Stop to end work in progress.</p>
   </Block>
 }

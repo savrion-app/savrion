@@ -914,6 +914,9 @@ pub enum Call {
 
     /// Looks again which agents are installed.
     #[serde(rename = "agents.check")] AgentsCheck {},
+    /// The agents that Savrion knows by name, and which of them are on this computer. Only looks on the disk and starts
+    /// nothing. The reply is `Known`.
+    #[serde(rename = "agents.known")] AgentsKnown {},
     /// Only on the user's click: starts the agent's own sign-in, which opens the user's browser. The reply comes when that
     /// is over, with `Agents` as they are then. Again: the one that waits ends first.
     #[serde(rename = "agent.signin")] AgentSignIn { agent: AgentKind, /** "": the usual one. */ #[serde(default)] #[ts(as = "Option<Id>", optional)] account: Id },
@@ -1017,6 +1020,7 @@ pub enum Reply {
     Away { waits: bool },
     Awake { awake: Awake },
     Agents { agents: Vec<AgentInfo> },
+    Known { agents: Vec<KnownAgent> },
     Checks { saved: Option<CheckList>, suggested: CheckList },
     Setup { setup: ProjectSetup },
     Tree { folder: String, entries: Vec<TreeEntry> },

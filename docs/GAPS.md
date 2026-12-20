@@ -176,7 +176,10 @@ Full access is the default. Choose Ask me for individual approvals or Plan first
 
 ## Agents through ACP
 - A malformed reply can leave the outcome of an action unknown. Check the working folder before retrying. The automated checks use simulated agent responses.
-- The [setup guide](guide/agents.md) lists experimental presets for Grok Build, Copilot CLI, Antigravity, Kiro CLI and legacy Gemini CLI. The automated checks use simulated replies. Real Windows sign-in, permissions, model choices and resumed chats still need verification for each one. The local Ollama and LM Studio routes through OpenCode also need real tests.
+- The [setup guide](guide/agents.md) lists 20 agents that Savrion finds on disk and turns on with one click. Their commands and whether they ask first come from the makers' documents (December 2026), not from trying them: the automated checks copy the pretend agent under their program names. Real Windows sign-in, permissions, model choices and resumed chats still need verification for each one. The local Ollama and LM Studio routes through OpenCode also need real tests.
+- Finding an agent only looks for its program name. A desktop app with the same name as the command-line program (Goose) is found too, and only fails when it's turned on. A `.cmd` that isn't a plain npm, pnpm, Yarn or Bun launcher counts as not found.
+- Whether a known agent asks first is what its makers say, until it does a step without asking while Ask me or Automatic is on. Savrion notices that only when the step ends, so that first step wasn't held. A step that only reads isn't counted.
+- Switching out of a mode that skips questions goes by the words in the mode's name. A mode named otherwise isn't recognised.
 - Tried only with the pretend agent and with OpenCode 1.19.6 and a pretend model. Never with a real key or model, and no other real agent (Gemini, Goose) was tried.
 - An intermittent OpenCode test failure under load remains unexplained. Longer waits do not establish the cause.
 - An agent that the user added and that doesn't ask first: what it changes outside the project, files that can't have a copy (too large, only online) and what its commands do elsewhere can't be brought back. In a task with its own copy the project itself stays as it was.

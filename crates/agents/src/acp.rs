@@ -5,6 +5,7 @@
 //!
 //! Claude Code and Codex have their own connection, which can do more.
 
+pub mod known;
 mod opencode;
 mod own;
 mod steps;
@@ -23,7 +24,8 @@ mod tests;
 
 use crate::job::{Job, command};
 use crate::*;
-pub use own::{Own, Program, from_line, name, use_own};
+pub(crate) use own::saw_unasked;
+pub use own::{Own, Program, asks_first, did_unasked, from_line, name, use_own};
 use serde_json::{Value, json};
 use std::io::Error;
 use std::process::Stdio;
@@ -51,6 +53,19 @@ fn hello() -> Value {
             "session": { "compaction": {} },
         },
         "clientInfo": { "name": "savrion", "title": "Savrion", "version": env!("CARGO_PKG_VERSION") },
+    })
+}
+
+/// Our id for the models of an agent that tells them the older way, apart from its other choices.
+const MODEL: &str = "\0model";
+
+/// The models as older agents tell them (`models` with `session/set_model`), as one choice like the others.
+fn older_models(models: &Value) -> Option<Value> {
+    let all = models["availableModels"].as_array()?;
+    let one = |m: &Value| Some(json!({ "value": m["modelId"].as_str()?, "name": m["name"] }));
+    let options: Vec<Value> = all.iter().filter_map(one).collect();
+    (!options.is_empty()).then(|| {
+        json!({ "id": MODEL, "category": "model", "currentValue": models["currentModelId"], "options": options })
     })
 }
 
@@ -211,6 +226,9 @@ fn command_of(kind: AgentKind, program: &Program) -> Command {
     if kind == AgentKind::OpenCode {
         c.envs(opencode::env());
     }
+    if let Some(known) = own::known_of(kind) {
+        c.envs(known.env().iter().copied());
+    }
     c
 }
 
@@ -362,6 +380,7 @@ async fn run(
 
 /// What is known of an agent before it's asked anything.
 pub fn unasked(kind: AgentKind, command: Option<String>, on: bool) -> AgentInfo {
+    let preset = command.as_deref().and_then(known::of).map(|k| k.id.into());
     AgentInfo {
         kind,
         version: None,
@@ -378,7 +397,8 @@ pub fn unasked(kind: AgentKind, command: Option<String>, on: bool) -> AgentInfo 
             command,
             on,
             trouble: None,
-            asks_first: kind == AgentKind::OpenCode,
+            asks_first: asks_first(kind),
+            preset,
         }),
         accounts: vec![],
         usual: None,
@@ -483,10 +503,13 @@ async fn greet(
         info.signed_in = Some(false);
         return Ok(());
     };
-    let options = chat["configOptions"]
+    let mut options = chat["configOptions"]
         .as_array()
         .cloned()
         .unwrap_or_default();
+    if option(&options, "model").is_none() {
+        options.extend(older_models(&chat["models"]));
+    }
     let efforts = option(&options, "thought_level")
         .map(values)
         .unwrap_or_default();

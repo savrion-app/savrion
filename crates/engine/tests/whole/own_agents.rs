@@ -39,13 +39,21 @@ async fn five_preset_commands_reach_the_pretend_agent_for_check_and_chat() {
     let _engine = p.start("50");
     let mut w = p.window().await;
     let project = w.add_project(&p.project()).await;
-    for (name, preset) in [
-        ("Copilot CLI", "copilot --acp --stdio"),
-        ("Antigravity", "agy acp"),
-        ("Kiro CLI", "kiro-cli acp"),
-        ("Grok Build", "grok agent stdio"),
-        ("Gemini CLI", "gemini --acp"),
+    // The list that the window shows, with the same commands. Whether each is found depends on this computer.
+    let Ok(Reply::Known { agents: known }) = w.ask(Call::AgentsKnown {}).await else {
+        panic!("no list of known agents")
+    };
+    for (name, preset, id, asks) in [
+        ("Copilot CLI", "copilot --acp --stdio", "copilot", true),
+        ("Antigravity", "agy acp", "antigravity", true),
+        ("Kiro CLI", "kiro-cli acp", "kiro", true),
+        ("Grok Build", "grok agent stdio", "grok", false),
+        ("Gemini CLI", "gemini --acp", "gemini", true),
     ] {
+        assert!(
+            known.iter().any(|k| k.id == id && k.command == preset),
+            "{id}"
+        );
         let (program, args) = preset.split_once(' ').unwrap();
         let exe = programs.join(format!("{program}.exe"));
         assert!(exe.is_absolute());
@@ -66,6 +74,9 @@ async fn five_preset_commands_reach_the_pretend_agent_for_check_and_chat() {
         let acp = info.acp.as_ref().unwrap();
         assert!(matches!(info.kind, AgentKind::Acp(_)));
         assert_eq!(acp.command.as_ref(), Some(&command));
+        // Known by its program and words, for its logo, and whether Ask me can hold its steps.
+        assert_eq!(acp.preset.as_deref(), Some(id), "{name}");
+        assert_eq!(acp.asks_first, asks, "{name}");
         assert!(
             info.found && acp.on && acp.trouble.is_none(),
             "{name}: {acp:?}"

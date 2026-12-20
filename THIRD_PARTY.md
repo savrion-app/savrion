@@ -11,6 +11,7 @@ The Windows app uses unchanged [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/)
 | Fonts Geist and Geist Mono | [The Geist Project Authors](https://github.com/vercel/geist-font), through Fontsource | [OFL 1.1](https://openfontlicense.org). May be shipped inside the app, with the licence text. Not sold on their own. A changed font needs another name if the authors reserved theirs |
 | Line icons in `ui/src/kit/icons.ts` | [Lucide](https://lucide.dev), partly from Feather | ISC, and MIT for Feather |
 | Drawings of the agent logos, same file | [Lobe Icons](https://github.com/lobehub/lobe-icons) | MIT, for the drawing only. See below |
+| Logos of the agents in `ui/src/agent-brands.ts` | [Lobe Icons](https://github.com/lobehub/lobe-icons) `@lobehub/icons-static-svg` 1.107.0; GitLab from [Simple Icons](https://simpleicons.org) 16.41.0 | MIT; GitLab CC0. For the drawing only. See below |
 | Git logo in `ui/src/computer.tsx` | [Jason Long](https://git-scm.com/community/logos) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), adapted to inline SVG |
 | Marks of services on the Plugins screen, `ui/src/brands.ts` | [Simple Icons](https://simpleicons.org) 16.41.0 | [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). Each mark stays a trademark of its owner, see below |
 | SQLite, inside `libsqlite3-sys` | [SQLite](https://sqlite.org/copyright.html) | Public domain |
@@ -22,7 +23,7 @@ WebView2 itself is not in the installer. Windows 11 already has it.
 
 ## Product names and logos
 
-Savrion is independent. A licence for an icon drawing does not grant trademark permission. Review the [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance), [OpenAI brand guidelines](https://openai.com/brand/), [GitHub logos](https://github.com/logos) and [OpenCode brand assets](https://opencode.ai/brand) before distribution. Confirm permission for the app and its screenshots or use plain names where permission is missing.
+Savrion is independent. A licence for an icon drawing does not grant trademark permission. Review the [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance), [OpenAI brand guidelines](https://openai.com/brand/), [GitHub logos](https://github.com/logos) and [OpenCode brand assets](https://opencode.ai/brand) before distribution. The same holds for the logos of the other agents in `ui/src/brands.ts` (Google, xAI, Cursor, Alibaba Qwen, Moonshot Kimi, AWS Kiro, Cline, Goose, Mistral, Kilo Code, GitLab, JetBrains, Cognition Devin, Qoder, Amp, Meta Muse). Confirm permission for the app and its screenshots or use plain names where permission is missing.
 
 ## Package inventory
 

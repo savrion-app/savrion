@@ -23,15 +23,27 @@ fn exe() -> PathBuf {
 
 /// Each test has an agent of its own in the list, because the list is of the whole process.
 pub(super) fn add(id: &str, args: &str) -> AgentKind {
+    add_with(id, &format!("\"{}\" {args}", exe().display()))
+}
+
+/// The pretend agent under the name of one that Savrion knows, such as `qwen.exe`.
+fn add_as(id: &str, dir: &Path, name: &str, args: &str) -> AgentKind {
+    let copy = dir.join(name);
+    std::fs::copy(exe(), &copy).unwrap();
+    add_with(id, &format!("\"{}\" {args}", copy.display()))
+}
+
+fn add_with(id: &str, command: &str) -> AgentKind {
     static ALL: Mutex<Vec<Own>> = Mutex::new(Vec::new());
     let mut all = ALL.lock().unwrap();
     let id = AcpId::new(id).unwrap();
-    let command = format!("\"{}\" {args}", exe().display());
+    let command = command.to_string();
     all.retain(|o| o.id != id);
     all.push(Own {
         id,
         name: "Pretend".into(),
         command,
+        unasked: false,
     });
     use_own(all.clone());
     AgentKind::Acp(id)
@@ -699,4 +711,105 @@ async fn a_look_tells_what_it_has_and_starts_nothing_that_is_off() {
     )
     .await;
     assert!(plain.models.is_empty() && plain.acp.unwrap().trouble.is_none());
+}
+
+#[tokio::test]
+async fn a_mode_that_skips_questions_is_left_for_one_that_asks() {
+    let dir = tempfile::tempdir().unwrap();
+    let kind = add("starts-yolo", "--yolo");
+    for setting in [Setting::AskMe, Setting::Automatic] {
+        let mut c = Chat::new(kind, how(dir.path(), setting)).await;
+        let text = said(&c.turn("echo").await);
+        assert!(text.contains(" default "), "{text}");
+        // So the edit waits for an answer, and a no keeps the file as it was.
+        c.send("edit a.txt changed", When::WhenDone);
+        let (ask, step, _) = c.step().await;
+        assert_eq!(step.kind, StepKind::Edit);
+        c.tell(In::Deny {
+            ask,
+            why: String::new(),
+        });
+        c.over(false).await;
+        assert_eq!(c.file("a.txt"), None);
+        c.tell(In::Close);
+        c.gone().await;
+    }
+    // Full access leaves the agent as it was set.
+    let mut c = Chat::new(kind, how(dir.path(), Setting::OnItsOwn)).await;
+    let text = said(&c.turn("echo").await);
+    assert!(text.contains(" yolo "), "{text}");
+}
+
+#[tokio::test]
+async fn models_told_the_older_way_are_listed_and_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let kind = add("older-models", "--old-models");
+    let info = check(unasked(kind, Some("x".into()), true), true).await;
+    let models: Vec<_> = info
+        .models
+        .iter()
+        .map(|m| (m.id.as_str(), m.name.as_str(), m.default))
+        .collect();
+    assert_eq!(
+        models,
+        [("small", "Small one", true), ("large", "Large one", false)]
+    );
+    let mut how = how(dir.path(), Setting::AskMe);
+    how.model = Some("large".into());
+    let mut c = Chat::new(kind, how).await;
+    let text = said(&c.turn("echo").await);
+    assert!(text.starts_with("large default"), "{text}");
+}
+
+#[tokio::test]
+async fn a_known_agent_counts_as_asking_until_it_does_a_step_unasked() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let kind = add_as("pretend-qwen", bin.path(), "qwen.exe", "--acp");
+    let command = Some("qwen --acp".to_string());
+    let acp = unasked(kind, command.clone(), true).acp.unwrap();
+    assert!(acp.asks_first && asks_first(kind));
+    assert_eq!(acp.preset.as_deref(), Some("qwen"));
+    // One that Savrion doesn't know may do steps unasked.
+    let other = add("unknown-asker", "");
+    assert!(
+        !asks_first(other)
+            && unasked(other, Some("x".into()), true)
+                .acp
+                .unwrap()
+                .preset
+                .is_none()
+    );
+
+    // With Full access a step unasked was the user's choice.
+    let mut c = Chat::new(kind, how(dir.path(), Setting::OnItsOwn)).await;
+    c.turn("sneak s.txt").await;
+    assert!(asks_first(kind));
+    c.tell(In::Close);
+    c.gone().await;
+
+    let mut c = Chat::new(kind, how(dir.path(), Setting::AskMe)).await;
+    // What it asked for and what Savrion did for it count as asked.
+    c.turn("edit a.txt one\nwrite b.txt two").await;
+    assert!(asks_first(kind) && !did_unasked(kind));
+    let all = c.turn("sneak s.txt").await;
+    let note = |b: &Body| matches!(b, Body::Note { text } if text.contains("without asking first"));
+    assert_eq!(all.iter().filter(|b| note(b)).count(), 1);
+    assert!(!asks_first(kind) && did_unasked(kind));
+    assert!(!unasked(kind, command, true).acp.unwrap().asks_first);
+    // It says so once.
+    let all = c.turn("sneak t.txt").await;
+    assert!(!all.iter().any(note));
+}
+
+#[tokio::test]
+async fn a_known_agent_gets_what_its_acp_mode_needs() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let kind = add_as("pretend-muse", bin.path(), "muse.exe", "acp");
+    let mut c = Chat::new(kind, how(dir.path(), Setting::AskMe)).await;
+    assert_eq!(said(&c.turn("env MUSE_EXPERIMENTAL_ACP").await), "on");
+    // Another one doesn't.
+    let mut c = Chat::new(add("plain-env", ""), how(dir.path(), Setting::AskMe)).await;
+    assert_eq!(said(&c.turn("env MUSE_EXPERIMENTAL_ACP").await), "");
 }

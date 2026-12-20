@@ -40,6 +40,26 @@ const PLAN_NOTE: &str = "Plan first is on for this message: the user wants a pla
 
 /// Our name for the mode of an agent that has it apart from its other choices.
 const MODE: &str = "\0mode";
+/// Modes that ask before a step, as agents name them. The first one an agent has is used.
+const ASKING: [&str; 6] = [
+    "default",
+    "ask",
+    "approve",
+    "manual",
+    "normal",
+    "smart_approve",
+];
+
+/// A mode that lets the agent do steps without asking, by the words in its id or name.
+fn skips_asking(id: &str, name: &str) -> bool {
+    let words = format!("{id} {name}").to_lowercase();
+    [
+        "yolo", "bypass", "full", "auto", "skip", "danger", "accept", "allow", "trust", "never",
+        "brave",
+    ]
+    .iter()
+    .any(|w| words.contains(w))
+}
 /// The agent wants a sign-in first.
 const AUTH: i64 = -32000;
 
@@ -690,7 +710,13 @@ impl Talk {
                     self.body(Body::Note { text });
                 }
                 if error.is_null() && id == MODE {
-                    self.modes["currentModeId"] = value.into();
+                    self.modes["currentModeId"] = value.clone().into();
+                }
+                if error.is_null() && id == super::MODEL {
+                    let ours = self.options.iter_mut().find(|o| o["id"] == super::MODEL);
+                    if let Some(o) = ours {
+                        o["currentValue"] = value.into();
+                    }
                 }
                 self.choose();
             }
@@ -792,6 +818,9 @@ impl Talk {
         if r["modes"].is_object() {
             self.modes = r["modes"].clone();
         }
+        if super::option(&self.options, "model").is_none() {
+            self.options.extend(super::older_models(&r["models"]));
+        }
         self.first_mode = self.mode().map(|(_, now, _)| now);
         self.choose();
     }
@@ -829,15 +858,22 @@ impl Talk {
                 };
                 all.iter().find(is).map(|(v, _)| v.clone())
             };
+            let named = |v: &str| all.iter().find(|(id, _)| id == v).map_or("", |(_, n)| n);
             let to = match (self.setting, self.kind) {
                 (Setting::PlanFirst, _) => has("plan"),
                 (_, AgentKind::OpenCode) => has("build"),
                 // Never a mode that does more by itself: the yes for a step comes from Savrion.
-                _ => self
+                (Setting::OnItsOwn, _) => self
                     .first_mode
                     .clone()
                     .filter(|f| has("plan").as_ref() != Some(f))
                     .or_else(|| has("default")),
+                // A mode that does steps without asking would leave nothing for the user to answer.
+                _ => self
+                    .first_mode
+                    .clone()
+                    .filter(|f| has("plan").as_ref() != Some(f) && !skips_asking(f, named(f)))
+                    .or_else(|| ASKING.iter().find_map(|a| has(a))),
             };
             wanted.extend(to.filter(|to| *to != now).map(|to| (id, to, false)));
         }
@@ -859,12 +895,16 @@ impl Talk {
             self.ready = true;
             return self.next();
         };
-        let (method, params) = match id == MODE {
-            true => (
+        let (method, params) = match id.as_str() {
+            MODE => (
                 "session/set_mode",
                 json!({ "sessionId": self.session, "modeId": value }),
             ),
-            false => {
+            super::MODEL => (
+                "session/set_model",
+                json!({ "sessionId": self.session, "modelId": value }),
+            ),
+            _ => {
                 let params = json!({ "sessionId": self.session, "configId": id, "value": value });
                 ("session/set_config_option", params)
             }
@@ -1110,8 +1150,42 @@ impl Talk {
             self.body(Body::Expired { question });
         }
         // It didn't ask. All we can do is show it.
+        if ok {
+            self.unasked(&id);
+        }
         self.show(&id);
         self.close(&id, ok);
+    }
+
+    /// Notes an agent that did a step which changes something, while Savrion wanted a question first. From then on the
+    /// window says that it can't be held.
+    fn unasked(&mut self, id: &str) {
+        if self.setting == Setting::OnItsOwn || !matches!(self.kind, AgentKind::Acp(_)) {
+            return;
+        }
+        let Some(tool) = self.tools.get(id) else {
+            return;
+        };
+        if tool.passed.is_some() || tool.refused || tool.closed {
+            return;
+        }
+        let steps = self.steps_of(&tool.call);
+        if !steps
+            .iter()
+            .any(|r| matches!(r.step.kind, StepKind::Edit | StepKind::Command))
+        {
+            return;
+        }
+        let first = !super::did_unasked(self.kind);
+        super::saw_unasked(self.kind);
+        if first {
+            let text = format!(
+                "{} did a step without asking first, so Savrion couldn't hold it for your answer. Ask me and \
+                 Automatic can't hold its steps.",
+                self.name
+            );
+            self.body(Body::Note { text });
+        }
     }
 
     /// Shows a step that nobody was asked about.

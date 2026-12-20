@@ -25,7 +25,7 @@ await withEdge(async (p) => {
   await p.type('Gemini'); await p.run(() => document.querySelectorAll('.agent-add input')[1].focus()); await p.type('missing --acp'); await snap('add')
   await p.key('Tab'); assert.equal(await p.run(() => document.activeElement.innerText), 'Add it'); await p.key('Enter')
   await sees(/isn’t on this computer/)
-  await p.run(() => { const i = document.querySelectorAll('.agent-add input')[1]; i.focus(); i.select() }); await p.type('gemini --acp'); await named('.agent-add .b', 'Add it')
+  await p.run(() => { const i = document.querySelectorAll('.agent-add input')[1]; i.focus(); i.select() }); await p.type('gemini-dev --acp'); await named('.agent-add .b', 'Add it')
   await until(p, `!document.querySelector('.agent-add')`, 'the form closes'); assert.match(await more(), /Gemini[\s\S]*It can do a step without asking first/); await snap('added')
   console.log('ok your own agent: a wrong command says why, a right one is in the list')
 

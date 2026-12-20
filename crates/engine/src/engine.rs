@@ -653,6 +653,14 @@ impl Engine {
                     }))
                 });
             }
+            AgentsKnown {} => {
+                // A pretend Savrion finds nothing, so that nothing real can be turned on in it.
+                let fake = self.fake;
+                tokio::spawn(async move {
+                    let look = move || Ok(agents::known::look(!fake));
+                    to.reply(blocking(look).await.map(|agents| Reply::Known { agents }))
+                });
+            }
             AgentKey { agent, used } => {
                 if let Err(p) = crate::key::choose(&self.data, agent, used) {
                     return to.reply(Err(p));
