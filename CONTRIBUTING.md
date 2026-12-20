@@ -4,15 +4,18 @@
 
 Include the version, what you tried, what you expected and what happened. The app’s feedback button opens a GitHub page with your text in the URL. Remove private details before opening it.
 
-Once GitHub Issues is available, choose **Issues → New issue** and select **Report a bug** or **Suggest an idea**. A small example helps. Replace private names, code and paths before sharing. Leave out credentials, full chats and raw logs.
+Choose **Issues → New issue** and select **Report a bug** or **Suggest an idea**. A small example helps. Replace private names, code and paths before sharing. Leave out credentials, full chats and raw logs. For questions, use [Discussions](https://github.com/savrion-app/savrion/discussions/categories/q-a). See [getting help](SUPPORT.md) for what to expect.
 
 If an agent bypassed a permission or a secret leaked, [report it privately](SECURITY.md).
+
+Issues labelled **good first issue** are small and self-contained. Comment before you start, so two people don’t work on the same thing.
 
 ## Change the app
 
 1. Discuss larger changes in an issue first. Read [how the parts fit together](docs/PARTS.md) and [what still needs testing](docs/GAPS.md).
 2. Follow the [Windows build steps](README.md#build-on-windows). Keep each pull request focused on one change. Add a failing test for a bug before fixing it.
-3. Describe what changed, how you tested it and what remains untested. Mention any help from coding agents. Review their work yourself.
+3. Describe what changed, how you tested it and what remains untested. The pull request form asks for this. Mention any help from coding agents. Review their work yourself.
+4. Savrion is maintained by a very small team, so a review can take a while. A focused change with tests is the quickest to review.
 
 ## Check your change
 
@@ -45,4 +48,4 @@ Keep the `--real` option for disposable GitHub runners. It removes app data. For
 
 For dependencies, run `node packaging/licences.mjs`. Credit other people’s work and contribute only what you can share under the [Apache 2.0 license](LICENSE).
 
-Please discuss the work respectfully. Use GitHub’s reporting tools for harassment.
+Please discuss the work respectfully and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Use GitHub’s reporting tools for harassment.
