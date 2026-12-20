@@ -17,7 +17,7 @@ const Workplaces = piece(() => import('./where-menu').then(m => m.Workplaces))
 /// In the box of a new task. Without a folder is the normal state, so it's the first in the list.
 export function FolderPick({ p, set }: { p?: Project; set: (id: string) => void }) {
   const [on, setOn] = useState(false), shut = () => { setOn(false); setTimeout(() => act.focus?.()) }
-  return <span className="drop down"><Pick className={p ? undefined : 'no-f'} data-folder lead={<Icon n={p ? 'folder-git-2' : 'folder'} z={14} />} aria-label={p ? `Folder: ${p.name}` : 'Folder: none'} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}>{p ? shownName(p.name) : 'No folder'}</Pick>
+  return <span className="drop down"><Pick className={p ? undefined : 'no-f'} data-folder lead={<Icon n={p ? 'folder-git-2' : 'folder'} z={14} />} aria-label={p ? `Folder: ${p.name}` : 'Folder: No folder'} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}>{p ? shownName(p.name) : 'No folder'}</Pick>
     {on && <Folders p={p} set={set} shut={shut} />}</span>
 }
 /// Under the box, only with a folder. Most people never need it, so it's one quiet line.

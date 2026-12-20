@@ -194,8 +194,8 @@ function Usage({ a }: { a: Seen }) {
   if (!l) return null
   const n = Math.min(100, Math.round(l.used)), words = usageWords(rateKey(a), l), name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
   const details = usageTitle(a)
-  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={name + ', ' + details + '. Open usage'} className={cx('nav use', (n >= 85 || words.startsWith('runs out')) && 'tight')} title={details}>
-    <Ring p={n} z={16} w={2.6} /><span title={name}>{name}</span>{!words.endsWith('% used') && <small>{words}</small>}</button>
+  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}${words.endsWith('% used') ? '' : ` ${words}`}. ${details}. Open usage`} className={cx('nav use', (n >= 85 || words.startsWith('runs out')) && 'tight')} title={details}>
+    <Ring p={n} z={16} w={2.6} /><span title={name}>{name}</span>{!words.endsWith('% used') && <>{' '}<small>{words}</small></>}</button>
 }
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {
@@ -244,7 +244,7 @@ export function Sidebar() {
   return <>
     {over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
     <aside ref={el} className={cx('side', over && 'over')} aria-label="Tasks" data-part="side">
-      {!over && <div className="grip right" role="separator" aria-orientation="vertical" aria-label="Width of the sidebar" tabIndex={0} onPointerDown={(e) => { const w = sideWidth(), k = e.currentTarget.parentElement!.offsetWidth / w; dragEdge(e, 'sideW', (d) => Math.min(520, Math.max(220, w + (out * d) / k))) }} onDoubleClick={() => set('sideW', null)}
+      {!over && <div className="grip right" role="separator" aria-orientation="vertical" aria-label="Width of the sidebar" aria-valuenow={Math.round(sideWidth())} aria-valuemin={220} aria-valuemax={520} tabIndex={0} onPointerDown={(e) => { const w = sideWidth(), k = e.currentTarget.parentElement!.offsetWidth / w; dragEdge(e, 'sideW', (d) => Math.min(520, Math.max(220, w + (out * d) / k))) }} onDoubleClick={() => set('sideW', null)}
         onKeyDown={(e) => { const d = (e.key === 'ArrowLeft' ? -24 : e.key === 'ArrowRight' ? 24 : 0) * out; if (d) { e.preventDefault(); set('sideW', Math.min(520, Math.max(220, sideWidth() + d))) } }} />}
       <SideTop />
       <button type="button" className={cx('nav', v.at === 'new' && 'on')} aria-current={v.at === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" /><span>New task</span><small>{keyOf('new')}</small></button>

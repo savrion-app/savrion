@@ -53,7 +53,7 @@ function Hue({ hue }: { hue: number }) {
 /// Opens the window of Windows to choose a picture. `take` makes it small and keeps it; what goes wrong is said in words.
 function Choose({ again, label, take }: { again: boolean; label: string; take: (f: File) => Promise<void> }) {
   const el = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false)
-  return <span className="choose"><B icon="image" aria-label={label} off={busy} onClick={() => el.current!.click()}>{busy ? 'Reading it' : again ? 'Choose another' : 'Choose image'}</B>
+  return <span className="choose"><B icon="image" aria-label={`${busy ? 'Reading it' : again ? 'Choose another' : 'Choose image'}: ${label.replace('Choose a', '').trim()}`} off={busy} onClick={() => el.current!.click()}>{busy ? 'Reading it' : again ? 'Choose another' : 'Choose image'}</B>
     <input ref={el} type="file" accept="image/*" hidden aria-hidden tabIndex={-1} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setBusy(true); try { await take(f) } catch (x) { say((x as Error).message) } setBusy(false) }} /></span>
 }
 export function LogoPick() {

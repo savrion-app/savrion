@@ -23,7 +23,7 @@ await withEdge(async p => {
     await p.run(s => document.querySelector(s).click(), s)
   }
   const selected = {
-    alone: '[aria-label="Folder: none"]',
+    alone: '[aria-label="Folder: No folder"]',
     copy: '[aria-label="Works in its own copy"]',
     folder: '[aria-label="Works in the folder itself"]',
   }
