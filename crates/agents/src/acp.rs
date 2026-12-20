@@ -226,6 +226,9 @@ fn command_of(kind: AgentKind, program: &Program) -> Command {
     if kind == AgentKind::OpenCode {
         c.envs(opencode::env());
     }
+    if let Some(known) = own::known_of(kind) {
+        c.envs(known.env().iter().copied());
+    }
     c
 }
 

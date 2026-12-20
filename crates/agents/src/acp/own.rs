@@ -38,11 +38,18 @@ pub fn did_unasked(kind: AgentKind) -> bool {
 pub fn asks_first(kind: AgentKind) -> bool {
     match kind {
         AgentKind::OpenCode => true,
-        AgentKind::Acp(id) => {
-            let known = own(id).and_then(|o| known::of(&o.command));
-            known.is_some_and(|k| k.asks == AsksFirst::Yes) && !did_unasked(kind)
+        AgentKind::Acp(_) => {
+            known_of(kind).is_some_and(|k| k.asks == AsksFirst::Yes) && !did_unasked(kind)
         }
         _ => false,
+    }
+}
+
+/// The agent that Savrion knows behind one that the user added.
+pub(super) fn known_of(kind: AgentKind) -> Option<&'static known::Known> {
+    match kind {
+        AgentKind::Acp(id) => own(id).and_then(|o| known::of(&o.command)),
+        _ => None,
     }
 }
 

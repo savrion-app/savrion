@@ -240,9 +240,27 @@ pub const ALL: &[Known] = &[
         "Type amp login in a terminal.",
         "https://github.com/tao12345666333/amp-acp",
     ),
+    one(
+        "muse",
+        "Muse Code",
+        "muse",
+        &["acp"],
+        Unconfirmed,
+        None,
+        "Type muse in a terminal and sign in with Meta.",
+        "https://dev.meta.ai/docs/muse-code",
+    ),
 ];
 
 impl Known {
+    /// What its program needs besides the command, for its ACP mode. Only for this one program.
+    pub fn env(&self) -> &'static [(&'static str, &'static str)] {
+        match self.id {
+            "muse" => &[("MUSE_EXPERIMENTAL_ACP", "on")],
+            _ => &[],
+        }
+    }
+
     /// The command as a person types it.
     pub fn command(&self) -> String {
         std::iter::once(self.exe)

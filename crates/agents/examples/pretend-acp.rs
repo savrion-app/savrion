@@ -360,6 +360,7 @@ impl Agent {
                     std::thread::sleep(Duration::from_millis(20));
                 }
             }
+            "env" => self.say(&std::env::var(rest).unwrap_or_default()),
             "servers" => self.say(&format!(
                 "servers: {}",
                 self.servers.as_array().map_or(0, Vec::len)

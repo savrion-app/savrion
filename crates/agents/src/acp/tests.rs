@@ -801,3 +801,15 @@ async fn a_known_agent_counts_as_asking_until_it_does_a_step_unasked() {
     let all = c.turn("sneak t.txt").await;
     assert!(!all.iter().any(note));
 }
+
+#[tokio::test]
+async fn a_known_agent_gets_what_its_acp_mode_needs() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let kind = add_as("pretend-muse", bin.path(), "muse.exe", "acp");
+    let mut c = Chat::new(kind, how(dir.path(), Setting::AskMe)).await;
+    assert_eq!(said(&c.turn("env MUSE_EXPERIMENTAL_ACP").await), "on");
+    // Another one doesn't.
+    let mut c = Chat::new(add("plain-env", ""), how(dir.path(), Setting::AskMe)).await;
+    assert_eq!(said(&c.turn("env MUSE_EXPERIMENTAL_ACP").await), "");
+}
