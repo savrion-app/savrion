@@ -4,10 +4,11 @@
 //   --try <folder>     an installer for tests: no registry, no start menu, and that folder in place of the user's chats
 //   --version <1.2.3>  with --try: another version than the one in Cargo.toml
 //   --sign <command>   signs both programs, the uninstaller and the installer: this command gets the file at its end
+// SOURCE_DATE_EPOCH (seconds) gives every file in the installer that time, so two builds of one commit can match byte for byte.
 // Needs Rust, Node, and NSIS: set MAKENSIS, or have the copy that Tauri keeps. It downloads nothing but packages of the lock files.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { buildPrivacy } from './build-privacy.mjs'
@@ -46,6 +47,8 @@ if (!from) {
     '-Ctarget-feature=+crt-static',
     // Rust puts the place of source files in the program, and with that the name of whoever builds it.
     ...privacy.flags,
+    // The linker writes no build time, so the same source gives the same program. docs/RELEASE.md: compare two builds.
+    '-Clink-arg=/Brepro',
   ]
   run('Engine and window', 'cargo', ['build', '--release', '--locked', '-j', '4', '-p', 'engine', '-p', 'savrion'], { CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') })
   from = join(target, 'release')
@@ -73,6 +76,13 @@ for (const name of ['savrion.exe', 'savrion-engine.exe']) {
 }
 copyFileSync(join(root, 'LICENSE'), join(app, 'LICENSE.txt'))
 run('Licence texts', process.execPath, [join(import.meta.dirname, 'licences.mjs'), '--texts', join(app, 'third-party.txt')])
+
+// NSIS keeps the time of each file it packs, and a checkout or copy gets a new one.
+const epoch = process.env.SOURCE_DATE_EPOCH
+if (epoch) {
+  if (!/^\d+$/.test(epoch)) stop('SOURCE_DATE_EPOCH is not a number of seconds.')
+  for (const name of readdirSync(app)) utimesSync(join(app, name), Number(epoch), Number(epoch))
+}
 
 const trying = given('--try')
 const setup = join(out, `Savrion-${version}-setup${trying ? '-try' : ''}.exe`)

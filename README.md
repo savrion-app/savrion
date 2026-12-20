@@ -64,7 +64,7 @@ The installer has no Windows publisher signature. [Check the download before run
 
 ## Build on Windows
 
-Use Git 2.45 or newer, Node.js 24, Rust 1.97 or newer, Build Tools for Visual Studio with the **Desktop development with C++** workload (it includes the Windows SDK) and Microsoft Edge WebView2. Run these commands in the project folder.
+Use Git 2.45 or newer, Node.js 24 (releases use the version in `.node-version`), Rust 1.97 (rustup picks the version in `rust-toolchain.toml` by itself), Build Tools for Visual Studio with the **Desktop development with C++** workload (it includes the Windows SDK) and Microsoft Edge WebView2. Run these commands in the project folder.
 
 ```powershell
 npm --prefix ui ci

@@ -391,6 +391,7 @@ If setup falls back to an older version, that version still uses its own startup
 - macOS and Linux don't look for updates.
 - Mac downloads: the manual workflow `mac-build.yml` builds ad-hoc signed `.dmg` and `.tar.gz` files for Apple Silicon and Intel, with `SHA256SUMS.txt` and an unsigned update list. Neither the workflow nor `packaging/mac/install.sh` has run on a Mac yet. The Intel build is never started. Follow `packaging/mac/TESTING.md`.
 - `packaging/test-update.mjs` doesn't run on GitHub yet, only by hand.
+- The Windows release build workflow (`release.yml`) hasn't run on GitHub yet. Whether two builds give the same bytes is unknown until a run with the second build. A build on a personal computer differs from the GitHub build when its Visual C++ tools, Windows SDK or NSIS differ. See [Compare two builds](RELEASE.md#compare-two-builds).
 - No "skip this version": only looking can be switched off.
 
 ## Chats in their own window, and side by side

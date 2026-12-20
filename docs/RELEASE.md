@@ -30,9 +30,92 @@ node packaging/test-update.mjs target/packaging/app
 
 The update test repackages this build as two simulated versions. It uses a temporary key, a local server and a pretend agent. It cannot verify migration from the actual first beta.
 
+## Build the release on GitHub
+
+The release installer can be built by **Actions → Windows release build** (`.github/workflows/release.yml`) instead of on a personal computer. It runs only when started by hand. A pushed `v1.2.3` tag starts it too, but only after the owner sets the repository variable `SAVRION_BUILD_ON_TAG` to `true`; until then tag runs are skipped. The workflow:
+
+- uses Rust from `rust-toolchain.toml`, Node.js from `.node-version`, `npm ci` from `ui/package-lock.json`, `cargo --locked`, NSIS 3.13 from a hash-checked zip and actions pinned by commit ID;
+- uses no cache, no secrets and read-only repository access. Only the provenance job can write an attestation;
+- runs `node packaging/build.mjs`, the same command as on a personal computer, then the installer tests from the Checks workflow;
+- keeps the installer, both programs, `SHA256SUMS.txt` and `build-info.txt` (the tool versions) as a workflow artifact for 30 days. It makes no GitHub release and uploads no release files;
+- attests the tested installer and both programs with GitHub build provenance;
+- has a switched-off placeholder job for publisher signing. See [Publisher signing later](#publisher-signing-later).
+
+Tick **Build a second time in another folder** to build twice and fail when any file differs. See [Compare two builds](#compare-two-builds).
+
+What the workflow does, next to the steps on a personal computer:
+
+| On a personal computer | In release.yml |
+| --- | --- |
+| Clean checkout of the release commit | `actions/checkout` of the commit that started the run, without saved credentials |
+| The version in `Cargo.toml` | Read the same way. A tag run stops when the tag is not `v` plus that version |
+| Node.js 24, Rust 1.97 | Exactly `.node-version` and `rust-toolchain.toml`. Rustup on a personal computer also follows `rust-toolchain.toml` |
+| NSIS from `MAKENSIS` or Tauri's copy | NSIS 3.13, the zip with a fixed SHA-256, set in `MAKENSIS` |
+| `node packaging/build.mjs` | The same. On GitHub `CI` is set, so it always runs `npm ci` |
+| – `npm --prefix ui ci`, then `run build` | same |
+| – `cargo build --release --locked -j 4 -p engine -p savrion` with static C runtime, path remapping and `/Brepro` | same |
+| – checks: no Visual C++ files needed, no local path inside, licence texts, `makensis`, at most 40 MB | same |
+| SHA-256 printed by `build.mjs` | `SHA256SUMS.txt` and the job summary, written before the tests |
+| `test.mjs` in an isolated Windows environment | `test.mjs --real` and `test.mjs` on the runner, then a check that the files didn't change |
+| – | `build-info.txt` with the tool versions, and build provenance |
+| `release.mjs sign` with the offline key | Not on GitHub. See below |
+
+### Check the artifact and sign the update list
+
+The update key and its signing stay on the owner's trusted computer.
+
+1. Open the finished run. Check its full commit ID and that every job passed. Copy the setup SHA-256 from the summary.
+2. Download the artifact into an empty folder, from the run page or with `gh run download <run id> --repo savrion-app/savrion --name savrion-0.1.1-windows-x64-unsigned --dir <empty folder>`.
+3. In that folder, replace COMMIT with the 40-character commit ID and REF with `refs/tags/v0.1.1` (or `refs/heads/main` for a run on main):
+
+```powershell
+gh attestation verify .\Savrion-0.1.1-setup.exe --repo savrion-app/savrion --signer-workflow savrion-app/savrion/.github/workflows/release.yml --source-ref REF --source-digest COMMIT --deny-self-hosted-runners
+if ($LASTEXITCODE) { throw "Installer verification failed" }
+Get-FileHash .\Savrion-0.1.1-setup.exe -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
+
+   The hash must equal the one in the run summary. `SHA256SUMS.txt` came in the same download, so the summary and the attestation are what count.
+4. From a checkout of the same commit, sign the update list for exactly this file, as in [Sign the update locally](#sign-the-update-locally):
+
+```powershell
+node packaging/release.mjs sign <folder>\Savrion-0.1.1-setup.exe "E:\savrion-update.pem" news.txt --out target/packaging/release-0.1.1
+```
+
+   Check that the installer in `release-0.1.1` has the same SHA-256. Then continue with [After publication approval](#after-publication-approval). Once the installer is publisher-signed, the update list is signed for the signed installer, so this step always comes last.
+
+### Compare two builds
+
+`build.mjs` makes the bytes repeatable where it can. The linker writes no build time (`/Brepro`). Paths of the source, the build folder and the home folder are replaced. With `SOURCE_DATE_EPOCH` set, every file in the installer gets that time; the workflow uses the commit time.
+
+To compare a build on your computer with a GitHub build of the same commit, in a clean checkout:
+
+```powershell
+$env:CI = '1'                                    # build.mjs then runs npm ci
+$env:SOURCE_DATE_EPOCH = git log -1 --format=%ct
+$env:MAKENSIS = '<folder>\makensis.exe'          # NSIS 3.13 from the same zip as the workflow
+node packaging/build-info.mjs > build-info.local.txt
+node packaging/build.mjs
+Get-FileHash target\packaging\Savrion-0.1.1-setup.exe, target\packaging\app\savrion.exe, target\packaging\app\savrion-engine.exe
+```
+
+Compare the hashes with `SHA256SUMS.txt` and the tool list with `build-info.txt` from the artifact. What can still differ:
+
+- **Visual C++ tools and Windows SDK.** The runner image has its own versions, and they change over time. Parts written in C and the static C runtime then differ, so both programs and the installer differ. `build-info.txt` shows both versions. On 20 December 2026 a developer computer had tools 14.44.35207 and SDK 10.0.26100.0.
+- **NSIS.** Tauri's copy on a personal computer can be older (3.11 on 20 December 2026). Use 3.13 for a comparison.
+- **Folders.** The folder names are in the compiler flags. Cargo may let those flags change internal names, which changes bytes even after remapping. The second build of the workflow uses another folder and shows whether that happens.
+- **Packages.** Without `CI` or a fresh `npm ci`, an older `ui/node_modules` can be used.
+- **Publisher signing.** A signature includes a time, so signed files differ between builds. Compare the unsigned files.
+
+If the programs match and only the installer differs, look at NSIS and file times. If a program differs, compare the tool lists first. A GitHub run with the second build has not happened yet, so it is unknown whether two GitHub builds match today.
+
+### Publisher signing later
+
+The `sign` job in `release.yml` is a switched-off placeholder for [SignPath Foundation](https://signpath.org). Before switching it on: an environment `release` with the owner as required reviewer, only for `v*` tags, holding the SignPath token; `setup.nsi` and `build.mjs` split into two rounds (programs and uninstaller first, then the installer around the signed files); the SignPath action pinned by commit ID; and provenance for the signed files. The draft policy is [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md). The update key stays off GitHub.
+
 ## Build a verifiable installer on GitHub
 
-For an installer with [GitHub build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations), use **Actions → Checks → Run workflow** on the reviewed main commit in savrion-app/savrion. This makes a downloadable test artifact visible on GitHub. It does not create a release. The artifact expires after three days. Ordinary push and pull request runs skip this step.
+The Checks workflow can also keep a tested installer for three days. For an installer with [GitHub build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations), use **Actions → Checks → Run workflow** on the reviewed main commit in savrion-app/savrion. This makes a downloadable test artifact visible on GitHub. It does not create a release. The artifact expires after three days. Ordinary push and pull request runs skip this step.
 
 Check that the run used the intended full commit ID and that all jobs passed. The Windows job records the installer hash before testing. A separate job verifies the download against that hash and attests it without running the installer. An attestation records where and how a file was built. It does not guarantee safe code or provide Windows publisher signing.
 
