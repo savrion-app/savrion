@@ -227,7 +227,45 @@ fn stopped(stop: Option<Outcome>) -> Result<(), Option<Calm>> {
     }
 }
 
+/// Whether the list of versions was there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Listed {
+    Yes,
+    No,
+}
+
 impl Inner {
+    /// What a finished check shows. True when it must be saved.
+    fn checked(&mut self, end: Result<Listed, Miss>, by_user: bool, stopped: bool) -> bool {
+        let save = match &end {
+            // A signed list may appear before its installer is available.
+            Err(Miss::Away | Miss::Missing) => {
+                self.not_before = now() + HOUR;
+                false
+            }
+            _ => {
+                self.kept.looked = Some(now());
+                self.says.looked = self.kept.looked;
+                true
+            }
+        };
+        self.says.problem = match end {
+            Ok(Listed::Yes) => None,
+            Ok(Listed::No) | Err(_) if stopped => None,
+            // Being without internet is nothing to worry about, unless somebody waits for it.
+            Ok(Listed::No) | Err(Miss::Away | Miss::Missing) if !by_user => None,
+            // Without the list Savrion can't tell whether this version is the newest.
+            Ok(Listed::No) => Some("Savrion couldn’t check for updates right now. Try again later.".into()),
+            Err(Miss::Away) => Some("There is no connection to the list of versions now. Savrion tries it again later.".into()),
+            Err(Miss::Missing) => Some("The installer isn’t available yet. Savrion will try again later.".into()),
+            Err(Miss::Broken) => Some("The new version didn’t come in whole, so it was thrown away. Savrion tries it again tomorrow.".into()),
+            Err(Miss::Wrong) => Some("What came in wasn’t signed by the makers of Savrion, so it was thrown away. Nothing of it ran.".into()),
+            Err(Miss::Kept(e)) if e.kind() == io::ErrorKind::StorageFull => Some("There is not enough room on this disk for the new version.".into()),
+            Err(Miss::Kept(e)) => Some(format!("The new version couldn’t be saved: {e}")),
+        };
+        save
+    }
+
     fn refused(&mut self, request: Restart, calm: Option<Calm>) {
         // Only a user request can turn into an explicit delayed restart.
         self.says.doing =
@@ -537,31 +575,13 @@ impl Updates {
         let end = self.newest(app, source);
         self.say(app, |i| {
             i.says.doing = None;
-            match &end {
-                // A signed list may appear before its installer is available.
-                Err(Miss::Away | Miss::Missing) => i.not_before = now() + HOUR,
-                _ => {
-                    i.kept.looked = Some(now());
-                    i.says.looked = i.kept.looked;
-                    self.save(i);
-                }
+            if i.checked(end, by_user, self.stop.load(Ordering::SeqCst)) {
+                self.save(i);
             }
-            i.says.problem = match end {
-                Ok(()) => None,
-                Err(_) if self.stop.load(Ordering::SeqCst) => None,
-                // Being without internet is nothing to worry about, unless somebody waits for it.
-                Err(Miss::Away | Miss::Missing) if !by_user => None,
-                Err(Miss::Away) => Some("There is no connection to the list of versions now. Savrion tries it again later.".into()),
-                Err(Miss::Missing) => Some("The installer isn’t available yet. Savrion will try again later.".into()),
-                Err(Miss::Broken) => Some("The new version didn’t come in whole, so it was thrown away. Savrion tries it again tomorrow.".into()),
-                Err(Miss::Wrong) => Some("What came in wasn’t signed by the makers of Savrion, so it was thrown away. Nothing of it ran.".into()),
-                Err(Miss::Kept(e)) if e.kind() == io::ErrorKind::StorageFull => Some("There is not enough room on this disk for the new version.".into()),
-                Err(Miss::Kept(e)) => Some(format!("The new version couldn’t be saved: {e}")),
-            };
         });
     }
 
-    fn newest(&self, app: &AppHandle, source: &Source) -> Result<(), Miss> {
+    fn newest(&self, app: &AppHandle, source: &Source) -> Result<Listed, Miss> {
         let mut list = vec![];
         let result = here::get(&format!("{}{}", source.at, source::LIST), |part| {
             list.extend(part);
@@ -573,8 +593,8 @@ impl Updates {
         });
         match result {
             Ok(()) => {}
-            // A missing list means no release. An empty or invalid list still fails verification.
-            Err(Miss::Missing) => return Ok(()),
+            // A missing list means no release, or that it moved. An empty or invalid list still fails verification.
+            Err(Miss::Missing) => return Ok(Listed::No),
             Err(Miss::Kept(_)) => return Err(Miss::Wrong),
             Err(other) => return Err(other),
         }
@@ -587,7 +607,7 @@ impl Updates {
                 .as_ref()
                 .is_none_or(|(old, _)| version > release::version(&old.version));
         if !better {
-            return Ok(());
+            return Ok(Listed::Yes);
         }
         self.say(app, |i| (i.says.doing, i.says.part) = (Some("getting"), 0));
         fs::create_dir_all(&self.folder).map_err(Miss::Kept)?;
@@ -609,7 +629,7 @@ impl Updates {
         // What others on this computer could have changed on the way doesn't count: it's read once more.
         whole(&r, &file).ok_or(Miss::Wrong)?;
         self.say(app, |i| put(i, r, file));
-        Ok(())
+        Ok(Listed::Yes)
     }
 
     fn fetch(
@@ -954,6 +974,30 @@ mod tests {
         assert!(!short(Some(60), Some(60)));
         assert!(!short(Some(60), None));
         assert!(!short(None, None));
+    }
+
+    #[test]
+    fn a_missing_version_list_is_not_up_to_date_on_a_manual_check() {
+        let mut i = Inner::default();
+        assert!(i.checked(Ok(Listed::No), true, false));
+        assert!(
+            i.says
+                .problem
+                .as_deref()
+                .unwrap()
+                .contains("couldn’t check for updates")
+        );
+        // The daily check stays silent and waits for the next day.
+        let mut i = Inner::default();
+        assert!(i.checked(Ok(Listed::No), false, false));
+        assert_eq!(i.says.problem, None);
+        assert!(i.kept.looked.is_some());
+        let mut i = Inner::default();
+        assert!(i.checked(Ok(Listed::No), true, true));
+        assert_eq!(i.says.problem, None);
+        let mut i = Inner::default();
+        assert!(i.checked(Ok(Listed::Yes), true, false));
+        assert_eq!(i.says.problem, None);
     }
 
     #[test]
