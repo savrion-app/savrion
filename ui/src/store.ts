@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Seen } from './accounts'
 import type { Link } from './link'
-import type { AllowRule, AgentInfo, AgentKind, Automation, Call, Cap, Change, DeltaKind, Effort, Event, FileChange, Id, Model, Problem, Project, Push, Reply, Setting, SkillList, Task, TaskClash, TermInfo, Wait, World } from './types'
+import type { AllowRule, AgentInfo, AgentKind, Automation, Call, Cap, Change, DeltaKind, Effort, Event, FileChange, Id, Model, Problem, Project, Push, Reply, Setting, SkillList, Task, TaskClash, TermInfo, Wait, When, World } from './types'
 import { Rows } from './rows'
 
 // ---------- signals: each part of the screen listens to one, so only that part is drawn again
@@ -116,8 +116,9 @@ export const seen = {
 
 // ---------- chats
 
-/// A message of yours that the engine hasn't saved yet. It shows at once. `waits`: it goes in the queue.
-export type Mine = { key: string; text: string; files: string[]; at: string; waits: boolean }
+/// A message of yours that the engine hasn't saved yet. It shows at once. `waits`: it goes in the queue. `failed`: it
+/// couldn't be saved, why, and how often it was tried. It stays in the chat until you send it again, edit it or remove it.
+export type Mine = { key: string; text: string; files: string[]; at: string; waits: boolean; when?: When; failed?: { why: string; tries: number; last: string } }
 export class Chat {
   id: Id
   task: Id
@@ -134,7 +135,10 @@ export class Chat {
   private early: Event[] = []
 
   /// `helper`: only what this subagent did, read-only. The chat itself leaves out what subagents did: there can be many of them.
-  constructor(t: Task, readonly helper: Id | null = null) { this.id = t.chat; this.task = t.id; this.rows = this.blank() }
+  constructor(t: Task, readonly helper: Id | null = null) {
+    this.id = t.chat; this.task = t.id; this.rows = this.blank()
+    if (!helper) this.mine = keep.get<Omit<Mine, 'key' | 'waits'>[]>(this.unsentKey(), []).filter((m) => m?.failed && typeof m.text === 'string').map((m) => ({ ...m, key: 'p' + ++shownNow, waits: false, files: m.files ?? [] }))
+  }
   private blank() {
     const agent = () => world.tasks.get(this.task)?.agent ?? 'claude'
     return new Rows((s, m, e) => `${settingName[s as Setting] ?? s}${m ? ` with ${modelLabel(agent(), m, e as Effort | null)}` : ''}`, this.helper, (id) => world.projects.get(id)?.name)
@@ -182,6 +186,14 @@ export class Chat {
     this.mine = [...this.mine, m]; this.signal.fire()
     return () => { if (this.mine.includes(m)) { this.mine = this.mine.filter((x) => x !== m); this.signal.fire() } }
   }
+  /// Messages that couldn't be sent, kept on this computer, so that they are still there after a restart.
+  private unsentKey() { return 'notsent:' + this.id }
+  /// Puts `m` in the place of `was`, or takes `was` away.
+  unsent(m: Mine | null, was?: Mine) {
+    const at = was ? this.mine.indexOf(was) : -1, rest = this.mine.filter((x) => x !== was)
+    this.mine = !m ? rest : at >= 0 ? rest.toSpliced(at, 0, m) : [...rest, m]; this.signal.fire(); this.keepUnsent()
+  }
+  private keepUnsent() { keep.set(this.unsentKey(), this.mine.filter((x) => x.failed).map(({ text, files, at, when, failed }) => ({ text, files, at, when, failed }))) }
   private older = false
   async loadOlder() {
     if (!this.more || this.older || !this.events.length) return
@@ -198,7 +210,7 @@ export class Chat {
     if (e.type === 'message.user') {
       const m = this.mine.find((x) => x.text === e.data.text)
       // The same height, so that nothing moves when the real one takes its place.
-      if (m) { this.mine = this.mine.filter((x) => x !== m); const h = this.view.heights.get(m.key); if (h) this.view.heights.set('m:' + e.seq, h) }
+      if (m) { this.mine = this.mine.filter((x) => x !== m); const h = this.view.heights.get(m.key); if (h) this.view.heights.set('m:' + e.seq, h); if (m.failed) this.keepUnsent() }
     }
     this.events.push(e); this.rows.add(e); touched.add(this.signal)
   }

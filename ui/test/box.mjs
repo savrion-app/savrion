@@ -416,6 +416,8 @@ await withEdge(async (p) => {
       return document.querySelector('.q').dataset.q
     }, action)
     await until(p, has('Outdated words'), 'stale queue')
+    // While it works, the two that wait are one row: open it first.
+    if (action === 'Interrupt and send') { await p.run(() => document.querySelector('.q-all').click()); await until(p, `document.querySelectorAll('.queue [data-q]').length === 2`, 'the queue open') }
     await p.run((action) => [...document.querySelectorAll('.q .b')].find(b => b.innerText === action).click(), action)
     await until(p, `!document.querySelector('[data-q="${queued}"]')`, 'message left the queue')
     assert.deepEqual(await p.run(() => window.sent), [{ cmd: 'queue.promote', args: await p.run(() => window.expected) }])

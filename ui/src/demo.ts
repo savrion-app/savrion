@@ -1,4 +1,5 @@
 import { webDemo } from './demo-web'
+import { CODES } from './demo-code'
 import { lookAt } from './demo-files'
 import { allowedDemo, awayCalls, awayDemo } from './demo-allowed'
 import { computerDemo } from './demo-computer'
@@ -314,17 +315,22 @@ function full() {
   pass(300); const ready = task(tide, 'Fix double charge on retry'); story(ready, 'fixed'); put(ready, [...fix(), lock()]); set(ready, { state: 'ready', checks: [{ kind: 'test', command: 'pnpm test payments', step: 'demo', ok: true, code: 0, at: now(), ms: 3200, edited_after: false, by: 'agent' as const }, ...(on('failcheck') ? [{ kind: 'types' as const, command: 'pnpm tsc --noEmit', step: 'demo2', ok: false, code: 2, at: now(), ms: 5100, edited_after: true, by: 'agent' as const }] : [])] })
   if (on('big')) { put(ready, [big(10_000), ...fix()]) }
   past = false
-  const work = task(tide, 'Upgrade to Vite 8'); past = true; clock = Date.now() - 60_000; story(work, 'fixed'); me(work, 'Now move the build to Vite 8, and check that the page still loads.'); for (const s of ['vite.config.ts', 'package.json', 'index.html']) did(work, step('read', s), 300)
+  // &donewhen: it began with a plan that says when it's done, and keeps a list of its steps.
+  const planned = (t: Task) => { const pq = { ...plan(), plan: { done_when: '- The site looks the same, page for page\n- A build is faster than the 41 seconds of now\n- Tests pass here\n- Tests pass in CI', will_change: ['vite.config.ts', 'package.json'] } }; ev(t, { type: 'question.asked', data: { question: pq } }); ev(t, { type: 'question.answered', data: { question: pq.id, given: [{ answers: ['yes'], text: null }], by: 'you' } }) }
+  const work = task(tide, 'Upgrade to Vite 8'); past = true; clock = Date.now() - 60_000; story(work, 'fixed'); if (on('donewhen')) planned(work); me(work, 'Now move the build to Vite 8, and check that the page still loads.'); for (const s of ['vite.config.ts', 'package.json', 'index.html']) did(work, step('read', s), 300)
   did(work, step('command', 'pnpm install', { why: 'Installed the new version' }), 4100, 'Packages: +12 -9\nDone in 4.1 s'); put(work, [...fix()])
+  if (on('donewhen')) ev(work, { type: 'todo', data: { items: [['Move the config to Vite 8', 'done'], ['Install the new version', 'done'], ['Build the page', 'doing'], ['Compare every page with before', 'open']].map(([text, state]) => ({ text, state: state as 'open' })) } })
   // As Claude 5 says what it found, right before a step.
   if (on('notes')) ev(work, { type: 'thinking', data: { id: id('m'), text: on('long') ? 'The new version of `@vitejs/plugin-react-with-a-very-long-name` wants another target, and three pages load their styles in a different order. I changed both, and now I build the page to see that nothing else broke.' : 'The config now has the new `target`. Building the page to see that it still loads.', ms: 900 } })
   const g = step('command', 'pnpm build', { why: 'Builds the page' }); ev(work, { type: 'step.started', data: { step: g } }); set(work, { state: 'working', queue: [{ id: id('u'), text: 'Use port 8080 in the examples, 3000 is often taken', files: [], when: 'after_step' }, { id: id('u'), text: 'Then check every link in the docs folder', files: [], when: 'when_done' }] })
   if (!on('still')) setTimeout(() => void feed(work, g.id, 'output', 'vite v8.4.3 building for production...\n' + Array.from({ length: 60 }, (_, i) => `✓ module ${i + 1} of 60 transformed\n`).join('')), 800)
   else setTimeout(() => changes({ is: 'delta', task: work.id, chat: work.chat, id: g.id, kind: 'output', add: 'vite v8.4.3 building for production...\n✓ module 1 of 60 transformed\n✓ module 2 of 60 transformed' }), 300)
 
+  // &codes: answers with every kind of code block. See demo-code.ts.
+  if (on('codes')) { past = true; const c = task(tide, 'Code in answers'); for (const [i, a] of CODES.entries()) { me(c, ['Explain the new config.', 'Show me the change.', 'Put every plan in one list.', 'Build it again.', 'Write a seed script.', 'What did the log say?'][i]); pass(2); says(c, a); done(c, 9000 + i * 1000) } set(c, { state: 'answered' }) }
   if (on('many')) {
     past = true; const huge = task(tide, 'Ten thousand messages')
-    for (let i = 0; i < 2500; i++) { me(huge, `Question ${i}: what does part ${i} do?`); did(huge, step('read', `src/part${i}.ts`), 200); says(huge, i % 5 ? `Part ${i} keeps the numbers of week ${i % 52}. It reads \`src/part${i}.ts\` and gives back a list.` : ANSWER); done(huge, 4000 + i) }
+    for (let i = 0; i < 2500; i++) { me(huge, `Question ${i}: what does part ${i} do?`); did(huge, step('read', `src/part${i}.ts`), 200); says(huge, i % 5 ? `Part ${i} keeps the numbers of week ${i % 52}. It reads \`src/part${i}.ts\` and gives back a list.` : on('codes') ? CODES[(i / 5) % CODES.length] : ANSWER); done(huge, 4000 + i) }
     set(huge, { state: 'answered' })
   }
   subsOf.fill((title) => task(tide, title, on('reroutehelpers') ? 'codex' : 'claude'))

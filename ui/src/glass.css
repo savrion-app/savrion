@@ -9,7 +9,7 @@
 [data-theme=light][data-glass] :is(.side, .ov, .set-page, .app > main > header) { --r: rgba(0, 0, 0, .05); --h: rgba(0, 0, 0, .06); --qa: rgba(0, 0, 0, .06); --me: rgba(0, 0, 0, .05); --f: rgba(0, 0, 0, .08); --l: rgba(0, 0, 0, .09); --l2: rgba(0, 0, 0, .16) }
 /* Its own layer, so that scrolling only moves what is already drawn. */
 [data-glass] :is(.ov, .set-page, .side-l, .chat-mid > .scroll) { will-change: scroll-position }
-[data-glass] .chat-mid::before { display: none }
+[data-glass] .chat-mid::before, [data-glass] .chat-mid::after { display: none }
 [data-glass] .old.veil { background: transparent }
 [data-glass] .b.def:hover { filter: none; background: color-mix(in srgb, var(--t) 14%, transparent) }
 /* Your own picture is the picture of the start screen too. */

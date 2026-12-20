@@ -29,7 +29,7 @@ export interface Link {
   /// The editors that are here, with an id and a name. The first one is used until the user chooses.
   editors?(): Promise<[string, string][]>
   /// A file of the copy of a task, in the user's own editor or else the program Windows opens it with. Refuses with a Problem.
-  /** `own`: in the program that belongs to the file, such as the browser for a page. */ openEditor(at: { task: string; path: string; own?: boolean }): Promise<void>
+  /** `own`: in the program that belongs to the file, such as the browser for a page. */ openEditor(at: { task: string; path: string; own?: boolean; /** Counted from 1. A window from before 21 December 2026 opens only the file. */ line?: number; column?: number }): Promise<void>
   /// Where the window can load a picture from. Null: it may not. `task`: `file` is a step's file in the copy of that task.
   picture(file: string, task?: string): string | null
   /// `onFullScreen` says whether the window is really full screen (F11), at once and after each change. It gives back

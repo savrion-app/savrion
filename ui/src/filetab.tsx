@@ -12,6 +12,7 @@ import { findIn, type Row, rowsOf, rowsOfChanged, secret, type Tree, treeOf, up 
 import type { FileChange, Id, Problem, Task } from './types'
 import { act, go, medium, panelWidth, say, scale, showFile, tabs, useUi } from './ui'
 import { direct, undoWork } from './works'
+import { editAt } from './goto'
 import './filetab.css'
 
 /// The Files part of the panel: the folders of the task's copy and, next to it, the file you opened. Only the rows in view are
@@ -124,7 +125,7 @@ function Side({ t, task, files, changes, alone }: { t: Tree; task: Task; files: 
     const one: MenuItem[] = many ? [] : [
       ...(r.folder ? [{ t: r.open ? 'Fold' : 'Open', icon: 'folder', do: () => flip(r) } as const] : r.gone || r.link ? [] : [{ t: 'Open', icon: 'eye', r: 'Enter', do: () => show(r) } as const]),
       ...(f ? [{ t: 'Show changes', icon: 'file-diff', do: () => act.change?.(r.path) }, { t: 'Open in Review', icon: 'list-checks', do: () => go({ at: 'review', task: task.id, file: r.path }) }] as const : []),
-      ...(r.folder || r.gone || r.link ? [] : [...(/\.html?$/i.test(r.path) ? [...(shell()?.browser ? [{ t: 'Open next to the chat', icon: 'globe', do: () => openHere({ path: r.path }) } as const] : []), { t: 'Open in your browser', icon: 'external-link', do: () => void shell()?.openEditor({ task: task.id, path: r.path, own: true }).catch(fail) } as const] : []), { t: 'Open in editor', icon: 'external-link', do: () => void shell()?.openEditor({ task: task.id, path: r.path }).catch(fail) } as const]),
+      ...(r.folder || r.gone || r.link ? [] : [...(/\.html?$/i.test(r.path) ? [...(shell()?.browser ? [{ t: 'Open next to the chat', icon: 'globe', do: () => openHere({ path: r.path }) } as const] : []), { t: 'Open in your browser', icon: 'external-link', do: () => void shell()?.openEditor({ task: task.id, path: r.path, own: true }).catch(fail) } as const] : []), { t: 'Open in editor', icon: 'external-link', do: () => void editAt(task.id, r.path, { changed: !!f && f.state !== 'added' }) } as const]),
       ...(r.gone || r.link ? [] : [{ t: 'Show in folder', icon: 'folder-git-2', do: () => void shell()?.showFolder({ task: task.id, path: r.path }).catch(fail) } as const]), null]
     return [...one, { t: many ? `Copy ${l.length} paths` : 'Copy path', icon: 'copy', r: 'Shift Alt C', do: () => copy(paths(r)) },
       ...(alive.length && act.focus ? [{ t: alive.length > 1 ? `Add ${alive.length} to message` : 'Add to message', icon: 'message-square', do: () => addToMessage(task.id, alive) } as const] : []),

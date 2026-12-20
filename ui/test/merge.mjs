@@ -38,7 +38,7 @@ await withEdge(async (p) => {
     assert.ok(await p.run(`[...document.querySelectorAll('.b')].filter((b) => b.offsetParent && /^Merge/.test(b.innerText)).length === 1 && [...document.querySelectorAll('.b')].some((b) => b.innerText.trim() === 'Review')`), 'one Merge, next to Review')
     await shot(`ready-${at}`)
     await press('.b.to-main', 'Merge'); await sees('Nothing is merged yet'); assert.ok(await chat(), 'you stay in the chat'); await shot(`counting-${at}`)
-    await p.key('z', { ctrl: true }); await until(p, `!${has('Nothing is merged yet')}`, 'Undo'); assert.ok(await p.run(has('You undid the merge')))
+    await p.key('z', { ctrl: true }); await until(p, `!${has('Nothing is merged yet')}`, 'Undo'); assert.ok(await p.run(has('You took back the merge before it began')))
     await until(p, `document.querySelector('.b.to-main')?.getAttribute('aria-disabled') !== 'true'`, 'Merge again'); await wait(500)
     await p.key('M', { ctrl: true, shift: true }); await sees('Merge now'); await note(); await press('.macts .b', 'Merge now')
     await sees('Go on here whenever you like'); assert.ok(await chat()); await until(p, `window.old !== null`, 'the frames after the merge'); assert.equal(await p.run(`window.old`), false, 'old news is gone'); assert.match(await hint(), /^What’s next\? Claude goes on from the newest main/)

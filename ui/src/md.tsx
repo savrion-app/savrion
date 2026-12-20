@@ -1,7 +1,9 @@
 import { openHere } from './browse'
 import { createContext, lazy, memo, type ReactNode, Suspense, useContext, useEffect, useMemo, useReducer, useState } from 'react'
 import type { Token, Tokens } from 'marked'
-import { B, count } from './kit/kit'
+import { B, cx } from './kit/kit'
+// Small, and there at once: a block keeps its shape while what draws it comes.
+import './codebox.css'
 import { shownName, shownText } from './shown'
 import { named, type Where } from './path'
 import type { Formula } from './mathin'
@@ -22,7 +24,7 @@ const LINE = /(?::|#L)(\d+)(?:(?::\d+)|-L?\d+)?$/
 export const placeOf = (s: string) => ({ path: s.replace(LINE, ''), line: LINE.test(s) ? +LINE.exec(s)![1] : undefined })
 const File = ({ at, children }: { at: string; children: ReactNode }) => <button type="button" className="path" data-file={at} onClick={() => { const p = placeOf(at); opens.file?.(p.path, p.line) }}>{children}</button>
 /// A button when it's a file of the project, and `no` when it isn't.
-function Named({ of, no, children }: { of: string; no: ReactNode; children: ReactNode }) { const at = opens.file && named(of, opens.at()); return at ? <File at={at}>{children}</File> : no }
+export function Named({ of, no, children }: { of: string; no: ReactNode; children: ReactNode }) { const at = opens.file && named(of, opens.at()); return at ? <File at={at}>{children}</File> : no }
 const decoded = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 /// A path, a command or something like it: there every sign counts, also one that you can't see.
 const strict = (s: string) => !!named(s, null) || /[\\/]|^([$>]|[a-z][\w.-]*)\s/.test(s)
@@ -78,28 +80,25 @@ const Tex = ({ f }: { f: Formula }) => {
   return f.block ? <div className="math-b" data-tex={f.text} tabIndex={at ? 0 : undefined}>{at ?? raw}</div> : <span className="math-i" data-tex={f.text}>{at ?? raw}</span>
 }
 
-// What colours code is read right after the first drawing. Code that is there before that gets its colours then; nothing moves.
-let paint: typeof import('./hl').code | null = null
+// What colours code, and draws a block with its name, numbers and buttons, is read right after the first drawing. A chat comes
+// after the engine answers, so it's almost always there first. Code that is there before it gets its box then.
+let paint: typeof import('./hl') | null = null, Box: typeof import('./codebox').Code | null = null
 const sPaint = new Signal()
-export const colours = { read: () => import('./hl').then((m) => { paint = m.code; sPaint.fire() }) }
-const FOLD = 24
-function Code({ text, lang }: { text: string; lang: string }) {
+export const colours = { read: () => Promise.all([import('./hl'), import('./codebox')]).then(([h, c]) => { paint = h; Box = c.Code; sPaint.fire() }), get paint() { return paint } }
+function Code({ text, info }: { text: string; info: string }) {
   const [, again] = useReducer((x: number) => x + 1, 0)
-  useEffect(() => (paint ? undefined : sPaint.sub(again)), [])
-  const n = text.split('\n').length, [all, setAll] = useState(n <= FOLD + 6)
-  return (
-    <div className="codebox">
-      <div className="codebox-h"><span>{lang || 'Code'}</span><CopyB lab="Copy the code" text={() => text} /></div>
-      <pre tabIndex={0}>{(paint ?? ((t: string) => t))(all ? text : text.split('\n').slice(0, FOLD).join('\n'), lang)}</pre>
-      {!all && <button type="button" className="more" onClick={() => setAll(true)}>{count(n - FOLD, 'more line')}</button>}
-    </div>
-  )
+  // The box can come between the first drawing and this effect: then it is drawn now, instead of never.
+  const drawn = !!Box
+  useEffect(() => { if (Box) { if (!drawn) again(); return } return sPaint.sub(again) }, [])
+  // Until the box is there, or when it can't load: Copy works, and a long block is as high as it will be folded, so nothing jumps.
+  const long = text.split('\n').length > 22
+  return Box ? <Box text={text} info={info} /> : <div className="codebox"><div className="codebox-h"><span className="cb-lang">{info.split(/\s/)[0] || 'Code'}</span><span className="gap" /><CopyB lab="Copy the code" word text={() => text} /></div><div className="cb-b"><pre tabIndex={0} style={long ? { maxHeight: '16lh', overflow: 'auto' } : undefined}><code>{text}</code></pre></div></div>
 }
-/// Gets a tick for a moment, right where you look.
-export function CopyB({ lab, text, h = 26 }: { lab: string; text: () => string; h?: number }) {
+/// Gets a tick for a moment, right where you look. `word`: says Copy next to the icon.
+export function CopyB({ lab, text, h = 26, word }: { lab: string; text: () => string; h?: number; word?: boolean }) {
   const [at, setAt] = useState(0)
   useEffect(() => { if (!at) return; const t = setTimeout(() => setAt(0), 1500); return () => clearTimeout(t) }, [at])
-  return <B k="gho" h={h} className={at ? 'copied' : undefined} icon={at ? 'check' : 'copy'} lab={at ? 'Copied' : lab} onClick={() => void navigator.clipboard.writeText(text()).then(() => { setAt(Date.now()); speak('Copied') }, () => say('Couldn’t copy'))} />
+  return <B k="gho" h={h} className={cx(!!at && 'copied', word && 'copy-w')} icon={at ? 'check' : 'copy'} lab={word ? undefined : at ? 'Copied' : lab} {...(word ? { 'aria-label': at ? 'Copied' : lab } : {})} onClick={() => void navigator.clipboard.writeText(text()).then(() => { setAt(Date.now()); speak('Copied') }, () => say('Couldn’t copy'))}>{word ? (at ? 'Copied' : 'Copy') : undefined}</B>
 }
 export const copy = (t: string) => { void navigator.clipboard.writeText(t).then(() => say('Copied'), () => say('Couldn’t copy')) }
 
@@ -107,7 +106,7 @@ const CopyTable = lazy(() => import('./mdmore').then((m) => ({ default: m.CopyTa
 
 const Block = memo(({ t }: { t: Token }): ReactNode => {
   switch (t.type) {
-    case 'code': return <Code text={t.text} lang={(t.lang ?? '').split(/\s/)[0]} />
+    case 'code': return <Code text={t.text} info={t.lang ?? ''} />
     case 'heading': return <h3 dir="auto" data-d={t.depth} className={t.depth > 2 ? 'small' : undefined}>{inline(t.tokens)}</h3>
     case 'blockquote': return <blockquote dir="auto">{(t.tokens ?? []).map((x, i) => <Block key={i} t={x} />)}</blockquote>
     case 'hr': return <hr />

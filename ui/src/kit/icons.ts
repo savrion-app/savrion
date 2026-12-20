@@ -27,6 +27,7 @@ export const icons = {
   "folder-git-2": "<path d='M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5' /><circle cx='13' cy='12' r='2' /><path d='M18 19c-2.8 0-5-2.2-5-5v8' /><circle cx='20' cy='19' r='2' />",
   "git-merge": "<circle cx='18' cy='18' r='3' /><circle cx='6' cy='6' r='3' /><path d='M6 21V9a9 9 0 0 0 9 9' />",
   "git-branch": "<line x1='6' x2='6' y1='3' y2='15' /><circle cx='18' cy='6' r='3' /><circle cx='6' cy='18' r='3' /><path d='M18 9a9 9 0 0 1-9 9' />",
+  "git-commit": "<circle cx='12' cy='12' r='3' /><line x1='3' x2='9' y1='12' y2='12' /><line x1='15' x2='21' y1='12' y2='12' />",
   "square-mouse-pointer": "<path d='M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z' /><path d='M21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6' />",
   "minus": "<path d='M5 12h14' />",
   "smartphone": "<rect width='14' height='20' x='5' y='2' rx='2' /><path d='M12 18h.01' />",

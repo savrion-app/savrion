@@ -197,8 +197,9 @@ function Begin({ task, html, programs, go, fixes, needs }: { task: Task; html: s
   return <div className="web-n"><div><Icon n="globe" z={22} /><h3>{programs.length || needs ? 'The website isn’t running' : 'See the pages of this project'}</h3>
     {why && <p><code>{shownText(why)}</code></p>}
     {needs && !off.length && <p>It starts with a command, and {agentName(task.agent)} can do that.</p>}
+    {!needs && !programs.length && !html.length && <p>Type an address above, such as localhost:5173, or the name of an html file.</p>}
     <div className="web-l">{programs.filter((x) => x.state === 'running').map((x) => <B key={x.id} h={32} icon="globe" onClick={() => go({ url: x.address! })}>{shownText(x.name)}</B>)}
       {!needs && html.slice(0, 6).map((f) => <B key={f} h={32} icon="file-code" title={f} onClick={() => go({ path: f })}>{shownText(f)}</B>)}</div>
-    <div className="acts">{off[0] && <Start task={task.id} p={off[0]} />}{why && off[0].state !== 'starting' && <B k="gho" h={32} onClick={fixes}>Let {agentName(task.agent)} fix it</B>}{(needs || programs.length > 0) && !off.length && <B h={32} icon="play" onClick={fixes}>Ask {agentName(task.agent)} to start it</B>}</div></div></div>
+    <div className="acts">{off[0] && <Start task={task.id} p={off[0]} />}{why && off[0].state !== 'starting' && <B k="gho" h={32} onClick={fixes}>Let {agentName(task.agent)} fix it</B>}{(needs || programs.length > 0) && !off.length && <B h={32} icon="play" onClick={fixes}>Ask {agentName(task.agent)} to start it</B>}{!needs && !programs.length && !html.length && <B h={32} icon="play" onClick={fixes}>Ask {agentName(task.agent)} to start the website</B>}</div></div></div>
 }
 export { setLast }

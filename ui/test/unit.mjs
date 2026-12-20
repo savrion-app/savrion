@@ -13,7 +13,7 @@ Object.assign(globalThis, {
 })
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
 const load = (f) => vite.ssrLoadModule('/src/' + f)
-const { Rows } = await load('rows.ts'), store = await load('store.ts'), { recorded, demo } = await load('demo.ts'), { Diff } = await load('diff.tsx'), md = await load('md.tsx'), { blocks, Markdown, mdReady } = md, hl = await load('hl.tsx'), { shown, shownName } = await load('shown.tsx')
+const { Rows, stopLines: stop } = await load('rows.ts'), store = await load('store.ts'), { recorded, demo } = await load('demo.ts'), { Diff } = await load('diff.tsx'), md = await load('md.tsx'), { blocks, Markdown, mdReady } = md, hl = await load('hl.tsx'), { shown, shownName } = await load('shown.tsx')
 // Markdown is read by a part that loads by itself after the start.
 await mdReady
 const { rowsOf, rowsOfChanged, findIn, linkIn, secret } = await load('tree.ts'), { away, byTop } = await load('works.ts')
@@ -918,6 +918,102 @@ test('the same plugin in Claude Code and Codex is one item, with a switch for ea
   assert.equal(m.switchable(items[1]).length, 1, 'a skill both have keeps one switch'); assert.equal(m.stateOf(items[2]).t, 'With its plugin')
   assert.equal(brandOf('postgres'), 'postgres'); assert.equal(brandOf('db', ['https://mcp.sentry.dev/mcp']), 'sentry'); assert.equal(brandOf('docs', ['docker run ghcr.io/github/github-mcp-server']), 'github'); assert.equal(brandOf('release-notes'), undefined)
   assert.ok(m.linkish('https://mcp.linear.app/mcp') && m.linkish('npx -y @playwright/mcp') && !m.linkish('sentry'))
+})
+
+test('a block of code knows its file, its numbers and its changes only from what the agent wrote', async () => {
+  const { shape } = await load('codeshape.ts'), n = (s) => s.lines.map((l) => l.n), k = (s) => s.lines.map((l) => l.k)
+  // The name after the marks, in each way agents write it, and where the file starts.
+  for (const info of ['ts title="src/a.ts"', 'ts:src/a.ts', 'src/a.ts', 'ts src/a.ts', "tsx file='src/a.ts'"]) assert.equal(shape('a\nb', info).name, 'src/a.ts', info)
+  assert.deepEqual(n(shape('a\nb\nc', 'ts:src/a.ts:12')), [12, 13, 14]); assert.equal(shape('a', 'ts:src/a.ts#L7').line, 7)
+  // A language alone is no file, also one with a dot. Commands and what a program said get no numbers.
+  for (const info of ['ts', '.env', 'c++', 'sh', '']) assert.equal(shape('a\nb\nc', info).name, null, info)
+  assert.equal(shape('a\nb\nc', 'ts').numbered, true); assert.equal(shape('a\nb', 'ts').numbered, false)
+  for (const info of ['sh', 'console', 'powershell', 'text', '']) assert.equal(shape('a\nb\nc\nd', info).numbered, false, info)
+  // A first line that only names the file moves to the top. Copy gives the code without it.
+  const py = shape('# scripts/seed.py\nimport db\ndb.seed()', 'py'); assert.equal(py.name, 'scripts/seed.py'); assert.deepEqual(py.lines.map((l) => l.text), ['import db', 'db.seed()']); assert.equal(py.copy, 'import db\ndb.seed()')
+  for (const first of ['#!/usr/bin/env node', '# Seed the database', '#include <a.h>', '// TODO: a.ts later']) assert.equal(shape(`${first}\nx\ny`, 'c').name, null, first)
+  // A change: names from --- and +++, each side counts its own lines, a second part gets a line between.
+  const d = shape('diff --git a/v.ts b/v.ts\nindex 1a2b..3c4d 100644\n--- a/v.ts\n+++ b/v.ts\n@@ -12,3 +12,3 @@ build\n a\n-b\n+c\n d\n@@ -40,1 +40,2 @@\n x\n+y\n\\ No newline at end of file\n', 'diff')
+  assert.equal(d.name, 'v.ts'); assert.equal(d.diff, true); assert.equal(d.added, 2); assert.equal(d.removed, 1)
+  assert.deepEqual(k(d), ['', 'del', 'add', '', 'hunk', '', 'add', 'note']); assert.deepEqual(n(d), [12, 13, 13, 14, null, 40, 41, null])
+  assert.equal(d.copy.startsWith('diff --git'), true, 'Copy gives the change as written')
+  // A file that went away keeps its old name. A change without numbers has only its signs.
+  assert.equal(shape('--- a/old.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-x', 'diff').name, 'old.ts')
+  const bare = shape('-a\n+b', 'diff'); assert.equal(bare.numbered, false); assert.deepEqual(k(bare), ['del', 'add'])
+  assert.equal(shape('@@ -1,2 +1,2 @@\n-a\n+b\n c', '').diff, true, 'a change without a language is still one'); assert.equal(shape('- a list\n- of things', '').diff, false)
+  assert.equal(shape('a\n-b\n+c', 'ts diff').diff, true); assert.equal(shape('a', 'ts diff').lang, 'ts')
+  // A name without a start line: no numbers, they would look like the file's own. A start line gives them.
+  assert.equal(shape('a\nb\nc', 'ts:src/a.ts').numbered, false); assert.equal(shape('a\nb\nc', 'ts:src/a.ts:1').numbered, true)
+  // `git diff` of several files: Git's lines of every file are left out, each file gets a line with its name, the counts are right.
+  const file = (f, h, body) => `diff --git a/${f} b/${f}\nindex 1a2b..3c4d 100644\n--- a/${f}\n+++ b/${f}\n${h}\n${body}`
+  const two = shape([file('a.ts', '@@ -1,2 +1,2 @@', ' x\n-y\n+z'), file('b.ts', '@@ -5,1 +5,2 @@', ' p\n+q')].join('\n') + '\n', 'diff')
+  assert.equal(two.name, null); assert.equal(two.files, 2); assert.equal(two.added, 2); assert.equal(two.removed, 1)
+  assert.deepEqual(two.lines.map((l) => [l.k, l.text, l.n]), [['file', 'a.ts', null], ['', 'x', 1], ['del', 'y', 2], ['add', 'z', 2], ['file', 'b.ts', null], ['', 'p', 5], ['add', 'q', 6]])
+  const three = shape([file('a.ts', '@@ -1 +1 @@', '-a\n+b'), file('c/d.py', '@@ -3,2 +3,1 @@', ' k\n-l'), '--- a/gone.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-old'].join('\n'), 'diff')
+  assert.deepEqual(three.lines.filter((l) => l.k === 'file').map((l) => l.text), ['a.ts', 'c/d.py', 'gone.md']); assert.equal(three.added, 1); assert.equal(three.removed, 3)
+  assert.ok(!three.lines.some((l) => /^(diff --git|index |--- |\+\+\+ )/.test(l.text) || l.text.startsWith('-- a/') || l.text.startsWith('++ b/')), 'no line of Git is drawn as code')
+  // One file stays as it was: its name at the top, no line of its own.
+  const one = shape(file('a.ts', '@@ -1 +1 @@', '-a\n+b'), 'diff'); assert.equal(one.name, 'a.ts'); assert.ok(!one.lines.some((l) => l.k === 'file'))
+})
+
+test('quotes you ask about stand apart from your own words', async () => {
+  const { quotesOf, quoted } = await load('quotes.ts')
+  const box = quoted('The rest are defaults') + quoted('two\nlines') + 'Which ones?'
+  assert.deepEqual(quotesOf(box), { quotes: ['The rest are defaults', 'two\nlines'], head: '> The rest are defaults\n\n> two\n> lines\n\n', rest: 'Which ones?' })
+  // While you type a > yourself it stays words, until an empty line follows it.
+  assert.deepEqual(quotesOf('> a').quotes, []); assert.deepEqual(quotesOf('a\n\n> b\n\n').quotes, [], 'only at the top')
+  // A message as sent is trimmed: a quote alone still is one.
+  assert.deepEqual(quotesOf('> only this', true), { quotes: ['only this'], head: '> only this', rest: '' })
+  assert.equal(quotesOf(box.trim(), true).rest, 'Which ones?')
+  // Your message in the chat: the quote quiet above your words, without its >.
+  const { Said } = await load('quotecards.tsx'), said = renderToStaticMarkup(createElement(Said, { text: box.trim() }))
+  assert.match(said, /^<div class="bq"><i class="qm" aria-hidden="true"><\/i><span>The rest are defaults<\/span><\/div>/); assert.ok(said.endsWith('</div>Which ones?') && !said.includes('&gt;'), said)
+})
+
+test('a block of code draws its name, numbers and Copy, and long ones fold', async () => {
+  await md.colours.read(); const { FOLD } = await load('codebox.tsx')
+  const html = (t) => renderToStaticMarkup(createElement(Markdown, { text: t }))
+  const a = html('```ts title="src/a.ts:1"\nconst a = b\n```')
+  assert.match(a, /class="codebox num"/); assert.match(a, /src\/a\.ts/); assert.match(a, />Copy</); assert.match(a, /data-n="1"/)
+  assert.doesNotMatch(a, />1</, 'numbers are drawn by CSS, so they never get into a copy')
+  const long = html('```ts\n' + Array.from({ length: 40 }, (_, i) => `const n${i} = ${i}`).join('\n') + '\n```')
+  assert.match(long, /folded/); assert.equal(long.match(/class="cl"/g).length, FOLD); assert.match(long, /Show 24 more lines/)
+  const few = html('```ts\n' + Array.from({ length: FOLD + 6 }, (_, i) => `x${i}`).join('\n') + '\n```')
+  assert.doesNotMatch(few, /folded/, 'a few lines more than the fold show at once')
+  const d = html('```diff\n--- a/b.ts\n+++ b/b.ts\n@@ -1,2 +1,2 @@\n-a\n+b\n c\n```')
+  assert.match(d, /class="codebox diff num"/); assert.match(d, /class="cl del" data-n="1"/); assert.match(d, /class="cl add" data-n="1"/); assert.match(d, /aria-label="1 lines added, 1 removed"|1 line/)
+})
+
+test('a changed file opens at its first change', async () => {
+  const { firstChanged } = await load('goto.ts')
+  assert.equal(firstChanged('diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -10,4 +12,5 @@ fn\n a\n b\n+c\n d'), 14)
+  // Only lines taken out: the line that now stands where they were.
+  assert.equal(firstChanged('@@ -3,3 +3,2 @@\n a\n-b\n c'), 4)
+  assert.equal(firstChanged('@@ -0,0 +1,2 @@\n+a\n+b'), 1)
+  assert.equal(firstChanged('Binary files differ'), null)
+  assert.equal(firstChanged(''), null)
+})
+
+test('a stop is said once, by its card, and an undone merge reads in time order', () => {
+  const r = new Rows(), q = { id: 'q', kind: 'choice', parts: [{ title: 'Which?', answers: [{ id: 'a', label: 'A', line: null, main: true }], many: false, free: false, line: null }], step: null }
+  r.add(e('message.user', { id: 'm', text: 'x', files: [] })); r.add(e('turn.started')); r.add(e('question.asked', { question: q })); r.add(e('question.expired', { question: 'q' })); r.add(e('turn.stopped', { ms: 5, text: null }))
+  const lines = r.list.filter((x) => x.k === 'line').map((x) => x.soft + x.text)
+  assert.deepEqual(lines, ['The question closed without an answer', 'You stopped it'])
+  assert.equal(stop(r.list), r.list.length - 2, 'both lines are folded into the card')
+  const m = new Rows()
+  m.add(e('merge.waiting', { until: new Date().toISOString(), into: 'main' })); m.add(e('merge.undone', {})); m.add(e('merge.done', { commit: 'a', into: 'main', lines: { files: 4, added: 1, removed: 0 } }))
+  assert.deepEqual(m.list.filter((x) => x.k === 'line').map((x) => [x.soft, x.text].join(' ')), ['You took back the merge before it began. Nothing went into main', 'Merged into main, 4 files'])
+  assert.equal(stop(m.list), m.list.length, 'nothing to fold without a stop')
+})
+
+test('a message that couldn’t be sent is kept for a restart, and gone once sent, edited or removed', () => {
+  const t = { id: 'tk', chat: 'ck' }, c = new store.Chat(t)
+  assert.deepEqual(c.mine, [])
+  const m = { key: 'p1', text: 'Check the tax', files: [], at: new Date().toISOString(), waits: false, when: 'now', failed: { why: 'The disk is full', tries: 1, last: new Date().toISOString() } }
+  c.unsent(m)
+  const again = new store.Chat(t); assert.equal(again.mine.length, 1); assert.equal(again.mine[0].text, 'Check the tax'); assert.equal(again.mine[0].failed.tries, 1)
+  again.unsent({ ...again.mine[0], failed: { ...again.mine[0].failed, tries: 2 } }, again.mine[0]); assert.equal(new store.Chat(t).mine[0].failed.tries, 2, 'in its own place, tried twice')
+  again.unsent(null, again.mine[0]); assert.deepEqual(new store.Chat(t).mine, [])
 })
 
 test('the test server closes', () => vite.close())

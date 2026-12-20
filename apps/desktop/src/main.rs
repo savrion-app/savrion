@@ -586,13 +586,17 @@ pub fn seam(line: &str) -> Option<Result<(), protocol::Problem>> {
 
 /// A file of a task's copy in the user's own editor, or else the program that Windows opens it with. Nothing outside the
 /// copy, and no link that leads out. `own`: rather in the file's own program. `with`: the id of the editor that the user
-/// chose, or `windows` for none.
+/// chose, or `windows` for none. `line` and `column`, counted from 1: where to open it, when the editor can go there. Older
+/// pages leave them out.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn open_in_editor(
     task: String,
     path: String,
     own: Option<bool>,
     with: Option<String>,
+    line: Option<u32>,
+    column: Option<u32>,
     link: tauri::State<'_, link::Link>,
     app: tauri::AppHandle,
 ) -> Result<(), protocol::Problem> {
@@ -622,7 +626,16 @@ fn open_in_editor(
         files::Opening::Notepad(_) => "notepad",
         files::Opening::Folder(_) => "folder",
     };
-    if let Some(seen) = seam(&format!("edit {kind} {}", found.display())) {
+    let at = editors::At::new(line, column);
+    let place = match at {
+        Some(editors::At {
+            line,
+            column: Some(c),
+        }) => format!(" at {line}:{c}"),
+        Some(at) => format!(" at {}", at.line),
+        None => String::new(),
+    };
+    if let Some(seen) = seam(&format!("edit {kind} {}{place}", found.display())) {
         return seen;
     }
     // An editor only shows a file, whatever its kind, unless the file tells the editor what to run.
@@ -631,7 +644,7 @@ fn open_in_editor(
         && !files::not_text(found)
         && let Some(editor) =
             editors::chosen(editors::all(&editors::Places::here()), with.as_deref())
-        && let Some(mut open) = editor.command(found)
+        && let Some(mut open) = editor.command(found, at)
         && open.spawn().is_ok()
     {
         return Ok(());

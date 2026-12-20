@@ -5,7 +5,7 @@ import type { IconName } from './kit/icons'
 import { MergeLine, ReadyActs } from './merge'
 import { Ghost, type Opened, useFiles } from './panel'
 import { part } from './part'
-import { ask, busy, shell, terms, sTerms, useSignal } from './store'
+import { ask, busy, shell, terms, sTerms, useSignal, world } from './store'
 import { keyOf, onRight } from './theme'
 import type { Task } from './types'
 import { bigPanel, dragEdge, go, medium, move, openTab, panelWidth, scale, set, type Tab, tabs, togglePanel, useLayer, useUi } from './ui'
@@ -19,9 +19,10 @@ const Files = lazy(() => import('./filetab')), Term = lazy(() => import('./term'
 const DirectActs = part(() => import('./folder').then((m) => m.DirectActs)), MadeList = part(() => import('./folder').then((m) => m.MadeList))
 // What stands in Changes. The panel itself is there at once.
 const File = part(() => import('./changes').then((m) => m.File)), Goal = part(() => import('./changes').then((m) => m.Goal))
-const CheckSummary = part(() => import('./changes').then((m) => m.CheckSummary))
-const all: [Tab, string, IconName][] = [['changes', 'Changes', 'file-diff'], ['files', 'Files', 'file-code'], ['term', 'Terminal', 'square-terminal'], ['web', 'Browser', 'globe']]
-/// Looks up once whether the project has pages, so that the tab is only there when it has something to show.
+const CheckSummary = part(() => import('./changes').then((m) => m.CheckSummary)), DoneWhen = part(() => import('./changes').then((m) => m.DoneWhen)), Fits = part(() => import('./changes').then((m) => m.Fits))
+const all: [Tab, string, IconName][] = [['changes', 'Changes', 'file-diff'], ['files', 'Files', 'file-code'], ['web', 'Browser', 'globe'], ['term', 'Terminal', 'square-terminal']]
+/// Looks up once whether the project has pages. The tab is there for every task in a folder, where a website can run, and for a chat
+/// without one only when it has something to show.
 function useSite(t: Task, files: { path: string; state: string }[] | null) {
   useSignal(sWeb)
   const made = files?.filter((f) => f.state !== 'deleted' && /\.html?$/i.test(f.path)).map((f) => f.path).join('\n') ?? ''
@@ -39,9 +40,9 @@ function useSite(t: Task, files: { path: string; state: string }[] | null) {
 }
 
 export function Panel({ task, open, children }: { task: Task; open: Opened | null; children?: ReactNode }) {
-  const { files, problem } = useFiles(task), el = useRef<HTMLElement>(null), over = medium()
+  const { files, problem, state } = useFiles(task), el = useRef<HTMLElement>(null), over = medium()
   useUi(); useSignal(sTerms)
-  const site = useSite(task, files), names = site ? all : all.slice(0, 3), had = tabs.of.get(task.id), bySelf = site && agentAt.has(task.id), tab = had && (had !== 'web' || site) ? had : bySelf && !files?.length && !task.lines.files ? 'web' : 'changes', big = tabs.big && tab !== 'changes', live = [...terms.values()].filter((t) => t.task === task.id && t.alive).length
+  const site = useSite(task, files), web = site || (!!shell()?.browser && task.works !== 'alone' && world.projects.has(task.project)), names = web ? all : all.filter(([k]) => k !== 'web'), had = tabs.of.get(task.id), bySelf = site && agentAt.has(task.id), tab = had && (had !== 'web' || web) ? had : bySelf && !files?.length && !task.lines.files ? 'web' : 'changes', big = tabs.big && tab !== 'changes', live = [...terms.values()].filter((t) => t.task === task.id && t.alive).length
   useLayer(() => set('over', null), over)
   useLayer(() => bigPanel(false), big)
   // With the sidebar on the right it stands on the left: it comes from there, and its edge grows the other way.
@@ -60,18 +61,18 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
       {!over && !big && <div className="grip" role="separator" aria-orientation="vertical" aria-label="Width of the panel" aria-valuenow={Math.round(panelWidth())} tabIndex={0} onPointerDown={(e) => { const w = panelWidth(); dragEdge(e, 'panelW', (d) => w - out * d) }} onDoubleClick={() => set('panelW', null)}
         onKeyDown={(e) => { const d = (e.key === 'ArrowLeft' ? 24 : e.key === 'ArrowRight' ? -24 : 0) * out; if (d) set('panelW', panelWidth() + d) }} />}
       <header className="panel-h"><div className="tabs" role="tablist" aria-label="Parts of the panel" onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); const k = names[(names.findIndex(([x]) => x === tab) + d + names.length) % names.length][0]; openTab(k, false); e.currentTarget.querySelector<HTMLElement>(`[data-tab=${k}]`)?.focus() }}>
-        {names.map(([k, name, icon]) => <button key={k} type="button" role="tab" data-tab={k} aria-selected={k === tab} tabIndex={k === tab ? 0 : -1} title={k === 'files' ? `Files, ${keyOf('files')}` : k === 'term' ? `Terminal, ${keyOf('term')}` : name} aria-label={k === 'changes' && l.files ? `${task.works === 'alone' ? 'Made' : name}, ${count(l.files, 'file')}` : undefined} onClick={() => openTab(k, k !== 'files')}>
+        {names.map(([k, name, icon]) => <button key={k} type="button" role="tab" data-tab={k} aria-selected={k === tab} tabIndex={k === tab ? 0 : -1} title={k === 'files' ? `Files, ${keyOf('files')}` : k === 'term' ? `Terminal, ${keyOf('term')}` : name} aria-label={k === 'changes' && l.files ? `Changes, ${count(l.files, 'file')}` : undefined} onClick={() => openTab(k, k !== 'files')}>
           <Icon n={icon} z={15} /><span>{k === 'changes' && task.works === 'alone' ? 'Made' : name}</span>{' '}{k === 'changes' && l.files > 0 ? <small>{l.files.toLocaleString('en')}</small> : k === 'term' && live > 1 ? <small>{live}</small> : null}</button>)}</div><span className="gap" />
-        {tab === 'changes' && task.works !== 'alone' && <Pm a={l.added} d={l.removed} />}
-        {tab === 'changes' && l.files > 0 && !ready && task.state !== 'merged' && <B k="gho" icon="eye" lab="Read the changes" onClick={() => go({ at: 'review', task: task.id })} />}
         {over && <B k="gho" icon="x" lab="Close" onClick={togglePanel} />}</header>
       {tab !== 'changes' ? <Suspense fallback={<div className="panel-s"><Ghost /></div>}>{tab === 'files' ? <Files key={task.id} task={task} files={files} /> : tab === 'web' ? <Web key={task.id} task={task} /> : <Term key={task.id} task={task} />}</Suspense> : <><div className="panel-s scroll bare" tabIndex={-1}><Over>
         {problem && <p className="file-n">{problem.text}</p>}
         {!files && !problem && <Ghost />}
-        {goal && <Suspense fallback={null}><Goal p={goal} /></Suspense>}
+        {goal ? <Suspense fallback={null}><Goal p={goal} /></Suspense> : <Suspense fallback={null}><DoneWhen task={task} files={!!files?.length} /></Suspense>}
         {task.works !== 'alone' && !!files?.length && (task.running_checks || !!task.checks?.length) && <Suspense fallback={null}><CheckSummary task={task} /></Suspense>}
+        {task.works !== 'alone' && !!files?.length && <div className="sum-r"><span>{count(l.files, 'file')} changed</span><Pm a={l.added} d={l.removed} />{!ready && task.state !== 'merged' && <B k="gho" h={26} icon="eye" lab="Read the changes" onClick={() => go({ at: 'review', task: task.id })} />}</div>}
         {files?.length === 0 && !goal && <p className="nothing">{busy(task) ? 'Files appear here as soon as they change.' : 'Nothing has changed yet.'}</p>}
         {task.works === 'alone' && files && files.length > 0 ? <Suspense fallback={null}><MadeList task={task} files={files} /></Suspense> : files && files.length > 0 && <Suspense fallback={<Ghost />}>{files.map((f) => <File key={f.path} task={task} f={f} open={open?.path === f.path ? open : null} peek={f === first} />)}</Suspense>}
+        {task.works === 'copy' && !!files?.length && task.state !== 'merging' && task.state !== 'merged' && <Suspense fallback={null}><Fits task={task} state={state} /></Suspense>}
       </Over></div>
       {direct(task) && l.files > 0 && <footer className="bar"><Suspense fallback={null}><DirectActs task={task} /></Suspense></footer>}
       {(ready || task.state === 'merging') && <footer className="bar">

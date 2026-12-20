@@ -18,7 +18,10 @@ import { branch } from './goopen'
 import { answerAt, BringPart, FromChat, MeActs } from './goopen-chat'
 import { brought, direct, undoWork } from './works'
 import { DoneLine } from './where'
+import { Said } from './quotes'
 import { chatPictures, Chips, isShot, openInChat, picOf, Thumb } from './files'
+// What you can do with a message that couldn't be sent comes when there is one.
+const NotSent = lazy(() => import('./unsent').then((m) => ({ default: m.NotSent })))
 // A line of its height stands there until it's read, the first time.
 const HelperLine = part(() => import('./subagents-line').then((m) => m.HelperLine))
 const ReadyRow = lazy(() => import('./ready').then((m) => ({ default: m.ReadyRow })))
@@ -181,9 +184,9 @@ function PutBack({ task, paths }: { task: string; paths: string[] }) {
 export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; last: boolean; openAt: OpenAt; /** Goes up when something is opened or folded, so that the rows look again. */ opened: number }) => {
   const [undo, setUndo] = useState(false)
   switch (r.k) {
-    case 'me': return <div className="me">
-      <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} />}<CopyB lab="Copy the message" text={() => r.text} /></div>
-      <div className="bubble" dir="auto"><Chips files={r.files} all={() => chatPictures(chat.rows.list, chat.task)} />{r.text}</div></div>
+    case 'me': return <div className={r.unsent ? 'me unsent' : 'me'}>
+      {!r.unsent && <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} />}<CopyB lab="Copy the message" text={() => r.text} /></div>}
+      <div className="bubble" dir="auto"><Chips files={r.files} all={() => chatPictures(chat.rows.list, chat.task)} /><Said text={r.text} /></div>{r.unsent && <Suspense fallback={<div className="ns" />}><NotSent m={r.unsent} chat={chat} /></Suspense>}</div>
     case 'work': return <WorkRow r={r} chat={chat} openAt={openAt} />
     case 'ready': return <Suspense fallback={<div className="ready-w" />}><ReadyRow r={r} chat={chat} openAt={openAt} /></Suspense>
     // All at once: while it is being written you only see that, then the whole answer at once.

@@ -2,13 +2,15 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { B, clock, cx, Icon } from './kit/kit'
 import { Glide, hands } from './follow'
-import { asText, type Row } from './rows'
+import { asText, type Row, stopLines } from './rows'
 import { RowView } from './rowview'
 import { agentName, busy, type Chat, keep, useSignal } from './store'
 import { rowAt, spot } from './said'
 import type { Task } from './types'
 import { act, layerOpen, say, scale, speak, useCol } from './ui'
 import { finds, firstOf } from './chat'
+import { copy } from './md'
+import { quotesOf } from './quotes'
 
 const OVER = 600
 /// Where you were in each task, also after a restart: the row at the top of the view and how far into it. None: at the end.
@@ -38,8 +40,9 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   const [own, setOwn] = useState<string | null>(null), [far, setFar] = useState(false)
   // What you just sent shows at once, also before the engine has it.
   // The first message goes to the agent when the copy is ready, but it stands above that from the beginning.
-  const now = chat.mine.filter((m) => !m.waits), first = now.length || chat.helper ? null : firstOf(task, chat), early = !chat.rows.list.some((r) => r.k === 'me')
-  const soon: Row[] = first ? [{ k: 'me', key: 'q' + first.id, id: first.id, text: first.text, files: first.files, at: task.created, commit: null }] : now.map((m) => ({ k: 'me', key: m.key, id: m.key, text: m.text, files: m.files, at: m.at, commit: null }))
+  // One that couldn't be sent stays where it was, with what you can do about it.
+  const now = chat.mine.filter((m) => !m.waits || m.failed), first = now.some((m) => !m.failed) || chat.helper ? null : firstOf(task, chat), early = !chat.rows.list.some((r) => r.k === 'me')
+  const soon: Row[] = [...first ? [{ k: 'me', key: 'q' + first.id, id: first.id, text: first.text, files: first.files, at: task.created, commit: null } as const] : [], ...now.map((m): Row => ({ k: 'me', key: m.key, id: m.key, text: m.text, files: m.files, at: m.at, commit: null, unsent: m.failed && m }))]
   const all: Row[] = !soon.length ? chat.rows.list : early && chat.rows.list.some((r) => r.k === 'ready') ? [...soon, ...chat.rows.list] : [...chat.rows.list, ...soon]
   const [whole, setWhole] = useState(false), [pick, setPick] = useState<{ x: number; y: number; text: string } | null>(null)
   const [want] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.all[here] ?? null; met.add(chat); return w })
@@ -221,8 +224,11 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       clearTimeout(soon); setPick(null)
       if (a >= 0 && b >= 0) soon = window.setTimeout(() => {
         const g = getSelection(), text = g?.toString().trim(); if (!g || !text || !g.rangeCount) return
-        const r = [...g.getRangeAt(0).getClientRects()].at(-1), v = box.current?.getBoundingClientRect()
-        if (r && v && r.bottom > v.top && r.bottom < v.bottom) setPick({ x: Math.min(r.right, v.right - 90 * scale()), y: Math.min(r.bottom + 6, v.bottom - 34 * scale()), text })
+        // Above where the selection starts, as a reader's eye is there. Below its end when the top of the view is too close.
+        const rs = [...g.getRangeAt(0).getClientRects()].filter((x) => x.width), a = rs[0], z = rs.at(-1), v = box.current?.getBoundingClientRect(), k = scale(), w = 210 * k, h = 32 * k
+        if (!a || !z || !v || z.bottom < v.top || a.top > v.bottom) return
+        const up = a.top - h - 8 > v.top + 4, y = up ? a.top - h - 8 : Math.min(z.bottom + 8, v.bottom - h - 4)
+        setPick({ x: Math.max(v.left + 8, Math.min(up ? a.left : z.left, v.right - w - 8)), y, text })
       }, 250)
     }
     const gone = () => setPick(null), b = box.current!
@@ -237,17 +243,21 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     if (a >= 0 && b > a) { if (a <= s.b && b >= s.a) parts[0] = [Math.min(a, s.a), Math.max(b, s.b)]; else if (b < s.a) parts.unshift([a, b]); else parts.push([a, b]) }
   }
   s.from = parts[0][0]
+  // A stop is said by its card, so the lines about it at the end don't say it again.
+  const quiet = task.state === 'stopped' && !chat.helper ? stopLines(all) : all.length
   for (const [n, [from, to]] of parts.entries()) { if (n) rows.push(<div key="between" aria-hidden style={{ height: s.pre[from] - s.pre[parts[0][1]] }} />); for (let i = from; i < to; i++) {
     const r = all[i]
     // What went wrong stands in the card below already.
-    const twice = !chat.helper && r.k === 'line' && r.icon === 'fail' && i === all.length - 1 && task.state === 'failed'
+    const twice = !chat.helper && r.k === 'line' && ((r.icon === 'fail' && i === all.length - 1 && task.state === 'failed') || (i >= quiet && task.state === 'stopped'))
     rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
   } }
   return (
     <div className="chat-mid">
-      {msg?.k === 'me' && <button type="button" className="own" title={msg.text.slice(0, 400)} aria-label={chat.helper ? 'Go to what it was asked' : 'Go to your message'} onClick={() => { const i = s.keys.indexOf(msg.key); to(s.pre[i] - 20) }}><i>{chat.helper ? 'Asked' : 'You'}</i><span dir="auto">{msg.text.slice(0, 300)}</span><small>{clock(msg.at)}</small><Icon n="arrow-up" z={16} /></button>}
+      {msg?.k === 'me' && <button type="button" className="own" title={msg.text.slice(0, 400)} aria-label={chat.helper ? 'Go to what it was asked' : 'Go to your message'} onClick={() => { const i = s.keys.indexOf(msg.key); to(s.pre[i] - 20) }}><i>{chat.helper ? 'Asked' : 'You'}</i><span dir="auto">{(quotesOf(msg.text, true).rest || msg.text).slice(0, 300)}</span><small>{clock(msg.at)}</small><Icon n="arrow-up" z={16} /></button>}
       <div className={cx('scroll', whole && 'whole')} ref={box} tabIndex={-1} role="log" aria-label={chat.helper ? 'Chat of a subagent' : `Chat with ${agentName(task.agent)}`} aria-live="off" data-chat><div ref={size} className="size"><div ref={win} className="rows">{rows}</div></div></div>
-      {pick && <B className="quote" style={{ left: pick.x, top: pick.y }} onPointerDown={(e) => e.preventDefault()} onClick={() => { act.quote?.(pick.text); getSelection()?.removeAllRanges() }}>Quote</B>}
+      {pick && <div className="quote" role="toolbar" aria-label="Selected text" style={{ left: pick.x, top: pick.y }} onPointerDown={(e) => e.preventDefault()}>
+        {act.quote && <B k="gho" icon="message-square" onClick={() => { act.quote!(pick.text); getSelection()?.removeAllRanges(); setPick(null); act.focus?.() }}>Ask about this</B>}
+        <B k="gho" icon="copy" onClick={() => { copy(pick.text); getSelection()?.removeAllRanges(); setPick(null) }}>Copy</B></div>}
       {far && <B className="latest" icon="arrow-down" onClick={() => to(end(), true)}>Latest</B>}
     </div>
   )

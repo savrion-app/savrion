@@ -70,6 +70,9 @@ Tests cover simulated requests for information from tools and simulated provider
 ## Queued messages
 
 Removal, restart and timed release have simulated coverage. Real provider behavior during cancellation, sleep and changes of account needs manual verification. Older versions do not understand pending removal markers.
+While the agent works, two or more waiting messages are one row ("2 waiting", the next one, when it goes). It opens with a click and stays open for that task until fewer than two wait. A message you edit keeps it open. With nothing running they are all shown, as before.
+
+A message that couldn't be saved by the engine (not one with a time) stays in the chat under your words, with the reason, how often it was tried, Retry, Edit, Copy and Remove. It is kept on this computer (`notsent:<chat>` in the page's storage) until you send, edit or remove it, also after a restart. It isn't shared with a chat in its own window until that window opens the chat again.
 
 ## Subagents
 
@@ -298,6 +301,23 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - A branch of a chat without a folder gets a new folder. The old files stay where they were, and the agent is told where.
 - A branch doesn't take the pull request, the checks or running programs along.
 - Going on after a limit needs Savrion or its engine to run. With the computer asleep, it goes on when that wakes up.
+
+## Title and panel of a chat
+These parts show only what the engine already reports. Click tests: `node test/task-frame.mjs` (demo `?full&donewhen`, `&pair`, `&clash`, `&folder`).
+- **Branch in the title.** Shown for a branch on GitHub, for your own folder only after a commit from this chat (`commit.done`), and for a copy as "copy of main". The engine doesn't report which branch is open in your folder now, and a copy has no branch of its own until it's pushed. A `branch` field on `Task` would fill this.
+- **Open in editor** opens the files a task changed, one at a time, or shows the folder in Explorer. A whole folder doesn't open as a project, because an editor can run what an agent wrote there. Not seen with a real editor yet.
+- **Done when** takes the points from the last plan of the chat, and how far the work is from the agent's own list of steps. Which points are met isn't known, so they have no tick. The count says so: "2 of 4 steps", not "2 of 4". A plan in an older part of a long chat that isn't loaded doesn't show.
+- **Does it fit**: other tasks are compared after every turn and every 30 seconds, so "No clash with your other tasks" can be up to 30 seconds old. Whether the branch a copy goes into has moved on is only known at the merge ("Checked against main when you merge"). "Up to date with main" needs the engine to compare the copy with the branch before that.
+- **Browser** is a tab of every task in a folder, also before a website runs. Before, it came only once a page or a server was found.
+- There's no "Whole task / this answer" choice above the changes yet, and a copy has no Commit of its own: it merges.
+
+## Code in answers
+- **Open in your editor** opens a block at its line (`a.ts:12` in the name, or the first changed line of a change), and a changed file at its first change. VS Code, Cursor, Windsurf and VSCodium get `--goto file:line:col`, JetBrains `--line`/`--column`, Zed and Sublime Text `file:line:col`, Notepad++ `-n`/`-c`. Visual Studio and Notepad open only the file. Only the arguments are tested (`editors.rs`); no real editor was started. Whether JetBrains counts `--column` from 1 isn't checked. A block whose name has no line opens at the top.
+- A block named after a file has line numbers only when the agent said where it starts (`a.ts:12`); otherwise they could pass for the file's own. A change of several files shows each file's name in a line of its own; Open in your editor is then not offered for the block.
+- **Find in the chat** finds words in the folded part of a long block, but doesn't open the fold to show them.
+- **Ask about this** puts the words as a card above the box, and your message shows them above your words. Underneath they are `>` lines at the top of the message, so the agent gets plain text. `ChatQuote.png` also has a remark of its own under each quote; here one message follows all of them. A `>` line you type yourself becomes a card once an empty line follows it.
+- A name in a block is a file of the project by its shape only; a file that isn't there says so when you open it.
+- A long chat (`?many&codes`) spends most of a scroll on style, before this change too: about 60 ms a screen on a busy computer. Not looked into yet.
 
 ## The browser tab
 

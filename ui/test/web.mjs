@@ -20,7 +20,8 @@ await withEdge(async (p) => {
   const open = async (q, w = 1440, h = 900) => { await p.size(1440, 900); await p.open(`?full&${q}`); await click('.nav.task', 'Fix double'); await until(p, `document.querySelector('.review .bar')`, 'review'); await click('.review .bar .b', 'Chat'); await until(p, `document.querySelector('.dock')`, 'the chat'); await p.size(w, h); await wait(300) }
 
   // Nothing to show: no tab. A link to this computer opens here, another one doesn't.
-  await open('plainly'); assert.equal(await n('[data-tab=web]'), 0)
+  // A task in a folder has the tab, where a website can run. With nothing found yet it says how to begin, and makes nothing.
+  await open('plainly'); await click('[data-tab=web]'); await sees('Type an address above', '.web-n'); assert.equal((await p.run('window.browsed')).filter((x) => x.do === 'open').length, 0, 'no page is opened by itself')
   await open('runs&nobrowser'); assert.equal(await n('[data-tab=web]'), 0); await click('.runs .b', 'Open'); assert.deepEqual(await p.run('window.opened'), ['http://localhost:5173/'])
   await open('site'); assert.equal((await p.run('window.browsed')).length, 0, 'nothing is made before the first use')
   await click('.runs .b', 'Open'); await until(p, `document.querySelector('[data-tab=web][aria-selected=true]')`, 'the tab'); await until(p, fits, 'the page in its place')
