@@ -8,6 +8,22 @@
 2. In File Explorer, enter `%LOCALAPPDATA%` in the address bar. Copy the entire `Savrion` folder to a separate, private location. If you set `SAVRION_DATA`, copy that folder instead.
 3. Back up your project folders and any files you attached from elsewhere too. Savrion may still refer to their original locations.
 
+### The automatic backup
+
+Before 0.1.1 updates the data format, it copies your chats, tasks and settings to a folder next to `Savrion`, named like `Savrion-backup-2026-12-20-153000` (the time is UTC). It keeps the two newest backups and leaves them when you uninstall. To save space, it leaves out copies of your projects (`copies`, `snaps`), files kept before deletion (`aside`) and browser data (`webview`). These stay in the `Savrion` folder.
+
+If the disk doesn’t have room for the backup, or the backup fails, Savrion doesn’t update anything and doesn’t start. It tells you why. Free up some space and open Savrion again. Until then, 0.1.0 can still open your chats.
+
+### Go back to 0.1.0
+
+1. Right-click the Savrion icon in the Windows tray and choose **Quit Savrion**.
+2. In File Explorer, open `%LOCALAPPDATA%`. Rename `Savrion` to `Savrion-0.1.1`.
+3. Rename the newest `Savrion-backup-…` folder to `Savrion`.
+4. Move the folders `copies`, `snaps`, `aside` and `webview` from `Savrion-0.1.1` into `Savrion`, if they’re there.
+5. Install 0.1.0. Setup asks before it installs an older version.
+
+Chats and messages from after the backup are only in `Savrion-0.1.1`. Keep that folder: to use them again, quit Savrion, rename the folders back and install 0.1.1. Don’t edit `format.json` to make 0.1.0 open newer data. It can lose scheduled messages that way.
+
 Check the project, account and permissions before sending an older draft. If Savrion can’t tell which GitHub account and repository an old review belongs to, open **Older local draft** to read it. Copy only what you want to post.
 
 **Notification sounds are off** until you turn them on in **Settings → General → Notification sounds**. 0.1.0 played the usual Windows sound.

@@ -3,6 +3,7 @@
 //! **Raise `FORMAT`** when an older Savrion would lose or break something in the files that a newer one wrote: another meaning,
 //! or a new field in a file that is written as a whole. A new kind of line in a chat needs nothing: an older Savrion leaves it
 //! alone. Old chat files are never rewritten. What has to change for a new number is done in `Engine::open`, before `keep`.
+//! Before that, `backup.rs` copies the data next to it, because an older Savrion can't open it afterwards.
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -50,6 +51,36 @@ fn checked(data: &Path, mine: u64, version: &str) -> Result<Option<Value>, Strin
 /// Check the saved data before opening it, without writing anything.
 pub fn newer(data: &Path, mine: u64, version: &str) -> Option<String> {
     checked(data, mine, version).err()
+}
+
+/// The engine writes this when it left the format alone because it couldn't back up the data first (`backup.rs`). The
+/// window shows what it says.
+pub const WAITS: &str = "backup-needed.txt";
+
+/// The format of the saved data, when this version would change it. Nothing saved yet: nothing to change.
+#[allow(dead_code, reason = "the window only reads")]
+pub fn older(data: &Path, mine: u64) -> Option<u64> {
+    let kept = match checked(data, mine, "") {
+        Ok(Some(kept)) => kept["format"].as_u64(),
+        // The earliest versions didn't write a marker: that is number 1.
+        Ok(None) => ["list.jsonl", "chats", "aside"]
+            .iter()
+            .any(|name| data.join(name).exists())
+            .then_some(1),
+        Err(_) => None,
+    };
+    kept.filter(|&n| n < mine)
+}
+
+/// Why the engine didn't change the format, if it said so after `since`.
+#[allow(dead_code, reason = "only the window shows it")]
+pub fn waits(data: &Path, since: std::time::SystemTime) -> Option<String> {
+    let file = data.join(WAITS);
+    let written = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?;
+    (written >= since)
+        .then(|| std::fs::read_to_string(&file).ok())
+        .flatten()
+        .filter(|text| !text.trim().is_empty())
 }
 
 /// From now on this data is ours.

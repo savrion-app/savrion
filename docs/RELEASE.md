@@ -51,7 +51,7 @@ Compare the result with the verification job summary. Use this same file for the
 The candidate uses **data format 2** for scheduled messages and pending cancellations. The first beta uses format 1 and refuses to open a folder marked format 2. The window and engine also need matching protocol versions. Keep them together.
 
 1. In a disposable Windows environment, use the actual v0.1.0 installer and sample data. Create a chat, a draft and a task with changes. Quit Savrion completely and back up the entire test data folder. Keep the backup private and separate from the installation.
-2. Upgrade with the exact candidate installer. Verify the chat, draft, changes and update preference. Check the draft’s destination. Use the pretend agent for automated tests. Separately, a human tester can schedule a text-only task with a real account, restart and confirm the message waits for review. See [what changed](guide/what-changed.md) for limitations.
+2. Upgrade with the exact candidate installer. Check that `Savrion-backup-<date>` appears next to the data folder and that `engine.log` says what was backed up. Verify the chat, draft, changes and update preference. Check the draft’s destination. Use the pretend agent for automated tests. Separately, a human tester can schedule a text-only task with a real account, restart and confirm the message waits for review. See [what changed](guide/what-changed.md) for limitations.
 3. Separately test a clean installation, first start, project setup, a task, restart and removal. Record any unverified steps before deciding whether to proceed.
 
 ## Sign the update locally
@@ -79,6 +79,6 @@ After publishing, check [both Latest downloads](https://docs.github.com/en/repos
 
 ## If something goes wrong
 
-Withdraw a faulty release and verify what Latest serves. This does not undo installed updates. Provide a corrected build with a higher version for upgraded users. Keep the upgraded folder intact and reinstall a compatible version. Do not remove or lower `format.json` to force the first beta to open newer data. If a rollback test needs format 1, use a separate copy of the pre-upgrade backup. That copy lacks work created after the backup.
+Withdraw a faulty release and verify what Latest serves. This does not undo installed updates. Provide a corrected build with a higher version for upgraded users. Keep the upgraded folder intact and reinstall a compatible version. Do not remove or lower `format.json` to force the first beta to open newer data. If a rollback test needs format 1, use a separate copy of the pre-upgrade backup, or follow [Go back to 0.1.0](guide/what-changed.md#go-back-to-010) with the automatic backup. Either lacks work created after the backup.
 
 For planned key rotation, distribute a build trusting both keys, signed with the old one, before moving to the new key. If the private key is compromised, suspend distribution, warn users, replace the key and arrange a trusted manual installation. Existing installations may still trust the compromised key.
