@@ -143,6 +143,8 @@ await withEdge(async (p) => {
   await part('many tasks', async () => {
     await open('?tasks&still'); await wait(500); assert.ok(await n('.nav.task') < 90, `only what is near: ${await n('.nav.task')}`)
     await p.key('j', { ctrl: true }); await wait(300); assert.ok(await p.run(() => { const r = document.querySelector('.nav.task.on')?.getBoundingClientRect(), b = document.querySelector('.side-l').getBoundingClientRect(); return r && r.top >= b.top && r.bottom <= b.bottom }), 'the opened task is in view')
+    // A project shows its newest under Older. Opened, all of its thousands are in the list, and that is what is scrolled here.
+    await p.run(() => { document.querySelector('.side-l').scrollTop = 0; document.querySelector('.nav.older[aria-expanded=false]').click() }); await wait(300)
     // The first paint after the start draws the planets once, which takes long without a graphics card. That isn't the list.
     await p.run(async () => { document.querySelector('.side-l').scrollTop = 1; await new Promise(requestAnimationFrame) })
     const all = await p.run(async () => { const b = document.querySelector('.side-l'), out = []; await new Promise(requestAnimationFrame); let last = performance.now(); for (let i = 0; i < 40; i++) { b.scrollTop += 700; await new Promise(requestAnimationFrame); const t = performance.now(); out.push(t - last); last = t } return out.sort((x, y) => x - y) })
