@@ -85,7 +85,7 @@ function Moving({ task }: { task: Task }) {
   return <div className="queue still"><div className="q held moving"><Icon n="clock" z={13} /><span title={words}>{words}</span><B k="gho" h={24} off={busy} onClick={() => once(() => tell({ cmd: 'task.move.cancel', args: { task: task.id } }))}>Don’t move</B></div></div>
 }
 // The messages that wait. Not every chat has them, so they come in a file of their own, with the other pieces of a chat.
-export const Queue = piece(() => import('./chat-queue').then((m) => m.Queue))
+export const Queue = piece(() => import('./queued').then((m) => m.Queue))
 // A window handover only copies the composer. Keep dirty rows here until their
 // edits are saved, explicitly discarded or recovered after a row replacement.
 export const editing = new Map<object, string>()

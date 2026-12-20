@@ -140,7 +140,7 @@ await withEdge(async (p) => {
     await p.run(() => document.querySelector('[data-folder]').click())
     await until(p, () => document.querySelector('.menu.projects'), 'folder options')
     await p.run(name => [...document.querySelectorAll('.menu.projects .mi')].find(b => b.innerText.startsWith(name)).click(), name)
-    await until(p, `document.querySelector('[data-folder]').getAttribute('aria-label') === ${JSON.stringify('Folder: ' + (name === 'No folder' ? 'none' : name))}`, 'folder selection')
+    await until(p, `document.querySelector('[data-folder]').getAttribute('aria-label') === ${JSON.stringify('Folder: ' + name)}`, 'folder selection')
   }
   for (const target of ['docs-site', 'No folder', 'missing project']) await check('restore draft for ' + target, async () => {
     await p.open('?full&still&copies')
