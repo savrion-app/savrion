@@ -1,0 +1,190 @@
+# Manual only. Builds ad-hoc signed Mac downloads and keeps them as workflow artifacts.
+# Never makes a release, never publishes, uses no secrets. The default GITHUB_TOKEN can only read.
+# Savrion on Mac is ad-hoc signed, not notarized: no Apple account is involved. See packaging/mac/TESTING.md.
+name: Mac downloads (test build)
+on:
+  workflow_dispatch:
+    inputs:
+      news:
+        type: string
+        description: One line for the unsigned update list (what is new)
+        required: false
+        default: Test build from GitHub Actions. Not a release.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-build-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST: 1.97.0
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  scripts:
+    name: Check the shell scripts and the list maker
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: ShellCheck and POSIX syntax
+        run: |
+          set -euo pipefail
+          command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install --yes --no-install-recommends shellcheck; }
+          shellcheck --version
+          shellcheck --shell=sh packaging/mac/install.sh
+          shellcheck --shell=bash packaging/mac/package.sh
+          dash -n packaging/mac/install.sh
+      - name: Update list tests
+        run: node --test packaging/mac/test-manifest.mjs
+
+  mac:
+    name: Build, sign ad-hoc and pack (${{ matrix.arch }})
+    if: github.event_name == 'workflow_dispatch'
+    needs: scripts
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            triple: aarch64-apple-darwin
+          # Built on the same Apple Silicon runner for Intel Macs. Not started here.
+          - arch: x64
+            triple: x86_64-apple-darwin
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      ARCH: ${{ matrix.arch }}
+      TRIPLE: ${{ matrix.triple }}
+      # The same lowest macOS for both. Rust's own default for Intel is older than Tauri 2 supports.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the runner and install Rust
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS" = macOS
+          test "$(uname -s)" = Darwin
+          sw_vers
+          uname -m
+          xcodebuild -version
+          for tool in codesign spctl hdiutil ditto lipo shasum plutil xattr; do command -v "$tool"; done
+          node --version | awk -F. '{exit !($1 == "v24" && $2 >= 11)}'
+          rustup toolchain install "$RUST" --profile minimal --target "$TRIPLE"
+          rustup default "$RUST"
+          rustc -vV
+      - name: Build the interface before embedding it in the window
+        run: |
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+          test -s ui/dist/index.html
+      - name: Build both programs for ${{ matrix.triple }}
+        run: cargo build --release --locked -j 4 -p engine -p savrion --target "$TRIPLE"
+      - name: Assemble Savrion.app and check it against its inputs
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX")
+          mkdir "$work/app" "$work/out"
+          app="$work/app/Savrion.app"
+          node packaging/mac/bundle.mjs build --reviewed --applications --with "target/$TRIPLE/release" --out "$app"
+          # The exact-content check runs before signing, which changes the programs.
+          node packaging/mac/bundle.mjs check --reviewed --applications --with "target/$TRIPLE/release" --out "$app"
+          plutil -lint "$app/Contents/Info.plist"
+          for name in savrion savrion-engine; do
+            xcrun otool -L "$app/Contents/MacOS/$name"
+          done
+          echo "APP=$app" >> "$GITHUB_ENV"
+          echo "OUT=$work/out" >> "$GITHUB_ENV"
+      - name: Sign ad-hoc, verify, and pack the .dmg and .tar.gz
+        run: bash packaging/mac/package.sh "$APP" "$ARCH" "$OUT"
+      - name: Verify the signature once more and log Gatekeeper's verdict
+        run: |
+          set -uo pipefail
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          # Expected to reject: the app is not notarized. Logged only.
+          spctl -a -vv "$APP" || echo "spctl rejected the app, as expected for an ad-hoc build (exit $?)"
+      - name: Write the unsigned update list
+        env:
+          NEWS: ${{ inputs.news }}
+        run: |
+          set -euo pipefail
+          news=$(mktemp "$RUNNER_TEMP/news.XXXXXXXX")
+          printf '%s\n' "$NEWS" > "$news"
+          node packaging/mac/manifest.mjs --arch "$ARCH" --archive "$OUT/Savrion-macos-$ARCH.tar.gz" \
+            --app "$APP" --news "$news" --out "$OUT/macos-$ARCH.unsigned.json"
+      - name: Summary
+        run: |
+          {
+            echo "### Savrion for Mac, $ARCH (ad-hoc signed, not notarized, not a release)"
+            echo "Source $GITHUB_SHA"
+            echo '```'
+            cat "$OUT/SHA256SUMS-$ARCH.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: savrion-macos-${{ matrix.arch }}
+          path: ${{ env.OUT }}/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  # No checkout and no execution of downloaded files in this job.
+  checksums:
+    name: One SHA256SUMS.txt for both
+    needs: mac
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: savrion-macos-*
+          merge-multiple: true
+          digest-mismatch: error
+          path: dist
+      - name: Check each file and combine the lists
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          for arch in arm64 x64; do
+            sha256sum --check --strict "SHA256SUMS-$arch.txt"
+            test -s "macos-$arch.unsigned.json"
+          done
+          cat SHA256SUMS-arm64.txt SHA256SUMS-x64.txt | LC_ALL=C sort -k2 > SHA256SUMS.txt
+          rm SHA256SUMS-arm64.txt SHA256SUMS-x64.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 4
+          ls -l
+          {
+            echo "### Savrion for Mac: SHA256SUMS.txt (test build, not a release)"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: savrion-macos-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

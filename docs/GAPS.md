@@ -373,6 +373,7 @@ If setup falls back to an older version, that version still uses its own startup
 - On Mac the Dock’s Quit action can bypass the busy-agent prompt. The pinned runtime exposes only a final notification for this path. Use Command-Q or the application menu to check for active agents first. Test both paths on a Mac.
 - Mac shortcuts and browser routing passed simulated checks. Dock reopen, Command-Q while busy, Command shortcuts, detached chats and profile isolation still need a native Mac run. Custom data folders require macOS 14 or later. Moving such a folder changes its WebKit profile, so prior drafts may be unavailable.
 - macOS and Linux don't look for updates.
+- Mac downloads: the manual workflow `mac-build.yml` builds ad-hoc signed `.dmg` and `.tar.gz` files for Apple Silicon and Intel, with `SHA256SUMS.txt` and an unsigned update list. Neither the workflow nor `packaging/mac/install.sh` has run on a Mac yet. The Intel build is never started. Follow `packaging/mac/TESTING.md`.
 - `packaging/test-update.mjs` doesn't run on GitHub yet, only by hand.
 - No "skip this version": only looking can be switched off.
 
