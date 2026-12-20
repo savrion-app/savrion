@@ -44,7 +44,7 @@ type Props = {
   id: string; label: string; hint: string; run: boolean; /** Stop is there, also when it doesn't work, such as while a question waits. */ halts?: boolean; value: Choice; fixed: boolean; set: (c: Partial<Choice>) => void
   /// Gives true when the text was taken. Otherwise it stays in the box. `late`: it's a message of its own, never the answer to the open question.
   /// `hold`: it waits for a time or for a limit.
-  send: (text: string, files: string[], when: When, late: boolean, hold?: Hold | null, helper?: string) => Promise<boolean>
+  send: (text: string, files: string[], when: When, late: boolean, hold?: Hold | null, helper?: string, send?: string) => Promise<boolean>
   accounts?: PickAccount
   stop?: () => void; context?: Context | null; lead?: ReactNode; above?: ReactNode; down?: boolean
   /// The part of the question that is open now. `free`: words can be its answer.
@@ -56,7 +56,8 @@ type Props = {
 /// What isn't sent yet. `born`: the question that was open when you began, because only then it can be the answer to it.
 export type Draft = { damaged?: ReturnType<typeof draftFiles>['damaged']; helper?: Helper; text: string; files: string[]; texts: Record<string, string>; born: string | null }
 // In this page the box shows only the next draft. After a restart both are editable, never sent automatically.
-type Pending = { first: Draft; next: Draft; scheduled?: string; starting?: boolean; origin?: Destination; separate?: boolean; atRisk?: () => boolean }
+// `send`: the ID of a new task's send. The engine keeps it on the task, and a recovery copy of it has it as its `id`.
+type Pending = { first: Draft; next: Draft; scheduled?: string; starting?: boolean; origin?: Destination; at?: string; send?: string; separate?: boolean; atRisk?: () => boolean }
 const pending = new Map<string, Pending>()
 // The reply still blocks a second send, but a different draft owns its own box.
 function composing(id: string) {
@@ -118,14 +119,14 @@ function store(id: string, d: Draft, change?: Hold | null, durable = false, wher
     // Keep an unacknowledged message recoverable without mixing its time,
     // account or helper into the next request.
     sending.separate = true
-    separate(sending.first)
+    separate(sending.first, sending.send, sending.origin, sending.at)
     change ??= null
   }
   if (sending) {
     sending.next = d
     if (sending.starting && !sending.separate && (d.text || d.files.length)) {
       sending.separate = true
-      separate(sending.first)
+      separate(sending.first, sending.send, sending.origin, sending.at)
     }
     if (!sending.separate) {
       // An empty editor may already be showing a different account.
@@ -439,9 +440,9 @@ export function Composer(p: Props) {
     put({ text: '', files: [], texts: {}, damaged: undefined }); sent(p.id); setFull(false); setOpen(null); setMenu(null); if (waits) putHold(null)
     // Overview and New task share this draft, even while the first send is pending.
     const request: Pending = { first: was, next: d.current, scheduled: saved.version ?? undefined,
-      starting: newTask && saved.version === null, origin: newTask ? where.current : undefined }
+      starting: newTask && saved.version === null, origin: newTask ? where.current : undefined, at: new Date().toISOString(), send: newTask ? crypto.randomUUID() : undefined }
     pending.set(p.id, request)
-    const ok = await p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits, helper?.id).catch(() => false)
+    const ok = await p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits, helper?.id, request.send).catch(() => false)
     sending.current = false
     // A reply from before a window handoff can't clear its edits or settle a newer send.
     if (pending.get(p.id) !== request) return
@@ -455,14 +456,14 @@ export function Composer(p: Props) {
         put(request.first)
         putHold(waits)
         save()
-      } else if (!ok && !sameDraft(draft(p.id), request.first)) { separate(request.first); settled(false) }
+      } else if (!ok && !sameDraft(draft(p.id), request.first)) { separate(request.first, request.send, request.origin, request.at); settled(false) }
       return
     }
     const box = boxes.get(p.id)
     if (box && !ok && request.starting && !request.scheduled &&
         JSON.stringify(request.origin) !== JSON.stringify(box.where.current)) {
       // The destination changed before a second draft was typed or saved.
-      separate(request.first)
+      separate(request.first, request.send, request.origin, request.at)
       settled(false)
       if (sameDraft(draft(p.id), request.first)) box.finish()
       return

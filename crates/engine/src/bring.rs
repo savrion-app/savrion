@@ -439,6 +439,7 @@ fn task_of(
         goes_on: None,
         head: None,
         behind: None,
+        send: None,
     }
 }
 

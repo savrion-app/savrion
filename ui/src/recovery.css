@@ -1,0 +1,61 @@
+/* A message kept aside (recovery-card.tsx). Shades instead of lines: the card is the box colour, the words sit on the ground colour. */
+.rcs { width: 100%; max-width: var(--box); margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; container: rcs / inline-size; text-align: start;
+  interpolate-size: allow-keywords; transition: height 320ms var(--ease), margin-top 320ms var(--ease) }
+/* The space opens smoothly, so what is below glides down instead of jumping when the cards arrive. */
+@starting-style { .rcs { height: 0; margin-top: 0 } }
+[data-motion] .rcs { transition: none }
+.rc { position: relative; padding: 14px 16px 12px 14px; border-radius: calc(14px * var(--rad)); box-shadow: var(--boxs);
+  background: radial-gradient(90% 120% at 0 0, color-mix(in oklab, var(--on-0) 9%, transparent), transparent 62%), var(--boxc);
+  animation: rise 360ms var(--ease) calc(var(--n) * 70ms) backwards }
+/* Leaving: it fades, then the space closes, so the cards below slide up instead of jumping. */
+.rc { interpolate-size: allow-keywords }
+.rc.leaving { animation: rc-out 260ms var(--ease) forwards; pointer-events: none; overflow: hidden }
+@keyframes rc-out { 40% { opacity: 0; transform: scale(.985) } to { opacity: 0; transform: scale(.985); height: 0; padding-block: 0; margin-bottom: -10px } }
+
+.rc-h { display: flex; align-items: flex-start; gap: 12px }
+.rc-mark { position: relative; flex: none; width: 32px; height: 32px; border-radius: calc(10px * var(--rad)); display: grid; place-items: center; color: #fff;
+  background: linear-gradient(150deg, var(--on-0), var(--on-1)); box-shadow: 0 2px 10px color-mix(in oklab, var(--on-0) 35%, transparent) }
+.rc-mark.sm { width: 26px; height: 26px; border-radius: calc(8px * var(--rad)) }
+/* Not confirmed yet: the mark breathes slowly. */
+.rc-mark.live::after { content: ''; position: absolute; inset: 0; border-radius: inherit; animation: rc-ping 2.8s var(--ease) infinite }
+@keyframes rc-ping { from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--on-0) 55%, transparent) } 70%, to { box-shadow: 0 0 0 10px transparent } }
+[data-motion] .rc-mark.live::after, [data-motion] .rc, [data-motion] .rc-to { animation: none }
+.rc-t { flex: 1; min-width: 0; padding-top: 1px } .rc-t h3 { font-size: 15rem; line-height: 20rem; font-weight: 600; color: var(--t) }
+.rc-t p { margin-top: 2px; font-size: 13rem; line-height: 18rem; color: var(--s) }
+.rc-h time { flex: none; padding-top: 2px; font-size: 12rem; color: var(--d); font-variant-numeric: tabular-nums; white-space: nowrap }
+
+/* One shade inside the card: your words, like a message in the chat. Where it went and the steps sit on the card. */
+.rc-q, .rc-to, .rc-a { margin-left: 44px }
+.rc-q { margin-top: 12px; padding: 11px 14px 11px; border-radius: calc(12px * var(--rad)); background: var(--p) }
+[data-theme=light] .rc-q { background: var(--r) }
+.rc-q:has(textarea:focus-visible) { outline: 2px solid var(--blu); outline-offset: 1px }
+.rc-q textarea { display: block; width: 100%; min-height: 0; max-height: 168rem; field-sizing: content; padding: 0; border: 0; resize: none; background: none; color: var(--t);
+  font: 400 14rem/21rem var(--sans); overflow-y: auto; user-select: text; scrollbar-width: thin; scrollbar-color: var(--bar) transparent }
+.rc-q:not(.clamp) textarea { max-height: 50vh }
+.rc-q.clamp textarea { max-height: 126rem; overflow: hidden; mask-image: linear-gradient(#000 calc(100% - 44rem), transparent) }
+.rc-more { display: inline-flex; align-items: center; gap: 4px; margin: 6px 0 0 -6px; padding: 2px 6px; border-radius: calc(6px * var(--rad)); font-size: 12.5rem; font-weight: 500; color: var(--s) }
+.rc-more:hover { background: var(--h); color: var(--t) } .rc-more .i { transition: rotate 200ms var(--ease) } .rc-more[aria-expanded=true] .i { rotate: 180deg }
+.rc-q .chips { padding: 10px 0 0 } .rc-q > .chips:first-child { padding-top: 0 }
+.rc-q .chip { background: var(--f) } [data-theme=light] .rc-q .chip { background: var(--p) }
+.rc-disk { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0 44px; padding: 8px 12px; border-radius: calc(10px * var(--rad)); background: color-mix(in oklab, var(--amf) 12%, transparent); font-size: 12.5rem; line-height: 18rem; color: var(--t) } .rc-disk .i { flex: none; margin-top: 2px; color: var(--amf) }
+.rc-bad { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5rem; color: var(--s) } .rc-bad .i { color: var(--amf) }
+
+/* Where it went: the task it started, or where it was going. */
+.rc-to { display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 10px; padding-left: 2px; font-size: 12.5rem; line-height: 18rem; color: var(--d); animation: rise 300ms var(--ease) backwards }
+.rc-to > span:first-child { flex: none } .rc-to > .i, .rc-to > svg { flex: none }
+.rc-to b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--s) } .rc-to.task b { flex: 0 1 auto; color: var(--t) }
+.rc-m { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .rc-m::before { content: '·'; margin-right: 7px }
+
+.rc-a { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px }
+.rc .b:not(.only) { padding: 0 12px } .rc .b.has { padding-left: 10px } .rc .b.gho.has { padding-left: 8px }
+.rc .b.gho .i { color: var(--d) } .rc .b.gho:hover .i { color: var(--t) }
+/* The one next step, in the colour of the send button. */
+.b.pri.rc-go { color: #fff; background: linear-gradient(150deg, color-mix(in oklab, var(--on-0) 92%, #fff), var(--on-1)); box-shadow: 0 1px 0 rgba(255, 255, 255, .14) inset, 0 3px 12px -2px color-mix(in oklab, var(--on-0) 55%, transparent) }
+.b.pri.rc-go:hover { filter: brightness(1.1) } [data-theme=light] .b.pri.rc-go:hover { filter: brightness(1.06) }
+.b.pri.rc-go .i:last-child:not(:first-child) { margin-right: -2px; transition: translate 200ms var(--ease) } .b.pri.rc-go:hover .i:last-child:not(:first-child) { translate: 2px }
+
+@container rcs (max-width: 470px) { .rc-q, .rc-to, .rc-a, .rc-disk { margin-left: 0 } }
+
+/* In the chat the message started. */
+.rc-check { gap: 8px 12px } .rc-ct { flex: 1 1 260rem; min-width: 0; display: grid } .rc-ct b { font-size: 13.5rem } .rc-ct small { font-size: 12.5rem; color: var(--s) }
+@media (forced-colors: active) { .rc, .rc-q { border: 1px solid CanvasText } .rc-mark { forced-color-adjust: none } }

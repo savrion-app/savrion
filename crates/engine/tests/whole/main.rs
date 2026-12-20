@@ -891,6 +891,7 @@ async fn privacy_an_unsaved_task_does_not_claim_a_draft_attachment() {
         works: None,
         after_plan: None,
         account: None,
+        send: None,
     };
     let list = std::fs::File::open(p.data().join("list.jsonl")).unwrap();
     list.lock().unwrap();
@@ -904,6 +905,64 @@ async fn privacy_an_unsaved_task_does_not_claim_a_draft_attachment() {
     };
     assert_eq!(std::fs::read_to_string(owner).unwrap().trim(), task.id);
     assert_eq!(std::fs::read_to_string(file).unwrap(), "draft");
+}
+
+/// The window finds the task of a send by its ID after a crash, also once the task is renamed.
+#[tokio::test]
+async fn the_send_id_comes_back_with_the_task() {
+    let p = Place::new();
+    let engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let mut call = start_call(&project, "fix it", Setting::AskMe);
+    if let Call::TaskStart { send, .. } = &mut call {
+        *send = Some("send-now".into());
+    }
+    let Ok(Reply::Task { task: now }) = w.ask(call).await else {
+        panic!()
+    };
+    assert_eq!(now.send.as_deref(), Some("send-now"));
+    let later = crate::time::millis(&crate::time::after(3_600_000)).unwrap();
+    let call = Call::TaskSchedule {
+        subagent_model: None,
+        project: project.id.clone(),
+        text: "later".into(),
+        files: vec![],
+        agent: AgentKind::Fake,
+        model: None,
+        effort: None,
+        setting: Setting::AskMe,
+        at: later,
+        works: Some(WorksIn::Copy),
+        after_plan: None,
+        account: Some(String::new()),
+        send: Some("send-later".into()),
+    };
+    let Ok(Reply::Task { task: held }) = w.ask(call).await else {
+        panic!()
+    };
+    assert_eq!(held.send.as_deref(), Some("send-later"));
+    let plain = w.start_task(&project, "no id", Setting::AskMe).await;
+    w.allow_all(&now.id, TaskState::Ready).await;
+    let call = Call::TaskSet {
+        task: now.id.clone(),
+        title: Some("Another name".into()),
+        setting: None,
+        model: None,
+        effort: None,
+    };
+    let Ok(Reply::Task { task }) = w.ask(call).await else {
+        panic!()
+    };
+    assert_eq!((task.title.as_str(), task.send.as_deref()), ("Another name", Some("send-now")));
+    drop((w, engine));
+    let _engine = p.start("50");
+    let w = p.window().await;
+    let send = |id: &Id| w.tasks[id].send.clone();
+    assert_eq!(send(&now.id).as_deref(), Some("send-now"));
+    assert_eq!(send(&held.id).as_deref(), Some("send-later"));
+    assert_eq!(send(&plain), None);
+    assert_eq!(w.tasks[&now.id].title, "Another name");
 }
 
 #[tokio::test]

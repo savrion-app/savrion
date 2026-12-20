@@ -10,6 +10,8 @@ await withEdge(async p => {
     window.heard = r => {
       if (['task.start', 'task.send', 'task.schedule'].includes(r.cmd)) starts.push(r.cmd)
       if (r.cmd !== 'task.start') return
+      // The send ID outlives the renderer, so the copy can be checked against it.
+      localStorage.setItem('test:send', r.args.send ?? '')
       const enqueue = window.queueMicrotask.bind(window)
       window.queueMicrotask = fn => {
         if (String(fn).includes('structuredClone')) window.waitingForReply = true
@@ -62,10 +64,30 @@ await withEdge(async p => {
       await p.open('?full&still&accounts&keep', true)
       await until(p, () => document.querySelector('.start .box textarea'), 'reopened editor')
       assert.equal(await p.run(() => document.querySelector('.start .box textarea').value), follow)
+      // The cards load with their own small script, right after the editor.
+      await until(p, () => document.querySelector('[data-recovered-start]'), 'recovery card')
       assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] textarea')].map(e => e.value)), ['Check this example'])
-      assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] p')].map(e => e.textContent)), attachment ? ['example.txt'] : [])
+      assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] .chip-m > span')].map(e => e.textContent)), attachment ? ['example.txt'] : [])
       assert.equal(await p.run(() => localStorage.getItem('draft:new:files')), null)
-      assert.match(await p.run(() => document.querySelector('[data-recovered-start] summary').textContent), /Check whether the task started/)
+      // The kept copy has the ID that went with task.start, so a task that began finds it.
+      const sent = await p.run(() => localStorage.getItem('test:send'))
+      assert.match(sent, /^[0-9a-f-]{36}$/)
+      assert.deepEqual(await p.run(() => Object.keys(localStorage).filter(k => k.startsWith('draft:starting:copy:')).map(k => JSON.parse(localStorage[k]).id)), [sent])
+      if (restart === 0) {
+        // Right after the crash the engine may still be starting the task: nothing that could send it twice.
+        await until(p, () => document.querySelector('[data-recovered-start] h3')?.textContent === 'Still starting', 'still starting')
+        assert.ok(await p.run(() => ![...document.querySelectorAll('[data-recovered-start] button')].some(b => b.innerText === 'Put back in the box')))
+        // Later: move the copy's time back past the moment the task would surely be there.
+        await p.run(() => {
+          const back = c => ({ ...c, at: new Date(Date.parse(c.at) - 180_000).toISOString() })
+          for (const k of Object.keys(localStorage).filter(k => k.startsWith('draft:starting:copy:'))) localStorage[k] = JSON.stringify(back(JSON.parse(localStorage[k])))
+          if (localStorage['draft:starting']) localStorage['draft:starting'] = JSON.stringify(JSON.parse(localStorage['draft:starting']).map(back))
+        })
+        continue
+      }
+      // The pretend engine starts empty again, so no task has this message.
+      assert.match(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), /wasn.t sent/)
+      assert.ok(await p.run(() => [...document.querySelectorAll('[data-recovered-start] button')].some(b => b.innerText === 'Put back in the box')))
       assert.equal(await p.run(() => localStorage.getItem('draft:interrupted')), null)
       assert.deepEqual(await p.run(() => window.starts), [])
     }

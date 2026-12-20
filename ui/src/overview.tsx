@@ -511,13 +511,13 @@ function DayOne() {
       {full ? <B k="pri" onClick={() => go({ at: 'new', project: resume?.project ?? p?.id })}>{resume ? 'Continue your draft' : 'New task'}</B> :
       <Composer key="new" id="new" unavailable={!ready || !!missingModel} project={p?.id} draftWorks={p ? works ?? p.works ?? 'folder' : 'alone'} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} down set={(c) => { const n = { ...now, ...c }; if (c.agent) setPicked(true); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }} above={<ModeLine setting={now.setting} />}
         lead={<FolderPick p={p} set={setPid} />}
-        send={async (text, files, _when, _late, hold, helper) => {
+        send={async (text, files, _when, _late, hold, helper, send) => {
           if (!ready) { say('Choose an agent that is ready to start'); return false }
           if (missingModel) { say('This model is unavailable. Choose another model.'); return false }
           const request = navigationRequest()
           // Another window can replace the ordinary draft while Overview waits too.
           const follow = !hold && scheduledVersion() === null ? followStart() : null
-          const r = await startMessage({ ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account: '', after_plan: afterPlan(), works: p ? works ?? p.works ?? 'folder' : 'alone' }, hold)
+          const r = await startMessage({ ...(helper && { subagent_model: helper }), ...(send && { send }), project: p?.id ?? '', text, files, ...now, account: '', after_plan: afterPlan(), works: p ? works ?? p.works ?? 'folder' : 'alone' }, hold)
           follow?.finish(r?.is === 'task' ? r.task.id : undefined)
           if (r?.is !== 'task') return false
           if (!world.tasks.has(r.task.id)) world.tasks.set(r.task.id, r.task)
@@ -528,8 +528,8 @@ function DayOne() {
           }
           return true
         }} />}
-      <RecoveredStarts />
       {!full && p && <WorksPick works={works ?? p.works ?? 'folder'} set={setWorks} />}
+      <RecoveredStarts />
       {/* A folder isn't a step: without one everything works. So there is only a count while an agent isn't ready. */}
       <h2 className="ov-h">{rows.every(([ok]) => ok) ? <span>Ready</span> : <><span>Set up</span><em>{rows.filter(([ok]) => ok).length} of {rows.length}</em><i className="ov-segs" aria-hidden>{rows.map(([ok], i) => <i key={i} className={ok ? 'in' : undefined} />)}</i></>}</h2>
       {rows.map(([ok, t, s, b], i) => <div key={i} className="ov-set">{ok ? <Mark s="ready" /> : <svg className="i" role="img" aria-label="Not yet" width="14rem" height="14rem" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.4" stroke="var(--chk)" strokeWidth="1.2" /></svg>}<b title={t}>{t}</b><span title={s}>{s}</span>{b}</div>)}

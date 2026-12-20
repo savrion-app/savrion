@@ -44,8 +44,9 @@ await withEdge(async p => {
       await until(p, () => document.querySelector('.start textarea')?.value === 'Another account', 'replacement restored')
       assert.deepEqual(await p.run(() => [localStorage['draft:new:destination'], localStorage['draft:scheduled-new']]), expected)
       assert.equal(await p.run(() => !!document.querySelector('.start .box .chip')), false)
+      await until(p, () => document.querySelector('[data-recovered-start]'), 'recovery card')
       assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start]')].map(e => [
-        e.querySelector('textarea')?.value, [...e.querySelectorAll('p')].map(f => f.textContent),
+        e.querySelector('textarea')?.value, [...e.querySelectorAll('.chip-m')].map(f => f.title),
       ])), [['My original and local edits', ['C:\\sample\\local.txt']]], 'keep the unsaved draft once and separate from the other account')
     }
     if (mode === 'reload') await p.open(query + '&keep', true)

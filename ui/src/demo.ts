@@ -487,7 +487,7 @@ async function answer(r: Request): Promise<Reply> {
       if (r.cmd === 'task.schedule' && !(r.args.at > Date.now())) no('other', 'Choose a time in the future or select Don’t wait.')
       const queue: Task['queue'] = r.cmd === 'task.schedule' ? [{ id: id('u'), text: r.args.text, files: r.args.files, when: 'when_done', schedule: { at: r.args.at, review: !on('automaticSchedule'), revision: id('revision'), after_plan: r.args.setting === 'plan_first' ? r.args.after_plan ?? 'on_its_own' : null } }] : []
       const p = world.projects.find((x) => x.id === r.args.project) ?? null, words = r.args.text.split(/\s+/).slice(0, 6).join(' ')
-      const n = task(p, words || 'New task', r.args.agent, { model: r.args.model, effort: r.args.effort, account: r.args.account ?? '', setting: r.args.setting as Setting, queue, state: queue.length ? 'answered' : 'starting', subagent_model: r.args.subagent_model, ...folderOf.begins(r.args.project, r.args.works) }); if (r.args.after_plan) afters.set(n.id, r.args.after_plan); if (!queue.length) void setupOf.begins(n, r.args.text, r.args.files, () => void play(n, r.args.text, r.args.files))
+      const n = task(p, words || 'New task', r.args.agent, { model: r.args.model, effort: r.args.effort, account: r.args.account ?? '', setting: r.args.setting as Setting, queue, state: queue.length ? 'answered' : 'starting', subagent_model: r.args.subagent_model, ...(r.args.send && { send: r.args.send }), ...folderOf.begins(r.args.project, r.args.works) }); if (r.args.after_plan) afters.set(n.id, r.args.after_plan); if (!queue.length) void setupOf.begins(n, r.args.text, r.args.files, () => void play(n, r.args.text, r.args.files))
       return { is: 'task', task: copyTask(n) }
     }
     case 'queue.promote': case 'task.send': {

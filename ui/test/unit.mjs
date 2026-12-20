@@ -1016,4 +1016,69 @@ test('a message that couldn’t be sent is kept for a restart, and gone once sen
   again.unsent(null, again.mine[0]); assert.deepEqual(new store.Chat(t).mine, [])
 })
 
+test('a kept first message finds only the task it started', async () => {
+  const { startedBy } = await load('recovery-card.tsx'), { world } = store
+  const was = new Map(world.tasks), ready = world.ready, at = Date.parse('2026-12-20T14:00:00Z')
+  const task = (id, title, created, o = {}) => world.tasks.set(id, { id, title, created: new Date(created).toISOString(), project: 'p1', agent: 'claude', deleted: null, ...o })
+  try {
+    world.tasks.clear()
+    const copy = { text: '\n  On mobile, the menu covers the headline and everything below it moves down too far.\nMore', files: [], at: new Date(at).toISOString(), where: { project: 'p1' } }
+    world.ready = false
+    assert.equal(startedBy(copy), undefined, 'the list is not there yet')
+    world.ready = true
+    assert.equal(startedBy(copy), null)
+    task('old', 'On mobile, the menu covers the headline and everything below…', at - 3600_000)
+    task('elsewhere', 'On mobile, the menu covers the headline and everything below…', at + 5000, { project: 'p2' })
+    task('too-late', 'On mobile, the menu covers the headline and everything below…', at + 600_000)
+    task('codex', 'On mobile, the menu covers the headline and everything below…', at + 2000, { agent: 'codex' })
+    // Older, in another folder, minutes later, or for another agent: no task began with it, so it wasn't sent.
+    assert.equal(startedBy({ ...copy, where: { project: 'p1', agent: 'claude' } }), null, 'older, other folder, too late or other agent')
+    world.tasks.delete('codex')
+    // A task from that moment and place with other words, maybe renamed since, or one deleted since: Savrion can't tell.
+    task('gone', 'On mobile, the menu covers the headline and everything below…', at + 2000, { deleted: new Date(at).toISOString() })
+    assert.equal(startedBy(copy), undefined, 'deleted since')
+    world.tasks.delete('gone')
+    task('other', 'Fix the spacing', at + 1000)
+    assert.equal(startedBy(copy), undefined, 'other words from that moment')
+    task('later', 'On mobile, the menu covers the headline and everything below…', at + 9000)
+    task('it', 'On mobile, the menu covers the headline and everything below…', at + 3000)
+    assert.equal(startedBy(copy)?.id, 'it')
+    assert.equal(startedBy({ ...copy, where: { project: 'p1', agent: 'claude' } })?.id, 'it')
+    assert.equal(startedBy({ ...copy, at: undefined }), undefined, 'older copies have no time')
+    world.tasks.clear()
+    assert.equal(startedBy({ text: '', files: ['C:\\pics\\header.png'], at: copy.at, where: null }), null)
+    task('file', 'header.png', at + 100, { project: '' })
+    assert.equal(startedBy({ text: '', files: ['C:\\pics\\header.png'], at: copy.at, where: null })?.id, 'file')
+  } finally { world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v); world.ready = ready }
+})
+
+test('a kept first message finds its task by the send ID first', async () => {
+  const { startedBy } = await load('recovery-card.tsx'), { world } = store
+  const was = new Map(world.tasks), ready = world.ready, at = Date.parse('2026-12-20T14:00:00Z')
+  const task = (id, title, created, o = {}) => world.tasks.set(id, { id, title, created: new Date(created).toISOString(), project: 'p1', agent: 'claude', deleted: null, ...o })
+  const copy = { id: 'send-1', text: 'Fix the login button on the settings page', files: [], at: new Date(at).toISOString(), where: { project: 'p1', agent: 'claude' } }
+  try {
+    world.tasks.clear()
+    world.ready = true
+    // Renamed since, and made later than the words-and-time window allows: the ID still finds it.
+    task('renamed', 'Login button', at + 600_000, { send: 'send-1' })
+    task('look-alike', 'Fix the login button on the settings page', at + 1000, { send: 'send-2' })
+    assert.equal(startedBy(copy)?.id, 'renamed', 'by ID, also after a rename')
+    world.tasks.delete('renamed')
+    // A task with another send's ID came from that send: not this one, and no doubt either.
+    assert.equal(startedBy(copy), null, 'only tasks of other sends')
+    // An engine from before send IDs: the same words, place and time still find it.
+    task('older-engine', 'Fix the login button on the settings page', at + 2000)
+    assert.equal(startedBy(copy)?.id, 'older-engine', 'falls back without an ID on the task')
+    const { id: _, ...noId } = copy
+    assert.equal(startedBy(noId)?.id, 'older-engine', 'a copy from before send IDs')
+    world.tasks.set('older-engine', { ...world.tasks.get('older-engine'), title: 'Something else' })
+    assert.equal(startedBy(copy), undefined, 'a renamed task without an ID: Savrion can’t tell')
+    task('by-id', 'Something else too', at + 1500, { send: 'send-1', deleted: new Date(at + 9000).toISOString() })
+    assert.equal(startedBy(copy)?.id, 'by-id', 'the ID is sure, even for a deleted task')
+    world.ready = false
+    assert.equal(startedBy(copy), undefined, 'the list is not there yet')
+  } finally { world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v); world.ready = ready }
+})
+
 test('the test server closes', () => vite.close())

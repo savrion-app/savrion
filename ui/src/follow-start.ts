@@ -34,9 +34,10 @@ export function followStart() {
   let accepted: { id: string; before: Draft; last: Draft } | undefined
   let recovery: ReturnType<typeof keepFollowUp> | undefined
   let saved = version()
-  const token = crypto.randomUUID()
+  // The send ID: a copy kept after a crash has it, and the engine keeps it on the task it started.
+  const token = request.send ?? crypto.randomUUID(), at = request.at ?? new Date().toISOString()
   const record = () => {
-    if (saved && !keep.set(interrupted, { token, text: first.text, follow, context: saved.slice(1) })) say('Check your draft before sending again if the app closes')
+    if (saved && !keep.set(interrupted, { token, text: first.text, follow, context: saved.slice(1), at })) say('Check your draft before sending again if the app closes')
   }
   record()
   const changed = () => {
@@ -58,7 +59,7 @@ export function followStart() {
         const { id, before, last } = accepted
         if (recovery) { recovery(text); return }
         if (elsewhere(id) || boxes.has(id) || pending.has(id) || !sameDraft(draft(id), last)) {
-          recovery = keepFollowUp(text)
+          recovery = keepFollowUp(text, null, undefined, id)
           return
         }
         accepted.last = { ...before, text: text ? joined(before.text, text) : before.text }
@@ -81,7 +82,7 @@ export function followStart() {
         const before = draft(task)
         accepted = { id: task, before, last: before }
         if (follow) {
-          if (elsewhere(task)) recovery = keepFollowUp(follow)
+          if (elsewhere(task)) recovery = keepFollowUp(follow, null, undefined, task)
           else if (!giveBack(task, follow, []) && !rescue(task, before, joined(before.text, follow))) {
             if (!request.separate && !changed() && keep.get('draft:new', '') === request.first.text) {
               // Both writes failed. A retry may clear only this exact old draft.
@@ -94,7 +95,7 @@ export function followStart() {
         }
       }
       if (request.separate || !changed()) return false
-      if (!task) separate(request.first)
+      if (!task) separate(request.first, token, request.origin, at)
       request.separate = true
       return true
     },
@@ -104,7 +105,7 @@ export function followStart() {
 // A reply can be lost when Windows closes the renderer. Only the main window
 // may split an exact snapshot. A different account or newer edit takes priority.
 export function recoverInterrupted() {
-  const mark = keep.get<{ token: string; text: string; follow: string; context: unknown[]; detaching?: boolean } | null>(interrupted, null)
+  const mark = keep.get<{ token: string; text: string; follow: string; context: unknown[]; detaching?: boolean; at?: string } | null>(interrupted, null)
   if (!mark || typeof mark.token !== 'string' || !mark.token || typeof mark.text !== 'string' || typeof mark.follow !== 'string' || !Array.isArray(mark.context)) return
   const now = version()
   if (!now) return
@@ -124,8 +125,10 @@ export function recoverInterrupted() {
   if (prior) {
     if (prior.text !== mark.text || (!detached && JSON.stringify(prior.files) !== JSON.stringify(d.files))) return
   } else {
-    const ok = separate({ text: mark.text, files: d.files }, mark.token)
-    settled(false)
+    let where = null
+    try { where = JSON.parse(String(mark.context[1])) } catch { /* no destination */ }
+    const ok = separate({ text: mark.text, files: d.files }, mark.token, where, typeof mark.at === 'string' ? mark.at : null)
+    settled(false, false)
     if (!ok) return
   }
   // A rollback can also fail. Detach the original files before changing the

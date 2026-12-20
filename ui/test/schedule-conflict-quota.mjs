@@ -55,6 +55,7 @@ await withEdge(async p => {
   const check = async () => {
     await until(p, () => document.querySelector('.start textarea')?.value === 'Different account', 'replacement restored')
     assert.deepEqual(await p.run(() => [localStorage['draft:new:destination'], localStorage['draft:scheduled-new']]), expected)
+    await until(p, () => document.querySelector('[data-recovered-start]'), 'recovery card')
     assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] textarea')].map(e => e.value)),
       ['Local draft with unsaved edits'])
   }

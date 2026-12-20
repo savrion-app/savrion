@@ -606,6 +606,7 @@ mod tests {
             goes_on: None,
             head: None,
             behind: None,
+            send: None,
         }
     }
 

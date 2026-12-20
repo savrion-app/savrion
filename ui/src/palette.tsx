@@ -267,7 +267,7 @@ const near = (text: string, q: string) => { const t = text.replace(/\s+/g, ' ').
 
 function Window({ close }: { close: () => void }) {
   useWorld(); useSignal(sAny)
-  const [text, setText] = useState(''), [at, setAt] = useState(0), input = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), alt = useRef<(() => void)[]>([])
+  const [text, setText] = useState(() => { const t = search.text ?? ''; search.text = undefined; return t }), [at, setAt] = useState(0), input = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), alt = useRef<(() => void)[]>([])
   const q = text.trim(), p = here(), v = view(), open = 'task' in v && v.task ? world.tasks.get(v.task) : undefined, heard = useSaid(q), [every, setEvery] = useState('')
   // The files are those of the open task when it works in this project. Otherwise those of the project's folder.
   const mine = open && p && open.project === p.id && !open.deleted ? open : undefined, files = useFiles(q, p?.id, mine?.id ?? null), sets = useSettingsIndex()

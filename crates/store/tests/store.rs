@@ -34,6 +34,29 @@ fn scheduled_first_message_is_not_a_legacy_sendable_queue_entry() {
     assert_eq!(serde_json::to_value(&saved.queue[0]).unwrap()["schedule"]["revision"], "draft");
 }
 
+#[test]
+fn the_send_id_of_a_task_is_kept_and_old_rows_have_none() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let mut sent = task("sent");
+    sent.send = Some("send-1".into());
+    s.put_task(&sent, &Extra::default()).unwrap();
+    // A task from format 1, or one without an ID, writes no field: its row looks like before.
+    s.put_task(&task("old"), &Extra::default()).unwrap();
+    sent.title = "Renamed".into();
+    s.put_task(&sent, &Extra::default()).unwrap();
+    drop(s);
+    let list = fs::read_to_string(d.path().join("list.jsonl")).unwrap();
+    let rows: Vec<serde_json::Value> = list.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let row = |id: &str| rows.iter().rev().find(|r| r["task"]["task"]["id"] == id).unwrap()["task"]["task"].clone();
+    assert_eq!(row("sent")["send"], "send-1");
+    assert!(row("old").get("send").is_none());
+    let tasks = Store::open(d.path()).unwrap().tasks().unwrap();
+    let get = |id: &str| tasks.iter().find(|t| t.0.id == id).unwrap().0.clone();
+    assert_eq!((get("sent").send.as_deref(), get("sent").title.as_str()), (Some("send-1"), "Renamed"));
+    assert_eq!(get("old").send, None);
+}
+
 fn said(text: &str) -> Body {
     Body::Agent { id: id("m"), text: text.into() }
 }
@@ -104,6 +127,7 @@ fn task(name: &str) -> Task {
         goes_on: None,
         head: None,
         behind: None,
+        send: None,
     }
 }
 

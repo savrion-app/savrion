@@ -201,6 +201,9 @@ pub struct Task {
     /// 0: up to date. None: not known yet, merged, archived, or it can't be told, such as for a copy of a pull request or
     /// of a folder without Git. Looked at like `head`. Only shown, and never saved.
     #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub behind: Option<u32>,
+    /// The window's ID of the send that started it (`send` in `task.start` and `task.schedule`). None: started without
+    /// one, such as by an automation or before Savrion kept it. It stays when the task is renamed.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub send: Option<String>,
 }
 
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
@@ -585,7 +588,9 @@ pub enum Call {
         /// What an approved plan goes on with, when the task begins with Plan first. None: Full access.
         #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>,
         /// None: what the project uses.
-        #[serde(default)] #[ts(optional = nullable)] account: Option<Id> },
+        #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
+        /// The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
+        #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
     /// Like task.start, with the first message held until `at` (milliseconds since 1970).
     /// A separate call means an older engine cannot silently send the message immediately.
     #[serde(rename = "task.schedule")] TaskSchedule {
@@ -594,7 +599,8 @@ pub enum Call {
         effort: Option<Effort>, setting: Setting, #[ts(type = "number")] at: u64,
         #[serde(default)] #[ts(optional = nullable)] works: Option<WorksIn>,
         #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>,
-        #[serde(default)] #[ts(optional = nullable)] account: Option<Id> },
+        #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
+        #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
     /// The task goes on somewhere else with everything that was said. `project` "" and `alone`: without one. `bring`: the
     /// files it made, or for a copy its changes, come along; what is already there is never overwritten. An error while
     /// the agent works. The reply is `Task`, and the chat gets `task.placed`.

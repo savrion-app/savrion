@@ -20,18 +20,15 @@ await withEdge(async p => {
     }, text)
     await p.open('?full&still&keep', true)
     await until(p, () => document.querySelectorAll('[data-recovered-start]').length === 2, 'two recovered messages')
-    await p.run(() => document.querySelector('[data-recovered-start] summary').focus())
-    await p.key('Enter')
-    await until(p, () => document.querySelector('[data-recovered-start][open]'), 'expanded recovery')
+    // Everything is open at once: the words, the files and the steps.
+    await p.run(() => document.querySelector('[data-recovered-start] textarea').focus())
     await p.key('Tab')
-    assert.ok(await p.run(() => document.activeElement.matches('[data-recovered-start] textarea')))
-    await p.key('Tab')
-    await p.run(() => document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))))
+    await p.run(() => document.fonts.ready.then(() => new Promise(resolve => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))), 500))))
     const result = await p.run(() => {
-      const el = document.querySelector('[data-recovered-start][open]')
-      const b = el.querySelector('button'), r = b.getBoundingClientRect()
+      const el = document.querySelector('[data-recovered-start]')
+      const b = el.querySelector('.rc-a button'), r = b.getBoundingClientRect()
       return {
-        selectable: getComputedStyle(el.querySelector('p')).userSelect === 'text',
+        selectable: getComputedStyle(el.querySelector('textarea')).userSelect === 'text' && el.querySelector('.chip-m').title.endsWith('.txt'),
         overflow: el.scrollWidth - el.clientWidth,
         pageOverflow: el.parentElement.scrollWidth - el.parentElement.clientWidth,
         focus: b === document.activeElement,
@@ -55,7 +52,8 @@ await withEdge(async p => {
   await until(p, () => document.querySelectorAll('[data-recovered-start]').length === 2, 'readable recovery rows')
   assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] textarea')].map(e => e.value)),
     ['Legacy', 'Partly damaged'])
-  assert.ok(await p.run(() => [...document.querySelectorAll('[data-recovered-start] p')].some(e => e.textContent === 'valid.txt')))
+  assert.ok(await p.run(() => [...document.querySelectorAll('[data-recovered-start] .chip-m > span')].some(e => e.textContent === 'valid.txt')))
+  assert.match(await p.run(() => document.body.innerText), /One attachment can.t be read/)
   assert.equal(await p.run(() => JSON.parse(localStorage['draft:starting'])[2].files[0].toString), null)
   for (const files of [[{ toString: null }, 'readable.txt'], { broken: true }]) {
     await p.run(value => {
@@ -97,12 +95,11 @@ await withEdge(async p => {
     ['Attachment', 'Edited'])
   await p.run(() => {
     const row = [...document.querySelectorAll('[data-recovered-start]')].find(e => e.querySelector('textarea').value === 'Edited')
-    row.open = true
-    row.querySelector('button').click()
+    ;[...row.querySelectorAll('button')].find(b => b.innerText === 'Discard').click()
   })
   await until(p, () => Object.keys(localStorage).filter(k => k.startsWith('draft:starting:copy:')).length === 1, 'one remaining revision')
   await p.open('?full&still&keep', true)
-  await until(p, () => document.querySelector('[data-recovered-start] p')?.textContent === 'Attachment.txt', 'recovered file')
+  await until(p, () => document.querySelector('[data-recovered-start] .chip-m > span')?.textContent === 'Attachment.txt', 'recovered file')
   assert.equal(await p.run(() => document.querySelectorAll('[data-recovered-start]').length), 1)
   assert.deepEqual(p.errors, [])
   assert.deepEqual(issues, [])
