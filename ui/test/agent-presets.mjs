@@ -45,7 +45,8 @@ await withEdge(async (p) => {
   assert.deepEqual(await values(), ['', ''])
   await p.size(480, 400)
   await click('.agent-add .b', 'Gemini CLI')
-  assert.ok(await p.run(() => { const f = document.querySelector('.agent-add'); return f.scrollWidth <= f.clientWidth }))
+  // After the window got small the layout can take a moment on a busy computer.
+  await until(p, `(() => { const f = document.querySelector('.agent-add'); return f.scrollWidth <= f.clientWidth })()`, 'the form fits at 480')
   // The warning and Add it can be below the window while filling these fields.
   await p.run(() => document.querySelector('.agent-add input').focus())
   await p.key('Enter')
