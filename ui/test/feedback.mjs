@@ -14,7 +14,7 @@ await withEdge(async (p) => {
   await load('?full&still'); await settings(); await wait(300); assert.equal(await p.run(`document.querySelectorAll('.feed-l').length`), 0); await p.key('Escape'); await wait(200)
   assert.ok(!(await find('feedback')).includes('Send feedback'))
 
-  await load('?full&still&repo'); assert.ok((await find('report a problem')).includes('Send feedback')); await p.key('Enter'); await until(p, `document.querySelector('.feed-k')`, 'the window from Ctrl K')
+  await load('?full&still&repo'); assert.ok((await find('report a problem')).includes('Send feedback')); await click('[role=dialog] [role=option]', 'Send feedback'); await until(p, `document.querySelector('.feed-k')`, 'the window from Ctrl K')
   await p.key('Escape'); await wait(200); await settings(); await until(p, `document.querySelector('.feed-l')`, 'the line in Settings'); await click('.feed-l', 'Send')
   await until(p, `document.querySelector('.feed-a input')?.value`, 'the versions'); const about = await p.run(`document.querySelector('.feed-a input').value`); assert.match(about, /^Savrion \d+\.\d+\.\d+, Windows/)
   // Nothing happens without a title, and nothing is filled in that you can't see.

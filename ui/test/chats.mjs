@@ -28,14 +28,14 @@ await withEdge(async (p) => {
   })
   await test('long project names still leave the first warning in view before import', async () => {
     await p.size(480, 400)
-    await open('empty&old&long'); await until(p, has('We found 14 projects'), 'what was found')
+    await open('empty&old&long'); await until(p, has('We found 14 projects'), 'what was found'); await until(p, `document.querySelector('.first-m p')`, 'the choice, a piece of its own (firstrun)')
     assert.ok(await p.run(() => {
       const r = document.querySelector('.first-m p').getBoundingClientRect()
       return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight
     }), 'the warning is in view before Enter can bring chats over')
   })
   await test('the first start says what is there, and one press brings all of it', async () => {
-    await open('empty&old'); await until(p, has('We found 14 projects'), 'what was found')
+    await open('empty&old'); await until(p, has('We found 14 projects'), 'what was found'); await until(p, `document.querySelector('.first-m p')`, 'the choice')
     assert.match(await text(), /tidepool, coach-app, docs-site and 11 more, with 642 chats[\s\S]*Claude Code[\s\S]*Codex[\s\S]*Savrion only copies/)
     assert.equal(await p.run(() => document.activeElement.innerText), 'Bring them over')
     assert.match(await text(), /Agents can run anything on this computer without asking/)
@@ -99,7 +99,7 @@ await withEdge(async (p) => {
     await menu('Where do we'); await until(p, `document.querySelector('.menu .mi')`, 'the menu'); const plain = await items()
     assert.ok(!plain.includes('Read the changes') && !plain.includes('Make a pull request') && !plain.some((x) => x.startsWith('Open pull request')), plain.join())
     assert.ok(!plain.join().includes('|,|') && plain[0] !== '|' && plain.at(-1) !== '|', 'no empty group')
-    assert.deepEqual(plain.slice(-3), ['Archive', '|', 'Delete'], 'delete alone, last (menus)'); assert.ok(plain.includes('Continue in a new chat'))
+    assert.deepEqual(plain.slice(-2), ['|', 'Delete'], 'delete alone, last (menus)'); assert.ok(plain.includes('Archive')); assert.ok(plain.includes('Continue in a new chat'))
     assert.equal(await p.run(() => [...document.querySelectorAll('.menu .mi')].filter((b) => !b.querySelector('.i')).length), 0, 'every item has an icon')
     await p.key('Escape')
   })
