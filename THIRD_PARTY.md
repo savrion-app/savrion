@@ -12,6 +12,7 @@ The Windows app uses unchanged [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/)
 | Line icons in `ui/src/kit/icons.ts` | [Lucide](https://lucide.dev), partly from Feather | ISC, and MIT for Feather |
 | Drawings of the agent logos, same file | [Lobe Icons](https://github.com/lobehub/lobe-icons) | MIT, for the drawing only. See below |
 | Git logo in `ui/src/computer.tsx` | [Jason Long](https://git-scm.com/community/logos) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), adapted to inline SVG |
+| Marks of services on the Plugins screen, `ui/src/brands.ts` | [Simple Icons](https://simpleicons.org) 16.41.0 | [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). Each mark stays a trademark of its owner, see below |
 | SQLite, inside `libsqlite3-sys` | [SQLite](https://sqlite.org/copyright.html) | Public domain |
 | Zstandard, inside `zstd-sys` | [Meta](https://github.com/facebook/zstd) | BSD-3-Clause |
 | WebView2 loader, inside `webview2-com-sys` | [Microsoft](https://www.nuget.org/packages/Microsoft.Web.WebView2) | BSD-3-Clause |

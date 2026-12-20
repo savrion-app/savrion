@@ -33,7 +33,7 @@ import { cols, go, leave, narrow, reopen, row, say, screens, ui, useUi, useView,
 // Only what the first screen needs is in the first file. The other screens come in files of their own, read as soon as the window is idle,
 // so that opening them later doesn't wait.
 const Settings = part(() => import('./settings').then((m) => m.Settings)), Overview = part(() => import('./overview').then((m) => m.Overview)), OverviewBar = part(() => import('./overview').then((m) => m.OverviewBar))
-const Automations = part(() => import('./autos').then((m) => m.Automations))
+const Automations = part(() => import('./autos').then((m) => m.Automations)), Plugins = part(() => import('./plugins').then((m) => m.Plugins))
 // Everything about GitHub is in files of its own too.
 const Pulls = part(() => import('./pulls').then((m) => m.Pulls)), PullsBar = part(() => import('./pulls').then((m) => m.PullsBar)), Issues = part(() => import('./issues').then((m) => m.Issues)), IssuesBar = part(() => import('./issues').then((m) => m.IssuesBar)), PullView = part(() => import('./pull').then((m) => m.PullView)), PullBar = part(() => import('./pull').then((m) => m.PullBar)), ToPull = part(() => import('./topull').then((m) => m.ToPull))
 const Review = part(() => import('./review').then((m) => m.Review)), Search = part(() => import('./palette').then((m) => m.Search))
@@ -52,13 +52,13 @@ const preload = async () => {
   // A slow history file should not hold up the composer or unrelated screens.
   const history = History.read().then(() => true, () => false)
   const chat = await Promise.allSettled(pieces.map(p => p.wait()))
-  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }]), Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
+  const rest = [...(mine ? [] : [Settings, Overview, OverviewBar, ProjectFilter, Automations, Plugins, Pulls, PullsBar, Issues, IssuesBar, PullView, PullBar, Search, Split, { read: () => import('./dragchat') }]), Review, ToPull, FindLater, MenusLater, KeysLater, LaterBox, DiffBox, colours, ...inPlace, { read: readLists }]
   const screens = await Promise.allSettled(rest.map(p => p.read()))
   if (await history && [...chat, ...screens].every(p => p.status === 'fulfilled')) {
     document.documentElement.dataset.parts = ''
   }
 }
-screens.wait = (v) => { const l = v.at === 'chat' ? (row.ids.length > 1 ? [...pieces, Split] : pieces) : v.at === 'settings' ? [Settings] : v.at === 'overview' ? [Overview, OverviewBar, ProjectFilter] : v.at === 'review' ? [TaskTitle, Review] : v.at === 'pulls' ? [Pulls, PullsBar, ProjectFilter] : v.at === 'issues' ? [Issues, IssuesBar, ProjectFilter] : v.at === 'pull' ? [PullView, PullBar] : v.at === 'send' ? [TaskTitle, ToPull] : v.at === 'autos' || v.at === 'auto' ? [Automations] : []; const w = l.map((x) => x.wait()).filter(Boolean); return w.length ? Promise.all(w) : null }
+screens.wait = (v) => { const l = v.at === 'chat' ? (row.ids.length > 1 ? [...pieces, Split] : pieces) : v.at === 'settings' ? [Settings] : v.at === 'overview' ? [Overview, OverviewBar, ProjectFilter] : v.at === 'review' ? [TaskTitle, Review] : v.at === 'pulls' ? [Pulls, PullsBar, ProjectFilter] : v.at === 'issues' ? [Issues, IssuesBar, ProjectFilter] : v.at === 'pull' ? [PullView, PullBar] : v.at === 'send' ? [TaskTitle, ToPull] : v.at === 'autos' || v.at === 'auto' ? [Automations] : v.at === 'plugins' ? [Plugins] : []; const w = l.map((x) => x.wait()).filter(Boolean); return w.length ? Promise.all(w) : null }
 /// Search draws nothing while it's closed. Its keys live in useKeys.
 function Find() { useSignal(sSearch); return search.open ? <Safe part="extra" name="search" off={() => toggle(false)}><Suspense fallback={null}><Search /></Suspense></Safe> : null }
 
@@ -83,7 +83,7 @@ function App() {
   return (
     <div className="app">
       {!right && side}
-      {cols().length ? <Safe key="row" at="row" name="screen"><Suspense fallback={<main />}><Split /></Suspense></Safe> : v.at === 'autos' || v.at === 'auto' ? <Safe key={at} part="page" name="autos"><main><Suspense fallback={<TitleBar />}><Automations one={v.at === 'auto'} id={v.at === 'auto' ? v.id : undefined} /></Suspense></main></Safe> : <main>
+      {cols().length ? <Safe key="row" at="row" name="screen"><Suspense fallback={<main />}><Split /></Suspense></Safe> : v.at === 'autos' || v.at === 'auto' ? <Safe key={at} part="page" name="autos"><main><Suspense fallback={<TitleBar />}><Automations one={v.at === 'auto'} id={v.at === 'auto' ? v.id : undefined} /></Suspense></main></Safe> : v.at === 'plugins' ? <Safe key="plugins" at={at} part="page" name="plugins"><main><Suspense fallback={<TitleBar />}><Plugins item={v.item} /></Suspense></main></Safe> : <main>
         <Safe at={at} part="bar" name="bar">{v.at === 'overview' ? <Suspense fallback={<TitleBar />}><OverviewBar /></Suspense> : v.at === 'pulls' || v.at === 'issues' || v.at === 'pull' ? <Suspense fallback={<TitleBar />}>{v.at === 'pulls' ? <PullsBar /> : v.at === 'issues' ? <IssuesBar /> : <PullBar project={v.project} number={v.number} />}</Suspense> : v.at === 'new' ? <TitleBar /> : <TaskTitle key={v.task} id={v.task} />}</Safe>
         <div className="body"><Safe key={at} name="screen"><Suspense fallback={null}>{v.at === 'overview' ? <Overview /> : v.at === 'pulls' ? <Pulls /> : v.at === 'issues' ? <Issues /> : v.at === 'pull' ? <PullView project={v.project} number={v.number} /> : v.at === 'send' ? <ToPull key={v.task} id={v.task} /> : v.at === 'new' ? <NewTask /> : v.at === 'chat' ? <ChatView key={v.task} id={v.task} /> : <Review key={v.task} id={v.task} file={v.file} />}</Suspense></Safe></div>
       </main>}

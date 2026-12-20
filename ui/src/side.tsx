@@ -250,7 +250,7 @@ export function Sidebar() {
       <SideTop />
       <button type="button" className={cx('nav', v.at === 'new' && 'on')} aria-current={v.at === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" /><span>New task</span><small>{keyOf('new')}</small></button>
       <OverviewNav />{w.clashes.length > 0 && <Suspense fallback={null}><PairNav /></Suspense>}
-      <button type="button" className="nav side-plugins" onClick={() => go({ at: 'settings', page: 'plugins' })}><Icon n="component" /><span>Plugins</span></button>
+      <button type="button" className={cx('nav side-plugins', v.at === 'plugins' && 'on')} aria-current={v.at === 'plugins' || undefined} onClick={() => go({ at: 'plugins' })}><Icon n="component" /><span>Plugins</span></button>
       <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open([
         { t: 'Pull requests', do: () => go({ at: 'pulls' }) },
         { t: 'Issues', do: () => go({ at: 'issues' }) },

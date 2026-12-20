@@ -1,0 +1,390 @@
+import { type CSSProperties, type KeyboardEvent as Key, type MouseEvent as Click, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import './plugins.css'
+import { tell } from './ask'
+import { BroughtWindow } from './brought'
+import { TitleBar } from './frame'
+import { AgentLogo, ago, B, cx, Dialog, Icon, Mark, Menu, type MenuItem } from './kit/kit'
+import { copy } from './md'
+import { PlugIcon } from './plugicon'
+import * as m from './plugs'
+import { Found, roam, Seg, Switch } from './setkit'
+import { shown, shownName } from './shown'
+import { ask, useWorld } from './store'
+import type { AgentKind, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem } from './types'
+import { before, go, say, step, useLayer } from './ui'
+
+/// Plugins: the skills, MCP servers and plugins that Claude Code and Codex have, as one list with a switch for each, and a page
+/// for each. Opening it only reads files. Names and descriptions were written by somebody else, so they're shown as plain text.
+
+type Tab = 'all' | PlugKind
+type Offer = import('./demo-catalog').Offer
+/// What stays when you open one and come back, or leave the screen and return.
+const mem: { page: PlugPage | null; at: Id | null; tab: Tab; top: number; from: string | null } = { page: null, at: null, tab: 'all', top: 0, from: null }
+// Demo mode only: the real app has no catalogue to read.
+const demoCatalog = import.meta.env.MODE === 'demo' ? () => import('./demo-catalog').then((x) => x.catalog) : null
+const FEW = 8
+const tabs: [Tab, string][] = [['all', 'All'], ['server', 'MCP servers'], ['plugin', 'Plugins'], ['skill', 'Skills']]
+const notes: Record<PlugKind, string> = {
+  server: 'Programs and websites that give an agent more tools',
+  plugin: 'Packs of skills and MCP servers',
+  skill: 'Instructions an agent reads when they fit. Type / in a message to pick one',
+}
+const seenAt = (at: string) => { const t = ago(at); return t === 'now' ? 'just now' : `${t} ago` }
+
+type Act = {
+  project: Id | null; where: string; busy: ReadonlySet<string>; pending: ReadonlyMap<string, boolean | null>; failed: ReadonlyMap<string, { why: string; again: () => void }>
+  turn: (key: string, parts: Plug[], to: boolean | null) => void; check: (it: m.Item[]) => void; open: (it: m.Item) => void; menu: (e: Click, it: m.Item) => void
+  look: () => void; add: (text: string) => void; remove: (it: m.Item) => void; page: (f: () => ReturnType<typeof ask>, bad?: (p: Problem) => void) => Promise<boolean | 'old'>; q: string
+}
+
+// ---------- one row
+
+/// The switch of a whole item. While a change is on its way it shows where it goes, and a second click waits for it.
+function ItemSwitch({ it, act, label }: { it: m.Item; act: Act; label?: string }) {
+  const sw = m.switchable(it), on = m.itemOn(it), p = act.pending.get(it.key)
+  if (!sw.length) return <span className="pl-no" />
+  return <span className={cx('pl-sw', act.pending.has(it.key) && 'wait')} aria-busy={act.pending.has(it.key) || undefined}>
+    <Switch label={label ?? `${shownName(it.name)}${act.project ? ` in ${act.where}` : ''}`} on={typeof p === 'boolean' ? p : on} set={(to) => act.turn(it.key, sw, to)} />
+  </span>
+}
+const Failed = ({ f, name }: { f?: { why: string; again: () => void }; name: string }) => f ? <p className="pl-err" role="alert"><Mark s="warn" /><span>{name} didn’t switch. {shownName(f.why)}</span><B k="gho" h={24} icon="retry" onClick={f.again}>Try again</B></p> : null
+
+function Agents({ it }: { it: m.Item }) {
+  return <span className="pl-ags">{m.agentsOf(it).map((a) => { const f = m.forAgent(it, a); return <span key={a} className={cx('pl-ag', !f.on && 'off')} title={`${m.nameOf(a)}: ${f.why}`}><AgentLogo a={a} z={15} /></span> })}</span>
+}
+function State({ it, act }: { it: m.Item; act: Act }) {
+  const s = m.stateOf(it)
+  if (act.busy.has(it.key)) return <span className="pl-st"><Mark s="work" />Checking</span>
+  return <span className={cx('pl-st', s.t === 'Off' && 'dim')} title={s.t}>{s.sign && <Mark s={s.sign} />}<span>{s.t}</span></span>
+}
+
+/// Up and down go from row to row, as in a list.
+const arrows = (e: Key<HTMLElement>) => {
+  const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, all = [...document.querySelectorAll<HTMLElement>('.pl-screen .pl-open')]
+  if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); all[e.key === 'Home' ? 0 : all.length - 1]?.focus(); return }
+  if (!d) return
+  e.preventDefault(); all[all.indexOf(e.currentTarget) + d]?.focus()
+}
+function Row({ it, act, i }: { it: m.Item; act: Act; i: number }) {
+  const on = m.itemOn(it), src = m.shortSources(it).join(', '), about = it.about || m.mcp(it.brings.join(', '))
+  return <div className={cx('pl', !on && 'off')} role="listitem" data-plug={it.parts[0].id} data-key={it.key} style={{ '--i': Math.min(i, 14) } as CSSProperties}>
+    <button type="button" className="pl-open" aria-label={`${shownName(it.name)}, ${m.kindWord[it.kind][0]}${about ? `. ${shownName(about)}` : ''}. ${m.stateOf(it).t}`} onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
+      <PlugIcon name={it.name} runs={m.runsOf(it)} />
+      <span className="pl-n"><b title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></b>{about && <small title={shownName(about)}><Found t={shownName(about)} q={act.q} /></small>}</span>
+      <span className="pl-src" title={m.sources(it).join(', ')}>{it.parts.some((p) => p.of.some((o) => o.from.is === 'plugin')) && <Icon n="package" z={13} />}<span>{src}</span></span>
+      <Agents it={it} />
+      <State it={it} act={act} />
+      <Icon n="chevron-right" z={14} className="pl-go" />
+    </button>
+    <ItemSwitch it={it} act={act} />
+    <Failed f={act.failed.get(it.key)} name={shownName(it.name)} />
+  </div>
+}
+
+/// A connection that doesn't work or needs a sign-in, with the one step that helps.
+function Attention({ it, act }: { it: m.Item; act: Act }) {
+  const is = m.issue(it)!, o = it.parts.flatMap(m.live).find((x) => x.seen?.state.is === is), s = o?.seen?.state
+  const busy = act.busy.has(it.key)
+  return <div className="pl-card" role="listitem" data-plug={it.parts[0].id} data-key={it.key}>
+    <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows} aria-label={`${shownName(it.name)}: ${m.words[is]}`}>
+      <PlugIcon name={it.name} runs={m.runsOf(it)} z={36} />
+      <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span><span className="pl-st">{busy ? <><Mark s="work" />Checking</> : <><Mark s={is === 'failed' ? 'fail' : 'warn'} />{m.words[is]}</>}</span></b>
+        <small>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
+    </button>
+    <span className="pl-card-r">
+      {s?.is === 'sign_in' && !o?.stuck ? <B h={28} icon="copy" onClick={() => copy(s.how)}>Copy</B> : <B h={28} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check again'}</B>}
+      <ItemSwitch it={it} act={act} />
+    </span>
+    <Failed f={act.failed.get(it.key)} name={shownName(it.name)} />
+  </div>
+}
+
+function Group({ k, list, act, all, more, total }: { k: PlugKind; list: m.Item[]; act: Act; all: boolean; more: () => void; total: number }) {
+  const sorted = [...list.filter((x) => !m.unused(x)), ...list.filter(m.unused)], few = all || act.q || sorted.length <= FEW + 2 ? sorted : sorted.slice(0, FEW)
+  const servers = list.filter((x) => x.kind === 'server' && m.switchable(x).length && m.itemOn(x) && x.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')))
+  return <section className="pl-g" aria-label={m.kindWord[k][1]}>
+    <div className="pl-gh"><h2>{m.kindWord[k][1]}<small title={total > list.length ? `${total - list.length} more under Needs attention` : undefined}>{total}</small></h2><p>{notes[k]}</p>
+      {k === 'server' && <B k="gho" h={26} icon="refresh-cw" off={!servers.length || act.busy.size > 0} title="Starts each MCP server for a moment to see if it works" onClick={() => act.check(servers)}>{act.busy.size ? 'Checking' : 'Check all'}</B>}</div>
+    <div role="list" aria-label={m.kindWord[k][1]}>{few.map((it, i) => <Row key={it.key} it={it} act={act} i={i} />)}</div>
+    {few.length < sorted.length && <B k="gho" h={28} className="pl-more" icon="chevron-right" onClick={more}>All {sorted.length} {m.kindWord[k][2]}</B>}
+  </section>
+}
+
+// ---------- when there is nothing
+
+const kindsTaught: [PlugKind, 'book-open' | 'plug' | 'package', string][] = [
+  ['skill', 'book-open', 'Instructions an agent reads when they fit, like how your team writes release notes. Type / in a message to pick one.'],
+  ['server', 'plug', 'Programs and websites that give an agent more tools: your database, your error tracker, a browser.'],
+  ['plugin', 'package', 'Packs of skills and MCP servers. They are added in Claude Code or Codex itself.'],
+]
+function Empty({ act }: { act: Act }) {
+  return <div className="pl-empty">
+    <div className="pl-orb" aria-hidden><Icon n="component" z={26} /></div>
+    <h2>Give your agents more to work with</h2>
+    <p>Claude Code and Codex have no skills, MCP servers or plugins on this computer yet. Whatever they get shows up here, with a switch for each.</p>
+    <div className="pl-teach">{kindsTaught.map(([k, icon, t]) => <div key={k}><span className="pl-ti"><Icon n={icon} z={18} /></span><b>{m.kindWord[k][1]}</b><p>{t}</p></div>)}</div>
+    <B k="pri" h={34} icon="link" onClick={() => act.add('')}>Add from a link</B>
+    <p className="pl-try">Paste the link or command from the page of an MCP server, for example <button type="button" onClick={() => act.add('https://mcp.sentry.dev/mcp')}>https://mcp.sentry.dev/mcp</button> or <button type="button" onClick={() => act.add('npx -y @playwright/mcp@latest')}>npx -y @playwright/mcp@latest</button>. You see what it does before anything runs.</p>
+  </div>
+}
+function NoneOfKind({ k, act }: { k: PlugKind; act: Act }) {
+  return <div className="pl-none"><span className="pl-ti"><Icon n={k === 'skill' ? 'book-open' : k === 'server' ? 'plug' : 'package'} z={18} /></span><b>No {m.kindWord[k][1].toLowerCase()} yet</b>
+    <p>{k === 'server' ? 'Add one from a link, and choose which agents get it.' : k === 'plugin' ? 'Plugins are added in Claude Code or Codex itself. They show up here with a switch.' : 'A skill is a folder with a SKILL.md in it, in the settings of Claude Code or Codex, or in a project. It shows up here by itself.'}</p>
+    {k === 'server' && <B icon="link" onClick={() => act.add('')}>Add from a link</B>}</div>
+}
+function NoHits({ q, tab, act, clear, everything }: { q: string; tab: Tab; act: Act; clear: () => void; everything: () => void }) {
+  return <div className="pl-none" role="status"><span className="pl-ti"><Icon n="search" z={18} /></span><b>Nothing with “{q}”{tab !== 'all' && ` in ${m.kindWord[tab][1]}`}</b>
+    <p>{m.linkish(q) ? 'That looks like the link or command of an MCP server. You can add it.' : 'Look for another word, the name of an agent or where it comes from.'}</p>
+    <span className="pl-acts">{m.linkish(q) ? <B k="pri" icon="link" onClick={() => act.add(q)}>Add it from a link</B> : <B icon="link" onClick={() => act.add('')}>Add from a link</B>}{tab !== 'all' && <B onClick={everything}>Search all of them</B>}<B k="gho" icon="x" onClick={clear}>Clear the search</B></span></div>
+}
+
+// ---------- what else there is: only an example for now
+
+function Discover({ offers, items, act, project }: { offers: Offer[]; items: m.Item[]; act: Act; project: string }) {
+  const have = new Set(items.map((x) => x.name.toLowerCase().replace(/[^a-z0-9]/g, '')))
+  const Card = ({ o }: { o: Offer }) => { const yours = have.has(o.name.toLowerCase().replace(/[^a-z0-9]/g, '')); return <div className="pl-offer" role="listitem">
+    <PlugIcon name={o.name} runs={[o.add]} z={36} />
+    <span className="pl-n"><b>{o.name}<small><Icon n={o.reach.includes('computer') ? 'monitor' : 'globe'} z={12} />{o.reach}</small></b><small title={o.about}>{o.about}</small>{o.why && <small className="pl-why" title={o.why}><Icon n="file-code" z={12} /><span>{o.why}</span></small>}</span>
+    {yours ? <span className="pl-yours"><Icon n="check" z={14} />Yours</span> : <B h={30} icon="plus" lab={`Add ${o.name}`} onClick={() => act.add(o.add)} />}
+  </div> }
+  return <section className="pl-disc" aria-label="Find more">
+    <div className="pl-dh"><h2>Find more</h2><span className="pl-demo">Example</span><p>Savrion can’t read a catalogue yet. This shows where one goes; the + is real and opens Add from a link.</p></div>
+    {(['fits', 'popular'] as const).filter((g) => offers.some((o) => o.group === g)).map((g) => <div key={g}><h3>{g === 'fits' ? <>Fits {project}<small>Found in your code, on this computer</small></> : 'Popular'}</h3>
+      <div className="pl-offers" role="list">{offers.filter((o) => o.group === g).map((o) => <Card key={o.name} o={o} />)}</div></div>)}
+  </section>
+}
+
+// ---------- the page of one
+
+function Detail({ it, items, act }: { it: m.Item; items: m.Item[]; act: Act }) {
+  const ag = m.agentsOf(it), sw = m.switchable(it), runs = m.runsOf(it), names = m.namesOf(it), busy = act.busy.has(it.key), on = m.itemOn(it), name = shownName(it.name)
+  const inner = it.kind === 'plugin' ? items.filter((x) => x.kind !== 'plugin' && x.parts.some((p) => p.of.some((o) => o.from.is === 'plugin' && o.from.name.toLowerCase() === it.name.toLowerCase()))) : []
+  const from = it.parts.flatMap((p) => p.of).find((o) => o.from.is === 'plugin')?.from, parent = from?.is === 'plugin' ? items.find((x) => x.kind === 'plugin' && x.name.toLowerCase() === from.name.toLowerCase()) : undefined
+  const is = m.issue(it), po = is ? it.parts.flatMap(m.live).find((o) => o.seen?.state.is === is) : undefined, problem = po?.seen ? { o: po, s: po.seen.state } : undefined
+  const missing = (['claude', 'codex'] as AgentKind[]).filter((a) => !ag.includes(a))
+  const why = [...new Set(it.parts.flatMap((p) => p.of.flatMap((o) => (o.stuck ? [o.stuck] : []))))], here = act.project && it.parts.some((p) => p.here !== null) && sw.length > 0
+  const Mini = ({ x }: { x: m.Item }) => <button type="button" className="pl-mini" onClick={() => act.open(x)}><PlugIcon name={x.name} z={24} /><b>{shownName(x.name)}</b><small>{m.kindWord[x.kind][0]}</small><Icon n="chevron-right" z={14} className="dim" /></button>
+  return <div className="pl-det" data-plug={it.parts[0].id} data-key={it.key}>
+    <header className="pl-hero">
+      <PlugIcon name={it.name} runs={runs} z={56} />
+      <div className="pl-ht"><h2>{name}</h2><p>{m.kindWord[it.kind][0]} · {m.sources(it).join(', ')}</p>{it.about && <p className="pl-about">{shownName(it.about)}</p>}</div>
+      {sw.length > 0 && <span className="pl-hs"><span aria-hidden>{on ? (m.stateOf(it).t.startsWith('Only in') ? m.stateOf(it).t : 'On') : 'Off'}{act.project ? ` · ${act.where}` : ''}</span><ItemSwitch it={it} act={act} /></span>}
+    </header>
+    <Failed f={act.failed.get(it.key)} name={name} />
+    {problem && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.words[problem.s.is]}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(problem.s.why) : problem.o.stuck ? 'Sign in at Claude, in the settings of your account.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
+      {problem.s.is === 'sign_in' && !problem.o.stuck ? <B icon="copy" onClick={() => copy((problem.s as { how: string }).how)}>Copy the command</B> : <B icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B>}</div>}
+    <div className="pl-cols">
+      <div className="pl-main">
+        <section aria-label="Works in"><h3>Works in</h3>
+          {ag.map((a) => {
+            const f = m.forAgent(it, a), own = it.parts.length > 1 && m.free(f.part).length > 0, key = `${it.key}>${a}`, p = act.pending.get(key)
+            // Below the name only what the right side doesn't say already: "On" or "Off" alone is there.
+            const sub = [f.why === 'On' || f.why === 'Off' ? '' : f.why, f.o.from.is !== 'you' ? m.fromOf(f.o) : ''].filter(Boolean).join(' · ')
+            return <div key={a} className="pl-agent"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b>{sub && <small>{sub}</small>}</span>
+              {own ? <span className={cx('pl-sw', act.pending.has(key) && 'wait')} aria-busy={act.pending.has(key) || undefined}><Switch label={`${name} in ${m.nameOf(a)}`} on={typeof p === 'boolean' ? p : m.isOn(f.part)} set={(to) => act.turn(key, [f.part], to)} /></span> : <span className={cx('pl-pill', f.on && 'on')}>{f.on && <Icon n="check" z={12} />}{f.on ? 'On' : 'Off'}</span>}
+              <Failed f={act.failed.get(key)} name={`${name} in ${m.nameOf(a)}`} /></div>
+          })}
+          {missing.map((a) => <div key={a} className="pl-agent none"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b><small>{it.kind === 'server' ? 'Doesn’t have it. Add it from a link to give it to both' : `Doesn’t have this ${m.kindWord[it.kind][0].toLowerCase()}`}</small></span><span className="pl-pill">Not there</span></div>)}
+          {ag.length > 1 && it.parts.length === 1 && sw.length > 0 && <p className="pl-note">One switch for both agents: Savrion can’t give it to one of them only yet.</p>}
+          {why.map((w) => <p key={w} className="pl-note">{w}</p>)}
+        </section>
+        {it.kind === 'server' && <section aria-label="Connection"><h3>Connection</h3>
+          {runs.map((r) => <div key={r} className="pl-code"><code>{shown(r)}</code><B k="gho" h={26} icon="copy" lab="Copy" onClick={() => copy(r)} /></div>)}
+          {names.length > 0 && <p className="pl-names">Gets {names.map((n) => <code key={n}>{shownName(n)}</code>)} from this computer. Savrion keeps only the names.</p>}
+          {it.parts.flatMap((p) => p.of).filter((o) => o.seen).map((o) => { const s = o.seen!.state; return <div key={o.agent} className="pl-seen"><Mark s={s.is === 'works' ? 'ready' : s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.nameOf(o.agent)}</b> {m.words[s.is]}{s.is === 'failed' && `: ${shownName(s.why).replace(/\.$/, '')}`}, {seenAt(o.seen!.at)}
+            {s.is === 'sign_in' && problem?.o !== o && <span className="pl-how">{o.stuck ? 'Sign in at Claude.' : <>Type <code>{shown(s.how)}</code> in a terminal <B k="gho" h={24} icon="copy" lab="Copy the command" onClick={() => copy(s.how)} /></>}</span>}</span></div> })}
+          {!it.parts.some((p) => p.of.some((o) => o.seen)) && <p className="pl-note">Not checked yet. It’s checked when an agent starts it, or when you press Check now.</p>}
+          {it.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')) && <span className="pl-acts"><B icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B></span>}
+        </section>}
+        {it.kind === 'plugin' && <section aria-label="Comes with"><h3>Comes with</h3>{it.brings.length > 0 && <p className="pl-note">{m.mcp(it.brings.join(' and '))}.{inner.length ? (inner.length >= it.brings.reduce((n, b) => n + (parseInt(b) || 1), 0) ? ' All of them are in your list:' : ` ${inner.length} of them ${inner.length === 1 ? 'is' : 'are'} in your list:`) : ''}</p>}{inner.map((x) => <Mini key={x.key} x={x} />)}</section>}
+        {parent && <section aria-label="Part of"><h3>Part of</h3><Mini x={parent} /><p className="pl-note">Switch the plugin off to leave it out.</p></section>}
+      </div>
+      <aside className="pl-about-c" aria-label="About">
+        <h3>About</h3>
+        <dl>
+          <dt><Icon n="component" z={14} />Kind</dt><dd>{m.kindWord[it.kind][0]}</dd>
+          <dt><Icon n="folder" z={14} />From</dt><dd>{m.sources(it).join(', ')}</dd>
+          <dt><Icon n="layers" z={14} />Where</dt><dd>{act.project ? (here ? `Only in ${act.where}` : `${act.where}, as everywhere`) : 'Every project'}</dd>
+          {it.kind === 'server' && runs.length > 0 && <><dt><Icon n={runs.some((r) => /^https?:/.test(r)) ? 'globe' : 'monitor'} z={14} />Runs</dt><dd>{runs.some((r) => /^https?:/.test(r)) ? 'Online' : 'On this computer'}</dd></>}
+        </dl>
+        <span className="pl-acts">
+          {here && <B k="gho" icon="undo-2" onClick={() => act.turn(it.key, sw, null)}>Same as everywhere</B>}
+          {act.project && it.parts.some((p) => p.of.some((o) => o.brought)) && <B icon="eye" aria-haspopup="dialog" onClick={act.look}>{m.asks(it) ? 'Look at it' : 'What this project brings'}</B>}
+          {it.added && <B k="gho" icon="trash" onClick={() => act.remove(it)}>Take it out</B>}
+        </span>
+      </aside>
+    </div>
+  </div>
+}
+/// Back where you came from on this screen, else to the list.
+const back = () => { if (before()?.at === 'plugins') step(-1); else go({ at: 'plugins' }) }
+
+// ---------- adding one
+
+function Add({ first, close, act }: { first: string; close: () => void; act: Act }) {
+  const [text, setText] = useState(first), [plan, setPlan] = useState<PlugPlan | null>(null), [name, setName] = useState(''), [bad, setBad] = useState(''), [wait, setWait] = useState(false)
+  const [to, setTo] = useState<AgentKind[]>(['claude', 'codex']), [write, setWrite] = useState<'savrion' | 'agents'>('savrion'), area = useRef<HTMLTextAreaElement>(null), yes = useRef<HTMLDivElement>(null), asked = useRef(0)
+  useEffect(() => { if (!plan) area.current?.focus() }, [!plan]); useEffect(() => { if (plan) yes.current?.focus() }, [!!plan])
+  const look = async (named: string | null) => {
+    const mine = ++asked.current
+    setBad('')
+    try { const r = await ask({ cmd: 'plugins.look', args: { text, name: named } }); if (mine === asked.current && r.is === 'plugin_plan') { setPlan(r.plan); if (named === null) setName(r.plan.name) } } catch (p) { if (mine === asked.current) setBad((p as Problem).text) }
+  }
+  useEffect(() => { if (first.trim()) void look(null) }, [])
+  const blocked = write === 'agents' ? plan?.commands.filter((c) => to.includes(c.agent) && c.no) ?? [] : [], can = !!plan && plan.name === name && to.length > 0 && !blocked.length && !wait && !bad
+  const add = async () => {
+    if (!can) return
+    setWait(true); setBad('')
+    const ok = await act.page(() => ask({ cmd: 'plugins.add', args: { text, name, runs: plan.runs, agents: to, write: write === 'agents', project: act.project } }), (p) => setBad(p.text))
+    setWait(false); if (ok) { say(`${shownName(name)} is added`); close() }
+  }
+  return <Dialog label={plan ? 'Add this MCP server?' : 'Add from a link'} className="pl-add" close={() => { if (wait) return; if (plan && !first) setPlan(null); else close() }}>
+    {!plan ? <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void look(null) }}>
+      <div className="pl-addh"><span className="pl-ti"><Icon n="link" z={18} /></span><h2>Add from a link</h2></div>
+      <label htmlFor="pl-text">The link or the command of an MCP server</label>
+      <textarea id="pl-text" ref={area} rows={3} spellCheck={false} value={text} aria-invalid={!!bad} placeholder={'https://mcp.example.com/mcp\nnpx -y @playwright/mcp@latest'} onChange={(e) => { setText(e.target.value); setBad('') }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (text.trim()) void look(null) } }} />
+      <p>Paste it from the page of the MCP server. A line with <code>claude mcp add</code> or the settings in JSON work too. You see what it does first, and nothing runs yet.</p>
+      {bad && <p role="alert" className="bad"><Mark s="warn" />{bad}</p>}
+      <div className="acts"><B k="gho" onClick={close}>Cancel</B><B k="pri" off={!text.trim()} onClick={() => void look(null)}>Look at it</B></div>
+    </form> : <div role="group" aria-label="Add this MCP server?" tabIndex={-1} ref={yes} className="pl-plan">
+      <div className="pl-addh"><PlugIcon name={plan.name} runs={[plan.runs]} z={36} /><h2>{plan.online ? 'Connect your agents to this?' : 'Let your agents run this?'}</h2></div>
+      <code className="pl-run">{shown(plan.runs)}</code>
+      <p>From {shownName(plan.source)}. {plan.online ? 'What an agent asks it goes to that website, and its answers come back into the chat.' : 'It runs on this computer with the same rights as you: your files, your programs and the internet. Only add it if you trust who made it.'}</p>
+      {plan.notes.map((n) => <p key={n}>{n}</p>)}
+      {plan.names.length > 0 && <div className="pl-keys"><p>It gets these from the environment variables of this computer. Savrion keeps only the names.</p>{plan.names.map((n) => <span key={n.name}><Mark s={n.there ? 'ready' : 'warn'} /><code>{shownName(n.name)}</code>{n.there ? 'is set' : 'isn’t set yet. Set it in Windows and start Savrion again'}</span>)}</div>}
+      <label className="pl-l"><span>Name</span><input type="text" value={name} maxLength={60} autoComplete="off" spellCheck={false} onChange={(e) => { setName(e.target.value); void look(e.target.value) }} /></label>
+      <div className="pl-l"><span>For</span><span className="pl-who">{(['claude', 'codex'] as AgentKind[]).map((a) => <button key={a} type="button" role="checkbox" aria-checked={to.includes(a)} onClick={() => setTo(to.includes(a) ? to.filter((x) => x !== a) : [...to, a])}><i>{to.includes(a) && <Icon n="check" z={12} />}</i><AgentLogo a={a} z={16} />{m.nameOf(a)}</button>)}<small>{act.project ? `Only in ${act.where}` : 'In every project'}</small></span></div>
+      <div className="pl-l"><span>Keep it in</span><Seg label="Keep it in" value={write} of={[['savrion', 'Only when Savrion starts them'], ['agents', 'Also in Claude Code and Codex']]} set={setWrite} /></div>
+      {write === 'agents' ? <div className="pl-keys"><p>Then it also works outside Savrion. {to.length > 1 ? 'These commands run' : 'This command runs'} when you say yes:</p>{plan.commands.filter((c) => to.includes(c.agent)).map((c) => <span key={c.agent} className="pl-cmd"><AgentLogo a={c.agent} z={16} /><span><code>{shown(c.command)}</code>{c.no && <span>{c.no}</span>}</span><B k="gho" h={26} icon="copy" lab={`Copy the command for ${m.nameOf(c.agent)}`} onClick={() => copy(c.command)} /></span>)}</div>
+        : <p>The settings of Claude Code and Codex don’t change. It starts with the next message to an agent, or when you press Check now on its page.</p>}
+      {bad && <p role="alert" className="bad"><Mark s="warn" />{bad}</p>}
+      <div className="acts"><B k="gho" off={wait} onClick={() => (first ? close() : setPlan(null))}>{first ? 'Cancel' : 'Back'}</B><B k="pri" off={!can} onClick={() => void add()}>{wait ? 'Adding it' : 'Yes, add it'}</B></div>
+    </div>}
+  </Dialog>
+}
+
+// ---------- the screen
+
+export function Plugins({ item }: { item?: string }) {
+  const w = useWorld(), projects = [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), [at, setAt] = useState<Id | null>(mem.at), project = at && w.projects.has(at) ? at : null
+  const [page, setPage] = useState<PlugPage | null>(mem.page), [bad, setBad] = useState<Problem | null>(null), [q, setQ] = useState(''), [tab, setTab] = useState<Tab>(mem.tab)
+  const [scope, setScope] = useState(false), [adding, setAdding] = useState<string | null>(null), [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), [look, setLook] = useState(false)
+  const pend = useRef(new Map<string, boolean | null>()), [pending, setPending] = useState<ReadonlyMap<string, boolean | null>>(new Map()), [failed, setFailed] = useState<ReadonlyMap<string, { why: string; again: () => void }>>(new Map())
+  const [menu, setMenu] = useState<{ x: number; y: number; it: m.Item } | null>(null), [offers, setOffers] = useState<Offer[]>([])
+  const now = useRef(0), shownFor = useRef(project), box = useRef<HTMLDivElement>(null), find = useRef<HTMLInputElement>(null)
+  shownFor.current = project; mem.at = at; mem.tab = tab
+  useEffect(() => { void demoCatalog?.().then(setOffers) }, [])
+  // A switch can move between Needs attention and its group after a change.
+  const focused = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    const id = focused.current
+    focused.current = undefined
+    if (id && document.activeElement === document.body) document.querySelector<HTMLElement>(`.pl-screen [data-key="${CSS.escape(id)}"] [role=switch]`)?.focus()
+  }, [page])
+  // Only the last answer counts, and only for the project you look at.
+  const put = async (f: () => ReturnType<typeof ask>, wrong = (p: Problem) => say(p.text)) => {
+    const mine = ++now.current, from = project
+    try {
+      const r = await f()
+      if (mine === now.current && from === shownFor.current && r.is === 'plugins') {
+        focused.current = document.querySelector<HTMLElement>('.pl-screen [data-key]:has([role=switch]:focus-visible)')?.dataset.key
+        setPage(r.page); mem.page = r.page; setBad(null)
+        return true
+      }
+      // A later question was asked meanwhile, and its answer may have been made before this change.
+      return 'old' as const
+    } catch (p) { wrong(p as Problem); return false }
+  }
+  const read = () => void put(() => ask({ cmd: 'plugins.read', args: { project } }), setBad)
+  useEffect(() => { read() }, [project])
+  // Changed in the agent itself or in a file, while you were away.
+  useEffect(() => { const f = () => read(); addEventListener('focus', f); return () => removeEventListener('focus', f) }, [project])
+  const items = useMemo(() => m.merge(page?.plugs ?? []), [page]), it = item ? items.find((x) => x.key === item) : undefined
+  const where = project ? shownName(w.projects.get(project)!.name) : 'every project'
+  const check = async (l: m.Item[]) => {
+    const keys = l.map((x) => x.key), ids = l.flatMap((x) => x.parts.map((p) => p.id)); if (!ids.length) return
+    setBusy((b) => new Set([...b, ...keys]))
+    const r = await tell({ cmd: 'plugins.check', args: { ids, project } })
+    setBusy((b) => new Set([...b].filter((x) => !keys.includes(x)))); if (r) read()
+  }
+  const turn = async (key: string, parts: Plug[], to: boolean | null) => {
+    // A second click while the first is on its way does nothing: the switch already shows where it goes.
+    if (pend.current.has(key) || !parts.length) return
+    pend.current.set(key, to); setPending(new Map(pend.current))
+    setFailed((f) => { const n = new Map(f); n.delete(key); return n })
+    let why = '', old = false
+    for (const p of parts) {
+      const done = await put(() => ask({ cmd: 'plugins.switch', args: { id: p.id, project, on: to } }), (e) => { why = e.text })
+      if (!done) { setFailed((f) => new Map(f).set(key, { why, again: () => void turn(key, parts, to) })); break }
+      old ||= done === 'old'
+    }
+    pend.current.delete(key); setPending(new Map(pend.current))
+    if (old) read()
+  }
+  const remove = async (x: m.Item) => {
+    const id = x.parts.find((p) => p.added)?.id, name = shownName(x.name); if (!id) return
+    if (await put(() => ask({ cmd: 'plugins.remove', args: { id, project } }))) { say(`${name} is taken out`, { undo: () => void put(() => ask({ cmd: 'plugins.back', args: { id, project } })) }); if (item) back() }
+  }
+  const open = (x: m.Item) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = x.key } go({ at: 'plugins', item: x.key }) }
+  const act: Act = {
+    project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => void remove(x), look: () => setLook(true), add: setAdding, open,
+    turn: (k, p, to) => void turn(k, p, to), check: (l) => void check(l),
+    menu: (e, x) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = !e.clientX && !e.clientY; setMenu({ x: key ? r.left + 40 : e.clientX, y: key ? r.bottom + 4 : e.clientY, it: x }) },
+  }
+  // Back from one of them: where you were, on the row you opened.
+  useLayoutEffect(() => {
+    if (item || !page) return
+    box.current?.scrollTo(0, mem.top)
+    if (mem.from) document.querySelector<HTMLElement>(`.pl-screen [data-key="${CSS.escape(mem.from)}"] .pl-open`)?.focus({ preventScroll: true })
+    mem.from = null
+  }, [item, !!page])
+  useLayoutEffect(() => { if (item) box.current?.scrollTo(0, 0) }, [item])
+  useLayer(back, !!item)
+  // "/" goes to the search, as on many sites, unless you are typing.
+  const keys = (e: Key) => { if (e.key === '/' && !item && !(e.target as HTMLElement).matches('input,textarea')) { e.preventDefault(); find.current?.focus() } }
+
+  const f = q.trim().toLowerCase(), hits = items.filter((x) => m.fits(x, f)), ofTab = (k: Tab) => hits.filter((x) => k === 'all' || x.kind === k)
+  const attention = ofTab(tab).filter((x) => m.issue(x)).sort((a, b) => +(m.issue(b) === 'failed') - +(m.issue(a) === 'failed')), rest = ofTab(tab).filter((x) => !m.issue(x))
+  const menuItems = (x: m.Item): MenuItem[] => {
+    const sw = m.switchable(x), on = m.itemOn(x), runs = m.runsOf(x)
+    return [{ t: 'Open', icon: 'chevron-right', do: () => open(x) },
+      ...(sw.length ? [{ t: on ? 'Switch off' : 'Switch on', r: project ? `in ${where}` : 'everywhere', icon: on ? 'pause' : 'play', do: () => act.turn(x.key, sw, !on) } as const] : []),
+      ...(x.kind === 'server' && x.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')) ? [{ t: 'Check now', icon: 'refresh-cw', do: () => act.check([x]) } as const] : []),
+      ...(runs.length ? [{ t: 'Copy the command', icon: 'copy', do: () => copy(runs[0]) } as const] : []),
+      { t: 'Copy the name', icon: 'copy', do: () => copy(x.name) },
+      ...(x.added ? [null, { t: 'Take it out', icon: 'trash', red: true, do: () => act.remove(x) } as const] : [])]
+  }
+  const scopeButton = <span className="drop down"><B k="gho" aria-label={`Where the switches count: ${project ? where : 'Everywhere'}`} aria-haspopup="menu" aria-expanded={scope} data-opens={scope ? 'on' : undefined} icon={project ? 'folder-git-2' : 'layers'} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setScope(!scope)}><span className="pl-w" title={where}>{project ? where : 'Everywhere'}</span></B>
+    {scope && <Menu className="end" label="Where the switches count" close={() => setScope(false)} items={[{ t: 'Everywhere', sub: 'Every project that says nothing else', radio: true, on: !project, do: () => setAt(null) }, null, ...projects.map((p) => ({ t: shownName(p.name), radio: true, on: p.id === project, do: () => setAt(p.id) }))]} />}</span>
+  const title = item ? <nav className="pl-crumb" aria-label="Where you are"><button type="button" onClick={back}>Plugins</button><Icon n="chevron-right" z={14} className="dim" /><h1 title={it ? shownName(it.name) : ''}>{it ? shownName(it.name) : ''}</h1></nav> : <h1>Plugins</h1>
+
+  let body: ReactNode
+  if (!page) body = bad ? <div className="pl-none" role="alert"><span className="pl-ti"><Icon n="triangle-alert" z={18} /></span><b>The list couldn’t be read</b><p>{bad.text}</p><B onClick={read}>Try again</B></div> : <div className="pl-wait" role="status" aria-label="Reading what Claude Code and Codex have">{[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>
+  else if (item) body = it ? <Detail key={it.key} it={it} items={items} act={act} /> : <div className="pl-none"><span className="pl-ti"><Icon n="search" z={18} /></span><b>It’s not here anymore</b><p>It was taken out, or renamed in Claude Code or Codex.</p><B icon="arrow-left" onClick={back}>All plugins</B></div>
+  else {
+    const counts = Object.fromEntries(tabs.map(([k]) => [k, ofTab(k).length]))
+    body = <>
+      {(items.length > 0 || page.trouble.length > 0) && <div className="pl-top">
+        <label className={cx('pl-find', q && 'full')}><Icon n="search" z={16} /><input ref={find} type="text" aria-label="Search plugins" placeholder="Search skills, MCP servers and plugins" value={q} spellCheck={false} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } else if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector<HTMLElement>('.pl-screen .pl-open')?.focus() } }} />{q ? <B k="gho" h={24} icon="x" lab="Clear the search" onClick={() => { setQ(''); find.current?.focus() }} /> : <kbd>/</kbd>}</label>
+        <span className="pl-tabs" role="tablist" aria-label="Show" onKeyDown={roam}>{tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>{t}<small>{counts[k]}</small></button>)}</span>
+      </div>}
+      {items.length > 0 && !(f && !ofTab(tab).length) && <p className="pl-i">{project ? `What you switch here counts only in ${where}.` : 'Off means that Savrion starts an agent without it. Outside Savrion nothing changes.'}</p>}
+      {project && items.some((x) => m.asks(x) && m.asks(x) !== 'no') && <div className="pl-ask" role="note"><Mark s="ask" /><span>{where} brings its own skills or MCP servers, and they wait for your yes.</span><B aria-haspopup="dialog" onClick={() => setLook(true)}>Look at them</B></div>}
+      {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>{m.nameOf(t.agent)}: <code>{shownName(t.file)}</code> {t.why}</span></p>)}</div>}
+      {!items.length && !page.trouble.length ? <Empty act={act} />
+        : f && !ofTab(tab).length ? <NoHits q={q.trim()} tab={tab} act={act} clear={() => { setQ(''); find.current?.focus() }} everything={() => setTab('all')} />
+          : <div key={`${tab} ${project}`} className="pl-list">
+            {attention.length > 0 && <section className="pl-g" aria-label="Needs attention"><div className="pl-gh"><h2>Needs attention<small>{attention.length}</small></h2><p>Open one to see what went wrong or how to sign in</p></div><div className="pl-cards" role="list">{attention.map((x) => <Attention key={x.key} it={x} act={act} />)}</div></section>}
+            {(tab === 'all' ? (['server', 'plugin', 'skill'] as PlugKind[]) : [tab]).map((k) => { const l = rest.filter((x) => x.kind === k); return l.length ? <Group key={k} k={k} list={l} total={ofTab(k).length} act={act} all={tab !== 'all'} more={() => { setTab(k); box.current?.scrollTo(0, 0) }} /> : tab === k && !attention.length && !f ? <NoneOfKind key={k} k={k} act={act} /> : null })}
+          </div>}
+      {(tab === 'all' || tab === 'server') && offers.some((o) => !f || `${o.name} ${o.about} ${o.reach}`.toLowerCase().includes(f)) && <Discover offers={offers.filter((o) => !f || `${o.name} ${o.about} ${o.reach}`.toLowerCase().includes(f))} items={items} act={act} project={project ? where : shownName(projects[0]?.name ?? 'this project')} />}
+    </>
+  }
+  return <>
+    <TitleBar right={<>{scopeButton}<B icon="link" className="pl-addb" aria-label="Add from a link" onClick={() => setAdding('')}><span>Add from a link</span></B></>}>{title}</TitleBar>
+    <div className="body"><div ref={box} className={cx('pl-screen', item && 'one')} tabIndex={-1} onKeyDown={keys}><div className="pl-in">{body}</div></div></div>
+    {menu && <Menu className="at" style={{ left: menu.x, top: menu.y }} label={shownName(menu.it.name)} head={<div className="menu-h">{shownName(menu.it.name)}</div>} items={menuItems(menu.it)} close={() => setMenu(null)} />}
+    {adding !== null && <Add first={adding} close={() => setAdding(null)} act={act} />}
+    {look && project && <BroughtWindow project={project} all close={(done) => { setLook(false); if (done) read() }} />}
+  </>
+}

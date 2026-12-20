@@ -1,0 +1,97 @@
+import type { AgentKind, Plug, PlugKind, PlugOf } from './types'
+import { shownName } from './shown'
+
+/// What the Plugins screen makes of the engine's list, without drawing anything. Names and texts come from files of others.
+
+export const agentNames: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' }
+export const nameOf = (a: AgentKind) => agentNames[a] ?? a
+export const both = (l: AgentKind[]) => [...new Set(l)].map(nameOf).join(' and ')
+
+// ---------- one part: a row of the engine
+
+export const live = (p: Plug) => p.of.filter((o) => !o.never && !o.off)
+/// The agents where the switch counts.
+export const free = (p: Plug) => live(p).filter((o) => !o.stuck)
+export const isOn = (p: Plug) => p.here ?? p.everywhere
+export const fromOf = (o: PlugOf) => ({ you: 'Yours', project: 'From this project', plugin: `From the plugin ${o.from.is === 'plugin' ? shownName(o.from.name) : ''}`, account: 'From your Claude account', savrion: 'Added in Savrion', written: `Added here, kept in ${nameOf(o.agent)}` })[o.from.is]
+/// The same, short, for a row.
+export const shortFrom = (o: PlugOf) => ({ you: 'Yours', project: 'This project', plugin: o.from.is === 'plugin' ? shownName(o.from.name) : '', account: 'Claude account', savrion: 'Added in Savrion', written: 'Added in Savrion' })[o.from.is]
+export const words = { works: 'Works', sign_in: 'Needs a sign-in', failed: 'Doesn’t work' }
+/// The worst of what its agents said. Works in one and not in the other is not "Works".
+const worst = (l: PlugOf[]) => { const s = l.flatMap((o) => (o.seen ? [o.seen.state] : [])); return s.find((x) => x.is === 'failed') ?? s.find((x) => x.is === 'sign_in') ?? s[0] }
+export const seenOf = (p: Plug) => worst(live(p))
+/// What a project brings and waits for a yes, or was changed since.
+export const asksOf = (p: Plug) => { const l = p.of.flatMap((o) => (o.brought && o.brought !== 'yes' ? [o.brought] : [])); return l.find((s) => s === 'changed') ?? l.find((s) => s === 'asks') ?? l[0] }
+// A remembered failure on a disabled or unapproved connection needs no action here.
+const issueOf = (p: Plug) => {
+  if (p.kind !== 'server' || (free(p).length ? !isOn(p) : asksOf(p))) return
+  const state = seenOf(p)?.is
+  if (state === 'failed' || state === 'sign_in') return state
+}
+/// Why there is no switch, in a few words.
+const noSwitch = (p: Plug) => {
+  const asks = asksOf(p); if (asks) return asks === 'changed' ? 'Changed, not used' : asks === 'asks' ? 'Waits for your yes' : 'You said no'
+  const off = p.of.filter((o) => o.off && !o.never), l = live(p)
+  if (!l.length) return off.length ? `Off in ${both(off.map((o) => o.agent))}` : 'Not used here'
+  return l[0].from.is === 'plugin' ? 'With its plugin' : 'Always on'
+}
+
+// ---------- one item: what you see as one row
+
+/// The same thing in two agents is one row. The engine already does that for skills and servers, which share an id. A plugin of
+/// Codex has an id of its own (`codex-plugin:`), because Codex switches its plugins differently: all of them or none, and off until
+/// you switch one on. So the same plugin came twice. Here they become one item with a part for each, and each part keeps its switch.
+export const keyOf = (p: Plug) => { const id = p.id.replace(/^codex-plugin:/, 'plugin:'); return `${p.kind}:${id.slice(id.indexOf(':') + 1).toLowerCase()}` }
+export type Item = { key: string; kind: PlugKind; name: string; about: string; parts: Plug[]; brings: string[]; added: boolean }
+export function merge(plugs: Plug[]): Item[] {
+  const all = new Map<string, Item>()
+  for (const p of plugs) {
+    const key = keyOf(p), it = all.get(key)
+    if (!it) { all.set(key, { key, kind: p.kind, name: p.name, about: p.about, parts: [p], brings: [...p.brings], added: p.added }); continue }
+    it.parts.push(p); it.about ||= p.about; it.added ||= p.added
+    for (const b of p.brings) if (!it.brings.includes(b)) it.brings.push(b)
+  }
+  return [...all.values()]
+}
+export const agentsOf = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.map((o) => o.agent)))]
+/// The parts with a switch that counts.
+export const switchable = (it: Item) => it.parts.filter((p) => free(p).length > 0)
+export const itemOn = (it: Item) => { const s = switchable(it); return s.length ? s.some(isOn) : it.parts.some((p) => live(p).length > 0) }
+export const issue = (it: Item) => { const l = it.parts.map(issueOf); return l.find((s) => s === 'failed') ?? l.find((s) => s === 'sign_in') }
+export const seen = (it: Item) => it.kind === 'server' ? worst(it.parts.flatMap(live)) : undefined
+export const asks = (it: Item) => it.parts.map(asksOf).find(Boolean)
+export const unused = (it: Item) => !it.parts.some((p) => live(p).length)
+export const sources = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.map(fromOf)))]
+export const shortSources = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.map(shortFrom)))]
+/// The engine says "tool server" in a few texts; this screen says MCP server.
+export const mcp = (s: string) => s.replace(/\btool servers?\b/g, (w) => (w.endsWith('s') ? 'MCP servers' : 'MCP server'))
+export const runsOf = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.flatMap((o) => (o.runs ? [o.runs] : []))))]
+export const namesOf = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.flatMap((o) => o.names)))]
+/// Whether it's on for one agent, and why not.
+export function forAgent(it: Item, a: AgentKind): { on: boolean; why: string; part: Plug; o: PlugOf } {
+  const part = it.parts.find((p) => p.of.some((o) => o.agent === a))!, o = part.of.find((x) => x.agent === a)!
+  if (o.never) return { on: false, why: asksOf(part) === 'no' ? 'You said no' : asksOf(part) ? 'Waits for your yes' : 'Not used', part, o }
+  if (o.off) return { on: false, why: `Switched off in ${nameOf(a)} itself`, part, o }
+  if (o.stuck) return { on: true, why: o.from.is === 'plugin' ? 'With its plugin' : 'Always on', part, o }
+  return { on: isOn(part), why: isOn(part) ? 'On' : 'Off', part, o }
+}
+/// The few words on the right of a row. Empty when there is nothing to say beyond the switch.
+export function stateOf(it: Item): { t: string; sign?: 'ready' | 'fail' | 'warn' } {
+  const is = issue(it)
+  if (is) return { t: words[is], sign: is === 'failed' ? 'fail' : 'warn' }
+  if (!switchable(it).length) return { t: noSwitch(it.parts[0]) }
+  if (!itemOn(it)) return { t: 'Off' }
+  const ag = agentsOf(it), on = ag.filter((a) => forAgent(it, a).on)
+  if (ag.length > 1 && on.length < ag.length) return { t: `Only in ${both(on)}` }
+  const s = seen(it)
+  if (s) return { t: words[s.is], sign: s.is === 'works' ? 'ready' : s.is === 'failed' ? 'fail' : 'warn' }
+  return it.kind === 'server' ? { t: 'Not checked yet' } : { t: '' }
+}
+
+// ---------- finding
+
+export const kindWord: Record<PlugKind, [string, string, string]> = { skill: ['Skill', 'Skills', 'skills'], server: ['MCP server', 'MCP servers', 'MCP servers'], plugin: ['Plugin', 'Plugins', 'plugins'] }
+export const hay = (it: Item) => [it.name, it.about, kindWord[it.kind][0], ...sources(it), ...agentsOf(it).map(nameOf), ...runsOf(it)].join('\n').toLowerCase()
+export const fits = (it: Item, q: string) => !q || hay(it).includes(q.toLowerCase())
+/// Text that could be added with Add from a link: an address, or a command that starts a tool server.
+export const linkish = (q: string) => /^https?:\/\/\S+$/.test(q.trim()) || /^(npx|uvx|node|docker|claude mcp add|codex mcp add) \S/.test(q.trim())

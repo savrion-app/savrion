@@ -871,4 +871,19 @@ test('every update state has one meaning, and each failure one safe step', async
   assert.equal(notesOf('v0.2.0'), 'https://github.com/savrion-app/savrion/releases/tag/v0.2.0')
 })
 
+test('the same plugin in Claude Code and Codex is one item, with a switch for each', async () => {
+  const m = await load('plugs.ts'), { brandOf } = await load('plugicon.tsx')
+  const of = (agent, c = {}) => ({ agent, from: { is: 'you' }, stuck: null, never: false, off: false, runs: null, names: [], seen: null, ...c })
+  const plug = (id, kind, name, l, c = {}) => ({ id, kind, name, about: '', of: l, brings: [], everywhere: true, here: null, added: false, ...c })
+  const items = m.merge([plug('plugin:frontend-design', 'plugin', 'frontend-design', [of('claude')], { brings: ['2 skills'] }), plug('codex-plugin:frontend-design', 'plugin', 'frontend-design', [of('codex')], { everywhere: false, brings: ['2 skills', '1 tool server'] }),
+    plug('skill:release-notes', 'skill', 'release-notes', [of('claude'), of('codex')]), plug('skill:frontend-design:design', 'skill', 'design', [of('claude', { from: { is: 'plugin', name: 'frontend-design' }, stuck: 'With its plugin' })])])
+  assert.deepEqual(items.map((x) => x.key), ['plugin:frontend-design', 'skill:release-notes', 'skill:frontend-design:design'])
+  const fd = items[0]
+  assert.deepEqual(fd.parts.map((p) => p.id), ['plugin:frontend-design', 'codex-plugin:frontend-design']); assert.deepEqual(fd.brings, ['2 skills', '1 tool server'])
+  assert.deepEqual(m.agentsOf(fd), ['claude', 'codex']); assert.equal(m.forAgent(fd, 'codex').on, false); assert.equal(m.stateOf(fd).t, 'Only in Claude Code')
+  assert.equal(m.switchable(items[1]).length, 1, 'a skill both have keeps one switch'); assert.equal(m.stateOf(items[2]).t, 'With its plugin')
+  assert.equal(brandOf('postgres'), 'postgres'); assert.equal(brandOf('db', ['https://mcp.sentry.dev/mcp']), 'sentry'); assert.equal(brandOf('docs', ['docker run ghcr.io/github/github-mcp-server']), 'github'); assert.equal(brandOf('release-notes'), undefined)
+  assert.ok(m.linkish('https://mcp.linear.app/mcp') && m.linkish('npx -y @playwright/mcp') && !m.linkish('sentry'))
+})
+
 test('the test server closes', () => vite.close())
