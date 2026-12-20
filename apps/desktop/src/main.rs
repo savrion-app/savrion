@@ -76,7 +76,48 @@ fn startup_problem(text: &str) {
     }
 }
 
+/// Before Tauri runs there is no window for this. Ask the system for a dialog,
+/// so starting from the desktop doesn't fail without a word.
+#[cfg(unix)]
+fn no_folder(text: &str) {
+    eprintln!("{text}");
+    // Tests run off screen and never open a window.
+    if std::env::var_os("SAVRION_POS").is_some() {
+        return;
+    }
+    let shown = |program: &str, args: &[&str]| hidden::command(program).args(args).status().is_ok();
+    #[cfg(target_os = "macos")]
+    let _ = shown(
+        "osascript",
+        &[
+            "-e",
+            "on run argv",
+            "-e",
+            "display alert \"Savrion can’t start\" message (item 1 of argv) as critical",
+            "-e",
+            "end run",
+            text,
+        ],
+    );
+    #[cfg(not(target_os = "macos"))]
+    let _ = shown(
+        "zenity",
+        &[
+            "--error",
+            "--no-markup",
+            "--title=Savrion",
+            format!("--text={text}").as_str(),
+        ],
+    ) || shown("kdialog", &["--title", "Savrion", "--error", text])
+        || shown("notify-send", &["Savrion can’t start", text]);
+}
+
 fn main() {
+    #[cfg(unix)]
+    if let Err(why) = place::checked_data() {
+        no_folder(&why);
+        std::process::exit(1);
+    }
     let data = place::data();
     // A launcher may repeat our main profile in the environment. WebView2
     // would then force the page browser into it too, despite its own path.
