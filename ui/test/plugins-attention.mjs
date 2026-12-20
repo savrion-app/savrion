@@ -21,7 +21,7 @@ await withEdge(async p => {
   await until(p, 'document.querySelector("[data-plug=\\"server:postgres\\"]")?.innerText.includes("Checking")', 'checking just the broken server')
   await until(p, 'document.querySelector("[data-plug=\\"server:postgres\\"]")?.innerText.includes("Doesn’t work")', 'check result')
   await click('[data-plug="server:sentry"] .pl-open')
-  await until(p, 'document.querySelector(".pl-how code")?.textContent.includes("claude mcp login sentry")', 'sign-in help on its page')
+  await until(p, 'document.querySelector(".pl-prob code")?.textContent.includes("claude mcp login sentry")', 'sign-in help on its page')
   await p.key('Escape')
   await until(p, '!document.querySelector(".pl-det")', 'the list')
   await p.run(() => document.querySelector('[data-plug="server:postgres"] [role=switch]').focus())
