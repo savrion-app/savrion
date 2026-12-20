@@ -34,15 +34,18 @@ function since(t: Task) {
   times.set(t, { since: t.since, ms })
   return ms
 }
+/// From Earlier back on top of its project, counted from now.
+function cameBack(id: Id, now: number) {
+  if (!went.delete(id)) return
+  for (const x of Object.keys(back)) if (!world.tasks.has(x)) delete back[x]
+  back[id] = new Date(now).toISOString(); keep.set('back', back)
+}
 export function away(t: Task, open: Id | null, now = Date.now(), cutoff = earlierCutoff(now)): boolean {
   const over = t.state === 'merged' || ((t.state === 'done' || t.state === 'answered') && !needsYou(t))
-  if (!over) {
-    stays.delete(t.id)
-    if (went.delete(t.id)) { for (const id of Object.keys(back)) if (!world.tasks.has(id)) delete back[id]; back[t.id] = new Date(now).toISOString(); keep.set('back', back) }
-    return false
-  }
-  // Merged by you is looked at. Of the rest something can be new.
-  if (since(t) >= cutoff || (t.state !== 'merged' && unread(t))) { stays.add(t.id); return false }
+  if (!over) { stays.delete(t.id); cameBack(t.id, now); return false }
+  // Merged by you is looked at. Of the rest something can be new. Newer than the cutoff after it went: you wrote in it, also when
+  // the list wasn't drawn while it worked.
+  if (since(t) >= cutoff || (t.state !== 'merged' && unread(t))) { if (since(t) >= cutoff) cameBack(t.id, now); stays.add(t.id); return false }
   if (t.id === open && stays.has(t.id)) return false
   stays.delete(t.id); went.add(t.id); return true
 }

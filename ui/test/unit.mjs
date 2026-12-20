@@ -627,7 +627,7 @@ test('repeat switches reuse the virtual sidebar rows and still reveal a folded s
   for (let i = 0; i < 5000; i++) add('t' + i)
   const folds = {all: new Set([':merged'])}, sFolds = {v: 0}, sWorld = {v: 0}
   const env = {
-    CHATS: ':chats', EARLIER: ':merged', PINS: ':pins', LATER: ':later',
+    CHATS: ':chats', EARLIER: ':merged', PINS: ':pins', LATER: ':later', OLDER: 'older:', MOST: 12, FEWEST: 4, up: t => t.state === 'working',
     useWorld: () => ({tasks, projects}), useSignal: () => {}, sWorld, sFolds, folds, sAny: {}, useMemo,
     earlierCutoff: () => 0, away: t => t.old, groupOf: t => t.project || ':chats',
     shelved: t => t.archived, byTop: () => 0,
@@ -636,9 +636,19 @@ test('repeat switches reuse the virtual sidebar rows and still reveal a folded s
   const rows = id => { slot = 0; return render(id) }
   const ids = id => rows(id).filter(l => l.k === 'task').map(l => l.key)
   const initial = rows('t0')
-  assert.equal(initial.length, 5001)
+  // The newest 12, and the rest under Older, folded.
+  assert.equal(initial.length, 14)
+  assert.deepEqual(initial.at(-1), { k: 'older', key: 'older:p', n: 4988, folded: true })
   assert.ok(rows('t1') === initial, 'switching within one expanded project rebuilt all 5000 rows')
   assert.ok(rows(null) === initial)
+  // One from deep in Older that you open shows by itself, and what works never goes there.
+  assert.ok(ids('t4000').includes('t4000') && ids('t4000').length === 13)
+  tasks.get('t3000').state = 'working'; sWorld.v++
+  assert.ok(ids(null).includes('t3000')); assert.equal(rows(null).at(-1).n, 4987)
+  delete tasks.get('t3000').state; sWorld.v++
+  folds.all.add('older:p'); sFolds.v++
+  assert.equal(ids(null).length, 5000, 'Older opened shows all of them')
+  folds.all.delete('older:p'); sFolds.v++
   folds.all.add('p'); sFolds.v++
   assert.deepEqual(ids('t0'), ['t0'])
   assert.deepEqual(ids('t1'), ['t1'])
@@ -656,11 +666,33 @@ test('repeat switches reuse the virtual sidebar rows and still reveal a folded s
   assert.deepEqual(ids('t4'), ['t3'])
   assert.equal(rows(null).find(l => l.k === 'later')?.n, 1)
   folds.all.delete('p'); sFolds.v++
-  assert.equal(ids(null).length, 4996)
+  const olderOf = (id) => rows(id).find(l => l.k === 'older')?.n
+  assert.equal(ids(null).length, 13, 'the pinned one and the newest 12'); assert.equal(olderOf(null), 4983)
   assert.ok(!ids(null).includes('t5'))
   tasks.get('t0').old = true
-  assert.equal(ids(null).length, 4995, 'aging into Earlier invalidates rows without a task update')
+  assert.equal(olderOf(null), 4982, 'aging into Earlier invalidates rows without a task update')
   assert.ok(ids('t0').includes('t0'))
+})
+
+test('a task that clashes with two others stands once in the sidebar, so the arrows reach every line', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { stripTypeScriptTypes } = await import('node:module')
+  const src = readFileSync(new URL('../src/side.tsx', import.meta.url), 'utf8')
+  const hook = src.slice(src.indexOf('function useLines('), src.indexOf('type Do ='))
+  const tasks = new Map(['a', 'b', 'c', 'd'].map((id) => [id, { id, project: 'p', created: '1', put: { pinned: false } }])), projects = new Map([['p', { id: 'p', used: '2' }]])
+  // The engine keeps one clash per pair: a with b, and a with c.
+  const clashes = [{ id: 'ab', project: 'p', tasks: ['a', 'b'], first: null }, { id: 'ac', project: 'p', tasks: ['a', 'c'], first: null }]
+  const env = {
+    CHATS: ':chats', EARLIER: ':merged', PINS: ':pins', LATER: ':later', OLDER: 'older:', MOST: 6, FEWEST: 4, up: () => false,
+    useWorld: () => ({ tasks, projects, clashes }), useSignal: () => {}, sWorld: { v: 0 }, sFolds: { v: 0 }, folds: { all: new Set([':merged']) }, sAny: {}, useMemo: (f) => f(),
+    earlierCutoff: () => 0, away: () => false, groupOf: (t) => t.project, shelved: () => false, byTop: () => 0,
+  }
+  const lines = new Function(...Object.keys(env), stripTypeScriptTypes(hook) + '\nreturn useLines')(...Object.values(env))(null)
+  const keys = lines.map((l) => l.key)
+  assert.equal(new Set(keys).size, keys.length, `every line once: ${keys}`)
+  assert.deepEqual(lines.filter((l) => l.k === 'task').map((l) => l.key).sort(), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(lines.filter((l) => l.k === 'clash').map((l) => l.key).sort(), ['clash:ab', 'clash:ac'], 'both clashes still show')
+  assert.ok(lines.filter((l) => l.k === 'task' && ['a', 'b', 'c'].includes(l.key)).every((l) => l.sub), 'the three stand under their clashes')
 })
 
 for (const mode of ['add', 'edit', 'remove']) test('overlapping recovery writes survive reopening: ' + mode, async () => {

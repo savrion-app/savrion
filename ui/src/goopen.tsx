@@ -1,19 +1,15 @@
-import { lazy, Suspense } from 'react'
 import { tell } from './ask'
 import { giveBack } from './composer'
+import { going } from './going'
 import type { MenuItem } from './kit/kit'
 import type { Row } from './rows'
-import { busy, Signal, useSignal } from './store'
+import { busy } from './store'
 import type { GoesOn, Task } from './types'
 import { openTask, say, speak } from './ui'
 
 /// Going back to a message, a new chat from a message, and handing a task to another agent. The windows for it are read when you
-/// first need them.
-
-export type Going = { is: 'back'; task: string; message: string; text: string; files: string[] } | { is: 'kept'; task: string } | { is: 'hand'; task: string; /** The same agent with this account. */ account?: string }
-export const going = { it: null as Going | null, s: new Signal(), set(x: Going | null) { this.it = x; this.s.fire() } }
-const Window = lazy(() => import('./goback').then((m) => ({ default: m.GoWindow })))
-export function GoHost() { useSignal(going.s); return going.it ? <Suspense fallback={null}><Window key={JSON.stringify(going.it)} /></Suspense> : null }
+/// first need them. What is open lives in going.tsx, which the first screen has.
+export { going, type Going } from './going'
 
 type Me = Extract<Row, { k: 'me' }>
 export const placed = (t: Task) => (t.works === 'folder' ? 'It works in the same folder, with the files as they are now' : t.works === 'copy' ? 'It has its own copy of the project, with the files from that moment' : 'It has a folder of its own')

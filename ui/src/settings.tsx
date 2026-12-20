@@ -208,6 +208,12 @@ const nav: Nav[] = [
   { page: 'old', t: 'Bring chats over', icon: <Icon n="history" />, finds: [['Projects and chats of Claude Code and Codex', 'import old chats sessions history migrate t3 code move other app']] },
   { page: 'support', t: 'Support', icon: <Line16 n="heart" />, finds: [['Support Savrion', 'donate donation sponsor github help contribute'], ['Report a problem', 'bug issue crash feedback broken'], ['Ask a question', 'discussions community forum help'], ['Read the guide', 'docs documentation faq manual how'], ['Copy the versions', 'version about system info diagnostics build']] },
 ]
+/// For Search: every page and what it has, with other words for it.
+export const settingsIndex = (): { page: Page; t: string; where: string; words: string }[] => [
+  ...nav.map((x) => ({ page: x.page, t: x.t, where: x.t, words: (x.finds ?? []).map((y) => y.join(' ')).join(' ') })),
+  ...nav.flatMap((x) => (x.finds ?? []).map(([t, words]) => ({ page: x.page, t, where: x.t, words }))),
+  ...rows(settings).map((r) => ({ page: r.page, t: r.t, where: r.page === 'look' ? 'Appearance' : 'Text and layout', words: `${r.group} ${r.note ?? ''} ${r.words}` })),
+]
 type Open = (p: Page, project?: Id) => void
 const Tabs = ({ page, open }: { page: Page; open: Open }) => <Seg tabs label="Appearance" value={page as 'look' | 'layout'} of={[['look', 'Look'], ['layout', 'Text and layout']]} set={open} />
 

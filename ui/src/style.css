@@ -174,6 +174,11 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .au-bad { display: inline-flex; align-items: center; gap: 6px } .none { padding: 4px 18px; color: var(--d) } .side-b { padding: 2px 0 8px; flex: none; position: relative } .side-b .drop { display: flex } .prefs { left: 8px; min-width: 250rem }
 .horizon { flex: 1 0 12px; min-height: 12px; position: relative; overflow: hidden; opacity: .78; mask: linear-gradient(transparent, rgba(0, 0, 0, .5) 36px, #000 84px, #000 calc(100% - 106px), transparent calc(100% - 10px)) } .horizon > div { position: absolute; left: 0; bottom: 0; width: 296px; height: 300px; scale: calc(var(--k, 1) * var(--side-k, 1)) 1; transform-origin: 0 100% } [data-theme=light] .horizon { opacity: .95 }
 .horizon { container-type: size } @container (max-height: 150px) { .horizon > div { display: none } }
+/* A long list fades into the footer and under the top, so that no row is cut off by a hard edge. At the end the last row stands clear. */
+.side-l.more { mask: linear-gradient(#000 calc(100% - 44px), transparent calc(100% - 4px)) } .side-l.less { mask: linear-gradient(transparent, #000 18px) } .side-l.less.more { mask: linear-gradient(transparent, #000 18px, #000 calc(100% - 44px), transparent calc(100% - 4px)) } .side-l > div:first-child { margin-bottom: 18px }
+/* Under a clash its two tasks stand in, so you see at once what belongs together. */
+.side-l [data-new] { animation: side-in 220ms cubic-bezier(.2, .7, .2, 1) both } @keyframes side-in { from { opacity: 0; transform: translateY(-4px) } }
+.nav.task.sub { padding-left: 36px } .side .nav:focus-visible, .side-p:focus-visible { outline: none; background: color-mix(in srgb, var(--ion) 20%, var(--h)); color: var(--t) } .cl-head { font-weight: 500; color: var(--t) } .nav.less .tw { transform: rotate(-90deg) } .cl-head > .i { flex: none } .nav.older > small { color: var(--d) }
 
 .planet, .planet > *, .planet .turn > * { position: absolute } .planet, .planet .turn, .planet .noise { inset: 0 } .planet { pointer-events: none; overflow: hidden } .planet .turn > .glow { inset: -240px } .planet svg { left: 0; top: 0; overflow: visible } .planet .noise { background-size: 96px; opacity: .5 }
 .turn { transition: transform 1800ms cubic-bezier(.3, .1, .2, 1) }
