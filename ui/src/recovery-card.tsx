@@ -1,0 +1,159 @@
+import { type CSSProperties, type MouseEvent, useId, useRef, useState } from 'react'
+import { Chips } from './chips'
+import { draftState, giveBack } from './composer'
+import { AgentLogo, B, cx, Icon, Mark, Menu, type MenuItem, signOf } from './kit/kit'
+import type { IconName } from './kit/icons'
+import { CopyB, copy as copyText } from './md'
+import { readSchedule } from './schedule-loader'
+import { type Copy, addBack, notOnDisk, recoveryList, removeCopy, unsure } from './start-recovery'
+import { agentName, elsewhere, modelOf, sAny, sWorld, useSignal, world } from './store'
+import type { Task } from './types'
+import { act, calm, go, say } from './ui'
+import './recovery.css'
+
+// One card per message that is kept aside. It answers three things at once:
+// what wasn't confirmed, where it was going, and the one next step.
+const { boxes, store, draft, pending, joined } = draftState
+const files = (c: Copy) => c.files.filter((f): f is string => typeof f === 'string')
+const firstLine = (c: Copy) => c.text.split('\n').map(s => s.trim()).find(Boolean) ?? files(c)[0]?.split(/[\\/]/).pop() ?? ''
+
+/// The task a first message started. Undefined: Savrion can't tell yet, or the copy is from an older version without a time.
+export function startedBy(c: Copy): Task | null | undefined {
+  const at = Date.parse(c.at ?? ''), line = firstLine(c)
+  if (!world.ready || !(at > 0)) return undefined
+  let found: Task | null = null
+  for (const t of world.tasks.values()) {
+    // The engine names a task after the first line, cut after about 60 characters.
+    const title = t.title.replace(/…$/, '').trim()
+    if (t.deleted || !title || !line.startsWith(title) || Date.parse(t.created) < at - 60_000) continue
+    if (c.where?.project !== undefined && t.project !== c.where.project) continue
+    if (!found || t.created < found.created) found = t
+  }
+  return found
+}
+
+const clock = (iso?: string) => {
+  const d = new Date(iso ?? ''), today = new Date().toDateString() === d.toDateString()
+  if (isNaN(+d)) return ''
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return today ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`
+}
+
+/// Into the New task box, in front of anything you typed since. Nothing is sent.
+function putBack(c: Copy) {
+  if (pending.has('new')) { say('Wait until the message in the box has gone'); return false }
+  const box = boxes.get('new'), now = box?.current() ?? draft('new'), f = files(c)
+  const back = { text: c.text, files: f, texts: {}, born: now.born, helper: now.helper }
+  const text = c.text && now.text.trim() ? joined(c.text, now.text) : c.text || now.text
+  if (!store('new', { ...now, text, files: [...new Set([...f, ...now.files])] }, undefined, true)) {
+    say('Couldn’t put it back, the disk may be full. Your copy stays here')
+    return false
+  }
+  // A scheduled draft keeps its time: add at the end there instead.
+  if (box && readSchedule()) box.give(c.text, f)
+  else box?.finish(back)
+  removeCopy(c)
+  say('It’s back in the box. Nothing was sent')
+  act.focus?.()
+  return true
+}
+/// Moves out of view first, then away. Undo brings the same words and files back.
+function discard(c: Copy) {
+  removeCopy(c)
+  say('Copy discarded', { undo: () => addBack(c), as: 'recovery' })
+}
+
+type Step = { t: string; icon: IconName; do: () => unknown }
+function plan(c: Copy, found: Task | null | undefined, target: Task | undefined) {
+  const back: Step = { t: 'Put back in the box', icon: 'undo-2', do: () => putBack(c) }
+  const open = (t: Task): Step => ({ t: 'Open task', icon: 'arrow-right', do: () => go({ at: 'chat', task: t.id }) })
+  if (c.source) return { icon: 'paperclip' as IconName, title: 'Attachment kept aside', why: c.source === 'Earlier draft' ? 'It belongs to an earlier draft. Check where it goes before sending it.' : `It was added for ${c.source}, then the destination changed. Check where it goes before sending it.`, main: back }
+  if (c.kind === 'edit') return { icon: 'pencil' as IconName, title: 'Your edits, kept aside', why: 'Another window changed this draft. Your version stayed here.', main: back }
+  if (c.kind === 'follow') {
+    if (!target) return { icon: 'message-square' as IconName, title: 'Follow-up not sent', why: 'Its task is gone. The words are still here.', main: back }
+    const away = elsewhere(target.id)
+    return {
+      icon: 'message-square' as IconName, title: 'Follow-up not sent', why: away ? 'The task is open in another window. Copy the words or open it there.' : 'Its task opened in another window before it could go. Add it there when you’re ready.',
+      main: away ? open(target) : { t: 'Add to the task', icon: 'arrow-right' as IconName, do: () => { if (giveBack(target.id, c.text, files(c), true)) { removeCopy(c); go({ at: 'chat', task: target.id }) } else say('Couldn’t add it, the disk may be full. Your copy stays here') } },
+    }
+  }
+  if (found) return { icon: 'arrow-up' as IconName, title: 'Your message started a task', why: 'There was no reply to confirm it. Check the task before you send it again.', main: open(found), more: back }
+  if (found === null) return { icon: 'arrow-up' as IconName, title: 'Your message wasn’t sent', why: 'No task started with it. Put it back in the box to send it again.', main: back }
+  return { icon: 'arrow-up' as IconName, title: 'Not confirmed as sent', why: 'There was no reply to confirm it. Check your tasks before you send it again.', main: back }
+}
+
+function Where({ c }: { c: Copy }) {
+  const w = c.where
+  if (!w?.agent) return null
+  const project = w.project ? world.projects.get(w.project)?.name : 'No folder', a = world.agents.find(x => x.kind === w.agent)
+  const account = a?.accounts && a.accounts.length > 1 ? a.accounts.find(x => x.id === w.account)?.name : undefined
+  return <p className="rc-to"><span>To</span><AgentLogo a={w.agent} z={14} /><b>{[agentName(w.agent), modelOf(w.agent, w.model ?? null)?.name, account].filter(Boolean).join(' · ')}</b>{project && <><i aria-hidden>·</i><span title={project}>{project}</span></>}</p>
+}
+
+function Card({ c, n }: { c: Copy; n: number }) {
+  useSignal(sWorld); useSignal(sAny)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null), [going, setGoing] = useState(false), done = useRef(false)
+  const checks = unsure(c), found = checks ? startedBy(c) : undefined, target = c.task ? world.tasks.get(c.task) : undefined
+  const p = plan(c, found, target), list = files(c), bad = c.files.length - list.length, task = found ?? (c.kind === 'follow' ? target : undefined)
+  const [whole, setWhole] = useState(false), tall = c.text.split('\n').length > 6 || c.text.length > 520
+  // A second click while it leaves or moves does nothing. Opening a task can be pressed again.
+  const once = (f: () => unknown) => () => { if (done.current) return; done.current = true; if (f() === false) done.current = false }
+  const main = p.main.t === 'Open task' ? p.main.do : once(p.main.do)
+  const away = once(() => { setGoing(true); setTimeout(() => discard(c), calm() ? 0 : 200) })
+  const right = (e: MouseEvent) => { if ((e.target as Element).closest('textarea')) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }
+  const items: MenuItem[] = [{ t: p.main.t, icon: p.main.icon, do: main }]
+  if (p.more) items.push({ t: p.more.t, icon: p.more.icon, do: once(p.more.do) })
+  if (c.text) items.push({ t: 'Copy text', icon: 'copy', do: () => copyText(c.text) })
+  items.push(null, { t: 'Discard', icon: 'trash', red: true, do: away })
+  const id = useId()
+  return <section data-recovered-start data-state={c.source ? 'file' : c.kind ?? (found ? 'found' : found === null ? 'unsent' : 'unsure')} className={cx('rc', going && 'leaving')} aria-labelledby={id} onContextMenu={right} style={{ '--n': n } as CSSProperties}>
+    <div className="rc-h">
+      <span className={cx('rc-mark', checks && found !== null && 'live')} aria-hidden><Icon n={p.icon} z={15} /></span>
+      <div className="rc-t"><h3 id={id}>{p.title}</h3><p>{p.why}</p></div>
+      {c.at && <time dateTime={c.at} title={new Date(c.at).toLocaleString()}>{clock(c.at)}</time>}
+    </div>
+    {notOnDisk() && <p className="rc-disk" role="alert"><Icon n="triangle-alert" z={14} />Only in this window: Savrion couldn’t save it, the disk may be full. Copy the words before you close Savrion.</p>}
+    <div className={cx('rc-q', tall && !whole && 'clamp')}>
+      {c.text && <textarea readOnly aria-label={c.kind === 'follow' ? 'Follow-up you wrote' : 'Message you wrote'} value={c.text} dir="auto" rows={1} spellCheck={false} />}
+      {tall && <button type="button" className="rc-more" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? 'Show less' : 'Show all'}<Icon n="chevron-down" z={13} /></button>}
+      {list.length > 0 && <Chips files={list} />}
+      {bad > 0 && <small className="rc-bad"><Icon n="triangle-alert" z={13} />{bad === 1 ? 'One attachment can’t be read' : `${bad} attachments can’t be read`}</small>}
+      {!task && <Where c={c} />}
+    </div>
+    {task && <div className="rc-found">
+      <Mark s={signOf(task.state)} />
+      <span><b dir="auto" title={task.title}>{task.title}</b><small>{[task.project ? world.projects.get(task.project)?.name : 'No folder', agentName(task.agent), found && 'started ' + clock(task.created)].filter(Boolean).join(' · ')}</small></span>
+      <B k="pri" h={30} onClick={main} after={<Icon n="arrow-right" z={14} />}>{p.main.t}</B>
+    </div>}
+    <div className="rc-a">
+      {!task && <B k="pri" h={30} icon={p.main.icon} onClick={main}>{p.main.t}</B>}
+      {p.more && <B h={30} icon={p.more.icon} onClick={once(p.more.do)}>{p.more.t}</B>}
+      <span className="gap" />
+      {c.text && <CopyB lab="Copy text" text={() => c.text} h={30} />}
+      <B k="gho" h={30} icon="trash" onClick={away}>Discard</B>
+    </div>
+    {menu && <Menu label="Kept message" className="at" style={{ left: menu.x, top: menu.y }} items={items} close={() => setMenu(null)} />}
+  </section>
+}
+
+export default function Cards({ all }: { all: Copy[] }) {
+  return <div className="rcs" role="region" aria-label={all.length === 1 ? 'A message kept aside' : `${all.length} messages kept aside`}>
+    {all.map((c, i) => <Card key={typeof c.revision === 'string' ? c.revision : i} c={c} n={i} />)}
+  </div>
+}
+
+// You chose to keep the copy: this window doesn't ask again.
+const kept = new Set<Copy>()
+/// In the chat that a kept first message started. Seeing it here is the check.
+export function Check({ task }: { task: string }) {
+  useSignal(sWorld); useSignal(sAny)
+  const [, again] = useState(0), gone = useRef<Copy>(undefined), c = recoveryList().filter(unsure).find(c => !kept.has(c) && startedBy(c)?.id === task)
+  if (!c) return null
+  return <div className="strip rc-check" role="status">
+    <span className="rc-mark sm" aria-hidden><Icon n="check" z={13} /></span>
+    <span className="rc-ct"><b>Your message from {clock(c.at)} started this task</b><small>New task still holds a copy. If you see the message here, it isn’t needed.</small></span>
+    <span className="gap" />
+    <B k="gho" h={30} onClick={() => { kept.add(c); again(n => n + 1) }}>Keep copy</B>
+    <B k="pri" h={30} onClick={() => { if (gone.current !== c) { gone.current = c; discard(c) } }}>Discard copy</B>
+  </div>
+}

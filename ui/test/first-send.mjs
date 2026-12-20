@@ -81,9 +81,11 @@ await withEdge(async p => {
       await until(p, () => document.querySelector('.chat > .dock .box textarea')?.value === 'Other window', 'returned draft')
       await p.run(() => document.querySelector('.side > .nav').click())
       await until(p, () => document.querySelector('.start:not(.leaving) textarea'), 'back to new task')
+      await until(p, () => document.querySelector('[data-recovered-start]'), 'recovery card')
       assert.equal(await p.run(() => document.querySelector('[data-recovered-start] textarea')?.value), 'Keep this follow-up')
       assert.deepEqual(await p.run(() => window.commands), ['task.start'])
-      await p.run(() => document.querySelector('[data-recovered-start] button').click())
+      await p.run(() => [...document.querySelectorAll('[data-recovered-start] button')].find(b => b.innerText === 'Discard').click())
+      await until(p, () => !document.querySelector('[data-recovered-start]'), 'copy discarded')
       console.log('ok   first send', outcome)
       continue
     }
@@ -204,9 +206,10 @@ await withEdge(async p => {
   }
   await restore(pendingDrafts)
   assert.equal(await p.run(() => document.querySelector('.start .box textarea').value), 'Keep this follow-up')
+  await until(p, () => document.querySelector('[data-recovered-start]'), 'recovery card')
   assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] textarea')].map(e => e.value)),
     ['Open a synthetic task'])
-  assert.match(await p.run(() => document.querySelector('[data-recovered-start] summary').textContent), /Check whether the task started/)
+  assert.match(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), /wasn.t sent|started a task|Not confirmed/)
   console.log('ok   first send interrupted before reply')
   assert.equal(await p.run(() => localStorage.getItem('draft:interrupted')), null)
   assert.deepEqual(p.errors, [])

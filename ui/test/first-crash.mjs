@@ -62,10 +62,14 @@ await withEdge(async p => {
       await p.open('?full&still&accounts&keep', true)
       await until(p, () => document.querySelector('.start .box textarea'), 'reopened editor')
       assert.equal(await p.run(() => document.querySelector('.start .box textarea').value), follow)
+      // The cards load with their own small script, right after the editor.
+      await until(p, () => document.querySelector('[data-recovered-start]'), 'recovery card')
       assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] textarea')].map(e => e.value)), ['Check this example'])
-      assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] p')].map(e => e.textContent)), attachment ? ['example.txt'] : [])
+      assert.deepEqual(await p.run(() => [...document.querySelectorAll('[data-recovered-start] .chip-m > span')].map(e => e.textContent)), attachment ? ['example.txt'] : [])
       assert.equal(await p.run(() => localStorage.getItem('draft:new:files')), null)
-      assert.match(await p.run(() => document.querySelector('[data-recovered-start] summary').textContent), /Check whether the task started/)
+      // The pretend engine starts empty again, so no task has this message.
+      assert.match(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), /wasn.t sent/)
+      assert.ok(await p.run(() => [...document.querySelectorAll('[data-recovered-start] button')].some(b => b.innerText === 'Put back in the box')))
       assert.equal(await p.run(() => localStorage.getItem('draft:interrupted')), null)
       assert.deepEqual(await p.run(() => window.starts), [])
     }

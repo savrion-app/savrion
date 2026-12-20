@@ -1,11 +1,16 @@
-import { B } from './kit/kit'
+import { lazy, Suspense } from 'react'
 import { keep, Signal, useSignal } from './store'
+import type { AgentKind } from './types'
 import { say } from './ui'
 
 // A rejected first send and a second New task draft may belong to different
 // accounts. Never put them into the same editor, even after restarting.
-type Copy = { id?: string; revision?: string; text: string; files: string[]; source?: string }
-const key = 'draft:starting', changed = new Signal()
+// `kind`: first, a first message without a confirmed reply (also older copies);
+// follow, words for `task`; edit, a draft another window replaced. `where` and
+// `at` say where and when the message went, so the view can find its task.
+export type Where = { agent?: AgentKind; model?: string | null; project?: string; account?: string }
+export type Copy = { id?: string; revision?: string; text: string; files: string[]; source?: string; kind?: 'first' | 'follow' | 'edit'; at?: string; where?: Where | null; task?: string }
+const key = 'draft:starting', changed = new Signal(), now = () => new Date().toISOString()
 let copies: Copy[] | undefined, waiting: Copy | undefined, dirty = false
 // Keep object identity for the pending send and the live follow-up callback.
 // The last confirmed contents also distinguish a local edit from a stale copy.
@@ -96,11 +101,11 @@ function save() {
   return ok
 }
 function identity(id: string = crypto.randomUUID()) { return { id, revision: id } }
-export const copiesSaved = () => !dirty || save()
+export const copiesSaved = () => !dirty || save(), notOnDisk = () => dirty
 // Another window already owns the task's composer. Its draft can replace shared
 // storage on close, so keep our unsent words outside it even after success.
-export function keepFollowUp(text: string, file?: string | null, source?: string) {
-  const copy = { ...identity(), text, files: file ? [file] : [], source }
+export function keepFollowUp(text: string, file?: string | null, source?: string, task?: string) {
+  const copy: Copy = { ...identity(), text, files: file ? [file] : [], source, kind: source ? undefined : 'follow', task, at: now() }
   read().push(copy)
   if (save()) say(source ? 'Your attachment is separate in New task. Check the destination before sending' : 'This chat opened in another window. Your follow-up is in New task')
   changed.fire()
@@ -115,12 +120,12 @@ export function keepFollowUp(text: string, file?: string | null, source?: string
 // This draft was never sent. It must not replace a pending first-send copy.
 export function keepConflict({ text, files }: Copy) {
   if (!text && !files.length) return
-  read().push({ ...identity(), text, files })
+  read().push({ ...identity(), text, files, kind: 'edit', at: now() })
   if (save()) say('Your unsaved edits are separate in New task')
   changed.fire()
 }
-export function separate(first: Copy, id?: string) {
-  waiting = { ...identity(id), text: first.text, files: first.files }
+export function separate(first: Copy, id?: string, where?: Where | null, at = now()) {
+  waiting = { ...identity(id), text: first.text, files: first.files, kind: 'first', at, where }
   read().push(waiting)
   return save()
 }
@@ -132,14 +137,20 @@ export function settled(ok: boolean) {
   changed.fire()
 }
 export function removeCopy(copy: Copy) { copies = read().filter(d => d !== copy); save(); changed.fire() }
+/// Undo of a removal. A new revision, so the retired key can't hide it.
+export function addBack(copy: Copy) { read().push({ ...copy, revision: crypto.randomUUID() }); save(); changed.fire() }
+export const shown = (c: Copy) => c !== waiting && typeof c?.text === 'string' && Array.isArray(c.files)
+export const unsure = (c: Copy) => shown(c) && !c.source && (c.kind ?? 'first') === 'first'
+// The view loads by itself, only when there is a copy. The data stays here.
+const view = () => import('./recovery-card'), Cards = lazy(view), Check = lazy(() => view().then(m => ({ default: m.Check })))
 export function RecoveredStarts() {
   useSignal(changed)
-  const all = read()
-  return <>{all.map((copy, i) => copy !== waiting && typeof copy?.text === 'string' && Array.isArray(copy.files) &&
-    <details key={typeof copy.revision === 'string' ? copy.revision : i} data-recovered-start className="first-r">
-      <summary>{typeof copy.source === 'string' ? 'Unsent attachment · ' + copy.source : 'Earlier draft · Check whether the task started before sending again'}</summary>
-      {copy.text && <textarea readOnly aria-label="Earlier draft" value={copy.text} rows={3} style={{ width: '100%', userSelect: 'text' }} />}
-      {copy.files.map((file, n) => <p key={n}>{typeof file === 'string' ? file : 'Unreadable attachment path'}</p>)}
-      <B k="gho" onClick={() => removeCopy(copy)}>Remove this copy</B>
-    </details>)}</>
+  const all = read().filter(shown)
+  return all.length > 0 && <Suspense fallback={null}><Cards all={all} /></Suspense>
 }
+/// In a chat that a first message may have started.
+export function Checking({ task }: { task: string }) {
+  useSignal(changed)
+  return read().some(unsure) && <Suspense fallback={null}><Check task={task} /></Suspense>
+}
+export { changed as recoveryChanged }

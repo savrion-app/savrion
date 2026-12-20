@@ -31,7 +31,7 @@ See [what changed since the Windows beta](guide/what-changed.md) for the steps t
 - On Mac, quitting from the Dock can bypass the busy-agent warning. Use Quit Savrion in the app menu to check first.
 
 ## Windows integration
-- Browser tests cover delayed chat controls, a restart during handoff and failed browser storage writes. Repeat these checks in native windows. If storage is full, copy unsaved changes somewhere safe before closing. A recovered draft may include a message that already went through. Check the conversation before sending again.
+- Browser tests cover delayed chat controls, a restart during handoff and failed browser storage writes. Repeat these checks in native windows. If storage is full, copy unsaved changes somewhere safe before closing. A recovered draft may include a message that already went through. Check the conversation before sending again. The recovery card finds the task by its title and time. A task renamed before you look, or copies from older versions without a time, show “Not confirmed as sent” without a task.
 - Older unsent drafts lack project and account details. Check the destination before sending. A simulated file read covers switching projects and accounts mid-paste. Check slow storage and separate native windows before releasing. Verify Windows tray Quit and a waiting installer with both a full disk and an unresponsive chat.
 - The local preview tests cover encoded number signs in file URLs. A raw relative path still treats a number sign as a fragment.
 - Retest opening the first HTML file of a new chat with a real agent. The launcher fix covers an override equal to Savrion’s main WebView2 folder. Other overrides and managed Windows policies remain unverified.

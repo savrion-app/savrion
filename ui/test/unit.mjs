@@ -801,4 +801,30 @@ for (const part of ['list', 'copy']) test('recovered drafts stay readable with a
   } finally { globalThis.localStorage = saved }
 })
 
+test('a kept first message finds only the task it started', async () => {
+  const { startedBy } = await load('recovery-card.tsx'), { world } = store
+  const was = new Map(world.tasks), ready = world.ready, at = Date.parse('2026-12-20T14:00:00Z')
+  const task = (id, title, created, o = {}) => world.tasks.set(id, { id, title, created: new Date(created).toISOString(), project: 'p1', deleted: null, ...o })
+  try {
+    world.tasks.clear()
+    const copy = { text: '\n  On mobile, the menu covers the headline and everything below it moves down too far.\nMore', files: [], at: new Date(at).toISOString(), where: { project: 'p1' } }
+    world.ready = false
+    assert.equal(startedBy(copy), undefined, 'the list is not there yet')
+    world.ready = true
+    assert.equal(startedBy(copy), null)
+    task('old', 'On mobile, the menu covers the headline and everything below…', at - 3600_000)
+    task('elsewhere', 'On mobile, the menu covers the headline and everything below…', at + 5000, { project: 'p2' })
+    task('gone', 'On mobile, the menu covers the headline and everything below…', at + 2000, { deleted: new Date(at).toISOString() })
+    task('other', 'Fix the spacing', at + 1000)
+    assert.equal(startedBy(copy), null, 'older, other folder, deleted or other words')
+    task('later', 'On mobile, the menu covers the headline and everything below…', at + 9000)
+    task('it', 'On mobile, the menu covers the headline and everything below…', at + 3000)
+    assert.equal(startedBy(copy)?.id, 'it')
+    assert.equal(startedBy({ ...copy, at: undefined }), undefined, 'older copies have no time')
+    assert.equal(startedBy({ text: '', files: ['C:\\pics\\header.png'], at: copy.at, where: null }), null)
+    task('file', 'header.png', at + 100, { project: '' })
+    assert.equal(startedBy({ text: '', files: ['C:\\pics\\header.png'], at: copy.at, where: null })?.id, 'file')
+  } finally { world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v); world.ready = ready }
+})
+
 test('the test server closes', () => vite.close())

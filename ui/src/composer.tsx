@@ -117,14 +117,14 @@ function store(id: string, d: Draft, change?: Hold | null, durable = false, wher
     // Keep an unacknowledged message recoverable without mixing its time,
     // account or helper into the next request.
     sending.separate = true
-    separate(sending.first)
+    separate(sending.first, undefined, sending.origin)
     change ??= null
   }
   if (sending) {
     sending.next = d
     if (sending.starting && !sending.separate && (d.text || d.files.length)) {
       sending.separate = true
-      separate(sending.first)
+      separate(sending.first, undefined, sending.origin)
     }
     if (!sending.separate) {
       // An empty editor may already be showing a different account.
@@ -449,14 +449,14 @@ export function Composer(p: Props) {
         put(request.first)
         putHold(waits)
         save()
-      } else if (!ok && !sameDraft(draft(p.id), request.first)) { separate(request.first); settled(false) }
+      } else if (!ok && !sameDraft(draft(p.id), request.first)) { separate(request.first, undefined, request.origin); settled(false) }
       return
     }
     const box = boxes.get(p.id)
     if (box && !ok && request.starting && !request.scheduled &&
         JSON.stringify(request.origin) !== JSON.stringify(box.where.current)) {
       // The destination changed before a second draft was typed or saved.
-      separate(request.first)
+      separate(request.first, undefined, request.origin)
       settled(false)
       if (sameDraft(draft(p.id), request.first)) box.finish()
       return
