@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { inline, planOf, usePlanEdit } from './ask'
+import { inline } from './ask'
+import { planOf, usePlanEdit } from './ask-more'
 import { B, base, cx } from './kit/kit'
 import { Markdown } from './md'
 import { shown, shownName } from './shown'

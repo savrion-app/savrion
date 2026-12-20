@@ -15,7 +15,7 @@ export const going = { it: null as Going | null, s: new Signal(), set(x: Going |
 const Window = lazy(() => import('./goback').then((m) => ({ default: m.GoWindow })))
 export function GoHost() { useSignal(going.s); return going.it ? <Suspense fallback={null}><Window key={JSON.stringify(going.it)} /></Suspense> : null }
 
-export type Me = Extract<Row, { k: 'me' }>
+type Me = Extract<Row, { k: 'me' }>
 export const placed = (t: Task) => (t.works === 'folder' ? 'It works in the same folder, with the files as they are now' : t.works === 'copy' ? 'It has its own copy of the project, with the files from that moment' : 'It has a folder of its own')
 /// A new chat that goes on from here. `upto`: a message, and with one of yours its words are in the box of the new chat.
 export async function branch(t: Task, upto: string | null, me?: Me) {
@@ -26,10 +26,10 @@ export async function branch(t: Task, upto: string | null, me?: Me) {
   openTask(n)
   speak(`This is the new chat. ${placed(n)}`)
 }
-
 export const limited = (t: Task) => t.state === 'failed' && t.problem?.kind === 'plan_limit'
 export const goesOn = (t: Task): GoesOn | null => t.goes_on ?? null
 export const setGoesOn = (t: Task, on: boolean) => tell({ cmd: 'task.goes_on', args: { task: t.id, on } })
+
 /// For the menu of a task, the three dots and the right click in a chat.
 export function goItems(t: Task): MenuItem[] {
   if (t.deleted || t.state === 'merging') return []
@@ -40,3 +40,4 @@ export function goItems(t: Task): MenuItem[] {
     ...(busy(t) || t.state === 'question' || t.state === 'stopped' || limited(t) ? [{ t: 'Go on by itself after a limit', icon: t.goes_on ? 'check' : 'clock', on: !!t.goes_on, do: () => void setGoesOn(t, !t.goes_on).then((r) => r && say(t.goes_on ? 'After a limit it waits for you' : 'When a limit starts again, it goes on by itself')) } as const] : []),
   ]
 }
+

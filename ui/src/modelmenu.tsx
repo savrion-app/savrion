@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { accountName, asAccount, eachAccount, type PickAccount, rateKey, type Seen } from './accounts'
+import { accountName, asAccount, eachAccount, type PickAccount, type Seen } from './accounts'
 import { helperModels } from './helper-model'
 import { type ModelMenuProps, estimateOf, howToSetUp, isReady, notThere } from './composer'
-import { AgentLogo, cx, Icon, Ring, usePop } from './kit/kit'
+import { AgentLogo, cx, Icon, Meter, usePop } from './kit/kit'
 import { GetCodex, SignB, SignHow, SignMore } from './signs'
 import { agentName, agentPrefs, effortName, modelOf, useWorld } from './store'
 import type { AgentInfo, Effort } from './types'
-import { fullest, usageTitle, usageWords } from './usage'
+import { planNow, usageTitle } from './usage'
 
 const hints: Record<Effort, string> = { low: 'Quick, for small things', medium: 'Everyday work', high: 'Thinks before it edits', extra: 'Hard bugs, big changes', max: 'For the hardest work' }
 /// One thick slider. The colour lies under the whole bar and opens up as far as you drag.
@@ -33,18 +33,18 @@ function EffortBar({ list, value, set, agent }: { list: Effort[]; value: Effort;
 /// Where you pick an agent that doesn't have to ask: what Savrion can't keep safe then.
 const late = 'It can do a step without asking first. Undo works for the files of your project, not for anything else on this computer.'
 /// Above the models of an agent: its name, how much of its plan is used, and when that changes. Always there, so no model looks like another agent's.
-const used = (a: Seen) => { const l = isReady(a) ? fullest(a) : null, words = l ? usageWords(rateKey(a), l) : ''; return { l, words: !isReady(a) ? notThere(a).replace(/^./, (x) => x.toLowerCase()) : !l ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : l.used < 100 && !words.endsWith('used') ? `${Math.round(l.used)}% used, ${words}` : words } }
+const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a).replace(/^./, (x) => x.toLowerCase()) : !u ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : u.line } }
 function PlanLine({ a, name }: { a: Seen; name?: string }) {
-  const { l, words } = used(a)
-  return <div className="plan-l" title={l ? usageTitle(a) : undefined}>{l ? <Ring p={Math.min(100, l.used)} z={14} w={2.4} /> : <AgentLogo a={a.kind} z={14} />}<span>{agentName(a.kind)}{name && `, ${name}`}</span>
+  const { u, words } = used(a)
+  return <div className="plan-l" title={u ? usageTitle(a) : undefined}>{u ? <Meter p={u.pct} z={14} tone={u.tone} /> : <AgentLogo a={a.kind} z={14} />}<span>{agentName(a.kind)}{name && `, ${name}`}</span>
     <small>{words}</small></div>
 }
 /// The accounts of one agent, when there is more than one: whose plan this task uses.
 function AccountLines({ a, p, fixed }: { a: AgentInfo; p: PickAccount; fixed: boolean }) {
   const cur = p.of(a.kind)
   return <div className="plan-a" role="radiogroup" aria-label={`Account for ${agentName(a.kind)}`}>{eachAccount(a).map((s) => {
-    const id = s.account ?? '', on = id === cur, { l, words } = used(s)
-    return <button key={id} type="button" role="radio" aria-checked={on} data-account={id || 'usual'} title={l ? usageTitle(s) : undefined} className={cx('model acc-o', on && 'on')} onClick={() => { if (!on) p.set(a.kind, id) }}>{l ? <Ring p={Math.min(100, l.used)} z={14} w={2.4} /> : <Icon n="bot" z={14} className="dim" />}<b>{accountName(a.kind, s.account)}</b><small>{words}</small>{on && <Icon n="check" z={16} />}</button>
+    const id = s.account ?? '', on = id === cur, { u, words } = used(s)
+    return <button key={id} type="button" role="radio" aria-checked={on} data-account={id || 'usual'} title={u ? usageTitle(s) : undefined} className={cx('model acc-o', on && 'on')} onClick={() => { if (!on) p.set(a.kind, id) }}>{u ? <Meter p={u.pct} z={14} tone={u.tone} /> : <Icon n="bot" z={14} className="dim" />}<b>{accountName(a.kind, s.account)}</b><small>{words}</small>{on && <Icon n="check" z={16} />}</button>
   })}{fixed && <p className="plan-how">With another account this chat starts a new session there, with what was said so far.</p>}</div>
 }
 function HelperModels({ a, helpers }: { a: Seen; helpers: NonNullable<ModelMenuProps['helpers']> }) {

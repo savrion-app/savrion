@@ -333,6 +333,12 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - When a task has its own copy and a skill in it differs from the one that got a yes, it is left out without a message.
 - The commands that an approved skill runs by itself were shown before the yes. It isn't proved that they are held again in Ask me.
 
+## Settings: Support, Models and usage meters
+- Support links to GitHub Discussions, the guide in `docs/guide/start.md` and Releases of the project. Whether Discussions is switched on for the repository wasn't checked.
+- Donations through GitHub Sponsors don't exist yet. Support says so and offers no amount or link.
+- Models compares only your own decided tasks. Prices and public test results aren't there, because Savrion has no such numbers.
+- The meters were checked in the demo in headless Edge, not yet in the real window with a real plan running out.
+
 ## Plugins: skills, tool servers and plugins of the agents
 - Live authentication with tool servers has not been tested. Connection status depends on what the agent reports.
 - Only tool servers can be added. A skill or a plugin from a link isn't built.

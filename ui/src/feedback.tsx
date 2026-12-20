@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import './feedback.css'
+import { system, version } from './about'
 import { Drawn, Pic } from './colour'
 import { repo } from './feedback-open'
 import { B, cx, Dialog, Icon } from './kit/kit'
@@ -9,7 +10,6 @@ import { say } from './ui'
 /// Opening the link sends its title and short body to GitHub. Long text and
 /// pictures use the clipboard. The user publishes the issue on GitHub.
 
-declare const __VERSION__: string
 type Kind = 'wrong' | 'idea'
 const kinds: Record<Kind, { t: string; hint: string; title: string }> = {
   wrong: { t: 'Something is wrong', title: 'What is wrong, in a few words', hint: 'What did you do, what happened, and what did you expect?' },
@@ -19,15 +19,6 @@ const bulb = '<path d="M10 1.9a5.9 5.9 0 0 0-3.5 10.7c.6.5.9 1.1 1 1.8h5c.1-.7.4
 /// Windows hands a link of more than about 2,000 signs to no browser. A longer text goes by the clipboard.
 const LINK = 1900
 
-/// What Windows tells every page about itself. Its numbers are steps, not the name that people know.
-async function system() {
-  type Data = { platform: string; getHighEntropyValues(x: string[]): Promise<{ platformVersion?: string }> }
-  const d = (navigator as { userAgentData?: Data }).userAgentData
-  if (!d) return 'Windows'
-  if (d.platform !== 'Windows') return d.platform
-  const n = Number.parseInt((await d.getHighEntropyValues(['platformVersion']).catch(() => null))?.platformVersion ?? '')
-  return !n ? 'Windows' : n < 13 ? 'Windows 10' : `Windows 11${n >= 19 ? ', 24H2 or newer' : n === 15 ? ', 23H2' : n === 14 ? ', 22H2' : ''}`
-}
 /// The same picture, drawn again: where and when it was taken, and by what, is in the file and not in what you see.
 async function redraw(b: Blob): Promise<Blob> {
   const i = await createImageBitmap(b), c = document.createElement('canvas')
@@ -46,7 +37,7 @@ const was = { kind: 'wrong' as Kind, title: '', text: '', about: null as string 
 export function Feedback({ close }: { close: () => void }) {
   const [d, setD] = useState({ ...was }), [done, setDone] = useState<{ text: string | null } | null>(null), [copied, setCopied] = useState<'text' | 'picture' | null>(null)
   const file = useRef<HTMLInputElement>(null), k = kinds[d.kind], put = (c: Partial<typeof was>) => { Object.assign(was, c); setD({ ...was }) }
-  useEffect(() => { if (was.about === null) void system().then((s) => { if (was.about === null) put({ about: `Savrion ${__VERSION__}, ${s}` }) }) }, [])
+  useEffect(() => { if (was.about === null) void system().then((s) => { if (was.about === null) put({ about: `Savrion ${version}, ${s}` }) }) }, [])
   const add = async (f?: Blob | null) => { if (!f) return; try { const png = await redraw(f); if (was.shot) URL.revokeObjectURL(was.shot.url); put({ shot: { png, url: URL.createObjectURL(png) } }) } catch { say('This picture can’t be opened') } }
   const copyPicture = () => navigator.clipboard.write([new ClipboardItem({ 'image/png': was.shot!.png })]).then(() => setCopied('picture'), () => say('The picture couldn’t be copied'))
   const copyText = (t: string) => navigator.clipboard.writeText(t).then(() => setCopied('text'), () => say('The text couldn’t be copied'))

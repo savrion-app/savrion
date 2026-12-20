@@ -6,7 +6,7 @@ import { tell } from './ask'
 import { howToSetUp, notThere } from './composer'
 import { Accents, BackPick, Glass, IconPick, LogoPick, Look, PlanetPick, skinNames } from './look'
 import { SideTop, TitleBar } from './frame'
-import { AgentLogo, B, count, cx, Icon, Mark, Menu, Ring } from './kit/kit'
+import { AgentLogo, B, count, cx, Icon, Mark, Menu, Meter } from './kit/kit'
 import { Planet } from './kit/planet'
 import { copy } from './md'
 import { part } from './part'
@@ -20,7 +20,7 @@ import { bindingOf, change, pressedKeys, type Settings as Chosen, settings, size
 import { fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
-import { fullest, usageTitle, usageWords } from './usage'
+import { planNow, usageTitle } from './usage'
 import { isLight, narrow, say, type SetPage as Page, set, themes, tight, useLayer, useUi } from './ui'
 
 // The other pages come in files of their own, read as soon as the settings open.
@@ -147,7 +147,7 @@ const ready = (a: AgentInfo) => a.version !== null && a.signed_in !== false
 function Ready({ a, q, check }: { a: AgentInfo; q?: string; check: () => void }) {
   useSignal(agentPrefs.s)
   const [menu, setMenu] = useState<'model' | 'more' | null>(null), all = useWorld().agents, name = fullName(a)
-  const l = fullest(a), cur = modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null), off = agentPrefs.off.includes(a.kind)
+  const u = planNow(a), cur = modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null), off = agentPrefs.off.includes(a.kind)
   const pick = (id: string) => {
     agentPrefs.set({ model: { ...agentPrefs.model, [a.kind]: id } })
     // The next new task with this agent starts with it, also when you chose another model there before.
@@ -158,7 +158,7 @@ function Ready({ a, q, check }: { a: AgentInfo; q?: string; check: () => void })
     agentPrefs.set({ off: on ? agentPrefs.off.filter((k) => k !== a.kind) : [...agentPrefs.off, a.kind] })
   }
   return <div className={cx('agent ag', off && 'off')}><AgentLogo a={a.kind} z={20} /><span><b><Found t={name} q={q} /></b>{a.version && <i>{a.version}</i>}</span>
-    <span className="use" title={l ? usageTitle(a) : undefined}>{l ? <><Ring p={Math.min(100, l.used)} z={14} w={2.4} />{usageWords(a.kind, l)}</> : a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span>
+    <span className="use" title={u ? usageTitle(a) : undefined}>{u ? <><Meter p={u.pct} z={14} tone={u.tone} />{u.line}</> : a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span>
     {cur ? <span className="drop down"><B k="gho" aria-label={`Model for new tasks, ${cur.name}`} aria-haspopup="menu" aria-expanded={menu === 'model'} data-opens={menu === 'model' ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(menu === 'model' ? null : 'model')}>{cur.name}</B>
       {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">For new tasks</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
     <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
@@ -196,7 +196,7 @@ const Line16 = ({ n }: { n: keyof typeof lines }) => <svg aria-hidden className=
 /// A line between groups, as in the design. `finds`: what a page has, for the search, with other names for it.
 type Nav = { page: Page; t: string; icon: ReactNode; gap?: boolean; finds?: [string, string][] }
 const nav: Nav[] = [
-  { page: 'general', t: 'General', icon: <Icon n="settings" />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program']] },
+  { page: 'general', t: 'General', icon: <Icon n="settings" />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program'], ['Copies of the code', 'worktree disk space drive free storage folder size']] },
   { page: 'look', t: 'Appearance', icon: <PaletteIcon /> }, { page: 'keys', t: 'Shortcuts', icon: <Icon n="keyboard" /> },
   { page: 'agents', t: 'Agents', icon: <Icon n="bot" />, gap: true },
   { page: 'plugins', t: 'Plugins', icon: <Icon n="component" />, finds: [['Skills, tool servers and plugins of your agents', 'mcp server skill plugin extension connector tools slash command add install switch off']] },
@@ -207,7 +207,7 @@ const nav: Nav[] = [
   { page: 'resources', t: 'Resources', icon: <Line16 n="resources" />, finds: [['What each task takes of this computer', 'memory ram cpu processor disk space slow sleep performance'], ['Kept after a delete', 'deleted files put back restore recover bin trash kept rescued full']] },
   { page: 'privacy', t: 'Privacy', icon: <Icon n="lock" />, finds: [['What leaves this computer', 'privacy data sent tracking telemetry anthropic openai crash'], ['What is kept here', 'chats storage size folder delete history files export'], ['What is kept out of chats', 'env secrets passwords keys tokens hidden']] },
   { page: 'old', t: 'Bring chats over', icon: <Icon n="history" />, finds: [['Projects and chats of Claude Code and Codex', 'import old chats sessions history migrate t3 code move other app']] },
-  { page: 'support', t: 'Support', icon: <Line16 n="heart" />, finds: [['Support Savrion', 'donate donation sponsor github help contribute']] },
+  { page: 'support', t: 'Support', icon: <Line16 n="heart" />, finds: [['Support Savrion', 'donate donation sponsor github help contribute'], ['Report a problem', 'bug issue crash feedback broken'], ['Ask a question', 'discussions community forum help'], ['Read the guide', 'docs documentation faq manual how'], ['Copy the versions', 'version about system info diagnostics build']] },
 ]
 type Open = (p: Page, project?: Id) => void
 const Tabs = ({ page, open }: { page: Page; open: Open }) => <Seg tabs label="Appearance" value={page as 'look' | 'layout'} of={[['look', 'Look'], ['layout', 'Text and layout']]} set={open} />

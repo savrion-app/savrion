@@ -1,0 +1,14 @@
+/* Settings, General. The name of a setting on top, what it does under it, its control on the right. The version header above is set-updates' own. */
+.set-general .block .ln { flex-wrap: nowrap; min-height: calc(48rem + var(--more, 0px)); padding: 7px 0 }
+.set-general .block .ln > .ln-t { flex: 1 1 auto; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 1px; min-width: 0; max-width: none; overflow-wrap: anywhere }
+.set-general .block .ln > .ln-t > span { line-height: 18rem; color: var(--s); text-wrap: pretty }
+.set-general .block .ln > :is(.i, svg:first-child) { flex: none; align-self: flex-start; margin-top: 3px }
+.set-general .block .ln > :last-child:not(.ln-t) { flex: none; margin-left: auto }
+.set-general .block .ln > .drop { margin-right: -11px }
+.set-general .block-h p { color: var(--s) }
+.gen-copies { display: inline-flex; align-items: center; gap: 4px; margin-right: -11px }
+.gen-copies > .meter { margin-right: 4px } .gen-copies > small { margin-right: 8px } .gen-copies small { font-size: 12rem; color: var(--s); font-variant-numeric: tabular-nums; white-space: nowrap }
+@container set (width < 520rem) {
+  .set-general .block .ln:not(:has(> .tog)) { flex-wrap: wrap }
+  .set-general .block .ln:not(:has(> .tog)) > :last-child:not(.ln-t) { margin-left: 34rem }
+}

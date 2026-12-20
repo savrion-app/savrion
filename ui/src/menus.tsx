@@ -9,7 +9,7 @@ import { selected } from './nav'
 import { openOf } from './subagents-open'
 import { chatOf, shell, world } from './store'
 import { branch, goItems } from './goopen'
-import { answerAt, canGoBack, goBack } from './go-acts'
+import { answerAt, canGoBack, goBack } from './goopen-chat'
 import { act, go, say, view } from './ui'
 
 /// The right click on everything that isn't a task or a project: text you selected, messages, code, links, files, changed lines

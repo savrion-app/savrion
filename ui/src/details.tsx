@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo } from 'react'
-import { partOf, planOf } from './ask'
+import { partOf } from './ask'
+import { planOf } from './ask-more'
 import { B, base, count, Icon } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { stepsOf, wished } from './plain'

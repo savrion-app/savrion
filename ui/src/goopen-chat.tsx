@@ -1,14 +1,14 @@
 import { tell, useOnce } from './ask'
 import { B, clock } from './kit/kit'
-import { branch, going, type Me, placed, setGoesOn } from './goopen'
-import type { Rows } from './rows'
+import type { Row, Rows } from './rows'
 import { agentName, type Chat, useTask, world } from './store'
 import type { Task } from './types'
 import { go, speak } from './ui'
+import { branch, going, placed, setGoesOn } from './goopen'
 
-/// Going back to a message, putting a part back, and what a chat shows for them. Only files that come later use these
-/// (the chat history, its menus, the windows for going back and the card of a stopped task), so they come with those.
+/// What a chat, the window to go back and a stopped task need of goopen.tsx. Here, so that the first script stays small.
 
+type Me = Extract<Row, { k: 'me' }>
 /// A message that the agent has. One that waits, or that was sent this moment, can simply be changed.
 export const canGoBack = (t: Task | undefined, r: Me) => !!t && !t.deleted && t.state !== 'merging' && r.key.startsWith('m:')
 export const goBack = (t: Task, r: Me) => going.set({ is: 'back', task: t.id, message: r.id, text: r.text, files: r.files })
@@ -19,9 +19,12 @@ export async function bringPart(t: Task, kept: string) {
   if (r?.is === 'task') speak(r.task.kept?.length ? 'The newer part is back. What you said in between is kept' : 'The newer part is back')
   return !!r
 }
+
 /// The message of the agent that this row of the chat belongs to.
 export const answerAt = (rows: Rows, i: number) => { const l = rows.list, from = l.findLastIndex((x, n) => n < i && (x.k === 'me' || x.k === 'foot')), r = l.slice(from + 1, i + 1).findLast((x) => x.k === 'say'); return r?.k === 'say' && !r.live ? r.key : null }
+
 export const others = (t: Task) => world.agents.filter((a) => (a.kind !== t.agent || !!a.accounts?.length) && a.version !== null && a.signed_in !== false)
+// ---------- in the chat
 
 /// Next to your own message.
 export function MeActs({ r, chat }: { r: Me; chat: Chat }) {

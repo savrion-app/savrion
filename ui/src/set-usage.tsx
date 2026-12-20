@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AgentLogo, B, clock, count, Icon, Ring, took } from './kit/kit'
+import { AgentLogo, B, clock, count, Icon, Meter } from './kit/kit'
 import { dateOf, dayOf, projectName, sums, tokens, useAsk } from './setdata'
 import { Seg } from './setkit'
 import { eachAccount, accountName, rateKey, type Seen } from './accounts'
@@ -8,25 +8,24 @@ import { notThere } from './composer'
 import { agentName, modelOf, useWorld, world } from './store'
 import type { AgentKind, Limit, UsageLimit, UsageRow } from './types'
 import { openTask } from './ui'
-import { runsOut } from './usage'
+import { limitNow } from './usage'
+import { limitHead } from './usage-head'
 import './set-meters.css'
 
 /// Settings, Usage: how full your plans are, and what used them.
 
 const HOUR = 3_600_000, spans: Record<string, number> = { '5 hours': 5 * HOUR, Week: 168 * HOUR }
 const fresh = (l: Limit) => !l.resets || Date.parse(l.resets) > Date.now()
-const tone = (l: Limit, out: number | null) => (l.used >= 100 ? 'full' : out ? 'soon' : '')
-const words = (l: Limit, out: number | null) => (l.used >= 100 ? (l.resets ? `Used up until ${clock(l.resets)}` : 'Used up') : out ? `Out around ${clock(new Date(out).toISOString())}${l.resets ? `, ${took(Date.parse(l.resets) - out)} before reset` : ''}` : l.used <= 0 ? 'Nothing used yet' : l.resets ? 'Should last until reset' : `${Math.round(l.used)}% used`)
 const Whose = ({ a }: { a: Seen }) => <span className="plan-n"><AgentLogo a={a.kind} z={20} /><span><b>{agentName(a.kind)}</b>{!!a.accounts?.length && <small>{accountName(a.kind, a.account)}</small>}</span></span>
 function Plan({ a }: { a: Seen }) {
   const list = a.limits.filter(fresh), main = list.find((l) => l.name === '5 hours') ?? list[0], rest = list.filter((l) => l !== main)
   if (!main) return <div className="plan"><Whose a={a} /><span className="dim-s">{a.version === null || a.signed_in === false ? notThere(a) : 'Usage unavailable'}</span></div>
-  const out = runsOut(rateKey(a), main), end = main.resets ? Date.parse(main.resets) : 0, span = spans[main.name], from = end - span, at = (t: number) => `${Math.min(100, Math.max(0, ((t - from) / span) * 100))}%`
+  const k = rateKey(a), m = limitNow(k, main), out = m.out, end = main.resets ? Date.parse(main.resets) : 0, span = spans[main.name], from = end - span, at = (t: number) => `${Math.min(100, Math.max(0, ((t - from) / span) * 100))}%`
   return <div className="plan">
     <Whose a={a} />
-    <div className={`plan-m ${tone(main, out)}`}><Ring p={Math.min(100, main.used)} z={50} w={4.5}>{`${Math.round(main.used)}%`}</Ring>
-      <div><b>{words(main, out)}</b>{end > 0 && span ? <><div className="when" aria-hidden><i style={{ left: at(Date.now()), right: `calc(100% - ${at(out ?? end)})` }} />{out && <u style={{ left: at(out) }} />}<s style={{ left: at(Date.now()) }} /></div><small><span>{clock(new Date(from).toISOString())}</span><span>{main.name}, starts again {clock(main.resets!)}</span></small></> : <small><span>{main.name}</span></small>}</div></div>
-    <div className="plan-r">{rest.map((l) => { const o = runsOut(rateKey(a), l); return <div key={l.name} className={tone(l, o)}><Ring p={Math.min(100, l.used)} z={20} w={3} /><span><b>{Math.round(l.used)}% <i>{l.name}</i></b>{l.resets && <small>starts again {clock(l.resets)}</small>}</span></div> })}</div></div>
+    <div className={`plan-m ${m.tone}`} title={m.line}><Meter p={m.pct} z={50} tone={m.tone}>{m.pct}%</Meter>
+      <div><b>{limitHead(m, main)}</b>{end > 0 && span ? <><div className="when" aria-hidden><i style={{ left: at(Date.now()), right: `calc(100% - ${at(out ?? end)})` }} />{out && <u style={{ left: at(out) }} />}<s style={{ left: at(Date.now()) }} /></div><small><span>{clock(new Date(from).toISOString())}</span><span>{main.name}, starts again {clock(main.resets!)}</span></small></> : <small><span>{main.name}</span></small>}</div></div>
+    <div className="plan-r">{rest.map((l) => { const o = limitNow(k, l); return <div key={l.name} className={o.tone} title={o.line}><Meter p={o.pct} z={20} tone={o.tone} /><span><b>{o.pct}% <i>{l.name}</i></b>{l.resets && <small>starts again {clock(l.resets)}</small>}</span></div> })}</div></div>
 }
 
 /// One bar for each day. What the bars say is also in words, for who can't see them.

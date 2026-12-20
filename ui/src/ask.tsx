@@ -1,21 +1,18 @@
 import { appShortcut } from './command'
 import { useEffect, useRef, useState } from 'react'
-import { base, Menu } from './kit/kit'
+import { base } from './kit/kit'
 import { giveBack } from './composer'
 import { ask, shell, Signal, sTrouble, trouble, useSignal, world } from './store'
 import { piece } from './part'
-import { shown, shownName, shownText } from './shown'
-import { showSubs } from './subagents-open'
+import { shown, shownName } from './shown'
 import type { Given, Problem, Question, Reply, Task } from './types'
-import { go, say, speak } from './ui'
+import { say, speak } from './ui'
 
 /// Sends something and shows in plain words what went wrong, if it did.
 export function tell(call: Parameters<typeof ask>[0], done?: string): Promise<Reply | null> {
   return ask(call).then((r) => { if (done) say(done); if (call.cmd === 'task.answer') answered(call.args); return r },
     async (p: Problem) => await wayOut(p, call) ? tell(call, done) : null)
 }
-/// The way out of a problem that a task ended with.
-export const outOf = (p: Problem, t: Task) => { trouble.now = { problem: p, project: world.projects.get(t.project), folder: p.detail ?? '' }; sTrouble.fire() }
 /// Some problems have a way out. Then that is asked instead of only said.
 function wayOut(problem: Problem, call: Parameters<typeof ask>[0]) {
   if (problem.kind !== 'git_missing' && problem.kind !== 'git_untrusted' && problem.kind !== 'folder_gone') { say(problem.text); return false }
@@ -81,56 +78,15 @@ export const toTool = (q: Question, g: Given) => {
 /// A card that just came up doesn't take an answer for a moment, so a key that was meant for something else never decides.
 export const GUARD = 600
 
-/// A plan as the agent wrote it: the words before, the numbered steps, the words after. Null when it has no list of steps.
-export type PlanStep = { title: string; rest: string; file: string | null }
-const numbered = /^\s{0,3}\d{1,3}[.)]\s+(.*)$/
-export function planOf(text: string): { intro: string; steps: PlanStep[]; outro: string } | null {
-  const lines = text.split('\n'), first = lines.findIndex((l) => numbered.test(l))
-  if (first < 0) return null
-  const raw: string[] = []
-  let j = first
-  for (; j < lines.length; j++) {
-    const l = lines[j], m = numbered.exec(l)
-    if (m) raw.push(m[1])
-    else if (/^\s+\S/.test(l) && raw.length) raw[raw.length - 1] += ' ' + l.trim()
-    else if (!l.trim() && numbered.test(lines[j + 1] ?? '')) continue
-    else break
-  }
-  if (raw.length < 2) return null
-  const steps = raw.map((t) => {
-    const m = /^\*\*(.+?)\*\*[,:]?\s*(.*)$/.exec(t), title = m ? m[1] : t, rest0 = m ? m[2] : ''
-    // A path at the end is the file of that step. It stands on the right, the words stay on the left.
-    const f = /[:,]?\s*`([^`\s]+[./][^`\s]+)`\s*\.?$/.exec(rest0)
-    return { title, rest: f ? rest0.slice(0, f.index) : rest0, file: f ? f[1] : null }
-  })
-  return { intro: lines.slice(0, first).join('\n').trim(), steps, outro: lines.slice(j).join('\n').trim() }
-}
-/// What you said about the steps of an open plan, before you answer it. The chat row and the card share it.
-export type PlanEdit = { notes: Map<number, string>; out: Set<number>; editing: number | null }
-export const planEdits = new Map<string, PlanEdit>(), sPlan = new Signal()
-export function usePlanEdit(q: string): [PlanEdit, (f: (e: PlanEdit) => void) => void] {
-  useSignal(sPlan)
-  const e = planEdits.get(q) ?? { notes: new Map(), out: new Set(), editing: null }
-  return [e, (f) => { const n = { notes: new Map(e.notes), out: new Set(e.out), editing: e.editing }; f(n); planEdits.set(q, n); sPlan.fire() }]
-}
 /// Text with `code` in it, as the agent wrote it. Plan steps and what you said about them.
 export const inline = (t: string) => t.split(/(`[^`]+`)/).map((x, i) => (x.startsWith('`') && x.endsWith('`') && x.length > 2 ? <code key={i}>{shown(x.slice(1, -1))}</code> : shown(x)))
 
 /// The plan in the chat. As long as it waits for you, each step has Comment and Leave out.
 export const PlanRow = piece(() => import('./plan').then((m) => m.PlanRow))
 
-const Asker = piece(() => import('./subagents-planet').then((m) => m.Asker))
-/// Says which subagent asks, when it isn't the agent itself.
-export const AskedBy = ({ t }: { t: Task }) => t.asked_by ? <p className="asked-by"><Asker task={t.id} id={t.asked_by.helper} />Asked by the subagent <button type="button" className="link" onClick={() => { go({ at: 'chat', task: t.id }); showSubs(t.id, t.asked_by!.helper) }}>{shownText(t.asked_by.title || 'without a name')}</button></p> : null
 export type Asking = { pick: number; arrows: (d: 1 | -1) => boolean; enter: () => void; words: (text: string) => Promise<boolean> }
 /// The card with a question stands in question.tsx. main.tsx reads it early, so that it's there before the first question.
 export const QuestionCard = piece(() => import('./question').then((m) => m.QuestionCard))
-
-/// Asked before work is thrown away. Not for work in your own folder: that Undo looks first, and can be taken back.
-export function UndoTurn({ task, commit, files, close }: { task: Task; commit: string; files: number; close: () => void }) {
-  return <Menu className="confirm" label="Undo the files" close={close} head={<p>Put {files === 1 ? 'the file' : 'all files'} back as {files === 1 ? 'it was' : 'they were'} before this message? The chat stays.</p>}
-    items={[{ t: 'Put them back', icon: 'undo-2', do: () => void tell({ cmd: 'task.restore', args: { task: task.id, commit } }, 'The files are back as they were') }, { t: 'Keep them', icon: 'x' }]} />
-}
 
 /// Stopped or failed: what happened, what is kept, and what you can do.
 /// Why it stopped is said once. When the engine wrote it in the chat, the card doesn't repeat it.

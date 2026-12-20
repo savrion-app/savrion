@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import './accounts.css'
 import './folder.css'
-import { eachAccount, rateKey, type Seen, usualName } from './accounts'
+import { eachAccount, type Seen, usualName } from './accounts'
 import { tell } from './ask'
-import { B, count, Mark, Menu, Ring } from './kit/kit'
+import { B, count, Mark, Menu, Meter } from './kit/kit'
 import { copy } from './md'
 import { Switch } from './setkit'
 import { shownName } from './shown'
@@ -11,7 +11,7 @@ import { SignB, SignHow, SignMore } from './signin'
 import { agentName, ask, world } from './store'
 import type { Account, AgentInfo, Problem } from './types'
 import { say } from './ui'
-import { fullest, usageTitle, usageWords } from './usage'
+import { planNow, usageTitle } from './usage'
 
 /// Settings, Agents: more than one account of Claude Code or Codex. Each has a folder of its own, where the agent's own program
 /// keeps the sign-in. Savrion only tells the agent which folder.
@@ -34,7 +34,7 @@ function Name({ was, done }: { was: string; done: (name: string | null) => void 
 
 function Row({ a, s }: { a: AgentInfo; s: Seen }) {
   const [menu, setMenu] = useState(false), [open, setOpen] = useState(false), [naming, setNaming] = useState(false)
-  const x = a.accounts?.find((o) => o.id === s.account), id = x?.id ?? '', name = x?.name ?? usualName(a), l = fullest(s)
+  const x = a.accounts?.find((o) => o.id === s.account), id = x?.id ?? '', name = x?.name ?? usualName(a), u = planNow(s)
   const where = (x?.projects ?? []).flatMap((p) => { const n = world.projects.get(p)?.name; return n ? [shownName(n)] : [] })
   const set = (c: { name?: string; same?: boolean }) => tell({ cmd: 'account.set', args: { agent: a.kind, account: id, name: c.name ?? null, same: c.same ?? null } })
   const remove = async () => {
@@ -44,7 +44,7 @@ function Row({ a, s }: { a: AgentInfo; s: Seen }) {
   }
   if (naming) return <Name was={name} done={(n) => { setNaming(false); if (n && n !== name) void set({ name: n }) }} />
   return <div data-account={id || 'usual'}><div className="acc-r"><span><b>{name}</b></span>
-    <span className="use" title={l ? usageTitle(s) : undefined}>{s.signed_in === false ? <><Mark s="warn" />Not signed in</> : l ? <><Ring p={Math.min(100, l.used)} z={14} w={2.4} />{usageWords(rateKey(s), l)}</> : s.signed_in ? 'Signed in' : 'Shows with its first task'}</span>
+    <span className="use" title={u ? usageTitle(s) : undefined}>{s.signed_in === false ? <><Mark s="warn" />Not signed in</> : u ? <><Meter p={u.pct} z={14} tone={u.tone} />{u.line}</> : s.signed_in ? 'Signed in' : 'Shows with its first task'}</span>
     <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />
       {menu && <Menu className="end" label={`More for ${name}`} close={() => setMenu(false)} items={[{ t: 'Rename', icon: 'pencil', do: () => setNaming(true) }, ...(x ? [{ t: 'What it has', icon: 'layers' as const, do: () => setOpen(!open) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span></div>
     {x && s.signed_in === false && <div className="acc-m"><SignHow a={s} /><div><SignB a={s} h={28} /></div><SignMore a={s} /></div>}

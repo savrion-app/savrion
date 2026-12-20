@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { allOf, alone, type Asking, AskedBy, GUARD, partOf, type PlanEdit, planEdits, planOf, type PlanStep, sPlan, tell, toTool, useGiven, usePlanEdit } from './ask'
+import { allOf, alone, type Asking, GUARD, partOf, tell, toTool, useGiven } from './ask'
+import { AskedBy, type PlanEdit, planEdits, planOf, type PlanStep, sPlan, usePlanEdit } from './ask-more'
 import { going } from './goopen'
 import { B, Card, count, cx, Icon, Mark } from './kit/kit'
 import { stepsOf } from './plain'
