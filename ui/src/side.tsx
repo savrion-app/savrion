@@ -244,12 +244,13 @@ function Projects() {
 }
 /// How much of a plan is used, as a meter, and only what matters next to it: when it runs out, or that it's used up.
 /// The number and the reset show on hover and focus. The words come from the same place as the Usage page.
+/// The name read out starts with the words you see (a11y.mjs); the details give the rest.
 function Usage({ a }: { a: Seen }) {
   const u = planNow(a)
   if (!u) return null
   const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
   const details = usageTitle(a)
-  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, ${u.line}. ${details}. Open usage`} className={cx('nav use', u.tone && 'tight')} title={details} data-hover={u.line}>
+  return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, ${u.short || u.line}. ${details}. Open usage`} className={cx('nav use', u.tone && 'tight')} title={details} data-hover={u.line}>
     <Meter p={u.pct} z={16} tone={u.tone} /><span title={name}>{name}</span>{u.short && <>{' '}<small className="use-say">{u.short}</small></>}</button>
 }
 /// Turns a little after every finished step, and brightens once when something is ready.
