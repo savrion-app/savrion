@@ -132,3 +132,9 @@
   .ov:not(.gh) .ov-in { --meta: 36rem } .ov:not(.gh) .ov-task .ov-meta .pm { display: none }
   .ov:not(.gh) .ov-task > .ov-more .b > .i { display: block } .ov:not(.gh) .ov-task > .ov-more .ov-al { display: none } .ov:not(.gh) .ov-task > .ov-more .b.has { width: 28px; padding: 0; justify-content: center }
 }
+/* The row's buttons come in from the right, one after the other, quickly: you see where they came from, nothing waits. */
+.ov-task > .ov-more > .b { transition: opacity 140ms var(--ease), translate 180ms var(--ease), background 120ms, color 120ms }
+.ov-task:not(:hover, :has(:focus-visible)) > .ov-more:not(:focus-within, :has([aria-expanded=true]), .stay) > .b { opacity: 0; translate: 6px 0 }
+.ov-task > .ov-more > .b:nth-child(2) { transition-delay: 0ms, 25ms, 0ms, 0ms } .ov-task > .ov-more > .b:nth-child(3) { transition-delay: 0ms, 50ms, 0ms, 0ms } .ov-task > .ov-more > .b:nth-child(n+4) { transition-delay: 0ms, 70ms, 0ms, 0ms }
+.ov-chk { display: inline-flex; align-items: center; gap: 5px; color: var(--s) }
+@media (hover: none) { .ov-task > .ov-more > .b { opacity: 1 !important; translate: none !important } }

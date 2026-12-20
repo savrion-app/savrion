@@ -39,7 +39,7 @@ await withEdge(async (p) => {
     // ---------- Review
     'review-comments': async (w) => { await open('?full&still&site&seen', w); await task('Fix double charge'); await there('.review .num'); await comments() ; await shot('review-comments') },
     'review-message': async (w) => { await open('?full&still&site&seen', w); await task('Fix double charge'); await there('.review .num'); await comments(); if (w > 1000) { await click(await textSpot('.tray .more', 'See the message')); await shot('review-message') } },
-    'review-run-slot': async (w) => { await open('?full&still&runs', w); await task('Fix double charge'); await there('.review .sect'); await wait(400); await shot('review-run-slot') },
+    'review-run-slot': async (w) => { await open('?full&still&site&seen', w); await task('Fix double charge'); await there('.review .sect'); await wait(400); await shot('review-run-slot') },
     'review-run-hover': async (w) => { if (w < 1000) return; await open('?full&still&site&seen', w); await task('Fix double charge'); await there('.runit'); await hover(await spot('.runit-b')); await shotHere('review-run-hover') },
     'review-failed-checks': async (w) => { await open('?full&still&failnow', w); await task('Fix double charge'); await there('.review .sect'); await wait(400); await shot('review-failed-checks') },
     'review-conflict': async (w) => { await open('?full&still&clash', w); await task('Fix double charge'); await wait(600); if (!(await p.run(() => !!document.querySelector('.review')))) await p.run(() => [...document.querySelectorAll('.b')].find((b) => /Review|Read the changes/.test(b.innerText))?.click()); await wait(600); await shot('review-conflict') },
@@ -54,7 +54,7 @@ await withEdge(async (p) => {
       const id = await p.run(() => [...document.querySelectorAll('.ov-task')].find((x) => x.innerText.includes('Where do we'))?.dataset.row)
       if (!id) throw new Error('no such row')
       await p.run((id) => addEventListener('pagehide', () => localStorage.setItem('view', JSON.stringify({ at: 'review', task: id }))), id)
-      await p.open('?full&still', true); await until(p, `document.querySelector('.review')`, 'review', 15000); await wait(600); await shot('review-empty')
+      await p.open('?full&still&keep', true); await until(p, `document.querySelector('.review')`, 'review', 15000); await wait(600); await shot('review-empty')
     },
     // ---------- Overview
     'overview': async (w) => { await open('?full&still', w); await overview(); await shot('overview') },

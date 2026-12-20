@@ -41,7 +41,8 @@ await withEdge(async (p) => {
     await press(await nth('.review .num', 6)); await there('.review textarea'); await p.type('One place for the key'); await p.key('Enter'); await wait(150)
     await there('.tray'); assert.match(await text('.tray'), /For Claude\s*2/); assert.match(await text('.tray'), /retry\.ts:19[\s\S]*Why twice\?/)
     assert.match(await text('.review .bar'), /Send back 2 comments to Claude/)
-    await click('.tray .more', 'See the message'); await there('.tray-m'); assert.match(await text('.tray-m'), /On payments\/retry\.ts, removed line 19[\s\S]*Why twice\?[\s\S]*One place for the key/)
+    await click('.tray .more', 'See the message'); await there('.tray-p'); assert.match(await text('.tray-p'), /retry\.ts\s*line 19, removed[\s\S]*Why twice\?[\s\S]*One place for the key/)
+    assert.doesNotMatch(await text('.tray-p'), /```|^> /m, 'the message is drawn, not shown as raw text'); assert.ok(await p.run(() => !!document.querySelector('.tray-p .codebox pre')), 'the code there in the style of code')
     await click('.tray .more', 'Show the list'); await click('.tray-c', 'retry.ts'); await wait(250)
     await p.run(() => document.activeElement?.blur()); await p.key('N', { shift: true }); await wait(200)
     await asked(); await click('.review .bar .b', 'Send back', 2); await wait(400)
@@ -50,9 +51,25 @@ await withEdge(async (p) => {
     await sees('2 comments went to Claude')
   })
 
+  await part('comments beside', async () => {
+    // Many comments: the list scrolls inside its own place, and the files and checks above keep theirs.
+    await open('?full&still&site&seen', 1366, 820); await task('Fix double charge'); await there('.review .num')
+    for (const [i, t] of [[3, 'One'], [6, 'Two'], [9, 'Three'], [11, 'Four'], [13, 'Five']]) { await press(await nth('.review .num', i)); await there('.review textarea'); await p.type(t); await p.key('Enter'); await wait(120) }
+    await there('.review-dock .tray'); await p.run(() => document.activeElement?.blur())
+    const lay = await p.run(() => { const l = document.querySelector('.review-l .scroll').getBoundingClientRect(), d = document.querySelector('.review-dock').getBoundingClientRect(), o = document.querySelector('.tray ol'); return { apart: l.bottom <= d.top + 1, files: l.height, scrolls: o.scrollHeight > o.clientHeight, run: !!document.querySelector('.review-dock .runit'), pic: !!document.querySelector('.review-dock .runit-pic') } })
+    assert.ok(lay.apart && lay.files > 200 && lay.run && !lay.pic, `the files keep their room above the comments, Run it stays as a line: ${JSON.stringify(lay)}`)
+    assert.ok(await p.run(() => document.querySelector('.checks') && document.querySelector('.review-l .scroll').contains(document.querySelector('.checks'))), 'the checks stay in the list')
+    // A small window: the comments stand under the code, as one line that opens.
+    await p.size(900, 820); await wait(400); await there('.review-dock.small .tray')
+    assert.match(await text('.review-dock.small .tray'), /For Claude\s*5\s*retry\.ts:19/)
+    assert.equal(await p.run(() => document.querySelector('.review-dock.small .tray ol')), null, 'folded at first')
+    await click('.tray-t'); await there('.review-dock.small .tray ol'); assert.match(await text('.review-dock.small .tray ol'), /One[\s\S]*Five/)
+    await click('.tray-c', 'retry.ts'); await wait(250); assert.ok(await p.run(() => !!document.querySelector('.review .dl.on, .review .comment')), 'a click shows it in the code')
+  })
+
   await part('run it', async () => {
     await open('?full&still&site&seen'); await task('Fix double charge'); await there('.runit'); await until(p, `document.querySelector('.runit img')`, 'the picture from last time')
-    assert.match(await text('.runit'), /Run it\s*localhost:5173, running, Claude started it/)
+    assert.match(await text('.runit'), /Run it\s*localhost:5173\s*Running/)
     await click('.runit-b'); await until(p, `window.browsed.findLast((x) => x.do === 'open')?.url === 'http://localhost:5173/'`, 'the page in the browser tab')
     await open('?full&still'); await task('Fix double charge'); await there('.review .sect'); await wait(300)
     assert.equal(await p.run(() => document.querySelector('.runit')), null, 'no slot without something to run')
@@ -89,6 +106,41 @@ await withEdge(async (p) => {
     await asked(); await click('.ov-more .b', 'Merge', 2); await until(p, `document.querySelector('[data-merge]')`, 'the merge with its 10 seconds', 8000)
     assert.equal((await asked()).filter((r) => r.cmd === 'task.merge').length, 1, 'one merge')
     await p.run(() => document.activeElement?.blur()); await p.key('z'); await wait(400)
+  })
+
+  // The engine says the task has something to look at first: files that changed after the agent was done, or no Git name.
+  const withProblem = (problem) => p.run((problem) => {
+    window.ready = false
+    const copy = window.structuredClone
+    window.structuredClone = (value, options) => {
+      const reply = copy(value, options)
+      if (reply.t === 'snapshot') { reply.snapshot.tasks.find((t) => t.title.startsWith('Fix double')).problem = problem; window.structuredClone = copy; window.ready = true }
+      return reply
+    }
+    window.restart()
+  }, problem)
+
+  await part('overview merge waits for review', async () => {
+    await open('?full&still'); await until(p, 'window.savrionDemo && document.querySelector(".nav.task")', 'the demo')
+    await withProblem({ kind: 'other', text: '1 file changed since you looked. Look at the changes again, then merge.', detail: 'payments/keys.ts' }); await until(p, 'window.ready', 'the changed files')
+    await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) })
+    await click('.side .nav', 'Overview'); await there('.ov-task'); await wait(400)
+    const row = `[...document.querySelectorAll('.ov-task')].find((x) => x.innerText.includes('Fix double charge'))`
+    const [x, y] = await p.run(`(() => { const r = ${row}.getBoundingClientRect(); return [r.x + 80, r.y + r.height / 2] })()`)
+    await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' }); await wait(250)
+    const names = await p.run(`[...${row}.querySelectorAll('.ov-more .b')].map((b) => b.innerText || b.ariaLabel)`)
+    assert.ok(names.includes('Review') && !names.includes('Merge'), `no Merge without reading what changed: ${names}`)
+    assert.equal((await asked()).filter((r) => r.cmd === 'task.merge').length, 0)
+  })
+
+  await part('merge after the git name window', async () => {
+    // Git only finds out at the merge that it has no name. Closing that window leaves Merge working.
+    await open('?full&still&nameless'); await task('Fix double charge'); await there('.review .sect'); await wait(400); await asked()
+    await click('.review .bar .b', 'Merge into'); await until(p, 'document.querySelector(".com-w")', 'the name window')
+    await p.key('Escape'); await until(p, '!document.querySelector(".com-w")', 'closed')
+    await click('.review .bar .b', 'Merge into'); await until(p, 'document.querySelector(".com-w")', 'the name window again', 4000)
+    assert.equal((await asked()).filter((r) => r.cmd === 'task.merge').length, 2, 'the second press asks again')
+    await p.key('Escape')
   })
 
   await part('overview answer', async () => {

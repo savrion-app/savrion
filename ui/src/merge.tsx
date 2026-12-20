@@ -19,20 +19,23 @@ export function MergeLine({ task, chat }: { task: Task; chat?: boolean }) {
   const phase = done ? 3 : counting ? 0 : m && !m.started ? 1 : 2, into = m?.into ?? intoOf(task)
   useEffect(() => { if (!done) speak(m ? `Merging into ${m.into} in 10 seconds. Press ${chat ? shortcutLabel('Ctrl Z') : 'Z'} to undo` : 'Merging') }, [])
   const steps = [['Checks', 1], [`Merge into ${into}`, 2]] as const
+  // Undo and Merge now come where Merge was. The second click of a double click on Merge is not meant for them.
+  const [born] = useState(() => performance.now()), late = (f: () => void) => () => { if (performance.now() - born > 450) f() }
   return <div className={cx('merging', done && 'done')}>
     {done ? <Mark s="merged" z={22} /> : counting ? <span className="mring" role="timer"><Ring p={(left / 10000) * 100} z={30} w={2.4}>{s}</Ring></span> : <Mark s="work" z={22} />}
     <span><b>{done ? `Merged into ${into}` : counting ? `Merging in ${s} ${s === 1 ? 'second' : 'seconds'}` : mergeNow(task)}</b><small>{done ? (task.lines.files ? `${count(task.lines.files, 'changed file')} ${task.lines.files === 1 ? 'is' : 'are'} in ${into} now` : null) : counting ? 'Nothing is merged yet' : 'This can’t be undone here anymore'}</small></span>
     <ol className="msteps" aria-label="Steps of the merge">{steps.map(([t, at]) => <li key={at} className={phase > at ? 'ok' : phase === at ? 'run' : undefined}><i>{phase > at ? <Icon n="check" z={10} /> : null}</i>{t}</li>)}</ol>
-    {counting && <span className="macts"><B k="pri" icon="undo-2" keys={chat ? 'Ctrl Z' : keyOf('undo-merge')} onClick={() => undoMerge(task)}>Undo</B><B k="gho" onClick={() => void tell({ cmd: 'task.merge.now', args: { task: task.id } })}>Merge now</B></span>}
+    {counting && <span className="macts"><B k="pri" icon="undo-2" keys={chat ? 'Ctrl Z' : keyOf('undo-merge')} onClick={late(() => undoMerge(task))}>Undo</B><B k="gho" onClick={late(() => void tell({ cmd: 'task.merge.now', args: { task: task.id } }))}>Merge now</B></span>}
   </div>
 }
 
 const MergeName = piece(() => import('./folder').then((m) => m.MergeName))
 /// Git may ask for the author during the merge checks. Keep the exact file list the user approved.
-export function useMerge(task: Task, failed: (p: Problem) => void, done?: () => void) {
+/// `named`: the engine asked for a Git name first. The window for it opens, and the merge waits for it, not for the press.
+export function useMerge(task: Task, failed: (p: Problem) => void, done?: () => void, named?: () => void) {
   const [seen, setSeen] = useState<string | null>(null), needsName = task.problem?.kind === 'git_name'
   const send = (state: string) => ask({ cmd: 'task.merge', args: { task: task.id, seen: state, message: null } }).then(done, (p: Problem) => {
-    if (p.kind === 'git_name') setSeen(state)
+    if (p.kind === 'git_name') { setSeen(state); named?.() }
     else failed(p)
   })
   const merge = (state: string) => needsName ? setSeen(state) : send(state)

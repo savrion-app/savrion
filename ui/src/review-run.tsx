@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { type At, hasSite, lastAt, openHere, openLink, sites, sWeb } from './browse'
 import { Icon, Mark } from './kit/kit'
 import { shownText } from './shown'
-import { agentName, shell, useSignal } from './store'
+import { shell, useSignal } from './store'
 import type { Program, Task } from './types'
 import { pageOf, sPage } from './webpage'
 
@@ -39,16 +39,16 @@ export function RunIt({ task, small }: { task: Task; small?: boolean }) {
   if (!to) return null
   const name = p ? shownText(p.name) : 'url' in to ? shownText(to.url.replace(/^https?:\/\//, '').replace(/\/$/, '')) : shownText(to.path)
   const on = !p || alive(p), pic = page?.picture
-  const state = `${name}, ${!p ? 'a page of this project' : p.state === 'running' ? `running, ${agentName(task.agent)} started it` : p.state === 'starting' ? 'starting' : p.state === 'other' ? 'another program is there now' : 'not running now'}`
+  const state = !p ? 'A page of this project' : p.state === 'running' ? (p.command ? `Running, ${shownText(p.command)}` : 'Running') : p.state === 'starting' ? 'Starting' : p.state === 'other' ? 'Another program is there now' : 'Not running now'
   return (
-    <section className="runit" aria-label="Run it">
+    <section className="runit" aria-label={`Run it: ${name}, ${state.toLowerCase()}`}>
       <button type="button" className="runit-b" title={`Open ${name}`} onClick={() => runIt(task)}>
         {!small && <span className="runit-pic" data-live={on || undefined}>
           {pic ? <img src={pic.src} alt="" draggable={false} /> : <span className="runit-ph" aria-hidden><Icon n={p && !p.address ? 'monitor' : 'globe'} z={22} /><code>{name}</code></span>}
         </span>}
         <span className="runit-f">
           <span className="runit-go"><Icon n="play" z={13} /></span>
-          <span className="runit-t"><b>Run it</b><small>{state}</small></span>
+          <span className="runit-t"><span className="runit-n"><b>Run it</b><code title={name}>{name}</code></span><small title={state}>{state}</small></span>
           {p?.state === 'starting' ? <Mark s="work" /> : <span className="runit-dot" data-on={on && p?.state !== 'other' ? 'on' : undefined} aria-hidden />}
         </span>
       </button>

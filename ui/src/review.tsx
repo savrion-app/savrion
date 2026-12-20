@@ -13,6 +13,7 @@ import { shown, shown as plain, shownName } from './shown'
 import { agentName, busy, chatOf, keep, shell, useSignal, useTask, world } from './store'
 import { clashing, intoOf, remove, short } from './tasks'
 import { part } from './part'
+import { CopyB } from './md'
 import { direct } from './works'
 import { keyOf, useSettings } from './theme'
 import type { FileChange, Problem, Task } from './types'
@@ -163,7 +164,8 @@ function Open({ task, file }: { task: Task; file?: string }) {
   // or when the task is in another state.
   const pressed = useRef(false)
   useEffect(() => { pressed.current = false }, [task.state])
-  const git = useMerge(task, (p) => { pressed.current = false; if (p.detail) { setLate(p); speak(p.text) } else say(p.text) })
+  // A Git name asked for afterwards opens its window: Merge is free again, as when the name was missing from the start.
+  const git = useMerge(task, (p) => { pressed.current = false; if (p.detail) { setLate(p); speak(p.text) } else say(p.text) }, undefined, () => { pressed.current = false })
   const newer = late ?? (ready && !git.needsName ? task.problem : null), fresh = newer?.detail?.split('\n').map((x) => x.trim()).filter(Boolean) ?? []
   const stuck = clashing(task), merge = () => {
     if (!ready || pressed.current) return
@@ -273,7 +275,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
 
   const into = intoOf(task), all = (main.length ? main : other).length
   // The heading says what is left to do. While the agent still works, only what it changed so far.
-  const heading = !files ? '' : waits || task.state !== 'ready' ? `${count(all, 'file')} changed` : left ? (left === 1 ? 'Read this file' : `Read these ${left} files`) : `All ${count(all, 'file')} read`
+  const heading = !files ? '' : !files.length && !since ? 'No changes' : waits || task.state !== 'ready' ? `${count(all, 'file')} changed` : left ? (left === 1 ? 'Read this file' : `Read these ${left} files`) : `All ${count(all, 'file')} read`
   const [list, setList] = useState(false)
   // The menus stand somewhere else in a small window, so they close when it changes.
   useEffect(() => { setMenu(false); setList(false) }, [small])
@@ -289,16 +291,19 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const says = waits ? `${who} is still busy with this` : ready ? left ? `${count(left, 'file')} not read yet` : unsent.length ? `${count(unsent.length, 'comment')} not sent yet` : '' : ''
   const sinceText = since && <p className="since" data-since><span>Only since “{short(asks.find((m) => m.commit === since)?.text ?? 'an earlier message', 40)}”</span><button type="button" className="more" onClick={() => see(null)}>Show everything</button></p>
   // Beside the sidebar: on the right it stands right of the code, also in the page, so that Tab goes the way you see.
-  const right = useSettings().sidebar === 'right', cards = !small && <div className="review-l" data-part="panel"><header><h2>{heading}</h2>{more}</header>
+  const tray = <Tray list={unsent} who={who} later={busy(task)} going={sending} fold={small} go={(c) => void toComment(c)} drop={(c) => change(null, c)} />
+  // Nothing changed: no column of files, the middle says it and shows the way on.
+  const right = useSettings().sidebar === 'right', cards = !small && !(files?.length === 0 && !since) && <div className="review-l" data-part="panel"><header><h2>{heading}</h2>{more}</header>
           {sinceText}
           <div className="scroll" tabIndex={-1}>
             {main.map((f) => <FileCard key={f.path} f={f} on={at === f.path || (!at && f === shown[0])} read={isRead(f)} n={mine.comments.filter((c) => c.file === f.path).length} show={() => show(f.path)} mark={() => read(f)} />)}
             {other.length > 0 && main.length > 0 && <button type="button" className="nav quiet" aria-expanded={rest} onClick={() => setRest(!rest)}><Icon n="chevron-right" className="tw" /><span>{count(other.length, 'other file')}</span></button>}
             {rest && main.length > 0 && other.map((f) => <FileCard key={f.path} f={f} on={at === f.path} read={isRead(f)} n={0} show={() => show(f.path)} mark={() => read(f)} />)}
-            {unsent.length > 0 && <Tray list={unsent} who={who} later={busy(task)} go={(c) => void toComment(c)} drop={(c) => change(null, c)} />}
-            <Checks task={task} />
+            {(files?.length !== 0 || !!task.checks?.length) && <Checks task={task} />}
             {goes && <div className="runs-s"><Suspense fallback={null}><Runs task={task} /></Suspense></div>}
-          </div>{runs && <RunIt task={task} small={unsent.length > 0} />}</div>
+          </div>
+          {/* Your comments and Run it stand below the list, outside its scroll: the files and checks keep their room, and the comments theirs. */}
+          {(unsent.length > 0 || runs) && <div className="review-dock">{unsent.length > 0 && tray}{runs && <RunIt task={task} small={unsent.length > 0} />}</div>}</div>
   return (
     <div className="review">
       <div className="review-m" onWheel={() => { hands.current = true }} onPointerDown={() => { hands.current = true }} onKeyDown={() => { hands.current = true }}>
@@ -311,10 +316,15 @@ function Open({ task, file }: { task: Task; file?: string }) {
           <div className="review-d scroll bare" ref={box} tabIndex={-1} data-part="chat">
             <Over>{problem && <div className="empty"><p>{problem.text}</p></div>}
             {!files && !problem && <Ghost n={9} />}
-            {files?.length === 0 && <div className="empty"><p>{since ? 'Nothing has changed since that message.' : 'Nothing has changed.'}</p></div>}
+            {files?.length === 0 && (since ? <div className="empty"><p>Nothing has changed since that message.</p></div>
+              // A chat that only answered: nothing to read or merge, so the way on is the chat.
+              : <div className="rv-none"><span className="rv-none-i"><Icon n="file-diff" z={22} /></span><h3>{waits ? `${who} hasn’t changed any files yet` : `${who} didn’t change any files`}</h3>
+                <p>{waits ? 'What it changes shows up here as it works.' : 'Nothing to read or merge here. Ask for a change in the chat, and it shows up here to review.'}</p>
+                {!waits && <B k="pri" icon="message-square" onClick={toChat}>Go on in the chat</B>}</div>)}
             {shown.map((f) => <Section key={f.path + since} as={waits ? null : state} task={task} f={f} from={since} box={box} parts={parts} read={isRead(f)} mark={() => read(f)} eKey={f === eFile} cur={cur?.file === f.path ? cur : null} cols={cols}
               comments={mine.comments.filter((c) => c.file === f.path)} pick={(a, b, done) => { if (done) comment(f.path, a, b); else setCur({ file: f.path, a, b }) }} change={change} first={f === shown[0]} />)}</Over>
           </div>
+          {small && unsent.length > 0 && <div className="review-dock small">{tray}</div>}
           <Finding box={() => box.current} look={reviewFinds(shown, diffOf, toLine)} stamp={`${since} ${task.lines.added} ${task.lines.removed} ${shown.length}`} />
         </div>
         {right && cards}
@@ -324,7 +334,8 @@ function Open({ task, file }: { task: Task; file?: string }) {
       <footer className="bar">
         {direct(task) ? <><B k="gho" icon="message-square" onClick={() => go({ at: 'chat', task: task.id })}>Chat</B>{runs && <B k="gho" icon="play" title="Open what this task made, to try it" onClick={() => runIt(task)}>Run it</B>}<span className="gap" />{unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span>{sending ? 'Sending' : `Send ${count(unsent.length, 'comment')}`}</span></B>}<Suspense fallback={null}><DirectActs task={task} /></Suspense></> : task.state === 'merging' ? <MergeLine task={task} /> : <>
           {task.state !== 'merged' && <B k="gho" icon="message-square" onClick={() => go({ at: 'chat', task: task.id })}>Chat</B>}
-          {task.state !== 'merged' && runs && <B k="gho" icon="play" lab={tight() ? 'Run it' : undefined} title="Open what this task made, to try it before you merge" onClick={() => runIt(task)}>{tight() ? undefined : 'Run it'}</B>}
+          {/* With the column of files, Run it stands under them. Without it, here. */}
+          {task.state !== 'merged' && runs && small && <B k="gho" icon="play" lab={tight() ? 'Run it' : undefined} title="Open what this task made, to try it before you merge" onClick={() => runIt(task)}>{tight() ? undefined : 'Run it'}</B>}
           {canDrop && !tight() && <B k="gho" className="quiet-b" icon="trash" lab={medium() ? 'Discard this task and its changes' : undefined} title="Deletes this task and what it changed. Savrion asks first, and you can undo it" onClick={discard}>{medium() ? undefined : 'Discard'}</B>}
           {task.state !== 'merged' && <span className="gap" />}
           {task.state === 'merged' ? <><MergeLine task={task} />
@@ -335,28 +346,48 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {says && !run && !(tight() && unsent.length) && <small>{says}</small>}
             {run ? <><small role="status">Merge waits for your checks</small><B k="gho" icon="pause" onClick={() => stopChecks(task)}>Stop checks</B></>
               : ownN > 0 && !waits && <B k="gho" icon="play" off={!!notNow(task)} title={notNow(task) ?? 'Runs the task’s changed code on this computer'} onClick={() => runChecks(task)}>Run checks</B>}
-            {unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span>{backLabel}</span></B>}
+            {unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span key={unsent.length} className="rv-roll">{backLabel}</span></B>}
             {/* Where it can go besides your own folder. Nothing is sent by this click: the page shows first what goes. */}
             {!waits && task.lines.files > 0 && !tight() && <B k="gho" onClick={() => (task.github?.pull && !task.github.merged && task.github.state === state ? go({ at: 'pull', project: task.project, number: task.github.pull }) : go({ at: 'send', task: task.id }))}>{task.github?.pull && !task.github.merged ? (task.github.state === state ? `Pull request #${task.github.pull}` : `Push to #${task.github.pull}`) : 'Pull request'}</B>}
-            {stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'def'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : undefined} keys={!ready || run || medium() ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : `Merge into ${into}`}</B>}</>}
+            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'def'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : undefined} keys={!ready || run || medium() ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : `Merge into ${into}`}</B>}</>}
         </>}
       </footer>
     </div>
   )
 }
 /// Your comments, together, before they go: one message to the agent, with the file and line of each. A click shows the comment
-/// in the code. "See the message" shows word for word what goes.
-function Tray({ list, who, later, go, drop }: { list: Comment[]; who: string; later: boolean; go: (c: Comment) => void; drop: (c: Comment) => void }) {
-  const [see, setSee] = useState(false)
+/// in the code. "See the message" shows word for word what goes. `fold`: in a small window it is one line until you open it.
+function Tray({ list, who, later, going, fold, go, drop }: { list: Comment[]; who: string; later: boolean; going: boolean; fold: boolean; go: (c: Comment) => void; drop: (c: Comment) => void }) {
+  const [see, setSee] = useState(false), [shut, setShut] = useState(true), closed = fold && shut
+  const where = list.map((c) => `${shownName(base(c.file))}:${c.line}`).join(', ')
   return (
-    <section className="tray" aria-label={`Comments for ${who}`}>
-      <header><h3>For {who}</h3><em>{list.length}</em><span className="gap" /><button type="button" className="more" aria-expanded={see} onClick={() => setSee(!see)}>{see ? 'Show the list' : 'See the message'}</button></header>
-      {see ? <pre className="tray-m" tabIndex={0} dir="auto">{list.map(asMessage).join('\n\n')}</pre>
+    <section className={cx('tray', fold && 'fold')} data-going={going || undefined} aria-label={`Comments for ${who}`}>
+      <header>{fold ? <button type="button" className="tray-t" aria-expanded={!shut} onClick={() => setShut(!shut)}><Icon n="chevron-right" className="tw" /><b className="tray-h">For {who}</b><em>{list.length}</em>{closed && <span className="tray-w" title={where}>{where}</span>}</button>
+        : <><h3>For {who}</h3><em key={list.length} className="rv-roll">{list.length}</em></>}<span className="gap" />{!closed && <button type="button" className="more" aria-expanded={see} onClick={() => setSee(!see)}>{see ? 'Show the list' : 'See the message'}</button>}</header>
+      {closed ? null : see ? <Preview list={list} who={who} />
         : <ol>{list.map((c) => <li key={c.id}><button type="button" className="tray-c" title={`${shownName(c.file)}, ${linesOf(c).toLowerCase()}`} onClick={() => go(c)}><code>{shownName(base(c.file))}:{c.line}{c.to ? `–${c.to.line}` : ''}</code><span dir="auto">{c.text.trim()}</span>{!c.fix && <small>Only an answer</small>}</button>
           <B k="gho" h={24} icon="x" lab="Remove the comment" onClick={() => drop(c)} /></li>)}</ol>}
-      <p className="tray-f">{later ? `One message, for after ${who}’s current step.` : `One message, with the file and line of each.`}</p>
+      {!closed && <p className="tray-f">{later ? `One message, for after ${who}’s current step.` : `One message, with the file and line of each.`}</p>}
     </section>
   )
+}
+/// The message as the agent will read it, drawn like a message in the chat: per comment the place, the code there in the colours
+/// of code, and your words. What really goes is the text of `asMessage`; Copy gives exactly that.
+function Preview({ list, who }: { list: Comment[]; who: string }) {
+  const [paint, setPaint] = useState<((t: string, name: string) => ReactNode) | null>(null)
+  useEffect(() => { void import('./hl').then((m) => setPaint(() => m.code)) }, [])
+  return <div className="tray-p" aria-label={`The message to ${who}`}>
+    <ol>{list.map((c) => {
+      const code = c.code.split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/).map(shown), old = c.sign === '-' && (!c.to || c.to.sign === '-'), has = !!c.code.trim() && code.length <= 40
+      return <li key={c.id} className="tray-pc">
+        <span className="tray-chip" title={shownName(c.file)}><Icon n="file-code" z={12} /><span>{shownName(base(c.file))}</span><em>{c.to ? `lines ${c.line} to ${c.to.line}` : `line ${c.line}`}{old ? ', removed' : ''}</em></span>
+        {has && <div className="codebox tray-code"><pre tabIndex={0}>{paint ? paint(code.join('\n'), c.file) : code.join('\n')}</pre></div>}
+        <p dir="auto">{c.text.trim()}</p>
+        {!c.fix && <small className="tray-only"><Icon n="message-square" z={12} />Only an answer, nothing changes</small>}
+      </li>
+    })}</ol>
+    <div className="tray-pf"><small>{list.length === 1 ? 'Goes as one message.' : `Goes as one message, the ${list.length} comments in this order.`}</small><span className="gap" /><CopyB lab="Copy the message exactly as it is sent" text={() => list.map(asMessage).join('\n\n')} /></div>
+  </div>
 }
 /// So that the agent knows exactly which lines you mean, with the lines themselves when there aren't many. Those were written by an agent
 /// and go out in your name. So every one of them has a > in front, in a fence that is longer than any in the code, whatever signs it holds.

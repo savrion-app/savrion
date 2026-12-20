@@ -148,7 +148,8 @@ const failedChecks = (t: Task) => (t.checks ?? []).filter((c) => !c.edited_after
 async function mergeFrom(t: Task) {
   if (clashing(t)) return go({ at: 'chat', task: t.id })
   if (t.running_checks) return say('Merge waits until your checks are done')
-  if (t.problem?.kind === 'git_name') return go({ at: 'review', task: t.id })
+  // Something to look at first, as in the chat: files that changed after the agent was done, or a missing Git name. Review shows it.
+  if (t.problem) return go({ at: 'review', task: t.id })
   const a = await ask({ cmd: 'task.files', args: { task: t.id, from: null } }).catch((p: Problem) => { say(p.text); return null })
   if (a?.is !== 'files' || !a.state) return
   looked(t)
@@ -159,12 +160,13 @@ const A = ({ icon, text, ...b }: { icon: IconName; text: string } & Omit<Paramet
 /// What you can do with a row, when you point at it or it has the keyboard. The place is kept while hidden, so nothing moves.
 function Acts({ t, menu, answer }: { t: Task; menu: Open; answer?: () => void }) {
   const [going, once] = useOnce(), files = t.lines.files > 0, on = busy(t)
-  const ready = t.state === 'ready' && files && !direct(t) && !clashing(t)
+  // Merge without reading only stands on a row when nothing changed since the agent was done. Otherwise Review comes first.
+  const ready = t.state === 'ready' && files && !direct(t) && !clashing(t), quick = ready && !t.problem
   return <span className="ov-more">
     {answer && t.question && <A k="def" icon="message-square" text="Answer" onClick={answer} />}
     {t.state === 'failed' && <A k="def" icon="retry" text="Try again" onClick={() => void tell({ cmd: 'task.continue', args: { task: t.id } })} />}
     {files && t.state !== 'merging' && t.state !== 'merged' && <A k={ready ? 'def' : 'gho'} icon="eye" text="Review" onClick={() => { looked(t); go({ at: 'review', task: t.id }) }} />}
-    {ready && <A icon="git-merge" text="Merge" off={going || !!t.running_checks} title={t.running_checks ? 'Waits until your checks are done' : `Merge into ${intoOf(t)} without reading the changes first. You have 10 seconds to undo it`} onClick={() => once(() => mergeFrom(t))} />}
+    {quick && <A icon="git-merge" text="Merge" off={going || !!t.running_checks} title={t.running_checks ? 'Waits until your checks are done' : `Merge into ${intoOf(t)} without reading the changes first. You have 10 seconds to undo it`} onClick={() => once(() => mergeFrom(t))} />}
     {(on || t.state === 'stopped') && <A icon={on ? 'pause' : 'play'} text={on ? 'Stop' : 'Continue'} onClick={() => void tell({ cmd: on ? 'task.stop' : 'task.continue', args: { task: t.id } })} />}
     <A icon="arrow-right" text="Open" onClick={() => openTask(t)} />
     <Dots t={t} menu={menu} />
@@ -178,7 +180,7 @@ const Need = memo(({ t, p, open, pick, step, first, last, menu, keys }: NeedProp
   if (!open) { const [said, line] = lineOf(t), bad = t.state === 'ready' ? failedChecks(t) : 0; return (
     <div className="ov-need ov-task" data-row={t.id} onContextMenu={right(t, menu)}>
       <button type="button" className="ov-line" aria-expanded={false} aria-label={`${t.title}: ${title} ${said}`} onClick={() => pick(t.id)}><Mark s={markOf(t)} /><span className="ov-n" data-n><Name t={t} p={p} /></span>
-        <span className="ov-q" title={said}><span data-q><span>{line}</span>{q && q.parts.length > 1 && <small>{partOf(q) + 1} of {q.parts.length}</small>}{bad > 0 && <small className="ov-bad">{bad === 1 ? '1 check failed' : `${bad} checks failed`}</small>}</span></span></button>
+        <span className="ov-q" title={said}><span data-q><span>{line}</span>{q && q.parts.length > 1 && <small>{partOf(q) + 1} of {q.parts.length}</small>}{t.running_checks ? <small className="ov-chk"><Mark s="work" z={12} />Checks running, Merge waits</small> : bad > 0 && <small className="ov-bad">{bad === 1 ? '1 check failed' : `${bad} checks failed`}</small>}</span></span></button>
       <Acts t={t} menu={menu} answer={() => pick(t.id)} /><Meta t={t} /><Time at={t.since} />
     </div>
   ) }

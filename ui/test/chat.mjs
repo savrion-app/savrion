@@ -507,7 +507,8 @@ await withEdge(async (p) => {
     }
   })
   await test('Clone and New folder are there once a project exists, from the project menu', async () => {
-    await open('?full'); await click('[aria-label^=Folder]'); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.includes('Clone from GitHub')).click())
+    // The menu loads when it opens, so the test waits for its item.
+    await open('?full'); await click('[aria-label^=Folder]'); await until(p, `[...document.querySelectorAll('.mi')].some((x) => x.innerText.includes('Clone from GitHub'))`, 'the project menu'); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.includes('Clone from GitHub')).click())
     await until(p, `document.querySelector('.add-p .first-g input')`, 'the dialog'); assert.ok(await p.run(() => !!document.querySelector('.add-p .first-r .b') && [...document.querySelectorAll('.add-p b')].some((x) => x.innerText === 'Start from nothing')))
     await p.run(() => document.querySelector('.add-p .first-g input').focus()); await p.type('sam/swim-club'); await p.key('Enter')
     await until(p, `!document.querySelector('.add-p')`, 'closes when done', 4000); await until(p, `document.querySelector('[aria-label^=Folder]').getAttribute('aria-label').includes('swim-club')`, 'the new project is picked')

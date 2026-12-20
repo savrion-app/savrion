@@ -4,7 +4,7 @@
 .checks .own-dot { width: 14rem; height: 14rem; display: grid; place-items: center } .checks .own-dot::before { content: ''; width: 8rem; height: 8rem; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--q) }
 .checks li.never .chk b, .checks li.wait .chk b, .checks li.wait .chk code { color: var(--d) }
 .checks .chk .by { font-style: normal }
-.checks ul.agent-run { border-top: 1px solid var(--l2); padding-top: 6px }
+.checks ul.agent-run { padding-top: 4px } .checks .own-fix { padding-top: 6px }
 .checks .own-out { margin: 2px 10px 8px 14px; max-height: 40vh; overflow: auto } .checks .own-out pre { white-space: pre-wrap; overflow-wrap: anywhere }
 .checks-s .checks .own-out { max-height: 20vh }
 
