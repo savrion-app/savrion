@@ -12,9 +12,15 @@ Building from source? The development version upgrades the data format. [Back up
 
 If Savrion finds older chats, choose **Start empty** to skip importing.
 
-- If you don’t have Git, choose **Get Git**. Install Git 2.45 or newer for projects and Undo.
-- If you don’t have a coding agent, choose **Get Codex CLI** and follow the Windows instructions, or install Claude Code. A desktop chat app alone may lack the command-line agent.
-- Return to Savrion, choose **Check again** if offered and sign in to your agent. If it’s missing, see [Set up a coding agent](agents.md).
+The first screen lists your agents. Each row says how the agent stands and offers one step:
+
+- **Not installed.** Choose **Get Claude Code** or **Get Codex CLI** and follow the Windows instructions. A desktop chat app alone may lack the command-line agent. When you come back to Savrion, it checks again by itself.
+- **Not signed in.** Choose the sign-in button in the row. Your browser opens for it.
+- **Doesn’t answer.** Choose **Check again**. The first start of an agent can be slow.
+
+**What each needs** compares installation, sign-in, models and payment for each agent. If an agent stays missing, see [Set up a coding agent](agents.md).
+
+A first chat needs no folder or Git. Projects and Undo need Git 2.45 or newer. If Savrion offers **Get Git**, install it from there.
 
 ## 2. Pick the folder and permissions
 
@@ -35,10 +41,18 @@ These choices affect Git. They don’t limit what an agent can do.
 
 Pick Claude Code or Codex CLI in the message box and check it says **Ask me**. Type “Find where this app starts. Explain it without changing files.” Press Enter. Read requests before approving anything.
 
+Without a folder, try one of the examples under the box. Selecting one puts its words in the box.
+
+Code in an answer has **Copy** and **Open in your editor**. Select words in an answer and choose **Ask about this** to quote them in your next message.
+
 Keep secrets out of the box, even while drafting. Savrion saves [unsent text on this computer](faq.md#who-can-read-my-chats). If a draft reappears after an interruption, check the chat before sending it again.
 
 For an edit, choose **New task** and check the folder. Below the box, switch **In the folder itself** to **In its own copy**. This separates project edits. The agent can still access other folders. Try “Add one sentence to the README explaining where the app starts.”
 
-Open **Review** when it finishes. Read the changed lines. A check marked **earlier** ran before the latest edit. Merge only if you want the change in your project.
+Open **Review** when it finishes. Read the changed lines. To ask for changes, comment on a line (**C**), then choose **Send back**. The agent gets all comments as one message. **See the message** shows the exact text first.
+
+A check marked **earlier** ran before the latest edit. Merge only if you want the change in your project. After **Merge**, a short countdown lets you choose **Undo**.
+
+**Overview** shows every task. Point at a finished task to **Review**, **Merge** or **Open** it. A task with a question offers **Answer**.
 
 [Common questions](faq.md) · [Back to Savrion](../../README.md)

@@ -10,7 +10,7 @@ Give each task its own project copy and review changes in one lightweight, open-
 
 <p align="center">
   <strong>1.38 s</strong> ready to type · <strong>9.39 MB</strong> installer · <strong>202 MB</strong> idle memory · <strong>0.16%</strong> idle CPU<br>
-  <a href="docs/guide/performance.md">Measured on one Windows PC with a simulated agent</a>
+  <a href="docs/guide/performance.md">Windows 0.1.0 beta, measured on one PC with a simulated agent</a>
 </p>
 
 <p align="center">
@@ -33,9 +33,11 @@ Give each task its own project copy and review changes in one lightweight, open-
 
 Say a customer gets charged twice. Ask Claude Code to fix the payment flow while Codex writes a test that catches the bug.
 
-- **Catch conflicts early.** If both tasks edit the same lines in separate copies, Savrion flags the overlap and asks which change should go first.
-- **See who needs you.** Jump from the [task overview](docs/guide/overview.png) to a question or approval while other agents keep working.
-- **Choose what to keep.** Review edits beside the chat, undo a turn or merge the changes. Check GitHub issues, pull requests and test results with GitHub CLI.
+- **Catch clashes before you merge.** If two tasks change the same lines in their copies, Savrion flags the clash and asks which change should go first.
+- **See who needs you.** The [task overview](docs/guide/overview.png) lists every task. Answer a question, or review and merge a finished task, right from its row while other agents keep working.
+- **Choose what to keep.** Read the changes beside the chat, comment on lines and send the comments back to the agent as one message. Undo a turn or merge the changes. Check GitHub issues, pull requests and test results with GitHub CLI.
+- **Find anything.** Press **Ctrl K** to search tasks, files, chats, commands and settings.
+- **See what your agents can use.** The **Plugins** screen shows the MCP servers, plugins and skills of Claude Code and Codex in one list, with a switch for each.
 - **Use the accounts you have.** Savrion is free. Your coding agents’ prices and usage limits still apply. [See supported agents and setup steps](docs/guide/agents.md).
 
 ## Try your first task
@@ -44,9 +46,9 @@ Say a customer gets charged twice. Ask Claude Code to fix the payment flow while
 
 **Full access is selected on first start.** An agent can run commands, read private files and change files outside your project without asking. A project copy keeps edits separate but doesn’t isolate the agent.
 
-1. After installation, open Savrion from **Start**. For a source build, use the [separate launch instructions](#build-on-windows). Choose **Start empty** if offered. If needed, use **Get Git** and **Get Codex CLI**. Projects and Undo need Git 2.45 or newer.
-2. Select **Check again** if offered. Sign in to Codex CLI or Claude Code. Pick **Ask me**, then **Choose a folder**. Start with a spare project without secrets.
-3. Pick your agent and try “Find where this app starts. Explain it without changing files.”
+1. After installation, open Savrion from **Start**. For a source build, use the [separate launch instructions](#build-on-windows). Choose **Start empty** if Savrion offers to bring older chats over.
+2. The first screen lists your agents. Each row says whether the agent is ready and offers one step, such as **Get Claude Code**, **Get Codex CLI**, a sign-in or **Check again**. A first chat needs no folder or Git. Projects and Undo need Git 2.45 or newer.
+3. Pick **Ask me**. Try one of the examples under the message box, or choose a spare project without secrets and ask “Find where this app starts. Explain it without changing files.”
 
 ## Agents and privacy
 
@@ -54,7 +56,7 @@ Savrion connects to Claude Code and Codex CLI. Install the agents you want to us
 
 Savrion keeps chats, attachments and settings on your PC without encrypting them. Agents may contact their providers when Savrion starts to check usage limits. Your agent can send prompts, files and command output to its provider. GitHub features and commands can also use the internet. See **Settings → Privacy** for details.
 
-Installed copies check GitHub daily and download updates by default. Updates can install when you quit or when Savrion is idle in the tray. Turn this off in **Settings → General → Look for new versions**. Standalone builds skip the automatic check.
+Installed copies check GitHub once a day and download new versions by default. An update installs when you choose **Restart now**, when you quit, or after Savrion has waited in the tray for a while. It doesn’t install while an agent is working. Turn this off in **Settings → General → Look for new versions**. Standalone builds skip the automatic check.
 
 ## Beta limits
 
@@ -62,7 +64,7 @@ The installer has no Windows publisher signature. [Check the download before run
 
 ## Build on Windows
 
-Use Git 2.45 or newer, Node.js 24, Rust 1.97 or newer, Visual Studio C++ Build Tools, the Windows SDK and Microsoft Edge WebView2. Run these commands in the project folder.
+Use Git 2.45 or newer, Node.js 24, Rust 1.97 or newer, Build Tools for Visual Studio with the **Desktop development with C++** workload (it includes the Windows SDK) and Microsoft Edge WebView2. Run these commands in the project folder.
 
 ```powershell
 npm --prefix ui ci

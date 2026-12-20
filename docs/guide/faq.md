@@ -20,7 +20,7 @@ You can try [Ollama or LM Studio through OpenCode](agents.md#local-models-with-o
 
 ### Why can’t I open a project?
 
-Projects and Undo need Git 2.45 or newer. Use **Get Git** if offered and then **Check again**. A chat without a project can still work.
+Projects and Undo need Git 2.45 or newer. Use **Get Git** if offered and then **Check again**. A chat without a folder works without Git.
 
 ### How do I see GitHub issues and pull requests?
 
@@ -38,9 +38,25 @@ Savrion saves chats, attachments and drafts on your computer without encryption.
 
 Agents may contact their providers at startup to check usage limits. When you send a task or an automation runs, the agent may send messages, code and command output to its provider. Commands can use the internet, even with a local model. Git and GitHub actions can send project data to your hosting service.
 
-Installed copies also check GitHub for updates daily by default. To turn this off, open **Settings → General → Look for new versions**. See **Settings → Privacy** for storage and connection details.
+Installed copies also check GitHub once a day and download new versions by default. To turn this off, open **Settings → General → Look for new versions**. See **Settings → Privacy** for storage and connection details.
 
-Sign-in codes typed in Savrion and passwords in Git addresses pass through it. Keep credentials out of Git addresses.
+Sign-in codes you type in Savrion, and passwords inside Git addresses, pass through Savrion. Keep credentials out of Git addresses.
+
+### How do updates work?
+
+When a new version is ready, the bottom of the sidebar says **Restart to update**. Choose it to see what’s new and restart, or keep working. If agents are still busy, Savrion waits for them before it restarts. **Settings → General** shows the version, **Check now** and what went wrong if an update failed, with one step to fix it.
+
+### What if Savrion closes while I send a message?
+
+If Savrion can’t confirm that a message arrived, it keeps a copy under the message box when you open it again. The card says whether the message started a task. It offers one next step, such as **Open task** or **Put back in the box**. Check the chat before sending it again.
+
+### How do I find a task, file or setting?
+
+Press **Ctrl K** and type. Search looks through tasks, files, chats, commands and settings. Use the arrow keys and press Enter.
+
+### Can I use Savrion with only a keyboard?
+
+Yes. Tab and the arrow keys move through lists, menus and dialogs, and a violet glow shows where you are. Press **Ctrl /** for all shortcuts. You can change them in **Settings → Shortcuts**. Savrion’s screens are checked with automated accessibility tests. Use with a screen reader such as Narrator hasn’t been tested yet.
 
 ### Why won’t my iPhone photo open?
 
