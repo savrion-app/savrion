@@ -266,6 +266,18 @@ impl Inner {
         save
     }
 
+    /// A quit question is open, or quitting checks the drafts. A click must
+    /// still show something. A waiting restart tries again by itself.
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    fn quitting(&mut self, request: Restart) {
+        if matches!(request, Restart::Click(..)) {
+            self.says.problem = Some(
+                "Savrion is busy quitting. Finish or cancel that first, then try the update again."
+                    .into(),
+            );
+        }
+    }
+
     fn refused(&mut self, request: Restart, calm: Option<Calm>) {
         // Only a user request can turn into an explicit delayed restart.
         self.says.doing =
@@ -679,6 +691,7 @@ impl Updates {
         let calm = calm(app);
         #[cfg(windows)]
         let Some(claim) = shell::windows_quit::QUITTING.claim() else {
+            self.say(app, |i| i.quitting(request));
             return;
         };
         // Ask after the engine replies, as close as possible to the restart decision.
@@ -974,6 +987,20 @@ mod tests {
         assert!(!short(Some(60), Some(60)));
         assert!(!short(Some(60), None));
         assert!(!short(None, None));
+    }
+
+    #[test]
+    fn restart_while_quitting_says_so_and_a_waiting_restart_stays_queued() {
+        let mut i = Inner::default();
+        i.quitting(Restart::Click(false, 0));
+        assert!(i.says.problem.as_deref().unwrap().contains("busy quitting"));
+        let mut i = Inner::default();
+        i.says.doing = Some("waiting");
+        i.quitting(Restart::Delayed(0));
+        assert_eq!(i.says.doing, Some("waiting"));
+        assert_eq!(i.says.problem, None);
+        i.quitting(Restart::Quiet);
+        assert_eq!(i.says.problem, None);
     }
 
     #[test]
