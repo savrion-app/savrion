@@ -1,5 +1,6 @@
 // The message box: @ for files, / and the plus for everything else, sending later, your prompts and the memory of the chat.
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import { until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], failed = []
@@ -31,6 +32,19 @@ await withEdge(async (p) => {
   const gone = () => until(p, `!document.querySelector('.pmt')`, 'no list'), type = async (t) => { await p.type(t); await wait(60) }
   const inBox = () => p.run(() => document.activeElement === document.querySelector('.box textarea'))
   const test = async (name, f) => { if (only && !name.includes(only)) return; await p.size(1440, 900); p.errors.length = 0; try { await f(); assert.deepEqual(p.errors, []); console.log('ok   ' + name) } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.message.slice(0, 500)}\n${/box.mjs:\d+/.exec(e.stack.split('\n').slice(1).filter((l) => l.includes('box.mjs')).join())?.[0]}`) } }
+
+  for (const [w, where] of [[1440, 'Upgrade to Vite 8'], [520, 'Upgrade to Vite 8'], [1440, '']]) await test(`a file held above words in the box says so ${where ? 'in a chat' : 'for a new task'}, ${w} wide`, async () => {
+    await open('?full&still&copies', where); await p.size(w, 900); await type('Look at this and tell me what is wrong'); await wait(300)
+    // Where your words stand, and what the row under them says, when all of it fits.
+    const now = () => p.run(() => { const r = (s) => { const e = document.querySelector(s).getBoundingClientRect(); return [e.x, e.y, e.width, e.height].map(Math.round).join() }, g = document.querySelector('.box-r > .gap'), t = getComputedStyle(g, '::before').content; return { at: `${r('.box textarea')} ${r('.box-f')} ${r('.box .send')}`, says: t === 'none' ? '' : t.slice(1, -1), fits: g.scrollWidth <= g.clientWidth, hint: document.querySelector('.box textarea').placeholder } })
+    const was = await now(); assert.equal(was.says, '')
+    await p.run(() => window.holdFiles(300, 300)); await until(p, `document.querySelector('.box.over')`, 'the file above the window'); await wait(200)
+    if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/hold-${w}${where ? '' : '-new'}.png`, await p.shot())
+    assert.deepEqual(await now(), { ...was, says: 'Let go to add the file', hint: 'Let go to add the file' })
+    // With an empty box it stands where you type, and only there.
+    await p.run(() => window.dropFiles(['C:\\Users\\you\\Desktop\\shot.png'])); await until(p, `!document.querySelector('.box.over') && document.querySelector('.box .chip')`, 'the file in the box'); assert.equal((await now()).says, ''); assert.equal(await box(), 'Look at this and tell me what is wrong')
+    await p.run(() => document.querySelector('.box textarea').select()); await p.key('Backspace'); await p.run(() => window.holdFiles(300, 300)); await until(p, `document.querySelector('.box.over')`, 'the file above the window'); assert.equal((await now()).says, '')
+  })
 
   for (const where of ['', 'Upgrade to Vite 8']) await test(`@ finds a file ${where ? 'in a chat' : 'for a new task'}`, async () => {
     await open('?full&still&copies', where); await type('Look at @cal'); await shows()
