@@ -4,7 +4,7 @@ import { readNewAgain, RecoveredStarts } from './start-recovery'
 import type { Hold } from './prompt'
 import type { Call, Problem } from './types'
 import { tell, unanswered } from './ask'
-import { type Choice, Composer, attachmentDestination, draftDestination, followStart } from './composer'
+import { type Also, type Choice, Composer, attachmentDestination, draftDestination, followStart, isReady } from './composer'
 import { Chips } from './files'
 import { afterPlan, choseMode, lastChoice } from './first'
 import { Mark } from './kit/kit'
@@ -67,6 +67,8 @@ const FirstMode = piece<{ value?: Setting; set?: (s: Setting) => void }>(() => i
 
 const NotReady = lazy(() => import('./notready').then((m) => ({ default: m.NotReady })))
 
+/// Asking two agents at once: the line above the box, and the start of both.
+const TwoLine = piece(() => import('./two').then((m) => m.TwoLine))
 const Brings = piece(() => import('./brought').then((m) => m.BroughtLine))
 const PayLine = piece(() => import('./pays').then((m) => m.PayLine))
 
@@ -172,9 +174,14 @@ function StartForm({ reset }: { reset: () => void }) {
     : missingModel && !bad ? 'This model is unavailable. Choose another model.'
     : missingEffort && !bad ? 'This effort is unavailable. Choose a model or effort again.' : null
   const change = (c: Partial<Choice>) => { const n = { ...now, ...c }; setPicked(c.setting ? picked ?? 'mode' : 'agent'); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }
+  // A second agent for the same message. Only while it can work, and isn't the first one again.
+  const [second, setSecond] = useState<Also | null>(null), sa = second && w.agents.find((a) => a.kind === second.agent)
+  const also = sa && isReady(asAccount(sa, accounts.of(sa.kind))) && (second.agent !== now.agent || second.model !== now.model) ? second : null
   const choose = (c: Partial<Choice>) => {
     // When the last extra account disappears, picking a model explicitly chooses the usual account.
     if (missingAccount && c.agent === kind) setAcc({ ...acc, [kind]: '' })
+    // The effort goes for both, where the second has it.
+    if (c.effort && !c.agent && c.model === undefined && also && sa && modelOf(also.agent, also.model, sa.models)?.efforts.includes(c.effort)) setSecond({ ...also, effort: c.effort })
     change(c)
   }
   // Only before bringing chats over. At the first start itself the box has the one control, and a line under it says what it means.
@@ -204,11 +211,17 @@ function StartForm({ reset }: { reset: () => void }) {
         {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && !(intro && w.all.some((a) => a.kind === bad.kind)) && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
         {w.git && <Suspense fallback={null}><NoGit /></Suspense>}
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
-        <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} down above={<>{p && <Brings project={p.id} />}{info && agentTells(info) && <PayLine a={info} />}</>}
+        <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={also ? 'Message both' : p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} also={[also, setSecond]} down above={<>{also && <TwoLine first={now} also={also} project={p} works={how} drop={() => setSecond(null)} />}{p && <Brings project={p.id} />}{info && agentTells(info) && <PayLine a={info} />}</>}
           lead={<FolderPick p={p} set={setPid} />} under={p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
           send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
+            if (also) {
+              const args = { ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
+              const ok = await (await import('./two')).startTwo(args, { ...also, account: accounts.of(also.agent) ?? null }, hold, () => view() === v && v.at === 'new' && request === navigationRequest())
+              if (ok) { if (p) setUsual(p.id, once === p.id ? 'folder' : null); setSecond(null) }
+              return ok
+            }
             const follow = !hold && scheduledVersion() === null ? followStart() : null
             if (follow) setSent({ text, files, at: new Date().toISOString(), follow })
             const request = navigationRequest()

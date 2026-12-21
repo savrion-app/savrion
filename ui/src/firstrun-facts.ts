@@ -63,8 +63,8 @@ export const optional = (a: AgentInfo, s = standOf(a)) => s === 'off' || (s === 
 /// The first words, after the name.
 export const standWords: Record<Stand, string> = { ready: 'is ready', signin: 'isn’t signed in', install: 'isn’t installed yet', silent: 'doesn’t answer yet', trouble: 'doesn’t work yet', off: 'is off' }
 
-/// The agents to show at the first start: the three Savrion knows, then what you added. The test agent stays out of sight.
-export const shownAgents = (all: AgentInfo[]) => all.filter((a) => a.kind !== 'fake')
+/// The agents to show at the first start: the curated ones, then any other that is installed and on (curated.ts).
+export { shownAgents } from './curated'
 
 /// Examples for a first message. Without a folder they need nothing on this computer.
 export function examplesFor(project: string | null): { pic: Picture; text: string }[] {
