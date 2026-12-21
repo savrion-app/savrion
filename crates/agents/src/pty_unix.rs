@@ -135,6 +135,14 @@ fn attach(
         master: master.try_clone()?,
         closed: closed.try_clone()?,
         remaining: None,
+        // macOS throws away output still queued when the last slave closes, so
+        // the last line of a program that exits at once could be lost. The
+        // reader holds one until it is done; Pty::wait wakes it as before.
+        _held: if cfg!(target_os = "macos") {
+            Some(slave.try_clone()?)
+        } else {
+            None
+        },
     };
     let input = Writer {
         master: master.try_clone()?,
@@ -201,6 +209,7 @@ pub struct Reader {
     master: File,
     closed: io::PipeReader,
     remaining: Option<usize>,
+    _held: Option<File>,
 }
 
 pub struct Writer {
