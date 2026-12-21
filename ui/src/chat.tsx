@@ -145,7 +145,7 @@ function Open({ task }: { task: Task }) {
             stop={() => void tell({ cmd: 'task.stop', args: { task: task.id } })}
             under={!task.deleted && <Under task={task} />}
             empty={() => api.current?.enter()} arrows={(d) => api.current?.arrows(d) ?? false}
-            last={() => { const l = chat.rows.list.findLast((r) => r.k === 'me'); return l?.k === 'me' ? l.text : undefined }} />}
+            last={(n) => { const l = chat.rows.list.flatMap((r) => (r.k === 'me' && r.text ? r.text : [])).filter((t, i, a) => t !== a[i + 1]); if (n >= l.length) void chat.loadOlder(); return l.at(-n) }} />}
         </div>
       </div>}
       {!right && side}
