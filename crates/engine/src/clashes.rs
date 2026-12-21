@@ -1,7 +1,7 @@
 //! Looks by itself if finished work still fits: every task against the project, and two tasks against each other. So the
 //! user hears about a clash before a merge goes wrong. It only reads. Solving begins with a click.
 
-use crate::engine::{Engine, blocking, nobody};
+use crate::engine::{Engine, blocking_light, nobody};
 use crate::hub::{busy, lock};
 use crate::task::solve;
 use crate::{problem, time};
@@ -172,6 +172,15 @@ impl Clashes {
                 })
             })
         });
+        // And what was looked at for them, or that would grow with every task for as long as the engine runs.
+        let live = |id: &str| {
+            e.hub.task(id).is_some_and(|t| {
+                t.deleted.is_none() && t.put.archived.is_none() && t.state != TaskState::Merged
+            })
+        };
+        let mut seen = lock(&self.seen);
+        seen.before.retain(|key, _| key.split(' ').all(live));
+        seen.files.retain(|id, _| live(id));
     }
 
     /// The user said which one goes first. Once that one is merged, the other is put on top of it.
@@ -353,7 +362,8 @@ pub async fn run(e: Arc<Engine>) {
             continue;
         }
         let looker = e.clone();
-        let _ = blocking(move || {
+        // Only looks, and saves its list whole: the engine can end before it's done.
+        let _ = blocking_light(move || {
             looker.clashes.look(&looker);
             Ok(())
         })

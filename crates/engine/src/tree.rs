@@ -5,7 +5,7 @@
 //! looked at every two seconds. So a thousand files in `node_modules` cost nothing unless that folder is open.
 
 use crate::dir::{self, Entry};
-use crate::engine::{Engine, blocking};
+use crate::engine::{Engine, blocking_light};
 use crate::hub::{Window, lock};
 use crate::problem;
 use protocol::{Change, Id, Problem, TreeEntry, WorksIn};
@@ -224,7 +224,8 @@ impl Trees {
             }
             let (reader, id) = (e.clone(), task.clone());
             let began = Instant::now();
-            let _ = blocking(move || {
+            // Only reads: the engine can end before it's done.
+            let _ = blocking_light(move || {
                 read_again(&reader, &id);
                 Ok(())
             })

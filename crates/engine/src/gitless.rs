@@ -1,7 +1,7 @@
 //! Savrion without Git. Everything starts, and a chat without a project works: only Undo and the list of changed files need
 //! Git there. A project needs it. The window says what is missing, and we look again by ourselves until it's there.
 
-use crate::engine::{Engine, blocking};
+use crate::engine::{Engine, blocking_light};
 use git::Desk;
 use protocol::*;
 use std::sync::Arc;
@@ -36,7 +36,8 @@ pub fn look(e: &Engine) {
 pub async fn run(e: Arc<Engine>) {
     loop {
         let engine = e.clone();
-        let _ = blocking(move || {
+        // Only looks: the engine can end before it's done.
+        let _ = blocking_light(move || {
             look(&engine);
             Ok(())
         })

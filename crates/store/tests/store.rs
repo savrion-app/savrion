@@ -1165,3 +1165,44 @@ fn checking_many_chats_matches_a_full_rebuild_while_chats_are_written() {
         assert_eq!(s.read(&t.chat, None, 100).unwrap().0.len() as u64, expected, "task {i}");
     }
 }
+
+#[test]
+fn only_a_bounded_number_of_chat_files_stay_open() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let chats: Vec<Id> = (0..store::OPEN_CHATS * 3).map(|n| format!("chat-{n}")).collect();
+    for (n, chat) in chats.iter().enumerate() {
+        s.append(&id("task"), chat, 1, None, said(&format!("first {n}"))).unwrap();
+        assert!(s.open_chats() <= store::OPEN_CHATS, "{} open after {} chats", s.open_chats(), n + 1);
+    }
+    for chat in &chats {
+        s.read(chat, None, 10).unwrap();
+    }
+    assert!(s.open_chats() <= store::OPEN_CHATS);
+    // A chat whose file was closed goes on where it was, in order, and its file only has whole lines.
+    for (n, chat) in chats.iter().enumerate() {
+        s.append(&id("task"), chat, 1, None, step(&format!("then {n}"))).unwrap();
+        s.append(&id("task"), chat, 1, None, said(&format!("last {n}"))).unwrap();
+    }
+    assert!(s.open_chats() <= store::OPEN_CHATS);
+    drop(s);
+    let s = Store::open(d.path()).unwrap();
+    for (n, chat) in chats.iter().enumerate() {
+        let events = s.read(chat, None, 10).unwrap().0;
+        assert_eq!(events.iter().map(|e| e.seq).collect::<Vec<_>>(), [1, 2, 3], "{chat}");
+        assert!(matches!(&events[2].body, Body::Agent { text, .. } if *text == format!("last {n}")));
+    }
+}
+
+#[test]
+fn a_closed_chat_lets_go_of_its_file_and_opens_again_when_used() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    add(&s, said("one"));
+    assert_eq!(s.open_chats(), 1);
+    s.close(&id("chat"));
+    assert_eq!(s.open_chats(), 0);
+    assert_eq!(add(&s, said("two")).seq, 2);
+    assert_eq!(all(&s).iter().map(|e| e.seq).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(s.open_chats(), 1);
+}

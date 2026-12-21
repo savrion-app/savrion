@@ -201,22 +201,57 @@ fn resting(t: &Task, x: &Extra) -> bool {
         && x.interrupted_chat.is_none()
 }
 
-/// Runs work that blocks on a thread for that. A panic in it becomes a `Problem`.
-pub async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
-) -> Result<T, Problem> {
-    struct Busy;
-    impl Drop for Busy {
-        fn drop(&mut self) {
-            JOBS.fetch_sub(1, Ordering::SeqCst);
-        }
+/// One of [`jobs`] while it lives.
+pub struct Job(u64);
+
+/// Where each job of [`jobs`] began, for the log when the end waits long.
+static WHERE: Mutex<Vec<(u64, &'static std::panic::Location<'static>)>> = Mutex::new(Vec::new());
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        lock(&WHERE).retain(|(n, _)| *n != self.0);
+        JOBS.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+/// The engine doesn't end until this is dropped. For a job that has to wait before it can begin.
+#[track_caller]
+pub fn job() -> Job {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::SeqCst) as u64;
+    lock(&WHERE).push((n, std::panic::Location::caller()));
     JOBS.fetch_add(1, Ordering::SeqCst);
-    let busy = Busy;
-    let work = move || {
+    Job(n)
+}
+
+/// Where the jobs that run now began.
+pub fn jobs_where() -> Vec<String> {
+    lock(&WHERE).iter().map(|(_, at)| at.to_string()).collect()
+}
+
+/// Runs work that blocks on a thread for that. A panic in it becomes a `Problem`. The engine doesn't end before it's done.
+#[track_caller]
+pub fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
+) -> impl Future<Output = Result<T, Problem>> + Send + 'static {
+    let busy = job();
+    run_blocking(move || {
         let _busy = busy;
         crate::waits::watched(work)
-    };
+    })
+}
+
+/// Like [`blocking`], for work that the engine may leave when it ends: it only looks, or what it makes only counts once
+/// it's whole, as a snapshot of Git.
+pub async fn blocking_light<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
+) -> Result<T, Problem> {
+    run_blocking(move || crate::waits::watched(work)).await
+}
+
+async fn run_blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
+) -> Result<T, Problem> {
     tokio::task::spawn_blocking(work)
         .await
         .unwrap_or_else(|e| Err(problem("Something in Savrion broke.", Some(e.to_string()))))
@@ -900,13 +935,44 @@ impl Engine {
     }
 
     fn to_worker(self: &Arc<Self>, call: Call, to: Asker) {
-        match task_of(&call).and_then(|task| self.worker(&task)) {
-            Some(worker) => {
-                // If the worker just ended, dropping the message still sends a reply.
-                let _ = worker.send((call, to));
+        let Some(task) = task_of(&call) else {
+            return to.reply(Err(problem("This task is gone.", None)));
+        };
+        let mut sent = (call, to);
+        // A worker that had nothing to do may end just now. Then a new one starts.
+        for _ in 0..3 {
+            match self.worker(&task) {
+                Some(worker) => match worker.send(sent) {
+                    Ok(()) => return,
+                    Err(back) => sent = back.0,
+                },
+                None => return sent.1.reply(Err(problem("This task is gone.", None))),
             }
-            None => to.reply(Err(problem("This task is gone.", None))),
         }
+        // Dropping the message still sends a reply.
+    }
+
+    /// The worker of a task ends by itself when it has nothing left to do. Only while nobody can send it anything, and
+    /// only when no other call waits for it. True: it's gone, and the next call starts a new one.
+    pub(crate) fn worker_ends(
+        &self,
+        id: &Id,
+        calls: &tokio::sync::mpsc::UnboundedReceiver<(Call, Asker)>,
+        differs: &Arc<Notify>,
+    ) -> bool {
+        // In the order of `let_go`.
+        let active = lock(&self.project_changes);
+        let mut workers = lock(&self.workers);
+        if !calls.is_empty() || active.contains_key(id) {
+            return false;
+        }
+        // A worker starts with its own `differs`, while `workers` is held: if that is still this one, so is the sender.
+        let mut all = lock(&self.differs);
+        if all.get(id).is_some_and(|d| Arc::ptr_eq(d, differs)) {
+            all.remove(id);
+            workers.remove(id);
+        }
+        true
     }
 
     /// Ends the worker of a task that has nothing to do, so that someone else can change the task. False: it's busy.

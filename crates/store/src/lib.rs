@@ -24,7 +24,7 @@ use protocol::{Body, Event, Id, Project, Setting, Task, Time};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::fs::{self, File, TryLockError};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
@@ -38,6 +38,9 @@ use words::Words;
 const V: u32 = 1;
 /// Of the tables in the index. Another number means: make it again.
 const INDEX: i64 = 1;
+/// Chat files that stay open at most, apart from those in use at that moment. The one used longest ago is closed first;
+/// opening it again is cheap. Without this, every chat that was opened kept its file open until the engine ended.
+pub const OPEN_CHATS: usize = 64;
 
 /// What the engine knows of a task and the window doesn't see.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -221,6 +224,8 @@ pub struct Store {
     dir: PathBuf,
     list: Mutex<List>,
     chats: Mutex<HashMap<Id, Arc<Mutex<Chat>>>>,
+    /// The chats whose file is open, the one used longest ago first. Locked after a chat, never before one.
+    open: Mutex<VecDeque<Id>>,
     index: Mutex<Connection>,
     words: Mutex<Words>,
     /// Chats with something new that was said.
@@ -269,6 +274,7 @@ impl Store {
             dir: dir.to_path_buf(),
             list: Mutex::new(List::open(&dir.join("list.jsonl"))?),
             chats: Mutex::default(),
+            open: Mutex::default(),
             index: Mutex::new(open_index(dir).or_else(|_| new_index(dir))?),
             words: Mutex::new(Words::open(dir)?),
             said: Mutex::default(),
@@ -690,10 +696,14 @@ impl Store {
     /// `[hidden: NAME]` in their place. Until then the engine has the real text in memory.
     pub fn put_task(&self, t: &Task, x: &Extra) -> Result<()> {
         let mut task = shown_only(t);
-        let cell = self.chat(&t.chat)?;
+        // A chat id that can't be a folder name, as from a damaged list, has no chat and no values to hide. Its task can
+        // still be saved: one such row must not stop the engine.
+        let cell = self.chat(&t.chat).ok();
         // First the list and then the values, or `hide` could write the list just before this old text gets in.
         let mut list = held(&self.list);
-        hide_task(&mut task, &held(&cell).hidden);
+        if let Some(cell) = &cell {
+            hide_task(&mut task, &held(cell).hidden);
+        }
         let mut read = false;
         if let Some((old, extra)) = list.tasks.iter_mut().find(|(o, _)| o.id == t.id) {
             old.seq = t.seq;
@@ -727,6 +737,7 @@ impl Store {
         let cell = self.chat(chat)?;
         // The file has to be closed first. An empty chat also clears its lines in the index.
         held(&cell).lines = None;
+        held(&self.open).retain(|c| c != chat);
         held(&self.chats).remove(chat);
         held(&self.unchecked).remove(chat);
         let dir = self.dir.join("chats").join(chat);
@@ -737,6 +748,54 @@ impl Store {
         index.execute("DELETE FROM lines WHERE n = (SELECT n FROM chats WHERE chat = ?)", [chat])?;
         index.execute("DELETE FROM chats WHERE chat = ?", [chat])?;
         held(&self.words).forget(chat)
+    }
+
+    /// Closes the file of a chat, as for a task that was deleted or archived. What it knows stays, and the next read or
+    /// write opens the file again.
+    pub fn close(&self, chat: &Id) {
+        let Ok(cell) = self.chat(chat) else { return };
+        held(&cell).lines = None;
+        held(&self.open).retain(|c| c != chat);
+    }
+
+    /// How many chat files are open now.
+    pub fn open_chats(&self) -> usize {
+        let cells: Vec<_> = held(&self.chats).values().cloned().collect();
+        cells.iter().filter(|c| held(c).lines.is_some()).count()
+    }
+
+    /// This chat, whose file is open, was used now. Closes the files of others that are over [`OPEN_CHATS`]. Call it
+    /// with the chat locked: a chat that is locked by someone else is in use and stays open.
+    fn used(&self, chat: &Id) {
+        let mut open = held(&self.open);
+        match open.iter().rposition(|c| c == chat) {
+            Some(i) if i + 1 == open.len() => return,
+            Some(i) => drop(open.remove(i)),
+            None => {}
+        }
+        open.push_back(chat.clone());
+        let mut i = 0;
+        // The last one is this chat itself.
+        while open.len() > OPEN_CHATS && i + 1 < open.len() {
+            let cell = held(&self.chats).get(&open[i]).cloned();
+            let closed = match cell.as_deref().map(Mutex::try_lock) {
+                None => true,
+                Some(Ok(mut c)) => {
+                    c.lines = None;
+                    true
+                }
+                Some(Err(std::sync::TryLockError::Poisoned(p))) => {
+                    p.into_inner().lines = None;
+                    true
+                }
+                Some(Err(std::sync::TryLockError::WouldBlock)) => false,
+            };
+            if closed {
+                open.remove(i);
+            } else {
+                i += 1;
+            }
+        }
     }
 
     fn chat(&self, chat: &Id) -> Result<Arc<Mutex<Chat>>> {
@@ -751,6 +810,7 @@ impl Store {
     /// Opens the file, repairs its end and brings the index up to date. False: there is no such chat yet.
     fn load(&self, chat: &Id, c: &mut Chat, make: bool) -> Result<bool> {
         if c.lines.is_some() {
+            self.used(chat);
             return Ok(true);
         }
         let path = self.events(chat);
@@ -769,6 +829,7 @@ impl Store {
             }
         };
         c.lines = Some(lines);
+        self.used(chat);
         Ok(true)
     }
 

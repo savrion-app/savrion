@@ -206,7 +206,7 @@ fn run(data: &Path) -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(text)?;
-    runtime.block_on(async {
+    let ended = runtime.block_on(async {
         let e = Engine::open(data, fake)
             .map_err(|p| format!("{} {}", p.text, p.detail.unwrap_or_default()))?;
         format::keep(data, format::FORMAT, env!("CARGO_PKG_VERSION")).map_err(text)?;
@@ -261,8 +261,18 @@ fn run(data: &Path) -> Result<(), String> {
                 },
                 _ = e.quit.notified() => {
                     // What still writes a file can end, and the reply can get out.
+                    let began = Instant::now();
+                    let mut waited_for = vec![];
                     while engine::jobs() > 0 {
+                        if began.elapsed() > Duration::from_secs(2) && waited_for.is_empty() {
+                            waited_for = engine::jobs_where();
+                        }
                         sleep(Duration::from_millis(10)).await;
+                    }
+                    if began.elapsed() > Duration::from_secs(2) {
+                        let waited = format!("{} ms, for {}", began.elapsed().as_millis(), waited_for.join(", "));
+                        let file = File::options().create(true).append(true).open(data.join("engine.log"));
+                        let _ = file.and_then(|mut f| writeln!(f, "{} the end waited {waited} for work to finish", time::now()));
                     }
                     sleep(Duration::from_millis(50)).await;
                     // Unless a task began in the meantime.
@@ -288,7 +298,11 @@ fn run(data: &Path) -> Result<(), String> {
                 return Ok(());
             }
         }
-    })
+    });
+    // What has to finish was waited for. Anything still on a thread now only looks, or what it makes counts only once it's
+    // whole, as after a kill; waiting for it held up Quit and updates for up to a minute.
+    runtime.shutdown_timeout(Duration::from_millis(500));
+    ended
 }
 
 /// In one go, so a window never reads half of it.

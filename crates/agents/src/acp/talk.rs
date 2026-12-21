@@ -786,7 +786,7 @@ impl Talk {
     }
 
     fn not_opened(&mut self, error: &Value, old: bool) {
-        if error["code"] == AUTH {
+        if super::wants_sign_in(error) {
             self.over = Some(Some(self.signed_out(error)));
         } else if old {
             self.lost(detail(error));
@@ -1642,6 +1642,20 @@ mod tests {
             p.send("second");
             p.reply("session/prompt", bad);
             p.blocked("second");
+        }
+    }
+
+    #[test]
+    fn an_agent_that_is_not_set_up_yet_needs_a_sign_in() {
+        // What Goose 1.64.0 really answers before a provider is chosen. Any other refusal stays a problem of its own.
+        let goose = json!({"error":{"code":-32603,"message":"Internal error","data":"Failed to resolve provider and model: Configuration value not found: GOOSE_PROVIDER"}});
+        let other = json!({"error":{"code":-32603,"message":"Internal error","data":"disk full"}});
+        for (reply, expected) in [(goose, ProblemKind::SignedOut), (other, ProblemKind::Other)] {
+            let mut p = Probe::new(None, json!({}));
+            p.reply("session/new", reply);
+            assert!(
+                matches!(p.talk.over.as_ref(), Some(Some(problem)) if problem.kind == expected)
+            );
         }
     }
 

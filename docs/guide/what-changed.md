@@ -10,7 +10,7 @@
 
 ### The automatic backup
 
-Before 0.1.1 updates the data format, it copies your chats, tasks and settings to a folder next to `Savrion`, named like `Savrion-backup-2026-12-20-153000` (the time is UTC). It keeps the two newest backups and leaves them when you uninstall. To save space, it leaves out copies of your projects and the Git data they share (`copies`, `snaps`, `mirrors`), files kept before deletion (`aside`), browser data (`webview`, `browser`) and things Savrion makes again (`ready`, `trash`, `update`). These stay in the `Savrion` folder. It also leaves out your sign-ins (`accounts`), so no copy of them stays behind when you remove an account or uninstall Savrion.
+Before 0.1.1 updates the data format, it copies your chats, tasks and settings to a folder next to `Savrion`, named like `Savrion-backup-2026-12-20-153000` (the time is UTC). It keeps the newest backup and, if it made more than one, the first, and leaves them when you uninstall. To save space, it leaves out copies of your projects and the Git data they share (`copies`, `snaps`, `mirrors`), files kept before deletion (`aside`), browser data (`webview`, `browser`) and things Savrion makes again (`ready`, `trash`, `update`). These stay in the `Savrion` folder. It also leaves out your sign-ins (`accounts`), so no copy of them stays behind when you remove an account or uninstall Savrion.
 
 Savrion only replaces or removes backups that it made itself of this `Savrion` folder, for your Windows account. It leaves any other folder with a similar name alone.
 

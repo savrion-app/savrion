@@ -68,9 +68,10 @@ const arrows = (e: Key<HTMLElement>) => {
 function Row({ it, act, i }: { it: m.Item; act: Act; i: number }) {
   const on = m.itemOn(it), src = m.shortSources(it).join(', '), about = it.about || m.mcp(it.brings.join(', '))
   return <div className={cx('pl', !on && 'off')} role="listitem" data-plug={it.parts[0].id} data-key={it.key} style={{ '--i': Math.min(i, 14) } as CSSProperties}>
-    <button type="button" className="pl-open" aria-label={`${shownName(it.name)}, ${m.kindWord[it.kind][0]}${about ? `. ${shownName(about)}` : ''}. ${m.stateOf(it).t}`} onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
-      <PlugIcon name={it.name} runs={m.runsOf(it)} />
-      <span className="pl-n"><b title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></b>{about && <small title={shownName(about)}><Found t={shownName(about)} q={act.q} /></small>}</span>
+    {/* Named by what it shows, so a speech command with the visible words finds it (a11y.mjs). */}
+    <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
+      <PlugIcon name={it.name} runs={m.runsOf(it)} bare />
+      <span className="pl-n"><b title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></b><span className="hidden">{m.kindWord[it.kind][0]}.</span>{about && <>{' '}<small title={shownName(about)}><Found t={shownName(about)} q={act.q} /></small></>}</span>
       <span className="pl-src" title={m.sources(it).join(', ')}>{it.parts.some((p) => p.of.some((o) => o.from.is === 'plugin')) && <Icon n="package" z={13} />}<span>{src}</span></span>
       <Agents it={it} />
       <State it={it} act={act} />
@@ -86,10 +87,10 @@ function Attention({ it, act }: { it: m.Item; act: Act }) {
   const is = m.issue(it)!, o = it.parts.flatMap(m.live).find((x) => x.seen?.state.is === is), s = o?.seen?.state
   const busy = act.busy.has(it.key)
   return <div className="pl-card" role="listitem" data-plug={it.parts[0].id} data-key={it.key}>
-    <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows} aria-label={`${shownName(it.name)}: ${m.words[is]}`}>
-      <PlugIcon name={it.name} runs={m.runsOf(it)} z={36} />
-      <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span><span className="pl-st">{busy ? <><Mark s="work" />Checking</> : <><Mark s={is === 'failed' ? 'fail' : 'warn'} />{m.words[is]}</>}</span></b>
-        <small>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
+    <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
+      <PlugIcon name={it.name} runs={m.runsOf(it)} z={36} bare />
+      <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span>{' '}<span className="pl-st">{busy ? <><Mark s="work" />{' '}Checking</> : <><Mark s={is === 'failed' ? 'fail' : 'warn'} />{' '}{m.words[is]}</>}</span></b>
+        {' '}<small>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
     </button>
     <span className="pl-card-r">
       {s?.is === 'sign_in' && !o?.stuck ? <B h={28} icon="copy" onClick={() => copy(s.how)}>Copy</B> : <B h={28} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check again'}</B>}

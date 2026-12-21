@@ -640,7 +640,16 @@ async fn delete_stops_the_agent_and_can_be_taken_back() {
         t.question.is_none() && t.now.is_none() && t.state == TaskState::Stopped,
         "{t:?}"
     );
-    let chat = w.chat(&task).await;
+    // The snapshot for Undo comes after the reply.
+    let began = Instant::now();
+    let chat = loop {
+        let chat = w.chat(&task).await;
+        if chat.iter().any(|e| matches!(e.body, Body::Snapshot { .. })) {
+            break chat;
+        }
+        assert!(began.elapsed() < Duration::from_secs(30), "no snapshot");
+        sleep(Duration::from_millis(50)).await;
+    };
     assert!(
         chat.iter()
             .any(|e| matches!(e.body, Body::TurnStopped { .. }))
