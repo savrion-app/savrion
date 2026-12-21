@@ -7,7 +7,7 @@
 
 .ov-line, .ov-need.open, .ov-run, .ov-fold { display: grid; grid-template-columns: calc(14rem + 12px) var(--n) minmax(0, 1fr) auto; align-items: center }
 .ov-need, .ov-run, .ov-fold { position: relative; margin: 0 -12px; border-radius: var(--rd-3) } .ov-run, .ov-fold { border-radius: var(--rd-2) }
-.ov-line { width: 100%; min-height: 39rem; padding: 0 var(--sp-3); border-radius: var(--rd-2); position: relative; z-index: 1; transition: background var(--dur-1) }
+.ov-line { width: 100%; min-height: 39rem; padding: 0 var(--sp-3); border-radius: var(--rd-2); position: relative; z-index: 1; transition: background-color var(--dur-1) }
 .ov-need:not(.open) + .ov-need:not(.open)::before, .ov-run + .ov-run::before { content: ''; position: absolute; z-index: 1; left: 12px; right: 12px; top: 0; height: 1px; background: var(--l) }
 .ov-line:hover, .ov-run:hover, .ov-run:focus-within:has(:focus-visible), .ov-fold:hover { background: var(--h) } [data-theme=light] :is(.ov-line:hover, .ov-run:hover, .ov-fold:hover) { background: var(--r) }
 /* The light glides behind the words of the other rows. */
@@ -38,12 +38,12 @@
 @container helpers (max-width: 240rem) { .ov-face:nth-child(3) { display: none } }
 @container helpers (max-width: 200rem) { .ov-face:nth-child(2) { display: none } }
 @container helpers (max-width: 160rem) { .ov-face:first-child { display: none } }
-.ov-run { grid-template-columns: calc(14rem + 12px) var(--n) minmax(0, 1fr) auto minmax(44rem, auto); min-height: 35rem; padding: 0 var(--sp-3); transition: background var(--dur-1) } .ov-run > * { grid-row: 1 } .ov-mark { grid-column: 1; display: flex } .ov-run > .ov-n { grid-column: 2; min-height: 24px; font-weight: var(--fw-1); align-self: stretch; align-items: center } .ov-run > .ov-n::after { content: ''; position: absolute; inset: 0; border-radius: var(--rd-2) } .ov-run > .ov-n:focus-visible { outline: none; box-shadow: none } .ov-run > .ov-n:focus-visible::after { outline: 2px solid var(--ion); outline-offset: -1px; box-shadow: var(--glow) }
+.ov-run { grid-template-columns: calc(14rem + 12px) var(--n) minmax(0, 1fr) auto minmax(44rem, auto); min-height: 35rem; padding: 0 var(--sp-3); transition: background-color var(--dur-1) } .ov-run > * { grid-row: 1 } .ov-mark { grid-column: 1; display: flex } .ov-run > .ov-n { grid-column: 2; min-height: 24px; font-weight: var(--fw-1); align-self: stretch; align-items: center } .ov-run > .ov-n::after { content: ''; position: absolute; inset: 0; border-radius: var(--rd-2) } .ov-run > .ov-n:focus-visible { outline: none; box-shadow: none } .ov-run > .ov-n:focus-visible::after { outline: 2px solid var(--ion); outline-offset: -1px; box-shadow: var(--glow) }
 .ov-run > .ov-s { grid-column: 3 } .ov-run > .ov-time { grid-column: 5 } .ov-more { grid-column: 4; position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; opacity: 0; pointer-events: none; transition: opacity var(--dur-1) } .ov-more .b + .b { margin-left: -12px } .ov-run:is(:hover, :has(:focus-visible)) .ov-more, .ov-more:focus-within, .ov-more:has([aria-expanded=true]), .ov-more.stay { opacity: 1; pointer-events: auto } .ov-ion { color: var(--ion) } .ov-amf { color: var(--amf) }
 .ov-merged { color: var(--s); min-height: 32rem } .ov-merged + .ov-merged::before { display: none } .ov-merged .pm { margin-left: 14px; vertical-align: top }
 
 .ov-strip { display: grid; grid-template-columns: calc(14rem + 12px) var(--n) minmax(0, 1fr) auto; align-items: center; min-height: 38rem; margin: 0 -12px 10px; padding: var(--sp-1) var(--sp-3); border-radius: var(--rd-2); background: var(--me) } .ov-strip > span:first-child { display: flex } .ov-strip b, .ov-strip > span:nth-of-type(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .ov-strip b { font-weight: var(--fw-2); padding-right: var(--sp-3) } .ov-strip > span:nth-of-type(2) { color: var(--s) } .ov-strip .b { margin-right: -6px; color: var(--t) }
-.ov-fold { width: calc(100% + 24px); min-height: 38rem; padding: 0 var(--sp-3); transition: background var(--dur-1) } .ov-fold b { font-weight: var(--fw-2); white-space: nowrap }
+.ov-fold { width: calc(100% + 24px); min-height: 38rem; padding: 0 var(--sp-3); transition: background-color var(--dur-1) } .ov-fold b { font-weight: var(--fw-2); white-space: nowrap }
 .ov-all { margin: 2px 0 var(--sp-2) calc(14rem + 1px) } .ov-none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-height: 44rem; color: var(--s) } .ov-none > span { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere } .ov-none .b { margin-left: var(--sp-2) }
 @media (max-width: 700px) { .ov-filter > .menu { position: fixed; top: 42rem; right: 12px; max-width: calc(100vw - 24px) } .ov-each { padding: 0 6px !important } .ov-each > span { display: none } }
 .ov-chip { display: inline-flex; align-items: center; min-width: 0; margin-left: 9px; padding-left: 10px; border-radius: var(--rd-1); background: var(--f); font-weight: var(--fw-2) } .ov-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -106,7 +106,7 @@
    What you can do shows when you point at the row or it has the keyboard. Its place is kept while it's hidden, so nothing moves. */
 .ov-in { --meta: 104rem; --tm: 52rem }
 .ov-task.ov-need:not(.open), .ov-task.ov-run { grid-template-columns: calc(14rem + 12px) var(--n) minmax(0, 1fr) auto var(--meta) var(--tm) }
-.ov-task.ov-need:not(.open) { display: grid; align-items: center; min-height: 39rem; padding: 0 var(--sp-3); border-radius: var(--rd-2); transition: background var(--dur-1) }
+.ov-task.ov-need:not(.open) { display: grid; align-items: center; min-height: 39rem; padding: 0 var(--sp-3); border-radius: var(--rd-2); transition: background-color var(--dur-1) }
 .ov-task > .ov-line { grid-column: 1 / 4; grid-row: 1; display: grid; grid-template-columns: subgrid; position: static; min-height: 39rem; padding: 0; border-radius: 0 } .ov-task > .ov-line:hover { background: none }
 .ov-task > .ov-line::after { content: ''; position: absolute; inset: 0; border-radius: var(--rd-2) } .ov-task > .ov-line:focus-visible { outline: none } .ov-task > .ov-line:focus-visible::after { outline: 2px solid var(--blu); outline-offset: -1px }
 .ov-task.ov-need:not(.open):is(:hover, :has(:focus-visible)) { background: var(--h) } [data-theme=light] .ov-task.ov-need:not(.open):hover { background: var(--r) }
@@ -135,7 +135,7 @@
   .ov:not(.gh) .ov-task > .ov-more .b > .i { display: block } .ov:not(.gh) .ov-task > .ov-more .ov-al { display: none } .ov:not(.gh) .ov-task > .ov-more .b.has { width: 28px; padding: 0; justify-content: center }
 }
 /* The row's buttons come in from the right, one after the other, quickly: you see where they came from, nothing waits. */
-.ov-task > .ov-more > .b { transition: opacity var(--dur-1) var(--ease), translate var(--dur-2) var(--ease), background var(--dur-1), color var(--dur-1) }
+.ov-task > .ov-more > .b { transition: opacity var(--dur-1) var(--ease), translate var(--dur-2) var(--ease), background-color var(--dur-1), color var(--dur-1) }
 .ov-task:not(:hover, :has(:focus-visible)) > .ov-more:not(:focus-within, :has([aria-expanded=true]), .stay) > .b { opacity: 0; translate: 6px 0 }
 .ov-task > .ov-more > .b:nth-child(2) { transition-delay: 0ms, 25ms, 0ms, 0ms } .ov-task > .ov-more > .b:nth-child(3) { transition-delay: 0ms, 50ms, 0ms, 0ms } .ov-task > .ov-more > .b:nth-child(n+4) { transition-delay: 0ms, 70ms, 0ms, 0ms }
 .ov-chk { display: inline-flex; align-items: center; gap: 5px; color: var(--s) }

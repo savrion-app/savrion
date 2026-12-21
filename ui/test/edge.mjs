@@ -62,7 +62,7 @@ async function drive(use) {
   const stop = () => process.exit(1)
   process.once('exit', end); process.once('SIGINT', stop); process.once('SIGTERM', stop)
   try {
-    const open = new Map(), errors = [], out = edge.stdio[3], on = edge.stdio[4]
+    const open = new Map(), errors = [], hooks = new Map(), out = edge.stdio[3], on = edge.stdio[4]
     let n = 0, crashed, loaded = () => {}, session, rest = ''
     const cdp = (method, params = {}) => new Promise((ok, no) => {
       if (gone) return no(new Error('Edge closed by itself'))
@@ -76,6 +76,7 @@ async function drive(use) {
         if (m.id) { const w = open.get(m.id); open.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result) }
         else if (m.method === 'Inspector.targetCrashed' && m.sessionId === session) crashed?.()
         else if (m.method === 'Page.loadEventFired') loaded()
+        else if (hooks.has(m.method)) hooks.get(m.method)(m.params)
         else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
         else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((x) => x.value ?? x.description).join(' ').slice(0, 600))
       }
@@ -92,6 +93,8 @@ async function drive(use) {
     }
     await use({
       cdp, run, errors,
+      /// Hears an event of the browser, such as the frames of a screencast. Without `f` it stops hearing it.
+      on: (method, f) => { if (f) hooks.set(method, f); else hooks.delete(method) },
       crashRenderer: async () => {
         await cdp('Inspector.enable')
         let timer

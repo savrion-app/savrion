@@ -9,7 +9,7 @@
 .fr-s { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-2); min-height: 32rem; padding: 0 var(--sp-2) }
 .fr-k { color: var(--d); font-size: var(--fs-1) }
 .fr-s > .b, .fr-h > .b { flex: none; color: var(--s) } .fr-s > .b:hover, .fr-h > .b:hover { color: var(--t) } .fr-h > .b { align-self: center }
-.fr-c { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32rem; padding: 3px var(--sp-3) 3px var(--sp-1); border-radius: var(--rd-round); background: color-mix(in srgb, var(--r) 70%, transparent); animation: rise var(--dur-2) var(--ease) backwards; transition: background 400ms var(--ease) }
+.fr-c { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32rem; padding: 3px var(--sp-3) 3px var(--sp-1); border-radius: var(--rd-round); background: color-mix(in srgb, var(--r) 70%, transparent); animation: rise var(--dur-2) var(--ease) backwards; transition: background-color var(--dur-3) var(--ease) }
 .fr-c .fr-l { width: 24rem; height: 24rem; border-radius: var(--rd-round) }
 .fr-c .fr-dot { width: 8rem; height: 8rem; right: -1px; bottom: -1px; box-shadow: 0 0 0 2px var(--r) }
 .fr-c { max-width: 100%; min-width: 0 } .fr-c > .b, .fr-c > .fr-l { flex: none }
@@ -28,7 +28,7 @@
 @container (max-width: 600px) { .fr-s > .b > span, .fr-h > .b > span, .fr-c > small { display: none } .fr-s > .b, .fr-h > .b { padding-inline: 7px } }
 
 /* What needs you: a row with what to do. */
-.fr-r { display: grid; grid-template-columns: 36rem minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; min-height: 58rem; padding: 10px var(--sp-3); border-radius: var(--rd-3); background: var(--r); animation: rise var(--dur-2) var(--ease) backwards; transition: background var(--dur-2) var(--ease) }
+.fr-r { display: grid; grid-template-columns: 36rem minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; min-height: 58rem; padding: 10px var(--sp-3); border-radius: var(--rd-3); background: var(--r); animation: rise var(--dur-2) var(--ease) backwards; transition: background-color var(--dur-2) var(--ease) }
 .fr-r.pressed { background: var(--f) }
 .fr-t { min-width: 0; display: flex; flex-direction: column; gap: 1px }
 .fr-t b { font-size: var(--fs-3); line-height: var(--lh-3); font-weight: var(--fw-2); color: var(--t); overflow-wrap: anywhere }
@@ -43,7 +43,7 @@
 .fr-l { position: relative; display: grid; place-items: center; width: 36rem; height: 36rem; border-radius: var(--rd-2); background: var(--f); color: var(--t) }
 [data-theme=light] .fr-l { background: var(--boxc); box-shadow: 0 0 0 1px var(--l) }
 .fr-dot { position: absolute; right: -2px; bottom: -2px; width: 11rem; height: 11rem; border-radius: var(--rd-round); background: var(--amf); box-shadow: 0 0 0 2.5px var(--r) }
-[data-stand=ready] .fr-dot { background: var(--grn); animation: fr-pop 420ms var(--ease) backwards } [data-stand=off] .fr-dot, .opt .fr-dot { background: var(--q) }
+[data-stand=ready] .fr-dot { background: var(--grn); animation: fr-pop var(--dur-3) var(--ease) backwards } [data-stand=off] .fr-dot, .opt .fr-dot { background: var(--q) }
 @keyframes fr-pop { 0% { transform: scale(0) } 60% { transform: scale(1.25) } }
 
 .fr-off { display: grid; grid-template-columns: 36rem minmax(0, 1fr); align-items: center; gap: var(--sp-1) 14px; padding: 10px var(--sp-3); margin-bottom: var(--sp-1); border-radius: var(--rd-3); background: var(--r); animation: rise var(--dur-2) var(--ease) backwards }

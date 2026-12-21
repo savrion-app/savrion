@@ -1,12 +1,12 @@
 /* A message kept aside (recovery-card.tsx). Shades instead of lines: the card is the box colour, the words sit on the ground colour. */
 .rcs { width: 100%; max-width: var(--box); margin-top: var(--sp-3); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; container: rcs / inline-size; text-align: start;
-  interpolate-size: allow-keywords; transition: height 320ms var(--ease), margin-top 320ms var(--ease) }
+  interpolate-size: allow-keywords; transition: height var(--dur-3) var(--ease), margin-top var(--dur-3) var(--ease) }
 /* The space opens smoothly, so what is below glides down instead of jumping when the cards arrive. */
 @starting-style { .rcs { height: 0; margin-top: 0 } }
 [data-motion] .rcs { transition: none }
 .rc { position: relative; padding: 14px var(--sp-4) var(--sp-3) 14px; border-radius: var(--rd-3); box-shadow: var(--boxs);
   background: radial-gradient(90% 120% at 0 0, color-mix(in oklab, var(--on-0) 9%, transparent), transparent 62%), var(--boxc);
-  animation: rise 360ms var(--ease) calc(var(--n) * 70ms) backwards }
+  animation: rise var(--dur-3) var(--ease) calc(var(--n) * 70ms) backwards }
 /* Leaving: it fades, then the space closes, so the cards below slide up instead of jumping. */
 .rc { interpolate-size: allow-keywords }
 .rc.leaving { animation: rc-out var(--dur-2) var(--ease) forwards; pointer-events: none; overflow: hidden }

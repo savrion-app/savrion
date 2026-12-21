@@ -19,7 +19,7 @@ import type { Problem, Question, Task } from './types'
 import { going } from './going'
 import { Checking } from './start-recovery'
 import { ToastSlot } from './frame'
-import { looked, medium, move, readTo, scale, speak, tabs, useCol, useUi } from './ui'
+import { DUR, looked, medium, move, readTo, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
 const Clash = part(() => import('./clash').then((m) => m.ClashCard))
@@ -190,7 +190,7 @@ const none: Question = { id: '', kind: 'choice', asked: '', parts: [], step: nul
 const useGivenOf = (q: Question | null) => void useGiven(q ?? none)
 function Sheet({ children }: { children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(24px)' }, {}], 260) }, [])
+  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(24px)' }, {}], DUR.slow) }, [])
   // It starts right under the head of the panel, so that no half line of the changes peeks out above it.
   useLayoutEffect(() => {
     const s = el.current, p = s?.parentElement, h = p?.querySelector<HTMLElement>(':scope > .panel-h')

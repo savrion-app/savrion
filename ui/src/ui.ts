@@ -281,5 +281,8 @@ export const unread = (t: Task) => !busy(t) && t.state !== 'merging' && !seen.ha
 export function markUnread(t: Task) { seen.all[t.id] = -1; keep.set('seen', seen.all); sTask(t.id).fire(); sAny.fire() }
 export const calm = () => !!document.documentElement.dataset.motion || matchMedia('(prefers-reduced-motion: reduce)').matches
 export const EASE = 'cubic-bezier(.2,.8,.2,1)'
+/// The three durations of all movement, the same as --dur-1, 2 and 3 in tokens.css: quick for hover, press, menus and what closes,
+/// base for panels, pages, tabs and what comes in, slow for what settles or is done.
+export const DUR = { quick: 120, base: 200, slow: 320 } as const
 export const move = (el: Element | null | undefined, f: Keyframe[], duration: number, o: KeyframeAnimationOptions = {}) =>
   el && !calm() ? el.animate(f, { duration, easing: EASE, ...o }) : undefined

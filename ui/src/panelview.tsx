@@ -8,7 +8,7 @@ import { part } from './part'
 import { ask, busy, shell, terms, sTerms, useSignal, world } from './store'
 import { keyOf, onRight } from './theme'
 import type { Task } from './types'
-import { bigPanel, dragEdge, go, medium, move, openTab, panelWidth, set, type Tab, tabs, togglePanel, useLayer, useUi } from './ui'
+import { bigPanel, dragEdge, DUR, go, medium, move, openTab, panelWidth, set, tabs, togglePanel, type Tab, useLayer, useUi } from './ui'
 import { direct } from './works'
 
 /// What a plan says itself about when it is done and which files it touches. Only from its own headings, never guessed.
@@ -47,7 +47,7 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
   useLayer(() => bigPanel(false), big)
   // With the sidebar on the right it stands on the left: it comes from there, and its edge grows the other way.
   const out = onRight() ? -1 : 1
-  useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${40 * out}px)`, opacity: 0 }, {}], 220) }, [])
+  useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${40 * out}px)`, opacity: 0 }, {}], DUR.base) }, [])
   // The list is newer than the task's lines: Undo of an answer puts files back without changing them.
   const l = files ? files.reduce((n, f) => ({ files: n.files + 1, added: n.added + f.added, removed: n.removed + f.removed }), { files: 0, added: 0, removed: 0 }) : task.lines, ready = task.state === 'ready'
   // Until something changed there is nothing to show beside the chat. Opened by hand over a small window, it still says so.

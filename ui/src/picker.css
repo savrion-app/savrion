@@ -3,7 +3,7 @@
 .menu.pk { display: flex; gap: var(--sp-1); padding: var(--sp-1); overflow: hidden }
 .menu.pk.pk-has-rail { width: calc(360rem + var(--sp-10)) }
 .pk-rail { flex: none; display: flex; flex-direction: column; gap: var(--sp-1); overflow-y: auto; scrollbar-width: none }
-.pk-r { display: grid; place-items: center; flex: none; width: var(--sp-8); height: var(--sp-8); border-radius: var(--rd-1); transition: background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease) }
+.pk-r { display: grid; place-items: center; flex: none; width: var(--sp-8); height: var(--sp-8); border-radius: var(--rd-1); transition: background-color var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease) }
 .pk-r:hover { background: var(--h) } .pk-r.on { background: var(--f) } .pk-r.off { opacity: .5 } .pk-r.off:hover, .pk-r.off.on { opacity: 1 }
 .pk-r:focus-visible { outline: 2px solid var(--ion); outline-offset: -2px }
 .pk-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column }
@@ -20,7 +20,7 @@
 /* A model's name starts where its agent's name does: after the logo. */
 .pk-o.model { padding-left: var(--sp-8) } .pk-o.model:not(.on) b { font-weight: var(--fw-1) }
 .pk-row { position: relative } .pk-row > .pk-o { width: 100% } .pk-row:has(> .pk-add) > .pk-o { padding-right: var(--sp-8) }
-.pk-add { position: absolute; top: 50%; right: var(--sp-1); display: grid; place-items: center; width: var(--sp-6); height: var(--sp-6); translate: 0 -50%; border-radius: var(--rd-1); color: var(--d); opacity: 0; transition: opacity var(--dur-1) var(--ease), background var(--dur-1) var(--ease) }
+.pk-add { position: absolute; top: 50%; right: var(--sp-1); display: grid; place-items: center; width: var(--sp-6); height: var(--sp-6); translate: 0 -50%; border-radius: var(--rd-1); color: var(--d); opacity: 0; transition: opacity var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease) }
 .pk-row:is(:hover, :focus-within) > .pk-add, .pk-add.on { opacity: 1 } .pk-add:hover, .pk-add:focus-visible { background: var(--f); color: var(--t); outline: none } .pk-add.on { color: var(--t) }
 .pk-m { background: none; color: var(--t); font-weight: var(--fw-2); text-decoration: underline; text-underline-offset: 3px }
 .pk-g > .plan-how { margin: 0 var(--sp-2) var(--sp-1) var(--sp-8); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }

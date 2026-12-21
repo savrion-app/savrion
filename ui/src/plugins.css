@@ -16,12 +16,12 @@
 
 /* Search and kinds */
 .pl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 6px }
-.pl-find { flex: 1 1 280rem; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 38rem; padding: 0 6px 0 13px; border-radius: var(--rd-2); background: var(--r); color: var(--d); cursor: text; transition: background var(--dur-1) }
+.pl-find { flex: 1 1 280rem; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 38rem; padding: 0 6px 0 13px; border-radius: var(--rd-2); background: var(--r); color: var(--d); cursor: text; transition: background-color var(--dur-1) }
 .pl-find:focus-within { background: var(--h) }
 .pl-find input { flex: 1; min-width: 0; min-height: 28px; font-size: var(--fs-3); color: var(--t) } .pl-find input::placeholder { color: var(--d) } .pl-find.full > .i { color: var(--s) }
 .pl-find kbd { flex: none; min-width: 20rem; padding: 1px 6px; margin-right: var(--sp-1); border-radius: var(--rd-1); background: var(--f); font: var(--fw-2) var(--fs-1)/var(--lh-1) var(--mono); color: var(--d); text-align: center }
 .pl-tabs { position: relative; display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: var(--rd-2); background: var(--r); max-width: 100%; overflow-x: auto; scrollbar-width: none }
-.pl-tabs button { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 30rem; padding: 0 11px; border-radius: var(--rd-1); color: var(--s); font-weight: var(--fw-2); white-space: nowrap; transition: color var(--dur-1), background var(--dur-2) }
+.pl-tabs button { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 30rem; padding: 0 11px; border-radius: var(--rd-1); color: var(--s); font-weight: var(--fw-2); white-space: nowrap; transition: color var(--dur-1), background-color var(--dur-2) }
 .pl-tabs button:hover { color: var(--t) } .pl-tabs small { font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums }
 .pl-tabs [aria-selected=true] { background: var(--l2); color: var(--t) } [data-theme=light] .pl-tabs [aria-selected=true] { background: var(--p) }
 .pl-tabs [aria-selected=true]::after { content: ''; position: absolute; left: 11px; right: 11px; bottom: 2px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, var(--on-0), var(--on-1)); animation: pl-grow var(--dur-2) var(--ease) }
@@ -35,7 +35,7 @@
 .pl-list { animation: fade var(--dur-2) }
 .pl-g { margin-top: 26px } .pl-g + .pl-g { margin-top: 30px }
 .pl-gh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3); margin-bottom: 6px } .pl-gh h2 { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-4); line-height: var(--lh-4); font-weight: var(--fw-2) } .pl-gh h2 small { font-size: var(--fs-1); font-weight: var(--fw-2); color: var(--d); font-variant-numeric: tabular-nums } .pl-gh p { flex: 1 1 240rem; min-width: 0; margin: 0; font-size: var(--fs-1); color: var(--d) } .pl-gh > .b { margin-left: auto; align-self: center }
-.pl { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; margin: 0 -10px; padding-right: 10px; border-radius: var(--rd-2); animation: rise var(--dur-2) var(--ease) backwards; animation-delay: calc(var(--i, 0) * 18ms); transition: background var(--dur-1) }
+.pl { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; margin: 0 -10px; padding-right: 10px; border-radius: var(--rd-2); animation: rise var(--dur-2) var(--ease) backwards; animation-delay: calc(var(--i, 0) * 18ms); transition: background-color var(--dur-1) }
 .pl:hover, .pl:has(.pl-open:focus-visible) { background: var(--h) } [data-theme=light] .pl:hover, [data-theme=light] .pl:has(.pl-open:focus-visible) { background: var(--r) }
 .pl::after { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--on-1), var(--on-0)); opacity: 0; scale: 1 .4; transition: opacity var(--dur-2), scale var(--dur-2) var(--ease) } .pl:has(.pl-open:focus-visible)::after, .pl-card:has(.pl-open:focus-visible)::after { opacity: 1; scale: 1 }
 .pl + .pl { margin-top: 2px }
@@ -53,14 +53,14 @@
 
 /* Needs attention */
 .pl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400rem), 1fr)); gap: 10px; margin-top: var(--sp-1) }
-.pl-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-1); border-radius: var(--rd-3); background: linear-gradient(135deg, color-mix(in srgb, var(--amf) 7%, var(--r)), var(--r) 55%); animation: rise var(--dur-2) var(--ease) backwards; transition: background var(--dur-1) }
+.pl-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-1); border-radius: var(--rd-3); background: linear-gradient(135deg, color-mix(in srgb, var(--amf) 7%, var(--r)), var(--r) 55%); animation: rise var(--dur-2) var(--ease) backwards; transition: background-color var(--dur-1) }
 .pl-card:has([aria-label$="Doesn’t work"]) { --tint: var(--red) } .pl-card { --tint: var(--amf); --bg: var(--r); background: linear-gradient(135deg, color-mix(in srgb, var(--tint) 8%, var(--bg)), var(--bg) 55%) } .pl-card:hover { --bg: var(--h) } [data-theme=light] .pl-card:hover { --bg: var(--f) }
 .pl-card::after { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--on-1), var(--on-0)); opacity: 0; transition: opacity var(--dur-2) } .pl-card .pl-open { grid-template-columns: 36rem minmax(0, 1fr); gap: 2px var(--sp-3); min-height: 64rem } .pl-card .pl-n b { display: flex; align-items: center; gap: 10px } .pl-card .pl-n b > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis } .pl-card .pl-st { flex: none; justify-content: flex-start; font-weight: var(--fw-1) }
 .pl-card .pl-n > small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere }
 .pl-card-r { display: flex; align-items: center; gap: 10px } .pl-card .pl-err { margin-left: 52rem }
 
 /* Nothing there */
-.pl-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: var(--sp-12) var(--sp-2) var(--sp-3); animation: rise 320ms var(--ease) }
+.pl-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: var(--sp-12) var(--sp-2) var(--sp-3); animation: rise var(--dur-3) var(--ease) }
 .pl-orb { width: 64rem; height: 64rem; display: grid; place-items: center; border-radius: var(--rd-round); color: #fff; background: radial-gradient(circle at 32% 28%, color-mix(in srgb, #fff 35%, var(--on-1)), var(--on-0) 62%, color-mix(in srgb, var(--on-0) 70%, #000)); animation: pl-float 5.5s ease-in-out infinite }
 @keyframes pl-float { 50% { translate: 0 -4px } }
 .pl-empty h2 { margin-top: 18px; font-size: var(--fs-4); line-height: 28rem; letter-spacing: -.015em } .pl-empty > p { margin: 6px 0 0; max-width: 520rem; color: var(--s); text-wrap: balance }
@@ -79,7 +79,7 @@
 .pl-demo { padding: 1px var(--sp-2); border-radius: var(--rd-round); font-size: var(--fs-1); font-weight: var(--fw-2); color: #fff; background: linear-gradient(90deg, var(--on-0), var(--on-1)) }
 .pl-disc h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: var(--sp-5) 0 6px; font-size: var(--fs-3); font-weight: var(--fw-2) } .pl-disc h3 small { font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d) }
 .pl-offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360rem), 1fr)); gap: 2px var(--sp-4) }
-.pl-offer { display: grid; grid-template-columns: 36rem minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); margin: 0 -8px; padding: 9px var(--sp-2); border-radius: var(--rd-2); transition: background var(--dur-1) } .pl-offer:hover { background: var(--h) } [data-theme=light] .pl-offer:hover { background: var(--r) }
+.pl-offer { display: grid; grid-template-columns: 36rem minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); margin: 0 -8px; padding: 9px var(--sp-2); border-radius: var(--rd-2); transition: background-color var(--dur-1) } .pl-offer:hover { background: var(--h) } [data-theme=light] .pl-offer:hover { background: var(--r) }
 .pl-offer .pl-n b { display: flex; align-items: baseline; gap: var(--sp-2) } .pl-offer .pl-n b small { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d); white-space: nowrap } .pl-offer .pl-n > small { color: var(--s) } .pl-offer .pl-why { display: flex; align-items: center; gap: 5px; color: var(--d) } .pl-why > span { min-width: 0; overflow: hidden; text-overflow: ellipsis } .pl-why > .i { flex: none }
 .pl-yours { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; font-size: var(--fs-1); color: var(--s) } .pl-yours .i { color: var(--grn) }
 
@@ -108,7 +108,7 @@
 /* Add from a link */
 .dialog.pl-add { width: 600rem } .pl-add form, .pl-plan { display: grid; gap: var(--sp-3); outline: 0 } .pl-addh { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-1) } .pl-addh h2 { font-size: var(--fs-4) }
 .pl-add p { margin: 0; color: var(--s); line-height: 20rem; text-wrap: pretty; overflow-wrap: anywhere } .pl-add label[for] { font-weight: var(--fw-2) }
-.pl-add textarea, .pl-add input { min-width: 0; width: 100%; padding: 9px var(--sp-3); border-radius: var(--rd-2); background: var(--r); user-select: text; transition: background var(--dur-1) } .pl-add textarea:focus-visible, .pl-add input:focus-visible { background: var(--h) } .pl-add textarea { font: var(--fw-1) var(--fs-1)/var(--lh-2) var(--mono); resize: vertical } .pl-add input { height: 32rem; min-height: 24px }
+.pl-add textarea, .pl-add input { min-width: 0; width: 100%; padding: 9px var(--sp-3); border-radius: var(--rd-2); background: var(--r); user-select: text; transition: background-color var(--dur-1) } .pl-add textarea:focus-visible, .pl-add input:focus-visible { background: var(--h) } .pl-add textarea { font: var(--fw-1) var(--fs-1)/var(--lh-2) var(--mono); resize: vertical } .pl-add input { height: 32rem; min-height: 24px }
 .pl-l { display: grid; grid-template-columns: 90rem minmax(0, 1fr); align-items: center; gap: var(--sp-1) var(--sp-3) } .pl-l > span:first-child { font-weight: var(--fw-2) } .pl-l .seg { justify-self: start; max-width: 100%; flex-wrap: wrap } .pl-l .seg button { white-space: normal; text-align: left } .pl-add .bad { display: flex; align-items: center; gap: var(--sp-2); color: var(--t) }
 .pl-run { display: block; padding: 10px var(--sp-3); border-radius: var(--rd-2); background: var(--r); max-height: 160rem; overflow: auto; font-size: var(--fs-2); line-height: var(--lh-2) }
 .pl-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 18px } .pl-who button { display: flex; align-items: center; gap: var(--sp-2); min-height: 28rem } .pl-who small { font-size: var(--fs-1); color: var(--d); overflow-wrap: anywhere; min-width: 0 } .pl-who i { width: 17rem; height: 17rem; border-radius: var(--rd-1); display: grid; place-items: center; background: var(--f); color: var(--on) } .pl-who [aria-checked=true] > i { background: linear-gradient(135deg, var(--on-0), var(--on-1)); color: #fff }
@@ -148,3 +148,6 @@
 /* Find more reads like the lists above: one column, hairlines, a quiet + */
 .pl-in .pl-offers { grid-template-columns: minmax(0, 1fr); gap: 0 } .pl-in .pl-offer { position: relative }
 .pl-in .pl-offer + .pl-offer::before { content: ''; position: absolute; left: 10px; right: 10px; top: 0; height: 1px; background: var(--l) } .pl-in .pl-offer:hover::before, .pl-in .pl-offer:hover + .pl-offer::before { opacity: 0 }
+/* The chosen ground is a piece of its own, so that it glides from tab to tab (motion.ts). */
+.pl-tabs { isolation: isolate } .pl-tabs [aria-selected=true], [data-theme=light] .pl-tabs [aria-selected=true] { background: none }
+.pl-tabs [aria-selected=true]::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--f); transform-origin: 0 0 } [data-theme=light] .pl-tabs [aria-selected=true]::before { background: var(--p) }

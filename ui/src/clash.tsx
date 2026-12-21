@@ -9,7 +9,7 @@ import { ReadyActs } from './merge'
 import { shown, shownName, shownText } from './shown'
 import { agentName, busy, sAny, useSignal, useWorld, world } from './store'
 import { short } from './tasks'
-import { act, go, move, openTask, speak, useCol } from './ui'
+import { act, DUR, go, move, openTask, speak, useCol } from './ui'
 import type { ClashFile, ClashKind, Kept, Solve, Task, TaskClash } from './types'
 
 /// When work doesn't fit on the newest code anymore. The agent puts both together in the copy of the task, after one click. Then you
@@ -49,7 +49,7 @@ export function ClashCard({ task, beside }: { task: Task; beside: boolean }) {
   const solve = (text: string | null = null) => { if (performance.now() - since.current > GUARD) once(() => tell({ cmd: 'task.solve', args: { task: task.id, text } }).then((r) => { if (r) setSay(false) })) }
   const back = () => once(() => tell({ cmd: 'task.solve.back', args: { task: task.id } }, 'The copy is as it was before'))
   useEffect(() => { since.current = performance.now(); setMore(false) }, [s.stage])
-  useLayoutEffect(() => { if (ask || solved) move(el.current, [{ opacity: 0, transform: 'translateY(10px)' }, {}], 260) }, [s.stage, ask, solved])
+  useLayoutEffect(() => { if (ask || solved) move(el.current, [{ opacity: 0, transform: 'translateY(10px)' }, {}], DUR.base) }, [s.stage, ask, solved])
   useEffect(() => { if (ask) speak(s.stage === 'left' ? 'Not everything is put together yet' : `This doesn’t fit on ${into} anymore`); else if (solved) speak(`It fits on ${into} again. Look at it`) }, [ask, solved])
   const { on: here } = useCol()
   useLayoutEffect(() => { if (!ask || !here) return; act.answer = (i) => { if (i === 0 && !say) solve() }; return () => { act.answer = undefined } })

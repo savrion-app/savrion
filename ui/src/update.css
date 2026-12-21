@@ -4,8 +4,8 @@
 
 /* The logo in its glow. A ring around it: how far, or that something happens. */
 .upd-orb { --zz: calc(var(--z) * 1rem); position: relative; isolation: isolate; font-style: normal; display: grid; place-items: center; flex: none; width: calc(var(--zz) + 8px); height: calc(var(--zz) + 8px); border-radius: 50% }
-.upd-orb > .i { width: var(--zz); height: var(--zz); transition: filter 300ms, opacity 300ms }
-.upd-orb::before { content: ''; position: absolute; z-index: -1; inset: -40%; border-radius: 50%; background: radial-gradient(closest-side, var(--upd-glow), transparent); pointer-events: none; opacity: 0; transition: opacity 400ms }
+.upd-orb > .i { width: var(--zz); height: var(--zz); transition: filter var(--dur-3), opacity var(--dur-3) }
+.upd-orb::before { content: ''; position: absolute; z-index: -1; inset: -40%; border-radius: 50%; background: radial-gradient(closest-side, var(--upd-glow), transparent); pointer-events: none; opacity: 0; transition: opacity var(--dur-3) }
 .upd-orb:is(.upd-dot, .upd-spin)::before { opacity: 1 } .nav .upd-orb::before { inset: -20% }
 .upd-orbit { position: absolute; inset: 0; border-radius: 50%; -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   background: conic-gradient(#7650F2, #B49BFF calc(var(--p) * 1%), var(--l2) 0) }
@@ -33,7 +33,7 @@
 .upd-link { margin-left: -6px; padding: 0 7px; font-size: var(--fs-1); font-weight: var(--fw-2) }
 
 /* The line in the sidebar. */
-.nav.upd { min-height: 44rem; padding-block: 5px; text-align: left; color: var(--t); animation: rise 260ms var(--ease) } .nav.upd > :is(.i, .upd-orb, .ring) { width: 16rem; margin-inline: -4px } .nav.upd > .upd-orb { width: 24rem; height: 24rem; margin-inline: -4px } .nav.upd > .ring { flex: none; width: 16rem; margin-inline: 0 } .nav.upd > .ring .fill { stroke: var(--ion) }
+.nav.upd { min-height: 44rem; padding-block: 5px; text-align: left; color: var(--t); animation: rise var(--dur-3) var(--ease) } .nav.upd > :is(.i, .upd-orb, .ring) { width: 16rem; margin-inline: -4px } .nav.upd > .upd-orb { width: 24rem; height: 24rem; margin-inline: -4px } .nav.upd > .ring { flex: none; width: 16rem; margin-inline: 0 } .nav.upd > .ring .fill { stroke: var(--ion) }
 .nav.upd > span { line-height: 17rem } .nav.upd small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--s); font-size: var(--fs-1) } .nav.upd.upd-warn > .i { margin-inline: 0; color: var(--red) } .nav.upd.upd-calm > .i { margin-inline: 0; color: var(--d) }
 
 /* What is new. */

@@ -1,8 +1,8 @@
 // How the chat keeps its place at the end, and how it moves there.
 import type { Row } from './rows'
-import { calm, EASE } from './ui'
+import { calm, DUR, EASE } from './ui'
 
-const MS = 240
+const MS = DUR.base
 /// Only you let go of the end. The browser also moves a page by itself, for example when it became shorter, and then the chat stays.
 /// `up`: whether you are moving the page upwards, or by hand, right now.
 export function hands(b: HTMLElement) {
@@ -22,8 +22,8 @@ export function hands(b: HTMLElement) {
 type Spot = { y: number; h: number }
 /// What was in view moves smoothly to its new place. New rows come up from below, and what folds closes from above, so the last row stays at the end.
 export class Glide {
-  private was = new Map<string, Spot>(); private me: string | null = null; private wide = 0; private tall = 0
-  private runs = new Map<Element, { a: Animation; d: number }>()
+  private was = new Map<string, Spot>(); private me: string | null = null; private wide = 0; private tall = 0; private seen = 0
+  private runs = new Map<Element, { a: Animation; d: number }>(); private flowing = new Set<Animation>()
   /// How far something still is from its place, when it was on its way already.
   private rest(e: Element) { const r = this.runs.get(e); if (!r) return 0; const p = r.a.playState === 'finished' ? 1 : r.a.effect?.getComputedTiming().progress ?? 1; return r.d * (1 - p) }
   private go(e: HTMLElement, d: number) {
@@ -33,10 +33,18 @@ export class Glide {
     const a = e.animate([{ transform: `translateY(${all}px)` }, { transform: 'translateY(0px)' }], { duration: MS, easing: EASE, composite: 'add' })
     this.runs.set(e, { a, d: all }); a.onfinish = () => { if (this.runs.get(e)?.a === a) this.runs.delete(e) }
   }
-  stop() { for (const r of this.runs.values()) r.a.cancel(); this.runs.clear() }
+  stop() { for (const r of this.runs.values()) r.a.cancel(); this.runs.clear(); for (const a of this.flowing) a.cancel(); this.flowing.clear() }
+  /// A line that an agent writes: added on top of what still moves, so the curve never starts again and the words flow.
+  private flow(e: HTMLElement, d: number) {
+    const a = e.animate([{ transform: `translateY(${d}px)` }, { transform: 'translateY(0px)' }], { duration: MS, easing: EASE, composite: 'add' })
+    this.flowing.add(a); a.onfinish = a.oncancel = () => this.flowing.delete(a)
+  }
   /// After everything stands in its new place. `spot`: the top and height of a row in the view. `from`: how far it was from the end, for a jump to it.
-  done(win: HTMLElement, rows: Row[], first: number, last: number, spot: (i: number) => Spot, stick: boolean, from = 0) {
+  /// `vh`: the height of the chat in view. When it changes while the window doesn't, something below it grew or shrank, such as
+  /// the line of what the agent does or a toast.
+  done(win: HTMLElement, rows: Row[], first: number, last: number, spot: (i: number) => Spot, stick: boolean, from = 0, vh = 0) {
     const was = this.was, now = new Map<string, Spot>(), size = innerWidth !== this.wide || innerHeight !== this.tall; this.wide = innerWidth; this.tall = innerHeight
+    const squeezed = !size && !!this.seen && vh !== this.seen; this.seen = vh
     const own = rows.findLastIndex((r) => r.k === 'me'), keys = new Set<string>()
     for (let i = first; i < last; i++) { now.set(rows[i].key, spot(i)); keys.add(rows[i].key) }
     const old = (i: number) => was.get(rows[i].key) ?? (i === own && this.me !== null && !rows.some((r) => r.key === this.me) ? was.get(this.me) : undefined)
@@ -45,15 +53,26 @@ export class Glide {
     // Your own message, new or grown by what you can do about it, stands in its place at once, right above the box:
     // gliding up from below would put it under the box for a moment, with its buttons where the box is.
     const end = last - 1, mine = rows[end]?.k === 'me' && end === own ? now.get(rows[end].key) : undefined, before = mine && old(end)
-    if (mine && (!before || Math.abs(before.h - mine.h) > 1)) { this.stop(); return }
+    if (mine && (!before || Math.abs(before.h - mine.h) > 1)) {
+      this.stop()
+      // A new one settles gently into the place it already has: it starts almost there and almost seen.
+      if (!before) win.querySelector(`:scope > [data-i="${end}"] .bubble`)?.animate([{ opacity: 0.4, transform: 'translateY(6px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: DUR.base, easing: EASE })
+      return
+    }
     if (from > 1) { this.stop(); this.go(win, Math.min(from, 480)); return }
     // The last row that was there before says how far everything moved.
     let all = 0, at = last - 1
     for (; at >= first; at--) { const o = old(at); if (!o) continue; const n = now.get(rows[at].key)!; all = n.h < o.h - 24 ? o.y + o.h - n.y - n.h : o.y - n.y; break }
     if (at < first) return
-    // One line takes its place at once: it would only move what you are about to click, such as Undo.
+    // One line takes its place at once: it would only move what you are about to click, such as Undo. Words that an agent
+    // writes now are the exception: every new line glides up, so the answer flows instead of jumping line by line.
     // Only ever up from below: a hole under the last row would look as if the chat let go of its end.
+    // The same when the chat got shorter because something below it grew.
+    const tail = rows[last - 1], flows = (tail?.k === 'say' && tail.live) || squeezed
     if (all > 40 && all < 900) this.go(win, all)
+    else if (flows && all > 0.5 && all <= 40) this.flow(win, all)
+    // When it got taller instead, the end follows the edge below it down, rather than jumping there.
+    else if (squeezed && all < -0.5 && all > -200) this.go(win, all)
     for (const e of win.children as HTMLCollectionOf<HTMLElement>) {
       const i = +(e.dataset.i ?? -1); if (i < first) continue
       // A row that was still on its way is the last one now, because what stood below it folded into it: it stands at the end at once.
