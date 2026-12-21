@@ -7,7 +7,6 @@ use protocol::{Call, Given, Id};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
-#[cfg(windows)]
 use std::sync::Arc;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -126,7 +125,8 @@ impl Outside for Real {
     fn take_back(&self, task: &Id) {
         #[cfg(windows)]
         crate::toast::remove(&news::tag(task));
-        let _ = task;
+        #[cfg(not(windows))]
+        unnotify(&self.app, task);
     }
 
     fn waiting(&self, tasks: &[(Id, String)]) {
@@ -180,7 +180,9 @@ impl Outside for Notify {
     fn tell(&self, notice: &Notice, _: bool) {
         notify(&self.0, notice);
     }
-    fn take_back(&self, _: &Id) {}
+    fn take_back(&self, task: &Id) {
+        unnotify(&self.0, task);
+    }
     fn waiting(&self, _: &[(Id, String)]) {}
     fn still_here(&self) {}
 }
@@ -196,8 +198,30 @@ fn not_an_option(text: &str) -> String {
     }
 }
 
-/// A plain notification through the system: `notify-send` (libnotify) on Linux, `osascript` on macOS. It has no buttons
-/// and a click doesn't open the task. Nothing appears when the program isn't there.
+/// See linux_notify.rs. Set early, in `begin_notifications`.
+#[cfg(target_os = "linux")]
+static SHOWN: std::sync::OnceLock<crate::linux_notify::Notifications> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "linux")]
+fn shown(app: &AppHandle) -> &'static crate::linux_notify::Notifications {
+    SHOWN.get_or_init(|| {
+        let app = app.clone();
+        crate::linux_notify::Notifications::start(
+            Arc::new(move |args: String| act(&app, &args)),
+            plainly,
+        )
+    })
+}
+
+/// Early, so that macOS asks the user before the first notification. Not in tests.
+#[cfg(target_os = "macos")]
+pub fn begin_notifications(app: &AppHandle) {
+    let app = app.clone();
+    crate::mac_notify::begin(Arc::new(move |args: String| act(&app, &args)));
+}
+
+/// A notification through the system, with the buttons of Windows, and a click opens the task: the freedesktop service on
+/// Linux, the notification centre on macOS. Where that isn't there, a plain one (see `plainly`).
 #[cfg(not(windows))]
 fn notify(app: &AppHandle, notice: &Notice) {
     let (Notice::Asked { task, .. }
@@ -207,11 +231,26 @@ fn notify(app: &AppHandle, notice: &Notice) {
     if crate::chats::seen(app, task) {
         return;
     }
-    let Some((title, text)) = news::plain(notice) else {
+    let Some(card) = news::card(notice) else {
         return;
     };
+    #[cfg(target_os = "linux")]
+    shown(app).show(card);
+    #[cfg(target_os = "macos")]
+    if !crate::mac_notify::show(&card) {
+        plainly(card);
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    plainly(card);
+}
+
+/// A plain notification: `notify-send` (libnotify) on Linux, `osascript` on macOS. It has no buttons and a click doesn't
+/// open the task. Nothing appears when the program isn't there.
+#[cfg(not(windows))]
+fn plainly(card: news::Card) {
+    let card = card.without_buttons();
     // The title can be that of an issue or pull request on GitHub, written by anybody.
-    let (title, text) = (not_an_option(&title), not_an_option(&text));
+    let (title, text) = (not_an_option(&card.title), not_an_option(&card.body));
     #[cfg(target_os = "macos")]
     let mut c = {
         let mut c = crate::hidden::command("/usr/bin/osascript");
@@ -233,6 +272,21 @@ fn notify(app: &AppHandle, notice: &Notice) {
         // Collected when it ends, so that it doesn't stay behind as a zombie.
         std::thread::spawn(move || child.wait());
     }
+}
+
+/// Takes back a notification with buttons. A plain one can't be taken back.
+#[cfg(not(windows))]
+fn unnotify(app: &AppHandle, task: &Id) {
+    let tag = news::tag(task);
+    #[cfg(target_os = "linux")]
+    shown(app).close(tag);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        crate::mac_notify::close(&tag);
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let _ = (app, tag);
 }
 
 fn menu(app: &AppHandle, waiting: &[(Id, String)]) -> tauri::Result<Menu<tauri::Wry>> {
@@ -529,6 +583,16 @@ pub fn end(app: &AppHandle) {
     #[cfg(windows)]
     if crate::test_place().is_none() {
         crate::toast::remove_all();
+    }
+    #[cfg(target_os = "linux")]
+    if crate::test_place().is_none()
+        && let Some(shown) = SHOWN.get()
+    {
+        shown.close_all();
+    }
+    #[cfg(target_os = "macos")]
+    if crate::test_place().is_none() {
+        crate::mac_notify::close_all();
     }
     app.exit(0);
 }

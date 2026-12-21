@@ -98,7 +98,9 @@ ls -l /usr/bin/savrion /opt/savrion
 1. **Savrion** is in the app list (Activities, type "Savrion") with its icon. Opening it from there works like step 2 above.
 2. Run `savrion` in a terminal: the same.
 3. Repeat checks 4, 5, 11 and 12 of step 2.
-4. Remove it: `sudo apt remove savrion`. `/opt/savrion` and the menu entry are gone. Your data in `~/.savrion` stays.
+4. A question of an agent (**Ask me**, a short command) while another window is in front: the notification has **Allow** and **Decline**. Allow lets the command run once. Click Allow on a question you already answered in the window, if it's still there: nothing happens.
+5. The update can only be tried with a newer signed release: **Restart now** closes Savrion, the password window names `/opt/savrion/savrion`, and the new version opens. **Cancel** there: the old version opens and says the update didn't install.
+6. Remove it: `sudo apt remove savrion`. `/opt/savrion` and the menu entry are gone. Your data in `~/.savrion` stays.
 
 ## 4. The AppImage (Ubuntu and Fedora)
 

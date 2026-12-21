@@ -98,7 +98,7 @@ Architecture: amd64
 Maintainer: Savrion maintainers <84642759+Dandr1s@users.noreply.github.com>
 Installed-Size: $size
 Depends: $depends
-Recommends: libayatana-appindicator3-1, git, libnotify-bin, curl
+Recommends: libayatana-appindicator3-1, git, libnotify-bin, curl, pkexec | policykit-1
 Section: devel
 Priority: optional
 Homepage: https://github.com/savrion-app/savrion

@@ -944,6 +944,10 @@ test('every update state has one meaning, and each failure one safe step', async
   assert.ok(['gone', 'changed'].every((k) => whyOf(said[k], { ...base, kind: k }).step?.do === 'look'))
   assert.equal(whyOf(said.manual, { ...base, kind: 'manual' }).title, 'Savrion 0.2.0 is out')
   assert.ok(whyOf(said.manual, { ...base, kind: 'manual' }).calm, 'a new version is good news')
+  // A .deb needs the password, so it never installs by itself, and no text promises that.
+  const failed = 'Savrion 0.2.0 couldn’t be installed. You still have 0.1.1, and nothing changed.'
+  assert.match(whyOf(failed, { ...base, kind: 'install' }).text, /by itself tomorrow/)
+  assert.doesNotMatch(whyOf(failed, { ...base, kind: 'install', admin: true }).text, /by itself/)
   assert.equal(whyOf('Reworded', { ...base, ready, kind: 'install' }).title, 'Savrion 0.2.0 didn’t install', 'the version without the words')
   assert.ok(['offline', 'pending', 'broken', 'unlisted', 'drafts', 'quitting'].every((k) => whyOf(said[k], { ...base, kind: k }).calm), 'waiting is not an alarm')
   assert.ok(['offline', 'pending', 'broken'].every((k) => whyOf(said[k], base).calm), 'waiting is not an alarm')

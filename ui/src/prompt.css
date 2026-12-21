@@ -9,7 +9,9 @@ div.pmt { position: absolute; z-index: 30; left: 0; width: min(600rem, 100%); bo
 /* The name of the file never gives way before its folder does. */
 .pmt-p { font: var(--fw-2) var(--fs-2)/var(--lh-2) var(--mono); min-width: 0; flex: 0 1 auto; display: flex } .pmt-p > span { flex: 0 100000 auto; min-width: 0; color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: pre } .pmt-p > bdi { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--t) }
 .pmt-n { display: flex; align-items: center; min-height: 36rem; padding: var(--sp-2) 14rem; color: var(--s); overflow-wrap: anywhere }
-@container (max-width: 470rem) { .pmt-i small { display: none } }
+@container (max-width: 470rem) { .pmt-i small:not(.why) { display: none } }
+/* What a command does here, or why it can't, is the answer itself: always there, and whole. */
+.pmt-i:has(.why) { height: auto; min-height: 36rem; padding-block: 7rem } .pmt-i .why { white-space: normal }
 /* The words of a message that waits for its moment. */
 .pmt-wait { display: flex; align-items: center; gap: var(--sp-2); padding: 9px 9px 0 15px; color: var(--s); font-size: var(--fs-1); line-height: 18rem } .pmt-wait > .i { color: var(--amf); flex: none } .pmt-wait > span { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .pmt-hold { width: 320rem } .pmt-at { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); padding: 7px var(--sp-2) var(--sp-1) 10px; border-top: 1px solid var(--l2) } .pmt-at label { display: flex; align-items: center; gap: 10px; flex: 1; color: var(--s) } .pmt-at input { flex: 1; min-width: 0; min-height: 28rem; padding: 0 var(--sp-2); border-radius: var(--rd-1); background: var(--f); color-scheme: dark } [data-theme=light] .pmt-at input { color-scheme: light }

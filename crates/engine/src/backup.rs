@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// Not copied: big or made again, or only there while Savrion runs.
-const LEFT_OUT: [&str; 19] = [
+const LEFT_OUT: [&str; 20] = [
     // Sign-in files of the agents: never in a copy that outlives an account wipe or an uninstall.
     "accounts",
     // Spare npm installs (`setup/spare.rs`): big, and made again.
@@ -44,6 +44,7 @@ const LEFT_OUT: [&str; 19] = [
     "engine.address",
     "engine.sock",
     "engine.log",
+    agents::leftovers::FILE,
     ABOUT,
     crate::format::WAITS,
     crate::format::BUSY,
@@ -712,7 +713,8 @@ mod tests {
         fs::write(data.join("chats").join("C1.jsonl"), "{\"seq\":1}\n").unwrap();
         fs::create_dir_all(data.join("tasks")).unwrap();
         fs::write(data.join("tasks").join("T1.json"), "{}").unwrap();
-        format::keep(&data, 1, "0.1.0").unwrap();
+        // As 0.1.0 wrote it: without the copy of `format::keep`.
+        fs::write(data.join("format.json"), r#"{"by":"0.1.0","format":1}"#).unwrap();
         // Left out: a copy of a project, browser data, what only runs while Savrion runs.
         fs::create_dir_all(data.join("copies").join("T1")).unwrap();
         fs::write(

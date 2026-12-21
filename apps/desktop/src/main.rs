@@ -17,9 +17,13 @@ mod hidden;
 mod icon;
 mod link;
 #[cfg(target_os = "linux")]
+mod linux_notify;
+#[cfg(target_os = "linux")]
 mod linux_reopen;
 #[cfg(target_os = "macos")]
 mod mac_menu;
+#[cfg(target_os = "macos")]
+mod mac_notify;
 #[cfg(target_os = "macos")]
 mod mac_profile;
 #[cfg(target_os = "macos")]
@@ -119,6 +123,10 @@ fn main() {
         let args: Vec<String> = std::env::args().skip(1).collect();
         if args.first().map(String::as_str) == Some(update::FINISH) {
             std::process::exit(update::finish(&args[1..]));
+        }
+        // The part of a .deb update that runs as root, started by pkexec. Before anything reads a setting of the user.
+        if args.first().map(String::as_str) == Some(update::ROOT) {
+            std::process::exit(update::install_as_root());
         }
     }
     #[cfg(unix)]
@@ -302,6 +310,10 @@ fn main() {
             });
             if let Some(o) = &outside {
                 app.state::<link::Link>().outside(o.clone());
+            }
+            #[cfg(target_os = "macos")]
+            if !test {
+                shell::begin_notifications(app.handle());
             }
             update::begin(app.handle());
             let told = data.join("closed.once");
