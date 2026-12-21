@@ -30,7 +30,7 @@ await withEdge(async (p) => {
   await p.cdp('Performance.enable', { timeDomain: 'threadTicks' })
   const cpu = async () => { const m = Object.fromEntries((await p.cdp('Performance.getMetrics')).metrics.map((x) => [x.name, x.value])); return (m.ScriptDuration + m.RecalcStyleDuration + m.LayoutDuration) * 1000 }
   const mouse = (type, x, y, more = {}) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...more })
-  const spot = (s, t = null) => p.run(`(() => { const e = [...document.querySelectorAll(${str(s)})].find((x) => x.checkVisibility() && (${str(t)} === null || (x.title || x.ariaLabel || x.innerText || '').trim().startsWith(${str(t)}))); if (!e) throw new Error('Not there: ' + ${str(s)} + ' ' + ${str(t)}); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+  const spot = (s, t = null) => p.run(`(() => { const e = [...document.querySelectorAll(${str(s)})].find((x) => x.checkVisibility() && (${str(t)} === null || [x.title, x.ariaLabel, x.innerText].some((v) => v?.trim().startsWith(${str(t)})))); if (!e) throw new Error('Not there: ' + ${str(s)} + ' ' + ${str(t)}); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
   /// Clicks like a person, and gives how long until `cond` is painted, with the long tasks in between.
   const timed = async (s, t, cond) => {
     const [x, y] = await spot(s, t)
@@ -167,8 +167,11 @@ await withEdge(async (p) => {
       await start('?full&still', 1440, 900)
       const x = await timed('.side-b .nav', 'Settings', `document.querySelector('.set-in')?.innerText.length > 40`); first.push(x.ms); lts.push(...x.lt)
       await wait(400)
-      const names = await p.run(`[...document.querySelectorAll('.side-l .nav')].map((e) => e.innerText.trim()).filter(Boolean)`)
+      const names = (await p.run(`[...document.querySelectorAll('.side-l .nav')].map((e) => e.innerText.trim()).filter(Boolean)`)).filter((x) => x !== 'Plugins') // Plugins is a screen of its own
+      const there = (name) => p.run(`[...document.querySelectorAll('.side-l .nav')].some((e) => e.checkVisibility() && e.innerText.trim().startsWith(${str(name)}))`)
       for (const k of [0, 1]) for (const name of names) {
+        // A page such as Plugins opens a screen of its own: then Settings opens again first, untimed.
+        if (!(await there(name))) { await p.run(`[...document.querySelectorAll('.side-b .nav')].at(-1).click()`); await until(p, `document.querySelector('.set-in')`, 'settings'); await wait(400); if (!(await there(name))) continue }
         const was = await p.run(`document.querySelector('.set-in')?.innerText.slice(0, 200)`)
         const y = await timed('.side-l .nav', name, `document.querySelector('.side-l .nav[aria-current], .side-l .nav.on')?.innerText.trim().startsWith(${str(name)}) && document.querySelector('.set-in')?.innerText.slice(0, 200) !== ${str(was)} && document.querySelector('.set-in')?.innerText.length > 20`)
         pages.push({ name, k, ms: y.ms, cpu: y.cpu }); if (y.late) console.error('late:', name); lts.push(...y.lt); await wait(200)

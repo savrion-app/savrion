@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { createServer } from 'vite'
 
-const root = { dataset: {}, style: { setProperty() {} }, offsetWidth: 0, toggleAttribute() {} }, heard = {}
+const root = { dataset: {}, style: { setProperty() {}, getPropertyValue: () => '' }, offsetWidth: 0, toggleAttribute() {} }, heard = {}
 Object.assign(globalThis, {
   localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { search: '' }, window: globalThis, innerWidth: 1440, innerHeight: 900,
   document: { hidden: true, documentElement: root, body: {}, querySelector: () => null },

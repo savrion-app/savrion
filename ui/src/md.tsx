@@ -152,11 +152,32 @@ export function words(t: Token): string {
   }
 }
 
+/// While an answer arrives, only its end is read again: the blocks before the last two don't change by what comes after them.
+/// The last two, because the first line of a block that is still being written can decide whether it joins the one before.
+/// A text with a link defined in it is read whole, as other blocks can use that definition. A few answers can stream at once.
+const streaming: { text: string; all: Token[] }[] = []
+export function readLive(text: string): Token[] {
+  if (!reader) return plainBlocks(text)
+  const i = streaming.findIndex((x) => text.startsWith(x.text)), was = i >= 0 ? streaming.splice(i, 1)[0] : null
+  let all: Token[]
+  try {
+    let cut = was ? was.all.length : 0
+    for (let n = 0; n < 2 && cut > 0;) if (was!.all[--cut].type !== 'space') n++
+    // A formula that is still open ($$ or \[) can close blocks further down and take all between into it.
+    const keep = was && cut > 0 && !was.all.some((t, j) => t.type === 'def' || (j < cut && (t.type === 'paragraph' || t.type === 'text') && /\$\$|\\\[/.test(t.raw))) ? was.all.slice(0, cut) : []
+    const tail = reader(text.slice(keep.reduce((n, t) => n + t.raw.length, 0)))
+    // A link defined at the end can be used above it: then all is read again.
+    all = keep.length && tail.some((t) => t.type === 'def') ? reader(text) : [...keep, ...tail]
+  } catch { return [{ type: 'paragraph', raw: text, text, tokens: undefined } as unknown as Token] }
+  streaming.unshift({ text, all }); streaming.length = Math.min(streaming.length, 4)
+  return all.filter((t) => t.type !== 'space')
+}
 /// Text that is finished is read once. While it arrives it's read again, but only the last block is drawn again (see `Block`).
 const done = new Map<string, Token[]>()
 function read(text: string, live: boolean): Token[] {
   const had = done.get(text)
   if (had) return had
+  if (live) return readLive(text)
   const t = blocks(text)
   if (!live && reader) { if (done.size > 400) done.delete(done.keys().next().value!); done.set(text, t) }
   return t
