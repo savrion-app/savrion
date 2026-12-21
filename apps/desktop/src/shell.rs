@@ -100,7 +100,9 @@ impl Real {
 
 impl Outside for Real {
     #[cfg(not(windows))]
-    fn tell(&self, _: &Notice, _: bool) {}
+    fn tell(&self, notice: &Notice, _: bool) {
+        notify(&self.app, notice);
+    }
 
     #[cfg(windows)]
     fn tell(&self, notice: &Notice, first: bool) {
@@ -166,6 +168,57 @@ impl Outside for Real {
                 crate::sounds::apply(&crate::place::data(), crate::sounds::Key::Tray, xml, true);
             let _ = crate::toast::show(&tag, &xml, Arc::new(move |args| act(&app, &args)));
         }
+    }
+}
+
+/// Only notifications, where there is no tray.
+#[cfg(not(windows))]
+pub struct Notify(pub AppHandle);
+
+#[cfg(not(windows))]
+impl Outside for Notify {
+    fn tell(&self, notice: &Notice, _: bool) {
+        notify(&self.0, notice);
+    }
+    fn take_back(&self, _: &Id) {}
+    fn waiting(&self, _: &[(Id, String)]) {}
+    fn still_here(&self) {}
+}
+
+/// A plain notification through the system: `notify-send` (libnotify) on Linux, `osascript` on macOS. It has no buttons
+/// and a click doesn't open the task. Nothing appears when the program isn't there.
+#[cfg(not(windows))]
+fn notify(app: &AppHandle, notice: &Notice) {
+    let (Notice::Asked { task, .. }
+    | Notice::Done { task, .. }
+    | Notice::Failed { task, .. }
+    | Notice::Over { task }) = notice;
+    if crate::chats::seen(app, task) {
+        return;
+    }
+    let Some((title, text)) = news::plain(notice) else {
+        return;
+    };
+    #[cfg(target_os = "macos")]
+    let mut c = {
+        let mut c = crate::hidden::command("osascript");
+        let say = "display notification (item 2 of argv) with title (item 1 of argv)";
+        c.args(["-e", "on run argv", "-e", say, "-e", "end run"]);
+        c
+    };
+    #[cfg(not(target_os = "macos"))]
+    let mut c = {
+        let mut c = crate::hidden::command("notify-send");
+        c.args(["--app-name=Savrion", "--"]);
+        c
+    };
+    c.args([title.as_str(), text.as_str()])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    if let Ok(mut child) = c.spawn() {
+        // Collected when it ends, so that it doesn't stay behind as a zombie.
+        std::thread::spawn(move || child.wait());
     }
 }
 

@@ -287,6 +287,11 @@ fn main() {
                     false => shell::show(app.handle()),
                 }
             }
+            // Without a tray there are still notifications.
+            #[cfg(not(windows))]
+            let outside = outside.or_else(|| {
+                Some(Arc::new(shell::Notify(app.handle().clone())) as Arc<dyn Outside>)
+            });
             if let Some(o) = &outside {
                 app.state::<link::Link>().outside(o.clone());
             }

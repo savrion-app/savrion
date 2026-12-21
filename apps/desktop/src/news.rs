@@ -386,10 +386,11 @@ fn width(line: &str) -> u32 {
         .sum()
 }
 
-/// The notification as Windows reads it: its tag and its XML. The click gives the `arguments` back: `open|task`,
-/// `allow|task|question` or `deny|task|question`.
-pub fn toast(notice: &Notice) -> Option<(String, String)> {
-    let (task, title, lines, buttons) = match notice {
+/// What a notification says: its task, its title, its lines and its buttons, each with what the click gives back.
+type Words<'a> = (&'a Id, &'a String, Vec<String>, Vec<(String, String)>);
+
+fn words(notice: &Notice) -> Option<Words<'_>> {
+    Some(match notice {
         Notice::Over { .. } => return None,
         Notice::Asked {
             task,
@@ -441,7 +442,13 @@ pub fn toast(notice: &Notice) -> Option<(String, String)> {
         Notice::Failed { task, title, text } => {
             (task, title, vec![format!("Stopped: {text}")], vec![])
         }
-    };
+    })
+}
+
+/// The notification as Windows reads it: its tag and its XML. The click gives the `arguments` back: `open|task`,
+/// `allow|task|question` or `deny|task|question`.
+pub fn toast(notice: &Notice) -> Option<(String, String)> {
+    let (task, title, lines, buttons) = words(notice)?;
     let texts: String = std::iter::once(title)
         .chain(&lines)
         .map(|l| format!("<text>{}</text>", xml(l)))
@@ -465,6 +472,17 @@ pub fn toast(notice: &Notice) -> Option<(String, String)> {
         r#"<toast launch="{launch}"><visual><binding template="ToastGeneric">{texts}</binding></visual>{actions}</toast>"#
     );
     Some((tag(task), body))
+}
+
+/// The notification as plain text, where it can't have buttons: its title and its lines. A question then says to open
+/// Savrion.
+#[cfg(not(windows))]
+pub fn plain(notice: &Notice) -> Option<(String, String)> {
+    let (_, title, mut lines, buttons) = words(notice)?;
+    if !buttons.is_empty() {
+        lines.push("Open Savrion to answer.".into());
+    }
+    Some((title.clone(), lines.join("\n")))
 }
 
 /// The line the first time the window closes.

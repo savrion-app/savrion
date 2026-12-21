@@ -17,7 +17,7 @@ None of them installs anything on the build machine, starts the app, changes des
 | File | Where Savrion goes | Notes |
 | --- | --- | --- |
 | `Savrion-linux-x64.AppImage` | wherever you put the file | Uses the system's WebKitGTK 4.1 and GTK 3; they are not inside. `AppRun` keeps the AppImage open while its engine still runs, because the engine outlives the window. Start with Windows (autostart) is off for AppImages. |
-| `savrion_<version>_amd64.deb` | `/opt/savrion`, with `/usr/bin/savrion`, a menu entry and an icon | Depends are what `dpkg-shlibdeps` found on Ubuntu 24.04, so it needs Ubuntu 24.04 or Debian 13 or newer. Recommends the AppIndicator library for the tray, and Git. |
+| `savrion_<version>_amd64.deb` | `/opt/savrion`, with `/usr/bin/savrion`, a menu entry and an icon | Depends are what `dpkg-shlibdeps` found on Ubuntu 24.04, so it needs Ubuntu 24.04 or Debian 13 or newer. Recommends the AppIndicator library for the tray, Git, `libnotify-bin` (`notify-send`) for notifications, and curl, which the Codex approval hook needs. |
 | `Savrion-linux-x64.tar.gz` | a folder `Savrion/` you unpack anywhere | No menu entry. The file the update list points at, as on Mac. |
 
 The window finds its engine beside its own program ([link.rs](../../apps/desktop/src/link.rs)), so both always sit in one folder.
