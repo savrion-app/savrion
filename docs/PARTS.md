@@ -724,7 +724,8 @@ For the title and the panel of a chat. `crates/git/src/stand.rs` (only reads, ne
   folder that can't be read keeps what was known. Only a change goes to the windows (`TaskStands`, internal).
 - Never saved (`store` leaves both out), so after a start both are null until the first look.
 - The window: `ui/src/stands.ts` turns both, with `Task::solve`, into the branch in the title and the lines at the top of Changes
-  ("3 behind main", "Merges cleanly", "Would clash"); missing says "not known yet". `task-title.tsx` sends `git.look { task }`
+  ("3 behind main", "Merges cleanly" only at 0 behind, "Would clash"); missing says "not known yet", behind without a clash found
+  says nothing about merging. `task-title.tsx` sends `git.look { task }`
   when a chat opens and when the window gets the focus; a no (an older engine) is ignored. Demo (`demo-stands.ts`) with `?full`:
   `&uptodate`, `&behindwork`, `&detached`, `&unknown`, `&looking`; `node test/gitfacts.mjs`.
 

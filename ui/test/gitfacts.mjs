@@ -58,9 +58,10 @@ await withEdge(async (p) => {
     await open('looking', 'Upgrade to Vite'); assert.equal(await text('.title .branch'), 'copy of main', 'a copy knows its branch without a look')
   })
 
-  await part('Changes: behind, and merges cleanly', async () => {
+  await part('Changes: behind says nothing about merging, up to date merges cleanly', async () => {
     await open('', 'Fix double')
-    assert.deepEqual((await fits()).slice(0, 2), ['3 behind main', 'Merges cleanly'])
+    // A clean clash check sends no word, so behind with no clash found can't say it merges.
+    assert.deepEqual((await fits()).slice(0, 2), ['3 behind main', 'No clash with your other tasks'])
     assert.match(await p.run(`document.querySelector('.panel .fits li').title`), /main has 3 commits that this copy doesn’t have yet/)
     assert.equal(await p.run(`!!(document.querySelector('.panel .fits').compareDocumentPosition(document.querySelector('.panel .file')) & Node.DOCUMENT_POSITION_FOLLOWING)`), true, 'at the top, above the files')
     await shot('changes-behind-merges')
@@ -68,7 +69,7 @@ await withEdge(async (p) => {
   })
 
   await part('Changes: behind while the agent works', async () => {
-    await open('behindwork', 'Upgrade to Vite'); assert.deepEqual((await fits()).slice(0, 2), ['2 behind main', 'Checked for clashes once Claude is done'])
+    await open('behindwork', 'Upgrade to Vite'); assert.deepEqual((await fits()).slice(0, 2), ['2 behind main', 'No clash with your other tasks'])
     await shot('changes-behind-working')
   })
 
@@ -76,11 +77,11 @@ await withEdge(async (p) => {
     await open('clash', 'Fix double'); assert.deepEqual((await fits()).slice(0, 2), ['3 behind main', 'Would clash. See how'])
     assert.equal(await n('.panel .fits li.warn'), 1); await shot('changes-would-clash')
     await click('.panel .fits button', 'See how'); await until(p, `document.querySelector('.dock')`, 'the chat with the card')
-    await open('clash&solved', 'Fix double'); assert.deepEqual((await fits()).slice(0, 2), ['3 behind main', 'Merges cleanly'])
+    await open('clash&solved', 'Fix double'); assert.deepEqual((await fits()).slice(0, 2), ['Up to date with main', 'Merges cleanly'])
   })
 
   await part('Changes: not known yet, then known after the look', async () => {
-    await open('unknown', 'Fix double'); assert.deepEqual((await fits()).slice(0, 2), ['Not known yet if main has newer work', 'Not known yet if it merges cleanly'])
+    await open('unknown', 'Fix double'); assert.deepEqual((await fits()).slice(0, 2), ['Not known yet if main has newer work', 'No clash with your other tasks'])
     await shot('changes-unknown')
     await open('looking', 'Fix double'); await until(p, `document.querySelector('.panel .fits li')?.innerText.trim() === '3 behind main'`, 'known after the look')
   })

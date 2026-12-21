@@ -1100,14 +1100,14 @@ test('where a task stands: the branch, how far behind, and whether it merges, on
   assert.equal(behind({ behind: 0 }), 'Up to date with main'); assert.equal(behind({ behind: 3 }), '3 behind main'); assert.equal(behind({ behind: 1200 }), '1,200 behind main')
   assert.equal(behind({}), 'Not known yet if main has newer work'); assert.equal(behind({ behind: null }), 'Not known yet if main has newer work'); assert.equal(behind({ behind: 3 }, null), null)
   assert.match(behindLine(t({ behind: 1 }), 'main').title, /1 commit that/)
-  // Changes: whether it merges.
+  // Changes: whether it merges, only as a fact. Behind without a clash found can't be told: a clean check sends nothing.
   const merge = (o) => { const x = mergeLine(t(o), 'main', 'Claude'); return x && [x.text, x.tone ?? ''] }
   assert.deepEqual(merge({ behind: 0, state: 'working' }), ['Merges cleanly', 'ok'], 'nothing new on main')
-  assert.deepEqual(merge({ behind: 3 }), ['Merges cleanly', 'ok'], 'ready, compared, no clash')
-  assert.deepEqual(merge({ behind: 3, state: 'working' }), ['Checked for clashes once Claude is done', ''])
-  assert.deepEqual(merge({}), ['Not known yet if it merges cleanly', ''])
+  assert.deepEqual(merge({ behind: 0 }), ['Merges cleanly', 'ok'])
+  for (const o of [{ behind: 3 }, { behind: 3, state: 'working' }, {}, { behind: null }]) assert.equal(merge(o), null, `never a guess: ${JSON.stringify(o)}`)
   assert.deepEqual(merge({ behind: 3, solve: { stage: 'found', into: 'main' } }), ['Would clash', 'warn']); assert.equal(mergeLine(t({ solve: { stage: 'left', into: 'main' } }), 'main', 'Claude').see, true)
-  assert.deepEqual(merge({ behind: 3, solve: { stage: 'solved', into: 'main' } }), ['Merges cleanly', 'ok'])
+  assert.deepEqual(merge({ behind: 0, solve: { stage: 'solved', into: 'main' } }), ['Merges cleanly', 'ok'], 'solved, and main has nothing newer')
+  assert.equal(merge({ behind: 2, solve: { stage: 'solved', into: 'main' } }), null, 'main moved on after the solve: not checked again yet')
   assert.equal(merge({ behind: 0, github: { pull: 412, merged: false } }), null, 'GitHub says it for a pull request')
   assert.deepEqual(merge({ github: { pull: 412, merged: false }, solve: { stage: 'found', into: 'fix', github: true } }), ['Would clash', 'warn'])
 })

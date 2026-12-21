@@ -32,16 +32,13 @@ export function behindLine(t: Task, base: string | null): StandLine | null {
   return { text: `Not known yet if ${base} has newer work`, title: 'Savrion hasn’t compared this copy with it yet', icon: 'git-branch' }
 }
 
-/// Whether it merges into that branch as it is now. Null: a pull request, where GitHub says it, or no branch yet.
+/// Whether it merges into that branch as it is now, only when that is a fact of the engine's last look. "Merges cleanly": the
+/// branch has nothing the copy doesn't have (`behind` 0, also after a solve). "Would clash": the clash check found lines. Behind
+/// with no clash found says nothing: a clean check sends no word (`Task::solve` stays null), so it can't be told whether the
+/// check ran for this state yet. Null then, and for a pull request, where GitHub says it.
 export function mergeLine(t: Task, base: string | null, agent: string): StandLine | null {
   const s = t.solve
-  if (s) return s.stage === 'solved' ? { text: 'Merges cleanly', title: `${agent} put both together. It fits on ${s.into} again`, tone: 'ok', icon: 'check' }
-    : { text: 'Would clash', title: `It changes the same lines as newer work on ${s.into}`, tone: 'warn', icon: 'git-merge', see: true }
-  if (!base || (t.github?.pull && !t.github.merged)) return null
-  const n = t.behind
-  if (n === 0) return { text: 'Merges cleanly', title: `Nothing new on ${base} since this copy began`, tone: 'ok', icon: 'check' }
-  if (typeof n !== 'number') return { text: 'Not known yet if it merges cleanly', title: `Savrion compares it with ${base} once it knows how far it is behind`, icon: 'git-merge' }
-  // The engine compares the lines once the agent is done, not while it still changes them.
-  if (t.state !== 'ready') return { text: `Checked for clashes once ${agent} is done`, title: `${base} moved on. Savrion compares the lines when the work stops`, icon: 'git-merge' }
-  return { text: 'Merges cleanly', title: `Compared with the newest ${base}: no line clashes`, tone: 'ok', icon: 'check' }
+  if (s && s.stage !== 'solved') return { text: 'Would clash', title: `It changes the same lines as newer work on ${s.into}`, tone: 'warn', icon: 'git-merge', see: true }
+  if (!base || (!s && t.github?.pull && !t.github.merged)) return null
+  return t.behind === 0 ? { text: 'Merges cleanly', title: s ? `${agent} put both together, and ${base} has nothing newer` : `Nothing new on ${base} since this copy began`, tone: 'ok', icon: 'check' } : null
 }

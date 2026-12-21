@@ -1,7 +1,7 @@
 import type { Problem, Reply, Request, Task, World } from './types'
 
 /// Where tasks stand in Git, as the engine says it (`Task::head`, `Task::behind`). All of these go with ?full.
-/// By default: the ready task is 3 behind main and merges cleanly, the others are up to date, your folder is on main.
+/// By default: the ready task is 3 behind main (whether it merges isn't said then), after a solve up to date, the others are up to date, your folder is on main.
 /// &uptodate: the ready task is up to date too. &behindwork: the working task is 2 behind, so the check waits for the agent.
 /// &detached: no branch is open in your folder, only a commit. &unknown: an engine from before, which never says it.
 /// &looking: not known at first, and known a moment after the window asks with `git.look`.
@@ -10,7 +10,7 @@ export function standsDemo({ on, world, set, wait, no }: Kit) {
   const of = (t: Task): Partial<Task> => {
     if (t.works === 'folder') return { head: on('detached') ? { branch: null, commit: '4f9c2e1' } : { branch: world.projects.find((p) => p.id === t.project)?.base ?? 'main', commit: '4f9c2e1' } }
     if (t.works !== 'copy' || t.state === 'merged' || t.state === 'merging' || !world.projects.some((p) => p.id === t.project && p.base)) return {}
-    if (t.title.startsWith('Fix double')) return { behind: on('uptodate') ? 0 : 3 }
+    if (t.title.startsWith('Fix double')) return { behind: on('uptodate') || t.solve?.stage === 'solved' ? 0 : 3 }
     if (t.title.startsWith('Upgrade to Vite')) return { behind: on('behindwork') ? 2 : 0 }
     return { behind: 0 }
   }
