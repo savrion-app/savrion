@@ -10,6 +10,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
+use tauri::Emitter;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -466,6 +467,7 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
     let mut started: Option<Instant> = None;
     let mut first_start: Option<std::time::SystemTime> = None;
     let mut told = false;
+    let mut backup = Backup::default();
     // A newer Savrion kept the chats, and this one can't do anything with them.
     if let Some(text) =
         crate::format::newer(&data, crate::format::FORMAT, env!("CARGO_PKG_VERSION"))
@@ -482,7 +484,13 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
     loop {
         crate::shell::wait_for_quit_decision().await;
         let problem = match open(&data).await {
-            Ok(Ok(pipe)) => return pipe,
+            Ok(Ok(pipe)) => {
+                // The page leaves the backup screen when the list comes.
+                if let Some(how) = backup.next(false, || None) {
+                    let _ = app.emit_to("main", "backing-up", how);
+                }
+                return pipe;
+            }
             // An engine that still works with an older version goes away when its tasks are done.
             Ok(Err(text)) => Some(text),
             Err(_) if started.is_none_or(|s| s.elapsed() > Duration::from_secs(3)) => {
@@ -497,6 +505,9 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
         // The engine stops before it changes the data format when it can't back up the data first.
         let waits = first_start.and_then(|since| crate::format::waits(&data, since));
         let busy = crate::format::backing_up(&data);
+        if let Some(how) = backup.next(busy, || crate::format::backup_progress(&data)) {
+            let _ = app.emit_to("main", "backing-up", how);
+        }
         if let Some((text, last)) = say(problem, waits, busy, began.elapsed(), told) {
             told = true;
             let log = format!(
@@ -517,6 +528,49 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
             }
         }
         sleep(Duration::from_millis(if told { 500 } else { 5 })).await;
+    }
+}
+
+/// What the page shows while the engine backs up the data before it changes how it is saved: that it does, and how far
+/// it is. With many chats that takes minutes, and without it the window would look as if it hangs.
+#[derive(Default)]
+struct Backup {
+    shown: Option<Instant>,
+}
+
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq)]
+struct BackingUp {
+    /// False: it ended, and what comes next is the app or a message about the backup.
+    on: bool,
+    /// How far it is: (done, of). None while it counts the files.
+    done: Option<(u64, u64)>,
+}
+
+impl Backup {
+    /// What to tell the page now, if anything: while the backup runs twice a second, because the page may come later,
+    /// and once when it ends.
+    fn next(
+        &mut self,
+        busy: bool,
+        progress: impl FnOnce() -> Option<(u64, u64)>,
+    ) -> Option<BackingUp> {
+        if !busy {
+            return self.shown.take().map(|_| BackingUp {
+                on: false,
+                done: None,
+            });
+        }
+        if self
+            .shown
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(500))
+        {
+            return None;
+        }
+        self.shown = Some(Instant::now());
+        Some(BackingUp {
+            on: true,
+            done: progress(),
+        })
     }
 }
 
@@ -641,6 +695,41 @@ fn start(data: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_page_hears_how_far_the_backup_is_and_when_it_ends() {
+        use super::{BackingUp, Backup};
+        use std::time::{Duration, Instant};
+        let mut b = Backup::default();
+        assert_eq!(
+            b.next(false, || unreachable!()),
+            None,
+            "no backup, nothing to say"
+        );
+        let on = |done| Some(BackingUp { on: true, done });
+        assert_eq!(b.next(true, || None), on(None), "still counting the files");
+        assert_eq!(
+            b.next(true, || Some((1, 4))),
+            None,
+            "not more than twice a second"
+        );
+        b.shown = Some(Instant::now() - Duration::from_secs(1));
+        assert_eq!(b.next(true, || Some((1, 4))), on(Some((1, 4))));
+        let end = Some(BackingUp {
+            on: false,
+            done: None,
+        });
+        assert_eq!(b.next(false, || unreachable!()), end);
+        assert_eq!(b.next(false, || unreachable!()), None, "the end once");
+        assert_eq!(
+            serde_json::to_value(BackingUp {
+                on: true,
+                done: Some((3, 8))
+            })
+            .unwrap(),
+            serde_json::json!({ "on": true, "done": [3, 8] })
+        );
+    }
+
     #[test]
     fn a_backup_is_waited_for_and_its_failure_is_the_last_word() {
         use super::say;
