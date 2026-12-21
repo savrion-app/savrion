@@ -2860,9 +2860,10 @@ fn posix_reader(name: &str) -> Option<Known> {
             0,
             false,
         ),
+        // Not `-R`: GNU grep then follows every link it meets, also one in the project that leads out of it.
         "grep" => (
             &[
-                "-n", "-i", "-r", "-R", "-l", "-F", "-w", "-c", "-E", "-H", "-s", "-rn", "-nr",
+                "-n", "-i", "-r", "-l", "-F", "-w", "-c", "-E", "-H", "-s", "-rn", "-nr",
                 "-ri", "-ir", "-in", "-ni", "-rni", "-rin",
             ],
             &["-A", "-B", "-C", "-m"],
@@ -3762,6 +3763,8 @@ mod tests {
             "cat a.txt #",
             "tail -f a.txt",
             "grep -f x a.txt",
+            "grep -R x src",
+            "grep -R -n x .",
             "grep x a.txt --include '../*'",
             "rg --pre calc x src",
             "rg x a b",
