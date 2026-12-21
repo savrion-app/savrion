@@ -31,5 +31,9 @@ await withEdge(async (p) => {
     await box('full&codexout'); await settings('Models'); assert.match(await text('.mod-agents'), /Codex[\s\S]*Signed out/, 'signed out is here')
     await box('empty&noagent'); await settings('Models'); assert.match(await text('.mod-agents'), /Install Codex/, 'with none ready both say how')
   })
+  await part('general: copies only when there are any', async () => {
+    await box('empty'); await settings('General'); assert.match(await text('.set-general'), /Open files in/); assert.doesNotMatch(await text('.set-general'), /Copies of the code/)
+    await box('full'); await settings('General'); assert.match(await text('.set-general'), /Copies of the code\s+\d+ cop/)
+  })
   assert.deepEqual(p.errors, [])
 })
