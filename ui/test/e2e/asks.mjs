@@ -45,7 +45,8 @@ export default [
     await t.key('Escape'); await t.until(`!document.querySelector('.menu.models')`, 'the menu closes') // It stays open for the effort.
     await t.mode('Ask me')
     await t.say('echo hello')
-    await t.until(card('Pretend can') + `?.innerText.includes("didn't send your message")`, 'the refusal', 30_000)
+    // A failed task is one quiet row above the box, named by what went wrong.
+    await t.until(`[...document.querySelectorAll('.halt-r')].some((r) => r.checkVisibility() && (r.ariaLabel ?? '').startsWith('Pretend can') && r.innerText.includes("didn't send your message"))`, 'the refusal', 30_000)
     // The task failed with that reason, and the message waits in the queue: it is not in the chat.
     await t.wait(() => /can't be set to ask before each step/.test(readFileSync(join(t.data, 'list.jsonl'), 'utf8')), 'the task failed with the reason')
     await t.until(`document.body.innerText.includes('1 queued message')`, 'the message waits')
