@@ -12,7 +12,8 @@ const watch = () => {
   const look = () => {
     if (!on) return
     // As the last one before this frame is drawn. Earlier, the page has not put everything in its place yet.
-    const last = new ResizeObserver(() => { last.disconnect(); const b = document.querySelector('[data-chat]'), r = [...(b?.querySelectorAll('.row[data-i]') ?? [])].at(-1); if (on && r) { const v = b.getBoundingClientRect(), x = r.getBoundingClientRect(); window.film.push([Math.round(performance.now()), Math.round(x.bottom - v.bottom), Math.round(b.scrollTop), Math.round(b.scrollHeight - b.clientHeight), Math.round(v.height), b.querySelector('.rows').offsetHeight, hits]) } }); last.observe(document.body)
+    // A chat shorter than the view starts at the top and has nothing to follow yet: its end is where it ends.
+    const last = new ResizeObserver(() => { last.disconnect(); const b = document.querySelector('[data-chat]'), r = [...(b?.querySelectorAll('.row[data-i]') ?? [])].at(-1); if (on && r) { const v = b.getBoundingClientRect(), x = r.getBoundingClientRect(); const d = Math.round(x.bottom - v.bottom); window.film.push([Math.round(performance.now()), d < 0 && b.scrollHeight <= b.clientHeight + 1 ? 0 : d, Math.round(b.scrollTop), Math.round(b.scrollHeight - b.clientHeight), Math.round(v.height), b.querySelector('.rows').offsetHeight, hits]) } }); last.observe(document.body)
     requestAnimationFrame(look)
   }
   requestAnimationFrame(look)
