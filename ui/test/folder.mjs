@@ -142,7 +142,9 @@ await withEdge(async (p) => {
     const went = (await asked()).map((r) => r.cmd).filter((c) => /^task\.(stop|place|continue)$/.test(c)); assert.deepEqual(went, ['task.stop', 'task.place', 'task.continue']); await there('.busy'); await shot('beside-copy')
     // Not signed in: the card says it, and nothing lies over the choice at the bottom.
     await open('?empty&signedout&still'); await there('.start .box .perm'); await p.run(`document.querySelector('.start .box textarea').focus()`); await p.type('make me a page'); await p.key('Enter'); await sees('Your message goes once you’re signed in'); await wait(600); await shot('signed-out'); assert.ok(!(await p.run(`!!document.querySelector('.toast')`)), 'no message over the page')
-    await p.run(`window.dispatchEvent(new Event('focus'))`); assert.equal(await p.run(`document.querySelector('.box textarea').value`), 'make me a page')
+    await p.run(`window.dispatchEvent(new Event('focus'))`); await wait(200)
+    assert.equal(await text('.chat .r-me .bubble'), 'make me a page'); assert.deepEqual(await cmds('task.start'), [], 'it waits, and nothing went')
+    await press('.fr-e button', 'Edit message'); await there('.fr-ed textarea'); assert.equal(await p.run(`document.querySelector('.fr-ed textarea').value`), 'make me a page', 'you can still change it')
   })
 
   for (const [w, h] of [[1000, 700], [480, 640]]) await part(`small ${w}`, async () => {

@@ -159,7 +159,7 @@ await withEdge(async (p) => {
     const press = async (t) => { await until(p, `[...document.querySelectorAll('button')].some((b) => b.innerText.trim() === ${str(t)})`, t); await p.run((t) => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === t).click(), t) }, none = (t) => until(p, `!document.body.innerText.includes(${str(t)})`, 'no ' + t)
     await open('?empty&signcode'); await sees('Your browser opens, and you sign in with your Claude account.'); await photo('sign-in'); assert.ok(!(await has('terminal')))
     // Sending doesn't throw your words away.
-    await focus('.box textarea'); await p.type('make me a page'); await p.key('Enter'); await sees('Your message goes once you’re signed in'); assert.equal(await text(), 'make me a page'); assert.deepEqual(await said('task.start'), [])
+    await focus('.box textarea'); await p.type('make me a page'); await p.key('Enter'); await sees('Your message goes once you’re signed in'); assert.equal(await p.run(() => document.querySelector('.chat .r-me .bubble').innerText), 'make me a page'); assert.ok(await p.run(() => localStorage.early.includes('make me a page')), 'kept on this computer'); assert.deepEqual(await said('task.start'), [])
     await press('Sign in to Claude'); await sees('Finish it in your browser'); await there('.sign-m input'); await photo('sign-in-wait'); assert.deepEqual(await said('agent.signin'), [{ agent: 'claude', account: '' }])
     await press('Open it'); assert.match(await p.run(() => window.opened.at(-1)), /^https:\/\/claude\.ai\//)
     await focus('.sign-m input'); await p.type('half'); await press('Continue'); await sees('That code isn’t right'); await photo('sign-in-wrong')

@@ -46,6 +46,8 @@ type Props = {
   project?: string; task?: string
   /** Keep a missing project's id with the draft without asking it for files. */
   draftProject?: string; draftWorks?: WorksIn; unavailable?: boolean
+  /// The agent or its account isn't ready, but Send works all the same: the message becomes a chat that waits for it.
+  unready?: boolean
   id: string; label: string; hint: string; run: boolean; /** Stop is there, also when it doesn't work, such as while a question waits. */ halts?: boolean; value: Choice; fixed: boolean; set: (c: Partial<Choice>) => void
   /// Gives true when the text was taken. Otherwise it stays in the box. `late`: it's a message of its own, never the answer to the open question.
   /// `hold`: it waits for a time or for a limit. 'unsure': a new task got no answer, because Savrion restarted; it may have started.
@@ -615,6 +617,9 @@ export function Composer(p: Props) {
   const account = p.accounts?.of(p.value.agent), agent = account ? world.agents.find((a) => a.kind === p.value.agent) : undefined
   // File reads can outlive the choice that was on screen when Enter was pressed.
   useLayoutEffect(() => { destination.current++ }, [p.id, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, p.unavailable, hold])
+  // Signed out while a file was still being added: the send that waits for it was meant for an account that worked, so it stops.
+  // Not the other way round: a message sent before the sign-in goes once both are there.
+  useLayoutEffect(() => { if (p.unready) destination.current++ }, [p.unready])
   useLayoutEffect(() => {
     if (p.id !== 'new' || !world.agents.length || stale()) return
     const { agent, model, effort, setting } = p.value
