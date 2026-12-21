@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { undoMerge } from './ask'
-import { B, cx } from './kit/kit'
+import { AgentLogo, B, cx } from './kit/kit'
 import { Logo } from './logo'
 import { agentName, mine, sAny, shell, useSignal, withShell, world } from './store'
 import { keyOf, useSettings } from './theme'
@@ -65,7 +65,7 @@ export function dragChat(e: React.PointerEvent, id: string) {
   if (e.button || e.ctrlKey || e.shiftKey) return
   const n = e.nativeEvent, el = e.currentTarget as HTMLElement; void import('./dragchat').then((m) => m.begin(n, el, id))
 }
-export const TaskTitle = piece<{ id: string }>(() => import('./task-title').then(m => m.TaskTitle), () => <TitleBar />)
+export const TaskTitle = piece<{ id: string }>(() => import('./task-title').then(m => m.TaskTitle), ({ id }) => { const t = world.tasks.get(id); return <TitleBar>{t && <><AgentLogo a={t.agent} z={15} /><h1 dir="auto">{t.title}</h1></>}</TitleBar> })
 
 // ---------- small words at the bottom, and what a screen reader hears
 

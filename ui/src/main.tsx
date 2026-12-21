@@ -84,6 +84,8 @@ let backingUp: BackingUp | null = null
 const sBackup = new Signal()
 // Its words and bar come in a file of their own: only an upgrade that backs up shows them, so the first script stays small.
 const Backup = piece<{ b: BackingUp }>(() => import('./backup-screen').then((m) => m.Backup))
+/// A chat whose files are still on their way from a slow disk: grey lines after a moment, instead of an empty window.
+const ChatWait = () => <div className="chat"><div className="chat-mid loading"><div className="ghosts late" role="img" aria-label="Loading"><i /><i /><i /></div></div></div>
 function App() {
   useKeys(); useSignal(sWorld); useSignal(sBackup)
   const u = useUi(), v = useView(), right = useSettings().sidebar === 'right'
@@ -100,7 +102,7 @@ function App() {
       {!right && side}
       {cols().length ? <Safe key="row" at="row" name="screen"><Suspense fallback={<main />}><Split /></Suspense></Safe> : v.at === 'autos' || v.at === 'auto' ? <Safe key={at} part="page" name="autos"><main><Suspense fallback={<TitleBar />}><Automations one={v.at === 'auto'} id={v.at === 'auto' ? v.id : undefined} /></Suspense></main></Safe> : v.at === 'plugins' ? <Safe key="plugins" at={at} part="page" name="plugins"><main><Suspense fallback={<TitleBar />}><Plugins item={v.item} /></Suspense></main></Safe> : <main>
         <Safe at={at} part="bar" name="bar">{v.at === 'overview' ? <Suspense fallback={<TitleBar />}><OverviewBar /></Suspense> : v.at === 'pulls' || v.at === 'issues' || v.at === 'pull' ? <Suspense fallback={<TitleBar />}>{v.at === 'pulls' ? <PullsBar /> : v.at === 'issues' ? <IssuesBar /> : <PullBar project={v.project} number={v.number} />}</Suspense> : v.at === 'new' ? <TitleBar /> : <TaskTitle key={v.task} id={v.task} />}</Safe>
-        <div className="body"><Safe key={at} name="screen"><Suspense fallback={null}>{v.at === 'overview' ? <Overview /> : v.at === 'pulls' ? <Pulls /> : v.at === 'issues' ? <Issues /> : v.at === 'pull' ? <PullView project={v.project} number={v.number} /> : v.at === 'send' ? <ToPull key={v.task} id={v.task} /> : v.at === 'new' ? <NewTask /> : v.at === 'chat' ? <ChatView key={v.task} id={v.task} /> : <Review key={v.task} id={v.task} file={v.file} />}</Suspense></Safe></div>
+        <div className="body"><Safe key={at} name="screen"><Suspense fallback={v.at === 'chat' ? <ChatWait /> : null}>{v.at === 'overview' ? <Overview /> : v.at === 'pulls' ? <Pulls /> : v.at === 'issues' ? <Issues /> : v.at === 'pull' ? <PullView project={v.project} number={v.number} /> : v.at === 'send' ? <ToPull key={v.task} id={v.task} /> : v.at === 'new' ? <NewTask /> : v.at === 'chat' ? <ChatView key={v.task} id={v.task} /> : <Review key={v.task} id={v.task} file={v.file} />}</Suspense></Safe></div>
       </main>}
       {right && side}
       {v.at === 'chat' && <Safe at={at} part="extra" name="in chat"><FindInChat id={v.task} /></Safe>}
