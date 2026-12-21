@@ -1,12 +1,12 @@
-// The first start: every agent with where it stands and its one action, examples under the box, offline, and what each
-// agent needs. With the demo, headless: SAVRION_DEMO=<demo build> node test/firstrun.mjs
+// The first start: one line for the agent of the box, the rest behind Other agents, examples under the box, a first message
+// that waits as a chat, offline, and what each agent needs. With the demo, headless: SAVRION_DEMO=<demo build> node test/firstrun.mjs
 import assert from 'node:assert/strict'
 import { until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], failed = []
 await withEdge(async (p) => {
   const has = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`
-  const open = async (q) => { await p.open('?' + q); await until(p, `document.querySelector('.fr-a') && document.querySelector('.start .box textarea')`, 'the first start') }
+  const open = async (q) => { await p.open('?' + q); await until(p, `document.querySelector('.fr') && document.querySelector('.start .box textarea')`, 'the first start') }
   const asks = () => p.run(() => { window.asked = []; window.heard = (r) => window.asked.push(r) }), asked = (cmd) => p.run((cmd) => window.asked.filter((r) => r.cmd === cmd).map((r) => r.args), cmd)
   const stand = (k) => p.run((k) => document.querySelector(`.fr-a[data-agent="${k}"]`)?.dataset.stand ?? null, k)
   const tip = (k) => p.run((k) => document.querySelector(`.fr-a[data-agent="${k}"]`)?.title ?? '', k), said = () => p.run(() => document.querySelector('.fr').getAttribute('aria-label'))
@@ -15,23 +15,18 @@ await withEdge(async (p) => {
   const box = () => p.run(() => document.querySelector('.start .box textarea').value)
   const test = async (name, f) => { if (only && !name.includes(only)) return; await p.size(1366, 820); p.errors.length = 0; try { await f(); assert.deepEqual(p.errors, []); console.log('ok   ' + name) } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.message.slice(0, 700)}`) } }
 
-  await test('both ready: each agent says what it has and who pays, and the box is in the middle', async () => {
+  const line = () => p.run(() => document.querySelector('.fr:not([hidden]) .fr-a')?.innerText ?? '')
+  const send = async (t) => { await p.run(() => document.querySelector('.start .box textarea').focus()); await p.type(t); await p.key('Enter') }
+  const others = async () => { await press('.fr-x .fr-o', 'Other agents'); await until(p, () => document.querySelector('.fr-d'), 'Other agents') }
+
+  await test('both ready: nothing stands between you and the box, and the box is in the middle', async () => {
     await open('empty')
-    assert.deepEqual([await stand('claude'), await stand('codex'), await stand('opencode')], ['ready', 'ready', 'off'])
-    // Ready ones are one quiet line of logos: what each has and who pays is in its title.
-    assert.match(await tip('claude'), /Claude Code is ready\. Opus 5\.5 and Sonnet 5\.5, with your Claude plan/)
-    assert.match(await tip('codex'), /GPT-6\.2 Sol, with your ChatGPT plan/)
     assert.match(await said(), /2 agents are ready/)
-    assert.equal(await p.run(() => document.querySelectorAll('.fr-r').length), 0, 'no rows when nothing needs you')
-    assert.ok(!/is ready/.test(await p.run(() => document.querySelector('.fr').innerText)), 'ready is said once, by the line')
-    // No warning card on top of the rows: the rows are the one place that says it.
+    assert.equal(await p.run(() => document.querySelectorAll('.fr:not([hidden]) .fr-a, .fr-ex ~ .ways').length), 0, 'no setup line when the agent of the box is ready')
     assert.equal(await p.run(() => document.querySelectorAll('.start .first-r.warn').length), 0)
+    assert.equal(await p.run(() => document.querySelectorAll('.fr-ex button').length), 3, 'three suggestions')
     const mid = await p.run(() => { const r = document.querySelector('.start .box').getBoundingClientRect(); return (r.top + r.bottom) / 2 / innerHeight })
     assert.ok(mid > 0.35 && mid < 0.72, `the box is near the middle, at ${mid.toFixed(2)}`)
-    await asks(); await press('.fr-a[data-agent=opencode] button', 'Turn on'); await press('.fr-a[data-agent=opencode] button', 'Turn'); await until(p, () => /3 agents are ready/.test(document.querySelector('.fr')?.getAttribute('aria-label')), 'OpenCode on')
-    // Once nothing needs you, the line of agents goes: readiness shows only while something isn't ready.
-    await until(p, () => !document.querySelector('.fr-s, .fr-r'), 'the line goes')
-    assert.equal((await asked('agent.switch')).length, 1, 'a fast second press does nothing more')
   })
 
   await test('an example fills the box, hides while you type, and comes back when it is empty', async () => {
@@ -45,66 +40,93 @@ await withEdge(async (p) => {
     await until(p, () => document.querySelector('.fr-ex'), 'the examples are back')
   })
 
-  await test('nothing installed: one clear first step, and a message waits', async () => {
+  await test('nothing installed: one line with one button, the rest behind Other agents', async () => {
     await open('empty&noagent')
-    assert.deepEqual([await stand('claude'), await stand('codex'), await stand('opencode')], ['install', 'install', 'install'])
-    assert.match(await p.run(() => document.querySelector('.fr-h').innerText), /Get one agent ready to begin/)
-    assert.deepEqual(await p.run(() => [...document.querySelectorAll('.fr-a .b.pri')].map((b) => b.innerText.trim())), ['Get Claude Code'], 'only one main button')
-    assert.ok(await p.run(() => document.querySelector('.fr-a[data-agent=opencode]').classList.contains('opt')), 'OpenCode is optional')
-    await press('.fr-a button', 'Get Claude Code'); await press('.fr-a button', 'Get Codex CLI')
-    assert.deepEqual(await p.run(() => window.opened), ['https://code.claude.com/docs/en/setup', 'https://learn.chatgpt.com/docs/codex/cli'])
-    await asks(); await p.run(() => document.querySelector('.start .box textarea').focus()); await p.type('keep this'); await p.key('Enter')
-    await until(p, has('Claude Code isn’t installed yet. Your message stays here'), 'the row says why')
-    assert.deepEqual(await asked('task.start'), []); assert.equal(await box(), 'keep this')
     // Coming back from the installer looks again.
-    await p.run(() => window.dispatchEvent(new Event('focus'))); assert.equal((await asked('agents.check')).length, 1)
+    await asks(); await p.run(() => window.dispatchEvent(new Event('focus'))); assert.equal((await asked('agents.check')).length, 1)
+    assert.equal(await stand('claude'), 'install'); assert.match(await line(), /Claude Code isn’t installed yet/)
+    assert.equal(await p.run(() => document.querySelectorAll('.fr:not([hidden]) .fr-a').length), 1, 'one line')
+    assert.deepEqual(await p.run(() => [...document.querySelectorAll('.fr .b.pri')].map((b) => b.innerText.trim())), ['Get Claude Code'], 'one main button')
+    await press('.fr-a button', 'Get Claude Code')
+    await others()
+    assert.deepEqual(await p.run(() => [...document.querySelectorAll('.fr-d .fr-a')].map((r) => r.dataset.agent + ' ' + r.dataset.stand)), ['claude install', 'codex install', 'opencode install'])
+    assert.match(await p.run(() => document.querySelector('.fr-d .fr-a[data-agent=opencode]').innerText), /Optional/)
+    await press('.fr-d .fr-a[data-agent=codex] button', 'Get Codex CLI')
+    assert.deepEqual(await p.run(() => window.opened), ['https://code.claude.com/docs/en/setup', 'https://learn.chatgpt.com/docs/codex/cli'])
+    await p.key('Escape'); await until(p, () => !document.querySelector('.fr-d'), 'closed')
   })
 
-  await test('signed out: sign in from the row, and it turns ready', async () => {
+  await test('sent before an agent is installed: the message stands as a chat, and Edit message brings it back', async () => {
+    await open('empty&noagent'); await asks(); await send('keep this')
+    await until(p, () => document.querySelector('.dock .fr-a'), 'the first message as a chat')
+    assert.equal(await p.run(() => document.querySelector('.chat .r-me .bubble').innerText), 'keep this')
+    assert.match(await p.run(() => document.querySelector('.dock .fr-a').innerText), /Your message goes once Claude Code is installed/)
+    assert.equal(await p.run(() => document.activeElement.innerText), 'Get Claude Code', 'the button has the keyboard')
+    assert.deepEqual(await asked('task.start'), [])
+    await press('.fr-e button', 'Edit message'); await until(p, () => document.querySelector('.start:not([hidden]) .box textarea'), 'the box')
+    assert.equal(await box(), 'keep this')
+  })
+
+  await test('signed out: sign in from the line, and it says it is ready', async () => {
     await open('empty&signedout')
-    assert.equal(await stand('claude'), 'signin'); assert.match(await row('claude'), /Your browser opens/)
+    assert.equal(await stand('claude'), 'signin'); assert.match(await line(), /Claude Code isn’t signed in yet[\s\S]*Your browser opens/)
     await asks(); await press('.fr-a button', 'Sign in to Claude'); await until(p, has('Finish it in your browser'), 'waiting')
-    await until(p, () => /Claude Code is ready/.test(document.querySelector('.fr')?.getAttribute('aria-label')), 'ready')
-    assert.match(await said(), /Claude Code is ready/)
+    await until(p, () => document.querySelector('.fr-a.now'), 'ready')
+    assert.match(await line(), /Claude Code is ready/); assert.match(await said(), /Claude Code is ready/)
     assert.deepEqual(await asked('agent.signin'), [{ agent: 'claude', account: '' }])
   })
 
-  await test('a signed-out second account in the box gets its own row and sign-in, not "is ready"', async () => {
+  await test('sent while signed out: the message goes by itself once you are signed in', async () => {
+    await open('empty&signedout'); await asks(); await send('Make a to-do list page')
+    await until(p, () => document.querySelector('.dock .fr-a'), 'the first message as a chat')
+    assert.match(await p.run(() => document.querySelector('.dock .fr-a').innerText), /Your message goes once you’re signed in/)
+    assert.deepEqual(await asked('task.start'), [])
+    await p.key('Enter'); await until(p, has('Finish it in your browser'), 'Enter signs in')
+    await until(p, () => window.asked.some((r) => r.cmd === 'task.start'), 'sent')
+    assert.equal((await asked('task.start'))[0].text, 'Make a to-do list page')
+    await until(p, () => [...document.querySelectorAll('.r-me')].some((b) => b.innerText.includes('Make a to-do list page')) && !document.querySelector('.dock .fr-a'), 'the chat goes on')
+  })
+
+  await test('a signed-out second account in the box gets its own line and sign-in, not "is ready"', async () => {
     await open('empty&accounts')
     await until(p, () => document.querySelector('[aria-label^=Model]'), 'the model menu'); await press('[aria-label^=Model]', '')
     await until(p, () => document.querySelector('[data-account=acc-client]'), 'the Client account'); await press('[data-account=acc-client]', ''); await p.key('Escape')
-    await until(p, () => document.querySelector('.fr-a[data-agent=codex]')?.dataset.stand === 'signin', 'the Client row')
-    assert.match(await row('codex'), /Codex, Client isn’t signed in/)
-    await asks(); await p.run(() => document.querySelector('.start .box textarea').focus()); await p.type('for the client'); await p.key('Enter')
-    await until(p, has('Sign in to Codex first. Your message stays here'), 'the row says why')
+    await until(p, () => document.querySelector('.fr:not([hidden]) .fr-a[data-agent=codex]')?.dataset.stand === 'signin', 'the Client line')
+    assert.match(await line(), /Codex, Client isn’t signed in yet/)
+    await asks(); await send('for the client')
+    await until(p, has('Your message goes once you’re signed in'), 'the line says why')
     assert.deepEqual(await asked('task.start'), [])
-    await press('.fr-a[data-agent=codex] button', 'Sign in to Codex')
-    await until(p, () => document.querySelector('.fr-a[data-agent=codex]')?.dataset.stand === 'ready', 'Client ready')
+    await press('.dock .fr-a button', 'Sign in to Codex')
+    await until(p, () => window.asked.some((r) => r.cmd === 'task.start'), 'sent once ready')
     assert.deepEqual(await asked('agent.signin'), [{ agent: 'codex', account: 'acc-client' }])
+    assert.equal((await asked('task.start'))[0].account, 'acc-client')
   })
 
-  await test('an agent that fails its check can be checked again, and offline says what still works', async () => {
+  await test('offline says what still works', async () => {
     await open('empty&stuck&offline')
-    // Claude Code is ready, so Codex waits quietly in the line, with its one action.
-    assert.equal(await stand('codex'), 'silent'); assert.match(await tip('codex'), /doesn’t answer yet/)
-    assert.match(await p.run(() => document.querySelector('.fr-off').innerText), /You’re offline[\s\S]*send it when you’re back/)
-    await asks(); await press('.fr-a[data-agent=codex] button', 'Check again'); await wait(300)
+    assert.match(await line(), /You’re offline[\s\S]*send it when you’re back/)
+  })
+
+  await test('an agent that fails its check can be checked again from Other agents', async () => {
+    await open('empty&noagent&stuck'); await others()
+    assert.equal(await p.run(() => document.querySelector('.fr-d .fr-a[data-agent=codex]').dataset.stand), 'silent')
+    await asks(); await press('.fr-d .fr-a[data-agent=codex] button', 'Check again'); await wait(300)
     assert.equal((await asked('agents.check')).length, 1)
   })
 
-  await test('what each needs: side by side, Escape closes it', async () => {
-    await open('empty&codexout')
-    await press('.fr button[aria-haspopup]', ''); await until(p, () => document.querySelector('.cmp-d'), 'the window')
+  await test('what each needs: from Other agents, side by side, Escape closes it', async () => {
+    await open('empty&noagent'); await others()
+    await press('.fr-d .acts button', 'What each needs'); await until(p, () => document.querySelector('.cmp-d'), 'the window')
     assert.deepEqual(await p.run(() => [...document.querySelectorAll('.cmp-r')].map((r) => r.getAttribute('aria-label'))), ['Install', 'Sign in with', 'Models', 'Paid through', 'Without internet'])
     assert.match(await p.run(() => document.querySelector('.cmp-d').innerText), /Your ChatGPT account[\s\S]*Models on this computer are free/)
     await p.key('Escape'); await until(p, () => !document.querySelector('.cmp-d'), 'closed')
-    await p.size(480, 640); await press('.fr button[aria-haspopup]', ''); await until(p, () => document.querySelector('.cmp-d'), 'narrow')
+    await p.size(480, 640); await others(); await press('.fr-d .acts button', 'What each needs'); await until(p, () => document.querySelector('.cmp-d'), 'narrow')
     assert.ok(await p.run(() => document.querySelector('.cmp-d').scrollWidth <= innerWidth), 'fits a narrow window')
   })
 
-  await test('a very small window keeps the choice and the box first', async () => {
-    await p.size(480, 400); await p.open('?empty&codexout'); await until(p, () => document.querySelector('.fr-a'), 'rows')
-    assert.ok(await p.run(() => { const r = document.querySelector('.box .perm').getBoundingClientRect(), b = document.querySelector('.start .box').getBoundingClientRect(), a = document.querySelector('.fr').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && b.bottom <= innerHeight && a.top > b.top }), 'the box with its permission comes first, the agents after it')
+  await test('a very small window keeps the line, the box and its choice in view', async () => {
+    await p.size(480, 400); await p.open('?empty&signedout'); await until(p, () => document.querySelector('.fr-a'), 'the line')
+    assert.ok(await p.run(() => { const r = document.querySelector('.box .perm').getBoundingClientRect(), b = document.querySelector('.start .box').getBoundingClientRect(), a = document.querySelector('.fr-a .b.pri').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && b.bottom <= innerHeight && a.top >= 0 }), 'the button, the box and its permission are on screen')
     assert.ok(await p.run(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sideways')
   })
 

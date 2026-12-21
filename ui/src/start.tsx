@@ -17,7 +17,7 @@ import { Timer } from './row-tools'
 import { act, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
 import { accountOf, asAccount, type PickAccount } from './accounts'
 import type { AgentInfo, AgentKind, Id, Project, Setting, WorksIn } from './types'
-import { FirstWays, FolderPick, WorksPick } from './where'
+import { FolderPick, WorksPick } from './where'
 import { setUsual, usually } from './works'
 
 /// The start screen and Overview share the same draft, including its time. Undefined: no answer came, because Savrion
@@ -74,9 +74,11 @@ const PayLine = piece(() => import('./pays').then((m) => m.PayLine))
 
 const NoGit = lazy(() => import('./computer').then((m) => ({ default: m.NoGit })))
 
-/// While Savrion is new to you: every agent with what it needs, and examples under the box. Its place is kept while it loads.
-type AgentsProps = { chosen: AgentKind; account: string; pressed: number; n: number }
+/// While Savrion is new to you: one line above the box when its agent needs you, and examples under the box.
+type AgentsProps = { chosen: AgentKind; account: string }
 const AgentsAtStart = piece<AgentsProps>(() => import('./firstrun').then((m) => m.AgentsAtStart))
+/// Sent at the first start before its agent was ready.
+const FirstWait = piece<{ chosen: AgentKind; account: string; edit: () => void; text: string; files: string[] }>(() => import('./firstrun').then((m) => m.FirstWait))
 // Its place is kept while its file is read, so the screen doesn't move when it comes.
 const Examples = piece<{ project: string | null }>(() => import('./firstrun').then((m) => m.Examples), () => <div className="fr-ex" aria-hidden><i /><i /><i /></div>)
 
@@ -168,12 +170,18 @@ function StartForm({ reset }: { reset: () => void }) {
   const now: Choice = missingModel || missingEffort || waiting ? choice : { agent: kind, model: m?.id ?? null, effort: choice.effort && m?.efforts.includes(choice.effort) ? choice.effort : startEffort(kind, m), setting: choice.setting }
   // Send without being signed in: the card above the box says it, not a message that lies over the choice below.
   const [pressed, setPressed] = useState(0)
+  // Sent at the first start before its agent was ready: the message stands as the first message of a chat, with the one
+  // thing to do under it, and goes by itself once the agent is ready. The box keeps it meanwhile, out of sight, so that
+  // Edit message, a restart and a failed start all find it there.
+  const [early, setEarly] = useState<{ text: string; files: string[] } | null>(null)
   const unavailable = w.ready && pid && !p ? 'This project is unavailable. Choose a folder or No folder.'
     : !w.agents.length ? pressed ? 'No agents are ready yet. Your message stays here.' : null
     : !info || !on(info) ? `${agentName(kind)} is unavailable. Choose another agent in the model menu.`
     : missingAccount ? 'This account is unavailable. Choose again in the model menu.'
     : missingModel && !bad ? 'This model is unavailable. Choose another model.'
     : missingEffort && !bad ? 'This effort is unavailable. Choose a model or effort again.' : null
+  // Ready now: the message that waited goes, the way Enter sends it.
+  useEffect(() => { if (early && info && !bad && !unavailable) act.send?.() }, [early, info, bad, unavailable])
   const change = (c: Partial<Choice>) => { const n = { ...now, ...c }; setPicked(c.setting ? picked ?? 'mode' : 'agent'); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }
   // A second agent for the same message. Only while it can work, and isn't the first one again.
   const [second, setSecond] = useState<Also | null>(null), sa = second && w.agents.find((a) => a.kind === second.agent)
@@ -203,13 +211,15 @@ function StartForm({ reset }: { reset: () => void }) {
         }} /></div>
     </div>
   </div>
-  return (
-    <div className="start" data-part="chat">
+  return (<>
+    {early && <FirstWait key="waiting" text={early.text} files={early.files} chosen={kind} account={account} edit={() => { setEarly(null); setTimeout(() => act.focus?.()) }} />}
+    <div className="start" data-part={early ? undefined : 'chat'} hidden={!!early}>
       <div className="sky low" aria-hidden><div><Planet id="st" w={3600} h={420} top={300} R={1500} k={2} light={isLight()} /></div></div>
       <div className={intro ? 'start-in fr-in' : 'start-in'}>
         {/* The box stands in the same place from the first frame. What comes above it, also later, grows upwards from it. */}
         <div className="start-top">
           <h1>{first ? 'What do you want to work on?' : hello()}</h1>
+          {intro && !early && <AgentsAtStart chosen={kind} account={account} />}
           {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && !(intro && w.all.some((a) => a.kind === bad.kind)) && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
           {w.git && <Suspense fallback={null}><NoGit /></Suspense>}
           {also && <TwoLine first={now} also={also} project={p} works={how} drop={() => setSecond(null)} />}{p && <Brings project={p.id} />}{info && agentTells(info) && <PayLine a={info} />}
@@ -219,6 +229,7 @@ function StartForm({ reset }: { reset: () => void }) {
           lead={<FolderPick p={p} set={setPid} />} under={p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
           send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
+            if (intro && bad && !unavailable && !hold && !also) { setEarly({ text, files }); return false }
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
             if (also) {
               const args = { ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
@@ -228,6 +239,7 @@ function StartForm({ reset }: { reset: () => void }) {
             }
             const follow = !hold && scheduledVersion() === null ? followStart() : null
             if (follow) setSent({ text, files, at: new Date().toISOString(), follow })
+            setEarly(null)
             const request = navigationRequest()
             const r = await startMessage({ ...(helper && { subagent_model: helper }), ...(send && { send }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, hold)
             const current = () => view() === v && v.at === 'new' && request === navigationRequest()
@@ -256,11 +268,9 @@ function StartForm({ reset }: { reset: () => void }) {
           }} />
         <Examples project={p ? p.name : null} />
         {/* Last, so that nothing above it moves when it comes. */}
-        {intro && <AgentsAtStart chosen={kind} account={account} pressed={pressed} n={w.all.filter((a) => a.kind !== 'fake').length} />}
         <RecoveredStarts />
-        {first && <FirstWays set={setPid} />}
       </div>
       <AddProject done={(x) => setPid(x.id)} />
     </div>
-  )
+  </>)
 }

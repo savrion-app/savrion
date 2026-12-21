@@ -241,6 +241,8 @@ export const part = () => { const a = document.activeElement; return a && a !== 
 export const act: {
   /// Keeps what stands in the message box, also what is still being added.
   save?: () => Promise<void>
+  /// Sends what stands in the box of a new task, as Enter does.
+  send?: () => void
   answer?: (n: number) => void; stop?: () => void; mode?: () => void; rename?: () => void; focus?: () => void; merge?: () => void
   /// Puts selected text above the message you are writing.
   quote?: (text: string) => void

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { B, Icon, Pick } from './kit/kit'
 import { piece } from './part'
 import { shownName } from './shown'
-import { addProject, openAdd } from './start'
 import { sAny, useSignal, world } from './store'
 import type { Project, Task, WorksIn } from './types'
 import { act } from './ui'
@@ -29,12 +28,6 @@ export function WorksPick({ works, set, project, once }: { works: WorksIn; set: 
     {copy && <small>You look at the changes, then merge them.</small>}
     {other && <span className="where-o" role="status"><small title={other.title}><b dir="auto">{other.title}</b> works here too</small><B k="gho" h={26} onClick={() => { once!(); act.focus?.() }}>Use its own copy</B></span>}</div>
 }
-/// The very first time, under the box: ways to bring files. You can also just type.
-export const FirstWays = ({ set }: { set: (id: string) => void }) => <div className="ways" role="group" aria-label="Or work on files you have">
-  <button type="button" onClick={() => void addProject().then((x) => x && set(x.id))}><Icon n="folder" z={16} /><b>Choose a folder</b><small>to work on files you have</small></button>
-  <button type="button" onClick={openAdd}><Icon n="plus" z={16} /><b>Clone from GitHub or start from nothing</b></button>
-</div>
-
 const Asked = piece(() => import('./folder').then(m => m.Asked))
 export function FolderHost() { useSignal(asked.s); return asked.it && <Asked key={JSON.stringify(asked.it)} /> }
 
