@@ -44,6 +44,9 @@ export function terminalShortcut(e: KeyboardEvent, platform = system()): boolean
     (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'b')
 }
 
+/// The chat's own message field, also inside the strip that holds it with its quotes and notes.
+const MESSAGE_BOX = '.chat .box > textarea, .chat .box > .box-f > textarea'
+
 export function appShortcut(e: KeyboardEvent, platform = system()): boolean {
   if (e.defaultPrevented || composing(e)) return false
   if (terminal(e)) return terminalShortcut(e, platform)
@@ -57,9 +60,9 @@ export function appShortcut(e: KeyboardEvent, platform = system()): boolean {
   if (field(e)) {
     // On Mac, Option+Arrow belongs to the text editor. Elsewhere the chat has Back and Forward.
     if (e.altKey && /^Arrow/.test(e.key))
-      return !mac(platform) && !e.shiftKey && !e.ctrlKey && /^Arrow(Left|Right)$/.test(e.key) && inside(e, '.chat .box > textarea')
+      return !mac(platform) && !e.shiftKey && !e.ctrlKey && /^Arrow(Left|Right)$/.test(e.key) && inside(e, MESSAGE_BOX)
     // Undo returns focus to the message box. Only that field owns the chat's Merge shortcut.
-    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm') return !e.altKey && inside(e, '.chat .box > textarea')
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm') return !e.altKey && inside(e, MESSAGE_BOX)
   }
   return true
 }
