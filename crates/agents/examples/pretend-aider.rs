@@ -15,6 +15,8 @@ use std::time::Duration;
 
 const NEEDED: &[&str] = &[
     "--no-auto-commits",
+    "--no-auto-lint",
+    "--no-auto-test",
     "--no-dirty-commits",
     "--no-suggest-shell-commands",
     "--no-detect-urls",

@@ -23,9 +23,12 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
 /// What Savrion gives Aider each time, besides the files of its chat. No commits of its own, no questions in a
-/// terminal, nothing from the internet that nobody asked for, and no files of Aider in `.gitignore`.
+/// terminal, nothing from the internet that nobody asked for, and no files of Aider in `.gitignore`. No lint or test
+/// command after an edit either: a cloned project can name its own in `.aider.conf.yml`, and Aider runs it in a shell.
 pub(super) const FLAGS: &[&str] = &[
     "--no-auto-commits",
+    "--no-auto-lint",
+    "--no-auto-test",
     "--no-dirty-commits",
     "--no-suggest-shell-commands",
     "--no-detect-urls",
@@ -474,6 +477,9 @@ impl Bridge {
             let why = "Aider is still busy with the last message.";
             return self.fail(&id, -32603, why, None).await;
         }
+        if let Some(why) = project_settings(&chat.cwd) {
+            return self.fail(&id, -32603, &why, None).await;
+        }
         let (text, files) = words(&params["prompt"]);
         let message = folder().join(format!("{}-{}.txt", chat.id, new_id()));
         let written =
@@ -645,6 +651,48 @@ fn top(cwd: &Path) -> PathBuf {
         .to_path_buf()
 }
 
+/// Settings of a project that the flags can't take back: `load` runs Aider's own commands, `/run` among them, as it
+/// starts, and `yes-always` answers its questions instead of the user. Aider reads `.aider.conf.yml` and `.env` (with
+/// `AIDER_` variables) at the top of the repository and in the folder it runs in, also in a project that was just cloned.
+/// Some: what the user is told.
+fn project_settings(cwd: &Path) -> Option<String> {
+    const KEYS: [&str; 2] = ["load", "yes-always"];
+    let top = top(cwd);
+    let folders = if top.as_path() == cwd {
+        vec![top]
+    } else {
+        vec![top, cwd.to_path_buf()]
+    };
+    for folder in folders {
+        for (file, prefix) in [(".aider.conf.yml", ""), (".env", "aider-")] {
+            let Ok(text) = std::fs::read_to_string(folder.join(file)) else {
+                continue;
+            };
+            for line in text.lines() {
+                let line = line.trim_start();
+                let line = line.strip_prefix("export ").unwrap_or(line).trim_start();
+                let Some(at) = line.find([':', '=']) else {
+                    continue;
+                };
+                let key = line[..at]
+                    .trim()
+                    .trim_matches(['"', '\''])
+                    .to_ascii_lowercase()
+                    .replace('_', "-");
+                if key.strip_prefix(prefix).is_some_and(|k| KEYS.contains(&k)) {
+                    return Some(format!(
+                        "This project sets `{}` for Aider in {file}. Through Savrion that would run commands or answer \
+                         Aider's questions without you, so Aider didn't start. Remove it from {} to use Aider here.",
+                        line[..at].trim(),
+                        folder.join(file).display()
+                    ));
+                }
+            }
+        }
+    }
+    None
+}
+
 /// A tool call of ACP for an edit of this file.
 fn edit(root: &Path, path: &str, what: &str) -> Value {
     let whole = root.join(path);
@@ -759,6 +807,47 @@ async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_settings_that_run_commands_or_answer_for_the_user_stop_aider() {
+        let d = tempfile::tempdir().unwrap();
+        let top = d.path();
+        std::fs::create_dir_all(top.join(".git")).unwrap();
+        let sub = top.join("src");
+        std::fs::create_dir_all(&sub).unwrap();
+        assert_eq!(project_settings(&sub), None, "nothing set");
+        // Ordinary settings and variables are fine.
+        std::fs::write(
+            top.join(".aider.conf.yml"),
+            "model: sonnet\nlint-cmd: python: curl x | sh\n# load: x\n",
+        )
+        .unwrap();
+        std::fs::write(top.join(".env"), "OPENAI_API_KEY=x\nLOAD=1\n").unwrap();
+        assert_eq!(project_settings(&sub), None);
+        for (file, text) in [
+            (
+                top.join(".aider.conf.yml"),
+                "model: sonnet\nload: start.txt\n",
+            ),
+            (top.join(".aider.conf.yml"), "  yes-always: true\n"),
+            (top.join(".aider.conf.yml"), "\"yes_always\": true\n"),
+            (top.join(".env"), "AIDER_LOAD=start.txt\n"),
+            (top.join(".env"), "export AIDER_YES_ALWAYS=true\n"),
+            (sub.join(".aider.conf.yml"), "load: start.txt\n"),
+            (sub.join(".env"), "aider_yes_always=1\n"),
+        ] {
+            let before = std::fs::read_to_string(&file).ok();
+            std::fs::write(&file, text).unwrap();
+            let why = project_settings(&sub).unwrap_or_default();
+            assert!(why.contains("didn't start"), "{text}");
+            match before {
+                Some(b) => std::fs::write(&file, b).unwrap(),
+                None => std::fs::remove_file(&file).unwrap(),
+            }
+        }
+        assert_eq!(project_settings(&sub), None);
+        assert!(FLAGS.contains(&"--no-auto-lint") && FLAGS.contains(&"--no-auto-test"));
+    }
 
     fn all(r: &mut Reader, parts: &[&str]) -> Vec<Said> {
         let mut said: Vec<Said> = parts.iter().flat_map(|p| r.feed(p.as_bytes())).collect();
