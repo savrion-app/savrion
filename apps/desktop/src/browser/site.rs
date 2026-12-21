@@ -183,7 +183,8 @@ fn kind_of(file: &Path) -> Option<&'static str> {
 }
 
 /// What a page says about where an element was written, checked: the file really is in the project. `named` is a whole path or one
-/// from the top. The page can say anything, so nothing outside the folder is even looked for.
+/// from the top. The page can say anything, so nothing outside the folder is even looked for. Only the WebView2 page asks.
+#[cfg(any(windows, test))]
 pub fn known(top: &Path, named: &str) -> Option<String> {
     known_path(top, named.split(['?', '#']).next()?)
 }
