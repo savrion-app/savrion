@@ -23,7 +23,7 @@ const starting: KnownAgent[] = ([
 ] as const).map(([id, name, command]) => ({ id, name, command, found: false, asks: 'unconfirmed', get: null, sign_in: '', link: '' }))
 const legacy = new Set(['gemini', 'cursor'])
 const says = (a: AgentInfo) => (a.kind === 'opencode' ? 'Its models and keys stay in OpenCode' : a.acp!.asks_first ? 'It asks before each step' : 'It can do a step without asking first')
-const asksText = (k: KnownAgent) => (k.asks === 'yes' ? 'Asks before each step' : 'It can do a step without asking first')
+const asksText = (k: KnownAgent) => (k.asks === 'yes' ? 'Asks before each step' : k.asks === 'no' ? 'Acts without asking' : 'It can do a step without asking first')
 
 function One({ a, check }: { a: AgentInfo; check: () => void }) {
   useSignal(agentPrefs.s)
@@ -90,7 +90,7 @@ function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
     <p>Experimental presets fill in the fields below. Install the agent and sign in separately first.</p>
     <div role="group" aria-label="Experimental presets" className="agent-presets">{known.map((k) =>
       <B key={k.id} off={wait} after={k.found ? <small>found</small> : undefined} aria-pressed={name === k.name && command === k.command} onClick={() => { setName(k.name); setCommand(k.command); setBad('') }}><BrandLogo id={k.id} z={14} />{k.name}{legacy.has(k.id) && ' (legacy)'}</B>)}</div>
-    {picked?.link && <div className="agent-get"><span>{picked.get ? <>{picked.found ? 'It’s on this computer.' : <>Get it with <code>{picked.get}</code>.</>} </> : picked.found ? 'It’s on this computer. ' : ''}{picked.sign_in}</span>
+    {picked?.link && <div className="agent-get"><span>{picked.get ? <>{picked.found ? 'It’s on this computer.' : <>Get it with <code>{picked.get}</code>.</>} </> : picked.found ? 'It’s on this computer. ' : ''}{picked.sign_in}{picked.asks === 'no' && ' It acts without asking, so Savrion can’t hold most of its edits.'}</span>
       <B h={28} k="gho" icon="external-link" onClick={() => shell()?.openUrl(picked.link)}>Its instructions</B></div>}
     <label><span>Name</span><input ref={first} type="text" value={name} maxLength={60} autoComplete="off" spellCheck={false} placeholder="Gemini" onChange={(e) => setName(e.target.value)} /></label>
     <label><span>Command</span><input type="text" className="mono" value={command} autoComplete="off" spellCheck={false} aria-invalid={!!bad} placeholder="gemini --acp" onChange={(e) => { setCommand(e.target.value); setBad('') }} /></label>

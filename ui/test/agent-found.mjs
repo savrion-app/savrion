@@ -17,13 +17,16 @@ await withEdge(async (p) => {
   }
   await p.size(1440, 900)
   await open('x=1')
-  await until(p, 'document.querySelectorAll(".ag.found").length === 3', 'three found')
+  await until(p, 'document.querySelectorAll(".ag.found").length === 4', 'four found')
   // Real logos, loaded when first shown, in their own colours.
   await until(p, 'document.querySelector(".ag.found[data-known=copilot] svg[data-brand=copilot]")', 'the Copilot logo')
   assert.equal(await p.run(() => document.querySelector('.ag.found[data-known=qwen] svg').getAttribute('fill')), '#6950EF')
   const text = await more()
   assert.match(text, /Copilot CLI\s*copilot --acp --stdio\s*Asks before each step/)
   assert.match(text, /Grok Build\s*grok agent stdio\s*It can do a step without asking first/)
+  // Aider has no ACP: Savrion runs it itself, and says that it acts without asking.
+  assert.match(text, /Aider\s*aider\s*Acts without asking/)
+  assert.ok(await p.run(() => !!document.querySelector('.ag.found[data-known=aider]')))
   assert.deepEqual(await calls(), [], 'nothing starts by looking')
 
   await p.run(() => document.querySelector('[aria-label="Turn on Qwen Code"]').click())
@@ -36,11 +39,15 @@ await withEdge(async (p) => {
 
   // All that Savrion knows are presets too, each with its logo, its command and its instructions.
   await p.run(() => [...document.querySelectorAll('.block .b')].find((b) => b.innerText.startsWith('Add an agent')).click())
-  await until(p, 'document.querySelectorAll(".agent-presets .b").length >= 19', 'all presets')
+  await until(p, 'document.querySelectorAll(".agent-presets .b").length >= 35', 'all presets')
   await p.run(() => [...document.querySelectorAll('.agent-presets .b')].find((b) => b.innerText.startsWith('Goose')).click())
   assert.deepEqual(await p.run(() => [...document.querySelectorAll('.agent-add input[type=text]')].map((i) => i.value)), ['Goose', 'goose acp'])
   assert.ok(await p.run(() => !!document.querySelector('.agent-presets svg[data-brand=goose]')))
   assert.match(await p.run(() => document.querySelector('.agent-get').innerText), /Sign in with Goose[\s\S]*Its instructions/)
+  await p.run(() => [...document.querySelectorAll('.agent-presets .b')].find((b) => b.innerText.startsWith('Aider')).click())
+  assert.deepEqual(await p.run(() => [...document.querySelectorAll('.agent-add input[type=text]')].map((i) => i.value)), ['Aider', 'aider'])
+  assert.match(await p.run(() => document.querySelector('.agent-get').innerText), /on this computer[\s\S]*acts without asking/)
+  for (const id of ['cortex', 'poolside', 'hermes']) assert.ok(await p.run((id) => !!document.querySelector(`.agent-presets svg[data-brand=${id}]`), id), id)
   assert.deepEqual((await calls()).length, 1, 'a preset only fills the fields')
   for (const w of [1000, 480]) { await p.size(w, 800); await wait(300); assert.ok(await p.run(() => document.documentElement.scrollWidth <= innerWidth), `fits ${w}`) }
   console.log('ok   every known agent is a preset with its logo')
