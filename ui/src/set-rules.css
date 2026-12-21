@@ -44,3 +44,7 @@
   .rul-file { flex-wrap: wrap } .rul-file > .b { margin-left: calc(var(--sp-3) * -1) }
 }
 @media (forced-colors: active) { .rule-e { border: 1px solid CanvasText } }
+/* Round 3: Show in folder only on the row you point at or tab to; the same space above every project. */
+.rul-file > .b { opacity: 0; transition: opacity var(--dur-1) var(--ease) } .rul-file:is(:hover, :focus-within) > .b { opacity: 1 }
+@media (hover: none) { .rul-file > .b { opacity: 1 } }
+.rul-pros > .rul-pro { margin-top: var(--sp-5) } .rul-pros > .rul-pro:first-child { margin-top: var(--sp-3) } .rul-pro-h { min-height: 28rem; align-items: center }

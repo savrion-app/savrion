@@ -72,7 +72,7 @@ export function Allowed() {
       {[...groups.values()].map((g) => {
         const t = g.task ? w.tasks.get(g.task) : null, p = shownName(w.projects.get(g.project)?.name ?? 'A project')
         return <section key={`${g.project} ${g.task}`} className="allow-g" aria-label={t ? t.title : p}>
-          <h3>{g.task ? <>Only in {t && !t.deleted ? <button type="button" className="a" onClick={() => go({ at: 'chat', task: t.id })}>{shownName(t.title)}</button> : <b>{shownName(t?.title ?? 'a deleted task')}</b>}<small>{p}</small></> : <>Every task of <b>{p}</b></>}</h3>
+          <h3>{g.task ? <><span>Only in {t && !t.deleted ? <button type="button" className="a" onClick={() => go({ at: 'chat', task: t.id })}>{shownName(t.title)}</button> : <b>{shownName(t?.title ?? 'a deleted task')}</b>}</span><small>{p}</small></> : <span>Every task of <b>{p}</b></span>}</h3>
           {g.rules.map((r) => <Rule key={r.id} r={r} />)}</section>
       })}
       <More t="How this list works">

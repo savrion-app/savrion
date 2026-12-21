@@ -199,7 +199,7 @@ try {
     await click('[aria-label^=Folder]'); await named('.menu.projects .mi', 'docs-site'); assert.doesNotMatch(await box(), /Plan first/)
     did('new tasks of one project start with their own agent and mode, and others don’t')
     await settings('tidepool'); await click('[aria-label="Start with: back to general"]'); await click('[aria-label^="How much it may decide: back"]'); assert.equal(await p.run("localStorage.getItem('project-starts')"), null); did('and back to general')
-    await named('.pro-page [role=radio]', 'In a copy'); assert.equal(await p.run("JSON.parse(localStorage.getItem('usual'))[Object.keys(JSON.parse(localStorage.getItem('usual')))[0]]"), 'copy'); assert.match(await text('.pro-page .block'), /each in a copy of its own/); did('where new tasks of a project work')
+    await named('.pro-page [role=radio]', 'In a copy'); assert.equal(await p.run("JSON.parse(localStorage.getItem('usual'))[Object.keys(JSON.parse(localStorage.getItem('usual')))[0]]"), 'copy'); assert.match(await text('.pro-page .block'), /Each in a copy of its own/); did('where new tasks of a project work')
     assert.match(await text('.pro-page'), /Copies go to[\s\S]*copies of this project/); assert.match(await text('.pro-page'), /GitHub[\s\S]*tide\/tidepool/); did('where copies go, and the Git facts')
     await named('.cmds .b', 'Set up'); await until(p, "document.querySelector('.own-set')", 'checks'); await p.key('Escape'); await wait(200); assert.ok(await has('.pro-hero')); did('the checks open from here')
     await named('.ln .b', 'Open'); await until(p, "document.querySelector('.rules-page')", 'rules'); assert.match(await text('h1'), /Rules for tidepool/); did('its rules')
