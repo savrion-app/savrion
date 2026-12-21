@@ -209,7 +209,9 @@ Full access is the default. Choose Ask me for individual approvals or Plan first
 ## Message box
 Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
 - Live handling of quoted paths, unusual characters, skill selection and input methods remains unverified.
-- Skills are known once an agent has started in the project. Before that the list has none. Commands of an agent that aren't skills aren't there.
+- Skills and commands are known once an agent has started in the project. Before that the list has none. Codex's app-server has no list of commands, so for Codex only its skills and Savrion's own items are there, and the names of its terminal-only commands are written in `prompt.tsx` (`CODEX_ONLY`), taken from `codex-rs/tui/src/slash_command.rs` in December 2026.
+- `/goal` doesn't work. Claude Code refuses it while `disableAllHooks` is set, which Savrion sets so that no hook of the user answers a question before the user does. Claude only sends `active_goal` with `CLAUDE_CODE_REMOTE`. Codex has `thread/goal/*` and `thread/goal/updated`, but its `goals` feature is off (`OFF` in `codex.rs`) because a goal starts turns by itself. Both show one line instead.
+- Claude's commands list was read from Claude Code 2.1.206 itself (`initialize` gives `commands`, `commands_changed` changes them); no test with the real program yet.
 - The memory card does not break down token usage by file or message.
 - A first message can be scheduled in the message box. For real accounts, review it again when it is due. Overview flags due reviews in Scheduled. The sidebar does not count them as questions. File references in sent messages are plain text.
 - The first file search reads names from disk and can take several seconds on large projects. Later searches reuse those names.

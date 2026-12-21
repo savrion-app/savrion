@@ -69,6 +69,74 @@ fn skills_are_told_again_only_when_they_changed_or_were_summed_up() {
     assert!(message(&mut t, "four").contains(TOLD));
 }
 
+fn listed(t: &mut Test) -> Option<Vec<String>> {
+    let names = |o| match o {
+        Out::Skills { skills } => Some(skills.into_iter().map(|s| s.name).collect()),
+        _ => None,
+    };
+    t.told().into_iter().filter_map(names).last()
+}
+
+#[test]
+fn its_commands_are_in_the_list_with_a_slash_and_skills_stay_skills() {
+    let mut t = Test::new(Setting::AskMe);
+    t.told();
+    // As the answer to `initialize`, in the words of Claude Code 2.1.206. A skill is a command too.
+    let commands = json!([
+        { "name": "goal", "description": "Set a goal", "argumentHint": "[<condition> | clear]" },
+        { "name": "init", "description": "Make CLAUDE.md", "argumentHint": "" },
+        { "name": "a", "description": "does it", "argumentHint": "" },
+    ]);
+    let hello = json!({ "subtype": "success", "request_id": "hello", "response": { "commands": commands } });
+    t.says(json!({ "type": "control_response", "response": hello }));
+    assert_eq!(listed(&mut t).unwrap(), ["/goal", "/init", "/a"]);
+    skills(&mut t, &["a"]);
+    assert_eq!(listed(&mut t).unwrap(), ["a", "/goal", "/init"]);
+    // A new command of a plugin or a server, by the name Claude Code 2.1.206 shows for it.
+    let commands = json!([{ "name": "init" }, { "name": "a" }, { "name": "srv:ask (MCP)", "description": "x" }]);
+    t.says(system("commands_changed", json!({ "commands": commands })));
+    assert_eq!(listed(&mut t).unwrap(), ["a", "/init", "/mcp__srv__ask"]);
+    // The names at each start only count when nothing else said them. The same list isn't told again.
+    t.says(system(
+        "init",
+        json!({ "model": "x", "slash_commands": ["other"] }),
+    ));
+    assert_eq!(listed(&mut t), None);
+}
+
+#[test]
+fn before_the_skills_its_commands_wait() {
+    let (out_tx, mut out) = tokio::sync::mpsc::unbounded_channel();
+    let (to_tx, _to) = tokio::sync::mpsc::unbounded_channel();
+    let how = Start {
+        cwd: std::env::temp_dir(),
+        setting: Setting::AskMe,
+        model: None,
+        effort: None,
+        real: false,
+        resume: None,
+        fork: false,
+        at: None,
+        plugs: Default::default(),
+        money: false,
+        said: vec![],
+        env: vec![],
+    };
+    let mut chat = Chat::new(out_tx, to_tx, &how, how.cwd.join("plans"), None);
+    let hello = json!({ "subtype": "success", "request_id": "hello", "response": { "commands": [{ "name": "init" }] } });
+    chat.line(&json!({ "type": "control_response", "response": hello }).to_string());
+    let skills = |o: &Out| matches!(o, Out::Skills { .. });
+    assert!(!std::iter::from_fn(|| out.try_recv().ok()).any(|o| skills(&o)));
+    // A version that can't tell its skills.
+    let no = json!({ "subtype": "error", "request_id": "skills", "error": "unknown" });
+    chat.line(&json!({ "type": "control_response", "response": no }).to_string());
+    let all: Vec<Out> = std::iter::from_fn(|| out.try_recv().ok()).collect();
+    assert!(
+        all.iter()
+            .any(|o| matches!(o, Out::Skills { skills } if skills[0].name == "/init"))
+    );
+}
+
 #[test]
 fn warnings_are_words_and_bookkeeping_is_silent() {
     let mut t = Test::new(Setting::AskMe);

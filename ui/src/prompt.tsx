@@ -230,7 +230,8 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 function fits(c: Cmd, q: string): { score: number; at: number[] } | null {
   if (!q) return { score: 0, at: [] }
   // When taking away accents changed the length, the places would be wrong, so then nothing is marked.
-  const t = fold(c.t), i = t.indexOf(q), w = t.split(/[^\p{L}\p{N}]+/u), starts = i === 0 || (i > 0 && !/[\p{L}\p{N}]/u.test(t[i - 1])), at = t.length === c.t.length && i >= 0 ? [...q].map((_, n) => i + n) : []
+  // The slash of an agent's command isn't typed again behind the `/`.
+  const lead = c.t.startsWith('/') ? 1 : 0, t = fold(c.t.slice(lead)), i = t.indexOf(q), w = t.split(/[^\p{L}\p{N}]+/u), starts = i === 0 || (i > 0 && !/[\p{L}\p{N}]/u.test(t[i - 1])), at = t.length === c.t.length - lead && i >= 0 ? [...q].map((_, n) => lead + i + n) : []
   if (i === 0) return { score: 100, at }
   if (starts) return { score: 80, at }
   if (q.length > 1 && w.length > 1 && w.map((x) => x[0]).join('').startsWith(q)) return { score: 70, at: [] }
@@ -265,15 +266,38 @@ function commands(at: Typed, host: Host): Cmd[] {
     ...some(rest && !own.some((s) => s.text.trim() === rest), () => ({ id: 'save', t: 'Keep this as a prompt', s: 'To use it again with /', icon: 'note', also: 'save', do: then(() => { const s = fresh(rest); putPrompts([...prompts(), s]); say(`Kept as “${s.name}”`, { undo: () => putPrompts(prompts().filter((x) => x.id !== s.id)) }) }) })),
     { id: 'prompts', t: 'Your prompts', s: own.length ? 'Change or add one' : 'Text you use often, behind a name', icon: 'edit', also: 'saved custom templates snippets', do: then(() => host.open('saved')) },
     // A skill goes along with your message, in words. So the agent opens it the normal way, and asks what it would ask.
-    ...(skills.find((l) => l.project === host.project && l.agent === v.agent)?.skills ?? []).map((s): Cmd => ({ id: 'skill ' + s.name, t: shownName(s.name), s: shownName(s.about.replace(/\s+/g, ' ').trim().slice(0, 200)) || `A skill of ${agentName(v.agent)}`, icon: 'bolt', also: 'skill', do: () => put(`Use the skill “${inside(s.name)}”. `) })),
+    ...known(host).filter((s) => !s.name.startsWith('/')).map((s): Cmd => ({ id: 'skill ' + s.name, t: shownName(s.name), s: about(s.about) || `A skill of ${agentName(v.agent)}`, icon: 'bolt', also: 'skill', do: () => put(`Use the skill “${inside(s.name)}”. `) })),
+    // A command of the agent itself stands at the start of the message, where the agent looks for it.
+    ...agentCommands(host).map((s): Cmd => {
+      const note = noteOf(v.agent, s.name.slice(1))
+      return { id: 'cmd ' + s.name, t: shownName(s.name), s: note ?? (about(s.about) || `A command of ${agentName(v.agent)}`), icon: 'terminal', do: note ? then(() => say(note)) : () => { if (before.trim()) { host.swap(at.from, end, ''); host.swap(0, 0, s.name + ' ') } else put(s.name + ' ') } }
+    }),
   ]
+}
+
+const about = (s: string) => shownName(s.replace(/\s+/g, ' ').trim().slice(0, 200))
+/// What the agent said it knows in this project: skills by name, its own commands as `/name`.
+const known = (host: Host) => skills.find((l) => l.project === host.project && l.agent === host.value.agent)?.skills ?? []
+/// The agent's commands that Savrion does itself are left out: its own item does the same, and stands where you know it.
+const OWN = new Set(['compact', 'model', 'effort', 'fast', 'clear', 'new', 'reset', 'context', 'permissions', 'approvals', 'plan', 'diff', 'mention', 'status'])
+const agentCommands = (host: Host) => known(host).filter((s) => s.name.startsWith('/') && !OWN.has(s.name.slice(1).toLowerCase()))
+/// Codex's commands that only its terminal app has. Through the app-server they would reach the model as plain words.
+const CODEX_ONLY = new Set('presets daybreak ide keymap vim setup-default-sandbox experimental approve memories skills import hooks rename archive delete resume fork worktree app init config recap voice persistent agents dot side btw copy export raw tui daemon rc remote warnings cd pwd cwd usage debug-config title statusline theme pets mcp apps plugins logout quit exit feedback ps stop clean subagents undo personality'.split(' '))
+/// One short line for a command that can't work here, instead of sending it and nothing happening.
+export function noteOf(agent: string, name: string): string | null {
+  const n = name.toLowerCase()
+  if (n === 'goal') return agent === 'claude' ? 'Goals need Claude Code’s hooks, which Savrion turns off so that it asks you before each step' : agent === 'codex' ? 'Codex goals are off in Savrion. Say in your message when the work is done' : null
+  return agent === 'codex' && CODEX_ONLY.has(n) ? `/${n} works only in the Codex terminal app` : null
 }
 /// What you use most moves up a little, so the list stays the one you know.
 const uses = () => keep.get<Record<string, number>>('menu-uses', {})
 
 function Commands({ at, host, keys, shut }: Part) {
-  const used = useMemo(uses, []), q = fold(at.q.trim())
-  const found = commands(at, host).map((c, i) => ({ c, f: fits(c, q), i: i - Math.min(6, Math.log2(1 + (used[c.id] ?? 0)) * 1.5) })).filter((x) => x.f).sort((a, b) => b.f!.score - a.f!.score || a.i - b.i)
+  const used = useMemo(uses, []), q = fold(at.q.trim()), word = q.split(/\s/)[0], note = at.from === 0 && !at.bare ? noteOf(host.value.agent, word) : null
+  // Behind the name of an agent's command come its words, and Enter sends them.
+  if (!note && /\s/.test(at.q.trimStart()) && agentCommands(host).some((s) => fold(s.name.slice(1)) === word)) return null
+  const all: Cmd[] = note ? [{ id: 'note', t: `/${word}`, s: note, icon: 'terminal', do: () => { host.swap(0, endOf(at), ''); say(note) } }] : commands(at, host)
+  const found = all.map((c, i) => ({ c, f: note ? fits(c, word) : fits(c, q), i: i - Math.min(6, Math.log2(1 + (used[c.id] ?? 0)) * 1.5) })).filter((x) => x.f).sort((a, b) => b.f!.score - a.f!.score || a.i - b.i)
   // Nothing fits, so it isn't a command: Enter sends it like any other message.
   if (!found.length) return null
   return <List label="What you can do" keys={keys} shut={shut} host={host} lines={found.map(({ c, f }) => ({

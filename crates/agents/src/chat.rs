@@ -84,6 +84,8 @@ pub struct Chat {
     skills: Option<String>,
     /// What the model already has of that, in this chat and since the last summary.
     pub skills_told: Option<String>,
+    /// What `/` shows: the skills, and Claude's commands as it lists them, without the slash.
+    listed: (Vec<Skill>, Vec<Skill>),
     block: Option<(Id, DeltaKind, Instant)>,
     session: Option<String>,
     /// Claude's number of the newest message in its own chat.
@@ -275,6 +277,7 @@ impl Chat {
             asks_servers: None,
             skills: None,
             skills_told: None,
+            listed: Default::default(),
             block: None,
             session: None,
             place: None,
@@ -775,6 +778,11 @@ impl Chat {
                 self.request(json!({ "subtype": "reload_skills" }));
                 self.body(None, Body::Compacted {});
             }
+            "commands_changed" => {
+                if let Some(all) = v["commands"].as_array() {
+                    self.commands_are(all);
+                }
+            }
             "local_command_output" => {
                 self.body(
                     None,
@@ -794,7 +802,6 @@ impl Chat {
             | "hook_response"
             | "session_state_changed"
             | "files_persisted"
-            | "commands_changed"
             | "permission_denied"
             | "control_request_progress"
             | "worker_shutting_down"
@@ -827,6 +834,13 @@ impl Chat {
             self.open_turn();
         }
         self.paid_by(v);
+        // Only names here. An older version doesn't list them anywhere else.
+        if self.listed.1.is_empty()
+            && let Some(names) = v["slash_commands"].as_array()
+        {
+            let all: Vec<Value> = names.iter().map(|n| json!({ "name": n })).collect();
+            self.commands_are(&all);
+        }
         if self.asks_servers.is_none() {
             let any = v["mcp_servers"].as_array().is_some_and(|s| !s.is_empty());
             self.asks_servers = Some(any);
@@ -1143,6 +1157,9 @@ impl Chat {
             return self.cost_heard(&r["response"]);
         }
         if id == "hello" {
+            if let Some(all) = r["response"]["commands"].as_array() {
+                self.commands_are(all);
+            }
             if !ok {
                 let text =
                     "This version of Claude Code doesn't work with Savrion. Update Claude Code.";
@@ -1159,8 +1176,8 @@ impl Chat {
                 name: text(&s["name"]).into(),
                 about: text(&s["description"]).into(),
             };
-            let skills = skills.iter().map(one).collect();
-            self.emit(Out::Skills { skills });
+            self.listed.0 = skills.iter().map(one).collect();
+            self.list_out();
             // Only now, so that the first message can tell about them.
             if !self.ready {
                 self.ready = true;
@@ -1174,6 +1191,7 @@ impl Chat {
         } else if id == "skills" {
             // A version without this. Then it goes on without telling.
             self.ready = true;
+            self.list_out();
             self.next();
         } else if let Some(number) = self.cancels.remove(id) {
             if r["response"]["cancelled"] != true {
@@ -1755,6 +1773,41 @@ impl Chat {
     fn write(&self, line: Value) {
         // If it can't be delivered anymore, the process is going away.
         let _ = self.to.as_ref().map(|to| to.send(line));
+    }
+
+    /// Claude's own commands, which work without its terminal: built in, the user's and those of plugins and servers.
+    fn commands_are(&mut self, all: &[Value]) {
+        // A prompt of a server is shown as "server:prompt (MCP)", and runs as `/mcp__server__prompt`.
+        let one = |c: &Value| {
+            let name = text(&c["name"]).trim_start_matches('/');
+            let name = match name.strip_suffix(" (MCP)").and_then(|n| n.split_once(':')) {
+                Some((server, prompt)) => format!("mcp__{server}__{prompt}"),
+                None => name.into(),
+            };
+            let about = text(&c["description"]).into();
+            Skill { name, about }
+        };
+        let fine = |c: &Skill| !c.name.is_empty() && !c.name.contains(char::is_whitespace);
+        let all: Vec<Skill> = all.iter().map(one).filter(fine).collect();
+        // Before the skills are known a list without them would replace the whole one.
+        if all != self.listed.1 {
+            self.listed.1 = all;
+            if self.ready {
+                self.list_out();
+            }
+        }
+    }
+
+    /// Skills by name, then each command that isn't one of them as `/name`.
+    fn list_out(&self) {
+        let (skills, commands) = &self.listed;
+        let new = |c: &&Skill| !skills.iter().any(|s| s.name == c.name);
+        let commands = commands.iter().filter(new).map(|c| Skill {
+            name: format!("/{}", c.name),
+            about: c.about.clone(),
+        });
+        let skills = skills.iter().cloned().chain(commands).collect();
+        self.emit(Out::Skills { skills });
     }
 
     fn body(&self, helper: Option<Id>, body: Body) {
