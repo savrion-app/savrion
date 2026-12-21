@@ -145,3 +145,6 @@
 .pl-ti, .pl-teach > div { background: var(--r) } .pl-orb { background: var(--f); color: var(--s); animation: none }
 .pl-demo { padding: 0; background: none; color: var(--d); font-weight: var(--fw-1) }
 .pl-dh h2, .pl-disc h3 { font-size: var(--fs-2); color: var(--d) } .pl-empty h2, .pl-none b { font-size: var(--fs-3) }
+/* Find more reads like the lists above: one column, hairlines, a quiet + */
+.pl-in .pl-offers { grid-template-columns: minmax(0, 1fr); gap: 0 } .pl-in .pl-offer { position: relative }
+.pl-in .pl-offer + .pl-offer::before { content: ''; position: absolute; left: 10px; right: 10px; top: 0; height: 1px; background: var(--l) } .pl-in .pl-offer:hover::before, .pl-in .pl-offer:hover + .pl-offer::before { opacity: 0 }
