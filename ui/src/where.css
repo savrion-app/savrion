@@ -17,7 +17,7 @@
 @media (min-height: 641px) { .start-in:has(> .first-r) { padding-top: max(4px, calc(26vh + 52px - 60rem)) } }
 /* The branch next to the place, and Open in editor. Quiet: grey and small, in the font of code. */
 .branch { display: inline-flex; align-items: center; gap: 5px; flex: 0 6 auto; min-width: 0; max-width: 240rem; margin-left: -4px; color: var(--d); font: 400 12rem/1 var(--mono); white-space: nowrap; overflow: hidden }
-.branch bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis } .branch .i { flex: none; opacity: .85 } .branch-c { font-family: var(--sans) }
+.branch bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis } .branch .i { flex: none; opacity: .85 } .branch-c, .branch-u { font-family: var(--sans) }
 [data-tight] .branch, [data-w=narrow] .branch { display: none } @media (max-width: 1040px) { .branch-c { display: none } }
 .title-r .editor-b { color: var(--s) } .title-r .editor-b:hover, .title-r .editor-b[data-opens] { color: var(--t) }
 .menu.editor-m { width: 300rem; max-width: calc(100vw - 16px) } .menu.editor-m .mi-t bdi.mono { font-family: var(--mono); font-size: 12.5rem; font-weight: 400 }

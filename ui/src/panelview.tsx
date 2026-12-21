@@ -67,12 +67,12 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
       {tab !== 'changes' ? <Suspense fallback={<div className="panel-s"><Ghost /></div>}>{tab === 'files' ? <Files key={task.id} task={task} files={files} /> : tab === 'web' ? <Web key={task.id} task={task} /> : <Term key={task.id} task={task} />}</Suspense> : <><div className="panel-s scroll bare" tabIndex={-1}><Over>
         {problem && <p className="file-n">{problem.text}</p>}
         {!files && !problem && <Ghost />}
+        {task.works === 'copy' && !!files?.length && task.state !== 'merging' && task.state !== 'merged' && <Suspense fallback={null}><Fits task={task} state={state} /></Suspense>}
         {goal ? <Suspense fallback={null}><Goal p={goal} /></Suspense> : <Suspense fallback={null}><DoneWhen task={task} files={!!files?.length} /></Suspense>}
         {task.works !== 'alone' && !!files?.length && (task.running_checks || !!task.checks?.length) && <Suspense fallback={null}><CheckSummary task={task} /></Suspense>}
         {task.works !== 'alone' && !!files?.length && <div className="sum-r"><span>{count(l.files, 'file')} changed</span><Pm a={l.added} d={l.removed} />{!ready && task.state !== 'merged' && <B k="gho" h={26} icon="eye" lab="Read the changes" onClick={() => go({ at: 'review', task: task.id })} />}</div>}
         {files?.length === 0 && !goal && <p className="nothing">{busy(task) ? 'Files appear here as soon as they change.' : 'Nothing has changed yet.'}</p>}
         {task.works === 'alone' && files && files.length > 0 ? <Suspense fallback={null}><MadeList task={task} files={files} /></Suspense> : files && files.length > 0 && <Suspense fallback={<Ghost />}>{files.map((f) => <File key={f.path} task={task} f={f} open={open?.path === f.path ? open : null} peek={f === first} />)}</Suspense>}
-        {task.works === 'copy' && !!files?.length && task.state !== 'merging' && task.state !== 'merged' && <Suspense fallback={null}><Fits task={task} state={state} /></Suspense>}
       </Over></div>
       {direct(task) && l.files > 0 && <footer className="bar"><Suspense fallback={null}><DirectActs task={task} /></Suspense></footer>}
       {(ready || task.state === 'merging') && <footer className="bar">

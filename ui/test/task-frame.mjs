@@ -57,7 +57,7 @@ await withEdge(async (p) => {
     await p.run(() => document.querySelector('.dw-h').focus()); await p.key('Enter'); await until(p, `!document.querySelector('.dw-g')`, 'the keyboard folds it')
     // How much changed stands above the files, with Read the changes, not on a line of its own under the tabs.
     await sees('4 files changed', '.sum-r'); assert.equal(await n('.panel-h .pm'), 0); assert.equal(await n('.sum-r [aria-label="Read the changes"]'), 1)
-    await sees('No clash with your other tasks', '.fits'); await sees('Checked against main when you merge', '.fits')
+    await sees('Up to date with main', '.fits'); await sees('Merges cleanly', '.fits'); await sees('No clash with your other tasks', '.fits')
     const tabs = await p.run(`[...document.querySelectorAll('.panel .tabs [role=tab]')].map((t) => t.dataset.tab)`)
     assert.deepEqual(tabs, ['changes', 'files', 'web', 'term'], 'Browser for every task in a folder, before Terminal')
     await hover('.title .editor-b'); await shot('panel-working')
@@ -70,13 +70,13 @@ await withEdge(async (p) => {
     await until(p, `document.querySelector('.fits')`, 'the lines'); await sees('Clashes with Fix double', '.fits')
     await shot('panel-clash-tasks')
     await click('.fits button', 'Fix double'); await until(p, `document.querySelector('.title h1')?.innerText.startsWith('Fix double')`, 'the other task')
-    await open('clash', 'Fix double'); await sees('Doesn’t fit on main yet', '.fits'); await shot('panel-clash-main')
+    await open('clash', 'Fix double'); await sees('Would clash. See how', '.fits'); await shot('panel-clash-main')
   })
 
   await part('your own folder: commit', async () => {
     await open('folder', 'Charge an order only once')
     await until(p, `document.querySelector('.panel .bar-s')`, 'the bar'); assert.equal(await text('.panel .bar-s'), 'Nothing of this is committed yet')
-    assert.equal(await n('.title .branch'), 0, 'no branch before Savrion knows it')
+    assert.equal(await text('.title .branch'), 'main', 'the branch open in the folder, as the engine says')
     await shot('panel-folder-uncommitted')
     await click('.panel .bar .b', 'Commit'); await until(p, `document.querySelector('.fold-d.commit textarea')`, 'the commit'); await wait(150); await p.key('Enter', { ctrl: true })
     await until(p, `/Committed on main/.test(document.querySelector('.panel .bar-s')?.innerText ?? '')`, 'committed')

@@ -1081,4 +1081,34 @@ test('a kept first message finds its task by the send ID first', async () => {
   } finally { world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v); world.ready = ready }
 })
 
+test('where a task stands: the branch, how far behind, and whether it merges, only as the engine says it', async () => {
+  const { branchLine, behindLine, mergeLine } = await load('stands.ts')
+  const t = (o = {}) => ({ works: 'copy', state: 'ready', github: null, solve: null, ...o })
+  const b = (o, last) => { const x = branchLine(t(o), 'main', last); return x && [x.lead ?? '', x.name, x.known] }
+  // The title: your folder as it is now, a detached folder, not known yet (also from an older engine), a copy, and GitHub first.
+  assert.deepEqual(b({ works: 'folder', head: { branch: 'fix-retry', commit: 'abc1234' } }), ['', 'fix-retry', true])
+  assert.deepEqual(b({ works: 'folder', head: { branch: null, commit: 'abc1234' } }), ['no branch', 'abc1234', true])
+  assert.deepEqual(b({ works: 'folder', head: { branch: 'main' } }), ['', 'main', true], 'a new repository without commits')
+  assert.deepEqual(b({ works: 'folder' }), ['Branch not known yet', null, false])
+  assert.deepEqual(b({ works: 'folder', head: null }, 'old'), ['Branch not known yet', null, false], 'the last commit is only a hint, never the name')
+  assert.match(branchLine(t({ works: 'folder' }), 'main', 'old').title, /At the last commit it was old/)
+  assert.deepEqual(b({}), ['copy of', 'main', true]); assert.equal(branchLine(t(), null), null, 'a copy of a folder without commits')
+  assert.equal(branchLine(t({ works: 'alone' }), 'main'), null)
+  assert.deepEqual(b({ works: 'folder', head: { branch: 'main' }, github: { branch: 'fix-retry', repo: 'a/b', merged: false } }), ['', 'fix-retry', true])
+  // Changes: how far behind.
+  const behind = (o, base = 'main') => behindLine(t(o), base)?.text ?? null
+  assert.equal(behind({ behind: 0 }), 'Up to date with main'); assert.equal(behind({ behind: 3 }), '3 behind main'); assert.equal(behind({ behind: 1200 }), '1,200 behind main')
+  assert.equal(behind({}), 'Not known yet if main has newer work'); assert.equal(behind({ behind: null }), 'Not known yet if main has newer work'); assert.equal(behind({ behind: 3 }, null), null)
+  assert.match(behindLine(t({ behind: 1 }), 'main').title, /1 commit that/)
+  // Changes: whether it merges.
+  const merge = (o) => { const x = mergeLine(t(o), 'main', 'Claude'); return x && [x.text, x.tone ?? ''] }
+  assert.deepEqual(merge({ behind: 0, state: 'working' }), ['Merges cleanly', 'ok'], 'nothing new on main')
+  assert.deepEqual(merge({ behind: 3 }), ['Merges cleanly', 'ok'], 'ready, compared, no clash')
+  assert.deepEqual(merge({ behind: 3, state: 'working' }), ['Checked for clashes once Claude is done', ''])
+  assert.deepEqual(merge({}), ['Not known yet if it merges cleanly', ''])
+  assert.deepEqual(merge({ behind: 3, solve: { stage: 'found', into: 'main' } }), ['Would clash', 'warn']); assert.equal(mergeLine(t({ solve: { stage: 'left', into: 'main' } }), 'main', 'Claude').see, true)
+  assert.deepEqual(merge({ behind: 3, solve: { stage: 'solved', into: 'main' } }), ['Merges cleanly', 'ok'])
+  assert.equal(merge({ behind: 0, github: { pull: 412, merged: false } }), null, 'GitHub says it for a pull request')
+  assert.deepEqual(merge({ github: { pull: 412, merged: false }, solve: { stage: 'found', into: 'fix', github: true } }), ['Would clash', 'warn'])
+})
 test('the test server closes', () => vite.close())

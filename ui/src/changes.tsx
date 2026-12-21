@@ -10,7 +10,7 @@ import { part } from './part'
 import { direct } from './works'
 import type { FileChange, PlanParts, Problem, Task } from './types'
 import { calm, go, openTab, openTask, say, scale, showFile } from './ui'
-import { intoOf } from './tasks'
+import { behindLine, mergeLine } from './stands'
 import './changes.css'
 
 /// Read-only hint above the diff. Review still owns the commands and their output.
@@ -117,18 +117,17 @@ export function DoneWhen({ task, files }: { task: Task; files: boolean }) {
   </section>
 }
 
-/// Under the files of a copy: does it fit with the other tasks and with the branch it goes into. Only what the engine knows: other
-/// tasks are compared after every turn and every 30 seconds. Whether the branch moved on is only seen at the merge.
+/// At the top of the changes of a copy: how far it is behind the branch it goes into, whether it merges, and whether it fits with
+/// the other tasks. Only what the engine knows (see `stands.ts`): other tasks are compared after every turn and every 30 seconds.
 export function Fits({ task, state }: { task: Task; state: string | null }) {
   useWorld()
   const pair = world.clashes?.find((c) => c.tasks.includes(task.id)), other = pair && world.tasks.get(pair.tasks.find((x) => x !== task.id) ?? '')
-  const s = task.solve, into = intoOf(task), g = task.github, pull = g?.pull && !g.merged ? g.pull : null
+  const base = world.projects.get(task.project)?.base ?? null, g = task.github, pull = g?.pull && !g.merged ? g.pull : null
+  const lines = [behindLine(task, base), mergeLine(task, base, agentName(task.agent))].filter((x) => x !== null)
   return <ul className="fits" aria-label="Does it fit">
+    {lines.map((x) => <li key={x.icon + x.text} className={x.tone} title={x.title}>{x.tone === 'warn' ? <Mark s="warn" z={14} /> : <Icon n={x.icon} z={14} />}<span>{x.text}{x.see && <>. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></>}</span></li>)}
     {other ? <li className="warn"><Mark s="warn" z={14} /><span>Clashes with <button type="button" title={other.title} onClick={() => openTask(other)}><bdi>{shown(other.title)}</bdi></button></span></li>
       : <li className="ok"><Icon n="check" z={14} /><span>No clash with your other tasks</span></li>}
-    {s ? (s.stage === 'solved' ? <li className="ok"><Icon n="check" z={14} /><span>Fits on <bdi>{shownName(s.into)}</bdi> again</span></li>
-      : <li className="warn"><Mark s="warn" z={14} /><span>Doesn’t fit on <bdi>{shownName(s.into)}</bdi> yet. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></span></li>)
-      : <li><Icon n="git-branch" z={14} /><span>Checked against <bdi>{shownName(into)}</bdi> when you merge</span></li>}
     {pull !== null && <li><Icon n="git-merge" z={14} /><span><button type="button" onClick={() => go({ at: 'pull', project: task.project, number: pull })}>Pull request #{pull}</button>{state && (g!.state === state ? ' has everything' : ', with newer changes to push')}</span></li>}
   </ul>
 }
