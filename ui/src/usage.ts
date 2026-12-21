@@ -1,4 +1,4 @@
-import { clock, took } from './kit/kit'
+import { clock, count, took } from './kit/kit'
 import { rateKey, type Seen } from './accounts'
 import { agentName, keep, Signal, useSignal } from './store'
 import type { AgentInfo, Limit } from './types'
@@ -72,8 +72,10 @@ export function unknownWhy(a: Pick<AgentInfo, 'kind' | 'limits' | 'version' | 'f
 }
 /// On pointing: how much is used, and how long until it starts again.
 export const usagePeek = (l: Limit, now = usageNow()) => `${Math.round(l.used)}%${l.resets && Date.parse(l.resets) > now ? ` · resets in ${took(Date.parse(l.resets) - now)}` : ''}`
+/// How many saved resets this account has, and until when. Empty: none, or its agent doesn't tell. Using one is in resets.tsx.
+export const savedLine = ({ resets: r }: Pick<AgentInfo, 'resets'>) => { const by = r?.list[0]?.until; return r?.count ? `${count(r.count, 'saved reset')}${by ? `, ${r.count > 1 ? 'the first ' : ''}to use by ${clock(by)}` : ''}` : '' }
 /// Only current limits belong in the ring's title.
-export const usageTitle = (a: Pick<AgentInfo, 'limits'>) => a.limits.filter(current).map((x) => `${x.name}: ${Math.round(x.used)}% used${x.resets ? `, starts again at ${clock(x.resets)}` : ''}`).join('\n')
+export const usageTitle = (a: Pick<AgentInfo, 'limits' | 'resets'>) => [...a.limits.filter(current).map((x) => `${x.name}: ${Math.round(x.used)}% used${x.resets ? `, starts again at ${clock(x.resets)}` : ''}`), savedLine(a)].filter(Boolean).join('\n')
 /// An agent's plan as one ring: its fullest limit. Null: it reported none.
 /// The speed is kept per account, so that every place reads the same speed.
 export const planNow = (a: Seen): LimitNow | null => { const l = fullest(a); return l && limitNow(rateKey(a), l) }
