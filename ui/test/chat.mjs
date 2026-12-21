@@ -317,7 +317,7 @@ await withEdge(async (p) => {
     const menu = () => p.run(() => {
       const out = []
       // Each agent is a group: its name, then its models, or what it still needs.
-      for (const g of document.querySelectorAll('.models [role=listbox] > .pk-g')) out.push({ head: g.querySelector('.plan-l').innerText.replace(/\s+/g, ' ').trim(), models: [...g.querySelectorAll('.model[role=option] b')].map((b) => b.textContent), how: [...g.querySelectorAll('.plan-how, .pk-st')].map((x) => x.textContent).join(' ') })
+      for (const g of document.querySelectorAll('.models .pk-list > .pk-g')) out.push({ head: g.querySelector('.plan-l').innerText.replace(/\s+/g, ' ').trim(), models: [...g.querySelectorAll('.model[role=option] b')].map((b) => b.textContent), how: [...g.querySelectorAll('.plan-how, .pk-st')].map((x) => x.textContent).join(' ') })
       return out
     })
     const shut = async () => { await p.key('Escape'); await wait(150) }

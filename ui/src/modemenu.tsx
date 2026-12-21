@@ -23,16 +23,18 @@ const requestWords: Record<Setting, string> = {
 }
 
 /// The four choices and what the chosen one means. In its own menu (automations, issues), and as a page of the composer's menu.
-export function ModeList({ value, agent, set, task }: Omit<ModeMenuProps, 'close'>) {
+/// `menu`: the choices are not in a menu of their own (a page of another dialog), so they bring one.
+export function ModeList({ value, agent, set, task, menu }: Omit<ModeMenuProps, 'close'> & { menu?: boolean }) {
   useSignal(sAllowed)
   const w = useWorld(), kind = task ? w.tasks.get(task)?.agent : undefined
   const maySkip = w.all.some((a) => a.acp?.asks_first === false && (kind ? a.kind === kind : agentName(a.kind) === agent))
   const words = maySkip ? requestWords : modeWords, n = allowedNow(task ?? null)
-  return <>
-    {modes.map((s) => (
+  const choices = modes.map((s) => (
       <button key={s} type="button" role="menuitemradio" aria-checked={s === value} className={cx('mode', s === value && 'on')} onClick={() => set(s)}>
         <Icon n={icons[s]} z={16} className={s === 'on_its_own' ? 'amf' : undefined} /><span><b>{settingName[s]}</b><small>{words[s]}</small></span>{s === value && <Icon n="check" z={16} />}
-      </button>))}
+      </button>))
+  return <>
+    {menu ? <div role="menu" aria-label="Setting" className="mode-g">{choices}</div> : choices}
     {maySkip ? <p className="menu-f">This agent can change files and run commands without asking, even with Ask me or Plan first.</p>
       : value === 'automatic' ? <p className="menu-f">Automatic reads each command before it runs. That’s a good guard, but not a wall: your tests run whatever is in them.</p>
       : value === 'on_its_own' ? <p className="menu-f">Before a command deletes something nobody could bring back, Savrion moves it to a safe place. It can’t see a script that deletes by itself, or a command that writes over a large file without a copy.</p>

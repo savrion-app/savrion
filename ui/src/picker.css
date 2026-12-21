@@ -15,7 +15,7 @@
 .pk-g + .pk-g { margin-top: var(--sp-1) }
 /* The agent's name stays on top while its models go by. */
 .pk-h.plan-l { position: sticky; top: 0; z-index: 1; gap: var(--sp-2); min-height: 30rem; padding: 0 var(--sp-2); background: var(--pop); font-size: var(--fs-1) }
-.pk-h.plan-l > .i, .pk-h.plan-l > svg { flex: none } .pk-h.plan-l > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pk-h.plan-l > .i, .pk-h.plan-l > svg, .pk-h.plan-l > .pk-lg { flex: none } .pk-lg { display: inline-flex } .pk-h.plan-l > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .pk-tag { flex: none; padding: 0 var(--sp-1); border-radius: var(--rd-1); background: var(--h); color: var(--d); font-size: var(--fs-1); line-height: var(--lh-1); font-style: normal; font-weight: var(--fw-1) }
 /* A model's name starts where its agent's name does: after the logo. */
 .pk-o.model { padding-left: var(--sp-8) } .pk-o.model:not(.on) b { font-weight: var(--fw-1) }
@@ -29,3 +29,6 @@
 .pk-none { display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-4) var(--sp-2); font-size: var(--fs-2); color: var(--d) } .pk-none p { margin: 0 }
 .model.pk-more { margin-top: var(--sp-1); gap: var(--sp-2); color: var(--d) } .model.pk-more b { font-weight: var(--fw-1); color: inherit } .model.pk-more:hover { color: var(--t) }
 @media (forced-colors: active) { .pk-r.on { outline: 1px solid Highlight; outline-offset: -1px } .pk-tag { border: 1px solid CanvasText } }
+/* A Tab stop shows a ring, inside the row so the menu edge does not cut it. */
+.menu.pk :is(.pk-o, .pk-more, .pk-r, .mode-r):focus-visible { outline: 2px solid var(--ion); outline-offset: -2px }
+.mode-g { display: contents }
