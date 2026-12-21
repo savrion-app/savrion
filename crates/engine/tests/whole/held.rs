@@ -52,8 +52,16 @@ async fn what_was_moved_away_outlives_its_task_and_its_project() {
     }
     let _engine = p.start("50");
     let mut w = p.window().await;
-    w.until("the task to be gone", |w| !w.tasks.contains_key(&task))
-        .await;
+    // The start removes it. On Windows a file in its copy can still be held for a moment by something that the killed
+    // engine started; the start then leaves it for the next day. Ask again, as the start does, until it's gone.
+    let began = std::time::Instant::now();
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    while w.tasks.contains_key(&task) {
+        assert!(began.elapsed().as_secs() < 60, "the task is never removed");
+        // Also brings what the engine said meanwhile. An error is fine: then it was gone already.
+        let _ = w.try_ask(Call::TaskDelete { task: task.clone() }).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
     assert_eq!(names(&held(&mut w).await), names(&before));
 
     let project = w.projects.keys().next().unwrap().clone();
