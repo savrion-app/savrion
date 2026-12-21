@@ -22,5 +22,9 @@ await withEdge(async (p) => {
     await box('empty'); await view('Pull requests'); await until(p, `/No open pull requests/.test(document.querySelector('.ov')?.innerText)`, 'nothing open'); assert.ok(!(await has('.gh-find')))
     await box('full'); await view('Pull requests'); await there('.title .gh-find')
   })
+  await part('issues: nothing open is one calm page', async () => {
+    await box('empty'); await view('Issues'); await until(p, `/No open issues/.test(document.querySelector('main')?.innerText)`, 'nothing open'); assert.ok(!(await has('.iss'))); assert.doesNotMatch(await text('main'), /Newest first|New issue/, 'no project to write one in')
+    await box('full'); await view('Issues'); await there('.iss .gh-find'); assert.match(await text('.iss'), /Newest first/)
+  })
   assert.deepEqual(p.errors, [])
 })

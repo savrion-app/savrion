@@ -72,7 +72,10 @@ export function Issues() {
   const more = only.filter((id) => hubs.get(id)?.more_issues), left = !small || back, right = !small || !back
   const older = () => Promise.all(more.map((id) => { const n = (mem.page.get(id) ?? 1) + 1; mem.page.set(id, n); return read(id, 'issues', 'looked', n) }))
   const orders: Record<Order, string> = { new: 'Newest first', old: 'Oldest first', talked: 'Last changed first' }, project = ovOnly.id ? w.projects.get(ovOnly.id) : undefined
+  const none = <Nothing icon={<GhIcon n="issue" z={26} className="grn" />} title="No open issues" text="When someone reports something on GitHub, it comes here. You can start a task on it.">{only.some((id) => hubs.get(id)?.repo) && <B h={34} icon="plus" onClick={() => put({ write: true })}>New issue</B>}</Nothing>
   if (gate) return <div className="ov gh" data-part="chat"><div className="ov-in"><Gate gate={gate} what="issues" again={again} /></div><ConnectHost />{mem.write && <Write />}</div>
+  // Nothing is open and nothing is searched for: one calm page, without an order to choose or an empty half.
+  if (!flat.length && !mem.find && !mem.label && !project && !more.length) return <div className="ov gh" data-part="chat"><div className="ov-in"><Troubles again={again} at={when} />{none}</div><ConnectHost />{mem.write && <Write />}</div>
   return <div className="iss">
     {left && <div className="is-a" data-part="panel">
       <div className="is-s"><Find value={mem.find} set={(find) => put({ find, more: 0 })} hint="Search issues, or paste a link" of={finder} /></div>
@@ -83,7 +86,7 @@ export function Issues() {
       <div className="is-t"><Troubles again={again} at={when} /></div>
       <div className="scroll is-r" ref={list} role="group" aria-label="Issues" tabIndex={-1} onKeyDown={arrows}>
         {groups.map(([title, l]) => { const part = l.filter((x) => shows.includes(x)); return part.length > 0 && <section key={title}><h2 className="ov-h"><span>{title}</span><em>{l.length}</em></h2>{part.map((x) => <Row key={key(x)} l={x} on={x === cur} many={many} pick={pick} />)}</section> })}
-        {!flat.length && (mem.find || mem.label ? <div className="ov-none"><span>Nothing found{mem.find && ` for “${mem.find}”`}.</span><B k="gho" h={30} onClick={() => put({ find: '', label: null })}>Show all</B></div> : <Nothing icon={<GhIcon n="issue" z={26} className="grn" />} title="No open issues" text="When someone reports something on GitHub, it comes here. You can start a task on it."><B h={34} icon="plus" onClick={() => put({ write: true })}>New issue</B></Nothing>)}
+        {!flat.length && (mem.find || mem.label ? <div className="ov-none"><span>Nothing found{mem.find && ` for “${mem.find}”`}.</span><B k="gho" h={30} onClick={() => put({ find: '', label: null })}>Show all</B></div> : none)}
         {(flat.length > shows.length || more.length > 0) && <B k="gho" h={30} className="is-m" onClick={() => { put({ more: mem.more + PAGE }); if (flat.length <= shows.length + PAGE) void older() }}>Show more</B>}
       </div></div>}
     {right && (cur ? <Read key={issueScope(cur.g, cur.i)} l={cur} back={small ? () => setBack(true) : undefined} /> : <div className="is-b" data-part="chat">{small && <B k="gho" icon="arrow-left" onClick={() => setBack(true)}>All issues</B>}</div>)}
