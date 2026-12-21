@@ -614,3 +614,38 @@ fn messages_carry_picked_files_and_our_notes_last() {
     assert_eq!(parts.last().unwrap(), "/compact");
     assert!(parts[0].contains("Plan first is on") && parts.len() == 4);
 }
+
+/// The line on a file in the message box says this (`reaches` in crates/engine/src/look.rs). ACP agents get the same parts.
+#[test]
+fn of_sound_and_archives_only_the_name_goes_along() {
+    let d = tempfile::tempdir().unwrap();
+    let parts = |name: &str, bytes: &[u8]| {
+        let file = d.path().join(name);
+        std::fs::write(&file, bytes).unwrap();
+        (attached(&file), file.display().to_string())
+    };
+    for name in [
+        "a.mp3", "b.mp4", "c.zip", "d.bmp", "e.avif", "f.tiff", "g.epub",
+    ] {
+        let (said, file) = parts(name, b"\x01\0inside\xff");
+        assert_eq!(said.len(), 1, "{name}");
+        let words = said[0]["text"].as_str().unwrap();
+        assert!(
+            words.contains(&file) && !words.contains("inside"),
+            "{words}"
+        );
+    }
+    // An SVG goes as the text it is, and so does everything else that is text.
+    for name in ["logo.svg", "letter.rtf", "main.rs"] {
+        let (said, _) = parts(name, b"<svg>inside</svg>");
+        assert_eq!(
+            (said.len(), &said[0]["type"]),
+            (1, &json!("text")),
+            "{name}"
+        );
+        assert!(
+            said[0]["text"].as_str().unwrap().contains("inside"),
+            "{name}"
+        );
+    }
+}

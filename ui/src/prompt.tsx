@@ -9,13 +9,21 @@ import { B, base, clock, count, cx, dir, Dialog, fileIcon, Icon, Menu, type Menu
 import { endOf, inside, mention, plain, type Typed } from './mention'
 import { Numbers } from './numbers'
 import { shownName } from './shown'
-import { agentName, ask, chatOf, keep, modelLabel, modelOf, pushed, settingName, skills, world } from './store'
+import { tell } from './ask'
+import { openFeedback, repo } from './feedback-open'
+import { branch } from './goopen'
+import { copy } from './md'
+import { openSearch } from './nav'
+import { allPinned, archive, pin } from './putaway'
+import { agentName, ask, chatOf, keep, modelLabel, modelOf, pushed, settingName, skills, stoppable, world } from './store'
+import { showSubs } from './subagents-open'
+import { deleteWord, remove, rename, short } from './tasks'
 import { keyOf } from './theme'
 import type { Context, Hit, Id, Problem, Task } from './types'
 import { fullest } from './usage'
 import { usePassed } from './schedule-time'
 import { holdLabel, localTime, nextLocal } from './schedule'
-import { go, say, speak, useLayer, useUi } from './ui'
+import { go, say, type SetPage, speak, useLayer, useUi } from './ui'
 import { giveAny } from './works'
 
 /// What opens from the message box: files and folders behind `@`, everything else behind `/` and the plus, and what those lead
@@ -200,7 +208,7 @@ export function Quiet({ keys, shut }: Pick<Part, 'keys' | 'shut'>) {
 
 type Saved = { id: string; name: string; text: string }
 const prompts = () => keep.get<Saved[]>('prompts', [])
-const putPrompts = (l: Saved[]) => { if (!keep.set('prompts', l.length ? l : null)) say('There is no room left to keep this') }
+const putPrompts = (l: Saved[]) => { if (!keep.set('prompts', l.length ? l : null)) say('There is no room left to keep this', { bad: true }) }
 const nameOf = (text: string) => { const l = text.trim().split('\n')[0].trim(); return l.length > 48 ? l.slice(0, 47).trimEnd() + '…' : l }
 const fresh = (text = ''): Saved => ({ id: crypto.randomUUID(), name: nameOf(text), text: text.trim() })
 
@@ -230,7 +238,8 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 function fits(c: Cmd, q: string): { score: number; at: number[] } | null {
   if (!q) return { score: 0, at: [] }
   // When taking away accents changed the length, the places would be wrong, so then nothing is marked.
-  const t = fold(c.t), i = t.indexOf(q), w = t.split(/[^\p{L}\p{N}]+/u), starts = i === 0 || (i > 0 && !/[\p{L}\p{N}]/u.test(t[i - 1])), at = t.length === c.t.length && i >= 0 ? [...q].map((_, n) => i + n) : []
+  // The slash of an agent's command isn't typed again behind the `/`.
+  const lead = c.t.startsWith('/') ? 1 : 0, t = fold(c.t.slice(lead)), i = t.indexOf(q), w = t.split(/[^\p{L}\p{N}]+/u), starts = i === 0 || (i > 0 && !/[\p{L}\p{N}]/u.test(t[i - 1])), at = t.length === c.t.length - lead && i >= 0 ? [...q].map((_, n) => lead + i + n) : []
   if (i === 0) return { score: 100, at }
   if (starts) return { score: 80, at }
   if (q.length > 1 && w.length > 1 && w.map((x) => x[0]).join('').startsWith(q)) return { score: 70, at: [] }
@@ -258,27 +267,106 @@ function commands(at: Typed, host: Host): Cmd[] {
     ...some(t || host.newTask, () => ({ id: 'hold', t: 'Send later', s: host.hold ? holdLabel(host.hold) : host.newTask ? 'Choose a time to review this task' : 'At a time, or when your limit starts again', icon: 'clock', also: 'hold until wait schedule time limit', do: then(() => host.open('hold')) })),
     // Codex has no way to ask for this. It does it by itself when its memory is full.
     ...some(t && c && (v.agent === 'claude' || v.agent === 'codex'), () => ({ id: 'compact', t: 'Compact', s: 'Sum up older messages, to make room', icon: 'fold', also: 'summarize shrink memory room', r: `${full}% full`, do: then(() => host.tell('/compact')) })),
-    ...some(t && c, () => ({ id: 'memory', t: 'Memory of this chat', s: `${full}% used`, icon: 'db', also: 'context usage tokens status cost', do: then(() => host.open('memory')) })),
-    ...some(t && t.lines.files > 0, () => ({ id: 'review', t: 'Review', s: `Look at ${count(t!.lines.files, 'changed file')}`, icon: 'eye', also: 'diff changes', do: then(() => go({ at: 'review', task: t!.id })) })),
+    ...some(t && c, () => ({ id: 'memory', t: 'Memory of this chat', s: `${full}% used`, icon: 'db', also: 'context tokens status', do: then(() => host.open('memory')) })),
+    ...some(t && t.lines.files > 0, () => ({ id: 'review', t: 'Read the changes', s: count(t!.lines.files, 'changed file'), icon: 'eye', also: 'diff review', do: then(() => go({ at: 'review', task: t!.id })) })),
     ...some(t, () => ({ id: 'new', t: 'New task', s: 'With an empty chat', icon: 'plus', also: 'clear new reset chat', r: keyOf('new'), do: then(() => go({ at: 'new', project: t!.project })) })),
     ...own.filter((s) => s.text.trim()).map((s): Cmd => ({ id: 'own ' + s.id, t: s.name.trim() || nameOf(s.text), s: shownName(s.text.replace(/\s+/g, ' ').trim().slice(0, 160)), icon: 'chat', do: () => put(s.text) })),
     ...some(rest && !own.some((s) => s.text.trim() === rest), () => ({ id: 'save', t: 'Keep this as a prompt', s: 'To use it again with /', icon: 'note', also: 'save', do: then(() => { const s = fresh(rest); putPrompts([...prompts(), s]); say(`Kept as “${s.name}”`, { undo: () => putPrompts(prompts().filter((x) => x.id !== s.id)) }) }) })),
     { id: 'prompts', t: 'Your prompts', s: own.length ? 'Change or add one' : 'Text you use often, behind a name', icon: 'edit', also: 'saved custom templates snippets', do: then(() => host.open('saved')) },
     // A skill goes along with your message, in words. So the agent opens it the normal way, and asks what it would ask.
-    ...(skills.find((l) => l.project === host.project && l.agent === v.agent)?.skills ?? []).map((s): Cmd => ({ id: 'skill ' + s.name, t: shownName(s.name), s: shownName(s.about.replace(/\s+/g, ' ').trim().slice(0, 200)) || `A skill of ${agentName(v.agent)}`, icon: 'bolt', also: 'skill', do: () => put(`Use the skill “${inside(s.name)}”. `) })),
+    ...known(host).filter((s) => !s.name.startsWith('/')).map((s): Cmd => ({ id: 'skill ' + s.name, t: shownName(s.name), s: about(s.about) || `A skill of ${agentName(v.agent)}`, icon: 'bolt', also: 'skill', do: () => put(`Use the skill “${inside(s.name)}”. `) })),
+    // A command of the agent itself stands at the start of the message, where the agent looks for it.
+    ...agentCommands(host).map((s): Cmd => {
+      const note = noteOf(v.agent, s.name.slice(1))
+      return { id: 'cmd ' + s.name, t: shownName(s.name), s: note ?? (about(s.about) || `A command of ${agentName(v.agent)}`), icon: 'terminal', do: note ? then(() => say(note)) : () => { if (before.trim()) { host.swap(at.from, end, ''); host.swap(0, 0, s.name + ' ') } else put(s.name + ' ') } }
+    }),
   ]
+}
+
+const about = (s: string) => shownName(s.replace(/\s+/g, ' ').trim().slice(0, 200))
+/// What the agent said it knows in this project: skills by name, its own commands as `/name`.
+const known = (host: Host) => skills.find((l) => l.project === host.project && l.agent === host.value.agent)?.skills ?? []
+/// The agent's commands that Savrion does itself are left out: its own item does the same, and stands where you know it.
+const OWN = new Set(['compact', 'model', 'effort', 'fast', 'clear', 'new', 'reset', 'context', 'permissions', 'approvals', 'plan', 'diff', 'mention', 'status',
+  // What `does` has. Not `schedule`: Claude's own starts work in the cloud, which an automation doesn't.
+  'rename', 'fork', 'branch', 'copy', 'agents', 'tasks', 'resume', 'continue', 'mcp', 'plugins', 'plugin', 'skills', 'usage', 'cost', 'stats', 'config', 'settings', 'theme', 'keybindings', 'import', 'login', 'logout', 'feedback', 'bug'])
+const agentCommands = (host: Host) => known(host).filter((s) => s.name.startsWith('/') && !OWN.has(s.name.slice(1).toLowerCase()))
+const PROGRAMS = 'A program that goes on after the answer is above the message box, with Stop', BEGUN = 'This works in a chat that has an answer'
+/// What Savrion does itself, by the names that Claude Code and Codex have for it. Only there once you type such a name at the
+/// start of the message, so the list stays short. With words behind it, only a new name for the chat is taken: with any other
+/// words it is a message, and "/delete the old files" must never delete the chat.
+type Does = Cmd & { names: string[] }
+/// These change the chat itself. A command of your own with the same name goes before them.
+const YOURS = new Set(['archive', 'delete', 'pin'])
+function does(t: Task | undefined, words: string): Does[] {
+  const page = (names: string, page: SetPage, t: string, s: string, icon: Picture): Does => ({ id: 'does ' + page, names: names.split(' '), t, s, icon, do: () => go({ at: 'settings', page }) })
+  const answer = t && lastAnswer(t), stops = t && stoppable(t)
+  const all: Does[] = [
+    ...(t && !t.deleted ? [
+      { id: 'does rename', names: ['rename'], t: 'Rename', s: words ? `To “${short(shownName(words))}”` : 'Give this chat another name', icon: 'edit' as const, do: () => { if (words) void tell({ cmd: 'task.set', args: { task: t.id, title: words, setting: null, model: null, effort: null } }); else rename(t) } },
+      ...(t.put.archived ? [] : [{ id: 'does archive', names: ['archive'], t: stops ? 'Stop and archive' : 'Archive', s: 'Its chat and code stay', icon: 'folder' as const, do: () => void archive([t]) }]),
+      { id: 'does delete', names: ['delete'], t: deleteWord([t]), s: 'Delete this chat', icon: 'note' as const, do: () => remove([t]) },
+      ...(t.seq > 0 && t.state !== 'merging' ? [{ id: 'does fork', names: ['fork', 'branch'], t: 'Continue in a new chat', s: 'This one stays as it is', icon: 'chat' as const, do: () => void branch(t, null) }] : []),
+      ...(answer ? [{ id: 'does copy', names: ['copy'], t: 'Copy the last answer', s: 'To paste it somewhere else', icon: 'note' as const, do: () => copy(answer) }] : []),
+      { id: 'does pin', names: ['pin'], t: allPinned([t]) ? 'Unpin' : 'Pin', s: allPinned([t]) ? 'Not on top anymore' : 'Keep this chat on top', icon: 'plus' as const, do: () => void pin([t]) },
+      { id: 'does subs', names: ['agents', 'subagents', 'tasks'], t: 'Subagents', s: 'What works along in this chat', icon: 'memory' as const, do: () => { go({ at: 'chat', task: t.id }); showSubs(t.id) } },
+    ] : []),
+    { id: 'does find', names: ['resume', 'continue'], t: 'Find another chat', s: 'Search in all your chats', icon: 'eye', do: openSearch },
+    { id: 'does autos', names: ['schedule', 'routines'], t: 'Automations', s: 'Tasks that start by themselves', icon: 'clock', do: () => go({ at: 'autos' }) },
+    { id: 'does plugins', names: ['mcp', 'plugins', 'plugin', 'skills', 'apps'], t: 'Plugins', s: 'Skills and tools for your agents', icon: 'bolt', do: () => go({ at: 'plugins' }) },
+    page('usage cost stats', 'usage', 'Usage', 'What is left of your limits', 'db'),
+    page('config settings', 'general', 'Settings', 'How Savrion works', 'memory'),
+    page('theme', 'look', 'Appearance', 'Colours and text size', 'photo'),
+    page('keymap keybindings', 'keys', 'Shortcuts', 'See and change them', 'edit'),
+    page('import', 'old', 'Bring chats over', 'From Claude Code and Codex', 'folder'),
+    page('login logout', 'agents', 'Agents', 'Sign in or out', 'shield'),
+    ...(repo ? [{ id: 'does feedback', names: ['feedback', 'bug'], t: 'Send feedback', s: 'About Savrion', icon: 'chat' as const, do: openFeedback }] : []),
+  ]
+  return words ? all.filter((d) => d.names[0] === 'rename') : all
+}
+/// The same text as Copy under the last answer.
+function lastAnswer(t: Task) {
+  const l = chatOf(t).rows.list, i = l.findLastIndex((x) => x.k === 'foot'), from = l.findLastIndex((x, n) => n < i && (x.k === 'me' || x.k === 'foot'))
+  return l.slice(from + 1, Math.max(0, i)).flatMap((x) => (x.k === 'say' ? [x.text] : [])).join('\n\n')
+}
+/// Codex's commands that only its own apps have. Through the app-server they would reach the model as plain words.
+const CODEX_ONLY = new Set('presets daybreak ide vim setup-default-sandbox experimental memories hooks app voice persistent dot side btw export raw tui daemon rc remote warnings debug-config title statusline pets quit exit personality'.split(' '))
+/// Codex's commands whose work goes another way in Savrion: where to find it.
+const CODEX_ELSE: Record<string, string> = {
+  approve: 'Codex asks you in the chat, with Allow and Decline', init: 'Ask for it in your own words, such as: write an AGENTS.md for this project', recap: 'Ask for it in your own words, such as: sum up what we did',
+  worktree: 'Choose “In its own copy” when you start a new task', cd: 'Choose the folder when you start a new task', pwd: 'The folder is next to the title of the chat', cwd: 'The folder is next to the title of the chat',
+  ps: PROGRAMS, stop: PROGRAMS, clean: PROGRAMS, undo: 'Point at your message in the chat and choose “Go back to this message”',
+  rename: BEGUN, archive: BEGUN, delete: BEGUN, fork: BEGUN, copy: BEGUN, agents: BEGUN, subagents: BEGUN,
+}
+/// One short line for a command that can't work here, instead of sending it and nothing happening.
+export function noteOf(agent: string, name: string): string | null {
+  const n = name.toLowerCase()
+  if (n === 'goal') return agent === 'claude' ? 'Goals need Claude Code’s hooks, which Savrion turns off so that it asks you before each step' : agent === 'codex' ? 'Codex goals are off in Savrion. Say in your message when the work is done' : null
+  return agent !== 'codex' ? null : Object.hasOwn(CODEX_ELSE, n) ? CODEX_ELSE[n] : CODEX_ONLY.has(n) ? `/${n} works only in Codex’s own apps` : null
 }
 /// What you use most moves up a little, so the list stays the one you know.
 const uses = () => keep.get<Record<string, number>>('menu-uses', {})
 
 function Commands({ at, host, keys, shut }: Part) {
-  const used = useMemo(uses, []), q = fold(at.q.trim())
-  const found = commands(at, host).map((c, i) => ({ c, f: fits(c, q), i: i - Math.min(6, Math.log2(1 + (used[c.id] ?? 0)) * 1.5) })).filter((x) => x.f).sort((a, b) => b.f!.score - a.f!.score || a.i - b.i)
+  const used = useMemo(uses, []), q = fold(at.q.trim()), [word, ...more] = q.split(/\s+/), first = at.from === 0 && !at.bare, words = more.length ? at.q.trim().replace(/^\S+\s+/, '') : ''
+  // With words behind the cursor it is a message too: whoever mends a word in "/delete the old files" doesn't delete the chat.
+  const last = !host.text.slice(endOf(at)).trim(), yours = new Set(agentCommands(host).map((s) => fold(s.name.slice(1))).filter((n) => YOURS.has(n)))
+  const own = first && last && word.length > 1 ? does(host.task ? world.tasks.get(host.task) : undefined, words).filter((d) => d.names.some((n) => !yours.has(n) && (words ? n === word : n.startsWith(word)))) : []
+  const exact = own.some((d) => d.names.includes(word)), says = first && !exact && !yours.has(word) ? noteOf(host.value.agent, word) : null, note = says === BEGUN && (words || !last) ? null : says
+  // Behind the name of an agent's command come its words, and Enter sends them.
+  if (!note && !exact && /\s/.test(at.q.trimStart()) && agentCommands(host).some((s) => fold(s.name.slice(1)) === word)) return null
+  const all: Cmd[] = note ? [{ id: 'note', t: `/${word}`, s: note, icon: 'terminal', do: () => { host.swap(0, endOf(at), ''); say(note) } }] : commands(at, host)
+  // The whole name of something, as you know it from the agent, goes before what only looks like it.
+  const fit = (c: Cmd) => (note ? fits(c, word) : c.t.startsWith('/') && fold(c.t.slice(1)) === q ? { score: 110, at: fits(c, q)?.at ?? [] } : fits(c, q))
+  const found = [
+    ...own.map((d, i) => ({ c: { ...d, do: () => { host.swap(0, endOf(at), ''); d.do() } }, f: { score: d.names.includes(word) ? 120 : 90, at: [] as number[] }, i })),
+    ...all.map((c, i) => ({ c, f: fit(c), i: i - Math.min(6, Math.log2(1 + (used[c.id] ?? 0)) * 1.5) })),
+  ].filter((x) => x.f).sort((a, b) => b.f!.score - a.f!.score || a.i - b.i)
   // Nothing fits, so it isn't a command: Enter sends it like any other message.
   if (!found.length) return null
   return <List label="What you can do" keys={keys} shut={shut} host={host} lines={found.map(({ c, f }) => ({
     key: keyed(c.id), lead: <Pic n={c.icon} z={18} />, title: c.s.length > 60 ? c.s : undefined, says: `${c.t}, ${c.s}`, r: c.r,
-    body: <><b title={c.t}>{marked(c.t, new Set(f!.at))}</b>{' '}<small title={c.s}>{c.s}</small></>,
+    body: <><b title={c.t}>{marked(c.t, new Set(f!.at))}</b>{' '}<small title={c.s} className={/^(does |note$)/.test(c.id) ? 'why' : undefined}>{c.s}</small></>,
     take: () => { keep.set('menu-uses', { ...uses(), [c.id]: (uses()[c.id] ?? 0) + 1 }); c.do() },
   }))} />
 }
@@ -293,7 +381,7 @@ export function HoldMenu({ host, close }: { host: Host; close: () => void }) {
   const account = task?.account ? agent?.accounts?.find((x) => x.id === task.account) : agent
   const l = account && fullest(account)
   const put = (d: Date | null) => {
-    if (!d) { say('The clock skips that time. Choose another time.'); return }
+    if (!d) { say('The clock skips that time. Choose another time.', { bad: true }); return }
     host.setHold({ until: d.toISOString(), limit: null, t: `${host.newTask && host.value.agent !== 'fake' ? 'Review' : 'Goes'} at ${localTime(d)}` })
     close()
   }

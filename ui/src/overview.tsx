@@ -154,10 +154,10 @@ async function mergeFrom(t: Task) {
   if (t.running_checks) return say('Merge waits until your checks are done')
   // Something to look at first, as in the chat: files that changed after the agent was done, or a missing Git name. Review shows it.
   if (t.problem) return go({ at: 'review', task: t.id })
-  const a = await ask({ cmd: 'task.files', args: { task: t.id, from: null } }).catch((p: Problem) => { say(p.text); return null })
+  const a = await ask({ cmd: 'task.files', args: { task: t.id, from: null } }).catch((p: Problem) => { say(p.text, { bad: true }); return null })
   if (a?.is !== 'files' || !a.state) return
   looked(t)
-  await ask({ cmd: 'task.merge', args: { task: t.id, seen: a.state, message: null } }).catch((p: Problem) => (p.kind === 'git_name' || p.detail ? go({ at: 'review', task: t.id }) : say(p.text)))
+  await ask({ cmd: 'task.merge', args: { task: t.id, seen: a.state, message: null } }).catch((p: Problem) => (p.kind === 'git_name' || p.detail ? go({ at: 'review', task: t.id }) : say(p.text, { bad: true })))
 }
 /// A button of a row. With less room only its icon shows. The name stays, for the pointer and for a screen reader.
 const A = ({ icon, text, ...b }: { icon: IconName; text: string } & Omit<Parameters<typeof B>[0], 'icon' | 'lab' | 'children'>) => <B h={26} k="gho" icon={icon} lab={text} {...b}><span className="ov-al">{text}</span></B>
@@ -552,7 +552,7 @@ function DayOne() {
         lead={<FolderPick p={p} set={setPid} />}
         send={async (text, files, _when, _late, hold, helper, send) => {
           if (!ready) { say('Choose an agent that is ready to start'); return false }
-          if (missingModel) { say('This model is unavailable. Choose another model.'); return false }
+          if (missingModel) { say('This model is unavailable. Choose another model.', { bad: true }); return false }
           const request = navigationRequest()
           // Another window can replace the ordinary draft while Overview waits too.
           const follow = !hold && scheduledVersion() === null ? followStart() : null

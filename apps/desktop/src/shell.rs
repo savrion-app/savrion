@@ -1,13 +1,13 @@
 //! The real [`Outside`]: notifications, the number on the taskbar and the tray. In tests (`SAVRION_POS`) none of it
 //! appears; every call is written to `outside.txt` in the data folder instead.
 
+use crate::chats::Looks;
 use crate::link::Link;
 use crate::news::{self, Notice, Outside};
 use protocol::{Call, Given, Id};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
-#[cfg(windows)]
 use std::sync::Arc;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -100,8 +100,8 @@ impl Real {
 
 impl Outside for Real {
     #[cfg(not(windows))]
-    fn tell(&self, notice: &Notice, _: bool) {
-        notify(&self.app, notice);
+    fn tell(&self, notice: &Notice, first: bool) {
+        notify(&self.app, notice, first);
     }
 
     #[cfg(windows)]
@@ -110,7 +110,7 @@ impl Outside for Real {
         | Notice::Done { task, .. }
         | Notice::Failed { task, .. }
         | Notice::Over { task }) = notice;
-        if crate::chats::seen(&self.app, task) {
+        if in_window(&self.app, task, notice, first) {
             return;
         }
         if let Some((tag, xml)) = news::toast(notice) {
@@ -126,7 +126,8 @@ impl Outside for Real {
     fn take_back(&self, task: &Id) {
         #[cfg(windows)]
         crate::toast::remove(&news::tag(task));
-        let _ = task;
+        #[cfg(not(windows))]
+        unnotify(&self.app, task);
     }
 
     fn waiting(&self, tasks: &[(Id, String)]) {
@@ -171,16 +172,42 @@ impl Outside for Real {
     }
 }
 
+/// While the user looks at Savrion there is no notification of the system. The page of the main window hears it instead
+/// and says it there when the task isn't on the screen (ui/src/news.ts), so it's never said twice.
+fn in_window(app: &AppHandle, task: &str, notice: &Notice, first: bool) -> bool {
+    let looks = crate::chats::looks(app, task);
+    if looks == Looks::AtMain
+        && let Some(news) = inside(notice, first)
+    {
+        let _ = app.emit_to("main", "savrion-news", news);
+    }
+    looks != Looks::Away
+}
+
+/// `kind`: also which sound belongs to it. `first`: false for what was told before, which makes no sound.
+fn inside(notice: &Notice, first: bool) -> Option<serde_json::Value> {
+    let kind = crate::sounds::Key::for_notice(notice)?;
+    let (Notice::Asked { task, title, .. }
+    | Notice::Done { task, title, .. }
+    | Notice::Failed { task, title, .. }) = notice
+    else {
+        return None;
+    };
+    Some(serde_json::json!({ "task": task, "title": title, "kind": kind, "first": first }))
+}
+
 /// Only notifications, where there is no tray.
 #[cfg(not(windows))]
 pub struct Notify(pub AppHandle);
 
 #[cfg(not(windows))]
 impl Outside for Notify {
-    fn tell(&self, notice: &Notice, _: bool) {
-        notify(&self.0, notice);
+    fn tell(&self, notice: &Notice, first: bool) {
+        notify(&self.0, notice, first);
     }
-    fn take_back(&self, _: &Id) {}
+    fn take_back(&self, task: &Id) {
+        unnotify(&self.0, task);
+    }
     fn waiting(&self, _: &[(Id, String)]) {}
     fn still_here(&self) {}
 }
@@ -196,22 +223,59 @@ fn not_an_option(text: &str) -> String {
     }
 }
 
-/// A plain notification through the system: `notify-send` (libnotify) on Linux, `osascript` on macOS. It has no buttons
-/// and a click doesn't open the task. Nothing appears when the program isn't there.
+/// See linux_notify.rs. Set early, in `begin_notifications`.
+#[cfg(target_os = "linux")]
+static SHOWN: std::sync::OnceLock<crate::linux_notify::Notifications> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "linux")]
+fn shown(app: &AppHandle) -> &'static crate::linux_notify::Notifications {
+    SHOWN.get_or_init(|| {
+        let app = app.clone();
+        crate::linux_notify::Notifications::start(
+            Arc::new(move |args: String| act(&app, &args)),
+            plainly,
+        )
+    })
+}
+
+/// Early, so that macOS asks the user before the first notification. Not in tests.
+#[cfg(target_os = "macos")]
+pub fn begin_notifications(app: &AppHandle) {
+    let app = app.clone();
+    crate::mac_notify::begin(Arc::new(move |args: String| act(&app, &args)));
+}
+
+/// A notification through the system, with the buttons of Windows, and a click opens the task: the freedesktop service on
+/// Linux, the notification centre on macOS. Where that isn't there, a plain one (see `plainly`).
 #[cfg(not(windows))]
-fn notify(app: &AppHandle, notice: &Notice) {
+fn notify(app: &AppHandle, notice: &Notice, first: bool) {
     let (Notice::Asked { task, .. }
     | Notice::Done { task, .. }
     | Notice::Failed { task, .. }
     | Notice::Over { task }) = notice;
-    if crate::chats::seen(app, task) {
+    if in_window(app, task, notice, first) {
         return;
     }
-    let Some((title, text)) = news::plain(notice) else {
+    let Some(card) = news::card(notice) else {
         return;
     };
+    #[cfg(target_os = "linux")]
+    shown(app).show(card);
+    #[cfg(target_os = "macos")]
+    if !crate::mac_notify::show(&card) {
+        plainly(card);
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    plainly(card);
+}
+
+/// A plain notification: `notify-send` (libnotify) on Linux, `osascript` on macOS. It has no buttons and a click doesn't
+/// open the task. Nothing appears when the program isn't there.
+#[cfg(not(windows))]
+fn plainly(card: news::Card) {
+    let card = card.without_buttons();
     // The title can be that of an issue or pull request on GitHub, written by anybody.
-    let (title, text) = (not_an_option(&title), not_an_option(&text));
+    let (title, text) = (not_an_option(&card.title), not_an_option(&card.body));
     #[cfg(target_os = "macos")]
     let mut c = {
         let mut c = crate::hidden::command("/usr/bin/osascript");
@@ -233,6 +297,21 @@ fn notify(app: &AppHandle, notice: &Notice) {
         // Collected when it ends, so that it doesn't stay behind as a zombie.
         std::thread::spawn(move || child.wait());
     }
+}
+
+/// Takes back a notification with buttons. A plain one can't be taken back.
+#[cfg(not(windows))]
+fn unnotify(app: &AppHandle, task: &Id) {
+    let tag = news::tag(task);
+    #[cfg(target_os = "linux")]
+    shown(app).close(tag);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        crate::mac_notify::close(&tag);
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let _ = (app, tag);
 }
 
 fn menu(app: &AppHandle, waiting: &[(Id, String)]) -> tauri::Result<Menu<tauri::Wry>> {
@@ -530,12 +609,23 @@ pub fn end(app: &AppHandle) {
     if crate::test_place().is_none() {
         crate::toast::remove_all();
     }
+    #[cfg(target_os = "linux")]
+    if crate::test_place().is_none()
+        && let Some(shown) = SHOWN.get()
+    {
+        shown.close_all();
+    }
+    #[cfg(target_os = "macos")]
+    if crate::test_place().is_none() {
+        crate::mac_notify::close_all();
+    }
     app.exit(0);
 }
 
 #[cfg(test)]
 mod notify_tests {
-    use super::not_an_option;
+    use super::{inside, not_an_option};
+    use crate::news::Notice;
 
     #[test]
     fn a_title_never_becomes_an_option_of_osascript() {
@@ -546,5 +636,25 @@ mod notify_tests {
         }
         assert_eq!(not_an_option("Fix the - sign"), "Fix the - sign");
         assert_eq!(not_an_option(""), "");
+    }
+
+    /// While Savrion is in front the page gets everything it needs to say it there.
+    #[test]
+    fn the_page_hears_what_no_notification_says() {
+        let failed = |task: &str| Notice::Failed {
+            task: task.into(),
+            title: "Fix the cart".into(),
+            text: "No connection.".into(),
+        };
+        let says = |n: &Notice, first| inside(n, first).unwrap().to_string();
+        assert_eq!(
+            says(&failed("a"), true),
+            r#"{"first":true,"kind":"failed","task":"a","title":"Fix the cart"}"#
+        );
+        assert_eq!(
+            says(&failed("auto:b"), false),
+            r#"{"first":false,"kind":"automation","task":"auto:b","title":"Fix the cart"}"#
+        );
+        assert_eq!(inside(&Notice::Over { task: "a".into() }, true), None);
     }
 }

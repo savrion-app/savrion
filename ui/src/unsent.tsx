@@ -22,7 +22,7 @@ export function NotSent({ m, chat }: { m: Mine; chat: Chat }) {
     if (m.failed?.unsure) {
       const read = await chat.recheck(), now = chat.mine.find((x) => x.key === m.key)
       if (!now) { say('It was sent already. It’s in the chat'); return }
-      if (!read || now.failed?.unsure) { setGoing(false); say('Savrion can’t check yet whether it was sent. Try again in a moment'); return }
+      if (!read || now.failed?.unsure) { setGoing(false); say('Savrion can’t check yet whether it was sent. Try again in a moment', { bad: true }); return }
       it = now
     }
     let why: Problem | null = null
@@ -38,7 +38,7 @@ export function NotSent({ m, chat }: { m: Mine; chat: Chat }) {
     speak(unsure ? 'Not confirmed as sent. Savrion restarted' : 'Not sent again. ' + (no?.text ?? ''))
   }
   const edit = () => {
-    if (!giveBack(chat.task, m.text, m.files)) { say('Couldn’t put it in the box. Copy it first'); return }
+    if (!giveBack(chat.task, m.text, m.files)) { say('Couldn’t put it in the box. Copy it first', { bad: true }); return }
     chat.unsent(null, m); act.focus?.()
   }
   const tries = f.tries === 1 ? `Tried at ${clock(f.last)}.` : `Tried ${f.tries} times, last at ${clock(f.last)}.`

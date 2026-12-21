@@ -53,7 +53,7 @@ export function ReadyActs({ task }: { task: Task }) {
   useSignal(chat.signal)
   const here = chat.state === 'ready' && !!files && !!state, was = offers.get(task.id), mine = was?.turn === turnOf(task) ? was : undefined
   useEffect(() => { if (here && !mine) offer(task, state!) })
-  const git = useMerge(task, (p) => { if (p.detail) setLate(true); say(p.text) }, () => act.focus?.())
+  const git = useMerge(task, (p) => { if (p.detail) setLate(true); say(p.text, { bad: true }) }, () => act.focus?.())
   const newer = late || (!!task.problem && !git.needsName) || (here && !!mine && mine.state !== state), run = !!task.running_checks, off = !here || run || going, into = intoOf(task)
   const stuck = clashing(task), merge = () => {
     if (stuck) return go({ at: 'chat', task: task.id })

@@ -90,7 +90,7 @@ await withEdge(async (p) => {
   await test('the plus opens everything, and leaves your message as it was', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('Hello there'); await press('[data-plus]'); await shows(8)
     assert.equal(await box(), 'Hello there'); assert.ok(await inBox()); const all = await list()
-    for (const t of ['Photos and files', 'Project files', 'Plan first', 'Model and effort', 'What it may do', 'Send later', 'Compact', 'Memory of this chat', 'Review', 'New task', 'Keep this as a prompt', 'release-notes']) assert.ok(all.some((x) => x.startsWith(t)), `${t} in ${all}`)
+    for (const t of ['Photos and files', 'Project files', 'Plan first', 'Model and effort', 'What it may do', 'Send later', 'Compact', 'Memory of this chat', 'Read the changes', 'New task', 'Keep this as a prompt', 'release-notes']) assert.ok(all.some((x) => x.startsWith(t)), `${t} in ${all}`)
     await press('[data-plus]'); await gone(); assert.equal(await box(), 'Hello there')
     await press('[data-plus]'); await shows(); await type('plan'); assert.match(await on(), /^Plan first/); await p.key('Escape'); await gone(); assert.equal(await box(), 'Hello there')
     await press('[data-plus]'); await shows(); await p.key('Escape'); await gone(); assert.equal(await box(), 'Hello there')
@@ -111,6 +111,31 @@ await withEdge(async (p) => {
   })
   await test('a skill goes along in words', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/rel'); await shows(); await p.key('Enter'); await gone(); assert.equal(await box(), 'Use the skill “release-notes”. ')
+  })
+  await test('the agent’s own commands go first in the message, and some say why they can’t work', async () => {
+    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/'); await shows(8); const all = await list()
+    assert.ok(all.some((x) => x.startsWith('/init')) && all.some((x) => x.startsWith('/security-review')), `${all}`); assert.equal(all.filter((x) => /^(\/compact|Compact)/.test(x)).length, 1, 'Savrion’s own Compact stands for Claude’s')
+    await type('ini'); await shows(); await p.key('Enter'); await gone(); assert.equal(await box(), '/init ')
+    await type('for the docs'); await wait(60); assert.equal(await p.run(() => document.querySelector('.pmt')), null, 'its words are no search')
+    await p.run(() => document.querySelector('.box textarea').select()); await type('Hello'); await press('[data-plus]'); await shows(); await type('secur'); await p.key('Enter'); await gone(); assert.equal(await box(), '/security-review Hello')
+    await p.run(() => document.querySelector('.box textarea').select()); await type('/goal tests pass'); await shows(); assert.match(await on(), /^\/goal Goals need Claude Code’s hooks/); assert.ok(await p.run(() => { const e = document.querySelector('.pmt-i .why'); return e.offsetHeight > 0 && e.scrollWidth <= e.clientWidth }), 'the reason is there in a narrow chat too'); await p.key('Enter'); await gone(); assert.equal(await box(), ''); await until(p, has('Goals need Claude Code’s hooks'), 'the line')
+    const codex = await p.run(() => [...document.querySelectorAll('.nav.task')].map((b) => b.title))
+    for (const t of codex) { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title === t).click(), t); await wait(150); if (!await p.run(() => /GPT|Codex/i.test(document.querySelector('.box .pick')?.innerText ?? ''))) continue; await p.run(() => document.querySelector('.box textarea').focus()); await type('/vim'); await shows(); assert.match(await on(), /works only in Codex’s own apps/); await p.key('Enter'); await gone(); assert.equal(await box(), ''); await type('/worktree'); await shows(); assert.match(await on(), /In its own copy/); await p.key('Enter'); await gone(); await type('/theme'); await shows(); assert.match(await on(), /^Appearance/, 'what Savrion has itself opens'); return }
+    assert.fail('no chat with Codex')
+  })
+  await test('a command that Savrion does itself does that, and never with a message behind it', async () => {
+    const again = async (t) => { await p.run(() => { const e = document.querySelector('.box textarea'); e.focus(); e.select() }); await type(t) }
+    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/'); await shows(8); assert.ok(!(await list()).some((x) => /^(Rename|Delete|Usage)/.test(x)), 'the whole list stays short')
+    await again('/rename'); await shows(); assert.match(await on(), /^Rename/); await p.key('Enter'); await until(p, `document.activeElement?.matches('input.rename')`, 'the name'); await p.key('Escape'); await wait(80)
+    await again('/rename Vite, the new one'); await shows(); assert.match(await on(), /Vite, the new one/); await p.key('Enter'); await until(p, `document.querySelector('h1')?.title === 'Vite, the new one'`, 'the new name'); assert.equal(await box(), '')
+    await again('/delete the old files'); await wait(150); assert.equal(await p.run(() => document.querySelector('.pmt')), null, 'a message is no command')
+    await again(' the old files'); await p.key('Home'); await type('/delete'); await wait(150); assert.ok(!(await p.run(() => document.querySelector('.pmt')?.innerText ?? '')).includes('Delete this chat'), 'with words behind the cursor it is a message too')
+    await again('see /delete'); await wait(150); assert.ok(!(await p.run(() => document.querySelector('.pmt')?.innerText ?? '')).includes('Delete this chat'), 'only at the start')
+    await again('/review'); await shows(); assert.match(await on(), /changes|^\/review/); assert.ok(!(await list()).some((x) => /^Review/.test(x)))
+    for (const [t, says, there] of [['/schedule', /^Automations/, 'Automations'], ['/usage', /^Usage/, 'Usage'], ['/keymap', /^Shortcuts/, 'Shortcuts'], ['/mcp', /^Plugins/, 'Plugins']]) {
+      await open('?full&still&copies', 'Upgrade to Vite 8'); await again(t); await shows(); assert.match(await on(), says); await p.key('Enter'); await until(p, `!document.querySelector('.pmt') && [...document.querySelectorAll('h1, h2')].some((e) => e.innerText.startsWith(${JSON.stringify(there)}))`, there)
+    }
+    await open('?full&still&copies', 'Upgrade to Vite 8'); await again('/archive'); await shows(); assert.match(await on(), /rchive/); await p.key('Enter'); await until(p, has('in the archive'), 'archived')
   })
   await test('Compact is there for Claude and for Codex', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/compact'); await shows(); await p.key('Enter'); await gone(); await until(p, `(${unfold}, [...document.querySelectorAll('.q')].some((q) => q.innerText.includes('/compact')))`, 'it waits for the step')

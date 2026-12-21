@@ -311,7 +311,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [zstd-safe](https://github.com/gyscos/zstd-rs) 7.4.2 | BSD-3-Clause |
 | [zstd-sys](https://github.com/gyscos/zstd-rs) 2.2.0+zstd.1.6.0 | BSD-3-Clause AND BSD-2-Clause |
 
-**In the Mac and Linux app: 123**
+**In the Mac and Linux app: 124**
 
 | Package | Licence |
 | --- | --- |
@@ -404,6 +404,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [objc2-io-surface](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-quartz-core](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-uniform-type-identifiers](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| [objc2-user-notifications](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-web-kit](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [ordered-stream](https://github.com/danieldg/ordered-stream) 0.2.0 | MIT OR Apache-2.0 |
 | [p256](https://github.com/RustCrypto/elliptic-curves) 0.14.0 | Apache-2.0 OR MIT |
@@ -439,7 +440,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [zvariant_derive](https://github.com/z-galaxy/zbus/) 5.15.1 | MIT |
 | [zvariant_utils](https://github.com/z-galaxy/zbus/) 4.2.0 | MIT |
 
-**Only for building and testing: 96**
+**Only for building and testing: 95**
 
 | Package | Licence |
 | --- | --- |
@@ -478,7 +479,6 @@ The list covers the default Rust features and the interface lockfile. The option
 | [objc2-core-location](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-core-text](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-ui-kit](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| [objc2-user-notifications](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [phf_codegen](https://github.com/rust-phf/rust-phf) 0.14.0 | MIT |
 | [pkg-config](https://github.com/rust-lang/pkg-config-rs) 0.3.34 | MIT OR Apache-2.0 |
 | [r-efi](https://github.com/r-efi/r-efi) 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |

@@ -25,7 +25,8 @@ export function UpdateHeader() {
       {u.unsaved && <span role="alert" className="upd-unsaved">Savrion couldn’t save this choice. It may change back next time you open Savrion.</span>}
     </div>
     {/* Only when the desktop window says so: a build of its own (no `kind`) has no installer to point at. */}
-    {((!u.can && u.kind === 'uninstalled') || u.kind === 'manual') && <div className="version-actions"><B h={32} icon="external-link" title="The newest installer, on GitHub" onClick={() => void shell()?.openUrl(installerAt)}>{u.kind === 'manual' ? 'Get the new version' : 'Get the installer'}</B></div>}
+    {/* A .deb whose install didn't work: also where the desktop has no password window. */}
+    {((!u.can && u.kind === 'uninstalled') || u.kind === 'manual' || (u.admin && u.kind === 'install')) && <div className="version-actions"><B h={32} icon="external-link" title="The newest installer, on GitHub" onClick={() => void shell()?.openUrl(installerAt)}>{u.kind === 'uninstalled' ? 'Get the installer' : 'Get the new version'}</B></div>}
     {u.can && <div className="version-actions">
       {u.unsaved && <B k="gho" onClick={() => void update({ do: 'on', on: u.on })}>Retry</B>}
       {phase === 'waiting' ? <B k="gho" h={32} onClick={() => void update({ do: 'cancel' })}>Don’t restart</B>
@@ -52,11 +53,11 @@ function says(u: Updates) {
     case 'cant': return u.kind === null ? 'This copy doesn’t look for new versions.' : 'This copy wasn’t installed, so it doesn’t look for new versions.'
     case 'looking': return 'Asking GitHub for the newest version…'
     case 'getting': return `Downloading the new version, ${u.part}%. You can keep working.`
-    case 'installing': return 'Savrion is restarting. It closes, installs and opens again.'
+    case 'installing': return u.admin ? 'Savrion is restarting. It closes, your computer asks for your password to install, and it opens again.' : 'Savrion is restarting. It closes, installs and opens again.'
     case 'waiting': return works.length ? `Restarts by itself when “${works[0]}”${works.length > 1 ? ` and ${works.length - 1} more` : ''} ${works.length > 1 ? 'are' : 'is'} done and you stop typing.` : 'Restarts by itself when you stop typing.'
-    case 'ready': return `You have ${u.version}. It installs when you restart or quit Savrion.`
+    case 'ready': return u.admin ? `You have ${u.version}. It installs when you restart Savrion, after your computer asks for your password.` : `You have ${u.version}. It installs when you restart or quit Savrion.`
     // The shade below says what happened. Only a new version that is still here gets a line of its own.
-    case 'failed': return u.ready && whyOf(u.problem!, u).calm ? `You have ${u.version}. It installs when you restart or quit Savrion.` : ''
+    case 'failed': return u.ready && whyOf(u.problem!, u).calm ? `You have ${u.version}. It installs when you restart${u.admin ? '' : ' or quit'} Savrion.` : ''
     case 'installed': return 'Updated since your last start.'
     case 'off': return 'Automatic updates are off.'
     case 'current': return 'No newer version was found at the last check.'

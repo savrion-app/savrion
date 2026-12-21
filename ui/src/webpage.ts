@@ -19,7 +19,7 @@ export type Heard = { task: Id } & (
   | { is: 'zoom'; to: number } | { is: 'key'; key: string; ctrl: boolean; alt: boolean; shift: boolean } | { is: 'rests' | 'crashed' } | { is: 'over'; id: number } | Omit<Line, 'key'>)
 
 /// `undefined`: it didn't work, and a message said why.
-export const ask = <T = unknown>(t: Task, what: Do): Promise<T | undefined> => shell()!.browser!(t.id, t.project || t.id, what).then((r) => r as T, (e) => { if (what.do !== 'place' && what.do !== 'aside' && what.do !== 'picture') say(typeof e === 'string' ? e : 'The browser can’t do that now'); return undefined })
+export const ask = <T = unknown>(t: Task, what: Do): Promise<T | undefined> => shell()!.browser!(t.id, t.project || t.id, what).then((r) => r as T, (e) => { if (what.do !== 'place' && what.do !== 'aside' && what.do !== 'picture') say(typeof e === 'string' ? e : 'The browser can’t do that now', { bad: true }); return undefined })
 
 export const sPage = new Signal()
 let keys = 0

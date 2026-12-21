@@ -10,7 +10,8 @@ import { addProject } from './start'
 import { short } from './tasks'
 import type { CommitDraft, FileChange, LeftAlone, Problem, Project, Task, Undo, WorksIn } from './types'
 import { act, go, openTab, openTask, say, showFile, told, unsay } from './ui'
-import { asked, brought, openCommit, undoWork } from './works'
+import { treeOf } from './tree'
+import { asked, brought, direct, openCommit, undoWork } from './works'
 import './folder.css'
 
 /// What you can do with work that is already in your own folder, or in a chat without one. Read when you first need it.
@@ -47,12 +48,12 @@ async function now(t: Task, from: string | null, files: string[] | null) {
 /// Takes the last Undo of this task back.
 export async function redo(t: Task) {
   const e = chatOf(t).events.findLast((e) => e.type === 'files.undone')
-  if (e?.type !== 'files.undone') return say('Savrion can’t find that moment in the chat anymore')
+  if (e?.type !== 'files.undone') return say('Savrion can’t find that moment in the chat anymore', { bad: true })
   // Before the call, because the line in the chat comes before the answer.
   brought.add(e.data.commit)
   const r = await tell({ cmd: 'task.undo', args: { task: t.id, from: e.data.commit, files: null, look: false } })
   if (r?.is !== 'undo') brought.drop(e.data.commit)
-  if (r?.is === 'undo') say(r.undo.left.length ? `${count(r.undo.left.length, 'file')} couldn’t come back. The chat says why` : 'The changes are back', { as: 'undo:' + t.id })
+  if (r?.is === 'undo') say(r.undo.left.length ? `${count(r.undo.left.length, 'file')} couldn’t come back. The chat says why` : 'The changes are back', { bad: r.undo.left.length > 0, as: 'undo:' + t.id })
 }
 
 const Why = ({ l }: { l: LeftAlone[] }) => <ul className="why-l">{l.map((x) => <li key={x.path}><Icon n={fileIcon(x.path)} z={14} /><span><Path p={x.path} /><small>{shown(x.why)}</small></span></li>)}</ul>
@@ -133,7 +134,7 @@ export async function getNew(p: Project) {
   try {
     const r = await ask({ cmd: 'project.pull', args: { project: p.id } })
     if (r.is === 'pulled') say(r.commits ? `${count(r.commits, 'commit')} from ${shownName(r.from)} ${r.commits === 1 ? 'is' : 'are'} in your folder now, ${count(r.files, 'file')} changed` : `You already have everything from ${shownName(r.from)}`, { as: 'new' })
-  } catch (e) { const x = e as Problem; if (x.detail) { const old = told.find((y) => y.as === 'new'); if (old) unsay(old.id); asked.set({ is: 'new', task: '', project: p, problem: x }) } else say(x.text, { as: 'new' }) } finally { going.delete('new') }
+  } catch (e) { const x = e as Problem; if (x.detail) { const old = told.find((y) => y.as === 'new'); if (old) unsay(old.id); asked.set({ is: 'new', task: '', project: p, problem: x }) } else say(x.text, { bad: true, as: 'new' }) } finally { going.delete('new') }
 }
 function NotNew({ p, problem }: { p: Project; problem: Problem }) {
   const close = () => asked.set(null), files = (problem.detail ?? '').split('\n').map((x) => x.trim()).filter(Boolean), clash = problem.kind === 'merge_conflict'
@@ -181,7 +182,7 @@ export function DirectActs({ task }: { task: Task }) {
 
 // ---------- the files of a chat without a folder
 
-const fails = (f: Promise<void> | undefined, or: string) => void f?.catch((e: Problem) => say(e?.text ?? or))
+const fails = (f: Promise<void> | undefined, or: string) => void f?.catch((e: Problem) => say(e?.text ?? or, { bad: true }))
 const open = (t: Task, f: FileChange) => fails(shell()?.openEditor({ task: t.id, path: f.path, own: true }), 'Couldn’t open the file')
 const where = (t: Task, f: FileChange) => fails(shell()?.showFolder({ task: t.id, path: f.path }), 'Couldn’t open the folder')
 /// Windows asks before it replaces a file, so the engine doesn't have to.
@@ -190,16 +191,24 @@ async function save(t: Task, f: FileChange) {
   if (to && (await tell({ cmd: 'task.save', args: { task: t.id, path: f.path, to, over: true } }))) say(`Saved as ${shownName(to.split(/[\\/]/).at(-1)!)}`)
 }
 const PAGE = /\.html?$/i, READS = /\.(md|txt|json|[jt]sx?|css|py|sql|ya?ml|toml|log|ps1|sh)$/i
+/// What the window opens in a program of its own (`opening` in apps/desktop/src/files.rs). It only points at anything else, such as a
+/// zip, and then the button says that.
+const OPENS = /\.(html?|pdf|docx|xlsx|pptx|[ct]sv|markdown|png|jpe?g|gif|webp|bmp|svg|mp[34]|m4[av]|mov|webm|mkv|avi|wav|aac|og[ag]|opus|flac)$/i, SVG = /\.svg$/i
 function Made1({ task, f }: { task: Task; f: FileChange }) {
   const [menu, setMenu] = useState(false), p = pic(f.path, task.id), image = fileIcon(f.path) === 'image' && shows(p), name = shownName(base(f.path))
   // Text and pictures open next to the chat. Everything else has a program of its own, and a web page has the browser: its code is the second choice.
-  const read = () => { showFile(task.id, f.path); openTab('files', false) }, look = () => { if (image) showPictures([p], 0); else if (READS.test(f.path)) read(); else open(task, f) }
-  return <li className="made-f"><button type="button" className="made-b" title={shownName(f.path)} onClick={look}>{image ? <span className="made-p"><Thumb p={p} /></span> : <Icon n={fileIcon(f.path)} z={18} />}<span><b dir="auto">{name}</b><small>{f.why ?? kind(f.path)}</small></span></button>
-    <B k="gho" onClick={() => open(task, f)} aria-label={`Open ${name}`}>Open</B><B k="gho" className="made-s" onClick={() => void save(task, f)} aria-label={`Save ${name} as`}>Save as</B>
+  const opens = OPENS.test(f.path) || READS.test(f.path), svg = SVG.test(f.path) && image
+  const read = () => { if (svg) treeOf(task.id).source.add(f.path); showFile(task.id, f.path); openTab('files', false) }, look = () => { if (image) showPictures([p], 0); else if (READS.test(f.path)) read(); else use() }
+  // A drawing shows here. Outside Savrion only a browser draws one, and that would run what is in it.
+  const use = () => (svg ? showPictures([p], 0) : opens ? open(task, f) : where(task, f)), says = opens ? 'Open' : 'Show in folder'
+  return <li className="made-f"><button type="button" className="made-b" title={shownName(f.path)} onClick={look}>{image ? <span className="made-p"><Thumb p={p} /></span> : <Icon n={iconOf(f.path)} z={18} />}<span><b dir="auto">{name}</b><small>{f.why ?? kind(f.path)}</small></span></button>
+    <B k="gho" onClick={use} aria-label={`${says}, ${name}`}>{says}</B><B k="gho" className="made-s" onClick={() => void save(task, f)} aria-label={`Save as, ${name}`}>Save as</B>
     <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(!menu)} />
-      {menu && <Menu className="end" label={name} close={() => setMenu(false)} items={[{ t: PAGE.test(f.path) ? 'Open in the browser' : 'Open', icon: 'external-link', do: () => open(task, f) }, ...(PAGE.test(f.path) ? [{ t: 'Look at the code', icon: 'file-code', do: read } as const] : []), { t: 'Show in folder', icon: 'folder', do: () => where(task, f) }, { t: 'Save as', icon: 'copy', do: () => void save(task, f) }, null, { t: 'Undo this file', icon: 'undo-2', do: () => undoWork(task, null, [f.path]) }]} />}</span></li>
+      {menu && <Menu className="end" label={name} close={() => setMenu(false)} items={[...(opens ? [{ t: PAGE.test(f.path) ? 'Open in the browser' : 'Open', icon: svg ? 'eye' : 'external-link', do: use } as const] : []), ...(PAGE.test(f.path) || svg ? [{ t: 'Look at the code', icon: 'file-code', do: read } as const] : []), { t: 'Show in folder', icon: 'folder', do: () => where(task, f) }, { t: 'Save as', icon: 'copy', do: () => void save(task, f) }, ...(direct(task) ? [null, { t: 'Undo this file', icon: 'undo-2', do: () => undoWork(task, null, [f.path]) } as const] : [])]} />}</span></li>
 }
-const kinds: [RegExp, string][] = [[/\.docx?$/i, 'Word document'], [/\.xlsx?$/i, 'Excel sheet'], [/\.pptx?$/i, 'Presentation'], [/\.pdf$/i, 'PDF'], [/\.(png|jpe?g|gif|webp|avif|bmp)$/i, 'Picture'], [/\.(md|txt)$/i, 'Text'], [/\.csv$/i, 'Table'], [/\.html?$/i, 'Web page'], [/\.zip$/i, 'Zip file']]
+/// What plays and what is packed has no icon of its own among the files of a project.
+const iconOf = (p: string) => (/^(Sound|Video)$/.test(kind(p)) ? 'play' : /\.zip$/i.test(p) ? 'archive' : fileIcon(p))
+const kinds: [RegExp, string][] = [[/\.docx?$/i, 'Word document'], [/\.(odt|rtf)$/i, 'Document'], [/\.ods$/i, 'Sheet'], [/\.odp$/i, 'Presentation'], [/\.xlsx?$/i, 'Excel sheet'], [/\.pptx?$/i, 'Presentation'], [/\.pdf$/i, 'PDF'], [/\.(png|jpe?g|gif|webp|avif|bmp|svg|tiff?|heic)$/i, 'Picture'], [/\.(mp3|wav|m4a|aac|og[ag]|opus|flac)$/i, 'Sound'], [/\.(mp4|m4v|mov|webm|mkv|avi)$/i, 'Video'], [/\.(md|txt)$/i, 'Text'], [/\.[ct]sv$/i, 'Table'], [/\.html?$/i, 'Web page'], [/\.zip$/i, 'Zip file']]
 const kind = (p: string) => kinds.find(([r]) => r.test(p))?.[1] ?? `${(/\.(\w+)$/.exec(p)?.[1] ?? 'a').toUpperCase()} file`
 export const MadeList = ({ task, files }: { task: Task; files: FileChange[] }) => <ul className="made" aria-label="Files in this chat">{files.filter((f) => f.state !== 'removed').map((f) => <Made1 key={f.path} task={task} f={f} />)}</ul>
 /// Under the answer only the first few: the panel has them all.

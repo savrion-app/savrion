@@ -36,7 +36,7 @@ function Account({ a, project }: { a: AgentInfo; project: Id }) {
   return <div className="own-c"><span className="drop down"><B k="gho" aria-label={`Account for ${agentName(a.kind)}, ${name}`} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} className={cur ? 'mine' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setOn(!on)}>{name}</B>
     {on && <Menu className="end" label={`Account for ${agentName(a.kind)}`} close={() => setOn(false)} items={eachAccount(a).map((x) => ({ t: accountName(a.kind, x.account), radio: true, on: (x.account ?? '') === cur, do: () => void tell({ cmd: 'account.use', args: { project, agent: a.kind, account: x.account ?? '' } }) }))} />}</span></div>
 }
-const openFolder = (id: Id) => void shell()?.showFolder({ project: id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder'))
+const openFolder = (id: Id) => void shell()?.showFolder({ project: id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true }))
 
 /// Finding a folder that was moved is rare: it waits in a small menu beside Open folder.
 function FolderMore({ find }: { find: () => void }) {
@@ -107,7 +107,7 @@ function More({ p }: { p: P }) {
   useEffect(() => { let on = true; void ask({ cmd: 'project.extras', args: { project: p.id } }).then((r) => { if (on && r.is === 'extras') setX(r.extras) }, () => {}); return () => { on = false } }, [p.id])
   if (!x || (!x.large && !x.inside)) return null
   const what = [x.large && count(x.large, 'large file') + ' only a placeholder', x.inside && count(x.inside, 'project') + ' inside it empty'].filter(Boolean).join(', ')
-  const get = async () => { setRun(true); try { const r = await ask({ cmd: 'project.extras.get', args: { project: p.id, id: `extra-${Date.now().toString(36)}` } }); if (r.is === 'extras') setX(r.extras) } catch (e) { say((e as Problem).text) } finally { setRun(false) } }
+  const get = async () => { setRun(true); try { const r = await ask({ cmd: 'project.extras.get', args: { project: p.id, id: `extra-${Date.now().toString(36)}` } }); if (r.is === 'extras') setX(r.extras) } catch (e) { say((e as Problem).text, { bad: true }) } finally { setRun(false) } }
   return <Line r={{ t: 'Not all files are here', note: `${what}${x.large && !x.lfs ? '. Large files need Git LFS, which isn’t on this computer' : ''}`, icon: 'package',
     ui: x.large && !x.lfs && !x.inside ? <B k="gho" className="end-b" icon="external-link" onClick={() => void shell()?.openUrl('https://git-lfs.com')}>Get Git LFS</B> : <B off={run} onClick={() => void get()}>{run ? 'Getting them' : 'Get them'}</B> }} />
 }
@@ -117,9 +117,9 @@ function Remove({ p, tasks, leave }: { p: P; tasks: number; leave: () => void })
   const [sure, setSure] = useState(false), [busy, setBusy] = useState(false)
   const remove = async () => {
     setBusy(true)
-    try { await ask({ cmd: 'project.remove', args: { project: p.id } }) } catch (e) { setBusy(false); return say((e as Problem).text) }
+    try { await ask({ cmd: 'project.remove', args: { project: p.id } }) } catch (e) { setBusy(false); return say((e as Problem).text, { bad: true }) }
     leave()
-    say(`${p.name} is off the list${tasks ? `, with ${count(tasks, 'task')}` : ''}. The folder stays`, { undo: () => void ask({ cmd: 'project.add', args: { folder: p.folder } }).catch((e: Problem) => say(e.text)) })
+    say(`${p.name} is off the list${tasks ? `, with ${count(tasks, 'task')}` : ''}. The folder stays`, { undo: () => void ask({ cmd: 'project.add', args: { folder: p.folder } }).catch((e: Problem) => say(e.text, { bad: true })) })
   }
   return <section className={cx('pro-danger', sure && 'sure')} aria-label="Remove">
     <div><b>Remove from Savrion</b><p>{sure ? `${shownName(p.name)} and ${tasks ? count(tasks, 'task') : 'its tasks'} leave the list. Your folder, its branches and the chats in it stay, and Undo brings it back.` : 'Your folder, branches and chats stay where they are.'}</p></div>

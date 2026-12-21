@@ -1,4 +1,6 @@
 import { createContext, type PointerEvent as Press, useContext, useLayoutEffect, useRef } from 'react'
+import type { IconName } from './kit/icons'
+import type { Sign } from './kit/kit'
 import type { Id, Task } from './types'
 import { busy, elsewhere, keep, mine, needsYou, sAny, seen, shell, Signal, sTask, sWorld, useSignal, wins, world } from './store'
 
@@ -272,13 +274,18 @@ export const act: {
 
 /// Small words at the bottom. `undo` puts a button next to them, `act` another one such as Try again, and then they stay longer.
 /// A new one with the same `as` takes the place of the last.
-export type Told = { id: number; at: number; text: string; undo?: () => void; act?: { t: string; do: () => void }; as?: string }
+/// `bad`: something didn't work. It stays longer, and only 10 seconds, its own button or other errors take it away.
+/// `mark`: a sign in front. `mute`: a screen reader hears it another way.
+export type Told = { id: number; at: number; text: string; undo?: () => void; act?: { t: string; icon?: IconName; do: () => void }; as?: string; bad?: boolean; mark?: Sign; mute?: boolean }
 export const sToast = new Signal()
 export let told: Told[] = []
 let tolds = 0
-export function say(text: string, o: { undo?: () => void; act?: Told['act']; as?: string } = {}) {
-  // Only what still has a button stays next to something new.
-  told = [...told.filter((t) => (t.undo || t.act) && (!o.as || t.as !== o.as)), { id: ++tolds, at: Date.now(), text, ...o }].slice(-3); sToast.fire()
+export function say(text: string, o: Omit<Told, 'id' | 'at' | 'text'> = {}) {
+  // Only an error and what still has a button stay next to something new. The same error twice is one.
+  told = [...told.filter((t) => (t.undo || t.act || t.bad) && (!o.as || t.as !== o.as) && !(t.bad && t.text === text)), { id: ++tolds, at: Date.now(), text, ...o }]
+  // Three at most, but only another error pushes out an error.
+  if (told.length > 3) { const out = told.slice(0, -1).find((t) => !t.bad) ?? (o.bad && told[0]); told = told.filter((t) => t !== out) }
+  sToast.fire()
 }
 export function unsay(id: number) { if (told.some((t) => t.id === id)) { told = told.filter((t) => t.id !== id); sToast.fire() } }
 export function unsayAs(as: string) { if (told.some((t) => t.as === as)) { told = told.filter((t) => t.as !== as); sToast.fire() } }

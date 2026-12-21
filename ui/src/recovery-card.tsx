@@ -67,12 +67,12 @@ function putBack(c: Copy) {
   const now = box?.current() ?? draft('new'), f = files(c), w = c.where
   if (w?.agent && !samePlace(w, box?.where.current ?? draftDestination())) {
     if (now.text.trim() || now.files.length || readSchedule()) {
-      say('The box has another message for a different place. Send or clear it first, your copy stays here')
+      say('The box has another message for a different place. Send or clear it first, your copy stays here', { bad: true })
       return false
     }
     const there = { agent: w.agent, model: w.model ?? null, effort: w.effort ?? null, setting: w.setting, account: w.account ?? '', project: w.project ?? '', works: w.works, fake: w.fake ?? world.agents.some(a => a.kind === 'fake') }
     if (!store('new', { text: c.text, files: f, texts: {}, born: null }, undefined, true, there)) {
-      say('Couldn’t put it back, the disk may be full. Your copy stays here')
+      say('Couldn’t put it back, the disk may be full. Your copy stays here', { bad: true })
       return false
     }
     removeCopy(c)
@@ -87,7 +87,7 @@ function putBack(c: Copy) {
   const back = { text: c.text, files: f, texts: {}, born: now.born, helper: now.helper }
   const text = c.text && now.text.trim() ? joined(c.text, now.text) : c.text || now.text
   if (!store('new', { ...now, text, files: [...new Set([...f, ...now.files])] }, undefined, true)) {
-    say('Couldn’t put it back, the disk may be full. Your copy stays here')
+    say('Couldn’t put it back, the disk may be full. Your copy stays here', { bad: true })
     return false
   }
   // A scheduled draft keeps its time: add at the end there instead.
@@ -122,7 +122,7 @@ export function plan(c: Copy, found: Task | null | undefined, target: Task | und
       main: { t: 'Add to the task', icon: 'arrow-right', do: () => {
         if (giveBack(target.id, c.text, files(c), true)) { removeCopy(c); go({ at: 'chat', task: target.id }); return true }
         // It can be pressed again once there's room.
-        say('Couldn’t add it, the disk may be full. Your copy stays here')
+        say('Couldn’t add it, the disk may be full. Your copy stays here', { bad: true })
         return false
       } } }
   }

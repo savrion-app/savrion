@@ -36,7 +36,14 @@ await withEdge(async p => {
   await start(false)
   assert.equal(await read(0), 'false')
   await toggle(0, true)
-  for (let i = 1; i <= 5; i++) assert.equal(await read(i), 'false', labels[i] + ' requires opt-in')
+  // On without any alert chosen would stay silent, so the first click also chooses the three that matter most.
+  await until(p, `document.querySelector('${selector(3)}')`, 'the choices')
+  assert.deepEqual([await read(1), await read(2), await read(3), await read(4), await read(5)], ['true', 'true', 'true', 'false', 'false'])
+  await expected(['asked', 'done', 'failed'])
+  // Off again one by one. Then on with none stays what it is: nothing changes by itself.
+  for (const i of [1, 2, 3]) await toggle(i, false)
+  await expected([])
+  for (let i = 1; i <= 5; i++) assert.equal(await read(i), 'false', labels[i] + ' is off')
   // The same row as every setting: the name first, no picture in front, the switch on the right edge.
   const events = await p.run(() => [...document.querySelectorAll('[aria-label="Notifications"] .ln')].map(row => ({
     name: row.querySelector('.ln-t b').innerText,
@@ -68,8 +75,8 @@ await withEdge(async p => {
   const description = i => p.run(`document.getElementById(document.querySelector('${selector(i)}').getAttribute('aria-describedby'))?.textContent ?? ''`)
   assert.match(await description(0), /Muting keeps your choices/)
   assert.match(await description(5), /first time/i)
-  await expected([])
-  await toggle(1, true); await toggle(3, true)
+  await expected(['asked', 'done', 'failed'])
+  await toggle(2, false)
   await toggle(0, false); await expected([])
   assert.deepEqual(await p.run(() => window.forbidden), [])
   await start(true)

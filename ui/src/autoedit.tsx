@@ -186,7 +186,7 @@ export function Edit({ a, from, back }: { a: Automation | null; from?: AutoPlan;
 
   const missing = !d.text.trim() ? 'Write what the agent should do' : !p ? 'Choose a project' : d.first !== null && !d.first.trim() ? 'Write the command that looks first' : null
   const save = (on: boolean, then?: (a: Automation) => void) => {
-    if (missing) return say(missing)
+    if (missing) return say(missing, { bad: true })
     once(async () => {
       const r = await tell({ cmd: 'auto.set', args: { id: a?.id ?? null, plan: { ...d, first: d.first?.trim() || null, name: d.name.trim() || nameOf(d.text), after_plan: d.setting === 'plan_first' ? a?.plan.after_plan ?? afterPlan(own.of(d.project).setting) : null }, on } })
       if (r?.is !== 'auto') return

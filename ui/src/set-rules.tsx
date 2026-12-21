@@ -11,7 +11,7 @@ import './set-rules.css'
 /// Settings, Rules: what agents follow, and where each rule comes from. Yours: Savrion gives them along with your next message.
 /// The project's: CLAUDE.md and AGENTS.md in its folder, which the agents read by themselves.
 
-const keepThem = (rules: HouseRule[]) => setRules(rules).catch((p: Problem) => say(p.text))
+const keepThem = (rules: HouseRule[]) => setRules(rules).catch((p: Problem) => say(p.text, { bad: true }))
 const where = (r: HouseRule, name: (id: Id) => string | undefined) => (!r.projects.length ? 'All projects' : r.projects.map((id) => name(id) ?? 'a project that isn’t in the list').join(', '))
 /// Things people often say in every task. Only a start: a click puts it in the box, and you still choose to keep it.
 const IDEAS = ['Write commit messages in English', 'Ask me before you add a new library', 'Keep answers short, and say what you changed']
@@ -77,7 +77,7 @@ export function Rules({ project }: { project?: Id }) {
 /// The rules files of one project, with who reads them.
 function Files({ p, i, alone }: { p: Project; i: number; alone: boolean }) {
   const { files, problem } = useRuleFiles(p.id)
-  const show = (path?: string) => void shell()?.showFolder({ project: p.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder'))
+  const show = (path?: string) => void shell()?.showFolder({ project: p.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true }))
   return <div className="rul-pro" style={{ '--i': i } as object}>
     {!alone && <div className="rul-pro-h"><b title={p.folder}>{shownName(p.name)}</b><small title={p.folder}>{shownName(p.folder)}</small></div>}
     {problem ? <p className="rul-none"><Icon n="triangle-alert" z={14} />The file names of {shownName(p.name)} can’t be read now. {problem.text}</p>

@@ -104,8 +104,9 @@ for (const [platform, root] of [['Linux x86_64', 'pic://localhost/'], ['MacIntel
     assert.equal(link.picture(data + '/files/F2/photo #1%.png'), root + 'files/F2/photo%20%231%25.png')
     assert.equal(link.picture(data + '/copies/T1/docs/café.webp'), root + 'copies/T1/docs/caf%C3%A9.webp')
     assert.equal(link.picture('docs/first #1.jpg', 'T1'), root + 'copies/T1/docs/first%20%231.jpg')
-    for (const name of ['../other.png', '.git/x.png', 'http://elsewhere/x.png', 'hidden.svg', '/tmp/x.png'])
+    for (const name of ['../other.png', '.git/x.png', 'http://elsewhere/x.png', '/tmp/x.png', 'page.svg.html'])
       assert.equal(link.picture(name, 'T1'), null)
+    assert.equal(link.picture('art/logo.svg', 'T1'), root + 'copies/T1/art/logo.svg')
     assert.equal(link.picture('/foreign/files/F2/photo.png'), null)
   })
 }

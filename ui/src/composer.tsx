@@ -57,7 +57,7 @@ type Props = {
   /// The part of the question that is open now. `free`: words can be its answer.
   asks?: { key: string; free: boolean } | null
   /// Enter in an empty box, for the answer that is selected.
-  empty?: () => void; arrows?: (d: 1 | -1) => boolean; last?: () => string | undefined
+  empty?: () => void; arrows?: (d: 1 | -1) => boolean; /** What you sent before, the newest is 1. */ last?: (n: number) => string | undefined
 }
 
 /// What isn't sent yet. `born`: the question that was open when you began, because only then it can be the answer to it.
@@ -84,7 +84,7 @@ function failedSave(id: string) {
 }
 export function savePageNotes(id: string, add: () => Promise<boolean>) {
   if (pageNotes.has(id)) { say('Still saving the previous page notes'); return }
-  pageNotes.set(id, add().catch(() => { say('Couldn’t add the page notes'); return false })
+  pageNotes.set(id, add().catch(() => { say('Couldn’t add the page notes', { bad: true }); return false })
     .then(ok => ok || failedSave(id)).finally(() => pageNotes.delete(id)))
 }
 // A returning window owns the latest draft. Its saved copy includes any unconfirmed text.
@@ -254,7 +254,7 @@ async function flushBeforeMove(id: string) {
     boxes.get(id)?.flush()
     const note = pageNotes.get(id), files = [...savingFiles].filter(([, task]) => task === id).map(([file]) => file)
     if (!note && !files.length) {
-      if (unsaved.has(id)) say('Couldn’t save the draft in this chat')
+      if (unsaved.has(id)) say('Couldn’t save the draft in this chat', { bad: true })
       return !unsaved.has(id)
     }
     const saved = await Promise.allSettled([note, ...files])
@@ -270,13 +270,16 @@ export function giveBack(id: string, text: string, files: string[], durable = fa
 onMoment.unsent = (task, text, files) => {
   if (elsewhere(task)) return false
   const saved = giveBack(task, text, files, true)
-  say(saved ? 'Your message wasn’t read. It’s back in the box' : 'Your message wasn’t read. Savrion couldn’t save it in the box')
+  say(saved ? 'Your message wasn’t read. It’s back in the box' : 'Your message wasn’t read. Savrion couldn’t save it in the box', { bad: true })
   return saved
 }
 
-/// On its own or first, these always stop an agent that works. A few more words belong to it, such as "stop editing".
-const STOP = /^\s*(stop|cancel|wait|pause|halt|hold on)(?![\p{L}\p{N}_-])/iu
-export const stops = (text: string): 'alone' | 'first' | null => (!STOP.test(text) ? null : text.trim().split(/\s+/).length <= 3 ? 'alone' : 'first')
+/// These stop an agent that works. Only alone, with a few words that change nothing about them: "cancel button broken" and "wait for
+/// the tests" are messages. `first`: a clear stop such as "Stop! Never touch the refund flow", which stops and is sent at once.
+const STOP = /^\s*(?:please\s+)?(?:(?:stop|cancel|pause|halt)(?:\s+(?:stop|it|that|this|now|right now))*|(?:wait|hold on)(?:\s+(?:now|a (?:moment|second|sec|minute)))?)(?:,?\s+please)?\s*(?:[.!…]*\s*$|(?:!+|\.)\s+)/iu
+/// "Stop deleting my files" and "wait, not that one" can't wait either. Taken wrongly it costs little: the message still goes, only sooner.
+const NOW = /^\s*(?:(?:no|please),?\s+)?(?:(?:stop|halt|wait|hold on)\s*(?:,|[-–—]+\s)|stop\s+\p{L}+ing(?![\p{L}\p{N}_-]))/iu
+export const stops = (text: string): 'alone' | 'first' | null => { const m = STOP.exec(text); return m ? (m[0].length === text.length ? 'alone' : 'first') : NOW.test(text) ? 'first' : null }
 /// Longer pasted texts become a chip, in lines or in signs: one line of a few MB would stop the window.
 const LONG = 40, SIGNS = 20_000
 
@@ -306,7 +309,7 @@ export function Composer(p: Props) {
         replacingSchedule = undefined
       } else {
         unsaved.set(p.id, dirty ? d.current : null)
-        say('Another window changed this draft. Copy your words before leaving')
+        say('Another window changed this draft. Copy your words before leaving', { bad: true })
       }
       return false
     }
@@ -321,8 +324,8 @@ export function Composer(p: Props) {
   if (helper && world.ready && !validHelper(helper, p.value.agent, p.accounts?.of(p.value.agent) ?? '')) setHelper(null)
   const [hold, putHold] = useState<Hold | null>(() => composing(p.id) || (newTask && replacingSchedule) ? null : newTask ? readSchedule()?.hold ?? null : keep.get(holdKey, null))
   const setHold = (h: Hold | null) => {
-    if (h && d.current.damaged) { say('Check your attachments first'); return }
-    if (newTask ? !persist(h) : !keep.set(holdKey, h)) { say('Couldn’t save this time. Try again'); return }
+    if (h && d.current.damaged) { say('Check your attachments first', { bad: true }); return }
+    if (newTask ? !persist(h) : !keep.set(holdKey, h)) { say('Couldn’t save this time. Try again', { bad: true }); return }
     putHold(h)
   }
   useEffect(() => { if ((menu || open || hold) && !lists) void readLists().then(again, () => {}) }, [menu, open, hold])
@@ -378,7 +381,7 @@ export function Composer(p: Props) {
   /// Enter waits for this box. A restart also waits for files in other boxes.
   const later = (f: Promise<string | null>, asText?: string) => {
     const origin = where.current
-    const x = f.catch(() => { say('Couldn’t read this file. Try adding it again'); return null }).then((path) => {
+    const x = f.catch(() => { say('Couldn’t read this file. Try adding it again', { bad: true }); return null }).then((path) => {
       // Enter can be waiting in a remounted box, or on an earlier, slower paste.
       // Remember failures even after the failed promise leaves the wait list.
       if (!path && !asText) {
@@ -409,7 +412,7 @@ export function Composer(p: Props) {
   // A file can finish saving before the next render replaces its progress chip.
   const hasInput = () => adding.current.size || d.current.files.length || d.current.text.trim()
   const send = async (when: When, answer = false) => {
-    if (d.current.damaged) { say('Check your attachments first'); return }
+    if (d.current.damaged) { say('Check your attachments first', { bad: true }); return }
     if (sending.current || pending.has(p.id) || !hasInput()) return
     // Nothing can go there now. The screen says why at once, and the draft stays as it is: no send waits in between
     // that would swallow the next Enter or close a menu opened to choose again.
@@ -419,11 +422,11 @@ export function Composer(p: Props) {
     if (word && p.stop && (p.run || p.asks)) {
       if (word === 'alone') { put({ text: '' }); p.stop(); return }
       when = 'now'
-    } else if (word && /^\W*\p{L}+( on)?\W*$/u.test(d.current.text)) { put({ text: '' }); say('Nothing is running'); return }
+    } else if (word === 'alone') { put({ text: '' }); say('Nothing is running'); return }
     sending.current = true
     if (newTask && !follow) {
       try { follow = await import('./follow-start') }
-      catch { sending.current = false; say('Couldn’t open the message editor. Try again'); return }
+      catch { sending.current = false; say('Couldn’t open the message editor. Try again', { bad: true }); return }
       // A file that arrives meanwhile changes the draft. Enter still sends what stands there then, as it does after waiting for files below.
       if (gone.current) { sending.current = false; return }
     }
@@ -435,17 +438,17 @@ export function Composer(p: Props) {
     const was = d.current, waits = hold
     if (gone.current || !hasInput()) { sending.current = false; return }
     if (failures !== failedFiles.current) {
-      sending.current = false; say('A file couldn’t be added. Check your message before sending again'); return
+      sending.current = false; say('A file couldn’t be added. Check your message before sending again', { bad: true }); return
     }
     if (helper !== latestHelper.current || (helper && !validHelper(helper, p.value.agent, p.accounts?.of(p.value.agent) ?? ''))) {
-      sending.current = false; say('Check the subagent model before sending'); return
+      sending.current = false; say('Check the subagent model before sending', { bad: true }); return
     }
     if (target !== destination.current) {
-      sending.current = false; say('Check the destination and settings before sending'); return
+      sending.current = false; say('Check the destination and settings before sending', { bad: true }); return
     }
     if (waits && !waits.limit && !(Date.parse(waits.until ?? '') > Date.now())) { sending.current = false; say('Choose a new time or select Don’t wait'); return }
-    if (newTask && readSchedule()?.hold?.until !== waits?.until) { sending.current = false; say('The time changed in another window. Check your draft'); return }
-    if (!save()) { sending.current = false; say('Savrion couldn’t save this draft. Copy it somewhere safe before closing'); return }
+    if (newTask && readSchedule()?.hold?.until !== waits?.until) { sending.current = false; say('The time changed in another window. Check your draft', { bad: true }); return }
+    if (!save()) { sending.current = false; say('Savrion couldn’t save this draft. Copy it somewhere safe before closing', { bad: true }); return }
     // The box is empty at once. If the engine says no, your words come back.
     put({ text: '', files: [], texts: {}, damaged: undefined }); sent(p.id); setFull(false); setOpen(null); setMenu(null); if (waits) putHold(null)
     // Overview and New task share this draft, even while the first send is pending.
@@ -576,6 +579,8 @@ export function Composer(p: Props) {
 
   /// The browser undoes first, right after this key. When it had nothing, an earlier version comes back.
   const undid = useRef(false)
+  /// How far back you are in what you sent, and what stood there. Once you change it, it's a draft like any other.
+  const past = useRef({ n: 0, text: '' }).current
   const undo = (back: boolean) => {
     undid.current = false
     setTimeout(() => { if (undid.current || !el.current) return; const t = other(p.id, d.current.text, back); if (t !== null) { toEnd.current = true; put({ text: t }, 'undone') } })
@@ -588,9 +593,14 @@ export function Composer(p: Props) {
       e.preventDefault()
       if (!hasInput()) { if (!e.ctrlKey && !e.altKey && !e.repeat) p.empty?.(); return }
       void send(!p.run && !p.asks ? 'now' : e.ctrlKey ? 'now' : e.altKey ? 'when_done' : 'after_step')
-    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !text && !e.altKey && !e.ctrlKey) {
-      if (p.arrows?.(e.key === 'ArrowUp' ? -1 : 1)) e.preventDefault()
-      else if (e.key === 'ArrowUp') { const l = p.last?.(); if (l) { e.preventDefault(); write(l) } }
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.ctrlKey && !e.shiftKey) {
+      const d = e.key === 'ArrowUp' ? 1 : -1, { value: v, selectionStart: at } = e.currentTarget
+      if (text !== past.text) past.n = 0
+      // With words of your own, or the cursor inside older ones, the arrows only move the cursor.
+      if (text && (!past.n || at % v.length)) return
+      const n = past.n + d, l = n > 0 ? p.last?.(n) : ''
+      if (!past.n && p.arrows?.(d < 0 ? 1 : -1)) e.preventDefault()
+      else if (n >= 0 && l !== undefined) { e.preventDefault(); past.n = n; write(past.text = l) }
     }
   }
   const pasted = (e: React.ClipboardEvent) => {
@@ -611,7 +621,7 @@ export function Composer(p: Props) {
     where.current = { agent, model, effort, setting, account: account ?? '', project: p.draftProject ?? p.project ?? '', works: p.draftWorks, fake: world.agents.some((a) => a.kind === 'fake') }
     // Keep the choice in the same scheduled record as the words and time.
     d.current = { ...d.current, helper: helper ?? undefined }
-    if ((some || (hold && !pending.has(p.id))) && !save()) say('Couldn’t save this draft. Copy it somewhere safe before closing')
+    if ((some || (hold && !pending.has(p.id))) && !save()) say('Couldn’t save this draft. Copy it somewhere safe before closing', { bad: true })
   }, [p.id, some, helper, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, world.agents.length])
   const seen = agent && asAccount(agent, account), model = modelLabel(p.value.agent, p.value.model, p.value.effort, seen) || agentName(p.value.agent)
   // In the box: the agent's logo, then "Opus 5.5 · High" in plain words.

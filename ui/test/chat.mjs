@@ -198,6 +198,9 @@ await withEdge(async (p) => {
       if (then) assert.ok(await p.run((x) => [...document.querySelectorAll('.bubble')].some((b) => b.textContent === x), then)); else assert.match(t, /You stopped Claude/)
     }
     await open('?full&still', 'Where do'); await p.type('stop'); await p.key('Enter'); await wait(150); assert.match(await text(), /Nothing is running/)
+    // A sentence that only begins with such a word is a message like any other, and the agent goes on.
+    await open('?full&speed=3', 'Upgrade'); await p.type('cancel button broken'); await p.key('Enter'); await p.run(unfold); await until(p, has('cancel button broken'), 'the message waits or is sent')
+    assert.equal(await box(), ''); assert.doesNotMatch(await text(), /You stopped Claude/)
   })
   await test('pasted pictures and long texts', async () => {
     await open('?full&still', 'Where do'); await paste({ picture: true }); await until(p, `document.querySelector('.box .chip img')?.complete && document.querySelector('.box .chip img').naturalWidth === 10`, 'the small picture')
@@ -212,8 +215,8 @@ await withEdge(async (p) => {
     const pics = () => p.run(() => ({ head: document.querySelector('.pic header')?.innerText.replace(/\s+/g, ' ').trim(), notes: [...document.querySelectorAll('.pic-no, .chip')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()), broken: [...document.images].filter((i) => i.complete && !i.naturalWidth).length, srcs: [...document.images].map((i) => i.src) }))
     await until(p, `[...document.querySelectorAll('.pic-t img')].filter((i) => i.complete && i.naturalWidth > 0).length === 4 && document.body.innerText.includes('can’t be loaded')`, 'the small pictures')
     let a = await pics()
-    // Gone, outside the copy, out of it with .., and SVG: a name and a quiet note. Never a broken picture, never an address of something else.
-    for (const n of ['moved-away.png can’t be loaded', 'private.png not shown here', 'reference.png not shown here', 'logo.svg not shown here']) assert.ok(a.notes.includes(n), n)
+    // Gone, outside the copy and out of it with ..: a name and a quiet note. Never a broken picture, never an address of something else.
+    for (const n of ['moved-away.png can’t be loaded', 'private.png not shown here', 'reference.png not shown here', 'logo.svg can’t be loaded']) assert.ok(a.notes.includes(n), n)
     assert.ok(a.notes.includes('old-guide.png'), 'a picture from elsewhere on the computer is a plain file'); assert.equal(a.broken, 0)
     assert.ok(a.srcs.filter((s) => !s.startsWith('data:')).every((s) => !/sam|\.\.|%2e/i.test(s)), a.srcs.join(' ').slice(0, 300))
     await press('.pic-t'); await until(p, `document.querySelector('.pic img')?.naturalWidth > 0`, 'the large picture'); assert.equal((await pics()).head, 'start-night.png 2 of 5')
@@ -255,6 +258,10 @@ await withEdge(async (p) => {
     await p.key('Enter'); await wait(200); assert.equal(await p.run(() => !!document.querySelector('.write')), false); assert.equal(await box(), '')
   })
   await test('Ctrl End moves the cursor', async () => {
+    // With nothing in the box Ctrl End goes to the end of the chat, and the cursor stays in the box.
+    await open('?many&still', 'Ten thousand'); const low = () => p.run(() => { const b = document.querySelector('.scroll[data-chat], [data-chat]'); return b.scrollHeight - b.scrollTop - b.clientHeight })
+    await p.run(() => document.querySelector('.box textarea').focus()); for (let i = 0; i < 4; i++) { await p.key('PageUp'); await wait(150) }
+    assert.ok(await low() > 500, 'scrolled up'); await p.key('End', { ctrl: true }); await until(p, () => { const b = document.querySelector('[data-chat]'); return b.scrollHeight - b.scrollTop - b.clientHeight < 40 }, 'the end of the chat', 5000); assert.ok(await inBox())
     await open('?full&still', 'Where do'); await p.type('one\ntwo\nthree'); await p.run(() => document.querySelector('.box textarea').setSelectionRange(0, 0)); await p.key('End', { ctrl: true }); await wait(50)
     assert.equal(await p.run(() => document.querySelector('.box textarea').selectionStart), 13)
   })

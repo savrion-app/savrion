@@ -22,5 +22,5 @@ export async function editAt(task: string, path: string, at: { line?: number | n
   if (!s?.openEditor) return
   let line = at.line ?? null
   if (!line && at.changed) line = await ask({ cmd: 'task.diff', args: { task, file: path, from: null } }).then((a) => (a.is === 'text' ? firstChanged(a.text) : null), () => null)
-  await s.openEditor({ task, path, ...(line ? { line } : {}) }).catch((e: { text?: string }) => say(e?.text ?? 'Couldn’t open the file'))
+  await s.openEditor({ task, path, ...(line ? { line } : {}) }).catch((e: { text?: string }) => say(e?.text ?? 'Couldn’t open the file', { bad: true }))
 }
