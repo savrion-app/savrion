@@ -117,6 +117,8 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
   }, [])
   // The chosen one is in view when it opens, and typing goes to the search at once.
   useLayoutEffect(() => {
+    // On the page of the four choices the focus goes to the chosen one, so it isn't lost with the row that opened it.
+    if (page === 'mode') { if (mode?.page !== 'mode') box.current?.querySelector<HTMLElement>('.mode.on, .mode')?.focus(); return }
     if (page !== 'models') return
     const s = scroller.current, on = s?.querySelector<HTMLElement>('[aria-selected=true]')
     if (s && on && on.offsetTop + on.offsetHeight > s.clientHeight) s.scrollTop = on.offsetTop - s.clientHeight / 3
