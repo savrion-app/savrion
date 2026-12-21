@@ -1,0 +1,16 @@
+/* Saved resets of a plan: the line under it, and the question before one is used. */
+.rs-l { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-3); margin: calc(-1 * var(--sp-1)) 0 var(--sp-3) calc(140rem + var(--sp-4)); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--s) }
+.rs-l > span { flex: 1 1 180rem; min-width: 0; overflow-wrap: anywhere } .rs-l > .b { margin-right: calc(-1 * var(--sp-2)) }
+.set-page .rs-l + .plan { border-top: 1px solid var(--l) }
+.rs-m { margin: 0; padding: 0 0 var(--sp-1) calc(var(--sp-2) + 24rem) } .rs-m > span { flex-basis: 120rem; white-space: pre-line } .rs-m > .b { margin-right: 0 }
+@container set (width < 620rem) { .rs-l { margin-left: 0 } }
+
+.dialog.rs-d { width: 480rem } .rs-d > p { font-size: var(--fs-2); line-height: var(--lh-2) } .dialog > p.rs-w { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; overflow-wrap: anywhere } .rs-w > :first-child { flex: none } .rs-w b { min-width: 0 }
+.dialog > p.rs-s { display: flex; align-items: center; gap: var(--sp-2) } .rs-d > p:empty { display: none }
+.rs-u { list-style: none; margin: var(--sp-4) 0; padding: 0; display: grid; gap: var(--sp-3) }
+.rs-u li { display: grid; grid-template-columns: minmax(64rem, auto) minmax(0, 1fr) auto; align-items: center; gap: 2px var(--sp-3) } .rs-u b { font-weight: var(--fw-2); overflow-wrap: anywhere } .rs-u span { color: var(--s); font-variant-numeric: tabular-nums } .rs-u small { grid-column: 1 / -1; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
+.rs-b { display: block; height: 4px; border-radius: var(--rd-round); background: var(--f); overflow: hidden } .rs-b > i { display: block; height: 100%; border-radius: inherit; background: var(--s) } .rs-b.soon > i { background: var(--amf) } .rs-b.full > i { background: var(--red) }
+.dialog > p.rs-n { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--rd-2); background: var(--r); color: var(--t) } .rs-n .i { flex: none; margin-top: 2px; color: var(--s) }
+.rs-r { margin-top: var(--sp-3); color: var(--s) } .rs-r summary { cursor: pointer; border-radius: var(--rd-1); min-height: 24px } .rs-r .raw { max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere }
+@media (forced-colors: active) { .rs-b { border: 1px solid CanvasText } .rs-b > i { forced-color-adjust: none; background: CanvasText } }
+.rs-a { padding: 0; border: 0; border-radius: var(--rd-1); background: none; font: inherit; color: var(--t); text-decoration: underline; text-underline-offset: 2px; cursor: pointer }

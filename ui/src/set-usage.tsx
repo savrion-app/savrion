@@ -11,6 +11,7 @@ import { openTask } from './ui'
 import { limitNow, useUsageNow } from './usage'
 import { limitHead } from './usage-head'
 import { UsageGraph } from './usage-graph'
+import { SavedResets } from './resets'
 import './set-meters.css'
 
 /// Settings, Usage: how full your plans are, your own limits, where this window goes, and what used them. The answer comes first.
@@ -70,7 +71,7 @@ export function Usage() {
   return <div className="set-in use-p">
     <section aria-label="Plans"><div className="use-h"><h2 title="Reported by each agent. Savrion doesn’t buy extra usage">Accounts</h2></div>
       {listed.length ? <>
-        {listed.map((a) => <Plan key={rateKey(a)} a={a} />)}
+        {listed.map((a) => <Fragment key={rateKey(a)}><Plan a={a} /><SavedResets a={a} /></Fragment>)}
       </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : 'No agent is installed yet.'}</p>}
     </section>
     <Caps />

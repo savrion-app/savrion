@@ -797,7 +797,12 @@ impl Worker {
         if let Some(one) = &account {
             how.env.extend(agents::account_env(one.agent, &one.folder));
         }
-        if let Some(full) = crate::pretend::for_agent(&self.e.pretend).filter(|_| self.e.fake) {
+        // A test that brings a pretend Codex steers the plan of its tasks with that.
+        let plan = match self.task.agent == AgentKind::Codex && self.e.resets.pretend().is_some() {
+            true => self.e.limits(self.task.agent, &self.task.account),
+            false => self.e.pretend.clone(),
+        };
+        if let Some(full) = crate::pretend::for_agent(&plan).filter(|_| self.e.fake) {
             how.env.push(("SAVRION_FAKE_FULL".into(), full));
         }
         let (e, chat) = (self.e.clone(), self.task.chat.clone());
@@ -1532,6 +1537,12 @@ impl Worker {
         self.give_back();
         self.state(TaskState::Failed, Some(p.clone()));
         self.stopped_by_limit(&p);
+        if p.kind == ProblemKind::PlanLimit {
+            // Whether a saved reset can help is asked now, when it matters.
+            let (e, agent) = (self.e.clone(), self.task.agent);
+            let account = self.task.account.clone();
+            tokio::spawn(async move { e.resets.refresh(&e, agent, account).await });
+        }
         self.count_if_copied();
         // The old agent ended anyway, so the move goes on. After a used-up plan the new agent goes on too.
         if let Some((agent, model, to)) = self.moving.take() {
@@ -2723,6 +2734,10 @@ impl Worker {
             TaskSolveBack { .. } => return self.solve_back(to),
             TaskClashes { found, .. } => {
                 self.heard_clash(found);
+                Ok(Reply::Done)
+            }
+            TaskLifted { limits, .. } => {
+                self.lifted(&limits);
                 Ok(Reply::Done)
             }
             TaskStands { head, behind, .. } => {

@@ -1,3 +1,4 @@
+import { resetsDemo } from './demo-resets'
 import type { Account, AgentInfo, Brought, BroughtItem, Cap, Change, Id, Question, Reply, Request, Task, UsageLimit, World } from './types'
 
 /// More than one account, limits that the user set, and what a project brings. Like demo.ts it's never part of the real app.
@@ -33,6 +34,7 @@ export function accountsDemo({ on, wait, no, long, changes, world, agents, id, s
   }
   let caps: Cap[] = on('caps') || on('capped') ? [{ id: 'cap1', agent: 'claude', unit: 'tokens', per: 'day', amount: 200_000, used: 146_200, more: 0 }, { id: 'cap2', agent: 'codex', unit: 'percent', per: 'week', limit: '5 hours', amount: 90, used: 91, more: 0 }, { id: 'cap3', agent: null, unit: 'tokens', per: 'task', amount: 1_500_000, used: null, more: 0 }] : []
   let gone: { agent: string; a: Account } | null = null
+  const resets = resetsDemo({ on, wait, no, changes, world, agents, set })
   const show = (): Reply => { changes({ is: 'agents', agents: [...agents] }); return { is: 'agents', agents: [...agents] } }, showCaps = () => changes({ is: 'caps', caps: [...caps] })
   const item = (iid: string, name: string, about: string, x: Partial<BroughtItem> = {}): BroughtItem => ({ id: iid, kind: iid.startsWith('server') ? 'server' : 'skill', name: long(name), about: long(about), agents: ['claude'], state: 'asks', runs: [], files: [], no: null, ...x })
   const items: BroughtItem[] = on('brings') || on('brought') ? [
@@ -51,11 +53,14 @@ export function accountsDemo({ on, wait, no, long, changes, world, agents, id, s
     begin() {
       // After the demo has cleared what an earlier start kept.
       if (paces) localStorage.setItem('rates', JSON.stringify({ ...JSON.parse(localStorage.getItem('rates') ?? '{}'), ...paces }))
+      resets.begin()
       if (on('accounts')) of('claude').accounts![0].projects = [first()!].filter(Boolean)
       const t = on('capped') ? world.tasks.find((x) => x.title.startsWith('Fix double charge')) : undefined
       if (t) { const q = asks(); set(t, { state: 'question', question: q, capped: { cap: 'cap1', question: q.id } }) }
     },
     async answer(r: Request, t: Task | undefined): Promise<Reply | null> {
+      const reset = await resets.answer(r)
+      if (reset) return reset
       switch (r.cmd) {
         case 'account.add': {
           const { agent, name, folder, same } = r.args, a = of(agent)

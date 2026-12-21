@@ -9,6 +9,7 @@ import { AgentLogo, B, cx, Icon, Meter, usePop } from './kit/kit'
 import { icons } from './mode'
 import { brief, ModeList } from './modemenu'
 import { keyOf } from './theme'
+import { MenuResets } from './resets'
 import { GetCodex, SignB } from './signs'
 import { agentName, agentPrefs, effortName, modelOf, settingName, useWorld } from './store'
 import type { AgentInfo, Effort, Model } from './types'
@@ -179,6 +180,7 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
             // Each agent: its head, then a list of only its models, so a reader hears a clean list.
             return <div key={a.kind} className="pk-g" role="group" aria-label={agentName(a.kind)} data-agent={a.kind}>
               {accounts && a.accounts?.length ? <><Head a={a} /><AccountLines a={w.agents.find((x) => x.kind === a.kind)!} p={accounts} fixed={fixed} /></> : <Head a={a} />}
+              <MenuResets a={a} />
               {!isReady(a) ? <Fix a={a} />
                 : <div role="listbox" aria-label={`${agentName(a.kind)} models`}>{(a.models.length ? ms : [null]).map((m) => {
                   const on = a.kind === value.agent && (m ? m.id === now?.id : !a.models.length), second = isTwo(a, m), name = m?.name ?? (a.acp ? `Set in ${agentName(a.kind)}` : 'Agent decides')

@@ -1,5 +1,6 @@
 import { tell, useOnce } from './ask'
 import { B, clock } from './kit/kit'
+import { piece } from './part'
 import type { Row, Rows } from './rows'
 import { agentName, type Chat, useTask, world } from './store'
 import type { Task } from './types'
@@ -42,10 +43,13 @@ export function FromChat({ id, task }: { id: string; task: string }) {
   return <>{n && <span className="from-w">{placed(n)}</span>}{t && !t.deleted && <span className="info-b"><B k="gho" h={26} onClick={() => go({ at: 'chat', task: t.id })}>Open the old chat</B></span>}</>
 }
 
-/// Under a task that a limit stopped: wait for it, or give it to another agent.
+const Reset = piece(() => import('./resets').then((m) => m.LimitReset))
+/// Whether a saved reset can help, before what is kept.
+export const LimitResetWords = piece(() => import('./resets').then((m) => m.LimitResetWords))
+/// Under a task that a limit stopped: use a saved reset, wait for it, or give it to another agent.
 export function LimitActs({ task: t }: { task: Task }) {
   const [wait, once] = useOnce(), at = t.goes_on?.at
-  return <>{at ? <B k="gho" off={wait} onClick={() => once(() => setGoesOn(t, false))}>Don’t go on by itself</B> : <B icon="clock" off={wait} onClick={() => once(() => setGoesOn(t, true))}>Go on when it starts again</B>}
+  return <><Reset task={t} />{at ? <B k="gho" off={wait} onClick={() => once(() => setGoesOn(t, false))}>Don’t go on by itself</B> : <B icon="clock" off={wait} onClick={() => once(() => setGoesOn(t, true))}>Go on when it starts again</B>}
     <B icon="bot" aria-haspopup="dialog" onClick={() => going.set({ is: 'hand', task: t.id })}>Hand over</B></>
 }
 export const limitWords = (t: Task) => (t.goes_on?.at ? `${agentName(t.agent)} goes on by itself at ${clock(t.goes_on.at)}, also when you restart Savrion. ` : '')

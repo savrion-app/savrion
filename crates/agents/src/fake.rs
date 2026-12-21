@@ -344,6 +344,13 @@ impl Fake {
             limits: Vec<Limit>,
         }
         let full: Full = serde_json::from_str(&setting(&self.how, "SAVRION_FAKE_FULL")?).ok()?;
+        // A test with a pretend Codex (examples/pretend-codex.rs) starts the limit again there, also while this one runs.
+        let plan = setting(&self.how, "PRETEND_CODEX_HOME")
+            .and_then(|home| std::fs::read(PathBuf::from(home).join("pretend.json")).ok())
+            .and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok());
+        if plan.is_some_and(|p| p["five"].as_f64() < Some(100.0)) {
+            return None;
+        }
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as u64);

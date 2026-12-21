@@ -53,6 +53,7 @@ mod plugins;
 mod pretend;
 mod pulls;
 mod recover;
+mod resets;
 mod rules;
 mod schedule_clock;
 mod setup;

@@ -16,6 +16,8 @@ pub struct Account {
     pub signed_in: Option<bool>,
     pub models: Vec<Model>,
     pub limits: Vec<Limit>,
+    /// See `AgentInfo::resets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub resets: Option<Resets>,
     /// It gets the skills, plugins, rules and tool servers of the usual account, as far as that works.
     pub same: bool,
     pub has: AccountHas,

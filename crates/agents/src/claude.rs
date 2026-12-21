@@ -419,6 +419,7 @@ pub async fn check(env: &[(String, String)]) -> AgentInfo {
         models: vec![],
         subagent_models: vec![],
         limits: vec![],
+        resets: None,
         estimates: vec![],
         key: None,
         old: None,
