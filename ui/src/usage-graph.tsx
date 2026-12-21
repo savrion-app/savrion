@@ -115,7 +115,9 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
   }
   const tip = cur === null ? null : { t: cur, said: events(p, cur, now), rows: p.lines.map((l) => ({ l, at: valueAt(l, cur) })).filter((r) => r.at) }
   // The tooltip goes where the lines aren't: under them on the right (later is higher), else over them on the left (earlier is lower).
-  const right = cur !== null && x(cur) + 12 + 15 * px <= w, place = cur === null ? {} : right ? { left: x(cur) + 12, bottom: h - base } : { right: w - x(cur) + 12, top }
+  // Its width from its longest line: the words of the moment, or a row (key, number, name).
+  const wide = !tip ? 0 : 24 + Math.max(widthOf(tip.said.join(' · '), font, px), ...tip.rows.map(({ l, at: v }) => 22 + widthOf(`~100% ${who(l)}${v!.ahead ? 'at this pace' : ''}`, font, px)))
+  const right = cur !== null && x(cur) + 12 + wide <= w, place = cur === null ? {} : right ? { left: x(cur) + 12, bottom: h - base } : { right: w - x(cur) + 12, top }
 
   // The graph is one picture for a screen reader; the numbers of the moment the arrow keys pick are read from the tooltip, next to it.
   return <div ref={box} className="burn-g"><div className="burn-i" tabIndex={0} role="img" aria-label={`${agentName(p.kind)}: ${said || 'how full this window is'}. The arrow keys give the numbers of each moment`}
@@ -133,7 +135,7 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
         {!l.out && l.ahead.length > 1 && l.ahead.at(-1)!.t === l.reset && <text className="tag soft" x={x(l.reset) - 8} y={y(l.ahead.at(-1)!.v) - 8} textAnchor="end">~{pct(l.ahead.at(-1)!.v)}</text>}
       </g>)}
       {tags.filter((g) => g.lane !== undefined).map((g) => <text key={g.of + g.reset} className={g.reset ? 'tag soft' : 'tag'} x={g.x} y={top - 8 - g.lane! * lane} textAnchor="middle">{g.text}</text>)}
-      {under.map((u) => <text key={u.is + u.t} className={`ax ${u.is}-t`} x={Math.min(x(u.t), w - widthOf(u.text, font, px) / 2)} y={base + lane} textAnchor="middle">{u.text}</text>)}
+      {under.map((u) => <text key={u.is + u.t} className={`ax ${u.is}-t`} x={Math.min(x(u.t), w - widthOf(u.text, font, px) / 2)} y={base + lane + 3} textAnchor="middle">{u.text}</text>)}
       {cur !== null && <g className="cross"><line x1={x(cur)} x2={x(cur)} y1={top} y2={base} />{tip!.rows.map(({ l, at: v }) => <circle key={l.key} className="dot" style={{ color: colour(l) }} cx={x(cur)} cy={y(v!.v)} r={4} />)}</g>}
       <rect className="hit" x={padL} y={0} width={Math.max(0, w - padL - padR)} height={h} onPointerMove={near} onPointerLeave={() => setPick(null)} />
     </svg>}</div>
