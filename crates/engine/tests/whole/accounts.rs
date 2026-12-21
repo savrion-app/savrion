@@ -203,7 +203,9 @@ async fn work_stays_with_its_account_until_the_user_chooses_another() {
     w.ask(add("Own", Some(own.to_string_lossy().into_owned())))
         .await
         .unwrap();
-    w.until("the second", |w| of(w).len() == 1).await;
+    // The one removed above can still be in the list for a moment.
+    w.until("the second", |w| of(w).len() == 1 && of(w)[0].id != work.id)
+        .await;
     let id = of(&w)[0].id.clone();
     w.ask(Call::AccountRemove {
         agent: AgentKind::Claude,
