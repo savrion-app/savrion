@@ -46,7 +46,7 @@
 .pl-st { display: flex; align-items: center; justify-content: flex-end; gap: 7px; min-width: 0; font-size: var(--fs-1); color: var(--s); text-align: right; white-space: nowrap } .pl-st > span { min-width: 0; overflow: hidden; text-overflow: ellipsis } .pl-st.dim { color: var(--d) } .pl-st > .i { flex: none }
 .pl-go { color: var(--q); transition: translate var(--dur-2) var(--ease), color var(--dur-1) } .pl-open:hover .pl-go { translate: 2px; color: var(--s) }
 .pl.off .pl-n b { color: var(--s) } .pl.off .pi { opacity: .72; filter: saturate(.5) }
-.pl-no { width: 32px } .pl-sw { display: grid; justify-items: end } .pl-sw.wait .tog i { animation: pulse 900ms infinite }
+.pl-no { width: 32rem } .pl-sw { display: grid; justify-items: end } .pl-sw.wait .tog i { animation: pulse 900ms infinite }
 .pl-err { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 9px; margin: -4px 0 var(--sp-2) 56rem; font-size: var(--fs-1); color: var(--s); animation: rise var(--dur-2) var(--ease) } .pl-err > span { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere }
 .pl-more { margin: 6px 0 0 -2px; color: var(--s) }
 
