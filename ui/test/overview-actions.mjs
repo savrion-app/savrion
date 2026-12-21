@@ -10,6 +10,8 @@ await withEdge(async p => {
   await until(p, 'document.querySelector(".ov-run .ov-more")', 'in progress')
   const task = '.ov-run:has(.ov-more) .ov-n'
   const check = async (how, height) => {
+    // The actions fade in (120 ms). On a busy computer that can take longer than the wait: read them once it ended.
+    await until(p, `!document.querySelector(${JSON.stringify(task)}).parentElement.querySelector('.ov-more').getAnimations().length`, how + ' actions done fading')
     const state = await p.run(s => {
       const row = document.querySelector(s).parentElement
       const status = row.querySelector('.ov-s'), more = row.querySelector('.ov-more'), time = row.querySelector('.ov-time')

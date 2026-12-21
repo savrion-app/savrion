@@ -30,7 +30,7 @@ import type { AgentKind, Id, Limit, Problem, Project, Question, Task, WorksIn } 
 import { FolderPick, WorksPick } from './where'
 import { away, CHATS, direct, groupOf, placeName } from './works'
 import { accountName, accountOf, eachAccount, rateKey } from './accounts'
-import { fullest, limitNow, pace, validHoldTime } from './usage'
+import { fullest, limitNow, pace, useUsageNow, validHoldTime } from './usage'
 import { act, calm, go, isLight, layerOpen, looked, move, narrow, navigationRequest, openTask, say, useUi, view, waitingTasks } from './ui'
 import { RecoveredStarts } from './start-recovery'
 
@@ -281,7 +281,7 @@ function LimitActs({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
 }
 /// The line of a plan that runs out. It follows every task, so a move that waits shows at once.
 function LimitLine({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
-  useSignal(sAny)
+  useSignal(sAny); useUsageNow()
   return <Strip k={':limit' + planKey(a, acc)} icon={<span><Meter p={l.used} z={16} tone={l.used >= 100 ? 'full' : 'soon'} /></span>} title={headOf(a, l, acc)} text={movingOf(a, acc) || roomOf(a, l)}><LimitActs a={a} l={l} acc={acc} /></Strip>
 }
 /// An automation that failed before it had a task, or that Savrion switched off. One with a task stands above already, with that task.

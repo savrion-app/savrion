@@ -1,11 +1,30 @@
 import { clock, took } from './kit/kit'
 import { rateKey, type Seen } from './accounts'
-import { agentName, keep } from './store'
+import { agentName, keep, Signal, useSignal } from './store'
 import type { AgentInfo, Limit } from './types'
 
 /// How much of a plan is used. The fullest limit counts, and a number from before the last reset isn't true anymore.
 const current = (l: Limit) => !l.resets || Date.parse(l.resets) > Date.now()
 export const fullest = (a: Pick<Seen, 'limits'>): Limit | null => a.limits.filter(current).sort((x, y) => y.used - x.used)[0] ?? null
+
+/// One clock for every place that shows usage, on the whole minute: the sidebar, the menus, Agents, Overview and Usage say the
+/// same minute, also when they are drawn at different moments. It moves on at the next whole minute, only while something shows it.
+export const sMinute = new Signal()
+let minute = 0, ears = 0, tick: ReturnType<typeof setTimeout> | undefined
+const listen = sMinute.sub
+sMinute.sub = (f) => {
+  const off = listen(f); ears++
+  if (tick === undefined) { minute = whole(); next() }
+  return () => { off(); ears--; if (!ears) { clearTimeout(tick); tick = undefined; minute = 0 } }
+}
+const whole = () => Math.floor(Date.now() / 60_000) * 60_000
+function next() { tick = setTimeout(() => { tick = undefined; minute = whole(); if (ears) { next(); sMinute.fire() } else minute = 0 }, 60_000 - (Date.now() % 60_000) + 20) }
+/// Now for usage, on the whole minute. Without anything that shows it, each read is fresh.
+export function usageNow() {
+  return ears && minute ? minute : whole()
+}
+/// Draws again when the minute of usageNow moves on.
+export const useUsageNow = () => { useSignal(sMinute); return usageNow() }
 
 /// The first number seen of each limit since it last started again. The speed since then says when it runs out.
 /// Read when first needed, so that what was kept before the start counts.
@@ -14,7 +33,7 @@ let kept: Rates | null = null
 const rates = () => (kept ??= keep.get<Rates>('rates', {}))
 /// How fast a limit fills, from the first number seen since it last started again.
 /// `out`: when it runs out at that speed, if before the reset. `known`: the speed is known well enough to say it lasts.
-export function pace(kind: string, l: Limit, now = Date.now()): { out: number | null; known: boolean } {
+export function pace(kind: string, l: Limit, now = usageNow()): { out: number | null; known: boolean } {
   const first = rates(), k = `${kind} ${l.name}`, f = first[k], reset = l.resets ? Date.parse(l.resets) : Infinity
   if (!f || f.resets !== l.resets || l.used < f.used) { first[k] = { resets: l.resets, used: l.used, at: now }; keep.set('rates', first); return { out: null, known: false } }
   const grew = l.used - f.used, out = grew > 0 ? now + (100 - l.used) / (grew / (now - f.at)) : Infinity
@@ -34,7 +53,7 @@ export type LimitNow = {
   /** In a list next to the ring, and on hover in the sidebar: always something. */ line: string
   /** In the sidebar: only what matters, else empty. */ short: string
 }
-export function limitNow(kind: string, l: Limit, now = Date.now()): LimitNow {
+export function limitNow(kind: string, l: Limit, now = usageNow()): LimitNow {
   const { out, known } = pace(kind, l, now), pct = Math.round(Math.min(100, Math.max(0, l.used))), back = l.resets ? clock(l.resets) : null
   const state: LimitState = l.used >= 100 ? 'full' : out ? 'soon' : l.used <= 0 ? 'fresh' : known && back ? 'lasts' : 'used'
   const tone = state === 'full' ? 'full' : state === 'soon' || pct >= 85 ? 'soon' : ''
@@ -51,7 +70,7 @@ export function unknownWhy(a: Pick<AgentInfo, 'kind' | 'limits' | 'version' | 'f
   return gone ? `Started again at ${clock(gone)}. The new number comes with its next answer` : 'Not known yet. It comes with its first answer'
 }
 /// On pointing: how much is used, and how long until it starts again.
-export const usagePeek = (l: Limit, now = Date.now()) => `${Math.round(l.used)}%${l.resets && Date.parse(l.resets) > now ? ` · resets in ${took(Date.parse(l.resets) - now)}` : ''}`
+export const usagePeek = (l: Limit, now = usageNow()) => `${Math.round(l.used)}%${l.resets && Date.parse(l.resets) > now ? ` · resets in ${took(Date.parse(l.resets) - now)}` : ''}`
 /// Only current limits belong in the ring's title.
 export const usageTitle = (a: Pick<AgentInfo, 'limits'>) => a.limits.filter(current).map((x) => `${x.name}: ${Math.round(x.used)}% used${x.resets ? `, starts again at ${clock(x.resets)}` : ''}`).join('\n')
 /// An agent's plan as one ring: its fullest limit. Null: it reported none.

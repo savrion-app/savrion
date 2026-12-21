@@ -1,6 +1,6 @@
 // Reload or run out of storage before the engine confirms a message.
 import assert from 'node:assert/strict'
-import { until, withEdge } from './edge.mjs'
+import { until, wait, withEdge } from './edge.mjs'
 
 await withEdge(async (p) => {
   await p.size(1440, 900)
@@ -39,9 +39,12 @@ await withEdge(async (p) => {
   await p.type('keep this follow-up')
   await p.open('?empty&still&keep', true)
   await until(p, () => document.querySelector('.box textarea'), 'new chat after restart')
-  if (await p.run(box) !== 'keep this message\nkeep this follow-up') faults.push('lost the message or follow-up during send')
-  if (await p.run(() => !localStorage.getItem('draft:new:files')?.includes('note.txt'))) faults.push('lost the attachment')
-  else await until(p, () => document.querySelector('.box .chip')?.innerText.includes('note.txt'), 'restored chip')
+  // The first message may have started the task, so it is kept aside in a card with its file, never put back to go twice
+  // (first-crash.mjs). The box keeps the follow-up.
+  if (await p.run(box) !== 'keep this follow-up') faults.push('lost the follow-up during send')
+  await until(p, () => document.querySelector('[data-recovered-start]'), 'recovery card').catch(() => faults.push('lost the message during send'))
+  if (!await p.run(() => [...document.querySelectorAll('[data-recovered-start] textarea')].some((e) => e.value === 'keep this message'))) faults.push('lost the message during send')
+  if (!await p.run(() => [...document.querySelectorAll('[data-recovered-start] .chip-m')].some((e) => e.textContent.includes('note.txt')))) faults.push('lost the attachment')
 
   await p.open('?full&still')
   await until(p, () => document.documentElement.dataset.parts !== undefined, 'the screens')
@@ -79,7 +82,10 @@ await withEdge(async (p) => {
   await p.type('later draft')
   await until(p, () => Object.values(localStorage).includes(JSON.stringify('pending\nlater draft')), 'both drafts recoverable')
   await p.run(() => window.refuse())
-  await until(p, () => document.querySelector('.box textarea').value === 'pending\nlater draft', 'both drafts restored once')
+  // A refused message stays in the chat with Retry (chat-states.mjs); the box keeps only what came after it. Nothing is lost or doubled.
+  await until(p, () => document.querySelectorAll('.me.unsent').length === 1 && document.querySelector('.me.unsent').innerText.startsWith('pending') && document.querySelector('.box textarea').value === 'later draft', 'the refused message in the chat, the later draft in the box')
+  assert.ok(await p.run(() => Object.keys(localStorage).some((k) => k.startsWith('notsent:') && JSON.parse(localStorage.getItem(k)).some((m) => m.text === 'pending'))), 'the refused message is kept for a restart')
+  assert.ok(await p.run(() => Object.values(localStorage).includes(JSON.stringify('later draft'))), 'the later draft is kept')
 
   // The main page is still waiting for a reply when the same chat returns from its own window.
   await p.run(() => { delete window.refuse; document.querySelector('.box textarea').focus() })
@@ -87,9 +93,9 @@ await withEdge(async (p) => {
   await until(p, () => window.refuse && !document.querySelector('.box textarea').value, 'second send pending')
   await p.key('n', { ctrl: true, shift: true })
   await until(p, () => window.asked.some((r) => r.do === 'open') && !document.querySelector('.title h1')?.innerText.startsWith('Where do'), 'chat moved out')
-  const expected = 'pending\nlater draft\nadded in the other window'
+  const expected = 'later draft\nadded in the other window'
   const draftKey = await p.run(() => 'draft:' + window.asked.find((r) => r.do === 'open').task)
-  assert.equal(await p.run((k) => JSON.parse(localStorage.getItem(k)), draftKey), 'pending\nlater draft')
+  assert.equal(await p.run((k) => JSON.parse(localStorage.getItem(k)), draftKey), 'later draft')
   await p.run((key, text) => {
     window.fromWindow({ is: 'list', all: [] })
     window.fromWindow({ is: 'left', task: key.slice(6), then: 'open', draft: {
@@ -137,8 +143,9 @@ await withEdge(async (p) => {
     data.setData('text/plain', 'paste'.repeat(5000))
     document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
   })
-  await until(p, () => window.sentPastes.length || document.querySelector('.chip-x'), 'file saved')
-  await p.run(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))))
+  // The first send of a new task can wait for its editor script, on a busy computer for a while. Then a second send would show.
+  await until(p, () => window.sentPastes.length, 'sent')
+  await wait(500)
   assert.deepEqual(await p.run(() => window.sentPastes.map(files => files.length)), [1], 'Enter while the file chip updates sends the attachment once')
 
   // Finishing a paste after switching away and back must use the live draft.

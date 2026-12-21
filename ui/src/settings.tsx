@@ -22,7 +22,7 @@ import { bindingOf, change, pressedKeys, type Settings as Chosen, settings, size
 import { fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
-import { planNow, usageTitle } from './usage'
+import { planNow, usageTitle, useUsageNow } from './usage'
 import { isLight, narrow, say, type SetPage as Page, set, themes, tight, useLayer, useUi } from './ui'
 
 // The other pages come in files of their own, read as soon as the settings open.
@@ -146,7 +146,7 @@ const fullName = (a: AgentInfo) => (a.kind === 'claude' ? 'Claude Code' : agentN
 const ready = (a: AgentInfo) => a.version !== null && a.signed_in !== false
 /// An agent that is ready: how much of its plan is used, the model new tasks start with, and whether new tasks use it at all.
 function Ready({ a, q, check }: { a: AgentInfo; q?: string; check: () => void }) {
-  useSignal(agentPrefs.s)
+  useSignal(agentPrefs.s); useUsageNow()
   const [menu, setMenu] = useState<'model' | 'more' | null>(null), all = useWorld().agents, name = fullName(a)
   const u = planNow(a), cur = modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null), off = agentPrefs.off.includes(a.kind)
   const pick = (id: string) => {
