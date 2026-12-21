@@ -4,6 +4,7 @@ import { lookAt } from './demo-files'
 import { allowedDemo, awayCalls, awayDemo } from './demo-allowed'
 import { computerDemo } from './demo-computer'
 import { clashDemo } from './demo-clash'
+import { standsDemo } from './demo-stands'
 import { runsDemo } from './demo-runs'
 import { updatesOf } from './demo-updates'
 import { demoSounds } from './demo-sounds'
@@ -466,7 +467,7 @@ async function answer(r: Request): Promise<Reply> {
   const no = (kind: Problem['kind'], text: string, detail: string | null = null) => { throw problem(kind, text, detail) }
   if ('args' in r && 'task' in r.args && r.args.task && !t) no('other', 'This task is gone')
   if (on('refuse') && (r.cmd === 'task.send' || r.cmd === 'queue.promote' || r.cmd === 'task.set' || r.cmd === 'task.start' || r.cmd === 'task.schedule' || r.cmd === 'queue.approve')) { await wait(600); no('other', 'The disk is full, so this couldn’t be saved') }
-  const auto = await computerOf(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? runsOf.answer(r, t) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
+  const auto = await computerOf(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? standsOf.answer(r, t) ?? runsOf.answer(r, t) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
   switch (r.cmd) {
     case 'hello': case 'engine.stop': return done
     case 'agents.check': return { is: 'agents', agents }
@@ -684,6 +685,7 @@ function week(at: string, crossed: boolean) {
 
 /// Tasks in your own folder, and chats without one.
 const clashOf = clashDemo({ on, world, set, ev, wait, says, me, send: (...c) => changes(...c), no: (kind, text, detail) => { throw problem(kind, text, detail ?? null) } })
+const standsOf = standsDemo({ on, world, set, wait, no: (kind, text) => { throw problem(kind, text, null) } })
 const accountsOf = accountsDemo({ on, wait, long, changes, world, agents, id, set, no: (text) => { throw problem('other', text, null) } }); world.caps = accountsOf.caps()
 const plugsOf = plugsDemo({ brought: accountsOf.brought, on, wait, long, changes, world, no: (text) => { throw problem('other', text, null) } })
 const backOf = backDemo({ on, events, files, tasks: () => world.tasks, wait, id, ev: (t, b) => void ev(t, b), set, put, add: (t) => { world.tasks.push(t); changes({ is: 'task', task: copyTask(t) }) }, stop: (t) => { const run = runs.get(t.id); if (run) run.stop = true } })
@@ -704,7 +706,7 @@ export function demo(): Link {
   // ?judged: enough finished tasks to compare two models, in Settings.
   if (on('judged')) { const one = world.tasks[0]; for (let i = 0; i < 74; i++) { const k = i % 3 ? 'claude' as const : 'codex' as const, good = i % (k === 'claude' ? 8 : 6) !== 1; world.tasks.push({ ...one, id: `judged${i}`, chat: `judged${i}`, agent: k, model: k === 'codex' ? 'gpt-6.2-sol' : i % 7 ? 'opus-5.5' : 'sonnet-5.5', title: `An earlier task ${i + 1}`, state: good ? 'merged' : 'ready', deleted: good && i % 2 ? null : new Date().toISOString(), since: new Date(Date.now() - i * 2e7).toISOString(), lines: { files: 2, added: 30, removed: 4 }, question: null, queue: [], now: null, checks: [{ kind: 'test', command: 'pnpm test', step: 's', ok: i % 5 !== 2, code: null }] as Task['checks'] }) } }
   if (on('nogit')) for (const p of world.projects) p.base = null
-  autosOf.fill(); githubOf.fill(); chatsOf.fill(); clashOf.fill(); runsOf.fill(); const web = webDemo(on, long); web.fill(world.tasks)
+  autosOf.fill(); githubOf.fill(); chatsOf.fill(); clashOf.fill(); standsOf.fill(); runsOf.fill(); const web = webDemo(on, long); web.fill(world.tasks)
   // The overview when nothing needs you.
   if (on('calm')) world.tasks = world.tasks.filter((t) => !['question', 'failed', 'ready'].includes(t.state))
   past = false
