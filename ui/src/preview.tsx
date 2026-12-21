@@ -10,6 +10,8 @@ import { Ghost } from './panel'
 import { Path } from './row-tools'
 import { shownName } from './shown'
 import { agentName, ask, busy } from './store'
+import { useInk } from './ink'
+import './answerpic.css'
 import { linkIn, type Tree, up } from './tree'
 import type { FileChange, Problem, Task } from './types'
 import { act, bigPanel, medium, scale, showFile, speak, tabs } from './ui'
@@ -121,9 +123,10 @@ function Picture({ src, path, size, stamp, add }: { src: string; path: string; s
   const wheel = useRef((_: number) => {}); wheel.current = (by) => to(k * by)
   useEffect(() => { const b = box.current!, f = (e: WheelEvent) => { if (!e.ctrlKey) return; e.preventDefault(); e.stopPropagation(); wheel.current(e.deltaY < 0 ? 1.2 : 1 / 1.2) }; b.addEventListener('wheel', f, { passive: false }); return () => b.removeEventListener('wheel', f) }, [])
   const hold = (e: Press) => { if (e.button) return; const b = box.current!, x = e.clientX + b.scrollLeft, y = e.clientY + b.scrollTop, mv = (m: PointerEvent) => { b.scrollLeft = x - m.clientX; b.scrollTop = y - m.clientY }; b.setPointerCapture(e.pointerId); b.addEventListener('pointermove', mv); b.addEventListener('lostpointercapture', () => b.removeEventListener('pointermove', mv), { once: true }) }
+  const ink = useInk(lost ? null : src, path)
   const big = !!wh && (wh[0] * k > room[0] + 49 || wh[1] * k > room[1] + 49)
   return <>
-    <div className="fp-p"><div ref={box} className={cx('fp-s fp-pic scroll', big && 'big')} tabIndex={0} onPointerDown={big ? hold : undefined} onDoubleClick={() => (z === null ? to(1) : setZ(null))}
+    <div className="fp-p"><div ref={box} className={cx('fp-s fp-pic scroll', big && 'big', ink)} tabIndex={0} onPointerDown={big ? hold : undefined} onDoubleClick={() => (z === null ? to(1) : setZ(null))}
       onKeyDown={(e) => { if (e.ctrlKey || e.altKey) return; if (e.key === '+' || e.key === '=') to(k * 1.2); else if (e.key === '-') to(k / 1.2); else if (e.key === '0') setZ(null); else return; e.preventDefault(); e.stopPropagation() }}>
       {lost ? <div className="ft-none big"><Icon n="image" z={20} /><span>This picture can’t be shown.</span></div>
         : <img src={src.startsWith('http') && v.current.n ? `${src}?v=${v.current.n}` : src} alt={shownName(base(path))} draggable={false} style={wh ? { width: wh[0] * k, height: wh[1] * k } : { opacity: 0 }} onLoad={(e) => setWh([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} onError={() => setLost(true)} />}

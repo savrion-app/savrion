@@ -29,6 +29,10 @@ pub fn picture(
     };
     let kind = shown_as(rest.last()?)?;
     let file = inside(&top, rest)?;
+    // Asked before the file is opened: a link can lead to another computer, and only opening it tells that computer.
+    if through_a_link(&top, rest) {
+        return None;
+    }
     let open = File::open(&file).ok()?;
     let meta = open.metadata().ok()?;
     // The size first: a huge file would fill the memory before anything is shown.
@@ -38,6 +42,30 @@ pub fn picture(
     let mut bytes = vec![];
     (&open).take(LARGEST_PICTURE).read_to_end(&mut bytes).ok()?;
     Some((bytes, kind))
+}
+
+/// Whether a part of the path under `top` is a link or a junction. What stands above `top` is the user's own choice.
+fn through_a_link(top: &Path, parts: &[String]) -> bool {
+    links(top, parts).next().is_some()
+}
+
+fn links(top: &Path, parts: &[String]) -> impl Iterator<Item = PathBuf> {
+    let mut at = top.to_path_buf();
+    parts.iter().filter_map(move |name| {
+        at.push(name);
+        let link = std::fs::symlink_metadata(&at).is_ok_and(|m| m.is_symlink());
+        link.then(|| at.clone())
+    })
+}
+
+/// A link to another computer. Even asking where it ends would tell that computer who you are.
+fn far(link: &Path) -> bool {
+    let to = std::fs::read_link(link).unwrap_or_default();
+    let to = to.to_string_lossy().replace('/', r"\");
+    let here = to
+        .strip_prefix(r"\\?\")
+        .is_some_and(|t| t.get(1..2) == Some(":"));
+    cfg!(windows) && to.starts_with(r"\\") && !here
 }
 
 /// What the user picked with + or dropped on the window, as Windows handed it to us: never a path from the page or from
@@ -259,6 +287,9 @@ pub fn find(top: &Path, path: &str) -> Option<PathBuf> {
         .map(str::to_owned)
         .collect();
     let found = inside(top, &parts)?;
+    if links(top, &parts).any(|l| far(&l)) {
+        return None;
+    }
     // A folder can't be opened as a file, so its place is judged by its own real name.
     let (real, top) = (found.canonicalize().ok()?, top.canonicalize().ok()?);
     let plain = std::fs::symlink_metadata(&found).is_ok_and(|m| !m.is_symlink());
@@ -267,17 +298,36 @@ pub fn find(top: &Path, path: &str) -> Option<PathBuf> {
 
 /// Only ordinary names: no way up, no drive, no stream, no Git.
 fn inside(top: &Path, parts: &[String]) -> Option<PathBuf> {
-    let odd = |p: &String| {
-        p.is_empty()
-            || p == "."
-            || p == ".."
-            || p.contains(['\\', '/', ':', '\0'])
-            || p.eq_ignore_ascii_case(".git")
-    };
-    if parts.iter().any(odd) {
-        return None;
-    }
-    Some(parts.iter().fold(top.to_path_buf(), |p, n| p.join(n)))
+    parts
+        .iter()
+        .all(|p| ordinary(p))
+        .then(|| parts.iter().fold(top.to_path_buf(), |p, n| p.join(n)))
+}
+
+fn ordinary(name: &str) -> bool {
+    !(name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains(['\\', '/', ':', '\0'])
+        || name.eq_ignore_ascii_case(".git")
+        || (cfg!(windows) && is_device(name)))
+}
+
+/// `CON`, `COM1.png` and the like: Windows can take these for a device in any folder.
+fn is_device(name: &str) -> bool {
+    let name = name.split('.').next().unwrap_or_default().trim_end();
+    let name = name.to_ascii_uppercase();
+    let port = name
+        .strip_prefix("COM")
+        .or_else(|| name.strip_prefix("LPT"));
+    ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&name.as_str())
+        || port.is_some_and(|n| {
+            let mut n = n.chars();
+            matches!(
+                (n.next(), n.next()),
+                (Some('1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'), None)
+            )
+        })
 }
 
 /// Ids of tasks and of pasted files are letters and digits.
@@ -630,6 +680,12 @@ mod tests {
             assert_eq!(picture(data, wrong), None, "{wrong}");
         }
 
+        #[cfg(windows)]
+        for device in ["nul", "CON.png", "com1.png", "LPT\u{b2}", "aux .png"] {
+            assert_eq!(inside(data, &[device.into()]), None, "{device}");
+        }
+        assert!(inside(data, &["console.png".into(), "com10.png".into()]).is_some());
+
         let top = data.join("copies/T1");
         assert!(find(&top, "docs/x.JPG").is_some());
         assert!(find(&top, "docs").is_some());
@@ -641,6 +697,41 @@ mod tests {
             "missing.txt",
         ] {
             assert_eq!(find(&top, wrong), None, "{wrong}");
+        }
+    }
+
+    /// An answer can name any picture, and it's drawn at once. So a link isn't followed at all, wherever it leads.
+    #[cfg(windows)]
+    #[test]
+    fn a_picture_behind_a_link_stays_closed() {
+        let (d, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let top = d.path().join("copies").join("T1");
+        fs::create_dir_all(top.join("in")).unwrap();
+        fs::write(top.join("in/a.png"), b"png").unwrap();
+        fs::write(outside.path().join("a.png"), b"no").unwrap();
+        for (name, to) in [
+            ("out", outside.path().to_path_buf()),
+            ("near", top.join("in")),
+        ] {
+            let junction = crate::hidden::command("cmd")
+                .args(["/c", "mklink", "/J"])
+                .arg(top.join(name))
+                .arg(to)
+                .output()
+                .unwrap();
+            assert!(junction.status.success(), "{junction:?}");
+            assert!(top.join(name).join("a.png").exists());
+        }
+        assert!(picture(d.path(), "/copies/T1/in/a.png").is_some());
+        assert!(picture(d.path(), "/copies/T1/out/a.png").is_none());
+        assert!(picture(d.path(), "/copies/T1/near/a.png").is_none());
+        // To another computer: never even asked, so nothing waits for it either. Making one needs rights that not everyone has.
+        let far = r"\\savrion.invalid\share\a.png";
+        if std::os::windows::fs::symlink_file(far, top.join("far.png")).is_ok() {
+            let from = std::time::Instant::now();
+            assert!(picture(d.path(), "/copies/T1/far.png").is_none());
+            assert!(find(&top, "far.png").is_none());
+            assert!(from.elapsed().as_millis() < 500);
         }
     }
 

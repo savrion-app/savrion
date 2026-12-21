@@ -335,6 +335,19 @@ test('three or more files read one after the other are one line', async () => {
   const list = [r('a'), r('b'), r('c'), r('d', 'edit'), r('e'), r('f'), r('g', 'read', { state: 'fail' }), r('h'), r('i'), r('j', 'read', { output: 'text' })]
   assert.deepEqual(list.map((_, i) => readRun(list, i)), [0, 0, 0, -1, -1, -1, -1, -1, -1, -1])
 })
+test('a picture in an answer is a file of the task, or nothing', async () => {
+  const { pictureAt } = await load('answerpath.ts'), own = { id: 'T1', folder: 'C:\\Work\\my app' }, copy = { id: 'T1', folder: null }, unix = { id: 'T1', folder: '/home/a/app' }, share = { id: 'T1', folder: '\\\\nas\\work\\app' }
+  for (const [href, at, path] of [
+    ['chart.png', own, 'chart.png'], ['./out/chart.png', own, 'out/chart.png'], ['out\\chart.png', own, 'out/chart.png'], ['my%20chart.png', own, 'my chart.png'], ['a/../b.png', own, 'b.png'],
+    ['C:\\Work\\my app\\out\\a.png', own, 'out/a.png'], ['c:/work/MY APP/a.png', own, 'a.png'], ['file:///C:/Work/my%20app/a.png', own, 'a.png'], ['/c/Work/my app/a.png', own, 'a.png'], ['chart.png?v=2', own, 'chart.png'], ['chart.svg#top', own, 'chart.svg'], ['chart%20%231.png', own, 'chart #1.png'],
+    ['C:\\Users\\a\\AppData\\Local\\Savrion\\copies\\T1\\a.png', copy, 'a.png'], ['a.png', copy, 'a.png'], ['/home/a/app/a.png', unix, 'a.png'], ['file:///home/a/app/a.png', unix, 'a.png'], ['\\\\nas\\work\\app\\a.png', share, 'a.png'],
+  ]) assert.equal(pictureAt(href, at), path, href)
+  for (const [href, at] of [
+    ['https://example.com/a.png', own], ['//example.com/a.png', own], ['\\\\server\\share\\a.png', own], ['file://server/share/a.png', own], ['data:image/png;base64,AAAA', own], ['blob:x', own], ['javascript:alert(1)', own], ['\\\\?\\C:\\Work\\my app\\a.png', own], ['\\\\.\\C:\\a.png', own],
+    ['../a.png', own], ['a/../../a.png', own], ['..%2f..%2fa.png', own], ['..\\a.png', own], ['C:\\Work\\my app\\..\\a.png', own], ['C:\\Work\\my app 2\\a.png', own], ['D:\\a.png', own], ['C:a.png', own], ['a.txt:b.png', own], ['a%00.png', own], ['/etc/a.png', own], ['', own], ['.', own],
+    ['C:\\Data\\copies\\T2\\a.png', copy], ['C:\\Data\\copies\\T1\\..\\T2\\a.png', copy], ['//server/copies/T1/a.png', copy], ['/copies/T1/a.png', copy], ['/home/a/APP/a.png', unix], ['/home/a/a.png', unix], ['//nas/other/app/a.png', share],
+  ]) assert.equal(pictureAt(href, at), null, href)
+})
 test('only our own folders become addresses for pictures, with the same rules as the window', async () => {
   const { address, learn } = await load('pics.ts'), d = 'C:\\Users\\a\\AppData\\Local\\Savrion'
   assert.equal(address(`${d}\\files\\01AB\\a b.png`, undefined, 'C:/Users/a/AppData/Local/Savrion'), 'http://pic.localhost/files/01AB/a%20b.png')

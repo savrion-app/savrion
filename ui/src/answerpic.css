@@ -1,0 +1,5 @@
+/* A picture that an agent put in its answer. As large as it is, at most as wide as the text. */
+.say-p { display: inline-block; vertical-align: top; max-width: 100%; margin: var(--sp-1) var(--sp-1) var(--sp-1) 0; padding: 0; border-radius: var(--rd-2); overflow: hidden; cursor: zoom-in } .say-p img { display: block; max-width: 100%; max-height: 440rem; width: auto; height: auto; object-fit: contain } .say-p:hover img { opacity: .94 }
+/* Lines without a ground of their own, where the theme would hide them. */
+[data-theme=light] .ink-light { background: #1D1E22 } :root:not([data-theme=light]) .ink-dark { background: #F4F4F5 } .say-p:is(.ink-dark, .ink-light) img { padding: var(--sp-2) } .pic-in img:is(.ink-dark, .ink-light) { padding: var(--sp-4) }
+@media (forced-colors: active) { .say-p { border: 1px solid } }
