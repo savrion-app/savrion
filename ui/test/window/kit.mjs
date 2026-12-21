@@ -1,7 +1,7 @@
 // The real window of Savrion, off screen and with the test agent. `node test/window/browser.mjs [folder with savrion.exe]`.
 // It works on a copy of the two programs, so that a build can go on meanwhile, and ends only what it started.
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,11 +54,17 @@ export async function withWindow(web, use, env = {}, seed) {
     let body = ''; q.on('data', (d) => (body += d)); q.on('end', () => { const r = web(url, q, a, body); if (r !== undefined) a.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(r) })
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  const start = () => spawn(join(bin, 'savrion.exe'), ['--fake'], { stdio: 'ignore', windowsHide: true, env: { ...childEnv, SAVRION_DATA: data, SAVRION_POS: '-6000,60', SAVRION_FAKE_SPEED: '20', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...env } })
+  const said = join(top, 'window.txt'), start = () => { const fd = openSync(said, 'a'); try { return spawn(join(bin, 'savrion.exe'), ['--fake'], { stdio: ['ignore', 'ignore', fd], windowsHide: true, env: { ...childEnv, SAVRION_DATA: data, SAVRION_POS: '-6000,60', SAVRION_FAKE_SPEED: '20', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...env } }) } finally { closeSync(fd) } }
   let p = start()
   const end = () => { try { p.kill() } catch { /* gone */ } try { py('end', data) } catch { /* nothing left */ } }
   process.once('exit', end)
-  const port = async (folder) => { const f = join(data, folder, 'EBWebView/DevToolsActivePort'); for (const t = Date.now(); !existsSync(f) || !readFileSync(f, 'utf8'); await sleep(30)) if (Date.now() - t > 40_000) throw new Error('no port in ' + folder); return +readFileSync(f, 'utf8').split('\n')[0] }
+  // Why a browser of the window gave no port: whether the window still runs, what its folder holds and what it wrote.
+  const why = (folder) => {
+    const list = (d, depth = 2) => { try { return readdirSync(d, { withFileTypes: true }).map((e) => e.isDirectory() && depth > 1 ? `${e.name}/[${list(join(d, e.name), depth - 1)}]` : e.name).join(' ') } catch { return '-' } }
+    let text = ''; try { text = readFileSync(said, 'utf8').trim().slice(-1500) } catch { /* nothing */ }
+    return `the window ${p.exitCode === null ? 'still runs' : `ended with ${p.exitCode}`}; ${folder}: ${list(join(data, folder))}; crash reports: ${list(join(data, folder, 'EBWebView/Crashpad/reports'), 1)}; it said: ${text || 'nothing'}`
+  }
+  const port = async (folder) => { const f = join(data, folder, 'EBWebView/DevToolsActivePort'); for (const t = Date.now(); !existsSync(f) || !readFileSync(f, 'utf8'); await sleep(30)) if (Date.now() - t > 40_000) throw new Error(`no port in ${folder}: ${why(folder)}`); return +readFileSync(f, 'utf8').split('\n')[0] }
   try {
     const main = await cdp(await port('webview')); await main.send('Emulation.setFocusEmulationEnabled', { enabled: true })
     await main.until(`document.querySelector('textarea')`, 'the start screen', 40_000).catch(async (e) => { throw new Error(e.message + ': ' + (await main.run('location.href + " " + document.body.innerText.slice(0, 900)')) + main.errors.join()) })
