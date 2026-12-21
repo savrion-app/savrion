@@ -104,6 +104,7 @@ const { cdp } = await import('../ui/test/window/kit.mjs')
 const portFile = join(data, 'webview', 'EBWebView', 'DevToolsActivePort')
 const env = { ...process.env, ...isolated, SAVRION_DATA: data, SAVRION_POS: POS, SAVRION_UPDATES: `http://127.0.0.1:9/ ${'0'.repeat(128)} 3600000`,
   WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --disable-background-networking' }
+const said = () => { try { return readFileSync(join(data, 'outside.txt'), 'utf8') } catch { return '' } }
 const stopEngine = (engine) => new Promise((ok) => spawn(engine, ['--stop'], { windowsHide: true, stdio: 'ignore', env }).once('close', ok))
 
 // ---- the 0.1.0 window once, as its users had it: its page keeps the last list it saw
@@ -111,7 +112,10 @@ const stopEngine = (engine) => new Promise((ok) => spawn(engine, ['--stop'], { w
   const t = Date.now(), oldBin = join(top, 'old'); mkdirSync(oldBin)
   for (const f of ['savrion.exe', 'savrion-engine.exe']) copyFileSync(join(old, f), join(oldBin, f))
   const ow = spawn(join(oldBin, 'savrion.exe'), ['--fake'], { cwd: sandbox, windowsHide: true, stdio: 'ignore', env })
-  const page = await cdp(() => Number(readFileSync(portFile, 'utf8').split('\n')[0]), (x) => /^https?:\/\/tauri\.localhost\//.test(x.url))
+  const page = await cdp(() => Number(readFileSync(portFile, 'utf8').split('\n')[0]), (x) => /^https?:\/\/tauri\.localhost\//.test(x.url)).catch((e) => {
+    const list = (d) => { try { return readdirSync(d).join(' ') } catch { return '-' } }
+    throw new Error(`${e.message}\n  the 0.1.0 window ${ow.exitCode === null ? 'still runs' : 'ended with ' + ow.exitCode}\n  data: ${list(data)}\n  webview: ${list(join(data, 'webview'))} | ${list(join(data, 'webview', 'EBWebView'))}\n  told: ${said() || '-'}`)
+  })
   await page.until(`document.body.innerText.includes('Chat 0')`, 'the 0.1.0 window lists the chats', 300_000)
   await sleep(3000); page.close(); ow.kill(); await new Promise((ok) => ow.exitCode !== null ? ok() : ow.once('exit', ok))
   await stopEngine(join(oldBin, 'savrion-engine.exe'))
@@ -124,7 +128,6 @@ const stopEngine = (engine) => new Promise((ok) => spawn(engine, ['--stop'], { w
 const t0 = Date.now(), at = () => (Date.now() - t0) / 1000
 const w = spawn(join(bin, 'savrion.exe'), ['--fake'], { cwd: sandbox, windowsHide: true, stdio: 'ignore', env })
 const marks = {}, mark = (name) => { if (!(name in marks)) { marks[name] = at(); console.log(`    ${at().toFixed(1)} s  ${name}`) } }
-const said = () => { try { return readFileSync(join(data, 'outside.txt'), 'utf8') } catch { return '' } }
 let p, last = '', shots = 0
 const shot = async (name) => { try { const r = await p.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, `${chats}-${String(++shots).padStart(2, '0')}-${name}.png`), Buffer.from(r.result.data, 'base64')) } catch { /* the page is busy */ } }
 const timeline = []
@@ -139,9 +142,10 @@ try {
       if (p) mark('the page is there')
     }
     if (p) {
-      const s = await Promise.race([p.run(() => ({ text: document.body.innerText.replace(/\s+/g, ' ').trim().slice(0, 240), tasks: document.body.innerText.split('Chat 0').length - 1, blank: !!document.querySelector('.first-app'), box: !!document.querySelector('textarea') })), sleep(3000).then(() => null)]).catch(() => null)
+      const s = await Promise.race([p.run(() => ({ text: document.body.innerText.replace(/\s+/g, ' ').trim().slice(0, 240), tasks: document.body.innerText.split('Chat 0').length - 1, blank: !!document.querySelector('.first-app'), box: !!document.querySelector('textarea'), backup: document.querySelector('[data-backup]')?.innerText.replace(/\s+/g, ' ').slice(-40) ?? null })), sleep(3000).then(() => null)]).catch(() => null)
       if (!s) { timeline.push(`${at().toFixed(1)} the page didn't answer in 3 s`); continue }
-      const now = `${s.blank ? 'blank start screen' : 'app'}, ${s.tasks} chats listed, ${s.box ? 'a box to type in' : 'no box'}: "${s.text}"`
+      if (s.backup) mark('the backup screen shows')
+      const now = `${s.backup ? `backup screen (${s.backup})` : s.blank ? 'blank start screen' : 'app'}, ${s.tasks} chats listed, ${s.box ? 'a box to type in' : 'no box'}: "${s.text}"`
       if (now !== last) { timeline.push(`${at().toFixed(1)} s ${now}`); last = now }
       if (at() >= nextShot) { await shot(`${Math.round(at())}s`); nextShot = nextShot < 3 ? 3 : nextShot < 10 ? 10 : nextShot + 20 }
       if (s.tasks > 0) { mark('the chats are listed'); await shot('listed'); break }

@@ -12,11 +12,14 @@ const py = (...a) => execFileSync('python', ['-I', join(here, 'look.py'), ...a.m
 
 /// One page of WebView2, over its own port.
 export async function cdp(port, ok = () => true) {
-  let t
+  let t, seen = 'nothing'
   for (const from = Date.now(); !t; await sleep(30)) {
-    try { t = (await (await fetch(`http://127.0.0.1:${typeof port === 'function' ? await port() : port}/json`)).json()).find((t) => t.type === 'page' && ok(t)) } catch { /* not yet */ }
+    try {
+      const all = await (await fetch(`http://127.0.0.1:${typeof port === 'function' ? await port() : port}/json`)).json()
+      seen = JSON.stringify(all.map((x) => `${x.type} ${x.url}`)); t = all.find((t) => t.type === 'page' && ok(t))
+    } catch (e) { seen = String(e?.cause?.code ?? e?.code ?? e?.message ?? e) }
     // A cold WebView2 on a hosted runner can take longer: SAVRION_CDP_WAIT (ms) gives it more time.
-    if (!t && Date.now() - from > (Number(process.env.SAVRION_CDP_WAIT) || 40_000)) throw new Error('no page at ' + port)
+    if (!t && Date.now() - from > (Number(process.env.SAVRION_CDP_WAIT) || 40_000)) throw new Error(`no page at ${typeof port === 'function' ? 'the port in its file' : port}; last seen: ${seen.slice(0, 600)}`)
   }
   const ws = new WebSocket(t.webSocketDebuggerUrl)
   await new Promise((resolve, reject) => {

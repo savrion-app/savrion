@@ -37,7 +37,12 @@ env:
 
 jobs:
   windows-build:
-    name: Windows, build the 0.1.1 installer
+    # branch: this branch, with its fixes. test-next: test/next as it is, to see what users of it would get.
+    name: Windows, build the 0.1.1 installer (${{ matrix.source }})
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [branch, test-next]
     runs-on: windows-2025
     timeout-minutes: 150
     outputs:
@@ -46,6 +51,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ matrix.source == 'test-next' && 'test/next' || github.sha }}
       - name: The version
         id: version
         run: |
@@ -104,7 +110,7 @@ jobs:
           (cd keep && sha256sum "Savrion-$VERSION-setup.exe" programs/savrion.exe programs/savrion-engine.exe | tee SHA256SUMS.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rehearsal-windows-${{ github.sha }}
+          name: rehearsal-windows-${{ matrix.source == 'test-next' && 'next-' || '' }}${{ github.sha }}
           path: keep/
           if-no-files-found: error
           retention-days: 7
@@ -138,6 +144,24 @@ jobs:
           curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$RUNNER_TEMP/v0.1.0/Savrion-0.1.0-setup.exe" "$OLD_SETUP_URL"
           echo "$OLD_SETUP_SHA256  $RUNNER_TEMP/v0.1.0/Savrion-0.1.0-setup.exe" | sha256sum --check --strict
           (cd keep && sha256sum --check --strict SHA256SUMS.txt)
+      - name: The WebView2 runtime that the window needs
+        shell: pwsh
+        run: |
+          $keys = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+                  'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $pv = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+          Write-Host "WebView2 runtime: $(if ($pv) { $pv } else { 'none' })"
+          if (-not $pv) {
+            # Microsoft's own bootstrapper, checked by its signature, on this disposable runner only.
+            $boot = "$env:RUNNER_TEMP\MicrosoftEdgeWebview2Setup.exe"
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $boot
+            $sig = Get-AuthenticodeSignature $boot
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "Not signed by Microsoft: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+            $p = Start-Process $boot -ArgumentList '/silent', '/install' -Wait -PassThru
+            $pv = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+            Write-Host "Installed WebView2 runtime: $pv (exit $($p.ExitCode))"
+          }
+          Write-Host "Session $([System.Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive)"
       - name: Guards
         run: node packaging/rehearse-upgrade.mjs --self-test
       - name: Rehearse
@@ -174,6 +198,24 @@ jobs:
           New-Item -ItemType Directory -Force target\first-beta, target\candidate | Out-Null
           Copy-Item "$to\savrion.exe", "$to\savrion-engine.exe" target\first-beta\
           Copy-Item keep\programs\savrion.exe, keep\programs\savrion-engine.exe target\candidate\
+      - name: The WebView2 runtime that the window needs
+        shell: pwsh
+        run: |
+          $keys = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+                  'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $pv = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+          Write-Host "WebView2 runtime: $(if ($pv) { $pv } else { 'none' })"
+          if (-not $pv) {
+            # Microsoft's own bootstrapper, checked by its signature, on this disposable runner only.
+            $boot = "$env:RUNNER_TEMP\MicrosoftEdgeWebview2Setup.exe"
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $boot
+            $sig = Get-AuthenticodeSignature $boot
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "Not signed by Microsoft: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+            $p = Start-Process $boot -ArgumentList '/silent', '/install' -Wait -PassThru
+            $pv = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+            Write-Host "Installed WebView2 runtime: $pv (exit $($p.ExitCode))"
+          }
+          Write-Host "Session $([System.Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive)"
       - name: Python for the window helpers
         run: python -m pip install --disable-pip-version-check psutil
       - name: Engine migration and rollback (packaging/test-migration.mjs)
@@ -191,13 +233,57 @@ jobs:
           node packaging/test-window-migration.mjs --run first-beta candidate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  backup-screen-tests:
+    name: Tests of the backup screen (engine, window and interface)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Rust, the version in rust-toolchain.toml
+        run: |
+          set -euo pipefail
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$rust" --profile minimal --component rustfmt,clippy
+      - name: Packages for the window
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends $APT_BUILD
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rehearsal-v1-linux-tests-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Interface
+        run: |
+          set -euo pipefail
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run check
+          (cd ui && node --test test/backing-up.mjs test/startup-preload.test.mjs)
+          npm --prefix ui run build
+      - name: Format and lint
+        run: |
+          cargo fmt --all --check
+          cargo clippy -p engine -p savrion --all-targets --locked -- -D warnings
+      - name: Tests
+        run: |
+          set -euo pipefail
+          cargo test -p engine --locked --bins -- backup format
+          cargo test -p savrion --locked --bins -- link::tests format::tests
+
   windows-big-upgrade:
-    name: Windows, first start after the upgrade with ${{ matrix.chats }} chats of 0.1.0 data
+    name: Windows, first start after the upgrade with ${{ matrix.chats }} chats of 0.1.0 data (${{ matrix.build }})
     needs: windows-build
     strategy:
       fail-fast: false
       matrix:
         chats: [150, 5000]
+        build: [branch, test-next]
     runs-on: windows-2025
     timeout-minutes: 120
     steps:
@@ -210,7 +296,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rehearsal-windows-${{ github.sha }}
+          name: rehearsal-windows-${{ matrix.build == 'test-next' && 'next-' || '' }}${{ github.sha }}
           path: keep
       - name: The 0.1.0 programs from the public installer, into a folder of the runner
         shell: pwsh
@@ -220,6 +306,24 @@ jobs:
           if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:OLD_SETUP_SHA256) { throw 'Not the public 0.1.0 installer' }
           $p = Start-Process $setup -ArgumentList '/S', "/D=$env:RUNNER_TEMP\first" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "0.1.0 setup ended with $($p.ExitCode)" }
+      - name: The WebView2 runtime that the window needs
+        shell: pwsh
+        run: |
+          $keys = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+                  'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $pv = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+          Write-Host "WebView2 runtime: $(if ($pv) { $pv } else { 'none' })"
+          if (-not $pv) {
+            # Microsoft's own bootstrapper, checked by its signature, on this disposable runner only.
+            $boot = "$env:RUNNER_TEMP\MicrosoftEdgeWebview2Setup.exe"
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $boot
+            $sig = Get-AuthenticodeSignature $boot
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "Not signed by Microsoft: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+            $p = Start-Process $boot -ArgumentList '/silent', '/install' -Wait -PassThru
+            $pv = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+            Write-Host "Installed WebView2 runtime: $pv (exit $($p.ExitCode))"
+          }
+          Write-Host "Session $([System.Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive)"
       - name: Guards
         run: node packaging/rehearse-big-upgrade.mjs --self-test
       - name: Measure
@@ -227,7 +331,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: big-upgrade-${{ matrix.chats }}-${{ github.sha }}
+          name: big-upgrade-${{ matrix.chats }}-${{ matrix.build }}-${{ github.sha }}
           path: ${{ runner.temp }}/big-out/
           if-no-files-found: warn
           retention-days: 7
@@ -268,6 +372,24 @@ jobs:
           "MAKENSIS=$($exe.FullName)" >> $env:GITHUB_ENV
       - name: Python for the window helpers
         run: python -m pip install --disable-pip-version-check psutil
+      - name: The WebView2 runtime that the window needs
+        shell: pwsh
+        run: |
+          $keys = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+                  'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $pv = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+          Write-Host "WebView2 runtime: $(if ($pv) { $pv } else { 'none' })"
+          if (-not $pv) {
+            # Microsoft's own bootstrapper, checked by its signature, on this disposable runner only.
+            $boot = "$env:RUNNER_TEMP\MicrosoftEdgeWebview2Setup.exe"
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $boot
+            $sig = Get-AuthenticodeSignature $boot
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "Not signed by Microsoft: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+            $p = Start-Process $boot -ArgumentList '/silent', '/install' -Wait -PassThru
+            $pv = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+            Write-Host "Installed WebView2 runtime: $pv (exit $($p.ExitCode))"
+          }
+          Write-Host "Session $([System.Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive)"
       - name: Guards
         run: node packaging/test-update.mjs --self-test
       - name: The whole update with the real programs

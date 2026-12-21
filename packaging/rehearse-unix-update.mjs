@@ -136,6 +136,13 @@ const updates = `http://127.0.0.1:${server.address().port}/ ${key} 300`
 const tools = join(top, 'bin'), curlLog = join(top, 'curl.txt'); mkdirSync(tools)
 writeFileSync(join(tools, 'curl'), `#!/bin/sh\necho "start $*" >> '${curlLog}'\n/usr/bin/curl "$@"\ns=$?\necho "exit $s" >> '${curlLog}'\nexit $s\n`, { mode: 0o755 })
 const curls = () => { try { return readFileSync(curlLog, 'utf8').trim() } catch { return '' } }
+// Linux: a private session bus and software drawing, as packaging/linux/smoke_x11.py starts WebKitGTK on a virtual screen.
+let bus = null, busAddress = ''
+if (!mac && existsSync('/usr/bin/dbus-daemon')) {
+  busAddress = 'unix:path=' + join(top, 'bus')
+  bus = spawn('/usr/bin/dbus-daemon', ['--session', '--nofork', '--nopidfile', '--address=' + busAddress], { stdio: 'ignore' })
+  await until(() => existsSync(join(top, 'bus')), 'the session bus', 10_000)
+}
 // A window manager on the virtual screen, so that a window can be closed as a user closes it (Linux).
 let wm = null
 if (!mac && existsSync('/usr/bin/openbox')) wm = spawn('/usr/bin/openbox', [], { stdio: 'ignore', env: { ...process.env, HOME: home } })
@@ -143,7 +150,7 @@ let n = 0, app, flags = ['--tray']
 function env(data) {
   return {
     HOME: home, TMPDIR: tmp + '/', PATH: `${tools}:/usr/bin:/bin:/usr/sbin:/sbin`, LANG: 'C.UTF-8',
-    ...(mac ? {} : { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY ?? '', XDG_RUNTIME_DIR: tmp }),
+    ...(mac ? {} : { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY ?? '', XDG_RUNTIME_DIR: tmp, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1', ...(busAddress ? { DBUS_SESSION_BUS_ADDRESS: busAddress } : {}) }),
     ...(appimage && !fuse ? { APPIMAGE_EXTRACT_AND_RUN: '1' } : {}),
     SAVRION_DATA: data, SAVRION_POS: '-6000,60', SAVRION_UPDATES: updates, SAVRION_FAKE_SPEED: '20',
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
@@ -263,5 +270,5 @@ try {
   console.log(`The ${platform} update works.`)
 } finally {
   server.close(); server.closeAllConnections()
-  await stop(); wm?.kill()
+  await stop(); wm?.kill(); bus?.kill()
 }
