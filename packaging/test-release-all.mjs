@@ -27,12 +27,14 @@ function exe() {
 }
 const gz = (text) => Buffer.concat([Buffer.from([0x1f, 0x8b]), Buffer.from(text.padEnd(32))])
 const appimage = () => { const b = Buffer.alloc(64); b.writeUInt32BE(0x7f454c46, 0); b.write('AI', 8); b[10] = 2; return b }
+const deb = () => Buffer.from('!<arch>\ndebian-binary   0           0     0     100644  4         `\n2.0\n')
 const files = () => ({
   [`Savrion-${version}-setup.exe`]: exe(),
   'Savrion-macos-arm64.tar.gz': gz('arm'),
   'Savrion-macos-x64.tar.gz': gz('intel'),
   'Savrion-linux-x64.tar.gz': gz('linux'),
   'Savrion-linux-x64.AppImage': appimage(),
+  'Savrion-linux-x64.deb': deb(),
 })
 function folder(name, all = files()) {
   const d = join(top, name); mkdirSync(d)
@@ -44,9 +46,9 @@ const publicKey = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: Buffer.fr
 test('every platform gets its file and a list signed with the same key', () => {
   const from = folder('all'), out = join(top, 'out')
   const said = run('sign-all', from, join(top, 'key.pem'), news, '--public', key, '--out', out)
-  assert.match(said, /Signed windows-x64, macos-arm64, macos-x64, linux-x64, linux-x64-appimage\./)
-  const lists = { 'windows-x64': `Savrion-${version}-setup.exe`, 'macos-arm64': 'Savrion-macos-arm64.tar.gz', 'macos-x64': 'Savrion-macos-x64.tar.gz', 'linux-x64': 'Savrion-linux-x64.tar.gz', 'linux-x64-appimage': 'Savrion-linux-x64.AppImage' }
-  assert.equal(readdirSync(out).length, 10)
+  assert.match(said, /Signed windows-x64, macos-arm64, macos-x64, linux-x64, linux-x64-appimage, linux-x64-deb\./)
+  const lists = { 'windows-x64': `Savrion-${version}-setup.exe`, 'macos-arm64': 'Savrion-macos-arm64.tar.gz', 'macos-x64': 'Savrion-macos-x64.tar.gz', 'linux-x64': 'Savrion-linux-x64.tar.gz', 'linux-x64-appimage': 'Savrion-linux-x64.AppImage', 'linux-x64-deb': 'Savrion-linux-x64.deb' }
+  assert.equal(readdirSync(out).length, 12)
   for (const [platform, file] of Object.entries(lists)) {
     const text = readFileSync(join(out, `${platform}.txt`))
     // As update/release.rs reads it: 128 hex characters, a newline, and the signed JSON.
@@ -63,7 +65,7 @@ test('every platform gets its file and a list signed with the same key', () => {
 test('a missing platform is named, and the rest is signed', () => {
   const only = Object.fromEntries(Object.entries(files()).filter(([n]) => n.includes('macos')))
   const said = run('sign-all', folder('mac', only), join(top, 'key.pem'), news, '--public', key, '--out', join(top, 'out-mac'))
-  assert.match(said, /Signed macos-arm64, macos-x64\. Not found, so not signed: windows-x64, linux-x64, linux-x64-appimage\./)
+  assert.match(said, /Signed macos-arm64, macos-x64\. Not found, so not signed: windows-x64, linux-x64, linux-x64-appimage, linux-x64-deb\./)
 })
 
 test('the unsigned list of the Mac build must agree', () => {
@@ -77,6 +79,8 @@ test('the unsigned list of the Mac build must agree', () => {
 
 test('it stops on a wrong file, another version, another key or a used folder', () => {
   assert.match(fails('sign-all', folder('fake', { 'Savrion-linux-x64.AppImage': gz('not an AppImage') }), join(top, 'key.pem'), news, '--public', key, '--out', join(top, 'o1')), /isn’t what its name says/)
+  assert.match(fails('sign-all', folder('fake-deb', { 'Savrion-linux-x64.deb': gz('not a deb') }), join(top, 'key.pem'), news, '--public', key, '--out', join(top, 'o1d')), /isn’t what its name says/)
+  assert.match(fails('sign-all', folder('stray-deb', { ...files(), 'Savrion-0.0.1.deb': deb() }), join(top, 'key.pem'), news, '--public', key, '--out', join(top, 'o2d')), /isn’t a file of version/)
   assert.match(fails('sign-all', folder('stray', { ...files(), 'Savrion-0.0.1-setup.exe': exe() }), join(top, 'key.pem'), news, '--public', key, '--out', join(top, 'o2')), /isn’t a file of version/)
   assert.match(fails('sign-all', folder('empty', {}), join(top, 'key.pem'), news, '--public', key, '--out', join(top, 'o3')), /has none of the files/)
   assert.match(fails('sign-all', folder('k', files()), join(top, 'key.pem'), news, '--public', 'ab'.repeat(64), '--out', join(top, 'o4')), /isn’t in KEYS/)

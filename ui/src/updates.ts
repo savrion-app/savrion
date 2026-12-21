@@ -12,6 +12,7 @@ export type Updates = {
   ready: New | null; looked: number | null; problem: string | null; /** What works, or what would end, after you chose to restart. */ calm: Calm | null; /** This version came just now. */ done: New | null
   /** Which problem `problem` is. `uninstalled` also comes alone, with `can: false`: there is a place to look, but this copy wasn't installed.
    * Null: no problem. Missing: a desktop window older than this field. */ kind?: Kind | null
+  /** Installing asks for the computer's password (a Linux .deb), so it waits for a restart you start. */ admin?: boolean
 }
 /// The kinds of apps/desktop/src/update.rs `Kind`.
 export type Kind = 'offline' | 'pending' | 'unlisted' | 'broken' | 'unsigned' | 'room' | 'save' | 'install' | 'drafts' | 'engine' | 'quitting' | 'gone' | 'changed' | 'start' | 'uninstalled' | 'manual'

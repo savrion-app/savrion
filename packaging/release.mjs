@@ -2,8 +2,9 @@
 //   node packaging/release.mjs key <file>                       makes a key with a password, and prints its public half
 //   node packaging/release.mjs sign <setup.exe> <key> <news>    makes target/packaging/release/ with the two files of a release
 //   node packaging/release.mjs sign-all <folder> <key> <news>   signs every platform found in <folder> at once, one password:
-//       Savrion-<version>-setup.exe, Savrion-macos-arm64.tar.gz, Savrion-macos-x64.tar.gz, Savrion-linux-x64.tar.gz and
-//       Savrion-linux-x64.AppImage. Makes target/packaging/release/ with each file and its <platform>.txt.
+//       Savrion-<version>-setup.exe, Savrion-macos-arm64.tar.gz, Savrion-macos-x64.tar.gz, Savrion-linux-x64.tar.gz,
+//       Savrion-linux-x64.AppImage and Savrion-linux-x64.deb. Makes target/packaging/release/ with each file and its
+//       <platform>.txt.
 //   --public <hex>   with sign or sign-all: checks against this key instead of the one in apps/desktop/src/update/source.rs. For tests.
 //   --out <folder>   with sign or sign-all: another empty folder
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
@@ -116,9 +117,11 @@ if (args[0] === 'key') {
     ['linux-x64', 'Savrion-linux-x64.tar.gz', gzip],
     // An ELF program with the AppImage mark "AI" 2 at byte 8.
     ['linux-x64-appimage', 'Savrion-linux-x64.AppImage', (b) => b.readUInt32BE(0) === 0x7f454c46 && b[8] === 0x41 && b[9] === 0x49 && b[10] === 2],
+    // An ar archive whose first member is debian-binary: savrion_<version>_amd64.deb from the Linux build, renamed.
+    ['linux-x64-deb', 'Savrion-linux-x64.deb', (b) => b.toString('latin1', 0, 21) === '!<arch>\ndebian-binary'],
   ]
   const names = readdirSync(folder)
-  const stray = names.filter((n) => /^Savrion-.*(\.exe|\.tar\.gz|\.AppImage)$/.test(n) && !kinds.some((k) => k[1] === n))
+  const stray = names.filter((n) => /^Savrion-.*(\.exe|\.tar\.gz|\.AppImage|\.deb)$/.test(n) && !kinds.some((k) => k[1] === n))
   if (stray.length) stop(`${stray.join(', ')} isn’t a file of version ${version}. Check out the release commit, or remove it from ${folder}.`)
   const found = kinds.filter(([, file]) => names.includes(file) && statSync(join(folder, file)).isFile())
   if (!found.length) stop(`${folder} has none of the files of version ${version}.`)
