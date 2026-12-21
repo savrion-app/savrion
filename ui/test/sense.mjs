@@ -49,5 +49,9 @@ await withEdge(async (p) => {
     await box('full&justone'); await top('Overview'); await there('.ov-need'); assert.doesNotMatch(await text('.ov'), /Codex is almost used up/); assert.match(await text('.side-b'), /Codex\s*91%/, 'the sidebar says it either way')
     await box('full'); await top('Overview'); await until(p, `/Codex is almost used up/.test(document.querySelector('.ov')?.innerText)`, 'a task uses Codex')
   })
+  await part('more: Later only when something is put away', async () => {
+    await box('full&justone'); await top('More'); await there('.menu .mi'); assert.doesNotMatch(await text('.menu'), /Later/)
+    await box('full&later'); await top('More'); await there('.menu .mi'); assert.match(await text('.menu'), /Later/)
+  })
   assert.deepEqual(p.errors, [])
 })

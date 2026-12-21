@@ -7,7 +7,7 @@ import { shell, world } from './store'
 import type { Problem, Project } from './types'
 import { go, readTo, say, unread } from './ui'
 import { getNew } from './works'
-import { laterBox } from './putaway'
+import { laterBox, shelf } from './putaway'
 import { keyOf } from './theme'
 export { taskItems } from './task-menu'
 
@@ -27,7 +27,7 @@ export function projectItems(p: Project, gone: (p: Project) => void): MenuItem[]
 export const moreItems = (): MenuItem[] => [
   { t: 'Pull requests', icon: 'git-merge', do: () => go({ at: 'pulls' }) },
   { t: 'Issues', icon: 'circle-dot', do: () => go({ at: 'issues' }) },
-  { t: 'Later', icon: 'clock', do: () => laterBox.open([]) },
+  ...(shelf().length ? [{ t: 'Later', icon: 'clock', do: () => laterBox.open([]) } as const] : []),
   null,
   { t: 'Usage', icon: 'gauge', do: () => go({ at: 'settings', page: 'usage' }) },
   { t: 'Resources', icon: 'monitor', do: () => go({ at: 'settings', page: 'resources' }) },
