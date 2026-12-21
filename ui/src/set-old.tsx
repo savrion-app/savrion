@@ -55,6 +55,8 @@ function List({ old, picks }: { old: OldChats; picks: ReturnType<typeof usePicks
   </div>
 }
 const names = { claude: 'Claude Code', codex: 'Codex' } as Record<string, string>
+/// Where the chats are: the agents that have any.
+const from = (old: OldChats) => (['claude', 'codex'] as const).filter((k) => sum(old.projects, (o) => o[k]) > 0).map((k) => names[k]).join(' and ') || 'Claude Code and Codex'
 const bringWords = (on: OldProject[]) => (on.length ? `Bring ${count(on.length, 'project')} over` : 'Nothing chosen')
 /// Files that don't come along, and why.
 function leftOut(old: OldChats) {
@@ -67,7 +69,7 @@ export function OldPage() {
   const { old, problem, left, look } = useOld(), picks = usePicks(old), [busy, once] = useOnce(), total = old ? sum(old.projects, chatsOf) : 0, here = old ? sum(old.projects, (o) => o.here) : 0
   if (!old) return <div className="set-in">{problem ? <Block t="Claude Code and Codex"><p className="old-s" role="alert">{problem.text}</p><div className="old-a"><B onClick={() => void look()}>Try again</B></div></Block> : <p className="old-w" role="status"><Mark s="work" />Looking for chats of Claude Code and Codex</p>}</div>
   return <div className="set-in">
-    {old.projects.length ? <Block t="Projects" note={`${count(total, 'chat')}${here ? `, ${here.toLocaleString('en')} already here` : ''}`}>
+    {old.projects.length ? <Block t="Projects" note={`${count(total, 'chat')} in ${from(old)}${here ? `, ${here.toLocaleString('en')} already here` : ''}`}>
       <List old={old} picks={picks} />
       {picks.open.length > 0 && <><div className="ln old-mode"><span className="ln-t"><b>Their tasks start on</b></span><FirstMode value={setting} set={set} /></div><div className="old-a"><B k="pri" h={34} off={busy || !picks.on.length} onClick={() => once(async () => { if (await bring(picks.on, setting)) await look() })}>{busy ? 'Bringing them over' : bringWords(picks.on)}</B></div></>}
       {left > 0 && <p className="old-s old-left" role="status"><Mark s="work" />{`${count(left, 'chat')} still to copy. You can open them all already.`}</p>}

@@ -6,7 +6,8 @@ import type { Setting } from './types'
 /// The choice of how much agents may decide, at the first start and when bringing chats over. Loaded only then.
 
 const TOLD = 'mode-told'
-const three = ['on_its_own', 'automatic', 'ask_me'] as const
+// The same four, in the same order and words, as Settings, Permissions.
+const four = ['plan_first', 'ask_me', 'automatic', 'on_its_own'] as const
 
 /// Before bringing chats over, with the choice itself. `value` and `set` are of the new task.
 export function FirstMode({ value, set }: { value?: Setting; set?: (s: Setting) => void }) {
@@ -18,9 +19,9 @@ export function FirstMode({ value, set }: { value?: Setting; set?: (s: Setting) 
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
     if (!d) return
     e.preventDefault()
-    const i = (three.findIndex((s) => s === now) + d + three.length) % three.length
-    pick(three[i]); (e.currentTarget.children[i] as HTMLElement).focus()
-  }}>{three.map((s) => <button key={s} type="button" role="radio" aria-checked={s === now} tabIndex={s === now || (!says[now] && s === three[0]) ? 0 : -1} onClick={() => pick(s)}>{settingName[s]}</button>)}</span>
+    const i = (four.findIndex((s) => s === now) + d + four.length) % four.length
+    pick(four[i]); (e.currentTarget.children[i] as HTMLElement).focus()
+  }}>{four.map((s) => <button key={s} type="button" role="radio" aria-checked={s === now} tabIndex={s === now || (!says[now] && s === four[0]) ? 0 : -1} onClick={() => pick(s)}>{settingName[s]}</button>)}</span>
     <p ref={note} aria-live="polite">{all}</p></div>
 }
 
