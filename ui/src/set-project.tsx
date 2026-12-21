@@ -51,6 +51,8 @@ export function Project({ id, rules, leave }: { id: Id; rules: () => void; leave
   const n = all?.filter((r) => countsIn(r, id)).length, cmds = checks?.saved?.checks ?? [], m = o.agent && (modelOf(o.agent, o.model ?? null) ?? modelOf(o.agent, null))
   const there = w.agents.filter((a) => a.version !== null && !agentPrefs.off.includes(a.kind))
   const tasks = [...w.tasks.values()].filter((t) => t.project === id && !t.deleted), works = usually(id) ?? p.works ?? 'folder'
+  // What is about copies only stands here when tasks work in one.
+  const copies = works === 'copy' || tasks.some((t) => t.works === 'copy')
   const last = lastPick(), a = nextAgent(w.agents, last), g = a && startOf(a, last), general = a && g ? `${agentName(a.kind)}, ${said(g.m, g.effort)}` : ''
   const ruleNote = [n === undefined ? null : n ? `${count(n, 'rule')} of yours` : 'None of yours', files.files ? (files.files.length ? files.files.map(shownName).join(', ') : 'no CLAUDE.md or AGENTS.md') : null].filter(Boolean).join(' · ')
   return <div className="set-in pro-page">
@@ -62,8 +64,8 @@ export function Project({ id, rules, leave }: { id: Id; rules: () => void; leave
     </header>
     <Block t="Where it works">
       <Line r={{ t: 'New tasks work', note: works === 'copy' ? 'Each in a copy of its own, so they don’t get in each other’s way' : works === 'alone' ? 'Without the folder' : 'Right in your folder, so you see each change at once', icon: 'route', ui: <Seg label="New tasks work" value={works === 'copy' ? 'copy' : 'folder'} of={[['copy', 'In a copy'], ['folder', 'In the folder']]} set={(x) => { setUsual(id, x); own.s.fire() }} /> }} />
-      <Copies p={p} />
-      <Line r={{ t: 'Getting copies ready', note: 'What a task with its own copy needs first', icon: 'package', ui: <div className="cmds">{setup && <code title={[...setup.steps, ...setup.files].map(shownName).join('\n')}>{inShort(setup)}</code>}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openSetup(id)}>{setup ? 'Change' : 'Set up'}</B></div> }} />
+      {copies && <Copies p={p} />}
+      {copies && <Line r={{ t: 'Getting copies ready', note: 'What a task with its own copy needs first', icon: 'package', ui: <div className="cmds">{setup && <code title={[...setup.steps, ...setup.files].map(shownName).join('\n')}>{inShort(setup)}</code>}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openSetup(id)}>{setup ? 'Change' : 'Set up'}</B></div> }} />}
     </Block>
     <Block t="Git">
       {w.git && <Line r={{ t: 'Git isn’t ready', note: w.git.text, icon: 'ban' }} />}

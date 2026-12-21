@@ -30,7 +30,7 @@ export function General() {
 /// Each task works in a copy of the code. How much room they take, and how much is left on the drive.
 function Copies() {
   const { data } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), d = data?.storage
-  if (!d) return null
+  if (!d?.copies.length) return null
   const mine = d.copies.reduce((n, c) => n + c.size, 0), used = d.size > 0 ? ((d.size - d.free) / d.size) * 100 : 0
   return <Line r={{ t: 'Copies of the code', note: `${count(d.copies.length, 'copy', 'copies')}, ${bytes(mine)}. ${bytes(d.free)} free on this drive${d.size > 0 ? `, which is ${Math.round(used)}% full` : ''}`,
     ui: <span className="gen-copies" title={d.folder}><B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />

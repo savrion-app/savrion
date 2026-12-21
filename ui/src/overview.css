@@ -56,7 +56,7 @@
 /* The first day: a calm middle, as wide as the message box is on New task. */
 .ov-one { max-width: 720rem; margin: 0 auto; padding-top: clamp(24px, 13vh, 150px) } .ov-one > header { margin-bottom: var(--sp-6); text-align: center } .ov-one > header h2 { font-size: var(--fs-5); line-height: var(--lh-5); font-weight: var(--fw-2); letter-spacing: -.015em } .ov-one > header p { margin-top: var(--sp-2); font-size: var(--fs-3); line-height: var(--lh-3); color: var(--s); text-wrap: balance }
 .ov-one > .ov-h { margin-top: var(--sp-8); font-size: var(--fs-2); color: var(--d) }
-.ov-one > .box { position: relative; z-index: 2 } .ov-note { display: flex; align-items: center; gap: 11px; min-height: 38rem; margin: var(--sp-1) 0 var(--sp-3); font-size: var(--fs-1); color: var(--s) } .ov-note .i { color: var(--d) } .ov-segs { display: inline-flex; gap: 3px; margin-left: var(--sp-3) } .ov-segs i { width: 8px; height: 4px; border-radius: calc(2px * var(--rad)); background: var(--l2) } .ov-segs .in { background: var(--grn) }
+.ov-one > .box { position: relative; z-index: 2 } .ov-note { display: flex; align-items: center; gap: 11px; min-height: 38rem; margin: var(--sp-1) 0 var(--sp-3); font-size: var(--fs-1); color: var(--s) } .ov-note .i { color: var(--d) } .ov-first > .b { margin-left: auto; margin-right: -11px }
 .ov-set { display: grid; grid-template-columns: calc(14rem + 12px) minmax(0, 326fr) minmax(0, 484fr) minmax(auto, 260fr); align-items: center; min-height: 37rem; border-top: 1px solid var(--l) } .ov-set b { font-weight: var(--fw-2); padding-right: var(--sp-3) } .ov-set b, .ov-set > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .ov-set > span { color: var(--s) } .ov-set .b { justify-self: start; margin-left: -11px; color: var(--t) }
 
 /* With less room the buttons lie over the end of the line, and then the question goes under the name. */
@@ -94,7 +94,7 @@
 /* Without a mouse nothing can wait until you point at it. A row keeps the room it has with a mouse, so its planets stay where they are. */
 @container ov (max-width: 430rem) { .ov:not(.gh) .ov-more > .pm, .ov:not(.gh) .ov-more > .i { display: none } }
 @media (hover: none) { .ov-run > .ov-more { opacity: 1; pointer-events: auto; position: relative !important; background: none !important } .gh .ov-run > .ov-more { padding: 0 !important } .ov-run > .ov-time { visibility: visible !important } .ov-need .ov-dots { opacity: 1 } @container ov (max-width: 600rem) { .gh .ov-run > .ov-more { grid-column: 3; grid-row: 2 } .gh .ov-run > .ov-s { grid-column: 2 } .ov-more > .pm, .ov-more > .i { display: none } } }
-@media (forced-colors: active) { .ov-need.open { border: 1px solid CanvasText } .ov-strip { border: 1px solid CanvasText } .ov-segs i { background: GrayText } .ov-segs .in { background: CanvasText } .ov-write input { border: 1px solid CanvasText } }
+@media (forced-colors: active) { .ov-need.open { border: 1px solid CanvasText } .ov-strip { border: 1px solid CanvasText } .ov-write input { border: 1px solid CanvasText } }
 .ov-why i { font-style: normal; color: var(--d) } .ov-det .cmd { margin-top: var(--sp-2) } .ov-det .more { margin: 2px 0 6px -8px }
 
 /* Nothing needs you: the planet, with the words above it. */

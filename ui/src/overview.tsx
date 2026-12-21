@@ -19,7 +19,7 @@ import { usePassed } from './schedule-time'
 import { scheduledVersion, useSchedule } from './schedule-loader'
 import { firstSchedule, firstTime, localTime, scheduleLabel, unanswered } from './schedule'
 import { addProject, startMessage } from './start'
-import { SignB, SignMore } from './signs'
+import { GetClaude, GetCodex, SignB, SignMore } from './signs'
 import { LaterFold } from './later'
 import { agentName, agentPrefs, ask, autos, busy, keep, modelOf, needsYou, sAny, sAutos, shelved, Signal, useSignal, useWorld, world, startEffort } from './store'
 import { clashing, intoOf, markOf, mergeNow } from './tasks'
@@ -244,9 +244,12 @@ const Strip = ({ icon, title, text, children, k }: { icon: ReactNode; title: str
 const Head = ({ title, n, end, k }: { title: string; n: number; end?: string; k: string }) => <h2 className="ov-h" data-row={k}><span data-n>{title}</span><em key={n}>{n}</em>{end && <small>{end}</small>}</h2>
 
 /// A plan that is almost used up stops several tasks at once, so it's told once, here.
-const tight = () => world.agents.flatMap(eachAccount).flatMap((a) => { const l = fullest(a); return l && (l.used >= 85 || pace(rateKey(a), l).out) ? [{ a: a.kind, l, acc: a.account ?? '' }] : [] })
+const tight = () => world.agents.flatMap(eachAccount).flatMap((a) => { const l = fullest(a); return l && (l.used >= 85 || pace(rateKey(a), l).out) && matters(a.kind, a.account ?? '') ? [{ a: a.kind, l, acc: a.account ?? '' }] : [] })
 /// Each account has a plan of its own, so a line is only about the tasks that use it.
 const uses = (t: Task, a: AgentKind, acc: Id) => t.agent === a && (t.account ?? '') === acc && !t.deleted
+/// A plan that runs out only matters here when your work leans on it: a task that goes on, an automation, or what your next task starts with.
+/// The sidebar and Usage say it either way.
+const matters = (a: AgentKind, acc: Id) => keep.get<{ agent?: string } | null>('choice', null)?.agent === a || [...world.tasks.values()].some((t) => uses(t, a, acc) && !shelved(t) && t.state !== 'merged' && (t.state !== 'answered' || t.queue.length > 0)) || [...autos.values()].some((x) => x.on && x.plan.agent === a)
 const planKey = (a: AgentKind, acc: Id) => (acc ? `${a} ${acc}` : a), called = (a: AgentKind, acc: Id) => (world.agents.find((x) => x.kind === a)?.accounts?.length ? `${agentName(a)} (${accountName(a, acc)})` : agentName(a))
 const headOf = (a: AgentKind, l: Limit, acc: Id) => { const u = limitNow(planKey(a, acc), l), n = called(a, acc); return u.state === 'full' ? `${n} is used up` : u.state === 'soon' && u.out ? `${n} runs out around ${clock(new Date(u.out).toISOString())}` : `${n} is almost used up` }
 /// Bulk queue holds and releases apply only to the tasks in this view.
@@ -537,10 +540,12 @@ function DayOne() {
   const full = resume || accountOf(kind, p?.id)
   const now: Choice = missingModel ? was : { agent: kind, model: m?.id ?? null, effort: was.effort && m?.efforts.includes(was.effort) ? was.effort : startEffort(kind, m), setting: was.setting }
   const open = () => void addProject().then((x) => x && setPid(x.id))
+  // One agent is enough. With one that is ready the others are no step anymore: they are in Settings, Agents.
+  const able = w.agents.filter((a) => a.version !== null && a.signed_in !== false)
   const rows: [boolean, string, string, ReactNode?][] = [
-    ...w.agents.map((a): [boolean, string, string, ReactNode?] => {
+    ...(able.length ? able : w.agents).map((a): [boolean, string, string, ReactNode?] => {
       const ok = a.version !== null && a.signed_in !== false
-      return [ok, a.kind === 'claude' ? 'Claude Code' : agentName(a.kind), ok ? [a.version && `Version ${a.version}`, a.signed_in && 'signed in'].filter(Boolean).join(', ') || 'Ready' : a.version === null && a.found ? notThere(a) : `${notThere(a)} yet`, ok ? null : a.version !== null ? <><SignB a={a} h={26} /><SignMore a={a} /></> : <B k="gho" h={26} onClick={() => void tell({ cmd: 'agents.check', args: {} })}>Check again</B>]
+      return [ok, a.kind === 'claude' ? 'Claude Code' : agentName(a.kind), ok ? [a.version && `Version ${a.version}`, a.signed_in && 'signed in'].filter(Boolean).join(', ') || 'Ready' : a.version === null && a.found ? notThere(a) : `${notThere(a)} yet`, ok ? null : a.version !== null ? <><SignB a={a} h={26} /><SignMore a={a} /></> : a.found ? null : a.kind === 'claude' ? <GetClaude /> : a.kind === 'codex' ? <GetCodex /> : null]
     }),
     ...list.slice(0, 5).map((x): [boolean, string, string, ReactNode?] => [true, x.name, x.folder, x === list[0] && <B k="gho" h={26} onClick={open}>Open another folder</B>]),
   ]
@@ -569,8 +574,7 @@ function DayOne() {
         }} />}
       {!full && p && <WorksPick works={works ?? p.works ?? 'folder'} set={setWorks} />}
       <RecoveredStarts />
-      {/* A folder isn't a step: without one everything works. So there is only a count while an agent isn't ready. */}
-      <h2 className="ov-h">{rows.every(([ok]) => ok) ? <span>Ready</span> : <><span>Set up</span><em>{rows.filter(([ok]) => ok).length} of {rows.length}</em><i className="ov-segs" aria-hidden>{rows.map(([ok], i) => <i key={i} className={ok ? 'in' : undefined} />)}</i></>}</h2>
+      <h2 className="ov-h ov-first">{able.length ? <span>Ready</span> : <><span>One of these is enough</span><B k="gho" h={26} onClick={() => void tell({ cmd: 'agents.check', args: {} })}>Check again</B></>}</h2>
       {rows.map(([ok, t, s, b], i) => <div key={i} className="ov-set">{ok ? <Mark s="ready" /> : <svg className="i" role="img" aria-label="Not yet" width="14rem" height="14rem" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.4" stroke="var(--chk)" strokeWidth="1.2" /></svg>}<b title={t}>{t}</b><span title={s}>{s}</span>{b}</div>)}
     </div>
   )
