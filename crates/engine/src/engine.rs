@@ -939,7 +939,17 @@ impl Engine {
         self.store.put_tasks(&tasks).map_err(disk)?;
         for (task, x) in tasks {
             lock(&self.extras).insert(task.id.clone(), x);
-            self.hub.change(Change::Task { task });
+            // A known task keeps its number: its chat changes only when it is copied, and `check_chats` may have
+            // corrected the number since the import read the task.
+            let known = self.hub.edit_task(&task.id, |t| {
+                *t = Task {
+                    seq: t.seq,
+                    ..task.clone()
+                }
+            });
+            if known.is_none() {
+                self.hub.change(Change::Task { task });
+            }
         }
         Ok(())
     }
@@ -1029,11 +1039,10 @@ impl Engine {
         {
             return;
         }
-        // While `workers` is held no worker can start with the task as it was.
-        if let Some(mut task) = self.hub.task(id) {
-            (task.head, task.behind) = (head, behind);
-            self.hub.update_task(task);
-        }
+        // While `workers` is held no worker can start with the task as it was. Only these change, so a number that
+        // `check_chats` finds meanwhile stays.
+        self.hub
+            .edit_task(id, |task| (task.head, task.behind) = (head, behind));
     }
 
     fn worker(self: &Arc<Self>, id: &Id) -> Option<UnboundedSender<(Call, Asker)>> {
@@ -1384,9 +1393,11 @@ impl Engine {
         if !x.copy.as_os_str().is_empty() {
             x.copy = top.to_owned();
         }
-        t.folder = Some(top.to_string_lossy().into_owned());
+        let folder = top.to_string_lossy().into_owned();
+        t.folder = Some(folder.clone());
         self.store.put_task(&t, x).map_err(disk)?;
-        self.hub.update_task(t);
+        // Only the folder: `check_chats` may have corrected the number of `t` meanwhile.
+        self.hub.edit_task(task, |t| t.folder = Some(folder));
         Ok(())
     }
 
@@ -1885,6 +1896,64 @@ mod tests {
         assert_eq!(e.hub.task("idle").unwrap().seq, 0);
         assert!(e.worker(&"idle".to_string()).is_some());
         assert_eq!(e.hub.task("idle").unwrap().seq, 3);
+    }
+
+    /// A task without a worker, in a fresh engine.
+    fn resting_task() -> (tempfile::TempDir, Arc<Engine>, Id) {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = Engine::open(tmp.path(), true).unwrap();
+        let task = failed();
+        lock(&e.extras).insert(task.id.clone(), Extra::default());
+        e.hub.change(Change::Task { task: task.clone() });
+        (tmp, e, task.id)
+    }
+
+    /// `check_chats` finds the end of the chat right after the next read of a task on this thread, or else now.
+    fn found_meanwhile(e: &Engine, id: &Id, seq: u64, change: impl FnOnce()) {
+        let id = id.clone();
+        let found = move |hub: &Hub| hub.set_seq(&id, seq);
+        crate::hub::AFTER_READ.with(|m| *m.borrow_mut() = Some(Box::new(found)));
+        change();
+        if let Some(found) = crate::hub::AFTER_READ.with(|m| m.borrow_mut().take()) {
+            found(&e.hub);
+        }
+    }
+
+    #[tokio::test]
+    async fn what_a_task_stands_on_keeps_a_number_found_meanwhile() {
+        let (_tmp, e, id) = resting_task();
+        let head = Head {
+            branch: Some("main".into()),
+            commit: None,
+        };
+        found_meanwhile(&e, &id, 3, || e.stands(&id, Some(head.clone()), Some(2)));
+        let now = e.hub.task(&id).unwrap();
+        assert_eq!((now.seq, now.head, now.behind), (3, Some(head), Some(2)));
+    }
+
+    #[tokio::test]
+    async fn a_task_that_goes_along_keeps_a_number_found_meanwhile() {
+        let (tmp, e, id) = resting_task();
+        let top = tmp.path().join("moved");
+        found_meanwhile(&e, &id, 3, || e.along(&id, &top).unwrap());
+        let now = e.hub.task(&id).unwrap();
+        let folder = top.to_string_lossy().into_owned();
+        assert_eq!((now.seq, now.folder), (3, Some(folder)));
+    }
+
+    #[tokio::test]
+    async fn an_import_of_a_known_task_keeps_a_number_found_meanwhile() {
+        let (_tmp, e, id) = resting_task();
+        let read = e.hub.task(&id).unwrap();
+        e.hub.set_seq(&id, 3);
+        let since = "2026-12-21T10:00:00.000Z".to_string();
+        let import = Task {
+            since: since.clone(),
+            ..read
+        };
+        e.register_import(vec![(import, Extra::default())]).unwrap();
+        let now = e.hub.task(&id).unwrap();
+        assert_eq!((now.seq, now.since), (3, since));
     }
 
     #[tokio::test]
