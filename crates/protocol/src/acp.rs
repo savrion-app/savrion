@@ -103,7 +103,13 @@ pub struct AcpInfo {
 
 /// Whether an agent that Savrion knows asks before each step, as far as its makers say.
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
-pub enum AsksFirst { Yes, /** Nobody confirmed it. Savrion treats it as one that may not ask. */ Unconfirmed }
+pub enum AsksFirst {
+    Yes,
+    /** Nobody confirmed it. Savrion treats it as one that may not ask. */
+    Unconfirmed,
+    /** It acts without asking, and Savrion can't hold its steps, such as Aider. */
+    No,
+}
 
 /// An agent that Savrion knows by name, and whether its program is on this computer.
 pub struct KnownAgent {

@@ -60,10 +60,45 @@ Savrion knows the agents below by name. Open **Settings → Agents → More agen
 | [Qoder CLI](https://docs.qoder.com/cli/acp) | `qoder --acp` | Not confirmed |
 | [Amp](https://github.com/tao12345666333/amp-acp) (community adapter) | `amp-acp` | Not confirmed |
 | [Muse Code](https://dev.meta.ai/docs/muse-code) | `muse acp`, with `MUSE_EXPERIMENTAL_ACP=on` that Savrion sets | Not confirmed |
+| [Hermes Agent](https://hermesagent.com/docs/user-guide/features/acp) | `hermes acp` | Not confirmed (it asks before risky commands) |
+| [Open Interpreter](https://www.openinterpreter.com/docs/terminal/acp) | `interpreter acp` | Yes |
+| [Cortex Code](https://docs.snowflake.com/en/user-guide/cortex-code/cortex-code-acp) (Snowflake) | `cortex acp serve` | Yes |
+| [Poolside](https://docs.poolside.ai/cli/agent-client-protocol) | `pool acp` | Yes |
+| [IBM Bob](https://bob.ibm.com/docs/shell/getting-started/install-and-setup) | `bob acp` | Not confirmed |
+| [CodeBuddy Code](https://www.codebuddy.ai/docs/cli/acp) | `codebuddy --acp` | Not confirmed |
+| [MiniMax Code](https://github.com/MiniMax-AI/minimax-code) | `mcode acp` | Not confirmed |
+| [Kimchi](https://github.com/getkimchi/kimchi) | `kimchi --mode acp` | Not confirmed |
+| [VT Code](https://github.com/vinhnx/VTCode) | `vtcode acp`, with `VT_ACP_ENABLED=1` and `VT_ACP_ZED_ENABLED=1` that Savrion sets | Not confirmed |
+| [Stakpak](https://github.com/stakpak/agent) | `stakpak acp` | Not confirmed |
+| [Autohand](https://github.com/autohandai/code-cli) | `autohand --acp` | Not confirmed |
+| [Corust Agent](https://github.com/Corust-ai/corust-agent-release) | `corust-agent-acp` | Not confirmed |
+| [crow-cli](https://github.com/crow-cli/crow-cli) | `crow-cli acp` | Not confirmed |
+| [Harn](https://github.com/burin-labs/harn) | `harn serve acp` | Not confirmed |
+| [Aider](https://aider.chat/docs/scripting.html) | `aider`: Savrion runs it for each message, see below | No, it acts without asking |
 
 Commands as the makers documented them in December 2026. Savrion has tried each command only with its own pretend agent, never with the real program. If an agent lists its models over ACP, they appear beside it after it's turned on.
 
-Not in the list: Aider and Roo Code have no ACP mode, and OpenHands runs its ACP mode only in WSL.
+Not in the list:
+
+- **OpenHands CLI** runs only in WSL on Windows, and its makers no longer maintain it. Savrion doesn't run agents in WSL.
+- **Roo Code** was shut down in May 2026.
+- **Crush, Continue (`cn`), Letta Code, Every Code and Forge** have no ACP mode of their own. Letta has a separate adapter, `letta-acp`. You can try it with **Add an agent**, but Savrion hasn't checked its program name on Windows.
+- **Smaller agents** that the ACP registry only starts through `npx` or `uvx` (fast-agent, pi-acp, DeepAgents, DimCode, Dirac, GLM Agent, Nova, Minion Code): Windows support isn't confirmed, and `npx` downloads code each time it starts. If one is installed as a program, add its command with **Add an agent**. siGit isn't listed because its installed command isn't documented.
+
+### Aider
+
+Aider has no ACP mode, so Savrion runs `aider --message-file` in the task's folder for each message and shows what Aider prints. **Experimental:** this has been tested only with Savrion's own pretend Aider.
+
+1. Install Aider (`uv tool install aider-chat`) and check that `aider --version` works in PowerShell.
+2. Give Aider a model and its key the way Aider reads them, in `.aider.conf.yml` or as a key variable such as `OPENAI_API_KEY`. Savrion doesn't pass a model, and Aider's models don't appear in Savrion's list.
+3. Turn on **Aider** in **Settings → Agents → More agents**.
+
+What to expect:
+
+- **Permissions.** Aider is marked **Acts without asking**. It changes files that are already in its chat without asking, even with **Ask me**. When it wants to edit a file that isn't in its chat yet, or create a file, Savrion shows the usual approval card. Savrion answers yes when Aider wants to add a project file to its chat or fix its own lint errors. It answers no to every other question, such as signing in through the browser, installing packages or opening a page, and the chat says so.
+- **Settings Savrion passes.** Aider doesn't commit (`--no-auto-commits`, `--no-dirty-commits`), doesn't suggest commands, doesn't fetch the links in your message, and doesn't add its files to `.gitignore`. It also doesn't check for updates and doesn't send analytics.
+- **Files Aider leaves behind.** Its repository map cache, `.aider.tags.cache.v4`, can appear in the project. Aider keeps the chat history in `savrion-aider` in the Windows temporary folder, so a task can go on later.
+- **Not available.** There is no list of models, no plan step and no MCP servers. Steps show the file, not the diff. Use **Changes** to see the diff.
 
 ## Add another agent
 
