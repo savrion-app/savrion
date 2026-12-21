@@ -223,6 +223,8 @@ pub use acp::{
     Own, asks_first, check as check_acp, did_unasked, from_line, known, name, on_unasked,
     saw_unasked, unasked, use_own,
 };
+#[cfg(not(windows))]
+pub use job::end_all;
 pub use job::{git_guard, is_ours, running};
 pub use kept::{Kept, PATIENCE, Paused, Run, Serves, addresses, cannot, listens, start_again};
 pub use key::use_key;

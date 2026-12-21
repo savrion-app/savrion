@@ -117,7 +117,7 @@ fn terminal_fixture() {
 }
 
 fn fixture_command(mode: &str) -> tokio::process::Command {
-    let mut command = crate::job::command(std::env::current_exe().unwrap());
+    let mut command = crate::job::command_for_session(std::env::current_exe().unwrap());
     let cmd = command.as_std_mut();
     cmd.env_clear().env("SAVRION_PTY_FIXTURE", mode).args([
         "--exact",
@@ -388,7 +388,7 @@ fn closing_releases_blocked_io_while_the_slave_is_still_open() {
 #[test]
 fn startup_failure_returns_the_os_error_without_a_shell_fallback() {
     let cwd = tempfile::tempdir().unwrap();
-    let mut command = crate::job::command(cwd.path().join("no such helper"));
+    let mut command = crate::job::command_for_session(cwd.path().join("no such helper"));
     let error = attach(command.as_std_mut(), "missing", cwd.path(), &[], (80, 24))
         .err()
         .unwrap();

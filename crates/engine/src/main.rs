@@ -227,6 +227,9 @@ fn run(data: &Path) -> Result<(), String> {
         tokio::spawn(bring::run(e.clone()));
         tokio::spawn(later::run(e.clone()));
 
+        #[cfg(unix)]
+        tokio::spawn(on_signal(data.to_owned()));
+
         let cleans = e.clone();
         tokio::spawn(async move {
             loop {
@@ -279,6 +282,7 @@ fn run(data: &Path) -> Result<(), String> {
                     if e.working().is_none() {
                         e.terms.close_all(&e);
                         let _ = fs::remove_file(place::address(data));
+                        end_programs().await;
                         return Ok(());
                     }
                 }
@@ -295,6 +299,7 @@ fn run(data: &Path) -> Result<(), String> {
                 quiet = Instant::now();
             } else if quiet.elapsed() >= limit {
                 let _ = fs::remove_file(place::address(data));
+                end_programs().await;
                 return Ok(());
             }
         }
@@ -303,6 +308,34 @@ fn run(data: &Path) -> Result<(), String> {
     // whole, as after a kill; waiting for it held up Quit and updates for up to a minute.
     runtime.shutdown_timeout(Duration::from_millis(500));
     ended
+}
+
+/// What agents and checks started ends with the engine. Windows does that by itself when the engine's handles close.
+async fn end_programs() {
+    #[cfg(unix)]
+    let _ = tokio::task::spawn_blocking(agents::end_all).await;
+}
+
+/// Asked to stop by the system, such as at log out, or by `kill`: first everything that agents started, which runs in
+/// process groups of its own and wouldn't get the signal.
+#[cfg(unix)]
+async fn on_signal(data: std::path::PathBuf) {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (Ok(mut term), Ok(mut int), Ok(mut hup)) = (
+        signal(SignalKind::terminate()),
+        signal(SignalKind::interrupt()),
+        signal(SignalKind::hangup()),
+    ) else {
+        return;
+    };
+    let code = tokio::select! {
+        _ = term.recv() => libc::SIGTERM,
+        _ = int.recv() => libc::SIGINT,
+        _ = hup.recv() => libc::SIGHUP,
+    };
+    end_programs().await;
+    let _ = fs::remove_file(place::address(&data));
+    std::process::exit(128 + code);
 }
 
 /// In one go, so a window never reads half of it.

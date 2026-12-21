@@ -7,8 +7,24 @@ use tokio::process::{Child, Command};
 
 /// The only place that makes a command. Without this flag a program without a console, such as our window,
 /// opens a terminal on the screen for every program it starts. Their children share the hidden console.
+///
+/// On Linux and macOS it leads a process group of its own, with all it starts: that is its [`Job`].
 pub fn command(program: impl AsRef<OsStr>) -> Command {
-    let program = program.as_ref();
+    #[allow(unused_mut)]
+    let mut c = make(program.as_ref());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(c.as_std_mut(), 0);
+    c
+}
+
+/// For a program that makes a session of its own, such as the shell of a terminal: `setsid` refuses a program that
+/// already leads a group.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn command_for_session(program: impl AsRef<OsStr>) -> Command {
+    make(program.as_ref())
+}
+
+fn make(program: &OsStr) -> Command {
     #[cfg(target_os = "macos")]
     let node = crate::mac_node::interpreter(program);
     #[cfg(not(target_os = "macos"))]
@@ -457,21 +473,30 @@ mod windows {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[path = "job_unix.rs"]
+mod unix;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use unix::{Job, end_all, is_ours, running};
+
 /// Compiles elsewhere, but doesn't keep the promise yet that Stop ends every program.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub struct Job;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn running(_: &Path) -> Vec<u32> {
     vec![]
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn is_ours(_: u32) -> bool {
     false
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+pub fn end_all() {}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 impl Job {
     pub fn empty() -> std::io::Result<Job> {
         Ok(Job)

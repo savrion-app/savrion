@@ -44,7 +44,7 @@ impl select::EmbeddedPty<(Pty, Reader, Writer)> for Terminal<'_> {
     }
 
     fn attach(&mut self, shell: select::Shell) -> Result<(Pty, Reader, Writer)> {
-        let mut command = crate::job::command(shell.program);
+        let mut command = crate::job::command_for_session(shell.program);
         command.args(shell.arguments).env("SHELL", shell.program);
         let label = shell.program.rsplit('/').next().unwrap_or(shell.program);
         attach(command.as_std_mut(), label, self.cwd, self.env, self.size)
