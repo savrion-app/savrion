@@ -2,7 +2,7 @@
 //   node packaging/mac/manifest.mjs --arch arm64 --archive <Savrion-macos-arm64.tar.gz> --app <Savrion.app> --news <news.txt> --out <macos-arm64.unsigned.json>
 // windows-x64.txt is one line of signature (hex) and then this JSON, signed as a whole by
 // packaging/release.mjs with the offline key. The Mac list will be macos-<arch>.txt in the same
-// form. This file holds exactly the bytes to sign. The updater does not read Mac lists yet.
+// form. This file holds exactly the bytes to sign. `release.mjs sign-all` checks its own bytes against it.
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
