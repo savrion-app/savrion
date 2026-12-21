@@ -36,7 +36,8 @@ function EffortRow({ list, value, set, agent }: { list: Effort[]; value: Effort;
 /// Where you pick an agent that doesn't have to ask: what Savrion can't keep safe then.
 const late = 'It can do a step without asking first. Undo works for the files of your project, not for anything else on this computer.'
 /// How much of its plan an agent used, in a few words, or what it still needs.
-const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a) : !u ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : u.state === 'full' ? u.line : u.state === 'fresh' ? '' : `${u.pct}% used` } }
+/// In the same words as the sidebar: "91%, resets 13:02", or what matters more, such as "out around 12:40".
+const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a) : !u ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : u.state === 'full' ? u.line : u.state === 'fresh' ? '' : u.short || `${u.pct}%${u.back ? `, resets ${u.back}` : ''}` } }
 /// Small marks beside a name, only from what the engine says.
 const tags = (a: AgentInfo) => [a.acp?.command ? <em key="x" className="pk-tag" title="Added by its ACP command. Savrion supports these as an experiment.">Experimental</em> : null,
   a.old ? <em key="o" className="pk-tag" title={`Older than any version Savrion was tried with. Update it with: ${a.old}`}>Older version</em> : null]

@@ -325,14 +325,14 @@ await withEdge(async (p) => {
     await open('?full&still&fake&codexout'); await p.key('n', { ctrl: true }); await until(p, `document.querySelector('.start .box textarea')`, 'the start')
     await press('[aria-label^=Model]'); await until(p, `document.querySelector('.models')`, 'the menu'); let m = await menu()
     assert.deepEqual(m.map((g) => g.head.split(' ')[0] === 'Test' ? 'Test agent' : g.head.split(' ')[0]), ['Test agent', 'Claude', 'Codex'], JSON.stringify(m))
-    assert.match(m[0].head, /30% used/); assert.deepEqual(m[0].models, ['Echo']); assert.deepEqual(m[1].models, ['Opus 5.5', 'Sonnet 5.5'])
+    assert.match(m[0].head, /30%/); assert.deepEqual(m[0].models, ['Echo']); assert.deepEqual(m[1].models, ['Opus 5.5', 'Sonnet 5.5'])
     assert.match(m[1].head, /Usage unavailable/)
     assert.doesNotMatch(m[1].head, /0%/)
     assert.deepEqual(m[2].models, [], 'signed out: no models'); assert.match(m[2].head, /not signed in/i); await until(p, `/Sign in/.test(document.querySelector('.models .pk-st')?.innerText ?? '')`, 'the button to sign in'); await shut()
     // A task: only its own agent.
     await open('?full&still&codexout', 'Where do'); await press('[aria-label^=Model]'); await until(p, `document.querySelector('.models')`, 'the task menu'); m = await menu()
     assert.equal(m.length, 1, JSON.stringify(m)); assert.match(m[0].head, /^Claude/); assert.deepEqual(m[0].models, ['Opus 5.5', 'Sonnet 5.5']); await shut()
-    assert.match(m[0].head, /39% used/)
+    assert.match(m[0].head, /39%/)
     // Settings: the menu of an agent has only its models, and one that isn't ready has none.
     await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
     await until(p, `document.querySelectorAll('.side-l .nav')[3]?.innerText.includes('Agents')`, 'Agents settings')
