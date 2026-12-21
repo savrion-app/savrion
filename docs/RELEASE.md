@@ -38,7 +38,7 @@ The release installer can be built by **Actions → Windows release build** (`.g
 - uses no cache, no secrets and read-only repository access. Only the provenance job can write an attestation;
 - runs `node packaging/build.mjs`, the same command as on a personal computer, then the installer tests from the Checks workflow;
 - keeps the installer, both programs, `SHA256SUMS.txt` and `build-info.txt` (the tool versions) as a workflow artifact for 30 days. It makes no GitHub release and uploads no release files;
-- attests the tested installer and both programs with GitHub build provenance;
+- attests the tested installer and both programs with GitHub build provenance, but only for a run from `main` or a tag. A run started by hand on another branch builds the same artifact without an attestation, so its installer fails the check below;
 - has a switched-off placeholder job for publisher signing. See [Publisher signing later](#publisher-signing-later).
 
 Tick **Build a second time in another folder** to build twice and fail when any file differs. See [Compare two builds](#compare-two-builds).
