@@ -26,7 +26,13 @@
 .burn-tip { position: absolute; z-index: 2; display: grid; gap: 2px; min-width: 120rem; padding: var(--sp-2) var(--sp-3); border-radius: var(--rd-2); background: var(--pop); box-shadow: var(--sh); color: var(--s); pointer-events: none; white-space: nowrap }
 .burn-tip b { font-weight: var(--fw-2); color: var(--t) } .burn-tip small { font-size: var(--fs-1); color: var(--d) }
 .burn-tip span { display: flex; align-items: center; gap: var(--sp-2) } .burn-tip i { flex: none; background: currentColor } .burn-tip strong { font-weight: var(--fw-2); color: var(--t); font-variant-numeric: tabular-nums } .burn-tip em { font-style: normal; color: var(--d) }
-.burn-no { margin: var(--sp-2) 0 0; font-size: var(--fs-1); color: var(--d) }
+.burn-no { margin: var(--sp-2) 0 0; font-size: var(--fs-1); color: var(--d) } .burn-no.lone { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-4) } .burn-no > :is(svg, img) { flex: none }
+/* Several accounts: the sentence gets the whole line, and who is which stands under it on the left, over the lines. */
+.burn-h.many > p { flex: 1 1 100% } .burn-h.many .burn-k { margin-left: 0 }
+.burn-w { height: 190rem }
+/* A plan: how much is used is the bright part of its sentence. Without a second limit anywhere, the bars take the whole width. */
+.set-page .use-p .plan-t b { color: var(--t); font-weight: var(--fw-2) } .set-page .use-p .plan-t b > span { font-weight: var(--fw-1); color: var(--s) }
+@container set (width >= 620rem) { .set-page .use-p section:not(:has(.plan-r)) > .plan { grid-template-columns: 140rem minmax(0, 1fr) } }
 .burn-t { margin-top: var(--sp-2) } .burn-t .tab-r { min-height: 32rem } .burn-t .tab-r.now { color: var(--t) }
 .burn-t :is(.tab-h, .tab-r) > :nth-child(n + 2) { justify-content: flex-end; text-align: right } .burn-t :is(.tab-h, .tab-r) > :last-child { justify-content: flex-start; text-align: left; color: var(--d) }
 @media (forced-colors: active) { .burn-g path, .burn-g .dot { forced-color-adjust: none } }

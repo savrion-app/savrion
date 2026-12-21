@@ -110,7 +110,9 @@ export function ahead(lines: Line[], now: number): End {
   }
 }
 
-const at = (ms: number) => clock(new Date(ms).toISOString())
+/// Near now a time says enough, also just past midnight. Only a week's window needs its day too.
+const hm = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+export const at = (ms: number) => (Math.abs(ms - Date.now()) < 12 * HOUR ? hm.format(ms) : clock(new Date(ms).toISOString()))
 /// The sentence over a panel. It says the end that matters first, then how it gets there.
 export function story(p: Panel): string {
   const { lines, end } = p, one = lines.length === 1, x = lines.find((l) => l.rate && l.ahead.length), takes = lines.filter((l) => l.takes)
