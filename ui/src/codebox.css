@@ -1,20 +1,20 @@
 /* A block of code in an answer: its file and buttons on top, then the lines. Shade, never a frame. Numbers and + and − are
    drawn by CSS, so that selecting and copying give only the code. */
-.codebox { position: relative; border-radius: calc(10px * var(--rad)); background: var(--bg); overflow: hidden }
-.codebox-h { display: flex; align-items: center; gap: 8px; min-height: 36rem; padding: 0 5px 0 14px; color: var(--d); font: 400 12rem/20rem var(--sans) }
-.codebox-h .pm { font-size: 11.5rem; gap: 5px }
-.cb-name { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--s); font: 400 12rem/20rem var(--mono) }
+.codebox { position: relative; border-radius: var(--rd-2); background: var(--bg); overflow: hidden }
+.codebox-h { display: flex; align-items: center; gap: var(--sp-2); min-height: 36rem; padding: 0 5px 0 14px; color: var(--d); font: var(--fw-1) var(--fs-1)/20rem var(--sans) }
+.codebox-h .pm { font-size: var(--fs-1); gap: 5px }
+.cb-name { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--s); font: var(--fw-1) var(--fs-1)/20rem var(--mono) }
 .cb-name > svg { flex: none; color: var(--d) }
 .cb-name bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; unicode-bidi: isolate }
-.md .codebox-h .path { display: flex; min-width: 0; margin: 0 0 0 -5px; padding: 2px 5px; background: none; color: var(--s); font: inherit; border-radius: calc(5px * var(--rad)); transition: background-color 120ms, color 120ms }
+.md .codebox-h .path { display: flex; min-width: 0; margin: 0 0 0 -5px; padding: 2px 5px; background: none; color: var(--s); font: inherit; border-radius: var(--rd-1); transition: background-color var(--dur-1), color var(--dur-1) }
 .md .codebox-h .path:hover { background: var(--h); color: var(--t) }
 .cb-lang { color: var(--d) }
 .codebox-h .b { flex: none; color: var(--d) } .codebox-h .b:hover { color: var(--t) }
-.codebox-h .copy-w { padding: 0 9px 0 7px; gap: 5px; font-size: 12rem }
+.codebox-h .copy-w { padding: 0 9px 0 7px; gap: 5px; font-size: var(--fs-1) }
 .codebox-h .copied { color: var(--grn) } .codebox-h .copied:hover { color: var(--grn) }
 
 .cb-b { position: relative }
-.codebox pre { font-size: 12.5rem; line-height: 20rem; padding: 0 0 12px; overflow-x: auto; overflow-wrap: normal; tab-size: 2 }
+.codebox pre { font-size: var(--fs-1); line-height: 20rem; padding: 0 0 var(--sp-3); overflow-x: auto; overflow-wrap: normal; tab-size: 2 }
 .codebox pre:focus-visible { outline-offset: -2px }
 /* The lines are as wide as the widest one, so that a coloured line goes on when you scroll sideways. */
 .md .codebox code { display: block; width: max-content; min-width: 100%; margin: 0; padding: 0; border-radius: 0; background: none; font: inherit; overflow-wrap: normal; box-decoration-break: slice }
@@ -31,19 +31,19 @@
 .codebox.diff .cl.del, .codebox.diff .cl.del::before { background-color: var(--del) }
 .codebox.diff .cl.add::before { color: color-mix(in srgb, var(--grn) 80%, var(--q)); background-image: linear-gradient(var(--grn), var(--grn)), linear-gradient(var(--grn), var(--grn)); background-size: 8px 1.5px, 1.5px 8px; background-position: right 8px center, right 11.25px center }
 .codebox.diff .cl.del::before { color: color-mix(in srgb, var(--red) 80%, var(--q)); background-image: linear-gradient(var(--red), var(--red)); background-size: 8px 1.5px; background-position: right 8px center }
-.codebox .cl.hunk { color: var(--d); background: var(--r); font-family: var(--sans); font-size: 12rem; margin: 2px 0 }
+.codebox .cl.hunk { color: var(--d); background: var(--r); font-family: var(--sans); font-size: var(--fs-1); margin: 2px 0 }
 .codebox .cl.hunk::before { background: var(--r) }
 .codebox .cl.note { color: var(--d); font-style: italic }
 
 /* Folded: the last lines fade into the button that shows the rest. */
 .codebox.folded .cb-b::after { content: ''; position: absolute; inset: auto 0 0; height: 56rem; background: linear-gradient(to bottom, transparent, var(--bg) 92%); pointer-events: none }
 .codebox.folded pre { padding-bottom: 0 }
-.codebox .cb-more { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34rem; margin: 0; padding: 0 14px; border-radius: 0; color: var(--d); font: 500 12rem/20rem var(--sans); transition: background-color 140ms, color 140ms }
+.codebox .cb-more { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34rem; margin: 0; padding: 0 14px; border-radius: 0; color: var(--d); font: var(--fw-2) var(--fs-1)/20rem var(--sans); transition: background-color var(--dur-1), color var(--dur-1) }
 .codebox .cb-more:hover { background: var(--r); color: var(--t) }
-.codebox .cb-more svg { transition: transform 200ms var(--ease) }
+.codebox .cb-more svg { transition: transform var(--dur-2) var(--ease) }
 .codebox .cb-more:hover svg { transform: translateY(1px) }
 .codebox .cb-more[aria-expanded=true] svg { transform: rotate(180deg) } .codebox .cb-more[aria-expanded=true]:hover svg { transform: rotate(180deg) translateY(1px) }
 @media (prefers-reduced-motion: reduce) { .codebox .cb-more svg { transition: none } }
 :root[data-motion] .codebox .cb-more svg { transition: none }
 @media (forced-colors: active) { .codebox { border: 1px solid CanvasText } .codebox.diff .cl.add { border-left: 3px solid Highlight } .codebox.diff .cl.del { border-left: 3px dashed CanvasText } }
-/* A change of several files: the name of each above its lines. */ .codebox .cl.file { color: var(--t); font-family: var(--sans); font-size: 12.5rem; font-weight: 500; margin: 8px 0 2px } .codebox .cl.file:first-child { margin-top: 0 }
+/* A change of several files: the name of each above its lines. */ .codebox .cl.file { color: var(--t); font-family: var(--sans); font-size: var(--fs-1); font-weight: var(--fw-2); margin: var(--sp-2) 0 2px } .codebox .cl.file:first-child { margin-top: 0 }
