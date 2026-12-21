@@ -59,7 +59,7 @@ const known: KnownAgent[] = ([
   ['gemini', 'Gemini CLI', 'gemini --acp', 'yes', 'npm i -g @google/gemini-cli'], ['cursor', 'Cursor CLI', 'cursor-agent acp', 'yes', null], ['grok', 'Grok Build', 'grok agent stdio', 'unconfirmed', 'npm i -g @xai-official/grok'],
   ['qwen', 'Qwen Code', 'qwen --acp', 'yes', 'npm i -g @qwen-code/qwen-code'], ['kimi', 'Kimi Code', 'kimi acp', 'yes', 'npm i -g @moonshot-ai/kimi-code'], ['kiro', 'Kiro CLI', 'kiro-cli acp', 'yes', null],
   ['cline', 'Cline CLI', 'cline --acp', 'yes', 'npm i -g cline'], ['goose', 'Goose', 'goose acp', 'yes', null], ['vibe', 'Mistral Vibe', 'vibe-acp', 'yes', 'uv tool install mistral-vibe'],
-  ['kilo', 'Kilo Code CLI', 'kilo acp', 'yes', 'npm i -g @kilocode/cli'], ['duo', 'GitLab Duo CLI', 'duo acp', 'yes', null], ['auggie', 'Auggie', 'auggie --acp', 'unconfirmed', 'npm i -g @augmentcode/auggie'],
+  ['kilo', 'Kilo Code CLI', 'kilo acp', 'no', 'npm i -g @kilocode/cli'], ['duo', 'GitLab Duo CLI', 'duo acp', 'yes', null], ['auggie', 'Auggie', 'auggie --acp', 'unconfirmed', 'npm i -g @augmentcode/auggie'],
   ['droid', 'Factory Droid', 'droid exec --output-format acp', 'unconfirmed', 'npm i -g droid'], ['junie', 'Junie', 'junie --acp=true', 'unconfirmed', null], ['devin', 'Devin CLI', 'devin acp', 'unconfirmed', null],
   ['qoder', 'Qoder CLI', 'qoder --acp', 'unconfirmed', null], ['amp', 'Amp', 'amp-acp', 'unconfirmed', null], ['muse', 'Muse Code', 'muse acp', 'unconfirmed', null],
   ['hermes', 'Hermes Agent', 'hermes acp', 'unconfirmed', null], ['interpreter', 'Open Interpreter', 'interpreter acp', 'yes', null], ['cortex', 'Cortex Code', 'cortex acp serve', 'yes', null],

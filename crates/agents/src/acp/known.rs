@@ -178,7 +178,9 @@ pub const ALL: &[Known] = &[
         "Kilo Code CLI",
         "kilo",
         &["acp"],
-        Yes,
+        // Its own settings let it write and run commands without asking, and Savrion's ask rules are OpenCode's names.
+        // Seen in a real turn with 7.10.0.
+        No,
         Some("npm i -g @kilocode/cli"),
         "Type kilo auth login in a terminal.",
         "https://kilo.ai/docs/cli",
@@ -511,6 +513,12 @@ mod tests {
             assert_eq!(of(&k.command()).map(|f| f.id), Some(k.id));
             assert!(k.link.starts_with("https://"));
         }
+    }
+
+    /// In a real turn in Ask me, Kilo 7.10.0 wrote a file and ran a command without asking first.
+    #[test]
+    fn kilo_is_known_to_do_steps_without_asking() {
+        assert_eq!(of("kilo acp").map(|k| k.asks), Some(No));
     }
 
     #[test]
