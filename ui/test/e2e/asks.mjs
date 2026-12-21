@@ -49,7 +49,8 @@ export default [
     await t.until(`[...document.querySelectorAll('.halt-r')].some((r) => r.checkVisibility() && (r.ariaLabel ?? '').startsWith('Pretend can') && r.innerText.includes("didn't send your message"))`, 'the refusal', 30_000)
     // The task failed with that reason, and the message waits in the queue: it is not in the chat.
     await t.wait(() => /can't be set to ask before each step/.test(readFileSync(join(t.data, 'list.jsonl'), 'utf8')), 'the task failed with the reason')
-    await t.until(`document.body.innerText.includes('1 queued message')`, 'the message waits')
+    // One message waits: the folded queue counts it, or the stop row says it is read first.
+    await t.until(`document.body.innerText.includes('1 queued message') || [...document.querySelectorAll('.halt-r')].some((r) => r.innerText.includes('reads your waiting message first'))`, 'the message waits')
     const ev = t.events()
     assert.ok(!ev.some((e) => e.type === 'message.user' || e.type === 'message.agent' || e.type.startsWith('step.')), 'nothing was sent or ran: ' + str(ev.map((e) => e.type)))
     // It keeps its own record of what it was told: no message arrived.
