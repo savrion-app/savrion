@@ -463,7 +463,9 @@ fn reply_id(json: &str) -> Option<u64> {
 /// Waits for the engine, and starts it if there is none.
 async fn connect(app: &tauri::AppHandle) -> Pipe {
     let data = place::data();
-    let began = Instant::now();
+    // Since when nothing answers and no backup runs: after a long backup the engine still needs a moment before it
+    // listens, and that isn't 20 s of silence.
+    let mut quiet = Instant::now();
     let mut started: Option<Instant> = None;
     let mut first_start: Option<std::time::SystemTime> = None;
     let mut told = false;
@@ -505,10 +507,11 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
         // The engine stops before it changes the data format when it can't back up the data first.
         let waits = first_start.and_then(|since| crate::format::waits(&data, since));
         let busy = crate::format::backing_up(&data);
+        quiet = still_quiet(quiet, busy, Instant::now());
         if let Some(how) = backup.next(busy, || crate::format::backup_progress(&data)) {
             let _ = app.emit_to("main", "backing-up", how);
         }
-        if let Some((text, last)) = say(problem, waits, busy, began.elapsed(), told) {
+        if let Some((text, last)) = say(problem, waits, busy, quiet.elapsed(), told) {
             told = true;
             let log = format!(
                 "{text}\n\nDetails are in {}",
@@ -572,6 +575,11 @@ impl Backup {
             done: progress(),
         })
     }
+}
+
+/// The moment from which the silence counts: a running backup starts it again.
+fn still_quiet(quiet: Instant, busy: bool, now: Instant) -> Instant {
+    if busy { now } else { quiet }
 }
 
 /// What the window says while no engine answers, once: a problem, or that the engine is slow. Not while the engine
@@ -695,6 +703,33 @@ fn start(data: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_silence_counts_from_the_end_of_the_backup() {
+        use super::{say, still_quiet};
+        use std::time::{Duration, Instant};
+        let began = Instant::now();
+        let later = began + Duration::from_secs(30);
+        // A backup that ran until 30 s: the silence counts from there, not from the start of the window.
+        let quiet = still_quiet(began, true, later);
+        assert_eq!(quiet, later);
+        assert_eq!(
+            still_quiet(quiet, false, later + Duration::from_secs(5)),
+            later
+        );
+        let waited = (later + Duration::from_secs(5)) - quiet;
+        assert_eq!(
+            say(None, None, false, waited, false),
+            None,
+            "5 s after a 30 s backup isn't silence"
+        );
+        assert!(say(None, None, false, Duration::from_secs(21), false).is_some());
+        assert_eq!(
+            still_quiet(began, false, later),
+            began,
+            "without a backup it counts from the start"
+        );
+    }
+
     #[test]
     fn the_page_hears_how_far_the_backup_is_and_when_it_ends() {
         use super::{BackingUp, Backup};
