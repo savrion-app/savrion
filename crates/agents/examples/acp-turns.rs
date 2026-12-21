@@ -443,8 +443,9 @@ async fn main() {
     let min = |m: u64| Duration::from_secs(m * 60);
 
     // `REALTURNS_PRETEND`: the same turns in the words of `examples/pretend-acp.rs`, to try this test itself.
-    let pretend = std::env::var_os("REALTURNS_PRETEND").is_some();
-    let plain = std::env::var_os("REALTURNS_PLAIN").is_some();
+    // Set and not empty: a workflow sets each, empty when it's off.
+    let on = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    let (pretend, plain) = (on("REALTURNS_PRETEND"), on("REALTURNS_PLAIN"));
     let say = |real: &'static str, fake: &'static str| match (pretend, plain, real) {
         (true, ..) => fake,
         (_, true, WRITE) => WRITE_PLAIN,

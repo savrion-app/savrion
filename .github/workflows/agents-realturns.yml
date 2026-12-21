@@ -55,16 +55,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        # Each run tries what the one before left open. Passed before, at a0752ae: opencode, goose and qwen on Linux,
-        # opencode and goose on Windows, interpreter on Linux.
-        agent: [aider, cline, codex-acp, junie, droid, poolside, kimchi]
+        # Each run tries what the ones before left open. Real turns passed at a0752ae and 1359076: opencode, goose, qwen,
+        # kimi, vibe, cline, aider, copilot, claude-acp, poolside and interpreter on Linux; opencode, goose and qwen on
+        # Windows.
+        os: [windows-latest]
+        agent: [kimi, cline, claude-acp, copilot, aider, vibe]
         include:
           - { agent: aider, plain: '1' }
           - { agent: cline, model: '=MODEL' }
-          - { agent: codex-acp, arg: 'codex-acp=codex-acp' }
-          # Factory's own way to use a model of your own without its sign-in.
-          - { agent: droid, arg: 'droid=droid exec --output-format acp -m custom:local-qwen' }
+          - { agent: claude-acp, arg: 'claude-acp=claude-agent-acp' }
+          - { os: ubuntu-latest, agent: codex-acp, arg: 'codex-acp=codex-acp' }
+          - { os: macos-latest, agent: goose }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
