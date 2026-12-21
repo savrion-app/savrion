@@ -113,7 +113,7 @@ button.sc:hover > span:first-child { color: var(--s) } button.sc:hover kbd { col
 
 /* ---------- numbers in columns (Usage, Models, Resources). A small page puts the numbers under the name. ---------- */
 .tab { --cols: minmax(0, 1fr) 120rem 72rem 72rem 72rem } .tab-h, .tab-r { display: grid; grid-template-columns: var(--cols); gap: 2px var(--sp-4); align-items: center; width: 100%; text-align: left }
-.tab-h { min-height: 28rem; font-size: var(--fs-1); color: var(--d) } .tab-h small { font-size: inherit; color: var(--q) }
+.tab-h { min-height: 28rem; font-size: var(--fs-1); color: var(--d) } .tab-h > * { min-width: 0; overflow-wrap: anywhere } .tab-h small { font-size: inherit; color: var(--q) }
 .tab-r { min-height: calc(40rem + var(--more, 0px)); padding: var(--sp-1) 0; color: var(--s); font-variant-numeric: tabular-nums } .tab-h + .tab-r { border-top: 1px solid var(--l) }
 .tab-r > span { display: flex; align-items: center; gap: var(--sp-2); min-width: 0 } .tab-r b { font-weight: var(--fw-2); color: var(--t); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tab-r small { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); color: var(--d) } .tab-r > span > :is(.i, svg, .mark) { flex: none }
 .tab :is(.tab-h, .tab-r) > :nth-child(n + 3) { justify-content: flex-end; text-align: right } .tab-r .much { color: var(--t); font-weight: var(--fw-2) }

@@ -4,8 +4,10 @@
 /* A file: its read mark, its name, the lines that changed and, in grey under it, what changed in it. */
 .review-l .fcard { position: relative; display: flex; align-items: flex-start; gap: 10px; margin: 0 var(--sp-2) 2px; padding: 5px 10px; border-radius: var(--rd-1); transition: background-color var(--dur-1) }
 .review-l .fcard:hover { background: color-mix(in srgb, var(--h) 60%, transparent) } .review-l .fcard.on { background: var(--h) }
-.review-l .check { width: 16rem; height: 20rem; flex: none; display: grid; place-items: center } .review-l .check i { width: 15rem; height: 15rem; border-radius: var(--rd-round); box-shadow: inset 0 0 0 1.5px var(--chk); display: grid; place-items: center; transition: background-color var(--dur-1), box-shadow var(--dur-1) }
-.review-l .check:hover i { box-shadow: inset 0 0 0 1.5px var(--s) } .review-l .check.in i { background: var(--grn); color: var(--on); box-shadow: none }
+.review-l .fcard > .check { width: 16rem; height: 20rem; flex: none; display: grid; place-items: center } .review-l .fcard > .check i { width: 15rem; height: 15rem; border-radius: var(--rd-round); box-shadow: inset 0 0 0 1.5px var(--chk); display: grid; place-items: center; transition: background-color var(--dur-1), box-shadow var(--dur-1) }
+/* The check and the file are at least 24 px to click. What they get beyond their look comes off their margins, so nothing moves. */
+.review-l .fcard > .check { min-width: 24px; min-height: 24px; margin: min(0px, 10rem - 12px) min(0px, 8rem - 12px) } .review-l .fcard-b { padding-block: 2px; margin-block: -2px }
+.review-l .fcard > .check:hover i { box-shadow: inset 0 0 0 1.5px var(--s) } .review-l .fcard > .check.in i { background: var(--grn); color: var(--on); box-shadow: none }
 .review-l .fcard-b { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--sp-2); text-align: start }
 .review-l .fcard-b > b { font: var(--fw-2) var(--fs-2)/var(--lh-2) var(--sans); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .review-l .fcard-b .pm { font-size: var(--fs-1); line-height: var(--lh-2); font-variant-numeric: tabular-nums }

@@ -28,7 +28,7 @@
    screen reader, out of sight. */
 .fits { position: relative; list-style: none; display: flex; align-items: center; margin: var(--sp-1) var(--sp-2) var(--sp-2); padding: 5px 10px; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); font-variant-numeric: tabular-nums }
 .fits li { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0 } .fits li > svg { flex: none } .fits li.warn { color: var(--s) }
-.fits li.rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.fits li.rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap } .fits li.rest > span { overflow: hidden; text-overflow: ellipsis }
 .fits li > span { min-width: 0; overflow-wrap: anywhere } /* Links in a line of text, still 24 px high to click: the extra height doesn't push the lines apart. */
 .fits button { display: inline-block; max-width: 100%; min-height: 24px; margin: -2px 0; padding: 2px 0; text-align: left; vertical-align: baseline; color: var(--s); text-decoration: underline; text-decoration-color: var(--l2); text-underline-offset: 3px } .fits button:hover { color: var(--t); text-decoration-color: currentColor }
 .fits bdi { font-family: var(--mono); font-size: var(--fs-1) }
