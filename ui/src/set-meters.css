@@ -27,6 +27,8 @@
 .burn-tip b { font-weight: var(--fw-2); color: var(--t) } .burn-tip small { font-size: var(--fs-1); color: var(--d) }
 .burn-tip span { display: flex; align-items: center; gap: var(--sp-2) } .burn-tip i { flex: none; background: currentColor } .burn-tip strong { font-weight: var(--fw-2); color: var(--t); font-variant-numeric: tabular-nums } .burn-tip em { font-style: normal; color: var(--d) }
 .burn-no { margin: var(--sp-2) 0 0; font-size: var(--fs-1); color: var(--d) } .burn-no.lone { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-4) } .burn-no > :is(svg, img) { flex: none }
+/* A long account name takes two lines and then dots; the whole name is in its title. */
+.set-page .plan-n small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
 /* Several accounts: the sentence gets the whole line, and who is which stands under it on the left, over the lines. */
 .burn-h.many > p { flex: 1 1 100% } .burn-h.many .burn-k { margin-left: 0 }
 .burn-w { height: 190rem }

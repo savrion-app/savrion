@@ -17,7 +17,7 @@ import './set-meters.css'
 
 const HOUR = 3_600_000
 const fresh = (l: Limit) => !l.resets || Date.parse(l.resets) > Date.now()
-const Whose = ({ a }: { a: Seen }) => <span className="plan-n"><AgentLogo a={a.kind} z={20} /><span><b>{agentName(a.kind)}</b>{!!a.accounts?.length && <small>{accountName(a.kind, a.account)}</small>}</span></span>
+const Whose = ({ a }: { a: Seen }) => <span className="plan-n"><AgentLogo a={a.kind} z={20} /><span><b>{agentName(a.kind)}</b>{!!a.accounts?.length && <small title={accountName(a.kind, a.account)}>{accountName(a.kind, a.account)}</small>}</span></span>
 /// How much is used is the word you look for, so it is the bright one. The rest of the sentence is quieter.
 const Says = ({ s }: { s: string }) => { const m = /^(\d+% used)(.+)$/.exec(s); return <b>{m ? <>{m[1]}<span>{m[2]}</span></> : s}</b> }
 function Plan({ a }: { a: Seen }) {
