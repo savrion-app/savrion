@@ -495,23 +495,50 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
             Err(_) => None,
         };
         // The engine stops before it changes the data format when it can't back up the data first.
-        let waits = || crate::format::waits(&data, first_start?);
-        let slow = || {
-            (began.elapsed() > Duration::from_secs(20))
-                .then(|| "Savrion's engine doesn't answer.".to_owned())
-        };
-        if !told && let Some(text) = problem.or_else(waits).or_else(slow) {
+        let waits = first_start.and_then(|since| crate::format::waits(&data, since));
+        let busy = crate::format::backing_up(&data);
+        if let Some((text, last)) = say(problem, waits, busy, began.elapsed(), told) {
             told = true;
             let log = format!(
                 "{text}\n\nDetails are in {}",
                 data.join("engine.log").display()
             );
             if crate::seam(&text).is_none() {
-                app.dialog().message(log).title("Savrion").show(|_| {});
+                let done = app.clone();
+                app.dialog().message(log).title("Savrion").show(move |_| {
+                    if last {
+                        done.exit(0)
+                    }
+                });
+            }
+            if last {
+                // Each start would copy the data again. Opening Savrion again tries once more.
+                std::future::pending::<()>().await;
             }
         }
         sleep(Duration::from_millis(if told { 500 } else { 5 })).await;
     }
+}
+
+/// What the window says while no engine answers, once: a problem, or that the engine is slow. Not while the engine
+/// still backs up the data. Why a backup failed is said also after that, and is the last word (true): then nothing
+/// starts the engine again until Savrion is opened again.
+fn say(
+    problem: Option<String>,
+    waits: Option<String>,
+    busy: bool,
+    waited: Duration,
+    told: bool,
+) -> Option<(String, bool)> {
+    if let Some(text) = waits {
+        return Some((text, true));
+    }
+    let slow = (!busy && waited > Duration::from_secs(20))
+        .then(|| "Savrion's engine doesn't answer.".to_owned());
+    (!told)
+        .then(|| problem.or(slow))
+        .flatten()
+        .map(|text| (text, false))
 }
 
 /// Only an outer error prompts connect to start an engine.
@@ -606,6 +633,26 @@ fn start(data: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_backup_is_waited_for_and_its_failure_is_the_last_word() {
+        use super::say;
+        use std::time::Duration;
+        let long = Duration::from_secs(60);
+        // A long backup isn't an engine that doesn't answer.
+        assert_eq!(say(None, None, true, long, false), None);
+        assert!(
+            say(None, None, false, long, false)
+                .is_some_and(|(t, last)| t.contains("doesn't answer") && !last)
+        );
+        // Its failure comes through after that, and stops the starts.
+        let why = Some("That backup didn't work.".to_owned());
+        assert_eq!(
+            say(None, why.clone(), false, long, true),
+            Some(("That backup didn't work.".to_owned(), true))
+        );
+        assert_eq!(say(None, None, false, long, true), None);
+    }
+
     use super::*;
 
     #[test]
