@@ -109,10 +109,10 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
   }
   const groups = () => [...(scroller.current?.querySelectorAll<HTMLElement>('.pk-g') ?? [])]
   const options = () => [...(scroller.current?.querySelectorAll<HTMLElement>('[role=option]') ?? [])]
-  // As tall as there is room on its side of the button, so it never lies over the box it belongs to.
+  // As tall as there is room on its side of the box, so it never lies over the box it belongs to.
   const [room, setRoom] = useState<number | null>(null)
   useLayoutEffect(() => {
-    const fit = () => { const el = box.current, at = el?.parentElement?.getBoundingClientRect(); if (!el || !at) return; const down = el.parentElement!.classList.contains('down'); setRoom(Math.max(240, Math.floor(down ? innerHeight - at.bottom - 16 : at.top - 16))) }
+    const fit = () => { const el = box.current, at = (el?.closest('.box') ?? el?.parentElement)?.getBoundingClientRect(); if (!el || !at) return; const down = el.parentElement!.classList.contains('down'); setRoom(Math.max(240, Math.floor(down ? innerHeight - at.bottom - 16 : at.top - 16))) }
     fit(); addEventListener('resize', fit); return () => removeEventListener('resize', fit)
   }, [])
   // The chosen one is in view when it opens, and typing goes to the search at once.

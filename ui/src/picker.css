@@ -32,3 +32,10 @@
 /* A Tab stop shows a ring, inside the row so the menu edge does not cut it. */
 .menu.pk :is(.pk-o, .pk-more, .pk-r, .mode-r):focus-visible { outline: 2px solid var(--ion); outline-offset: -2px }
 .mode-g { display: contents }
+/* The composer's menu stands 8px off the box, on the box's own side (the .pk drop lets the box place it). */
+.box-r .drop.pk { position: static }
+/* In dark, the menu's ground is the hover colour, so hover and the chosen effort take the fill one step up; the same in light.
+   And the menu keeps an edge in dark, where its shadow alone vanishes. */
+.menu.models :is(.model, .mode-r, .mode):is(:hover, :focus-visible) { background: var(--f) }
+.menu.models .effort-s button.on { background: var(--f) }
+:root:not([data-theme=light]) .menu.models { box-shadow: var(--sh), 0 0 0 1px var(--l2) }
