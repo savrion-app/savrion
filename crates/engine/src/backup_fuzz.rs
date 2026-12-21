@@ -201,7 +201,8 @@ fn first_beta(r: &mut Rng, damage: bool) -> (tempfile::TempDir, PathBuf, Vec<Str
     // The store makes these at every start: they are in real data too.
     let _ = fs::remove_file(data.join("lock"));
     if r.chance(90) {
-        format::keep(&data, 1, "0.1.0").unwrap();
+        // As 0.1.0 wrote it: without the copy of `format::keep`.
+        fs::write(data.join("format.json"), r#"{"by":"0.1.0","format":1}"#).unwrap();
     } else {
         did.push("no format.json, as the earliest builds".into());
     }
@@ -409,6 +410,8 @@ fn start(data: &Path, now: &str) -> Result<(), String> {
     if let Some(why) = format::newer(data, FORMAT, "candidate") {
         return Err(why);
     }
+    // As in main.rs, after the lock.
+    format::repair(data, FORMAT, "candidate")?;
     guard(data, FORMAT, "candidate", now, plenty, None)?;
     crash::step("before Engine::open");
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -651,23 +654,77 @@ fn a_task_with_a_damaged_chat_id_does_not_stop_the_start() {
     finished(&data, &original, &before, "a damaged chat id");
 }
 
+/// Damaged, but the data says which format it has: the marker is written again, and the start goes on.
 #[test]
-fn a_damaged_format_marker_stops_the_start_and_changes_nothing() {
-    let markers: [&[u8]; 6] = [
-        b"",
-        &[0; 64],
-        b"{\"form",
-        b"\xEF\xBB\xBF{\"format\":1}",
-        b"{\"format\":\"1\"}",
-        b"{\"format\":1.0}",
-    ];
+fn a_marker_damaged_by_a_power_cut_is_written_again_from_the_data() {
+    let markers: [&[u8]; 4] = [b"", &[0; 64], b"{\"form", b"\xEF\xBB\xBF{\"format\":1}"];
     for marker in markers {
         let mut r = Rng(1);
         let (_dir, data, _) = first_beta(&mut r, false);
         fs::write(data.join("format.json"), marker).unwrap();
+        let before = seen_in_copy(&data);
+        let (_, done) = start_or_crash(&data, AT, 0);
+        assert!(done.is_ok(), "{marker:?}: {done:?}");
+        assert_eq!(format::older(&data, FORMAT), None, "{marker:?}: changed");
+        // Format 1 first, so the backup is one that 0.1.0 opens, with all that was there.
+        let backups = made(&data).0;
+        assert_eq!(backups.len(), 1, "{marker:?}");
+        assert_eq!(format::newer(&backups[0], 1, "0.1.0"), None, "{marker:?}");
+        assert_eq!(seen_in_copy(&backups[0]), before, "{marker:?}");
+    }
+}
+
+/// Data that format 2 kept, after a power cut damaged the marker: no backup is needed, and 0.1.0 still keeps out.
+#[test]
+fn a_damaged_marker_of_format_2_data_needs_no_backup() {
+    let mut r = Rng(2);
+    let (_dir, data, _) = first_beta(&mut r, false);
+    {
+        let s = Store::open(&data).unwrap();
+        let mut t = task(&mut r, 9);
+        t.state = TaskState::Stopped;
+        t.send = Some("send-1".into());
+        s.put_task(&t, &Extra::default()).unwrap();
+    }
+    let _ = fs::remove_file(data.join("lock"));
+    fs::write(data.join("format.json"), [0u8; 32]).unwrap();
+    let (_, done) = start_or_crash(&data, AT, 0);
+    assert!(done.is_ok(), "{done:?}");
+    assert!(made(&data).0.is_empty(), "no backup");
+    assert!(format::newer(&data, 1, "0.1.0").is_some());
+}
+
+/// Damaged in a way the data can't make up for: the start stops and writes nothing.
+#[test]
+fn a_damaged_format_marker_stops_the_start_and_changes_nothing() {
+    let markers: [(&[u8], Option<&[u8]>); 4] = [
+        (b"{\"format\":\"1\"}", None),
+        (b"{\"format\":1.0}", None),
+        // Both markers damaged.
+        (b"", Some(&[0; 16])),
+        // The copy says 1, the list holds what only 2 writes: see `format.rs`.
+        (b"", Some(b"{\"format\":1}")),
+    ];
+    for (marker, copy) in markers {
+        let mut r = Rng(1);
+        let (_dir, data, _) = first_beta(&mut r, false);
+        if copy == Some(b"{\"format\":1}") {
+            let s = Store::open(&data).unwrap();
+            let mut t = task(&mut r, 9);
+            t.state = TaskState::Stopped;
+            t.send = Some("send-1".into());
+            s.put_task(&t, &Extra::default()).unwrap();
+            drop(s);
+            let _ = fs::remove_file(data.join("lock"));
+        }
+        fs::write(data.join("format.json"), marker).unwrap();
+        if let Some(copy) = copy {
+            fs::write(data.join("format-copy.json"), copy).unwrap();
+        }
         let original = files(&data);
         let (_, done) = start_or_crash(&data, AT, 0);
-        assert!(done.is_err(), "{marker:?}");
+        let why = done.expect_err(&format!("{marker:?}"));
+        assert!(format::is_damaged(&why), "{why}");
         assert_eq!(files(&data), original, "{marker:?}: nothing written");
         assert!(made(&data).0.is_empty());
     }

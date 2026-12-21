@@ -476,10 +476,29 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
     {
         if crate::seam(&text.replace('\n', " ")).is_none() {
             let done = app.clone();
-            app.dialog()
-                .message(text)
-                .title("Savrion")
-                .show(move |_| done.exit(0));
+            if crate::format::is_damaged(&text) {
+                // The way out is a file in there: show where.
+                use tauri_plugin_dialog::MessageDialogButtons;
+                use tauri_plugin_opener::OpenerExt;
+                let buttons =
+                    MessageDialogButtons::OkCancelCustom("Open data folder".into(), "Close".into());
+                let folder = data.clone();
+                app.dialog()
+                    .message(text)
+                    .title("Savrion")
+                    .buttons(buttons)
+                    .show(move |open| {
+                        if open {
+                            let _ = done.opener().open_path(folder.to_string_lossy(), None::<&str>);
+                        }
+                        done.exit(0)
+                    });
+            } else {
+                app.dialog()
+                    .message(text)
+                    .title("Savrion")
+                    .show(move |_| done.exit(0));
+            }
         }
         std::future::pending::<()>().await;
     }

@@ -125,7 +125,8 @@ fn held_delete_checks_format_even_if_only_held_files_remain() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path();
     fs::create_dir(data.join("aside")).unwrap();
-    fs::write(data.join("format.json"), "{").unwrap();
+    // A cut-off marker is written again from the data (`format::repair`); a marker of another shape isn't.
+    fs::write(data.join("format.json"), "{}").unwrap();
     assert!(delete_held(data).is_err());
 }
 
@@ -192,6 +193,14 @@ fn run(data: &Path) -> Result<(), String> {
     if one.try_lock().is_err() {
         eprintln!("The engine is already running.");
         return Ok(());
+    }
+    // What an engine before this one started and left running when it crashed or was killed. Before anything starts.
+    if let Some(said) = agents::leftovers::start(data) {
+        note(data, &said);
+    }
+    // A marker that a power cut damaged, when the data says clearly which format it has. Before the backup copies it.
+    if let Some(said) = format::repair(data, format::FORMAT, env!("CARGO_PKG_VERSION"))? {
+        note(data, &said);
     }
     // A newer engine may have finished between the first check and the lock.
     // Opening the store can already rewrite the list of tasks.
@@ -314,6 +323,17 @@ fn run(data: &Path) -> Result<(), String> {
 async fn end_programs() {
     #[cfg(unix)]
     let _ = tokio::task::spawn_blocking(agents::end_all).await;
+    // Nothing is left for the next start to clean up.
+    agents::leftovers::finish();
+}
+
+/// A line in the log.
+fn note(data: &Path, text: &str) {
+    let file = File::options()
+        .create(true)
+        .append(true)
+        .open(data.join("engine.log"));
+    let _ = file.and_then(|mut f| writeln!(f, "{} {text}", time::now()));
 }
 
 /// Asked to stop by the system, such as at log out, or by `kill`: first everything that agents started, which runs in

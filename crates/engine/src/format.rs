@@ -16,27 +16,117 @@ fn file(data: &Path) -> PathBuf {
     data.join("format.json")
 }
 
-fn checked(data: &Path, mine: u64, version: &str) -> Result<Option<Value>, String> {
-    let bytes = match std::fs::read(file(data)) {
+/// A second marker, written with the first. When `format.json` can't be read, this one says the format.
+const COPY: &str = "format-copy.json";
+
+/// The highest format that a version without [`COPY`] wrote. Without a copy, the data can't be newer than this.
+const BEFORE_COPY: u64 = 2;
+
+/// What the window shows when the marker is damaged and the data doesn't say for sure which format it has.
+pub const DAMAGED: &str = "Savrion can't open your chats. The file format.json in its data folder is damaged, and \
+    Savrion can't tell for sure which version saved the chats last. Nothing was changed.\n\nTo fix it, put back \
+    format.json from a backup of the data folder. If no newer Savrion used these chats, you can also delete format.json \
+    and format-copy.json: Savrion then backs up the chats before it opens them.";
+
+/// Whether something in the data folder needs the marker: without it, there is nothing to keep yet.
+fn has_data(data: &Path) -> bool {
+    !["list.jsonl", "chats", "aside"]
+        .iter()
+        .all(|name| matches!(data.join(name).try_exists(), Ok(false)))
+}
+
+/// The marker, or None when it's missing. Err: there, but it can't be read as a marker at all (empty, zeros, cut off,
+/// not JSON). A marker that is JSON with an unknown shape isn't counted as damaged here: something wrote it on purpose.
+fn marker(file: &Path) -> Result<Option<Value>, std::io::Result<()>> {
+    let bytes = match std::fs::read(file) {
         Ok(bytes) => bytes,
-        // The earliest versions didn't write a marker.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => {
+        Err(e) => return Err(Err(e)),
+    };
+    serde_json::from_slice::<Value>(&bytes)
+        .map(Some)
+        .map_err(|_| Ok(()))
+}
+
+/// Of a row of `list.jsonl`: something that only format 2 writes. Format 1 lacks all of it (see `FORMAT`).
+fn of_format_2(row: &Value) -> bool {
+    let item = &row["task"];
+    let (task, extra) = (&item["task"], &item["extra"]);
+    let some = |v: &Value| v.as_array().is_some_and(|all| !all.is_empty());
+    let scheduled = |queue: &Value| {
+        queue
+            .as_array()
+            .is_some_and(|all| all.iter().any(|q| !q["schedule"].is_null()))
+    };
+    some(&item["scheduled"])
+        || !task["send"].is_null()
+        || some(&extra["removing"])
+        || scheduled(&task["queue"])
+        || extra["kept"]
+            .as_array()
+            .is_some_and(|all| all.iter().any(|k| scheduled(&k["queue"])))
+}
+
+/// The format of the data when `format.json` is damaged: from [`COPY`], checked against what the list of tasks holds.
+/// Err when they don't agree or can't be read: then nobody can say for sure, and nothing is guessed.
+fn inferred(data: &Path) -> Result<Value, String> {
+    let list = match std::fs::read(data.join("list.jsonl")) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+        Err(e) => return Err(format!("the list of tasks can't be read: {e}")),
+    };
+    // A broken line is left out: format 2 keeps it as it is, and format 1 does the same.
+    let second = list
+        .split(|b| *b == b'\n')
+        .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
+        .any(|row| of_format_2(&row));
+    let from_list = if second { 2 } else { 1 };
+    let how = if second {
+        "the list of tasks holds what only format 2 writes"
+    } else {
+        "the list of tasks holds nothing that format 1 lacks"
+    };
+    let made = |n: u64, by: &Value, how: String| {
+        let by = by.as_str().unwrap_or("an unknown version");
+        Ok(serde_json::json!({ "format": n, "by": by, "inferred": how }))
+    };
+    match marker(&data.join(COPY)) {
+        Ok(Some(copy)) => match copy["format"].as_u64() {
+            Some(n) if n >= from_list => made(n, &copy["by"], format!("{COPY} says {n}, and {how}")),
+            Some(n) => Err(format!("{COPY} says {n}, but {how}")),
+            None => Err(format!("{COPY} is damaged too")),
+        },
+        // Only versions from before the copy kept this data.
+        Ok(None) => made(
+            from_list.min(BEFORE_COPY),
+            &Value::Null,
+            format!("there is no {COPY}, and {how}"),
+        ),
+        Err(Ok(())) => Err(format!("{COPY} is damaged too")),
+        Err(Err(e)) => Err(format!("{COPY} can't be read: {e}")),
+    }
+}
+
+fn checked(data: &Path, mine: u64, version: &str) -> Result<Option<Value>, String> {
+    let kept = match marker(&file(data)) {
+        Ok(Some(kept)) => kept,
+        // The earliest versions didn't write a marker.
+        Ok(None) => return Ok(None),
+        Err(Err(e)) => {
             return Err(format!(
                 "Savrion couldn't read the version of your saved chats. {e}"
             ));
         }
+        Err(Ok(())) if !has_data(data) => return Ok(None),
+        // Cut off or zeros, as after a power cut. The data itself says which format it has, if it says so clearly.
+        Err(Ok(())) => inferred(data).map_err(|_| DAMAGED.to_owned())?,
     };
-    let kept = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
     match kept["format"].as_u64() {
         None | Some(0) => {
-            if ["list.jsonl", "chats", "aside"]
-                .iter()
-                .all(|name| matches!(data.join(name).try_exists(), Ok(false)))
-            {
+            if !has_data(data) {
                 return Ok(None);
             }
-            return Err("Savrion couldn't check the version of your chats. The format.json file is damaged. Keep the data folder intact and restore that file from a matching backup.".into());
+            return Err(DAMAGED.into());
         }
         Some(n) if n <= mine => return Ok(Some(kept)),
         _ => {}
@@ -47,6 +137,29 @@ fn checked(data: &Path, mine: u64, version: &str) -> Result<Option<Value>, Strin
          that the newer one keeps, so it doesn't open them. Nothing was changed.\n\nInstall the newer version again and all \
          your chats are there."
     ))
+}
+
+/// When `format.json` is damaged but the data says clearly which format it has: writes that format again, and says
+/// what it did, for the log. Changes nothing otherwise. Only for the engine, while it holds its lock.
+#[allow(dead_code, reason = "only the engine writes it")]
+pub fn repair(data: &Path, mine: u64, version: &str) -> Result<Option<String>, String> {
+    let kept = checked(data, mine, version)?;
+    let Some(how) = kept.as_ref().and_then(|k| k["inferred"].as_str()) else {
+        return Ok(None);
+    };
+    let n = kept.as_ref().and_then(|k| k["format"].as_u64()).unwrap_or(1);
+    let size = std::fs::metadata(file(data)).map_or(0, |m| m.len());
+    let now = serde_json::json!({ "format": n, "by": version });
+    computer::save(&file(data), now.to_string().as_bytes()).map_err(|e| e.to_string())?;
+    Ok(Some(format!(
+        "format.json was damaged ({size} bytes). Wrote format {n} again, because {how}."
+    )))
+}
+
+/// Whether this is the message about a damaged marker, for the window's "Open data folder".
+#[allow(dead_code, reason = "only the window asks")]
+pub fn is_damaged(text: &str) -> bool {
+    text == DAMAGED
 }
 
 /// Check the saved data before opening it, without writing anything.
@@ -125,18 +238,17 @@ pub fn waits(data: &Path, since: std::time::SystemTime) -> Option<String> {
         .filter(|text| !text.trim().is_empty())
 }
 
-/// From now on this data is ours.
+/// From now on this data is ours. The copy goes first: a crash in between leaves a readable `format.json` as it was.
 #[allow(dead_code, reason = "the window only reads")]
 pub fn keep(data: &Path, mine: u64, version: &str) -> std::io::Result<()> {
     let now = serde_json::json!({ "format": mine, "by": version });
-    if checked(data, mine, version)
-        .map_err(std::io::Error::other)?
-        .as_ref()
-        == Some(&now)
-    {
-        return Ok(());
+    checked(data, mine, version).map_err(std::io::Error::other)?;
+    for name in [COPY, "format.json"] {
+        if !matches!(marker(&data.join(name)), Ok(Some(kept)) if kept == now) {
+            computer::save(&data.join(name), now.to_string().as_bytes())?;
+        }
     }
-    computer::save(&file(data), now.to_string().as_bytes())
+    Ok(())
 }
 
 #[cfg(test)]
@@ -183,7 +295,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path();
         std::fs::write(data.join("list.jsonl"), "").unwrap();
-        for damaged in ["{", "{}", r#"{"format":"3"}"#, r#"{"format":0}"#] {
+        // JSON, but not a marker: something wrote it on purpose. A cut-off marker is in the tests below.
+        for damaged in ["{}", r#"{"format":"3"}"#, r#"{"format":0}"#, "1", "1.0"] {
             std::fs::write(file(data), damaged).unwrap();
             assert!(newer(data, FORMAT, "candidate").is_some());
             assert!(keep(data, FORMAT, "candidate").is_err());
@@ -237,5 +350,118 @@ mod tests {
         // Nobody can read it after a power cut. That may never close the door to the chats.
         std::fs::write(file(data), "{\"form").unwrap();
         assert_eq!(newer(data, 1, "0.1.0"), None);
+    }
+
+    /// A row of `list.jsonl` as format 1 writes it.
+    const ROW_1: &str = r#"{"v":1,"task":{"task":{"id":"t1","queue":[{"id":"q","text":"hi"}]},"extra":{"turn":1}}}"#;
+
+    /// Empty, zeros, cut off, a BOM, bytes that aren't text: what a power cut or a damaged disk leaves.
+    const BROKEN: [&[u8]; 5] = [b"", &[0; 64], b"{\"form", b"\xEF\xBB\xBF{\"format\":1}", b"\xFF\xFE\x00"];
+
+    fn with_list(rows: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let mut list = rows.join("\n");
+        list.push('\n');
+        std::fs::write(dir.path().join("list.jsonl"), list).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_damaged_marker_of_the_first_beta_is_written_again() {
+        for broken in BROKEN {
+            // A torn last line, as a crash leaves it, says nothing either way.
+            let dir = with_list(&[ROW_1, r#"{"v":1,"task":{"task":{"id":"t2","se"#]);
+            let data = dir.path();
+            std::fs::write(file(data), broken).unwrap();
+            assert_eq!(newer(data, FORMAT, "candidate"), None, "{broken:?}");
+            assert_eq!(older(data, FORMAT), Some(1), "it gets a backup first");
+            let said = repair(data, FORMAT, "candidate").unwrap().unwrap();
+            assert!(said.contains("format 1") && said.contains("nothing that format 1 lacks"), "{said}");
+            assert_eq!(
+                std::fs::read_to_string(file(data)).unwrap(),
+                r#"{"by":"candidate","format":1}"#
+            );
+            assert_eq!(newer(data, 1, "0.1.0"), None, "the first beta opens it again");
+            assert_eq!(repair(data, FORMAT, "candidate"), Ok(None), "once");
+        }
+    }
+
+    #[test]
+    fn a_damaged_marker_of_format_2_data_is_written_again() {
+        let task = |task: &str, extra: &str, more: &str| {
+            format!(r#"{{"v":1,"task":{{"task":{{"id":"t9"{task}}},"extra":{{"turn":1{extra}}}{more}}}}}"#)
+        };
+        let second = [
+            task(r#","send":"s1""#, "", ""),
+            task("", "", r#","scheduled":[{"id":"q","schedule":{"at":1}}]"#),
+            task("", r#","removing":["q"]"#, ""),
+            task(r#","queue":[{"id":"q","schedule":{"at":1}}]"#, "", ""),
+            task("", r#","kept":[{"queue":[{"id":"q","schedule":{"at":1}}]}]"#, ""),
+        ];
+        for row in &second {
+            let dir = with_list(&[ROW_1, row]);
+            let data = dir.path();
+            std::fs::write(file(data), [0u8; 8]).unwrap();
+            assert_eq!(older(data, FORMAT), None, "{row}: no change, no backup");
+            let said = repair(data, FORMAT, "candidate").unwrap().unwrap();
+            assert!(said.contains("format 2"), "{row}: {said}");
+            assert!(newer(data, 1, "0.1.0").is_some(), "{row}: the first beta keeps its hands off");
+        }
+        // Empty values are what format 1 leaves out too.
+        let dir = with_list(&[&task(r#","send":null"#, r#","removing":[]"#, r#","scheduled":[]"#)]);
+        std::fs::write(file(dir.path()), "").unwrap();
+        assert_eq!(older(dir.path(), FORMAT), Some(1));
+    }
+
+    #[test]
+    fn the_copy_says_which_format_when_the_marker_is_damaged() {
+        let dir = with_list(&[ROW_1]);
+        let data = dir.path();
+        keep(data, FORMAT, "candidate").unwrap();
+        assert_eq!(std::fs::read(data.join(COPY)).unwrap(), std::fs::read(file(data)).unwrap());
+        std::fs::write(file(data), "").unwrap();
+        // The list alone would say 1.
+        assert_eq!(older(data, FORMAT), None);
+        assert!(repair(data, FORMAT, "candidate").unwrap().unwrap().contains("format 2"));
+        // A newer version's copy: this one says so and changes nothing.
+        keep(data, FORMAT + 1, "future").unwrap();
+        std::fs::write(file(data), [0u8; 4]).unwrap();
+        let says = newer(data, FORMAT, "candidate").unwrap();
+        assert!(says.contains("future"), "{says}");
+        assert!(repair(data, FORMAT, "candidate").is_err());
+        assert!(keep(data, FORMAT, "candidate").is_err());
+        assert_eq!(std::fs::read(file(data)).unwrap(), [0u8; 4]);
+    }
+
+    #[test]
+    fn nothing_is_guessed_when_the_data_does_not_say_for_sure() {
+        let second = r#"{"v":1,"task":{"task":{"id":"t9","send":"s1"},"extra":{}}}"#;
+        // Damaged too; can't be read; says 1 while the list holds what only 2 writes.
+        let copies: [&dyn Fn(&Path); 3] = [
+            &|data| std::fs::write(data.join(COPY), [0u8; 16]).unwrap(),
+            &|data| std::fs::create_dir(data.join(COPY)).unwrap(),
+            &|data| std::fs::write(data.join(COPY), r#"{"format":1,"by":"0.1.0"}"#).unwrap(),
+        ];
+        for copy in copies {
+            let dir = with_list(&[ROW_1, second]);
+            let data = dir.path();
+            std::fs::write(file(data), "").unwrap();
+            copy(data);
+            let says = newer(data, FORMAT, "candidate").unwrap();
+            assert!(is_damaged(&says), "{says}");
+            assert!(repair(data, FORMAT, "candidate").is_err());
+            assert!(keep(data, FORMAT, "candidate").is_err());
+            assert_eq!(std::fs::read(file(data)).unwrap(), b"");
+        }
+        // The list itself can't be read.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("list.jsonl")).unwrap();
+        std::fs::write(file(dir.path()), "").unwrap();
+        assert!(is_damaged(&newer(dir.path(), FORMAT, "candidate").unwrap()));
+        // Without saved chats a damaged marker is no reason to stop.
+        let empty = tempfile::tempdir().unwrap();
+        std::fs::write(file(empty.path()), "").unwrap();
+        assert_eq!(newer(empty.path(), FORMAT, "candidate"), None);
+        assert_eq!(repair(empty.path(), FORMAT, "candidate"), Ok(None));
     }
 }
