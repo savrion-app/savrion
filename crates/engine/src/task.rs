@@ -298,8 +298,8 @@ enum Done {
     Snapped(Id, Result<String, Problem>),
     /// The files of an answer that was taken back are as they were. With the paths that went back.
     PutBack(Box<Past>, Asker, Vec<String>),
-    /// Deleted, for 30 days.
-    Put(Asker, Result<String, Problem>),
+    /// The snapshot of a task that was just deleted, for 30 days. It comes after the reply.
+    DeletedSnap(Result<String, Problem>),
     Removed(Asker, Result<(), Problem>),
     /// The handover for a move is written: the message, the notes, and the file with the notes.
     Handover(
@@ -489,6 +489,7 @@ impl Worker {
 
     pub async fn run(mut self, mut calls: UnboundedReceiver<(Call, Asker)>) {
         let mut clock = self.e.hold_clock.subscribe();
+        let mut leaving = self.leaving.subscribe();
         loop {
             if calls.is_closed() && calls.is_empty() {
                 break;
@@ -500,6 +501,15 @@ impl Worker {
             let moves = self.move_at();
             let goes = self.goes_on_at();
             let away = self.away_at();
+            let timers = [alarm, hold, removal, moves, goes, away];
+            // Each task that was used would otherwise keep its worker, and with it all it knows, until the engine ends.
+            if timers.iter().all(Option::is_none)
+                && self.can_end()
+                && self.e.worker_ends(&self.task.id, &calls, &self.differs)
+            {
+                self.e.store.close(&self.task.chat);
+                return;
+            }
             tokio::select! {
                 got = calls.recv() => match got {
                     Some((call, to)) => self.call(call, to),
@@ -512,6 +522,8 @@ impl Worker {
                 // A message that was held back may go now: `next` sends it.
                 _ = until(hold) => {}
                 _ = clock.changed() => {}
+                // An agent or program that was closed is gone now.
+                _ = leaving.changed() => {}
                 _ = until(removal) => {
                     // A silent agent may still have the message. Keep the saved marker.
                     let now = Instant::now();
@@ -542,6 +554,32 @@ impl Worker {
                 break;
             }
         }
+    }
+
+    /// Deleted or put in the archive, and nothing of it runs or waits. Its worker can end: everything that counts is
+    /// saved, and a call starts a new one, as after a restart.
+    fn can_end(&self) -> bool {
+        (self.task.deleted.is_some() || self.task.put.archived.is_some())
+            && self.job.is_none()
+            && self.later.is_empty()
+            && self.deferred.is_empty()
+            && self.agent.is_none()
+            && *self.leaving.borrow() == 0
+            && !self.turn
+            && self.sent.is_empty()
+            && self.taken.is_empty()
+            && self.edits.is_empty()
+            && self.undoing.is_none()
+            && self.stopping.is_none()
+            && self.checker.is_none()
+            && self.getter.is_none()
+            && self.looking.is_none()
+            && self.merge.is_none()
+            && self.extra.going.is_none()
+            && self.programs.live().is_empty()
+            // A new worker starts from what was published. Only the number of the last event can be newer there.
+            && self.e.hub.task(&self.task.id).is_some_and(|t| Task { seq: self.task.seq, ..t } == self.task)
+            && lock(&self.e.extras).get(&self.task.id) == Some(&self.extra)
     }
 
     // ---------- what happens next
@@ -1016,12 +1054,18 @@ impl Worker {
     }
 
     /// One Git job for this task.
+    #[track_caller]
     fn work<T: Send + 'static>(
         &mut self,
         work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
         done: impl FnOnce(Result<T, Problem>) -> Done + Send + 'static,
     ) {
-        self.job = Some(tokio::spawn(async move { done(blocking(work).await) }));
+        let busy = crate::engine::job();
+        self.job = Some(tokio::spawn(async move {
+            let r = crate::engine::blocking_light(work).await;
+            drop(busy);
+            done(r)
+        }));
     }
 
     fn count(&mut self, turn: Option<u64>) {
@@ -1128,17 +1172,33 @@ impl Worker {
     }
 
     /// Like `work`, but only once every closed agent is gone, so nobody else writes in the copy.
+    #[track_caller]
     fn work_alone<T: Send + 'static>(
         &mut self,
         work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
         done: impl FnOnce(Result<T, Problem>) -> Done + Send + 'static,
     ) {
+        self.work_alone_with(false, work, done)
+    }
+
+    /// `light`: the engine may end before this is done, because it only looks or what it makes is only kept when it is
+    /// whole. Otherwise the engine waits for it from now on, also while the agent is still leaving.
+    #[track_caller]
+    fn work_alone_with<T: Send + 'static>(
+        &mut self,
+        light: bool,
+        work: impl FnOnce() -> Result<T, Problem> + Send + 'static,
+        done: impl FnOnce(Result<T, Problem>) -> Done + Send + 'static,
+    ) {
         let left = left(&self.leaving);
+        let busy = (!light).then(crate::engine::job);
         self.job = Some(tokio::spawn(async move {
-            done(match left.await {
-                Ok(()) => blocking(work).await,
+            let r = match left.await {
+                Ok(()) => crate::engine::blocking_light(work).await,
                 Err(p) => Err(p),
-            })
+            };
+            drop(busy);
+            done(r)
         }));
     }
 
@@ -2189,17 +2249,14 @@ impl Worker {
             Done::Handover(to, agent, model, Ok((handover, notes, file))) => {
                 to.reply(self.moved(agent, model, handover, notes, file));
             }
-            Done::Put(to, saved) => {
+            Done::DeletedSnap(saved) => {
                 // Without a snapshot the copy itself is still there.
                 if let Ok(commit) = saved {
                     self.add(None, Body::Snapshot { commit });
+                    let _ = self.publish();
                 }
-                self.task.deleted = Some(time::now());
-                let saved = self.publish();
                 // One can have started in the meantime.
                 self.e.terms.close_task(&self.e, &self.task.id);
-                self.e.count_tasks(&self.task.project);
-                to.reply(saved.map(|()| Reply::Done));
             }
             Done::Removed(to, Ok(())) => {
                 lock(&self.e.extras).remove(&self.task.id);
@@ -3624,14 +3681,18 @@ impl Worker {
             self.state(TaskState::Stopped, None);
         }
         if !gone {
-            // The copy stays too, for 30 days.
+            // Deleted at once. The copy stays too, for 30 days, and the snapshot for Undo follows: it can take long, and
+            // nothing can change the files meanwhile. If Savrion ends before it, the task is deleted without one, as when
+            // the snapshot fails.
+            self.task.deleted = Some(time::now());
+            let saved = self.publish();
+            self.e.count_tasks(&self.task.project);
+            to.reply(saved.map(|()| Reply::Done));
+            if self.extra.start.is_empty() {
+                return;
+            }
             let (e, id, ground) = (self.e.clone(), self.task.id.clone(), self.ground());
-            let began = !self.extra.start.is_empty();
-            let save = move || match began {
-                true => ground.snapshot(&e, &id),
-                false => Err(problem("This task has no files yet.", None)),
-            };
-            return self.work_alone(save, move |r| Done::Put(to, r));
+            return self.work_alone_with(true, move || ground.snapshot(&e, &id), Done::DeletedSnap);
         }
         let id = &self.task.id;
         if self.e.allowed.forget(|r| r.task.as_ref() == Some(id)) {
