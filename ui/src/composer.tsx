@@ -3,7 +3,7 @@ import { destinationKey, loadSchedule, readSchedule, scheduledVersion, setAsideS
 import { copiesSaved, keepConflict, keepDamaged, keepFollowUp, separate, settled } from './start-recovery'
 import { type Helper, validHelper } from './helper-model'
 import { Chips } from './files'
-import { B, cx, Dialog, Icon, Meter, Pick } from './kit/kit'
+import { AgentLogo, B, cx, Dialog, Icon, Meter, Pick } from './kit/kit'
 import { SendButton } from './kit/planet'
 import { endOf, type Typed, typedAt } from './mention'
 import { icons, menu as modeMenu } from './mode'
@@ -611,7 +611,7 @@ export function Composer(p: Props) {
     if ((some || (hold && !pending.has(p.id))) && !save()) say('Couldn’t save this draft. Copy it somewhere safe before closing')
   }, [p.id, some, helper, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, world.agents.length])
   const seen = agent && asAccount(agent, account), model = modelLabel(p.value.agent, p.value.model, p.value.effort, seen) || agentName(p.value.agent)
-  // In the box: "Opus 5.5 · High", plain words. The agent's logo is in the menu, where you choose it.
+  // In the box: the agent's logo, then "Opus 5.5 · High" in plain words.
   const two = p.also?.[0], one = modelLabel(p.value.agent, p.value.model, null, seen) || agentName(p.value.agent)
   const shown = two ? `${one} + ${modelLabel(two.agent, two.model, null) || agentName(two.agent)}` : one + (p.value.effort ? ' · ' + effortName[p.value.effort] : '')
   const menuOn = open === 'model' || open === 'mode', mode = p.value.setting, who = p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)
@@ -638,10 +638,10 @@ export function Composer(p: Props) {
         {halts && some && <button type="button" className="esc" title="Stop, Esc" onClick={stop}>Esc stops</button>}
         {/* One menu for model, effort and how much the agent may decide. Its shortcut opens it at that last part. */}
         <span className={cx('drop pk', p.down && 'down')}>
-          {/* One button: how much the agent may decide (its shield, amber only for Full access), then model and effort. All of it is chosen in the menu. */}
-          <Pick data-shot="pick" className={cx(mode === 'on_its_own' && 'full')} lead={<span className="perm" aria-hidden><Icon n={icons[mode]} z={14} /></span>}
+          {/* One button: the agent's logo, model and effort, then how much it may decide (its shield, amber only for Full access). All of it is chosen in the menu. */}
+          <Pick data-shot="pick" className={cx(mode === 'on_its_own' && 'full')} lead={<AgentLogo a={p.value.agent} />}
             aria-haspopup="dialog" aria-expanded={menuOn} data-opens={menuOn ? 'on' : undefined} aria-label={`Model: ${two ? shown : model}. Setting: ${settingName[mode]}`}
-            title={`${settingName[mode]}. How much ${who} may decide`} onPointerEnter={warmMenu} onFocus={warmMenu} onClick={() => setOpen(menuOn ? null : 'model')}>{shown}</Pick>
+            title={`${settingName[mode]}. How much ${who} may decide`} onPointerEnter={warmMenu} onFocus={warmMenu} onClick={() => setOpen(menuOn ? null : 'model')}>{shown}<i className="perm" aria-hidden><Icon n={icons[mode]} z={14} /></i></Pick>
           {/* It stays open for the effort, but typing and Enter already work in the box again. */}
           {menuOn && <ModelMenu also={p.also} helpers={newTask ? [helper, setHelper] : undefined} value={p.value} fixed={p.fixed} accounts={p.accounts} mode={{ agent: who, task: p.task, page: open === 'mode' ? 'mode' : 'models' }} set={(c) => { p.set(c); if (c.model || c.setting) el.current?.focus() }} close={() => setOpen(null)} />}
         </span>

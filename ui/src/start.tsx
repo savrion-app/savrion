@@ -196,10 +196,12 @@ function StartForm({ reset }: { reset: () => void }) {
   // Only before bringing chats over. At the first start itself the box has the one control, and a line under it says what it means.
   const mode = first && <FirstMode value={now.setting} set={(setting) => change({ setting })} />
   if (hi) return <Welcome mode={mode} setting={now.setting} done={(id) => { keep.set('greeted', true); setGreet(false); if (id) setPid(id); setTimeout(() => act.focus?.()) }} />
+  // Already the chat it becomes: your message where it stays, at the top, and the box and its working line where they will be.
+  // So nothing moves when the task is there and the real chat takes over.
   if (sent) return <div key="sent" className="chat" data-part="chat">
     <div className="chat-mid loading"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={sent.files} />{sent.text}</div></div></div></div>
     <div className="dock"><div className="busy"><Mark s="work" /><span>Starting {agentName(kind)}</span><small><Timer from={sent.at} /></small></div>
-      <div className="box waits"><textarea autoFocus rows={3} dir="auto" aria-label="Follow-up draft" placeholder="Keep typing while this task starts"
+      <div className="box waits"><textarea autoFocus dir="auto" aria-label="Follow-up draft" placeholder={`Say more while ${agentName(kind)} works`}
         onChange={e => sent.follow.write(e.currentTarget.value)}
         onCompositionStart={() => sent.follow.begin()}
         onCompositionEnd={e => { sent.follow.write(e.currentTarget.value); sent.follow.end() }}
