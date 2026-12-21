@@ -33,8 +33,8 @@ export function Support() {
         <small>{w.act}<Icon n={w.url ? 'external-link' : 'chevron-right'} z={12} /></small></button>)}
     </Group>}
     <ThisCopy />
-    <Group t="Donations" cls="sup-gift" act={<span className="sup-soon">Coming</span>}
-      note="Donations aren’t available yet. Later through GitHub Sponsors in your own browser.">
+    <Group t="Donations" cls="sup-gift"
+      note="Donations aren’t available yet. Coming later through GitHub Sponsors, in your own browser.">
       <More t="What they would pay for">
       <p>Once or every month. Savrion never sees your card, and nothing in the app changes.</p>
       <ul className="sup-pays" aria-label="What donations would pay for">

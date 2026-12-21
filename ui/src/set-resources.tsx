@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useMemo, useState } from 'react'
 import { tell } from './ask'
-import { AgentLogo, Savrion, B, count, Icon, Mark, signOf } from './kit/kit'
+import { AgentLogo, B, count, Icon, Mark, signOf } from './kit/kit'
 import { KeptAfter } from './set-held'
 import { byAgent, bytes, useAsk } from './setdata'
 import { agentName, useSignal, useWorld, sAny } from './store'
@@ -37,14 +37,14 @@ export function Resources() {
       <div role="row" className="tab-h"><span role="columnheader">Task</span><span role="columnheader">State</span><span role="columnheader">Memory</span><span role="columnheader">Processor</span><span role="columnheader">Disk</span></div>
       {byAgent(shown, (t) => t.agent).map(([agent, part]) => <Fragment key={agent}><div role="row" className="tab-g"><span role="cell"><AgentLogo a={agent} z={14} />{agentName(agent)}</span></div>{part.map((t) => { const l = load.get(t.id); return <Fragment key={t.id}><button type="button" role="row" className="tab-r" title={`Open ${t.title}`} onClick={() => openTask(t)}><span role="cell"><b>{t.title}</b></span><span role="cell"><Mark s={l || t.state !== 'answered' ? signOf(t.state) : 'idle'} />{l ? words[t.state] : t.state === 'question' || t.state === 'ready' ? words[t.state] : t.state === 'answered' ? 'Asleep' : words[t.state]}</span><span role="cell" className={l ? 'much' : undefined}>{l ? bytes(l.memory) : '0 MB'}</span><span role="cell">{l ? `${Math.round(l.cpu)}%` : '0%'}</span><span role="cell">{size(t.id)}</span></button>
         {l?.goes_on.map((g) => <div role="row" key={g.id} className="tab-r res-g"><span role="cell"><Icon n="globe" z={14} className="dim" /><b title={g.name}>{g.name}</b><small title="goes on until you stop it">goes on until you stop it</small></span><span role="cell"><B k="gho" h={26} aria-label={`Stop ${g.name}`} onClick={() => void tell({ cmd: 'task.program.stop', args: { task: t.id, program: g.id } }).then(() => again())}>Stop</B></span><span role="cell">{bytes(g.memory)}</span><span role="cell" /><span role="cell" /></div>)}</Fragment> })}</Fragment>)}
-      <div role="row" className="tab-r"><span role="cell"><Savrion z={15} /><b title="Savrion itself: the window and its engine">Savrion itself</b></span><span role="cell" /><span role="cell" className="much">{bytes(own?.memory ?? 0)}</span><span role="cell">{Math.round(own?.cpu ?? 0)}%</span><span role="cell">{disk ? bytes(disk.other + disk.chats + disk.files) : '…'}</span></div>
-      {merged.length > 0 && <div role="row" className="tab-r"><span role="cell"><Mark s="merged" z={15} /><b title={`${count(merged.length, 'merged task')}: their copies of the code`}>{count(merged.length, 'merged task')}</b></span><span role="cell" /><span role="cell">0 MB</span><span role="cell">0%</span><span role="cell" className="much">{bytes(add(merged))}</span></div>}
-      {rest.length > 0 && <div role="row" className="tab-r"><span role="cell"><Icon n="trash" z={15} className="dim" /><b title={`${count(rest.length, 'deleted task')}: their copies stay for 30 days, for Undo`}>{count(rest.length, 'deleted task')}</b></span><span role="cell" /><span role="cell">0 MB</span><span role="cell">0%</span><span role="cell">{bytes(add(rest))}</span></div>}
+      <div role="row" className="tab-r"><span role="cell"><b title="Savrion itself: the window and its engine">Savrion itself</b></span><span role="cell" /><span role="cell" className="much">{bytes(own?.memory ?? 0)}</span><span role="cell">{Math.round(own?.cpu ?? 0)}%</span><span role="cell">{disk ? bytes(disk.other + disk.chats + disk.files) : '…'}</span></div>
+      {merged.length > 0 && <div role="row" className="tab-r"><span role="cell"><b title={`${count(merged.length, 'merged task')}: their copies of the code`}>{count(merged.length, 'merged task')}</b></span><span role="cell" /><span role="cell">0 MB</span><span role="cell">0%</span><span role="cell" className="much">{bytes(add(merged))}</span></div>}
+      {rest.length > 0 && <div role="row" className="tab-r"><span role="cell"><b title={`${count(rest.length, 'deleted task')}: their copies stay for 30 days, for Undo`}>{count(rest.length, 'deleted task')}</b></span><span role="cell" /><span role="cell">0 MB</span><span role="cell">0%</span><span role="cell">{bytes(add(rest))}</span></div>}
     </div>
     {(hidden > 0 || idle) && <B k="gho" className="more-b" aria-expanded={idle} onClick={() => setIdle(!idle)}>{idle ? 'Fewer' : `${count(hidden, 'more task')}`}<Icon n={idle ? 'chevron-down' : 'chevron-right'} z={12} className="dim" /></B>}
-    <section className="res-details" aria-label="Saving memory">
-      <h2>Saving memory</h2>
-      <p className="block-n" title="Your chats and files stay here">Idle agents go to sleep after 5 minutes. Your next message wakes them.</p>
+    <p className="block-n res-sleep" title="Your chats and files stay here">Saving memory: idle agents go to sleep after 5 minutes. Your next message wakes them.</p>
+    <section className="res-details" aria-label="Drive">
+      <h2>Drive</h2>
       {disk && <div className="ln res-d"><span className="ln-t"><b>Free on the drive</b><span title={disk.folder}>{full ? <>The disk is nearly full. What is kept below takes {bytes(held)}, until you delete it for good.</> : <>Where Savrion keeps its files</>}</span></span><span className="val">{bytes(disk.free)}</span></div>}
     </section>
     <KeptAfter sum={setHeld} changed={changed} />
