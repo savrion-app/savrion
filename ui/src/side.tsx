@@ -257,11 +257,11 @@ function Usage({ a }: { a: Seen }) {
   const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
   // Claude and Codex that can't answer yet keep their row, muted, with what to do next.
   const off = a.kind !== 'claude' && a.kind !== 'codex' ? null : !a.found ? 'Not installed' : a.signed_in === false ? 'Sign in' : null
-  if (off) return <button type="button" onClick={() => go({ at: 'settings', page: 'agents' })} aria-label={`${name}, ${off === 'Sign in' ? 'signed out. Sign in' : 'not installed. Open agents'}`} className="nav use off" title={off === 'Sign in' ? 'Signed out' : 'Not installed on this computer'}>
-    <i className="use-mark"><AgentLogo a={a.kind} z={14} /></i><span title={name}>{name}</span><small>{off}</small></button>
+  if (off) return <button type="button" onClick={() => go({ at: 'settings', page: 'agents' })} aria-label={`${name}, ${off === 'Sign in' ? 'sign in. You’re signed out' : 'not installed. Open agents'}`} className="nav use off" title={off === 'Sign in' ? 'Signed out' : 'Not installed on this computer'}>
+    <i className="use-mark"><AgentLogo a={a.kind} z={14} /></i><span title={name}>{name}</span>{' '}<small>{off}</small></button>
   if (!l && !why) return null
   if (!l) return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, usage not known. ${why}. Open usage`} className="nav use unknown" title={why!}>
-    <i className="use-mark"><Gauge p={null} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span><small>Not known</small></button>
+    <i className="use-mark"><Gauge p={null} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span>{' '}<small>Not known</small></button>
   const u = limitNow(rateKey(a), l), details = usageTitle(a)
   return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} onPointerEnter={() => look((x) => x + 1)} aria-label={`${name}, ${u.short || u.line}. ${details}. Open usage`} className={cx('nav use', u.tone && 'tight')} title={details}>
     <i className="use-mark"><Gauge p={u.pct} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span>{u.short && <>{' '}<small className="use-w">{u.short}</small></>}<small className="use-peek" aria-hidden>{usagePeek(l)}</small></button>
