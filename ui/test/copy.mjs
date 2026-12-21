@@ -28,7 +28,8 @@ await withEdge(async (p) => {
   assert.deepEqual(seen.tags, ['a', 'code', 'h3', 'li', 'p', 'strong', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'ul'])
   assert.deepEqual(seen.attributes, ['href']); assert.deepEqual(seen.links, ['https://docs.dev/a?b=1&c=2', 'https://evil.dev/p.png'])
   assert.doesNotMatch(seen.text, /###|\*\*/); assert.match(seen.text, /<img src=x onerror="window\.ran=1">/)
-  // When the program can't take both, the text still goes.
+  // When the program can't take both, the text still goes. The button is called Copied for a moment.
+  await until(p, `!document.querySelector('.foot .copied')`, 'the button is itself again')
   await p.run(() => { window.refuse = true; [...document.querySelectorAll('[aria-label="Copy the answer"]')].at(-1).click() })
   assert.deepEqual(await clip(), { text: ANSWER }); await p.run(() => { window.refuse = false })
   // The right click, and the whole chat with Ctrl A.
