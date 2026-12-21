@@ -911,7 +911,7 @@ A screen of its own (`ui/src/plugins.tsx`, view `{ at: 'plugins', item? }`), nex
 ### Claude Code
 
 - Permission requests use the agent’s callbacks and the engine’s responses. Agent behaviour varies by version.
-- On Windows, job objects let the engine stop programs started during a turn.
+- On Windows, job objects let the engine stop programs started during a turn. On Linux and macOS every program starts as the leader of its own process group (`crates/agents/src/job_unix.rs`). The job is that group plus what below it made a group or session of its own while a parent still linked it, found through `/proc` or `ps`. Ending sends SIGTERM, waits 400 ms, then SIGKILL. The engine ends all jobs when it stops or gets SIGTERM, SIGINT or SIGHUP. A program that left our groups and lost its parent, or everything after an engine crash, isn't reached.
 - The adapter supports delivery now, after the current step or at the end of the turn.
 
 ### Git
