@@ -16,16 +16,16 @@ export function Privacy() {
       {here.has('claude') && <Line r={{ t: 'Claude', note: 'Your messages, and the code and output it reads', ui: <span className="val">to Anthropic</span> }} />}
       {here.has('codex') && <Line r={{ t: 'Codex', note: 'Your messages, and the code and output it reads', ui: <span className="val">to OpenAI</span> }} />}
       {w.agents.filter((a) => a.acp && a.version !== null).map((a) => <Line key={a.kind} r={{ t: agentName(a.kind), note: 'Your messages, and the code and output it reads', ui: <span className="val">to the company of its model</span> }} />)}
-      <Line r={{ t: 'Commands', note: 'A command that runs can connect to anything, such as a package store', ui: <span className="val">wherever it goes</span> }} />
+      <Line r={{ t: 'Commands', note: 'Can connect to anything, such as a package store', ui: <span className="val">wherever it goes</span> }} />
       <Line r={{ t: 'Git', note: 'With your own sign-in, when you clone or push', ui: <span className="val">to your own host</span> }} />
-      {looks && <Line r={{ t: 'New versions', note: 'Checks for and downloads updates. GitHub sees your IP address.', ui: <span className="val">to GitHub</span> }} />}
+      {looks && <Line r={{ t: 'New versions', note: 'Looks for and downloads updates. GitHub sees your IP address.', ui: <span className="val">to GitHub</span> }} />}
       <Line r={{ t: 'Savrion', note: 'No Savrion account, no tracking, no automatic crash reports' }} />
     </Block>
     <Block t="Saved on this computer" note="Not encrypted: anyone using your Windows account can read them."
       act={s && <B k="gho" icon="copy" onClick={() => copy(s.folder)}>Copy the folder’s path</B>}>
       {problem && !s && <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p>}
       <Line r={{ t: 'Chats', note: 'Until you delete the task, and then 30 days more', ui: size(s?.chats) }} />
-      <Line r={{ t: 'Drafts', note: 'Drafts are saved unencrypted as you type. They can include passwords or values from .env files, even if you don’t send the message.' }} />
+      <Line r={{ t: 'Drafts', note: 'Saved unencrypted as you type, also when you don’t send them. They can hold passwords or .env values.' }} />
       <Line r={{ t: 'Copies of the code', note: 'One for each task', ui: size(s?.copies.reduce((n, c) => n + c.size, 0)) }} />
       <Line r={{ t: 'Your files before a change', note: 'For Undo, in tasks that work in your own folder', ui: size(s?.desks) }} />
       {!!s?.held && <Line r={{ t: 'Kept after a delete', note: 'What an agent was about to delete, until you decide in Resources', ui: size(s.held) }} />}
@@ -33,8 +33,8 @@ export function Privacy() {
       <Line r={{ t: 'Settings and the rest', note: 'Also your own background, logo and rules', ui: size(s?.other) }} />
     </Block>
     <Block t="Secrets and sign-ins">
-      <Line r={{ t: 'Values from .env files', note: 'Savrion hides values it recognizes as secrets in saved chats. The agent can still read them.' }} />
-      <Line r={{ t: 'Passwords and sign-ins', note: 'Agents and Git manage their own sign-ins. Sign-in codes you enter here and passwords or keys in Git addresses pass through Savrion.' }} />
+      <Line r={{ t: 'Values from .env files', note: 'Hidden in saved chats when Savrion recognizes them. The agent can still read them.' }} />
+      <Line r={{ t: 'Passwords and sign-ins', note: 'Agents and Git keep their own. Sign-in codes you enter here, and passwords or keys in Git addresses, pass through Savrion.' }} />
     </Block>
   </div>
 }
