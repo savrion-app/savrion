@@ -128,7 +128,7 @@ export function leftWords(r?: AutoRun | null) {
 }
 export function state(a: Automation): { sign: 'work' | 'ask' | 'fail' | 'pause' | null; text: string; at: string | null } {
   const r = a.running, last = a.runs.at(-1)
-  if (r) return r.state === 'waiting' ? { sign: 'ask', text: r.text || 'Waits for your answer', at: r.began } : { sign: 'work', text: r.state === 'looking' ? 'Looks if there is work' : 'Works', at: r.began }
+  if (r) return r.state === 'waiting' ? { sign: 'ask', text: r.text || 'Waits for your answer', at: r.began } : { sign: 'work', text: r.state === 'looking' ? 'Looking for work' : 'Working now', at: r.began }
   if (a.paused) return { sign: 'fail', text: a.paused, at: last?.ended ?? null }
   if (!last) return { sign: null, text: 'No runs yet', at: null }
   return { sign: last.state === 'failed' ? 'fail' : last.state === 'stopped' ? 'pause' : null, text: (a.fails > 1 && last.state === 'failed' ? `Failed ${a.fails} times in a row. ` : '') + last.text, at: last.ended }

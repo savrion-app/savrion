@@ -63,22 +63,21 @@ function Bars({ a }: { a: Automation }) {
   </span>
 }
 /// What the shapes of the bars mean. Under the list, next to the bars.
-const Key = () => <div className="au-g au-keyrow" aria-hidden><span className="au-key"><i><u className="did" />did something</i><i><u className="nil" />nothing to do</i><i><u className="bad" />failed</i></span></div>
+const Key = () => <div className="au-keyrow" aria-hidden><span className="au-key"><b>Last 7 runs</b><i><u className="did" />did something</i><i><u className="nil" />nothing to do</i><i><u className="bad" />failed</i></span></div>
 function Row({ a, menu, held }: { a: Automation; menu: (e: Click, a: Automation) => void; held: boolean }) {
   const p = a.plan, s = state(a), project = shownName(world.projects.get(p.project)?.name ?? 'Its project is gone'), t = a.running?.state === 'waiting' && a.running.task ? world.tasks.get(a.running.task) : null
   const left = !a.running && !a.paused ? leftWords(a.runs.at(-1)) : ''
   const start = whole(p.starts), next = nextWords(a), open = () => go({ at: 'auto', id: a.id }), text = line(s.text), [may, mayWhy] = allowedWords[p.setting]
-  // When it comes next stands under when it starts. An event or a start by hand has no time to show, so its words may take two lines.
+  // When it comes next stands after when it starts. An event or a start by hand has no time to show.
   const soon = next.text === 'on change' || next.text === 'by hand' ? '' : next.text === 'off' || next.text === 'runs now' ? next.text : next.text && `next ${next.text}`
   const who = [agentName(p.agent), p.model && modelLabel(p.agent, p.model, p.effort)].filter(Boolean).join(', ')
   return <li className={cx('au-g au-row', !a.on && !a.running && !a.paused && 'au-off', held && 'au-held')} data-auto={a.id} onContextMenu={(e) => menu(e, a)} onClick={(e) => { if (!(e.target as Element).closest('button')) open() }}>
-    <button type="button" className="au-name" title={p.name} dir="auto" onClick={open}>{shownName(p.name)}</button>
-    <span className="c-ag" title={who}><AgentLogo a={p.agent} z={16} /></span>
-    <span className="au-st c-st" title={start + (p.first ? ', if a command finds work' : '') + (soon ? `\n${next.title}` : '')}><StartsIcon s={p.starts} /><span className={cx('au-rs', !soon && 'two')}><span>{start}</span>{soon && <small className="c-next">{soon}</small>}</span></span>
-    <span className="au-st c-may" title={mayWhy}><Icon n={modeIcons[p.setting]} z={14} /><span>{may}</span></span><span className="c-pro" title={project}>{project}</span>
-    <Bars a={a} />
+    <span className="c-ag" title={who}><AgentLogo a={p.agent} z={18} /></span>
+    {/* Its name, and under it in one quiet line when it starts, where, and what it may do. */}
+    <span className="au-id"><button type="button" className="au-name" title={p.name} dir="auto" onClick={open}>{shownName(p.name)}</button>
+      <small className="au-sub"><span className="c-st" title={start + (p.first ? ', if a command finds work' : '') + (soon ? `\n${next.title}` : '')}><StartsIcon s={p.starts} z={13} /><span>{start}</span></span> {soon && <span className="c-next">{soon}</span>} <span className="c-pro" title={project}>{project}</span> <span className="c-may" title={mayWhy}><Icon n={modeIcons[p.setting]} z={13} />{may}</span></small></span>
     <span className="au-st c-res" title={text}>{s.sign && <Mark s={s.sign} />}<span className="au-rs">{s.sign === 'fail' || s.sign === 'ask' ? <b>{text}</b> : <span>{text}</span>}{(s.at || left || a.waiting > 0) && <small>{s.at && <span>{listed(s.at)}</span>}{left && <span className="au-left">{left}</span>}{a.waiting > 0 && <span>{a.waiting === 1 ? 'one more waits' : `${a.waiting} more wait`}</span>}</small>}</span>{t && <B h={26} k="pri" onClick={() => openTask(t)}>Answer</B>}</span>
-    {(() => { const meta = [next.text && (next.text === 'on change' || next.text === 'off' || next.text === 'by hand' || next.text === 'runs now' ? next.text : `next ${next.text}`), may, project].filter(Boolean).join(' · '); return <span className="c-meta" title={meta}>{meta}</span> })()}
+    <Bars a={a} />
     <B k="gho" h={26} icon="ellipsis" className="au-dots" lab={`More for ${p.name}`} aria-haspopup="menu" onClick={(e) => menu(e, a)} />
     <Switch label={`${p.name}: on`} on={a.on} set={(on) => setOn(a, on)} />
   </li>
@@ -122,7 +121,7 @@ function Latest() {
     <div className="au-r au-r-head" aria-hidden><span /><span>Automation</span><span>Result</span><span className="num-c c-took">Took</span><span className="num-c c-used">Used</span><span className="num-c">Time</span></div>
     {runs.map((r) => { const name = shownName(autos.get(r.auto)?.plan.name ?? ''), on = open === r.id, text = line(r.text); return <div key={r.id} className="au-run">
       <button type="button" className="au-r" aria-expanded={on} onClick={() => setOpen(on ? null : r.id)}><Icon n="chevron-right" z={13} /><b title={name}>{name}</b>
-        <span className="au-st c-res" title={text}>{(r.state === 'failed' || r.state === 'stopped') && runSign(r)}{r.state === 'failed' ? <b>{text}</b> : <span>{text}</span>}{r.late && <small>late</small>}{leftWords(r) && <small className="au-left">{leftWords(r)}</small>}</span>
+        <span className={cx('au-st c-res', r.state === 'nothing' && 'au-nil')} title={text}>{(r.state === 'failed' || r.state === 'stopped') && runSign(r)}{r.state === 'failed' ? <b>{text}</b> : <span>{text}</span>}{r.late && <small>late</small>}{leftWords(r) && <small className="au-left">{leftWords(r)}</small>}</span>
         <span className="num-c c-took">{r.ms ? took(r.ms) : ''}</span><span className="num-c c-used">{used(r)}</span><span className="num-c">{listed(r.ended ?? r.began)}</span></button>
       {on && <Details r={r} />}</div> })}
     {more && <B k="gho" className="au-more" onClick={next}>Show more</B>}
@@ -140,7 +139,6 @@ function List() {
     setMenu(b ? { id: a.id, x: b.right - 232, y: b.bottom + 4 } : { id: a.id, x: e.clientX, y: e.clientY })
   }
   return <div className="au" data-part="autos"><div className="au-in">
-    <div className="au-g au-head" aria-hidden><span>Name</span><span className="c-ag">Agent</span><span>Starts</span><span className="c-may">Allowed to</span><span className="c-pro">Project</span><span className="c-last">Last 7 runs</span><span /><span>On</span></div>
     <ul className="au-l0" aria-label="Automations">{all.map((a) => <Row key={a.id} a={a} menu={open} held={menu?.id === a.id} />)}</ul>
     <Key />
     <Latest />
