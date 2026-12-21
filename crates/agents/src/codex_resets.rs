@@ -230,7 +230,7 @@ impl<W: tokio::io::AsyncWrite + Unpin, R: tokio::io::AsyncBufRead + Unpin> Talk<
             },
             // A request that Codex itself refuses never went to OpenAI: an unknown method, or no sign-in with a plan.
             // Everything else, such as a time-out on the way, can have arrived.
-            Err(No::Error(-32600 | -32601 | -32602, words)) => Used::Refused(words),
+            Err(No::Error(-32602..=-32600, words)) => Used::Refused(words),
             Err(No::Error(_, words) | No::Lost(words)) => Used::Unsure(words),
         }
     }
