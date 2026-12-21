@@ -54,7 +54,7 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
   const bare = !l.files && !files?.length, goal = goalOf(task)
   if (bare && !over && !children && !goal && !bySelf && !tabs.of.has(task.id)) return null
   return <>
-    {over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
+    {over && <div className="scrim panel-scrim" onPointerDown={() => set('over', null)} />}
     <aside ref={el} className={cx('panel', over && 'over', big && 'big', bare && 'bare-p')} style={{ width: over ? undefined : panelWidth(tab === 'term' || tab === 'web' || (tab === 'files' && tabs.file.has(task.id)) ? 588 : undefined) }} aria-label={names.find(([k]) => k === tab)![1]} data-part="panel">
       {!over && !big && <div className="grip" role="separator" aria-orientation="vertical" aria-label="Width of the panel" aria-valuenow={Math.round(panelWidth())} tabIndex={0} onPointerDown={(e) => { const w = panelWidth(); dragEdge(e, 'panelW', (d) => w - out * d) }} onDoubleClick={() => set('panelW', null)}
         onKeyDown={(e) => { const d = (e.key === 'ArrowLeft' ? 24 : e.key === 'ArrowRight' ? -24 : 0) * out; if (d) set('panelW', panelWidth() + d) }} />}
@@ -64,7 +64,7 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
         {over && <B k="gho" icon="x" lab="Close" onClick={togglePanel} />}</header>
       {tab !== 'changes' ? <Suspense fallback={<div className="panel-s"><Ghost /></div>}>{tab === 'files' ? <Files key={task.id} task={task} files={files} /> : tab === 'web' ? <Web key={task.id} task={task} /> : <Term key={task.id} task={task} />}</Suspense> : <><div className="panel-s scroll bare" tabIndex={-1}><Over>
         {problem && <p className="file-n">{problem.text}</p>}
-        {!files && !problem && <Ghost />}
+        {!files && !problem && <Ghost n={2} />}
         {task.works === 'copy' && !!files?.length && task.state !== 'merging' && task.state !== 'merged' && <Suspense fallback={null}><Fits task={task} state={state} /></Suspense>}
         {goal ? <Suspense fallback={null}><Goal p={goal} /></Suspense> : <Suspense fallback={null}><DoneWhen task={task} files={!!files?.length} /></Suspense>}
         {task.works !== 'alone' && !!files?.length && (task.running_checks || !!task.checks?.length) && <Suspense fallback={null}><CheckSummary task={task} /></Suspense>}

@@ -502,9 +502,12 @@ function Section({ as, task, f, from: since, box, parts, read, mark, eKey, cur, 
     if (from < d.length) body.push(seg(d.length))
   }
   return (
-    <section ref={el} className={cx('sect', read && 'read')} aria-label={shownName(f.path)} data-path={f.path}>
+    <section ref={el} className={cx('sect', read && 'read')} aria-label={shownName(f.path)} data-path={f.path} data-new={f.state === 'added' || undefined}>
       <header><Path p={f.path} /><Pm a={f.added} d={f.removed} /><span className="gap" />{/* The window only opens what is in the folder of the task. */}
-        {f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) && <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path, d ? firstOf(d) : null)} />}<B k="gho" className={cx('rd-b', read && 'in')} keys={read || !eKey ? undefined : keyOf('read')} aria-pressed={read} onClick={mark}><i className={cx('mcheck', read && 'in')} aria-hidden>{read && <Icon n="check" z={11} />}</i>{read ? 'Read' : 'Mark as read'}</B></header>
+        {/* One right edge for every file: the place of Open stays when a file can't be opened, and Read is as wide as Mark as read. The
+            shortcut is in the tooltip, for the file you are at. */}
+        <span className="sect-a">{f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) ? <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path, d ? firstOf(d) : null)} /> : <i className="sect-sp" aria-hidden />}
+          <B k="gho" className={cx('rd-b', read && 'in')} title={read ? 'Read. Click to mark it as not read' : eKey ? `Mark as read, ${keyOf('read')}` : 'Mark as read'} aria-pressed={read} onClick={mark}><i className={cx('mcheck', read && 'in')} aria-hidden>{read && <Icon n="check" z={11} />}</i><span className="rd-t" data-w="Mark as read">{read ? 'Read' : 'Mark as read'}</span></B></span></header>
       {f.why && <p className="sect-why" dir="auto">{shown(f.why)}</p>}
       {none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="code">{body}</div> : <div style={{ height: (f.added + f.removed + 8) * h }}>{near && <Ghost n={6} />}</div>}
     </section>

@@ -74,7 +74,7 @@ export function File({ task, f, open }: { task: Task; f: FileChange; open: Opene
     <div ref={el} className="file">
       <button type="button" className="file-h" aria-expanded={on} onClick={() => setOn(!on)} data-path={f.path}><Icon n="chevron-right" z={16} className="tw" /><Icon n={fileIcon(f.path)} z={16} /><Path p={f.path} />
         {f.state !== 'changed' && <small>{f.state === 'added' ? 'new' : f.state === 'removed' ? 'deleted' : 'renamed'}</small>}<Pm a={f.added} d={f.removed} /></button>{direct(task) && <><Suspense fallback={null}><FileUndo task={task} f={f} /><FileWords task={task} f={f} /></Suspense></>}
-      {on && (none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="file-d" tabIndex={0} data-path={f.path}><Lines d={d} from={0} to={d.length} mark={i >= 0 ? { a: i, b: i } : null} /></div> : <Ghost n={Math.min(8, f.added + f.removed)} />)}
+      {on && (none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="file-d" tabIndex={0} data-path={f.path} data-new={f.state === 'added' || undefined}><Lines d={d} from={0} to={d.length} mark={i >= 0 ? { a: i, b: i } : null} /></div> : <Ghost n={Math.min(8, f.added + f.removed)} />)}
     </div>
   )
 }

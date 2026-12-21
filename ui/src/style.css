@@ -291,7 +291,9 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .send > svg { width: var(--fs-4); height: var(--fs-4) } .send.full, .send.stop { background: var(--pri); color: var(--onp) } .send.stop.quiet { background: var(--f); color: var(--s) } .send[aria-disabled] { cursor: default } .send:active:not([aria-disabled]) { scale: .94 }
 
 /* ---------- changes ---------- */
-.panel { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-radius: var(--rd-2) 0 0 0 } .panel.over { position: fixed; z-index: 19; inset: 0 0 0 auto; width: min(460rem, 92vw); border-radius: var(--rd-2) 0 0 var(--rd-2); box-shadow: var(--sh) } .panel.big { position: absolute; z-index: 18; inset: 0; width: auto !important; border-radius: 0 } .panel-s { flex: 1; min-height: 0; padding-bottom: var(--sp-3); border-radius: var(--rd-2) 0 0 0 }
+.panel { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-radius: var(--rd-2) 0 0 0 } .panel.over { position: fixed; z-index: 19; inset: 40rem 0 0 auto; width: min(460rem, 92vw); border-radius: var(--rd-2) 0 0 0; box-shadow: var(--sh) }
+/* Over a small window the panel starts under the title bar, so the window's own buttons stay free; the chat beside it dims. */
+.scrim.panel-scrim { z-index: 18; inset: 40rem 0 0 0; padding: 0 } .panel.big { position: absolute; z-index: 18; inset: 0; width: auto !important; border-radius: 0 } .panel-s { flex: 1; min-height: 0; padding-bottom: var(--sp-3); border-radius: var(--rd-2) 0 0 0 }
 /* The panel beside the chat speaks the sidebar's language: ghost rows of 30, text 13/500 in --s, the chosen one --t on --h,
    small grey section lines, colour only on numbers and marks. No filled tab group, no cards. */
 .panel-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-height: 40rem; padding: var(--sp-1) var(--sp-2) 0; flex: none } .panel-h > span:not(.gap):not(.pm) { color: var(--d); font-size: var(--fs-1); white-space: nowrap } .panel-h > .i { color: var(--s) }

@@ -79,14 +79,16 @@
 /* The list fades out above your comments, so a row cut at the edge reads as more below. When the files are few, your comments
    and Run it follow right under them, as one list; when they are many, the files scroll and the comments keep their place. */
 .review-l:has(> .review-dock) > .scroll { flex: 0 1 auto; padding-bottom: var(--sp-3); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sp-3)), transparent) }
-/* In a small window the offer to set up checks is only its button: the code needs the room. */
-.checks-s .own-first { padding: 0 10px 8px 14px } .checks-s .own-first p { display: none }
-/* In a small window the two offers under the checks share one row. */
-.checks-s .checks > .own-fix, .checks-s .checks > .own-first { display: inline-flex; vertical-align: top; padding: 0 0 8px 14px }
+/* In a small window the checks, their offers and the program are one line above the code; an open list takes its own rows. */
+.checks-s { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-1) } .checks-s .checks { display: contents }
+.checks-s .checks > .nav { width: auto; flex: 0 1 auto; min-width: 0; margin: 0 } .checks-s .checks > :is(ul, .own-acts:not(.own-fix)) { flex: 1 0 100% }
+.checks-s .checks > :is(.own-fix, .own-first) { display: flex; padding: 0 } .checks-s .own-first p { display: none }
 /* Checks and programs in the column keep the sidebar's grid; their buttons are ghost, as all but one are. */
 .review-l .checks { margin-top: var(--sp-2) } .review-l .checks > .nav { width: calc(100% - 2 * var(--sp-2)); margin: 2px var(--sp-2) } .review-l .checks .chk { width: calc(100% - 2 * var(--sp-2)); margin: 0 var(--sp-2); padding-left: 10px }
 /* Why to set up checks is said when you point at the button. */
-.review-l .checks .own-first p { display: none } .review-l .checks .own-first { padding: 0 var(--sp-2) var(--sp-1) 34rem } .review-l .checks .own-acts { padding-left: 34rem }
+.review-l .checks .own-first p { display: none } .review-l .checks :is(.own-first, .own-acts) { padding: 0 var(--sp-2) var(--sp-1) }
+/* Set up checks is a row like Tests passed: its icon where the chevron is, its words where those words start. */
+.review-l .checks .own-first .b { width: 100%; height: 30rem; justify-content: flex-start; gap: 10px; padding: 0 10px }
 .review-l .checks .b.def, .checks-s .checks .b.def { background: none; color: var(--s); margin-left: 0 } .review-l .checks .b.def:hover, .checks-s .checks .b.def:hover { background: var(--h); color: var(--t); filter: none }
 .review-l .runs-s { margin-top: var(--sp-1); padding: 0 var(--sp-2) 0 18px }
 
@@ -109,5 +111,10 @@
 .runit:hover .runit-a, .runit:focus-within .runit-a { opacity: 1 } .runit:has(.runit-a):is(:hover, :focus-within) :is(.runit-dot, .runit-t > small) { visibility: hidden }
 @media (hover: none) { .runit-a { opacity: 1 } .runit-dot { visibility: hidden } }
 /* Above the code in a small Review: the checks and the program on the same left edge as the rows, only the address and its actions. */
-.checks-s .checks > .own-first { padding: 0 0 var(--sp-1) } .checks-s .runs { margin: 0 } .checks-s .runs .run-l { min-height: 30rem; padding: 0 10px; color: var(--s) } .checks-s .runs .run-l > .i { color: var(--d) }
+.checks-s .runs { margin: 0 0 0 auto } .checks-s .runs .run-l { min-height: 30rem; padding: 0 10px; color: var(--s) } .checks-s .runs .run-l > .i { color: var(--d) }
 .checks-s .run-t i, .checks-s .run-t small { display: none } .checks-s .run-b .b { color: var(--d) } .checks-s .run-b .b:hover { color: var(--t) }
+/* Each file's controls on one right edge: Open, or its empty place, then Mark as read, always as wide as its longest words. */
+.sect-a { display: flex; align-items: center; gap: var(--sp-1); flex: none } .sect-sp { width: 26rem; height: 26rem; flex: none }
+.rd-t { display: inline-flex; flex-direction: column; text-align: start } .rd-t::after { content: attr(data-w); height: 0; overflow: hidden; visibility: hidden }
+/* A file that is new is all added: its sign in the gutter says so, without a green ground under every line. */
+.sect[data-new] .dl.add:not(.cur), .file-d[data-new] .dl.add:not(.cur) { background: none }
