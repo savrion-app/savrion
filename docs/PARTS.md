@@ -447,7 +447,9 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
   (or only the names in `slash_commands` of `init`), without those that are also skills; every command of an ACP agent. The `/` list
   puts `/name ` at the start of the message, where the agent looks for it, and after its words Enter sends. A command that Savrion
   does itself (`OWN` in `prompt.tsx`: compact, model, effort, clear, context, permissions, plan, diff…) is left out for Savrion's own
-  item. One that can't work here (`noteOf`) shows a single line instead of being sent: `/goal`, and Codex's terminal-only commands.
+  item. Others that it does itself (`does`: rename, archive, delete, fork, copy, usage, schedule, mcp, theme…) come only once you type
+  the name at the start of the message, without words behind it (`/rename` takes the new name). One that can't work here (`noteOf`)
+  shows a single line instead of being sent: `/goal`, and what only Codex's own apps have.
   Claude answers a terminal-only command by itself ("isn't available in this environment"), and that comes as its answer.
 - Files tab. `task.tree { task, folder }` replies `Tree { folder, entries }`: one folder of where the task works, `folder` from
   the top with `/` and without one at the end, `""` for the top. Ask for a folder only when the user opens it, so

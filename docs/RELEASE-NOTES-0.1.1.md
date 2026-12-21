@@ -36,7 +36,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 
 **Updates on every system.** Mac and Linux copies check for updates the same way as Windows: a list signed with an offline key, checked before anything is downloaded, and a SHA-256 checked before anything is installed. A `.deb` copy installs a new version only after you click **Restart now** and enter your computer’s password. What runs as administrator checks the signature itself, right before it installs.
 
-**Your agent’s own commands.** Type **/** in the message box: next to Savrion’s own items, the list now shows the commands Claude Code and the experimental agents offer, such as `/init` or your own commands. Codex doesn’t tell its commands, so for Codex you see its skills. A command that can’t work in Savrion, such as `/goal`, says why in one line.
+**Your agent’s own commands.** Type **/** in the message box: next to Savrion’s own items, the list now shows the commands Claude Code and the experimental agents offer, such as `/init` or your own commands. Codex doesn’t tell its commands, so for Codex you see its skills. Names you know that Savrion does itself work too: `/rename`, `/archive`, `/fork`, `/copy`, `/usage`, `/schedule`, `/mcp`, `/theme` and more. A command that can’t work in Savrion, such as `/goal`, says why in one line.
 
 **Find and review faster.**
 - **Ctrl K** searches tasks, files, chats, commands and settings.
