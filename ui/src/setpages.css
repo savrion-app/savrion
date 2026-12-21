@@ -207,10 +207,15 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 .plan-bar { display: block; height: 4px; margin-top: var(--sp-2); border-radius: var(--rd-round); background: var(--f); overflow: hidden } .plan-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--s) }
 .plan-m.soon .plan-bar > i { background: var(--amf) } .plan-m.full .plan-bar > i { background: var(--red) }
 .set-page .plan-r { flex-direction: column; align-items: flex-end; gap: 2px; font-size: var(--fs-1); color: var(--d); text-align: right } .set-page .plan-r b { color: var(--s) }
-@container set (width < 620rem) { .set-page .plan { grid-template-columns: minmax(0, 1fr) } .set-page .plan-r { align-items: flex-start; text-align: left } }
+@container set (width < 620rem) { .set-page .plan { grid-template-columns: minmax(0, 1fr) } .set-page .plan-r { align-items: flex-start; text-align: left } .plan-no { display: none } }
 /* A group of one agent's rows: its logo and name once, then the rows. */
 .tab-g { display: flex; align-items: flex-end; min-height: 36rem; padding: var(--sp-3) 0 var(--sp-1); border-top: 1px solid var(--l); font-size: var(--fs-1); color: var(--d) } .tab-g > span { display: flex; align-items: center; gap: var(--sp-2) }
 .tab-g + .tab-r { border-top: 0 }
 @container set (width < 420rem) { .skins { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .skins { gap: var(--sp-3) var(--sp-2) }
 .taskbars { gap: var(--sp-1); border-radius: 0; overflow: visible } .taskbars i, .taskbars i + i { width: 28px; height: 28px; border-radius: var(--rd-1); background: var(--f) }
+/* Shortcuts: one quiet keycap, a step above the page, so a long list of keys doesn't read as a wall of buttons. */
+.set-page .keys kbd { background: var(--r); color: var(--s) } :root[data-theme=light] .set-page .keys kbd { background: var(--h) }
+button.sc:hover kbd { background: var(--f) }
+/* Glass keeps its slider on the row, like every other control; only a very narrow page puts it under the words. */
+.set-page .ln:has(.glass-r) { flex-wrap: nowrap } @container set (width < 640rem) { .set-page .glass-r { width: 160rem } } @container set (width < 420rem) { .set-page .ln:has(.glass-r) { flex-wrap: wrap } }

@@ -28,7 +28,7 @@ function Plan({ a }: { a: Seen }) {
     <div className={`plan-m ${m.tone}`} title={m.line}>
       <div className="plan-t"><b>{limitHead(m, main)}</b><small>{main.name}</small></div>
       <i className="plan-bar" aria-hidden><i style={{ width: `${Math.min(100, m.pct)}%` }} /></i></div>
-    <div className="plan-r">{rest.map((l) => { const o = limitNow(k, l); return <span key={l.name} className={o.tone} title={o.line}>{l.name} <b>{o.pct}%</b></span> })}</div></div>
+    <div className="plan-r">{rest.length ? rest.map((l) => { const o = limitNow(k, l); return <span key={l.name} className={o.tone} title={o.line}>{l.name} <b>{o.pct}%</b></span> }) : <span className="plan-no" title={`${agentName(a.kind)} reports no other limit`}>No other limit</span>}</div></div>
 }
 
 /// One bar for each day. What the bars say is also in words, for who can't see them.
