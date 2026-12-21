@@ -1251,6 +1251,21 @@ test('an answer that streams in is read the same as when it is whole, though onl
   const { CODES } = await load('demo-code.ts'), all = (t) => JSON.stringify(t, (k, v) => (k === 'links' ? undefined : v))
   const texts = [...CODES, '> quote\n> more\nlazy\n\n- one\n- two\n\n  inside\n- three\n\nPara\n===\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```js\nconst x = 1\n```\n\ntext with [link][r] here\n\n[r]: https://x.test\n\nafter [r]\n',
     'Intro\n\n$$\na^2\n\nb^2\n$$\n\nThen \\[\nx = 1\n\ny\n\\]\n\nend $x^2$ ok\n\n<pre>\na\n\nb\n</pre>\n\ntail']
-  for (const text of texts) for (let n = 1; n <= text.length; n += 3) assert.equal(all(md.readLive(text.slice(0, n))), all(md.blocks(text.slice(0, n))), JSON.stringify(text.slice(0, n).slice(-60)))
+  for (const text of texts) for (let n = 1; n <= text.length; n += 3) {
+    // Only a last line of - or = under a paragraph is left out until more comes.
+    const now = text.slice(0, n), whole = all(md.blocks(now)), live = all(md.readLive(now))
+    if (live !== whole) { assert.match(now, /\n[ >]*(-+|=+)[ ]*$/); assert.equal(live, all(md.blocks(now.slice(0, now.lastIndexOf('\n')))), JSON.stringify(now.slice(-60))) }
+  }
+})
+test('a line that only just began never makes a heading of the one above it', () => {
+  const kinds = (t, read = md.readLive) => read(t).map((x) => x.type)
+  const stream = (text) => { const seen = []; for (let n = 1; n <= text.length; n++) seen.push(...kinds(text.slice(0, n))); return new Set(seen) }
+  for (const text of ['Here is what I did:\n- first\n- second', 'Here:\n  - first', 'Sum:\n= 3', 'a | b\n--- | ---\n1 | 2', '> Here:\n> - one', '- Here:\n  - one']) assert.ok(!JSON.stringify([...text].map((_, n) => md.readLive(text.slice(0, n + 1)))).includes('"heading"'), text)
+  assert.deepEqual([...stream('Here is what I did:\n- first')], ['paragraph', 'list'])
+  // More came, or the answer ended: then it is what it says.
+  assert.deepEqual(kinds('Title\n---\n'), ['heading']); assert.deepEqual(kinds('Title\n---\nText'), ['heading', 'paragraph']); assert.deepEqual(kinds('Title\n---', md.blocks), ['heading']); assert.deepEqual(kinds('Title\n-', md.blocks), ['heading'])
+  // Code and tables keep every line, and so do headings with #.
+  const code = md.readLive('```\na\n-'); assert.equal(code[0].text, 'a\n-'); assert.deepEqual(kinds('| a |\n|---|\n| - |'), ['table']); assert.deepEqual(kinds('Text\n\n# Head'), ['paragraph', 'heading'])
+  assert.deepEqual(kinds('Text\n\n---'), ['paragraph', 'hr'])
 })
 test('the test server closes', () => vite.close())
