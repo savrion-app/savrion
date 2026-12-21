@@ -3,8 +3,8 @@
 //! nothing appears on the screen.
 
 use protocol::{
-    AutoState, Automation, Change, Id, Lines, Push, Question, QuestionKind, StepKind, Task,
-    TaskState,
+    AgentInfo, AgentKind, AutoState, Automation, Change, Id, Lines, Push, Question, QuestionKind,
+    StepKind, Task, TaskState,
 };
 use std::collections::HashMap;
 mod history;
@@ -24,6 +24,8 @@ pub enum Notice {
         task: Id,
         title: String,
         lines: Lines,
+        /// The agent that did it, by the name the user knows.
+        by: String,
         /// Its changes wait in a copy. False: they are in the user's folder already, and nothing is asked.
         merges: bool,
     },
@@ -57,6 +59,43 @@ pub struct News {
     history: History,
     // At most one pending main-turn receipt per known task, across pipe writes.
     finished: HashMap<Id, u64>,
+    names: Names,
+}
+
+/// What the agents are called that the user added. The others have one name.
+type Names = HashMap<AgentKind, String>;
+
+fn names(agents: &[AgentInfo]) -> Names {
+    let own = |a: &AgentInfo| Some((a.kind, a.acp.as_ref()?.name.clone()));
+    agents
+        .iter()
+        .filter(|a| matches!(a.kind, AgentKind::Acp(_)))
+        .filter_map(own)
+        .collect()
+}
+
+/// As the page calls them (`agentName` in store.ts). One that was taken out only has its id left: `my-agent`.
+fn agent_name(kind: AgentKind) -> String {
+    match kind {
+        AgentKind::Claude => "Claude".into(),
+        AgentKind::Codex => "Codex".into(),
+        AgentKind::OpenCode => "OpenCode".into(),
+        AgentKind::Fake => "The test agent".into(),
+        AgentKind::Acp(id) => {
+            let mut name = id.text().replace('-', " ");
+            if let Some(first) = name.get_mut(..1) {
+                first.make_ascii_uppercase();
+            }
+            name
+        }
+    }
+}
+
+fn named(names: &Names, t: &Task, mut n: Notice) -> Notice {
+    if let (Notice::Done { by, .. }, Some(name)) = (&mut n, names.get(&t.agent)) {
+        by.clone_from(name);
+    }
+    n
 }
 
 impl News {
@@ -76,13 +115,14 @@ impl News {
             Push::Snapshot { snapshot } => {
                 // After a new engine, only what changed in the meantime is news.
                 self.finished.clear();
+                self.names = names(&snapshot.agents);
                 let old = std::mem::take(&mut self.tasks);
                 for task in &snapshot.tasks {
                     if let Some(before) = old.get(&task.id) {
                         said.extend(
                             news(Some(before), task)
                                 .into_iter()
-                                .map(|n| self.history.task(task, n)),
+                                .map(|n| self.history.task(task, named(&self.names, task, n))),
                         );
                     }
                     self.tasks.insert(task.id.clone(), task.clone());
@@ -123,10 +163,11 @@ impl News {
                             said.extend(
                                 after_turn(self.tasks.get(&task.id), task, end)
                                     .into_iter()
-                                    .map(|n| self.history.task(task, n)),
+                                    .map(|n| self.history.task(task, named(&self.names, task, n))),
                             );
                             self.tasks.insert(task.id.clone(), task.clone());
                         }
+                        Change::Agents { agents } => self.names = names(agents),
                         Change::Auto { auto } => {
                             let before = self.autos.get(&auto.id);
                             said.extend(
@@ -318,6 +359,7 @@ fn after_turn(before: Option<&Task>, t: &Task, end: Option<u64>) -> Vec<Notice> 
                 task,
                 title,
                 lines: t.lines,
+                by: agent_name(t.agent),
                 merges: t.state == TaskState::Ready,
             });
         }
@@ -419,10 +461,11 @@ fn words(notice: &Notice) -> Option<Words<'_>> {
             task,
             title,
             lines,
+            by,
             merges,
         } => {
             let text = match lines.files {
-                0 => "The agent answered.".to_owned(),
+                0 => format!("{by} answered"),
                 1 if !merges => format!("Done: 1 file, +{} -{}", lines.added, lines.removed),
                 n if !merges => format!("Done: {n} files, +{} -{}", lines.added, lines.removed),
                 1 => format!(
@@ -1308,6 +1351,7 @@ mod tests {
             task: "a".into(),
             title: "t".into(),
             lines,
+            by: "Claude".into(),
             merges: true,
         })
         .unwrap();
@@ -1328,6 +1372,43 @@ mod tests {
         let (_, xml) = toast(notice).unwrap();
         assert!(xml.contains("Done: 3 files, +"), "{xml}");
         assert!(n.waiting().is_empty());
+    }
+
+    /// A chat without changes says who answered, also when it's an agent that the user added.
+    #[test]
+    fn a_finished_chat_names_its_agent() {
+        let said = |agents: Vec<AgentInfo>, kind: AgentKind| {
+            let mut n = News::default();
+            let at = |state| Task {
+                agent: kind,
+                ..task("a", state)
+            };
+            n.hear(&world(vec![at(TaskState::Working)]));
+            n.hear(&Push::Changes {
+                changes: vec![Change::Agents { agents }],
+            });
+            let said = n.hear(&change(at(TaskState::Answered)));
+            toast(&said[0]).unwrap().1
+        };
+        let own: AgentKind = serde_json::from_str("\"acp:my-agent\"").unwrap();
+        for (kind, name) in [
+            (AgentKind::Claude, "Claude"),
+            (AgentKind::Codex, "Codex"),
+            (AgentKind::OpenCode, "OpenCode"),
+            (own, "My agent"),
+        ] {
+            let xml = said(vec![], kind);
+            assert!(
+                xml.contains(&format!("<text>{name} answered</text>")),
+                "{xml}"
+            );
+        }
+        let info = serde_json::json!({
+            "kind": "acp:my-agent", "version": null, "signed_in": null, "models": [], "limits": [],
+            "acp": { "name": "Bob <b>", "command": null, "on": true, "trouble": null, "asks_first": true },
+        });
+        let xml = said(vec![serde_json::from_value(info).unwrap()], own);
+        assert!(xml.contains("<text>Bob &lt;b&gt; answered</text>"), "{xml}");
     }
 
     fn xml_text(s: &str) -> String {
