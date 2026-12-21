@@ -111,10 +111,11 @@
 .runit:hover .runit-a, .runit:focus-within .runit-a { opacity: 1 } .runit:has(.runit-a):is(:hover, :focus-within) :is(.runit-dot, .runit-t > small) { visibility: hidden }
 @media (hover: none) { .runit-a { opacity: 1 } .runit-dot { visibility: hidden } }
 /* Above the code in a small Review: the checks and the program on the same left edge as the rows, only the address and its actions. */
-.checks-s .runs { margin: 0 0 0 auto } .checks-s .runs .run-l { min-height: 30rem; padding: 0 10px; color: var(--s) } .checks-s .runs .run-l > .i { color: var(--d) }
-.checks-s .run-t i, .checks-s .run-t small { display: none } .checks-s .run-b .b { color: var(--d) } .checks-s .run-b .b:hover { color: var(--t) }
+.checks-s .runs { order: 1; margin: 0 } .checks-s .runs .run-l { min-height: 30rem; padding: 0 var(--sp-2) 0 0; color: var(--s) } .checks-s .run-l > .i { display: none } .checks-s .runs .run-l::before { content: "·"; color: var(--q) }
+.checks-s .run-t i { font-style: normal; color: var(--d) } .checks-s .run-t small { display: none } .checks-s .run-b .b { color: var(--d) } .checks-s .run-b .b:hover { color: var(--t) }
+/* At rest the strip only says how things stand; Set up checks, Open and Stop come when you point at it or tab into it. */
+.checks-s .checks > .own-first { order: 2; margin-left: auto } .checks-s :is(.own-first, .run-b) { transition: opacity var(--dur-1) }
+.checks-s:not(:hover, :focus-within) :is(.own-first, .run-b) { opacity: 0 } @media (hover: none) { .checks-s :is(.own-first, .run-b) { opacity: 1 !important } }
 /* Each file's controls on one right edge: Open, or its empty place, then Mark as read, always as wide as its longest words. */
 .sect-a { display: flex; align-items: center; gap: var(--sp-1); flex: none } .sect-sp { width: 26rem; height: 26rem; flex: none }
 .rd-t { display: inline-flex; flex-direction: column; text-align: start } .rd-t::after { content: attr(data-w); height: 0; overflow: hidden; visibility: hidden }
-/* A file that is new is all added: its sign in the gutter says so, without a green ground under every line. */
-.sect[data-new] .dl.add:not(.cur), .file-d[data-new] .dl.add:not(.cur) { background: none }

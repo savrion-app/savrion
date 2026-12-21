@@ -74,7 +74,7 @@ export function File({ task, f, open }: { task: Task; f: FileChange; open: Opene
     <div ref={el} className="file">
       <button type="button" className="file-h" aria-expanded={on} onClick={() => setOn(!on)} data-path={f.path}><Icon n="chevron-right" z={16} className="tw" /><Icon n={fileIcon(f.path)} z={16} /><Path p={f.path} />
         {f.state !== 'changed' && <small>{f.state === 'added' ? 'new' : f.state === 'removed' ? 'deleted' : 'renamed'}</small>}<Pm a={f.added} d={f.removed} /></button>{direct(task) && <><Suspense fallback={null}><FileUndo task={task} f={f} /><FileWords task={task} f={f} /></Suspense></>}
-      {on && (none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="file-d" tabIndex={0} data-path={f.path} data-new={f.state === 'added' || undefined}><Lines d={d} from={0} to={d.length} mark={i >= 0 ? { a: i, b: i } : null} /></div> : <Ghost n={Math.min(8, f.added + f.removed)} />)}
+      {on && (none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="file-d" tabIndex={0} data-path={f.path}><Lines d={d} from={0} to={d.length} mark={i >= 0 ? { a: i, b: i } : null} /></div> : <Ghost n={Math.min(8, f.added + f.removed)} />)}
     </div>
   )
 }
@@ -121,10 +121,13 @@ export function Fits({ task, state }: { task: Task; state: string | null }) {
   const pair = world.clashes?.find((c) => c.tasks.includes(task.id)), other = pair && world.tasks.get(pair.tasks.find((x) => x !== task.id) ?? '')
   const base = world.projects.get(task.project)?.base ?? null, g = task.github, pull = g?.pull && !g.merged ? g.pull : null
   const lines = [behindLine(task, base), mergeLine(task, base, agentName(task.agent))].filter((x) => x !== null)
-  return <ul className="fits" aria-label="Does it fit">
-    {lines.map((x) => <li key={x.icon + x.text} className={x.tone} title={x.title}>{x.tone === 'warn' && <Mark s="warn" z={14} />}<span>{x.text}{x.see && <>. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></>}</span></li>)}
-    {other ? <li className="warn"><Mark s="warn" z={14} /><span>Clashes with <button type="button" title={other.title} onClick={() => openTask(other)}><bdi>{shown(other.title)}</bdi></button></span></li>
-      : <li className="ok" title="Checked after every turn and every 30 seconds"><span>No clash with your other tasks</span></li>}
-    {pull !== null && <li><span><button type="button" onClick={() => go({ at: 'pull', project: task.project, number: pull })}>Pull request #{pull}</button>{state && (g!.state === state ? ' has everything' : ', with newer changes to push')}</span></li>}
+  // One fact at rest: a warning if there is one, else the first. The others stay for screen readers, and all are in the tooltip.
+  const warn = lines.findIndex((x) => x.tone === 'warn'), lead = warn >= 0 ? warn : other ? lines.length : 0, rest = (i: number) => (i === lead ? undefined : 'rest')
+  const all = [...lines.map((x) => x.text + (x.see ? '. See how' : '')), other ? `Clashes with ${shown(other.title)}` : 'No clash with your other tasks', ...(pull !== null ? [`Pull request #${pull}`] : [])]
+  return <ul className="fits" aria-label="Does it fit" title={all.join('\n')}>
+    {lines.map((x, i) => <li key={x.icon + x.text} className={cx(x.tone, rest(i))}>{x.tone === 'warn' && <Mark s="warn" z={14} />}<span>{x.text}{x.see && <>. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></>}</span></li>)}
+    {other ? <li className={cx('warn', rest(lines.length))}><Mark s="warn" z={14} /><span>Clashes with <button type="button" title={other.title} onClick={() => openTask(other)}><bdi>{shown(other.title)}</bdi></button></span></li>
+      : <li className="ok rest"><span>No clash with your other tasks</span></li>}
+    {pull !== null && <li className="rest"><span><button type="button" onClick={() => go({ at: 'pull', project: task.project, number: pull })}>Pull request #{pull}</button>{state && (g!.state === state ? ' has everything' : ', with newer changes to push')}</span></li>}
   </ul>
 }

@@ -502,7 +502,7 @@ function Section({ as, task, f, from: since, box, parts, read, mark, eKey, cur, 
     if (from < d.length) body.push(seg(d.length))
   }
   return (
-    <section ref={el} className={cx('sect', read && 'read')} aria-label={shownName(f.path)} data-path={f.path} data-new={f.state === 'added' || undefined}>
+    <section ref={el} className={cx('sect', read && 'read')} aria-label={shownName(f.path)} data-path={f.path}>
       <header><Path p={f.path} /><Pm a={f.added} d={f.removed} /><span className="gap" />{/* The window only opens what is in the folder of the task. */}
         {/* One right edge for every file: the place of Open stays when a file can't be opened, and Read is as wide as Mark as read. The
             shortcut is in the tooltip, for the file you are at. */}
