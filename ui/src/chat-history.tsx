@@ -46,7 +46,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   const all: Row[] = !soon.length ? chat.rows.list : early && chat.rows.list.some((r) => r.k === 'ready') ? [...soon, ...chat.rows.list] : [...chat.rows.list, ...soon]
   const [whole, setWhole] = useState(false), [pick, setPick] = useState<{ x: number; y: number; text: string } | null>(null)
   const [want] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.all[here] ?? null; met.add(chat); return w })
-  const s = useRef({ want, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null }).current
+  const s = useRef({ want, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null, kept: null as HTMLElement | null }).current
   const h = chat.view.heights
 
   const sums = (from: number) => {
@@ -129,19 +129,32 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       if (past <= 1 || (busy(task) && y - past > 40)) { s.stick = true; place(); more = range() || more }
     }
     if (more) { again(); return }
-    glide(); marks()
+    glide(); marks(); keep()
   })
-  const latest = useRef({ measure, place, range, marks, glide }); latest.current = { measure, place, range, marks, glide }
+  // What the keyboard brought into view stays there while rows above it are drawn and measured, or a line comes over the chat.
+  // It lets go as soon as you scroll yourself.
+  const keep = () => {
+    const f = s.kept, b = box.current
+    if (!f || !b || !f.isConnected || document.activeElement !== f) { s.kept = null; return }
+    const r = f.getBoundingClientRect(), v = b.getBoundingClientRect()
+    const d = r.top < v.top ? r.top - v.top : r.bottom > v.bottom ? Math.min(r.bottom - v.bottom, r.top - v.top) : 0
+    if (Math.abs(d) > 1) to(s.top + d)
+  }
+  const latest = useRef({ measure, place, range, marks, glide, keep }); latest.current = { measure, place, range, marks, glide, keep }
   useLayoutEffect(() => {
     const b = box.current!
     s.vh = b.clientHeight
     const ro = new ResizeObserver(() => {
       s.vh = b.clientHeight
-      if (latest.current.measure()) flushSync(again); else { latest.current.glide(); latest.current.marks() }
+      if (latest.current.measure()) flushSync(again); else { latest.current.glide(); latest.current.marks(); latest.current.keep() }
     })
     ro.observe(b); ro.observe(win.current!)
     const save = () => { if (s.want) return; const at = find(s.top); places.put(here, s.stick || !s.keys.length ? null : [s.keys[at], Math.round(s.top - s.pre[at])]) }
-    const settle = () => { save(); s.busy = false; if (s.adj) latest.current.place(); latest.current.marks(); if (s.top < 2000) void chat.loadOlder() }
+    const settle = () => { save(); s.busy = false; if (s.adj) latest.current.place(); latest.current.marks(); latest.current.keep(); if (s.top < 2000) void chat.loadOlder() }
+    const focus = (e: FocusEvent) => { const t = e.target as HTMLElement; s.kept = win.current!.contains(t) && t.matches(':focus-visible') ? t : null }
+    const away = (e: Event) => { if (!(e instanceof KeyboardEvent) || ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) s.kept = null }
+    for (const k of ['wheel', 'pointerdown', 'touchmove', 'keydown'] as const) b.addEventListener(k, away, { passive: true })
+    b.addEventListener('focusin', focus)
     const hand = hands(b)
     const on = () => {
       if (Math.abs(b.scrollTop - s.mine) < 1) { s.mine = -1; return }
@@ -158,7 +171,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     }
     b.addEventListener('scroll', on, { passive: true }); b.addEventListener('scrollend', settle); addEventListener('pagehide', save)
     if (s.top < 2000) void chat.loadOlder()
-    return () => { hand.off(); s.way.stop(); ro.disconnect(); b.removeEventListener('scroll', on); b.removeEventListener('scrollend', settle); removeEventListener('pagehide', save); save(); chat.view.top = s.stick ? null : s.top }
+    return () => { hand.off(); s.way.stop(); ro.disconnect(); for (const k of ['wheel', 'pointerdown', 'touchmove', 'keydown'] as const) b.removeEventListener(k, away); b.removeEventListener('focusin', focus); b.removeEventListener('scroll', on); b.removeEventListener('scrollend', settle); removeEventListener('pagehide', save); save(); chat.view.top = s.stick ? null : s.top }
   }, [])
   const to = (y: number, stick = false) => { s.busy = false; s.jump = stick && !s.stick ? Math.max(0, end() - s.vh - s.top) : 0; s.stick = stick; s.top = Math.max(0, y); if (latest.current.range()) flushSync(again); latest.current.place(); latest.current.glide(); latest.current.marks() }
   // Opening something keeps its first line in place, also at the end of the chat.
@@ -188,6 +201,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !active.current) return
+      if (e.key === 'PageUp' || e.key === 'PageDown' || e.key === 'End') s.kept = null
       const t = e.target as HTMLElement, field = !!t.closest?.('input,textarea')
       if (e.ctrlKey && e.key === 'End' && !field) { e.preventDefault(); to(end(), true) }
       else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); const y = s.top + (e.key === 'PageUp' ? -1 : 1) * (s.vh - 60); to(Math.min(y, end() - s.vh), y >= end() - s.vh) }
