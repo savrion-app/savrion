@@ -286,7 +286,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   useEffect(() => { setMenu(false); setList(false) }, [small])
   const fileItems: MenuItem[] = shown.map((f) => ({ t: shownName(base(f.path)), sub: f.why ? short(plain(f.why), 60) : sizeOf(f), lead: <i className={cx('mcheck', isRead(f) && 'in')}>{isRead(f) && <Icon n="check" z={11} />}</i>, on: f.path === at, do: () => show(f.path) }))
   // Only says it. Whether to read first is up to you.
-  // Merge always works, but it is only the bright button when nothing is left to read or to send.
+  // Merge always works and looks like the way on, but it is only the bright button when nothing is left to read or to send.
   const calm = ready && !left && !unsent.length
   // While your checks run, the engine refuses a merge. The button says so and waits.
   const goes = !!task.programs?.length && !task.deleted && !task.put.archived, runs = canRun(task)
@@ -355,7 +355,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span key={unsent.length} className="rv-roll">{backLabel}</span></B>}
             {/* Where it can go besides your own folder. Nothing is sent by this click: the page shows first what goes. */}
             {!waits && task.lines.files > 0 && !tight() && <B k="gho" onClick={() => (task.github?.pull && !task.github.merged && task.github.state === state ? go({ at: 'pull', project: task.project, number: task.github.pull }) : go({ at: 'send', task: task.id }))}>{task.github?.pull && !task.github.merged ? (task.github.state === state ? `Pull request #${task.github.pull}` : `Push to #${task.github.pull}`) : 'Pull request'}</B>}
-            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'gho'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : calm ? undefined : [`${mergeLab} (${keyOf('merge')})`, notRead].filter(Boolean).join('\n')} keys={!ready || run || medium() || !calm ? undefined : keyOf('merge')} onClick={merge}>{mergeLab}</B>}</>}
+            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : ready && !run && !unsent.length ? 'def' : 'gho'} className={ready && !run && !unsent.length ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : calm ? undefined : [`${mergeLab} (${keyOf('merge')})`, notRead].filter(Boolean).join('\n')} keys={!ready || run || medium() || !calm ? undefined : keyOf('merge')} onClick={merge}>{mergeLab}</B>}</>}
         </>}
       </footer>
     </div>

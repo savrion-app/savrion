@@ -121,3 +121,12 @@
 /* Each file's controls on one right edge: Open, or its empty place, then Mark as read, always as wide as its longest words. */
 .sect-a { display: flex; align-items: center; gap: var(--sp-1); flex: none } .sect-sp { width: 26rem; height: 26rem; flex: none }
 .rd-t { display: inline-flex; flex-direction: column; text-align: start } .rd-t::after { content: attr(data-w); height: 0; overflow: hidden; visibility: hidden }
+/* The lines that changed stand under each other, also in a row that has comments. */
+.review-l .fcard-b > .pm { grid-column: 3; justify-self: end }
+/* What the agent says about a file is the first thing to read there. */
+.sect > .sect-why { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--s); max-width: 90ch }
+/* Checks: one grid for its rows and its buttons, icon under icon and word under word. */
+.review-l .checks { margin-top: var(--sp-4) } .review-l .checks :is(.own-first, .own-fix) .b { width: 100%; height: 30rem; justify-content: flex-start; gap: 10px; padding: 0 10px } .review-l .checks :is(.own-first, .own-fix) .b > .i { width: 16rem; height: 16rem; flex: none }
+/* This pane has its own plain ground, also with Glass on. So it keeps the normal greys: the brighter ones are for text on a picture. */
+:root[data-glass]:not([data-skin], [data-contrast=high]) :is(.review-l, .review-d) { --s: #A8ABB2; --d: #868A92; --q: #565A62 }
+:root[data-theme=light][data-glass]:not([data-skin], [data-contrast=high]) :is(.review-l, .review-d) { --s: #4C5058; --d: #62666E; --q: #9A9EA6 }
