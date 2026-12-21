@@ -14,7 +14,7 @@
 
 .rc-h { display: flex; align-items: flex-start; gap: var(--sp-3) }
 .rc-mark { position: relative; flex: none; width: 32px; height: 32px; border-radius: var(--rd-2); display: grid; place-items: center; color: #fff;
-  background: linear-gradient(150deg, var(--on-0), var(--on-1)) }
+  background: linear-gradient(150deg, var(--on-0), var(--on-1)); box-shadow: 0 2px 10px color-mix(in oklab, var(--on-0) 35%, transparent) }
 .rc-mark.sm { width: 26px; height: 26px; border-radius: var(--rd-2) }
 /* Not confirmed yet: the mark breathes slowly. */
 .rc-mark.live::after { content: ''; position: absolute; inset: 0; border-radius: inherit; animation: rc-ping 2.8s var(--ease) infinite }
@@ -50,7 +50,7 @@
 .rc .b:not(.only) { padding: 0 var(--sp-3) } .rc .b.has { padding-left: 10px } .rc .b.gho.has { padding-left: var(--sp-2) }
 .rc .b.gho .i { color: var(--d) } .rc .b.gho:hover .i { color: var(--t) }
 /* The one next step, in the colour of the send button. */
-.b.pri.rc-go { color: #fff; background: linear-gradient(150deg, color-mix(in oklab, var(--on-0) 92%, #fff), var(--on-1)); box-shadow: none }
+.b.pri.rc-go { color: #fff; background: linear-gradient(150deg, color-mix(in oklab, var(--on-0) 92%, #fff), var(--on-1)); box-shadow: 0 1px 0 rgba(255, 255, 255, .14) inset, 0 3px 12px -2px color-mix(in oklab, var(--on-0) 55%, transparent) }
 .b.pri.rc-go:hover { filter: brightness(1.1) } [data-theme=light] .b.pri.rc-go:hover { filter: brightness(1.06) }
 .b.pri.rc-go .i:last-child:not(:first-child) { margin-right: -2px; transition: translate var(--dur-2) var(--ease) } .b.pri.rc-go:hover .i:last-child:not(:first-child) { translate: 2px }
 
