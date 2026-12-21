@@ -25,7 +25,7 @@ export function UpdateHeader() {
       {u.unsaved && <span role="alert" className="upd-unsaved">Savrion couldn’t save this choice. It may change back next time you open Savrion.</span>}
     </div>
     {/* Only when the desktop window says so: a build of its own (no `kind`) has no installer to point at. */}
-    {!u.can && u.kind === 'uninstalled' && <div className="version-actions"><B h={32} icon="external-link" title="The newest installer, on GitHub" onClick={() => void shell()?.openUrl(installerAt)}>Get the installer</B></div>}
+    {((!u.can && u.kind === 'uninstalled') || u.kind === 'manual') && <div className="version-actions"><B h={32} icon="external-link" title="The newest installer, on GitHub" onClick={() => void shell()?.openUrl(installerAt)}>{u.kind === 'manual' ? 'Get the new version' : 'Get the installer'}</B></div>}
     {u.can && <div className="version-actions">
       {u.unsaved && <B k="gho" onClick={() => void update({ do: 'on', on: u.on })}>Retry</B>}
       {phase === 'waiting' ? <B k="gho" h={32} onClick={() => void update({ do: 'cancel' })}>Don’t restart</B>

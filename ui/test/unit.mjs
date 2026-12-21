@@ -896,12 +896,13 @@ test('every update state has one meaning, and each failure one safe step', async
     changed: 'The new version on this disk was changed, so it was thrown away. Nothing of it ran.',
     start: 'The new version couldn’t be started: Access is denied. (os error 5)',
     uninstalled: 'This copy of Savrion wasn’t installed, so it can’t be updated.',
+    manual: 'Savrion 0.2.0 is out. This copy can’t replace itself, so download the new version from GitHub and install it.',
   }
   // What the words alone told apart before `kind`. The rest was "The update stopped".
   const byWords = ['offline', 'pending', 'broken', 'unsigned', 'room', 'save', 'install', 'drafts', 'engine']
   for (const [kind, text] of Object.entries(said)) {
     const why = whyOf(text, { ...base, ready, kind })
-    assert.equal(why.kind, kind, text); assert.ok(why.step || kind === 'uninstalled', kind + ' has a next step'); assert.ok(why.title && why.text)
+    assert.equal(why.kind, kind, text); assert.ok(why.step || kind === 'uninstalled' || kind === 'manual', kind + ' has a next step'); assert.ok(why.title && why.text)
     assert.ok(!/always|never/i.test(why.title + why.text), kind + ' promises nothing forever')
     assert.equal(whyOf(text, { ...base, ready }).kind, byWords.includes(kind) ? kind : 'other', 'from the words alone: ' + text)
   }
@@ -910,6 +911,8 @@ test('every update state has one meaning, and each failure one safe step', async
   assert.equal(whyOf(said.offline, { ...base, kind: null }).kind, 'offline', 'no kind: the words')
   assert.deepEqual(whyOf(said.start, { ...base, ready, kind: 'start' }).step, { t: 'Try again', do: 'install' }, 'the download is still there')
   assert.ok(['gone', 'changed'].every((k) => whyOf(said[k], { ...base, kind: k }).step?.do === 'look'))
+  assert.equal(whyOf(said.manual, { ...base, kind: 'manual' }).title, 'Savrion 0.2.0 is out')
+  assert.ok(whyOf(said.manual, { ...base, kind: 'manual' }).calm, 'a new version is good news')
   assert.equal(whyOf('Reworded', { ...base, ready, kind: 'install' }).title, 'Savrion 0.2.0 didn’t install', 'the version without the words')
   assert.ok(['offline', 'pending', 'broken', 'unlisted', 'drafts', 'quitting'].every((k) => whyOf(said[k], { ...base, kind: k }).calm), 'waiting is not an alarm')
   assert.ok(['offline', 'pending', 'broken'].every((k) => whyOf(said[k], base).calm), 'waiting is not an alarm')

@@ -14,7 +14,7 @@ export type Updates = {
    * Null: no problem. Missing: a desktop window older than this field. */ kind?: Kind | null
 }
 /// The kinds of apps/desktop/src/update.rs `Kind`.
-export type Kind = 'offline' | 'pending' | 'unlisted' | 'broken' | 'unsigned' | 'room' | 'save' | 'install' | 'drafts' | 'engine' | 'quitting' | 'gone' | 'changed' | 'start' | 'uninstalled'
+export type Kind = 'offline' | 'pending' | 'unlisted' | 'broken' | 'unsigned' | 'room' | 'save' | 'install' | 'drafts' | 'engine' | 'quitting' | 'gone' | 'changed' | 'start' | 'uninstalled' | 'manual'
 export type UpdateDo = { do: 'state' | 'look' | 'cancel' | 'seen' } | { do: 'on'; on: boolean } | { do: 'install'; anyway: boolean } | { do: 'typed'; probe?: number; any: boolean; now: boolean; saving?: boolean }
 
 let now: Updates | null = null, begun = false
@@ -73,6 +73,8 @@ export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version'> & {
     case 'start': return { kind, ...is('Savrion didn’t restart', problem, retry) }
     case 'changed': return { kind, ...is('A download was thrown away', problem, again) }
     case 'uninstalled': return { kind, ...is('This copy can’t update', 'It wasn’t installed, so it doesn’t look for new versions.', null) }
+    // A .deb, or a copy where Savrion can't write: the user installs the new version. Settings shows the download.
+    case 'manual': return { kind, ...is(/^Savrion (\S+) is out/i.test(problem) ? `Savrion ${/^Savrion (\S+)/.exec(problem)![1]} is out` : 'A new version is out', 'This copy can’t replace itself. Download the new version from GitHub and install it.', null, true) }
     case 'gone': return { kind, ...is('The update stopped', problem, again) }
     default: return { kind: 'other', ...is('The update stopped', problem, again) }
   }
