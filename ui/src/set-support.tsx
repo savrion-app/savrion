@@ -55,7 +55,7 @@ function ThisCopy() {
   const w = useWorld(), [os, setOs] = useState(''), [copied, setCopied] = useState(false)
   useEffect(() => { let here = true; void system().then((s) => { if (here) setOs(s) }); return () => { here = false } }, [])
   const lines = aboutLines(os || 'Windows', w.agents)
-  const copy = () => navigator.clipboard.writeText(lines.join('\n')).then(() => { setCopied(true); say('Copied the versions') }, () => say('Couldn’t copy'))
+  const copy = () => navigator.clipboard.writeText(lines.join('\n')).then(() => { setCopied(true); say('Copied the versions') }, () => say('Couldn’t copy', { bad: true }))
   useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 1800); return () => clearTimeout(t) }, [copied])
   return <Group t="This copy" cls="sup-copy" note="Paste it into a question or a report." act={<B k="gho" data-support-copy icon={copied ? 'check' : 'copy'} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</B>}>
     <dl>

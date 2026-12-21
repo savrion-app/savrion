@@ -84,15 +84,161 @@ await withEdge(async (p) => {
     await p.key('Escape'); await until(p, () => !document.querySelector('.fr-d'), 'closed')
   })
 
-  await test('sent before an agent is installed: the message stands as a chat, and Edit message brings it back', async () => {
-    await open('empty&noagent'); await asks(); await send('keep this')
-    await until(p, () => document.querySelector('.dock .fr-a'), 'the first message as a chat')
-    assert.equal(await p.run(() => document.querySelector('.chat .r-me .bubble').innerText), 'keep this')
+  // A message sent before its agent is ready is a chat at once.
+  const rows = () => p.run(() => [...document.querySelectorAll('.side-l .nav.task')].map((r) => ({ t: r.querySelector('span').innerText, on: r.classList.contains('on') })))
+  const newOn = () => p.run(() => [...document.querySelectorAll('.side .nav')].some((b) => b.innerText.startsWith('New task') && b.classList.contains('on')))
+  const bubble = () => p.run(() => { const b = document.querySelector('.chat .r-me .bubble'), r = b?.getBoundingClientRect(); return b && { t: b.innerText, top: Math.round(r.top), right: Math.round(r.right) } })
+  const waits = () => until(p, () => document.querySelector('.dock .fr-a') && document.querySelector('.side-l .nav.task.on'), 'the first message as a chat')
+  const signsIn = () => p.run(() => { [...document.querySelectorAll('.dock .fr-a button')].find((b) => b.innerText.startsWith('Sign in to')).click() })
+  const started = () => until(p, () => window.asked.some((r) => r.cmd === 'task.start'), 'sent')
+  // Every row and the place of the message, in every frame from here on.
+  const watch = () => p.run(() => { window.frames_ = []; const f = () => { const b = document.querySelector('.chat .r-me .bubble'); window.frames_.push([document.querySelectorAll('.side-l .nav.task').length, b ? Math.round(b.getBoundingClientRect().top) : null, !!document.querySelector('.side-l .nav.task.on')].join()); requestAnimationFrame(f) }; f() })
+  const watched = () => p.run(() => [...new Set(window.frames_)])
+
+  await test('sent before an agent is installed: a chat at once, with a selected row, a title and an empty New task', async () => {
+    await open('empty&noagent'); await asks(); await send('keep this'); await waits()
+    assert.deepEqual(await rows(), [{ t: 'keep this', on: true }]); assert.equal(await newOn(), false, 'New task isn’t selected')
+    assert.equal(await p.run(() => document.querySelector('.bar h1, header h1, main h1')?.innerText), 'keep this', 'the title bar')
+    assert.equal((await bubble()).t, 'keep this')
     assert.match(await p.run(() => document.querySelector('.dock .fr-a').innerText), /Your message goes once Claude Code is installed/)
     assert.equal(await p.run(() => document.activeElement.innerText), 'Get Claude Code', 'the button has the keyboard')
     assert.deepEqual(await asked('task.start'), [])
-    await press('.fr-e button', 'Edit message'); await until(p, () => document.querySelector('.start:not([hidden]) .box textarea'), 'the box')
-    assert.equal(await box(), 'keep this')
+    await p.key('n', { ctrl: true }); await until(p, () => document.querySelector('.start .box textarea'), 'New task')
+    assert.equal(await box(), '', 'the box is free again'); assert.deepEqual(await rows(), [{ t: 'keep this', on: false }])
+  })
+
+  await test('two messages can wait, each in its own chat, and both go', async () => {
+    await open('empty&signedout'); await asks(); await send('the first one'); await waits()
+    await p.key('n', { ctrl: true }); await until(p, () => document.querySelector('.start .box textarea'), 'New task'); await send('the second one')
+    await until(p, () => document.querySelectorAll('.side-l .nav.task').length === 2 && document.querySelector('.dock .fr-a'), 'two rows')
+    await press('.side-l .nav.task', 'the first one'); await until(p, () => document.querySelector('.chat .bubble')?.innerText === 'the first one', 'back in the first')
+    await signsIn(); await until(p, () => window.asked.filter((r) => r.cmd === 'task.start').length === 2, 'both sent')
+    assert.deepEqual((await asked('task.start')).map((r) => r.text).sort(), ['the first one', 'the second one'])
+    await wait(1000); assert.equal((await rows()).length, 2, 'no row twice'); assert.equal((await rows()).find((r) => r.on)?.t, 'the first one')
+  })
+
+  await test('the waiting chat becomes the real one: no jump, no second row, and what you typed meanwhile is in its box', async () => {
+    await open('empty&signedout'); await asks(); await send('Make a page'); await waits()
+    const before = await bubble(); await watch(); await signsIn(); await started()
+    await until(p, () => document.querySelector('.box.waits textarea') || document.querySelector('.chat .box:not(.waits) textarea'), 'a box'); await p.type('and make it blue')
+    await until(p, () => document.querySelector('.chat .box:not(.waits) textarea'), 'the real chat'); await wait(400)
+    const l = await watched()
+    assert.deepEqual(l, [`1,${before.top},true`], `one row, selected, and the message in one place: ${l.join(' | ')}`)
+    assert.equal((await bubble()).right, before.right)
+    assert.equal(await p.run(() => document.querySelector('.chat .box textarea').value), 'and make it blue')
+    assert.equal((await asked('task.start')).length, 1); assert.ok(!(await p.run(() => localStorage.early)), 'nothing waits any more')
+  })
+
+  await test('you can look elsewhere while it waits, and it still goes by itself', async () => {
+    await open('empty&signedout'); await asks(); await send('Make a page'); await waits(); await signsIn()
+    await press('.side .nav', 'Overview'); await until(p, () => !!document.querySelector('.ov'), 'Overview'); await started(); await wait(600)
+    assert.ok(await p.run(() => !!document.querySelector('.ov')), 'you stay where you are')
+    await press('.side .nav', 'New task'); await until(p, () => document.querySelectorAll('.side-l .nav.task').length === 1, 'one row')
+    await press('.side-l .nav.task', 'Make a page'); await until(p, () => document.querySelector('.chat .box textarea') && document.querySelector('.chat .bubble'), 'its chat')
+    assert.equal((await bubble()).t, 'Make a page')
+  })
+
+  await test('sign-in cancelled or failed: the message stays, and signing in again sends it', async () => {
+    await open('empty&signcode'); await asks(); await send('Make a page'); await waits(); await signsIn()
+    await until(p, () => document.querySelector('.dock .sign-m'), 'waiting for the browser'); await press('.dock .fr-a button', 'Cancel')
+    await until(p, () => /Your message goes once you’re signed in/.test(document.querySelector('.dock .fr-a').innerText) && !document.querySelector('.dock .sign-m'), 'as before')
+    assert.deepEqual(await rows(), [{ t: 'Make a page', on: true }]); assert.deepEqual(await asked('task.start'), [])
+    await open('empty&signedno'); await asks(); await send('Make a page'); await waits(); await signsIn()
+    await until(p, has('The sign-in didn’t finish'), 'why'); assert.deepEqual(await rows(), [{ t: 'Make a page', on: true }]); assert.equal((await bubble()).t, 'Make a page')
+    assert.ok(await p.run(() => [...document.querySelectorAll('.dock .fr-a button')].some((b) => b.innerText.startsWith('Sign in to'))), 'it can be tried again')
+  })
+
+  await test('the install failed: the line says it wasn’t found, and the message stays', async () => {
+    await open('empty&noagent'); await asks(); await send('Make a page'); await waits()
+    await p.run(() => window.dispatchEvent(new Event('focus'))); await until(p, has('It wasn’t found yet'), 'it says so')
+    assert.equal((await bubble()).t, 'Make a page'); assert.deepEqual(await rows(), [{ t: 'Make a page', on: true }])
+  })
+
+  await test('refused by the engine: the chat says why, and Send again tries once more', async () => {
+    await open('empty&signedout&refuse'); await asks(); await send('Make a page'); await waits(); await signsIn()
+    await until(p, has('Your message didn’t go'), 'it says so'); assert.ok(await p.run(has('The disk is full')))
+    assert.deepEqual(await rows(), [{ t: 'Make a page', on: true }]); assert.equal((await bubble()).t, 'Make a page')
+    await press('.dock .fr-a button', 'Send again'); await until(p, () => window.asked.filter((r) => r.cmd === 'task.start').length === 2, 'again')
+  })
+
+  await test('sent with a file that is still being added, before the sign-in: both go, once', async () => {
+    for (const signFirst of [true, false]) {
+      await open('empty&signedout'); await asks(); await p.run(() => document.querySelector('.box textarea').focus()); await p.type('Read this')
+      await p.run(() => {
+        const read = FileReader.prototype.readAsDataURL
+        FileReader.prototype.readAsDataURL = function (f) { FileReader.prototype.readAsDataURL = read; window.finishPaste = () => read.call(this, f) }
+        const d = new DataTransfer(); d.items.add(new File(['sample'], 'pending.txt', { type: 'text/plain' }))
+        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }))
+      })
+      await until(p, () => !!window.finishPaste && document.querySelector('.box').innerText.includes('Adding a file'), 'the file is on its way'); await p.key('Enter'); await wait(200)
+      assert.deepEqual(await asked('task.start'), [])
+      if (signFirst) { await press('.fr-a button', 'Sign in to Claude'); await until(p, () => !document.querySelector('.start .fr-a:not(.now)'), 'signed in'); assert.deepEqual(await asked('task.start'), [], 'the file first') }
+      await p.run(() => window.finishPaste())
+      if (!signFirst) { await waits(); assert.deepEqual(await asked('task.start'), [], 'the sign-in first'); assert.match((await bubble()).t, /pending\.txt[\s\S]*Read this/); await signsIn() }
+      await started(); await wait(400); const l = await asked('task.start')
+      assert.equal(l.length, 1); assert.equal(l[0].text, 'Read this'); assert.match(l[0].files.join(), /pending\.txt$/); assert.equal((await rows()).length, 1)
+    }
+  })
+
+  await test('edited while waiting: it doesn’t go halfway, and goes as you left it', async () => {
+    await open('empty&signedout'); await asks(); await send('Make a page'); await waits()
+    await press('.fr-e button', 'Edit message'); await until(p, () => document.activeElement?.matches('.fr-ed textarea'), 'the editor')
+    await p.type(' in green'); await signsIn(); await until(p, () => !document.querySelector('.dock .fr-a:not(.now)'), 'signed in'); await wait(500)
+    assert.deepEqual(await asked('task.start'), [], 'it waits for you')
+    // Away and back: the words you were changing are still there.
+    await p.key('n', { ctrl: true }); await until(p, () => document.querySelector('.start .box textarea'), 'New task'); await press('.side-l .nav.task', 'Make a page')
+    await until(p, () => document.querySelector('.fr-ed textarea'), 'the editor again'); assert.equal(await p.run(() => document.querySelector('.fr-ed textarea').value), 'Make a page in green')
+    await p.key('Enter'); await started(); assert.equal((await asked('task.start'))[0].text, 'Make a page in green')
+    await until(p, () => document.querySelector('.side-l .nav.task')?.innerText.startsWith('Make a page in green'), 'the new title'); assert.equal((await rows()).length, 1)
+    // Escape leaves it as it was.
+    await open('empty&noagent'); await asks(); await send('stay so'); await waits(); await press('.fr-e button', 'Edit message'); await until(p, () => document.activeElement?.matches('.fr-ed textarea'), 'the editor')
+    await p.type('nope'); await p.key('Escape'); await until(p, () => !document.querySelector('.fr-ed'), 'closed'); assert.equal((await bubble()).t, 'stay so')
+  })
+
+  await test('renamed, pinned and deleted while waiting', async () => {
+    await open('empty&signedout'); await asks(); await send('Make a page'); await waits()
+    await p.key('F2'); await until(p, () => document.querySelector('input.rename'), 'rename'); await p.run(() => document.querySelector('input.rename').select()); await p.type('My page'); await p.key('Enter')
+    await until(p, () => document.querySelector('.side-l .nav.task span')?.innerText === 'My page', 'the new name'); await wait(300); assert.deepEqual(await asked('agent.signin'), [], 'Enter only renamed it'); await signsIn(); await started()
+    await until(p, () => window.asked.some((r) => r.cmd === 'task.set'), 'the engine hears the name'); assert.equal((await asked('task.set'))[0].title, 'My page')
+    await open('empty&noagent'); await asks(); await send('away with it'); await waits(); await p.run(() => document.querySelector('.side-l .nav.task').focus()); await p.key('Delete')
+    await until(p, () => !document.querySelector('.side-l .nav.task') && document.querySelector('.start'), 'gone'); await until(p, () => [...document.querySelectorAll('.toast button')].some((b) => b.innerText.startsWith('Undo')), 'Undo'); await press('.toast button', 'Undo')
+    await until(p, () => document.querySelector('.side-l .nav.task'), 'back'); assert.deepEqual(await asked('task.delete'), [], 'the engine never heard of it')
+  })
+
+  await test('Savrion closes while it waits: the chat is there again, and goes once the agent is ready', async () => {
+    await open('empty&signedout'); await send('Make a page'); await waits(); await wait(300)
+    await p.open('?empty&signedout&keep', true); await waits(); assert.deepEqual(await rows(), [{ t: 'Make a page', on: true }]); assert.equal((await bubble()).t, 'Make a page')
+    await asks(); await signsIn(); await started(); assert.equal((await asked('task.start'))[0].text, 'Make a page'); await wait(800); assert.equal((await rows()).length, 1)
+  })
+
+  // Nothing half visible: whatever lies under the dialog has stepped aside.
+  await test('Other agents: in every state that isn’t ready, alone on the screen, and the keyboard goes back', async () => {
+    const button = () => p.run(() => [...document.querySelectorAll('.fr-o')].filter((b) => b.offsetParent).length)
+    for (const q of ['empty&signedout', 'empty&noagent', 'empty&noagent&stuck', 'empty&noagent&offline', 'empty&noclaude&codexout']) { await open(q); await until(p, () => document.querySelector('.fr-o'), q); assert.equal(await button(), 1, q) }
+    await open('empty&signcode'); await press('.fr-a button', 'Sign in to Claude'); await until(p, () => document.querySelector('.sign-m'), 'signing in'); assert.equal(await button(), 1, 'while signing in')
+    const alone = async (what) => {
+      await wait(300)
+      const r = await p.run(() => { const d = document.querySelector('.fr-d').getBoundingClientRect(), m = document.querySelector('.app > main').getBoundingClientRect(); return { off: Math.round((d.left + d.right) / 2 - (m.left + m.right) / 2), in: d.top >= 0 && d.bottom <= innerHeight, seen: [...document.querySelectorAll('.start-in, .chat-mid, .dock')].filter((e) => +getComputedStyle(e).opacity > 0).length, focus: document.querySelector('.fr-d').contains(document.activeElement) } })
+      assert.deepEqual(r, { off: 0, in: true, seen: 0, focus: true }, what)
+    }
+    for (const waiting of [false, true]) {
+      await open('empty&signedout'); if (waiting) { await send('Make a page'); await waits() }
+      await p.run(() => document.querySelector('.fr-o').focus()); await p.key('Enter'); await until(p, () => document.querySelector('.fr-d'), 'Other agents'); await alone(waiting ? 'in the waiting chat' : 'at the start')
+      await p.key('Tab'); assert.ok(await p.run(() => document.querySelector('.fr-d').contains(document.activeElement)), 'Tab stays inside')
+      await press('.fr-d .acts button', 'What each needs'); await until(p, () => document.querySelector('.cmp-d'), 'the table'); await p.key('Escape'); await until(p, () => document.querySelector('.fr-d'), 'one step back')
+      assert.match(await p.run(() => document.activeElement.innerText), /What each needs/)
+      await p.key('Escape'); await until(p, () => !document.querySelector('.fr-d'), 'closed'); await wait(300)
+      assert.equal(await p.run(() => document.activeElement.innerText), 'Other agents', 'the keyboard is back on the button')
+      assert.equal(await p.run(() => getComputedStyle(document.querySelector('.start-in, .dock')).opacity), '1')
+    }
+  })
+
+  await test('a waiting message can go with another agent that is ready', async () => {
+    await open('empty&accounts')
+    await press('[aria-label^=Model]', ''); await until(p, () => document.querySelector('[data-account=acc-client]'), 'the Client account'); await press('[data-account=acc-client]', ''); await p.key('Escape')
+    await until(p, () => document.querySelector('.fr:not([hidden]) .fr-a'), 'not ready'); await asks(); await send('for anyone'); await waits()
+    await press('.dock .fr-o', 'Other agents'); await until(p, () => document.querySelector('.fr-d'), 'Other agents'); await press('.fr-d button', 'Send with Claude')
+    await started(); const [r] = await asked('task.start'); assert.deepEqual([r.agent, r.account, r.text], ['claude', '', 'for anyone'])
   })
 
   await test('signed out: sign in from the line, and it says it is ready', async () => {

@@ -216,15 +216,15 @@ export async function post(project: Id, repo: string, what: Extract<Parameters<t
   if (posting.has(k)) return null
   posting.add(k)
   try { const r = await ask({ cmd: 'github.post', args: { project, repo, post: what } }); say(done); return r.is === 'posted' ? r : { url: null, number: null } }
-  catch (p) { say((p as Problem).text); return null } finally { posting.delete(k) }
+  catch (p) { say((p as Problem).text, { bad: true }); return null } finally { posting.delete(k) }
 }
 export const wayOf = (g: GitHub): MergeWay => { const was = keep.get<MergeWay | null>('merge-way:' + g.project, null); return was && g.ways.includes(was) ? was : g.ways[0] ?? 'merge' }
 export async function merge(g: GitHub, p: Pull, when_passed: boolean): Promise<boolean> {
   if (!g.repo) return false
-  try { await ask({ cmd: 'github.merge', args: { project: g.project, repo: g.repo, number: p.number, head: p.head, into: p.into, way: wayOf(g), when_passed } }) } catch (x) { say((x as Problem).text); return false }
+  try { await ask({ cmd: 'github.merge', args: { project: g.project, repo: g.repo, number: p.number, head: p.head, into: p.into, way: wayOf(g), when_passed } }) } catch (x) { say((x as Problem).text, { bad: true }); return false }
   speak(when_passed ? 'It merges when CI passes, while Savrion is open' : 'It merges in 10 seconds. Undo is there until then'); return true
 }
-export const undoPull = (project: Id, number: number) => ask({ cmd: 'github.merge.undo', args: { project, number } }).then(() => say('Not merged'), (p: Problem) => say(p.text))
+export const undoPull = (project: Id, number: number) => ask({ cmd: 'github.merge.undo', args: { project, number } }).then(() => say('Not merged', { bad: true }), (p: Problem) => say(p.text, { bad: true }))
 /// What can be merged now with one click: nothing is in the way, and the files that matter are read.
 export const canMerge = (g: GitHub, p: Pull) => g.can_write && p.state === 'open' && !p.merging && !unread(p).length && p.fits === 'clean' && !p.ci.some((c) => bad(c) || runsNow(c)) && p.verdict !== 'needed' && p.verdict !== 'changes_asked'
 // Proved by tests/talks.rs (github) and whole/pulls.rs (engine). Off again when one of those doesn't hold.

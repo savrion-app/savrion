@@ -49,10 +49,12 @@ export async function openNamed(task: Task, named: string, line: number | undefi
   const files = await ask({ cmd: 'task.files', args: { task: task.id, from: null } }).then((a) => (a.is === 'files' ? a.files : []), () => [])
   const p = named.replace(/\\/g, '/').replace(/^\.\//, ''), same = files.filter((f) => f.path === p || f.path.endsWith('/' + p)), f = same.find((x) => x.path === p) ?? (same.length === 1 ? same[0] : undefined), path = f?.path ?? p
   const show = (o: Opened) => { if (still()) change(o) }, whole = () => { if (still()) { showFile(task.id, path, line); openTab('files', false) } }
+  // A drawing is text too, but it's there to be looked at.
+  if (/\.svg$/i.test(path) && !line && f?.state !== 'removed') return whole()
   // A change shows more than the file itself, so that comes first. But not when the line stands in another part of the file.
   if (f && (!line || noDiff(f) || (await readDiff(task, f, null).then((d) => d.find(line) >= 0, () => true)))) return show({ path, line, n })
   if (fileIcon(path) === 'image') return whole()
-  await ask({ cmd: 'task.read', args: { task: task.id, path } }).then(whole, (x: Problem) => say(same.length > 1 ? `${count(same.length, 'file')} are called ${shownName(p)}` : x.text))
+  await ask({ cmd: 'task.read', args: { task: task.id, path } }).then(whole, (x: Problem) => say(same.length > 1 ? `${count(same.length, 'file')} are called ${shownName(p)}` : x.text, { bad: true }))
 }
 
 /// That many lines of a file that opened by itself.
@@ -121,7 +123,7 @@ export function Fits({ task, state }: { task: Task; state: string | null }) {
   const pair = world.clashes?.find((c) => c.tasks.includes(task.id)), other = pair && world.tasks.get(pair.tasks.find((x) => x !== task.id) ?? '')
   const base = world.projects.get(task.project)?.base ?? null, g = task.github, pull = g?.pull && !g.merged ? g.pull : null
   const lines = [behindLine(task, base), mergeLine(task, base, agentName(task.agent))].filter((x) => x !== null)
-  // One fact at rest: a warning if there is one, else the first. The others stay for screen readers, and all are in the tooltip.
+  // One fact at rest: a warning if there is one, else the first. The pull request shows too, because you can open it. The others stay for screen readers, and all are in the tooltip.
   const warn = lines.findIndex((x) => x.tone === 'warn'), lead = warn >= 0 ? warn : other ? lines.length : 0, rest = (i: number) => (i === lead ? undefined : 'rest')
   const all = [...lines.map((x) => x.text + (x.see ? '. See how' : '')), other ? `Clashes with ${shown(other.title)}` : 'No clash with your other tasks', ...(pull !== null ? [`Pull request #${pull}`] : [])]
   // The fact you see explains itself in its tooltip, and lists the others under it.
@@ -130,6 +132,6 @@ export function Fits({ task, state }: { task: Task; state: string | null }) {
     {lines.map((x, i) => <li key={x.icon + x.text} className={cx(x.tone, rest(i))} title={tip(i, x.title)}>{x.tone === 'warn' && <Mark s="warn" z={14} />}<span>{x.text}{x.see && <>. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></>}</span></li>)}
     {other ? <li className={cx('warn', rest(lines.length))} title={tip(lines.length, undefined)}><Mark s="warn" z={14} /><span>Clashes with <button type="button" title={other.title} onClick={() => openTask(other)}><bdi>{shown(other.title)}</bdi></button></span></li>
       : <li className="ok rest" title="Checked after every turn and every 30 seconds"><span>No clash with your other tasks</span></li>}
-    {pull !== null && <li className="rest"><span><button type="button" onClick={() => go({ at: 'pull', project: task.project, number: pull })}>Pull request #{pull}</button>{state && (g!.state === state ? ' has everything' : ', with newer changes to push')}</span></li>}
+    {pull !== null && <li><span><button type="button" onClick={() => go({ at: 'pull', project: task.project, number: pull })}>Pull request #{pull}</button>{state && (g!.state === state ? ' has everything' : ', with newer changes to push')}</span></li>}
   </ul>
 }

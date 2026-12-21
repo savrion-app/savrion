@@ -37,7 +37,7 @@ export function followStart() {
   // The send ID: a copy kept after a crash has it, and the engine keeps it on the task it started.
   const token = request.send ?? crypto.randomUUID(), at = request.at ?? new Date().toISOString()
   const record = () => {
-    if (saved && !keep.set(interrupted, { token, text: first.text, follow, context: saved.slice(1), at })) say('Check your draft before sending again if the app closes')
+    if (saved && !keep.set(interrupted, { token, text: first.text, follow, context: saved.slice(1), at })) say('Check your draft before sending again if the app closes', { bad: true })
   }
   record()
   const changed = () => {
@@ -63,17 +63,17 @@ export function followStart() {
           return
         }
         accepted.last = { ...before, text: text ? joined(before.text, text) : before.text }
-        if (!store(id, accepted.last) && !rescue(id, last, accepted.last.text)) say('Couldn’t save your follow-up. Copy it before closing')
+        if (!store(id, accepted.last) && !rescue(id, last, accepted.last.text)) say('Couldn’t save your follow-up. Copy it before closing', { bad: true })
         return
       }
       if (pending.get('new') !== request || request.separate) return
       follow = text
       request.first = text ? { ...first, text: joined(first.text, text) } : first
-      if (changed()) { say('A different draft is open. Copy your follow-up before closing'); return }
+      if (changed()) { say('A different draft is open. Copy your follow-up before closing', { bad: true }); return }
       const ok = store('new', request.next)
       saved = version()
       if (ok) record()
-      else say('Couldn’t save your follow-up. Copy it before closing')
+      else say('Couldn’t save your follow-up. Copy it before closing', { bad: true })
     },
     finish(task?: string) {
       if (pending.get('new') !== request) return false
@@ -88,8 +88,8 @@ export function followStart() {
               // Both writes failed. A retry may clear only this exact old draft.
               request.separate = true
               state.retain(task, changed)
-              say('The task started. New task still holds your follow-up and the sent message. Check before sending again')
-            } else say('Couldn’t save your follow-up. Copy it from the chat before closing')
+              say('The task started. New task still holds your follow-up and the sent message. Check before sending again', { bad: true })
+            } else say('Couldn’t save your follow-up. Copy it from the chat before closing', { bad: true })
           }
           accepted.last = draft(task)
         }
@@ -137,14 +137,14 @@ export function recoverInterrupted() {
   if (!latest || latest.some((value, i) => value !== now[i])) return
   if (d.files.length && (!keep.set(interrupted, { ...mark, detaching: true }) ||
       !keep.set('draft:new:files', null))) {
-    say('Couldn’t separate the messages. Check your draft and files before sending')
+    say('Couldn’t separate the messages. Check your draft and files before sending', { bad: true })
     return
   }
   if (!store('new', { text: mark.follow, files: [], texts: {}, born: null }, undefined, true)) {
     // At startup the editor has no unsaved user input. Mount the rolled-back
     // draft so its ordinary autosave cannot partially replay the failed split.
     unsaved.delete('new')
-    say('Couldn’t separate the messages. Check your draft and files before sending')
+    say('Couldn’t separate the messages. Check your draft and files before sending', { bad: true })
     return
   }
   keep.set(interrupted, null)

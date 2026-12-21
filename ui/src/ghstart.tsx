@@ -65,7 +65,7 @@ function Window({ b }: { b: Begin }) {
     <h2 dir="auto">{b.head}</h2><p>{t ? `This goes to the task “${t.title}”, which already works on it.` : b.line}</p>
     <Composer id={id} project={b.project} label="What the agent should do" hint="What should the agent do?" run={false} fixed={!!t} down value={t ? { agent: t.agent, model: t.model, effort: t.effort, setting: t.setting } : c} set={t ? () => {} : set}
       send={async (text, files) => {
-        if (!quote) { say(problem?.text ?? 'One moment, the text from GitHub is still on its way'); return false }
+        if (!quote) { say(problem?.text ?? 'One moment, the text from GitHub is still on its way', { bad: true }); return false }
         if (t) { const r = await tell({ cmd: 'task.send', args: { task: t.id, text, files: [quote.path, ...files], when: 'after_step' } }); if (!r) return false; close(); go({ at: 'chat', task: t.id }); return true }
         const ok = await startTask(b, c, text, quote.path, files); if (ok) close(); return ok
       }} />

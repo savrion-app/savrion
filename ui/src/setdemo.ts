@@ -2,16 +2,18 @@ import { burned } from './demo-accounts'
 import { heldCalls } from './demo-held'
 import type { HouseRule, Reply, Request, Task, UsageRow, World } from './types'
 
-/// What the engine says for the pages of the settings, for the demo and the tests. ?unused: nothing was used and there are no rules. ?busy: a computer that is almost full. ?rulesfail: your rules can’t be read.
+/// What the engine says for the pages of the settings, for the demo and the tests. ?unused: nothing was used and there are no rules. ?busy: a computer that is almost full. ?rulesfail: your rules can’t be read. ?usefail: what was used can’t be read. ?usewait: it never answers.
 let rules: HouseRule[] | null = null
 const own = (w: World): HouseRule[] => ([['Show prices in euros, with a comma', 0], ['Never change files in the refunds folder without asking me first', 0], ['Use the date helper that is there, don’t add a library', null], ['Write commit messages in English', null]] as [string, number | null][]).map(([text, p], i) => ({ id: `rule${i}`, text, on: i !== 2, projects: p === null || !w.projects[p] ? [] : [w.projects[p].id] }))
 const live = (t: Task) => !t.deleted && ['working', 'starting', 'question', 'ready'].includes(t.state)
-export function settle(r: Request, w: World, on: (k: string) => boolean): Reply {
+export function settle(r: Request, w: World, on: (k: string) => boolean): Reply | Promise<Reply> {
   const now = Math.floor(Date.now() / 3.6e6), none = on('unused')
   if (r.cmd === 'rules.set') { if (on('refuse')) throw { kind: 'other', text: 'The disk is full, so this couldn’t be saved', detail: null }; rules = r.args.rules.filter((x) => x.text.trim()); return { is: 'rules', rules } }
   if (r.cmd === 'rules.read' && on('rulesfail')) throw { kind: 'other', text: 'The file with your rules is locked by another program', detail: null }
   if (r.cmd === 'rules.read') return { is: 'rules', rules: (rules ??= none ? [] : own(w)) }
   if (r.cmd === 'usage.read') {
+    if (on('usefail')) throw { kind: 'other', text: 'The file with your use is locked by another program', detail: null }
+    if (on('usewait')) return new Promise(() => {})
     if (none) return { is: 'usage', rows: [], limits: [] }
     const rows: UsageRow[] = w.tasks.slice(0, 40).flatMap((t, i) => [0, 1, 2].map((k) => ({ task: t.id, project: t.project, title: t.title, agent: t.agent, model: t.model, hour: now - ((i * 37 + k * 5) % 330), input: 9000 + ((i * 7919) % 41_000), cached: 400_000 + ((i * 104_729) % 900_000), output: 3000 + ((i * 3571) % 19_000), turns: 1 + (i % 4), ms: 60_000 * (2 + (i % 9)) })))
     const peaks = { claude: [34, 48, 61, 43, 0, 11, 38, 56, 83, 49, 60, 0, 0, 39], codex: [42, 70, 100, 57, 0, 0, 63, 88, 100, 78, 90, 0, 0, 91] }

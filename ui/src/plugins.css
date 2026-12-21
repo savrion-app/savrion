@@ -9,8 +9,7 @@
 .pi.brand { --bc: var(--t); background: linear-gradient(145deg, color-mix(in srgb, var(--bc) 15%, color-mix(in srgb, var(--t) 6%, var(--p))), color-mix(in srgb, var(--t) 4%, var(--p)) 80%) }
 .pi.brand path { fill: var(--bc) } .pi.brand.ink { background: linear-gradient(145deg, color-mix(in srgb, var(--t) 10%, var(--p)), color-mix(in srgb, var(--t) 4%, var(--p))) } .pi.brand.ink path { fill: currentColor }
 .pi.brand.lift path { fill: color-mix(in oklab, var(--bc) 68%, #fff) } [data-theme=light] .pi.brand.lift path { fill: var(--bc) }
-.pi.mono { --hue: 270; font-weight: var(--fw-2); font-size: calc(var(--z) * .44rem); letter-spacing: -.02em; background: linear-gradient(140deg, hsl(var(--hue) 82% 64% / .44), hsl(calc(var(--hue) + 38) 80% 52% / .14)); color: hsl(var(--hue) 95% 90%) }
-[data-theme=light] .pi.mono { background: linear-gradient(140deg, hsl(var(--hue) 88% 72% / .5), hsl(calc(var(--hue) + 38) 85% 74% / .2)); color: hsl(var(--hue) 65% 30%) }
+.pi-own > svg { width: 62%; height: 62% } .pi-own.pi-full { overflow: hidden } .pi-own.pi-full > svg { width: 100%; height: 100% }
 [data-theme=light] .pi.brand { background: linear-gradient(145deg, color-mix(in srgb, var(--bc) 10%, var(--r)), var(--h) 80%) } [data-theme=light] .pi.brand.ink { background: linear-gradient(145deg, var(--r), var(--h)) }
 .pl-screen mark { background: var(--sel); color: var(--t); border-radius: calc(3px * var(--rad)); padding: 1px 0 }
 
@@ -131,6 +130,8 @@
   .pl-open { grid-template-columns: 32rem minmax(0, 1fr) 14rem; row-gap: var(--sp-1) } .pl-ags { grid-area: 2 / 2 } .pl-open > .pl-st { grid-area: 3 / 2; justify-content: flex-start } .pl-go { grid-area: 1 / 3 } .pl-open > .pi { grid-row: 1 / 4; align-self: start; margin-top: 2px }
   .pl-hero { grid-template-columns: 40rem minmax(0, 1fr) } .pl-hero > .pi { --z: 40 !important } .pl-do { grid-column: 2; justify-self: start }
 }
+/* So narrow that the button takes half the row: it goes under the words, and the words get the whole width. */
+@container pl (width < 320rem) { .pl-card { grid-template-columns: minmax(0, 1fr) } .pl-card .pl-n b { flex-wrap: wrap; row-gap: 0 } .pl-card-r { flex-wrap: wrap; padding: 0 0 var(--sp-2) 42rem } }
 @media (prefers-reduced-motion: reduce) { .pl-orb, .pl-wait i { animation: none } }
 @media (forced-colors: active) { .pl-find, .pl-tabs, .pl-card, .pl-add textarea, .pl-add input, .pl-who i { border: 1px solid CanvasText } .pl-tabs [aria-selected=true] { outline: 1px solid Highlight } .pl-screen mark { forced-color-adjust: none } }
 
@@ -148,8 +149,8 @@
 .pl-card .pl-open { grid-template-columns: 32rem minmax(0, 1fr); min-height: 56rem; padding-left: 10px } .pl-card .pl-n b .pl-st { color: var(--s); font-weight: var(--fw-1) }
 .pl-card-r .b:not(.gho) { background: none; color: var(--t) } .pl-card-r .b:not(.gho):hover { background: var(--f) }
 /* Letters instead of a logo: one grey, so the real logos are the only colour. */
-.pi.mono, [data-theme=light] .pi.mono { background: var(--f); color: var(--s); font-weight: var(--fw-1) }
-.pi.brand, .pi.brand.ink, [data-theme=light] .pi.brand, [data-theme=light] .pi.brand.ink { background: var(--r) }
+.pi-none { background: var(--r); color: var(--s) }
+.pi-own, .pi.brand, .pi.brand.ink, [data-theme=light] .pi.brand, [data-theme=light] .pi.brand.ink { background: var(--r) }
 .pl-ti, .pl-teach > div { background: var(--r) } .pl-orb { background: var(--f); color: var(--s); animation: none }
 .pl-demo { padding: 0; background: none; color: var(--d); font-weight: var(--fw-1) }
 .pl-dh h2, .pl-disc h3 { font-size: var(--fs-2); color: var(--d) } .pl-empty h2, .pl-none b { font-size: var(--fs-3) }

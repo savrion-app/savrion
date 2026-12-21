@@ -202,30 +202,33 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !active.current) return
       if (e.key === 'PageUp' || e.key === 'PageDown' || e.key === 'End') s.kept = null
-      const t = e.target as HTMLElement, field = !!t.closest?.('input,textarea')
-      if (e.ctrlKey && e.key === 'End' && !field) { e.preventDefault(); to(end(), true) }
+      const t = e.target as HTMLElement, f = t.closest?.<HTMLInputElement>('input,textarea')
+      // In an empty message box there is no end of the text to go to.
+      if (e.ctrlKey && e.key === 'End' && (!f || (f.closest('.box') && !f.value))) { e.preventDefault(); to(end(), true) }
       else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); const y = s.top + (e.key === 'PageUp' ? -1 : 1) * (s.vh - 60); to(Math.min(y, end() - s.vh), y >= end() - s.vh) }
     }
     addEventListener('keydown', key); return () => removeEventListener('keydown', key)
   }, [])
 
   // Ctrl A means the whole chat, also the part that isn't drawn or not even read yet. So copying takes it from the data.
-  const all2 = useRef(whole); all2.current = whole
+  const all2 = useRef(whole), rich = useRef<typeof import('./rich')>(null); all2.current = whole
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (!active.current) return
       const t = e.target as HTMLElement, f = t.closest?.('input,textarea') as HTMLTextAreaElement | null
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a' && !layerOpen() && (!f || (f.closest('.box') && !f.value)) && !t.closest?.('.panel')) {
-        e.preventDefault(); getSelection()?.removeAllRanges(); setWhole(true); speak('The whole chat is selected')
+        e.preventDefault(); getSelection()?.removeAllRanges(); setWhole(true); speak('The whole chat is selected'); void import('./rich').then((m) => { rich.current = m }, () => {})
         void (async () => { while (chat.more) { const n = chat.events.length; await chat.loadOlder(); if (chat.events.length === n) await new Promise((r) => setTimeout(r, 50)) } })()
       } else if (all2.current && !['Control', 'Shift', 'Alt'].includes(e.key) && !(e.ctrlKey && 'c' === e.key.toLowerCase())) { setWhole(false); if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation() } }
     }
     const copy = (e: ClipboardEvent) => {
       if (!all2.current || !active.current) return
       e.preventDefault()
-      const text = () => asText(chat.rows.list, agentName(task.agent)), done = () => say('The whole chat is copied')
-      if (!chat.more) { e.clipboardData!.setData('text/plain', text()); done() }
-      else void (async () => { while (chat.more) await new Promise((r) => setTimeout(r, 50)); await navigator.clipboard.writeText(text()).then(done, () => say('Couldn’t copy')) })()
+      const who = agentName(task.agent), text = () => asText(chat.rows.list, who), done = () => say('The whole chat is copied')
+      // Formatted too, for Word and mail. Not for a chat as long as a few books, which would stop the window for seconds.
+      const html = (t: string) => { try { return t.length < 2e6 && rich.current?.chatHtml(chat.rows.list, who) } catch { return '' } }
+      if (!chat.more) { const t = text(), h = html(t); e.clipboardData!.setData('text/plain', t); if (h) e.clipboardData!.setData('text/html', h); done() }
+      else void (async () => { while (chat.more) await new Promise((r) => setTimeout(r, 50)); const t = text(), h = html(t); await (h ? rich.current!.put(t, h) : navigator.clipboard.writeText(t)).then(done, () => say('Couldn’t copy', { bad: true })) })()
     }
     const off = () => { if (all2.current) setWhole(false) }
     // What is selected stays drawn, so that a selection survives scrolling.

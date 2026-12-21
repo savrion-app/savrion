@@ -52,7 +52,7 @@ export function SignHow({ a, short }: { a: Seen; short?: boolean }) {
 /// `then`: what goes on by itself once it worked.
 export function SignB({ a, h = 30, then, keys, quiet }: { a: Seen; h?: number; then?: () => void; keys?: string; quiet?: boolean }) {
   useSignal(sNow)
-  if (a.acp) return <B h={h} onClick={() => void ask({ cmd: 'agents.check', args: {} }).catch((p: Problem) => say(p.text))}>Check again</B>
+  if (a.acp) return <B h={h} onClick={() => void ask({ cmd: 'agents.check', args: {} }).catch((p: Problem) => say(p.text, { bad: true }))}>Check again</B>
   return asks(a) ? <B k="gho" h={h} onClick={stop}>Cancel</B> : <B k="pri" h={h} keys={keys} off={now.on !== null} onClick={() => void signIn(a.kind, a.account, quiet).then((ok) => { if (ok) then?.() })}>Sign in to {name(a.kind)}</B>
 }
 /// Only while it waits: the page, for when the browser didn't open, and a place for a code.
@@ -61,7 +61,7 @@ export function SignMore({ a }: { a: Seen }) {
   const [code, setCode] = useState(''), [sent, setSent] = useState(false), url = now.url
   useEffect(() => { if (now.bad) setSent(false) }, [now.bad])
   if (!asks(a) || (!url && !now.code)) return null
-  const send = () => { if (!code.trim()) return; void ask({ cmd: 'agent.signin.code', args: { code: code.trim() } }).catch((p: Problem) => say(p.text)); setCode(''); setSent(true); put({ bad: false }) }
+  const send = () => { if (!code.trim()) return; void ask({ cmd: 'agent.signin.code', args: { code: code.trim() } }).catch((p: Problem) => say(p.text, { bad: true })); setCode(''); setSent(true); put({ bad: false }) }
   return <div className="sign-m">
     {now.code && <form onSubmit={(e) => { e.preventDefault(); send() }}><input type="text" value={code} autoComplete="off" spellCheck={false} aria-label="Code from the page" aria-invalid={now.bad} placeholder="Paste the code from the sign-in page" onChange={(e) => setCode(e.target.value)} /><B h={30} off={!code.trim()} onClick={send}>Continue</B></form>}
     {/* The page with the code is the way; when the browser didn't open it, here it is again. */}

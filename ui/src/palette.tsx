@@ -197,6 +197,7 @@ function write(text: string) {
 // ---------- what a project can do, its files, and the settings
 
 /// Commands of the project you are in: what its agent started, its checks, your own prompts and the skills its agents know.
+/// An agent's own `/name` commands are only in the `/` list of the message box, which knows the agent.
 /// A prompt or a skill goes into the box of a new task, and nothing starts until you send it.
 type Cmd = { t: string; sub: string; icon: IconName; also: string; do?: () => void; /** Goes into a new task. */ writes?: string; skill?: boolean }
 function commands(p: Project | undefined, t: Task | undefined): Cmd[] {
@@ -206,7 +207,7 @@ function commands(p: Project | undefined, t: Task | undefined): Cmd[] {
     : { t: `Start ${g.name}`, sub: 'started by its agent before', icon: 'play', also: 'program server site run again', do: () => void tell({ cmd: 'task.program.start', args: { task: t.id, program: g.id } }) })
   if (t && t.checks.length && !t.running_checks && !t.deleted) out.push({ t: 'Run the checks again', sub: t.checks.map((c) => c.command).slice(0, 2).join(', '), icon: 'list-checks', also: 'tests test lint build check', do: () => void tell({ cmd: 'task.checks.run', args: { task: t.id } }) })
   for (const x of keep.get<{ id: string; name: string; text: string }[]>('prompts', [])) if (x.text.trim()) out.push({ t: x.name.trim() || short(x.text.replace(/\s+/g, ' ').trim()), sub: 'your own prompt', icon: 'message-square', also: `prompt saved ${x.text.slice(0, 200)}`, writes: x.text })
-  if (p) { const seen = new Set<string>(); for (const l of skills) if (l.project === p.id) for (const k of l.skills) if (!seen.has(k.name)) { seen.add(k.name); out.push({ t: shownText(k.name), sub: `a skill of ${agentName(l.agent)}`, icon: 'zap', also: `skill ${k.about.slice(0, 200)}`, writes: `Use the skill “${k.name}”. `, skill: true }) } }
+  if (p) { const seen = new Set<string>(); for (const l of skills) if (l.project === p.id) for (const k of l.skills) if (!k.name.startsWith('/') && !seen.has(k.name)) { seen.add(k.name); out.push({ t: shownText(k.name), sub: `a skill of ${agentName(l.agent)}`, icon: 'zap', also: `skill ${k.about.slice(0, 200)}`, writes: `Use the skill “${k.name}”. `, skill: true }) } }
   return out
 }
 
@@ -285,7 +286,7 @@ function Window({ close }: { close: () => void }) {
   const command = (c: Cmd): Hit => ({ key: (c.writes ? ':put ' : 'cmd ') + c.t, lead: <Icon n={c.icon} z={15} />, name: c.t, sub: c.sub, go: c.writes ? 'Put in a new task' : 'Do it', do: c.writes ? put(c.writes) : c.do ?? (() => {}) })
   const file = (path: string): Hit => {
     const i = path.lastIndexOf('/'), name = path.slice(i + 1), sub = i > 0 ? path.slice(0, i) : p!.name, lead = <Icon n={/\.(md|txt)$/i.test(name) ? 'file-text' : 'file-code'} z={15} />
-    return mine ? { key: 'file ' + path, lead, name, sub, go: 'Open', do: () => { openTab('files'); showFile(mine.id, path) }, alt: { t: 'Open in editor', do: () => void shell()?.openEditor({ task: mine.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file')) } }
+    return mine ? { key: 'file ' + path, lead, name, sub, go: 'Open', do: () => { openTab('files'); showFile(mine.id, path) }, alt: { t: 'Open in editor', do: () => void shell()?.openEditor({ task: mine.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file', { bad: true })) } }
       : { key: ':put file ' + path, lead, name, sub, go: 'Ask about it', do: put(`@${path} `) }
   }
   const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={15} />, name: x.t, sub: x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go({ at: 'settings', page: x.page }) })

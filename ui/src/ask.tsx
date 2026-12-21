@@ -28,7 +28,7 @@ const againOf = (call: Parameters<typeof ask>[0]) => { const a = call.args as { 
 /// Some problems have a way out. Then that is asked instead of only said.
 function wayOut(problem: Problem, call: Parameters<typeof ask>[0], retry: () => void) {
   if (problem.kind !== 'git_missing' && problem.kind !== 'git_untrusted' && problem.kind !== 'folder_gone') {
-    say(problem.text, again.has(call.cmd) ? { act: { t: 'Try again', do: retry }, as: againOf(call) } : {}); return false
+    say(problem.text, { bad: true, ...(again.has(call.cmd) && { act: { t: 'Try again', do: retry }, as: againOf(call) }) }); return false
   }
   const a = call.args as { project?: string; task?: string; folder?: string }, project = world.projects.get(a.project ?? world.tasks.get(a.task ?? '')?.project ?? '')
   const prompt = { problem, project, folder: a.folder ?? project?.folder ?? '' }
@@ -122,7 +122,7 @@ export function useLeft(until: string | undefined) {
   useEffect(() => { if (!until) return; const t = setInterval(() => tick((n) => n + 1), 200); return () => clearInterval(t) }, [until])
   return Math.max(0, end - Date.now())
 }
-export const undoMerge = (t: Task) => void ask({ cmd: 'task.merge.undo', args: { task: t.id } }).then(() => say('Nothing was merged', { as: 'merge' }), (p: Problem) => say(p.text))
+export const undoMerge = (t: Task) => void ask({ cmd: 'task.merge.undo', args: { task: t.id } }).then(() => say('Nothing was merged', { as: 'merge' }), (p: Problem) => say(p.text, { bad: true }))
 /// The line of a task that is ready, merging or merged stands in merge.tsx.
 export const NextStep = piece(() => import('./merge').then((m) => m.NextStep), ({ task, beside }) => (task.state === 'merged' || (!beside && (task.state === 'ready' || task.state === 'merging')) ? <div className={task.state === 'merged' ? 'strip quiet' : 'strip'} /> : null))
 export const doingOf = (kind: string, file: string | null) => kind === 'edit' && file ? `wrote ${shownName(base(file))}` : kind === 'command' ? 'ran a command' : kind === 'read' ? 'was reading' : null

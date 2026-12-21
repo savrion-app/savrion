@@ -10,6 +10,8 @@ import { Ghost } from './panel'
 import { Path } from './row-tools'
 import { shownName } from './shown'
 import { agentName, ask, busy } from './store'
+import { useInk } from './ink'
+import './answerpic.css'
 import { linkIn, type Tree, up } from './tree'
 import type { FileChange, Problem, Task } from './types'
 import { act, bigPanel, medium, scale, showFile, speak, tabs } from './ui'
@@ -22,11 +24,13 @@ import { editAt } from './goto'
 export const writingOf = (t: Task) => (busy(t) && t.now ? t.now.replace(/\\/g, '/') : null)
 export const isNow = (now: string | null, path: string) => !!now && (now === path || now.endsWith('/' + path))
 const isMd = (p: string) => /\.(md|markdown|mdx)$/i.test(p)
+/// A drawing and the text it's written in: it shows as the first, and one press goes to the other.
+const isSvg = (p: string) => /\.svg$/i.test(p)
 
 type Props = { t: Tree; task: Task; open: { path: string; line?: number; n: number }; change?: FileChange; back: boolean; add: () => void }
 export function Preview({ t, task, open, change, back, add }: Props) {
-  const { path, line, n } = open, p = pic(path, task.id), picture = fileIcon(path) === 'image' && shows(p), own = useRef<{ find?: () => void }>({}).current, el = useRef<HTMLElement>(null)
-  const [source, setSource] = useState(t.source.has(path) || !!line), now = isNow(writingOf(task), path), entry = t.dirs.get(up(path))?.find((e) => e.name === base(path)), size = entry?.size ?? null
+  const { path, line, n } = open, p = pic(path, task.id), own = useRef<{ find?: () => void }>({}).current, el = useRef<HTMLElement>(null)
+  const [source, setSource] = useState(t.source.has(path) || !!line), picture = fileIcon(path) === 'image' && shows(p) && !(isSvg(path) && source), now = isNow(writingOf(task), path), entry = t.dirs.get(up(path))?.find((e) => e.name === base(path)), size = entry?.size ?? null
   const close = () => { showFile(task.id, null); requestAnimationFrame(() => document.querySelector<HTMLElement>('.ft-r')?.focus({ preventScroll: true })) }
   useEffect(() => { if (line) setSource(true) }, [n])
   // Enter in the folders goes to the file as soon as it's there.
@@ -39,7 +43,7 @@ export function Preview({ t, task, open, change, back, add }: Props) {
     if (back && e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); close() }
   }}>
     <header>{back && <B k="gho" h={26} icon="arrow-left" lab="Back to all files" onClick={close} />}<Path p={path} />{now && <span className="fp-now" role="status" title={`${who} is writing here`}><Mark s="work" z={12} /><span>{who} is writing here</span></span>}<span className="gap" />
-      {isMd(path) && <B k="gho" h={26} icon={source ? 'eye' : 'file-code'} lab={source ? 'Show as a page' : 'Show the text itself'} onClick={() => { if (source) t.source.delete(path); else t.source.add(path); setSource(!source) }} />}
+      {(isMd(path) || isSvg(path)) && <B k="gho" h={26} icon={source ? 'eye' : 'file-code'} lab={source ? (isSvg(path) ? 'Show as a picture' : 'Show as a page') : 'Show the text itself'} onClick={() => { if (source) t.source.delete(path); else t.source.add(path); setSource(!source) }} />}
       {change && !noDiff(change) && <B k="gho" h={26} onClick={() => act.change?.(path)}>Show changes</B>}
       <B k="gho" h={26} icon="external-link" lab="Open in your editor" onClick={edit} />
       {!medium() && <B k="gho" h={26} icon={tabs.big ? 'minimize' : 'maximize'} lab={tabs.big ? 'Back next to the chat, Esc' : 'Larger'} onClick={() => bigPanel(!tabs.big)} />}
@@ -119,9 +123,10 @@ function Picture({ src, path, size, stamp, add }: { src: string; path: string; s
   const wheel = useRef((_: number) => {}); wheel.current = (by) => to(k * by)
   useEffect(() => { const b = box.current!, f = (e: WheelEvent) => { if (!e.ctrlKey) return; e.preventDefault(); e.stopPropagation(); wheel.current(e.deltaY < 0 ? 1.2 : 1 / 1.2) }; b.addEventListener('wheel', f, { passive: false }); return () => b.removeEventListener('wheel', f) }, [])
   const hold = (e: Press) => { if (e.button) return; const b = box.current!, x = e.clientX + b.scrollLeft, y = e.clientY + b.scrollTop, mv = (m: PointerEvent) => { b.scrollLeft = x - m.clientX; b.scrollTop = y - m.clientY }; b.setPointerCapture(e.pointerId); b.addEventListener('pointermove', mv); b.addEventListener('lostpointercapture', () => b.removeEventListener('pointermove', mv), { once: true }) }
+  const ink = useInk(lost ? null : src, path)
   const big = !!wh && (wh[0] * k > room[0] + 49 || wh[1] * k > room[1] + 49)
   return <>
-    <div className="fp-p"><div ref={box} className={cx('fp-s fp-pic scroll', big && 'big')} tabIndex={0} onPointerDown={big ? hold : undefined} onDoubleClick={() => (z === null ? to(1) : setZ(null))}
+    <div className="fp-p"><div ref={box} className={cx('fp-s fp-pic scroll', big && 'big', ink)} tabIndex={0} onPointerDown={big ? hold : undefined} onDoubleClick={() => (z === null ? to(1) : setZ(null))}
       onKeyDown={(e) => { if (e.ctrlKey || e.altKey) return; if (e.key === '+' || e.key === '=') to(k * 1.2); else if (e.key === '-') to(k / 1.2); else if (e.key === '0') setZ(null); else return; e.preventDefault(); e.stopPropagation() }}>
       {lost ? <div className="ft-none big"><Icon n="image" z={20} /><span>This picture can’t be shown.</span></div>
         : <img src={src.startsWith('http') && v.current.n ? `${src}?v=${v.current.n}` : src} alt={shownName(base(path))} draggable={false} style={wh ? { width: wh[0] * k, height: wh[1] * k } : { opacity: 0 }} onLoad={(e) => setWh([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} onError={() => setLost(true)} />}

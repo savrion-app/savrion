@@ -13,6 +13,7 @@ mod installed;
 mod job;
 mod kept;
 mod key;
+pub mod leftovers;
 #[cfg(any(target_os = "macos", all(test, unix)))]
 mod mac_node;
 mod page;

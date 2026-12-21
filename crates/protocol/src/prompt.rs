@@ -16,6 +16,7 @@ pub struct Hit {
 /// What an agent said it knows in a project, the last time it started there. Names and words come from files of the
 /// project or of the user: show them as text.
 pub struct SkillList { pub project: Id, pub agent: AgentKind, pub skills: Vec<Skill> }
+/// A name that starts with `/` is a command of the agent itself, which goes at the start of a message as it is.
 #[derive(Eq)]
 pub struct Skill { pub name: String, pub about: String }
 }

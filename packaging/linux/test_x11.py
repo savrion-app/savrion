@@ -19,7 +19,7 @@ class Recovery(unittest.TestCase):
             settings = dict(env={}, cwd=Path('/test'))
             self.assertTrue(x.mapped(37, settings))
             self.assertEqual(query.call_args.args[0], [
-                '/usr/bin/xdotool', 'search', '--all', '--onlyvisible', '--pid', '37', '--name', '^Savrion$'])
+                '/usr/bin/xdotool', 'search', '--all', '--onlyvisible', '--pid', '37', '--name', '(^| - )Savrion$'])
             self.assertEqual(query.call_args.kwargs['timeout'], 4)
             reply.returncode, reply.stdout = 1, b''
             self.assertFalse(x.mapped(37, settings))

@@ -240,6 +240,8 @@ hr { border: 0; height: 1px; background: var(--l2) }
   .dock .card:has(.setup-w, .cl-s) > .acts { margin-top: var(--sp-2) }
   .dock .cl-s > div { line-height: var(--lh-2) }
   .dock .setup-w ~ .answers .answer { min-height: 34rem }
+  .dock .setup-w { margin-block: var(--sp-1) 0 } .dock .setup-w ~ :is(p, .answers) { margin-top: var(--sp-2) }
+  .dock .card:has(.answers) { margin-bottom: var(--sp-2) } .dock .card:has(.answers) > .acts { margin-top: var(--sp-2) }
 }
 .answers { display: grid; gap: var(--sp-1); margin-top: var(--sp-3) } .answer { display: flex; align-items: center; gap: var(--sp-3); min-height: 40rem; padding: 6px 14px; border-radius: var(--rd-2); transition: background-color var(--dur-1) } .answer.on { background: var(--f) } .answer > span { flex: 1; min-width: 0 } .answer b { font-weight: var(--fw-2); overflow-wrap: anywhere } .answer em { margin-left: var(--sp-2); font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--s) } .answer small { display: block; line-height: 18rem; color: var(--s); overflow-wrap: anywhere } .answer kbd { font: var(--fw-1) var(--fs-1)/var(--lh-2) var(--sans); color: var(--d); flex: none } .answer:has(small) { min-height: 54rem }
 .tick { width: 18px; height: 18px; flex: none; border-radius: var(--rd-1); background: var(--l2); display: grid; place-items: center } .tick.in { background: var(--pri); color: var(--onp) }
@@ -298,6 +300,8 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .box-u > .pick:first-child { margin-left: calc(-1 * var(--sp-1)) }
 /* A long folder or branch name gets dots; the whole name is in its title. */
 .box-u > span[title] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* In a chat it stays one line: a long project name gives way first, so the chat above keeps the height. */
+.chat .box-u { flex-wrap: nowrap } .chat .box-u > span:first-child { flex-shrink: 9999 } .chat .box-u > span + span { max-width: 60% }
 .box-u > * + *::before { content: '·'; margin-right: var(--sp-1); color: var(--q) } .box-u .where { display: contents } .box-u .where > small { color: var(--d) }
 .box-u .pick { height: auto; min-height: calc(var(--lh-1) + var(--sp-2)); gap: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--rd-1); font-size: var(--fs-1); color: var(--d) } .box-u .pick > .i:first-child { width: var(--fs-3); height: var(--fs-3) } .box-u .pick:hover, .box-u .pick[aria-expanded=true] { background: var(--h); color: var(--t) }
 .write { width: 820rem; padding: 0; background: none } .write .box textarea { min-height: 50vh; max-height: 70vh }

@@ -77,6 +77,7 @@ pub fn look(data: &Path, file: &str, password: Option<Password>) -> Result<FileL
         return no(look, line);
     }
     if sort.is_none() {
+        look.line = reaches(path).map(Into::into);
         return Ok(look);
     }
 
@@ -112,6 +113,33 @@ pub fn look(data: &Path, file: &str, password: Option<Password>) -> Result<FileL
         files::keep_look(&dir, &look);
     }
     Ok(look)
+}
+
+/// What an agent gets of a file that Savrion makes nothing of, when that is less than you would think. Claude and the agents
+/// over ACP get text and pictures (`attached` in crates/agents/src/chat.rs), Codex gets pictures (`is_picture` in codex.rs).
+/// Of everything else each of them only gets the name and the place. None: text, or a picture they can see.
+fn reaches(path: &Path) -> Option<&'static str> {
+    const NAMED: &str = "The agent gets its name and place, not what is in it.";
+    /// Known by their name, so that a film that is only online isn't downloaded for this.
+    const CLOSED: &[&str] = &[
+        "mp4", "m4v", "mov", "webm", "mkv", "avi", "wmv", "mp3", "wav", "m4a", "aac", "ogg",
+        "opus", "flac", "wma", "zip", "7z", "rar", "gz", "tar", "bmp", "avif", "tif", "tiff",
+        "epub",
+    ];
+    let end = path.extension().and_then(|e| e.to_str());
+    match end.unwrap_or_default().to_ascii_lowercase().as_str() {
+        "svg" => return Some("The agent reads it as text, not as a picture."),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" => return None,
+        end if CLOSED.contains(&end) => return Some(NAMED),
+        _ => {}
+    }
+    let mut start = Vec::with_capacity(8192);
+    let file = std::fs::File::open(path).ok()?;
+    file.take(8192).read_to_end(&mut start).ok()?;
+    // Text in UTF-16 has zeros too, but it begins with its mark.
+    let text =
+        !start.contains(&0) || start.starts_with(&[0xff, 0xfe]) || start.starts_with(&[0xfe, 0xff]);
+    (!text).then_some(NAMED)
 }
 
 /// Two at a time: each can take a lot of memory, and someone can drop fifty files at once.
@@ -256,5 +284,57 @@ mod limits {
             );
             got == size && info.assume_init().pti_resident_size <= super::MEMORY as u64
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_says_when_only_the_name_reaches_the_agent() {
+        let d = tempfile::tempdir().unwrap();
+        let line = |name: &str, bytes: &[u8]| {
+            let file = d.path().join(name);
+            std::fs::write(&file, bytes).unwrap();
+            let seen = look(d.path(), file.to_str().unwrap(), None).unwrap();
+            // It still goes along, so nothing waits for you.
+            assert!(matches!(seen.state, LookState::Ready), "{name}");
+            seen.line
+        };
+        let named = Some("The agent gets its name and place, not what is in it.".to_owned());
+        for name in [
+            "a.mp3", "b.MP4", "c.zip", "d.bmp", "e.avif", "f.tiff", "g.epub", "h.sqlite", "tool",
+        ] {
+            assert_eq!(line(name, b"\x01\0\x02"), named, "{name}");
+        }
+        // What an agent simply reads or sees has no line: text, code, letters that are text, and text from old programs.
+        for name in [
+            "a.txt",
+            "b.rs",
+            "c.rtf",
+            "Makefile",
+            "d.unknown",
+            "empty.log",
+        ] {
+            assert_eq!(line(name, b"{\\rtf1 text"), None, "{name}");
+        }
+        assert_eq!(line("empty.txt", b""), None);
+        assert_eq!(line("wide.txt", b"\xff\xfeh\0i\0"), None);
+        assert_eq!(line("old.txt", b"caf\xe9"), None);
+        for name in ["a.png", "b.JPG", "c.gif", "d.webp"] {
+            assert_eq!(line(name, b"\x89PNG\0"), None, "{name}");
+        }
+        assert_eq!(
+            line("logo.svg", b"<svg/>").as_deref(),
+            Some("The agent reads it as text, not as a picture.")
+        );
+        // A folder keeps no line either.
+        assert_eq!(
+            look(d.path(), d.path().to_str().unwrap(), None)
+                .unwrap()
+                .line,
+            None
+        );
     }
 }

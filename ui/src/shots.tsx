@@ -1,5 +1,6 @@
-import { openInChat, picsOf, Thumb } from './files'
+import { openInAll } from './answerpic'
 import { Icon } from './kit/kit'
+import { picsOf, Thumb } from './pictures'
 import type { Item, Row } from './rows'
 import { type Chat } from './store'
 
@@ -16,7 +17,7 @@ export function Shots({ of, chat, folded }: { of: (Item | Row)[]; chat: Chat; fo
   const why = folded ? [] : of.flatMap((x) => (x.k === 'step' ? x.pics?.why : x.k === 'pics' ? x.why : null) ?? [])
   if (!list.length && !why.length) return null
   return <div className="shots">
-    {list.map((p, i) => <Thumb key={i} p={p} open={() => openInChat(chat.rows.list, chat.task, p)} />)}
+    {list.map((p, i) => <Thumb key={i} p={p} open={() => openInAll(chat, p)} />)}
     {why.map((t) => <span key={t} className="pic-no" title={t}><Icon n="image" z={14} /><span>{t}</span></span>)}
   </div>
 }

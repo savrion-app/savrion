@@ -79,7 +79,7 @@ const FEW = 8
 function Editor({ t }: { t: Task }) {
   const [menu, setMenu] = useState<{ files: FileChange[]; name: string | null } | null>(null), going = useRef(false)
   if (!shell()?.openEditor || t.works === 'alone' || !world.projects.has(t.project)) return null
-  const fail = (or: string) => (e: Problem) => say(e?.text ?? or)
+  const fail = (or: string) => (e: Problem) => say(e?.text ?? or, { bad: true })
   // Opens once it knows what is in it, which is a moment: nothing in it jumps. A second press while it looks does nothing.
   const open = () => {
     if (menu) return setMenu(null)

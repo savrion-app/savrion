@@ -71,7 +71,7 @@ function Row({ it, act, i }: { it: m.Item; act: Act; i: number }) {
   return <div className={cx('pl', !on && 'off')} role="listitem" data-plug={it.parts[0].id} data-key={it.key} style={{ '--i': Math.min(i, 14) } as CSSProperties}>
     {/* Named by what it shows, so a speech command with the visible words finds it (a11y.mjs). */}
     <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
-      <PlugIcon name={it.name} runs={m.runsOf(it)} bare />
+      <PlugIcon kind={it.kind} name={it.name} runs={m.runsOf(it)} bare />
       <span className="pl-n"><b title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></b><span className="hidden">{m.kindWord[it.kind][0]}.</span>{about && <>{' '}<small title={shownName(about)}><Found t={shownName(about)} q={act.q} /></small></>}</span>
       <span className="pl-src" title={m.sources(it).join(', ')}>{it.parts.some((p) => p.of.some((o) => o.from.is === 'plugin')) && <Icon n="package" z={13} />}<span>{src}</span></span>
       <Agents it={it} />
@@ -89,7 +89,7 @@ function Attention({ it, act }: { it: m.Item; act: Act }) {
   const busy = act.busy.has(it.key)
   return <div className="pl-card" role="listitem" data-plug={it.parts[0].id} data-key={it.key}>
     <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
-      <PlugIcon name={it.name} runs={m.runsOf(it)} z={36} bare />
+      <PlugIcon kind={it.kind} name={it.name} runs={m.runsOf(it)} z={36} bare />
       <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span>{' '}<span className="pl-st">{busy ? <><Mark s="work" />{' '}Checking</> : <><Mark s={is === 'failed' ? 'fail' : 'warn'} />{' '}{m.words[is]}</>}</span></b>
         {' '}<small title={(s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : `Type ${shown(s.how)} in a terminal`) : '') + (o?.seen ? ` · ${seenAt(o.seen.at)}` : '')}>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
     </button>
@@ -145,7 +145,7 @@ function NoHits({ q, tab, act, clear, everything }: { q: string; tab: Tab; act: 
 function Discover({ offers, items, act, project }: { offers: Offer[]; items: m.Item[]; act: Act; project: string }) {
   const have = new Set(items.map((x) => x.name.toLowerCase().replace(/[^a-z0-9]/g, '')))
   const Card = ({ o }: { o: Offer }) => { const yours = have.has(o.name.toLowerCase().replace(/[^a-z0-9]/g, '')); return <div className="pl-offer" role="listitem">
-    <PlugIcon name={o.name} runs={[o.add]} z={36} />
+    <PlugIcon kind="server" name={o.name} runs={[o.add]} z={36} />
     <span className="pl-n"><b>{o.name}<small><Icon n={o.reach.includes('computer') ? 'monitor' : 'globe'} z={12} />{o.reach}</small></b><small title={o.about}>{o.about}</small>{o.why && <small className="pl-why" title={o.why}><Icon n="file-code" z={12} /><span>{o.why}</span></small>}</span>
     {yours ? <span className="pl-yours"><Icon n="check" z={14} />Yours</span> : <B k="gho" h={30} icon="plus" lab={`Add ${o.name}`} onClick={() => act.add(o.add)} />}
   </div> }
@@ -193,15 +193,15 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
       ?? inner.map((x) => ({ name: shownName(x.name), about: shownName(x.about), kind: m.kindWord[x.kind][0], x }))
     : []
   const tools = more?.tools ?? [], shownTools = allTools || tools.length <= FEW_TOOLS + 2 ? tools : tools.slice(0, FEW_TOOLS)
-  // What of a plugin runs as a program: its MCP servers and hooks.
+  // What of a plugin runs as a program: its MCP servers, and its hooks where Savrion lets them run.
   const n = (k: m.Does['kind']) => more?.does?.filter((d) => d.kind === k).length ?? it.brings.filter((b) => b.includes(k)).reduce((a, b) => a + (parseInt(b) || 1), 0)
-  const progs = [n('server') && `Its ${n('server') > 1 ? 'MCP servers' : 'MCP server'}`, n('hook') && `its ${n('hook') > 1 ? 'hooks' : 'hook'}`].filter(Boolean).join(' and ').replace(/^its/, 'Its')
+  const progs = n('server') && `Its ${n('server') > 1 ? 'MCP servers run' : 'MCP server runs'} with your rights: your files, your programs and the internet.`, hooks = n('hook')
   const canDo = does.length > 0 || tools.length > 0 || it.kind === 'skill' || (it.kind === 'plugin' && it.brings.length > 0)
 
   const gone = m.removeHow(it)
   return <div className="pl-det" data-plug={it.parts[0].id} data-key={it.key}>
     <header className="pl-hero">
-      <PlugIcon name={it.name} runs={runs} z={48} />
+      <PlugIcon kind={it.kind} name={it.name} runs={runs} z={48} />
       <div className="pl-ht">
         <h2>{name}</h2>
         <p className="pl-meta">{[m.kindWord[it.kind][0], more?.maker && `by ${more.maker}`, status].filter(Boolean).join(' · ')}</p>
@@ -239,8 +239,11 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
       {online.map((r) => <Ln key={r} t={`Connects to ${host(r)}`} note="What an agent asks it goes to that website, and the answers come back into the chat." />)}
       {account && <Ln t="Online, through your Claude account" note="What an agent asks it goes through Claude to that service." />}
       {it.kind === 'skill' && <Ln t="Only text that agents read" note="It goes to the model with your messages. Anything it tells an agent to run still follows your permissions." />}
-      {it.kind === 'plugin' && (progs ? <Ln t="Runs programs on this computer" note={`${progs} run${/ and |s$/.test(progs) ? '' : 's'} with your rights: your files, your programs and the internet. The rest is text that goes to the model with your messages.`} />
-        : <Ln t="Only text that agents read" note="It goes to the model with your messages. Anything it tells an agent to run still follows your permissions." />)}
+      {/* Savrion starts Claude with its hooks off (claude.rs), and Codex only runs those of a plugin that were trusted there (codex.rs). */}
+      {hooks > 0 && ag.includes('claude') && <Ln t={`Its ${hooks > 1 ? 'hooks don’t' : 'hook doesn’t'} run in Claude Code here`} note="Savrion starts Claude Code with hooks off, so that only you answer its questions." />}
+      {hooks > 0 && ag.includes('codex') && <Ln t={`Codex runs its ${hooks > 1 ? 'hooks' : 'hook'} only after you trust ${hooks > 1 ? 'them' : 'it'} in Codex`} note="Then with your rights: your files, your programs and the internet." />}
+      {it.kind === 'plugin' && (progs ? <Ln t="Runs programs on this computer" note={`${progs} ${hooks ? '' : 'The rest is text that goes to the model with your messages.'}`} />
+        : <Ln t={hooks ? 'The rest is text that agents read' : 'Only text that agents read'} note="It goes to the model with your messages. Anything it tells an agent to run still follows your permissions." />)}
       {names.length > 0 && <Ln t={<>Reads {names.map((n, i) => <span key={n}>{i > 0 && ', '}<code>{shownName(n)}</code></span>)}</>} note="From this computer when it starts. Savrion keeps only the names." />}
       <Ln t="Permissions" note={it.kind === 'server' ? 'Whether agents ask you before they use its tools' : 'What agents may do without asking you'} open={() => go({ at: 'settings', page: 'allowed' })} />
     </Sec>
@@ -293,7 +296,7 @@ function Add({ first, close, act }: { first: string; close: () => void; act: Act
       {bad && <p role="alert" className="bad"><Mark s="warn" />{bad}</p>}
       <div className="acts"><B k="gho" onClick={close}>Cancel</B><B k="pri" off={!text.trim()} onClick={() => void look(null)}>Look at it</B></div>
     </form> : <div role="group" aria-label="Add this MCP server?" tabIndex={-1} ref={yes} className="pl-plan">
-      <div className="pl-addh"><PlugIcon name={plan.name} runs={[plan.runs]} z={36} /><h2>{plan.online ? 'Connect your agents to this?' : 'Let your agents run this?'}</h2></div>
+      <div className="pl-addh"><PlugIcon kind="server" name={plan.name} runs={[plan.runs]} z={36} /><h2>{plan.online ? 'Connect your agents to this?' : 'Let your agents run this?'}</h2></div>
       <code className="pl-run">{shown(plan.runs)}</code>
       <p>From {shownName(plan.source)}. {plan.online ? 'What an agent asks it goes to that website, and its answers come back into the chat.' : 'It runs on this computer with the same rights as you: your files, your programs and the internet. Only add it if you trust who made it.'}</p>
       {plan.notes.map((n) => <p key={n}>{n}</p>)}
@@ -329,7 +332,7 @@ export function Plugins({ item }: { item?: string }) {
     if (id && document.activeElement === document.body) document.querySelector<HTMLElement>(`.pl-screen [data-key="${CSS.escape(id)}"] [role=switch]`)?.focus()
   }, [page])
   // Only the last answer counts, and only for the project you look at.
-  const put = async (f: () => ReturnType<typeof ask>, wrong = (p: Problem) => say(p.text)) => {
+  const put = async (f: () => ReturnType<typeof ask>, wrong = (p: Problem) => say(p.text, { bad: true })) => {
     const mine = ++now.current, from = project
     try {
       const r = await f()

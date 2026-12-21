@@ -13,6 +13,7 @@ export const more: Record<string, More> = {
     { kind: 'command', name: 'commit', about: 'Writes a commit message from the changes and commits' },
     { kind: 'command', name: 'commit-push-pr', about: 'Commits, pushes and opens a pull request' },
     { kind: 'command', name: 'clean_gone', about: 'Deletes local branches that are gone on GitHub' },
+    { kind: 'hook', name: 'before-commit', about: 'Checks the message before each commit' },
   ] },
   'server:playwright': { version: 'The newest each time', maker: 'Microsoft', from: 'npm, @playwright/mcp', tools: browser },
   'server:sentry': { maker: 'Sentry' },

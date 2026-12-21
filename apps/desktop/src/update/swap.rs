@@ -6,7 +6,8 @@
 //!   packaging/mac/install.sh.
 //! - Linux AppImage: the file, which keeps its mode and so `+x`.
 //! - Linux .tar.gz: the whole folder. It must hold `savrion`, `savrion-engine`, `LICENSE.txt` and `third-party.txt`.
-//! - A system package (.deb) or a place this user can't write: Savrion only says where the new version is.
+//! - The .deb: after Savrion is gone and with the user's password, root checks and installs it (update/deb.rs).
+//! - Another system package, or a place this user can't write: Savrion only says where the new version is.
 //!
 //! The swap is one step where the system has one (`renamex_np` on macOS, `renameat2` on Linux). Elsewhere it is two
 //! renames, and the old copy goes back when the second fails. If anything fails, the old version stays and opens again,
@@ -34,7 +35,10 @@ pub enum Install {
     AppImage(PathBuf),
     /// Linux: the folder of the .tar.gz.
     Folder(PathBuf),
-    /// A system package (.deb), or a place this user can't write. The user installs the new version.
+    /// Linux: the program of the .deb, which dpkg lists. apt installs the new .deb, see update/deb.rs.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Deb(PathBuf),
+    /// A system package, or a place this user can't write. The user installs the new version.
     Package,
 }
 
@@ -42,7 +46,7 @@ impl Install {
     pub fn target(&self) -> Option<&Path> {
         match self {
             Self::Bundle(p) | Self::AppImage(p) | Self::Folder(p) => Some(p),
-            Self::Package => None,
+            Self::Deb(_) | Self::Package => None,
         }
     }
 }
@@ -52,13 +56,18 @@ impl Install {
 pub fn detect() -> Option<Install> {
     let exe = std::env::current_exe().ok()?;
     let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    detect_with(
+    let found = detect_with(
         cfg!(target_os = "macos"),
         &exe,
         env("APPIMAGE").as_deref(),
         env("APPDIR").as_deref(),
         writable,
-    )
+    );
+    #[cfg(target_os = "linux")]
+    if found == Some(Install::Package) && super::deb::owned(Path::new(super::deb::INFO), &exe) {
+        return Some(Install::Deb(exe));
+    }
+    found
 }
 
 #[cfg(unix)]
@@ -167,7 +176,7 @@ pub fn staged(install: &Install) -> Option<Staged> {
         Install::Bundle(_) => scratch.join(APP),
         Install::AppImage(_) => scratch.clone(),
         Install::Folder(_) => folder_root(&scratch)?,
-        Install::Package => return None,
+        Install::Deb(_) | Install::Package => return None,
     };
     let whole = match install {
         Install::AppImage(_) => real_file(&new),
@@ -435,6 +444,11 @@ mod system {
     /// Unpacks, checks, and starts the helper. `how` as for Windows setup: `/R` opens Savrion again, `/TRAY` without a
     /// window. Savrion must end soon after; killing the helper before that changes nothing.
     pub fn start(download: &Path, target: &Path, how: &[&str]) -> io::Result<Child> {
+        if let Some(Install::Deb(exe)) = detect()
+            && exe.parent() == Some(target)
+        {
+            return start_deb(download, &exe, how);
+        }
         let install = detect()
             .filter(|i| i.target() == Some(target))
             .ok_or_else(|| said("This copy of Savrion moved."))?;
@@ -468,10 +482,77 @@ mod system {
         Ok(child)
     }
 
+    /// Starts the helper for a .deb, which waits until Savrion is gone. See update/deb.rs.
+    fn start_deb(download: &Path, exe: &Path, how: &[&str]) -> io::Result<Child> {
+        super::super::deb::tools().ok_or_else(|| said("pkexec or apt-get isn’t there."))?;
+        let mut c = hidden::command(exe);
+        c.arg(FINISH).arg("--deb").arg(download);
+        if how.contains(&"/R") {
+            c.arg("--open");
+        }
+        if how.contains(&"/TRAY") {
+            c.arg(crate::startup::QUIET);
+        }
+        let mut child = detached(
+            c.stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null()),
+        )
+        .spawn()?;
+        // As for the other helper: it waits until this end closes, which is when Savrion is gone.
+        if let Some(end) = child.stdin.take() {
+            std::mem::forget(end);
+        }
+        Ok(child)
+    }
+
+    /// The helper for a .deb, after Savrion is gone: gives the signed list and the file to the part that runs as root,
+    /// after the user's password, and opens Savrion again, new or old. What it sends is checked there.
+    fn finish_deb(file: &Path, open: bool, tray: bool) -> i32 {
+        let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
+        let Some(Install::Deb(exe)) = detect() else {
+            return 2;
+        };
+        let done = install_deb(file, &exe);
+        if open {
+            let _ = relaunch(&Install::Deb(exe.clone()), &exe, tray);
+        }
+        i32::from(!done.unwrap_or(false))
+    }
+
+    /// Whether it was installed. The file can be changed by the user at any moment, so nothing is checked here: root does.
+    fn install_deb(file: &Path, exe: &Path) -> io::Result<bool> {
+        use super::super::deb;
+        let tools = deb::tools().ok_or(io::ErrorKind::NotFound)?;
+        if !deb::only_root_writes(exe) {
+            return Ok(false);
+        }
+        let list = fs::read(file.with_file_name("ready.txt"))?;
+        let mut from = fs::File::open(file)?;
+        let mut child = hidden::command(tools.pkexec)
+            .arg(exe)
+            .arg(deb::ROOT)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        if let Some(mut to) = child.stdin.take() {
+            // It breaks off when the user closes the password window. How pkexec ended says enough.
+            let _ = deb::send(&mut to, &list, &mut from);
+        }
+        Ok(child.wait()?.success())
+    }
+
     /// The helper. Returns the exit code.
     pub fn finish(args: &[String]) -> i32 {
         let open = args.iter().any(|a| a == "--open");
         let tray = args.iter().any(|a| a == crate::startup::QUIET);
+        if let Some(at) = args.iter().position(|a| a == "--deb") {
+            let Some(file) = args.get(at + 1) else {
+                return 2;
+            };
+            return finish_deb(Path::new(file), open, tray);
+        }
         // Savrion is gone when its end of stdin closes.
         let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
         let Some(install) = detect() else {

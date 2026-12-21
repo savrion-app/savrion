@@ -304,6 +304,41 @@ mod tests {
         }
     }
 
+    /// Whatever comes first after Stop: the end of the turn, the word that something changed, or a late look of the thread
+    /// that still waits. The line never stays.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn after_stop_the_line_goes_in_every_order() {
+        for order in ["the end first", "the word first", "a late look"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (mut w, _orders, _says) = super::super::tests::worker(tmp.path());
+            let (keeps, e) = (w.keeps.clone(), w.e.clone());
+            let id = w.task.id.clone();
+            let task = w.task.clone();
+            e.hub.change(Change::Task { task });
+            let shown = || e.hub.task(&id).unwrap().keeping;
+            let (step, run) = ("s".to_string(), keeps.run());
+            keeps.show(&step, run, Keeping { done: 1, of: 9 });
+            keeps.changed.notified().await;
+            w.show_keeping();
+            assert!(shown().is_some());
+            keeps.show(&step, run, Keeping { done: 2, of: 9 });
+            w.tell(In::Stop);
+            if order == "a late look" {
+                keeps.show(&step, run, Keeping { done: 3, of: 9 });
+            }
+            if order == "the word first" {
+                keeps.changed.notified().await;
+                w.show_keeping();
+                assert!(shown().is_none(), "{order}");
+            }
+            w.state(TaskState::Stopped, None);
+            assert!(shown().is_none(), "{order}");
+            keeps.over(&step);
+            w.show_keeping();
+            assert!(shown().is_none(), "{order}");
+        }
+    }
+
     #[test]
     fn it_shows_the_command_that_waits_longest() {
         let k = Keeps::default();

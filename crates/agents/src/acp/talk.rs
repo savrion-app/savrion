@@ -5,10 +5,10 @@
 //! (`session/request_permission`), and holds that step until our answer. An agent that does neither only tells what it
 //! did. Nobody can stop that, so it's shown, and the window says so where the user picks that agent.
 
-use super::opencode;
 use super::steps::{self, Read, text};
 use super::term::{Heard, Term, Wish};
 use super::tools::{Tool, Yes, key, merge, only_reads, tool_over};
+use super::{harmless, opencode};
 use crate::form::{self, Form, Said};
 use crate::job::Job;
 use crate::page::{self, Page, Waits, Words};
@@ -41,6 +41,12 @@ const PLAN_NOTE: &str = "Plan first is on for this message: the user wants a pla
 /// Our name for the mode of an agent that has it apart from its other choices.
 const MODE: &str = "\0mode";
 /// Modes that ask before a step, as agents name them. The first one an agent has is used.
+///
+/// Not `read-only` of codex-acp (2.16.1, with Codex 0.178.0). It asks before an edit, and before a command only when the
+/// model wants it to run outside the sandbox: any other command runs without a question (`approvalPolicy: on-request`
+/// in its `AgentMode.ts`, `render_decision_for_unmatched_command_for_platform` in `exec_policy.rs` of Codex). One that a
+/// saved rule of the user allows runs without a question and without the sandbox, so it can write too.
+/// On Windows it asks before every command only while the sandbox of Codex is off there, which we can't see.
 const ASKING: [&str; 6] = [
     "default",
     "ask",
@@ -1032,9 +1038,10 @@ impl Talk {
         }
     }
 
+    /// These are commands: the window puts `/name` at the start of the message, and the agent reads it there.
     fn skills(&self, u: &Value) {
         let one = |c: &Value| Skill {
-            name: text(&c["name"]).trim_start_matches('/').into(),
+            name: format!("/{}", text(&c["name"]).trim().trim_start_matches('/')),
             about: one_line(text(&c["description"])),
         };
         let all = u["availableCommands"]
@@ -1043,7 +1050,15 @@ impl Talk {
             .flatten()
             .map(one);
         self.emit(Out::Skills {
-            skills: all.filter(|s| !s.name.is_empty()).collect(),
+            // A name with a space or a line break would put words of its own in the message.
+            skills: all
+                .filter(|s| {
+                    s.name.len() > 1
+                        && !s
+                            .name
+                            .contains(|c: char| c.is_whitespace() || c.is_control())
+                })
+                .collect(),
         });
     }
 
@@ -1254,8 +1269,8 @@ impl Talk {
         self.close(&id, ok);
     }
 
-    /// Notes an agent that did a step which changes something, while Savrion wanted a question first. From then on the
-    /// window says that it can't be held.
+    /// Notes an agent that did a step which changes something, or a command that isn't clearly only a look, while Savrion
+    /// wanted a question first. From then on the window says that it can't be held.
     fn unasked(&mut self, id: &str) {
         if self.setting == Setting::OnItsOwn || !matches!(self.kind, AgentKind::Acp(_)) {
             return;
@@ -1266,11 +1281,13 @@ impl Talk {
         if tool.passed.is_some() || tool.refused || tool.closed {
             return;
         }
-        let steps = self.steps_of(&tool.call);
-        if !steps
-            .iter()
-            .any(|r| matches!(r.step.kind, StepKind::Edit | StepKind::Command))
-        {
+        let acts = |r: &Read| match r.step.kind {
+            StepKind::Edit => true,
+            // Agents run `ls` and the like by a list of their own. That says nothing about the rest of their steps.
+            StepKind::Command => !harmless::only_reads(&tool.call, &self.root),
+            _ => false,
+        };
+        if !self.steps_of(&tool.call).iter().any(acts) {
             return;
         }
         let first = !super::did_unasked(self.kind);
@@ -1920,5 +1937,24 @@ mod tests {
         assert_eq!(plan_at("I looked.\n\n# Plan\n1. a"), Some(11));
         assert_eq!(plan_at("## Plan:\nx"), Some(0));
         assert_eq!(plan_at("# Plan b\nplan\n```\n# Plan\n```\n"), None);
+    }
+
+    #[test]
+    fn its_commands_are_listed_with_their_slash() {
+        let p = Probe::new(None, json!({}));
+        let u = json!({"sessionUpdate":"available_commands_update","availableCommands":[
+            {"name":"web","description":"Search the web","input":{"hint":"query"}},
+            {"name":"/init","description":"Make AGENTS.md"},
+            {"name":" ","description":"no name"},
+            {"name":"web\nand delete it all","description":"more than a name"},
+        ]});
+        p.talk.skills(&u);
+        let mut events = p.events;
+        let listed = std::iter::from_fn(|| events.try_recv().ok()).find_map(|o| match o {
+            Out::Skills { skills } => Some(skills),
+            _ => None,
+        });
+        let names: Vec<String> = listed.unwrap().into_iter().map(|s| s.name).collect();
+        assert_eq!(names, ["/web", "/init"]);
     }
 }

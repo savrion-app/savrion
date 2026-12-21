@@ -1,7 +1,7 @@
 import { type ComponentType, type KeyboardEvent, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { tell } from './ask'
 import { B, clock, count, cx, Icon, Mark, Menu, type MenuItem, took } from './kit/kit'
-import { CopyB, Markdown } from './md'
+import { CopyB, Markdown, put } from './md'
 import { Ghost } from './panel'
 import type { Row } from './rows'
 import { Timer } from './row-tools'
@@ -36,7 +36,7 @@ const answerOf = (chat: Chat) => { const r = chat.rows.list.findLast((r) => r.k 
 async function copyAnswer(t: Task, id: Id) {
   const c = subChat(t, id); await c.load(); const a = answerOf(c)
   if (!a) return say('It hasn’t answered yet')
-  await navigator.clipboard.writeText(a).then(() => say('Its answer is copied'), () => say('Couldn’t copy'))
+  await put(a, true).then(() => say('Its answer is copied'), () => say('Couldn’t copy', { bad: true }))
 }
 
 // ---------- one opened: what it was asked, its steps, its answer
@@ -63,7 +63,7 @@ function Opened({ task, s, subs }: { task: Task; s: Subagent; subs: Subs }) {
       : rows.length > 0 && <div className="sa-steps">{rows.map((r) => <RowView key={r.key} r={r} chat={chat} last={false} openAt={openAt} opened={opens} />)}</div>}
     {live?.k === 'say' && <div className="sa-says"><Markdown text={live.text} live={live.live} /></div>}
     {s.state === 'failed' && s.said && <p className="sa-no"><Mark s="fail" z={13} /><span dir="auto">{shownText(flat(s.said))}</span></p>}
-    {answer && <div className="sa-ans"><small>Its answer<CopyB lab="Copy its answer" text={() => answer} /></small><Long lines={12}><Markdown text={answer} /></Long></div>}
+    {answer && <div className="sa-ans"><small>Its answer<CopyB lab="Copy its answer" text={() => answer} md /></small><Long lines={12}><Markdown text={answer} /></Long></div>}
     {facts.length > 0 && <p className="sa-facts">{facts.map((f) => <span key={f}>{f}</span>)}</p>}
   </div>
 }

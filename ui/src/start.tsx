@@ -12,7 +12,7 @@ import { Planet } from './kit/planet'
 import { piece } from './part'
 import { agentTells } from './paysay'
 import { own as starts } from './starts'
-import { agentName, agentPrefs, drop, elsewhere, keep, modelOf, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
+import { agentName, agentPrefs, drop, elsewhere, isEarly, keep, modelOf, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
 import { Timer } from './row-tools'
 import { act, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
 import { accountOf, asAccount, type PickAccount } from './accounts'
@@ -24,13 +24,13 @@ import { setUsual, usually } from './works'
 /// restarted. The task may have started all the same, so the message is kept aside as after a crash.
 export async function startMessage(args: Extract<Call, { cmd: 'task.start' }>['args'], hold?: Hold | null) {
   let lost = false
-  const own = (p: Problem) => { if (unanswered(p)) lost = true; else say(p.text) }
+  const own = (p: Problem) => { if (unanswered(p)) lost = true; else say(p.text, { bad: true }) }
   const r = await (async () => {
     if (!hold && scheduledVersion() === null) return tell({ cmd: 'task.start', args }, undefined, own)
     try {
       const call = await (await import('./schedule-review')).review(args, hold ?? null)
       if (call) return tell(call, undefined, own)
-    } catch { say('Couldn’t open the review. Your message is still here') }
+    } catch { say('Couldn’t open the review. Your message is still here', { bad: true }) }
     return null
   })()
   if (lost) say('Savrion restarted while it started this. Your message is kept under New task, so it isn’t sent twice')
@@ -77,8 +77,6 @@ const NoGit = lazy(() => import('./computer').then((m) => ({ default: m.NoGit })
 /// While Savrion is new to you: one line above the box when its agent needs you, and examples under the box.
 type AgentsProps = { chosen: AgentKind; account: string }
 const AgentsAtStart = piece<AgentsProps>(() => import('./firstrun').then((m) => m.AgentsAtStart))
-/// Sent at the first start before its agent was ready.
-const FirstWait = piece<{ chosen: AgentKind; account: string; edit: () => void; text: string; files: string[] }>(() => import('./firstrun').then((m) => m.FirstWait))
 // Its place is kept while its file is read, so the screen doesn't move when it comes.
 const Examples = piece<{ project: string | null }>(() => import('./firstrun').then((m) => m.Examples), () => <div className="fr-ex" aria-hidden><i /><i /><i /></div>)
 
@@ -97,6 +95,22 @@ function draftMode(prior: Setting | undefined, next: Setting): Setting {
   if (prior === 'automatic' || next === 'automatic') return 'automatic'
   return next
 }
+/// Already the chat it becomes: your message, the working line and a box to say more in.
+export const Starting = ({ text, files, at, kind, follow }: { text: string; files: string[]; at: string; kind: AgentKind; follow: { write: (t: string) => void; begin: () => void; end: () => void } }) => <div className="chat" data-part="chat">
+  <div className="chat-mid loading"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={files} />{text}</div></div></div></div>
+  <div className="dock"><div className="busy"><Mark s="work" /><span>Starting {agentName(kind)}</span><small><Timer from={at} /></small></div>
+    <div className="box waits"><textarea autoFocus dir="auto" aria-label="Follow-up draft" placeholder={`Say more while ${agentName(kind)} works`}
+      onChange={e => follow.write(e.currentTarget.value)}
+      onCompositionStart={() => follow.begin()}
+      onCompositionEnd={e => { follow.write(e.currentTarget.value); follow.end() }}
+      onBlur={() => follow.end()}
+      onKeyDown={e => {
+        if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+        e.stopPropagation()
+        if (!e.shiftKey) e.preventDefault()
+      }} /></div>
+  </div>
+</div>
 function StartForm({ reset }: { reset: () => void }) {
   useSchedule()
   const w = useWorld(), v = useView()
@@ -107,9 +121,10 @@ function StartForm({ reset }: { reset: () => void }) {
   useEffect(() => { if (v.at === 'new' && v.project !== undefined && !draftDestination()) setPid(v.project) }, [v])
   useLayoutEffect(() => { drop.folder = (folder) => { void tell({ cmd: 'project.add', args: { folder } }).then((r) => { if (r?.is === 'project') setPid(r.project.id) }); return true }; return () => { drop.folder = undefined } }, [pid])
   // The very first time: no folder and no chat yet.
-  const p = w.projects.get(pid), first = w.ready && !w.projects.size && ![...w.tasks.values()].some((t) => !t.deleted)
+  // A message that waits for its agent isn't one yet.
+  const p = w.projects.get(pid), made = [...w.tasks.values()].filter((t) => !t.deleted && !isEarly(t.id)), first = w.ready && !w.projects.size && !made.length
   // No task made here yet: chats brought over from Claude Code or Codex don't count.
-  const intro = w.ready && ![...w.tasks.values()].some((t) => !t.deleted && !t.put?.from)
+  const intro = w.ready && made.every((t) => t.put?.from)
   const [greet, setGreet] = useState(() => !keep.get('greeted', false)), hi = first && greet
   const [once, setOnce] = useState(''), how = p ? works[p.id] ?? usually(p.id) ?? p.works ?? 'folder' : 'alone'
   useSignal(agentPrefs.s)
@@ -170,18 +185,12 @@ function StartForm({ reset }: { reset: () => void }) {
   const now: Choice = missingModel || missingEffort || waiting ? choice : { agent: kind, model: m?.id ?? null, effort: choice.effort && m?.efforts.includes(choice.effort) ? choice.effort : startEffort(kind, m), setting: choice.setting }
   // Send without being signed in: the card above the box says it, not a message that lies over the choice below.
   const [pressed, setPressed] = useState(0)
-  // Sent at the first start before its agent was ready: the message stands as the first message of a chat, with the one
-  // thing to do under it, and goes by itself once the agent is ready. The box keeps it meanwhile, out of sight, so that
-  // Edit message, a restart and a failed start all find it there.
-  const [early, setEarly] = useState<{ text: string; files: string[] } | null>(null)
   const unavailable = w.ready && pid && !p ? 'This project is unavailable. Choose a folder or No folder.'
     : !w.agents.length ? pressed ? 'No agents are ready yet. Your message stays here.' : null
     : !info || !on(info) ? `${agentName(kind)} is unavailable. Choose another agent in the model menu.`
     : missingAccount ? 'This account is unavailable. Choose again in the model menu.'
     : missingModel && !bad ? 'This model is unavailable. Choose another model.'
     : missingEffort && !bad ? 'This effort is unavailable. Choose a model or effort again.' : null
-  // Ready now: the message that waited goes, the way Enter sends it.
-  useEffect(() => { if (early && info && !bad && !unavailable) act.send?.() }, [early, info, bad, unavailable])
   const change = (c: Partial<Choice>) => { const n = { ...now, ...c }; setPicked(c.setting ? picked ?? 'mode' : 'agent'); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }
   // A second agent for the same message. Only while it can work, and isn't the first one again.
   const [second, setSecond] = useState<Also | null>(null), sa = second && w.agents.find((a) => a.kind === second.agent)
@@ -198,24 +207,9 @@ function StartForm({ reset }: { reset: () => void }) {
   if (hi) return <Welcome mode={mode} setting={now.setting} done={(id) => { keep.set('greeted', true); setGreet(false); if (id) setPid(id); setTimeout(() => act.focus?.()) }} />
   // Already the chat it becomes: your message where it stays, at the top, and the box and its working line where they will be.
   // So nothing moves when the task is there and the real chat takes over.
-  if (sent) return <div key="sent" className="chat" data-part="chat">
-    <div className="chat-mid loading"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={sent.files} />{sent.text}</div></div></div></div>
-    <div className="dock"><div className="busy"><Mark s="work" /><span>Starting {agentName(kind)}</span><small><Timer from={sent.at} /></small></div>
-      <div className="box waits"><textarea autoFocus dir="auto" aria-label="Follow-up draft" placeholder={`Say more while ${agentName(kind)} works`}
-        onChange={e => sent.follow.write(e.currentTarget.value)}
-        onCompositionStart={() => sent.follow.begin()}
-        onCompositionEnd={e => { sent.follow.write(e.currentTarget.value); sent.follow.end() }}
-        onBlur={() => sent.follow.end()}
-        onKeyDown={e => {
-          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-          e.stopPropagation()
-          if (!e.shiftKey) e.preventDefault()
-        }} /></div>
-    </div>
-  </div>
+  if (sent) return <Starting key="sent" {...sent} kind={kind} />
   return (<>
-    {early && <FirstWait key="waiting" text={early.text} files={early.files} chosen={kind} account={account} edit={() => { setEarly(null); setTimeout(() => act.focus?.()) }} />}
-    <div className="start" data-part={early ? undefined : 'chat'} hidden={!!early}>
+    <div className="start" data-part="chat">
       <div className="sky low" aria-hidden><div><Planet id="st" w={3600} h={420} top={300} R={1500} k={2} light={isLight()} /></div></div>
       <div className={intro ? 'start-in fr-in' : 'start-in'}>
         {/* The box stands in the same place from the first frame. What comes above it, also later, grows upwards from it. */}
@@ -226,14 +220,18 @@ function StartForm({ reset }: { reset: () => void }) {
           {w.git && !(intro && !p) && <Suspense fallback={null}><NoGit /></Suspense>}
           {also && <TwoLine first={now} also={also} project={p} works={how} drop={() => setSecond(null)} />}{p && <Brings project={p.id} />}{info && agentTells(info) && <PayLine a={info} />}
           {/* Last, right on the box: the one line for the agent of the box, while it needs you. */}
-          {intro && !early && <AgentsAtStart chosen={kind} account={account} />}
+          {intro && <AgentsAtStart chosen={kind} account={account} />}
         </div>
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
-        <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={also ? 'Message both' : p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} also={[also, setSecond]} down
+        <Composer key="new" id="new" unavailable={!info || !!unavailable || (!!bad && !intro)} unready={!!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={also ? 'Message both' : p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} also={[also, setSecond]} down
           lead={<FolderPick p={p} set={setPid} />} under={p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
           send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
-            if (intro && bad && !unavailable && !hold && !also) { setEarly({ text, files }); return false }
+            // At the first start it becomes a chat at once, which goes by itself when its agent is ready (early.tsx).
+            if (intro && bad && !unavailable && !hold && !also) {
+              const { wait } = await import('./early')
+              return wait({ text, files, helper, send: send!, project: p?.id ?? '', works: how, after: afterPlan(mine.setting), ...now, account })
+            }
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
             if (also) {
               const args = { ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
@@ -243,7 +241,6 @@ function StartForm({ reset }: { reset: () => void }) {
             }
             const follow = !hold && scheduledVersion() === null ? followStart() : null
             if (follow) setSent({ text, files, at: new Date().toISOString(), follow })
-            setEarly(null)
             const request = navigationRequest()
             const r = await startMessage({ ...(helper && { subagent_model: helper }), ...(send && { send }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, hold)
             const current = () => view() === v && v.at === 'new' && request === navigationRequest()

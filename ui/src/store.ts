@@ -288,13 +288,20 @@ let link: Link | null = null
 // The desktop reserves numbers from 2^50 up for its own requests.
 let next = 1 + Math.floor(Math.random() * 2 ** 48)
 const waiting = new Map<number, { yes: (r: Reply) => void; no: (p: Problem) => void }>()
-const early: (() => void)[] = []
+const sooner: (() => void)[] = []
 export const shell = () => link
 /// Runs `f` with the window as soon as it is there: at once, or when it connects.
-export const withShell = (f: (l: Link) => void) => { if (link) f(link); else early.push(() => f(link!)) }
+export const withShell = (f: (l: Link) => void) => { if (link) f(link); else sooner.push(() => f(link!)) }
+
+/// A chat whose first message waits until its agent is ready. The engine doesn't have it yet, so early.tsx answers for it.
+/// `was`: the tasks such chats became, for a list that shouldn't show them as new.
+export const isEarly = (id: Id) => id[0] === '~'
+export const early: { f?: (call: Call) => Promise<Reply> | undefined; was: Set<Id> } = { was: new Set() }
 
 /// Asks the engine something. Throws a `Problem`.
 export function ask(call: Call): Promise<Reply> {
+  const own = early.f?.(call)
+  if (own) return own
   return new Promise((yes, no) => {
     const id = next++
     waiting.set(id, { yes, no: (p) => {
@@ -306,7 +313,7 @@ export function ask(call: Call): Promise<Reply> {
       ).then(yes, no)
     } })
     const go = () => link!.send({ id, ...call })
-    if (link) go(); else early.push(go)
+    if (link) go(); else sooner.push(go)
   })
 }
 
@@ -421,4 +428,4 @@ function remember() {
 }
 export function recall() { const w = keep.get<World | null>('world', null); if (w) fill(w) }
 
-export function use(l: Link) { link = l; l.attach(receive); l.onDrop((f, o, folder, at) => { if (at) drop.at?.(...at); drop.f?.(folder && drop.folder?.(folder) ? null : f, o) }); for (const f of early.splice(0)) f() }
+export function use(l: Link) { link = l; l.attach(receive); l.onDrop((f, o, folder, at) => { if (at) drop.at?.(...at); drop.f?.(folder && drop.folder?.(folder) ? null : f, o) }); for (const f of sooner.splice(0)) f() }

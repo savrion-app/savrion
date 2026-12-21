@@ -19,7 +19,7 @@ pub struct Choices {
     tray: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Key {
     Enabled,
@@ -141,25 +141,57 @@ pub fn notification_sounds(edit: Option<Edit>) -> Result<Option<Choices>, String
     .map(Some)
 }
 
+/// Whether the user turned the sound of this on.
+fn wanted(data: &Path, key: Key) -> bool {
+    FAILED.lock().is_ok_and(|failed| {
+        if failed.as_ref().is_some_and(|p| p.profile == data) {
+            return false;
+        }
+        let s = read(data).unwrap_or_default();
+        s.enabled
+            && match key {
+                Key::Enabled => false,
+                Key::Asked => s.asked,
+                Key::Done => s.done,
+                Key::Failed => s.failed,
+                Key::Automation => s.automation,
+                Key::Tray => s.tray,
+            }
+    })
+}
+
+/// The page shows a message inside the window about these. One sound for all of them, the one that a notification makes.
+/// Not in tests.
+#[tauri::command]
+pub fn news_sound(kinds: Vec<Key>) {
+    let data = crate::place::data();
+    if crate::test_place().is_none() && kinds.iter().any(|k| wanted(&data, *k)) {
+        play();
+    }
+}
+
+#[cfg(windows)]
+fn play() {
+    use windows_sys::Win32::Media::Audio::{
+        PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT, SND_SYSTEM,
+    };
+    let name: Vec<u16> = "Notification.Default".encode_utf16().chain([0]).collect();
+    // SAFETY: the name ends with a 0. An alias is looked up before this returns, also when it plays on.
+    unsafe {
+        PlaySoundW(
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            SND_ALIAS | SND_ASYNC | SND_NODEFAULT | SND_SYSTEM,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn play() {}
+
 /// Both the real notification and the silent test log use the same XML.
 pub fn apply(data: &Path, key: Key, xml: String, first: bool) -> String {
-    let yes = first
-        && FAILED.lock().is_ok_and(|failed| {
-            if failed.as_ref().is_some_and(|p| p.profile == data) {
-                return false;
-            }
-            let s = read(data).unwrap_or_default();
-            s.enabled
-                && match key {
-                    Key::Enabled => false,
-                    Key::Asked => s.asked,
-                    Key::Done => s.done,
-                    Key::Failed => s.failed,
-                    Key::Automation => s.automation,
-                    Key::Tray => s.tray,
-                }
-        });
-    if yes {
+    if first && wanted(data, key) {
         xml
     } else {
         xml.replacen("</toast>", r#"<audio silent="true"/></toast>"#, 1)
@@ -192,6 +224,8 @@ mod tests {
             let on = edit(data, key, true, current.revision).unwrap();
             assert!(edit(data, key, false, current.revision).is_err());
             for other in events {
+                // The message inside the window makes its sound for the same choices.
+                assert_eq!(wanted(data, other), key == other);
                 assert_eq!(apply(data, other, xml.into(), true) == xml, key == other);
                 assert!(apply(data, other, xml.into(), false).contains("silent"));
             }

@@ -79,6 +79,8 @@ impl Worker {
             // Both are in the copy already, so it goes on with those.
             Some(SolveStage::Working | SolveStage::Left) => {
                 let words = self.task.solve.as_ref().map(|s| words(s, true));
+                // The agent can end without a change, and then the same files have to be judged again.
+                self.solving.judged = None;
                 self.set_stage(SolveStage::Working);
                 self.say_solve(words.unwrap_or_default(), text)?;
             }
@@ -270,8 +272,12 @@ impl Worker {
                 self.task.solve = None;
                 return drop(self.publish());
             }
-            // The merge looks too, so nothing goes wrong by this.
-            Err(p) => return self.state(self.task.state, Some(p)),
+            // Such as a file that another program held for a moment. Nobody knows yet, so the next count judges these
+            // files again: until then nothing of this task can merge.
+            Err(p) => {
+                self.solving.judged = None;
+                return self.state(self.task.state, Some(p));
+            }
         };
         let before = std::mem::replace(&mut solve.files, judged.files);
         for (f, says) in solve.files.iter_mut().zip(says) {
@@ -679,5 +685,31 @@ mod tests {
         let t = words(&s, true);
         assert!(!t.contains("- `a`") && t.contains("- `b`"));
         assert!(t.contains("Not solved yet: Two of it."));
+    }
+}
+
+#[cfg(test)]
+mod looks {
+    use super::*;
+
+    fn working() -> (tempfile::TempDir, Worker) {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, ..) = super::super::tests::worker(tmp.path());
+        w.task.solve = Some(Solve {
+            stage: SolveStage::Working,
+            ..first("main".into())
+        });
+        (tmp, w)
+    }
+
+    #[test]
+    fn a_look_that_failed_is_done_again() {
+        let (_tmp, mut w) = working();
+        w.judged("these files".into(), Err(problem("In use.", None)));
+        assert_eq!(w.stage(), Some(SolveStage::Working));
+        assert_eq!(
+            w.solving.judged, None,
+            "else it says forever that the agent works on it"
+        );
     }
 }

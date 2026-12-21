@@ -14,7 +14,7 @@ const s = new Signal()
 const read = () => new Promise<boolean | null>((y) => withShell((l) => void l.startup().then((x) => { now = x; s.fire(); y(x) }, () => { now = null; s.fire(); y(null) })))
 /// Read again each time, because it can be switched off outside Savrion too.
 export function useStartup() { useSignal(s); useEffect(() => { void read() }, []); return now }
-export const setStartup = (on: boolean) => new Promise<boolean>((y) => withShell((l) => void l.setStartup(on).then(() => true, () => { say('Couldn’t change startup. Check your computer’s sign-in settings and try again.'); return false }).then((ok) => { void read(); y(ok) })))
+export const setStartup = (on: boolean) => new Promise<boolean>((y) => withShell((l) => void l.setStartup(on).then(() => true, () => { say('Couldn’t change startup. Check your computer’s sign-in settings and try again.', { bad: true }); return false }).then((ok) => { void read(); y(ok) })))
 
 /// After an automation was switched on.
 export async function offerStartup(x: Starts) {

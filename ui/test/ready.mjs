@@ -42,6 +42,8 @@ await withEdge(async (p) => {
     assert.match(await steps(), /ENOTFOUND[\s\S]*The task goes on without it, and Claude knows/)
     await by('.ready .more', 'Show all'); await until(p, has('npm verbose cli'), 'all of the output')
     await by('.ready-a .b', 'Try again'); await until(p, has('Tries again when Claude is done'), 'it waits for the agent'); await by('.ready-a .b', 'Don’t'); await until(p, `${has('The task goes on without it')}`, 'taken back')
+    // Also while the agent waits for an answer: its turn isn't over then.
+    await until(p, `document.querySelector('.card .answer')`, 'its question'); await by('.ready-a .b', 'Try again'); await until(p, has('Tries again when Claude is done'), 'it waits for the agent and your answer')
   })
   await test('a script that changed is shown whole and asks again; code of someone else never counts for all tasks', async () => {
     await start('full&copies&newscript'); await until(p, has('has changed. Run it?'), 'asks again'); assert.match(await text(), /scripts\/setup\.sh[\s\S]*pnpm db migrate --env test[\s\S]*node scripts\/make-types\.js/)

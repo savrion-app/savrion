@@ -104,7 +104,7 @@ function Read({ l, back }: { l: Line; back?: () => void }) {
   const change = (n: Point[]) => {
     setPoints(n)
     if (keep.set(k, n)) unsaved.delete(k)
-    else { unsaved.set(k, n); say('Points are only saved in this window. Copy them before closing.') }
+    else { unsaved.set(k, n); say('Points are only saved in this window. Copy them before closing.', { bad: true }) }
   }
   const { picked, yours, removed, rewritten } = classify(now, page?.points ?? [])
   const [approved, approve] = useState(''), review = JSON.stringify([revision, now])
@@ -127,8 +127,8 @@ function Read({ l, back }: { l: Line; back?: () => void }) {
   useEffect(() => { const x = setTimeout(() => setPart({ is: 'issue', number: i.number, picked }), part ? 400 : 0); return () => clearTimeout(x) }, [selection])
   const start = () => {
     const current = hubs.get(g.project)
-    if (!revision || !page || current?.problem || revision !== issueRevision(current, i.number) || !matchesIssue(current, i.number, page)) { say('Refresh the issue and check the GitHub account first.'); return }
-    if (needs || removed || !quote || !requested) { say('Check the points and wait for the GitHub quote.'); return }
+    if (!revision || !page || current?.problem || revision !== issueRevision(current, i.number) || !matchesIssue(current, i.number, page)) { say('Refresh the issue and check the GitHub account first.', { bad: true }); return }
+    if (needs || removed || !quote || !requested) { say('Check the points and wait for the GitHub quote.', { bad: true }); return }
     // Rejected keyboard submissions must not lock the next approved click.
     once(async () => {
       const text = `Solve issue #${i.number}.${picked.length ? ` It’s done when ${picked.length === 1 ? 'the point I picked from it is' : `the ${picked.length} points I picked from it are`} true.` : ''}${yours.length ? `\n\n${picked.length ? 'And also' : 'Done'} when:\n${yours.map((x) => `- ${x}`).join('\n')}` : ''}`

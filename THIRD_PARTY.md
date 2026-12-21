@@ -15,6 +15,7 @@ The Windows app uses unchanged [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/)
 | More logos in the same file, each from its maker, December 2026 | Auggie: [ACP registry `auggie/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/auggie/icon.svg). Factory Droid: [ACP registry `factory-droid/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/factory-droid/icon.svg). crow-cli: [ACP registry `crow-cli/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/crow-cli/icon.svg). Corust Agent: [ACP registry `corust-agent/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/corust-agent/icon.svg). Stakpak: [ACP registry `stakpak/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/stakpak/icon.svg), in the teal of [its GitHub picture](https://github.com/stakpak). IBM Bob: [bob.ibm.com/icon.svg](https://bob.ibm.com/icon.svg). Kimchi: the mark of [`.github/assets/kimchi-logo.svg`](https://github.com/getkimchi/kimchi/blob/main/.github/assets/kimchi-logo.svg). VT Code: [`resources/icons/vtcode-mark.svg`](https://github.com/vinhnx/VTCode/blob/main/resources/icons/vtcode-mark.svg). Autohand: [`assets/autohand-mark.svg`](https://github.com/autohandai/code-cli/blob/main/assets/autohand-mark.svg). Harn: [`website/src/components/Logo.tsx`](https://github.com/burin-labs/harn/blob/main/website/src/components/Logo.tsx). Aider: traced from [`aider/website/assets/icons/apple-touch-icon.png`](https://github.com/Aider-AI/aider/blob/main/aider/website/assets/icons/apple-touch-icon.png). Open Interpreter: [openinterpreter.com/icon.svg](https://www.openinterpreter.com/icon.svg), a plain circle | ACP registry: Apache-2.0. Kimchi, VT Code, Autohand, Harn and Aider: Apache-2.0, the licence of their repository. Bob and Open Interpreter: no licence stated. For the drawing only; each mark stays a trademark of its owner, see below. Scaled to a 24 box. Autohand's rings are drawn a little thicker so they show at 14 px. Bob's visor fade is simplified to one colour |
 | Git logo in `ui/src/computer.tsx` | [Jason Long](https://git-scm.com/community/logos) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), adapted to inline SVG |
 | Marks of services on the Plugins screen, `ui/src/brands.ts` | [Simple Icons](https://simpleicons.org) 16.41.0 | [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). Each mark stays a trademark of its owner, see below |
+| Marks with colours of their own on the Plugins screen, `ui/src/marks.ts`, each from its maker, December 2026 | Gmail, Google Drive, Calendar, Docs, Sheets and Slides: the 2026 marks on [workspace.google.com](https://workspace.google.com/products/gmail/) (`gstatic.com/images/branding/productlogos/gmail_2026` and so on). Google Chrome and Google Maps: `fonts.gstatic.com/s/i/productlogos`. Playwright: [playwright.dev/img/playwright-logo.svg](https://playwright.dev/img/playwright-logo.svg). Figma: [its app icon](https://static.figma.com/app/icon/2/favicon.svg). Supabase: [supabase.com/favicon/favicon.svg](https://supabase.com/favicon/favicon.svg). Slack: the mark in the header of [slack.com](https://slack.com). GitLab: [press kit](https://about.gitlab.com/press/press-kit/). Hugging Face: [huggingface.co/brand](https://huggingface.co/brand). Shopify: [brand assets](https://www.shopify.com/brand-assets). Firebase: [brand guidelines](https://firebase.google.com/brand-guidelines). PostHog: [posthog.com/brand/posthog-logomark.svg](https://posthog.com/brand/posthog-logomark.svg). Obsidian: [obsidian.md/images/obsidian-logo-gradient.svg](https://obsidian.md/images/obsidian-logo-gradient.svg). Cloudflare: [cloudflare.com/logo.svg](https://www.cloudflare.com/logo.svg). Jira, Confluence and Trello: [atlassian.design](https://atlassian.design/foundations/logos). Context7: [its repository](https://github.com/upstash/context7/tree/master/public). Airtable: the Simple Icons drawing in the colours of [airtable.com/favicon.ico](https://www.airtable.com/favicon.ico) | No licence stated for most; Context7 MIT. For the drawing only; each mark stays a trademark of its owner, see below. Numbers rounded and spare parts left out |
 | SQLite, inside `libsqlite3-sys` | [SQLite](https://sqlite.org/copyright.html) | Public domain |
 | Zstandard, inside `zstd-sys` | [Meta](https://github.com/facebook/zstd) | BSD-3-Clause |
 | WebView2 loader, inside `webview2-com-sys` | [Microsoft](https://www.nuget.org/packages/Microsoft.Web.WebView2) | BSD-3-Clause |
@@ -310,7 +311,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [zstd-safe](https://github.com/gyscos/zstd-rs) 7.4.2 | BSD-3-Clause |
 | [zstd-sys](https://github.com/gyscos/zstd-rs) 2.2.0+zstd.1.6.0 | BSD-3-Clause AND BSD-2-Clause |
 
-**In the Mac and Linux app: 123**
+**In the Mac and Linux app: 124**
 
 | Package | Licence |
 | --- | --- |
@@ -403,6 +404,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [objc2-io-surface](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-quartz-core](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-uniform-type-identifiers](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| [objc2-user-notifications](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-web-kit](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [ordered-stream](https://github.com/danieldg/ordered-stream) 0.2.0 | MIT OR Apache-2.0 |
 | [p256](https://github.com/RustCrypto/elliptic-curves) 0.14.0 | Apache-2.0 OR MIT |
@@ -438,7 +440,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [zvariant_derive](https://github.com/z-galaxy/zbus/) 5.15.1 | MIT |
 | [zvariant_utils](https://github.com/z-galaxy/zbus/) 4.2.0 | MIT |
 
-**Only for building and testing: 96**
+**Only for building and testing: 95**
 
 | Package | Licence |
 | --- | --- |
@@ -477,7 +479,6 @@ The list covers the default Rust features and the interface lockfile. The option
 | [objc2-core-location](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-core-text](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [objc2-ui-kit](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| [objc2-user-notifications](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | [phf_codegen](https://github.com/rust-phf/rust-phf) 0.14.0 | MIT |
 | [pkg-config](https://github.com/rust-lang/pkg-config-rs) 0.3.34 | MIT OR Apache-2.0 |
 | [r-efi](https://github.com/r-efi/r-efi) 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |

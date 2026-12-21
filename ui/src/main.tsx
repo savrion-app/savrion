@@ -5,23 +5,24 @@ import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
 import { Said } from './quotes'
-import { Busy, ChatView, History, Queue, Todo } from './chat'
+import { Busy, ChatView, colours, History, Panel, Queue, Todo } from './chat-parts'
 import { hearPages } from './browse'
 import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
 import { Chips } from './files'
 import { part, piece } from './part'
 import { Menu } from './kit/kit'
+// Of the code in a message (md.tsx). In the first styles, or a chat would wait for them before its own file is even asked for.
+import './codebox.css'
 import { readLists } from './composer'
 import { Speak, TaskTitle, TitleBar, Toast } from './frame'
 import { useKeys } from './keys'
 import { connect, watchWindows } from './link'
-import { colours } from './md'
 // Its styles are needed for the first picture; the movement itself comes a moment later, in a file of its own.
+import './where.css'
 import './motion.css'
 import { search, sSearch, toggle } from './nav'
 import { laterBox } from './putaway'
-import { Panel } from './panel'
 import { DiffBox } from './row-tools'
 import { NewTask } from './start'
 import { FeedbackHost } from './feedback-open'
@@ -48,7 +49,9 @@ const LaterBox = part(() => import('./later').then((m) => m.default))
 function Shelf() { useSignal(laterBox.s); return laterBox.of ? <Suspense fallback={null}><LaterBox key={laterBox.of.join()} /></Suspense> : null }
 const FindInChat = ({ id }: { id: string }) => <Suspense fallback={null}><FindLater id={id} /></Suspense>, RightClick = () => <Suspense fallback={null}><MenusLater /></Suspense>, Shortcuts = () => <Suspense fallback={null}><KeysLater /></Suspense>
 // Pieces of a chat that not every chat shows. They are read with the rest, and a chat that opens before that waits for them.
-const pieces = [TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Queue, Todo, Busy]
+const pieces = [ChatView, TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Queue, Todo, Busy]
+// A chat is what people open first, so its files come before the other screens.
+const warmChat = () => { for (const p of [{ wait: History.read }, ...pieces]) p.wait()?.catch(() => {}) }
 // `data-parts` tells the tests that every screen can be drawn at once.
 // A window with one chat only reads what it can show.
 // Warm chat first once the composer has painted. Opening or restoring a chat can still request its pieces immediately.
@@ -110,15 +113,20 @@ begin()
 // What was kept can come from another version. Without it the window starts like new, and the engine sends everything again.
 try { recall(); reopen() } catch (e) { console.warn(e) }
 afterStart(document.getElementById('root')!, () => view().at === 'new', preload,
-  mine ? undefined : () => void import('./appicon').then((m) => m.follow()))
+  mine ? undefined : () => void import('./appicon').then((m) => m.follow()), warmChat)
 requestIdleCallback(() => void import('./motion').then((m) => m.beginMotion()), { timeout: 1000 })
 async function draw() {
+  // Messages that wait for their agent go on waiting.
+  if (!mine && keep.get('early', null)) await import('./early').catch(() => {})
   if (!mine && keep.get('draft:interrupted', null)) {
-    try { (await import('./follow-start')).recoverInterrupted() } catch { say('Check the last task before sending again') }
+    try { (await import('./follow-start')).recoverInterrupted() } catch { say('Check the last task before sending again', { bad: true }) }
   }
   createRoot(document.getElementById('root')!).render(<StrictMode><Safe part="whole" name="whole"><App /></Safe></StrictMode>)
 }
 // The screen you left is drawn at once and whole, so its files are read first. That takes a few milliseconds from the disk, and never more than half a second.
-const first = screens.wait?.(view())
+// The rows of a chat are waited for too, so that they don't come after its box.
+const first = view().at === 'chat' ? Promise.all([screens.wait?.(view()), History.read().catch(() => {})]) : screens.wait?.(view())
+// md.tsx needs its reader the moment it is there, so that an answer isn't shown as plain paragraphs first.
+void import('./reader').catch(() => {})
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
-void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })
+void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })

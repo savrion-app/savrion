@@ -246,7 +246,11 @@ impl Window {
             let tasks: Vec<_> = self
                 .tasks
                 .values()
-                .map(|t| (&t.title, t.setting, t.state))
+                .map(|t| {
+                    (
+                        &t.title, t.setting, t.state, &t.problem, &t.keeping, &t.solve,
+                    )
+                })
                 .collect();
             let last: Vec<_> = self.events.iter().rev().take(12).map(|e| &e.body).collect();
             panic!(

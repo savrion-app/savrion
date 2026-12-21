@@ -42,9 +42,9 @@ async function openOne(task: Task, o: { split?: boolean; run?: string } = {}) {
     s.panes = o.split ? [...s.panes, id] : [id]; s.on = id; s.agent = false; tabs.focus = 'term'
     sTerms.fire(); sShows.fire()
     if (o.run) { const l = await load(); l.screenOf(id, task.id, true).type(o.run + '\r') }
-  } catch (e) { const p = e as Problem; say(p.text ?? 'The terminal didn’t open') }
+  } catch (e) { const p = e as Problem; say(p.text ?? 'The terminal didn’t open', { bad: true }) }
 }
-function shut(id: Id) { ask({ cmd: 'term.close', args: { term: id } }).catch((e: Problem) => say(e.text)) }
+function shut(id: Id) { ask({ cmd: 'term.close', args: { term: id } }).catch((e: Problem) => say(e.text, { bad: true })) }
 hears.add((c) => { if (c?.is === 'term_gone') for (const [task, s] of shows) if (s.panes.includes(c.id)) { const i = s.panes.indexOf(c.id); s.panes = s.panes.filter((x) => x !== c.id); if (s.on === c.id) { s.on = s.panes[Math.max(0, i - 1)] ?? null
   // The keyboard goes to the one that is left. When there is none, no new one opens by itself.
   if (mine(task).length) tabs.focus = 'term' } sShows.fire() } })
@@ -103,7 +103,7 @@ function Pane({ id, task, on, several, split, again, rename }: { id: Id; task: T
   useLayoutEffect(() => {
     if (!s) return
     s.ears = {
-      web: (url) => { if (/^https?:\/\//i.test(url)) { if (openHere(url)) return; if (asksFirst(url)) setQ({ web: url }); else shell()?.openUrl(url) } }, file: (p, l) => opens.file?.(p, l), find: () => setFinding((n) => n + 1), failed: (p) => say(p.text), paste,
+      web: (url) => { if (/^https?:\/\//i.test(url)) { if (openHere(url)) return; if (asksFirst(url)) setQ({ web: url }); else shell()?.openUrl(url) } }, file: (p, l) => opens.file?.(p, l), find: () => setFinding((n) => n + 1), failed: (p) => say(p.text, { bad: true }), paste,
     }
     return () => { s.ears = null }
   })

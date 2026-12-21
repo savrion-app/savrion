@@ -1869,6 +1869,9 @@ export type SetupScript = { path: string, text: string, };
 
 export type SetupWhat = "code" | "files" | "packages" | "own";
 
+/**
+ * A name that starts with `/` is a command of the agent itself, which goes at the start of a message as it is.
+ */
 export type Skill = { name: string, about: string, };
 
 /**

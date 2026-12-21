@@ -186,7 +186,7 @@ export function Edit({ a, from, back }: { a: Automation | null; from?: AutoPlan;
 
   const missing = !d.text.trim() ? 'Write what the agent should do' : !p ? 'Choose a project' : d.first !== null && !d.first.trim() ? 'Write the command that looks first' : null
   const save = (on: boolean, then?: (a: Automation) => void) => {
-    if (missing) return say(missing)
+    if (missing) return say(missing, { bad: true })
     once(async () => {
       const r = await tell({ cmd: 'auto.set', args: { id: a?.id ?? null, plan: { ...d, first: d.first?.trim() || null, name: d.name.trim() || nameOf(d.text), after_plan: d.setting === 'plan_first' ? a?.plan.after_plan ?? afterPlan(own.of(d.project).setting) : null }, on } })
       if (r?.is !== 'auto') return
@@ -244,7 +244,7 @@ function Side({ a, d, week, next, changed }: { a: Automation | null; d: AutoPlan
     <h2>{head[0]}</h2><p>{head[1]}</p>
     {a && !changed && a.plan.starts.on === 'github' && <Asks a={a} />}
     {a && !r && a.waiting > 0 && <p>{a.waiting === 1 ? 'One run waits' : `${a.waiting} runs wait`}</p>}
-    {r && <><h3>Now</h3><button type="button" className="au-h" aria-disabled={!t || undefined} onClick={() => t && openTask(t)}><Mark s={r.state === 'waiting' ? 'ask' : 'work'} /><span><b title={r.text}>{r.state === 'waiting' ? line(r.text) || 'Waits for your answer' : r.state === 'looking' ? 'Looks if there is work' : 'Works'}</b><small>since {listed(r.began)}{t ? ', open its task' : ''}{a!.waiting > 0 ? `. ${a!.waiting === 1 ? 'One more run waits' : `${a!.waiting} more runs wait`}` : ''}</small></span></button></>}
+    {r && <><h3>Now</h3><button type="button" className="au-h" aria-disabled={!t || undefined} onClick={() => t && openTask(t)}><Mark s={r.state === 'waiting' ? 'ask' : 'work'} /><span><b title={r.text}>{r.state === 'waiting' ? line(r.text) || 'Waits for your answer' : r.state === 'looking' ? 'Looking for work' : 'Working now'}</b><small>since {listed(r.began)}{t ? ', open its task' : ''}{a!.waiting > 0 ? `. ${a!.waiting === 1 ? 'One more run waits' : `${a!.waiting} more runs wait`}` : ''}</small></span></button></>}
     {free > 0 && runs && <div className="au-cost"><Ring p={(free / runs.length) * 100} z={40} w={4}>{free}</Ring><span><b>{free} of {count(runs.length, 'run')} cost nothing</b><small>The command found nothing to do</small></span></div>}
     {week && d.starts.on !== 'hand' && <><h3>{n ? `Last week it would have started ${n === 1 ? 'once' : `${n} times`}` : 'Last week it wouldn’t have started'}</h3>
       {week.note && n > 0 && <p className="dim">{week.note}</p>}

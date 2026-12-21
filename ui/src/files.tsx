@@ -1,18 +1,16 @@
 import { createRoot, type Root } from 'react-dom/client'
 import type { ChipsProps } from './chips'
-import { base, fileIcon, Icon } from './kit/kit'
+export { chatPictures, isShot, openInChat, picOf, Thumb } from './pictures'
+import { base, fileIcon } from './kit/kit'
 import { piece } from './part'
-import { learn } from './pics'
-import type { Item, Row } from './rows'
 import { shownName } from './shown'
 import { shell, Signal, useSignal } from './store'
-import type { Step } from './types'
 
 /// Files that go with a message. Agents read them by their path, so what was pasted is saved as a file first.
 
 /// Pictures that were pasted in this window, at once. Everything else comes through the window's own address for pictures.
 export const pasted = new Map<string, string>()
-const isPicture = (p: string) => fileIcon(p) === 'image'
+export const isPicture = (p: string) => fileIcon(p) === 'image'
 /// `task`: a step's file in that task's copy. Null: the window may not show it, so it's only a name.
 export const source = (p: string, task?: string) => (isPicture(p) ? (task === undefined && pasted.get(p)) || shell()?.picture(p, task) || null : null)
 
@@ -41,33 +39,6 @@ export function showPictures(list: Pic[], at: number) {
   })
 }
 export const openIn = (list: Pic[], p: Pic) => { const at = list.findIndex((x) => x.src === p.src); showPictures(at < 0 ? [p] : list, Math.max(0, at)) }
-
-/// A small picture. When it can't be loaded, its name and a quiet note instead, never a broken picture.
-export function Thumb({ p, open, className }: { p: Pic; open?: () => void; className?: string }) {
-  useGone()
-  if (!shows(p)) return <span className="pic-no" title={shownName(p.path)}><Icon n="image" z={14} /><span>{p.name}</span><small>{p.src ? 'can’t be loaded' : 'not shown here'}</small></span>
-  // The viewer is read as soon as there is something to open with it.
-  void loadViewer()
-  const img = <img src={p.src!} alt={p.name} draggable={false} loading="lazy" onError={() => fail(p.src!)} />
-  return open ? <button type="button" className={className ?? 'pic-t'} title={shownName(p.path)} aria-label={`Open ${p.name}`} onClick={open}>{img}</button> : img
-}
-
-/// A step with a picture in the chat: one that the agent made, or how the page in the browser tab looked after it.
-export const isShot = (it: { step: Step; state: string }) => (it.step.kind === 'picture' || it.step.kind === 'page') && it.state === 'ok'
-/// The picture of a step. One of the page is in Savrion's own folder, at a place that Savrion chose, and the other ones are in the copy of the task.
-export function picOf(s: Step, task: string): Pic { if (s.kind !== 'page') return pic(s.file!, task); learn(s.file!); return pic(s.file!) }
-/// What stands with a step or in an answer: what came from a tool, and the picture of the step itself.
-export const picsOf = (x: Item | Row, task: string): Pic[] => [...(x.k === 'step' && isShot(x) && x.step.file ? [picOf(x.step, task)] : []), ...((x.k === 'step' ? x.pics : x.k === 'pics' ? x : null)?.files ?? []).map((f) => pic(f))]
-/// Every picture of a chat that can be shown, in order: yours and the agent's. The viewer goes from one to the next.
-export const openInChat = (rows: Row[], task: string, p: Pic) => openIn(chatPictures(rows, task), p)
-export function chatPictures(rows: Row[], task: string): Pic[] {
-  const out: Pic[] = []
-  for (const r of rows) {
-    if (r.k === 'me') for (const f of r.files) { if (isPicture(f)) out.push(pic(f)) }
-    else for (const x of r.k === 'work' ? r.items : [r]) out.push(...picsOf(x, task))
-  }
-  return out.filter(shows)
-}
 
 /// The chips of a message come in a file of their own. A chat that opens waits for them.
 export const Chips = piece<ChipsProps>(() => import('./chips').then((m) => m.Chips))

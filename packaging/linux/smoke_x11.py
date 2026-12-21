@@ -61,7 +61,7 @@ def private_display(stack, root, env):
 
 def mapped(pid, settings):
     result = sp.run(['/usr/bin/xdotool', 'search', '--all', '--onlyvisible', '--pid', str(pid),
-                     '--name', '^Savrion$'], timeout=4, stdout=sp.PIPE, stderr=sp.PIPE,
+                     '--name', '(^| - )Savrion$'], timeout=4, stdout=sp.PIPE, stderr=sp.PIPE,
                     env=settings['env'], cwd=settings['cwd'], stdin=sp.DEVNULL)
     if result.returncode == 1 and not result.stdout and not result.stderr:
         return False

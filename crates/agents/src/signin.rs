@@ -3,7 +3,7 @@
 //! it ends. Its page is shown too, for when no browser opened, and a code from that page goes straight to the program.
 //! Nothing of this is written down, and we never see the password, the key or the files it makes.
 
-use crate::job::command;
+use crate::job::command_apart;
 use protocol::{AgentKind, Problem, ProblemKind};
 use std::path::Path;
 use std::process::Stdio;
@@ -66,14 +66,15 @@ async fn wait(
     mut codes: UnboundedReceiver<String>,
     mut heard: impl FnMut(Waits) + Send,
 ) -> Result<(), Problem> {
-    let mut c = command(exe);
+    let mut c = command_apart(exe);
     crate::accounts::give(&mut c, env);
     c.args(args)
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // Not in a job that ends everything it started: the browser can be one of those.
+    // Not in a job that ends everything it started, and without the mark for the next engine: the browser can be one of
+    // those.
     let mut child = c.spawn().map_err(|e| Problem {
         detail: Some(e.to_string()),
         ..no(ProblemKind::Other, "The sign-in couldn't start.")

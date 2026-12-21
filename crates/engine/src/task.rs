@@ -3875,6 +3875,8 @@ impl Worker {
             )));
         }
         if let Some(p) = self.has_pull().or_else(|| self.unsolved()) {
+            // The last look may have failed, and nothing else would look again.
+            self.count_if_copied();
             return to.reply(Err(p));
         }
         let Some(project) = self.e.hub.project(&self.task.project) else {

@@ -84,7 +84,7 @@ function Waiting({ task, q, run, grip, lift, when }: { task: Task; q: Queued; ru
       editing.delete(left)
       if (!left.current) return
       if (!giveBack(task.id, left.current, [])) {
-        say('Couldn’t save your changes. Copy them from this chat before closing the window')
+        say('Couldn’t save your changes. Copy them from this chat before closing the window', { bad: true })
         return
       }
       say(q.schedule ? 'Your unsaved changes are in the box' : 'The agent already has the old message. Your new words are in the box')

@@ -8,8 +8,17 @@ use tokio::process::{Child, Command};
 /// The only place that makes a command. Without this flag a program without a console, such as our window,
 /// opens a terminal on the screen for every program it starts. Their children share the hidden console.
 ///
-/// On Linux and macOS it leads a process group of its own, with all it starts: that is its [`Job`].
+/// On Linux and macOS it leads a process group of its own, with all it starts: that is its [`Job`]. It also gets the mark
+/// by which the next engine finds what is left of it after a crash (`leftovers.rs`).
 pub fn command(program: impl AsRef<OsStr>) -> Command {
+    let mut c = command_apart(program);
+    crate::leftovers::mark(&mut c);
+    c
+}
+
+/// For a program that can open something of the user, such as the browser at a sign-in. It gets no [`Job`] and no mark:
+/// that browser may be the one the user goes on with, so it doesn't end with Savrion, nor after a crash.
+pub(crate) fn command_apart(program: impl AsRef<OsStr>) -> Command {
     #[allow(unused_mut)]
     let mut c = make(program.as_ref());
     #[cfg(unix)]
@@ -18,7 +27,8 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 }
 
 /// For a program that makes a session of its own, such as the shell of a terminal: `setsid` refuses a program that
-/// already leads a group.
+/// already leads a group. No mark for the next engine either: what the user starts there is theirs, and a program that
+/// outlives its terminal, such as tmux, was meant to.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn command_for_session(program: impl AsRef<OsStr>) -> Command {
     make(program.as_ref())

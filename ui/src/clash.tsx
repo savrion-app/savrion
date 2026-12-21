@@ -4,7 +4,7 @@ import { GUARD, tell, useOnce } from './ask'
 import { useChecks } from './checks'
 import { GhIcon } from './ghkit'
 import { person } from './github'
-import { AgentLogo, B, Card, count, cx, Icon, Mark } from './kit/kit'
+import { AgentLogo, B, base, Card, count, cx, dir, Icon, Mark } from './kit/kit'
 import { ReadyActs } from './merge'
 import { shown, shownName, shownText } from './shown'
 import { agentName, busy, sAny, useSignal, useWorld, world } from './store'
@@ -24,11 +24,14 @@ const kinds = (k: ClashKind, into: string): string => ({
 })[k]
 const keeps = (k: Kept, into: string): string => ({ both: 'Put together', project: `As in ${into}`, task: 'As this task made it', gone: 'Deleted' })[k]
 
+/// The whole path in one piece. On screen it is in two parts, so a screen reader would hear a gap in it.
+const whole = (f: ClashFile) => (f.from ? `${shownName(f.from)}, now ${shownName(f.path)}` : shownName(f.path))
+
 function Files({ s, task, done }: { s: Solve; task: Task; done?: boolean }) {
   const [all, setAll] = useState(false), into = shownText(s.into), list = all || s.files.length <= FEW + 2 ? s.files : s.files.slice(0, FEW)
   const line = (f: ClashFile) => <li key={f.path} className={cx(done && 'did')}>
     {done && <Mark s={f.left ? 'warn' : 'ready'} z={14} />}
-    <button type="button" title={f.from ? `${shownName(f.from)}, now ${shownName(f.path)}` : shownName(f.path)} onClick={() => go({ at: 'review', task: task.id, file: f.path })}><code>{shownName(f.path)}</code></button>
+    <button type="button" title={whole(f)} aria-label={whole(f)} onClick={() => go({ at: 'review', task: task.id, file: f.path })}><code><span>{shownName(dir(f.path))}</span><b>{shownName(base(f.path))}</b></code></button>
     <span>{done ? (f.left ? shown(f.left) : f.kept ? (f.kind === 'lock' && f.kept === 'both' ? 'Made again' : keeps(f.kept, into)) : '') : kinds(f.kind, into)}</span>
     {done && !f.left && f.said && <p dir="auto">{shown(f.said)}</p>}</li>
   return <><ul className="cl-f" aria-label="Files that clash">{list.map(line)}</ul>{list.length < s.files.length && <B k="gho" h={26} className="cl-more" onClick={() => setAll(true)}>{count(s.files.length - list.length, 'other file')}</B>}</>

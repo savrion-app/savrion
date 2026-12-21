@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { opens } from './md'
-import { piece } from './part'
+export { Panel } from './chat-parts'
 import { ask, busy, pushed, sFiles, useSignal } from './store'
 import type { FileChange, Problem, Question, Task } from './types'
-import { act, medium, openTab, panelWidth, tabs, useCol } from './ui'
+import { act, openTab, useCol } from './ui'
 
 /// The changed files of a task, read again when its lines change. `from` is a snapshot: only what changed after it.
 /// `state` names exactly this list. A merge says which list you saw, so that nothing goes in that you didn't see.
@@ -44,9 +44,6 @@ export function useOpened(task: Task): Opened | null {
   }, [on])
   return open
 }
-
-/// The panel itself stands in panelview.tsx. Its place is there before it, so that the chat doesn't become narrower when it comes.
-export const Panel = piece(() => import('./panelview').then((m) => m.Panel), ({ task }) => (!medium() && (task.lines.files > 0 || tabs.of.has(task.id)) ? <aside className="panel" style={{ width: panelWidth() }} /> : null))
 
 /// What an agent wants to do, in plain words. It stands in details.tsx, which is only read when you ask for it.
 const More = lazy(() => import('./details'))

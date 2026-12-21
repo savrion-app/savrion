@@ -85,7 +85,7 @@ export async function review(a: First, hold: Hold | null) {
     cancelled = !(await confirm(...details))
     return !cancelled
   })
-  if (!call && !cancelled) say('Check the folder, account, model and time before sending')
+  if (!call && !cancelled) say('Check the folder, account, model and time before sending', { bad: true })
   return call
 }
 
@@ -102,7 +102,7 @@ export async function release(task: Task, q: Queued) {
     return where && { a, where, state }
   }
   const current = get()
-  if (!current) { say('Check the folder, account and model before sending'); return }
+  if (!current) { say('Check the folder, account and model before sending', { bad: true }); return }
   const before = JSON.stringify(current)
   if (!await confirm(current.a, current.where, null, current.state === 'uncertain')) return
   if (before !== JSON.stringify(get())) { say('The task changed. Review it again'); return }

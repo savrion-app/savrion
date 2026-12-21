@@ -7,7 +7,7 @@ import { Gauge } from './kit/gauge'
 import { Planet } from './kit/planet'
 import { OverviewNav } from './nav'
 import { shownName, shownText } from './shown'
-import { agentName, elsewhere, keep, needsYou, onMoment, sAny, shelved, Signal, useSignal, useTask, sWorld, useWorld, wins, world } from './store'
+import { agentName, early, elsewhere, keep, needsYou, onMoment, sAny, shelved, Signal, useSignal, useTask, sWorld, useWorld, wins, world } from './store'
 import { chosen, laterBox } from './putaway'
 import { markOf, remove, rename } from './tasks'
 import { accountName, eachAccount, rateKey, type Seen } from './accounts'
@@ -150,7 +150,7 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
   // Lines that came since the last list, such as a new task or what a fold opens, rise into place. Only for a moment: a line that
   // scrolls into view later just stands there.
   const seen = useRef<{ keys: Set<string> | null; fresh: Set<string>; at: number }>({ keys: null, fresh: new Set(), at: 0 })
-  useMemo(() => { const s = seen.current, keys = new Set(lines.map((l) => l.key)); s.fresh = s.keys ? new Set(lines.filter((l) => !s.keys!.has(l.key)).map((l) => l.key)) : new Set(); s.keys = keys; s.at = performance.now() }, [lines])
+  useMemo(() => { const s = seen.current, keys = new Set(lines.map((l) => l.key)); s.fresh = s.keys ? new Set(lines.filter((l) => !s.keys!.has(l.key) && !early.was.has(l.key)).map((l) => l.key)) : new Set(); s.keys = keys; s.at = performance.now() }, [lines])
   const rise = performance.now() - seen.current.at < 400 ? seen.current.fresh : null
   const n = lines.length, pos = useMemo(() => { const p = new Float64Array(n + 1); for (let i = 0; i < n; i++) p[i + 1] = p[i] + tall[lines[i].k]; return p }, [lines, tall])
   const find = (y: number) => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (pos[m + 1] <= y) a = m + 1; else b = m } return a }

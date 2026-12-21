@@ -806,6 +806,49 @@ async fn a_known_agent_counts_as_asking_until_it_does_a_step_unasked() {
 }
 
 #[tokio::test]
+async fn a_command_that_only_reads_does_not_mark_an_agent_and_any_other_does() {
+    let note = |b: &Body| matches!(b, Body::Note { text } if text.contains("without asking first"));
+    let bin = tempfile::tempdir().unwrap();
+    for (i, setting) in [Setting::AskMe, Setting::Automatic].into_iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = bin.path().join(i.to_string());
+        std::fs::create_dir(&folder).unwrap();
+        let kind = add_as(&format!("own-list-{i}"), &folder, "qwen.exe", "--acp");
+        let mut c = Chat::new(kind, how(dir.path(), setting)).await;
+        let all = c.turn("ran ls\nran ls -la\nran cat a.txt").await;
+        // It's in the chat all the same.
+        assert_eq!(dones(&all).len(), 3);
+        assert!(!all.iter().any(note));
+        assert!(asks_first(kind) && !did_unasked(kind));
+        let all = c.turn("ran ls; rm a.txt").await;
+        assert_eq!(all.iter().filter(|b| note(b)).count(), 1);
+        assert!(!asks_first(kind) && did_unasked(kind));
+        // A look afterwards takes nothing back.
+        c.turn("ran ls").await;
+        assert!(!asks_first(kind) && did_unasked(kind));
+    }
+}
+
+/// Its "read-only" runs commands in a sandbox without asking, so Savrion doesn't take it for a mode that asks.
+#[tokio::test]
+async fn the_read_only_mode_of_codex_acp_is_not_one_that_asks() {
+    let dir = tempfile::tempdir().unwrap();
+    let kind = add("codex-modes", "--codex-modes");
+    for setting in [Setting::AskMe, Setting::Automatic] {
+        let mut c = Chat::new(kind, how(dir.path(), setting)).await;
+        c.send("sneak s.txt", When::WhenDone);
+        let problem = c.gone().await.unwrap();
+        assert!(problem.text.contains("can't be set to ask"), "{problem:?}");
+        assert!(problem.detail.unwrap().contains("Auto review"));
+        assert_eq!(c.file("s.txt"), None);
+    }
+    assert!(!asks_first(kind) && did_unasked(kind));
+    let mut c = Chat::new(kind, how(dir.path(), Setting::OnItsOwn)).await;
+    let text = said(&c.turn("echo").await);
+    assert!(text.contains(" agent "), "{text}");
+}
+
+#[tokio::test]
 async fn a_known_agent_gets_what_its_acp_mode_needs() {
     let dir = tempfile::tempdir().unwrap();
     let bin = tempfile::tempdir().unwrap();

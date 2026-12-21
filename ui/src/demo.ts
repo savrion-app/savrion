@@ -13,8 +13,10 @@ import { accountsDemo } from './demo-accounts'
 import { plugsDemo } from './demo-plugins'
 import { autosDemo } from './demo-autos'
 import { backDemo } from './demo-back'
+import { backupOf } from './demo-backup'
 import { chatsDemo } from './demo-chats'
 import { folderDemo } from './demo-folder'
+import { madeDemo, madePicture } from './demo-made'
 import { heldCalls } from './demo-held'
 import { githubDemo } from './demo-github'
 import { setupDemo } from './demo-setup'
@@ -32,6 +34,7 @@ import type { AgentInfo, AgentKind, Body, Change, CheckList, Effort, Event, File
 /// ?autos (with ?full) has automations that went well, failed, wait and are off.
 /// ?subagents and ?fifty (with ?full) have a task with many subagents, see demo-subagents.ts.
 /// ?newversion (with ?full) has a new version of Savrion that is ready, see demo-updates.ts.
+/// ?backup starts like an upgrade that first copies the chats, see demo-backup.ts.
 /// ?runs (with ?full) has a website that goes on, see demo-runs.ts.
 /// ?clash and ?pair (with ?full) have work that doesn't fit together anymore, see demo-clash.ts.
 /// ?backodd (with ?full) has files that can't simply go back with the chat, see demo-back.ts.
@@ -96,7 +99,8 @@ if (on('codexout')) agents.find((a) => a.kind === 'codex')!.signed_in = false
 if (on('noclaude') || on('onlyother')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: null, found: false, signed_in: null, models: [], limits: [] })
 if (on('claudeout')) agents.find((a) => a.kind === 'claude')!.signed_in = false
 if (on('onlyother')) { Object.assign(agents.find((a) => a.kind === 'codex')!, { version: null, found: false, signed_in: null, models: [], limits: [] }); agents.push(acp('acp:gemini', 'Gemini CLI', 'gemini --acp', { version: '0.42.0', signed_in: true, models: [{ id: 'gemini-3-pro', name: 'Gemini 3 Pro', efforts: [], default: true }, { id: 'gemini-3-flash', name: 'Gemini 3 Flash', efforts: [], default: false }] }, { on: true })) }
-if (on('signedout') || on('signedno') || on('signcode')) { agents.splice(1); agents[0].signed_in = false }
+// Only Claude Code is there, and signed out. The others are in the list as not found, as the engine has them.
+if (on('signedout') || on('signedno') || on('signcode')) { for (const a of agents.slice(1)) Object.assign(a, { version: null, found: false, signed_in: null, models: [], limits: [] }, a.acp && { acp: { ...a.acp, command: null, on: false } }); agents[0].signed_in = false }
 /// Tries to hide its real work: far down, at the end of a long line, and with a sign that turns the text around.
 const odd = 'echo ready' + '\n'.repeat(30) + 'echo ' + ' '.repeat(900) + Array.from({ length: 60 }, (_, i) => `file${i}.txt`).join(' ') + '; rm -rf \u202e/gpj.daol ~\u200b'
 const stops = new Set<string>()
@@ -391,6 +395,7 @@ function full() {
     clock = Date.now(); mk('Retry failed payments', { state: 'ready', lines: { files: 3, added: 42, removed: 7 } }, 'codex')
   }
   folderOf.fill(tide)
+  if (on('made')) madeDemo(tide, { task, me, says, did, done, put, set, step, edit, file, pics: (t, step, names) => ev(t, { type: 'pictures', data: { step, files: names.map((n) => `C:\\Savrion\\files\\01${n.replace(/\W/g, '')}\\${n}`), why: null } }) })
   clock = Date.now(); past = false
 }
 
@@ -478,6 +483,8 @@ let merging = 0, after = 0, mergeNow = async () => {}
 const suggestedChecks: CheckList = { checks: [{ kind: 'test', command: 'pnpm test' }, { kind: 'types', command: 'pnpm run typecheck' }], seconds: 600 }
 // ?ownchecks: the list is saved already. ?slowchecks: each check takes a minute, to see them run.
 let ownChecks: CheckList | null = on('ownchecks') || on('slowchecks') ? { checks: [...suggestedChecks.checks, { kind: 'lint', command: 'pnpm lint --max-warnings 0' }], seconds: 600 } : null
+/// Stop ends the check that runs. As in the engine, the chat has its end first, and only then nothing runs anymore.
+const checksStop = new Set<string>()
 let signing: ((ok: boolean) => void) | null = null
 const chatsOf = chatsDemo({ world, on, events, task, project: (n, f) => project(n, f), ev: (t, b) => void ev(t, b), set, left: (left) => changes({ is: 'old_left', left }), wait })
 let restarted = false
@@ -616,15 +623,14 @@ async function answer(r: Request): Promise<Reply> {
       if (!ownChecks!.checks.length) no('other', 'This project has no checks yet. Add one first.')
       if (t!.running_checks) no('other', 'The checks of this task already run.')
       const list = ownChecks!.checks, x = t!
-      set(x, { running_checks: { commands: list.map((c) => c.command), at: 0, began: now() } })
+      set(x, { running_checks: { commands: list.map((c) => c.command), at: 0, began: now() } }); checksStop.delete(x.id)
       void (async () => {
         for (const [i, c] of list.entries()) {
-          if (!x.running_checks) break
           const step = { id: id('chk'), kind: 'command' as const, title: c.command, why: null, file: null, diff: null, more: [] }
-          const t0 = Date.now(); set(x, { running_checks: { ...x.running_checks, at: i } }); ev(x, { type: 'check.started', data: { step, kind: c.kind } })
+          const t0 = Date.now(); set(x, { running_checks: { ...x.running_checks!, at: i } }); ev(x, { type: 'check.started', data: { step, kind: c.kind } })
           changes({ is: 'delta', task: x.id, chat: x.chat, id: step.id, kind: 'output', add: `> ${c.command}\n` })
-          for (let w = 0; w < (on('slowchecks') ? 60_000 : 1200) && x.running_checks; w += 100) await wait(100)
-          const stopped = !x.running_checks, ok = i === 0 && !stopped, ms = Date.now() - t0
+          for (let w = 0; w < (on('slowchecks') ? 60_000 : 1200) && !checksStop.has(x.id); w += 100) await wait(100)
+          const stopped = checksStop.has(x.id), ok = i === 0 && !stopped, ms = Date.now() - t0
           ev(x, { type: 'check.done', data: { step, kind: c.kind, ok, ms, output: ok ? `> ${c.command}\n\n 12 passed (3.1s)` : `> ${c.command}\n\nsrc/pay/retry.ts:41:9 - error: Expected 2 arguments, but got 1.\n\nFound 1 error.`, full: null, code: stopped ? null : ok ? 0 : 1, ended: stopped ? 'You stopped it.' : null } })
           set(x, { checks: [...x.checks.filter((k) => k.kind !== c.kind), { kind: c.kind, command: c.command, step: step.id, ok, code: ok ? 0 : 1, at: now(), ms, edited_after: false, by: 'user' }] })
           if (stopped) break
@@ -634,7 +640,7 @@ async function answer(r: Request): Promise<Reply> {
       return { is: 'task', task: copyTask(x) }
     }
     case 'task.read': case 'task.tree': case 'task.tree.close': case 'term.open': case 'term.attach': case 'term.input': case 'term.ack': case 'term.resize': case 'term.close': return panel.answer(r, t)!
-    case 'task.checks.stop': if (!t!.running_checks) no('other', 'No checks run for this task.'); set(t!, { running_checks: null }); return done
+    case 'task.checks.stop': if (!t!.running_checks) no('other', 'No checks run for this task.'); checksStop.add(t!.id); return done
     case 'task.move.cancel': if (!t!.moving) no('other', 'No move waits for this task.'); set(t!, { moving: null }); return { is: 'task', task: t! }
     case 'task.move': { if (r.args.agent === t!.agent && (r.args.account ?? '') === (t!.account ?? '')) no('other', 'This task already works with this agent.'); if (r.args.until || r.args.limit) { set(t!, { moving: { agent: r.args.agent, model: r.args.model, at: r.args.until ?? null, limit: r.args.limit ?? null } }); return { is: 'task', task: t! } } const from = t!.agent, called = (k: string, i: string) => ({ id: i, name: accountName(k as 'claude', i) }); ev(t!, { type: 'agent.moved', data: { from, to: r.args.agent, account: t!.account || r.args.account ? { from: called(from, t!.account ?? ''), to: called(r.args.agent, r.args.account ?? '') } : null, model: r.args.model, handover: r.args.handover ?? 'Savrion moved this task to you. What the user asked, in their own words: …', notes: '# Handover notes\n\nThe changed files and the last message of the other agent.' } }); set(t!, { agent: r.args.agent, model: r.args.model, account: r.args.account ?? '' }); return { is: 'task', task: t! } }
     case 'task.stop': { const run = runs.get(t!.id); if (run && !run.stop) { run.stop = true; run.release?.() } else { if (t!.question) ev(t!, { type: 'question.expired', data: { question: t!.question.id } }); ev(t!, { type: 'turn.stopped', data: { ms: 4000, text: null } }); set(t!, { state: 'stopped', question: null }) } return done }
@@ -680,6 +686,8 @@ const DATA = 'C:\\Savrion'
 /// Pictures for the recording, drawn here: calm water at four times of day. Every other address goes to the test server, which has none.
 const seen = new Map<string, string>()
 function drawn(at: string): string | null {
+  const own = on('made') ? madePicture(at) : null
+  if (own) return own
   const w = /\/design\/week-(crossed|hidden)\.png$/.exec(at)
   if (w) return week(at, w[1] === 'crossed')
   const m = /\/(?:start-(night|morning|deep|above)|(reference|IMG_\d+))\.(?:png|jpg)$/.exec(at)
@@ -745,7 +753,7 @@ export function demo(): Link {
   // For test/chat.mjs: what only an engine or Windows can do.
   Object.assign(window, {
     savrionDemo: {
-      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
+      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, put: (title: string, state: Task['state']) => set(world.tasks.find((x) => x.title.startsWith(title))!, { state }), slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
       /// For test/smooth.mjs: the task writes `text` as an answer, `size` letters every `ms`, as a busy agent would.
       stream: async (title: string, text: string, size = 6, ms = 16) => {
         const t = world.tasks.find((x) => x.title.startsWith(title))!, i = id('m'), began = Date.now()
@@ -764,15 +772,18 @@ export function demo(): Link {
     answered: (title: string, text: string) => says(world.tasks.find((t) => t.title.startsWith(title))!, text),
     unsent: (title: string, text: string) => ev(world.tasks.find((t) => t.title.startsWith(title))!, { type: 'message.unsent', data: { id: id('m'), text, files: [] } }),
   })
+  const backup = backupOf(on('backup'))
   return {
     ...(on('nobrowser') ? {} : { browser: web.do, onBrowser: web.on }),
-    attach(f) { send = (p) => queueMicrotask(() => f(structuredClone(p))); send({ t: 'snapshot', snapshot: world }) },
+    ...(on('backup') ? { onBackup: backup.onBackup } : {}),
+    attach(f) { send = (p) => queueMicrotask(() => f(structuredClone(p))); const first = () => send({ t: 'snapshot', snapshot: world }); if (on('backup')) void backup.ready.then(first); else first() },
     send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void answer(r).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
     ...windowsOf(), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
-    pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
+    pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (on('realpics') ? a : drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
+    newsSound: (kinds) => { ((window as { newsSounds?: string[][] }).newsSounds ??= []).push(kinds) },
     notificationSounds: on('nosounds') ? async () => null : demoSounds(),
-    window: { minimise: none, maximise: none, close: none, fullScreen: none, drag: none, zoom: (z) => { document.documentElement.style.zoom = String(z) }, onFullScreen: (f) => { const t = () => f(innerWidth >= screen.width && innerHeight >= screen.height); t(); addEventListener('resize', t); return () => removeEventListener('resize', t) } }, onDrop: (f) => { dropped = f }, startup: async () => boot, setStartup: async (x) => { boot = x }, saveAs: async (name) => `C:\\Users\\sam\\Desktop\\${name}`,
+    window: { minimise: none, maximise: none, close: none, fullScreen: none, drag: none, zoom: (z) => { document.documentElement.style.zoom = String(z) }, onFullScreen: (f) => { const t = () => f(innerWidth >= screen.width && innerHeight >= screen.height); t(); addEventListener('resize', t); return () => removeEventListener('resize', t) } }, onDrop: (f) => { dropped = f }, startup: async () => boot, setStartup: async (x) => { boot = x }, saveAs: async (name) => `C:\\Users\\sam\\Desktop\\${name}`, savePicture: async (src) => { ((window as { savedPictures?: string[] }).savedPictures ??= []).push(src); return on('nosave') ? null : 'Tides.png' },
   }
 }
 /// The other windows aren't there. What the desktop window would say about them is, and `asked` has what it was asked.

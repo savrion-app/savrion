@@ -19,7 +19,7 @@ export function Numbers({ at, host, keys, shut }: Part) {
   const lines = hits.map((x): Line => {
     const t = shownText(x.t), part: GitHubPart = x.kind === 'issue' ? { is: 'issue', number: x.n, picked: [] } : { is: 'pull', number: x.n }
     return { key: `n${x.n}`, icon: 'circle-dot', lead: <GhIcon n={x.kind === 'issue' ? 'issue' : 'pull'} className={x.kind === 'merged' ? 'vio' : 'grn'} />, r: x.r, title: t, says: `#${x.n}, ${t}`, body: <span className="pmt-p gh-num"><span>#{x.n}</span><bdi>{t}</bdi></span>,
-      take: () => { host.swap(at.from, end, `#${x.n}` + (/^\s/.test(rest) ? '' : ' ')); host.later(ask({ cmd: 'github.quote', args: { project: id!, part } }).then((r) => (r.is === 'quote' ? r.path : null), (p: Problem) => { say(`#${x.n} couldn’t come along. ${p.text}`); return null })) } }
+      take: () => { host.swap(at.from, end, `#${x.n}` + (/^\s/.test(rest) ? '' : ' ')); host.later(ask({ cmd: 'github.quote', args: { project: id!, part } }).then((r) => (r.is === 'quote' ? r.path : null), (p: Problem) => { say(`#${x.n} couldn’t come along. ${p.text}`, { bad: true }); return null })) } }
   })
   // Without anything to choose, `#` is just a sign.
   if (!lines.length) return <Gone keys={keys} />

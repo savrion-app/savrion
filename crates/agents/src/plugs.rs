@@ -423,7 +423,8 @@ pub async fn run_own(
         )
     };
     let exe = crate::installed::find(agent).ok_or_else(missing)?;
-    let mut c = crate::job::command(exe);
+    // Adding a server can open the browser for its sign-in.
+    let mut c = crate::job::command_apart(exe);
     crate::accounts::give(&mut c, env);
     c.args(args);
     c.current_dir(std::env::temp_dir())

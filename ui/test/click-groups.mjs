@@ -7,7 +7,7 @@ const tests = [
   'click', 'panel', 'subagents', 'merge', 'clash', 'runs',
   'web', 'folder', 'computer', 'autos', 'pulls', 'settings-click',
   'ready', 'pays', 'agents', 'plugins', 'accounts', 'chats',
-  'windows', 'files', 'feedback', 'updates', 'allowed', 'pending',
+  'windows', 'files', 'made', 'feedback', 'updates', 'allowed', 'pending',
   'merge-name', 'agent-presets', 'check-results', 'update-drafts', 'approval-copy',
   'agent-disappears', 'task-frame', 'chat-code',
   'attachment-retry', 'schedule-conflict-first', 'schedule-conflict-quota',
@@ -20,6 +20,7 @@ const tests = [
   'detached-close', 'schedule-destination', 'schedule-returned', 'startup-stall', 'glass-contrast',
   'palette-draft', 'search-sidebar', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'send-restart', 'overview-handoff', 'overview-owner', 'schedule-retry', 'back', 'motion', 'first-crash', 'schedule-damaged', 'recovery-design', 'review-keys',
   'keyboard', 'a11y', 'update-looks',
+  'news', 'copy', 'errors',
 ]
 const [mode, part] = process.argv.slice(2)
 const list = mode === '--list'
