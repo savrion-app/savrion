@@ -286,8 +286,9 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .write { width: 820rem; padding: 0; background: none } .write .box textarea { min-height: 50vh; max-height: 70vh }
 
 /* Send: one plain disc. Grey while empty, the bright primary once there is something to send, and a square to stop. */
-.send { width: var(--sp-8); height: var(--sp-8); margin-left: var(--sp-1); border-radius: var(--rd-round); display: grid; place-items: center; flex: none; background: var(--f); color: var(--d); transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), scale var(--dur-1) var(--ease) }
-.send.full, .send.stop { background: var(--pri); color: var(--onp) } .send.stop.quiet { background: var(--f); color: var(--s) } .send[aria-disabled] { cursor: default } .send:active:not([aria-disabled]) { scale: .94 }
+/* Its size, and the arrow in it, follow the text size (rem), so both grow at 200%. */
+.send { width: calc(2 * var(--fs-4)); height: calc(2 * var(--fs-4)); margin-left: var(--sp-1); border-radius: var(--rd-round); display: grid; place-items: center; flex: none; background: var(--f); color: var(--d); transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), scale var(--dur-1) var(--ease) }
+.send > svg { width: var(--fs-4); height: var(--fs-4) } .send.full, .send.stop { background: var(--pri); color: var(--onp) } .send.stop.quiet { background: var(--f); color: var(--s) } .send[aria-disabled] { cursor: default } .send:active:not([aria-disabled]) { scale: .94 }
 
 /* ---------- changes ---------- */
 .panel { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-radius: var(--rd-2) 0 0 0 } .panel.over { position: fixed; z-index: 19; inset: 0 0 0 auto; width: min(460rem, 92vw); border-radius: var(--rd-2) 0 0 var(--rd-2); box-shadow: var(--sh) } .panel.big { position: absolute; z-index: 18; inset: 0; width: auto !important; border-radius: 0 } .panel-s { flex: 1; min-height: 0; padding-bottom: var(--sp-3); border-radius: var(--rd-2) 0 0 0 }
