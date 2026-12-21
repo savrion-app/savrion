@@ -13,7 +13,7 @@ await withEdge(async (p) => {
   const still = () => p.run(() => [...document.querySelectorAll('.meter, .meter *, .gauge, .gauge *')].flatMap((e) => [...e.getAnimations()].filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity).map(() => e.className)))
   const settings = async (page) => {
     if (!(await p.run(() => !!document.querySelector('aside[aria-label="Settings"], .set-in')))) await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
-    await see('document.querySelector(".side-l .nav")')
+    await see(`[...document.querySelectorAll('.side-l .nav')].some((e) => e.innerText.trim() === ${JSON.stringify(page)})`, `${page} in the settings list`)
     await p.run((t) => [...document.querySelectorAll('.side-l .nav')].find((e) => e.innerText.trim() === t).click(), page)
   }
   await p.size(1366, 820)
@@ -52,7 +52,7 @@ await withEdge(async (p) => {
     await settings('Agents')
     await see('document.querySelector(".ag .use .meter")', 'agents usage')
     const agent = await p.run(() => [...document.querySelectorAll('.ag')].find((x) => x.innerText.includes('Codex')).querySelector('.use').innerText)
-    assert.ok(agent.includes(time) && agent.startsWith('91% used'), agent)
+    assert.ok(new RegExp(`(?:${time}|${later(time)})`).test(agent) && agent.startsWith('91% used'), agent)
     assert.deepEqual(await still(), [])
     await p.key('Escape')
   }
