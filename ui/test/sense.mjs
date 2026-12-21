@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict'
+import { until, wait, withEdge } from './edge.mjs'
+
+// Nothing shows that doesn't apply to you: for each thing, once where it has to stay away and once where it has to be there.
+// node test/sense.mjs, after npm run demo. With a word only the parts with that word in their name.
+const only = process.argv[2], str = JSON.stringify
+await withEdge(async (p) => {
+  await p.size(1280, 800)
+  const box = async (q) => { await p.open(`?${q}&still`); await until(p, 'document.documentElement.dataset.parts !== undefined', 'every screen read', 15000) }
+  const by = async (s, t) => { const b = `[...document.querySelectorAll(${str(s)})].find((x) => x.innerText.trim().startsWith(${str(t)}))`; await until(p, b, `${s} "${t}"`); await p.run(`${b}.click()`) }
+  const text = (s) => p.run((s) => [...document.querySelectorAll(s)].map((x) => x.innerText).join('\n'), s), there = (s) => until(p, `document.querySelector(${str(s)})`, s), has = (s) => p.run((s) => !!document.querySelector(s), s)
+  const top = (t) => by('.side > .nav', t), view = async (t) => { await top('Overview'); await by('.views button', t) }
+  const settings = async (t) => { await by('.side-b .nav', 'Settings'); await by('.side-l .nav', t); await until(p, `document.querySelector('.set-page h1')?.innerText.trim() === ${str(t)}`, t); await there('.set-page .set-in'); await wait(400) }
+  const part = async (name, f) => { if (only && !name.includes(only)) return; await f(); console.log('ok ', name) }
+
+  await part('overview, first start: one agent is enough', async () => {
+    await box('empty&noagent'); await top('Overview'); await there('.ov-set'); let s = await text('.ov-one')
+    assert.match(s, /One of these is enough/); assert.match(s, /Get Claude Code/); assert.match(s, /Get Codex CLI/); assert.match(s, /Check again/); assert.doesNotMatch(s, /\d of \d/)
+    await box('empty&codexout'); await top('Overview'); await there('.ov-set'); s = await text('.ov-one'); assert.match(s, /Claude Code/); assert.doesNotMatch(s, /Codex|enough/, 'Codex is no step when Claude is ready')
+  })
+  assert.deepEqual(p.errors, [])
+})
