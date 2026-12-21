@@ -17,7 +17,7 @@ const watch = `(() => {
   const ob = (type, f, o = {}) => { try { new PerformanceObserver((l) => { for (const e of l.getEntries()) f(e) }).observe({ type, ...o }) } catch {} }
   ob('longtask', (e) => p.lt.push({ s: e.startTime, d: e.duration }))
   ob('event', (e) => p.ev.push({ n: e.name, s: e.startTime, d: e.duration, delay: e.processingStart - e.startTime, run: e.processingEnd - e.processingStart, id: e.interactionId }), { durationThreshold: 16 })
-  ob('layout-shift', (e) => p.ls.push({ s: e.startTime, v: e.value, input: e.hadRecentInput }))
+  ob('layout-shift', (e) => p.ls.push({ s: e.startTime, v: e.value, input: e.hadRecentInput, by: e.sources.map((x) => (x.node?.nodeType === 1 ? x.node.tagName.toLowerCase() + '.' + [...x.node.classList].join('.') : x.node?.nodeName) + ' x' + Math.round(x.previousRect.x) + '>' + Math.round(x.currentRect.x) + ' w' + Math.round(x.previousRect.width) + '>' + Math.round(x.currentRect.width) + ' y' + Math.round(x.previousRect.y) + '>' + Math.round(x.currentRect.y) + ' h' + x.previousRect.height + '>' + x.currentRect.height) }))
   // Waits, from the next pointer down, until __cond() is true in a frame, then for that frame to be painted.
   window.__arm = () => { let t0 = null; addEventListener('pointerdown', (e) => { t0 = e.timeStamp }, { capture: true, once: true }); addEventListener('keydown', (e) => { t0 ??= e.timeStamp }, { capture: true, once: true })
     const armed = performance.now(); window.__w = new Promise((res) => { const tick = () => { if (performance.now() - armed > 15000) return res({ ms: NaN, lt: [], late: true }); if (t0 !== null && window.__cond()) { const c = new MessageChannel(); c.port1.onmessage = () => { const t1 = performance.now(); res({ ms: t1 - t0, lt: p.lt.filter((x) => x.s + x.d >= t0 && x.s <= t1).map((x) => x.d) }) }; c.port2.postMessage(0) } else requestAnimationFrame(tick) }; requestAnimationFrame(tick) }) }
@@ -109,6 +109,8 @@ await withEdge(async (p) => {
       }
       await until(p, 'window.__n !== null', 'the answer', 300_000)
       const t1 = await p.run('performance.now()'), f = await p.run('window.__stop()'), b = await cpu(), n = await p.run('window.__n')
+      // SHIFTS=1 prints what moved.
+      if (process.env.SHIFTS) console.error(await p.run(`JSON.stringify(__p.ls.filter((x) => x.s >= ${t0} && !x.input), null, 1)`))
       const lt = await p.run(`__p.lt.filter((x) => x.s >= ${t0}).map((x) => x.d)`), ls = await p.run(`__p.ls.filter((x) => x.s >= ${t0}).reduce((n, x) => n + (x.input ? 0 : x.v), 0)`)
       const ev = await p.run(`__p.ev.filter((x) => x.s >= ${t0} && ['keydown', 'keypress', 'keyup', 'input', 'beforeinput'].includes(x.n))`)
       // One number per key press: the longest of its events, as INP counts it.
