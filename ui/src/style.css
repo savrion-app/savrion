@@ -265,6 +265,7 @@ hr { border: 0; height: 1px; background: var(--l2) }
 [data-tight] .box-r .pick > svg:last-child { display: none } [data-tight] .esc { display: none }
 /* One quiet line under the box: the folder, where it works, the branch. */
 .box-u { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-1); width: 100%; max-width: var(--box); min-height: calc(var(--lh-1) + var(--sp-3)); padding: var(--sp-1) var(--sp-1) 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
+@media (max-height: 560px) { .chat .box-u { display: none } }
 .box-u > * + *::before { content: '·'; margin-right: var(--sp-1); color: var(--q) } .box-u .where { display: contents } .box-u .where > small { color: var(--d) }
 .box-u .pick { height: auto; min-height: calc(var(--lh-1) + var(--sp-2)); gap: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--rd-1); font-size: var(--fs-1); color: var(--d) } .box-u .pick > .i:first-child { width: 14rem; height: 14rem } .box-u .pick:hover, .box-u .pick[aria-expanded=true] { background: var(--h); color: var(--t) }
 .write { width: 820rem; padding: 0; background: none } .write .box textarea { min-height: 50vh; max-height: 70vh }
@@ -384,6 +385,7 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .models:has(.model-f) > .model-f { position: sticky; z-index: 1; top: -6px; background: var(--pop) } .models:has(.model-f) > .effort { position: sticky; z-index: 1; bottom: -6px }
 /* Two or more messages that wait while the agent works: one row that opens. */
 .queue.shut { min-height: 0 !important; overflow: visible } .q.q-all { width: 100%; gap: var(--sp-2); padding: 0 var(--sp-2) 0 var(--sp-3); color: var(--d); text-align: start; cursor: pointer } .q.q-all[aria-expanded=true] { background: var(--h) } .q.q-all > .i { flex: none } .q.q-all b { flex: none; color: var(--s); font-weight: var(--fw-2) } .q.q-all > span { color: var(--d) } .q.q-all:hover > span { color: var(--s) } .q.q-all .q-tw { transition: rotate var(--dur-1) var(--ease) } .q.q-all[aria-expanded=true] .q-tw { rotate: -90deg }
+.q > .q-w { flex: none; margin-right: var(--sp-2); font-size: var(--fs-1); color: var(--d) }
 .q-pop { width: min(100%, 560rem); max-height: min(50vh, 420rem); padding: var(--sp-1) } .q-pop .q:hover, .q-pop .q:focus-within { background: var(--h) }
 .queue h3 { display: flex; align-items: center; min-height: 18rem } .queue h3 .q-fold { margin: -4px 0 -4px auto; color: var(--d) }
 

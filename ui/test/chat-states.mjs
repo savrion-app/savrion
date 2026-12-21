@@ -40,9 +40,9 @@ await withEdge(async (p) => {
       assert.match(await p.run(() => document.querySelector('.queue').innerText), /After this step[\s\S]*When it’s done/)
       await shot('queue-open')
       // Folding again, and it stays as you left it when the chat comes back.
-      await click('.q-fold', 'Fold'); await until(p, `document.querySelector('.q-all')`, 'folded again')
+      await click('.q-fold', 'Fold'); await until(p, `document.querySelector('.q-all[aria-expanded=false]') && !document.querySelector('.queue [data-q]')`, 'folded again')
       await p.run(() => document.querySelector('.q-all').focus()); await p.key('Enter'); await until(p, `document.querySelectorAll('.queue [data-q]').length === 2`, 'by keyboard')
-      await click('.q-fold', 'Fold'); await until(p, `document.querySelector('.q-all')`, 'folded')
+      await click('.q-fold', 'Fold'); await until(p, `document.querySelector('.q-all[aria-expanded=false]') && !document.querySelector('.queue [data-q]')`, 'folded')
     })
     await part(`${look} Latest stands in a strip above the box`, async () => {
       // A long chat, read halfway up while Claude works on another task.

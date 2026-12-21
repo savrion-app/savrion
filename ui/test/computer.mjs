@@ -48,7 +48,7 @@ await withEdge(async (p) => {
     const calls = () => p.run(`window.said.filter((r) => ['project.add', 'project.trust'].includes(r.cmd)).map(({cmd, args}) => ({cmd, args}))`)
     const add = { cmd: 'project.add', args: { folder } }, choice = (trust) => ({ cmd: 'project.trust', args: { folder, stamp: 'demo-stamp', trust } })
     const start = async (q) => { await open('?full&speed=8' + q); await press('.side > .nav', 'New task'); await drop() }
-    const selected = () => until(p, `document.querySelector('.box')?.innerText.includes('pool-site')`, 'the original call chose the folder')
+    const selected = () => until(p, `document.querySelector('.box-u')?.innerText.includes('pool-site')`, 'the original call chose the folder')
     await start(''); await selected(); assert.deepEqual(await calls(), [add])
     await start('&programs'); await sees(title); assert.equal((await focus()).trim(), 'Restrict Git')
     await sees(folder); await sees('.git/hooks/pre-commit'); await sees('[U+202E]'); await sees('Full access'); await shot('programs')

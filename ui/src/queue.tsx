@@ -50,7 +50,8 @@ export function Queue({ task, chat }: { task: Task; chat: Chat }) {
     const end = () => { removeEventListener('pointermove', at); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); setLift(null); if (before !== undefined) send(q.id, before) }
     addEventListener('pointermove', at); addEventListener('pointerup', end); addEventListener('pointercancel', end)
   }
-  const row = (q: Queued, g: Queued[]) => <Waiting key={q.id} task={task} q={q} run={busy(task)} lift={lift === q.id} grip={g.length > 1 ? <button type="button" className="b gho only grab" aria-label="Move, with the arrow up and down" title="Drag to move" onPointerDown={drag(q, g)} onKeyDown={(e) => {
+  // One message that waits is one row; while the agent works it says when it goes, in front of its words.
+  const row = (q: Queued, g: Queued[]) => <Waiting key={q.id} task={task} q={q} run={busy(task)} lift={lift === q.id} when={!folds && run ? name(q.when === 'when_done' ? 1 : 0) : undefined} grip={g.length > 1 ? <button type="button" className="b gho only grab" aria-label="Move, with the arrow up and down" title="Drag to move" onPointerDown={drag(q, g)} onKeyDown={(e) => {
     const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, to = g.indexOf(q) + d
     if (d) { e.preventDefault(); e.stopPropagation(); if (to >= 0 && to < g.length) { send(q.id, tells(q.id, g, to)); speak(`Now number ${to + 1} of ${g.length}`) } }
   }}><svg aria-hidden className="i" width="14rem" height="14rem" viewBox="0 0 14 14" fill="currentColor">{[3.5, 7, 10.5].map((y) => [5, 9].map((x) => <circle key={x + ' ' + y} cx={x} cy={y} r="1" />))}</svg></button> : null} />
@@ -67,7 +68,7 @@ function Pop({ list, close, children }: { list: React.RefObject<HTMLDivElement |
   return <div ref={(e) => { box.current = e; list.current = e }} className="menu q-pop" role="dialog" aria-label="Messages that wait">{children}</div>
 }
 const Scheduled = lazy(() => import('./schedule-row'))
-function Waiting({ task, q, run, grip, lift }: { task: Task; q: Queued; run: boolean; grip: ReactNode; lift: boolean }) {
+function Waiting({ task, q, run, grip, lift, when }: { task: Task; q: Queued; run: boolean; grip: ReactNode; lift: boolean; when?: string }) {
   const [edit, setEdit] = useState<string | null>(null), [busy, once] = useOnce(), left = useRef<string | null>(null), pen = useRef<HTMLDivElement>(null)
   left.current = edit !== null && edit.trim() !== q.text ? edit : null
   // A scheduled edit changes the row id. Its replacement can arrive before our save reply.
@@ -113,7 +114,7 @@ function Waiting({ task, q, run, grip, lift }: { task: Task; q: Queued; run: boo
   // A held message says when it goes. Send now lets it go as it was sent; the cross takes it away.
   const held = heldWords(q)
   const release = () => once(() => tell({ cmd: 'queue.hold', args: { task: task.id, queued: q.id, until: null, limit: null } }))
-  return <div className={cx('q', lift && 'lift', (held || q.schedule) && 'held')} data-q={q.id} ref={pen}>{grip}<span title={q.text} dir="auto">{q.text || count(q.files.length, 'file')}</span>{q.text && q.files.length > 0 && <small>{count(q.files.length, 'file')}</small>}
+  return <div className={cx('q', lift && 'lift', (held || q.schedule) && 'held')} data-q={q.id} ref={pen}>{grip}{when && <small className="q-w">{when}</small>}<span title={q.text} dir="auto">{q.text || count(q.files.length, 'file')}</span>{q.text && q.files.length > 0 && <small>{count(q.files.length, 'file')}</small>}
     {held && <small className="q-when" title={held}><Icon n="clock" z={12} />{held.split(', when')[0]}</small>}
     {q.schedule ? <Suspense fallback={null}><Scheduled task={task} q={q} busy={busy} /></Suspense> : held ? <B k="gho" h={24} icon="arrow-up" lab={!run ? 'Send now' : q.when === 'when_done' ? 'Send when done' : 'Send after this step'} off={busy} onClick={release} /> : <B k="gho" h={24} icon="arrow-up" lab={run ? 'Interrupt and send' : 'Send only this'} off={busy} onClick={() => once(() => tell({ cmd: 'queue.promote', args: { task: task.id, queued: q.id } }))} />}
     <B k="gho" h={24} icon="pencil" lab="Edit" data-pen off={busy} onClick={() => setEdit(q.text)} /><B k="gho" h={24} icon="x" lab="Remove" off={busy} onClick={() => once(off)} /></div>

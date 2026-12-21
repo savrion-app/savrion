@@ -19,7 +19,7 @@ function EffortRow({ list, value, set, agent }: { list: Effort[]; value: Effort;
   return (
     <div className="effort">
       <div className="effort-s" role="radiogroup" aria-label="Effort" onMouseLeave={() => setLook(null)}
-        onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); take(list.indexOf(value) + d); setTimeout(() => e.currentTarget.querySelector<HTMLElement>('[aria-checked=true]')?.focus()) } }}>
+        onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); take(list.indexOf(value) + d); const at = e.currentTarget; setTimeout(() => at.querySelector<HTMLElement>('[aria-checked=true]')?.focus()) } }}>
         <span>Effort</span>
         {list.map((e) => <button key={e} type="button" role="radio" aria-checked={e === value} tabIndex={e === value ? 0 : -1} className={cx(e === value && 'on')} onMouseEnter={() => setLook(e)} onFocus={() => setLook(e)} onBlur={() => setLook(null)} onClick={() => take(list.indexOf(e))}>{effortName[e]}</button>)}
       </div>

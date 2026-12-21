@@ -85,11 +85,12 @@ await withEdge(async (p) => {
     assert.ok(await p.run(`[...document.querySelectorAll('${q}')].every((x) => getComputedStyle(x).pointerEvents === 'none')`), `${what} takes no click`)
     await until(p, `!document.querySelector('${q}')`, `${what} is gone again`, 3000)
   }
-  const max = async () => { await p.key('n', { ctrl: true }); await wait(300); await p.run(`document.querySelector('.start [aria-haspopup=dialog]').click()`); await wait(300); await p.run(`(async () => { const b = document.querySelector('.bar[role=slider]'); b.focus(); for (let i = 0; i < 5; i++) { key('ArrowLeft'); await sleep(30) } for (let i = 0; i < 5; i++) { key('ArrowRight'); await sleep(30) } })()`) }
+  // The effort is plain words now: choosing Max throws no sparks, and the planet on the start screen stands still.
+  const max = async () => { await p.key('n', { ctrl: true }); await wait(300); await p.run(`document.querySelector('.start [data-shot=pick]').click()`); await wait(300); await p.run(`[...document.querySelectorAll('.effort-s button')].at(-1)?.click()`); await wait(300) }
   await p.open('?full&speed=50'); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(`localStorage.setItem('settings', JSON.stringify({ planet: 'both' }))`); await p.open('?full&speed=50&keep', true); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(800)
-  await max(); await light('.spark', 'sparks at Max'); await p.key('Escape'); await wait(300)
+  await max(); assert.equal(await p.run(`document.querySelectorAll('.spark').length`), 0, 'no sparks at Max'); await p.key('Escape'); await wait(300)
   await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1400, y: 300 }); await wait(100)
-  assert.match(await p.run(`document.querySelector('.start .sky .turn').style.rotate`), /^[1-9]/, 'the planet follows the mouse')
+  assert.equal(await p.run(`document.querySelector('.start .sky .turn').style.rotate`), '', 'the planet on the start screen stands still')
   await p.run(`task('Fix double charge on retry').click()`); await wait(600)
   // A full list can leave 150px or less below the tasks. The planet then stays mounted but CSS hides it.
   const showHorizon = async () => {
@@ -119,7 +120,7 @@ await withEdge(async (p) => {
   const right = async (q) => { await p.open(q); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(`localStorage.setItem('settings', JSON.stringify({ sidebar: 'right', planet: 'both' }))`); await p.open(q + "&keep", true); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(800) }
   await right('?full&speed=50')
   assert.equal(await p.run(`document.documentElement.dataset.side`), 'right')
-  assert.equal(await p.run(`getComputedStyle(document.querySelector('.start .sky .turn')).animationName`), 'dawn-r', 'the sun rises from the right')
+  assert.equal(await p.run(`getComputedStyle(document.querySelector('.start .sky .turn')).animationDuration`), '0s', 'the planet of the start screen stands still, also with the sidebar on the right')
   assert.ok(await p.run(`document.querySelector('.app > main').nextElementSibling.matches('.side')`), 'the sidebar comes after the work, so Tab goes the way you see')
   const from = () => p.run(`(() => { const a = document.querySelector('.app > .side')?.getAnimations().find((x) => /translate/.test(x.effect.getKeyframes()[0]?.transform)); return a ? parseFloat(a.effect.getKeyframes()[0].transform.split('translate(')[1]) : null })()`)
   await p.key('b', { ctrl: true }); await wait(400); await p.key('b', { ctrl: true }); await wait(20)

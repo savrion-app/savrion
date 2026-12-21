@@ -7,6 +7,8 @@ await withEdge(async (p) => {
   // SLOW=4 runs it on a CPU four times slower, to find tests that wait on time instead of on what they expect.
   if (process.env.SLOW) await p.cdp('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW })
   const text = () => p.run(() => document.body.innerText), has = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`
+  // Two or more waiting messages are one line above the box; this opens them, once.
+  const unfold = `document.querySelector('.queue.shut .q-all[aria-expanded=false]')?.click()`
   const box = () => p.run(() => document.querySelector('.box textarea').value), inBox = () => p.run(() => document.activeElement === document.querySelector('.box textarea'))
   const click = (s, n = 0) => p.run((s, n) => [...document.querySelectorAll(s)].at(n).click(), s, n)
   /// A real press with the mouse, because that also moves the focus.
@@ -123,7 +125,7 @@ await withEdge(async (p) => {
     await p.open('?empty&copies&speed=2')
     await until(p, 'document.documentElement.dataset.parts !== undefined && document.querySelector(".box textarea")', 'start')
     await p.run(() => dropFolder('C:\\Projects\\tidepool'))
-    await until(p, 'document.querySelector(".box")?.innerText.includes("tidepool")', 'folder')
+    await until(p, 'document.querySelector(\'[aria-label="Folder: tidepool"]\')', 'folder')
     await p.run(() => document.querySelector('.box textarea').focus())
     await p.type('Fix double charges on retry.')
     await p.key('Enter')
@@ -140,7 +142,8 @@ await withEdge(async (p) => {
       const bounds = (s) => document.querySelector('.dock ' + s).getBoundingClientRect()
       return {
         activity: bounds('.busy').top - bounds('.todo').bottom,
-        bottom: document.querySelector('.dock').getBoundingClientRect().bottom - bounds('.box').bottom,
+        // The box, and the quiet line under it, stand at the bottom.
+        bottom: document.querySelector('.dock').getBoundingClientRect().bottom - (document.querySelector('.dock .box-u') ?? document.querySelector('.dock .box')).getBoundingClientRect().bottom,
       }
     })
     assert.ok(gaps.activity >= 0 && gaps.bottom <= 24, JSON.stringify(gaps))
@@ -150,7 +153,7 @@ await withEdge(async (p) => {
     await p.size(480, 400)
     await until(p, "document.documentElement.dataset.w === 'narrow' && !document.querySelector('.side .nav.task')", 'the narrow chat layout')
     await until(p, 'document.querySelector(".dock .q-all")?.innerText.includes("2 waiting") && document.querySelector(".busy.said")', 'both waiting messages in one row, and activity')
-    await p.run(() => document.querySelector('.q-all').click()); await until(p, 'document.querySelectorAll(".dock .q").length === 2', 'both queues open')
+    await p.run(() => document.querySelector('.q-all').click()); await until(p, 'document.querySelectorAll(".dock .q[data-q]").length === 2', 'both queues open')
     await p.run(() => document.querySelector('.box textarea').focus())
     await p.type('Line of the draft.\n'.repeat(10))
     await p.run(() => dropFiles(['C:\\Users\\sam\\a.docx', 'C:\\Users\\sam\\b.pdf']))
@@ -180,7 +183,7 @@ await withEdge(async (p) => {
     assert.ok(visible, 'Undo is visible and can be clicked')
   })
   await test('text from before a question is never its answer', async () => {
-    await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('.box')?.innerText.includes('tidepool')`, 'the box')
+    await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('[aria-label="Folder: tidepool"]')`, 'the box')
     await wait(150); await p.type('Fix the double charge'); await p.key('Enter'); await until(p, has('1m 0s').replace('1m 0s', 'Claude'), 'the chat'); await wait(400)
     await p.type('Also use port 8080'); assert.ok(!(await text()).includes('1 of 2'), 'typed too late for this test')
     await until(p, has('1 of 2'), 'the question'); await wait(700); assert.match(await text(), /Enter sends it after/)
@@ -271,7 +274,7 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.ns .b')].find((b) => b.innerText === 'Edit').click()); await until(p, `!document.querySelector('.me.unsent')`, 'out of the chat'); assert.equal(await box(), 'Please look again')
     assert.ok(!(await p.run(() => Object.keys(localStorage).some((k) => k.startsWith('notsent:') && localStorage.getItem(k) !== '[]'))), 'nothing left to keep')
     await p.run(() => { const t = document.querySelector('.box textarea'); t.focus(); t.select() }); await p.key('Backspace'); await until(p, `!document.querySelector('.box textarea').value`, 'box empty again')
-    const mode = () => p.run(() => document.querySelector('[aria-label^=Setting]').innerText); const was = await mode()
+    const mode = () => p.run(() => document.querySelector('[aria-label^=Setting]').getAttribute('aria-label').slice(9)); const was = await mode()
     await press('[aria-label^=Setting]'); await press('.mode', 2); assert.equal(await mode(), 'Ask me'); await wait(900); assert.equal(await mode(), was)
     await open('?full&refuse'); await p.type('A new one'); await p.key('Enter'); await wait(150); assert.equal(await p.run(() => document.querySelector('.bubble')?.textContent), 'A new one'); await until(p, `document.querySelector('.start .box')`, 'back'); await wait(80); assert.equal(await box(), 'A new one')
   })
@@ -354,12 +357,13 @@ await withEdge(async (p) => {
     await p.run(() => window.unsent('Where do', 'And round down')); await wait(100); await task('Where do'); assert.equal(await box(), 'And round down')
   })
   await test('messages that wait can be changed and moved', async () => {
-    const rows = () => p.run(() => [...document.querySelectorAll('.q > span')].map((x) => x.textContent))
+    const rows = () => p.run(() => [...document.querySelectorAll('.q[data-q] > span')].map((x) => x.textContent))
     const expectRows = async (expected, why) => {
-      await until(p, `JSON.stringify([...document.querySelectorAll('.q > span')].map(x => x.textContent)) === ${JSON.stringify(JSON.stringify(expected))}`, why, 5000)
+      await until(p, `JSON.stringify([...document.querySelectorAll('.q[data-q] > span')].map(x => x.textContent)) === ${JSON.stringify(JSON.stringify(expected))}`, why, 5000)
       assert.deepEqual(await rows(), expected, why)
     }
-    await open('?full&still', 'Rewrite'); const [a, b] = await rows()
+    // The two that wait are one line above the box; it opens them in a small popover.
+    await open('?full&still', 'Rewrite'); await until(p, `(${unfold}, document.querySelectorAll('.q[data-q]').length === 2)`, 'the waiting messages open'); const [a, b] = await rows()
     assert.ok(a && b && a !== b, 'two different queued messages')
     await p.run(() => document.querySelector('.grab').focus()); await p.key('ArrowDown'); await expectRows([b, a], 'keyboard move')
     const [x, y] = await p.run(() => { const r = document.querySelectorAll('.grab')[1].getBoundingClientRect(); return [r.x + 8, r.y + 10] })
@@ -383,7 +387,7 @@ await withEdge(async (p) => {
     assert.equal(said.code, 'payments/retry.ts'); assert.ok(!said.text.includes('`'), said.text)
   })
   await test('Stop is there while a question waits', async () => {
-    await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('.box')?.innerText.includes('tidepool')`, 'the box')
+    await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('[aria-label="Folder: tidepool"]')`, 'the box')
     await wait(150); await p.type('Fix the double charge'); await p.key('Enter'); await until(p, has('1 of 2'), 'the question')
     assert.ok(await p.run(() => !!document.querySelector('.box .send[aria-label=Stop]')), 'Stop in the box')
     await click('[aria-label="More for this task"]'); await wait(150)
@@ -460,14 +464,14 @@ await withEdge(async (p) => {
     const b = await p.run(() => [...document.querySelectorAll('.ov-hold .b')].map((x) => x.innerText.trim()))
     assert.ok(b.some((x) => /^Move (at \d|to Claude)/.test(x)), b.join()); assert.ok(b.some((x) => /^Wait until \d/.test(x)), b.join())
     await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Wait until')).click()); await until(p, has('2 messages wait'), 'said')
-    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')?.innerText`, 'held in the chat')
+    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `(${unfold}, document.querySelector('.q.held')?.innerText)`, 'held in the chat')
     assert.match(await p.run(() => document.querySelector('.q.held .q-when').title), /Goes at .*when the 5 hours limit starts again/); assert.match(await p.run(() => document.querySelector('.q.held').innerText), /Goes at \d/)
     assert.equal(await p.run(() => document.querySelectorAll('.q.held').length), 2)
-    await p.run(() => [...document.querySelectorAll('.q.held .b')].find((x) => x.innerText === 'Send now').click()); await until(p, `document.querySelectorAll('.q.held').length === 1`, 'it goes, the other still waits')
+    await p.run(() => [...document.querySelectorAll('.q.held .b')].find((x) => x.getAttribute('aria-label') === 'Send now').click()); await until(p, `document.querySelectorAll('.q.held').length === 1`, 'it goes, the other still waits')
     // A time of your own from the menu.
     await open('?full&still'); await overview(); await until(p, `document.querySelector('.ov-hold .drop .b')`, 'the menu button')
     await click('.ov-hold .drop .b'); await until(p, has('Tomorrow morning'), 'the menu'); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.includes('Tomorrow morning')).click())
-    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')?.innerText`, 'held in the chat')
+    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `(${unfold}, document.querySelector('.q.held')?.innerText)`, 'held in the chat')
     assert.match(await p.run(() => document.querySelector('.q.held').innerText), /Goes at .*09:00/); assert.ok(!(await p.run(() => document.querySelector('.q.held').innerText)).includes('limit'))
   })
   await test('Move hands the tasks of a used-up agent to the other one, and the chat says so', async () => {

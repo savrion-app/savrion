@@ -4,8 +4,8 @@ import { until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], failed = []
 await withEdge(async (p) => {
-  // While the agent works, two or more waiting messages are one row (claude/chat). This opens it, so their words show.
-  const unfold = `document.querySelector('.queue.shut .q-all')?.click()`
+  // Two or more waiting messages are one line above the box (claude/calm-composer). This opens them, so their words show.
+  const unfold = `document.querySelector('.queue.shut .q-all[aria-expanded=false]')?.click()`
   const box = () => p.run(() => document.querySelector('.box textarea').value), has = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`
   const click = (s, n = 0) => p.run((s, n) => [...document.querySelectorAll(s)].at(n).click(), s, n)
   const press = async (s) => {
@@ -102,7 +102,7 @@ await withEdge(async (p) => {
   })
   await test('a command runs at once, and text that only looks like one is sent', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/plan'); await shows(); await p.key('Enter'); await gone(); assert.equal(await box(), '')
-    await until(p, `[...document.querySelectorAll('.box .pick')].some((b) => b.innerText.includes('Plan first'))`, 'plan first is on')
+    await until(p, `document.querySelector('.box [aria-label="Setting: Plan first"]')`, 'plan first is on')
     await type('/effort'); await shows(); await p.key('Enter'); await until(p, `document.querySelector('.menu.models')`, 'the models'); await p.key('Escape'); await wait(80); assert.ok(await inBox())
     await type('/clear'); await shows(); assert.match(await on(), /^New task/)
     await p.run(() => document.querySelector('.box textarea').select()); await type('/usr/bin is missing'); await wait(60); assert.equal(await p.run(() => document.querySelector('.pmt')), null)
@@ -359,7 +359,7 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.pmt-hold .mi')].find(x => x.innerText.includes('In an hour')).click())
     await until(p, `document.querySelector('.pmt-wait')`, 'time')
     await type('My personal time'); await p.key('Enter')
-    await until(p, `document.querySelector('.q.held')?.innerText.includes('My personal time')`, 'held by personal time')
+    await until(p, `(${unfold}, document.querySelector('.q.held')?.innerText.includes('My personal time'))`, 'held by personal time')
     const queued = await p.run(() => document.querySelector('.q.held').dataset.q)
     await click('.side > .nav', 2)
     await until(p, `document.querySelector('.ov-hold')`, 'usage line')
@@ -399,7 +399,7 @@ await withEdge(async (p) => {
   for (const action of ['Send only this', 'Interrupt and send']) await test(`promote a queued message by ID with ${action}`, async () => {
     await open('?full&still&copies', 'Rewrite the hosting guide')
     // The chat still shows an old version. The engine has the edited words.
-    const queued = await p.run((action) => {
+    await p.run((action) => {
       const copy = window.structuredClone
       window.structuredClone = (value, options) => {
         const result = copy(value, options)
@@ -415,12 +415,12 @@ await withEdge(async (p) => {
       window.sent = []
       window.heard = r => { if (['task.send', 'task.unqueue', 'queue.promote'].includes(r.cmd)) window.sent.push({ cmd: r.cmd, args: r.args }) }
       window.restart()
-      return document.querySelector('.q').dataset.q
     }, action)
     await until(p, has('Outdated words'), 'stale queue')
-    // While it works, the two that wait are one row: open it first.
-    if (action === 'Interrupt and send') { await p.run(() => document.querySelector('.q-all').click()); await until(p, `document.querySelectorAll('.queue [data-q]').length === 2`, 'the queue open') }
-    await p.run((action) => [...document.querySelectorAll('.q .b')].find(b => b.innerText === action).click(), action)
+    const queued = await p.run(() => window.expected.queued)
+    // The two that wait are one line: open it first.
+    await until(p, `(${unfold}, document.querySelectorAll('.queue [data-q]').length === 2)`, 'the queue open')
+    await p.run((action) => [...document.querySelectorAll('.q .b')].find(b => b.getAttribute('aria-label') === action).click(), action)
     await until(p, `!document.querySelector('[data-q="${queued}"]')`, 'message left the queue')
     assert.deepEqual(await p.run(() => window.sent), [{ cmd: 'queue.promote', args: await p.run(() => window.expected) }])
     await until(p, `[...document.querySelectorAll('.bubble')].some(b => b.innerText.startsWith('Use port 8080'))`, 'current words sent')
@@ -428,9 +428,10 @@ await withEdge(async (p) => {
   })
   await test('refusing to promote a message leaves it queued', async () => {
     await open('?full&still&copies&refuse', 'Rewrite the hosting guide')
-    const rows = () => p.run(() => [...document.querySelectorAll('.q')].map(q => [q.dataset.q, q.innerText]))
+    const rows = () => p.run(() => [...document.querySelectorAll('.q[data-q]')].map(q => [q.dataset.q, q.innerText]))
+    await until(p, `(${unfold}, document.querySelectorAll('.queue [data-q]').length === 2)`, 'the queue open')
     const before = await rows()
-    await p.run(() => [...document.querySelectorAll('.q .b')].find(b => b.innerText === 'Send only this').click())
+    await p.run(() => [...document.querySelectorAll('.q .b')].find(b => b.getAttribute('aria-label') === 'Send only this').click())
     await until(p, has('The disk is full'), 'save failed')
     assert.deepEqual(await rows(), before)
   })
@@ -452,11 +453,11 @@ await withEdge(async (p) => {
       }
       window.restart()
     })
-    await until(p, `document.querySelector('[data-q="check-7"]')`, 'restored queue')
-    const labels = await p.run(() => [...document.querySelectorAll('.q')].map(q => q.querySelector('.q-when')?.innerText))
+    await until(p, `(${unfold}, document.querySelector('[data-q="check-7"]'))`, 'restored queue')
+    const labels = await p.run(() => [...document.querySelectorAll('.q[data-q]')].map(q => q.querySelector('.q-when')?.innerText))
     assert.deepEqual(labels.slice(0, 5), Array(5).fill('Held · Invalid time'))
     for (const label of labels.slice(5)) assert.match(label, /^Goes at /)
-    assert.match(await p.run(() => document.querySelector('[data-q="check-0"]').innerText), /Send now/)
+    assert.ok(await p.run(() => !!document.querySelector('[data-q="check-0"] .b[aria-label="Send now"]')), 'Send now on the held message')
     await click('.side > .nav', 2)
     await until(p, `document.querySelector('.ov-hold')`, 'usage line')
     assert.match(await p.run(() => document.querySelector('.ov-hold').innerText), /Send it now/)

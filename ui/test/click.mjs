@@ -15,7 +15,7 @@ await withEdge(async (p) => {
   const t0 = Date.now()
   await p.size(1440, 900); await p.open('?empty&copies&speed=4&holdfollowup')
   await until(p, has('What do you want to work on?'), 'the first start')
-  await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('.box')?.innerText.includes('tidepool')`, 'the box') // A folder, and work in its own copy
+  await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('[aria-label="Folder: tidepool"]')`, 'the box') // A folder, and work in its own copy
   await until(p, `document.querySelector('textarea')`, 'the message box'); await wait(100)
   await p.type('A parent was charged twice. Find out why and fix it'); await p.key('Enter')
   await until(p, has('1 of 2'), 'the question'); await p.key('Enter'); await wait(200)
