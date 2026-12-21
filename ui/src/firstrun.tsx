@@ -7,7 +7,6 @@ import { putText } from './composer'
 import { examplesFor, factsOf, fullName, getIt, lineOf, modelsOf, online, shownAgents, type Stand, standOf, standWords } from './firstrun-facts'
 import { AgentLogo, B, cx, Dialog, Icon, Mark } from './kit/kit'
 import type { IconName } from './kit/icons'
-import { Chips } from './files'
 import { copy } from './md'
 import { SignB, SignHow, SignMore, useSigning } from './signin'
 import { accountName, asAccount, type Seen } from './accounts'
@@ -94,16 +93,6 @@ export function AgentsAtStart({ chosen, account, waiting, use }: { chosen: Agent
       {s === 'signin' && <SignMore a={a} />}
     </div>
   </section>
-}
-
-/// Your first message, sent before its agent was ready: it stands as the first message of a chat, with the one thing to
-/// do in the place of the box. It goes by itself once the agent is ready.
-export function FirstWait({ text, files, chosen, account, edit }: { text: string; files: string[]; chosen: AgentKind; account: string; edit: () => void }) {
-  return <div className="chat" data-part="chat">
-    <div className="chat-mid loading"><div className="scroll fr-w"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={files} />{text}</div></div></div>
-      <div className="row fr-e"><B k="gho" h={26} icon="pencil" onClick={edit}>Edit message</B></div></div></div>
-    <div className="dock"><AgentsAtStart chosen={chosen} account={account} waiting /></div>
-  </div>
 }
 
 /// One quiet step to the other agents, next to the button of an agent that isn't ready.

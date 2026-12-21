@@ -54,7 +54,7 @@ export const Pick = ({ lead, children, ...p }: { lead?: ReactNode } & ButtonHTML
 const State = ({ s, label, z, spin, children }: { s: Sign; label: string; z: number; spin?: boolean; children: ReactNode }) =>
   <svg data-s={s} role="img" aria-label={label} className={cx('i', spin && 'spin')} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 14 14" fill="none">{children}</svg>
 const round = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const
-export type Sign = 'ask' | 'warn' | 'ready' | 'work' | 'fail' | 'pause' | 'merged' | 'idle'
+export type Sign = 'ask' | 'warn' | 'ready' | 'work' | 'fail' | 'pause' | 'merged' | 'idle' | 'wait'
 /// The one mark that says how a task is doing, the same everywhere.
 export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
   switch (s) {
@@ -64,6 +64,7 @@ export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
     case 'fail': return <State s={s} label="Failed" z={z}><circle cx="7" cy="7" r="6" fill="var(--red)" /><path d="M4.9 4.9l4.2 4.2M9.1 4.9l-4.2 4.2" stroke="var(--on)" strokeWidth="1.5" strokeLinecap="round" /></State>
     case 'work': return <State s={s} label="Working" z={z} spin>{[1, .3, .38, .46, .55, .65, .76, .88].map((o, n) => <path key={n} d="M7 1.3v2.5" transform={`rotate(${n * 45} 7 7)`} stroke="var(--blu)" strokeOpacity={o} strokeWidth="1.5" strokeLinecap="round" />)}</State>
     case 'pause': return <Icon n="pause" z={z} className="dim" label="Stopped" s={s} />
+    case 'wait': return <Icon n="clock" z={z} className="dim" label="Waits for its agent" s={s} />
     case 'merged': return <Icon n="git-merge" z={z} className="vio" label="Merged" s={s} />
     case 'idle': return <Icon n="message-square" z={z} className="dim" label="Answered" s={s} />
   }

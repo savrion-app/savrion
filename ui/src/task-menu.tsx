@@ -2,7 +2,7 @@ import { tell } from './ask'
 import { goItems } from './goopen'
 import { count, groups, type MenuItem } from './kit/kit'
 import { copy } from './md'
-import { busy, elsewhere, mine, shelved, stoppable, shell } from './store'
+import { busy, elsewhere, isEarly, mine, shelved, stoppable, shell } from './store'
 import { keyOf } from './theme'
 import type { Problem, Task } from './types'
 import { allPinned, archive, comeBack, laterBox, pin } from './putaway'
@@ -19,6 +19,12 @@ const placeRow = (t: Task): MenuItem[] => (t.works !== 'alone' || stoppable(t) ?
 /// Grouped by what you want: open it, get on with the work, keep it in order, its files, and last, in red, delete.
 /// What can't be done now isn't in it.
 export function taskItems(ts: Task[]): MenuItem[] {
+  // The engine doesn't have these yet, so there is less to do with them.
+  if (ts.some((t) => isEarly(t.id))) return [
+    ...(ts.length > 1 ? [] : [{ t: 'Rename', icon: 'pencil', r: keyOf('rename'), do: () => rename(ts[0]) } as const, { t: 'Copy the title', icon: 'copy', do: () => copy(ts[0].title) } as const]),
+    { t: allPinned(ts) ? 'Unpin' : 'Pin', icon: 'pin', r: keyOf('pin'), do: () => void pin(ts) }, null,
+    { t: 'Delete', icon: 'trash', red: true, r: 'Del', do: () => remove(ts) },
+  ]
   const t = ts[0], one = ts.length === 1, works = ts.filter(stoppable), waits = ts.filter((x) => x.state === 'stopped' || x.state === 'failed'), dots = ts.filter(unread), v = view()
   const here = 'task' in v && v.task === t.id, live = one && !mine && !t.deleted && !elsewhere(t.id)
   const pull = one && t.works === 'copy' && t.lines.files > 0 && !busy(t) && t.state !== 'question' && t.state !== 'merging', open = t.github?.pull && !t.github.merged ? t.github.pull : null

@@ -18,6 +18,11 @@ const states = [
   ['07-sent-while-not-ready', 'empty&noagent', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await wait(500) }],
   ['07a-sent-while-signed-out', 'empty&signedout', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await wait(500) }],
   ['07b-sent-then-signed-in', 'empty&signedout', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await press('.dock .fr-a button', 'Sign in to Claude')(p); await until(p, () => document.querySelector('.dock .busy'), 'it starts'); await wait(300) }],
+  ['07c-edit-while-waiting', 'empty&signedout', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await press('.fr-e button', 'Edit message')(p); await wait(300) }],
+  ['07d-it-didnt-go', 'empty&signedout&refuse', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await press('.dock .fr-a button', 'Sign in to Claude')(p); await until(p, `document.body.innerText.includes('didn’t go')`, 'why'); await wait(300) }],
+  ['07e-elsewhere-while-it-waits', 'empty&signedout', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await p.key('n', { ctrl: true }); await until(p, () => document.querySelector('.start .fr-a'), 'New task'); await wait(400) }],
+  ['12a-other-agents-while-waiting', 'empty&signedout', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await press('.fr-x .fr-o', 'Other agents')(p); await until(p, () => document.querySelector('.fr-d'), 'the window'); await wait(300) }],
+  ['21-not-ready-later', 'full&still&claudeout&codexout', async (p) => { await p.key('n', { ctrl: true }); await until(p, () => document.querySelector('.start .first-r .fr-o'), 'the line'); await wait(500) }],
   ['08-check-failed', 'empty&stuck', async (p) => { await press('[aria-label^=Model]', '')(p); await until(p, () => document.querySelector('.pk-st'), 'the menu'); await p.run(() => document.querySelector('.pk-g[data-agent=codex]')?.scrollIntoView({ block: 'center' })); await wait(300) }],
   ['09-offline', 'empty&offline'],
   ['10-example-chosen', 'empty', async (p) => { await press('.fr-ex button', 'Make')(p); await wait(300) }],
@@ -35,9 +40,9 @@ const sizes = [['1366', 1366, 820], ['900', 900, 700]].filter(([n]) => !process.
 await withEdge(async (p) => {
   const shoot = async (name, q, act, w, h, light) => {
     await p.size(w, h); await p.media({ 'prefers-color-scheme': light ? 'light' : 'dark', 'prefers-reduced-motion': 'reduce' })
-    await p.open('?' + q); await until(p, () => document.querySelector('.start .box textarea') || document.querySelector('.hello-in'), 'the first start')
+    await p.open('?' + q); await until(p, () => document.querySelector('.start .box textarea') || document.querySelector('.hello-in') || document.querySelector('.box textarea'), 'the first start')
     // The first start fills in as the lazy parts arrive: the line (or its hidden place) and, where there is room, the examples.
-    await until(p, () => document.querySelector('.hello-in') || (document.querySelector('.start .fr') && (document.querySelector('.fr-ex button') || !document.querySelector('.fr-ex'))), 'the line and examples')
+    if (!q.startsWith('full')) await until(p, () => document.querySelector('.hello-in') || (document.querySelector('.start .fr') && (document.querySelector('.fr-ex button') || !document.querySelector('.fr-ex'))), 'the line and examples')
     await wait(500); if (act) await act(p)
     writeFileSync(join(out, `${name}-${tag}${light ? 'light' : 'dark'}-${w}.png`), await p.shot())
   }

@@ -5,7 +5,7 @@ import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon } from './kit/kit'
 import { Details, Panel, useOpened } from './panel'
 import { type Row, stopLines } from './rows'
-import { agentName, busy, type Chat, chatOf, stoppable, drop, useTask } from './store'
+import { agentName, busy, type Chat, chatOf, isEarly, stoppable, drop, useTask } from './store'
 import { intoOf } from './tasks'
 import { useSettings } from './theme'
 import { Beside } from './where'
@@ -62,7 +62,10 @@ export const editingQueue = (id: string) => {
 }
 // The messages that wait come in a file of their own, with the other pieces of a chat.
 export const Queue = piece(() => import('./queue').then((m) => m.Queue)), Under = piece(() => import('./queue').then((m) => m.Under))
-export function ChatView({ id }: { id: string }) {
+/// A chat whose first message waits until its agent is ready.
+const Early = piece<{ id: string }>(() => import('./early').then((m) => m.Early))
+export const ChatView = ({ id }: { id: string }) => isEarly(id) ? <Early id={id} /> : <Real id={id} />
+function Real({ id }: { id: string }) {
   const now = useTask(id), kept = useRef<Task | null>(null)
   // A card whose file isn't there yet, in the first second or on a slow disk: the chat stays as it was, and then moves once.
   const there = useThere(now?.question ? QuestionCard : now?.state === 'stopped' || now?.state === 'failed' ? HaltCard : null)
