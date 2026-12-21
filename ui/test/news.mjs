@@ -33,7 +33,7 @@ await withEdge(async (p) => {
   let t = await start()
   await settings(); await news([t.asks, 'asked']); await says('asks you something in “Keys for old orders”')
   assert.deepEqual(await sounds(), [['asked']])
-  if (shots) for (const theme of ['dark', 'light']) { await p.run((t) => { document.documentElement.dataset.theme = t }, theme); await wait(400); writeFileSync(join(shots, `news-${theme}.png`), await p.shot()) }
+  if (shots) for (const theme of ['dark', 'light']) { await p.media({ 'prefers-color-scheme': theme }); await wait(800); writeFileSync(join(shots, `news-${theme}.png`), await p.shot()) }
   assert.equal(await p.run(() => document.querySelector('.toast').getAttribute('aria-live')), 'off', 'it is read out once, by the hidden line')
   await press('Open'); await until(p, `document.querySelector('.title h1')?.innerText.startsWith('Keys for old')`, 'its chat'); assert.deepEqual(await toasts(), [])
   console.log('ok   a question is said in the settings, with Open and its sound')
@@ -68,7 +68,9 @@ await withEdge(async (p) => {
   // A normal chat ends as answered, or as done when it changed files in your own folder. A screen reader hears both.
   t = await start()
   const heard = () => p.run(() => document.querySelector('.hidden[aria-live=polite]').textContent), put = (title, state) => p.run((t, s) => savrionDemo.put(t, s), title, state)
-  await put(t.chat, 'working'); await put(t.chat, 'answered'); await until(p, `document.querySelector('.hidden[aria-live=polite]').textContent.includes('answered in ${t.chat}')`, 'answered is read out')
+  // The page hears changes once per drawn frame, so what comes within one frame is one change.
+  const drawn = () => p.run(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => r(1), 50)))))
+  await drawn(); await put(t.chat, 'working'); await drawn(); await put(t.chat, 'answered'); await until(p, `document.querySelector('.hidden[aria-live=polite]').textContent.includes('answered in ${t.chat}')`, 'answered is read out')
   await put(t.other, 'done'); await until(p, `document.querySelector('.hidden[aria-live=polite]').textContent.includes('finished ${t.other}')`, 'done is read out')
   // Undoing the changes of a finished chat is no answer.
   const last = await heard(); await put(t.other, 'answered'); await wait(300); assert.equal(await heard(), last)

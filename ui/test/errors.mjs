@@ -17,7 +17,7 @@ await withEdge(async (p) => {
   await p.run(() => { navigator.clipboard.writeText = async () => { if (!window.works) throw Error('no') } }); await move(5, 5)
   await choose('Copy the title'); await until(p, `document.querySelector('.toast')`, 'the error'); const began = Date.now()
   assert.deepEqual(await all(), ['Couldn’t copy']); assert.ok(await p.run(() => !!document.querySelector('.toast .toast-m [data-s=warn], .toast .toast-m svg')), 'the warning mark')
-  if (shots) for (const theme of ['dark', 'light']) { await p.run((t) => { document.documentElement.dataset.theme = t }, theme); await wait(300); writeFileSync(join(shots, `error-${theme}.png`), await p.shot()) }
+  if (shots) for (const theme of ['dark', 'light']) { await p.media({ 'prefers-color-scheme': theme }); await wait(800); writeFileSync(join(shots, `error-${theme}.png`), await p.shot()) }
   await p.key('+', { ctrl: true }); await until(p, `document.querySelectorAll('.toast').length === 2`, 'an ordinary message next to it'); assert.equal((await all())[0], 'Couldn’t copy'); await p.key('0', { ctrl: true })
   await wait(8000 - (Date.now() - began)); assert.deepEqual(await all(), ['Couldn’t copy'], 'the ordinary one is gone, the error is still there')
   // The pointer holds it, and so does the focus, also after the pointer left.
