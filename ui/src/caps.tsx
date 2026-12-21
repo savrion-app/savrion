@@ -53,7 +53,7 @@ function Row({ c, edit }: { c: Cap; edit: () => void }) {
 export function Caps() {
   useSignal(sCaps)
   const [at, setAt] = useState<string | null>(null), all = caps.list, shut = () => setAt(null)
-  return <section aria-label="Your limits"><div className="use-h"><h2>Your limits</h2>{!all.length && at === null && <span className="nothing-s">None.</span>}{at === null && <B k="gho" icon="plus" onClick={() => setAt('')}>Add a limit</B>}</div>
+  return <section aria-label="Your limits"><div className="use-h"><h2>Your limits</h2>{at === null && <B k="gho" icon="plus" onClick={() => setAt('')}>Add a limit</B>}</div>
     {all.map((c) => (at === c.id ? <Edit key={c.id} was={c} close={shut} /> : <Row key={c.id} c={c} edit={() => setAt(c.id)} />))}
     {at === '' && <Edit was={null} close={shut} />}</section>
 }

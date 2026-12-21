@@ -23,11 +23,11 @@
 /* How each model did. */
 .mod-cmp .use-h > span:not(.mod-period) { margin-left: auto }
 .model-page .mod-period { margin-right: calc(var(--sp-3) * -1) }
-.mod-verdict { margin: 0 0 var(--sp-3); font-size: var(--fs-2); line-height: var(--lh-2); color: var(--t); max-width: 72ch; text-wrap: pretty } .mod-verdict span { color: var(--d) }
+.mod-verdict { margin: 0 0 var(--sp-3); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-1); color: var(--s); max-width: 72ch; text-wrap: pretty } .mod-verdict span { color: var(--d) }
 .mod-warn { margin: 0 0 var(--sp-3); font-size: var(--fs-1); color: var(--d) }
 .mod-t { --cols: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 80rem 80rem }
 .model-page .mod-t .tab-h small { color: var(--d); font-size: inherit; margin-left: var(--sp-1) }
-.model-page .mod-t .tab-r > span:first-child b { font-weight: var(--fw-2) }
+.model-page .mod-t .tab-r > span:first-child b { font-weight: var(--fw-1) }
 
 /* How far each model is from a fair comparison: grey bars, the count on the right. */
 .mod-soon { margin-top: var(--sp-2) }

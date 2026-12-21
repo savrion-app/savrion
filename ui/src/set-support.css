@@ -9,3 +9,4 @@
 .sup-copy dd { margin: 0; font-size: var(--fs-2); color: var(--t); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 .sup-soon { font-size: var(--fs-1); color: var(--d) }
 .sup-pays { margin: 0; padding: 0; list-style: none }
+.sup-copy dd { font-weight: var(--fw-1) }

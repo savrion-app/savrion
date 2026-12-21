@@ -52,10 +52,11 @@ await withEdge(async (p) => {
     await see('document.querySelectorAll(".use-p .plan:not(.plan-columns)").length === 2', 'plans on Usage')
     const head = await p.run(() => [...document.querySelectorAll('.use-p .plan')].find((x) => x.innerText.includes('Codex')).querySelector('.plan-m > div > b').innerText)
     assert.match(head, codexHead(time))
-    assert.match(await p.run(() => [...document.querySelectorAll('.use-p .plan')].find((x) => x.innerText.includes('Codex')).querySelector('.meter > b').innerText), /^91%$/)
+    // One static bar instead of a ring: it is as full as the number says.
+    assert.match(await p.run(() => [...document.querySelectorAll('.use-p .plan')].find((x) => x.innerText.includes('Codex')).querySelector('.plan-bar > i').style.width), /^91%$/)
     // And so does Agents.
     await settings('Agents')
-    await see('document.querySelector(".ag .use .meter")', 'agents usage')
+    await see('document.querySelector(".ag .use")?.innerText.includes("%")', 'agents usage')
     const agent = await p.run(() => [...document.querySelectorAll('.ag')].find((x) => x.innerText.includes('Codex')).querySelector('.use').innerText)
     assert.ok(agent.includes(time) && agent.startsWith('91% used'), agent)
     assert.deepEqual(await still(), [])
