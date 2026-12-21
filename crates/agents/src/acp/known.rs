@@ -34,6 +34,8 @@ pub enum Speaks {
     Aider,
 }
 
+// One line of the table below for each agent, in the order of `Known`.
+#[allow(clippy::too_many_arguments)]
 const fn one(
     id: &'static str,
     name: &'static str,

@@ -130,7 +130,7 @@ struct Ran {
 
 /// Its own process, or a part of Savrion that speaks ACP for a program that doesn't.
 enum Proc {
-    Child(Child),
+    Child(Box<Child>),
     Inside(Option<tokio::task::JoinHandle<()>>),
 }
 
@@ -264,7 +264,7 @@ fn spawn(mut c: Command) -> Result<Ran, Error> {
         text.trim().to_string()
     });
     Ok(Ran {
-        child: Proc::Child(child),
+        child: Proc::Child(Box::new(child)),
         job,
         out: BufReader::new(Box::new(stdout)),
         to,
@@ -518,8 +518,26 @@ async fn look(
     done
 }
 
+/// The agent wants a sign-in, or to be set up, before it opens a chat: ACP's own number for that, or words that say so.
+/// Goose 1.64 answers -32603 with "Configuration value not found: GOOSE_PROVIDER" until a provider is chosen.
+fn wants_sign_in(error: &Value) -> bool {
+    if error["code"] == -32000 {
+        return true;
+    }
+    let said = format!("{} {}", text(&error["message"]), error["data"]).to_lowercase();
+    [
+        "authentication required",
+        "not authenticated",
+        "sign in",
+        "log in",
+        "resolve provider",
+    ]
+    .iter()
+    .any(|w| said.contains(w))
+}
+
 fn checked_chat(new: &Value) -> Result<Option<&Value>, String> {
-    if new["error"]["code"] == -32000 {
+    if new.get("error").is_some_and(wants_sign_in) {
         return Ok(None);
     }
     let chat = &new["result"];
