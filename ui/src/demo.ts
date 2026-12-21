@@ -354,6 +354,14 @@ function full() {
   if (!on('still')) setTimeout(() => void feed(work, g.id, 'output', 'vite v8.4.3 building for production...\n' + Array.from({ length: 60 }, (_, i) => `✓ module ${i + 1} of 60 transformed\n`).join('')), 800)
   else setTimeout(() => changes({ is: 'delta', task: work.id, chat: work.chat, id: g.id, kind: 'output', add: 'vite v8.4.3 building for production...\n✓ module 1 of 60 transformed\n✓ module 2 of 60 transformed' }), 300)
 
+  // &toolpics: pictures from a tool and in an answer, folded and while it works, with a list.
+  if (on('toolpics')) {
+    const at = (n: string) => `C:\\Savrion\\files\\01${n.replace(/\W/g, '')}\\start-${n}.png`, shot = (t: Task, title: string, files: string[], why: string | null = null) => { const s = step('tool', title); ev(t, { type: 'step.started', data: { step: s } }); ev(t, { type: 'pictures', data: { step: s.id, files, why } }); ev(t, { type: 'step.done', data: { step: s, ok: true, ms: 1300, output: 'Took a picture of the page', full: null } }) }
+    past = true; const t = task(tide, 'Look at the start page')
+    me(t, 'How does the start page look at night?'); did(t, step('read', 'start/page.tsx'), 300); shot(t, 'browser: take_screenshot', [at('night')]); says(t, 'The water is calm and the title stays easy to read. This is how it looks at night.'); ev(t, { type: 'pictures', data: { step: null, files: [at('night')], why: null } }); says(t, 'In the morning it is lighter.'); done(t, 9000)
+    me(t, 'Compare it with the other three.'); ev(t, { type: 'todo', data: { items: [['Take a picture of each one', 'done'], ['Compare the title', 'doing'], ['Write down what differs', 'open']].map(([text, state]) => ({ text, state: state as 'open' })) } })
+    shot(t, 'browser: take_screenshot', [at('morning'), at('deep'), at('above')], '1 picture isn’t shown: too large.'); ev(t, { type: 'step.started', data: { step: step('command', 'pnpm compare', { why: 'Compares the pictures' }) } }); set(t, { state: 'working' })
+  }
   // &codes: answers with every kind of code block. See demo-code.ts.
   if (on('codes')) { past = true; const c = task(tide, 'Code in answers'); for (const [i, a] of CODES.entries()) { me(c, ['Explain the new config.', 'Show me the change.', 'Put every plan in one list.', 'Build it again.', 'Write a seed script.', 'What did the log say?'][i]); pass(2); says(c, a); done(c, 9000 + i * 1000) } set(c, { state: 'answered' }) }
   if (on('many')) {

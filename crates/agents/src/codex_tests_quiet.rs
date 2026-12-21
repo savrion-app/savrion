@@ -133,3 +133,58 @@ fn the_plan_of_codex_is_the_list_in_the_chat() {
     use TodoState::*;
     assert_eq!(lists, [[Done, Open, Open], [Done, Doing, Open]]);
 }
+
+/// `ThreadItem` in codex-rs/app-server-protocol/schema/typescript/v2, 0.179: MCP parts as the server sent them, and the parts of
+/// a tool of the window.
+#[test]
+fn a_picture_of_a_tool_comes_with_its_step() {
+    let mcp = json!({ "type": "mcpToolCall", "id": "1", "server": "browser", "tool": "shot", "status": "completed", "arguments": {}, "error": null,
+        "result": { "content": [{ "type": "text", "text": "Took it." }, { "type": "image", "data": "AAAA", "mimeType": "image/png" }], "structuredContent": null, "_meta": null } });
+    let own = json!({ "type": "dynamicToolCall", "id": "1", "namespace": null, "tool": "shot", "status": "completed", "arguments": {}, "success": true,
+        "contentItems": [{ "type": "inputText", "text": "Took it." }, { "type": "inputImage", "imageUrl": "data:image/png;base64,AAAA" }, { "type": "inputImage", "imageUrl": "https://x.test/a.png" }] });
+    let data = |d: &str| Picture::Data(d.into());
+    for (item, pictures) in [
+        (mcp, vec![data("AAAA")]),
+        (
+            own,
+            vec![data("data:image/png;base64,AAAA"), Picture::Address],
+        ),
+    ] {
+        let mut a = alone(Setting::AskMe);
+        told(&mut a);
+        let _answer = a.hook("1", "mcp__browser__shot", json!({}));
+        let ask = told(&mut a).into_iter().find_map(|o| match o {
+            Out::Step { ask, .. } => Some(ask),
+            _ => None,
+        });
+        a.chat.command(In::Allow {
+            ask: ask.expect("nobody was asked"),
+        });
+        for (method, status) in [
+            ("item/started", "inProgress"),
+            ("item/completed", "completed"),
+        ] {
+            let mut item = item.clone();
+            item["status"] = status.into();
+            a.says(json!({ "method": method, "params": { "threadId": "t", "turnId": "turn", "item": item } }));
+        }
+        let told = told(&mut a);
+        let [
+            ..,
+            Out::Pictures {
+                step: Some(of),
+                all,
+                ..
+            },
+            Out::Body {
+                body: Body::StepDone { step, output, .. },
+                ..
+            },
+        ] = &told[..]
+        else {
+            panic!("{told:#?}")
+        };
+        assert_eq!((of, all), (&step.id, &pictures));
+        assert_eq!(output.as_deref(), Some("Took it."));
+    }
+}

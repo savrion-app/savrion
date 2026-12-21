@@ -1931,12 +1931,12 @@ impl Chat {
             return;
         };
         open.closed = true;
-        let parts = list(&i["result"]["content"]).chain(list(&i["contentItems"]));
+        let parts = || list(&i["result"]["content"]).chain(list(&i["contentItems"]));
         // The picture of a page stands in the chat by itself.
-        let shown =
-            |p: &&Value| !(matches!(open.what, What::Page(..)) && p["type"] == "inputImage");
-        let said: Vec<String> = parts
-            .filter(shown)
+        let of_page = matches!(open.what, What::Page(..));
+        let all = picture::pictures(parts().filter(|_| !of_page));
+        let said: Vec<String> = parts()
+            .filter(|p| picture::picture(p).is_none())
             .map(|p| {
                 p["text"]
                     .as_str()
@@ -1951,6 +1951,10 @@ impl Chat {
         let ms = open.begun.map_or(0, |b| b.elapsed().as_millis() as u64);
         let (steps, helper) = (open.steps.clone(), open.helper.clone());
         let code = i["exitCode"].as_i64().and_then(|c| i32::try_from(c).ok());
+        if let Some(step) = steps.first().filter(|_| !all.is_empty()) {
+            let (helper, step) = (helper.clone(), Some(step.id.clone()));
+            self.emit(Out::Pictures { helper, step, all });
+        }
         for step in steps {
             let output = Some(output.clone()).filter(|o| !o.is_empty());
             let code = code.filter(|_| step.kind == StepKind::Command);
@@ -4039,7 +4043,12 @@ mod tests {
         pub(super) fn says(&mut self, v: Value) {
             self.chat.line(&v.to_string());
         }
-        fn hook(&mut self, item: &str, tool: &str, input: Value) -> mpsc::Receiver<String> {
+        pub(super) fn hook(
+            &mut self,
+            item: &str,
+            tool: &str,
+            input: Value,
+        ) -> mpsc::Receiver<String> {
             let (answer, rx) = mpsc::channel();
             let step = json!({ "hook_event_name": "PreToolUse", "tool_use_id": item, "tool_name": tool, "turn_id": "turn", "tool_input": input });
             self.chat.hook(Hook {

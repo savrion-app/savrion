@@ -2,9 +2,11 @@ import { askedFor, called } from './plain'
 import type { LeftAlone, CheckKind, Event, Question, SetupEnd, SetupWhat, Step, TodoItem } from './protocol'
 import type { Mine } from './store'
 
+/// Pictures from an agent or a tool, as whole paths among Savrion's own files. `why`: that some aren't shown.
+export type Pics = { files: string[]; why: string | null }
 /// What an agent did between two texts, shown as one line each inside the folded work.
 export type Item =
-  | { k: 'step'; id: string; step: Step; state: 'run' | 'ok' | 'fail' | 'cut' | /** It never began: you said no, or the agent gave it up. */ 'not'; from: string; ms: number; output: string; full: string | null; /** It went without a question, because you allowed this before: for this task, or for the project. */ free?: 'task' | 'project'; /** An answer taken back put this file back. */ back?: boolean
+  | { k: 'step'; id: string; step: Step; state: 'run' | 'ok' | 'fail' | 'cut' | /** It never began: you said no, or the agent gave it up. */ 'not'; from: string; ms: number; output: string; full: string | null; pics?: Pics; /** It went without a question, because you allowed this before: for this task, or for the project. */ free?: 'task' | 'project'; /** An answer taken back put this file back. */ back?: boolean
       /** One of the user's own checks: which kind, and the engine's words when it didn't end by itself. */ check?: { kind: CheckKind; ended: string | null } }
   | { k: 'note'; id: string; text: string }
   | { k: 'think'; id: string; text: string; ms: number; live: boolean }
@@ -13,7 +15,7 @@ export type Item =
 /// Three or more files read one after the other are one line until you open it. Gives where that run starts, or -1.
 /// Every step keeps its own place among the children, so Find and the right click still know which is which.
 export function readRun(list: Item[], i: number): number {
-  const read = (x?: Item) => x?.k === 'step' && x.step.kind === 'read' && x.state === 'ok' && !x.output
+  const read = (x?: Item) => x?.k === 'step' && x.step.kind === 'read' && x.state === 'ok' && !x.output && !x.pics
   if (!read(list[i])) return -1
   let a = i, b = i
   while (read(list[a - 1])) a--
@@ -46,6 +48,7 @@ export type Row =
   | { k: 'say'; key: string; text: string; live: boolean }
   | { k: 'line'; key: string; /** A part that can come back: the id in `task.kept`. */ kept?: string; /** The chat that this one came from. */ from?: string; icon: 'place' | 'commit' | 'yes' | 'no' | 'fold' | 'set' | 'merge' | 'undo' | 'fail' | 'what' | 'note'; soft: string; text: string; at: string; raw?: string; /** What an Undo left or a move didn't bring, opened under the line. */ left?: LeftAlone[]; /** An Undo of files, which can be taken back, and the moment of the Undo before it. */ undone?: boolean; after?: string; /** What was moved away before a command deleted it. */ away?: string[]; /** The question it answers, and what you chose. */ q?: string; chose?: string; /** The agent decided it, because you weren’t there. */ alone?: boolean; /** Words about a plan: `code` in them is shown as code. */ code?: boolean }
   | { k: 'plan'; key: string; title: string; text: string }
+  /** In an answer. */ | { k: 'pics'; key: string } & Pics
   | { k: 'foot'; key: string; at: string; ms: number; commit: string | null; files: number }
 
 const since = (a: string, b: string) => Math.max(0, Date.parse(b) - Date.parse(a))
@@ -190,7 +193,13 @@ export class Rows {
         break
       case 'step.done': {
         const { step, ok, ms, output, full } = e.data, was = this.find('step', step.id)
-        this.put(was ? was[0] : this.work(e.at, key), { k: 'step', id: step.id, step, state: ok ? 'ok' : was ? 'fail' : 'not', from: was?.[1].from ?? e.at, ms, output: output ?? '', full, free: this.free.get(step.id) })
+        this.put(was ? was[0] : this.work(e.at, key), { k: 'step', id: step.id, step, state: ok ? 'ok' : was ? 'fail' : 'not', from: was?.[1].from ?? e.at, ms, output: output ?? '', full, free: this.free.get(step.id), pics: was?.[1].pics })
+        break
+      }
+      // Those of a step come just before it's done.
+      case 'pictures': {
+        const { step, ...pics } = e.data, was = step && this.find('step', step)
+        if (was) this.put(was[0], { ...was[1], pics }); else this.list.push({ k: 'pics', key: 'i' + key, ...pics })
         break
       }
       // The user's own checks: quiet steps of their own, between the turns. One run of them stays one row.

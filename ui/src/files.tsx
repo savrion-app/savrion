@@ -3,7 +3,7 @@ import type { ChipsProps } from './chips'
 import { base, fileIcon, Icon } from './kit/kit'
 import { piece } from './part'
 import { learn } from './pics'
-import type { Row } from './rows'
+import type { Item, Row } from './rows'
 import { shownName } from './shown'
 import { shell, Signal, useSignal } from './store'
 import type { Step } from './types'
@@ -56,13 +56,15 @@ export function Thumb({ p, open, className }: { p: Pic; open?: () => void; class
 export const isShot = (it: { step: Step; state: string }) => (it.step.kind === 'picture' || it.step.kind === 'page') && it.state === 'ok'
 /// The picture of a step. One of the page is in Savrion's own folder, at a place that Savrion chose, and the other ones are in the copy of the task.
 export function picOf(s: Step, task: string): Pic { if (s.kind !== 'page') return pic(s.file!, task); learn(s.file!); return pic(s.file!) }
+/// What stands with a step or in an answer: what came from a tool, and the picture of the step itself.
+export const picsOf = (x: Item | Row, task: string): Pic[] => [...(x.k === 'step' && isShot(x) && x.step.file ? [picOf(x.step, task)] : []), ...((x.k === 'step' ? x.pics : x.k === 'pics' ? x : null)?.files ?? []).map((f) => pic(f))]
 /// Every picture of a chat that can be shown, in order: yours and the agent's. The viewer goes from one to the next.
 export const openInChat = (rows: Row[], task: string, p: Pic) => openIn(chatPictures(rows, task), p)
 export function chatPictures(rows: Row[], task: string): Pic[] {
   const out: Pic[] = []
   for (const r of rows) {
     if (r.k === 'me') for (const f of r.files) { if (isPicture(f)) out.push(pic(f)) }
-    else if (r.k === 'work') for (const it of r.items) if (it.k === 'step' && isShot(it) && it.step.file) out.push(picOf(it.step, task))
+    else for (const x of r.k === 'work' ? r.items : [r]) out.push(...picsOf(x, task))
   }
   return out.filter(shows)
 }

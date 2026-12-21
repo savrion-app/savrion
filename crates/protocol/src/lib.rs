@@ -454,6 +454,10 @@ pub enum Body {
     /// `output` is the part worth showing, at most 4,000 characters. The rest is in the file `full`.
     /// `code`: the exit code of a command, when the agent's program tells it.
     #[serde(rename = "step.done")] StepDone { step: Step, ok: bool, #[ts(type = "number")] ms: u64, output: Option<String>, full: Option<String>, #[serde(default)] #[ts(optional = nullable)] code: Option<i32> },
+    /// Pictures that came from a tool or from the agent itself, or that Savrion made for it. Each of `files` is a whole path among
+    /// our own files, as in `message.user`, and goes with the task. With `step` they belong to that step and come just before
+    /// it's done. Without, they stand in the answer. `why`: our words when some aren't shown.
+    #[serde(rename = "pictures")] Pictures { step: Option<Id>, files: Vec<String>, why: Option<String> },
     /// A check of the user's list began, with `task.checks.run`: not the agent's. `step.title` is the command, the kind
     /// is `command`. Its output comes as `Change::Delta` with the step's id.
     #[serde(rename = "check.started")] CheckStarted { step: Step, kind: CheckKind },

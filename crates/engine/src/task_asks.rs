@@ -169,6 +169,57 @@ async fn stop_closes_a_waiting_question_once_and_no_yes_goes_out() {
     assert_eq!(closed.count(), 1);
 }
 
+/// What a tool gives back is saved as a file of the task, and the chat only has where it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn pictures_of_a_step_are_files_of_the_task() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut w, _orders, _says) = worker(tmp.path());
+    let png = crate::picture::tests::png(10, 10);
+    let all = vec![crate::picture::tests::sent(&png), agents::Picture::Address];
+    let step = Some("s".to_string());
+    w.hear(Out::Pictures {
+        helper: None,
+        step: step.clone(),
+        all,
+    });
+    let all = bodies(&w);
+    let Some(Body::Pictures {
+        step: of,
+        files,
+        why,
+    }) = all.last()
+    else {
+        panic!("{all:?}")
+    };
+    assert_eq!(*of, step);
+    assert!(why.as_ref().unwrap().starts_with("1 picture isn't shown"));
+    assert_eq!(std::fs::read(&files[0]).unwrap(), png);
+    // Nothing of it stands in the chat file, and a Savrion that doesn't know this event shows a grey line.
+    let line = serde_json::to_string(&all.last()).unwrap();
+    assert!(
+        line.len() < 1000 && line.contains("\"type\":\"pictures\""),
+        "{line}"
+    );
+
+    // Gone with its task, and not with another one or while a branch of it is there.
+    files::clean_of(tmp.path(), &"other".into());
+    files::belongs(tmp.path(), &"branch".into(), files);
+    files::clean_of(tmp.path(), &"t".into());
+    assert!(Path::new(&files[0]).exists());
+    let now = std::time::SystemTime::now();
+    files::clean(tmp.path(), &["branch".into()], now);
+    assert!(Path::new(&files[0]).exists());
+    files::clean(tmp.path(), &[], now);
+    assert!(!Path::new(&files[0]).exists());
+    let (own, _) = crate::picture::keep_all(
+        tmp.path(),
+        &"t".into(),
+        &[crate::picture::tests::sent(&png)],
+    );
+    files::clean_of(tmp.path(), &"t".into());
+    assert!(!Path::new(&own[0]).exists());
+}
+
 /// The chat of a user of years doesn't fit in one message, and then it would fail at every try.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_long_lost_chat_goes_out_short_with_a_file_of_all_of_it() {

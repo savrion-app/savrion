@@ -1673,6 +1673,13 @@ impl Worker {
             Out::Servers { servers } => crate::plugins::heard(&self.e, self.task.agent, servers),
             Out::Used { tokens, cost } => self.uses(tokens, cost),
             Out::Body { helper, body } => self.body(helper, body),
+            Out::Pictures { helper, step, all } => {
+                let (data, task) = (&self.e.data, &self.task.id);
+                // Before what comes after it, so that the chat keeps its order.
+                let (files, why) =
+                    tokio::task::block_in_place(|| crate::picture::keep_all(data, task, &all));
+                self.save_body(helper, Body::Pictures { step, files, why });
+            }
             Out::Kept { programs } => self.go_on_after(programs),
             Out::Page { id, file, what } => {
                 // A chat can make its first file and open it in the same turn,
@@ -3723,7 +3730,9 @@ impl Worker {
             e.store
                 .drop_chat(&chat)
                 .and_then(|()| e.store.drop_task(&id))
-                .map_err(disk)
+                .map_err(disk)?;
+            files::clean_of(&e.data, &id);
+            Ok(())
         };
         self.work(work, move |r| Done::Removed(to, r));
     }

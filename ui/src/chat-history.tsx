@@ -24,6 +24,7 @@ const guess = (r: Row): number => {
     case 'plan': return 80 + (r.text.length / 70) * 26
     case 'work': return r.run ? 34 * Math.min(5, r.items.length) : 34
     case 'line': return 34
+    case 'pics': return 112
     case 'foot': return 40
     case 'ready': return 34 + r.items.length * 28
   }

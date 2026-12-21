@@ -225,6 +225,13 @@ await withEdge(async (p) => {
     await until(p, `document.querySelector('.box .chip img')?.naturalWidth > 0`, 'the dropped picture'); assert.equal(await p.run(() => document.querySelectorAll('.box .chip img').length), 1)
     await press('.box .chip-m'); await until(p, `document.querySelector('.pic img')?.naturalWidth > 0`, 'it opens'); assert.equal((await pics()).head, 'reference.png'); await p.key('Escape')
   })
+  await test('the list of steps and pictures from tools stand in the chat, before any file changed', async () => {
+    await open('?full&still&toolpics', 'Look at the start')
+    await until(p, `document.querySelectorAll('.shots img').length === 5 && [...document.querySelectorAll('.shots img')].every((i) => i.naturalWidth > 0)`, 'the pictures')
+    assert.match(await p.run(() => document.querySelector('.dock .todo')?.innerText ?? ''), /Compare the title\s*1 of 3 done/)
+    const said = await text(); assert.ok(said.includes('1 picture isn’t shown: too large.')); assert.ok(!said.includes('[image]'))
+    await press('.shots .pic-t', -1); await until(p, `document.querySelector('.pic img')?.naturalWidth > 0`, 'the large picture'); assert.match(await p.run(() => document.querySelector('.pic header').innerText.replace(/\s+/g, ' ')), /start-above.png 5 of 5/); await p.key('Escape')
+  })
   await test('an answer can be taken back for 6 seconds', async () => {
     await open('?full', 'Show canc'); await wait(700); await p.key('1', { alt: true }); await until(p, has('You chose Crossed out'), 'the answer'); assert.match(await text(), /Undo\s*Ctrl Z/)
     await p.key('z', { ctrl: true }); await until(p, `document.querySelector('.box textarea').placeholder === 'Or type your own answer'`, 'the question again in the box'); await wait(150)

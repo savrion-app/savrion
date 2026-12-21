@@ -1181,6 +1181,7 @@ fn matters(body: &Body) -> bool {
         | Body::StepAllowed { .. }
         | Body::Waits { .. }
         | Body::StepDone { .. }
+        | Body::Pictures { step: Some(_), .. }
         | Body::CheckStarted { .. }
         | Body::SetupStarted { .. }
         | Body::SetupDone { .. }
@@ -1207,6 +1208,7 @@ fn matters(body: &Body) -> bool {
         | Body::StepUnkept { .. }
         | Body::Expired { .. }
         | Body::Unsent { .. }
+        | Body::Pictures { step: None, .. }
         | Body::Note { .. }
         | Body::Reopened { .. }
         | Body::Snapshot { .. }

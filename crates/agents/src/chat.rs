@@ -1059,6 +1059,14 @@ impl Chat {
         else {
             return;
         };
+        // The picture of a page stands in the chat by itself.
+        let of_page = step.kind == StepKind::Page;
+        let parts = b["content"].as_array().into_iter().flatten();
+        let all = picture::pictures(parts.filter(|_| !of_page));
+        if !all.is_empty() {
+            let (helper, step) = (helper.clone(), Some(step.id.clone()));
+            self.emit(Out::Pictures { helper, step, all });
+        }
         let output = match &b["content"] {
             Value::String(s) => s.clone(),
             Value::Array(parts) => {
@@ -1067,11 +1075,9 @@ impl Chat {
                         .as_str()
                         .map_or_else(|| format!("[{}]", text(&p["type"])), Into::into)
                 };
-                // The picture of a page stands in the chat by itself.
-                let shown = |p: &&Value| !(step.kind == StepKind::Page && p["type"] == "image");
                 parts
                     .iter()
-                    .filter(shown)
+                    .filter(|p| picture::picture(p).is_none())
                     .map(part)
                     .collect::<Vec<String>>()
                     .join("\n")
@@ -1984,6 +1990,9 @@ mod tests;
 #[cfg(test)]
 #[path = "chat_tests_helpers.rs"]
 mod tests_helpers;
+#[cfg(test)]
+#[path = "chat_tests_pictures.rs"]
+mod tests_pictures;
 #[cfg(test)]
 #[path = "chat_tests_todo.rs"]
 mod tests_todo;

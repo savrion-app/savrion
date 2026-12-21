@@ -455,6 +455,18 @@ test('a step that never began doesn’t look done, and neither like something th
   const html = renderToStaticMarkup(createElement(StepLine, { it: r.list[0].items[0], chat: { id: 'c', task: 't', open: new Map(), rows: r }, live: false, n: 1, openAt: (f) => f() }))
   assert.match(html, /Didn’t change/); assert.match(html, /not done/); assert.ok(!/failed|Changed/.test(html), html)
 })
+test('pictures of a tool stay with their step, and those of an answer stand where it showed them', () => {
+  const r = new Rows(), s = step('s', 'tool', { title: 'browser: shot' }), at = (n) => `C:\\Savrion\\files\\01AB\\${n}.png`, pictures = (step, files, why = null) => e('pictures', { step, files, why })
+  for (const x of [e('message.user', { id: 'm', text: 'x', files: [] }), e('turn.started'), e('step.started', { step: s }), pictures('s', [at('a'), at('b')], '1 picture isn’t shown: too large.'), e('step.done', { step: s, ok: true, ms: 5, output: 'Took it', full: null }),
+    e('message.agent', { id: '1', text: 'Before' }), pictures(null, [at('c')]), e('message.agent', { id: '2', text: 'After' })]) r.add(x)
+  assert.deepEqual(kinds(r), ['me', 'work', 'say', 'pics', 'say'])
+  assert.deepEqual(r.list[1].items[0].pics, { files: [at('a'), at('b')], why: '1 picture isn’t shown: too large.' }); assert.equal(r.list[1].items[0].state, 'ok')
+  // What it does next makes a remark of its words. The picture stays in sight.
+  r.add(e('step.started', { step: step('t') })); r.add(e('step.done', { step: step('t'), ok: true, ms: 5, output: null, full: null })); r.add(e('message.agent', { id: '3', text: 'Done' })); r.add(e('turn.done', { ms: 9, lines: { files: 0, added: 0, removed: 0 } }))
+  assert.deepEqual(kinds(r), ['me', 'work', 'pics', 'say', 'foot'])
+  // Of a subagent: nothing in the chat itself.
+  const n = r.list.length; r.add(e('pictures', { step: null, files: [at('z')], why: null }, 'helper')); assert.equal(r.list.length, n)
+})
 test('a step that you allowed before says so, in one quiet mark', () => {
   const r = new Rows(), s = step('s', 'command', { title: 'npm test' })
   for (const x of [e('turn.started'), e('step.allowed', { step: 's', rule: 'r', task: false }), e('step.started', { step: s }), e('step.done', { step: s, ok: true, ms: 5, output: null, full: null, code: 0 }), e('step.started', { step: { ...s, id: 't' } })]) r.add(x)

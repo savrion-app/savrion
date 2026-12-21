@@ -45,6 +45,7 @@ mod many;
 mod moved;
 mod own_agents;
 mod page;
+mod picture;
 mod pipe;
 mod place;
 mod plan;
