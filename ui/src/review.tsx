@@ -276,7 +276,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   ]
   const more = <span className="drop down"><B k="gho" h={26} icon="ellipsis" lab="Which changes you see, and how" aria-haspopup="menu" aria-expanded={menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(!menu)} />{menu && <Menu className="see end" label="Which changes you see, and how" items={items} close={() => setMenu(false)} />}</span>
 
-  const into = intoOf(task), all = (main.length ? main : other).length
+  const into = intoOf(task), mergeLab = git.needsName ? 'Set Git name' : `Merge into ${into}`, all = (main.length ? main : other).length
   // The heading says what is left to do. While the agent still works, only what it changed so far.
   const heading = !files ? '' : !files.length && !since ? 'No changes' : waits || task.state !== 'ready' ? `${count(all, 'file')} changed` : left ? (left === 1 ? 'Read this file' : `Read these ${left} files`) : `All ${count(all, 'file')} read`
   const [list, setList] = useState(false)
@@ -353,7 +353,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span key={unsent.length} className="rv-roll">{backLabel}</span></B>}
             {/* Where it can go besides your own folder. Nothing is sent by this click: the page shows first what goes. */}
             {!waits && task.lines.files > 0 && !tight() && <B k="gho" onClick={() => (task.github?.pull && !task.github.merged && task.github.state === state ? go({ at: 'pull', project: task.project, number: task.github.pull }) : go({ at: 'send', task: task.id }))}>{task.github?.pull && !task.github.merged ? (task.github.state === state ? `Pull request #${task.github.pull}` : `Push to #${task.github.pull}`) : 'Pull request'}</B>}
-            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'gho'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : [notRead, calm ? undefined : keyOf('merge')].filter(Boolean).join('\n') || undefined} keys={!ready || run || medium() || !calm ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : `Merge into ${into}`}</B>}</>}
+            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'gho'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : calm ? undefined : [`${mergeLab} (${keyOf('merge')})`, notRead].filter(Boolean).join('\n')} keys={!ready || run || medium() || !calm ? undefined : keyOf('merge')} onClick={merge}>{mergeLab}</B>}</>}
         </>}
       </footer>
     </div>
