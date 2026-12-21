@@ -3,6 +3,7 @@ import { tell, useOnce } from './ask'
 import { editing, editingQueue, firstOf } from './chat'
 import { giveBack } from './composer'
 import { B, count, cx, Icon, usePop } from './kit/kit'
+import { Gauge } from './kit/gauge'
 import { heldWords, planNow, usageTitle } from './usage'
 import { asAccount } from './accounts'
 import { branchLine } from './stands'
@@ -120,8 +121,8 @@ function Waiting({ task, q, run, grip, lift, when }: { task: Task; q: Queued; ru
     <B k="gho" h={24} icon="pencil" lab="Edit" data-pen off={busy} onClick={() => setEdit(q.text)} /><B k="gho" h={24} icon="x" lab="Remove" off={busy} onClick={() => once(off)} /></div>
 }
 
-/// The quiet line under the box: the folder, the branch it works on, and how much of the agent's plan is used.
+/// The quiet line under the box, each with its icon: the folder, the branch it works on, and how much of the agent's plan is used.
 export function Under({ task }: { task: Task }) {
   const p = world.projects.get(task.project), b = p ? branchLine(task, p.base ?? null) : null, a = world.agents.find((x) => x.kind === task.agent), seen = a && asAccount(a, task.account ?? undefined), u = seen && planNow(seen)
-  return <>{p && <span title={p.folder}>{shownName(p.name)}</span>}{b?.name && <span title={shownName(b.title)}>{b.lead === 'copy of' && 'copy of '}<bdi>{shownName(b.name)}</bdi></span>}{u && u.state !== 'fresh' && <span title={usageTitle(seen)}>{agentName(task.agent)} {u.state === 'full' ? u.line : `${u.pct}% used`}</span>}</>
+  return <>{p && <span title={p.folder}><Icon n="folder-git-2" z={14} /><i>{shownName(p.name)}</i></span>}{b?.name && <span title={shownName(b.title)}><Icon n={b.lead === 'copy of' ? 'layers' : 'git-branch'} z={14} /><i>{b.lead === 'copy of' && 'copy of '}<bdi>{shownName(b.name)}</bdi></i></span>}{u && u.state !== 'fresh' && <span title={usageTitle(seen)}><Gauge p={u.pct} z={14} /><i>{agentName(task.agent)} {u.state === 'full' ? u.line : `${u.pct}% used`}</i></span>}</>
 }

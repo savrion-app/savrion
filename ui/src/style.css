@@ -288,7 +288,7 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .box-r > .drop:has(> .mem) { flex: none }
 [data-tight] .esc { display: none }
 /* One quiet line under the box: the folder, where it works, the branch. */
-.box-u { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-1); width: 100%; max-width: var(--box); min-height: calc(var(--lh-1) + var(--sp-3)); padding: var(--sp-1) var(--sp-4) 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
+.box-u { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-5); width: 100%; max-width: var(--box); min-height: calc(var(--lh-1) + var(--sp-3)); padding: var(--sp-1) var(--sp-4) 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
 @media (max-height: 560px) { .chat .box-u { display: none } }
 /* The suggestions under the box on New task (firstrun.tsx). Here, so that their place is kept from the first frame, before their file is read. */
 .fr-ex { width: 100%; max-width: var(--box, 676rem); display: grid; gap: 0; margin-top: var(--sp-4) }
@@ -299,10 +299,10 @@ hr { border: 0; height: 1px; background: var(--l2) }
 /* One left edge under the box: what is in the line, and the icons of the suggestions, start where the box's text starts. */
 .box-u > .pick:first-child { margin-left: calc(-1 * var(--sp-1)) }
 /* A long folder or branch name gets dots; the whole name is in its title. */
-.box-u > span[title] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.box-u > span[title] { display: inline-flex; align-items: center; gap: 6rem; min-width: 0 } .box-u > span[title] > :is(.i, .gauge) { flex: none } .box-u > span[title] > i:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal }
 /* In a chat it stays one line: a long project name gives way first, so the chat above keeps the height. */
 .chat .box-u { flex-wrap: nowrap } .chat .box-u > span:first-child { flex-shrink: 9999 } .chat .box-u > span + span { max-width: 60% }
-.box-u > * + *::before { content: '·'; margin-right: var(--sp-1); color: var(--q) } .box-u .where { display: contents } .box-u .where > small { color: var(--d) }
+.box-u .where { display: contents } .box-u .where > small { color: var(--d) }
 .box-u .pick { height: auto; min-height: calc(var(--lh-1) + var(--sp-2)); gap: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--rd-1); font-size: var(--fs-1); color: var(--d) } .box-u .pick > .i:first-child { width: var(--fs-3); height: var(--fs-3) } .box-u .pick:hover, .box-u .pick[aria-expanded=true] { background: var(--h); color: var(--t) }
 .write { width: 820rem; padding: 0; background: none } .write .box textarea { min-height: 50vh; max-height: 70vh }
 
