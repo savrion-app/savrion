@@ -1,6 +1,7 @@
-import { world } from './store'
+import { battery } from './battery'
+import { busy, sAny, world } from './store'
 import { settings, sSettings } from './theme'
-import { EASE, sUi, sView, ui, view } from './ui'
+import { DUR, EASE, sUi, sView, ui, view } from './ui'
 import './motion.css'
 
 /// Movement between screens. It only looks at what React has done and never holds it up: the new screen stands in its
@@ -76,7 +77,7 @@ function carryOn() {
 }
 
 function enter(o: NonNullable<typeof was>) {
-  const a = o.v, b = view(), quick = performance.now() - at < 250, ms = 180
+  const a = o.v, b = view(), quick = performance.now() - at < 250, ms = DUR.base
   at = performance.now(); late = null
   if (o.sent && b.at === 'chat') return arrived()
   end()
@@ -87,8 +88,8 @@ function enter(o: NonNullable<typeof was>) {
   const task = 'task' in b ? b.task : null, title = one('.title-l')
   if (a.at === 'settings' && b.at === 'settings') {
     const d = Math.sign(tabs.indexOf(b.page) - tabs.indexOf(a.page)), tab = tabs.indexOf(a.page) < 2 && tabs.indexOf(b.page) < 2
-    settle('.set-in', tab ? 8 * d : 0, tab ? 0 : 6 * d, 160)
-    if (!tab) fade(title, 160)
+    settle('.set-in', tab ? 8 * d : 0, tab ? 0 : 6 * d, ms)
+    if (!tab) fade(title, ms)
   } else if (a.at === 'new' && b.at === 'new') {
     // Only the project changed, so the sun doesn't rise again.
     one('.sky')?.getAnimations({ subtree: true }).forEach((x) => x.finish())
@@ -97,9 +98,9 @@ function enter(o: NonNullable<typeof was>) {
     const A = world.tasks.get(a.task), B = world.tasks.get(task), to = row()
     // Without both of them in the sidebar, the newest is on top.
     late = to && o.row?.isConnected && to !== o.row ? (o.row.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_FOLLOWING ? 6 : -6) : A && B && A.created < B.created ? -6 : 6
-    if (one('.chat-mid:not(.loading), .review')) { settle('.chat-mid > .scroll, .review-m', 0, late, 160); late = null }
-    all('.panel > :not(.grip), .review > .bar, .dock > :not(.box)').forEach((x) => fade(x, 160))
-    fade(title, 160)
+    if (one('.chat-mid:not(.loading), .review')) { settle('.chat-mid > .scroll, .review-m', 0, late, ms); late = null }
+    all('.panel > :not(.grip), .review > .bar, .dock > :not(.box)').forEach((x) => fade(x, ms))
+    fade(title, ms)
   } else {
     const d = Math.sign(pages.indexOf(b.at) - pages.indexOf(a.at)) * 8 * side()
     settle('.body > *', d, 0, ms); fade(title, ms)
@@ -112,27 +113,27 @@ let glide: { x: number; y: number; at: number } | null = null
 function sent(start: HTMLElement, body: HTMLElement) {
   end()
   start.style.width = body.clientWidth + 'px'
-  if (!light?.travel(start, body)) leave(start, body, { opacity: 0 }, 340)
+  if (!light?.travel(start, body)) leave(start, body, { opacity: 0 }, DUR.slow)
   behind(start)
   const from = one('.box', start)!.getBoundingClientRect(), to = one('.dock .box')!.getBoundingClientRect()
   glide = { x: from.left - to.left, y: from.top - to.top, at: performance.now() }
-  down(one('.dock')!); fade(one('.chat-mid'), 340)
+  down(one('.dock')!); fade(one('.chat-mid'), DUR.slow)
 }
 
 /// The old screen fades above the new chat and below the box.
 const behind = (start: HTMLElement) => one('.chat')!.insertBefore(start, one('.dock'))
 function down(dock: HTMLElement) {
   dock.style.cssText = 'position: relative; z-index: 3'
-  const a = run(dock, {}, 340, {}, () => { dock.style.cssText = '' }), b = slide(dock, glide!.x, glide!.y, 340)
+  const a = run(dock, {}, DUR.slow, {}, () => { dock.style.cssText = '' }), b = slide(dock, glide!.x, glide!.y, DUR.slow)
   for (const x of [a, b]) if (x) x.currentTime = performance.now() - glide!.at
 }
 /// The task is there. When that was fast, the box is still on its way and goes on.
 function arrived() {
-  if (glide && performance.now() - glide.at < 320) { down(one('.dock')!); for (const x of live.keys()) { const el = (x.effect as KeyframeEffect).target as HTMLElement; if (el.matches('.start.leaving')) behind(el) } }
-  fade(one('.panel'), 180, 0); fade(one('.title-l'), 180)
+  if (glide && performance.now() - glide.at < DUR.slow) { down(one('.dock')!); for (const x of live.keys()) { const el = (x.effect as KeyframeEffect).target as HTMLElement; if (el.matches('.start.leaving')) behind(el) } }
+  fade(one('.panel'), DUR.base, 0); fade(one('.title-l'), DUR.base)
   // Its planet wasn't there on the start screen.
   const h = one('.horizon > div')
-  if (h && much() && !light?.rise(glide?.at ?? 0)) fade(h, 300, 0)
+  if (h && much() && !light?.rise(glide?.at ?? 0)) fade(h, DUR.slow, 0)
 }
 
 // ---------- the sidebar and the side panel
@@ -145,8 +146,8 @@ let open = { side: ui.side, panel: ui.panel }, before: (ReturnType<typeof aside>
 /// drawing it once more on its way out cost as much as the whole switch.
 function toggled(o: NonNullable<typeof before>) {
   const now = aside(), to = places()
-  for (const k of ['side', 'panel'] as const) { const b = now[k]; if (b && !o[k]) slide(b, (k === 'side' ? -1 : 1) * side() * b.offsetWidth, 0, 200) }
-  for (const [el, x] of to) { const w = o.at.get(el); if (w !== undefined && Math.abs(w - x) >= 1) slide(el, w - x, 0, 200) }
+  for (const k of ['side', 'panel'] as const) { const b = now[k]; if (b && !o[k]) slide(b, (k === 'side' ? -1 : 1) * side() * b.offsetWidth, 0, DUR.base) }
+  for (const [el, x] of to) { const w = o.at.get(el); if (w !== undefined && Math.abs(w - x) >= 1) slide(el, w - x, 0, DUR.base) }
 }
 
 // ---------- folding
@@ -178,20 +179,22 @@ function folded(f: NonNullable<typeof fold>) {
   fold = null
   // Lines that come up from below the end of the chat aren't cut off there.
   const end = one('.size', f.box)
-  if (end) { end.style.overflow = 'visible'; run(end, {}, 180, {}, () => { end.style.overflow = '' }) }
+  if (end) { end.style.overflow = 'visible'; run(end, {}, DUR.base, {}, () => { end.style.overflow = '' }) }
   const near = (y: number) => Math.sign(y) * Math.min(Math.abs(y), 240)
-  if (up) for (const x of f.box.children) slide(x, 0, near(up), 180)
+  if (up) for (const x of f.box.children) slide(x, 0, near(up), DUR.base)
   for (const x of now) {
     const y = was.get(x)
-    if (y !== undefined || !opens) slide(x, 0, near((y === undefined ? by : y - top(x)) - up), 180)
+    if (y !== undefined || !opens) slide(x, 0, near((y === undefined ? by : y - top(x)) - up), DUR.base)
     // Comes up when the lines below have mostly made room.
-    else run(x, [{ opacity: 0 }, { opacity: 0, offset: 0.2 }, {}], 180)
+    else run(x, [{ opacity: 0 }, { opacity: 0, offset: 0.2 }, {}], DUR.base)
   }
 }
 
 // ---------- closing
 
 const LAYER = '.menu, .scrim, .toast, .sheet, .over'
+/// Tabs and segmented controls whose chosen ground glides (motion.css).
+const SLIDES = '.seg, .tabs, .pl-tabs'
 const out: [string, () => Keyframe][] = [
   ['.menu', () => ({ opacity: 0, transform: 'scale(.97)' })], ['.scrim', () => ({ opacity: 0 })], ['.toast', () => ({ opacity: 0, transform: 'translateY(6px)' })], ['.sheet', () => ({ opacity: 0, transform: 'translateY(24px)' })],
   ['.side.over', () => ({ opacity: 0, transform: `translateX(${-40 * side()}px)` })], ['.panel.over', () => ({ opacity: 0, transform: `translateX(${40 * side()}px)` })],
@@ -204,12 +207,73 @@ function closed(el: HTMLElement, into: HTMLElement) {
     const box = one(':scope > .box', into)?.getBoundingClientRect(), chat = into.parentElement!.getBoundingClientRect()
     if (!box) return
     Object.assign(el.style, { position: 'absolute', left: box.left - chat.left + 'px', width: box.width + 'px', bottom: chat.bottom - box.top + 'px' })
-    return leave(el, into, { opacity: 0, transform: 'translateY(10px)' }, 100)
+    return leave(el, into, { opacity: 0, transform: 'translateY(10px)' }, DUR.quick)
   }
   const how = out.find(([q]) => el.matches(q))
   if (!how || (el.matches('.toast') && into.children.length)) return
-  leave(el, into, how[1](), 100)
-  if (much() > 1) run(one(':scope > .dialog', el), { transform: 'scale(.97)' }, 100, { fill: 'forwards' })
+  leave(el, into, how[1](), DUR.quick)
+  if (much() > 1) run(one(':scope > .dialog', el), { transform: 'scale(.97)' }, DUR.quick, { fill: 'forwards' })
+}
+
+// ---------- the sidebar's new rows and a task that is done
+
+/// New lines in the sidebar fade in where they belong (style.css), and the lines that make room for them, or move up after one
+/// went, glide to their new place instead of jumping. Where each line stood after the last change is kept for that. offsetTop
+/// doesn't change when the list scrolls, and a line that only scrolled into view has no old place.
+/// Another width or text size moves every line, and that is no reason to glide, so then the places are only written down again.
+let lines = new WeakMap<Element, number>(), lined: Element | null = null, sized = ''
+function sideMoved() {
+  const l = list(), size = `${l?.clientWidth} ${l?.querySelector<HTMLElement>('[data-line=task]')?.offsetHeight}`, fresh = l !== lined || size !== sized
+  lined = l; sized = size
+  if (!l) return
+  const now = new Map<HTMLElement, number>(), v = l.getBoundingClientRect()
+  for (const r of l.querySelectorAll<HTMLElement>('[data-line]')) now.set(r, r.offsetTop)
+  if (much() > 1 && !fresh) for (const [r, y] of now) {
+    const was = lines.get(r)
+    if (was === undefined || Math.abs(was - y) < 1 || Math.abs(was - y) > 600) continue
+    const b = r.getBoundingClientRect()
+    if (Math.max(b.bottom, b.bottom + was - y) > v.top && Math.min(b.top, b.top + was - y) < v.bottom) {
+      // A line that is still on its way goes on from where it is seen now.
+      let on = 0
+      if (r.getAnimations().length) { on = new DOMMatrix(getComputedStyle(r).transform).f; end((a) => (a.effect as KeyframeEffect).target === r) }
+      slide(r, 0, was - y + on, DUR.base)
+    }
+  }
+  lines = new WeakMap(now)
+}
+/// A task is done or ready: its new mark comes up with a small pop, so you see it without reading. A failure or a question only
+/// changes its mark; the colour says enough. The signs are those of Mark in kit.tsx (data-s). When many end at once, such as
+/// after the computer woke up, only the first few that can be seen pop.
+const DONE = '.side-l, .ov', GOOD = ['ready', 'idle', 'merged']
+let popped = 0
+function settled(mark: Element) {
+  if (much() < 2 || popped >= 3 || !GOOD.includes((mark as HTMLElement).dataset?.s ?? '') || !mark.closest(DONE) || mark.closest('.leaving')) return
+  const r = mark.getBoundingClientRect()
+  if (!r.width || r.bottom < 0 || r.top > innerHeight) return
+  popped++
+  run(mark, [{ opacity: 0.4, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.06)', offset: 0.6 }, { transform: 'none' }], DUR.slow)
+}
+const working = (n: Node) => n instanceof Element && n.getAttribute('data-s') === 'work'
+
+// ---------- the planet
+
+/// While an agent works, the sun of the planet glows a little brighter and back, slowly (motion.css). One small layer that the
+/// graphics card fades, nothing else is drawn again. When nothing works it stands still, also in a hidden window, on the battery
+/// and with less motion.
+let looked = false
+/// A sun that is scrolled away or covered stands still too, so the graphics card does nothing for it.
+const seen = new IntersectionObserver((all) => { for (const e of all) (e.target as HTMLElement).style.animationPlayState = e.isIntersecting ? '' : 'paused' })
+function alive() {
+  if (looked) return
+  looked = true
+  requestAnimationFrame(() => {
+    looked = false
+    let on = !document.hidden && battery.on !== true && much() > 1
+    if (on) { on = false; for (const t of world.tasks.values()) if (busy(t)) { on = true; break } }
+    if (on !== root.hasAttribute('data-alive')) root.toggleAttribute('data-alive', on)
+    if (on) for (const s of document.querySelectorAll('.sun')) seen.observe(s)
+    else seen.disconnect()
+  })
 }
 
 // ---------- theme and colour
@@ -231,7 +295,7 @@ function recolour() {
     el.className = 'old'; el.dataset.theme = old.split(' ')[0]
     for (const [k, v] of colours) el.style.setProperty(k, v)
     const [theme, , place] = old.split(' '), [theme2, , place2] = now.split(' ')
-    if (theme !== theme2 || place !== place2) { el.classList.add('veil'); leave(el, document.body, { opacity: 0 }, 200) }
+    if (theme !== theme2 || place !== place2) { el.classList.add('veil'); leave(el, document.body, { opacity: 0 }, DUR.base) }
     else {
       for (const x of all('.horizon, .sky, .side-t > svg:first-child')) {
         const r = x.getBoundingClientRect()
@@ -243,7 +307,7 @@ function recolour() {
         Object.assign(c.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0 })
         el.append(c)
       }
-      if (el.children.length) leave(el, document.body, { opacity: 0 }, 200)
+      if (el.children.length) leave(el, document.body, { opacity: 0 }, DUR.base)
     }
   }
   setTimeout(() => { if (skinNow() === now) read() }, 320)
@@ -258,20 +322,39 @@ function changed(records: MutationRecord[]) {
   was = before = null
   if (o) { carryOn(); enter(o) }
   if (t) { carryOn(); if (much() > 1) toggled(t) }
-  if (!much()) return
+  // Without motion the old places of the sidebar would get old, so they are forgotten.
+  if (!much()) { lined = null; return }
   if (fold) { if (performance.now() - fold.at > 1000 || !fold.b.isConnected) fold = null; else folded(fold) }
-  let from: HTMLElement | null = null, to: HTMLElement | null = null
+  let from: HTMLElement | null = null, to: HTMLElement | null = null, moved = false
+  const turned = new Set<Node>(), added: [Node, Element][] = []
+  popped = 0
+  // A new sun, such as on the first screen, is watched too.
+  if (root.hasAttribute('data-alive') && records.some((r) => [...r.addedNodes].some((n) => n instanceof Element && (n.matches('.sun') || !!n.querySelector('.sun'))))) alive()
   if (records.some((r) => [...r.addedNodes].some((n) => el(n) && n.matches(LAYER) && !n.matches('.leaving')))) gone()
   for (const r of records) {
     const p = r.target as HTMLElement
     if (r.type === 'characterData' || r.attributeName === 'aria-valuetext') continue
-    if (r.type === 'attributes') { if (p.parentElement?.matches('.seg')) { if (p.getAttribute(r.attributeName!) === 'true') to = p; else from = p } continue }
+    if (r.type === 'attributes') {
+      if (r.attributeName === 'data-s') { if (r.oldValue === 'work' && !working(p)) settled(p) }
+      else if (p.parentElement?.matches(SLIDES)) { if (p.getAttribute(r.attributeName!) === 'true') to = p; else from = p }
+      continue
+    }
     for (const n of r.removedNodes) if (el(n) && n.matches('.start:not(.leaving)') && one('.box.waits')) sent(n, p); else if (el(n) && !n.isConnected && p.isConnected && !n.classList.contains('leaving')) closed(n, p)
     // A chat that had to be read first comes in when it's there.
-    if (late !== null) for (const n of r.addedNodes) if (el(n) && n.matches('.chat-mid:not(.loading)')) { settle('.chat-mid > .scroll', 0, late, 160); late = null; break }
+    if (late !== null) for (const n of r.addedNodes) if (el(n) && n.matches('.chat-mid:not(.loading)')) { settle('.chat-mid > .scroll', 0, late, DUR.base); late = null; break }
+    if (p.closest('.side-l')) {
+      moved = true
+      if ([...r.removedNodes].some(working)) turned.add(p)
+      for (const n of r.addedNodes) if (n instanceof Element) added.push([p, n])
+    }
   }
+  // A mark that isn't drawn the same way takes the place of the one that turned.
+  for (const [p, n] of added) if (turned.has(p) && !working(n)) settled(n)
   if (much() > 1) light?.changed(records)
-  if (from && to && from.parentElement === to.parentElement && much() > 1) run(to, [{ transform: `translateX(${from.offsetLeft - to.offsetLeft}px) scaleX(${from.offsetWidth / to.offsetWidth})` }, { transform: 'none' }], 160, { pseudoElement: '::before' })
+  // A sidebar that is new, or built again, only has its places written down.
+  if (moved || list() !== lined) sideMoved()
+  // The ground of the chosen tab glides from the one before.
+  if (from && to && from.parentElement === to.parentElement && much() > 1) run(to, [{ transform: `translateX(${from.offsetLeft - to.offsetLeft}px) scaleX(${from.offsetWidth / to.offsetWidth})` }, { transform: 'none' }], DUR.base, { pseudoElement: '::before' })
 }
 
 export function beginMotion() {
@@ -290,8 +373,10 @@ export function beginMotion() {
   sSettings.sub(recolour)
   document.addEventListener('click', pressed, true)
   for (const e of ['keydown', 'input']) document.addEventListener(e, typing, true)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) end() })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); root.removeAttribute('data-alive') } else alive() })
+  sAny.sub(alive); battery.s.sub(alive); reduce.addEventListener('change', alive)
+  new MutationObserver(alive).observe(root, { attributes: true, attributeFilter: ['data-motion'] })
   // Not needed for the first picture, so it comes in a file of its own a moment later.
   requestIdleCallback(() => void import('./light').then((m) => { m.beginLight(); light = m }), { timeout: 1500 })
-  new MutationObserver(changed).observe(document.getElementById('root')!, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-checked', 'aria-valuetext'] })
+  new MutationObserver(changed).observe(document.getElementById('root')!, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-checked', 'aria-valuetext', 'data-s'] })
 }

@@ -7,7 +7,7 @@ import { stepsOf } from './plain'
 import { shown } from './shown'
 import { agentName, shell } from './store'
 import type { Given, Question, Task } from './types'
-import { act, go, move, nextTask, speak, useCol, waitingTasks } from './ui'
+import { act, DUR, go, move, nextTask, speak, useCol, waitingTasks } from './ui'
 import { FromNowOn, MoreLines, useSeen, Wants } from './wants'
 
 /// The card in which an agent asks something: a permission, a choice or a plan.
@@ -28,7 +28,7 @@ export function QuestionCard({ task, q, details, api }: { task: Task; q: Questio
   const since = useRef(performance.now()), el = useRef<HTMLDivElement>(null)
   const perm = q.kind === 'permission', seen = useSeen(perm, () => { since.current = performance.now() }), { blind, showAll } = seen
   useLayoutEffect(() => { since.current = performance.now(); setPick(first); setMany(new Set()) }, [part])
-  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(10px)' }, {}], 260) }, [])
+  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(10px)' }, {}], DUR.base) }, [])
   useEffect(() => speak(`${task.asked_by ? `The subagent ${task.asked_by.title}` : agentName(task.agent)} asks: ${p.title}`), [part])
   const isPlan = q.kind === 'plan', steps = useMemo(() => (isPlan ? planOf(p.line ?? '')?.steps ?? [] : []), [q.id]), [pe] = usePlanEdit(q.id), edits = isPlan ? editCount(pe) : 0
   // A picture of what an answer would look like, when the agent gives one. Only from the copy of the task, through pics.ts.

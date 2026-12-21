@@ -117,7 +117,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   }
   // Steps that fold away or appear would make the chat jump, so it glides to its new place.
   // What you fold yourself is moved by motion.ts, which keeps the line you pressed under your mouse. Both together would move it twice.
-  const glide = () => { const you = s.opened !== s.unfolded; s.unfolded = s.opened; s.way.done(win.current!, all, s.a, s.b, (i) => ({ y: s.pre[i] - s.top, h: s.pre[i + 1] - s.pre[i] }), s.stick && !you, s.jump); s.jump = 0 }
+  const glide = () => { const you = s.opened !== s.unfolded; s.unfolded = s.opened; s.way.done(win.current!, all, s.a, s.b, (i) => ({ y: s.pre[i] - s.top, h: s.pre[i + 1] - s.pre[i] }), s.stick && !you, s.jump, s.vh); s.jump = 0 }
   useLayoutEffect(() => {
     if (s.want) void chat.loadOlder()
     let more = measure()

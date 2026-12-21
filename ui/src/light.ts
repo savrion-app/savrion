@@ -1,10 +1,11 @@
 import { needsYou, sAny, sWorld, world } from './store'
-import { EASE } from './ui'
+import { DUR, EASE } from './ui'
 import { end, leave, much, one, run, side, turn } from './motion'
 import './light.css'
 
 /// What moves after the first paint and doesn't have to be there for it: the light of the planet (a shooting star after a merge,
 /// a sunrise when nothing needs you, the trip of the sun after the first message) and numbers that roll. motion.ts loads it when the window is idle and calls it from there.
+/// The light of the planet takes its own, slower time; the numbers keep to DUR (ui.ts).
 
 const root = document.documentElement, reduce = matchMedia('(prefers-reduced-motion: reduce)')
 const all = (q: string) => [...document.querySelectorAll<HTMLElement>(q)]
@@ -98,8 +99,8 @@ function roll(el: HTMLElement, was: string) {
   // Both end together and leave nothing behind: a movement whose pseudo-element is gone would never finish, and never let the window rest.
   let both: (Animation | undefined)[] = []
   const tidy = () => { el.classList.remove('rolling'); delete el.dataset.was; delete el.dataset.now; for (const x of both) x?.cancel(); both = [] }
-  both = [run(el, [{ transform: `translateY(${0.8 * d}em)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 220, { pseudoElement: '::before', fill: 'forwards' }),
-    run(el, [{}, { transform: `translateY(${-0.8 * d}em)`, opacity: 0 }], 220, { pseudoElement: '::after', fill: 'forwards' }, tidy)]
+  both = [run(el, [{ transform: `translateY(${0.8 * d}em)`, opacity: 0 }, { transform: 'none', opacity: 1 }], DUR.base, { pseudoElement: '::before', fill: 'forwards' }),
+    run(el, [{}, { transform: `translateY(${-0.8 * d}em)`, opacity: 0 }], DUR.base, { pseudoElement: '::after', fill: 'forwards' }, tidy)]
 }
 
 // ---------- the first message
@@ -109,7 +110,7 @@ export function travel(start: HTMLElement, body: HTMLElement) {
   const t = much() > 1 ? one('.sky .turn', start) : null
   if (!t) return false
   const from = getComputedStyle(t).transform
-  leave(start, body, [{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }], 560); run(one('.start-in', start), { opacity: 0 }, 340, { fill: 'forwards' })
+  leave(start, body, [{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }], 560); run(one('.start-in', start), { opacity: 0 }, DUR.slow, { fill: 'forwards' })
   run(t, [{ transform: from }, { transform: `rotate(${-24 * side()}deg)` }], 560, { easing: 'cubic-bezier(.35, 0, .75, .6)', fill: 'forwards' })
   return true
 }

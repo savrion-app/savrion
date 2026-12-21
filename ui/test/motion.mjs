@@ -10,8 +10,8 @@ const inPage = () => {
   window.key = (k, o = {}) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey: !!o.c, altKey: !!o.a, bubbles: true, cancelable: true }))
   window.task = (t) => [...document.querySelectorAll('.side .nav.task')].find((b) => b.title === t)
   window.sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-  /// What moves now, apart from what always turns.
-  window.moving = () => document.getAnimations().filter((a) => !['spin', 'pulse'].includes(a.animationName))
+  /// What moves now, apart from what always turns, and what breathes only while an agent works.
+  window.moving = () => document.getAnimations().filter((a) => !['spin', 'pulse'].includes(a.animationName) && !(a.animationName === 'breathe' && a.effect.target.closest('.busy')) && !(a.animationName === 'shine' && document.documentElement.hasAttribute('data-alive')))
   /// Apart from the light behind glass, which comes once and stays.
   window.bodies = () => document.querySelectorAll('body > :not(.behind)').length
   window.state = () => ({

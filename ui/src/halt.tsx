@@ -8,7 +8,7 @@ import { limited } from './goopen'
 import { LimitActs, limitWords } from './goopen-chat'
 import { agentName, world } from './store'
 import type { Task } from './types'
-import { act, move, speak, useCol } from './ui'
+import { act, DUR, move, speak, useCol } from './ui'
 import { direct, undoWork } from './works'
 
 /// Stopped or failed: what happened, what is kept, and what you can do.
@@ -16,7 +16,7 @@ import { direct, undoWork } from './works'
 export function HaltCard({ task, undo, doing, why, said = [] }: { task: Task; undo: string | null; doing: string | null; why?: string | null; said?: string[] }) {
   const [sure, setSure] = useState(false), [raw, setRaw] = useState(false), since = useRef(performance.now()), el = useRef<HTMLDivElement>(null)
   const fail = task.state === 'failed', who = agentName(task.agent), n = task.lines.files, p = task.problem, waits = task.queue.length
-  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(10px)' }, {}], 260) }, [])
+  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(10px)' }, {}], DUR.base) }, [])
   const ready = () => performance.now() - since.current > GUARD
   const [going, once] = useOnce(), on = () => { if (ready()) once(() => tell({ cmd: 'task.continue', args: { task: task.id } })) }
   const back = () => { if (direct(task)) undoWork(task, undo); else setSure(!sure) }

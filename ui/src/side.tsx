@@ -16,7 +16,7 @@ import { part } from './part'
 import { away, byTop, CHATS, earlierCutoff, groupOf } from './works'
 import { keyOf, listTime, onRight, useSettings } from './theme'
 import type { Id, Project, Task, TaskClash } from './types'
-import { cols, dragEdge, go, isLight, move, narrow, openTask, set, sideWidth, unread, useLayer, useUi, useView, view } from './ui'
+import { cols, dragEdge, DUR, go, isLight, move, narrow, openTask, set, sideWidth, unread, useLayer, useUi, useView, view } from './ui'
 
 const UpdateLine = part(() => import('./update').then((m) => m.UpdateLine))
 const PairNav = part(() => import('./clash').then((m) => m.PairNav)), ClashLine = part(() => import('./clash').then((m) => m.ClashLine))
@@ -166,7 +166,10 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
     const step = (i: number) => Math.floor(i / AHEAD) * AHEAD, from = Math.max(0, step(find(b.scrollTop)) - AHEAD), to = Math.min(n, step(find(b.scrollTop + b.clientHeight)) + 2 * AHEAD)
     if (from !== r.from || to !== r.to) setR({ from, to })
   }
-  useLayoutEffect(() => look.current())
+  // Only when the lines or their range changed: measuring makes the browser lay out the whole window at once, and while an agent
+  // writes the sidebar is drawn again often. A new size of the list (also of the text) and scrolling look by themselves.
+  const looked = useRef<unknown[]>([])
+  useLayoutEffect(() => { const k = [lines, tall, r]; if (k.some((x, i) => x !== looked.current[i])) { looked.current = k; look.current() } })
   useEffect(() => {
     const f = () => look.current(), b = el.current!, ro = new ResizeObserver(f)
     ro.observe(b); b.addEventListener('scroll', f, { passive: true })
@@ -285,7 +288,7 @@ export function Sidebar() {
   useEffect(() => () => pick([]), [])
   // It comes in from its own side, and its edge grows the other way on the right.
   const out = onRight() ? -1 : 1
-  useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${-40 * out}px)`, opacity: 0 }, {}], 220) }, [])
+  useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${-40 * out}px)`, opacity: 0 }, {}], DUR.base) }, [])
   /// `items` can come a moment later, from a file of their own. The place is taken at once, from the click.
   const open = (items: MenuItem[] | (() => Promise<MenuItem[]>), e: Click, label?: string) => {
     e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = e.type !== 'contextmenu' || (!e.clientX && !e.clientY)

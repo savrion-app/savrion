@@ -6,7 +6,7 @@ import { background as toBack, logo as toLogo, picture } from './picture'
 import { Block, roam, Select, Switch } from './setkit'
 import { useSignal } from './store'
 import { type AccentName, accentNames, change, grounds, LIME, ofLch, palette, type Settings, settings, standard, useSettings } from './theme'
-import { move, say, type Skin, type Theme, themes } from './ui'
+import { DUR, move, say, themes, type Skin, type Theme } from './ui'
 import './look.css'
 
 /// Settings, Appearance, Look.
@@ -39,7 +39,7 @@ const RED = 25, hues = `linear-gradient(90deg, ${Array.from({ length: 13 }, (_, 
 function Hue({ hue }: { hue: number }) {
   const el = useRef<HTMLDivElement>(null), at = (hue - RED + 360) % 360
   const to = (x: number) => { const r = el.current!.getBoundingClientRect(); change({ accent: (RED + Math.round(Math.min(1, Math.max(0, (x - r.left - 10) / (r.width - 20))) * 359)) % 360 }) }
-  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(-4px)' }, {}], 200) }, [])
+  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(-4px)' }, {}], DUR.base) }, [])
   return <div ref={el} className="hue" role="slider" tabIndex={0} aria-label="Your own colour" aria-valuemin={0} aria-valuemax={359} aria-valuenow={at} style={{ '--at': at / 359, '--hues': hues } as CSSProperties}
     onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); to(e.clientX) }} onPointerMove={(e) => { if (e.buttons & 1) to(e.clientX) }}
     onKeyDown={(e) => { const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 3 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -3 : 0; if (d) { e.preventDefault(); change({ accent: (hue + d + 360) % 360 }) } }}><i /></div>

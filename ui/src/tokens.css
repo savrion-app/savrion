@@ -74,6 +74,9 @@
   /* Three corners: 1 controls and rows (the sidebar row), 2 menus, cards and popovers, 3 the message box and dialogs.
      Round things (dots, the send button, switches) are 999px: a shape, not a fourth corner. --rad is the corners setting. */
   --rd-1: calc(6px * var(--rad)); --rd-2: calc(10px * var(--rad)); --rd-3: calc(14px * var(--rad)); --rd-round: 999px;
-  /* Motion: quick for hover and press, calm for panels, menus and pages. One easing. */
-  --dur-1: 120ms; --dur-2: 200ms;
+  /* Motion: three durations and two easings, and nothing else (motion.ts and ui.ts use the same in DUR).
+     1 hover, press, a menu and what closes; 2 panels, pages, tabs, switches, toasts and what comes in; 3 something that settles
+     or is done, such as a status that changes. --ease for everything that comes, goes or moves; --ease-io only for what breathes.
+     Only transform and opacity move; colours of a hover may fade. Hover and press answer at once (style.css), letting go fades. */
+  --dur-1: 120ms; --dur-2: 200ms; --dur-3: 320ms; --ease-io: cubic-bezier(.45, 0, .55, 1);
 }

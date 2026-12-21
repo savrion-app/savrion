@@ -7,8 +7,8 @@ import { icons, type IconName, logos } from './icons'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 
-export const Icon = ({ n, z = 16, className, label }: { n: IconName; z?: number; className?: string; label?: string }) => (
-  <svg {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className={cx('i', className)} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+export const Icon = ({ n, z = 16, className, label, s }: { n: IconName; z?: number; className?: string; label?: string; s?: Sign }) => (
+  <svg data-s={s} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className={cx('i', className)} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: icons[n] }} />
 )
 let brands: typeof import('../agent-brands').brands | null = null, loading = false
@@ -51,21 +51,21 @@ export const Pick = ({ lead, children, ...p }: { lead?: ReactNode } & ButtonHTML
   <button type="button" title={typeof children === 'string' ? children : undefined} {...p} className={cx('pick', p.className)}>{lead}<span>{children}</span><Icon n="chevron-down" z={12} /></button>
 )
 
-const State = ({ label, z, spin, children }: { label: string; z: number; spin?: boolean; children: ReactNode }) =>
-  <svg role="img" aria-label={label} className={cx('i', spin && 'spin')} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 14 14" fill="none">{children}</svg>
+const State = ({ s, label, z, spin, children }: { s: Sign; label: string; z: number; spin?: boolean; children: ReactNode }) =>
+  <svg data-s={s} role="img" aria-label={label} className={cx('i', spin && 'spin')} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 14 14" fill="none">{children}</svg>
 const round = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 export type Sign = 'ask' | 'warn' | 'ready' | 'work' | 'fail' | 'pause' | 'merged' | 'idle'
 /// The one mark that says how a task is doing, the same everywhere.
 export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
   switch (s) {
-    case 'ask': return <State label="Asks you" z={z}><circle cx="7" cy="7" r="6" fill="var(--amf)" /><path d="M5.3 5.5a1.7 1.7 0 1 1 2.6 1.5c-.6.35-.9.65-.9 1.2M7 10.3v.1" stroke="var(--ama)" strokeWidth="1.45" {...round} /></State>
-    case 'warn': return <State label="Problem" z={z}><path d="M7 1.9L12.7 11.9H1.3z" fill="var(--amf)" stroke="var(--amf)" strokeWidth="1.9" strokeLinejoin="round" /><path d="M7 5v3.2M7 10.6v.1" stroke="var(--ama)" strokeWidth="1.7" strokeLinecap="round" /></State>
-    case 'ready': return <State label="Ready" z={z}><circle cx="7" cy="7" r="6" fill="var(--grn)" /><path d="M4.4 7.2l1.8 1.8 3.4-3.8" stroke="var(--on)" strokeWidth="1.5" {...round} /></State>
-    case 'fail': return <State label="Failed" z={z}><circle cx="7" cy="7" r="6" fill="var(--red)" /><path d="M4.9 4.9l4.2 4.2M9.1 4.9l-4.2 4.2" stroke="var(--on)" strokeWidth="1.5" strokeLinecap="round" /></State>
-    case 'work': return <State label="Working" z={z} spin>{[1, .3, .38, .46, .55, .65, .76, .88].map((o, n) => <path key={n} d="M7 1.3v2.5" transform={`rotate(${n * 45} 7 7)`} stroke="var(--blu)" strokeOpacity={o} strokeWidth="1.5" strokeLinecap="round" />)}</State>
-    case 'pause': return <Icon n="pause" z={z} className="dim" label="Stopped" />
-    case 'merged': return <Icon n="git-merge" z={z} className="vio" label="Merged" />
-    case 'idle': return <Icon n="message-square" z={z} className="dim" label="Answered" />
+    case 'ask': return <State s={s} label="Asks you" z={z}><circle cx="7" cy="7" r="6" fill="var(--amf)" /><path d="M5.3 5.5a1.7 1.7 0 1 1 2.6 1.5c-.6.35-.9.65-.9 1.2M7 10.3v.1" stroke="var(--ama)" strokeWidth="1.45" {...round} /></State>
+    case 'warn': return <State s={s} label="Problem" z={z}><path d="M7 1.9L12.7 11.9H1.3z" fill="var(--amf)" stroke="var(--amf)" strokeWidth="1.9" strokeLinejoin="round" /><path d="M7 5v3.2M7 10.6v.1" stroke="var(--ama)" strokeWidth="1.7" strokeLinecap="round" /></State>
+    case 'ready': return <State s={s} label="Ready" z={z}><circle cx="7" cy="7" r="6" fill="var(--grn)" /><path d="M4.4 7.2l1.8 1.8 3.4-3.8" stroke="var(--on)" strokeWidth="1.5" {...round} /></State>
+    case 'fail': return <State s={s} label="Failed" z={z}><circle cx="7" cy="7" r="6" fill="var(--red)" /><path d="M4.9 4.9l4.2 4.2M9.1 4.9l-4.2 4.2" stroke="var(--on)" strokeWidth="1.5" strokeLinecap="round" /></State>
+    case 'work': return <State s={s} label="Working" z={z} spin>{[1, .3, .38, .46, .55, .65, .76, .88].map((o, n) => <path key={n} d="M7 1.3v2.5" transform={`rotate(${n * 45} 7 7)`} stroke="var(--blu)" strokeOpacity={o} strokeWidth="1.5" strokeLinecap="round" />)}</State>
+    case 'pause': return <Icon n="pause" z={z} className="dim" label="Stopped" s={s} />
+    case 'merged': return <Icon n="git-merge" z={z} className="vio" label="Merged" s={s} />
+    case 'idle': return <Icon n="message-square" z={z} className="dim" label="Answered" s={s} />
   }
 }
 export const signOf = (s: TaskState): Sign => ({ starting: 'work', working: 'work', question: 'ask', stopped: 'pause', failed: 'fail', ready: 'ready', answered: 'idle', done: 'idle', merging: 'work', merged: 'merged' } as const)[s]
