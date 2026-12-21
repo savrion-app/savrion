@@ -45,6 +45,10 @@ await withEdge(async (p) => {
   console.log('ok a screen of its own, one row for what both agents have, with its own mark')
 
   // Its page: a switch for each agent where the engine has one for each.
+  // Savrion starts Claude with its hooks off, so the page of a plugin with one says so.
+  await press(`${row('plugin:commit-commands')} .pl-open`); await until(p, `document.querySelector('.pl-det')`, 'its page')
+  assert.match(await text('.pl-det'), /Its hook doesn’t run in Claude Code here/); assert.doesNotMatch(await text('.pl-det'), /Runs programs on this computer|Codex runs its/)
+  await p.key('Escape'); await until(p, `!document.querySelector('.pl-det')`, 'back in the list')
   await press(`${row('plugin:frontend-design')} .pl-open`); await until(p, `document.querySelector('.pl-det')`, 'its page'); await snap('plugin')
   assert.match(await text('.title-l'), /Plugins[\s\S]*frontend-design/)
   assert.equal(await p.run(() => document.querySelectorAll('.pl-agent [role=switch]').length), 2, 'one switch for each agent')

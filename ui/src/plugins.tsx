@@ -193,9 +193,9 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
       ?? inner.map((x) => ({ name: shownName(x.name), about: shownName(x.about), kind: m.kindWord[x.kind][0], x }))
     : []
   const tools = more?.tools ?? [], shownTools = allTools || tools.length <= FEW_TOOLS + 2 ? tools : tools.slice(0, FEW_TOOLS)
-  // What of a plugin runs as a program: its MCP servers and hooks.
+  // What of a plugin runs as a program: its MCP servers, and its hooks where Savrion lets them run.
   const n = (k: m.Does['kind']) => more?.does?.filter((d) => d.kind === k).length ?? it.brings.filter((b) => b.includes(k)).reduce((a, b) => a + (parseInt(b) || 1), 0)
-  const progs = [n('server') && `Its ${n('server') > 1 ? 'MCP servers' : 'MCP server'}`, n('hook') && `its ${n('hook') > 1 ? 'hooks' : 'hook'}`].filter(Boolean).join(' and ').replace(/^its/, 'Its')
+  const progs = n('server') && `Its ${n('server') > 1 ? 'MCP servers run' : 'MCP server runs'} with your rights: your files, your programs and the internet.`, hooks = n('hook')
   const canDo = does.length > 0 || tools.length > 0 || it.kind === 'skill' || (it.kind === 'plugin' && it.brings.length > 0)
 
   const gone = m.removeHow(it)
@@ -239,8 +239,11 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
       {online.map((r) => <Ln key={r} t={`Connects to ${host(r)}`} note="What an agent asks it goes to that website, and the answers come back into the chat." />)}
       {account && <Ln t="Online, through your Claude account" note="What an agent asks it goes through Claude to that service." />}
       {it.kind === 'skill' && <Ln t="Only text that agents read" note="It goes to the model with your messages. Anything it tells an agent to run still follows your permissions." />}
-      {it.kind === 'plugin' && (progs ? <Ln t="Runs programs on this computer" note={`${progs} run${/ and |s$/.test(progs) ? '' : 's'} with your rights: your files, your programs and the internet. The rest is text that goes to the model with your messages.`} />
-        : <Ln t="Only text that agents read" note="It goes to the model with your messages. Anything it tells an agent to run still follows your permissions." />)}
+      {/* Savrion starts Claude with its hooks off (claude.rs), and Codex only runs those of a plugin that were trusted there (codex.rs). */}
+      {hooks > 0 && ag.includes('claude') && <Ln t={`Its ${hooks > 1 ? 'hooks don’t' : 'hook doesn’t'} run in Claude Code here`} note="Savrion starts Claude Code with hooks off, so that only you answer its questions." />}
+      {hooks > 0 && ag.includes('codex') && <Ln t={`Codex runs its ${hooks > 1 ? 'hooks' : 'hook'} only after you trust ${hooks > 1 ? 'them' : 'it'} in Codex`} note="Then with your rights: your files, your programs and the internet." />}
+      {it.kind === 'plugin' && (progs ? <Ln t="Runs programs on this computer" note={`${progs} ${hooks ? '' : 'The rest is text that goes to the model with your messages.'}`} />
+        : <Ln t={hooks ? 'The rest is text that agents read' : 'Only text that agents read'} note="It goes to the model with your messages. Anything it tells an agent to run still follows your permissions." />)}
       {names.length > 0 && <Ln t={<>Reads {names.map((n, i) => <span key={n}>{i > 0 && ', '}<code>{shownName(n)}</code></span>)}</>} note="From this computer when it starts. Savrion keeps only the names." />}
       <Ln t="Permissions" note={it.kind === 'server' ? 'Whether agents ask you before they use its tools' : 'What agents may do without asking you'} open={() => go({ at: 'settings', page: 'allowed' })} />
     </Sec>
