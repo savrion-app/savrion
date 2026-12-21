@@ -9,7 +9,7 @@
 :is(.review-l, .gh-side) .fcard > .check { min-width: 24px; min-height: 24px; margin: min(0px, 10rem - 12px) min(0px, 8rem - 12px) } :is(.review-l, .gh-side) .fcard-b { padding-block: 2px; margin-block: -2px }
 :is(.review-l, .gh-side) .fcard > .check:hover i { box-shadow: inset 0 0 0 1.5px var(--s) } :is(.review-l, .gh-side) .fcard > .check.in i { background: var(--grn); color: var(--on); box-shadow: none }
 :is(.review-l, .gh-side) .fcard-b { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--sp-2); text-align: start }
-:is(.review-l, .gh-side) .fcard-b > b { font: var(--fw-2) var(--fs-2)/var(--lh-2) var(--sans); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+:is(.review-l, .gh-side) .fcard-b > b { font: var(--fw-2) var(--fs-2)/var(--lh-2) var(--sans); color: var(--s); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere }
 :is(.review-l, .gh-side) .fcard-b .pm { font-size: var(--fs-1); line-height: var(--lh-2); font-variant-numeric: tabular-nums }
 :is(.review-l, .gh-side) .fcard-b > em { display: inline-flex; align-items: center; gap: var(--sp-1); font-style: normal; font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums }
 :is(.review-l, .gh-side) .fcard-b > small { grid-column: 1 / -1; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -67,7 +67,7 @@
 .runit > h3 { display: flex; align-items: center; min-height: 28rem; margin: 0 var(--sp-2); padding: 0 10px }
 .runit-b { display: block; margin: 0 var(--sp-2); padding: 0; border-radius: var(--rd-1); text-align: start; transition: background-color var(--dur-1) } .runit-b:hover { background: color-mix(in srgb, var(--h) 60%, transparent) }
 .runit-f { display: flex; align-items: center; gap: 10px; min-height: 30rem; padding: 0 10px } .runit-f > .i { flex: none; color: var(--d) } .runit-b:hover .runit-f > .i { color: var(--t) }
-.runit-t { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--sp-2); white-space: nowrap } .runit-t code { flex: 0 1 auto; min-width: 0; font: var(--fw-2) var(--fs-2) var(--sans); color: var(--s); overflow: hidden; text-overflow: ellipsis } .runit-b:hover .runit-t code { color: var(--t) }
+.runit-t { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--sp-2); white-space: nowrap } .runit-t code { flex: none; max-width: 100%; font: var(--fw-2) var(--fs-2) var(--sans); color: var(--s); overflow: hidden; text-overflow: ellipsis } .runit-b:hover .runit-t code { color: var(--t) }
 .runit-t small { flex: 0 9 auto; min-width: 0; font-size: var(--fs-1); color: var(--d); overflow: hidden; text-overflow: ellipsis }
 .runit-dot { flex: none; width: 6px; height: 6px; border-radius: var(--rd-round); background: var(--q) } .runit-dot[data-on] { background: var(--grn) }
 .runit-pic { position: relative; display: block; aspect-ratio: 16 / 9; margin: 2px 10px var(--sp-2) 36rem; overflow: hidden; border-radius: var(--rd-1); background: var(--r) }
