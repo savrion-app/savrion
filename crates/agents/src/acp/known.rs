@@ -22,6 +22,16 @@ pub struct Known {
     pub sign_in: &'static str,
     /// Its own page about this.
     pub link: &'static str,
+    pub speaks: Speaks,
+}
+
+/// How Savrion talks with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Speaks {
+    /// The Agent Client Protocol, as its own program speaks it.
+    Acp,
+    /// Aider has no ACP. Savrion starts `aider --message` for each message and reads what it prints: see `aider.rs`.
+    Aider,
 }
 
 const fn one(
@@ -43,10 +53,11 @@ const fn one(
         get,
         sign_in,
         link,
+        speaks: Speaks::Acp,
     }
 }
 
-use AsksFirst::{Unconfirmed, Yes};
+use AsksFirst::{No, Unconfirmed, Yes};
 
 /// Those with a Windows program and an ACP mode of their own. Claude Code, Codex and OpenCode have their own place.
 pub const ALL: &[Known] = &[
@@ -250,6 +261,159 @@ pub const ALL: &[Known] = &[
         "Type muse in a terminal and sign in with Meta.",
         "https://dev.meta.ai/docs/muse-code",
     ),
+    one(
+        "hermes",
+        "Hermes Agent",
+        "hermes",
+        &["acp"],
+        Unconfirmed,
+        None,
+        "Type hermes model in a terminal and follow its ACP setup steps.",
+        "https://hermesagent.com/docs/user-guide/features/acp",
+    ),
+    one(
+        "interpreter",
+        "Open Interpreter",
+        "interpreter",
+        &["acp"],
+        Yes,
+        None,
+        "Type interpreter in a terminal and sign in, or set the key of a provider.",
+        "https://www.openinterpreter.com/docs/terminal/acp",
+    ),
+    one(
+        "cortex",
+        "Cortex Code",
+        "cortex",
+        &["acp", "serve"],
+        Yes,
+        None,
+        "Type cortex auth login in a terminal, or set up a Snowflake connection.",
+        "https://docs.snowflake.com/en/user-guide/cortex-code/cortex-code-acp",
+    ),
+    one(
+        "poolside",
+        "Poolside",
+        "pool",
+        &["acp"],
+        Yes,
+        None,
+        "Type pool login in a terminal, or set POOLSIDE_API_KEY.",
+        "https://docs.poolside.ai/cli/agent-client-protocol",
+    ),
+    one(
+        "bob",
+        "IBM Bob",
+        "bob",
+        &["acp"],
+        Unconfirmed,
+        Some("npm i -g @ibm/bob"),
+        "Type bob in a terminal and sign in with your IBMid.",
+        "https://bob.ibm.com/docs/shell/getting-started/install-and-setup",
+    ),
+    one(
+        "codebuddy",
+        "CodeBuddy Code",
+        "codebuddy",
+        &["--acp"],
+        Unconfirmed,
+        Some("npm i -g @tencent-ai/codebuddy-code"),
+        "Type codebuddy in a terminal and sign in, or set CODEBUDDY_API_KEY.",
+        "https://www.codebuddy.ai/docs/cli/acp",
+    ),
+    one(
+        "minimax",
+        "MiniMax Code",
+        "mcode",
+        &["acp"],
+        Unconfirmed,
+        None,
+        "Type mcode login in a terminal.",
+        "https://github.com/MiniMax-AI/minimax-code",
+    ),
+    one(
+        "kimchi",
+        "Kimchi",
+        "kimchi",
+        &["--mode", "acp"],
+        Unconfirmed,
+        None,
+        "Follow the sign-in steps of Kimchi itself.",
+        "https://github.com/getkimchi/kimchi",
+    ),
+    one(
+        "vtcode",
+        "VT Code",
+        "vtcode",
+        &["acp"],
+        Unconfirmed,
+        None,
+        "Type vtcode secret add with the name of your provider.",
+        "https://github.com/vinhnx/VTCode",
+    ),
+    one(
+        "stakpak",
+        "Stakpak",
+        "stakpak",
+        &["acp"],
+        Unconfirmed,
+        None,
+        "Type stakpak auth login in a terminal, or set STAKPAK_API_KEY.",
+        "https://github.com/stakpak/agent",
+    ),
+    one(
+        "autohand",
+        "Autohand",
+        "autohand",
+        &["--acp"],
+        Unconfirmed,
+        None,
+        "Follow the sign-in steps of Autohand itself.",
+        "https://github.com/autohandai/code-cli",
+    ),
+    one(
+        "corust",
+        "Corust Agent",
+        "corust-agent-acp",
+        &[],
+        Unconfirmed,
+        None,
+        "Follow the sign-in steps of Corust itself.",
+        "https://github.com/Corust-ai/corust-agent-release",
+    ),
+    one(
+        "crow",
+        "crow-cli",
+        "crow-cli",
+        &["acp"],
+        Unconfirmed,
+        None,
+        "Follow the sign-in steps of crow-cli itself.",
+        "https://github.com/crow-cli/crow-cli",
+    ),
+    one(
+        "harn",
+        "Harn",
+        "harn",
+        &["serve", "acp"],
+        Unconfirmed,
+        None,
+        "Follow the sign-in steps of Harn itself.",
+        "https://github.com/burin-labs/harn",
+    ),
+    Known {
+        speaks: Speaks::Aider,
+        ..one(
+            "aider",
+            "Aider",
+            "aider",
+            &[],
+            No,
+            Some("uv tool install aider-chat"),
+            "Give Aider a model and its key in .aider.conf.yml or with a key variable, such as OPENAI_API_KEY.",
+            "https://aider.chat/docs/scripting.html",
+        )
+    },
 ];
 
 impl Known {
@@ -257,6 +421,9 @@ impl Known {
     pub fn env(&self) -> &'static [(&'static str, &'static str)] {
         match self.id {
             "muse" => &[("MUSE_EXPERIMENTAL_ACP", "on")],
+            "vtcode" => &[("VT_ACP_ENABLED", "1"), ("VT_ACP_ZED_ENABLED", "1")],
+            // Python writes to a pipe in the code page of Windows otherwise, and only in blocks.
+            "aider" => &[("PYTHONIOENCODING", "utf-8"), ("PYTHONUNBUFFERED", "1")],
             _ => &[],
         }
     }

@@ -33,7 +33,7 @@ fn add_as(id: &str, dir: &Path, name: &str, args: &str) -> AgentKind {
     add_with(id, &format!("\"{}\" {args}", copy.display()))
 }
 
-fn add_with(id: &str, command: &str) -> AgentKind {
+pub(super) fn add_with(id: &str, command: &str) -> AgentKind {
     static ALL: Mutex<Vec<Own>> = Mutex::new(Vec::new());
     let mut all = ALL.lock().unwrap();
     let id = AcpId::new(id).unwrap();

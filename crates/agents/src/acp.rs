@@ -5,6 +5,7 @@
 //!
 //! Claude Code and Codex have their own connection, which can do more.
 
+mod aider;
 pub mod known;
 mod opencode;
 mod own;
@@ -13,6 +14,9 @@ mod talk;
 mod term;
 mod tools;
 
+#[cfg(all(test, windows))]
+#[path = "acp/aider_tests.rs"]
+mod aider_tests;
 #[cfg(all(test, windows))]
 mod opencode_tests;
 #[cfg(all(test, windows))]
@@ -32,8 +36,8 @@ use std::process::Stdio;
 use steps::text;
 use talk::{Begin, Talk};
 use term::Heard;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdout, Command};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, Command};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::time::timeout;
 
@@ -111,13 +115,60 @@ pub async fn start(kind: AgentKind, how: Start) -> Result<Session, Problem> {
         .map(|(session, _)| session)
 }
 
+/// What the agent writes to us.
+type AgentOut = BufReader<Box<dyn AsyncRead + Unpin + Send>>;
+
 /// An agent that runs, and the pipes to it.
 struct Ran {
-    child: Child,
+    child: Proc,
     job: Job,
-    out: BufReader<ChildStdout>,
+    out: AgentOut,
     to: UnboundedSender<Value>,
     errors: tokio::task::JoinHandle<String>,
+}
+
+/// Its own process, or a part of Savrion that speaks ACP for a program that doesn't.
+enum Proc {
+    Child(Child),
+    Inside(Option<tokio::task::JoinHandle<()>>),
+}
+
+impl Proc {
+    fn id(&self) -> Option<u32> {
+        match self {
+            Proc::Child(c) => c.id(),
+            Proc::Inside(_) => None,
+        }
+    }
+
+    /// Until it ended, with its exit code when it has one.
+    async fn wait(&mut self) -> Option<String> {
+        match self {
+            Proc::Child(c) => c.wait().await.ok().map(|c| c.to_string()),
+            Proc::Inside(task) => {
+                if let Some(t) = task.as_mut() {
+                    let _ = t.await;
+                    *task = None;
+                }
+                None
+            }
+        }
+    }
+
+    fn start_kill(&mut self) {
+        match self {
+            Proc::Child(c) => drop(c.start_kill()),
+            Proc::Inside(task) => task.iter().for_each(|t| t.abort()),
+        }
+    }
+}
+
+/// Starts what speaks ACP for this agent: its program, or for Aider Savrion's own part that runs it.
+fn begin(kind: AgentKind, c: Command) -> Result<Ran, Error> {
+    match own::known_of(kind).map(|k| k.speaks) {
+        Some(known::Speaks::Aider) => aider::spawn(c),
+        _ => spawn(c),
+    }
 }
 
 // A diagnostic can contain an entire request, including credentials absent from the project's .env.
@@ -212,9 +263,9 @@ fn spawn(mut c: Command) -> Result<Ran, Error> {
         text.trim().to_string()
     });
     Ok(Ran {
-        child,
+        child: Proc::Child(child),
         job,
-        out: BufReader::new(stdout),
+        out: BufReader::new(Box::new(stdout)),
         to,
         errors,
     })
@@ -258,7 +309,7 @@ async fn launch(
     }
     c.envs(guard.iter().map(|(k, v)| (k, v)))
         .current_dir(&how.cwd);
-    let ran = spawn(c).map_err(cannot)?;
+    let ran = begin(kind, c).map_err(cannot)?;
     let number = ran.child.id().unwrap_or(0);
     let (tx, rx) = unbounded_channel();
     let (out, out_rx) = unbounded_channel();
@@ -287,7 +338,7 @@ async fn launch(
 }
 
 /// The next line. A letter that isn't UTF-8 doesn't end the conversation. None: there is nothing more.
-async fn line(from: &mut BufReader<ChildStdout>, part: &mut Vec<u8>) -> Option<String> {
+async fn line(from: &mut AgentOut, part: &mut Vec<u8>) -> Option<String> {
     // `part` keeps what came when this is given up halfway.
     match from.read_until(b'\n', part).await {
         Ok(0) if part.is_empty() => None,
@@ -300,8 +351,8 @@ async fn run(
     mut talk: Talk,
     mut rx: UnboundedReceiver<In>,
     mut hears: UnboundedReceiver<Heard>,
-    mut from: BufReader<ChildStdout>,
-    mut child: Child,
+    mut from: AgentOut,
+    mut child: Proc,
     errors: tokio::task::JoinHandle<String>,
     name: String,
 ) {
@@ -342,11 +393,14 @@ async fn run(
         let _ = timeout(Duration::from_secs(2), rest).await;
     }
     let code = match over.is_none() {
-        true => timeout(Duration::from_secs(1), child.wait()).await.ok(),
+        true => timeout(Duration::from_secs(1), child.wait())
+            .await
+            .ok()
+            .flatten(),
         false => None,
     };
     talk.end_programs();
-    let _ = child.start_kill();
+    child.start_kill();
     let said = timeout(Duration::from_secs(1), errors)
         .await
         .ok()
@@ -365,9 +419,7 @@ async fn run(
         Some(problem) => problem,
         None if closing => None,
         None => {
-            let code = code
-                .and_then(Result::ok)
-                .map_or_else(|| "no exit code".into(), |c| c.to_string());
+            let code = code.unwrap_or_else(|| "no exit code".into());
             let detail = format!("{code}\n{said}").trim().to_string();
             Some(problem(
                 ProblemKind::AgentCrashed,
@@ -451,11 +503,11 @@ async fn look(
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let mut c = command_of(kind, program);
     c.current_dir(&folder);
-    let done = match spawn(c) {
+    let done = match begin(kind, c) {
         Ok(mut ran) => {
             let done = greet(info, &mut ran, &folder, models).await;
             ran.job.end();
-            let _ = ran.child.start_kill();
+            ran.child.start_kill();
             let _ = timeout(Duration::from_secs(2), ran.child.wait()).await;
             done
         }
@@ -484,6 +536,9 @@ async fn greet(
     models: bool,
 ) -> Result<(), String> {
     let hello = ask(ran, 1, "initialize", hello()).await?;
+    if let Some(why) = hello["error"]["message"].as_str() {
+        return Err(format!("It couldn't start: {}", one_line(why)));
+    }
     let r = &hello["result"];
     if r["protocolVersion"].as_u64() != Some(VERSION) {
         return Err("It doesn't speak version 1 of the Agent Client Protocol.".into());
