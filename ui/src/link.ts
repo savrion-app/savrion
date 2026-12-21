@@ -1,5 +1,6 @@
 import type { BackingUp } from './backing-up'
 import { address, home } from './pics'
+import type { News } from './news'
 import type { Push, Request } from './protocol'
 import { keep, type Win } from './store'
 import { say, type View } from './ui'
@@ -14,7 +15,7 @@ export const recentInput = () => Date.now() - typed < 60_000
 
 export type Then = 'nothing' | 'open' | 'beside'
 export type WinDo = { do: 'list' } | { do: 'open'; task: string; mouse?: boolean } | { do: 'go'; task: string | null; go: object } | { do: 'leave'; task?: string; then: Then } | { do: 'blocked'; attempt: number } | { do: 'done'; attempt: number; draft: Record<string, string> } | { do: 'top' | 'narrow'; on: boolean } | { do: 'title'; text: string }
-export type WinSaid = { is: 'list'; all: Win[] } | { is: 'left'; task: string; draft: Record<string, string> | null; then: Then } | { is: 'close'; attempt: number } | { is: 'go'; go: { task?: string; auto?: string; new?: boolean; search?: boolean; view?: View } }
+export type WinSaid = { is: 'list'; all: Win[] } | { is: 'left'; task: string; draft: Record<string, string> | null; then: Then } | { is: 'close'; attempt: number } | { is: 'news'; news: News } | { is: 'go'; go: { task?: string; auto?: string; new?: boolean; search?: boolean; view?: View } }
 
 /// Everything the interface needs from outside. The app has one through Tauri, `npm run dev` has one that plays a recording.
 export interface Link {
@@ -40,6 +41,8 @@ export interface Link {
   /// `folder`: only one folder was dropped, and this is its path.
   onDrop(f: (files: string[] | null, over: boolean, folder?: string, at?: [number, number]) => void): void
   notificationSounds?(edit?: SoundEdit): Promise<SoundChoices | null>
+  /// The sound of a notification, once, if the user turned it on for one of these.
+  newsSound?(kinds: News['kind'][]): void
   /// Whether Savrion starts with Windows, in the tray. Null: this system can't do it.
   startup(): Promise<boolean | null>
   setStartup(on: boolean): Promise<void>
@@ -77,13 +80,13 @@ async function tauri(): Promise<Link> {
     send(r) { void invoke('send', { m: JSON.stringify(r) }) },
     // Cancel resolves to null. A rejected desktop call may contain a private path or sign-in URL.
     pickFolder: () => invoke<string | null>('plugin:dialog|open', { options: { directory: true } })
-      .catch(() => { say('Couldn’t open the folder picker'); return null }),
+      .catch(() => { say('Couldn’t open the folder picker', { bad: true }); return null }),
     // The window keeps picked and dropped pictures in our own folder first, so they can be shown.
     pickFiles: () => invoke<string[]>('pick_files'),
     picture: (file, task) => address(file, task)?.replace('http://pic.localhost/', pictureRoot) ?? null,
     openUrl: async (url, error) => {
       try { await invoke('plugin:opener|open_url', { url }); return true }
-      catch { if (error !== 'inline') say('Couldn’t open this link'); return false }
+      catch { if (error !== 'inline') say('Couldn’t open this link', { bad: true }); return false }
     },
     showFolder: (at) => invoke('show_in_folder', at),
     openEditor: (at) => invoke('open_in_editor', { ...at, with: keep.get<string | null>('editor', null) }),
@@ -104,6 +107,7 @@ async function tauri(): Promise<Link> {
       void win.listen<string>('dropped_folder', (e) => f([e.payload], false, e.payload))
     },
     notificationSounds: (edit) => invoke<SoundChoices | null>('notification_sounds', { edit: edit ?? null }),
+    newsSound: (kinds) => void invoke('news_sound', { kinds }),
     startup: () => invoke<boolean | null>('starts_with_windows'), setStartup: (on) => invoke('start_with_windows', { on }),
     appIcon: (pixels) => invoke('app_icon', pixels),
     saveAs: (name) => invoke<string | null>('plugin:dialog|save', { options: { defaultPath: name } }),
@@ -116,7 +120,7 @@ async function tauri(): Promise<Link> {
     windows: (what) => invoke('windows', { what }),
     onWindows(f) {
       const ready = win.listen<Win[]>('chats', (e) => f({ is: 'list', all: e.payload })); void win.listen<Extract<WinSaid, { is: 'left' }>>('chats-left', (e) => f({ ...e.payload, is: 'left' }))
-      void win.listen<number>('savrion-close', (e) => f({ is: 'close', attempt: e.payload })); void win.listen<Extract<WinSaid, { is: 'go' }>['go']>('savrion-go', (e) => f({ is: 'go', go: e.payload }))
+      void win.listen<number>('savrion-close', (e) => f({ is: 'close', attempt: e.payload })); void win.listen<News>('savrion-news', (e) => f({ is: 'news', news: e.payload })); void win.listen<Extract<WinSaid, { is: 'go' }>['go']>('savrion-go', (e) => f({ is: 'go', go: e.payload }))
       return ready.then(() => {})
     },
     updates: (what) => invoke('updates', { what }), onUpdates(f) { void win.listen<Updates>('updates', (e) => f(e.payload)); void win.listen<number>('updates-typed', (e) => f(null, e.payload)) },

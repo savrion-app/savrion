@@ -2,11 +2,10 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { undoMerge } from './ask'
 import { B, cx } from './kit/kit'
 import { Logo } from './logo'
-import { agentName, mine, sAny, shell, useSignal, withShell, world } from './store'
+import { mine, sAny, shell, useSignal, withShell, world } from './store'
 import { keyOf, useSettings } from './theme'
 import { part, piece } from './part'
-import type { Task } from './types'
-import { canBack, canForward, go, narrow, speak, sSpeak, sToast, spoken, step, told, toggleSide, unsay, useCol, useUi, useView, waitingTasks } from './ui'
+import { canBack, canForward, go, narrow, sToast, step, told, toggleSide, unsay, useCol, useUi, useView, waitingTasks } from './ui'
 
 // ---------- the title bar
 
@@ -90,15 +89,7 @@ export const fit = () => { const a = toastPlace(), s = a.parentElement; if (s?.m
 /// The small words themselves and a merge that counts down come in a file of their own (toasts.tsx), right after the first
 /// drawing, so that the first script stays small.
 export const Toast = piece(() => import('./toasts').then((m) => m.Toast))
-export function Speak() {
-  useSignal(sSpeak)
-  useEffect(() => {
-    // Only what you'd want to know while you are elsewhere: a question, a failure and something that is ready.
-    const was = new Map<string, string>(); let first = true
-    return sAny.sub(() => { for (const t of world.tasks.values()) { const s = was.get(t.id); if (!first && s !== t.state && (t.state === 'ready' || t.state === 'failed' || t.state === 'question')) sayTask(t); was.set(t.id, t.state) } first = false })
-  }, [])
-  return <div className="hidden" aria-live="polite">{spoken}</div>
-}
-const sayTask = (t: Task) => speak(t.state === 'ready' ? `${t.title} is ready` : t.state === 'failed' ? `${t.title} failed` : `${agentName(t.agent)} asks you something in ${t.title}`)
+/// What a screen reader hears (speak.tsx), also in a file of its own.
+export const Speak = piece(() => import('./speak').then((m) => m.Speak))
 
 export const keysOpen: { f?: (on: boolean | null) => void } = {}

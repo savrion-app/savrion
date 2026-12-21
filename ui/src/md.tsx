@@ -8,7 +8,7 @@ import { shownName, shownText } from './shown'
 import { named, type Where } from './path'
 import type { Formula } from './mathin'
 import { keep, shell, Signal } from './store'
-import { say, speak } from './ui'
+import { say, speak, unsayAs } from './ui'
 
 /// Text of an agent. It never becomes HTML: every piece is drawn as an element, so nothing in it can run.
 
@@ -95,13 +95,17 @@ function Code({ text, info }: { text: string; info: string }) {
   const long = text.split('\n').length > 22
   return Box ? <Box text={text} info={info} /> : <div className="codebox cb-wait"><div className="codebox-h"><span className="cb-lang">{info.split(/\s/)[0] || 'Code'}</span><span className="gap" /><CopyB lab="Copy the code" word text={() => text} /></div><div className="cb-b"><pre tabIndex={0} style={long ? { maxHeight: '16lh', overflow: 'auto' } : undefined}><code>{text}</code></pre></div></div>
 }
+/// Once it works, the error is gone.
+const noCopy = { as: 'copy', bad: true }
+/// `md`: written by an agent. Then Word and mail get it formatted, and all else the same text as ever (rich.ts).
+export const put = (t: string, md?: boolean) => { const plain = () => navigator.clipboard.writeText(t); return md ? import('./rich').then((m) => m.put(t)).catch(plain) : plain() }
 /// Gets a tick for a moment, right where you look. `word`: says Copy next to the icon.
-export function CopyB({ lab, text, h = 26, word }: { lab: string; text: () => string; h?: number; word?: boolean }) {
+export function CopyB({ lab, text, h = 26, word, md }: { lab: string; text: () => string; h?: number; word?: boolean; md?: boolean }) {
   const [at, setAt] = useState(0)
   useEffect(() => { if (!at) return; const t = setTimeout(() => setAt(0), 1500); return () => clearTimeout(t) }, [at])
-  return <B k="gho" h={h} className={cx(!!at && 'copied', word && 'copy-w')} icon={at ? 'check' : 'copy'} lab={word ? undefined : at ? 'Copied' : lab} {...(word ? { 'aria-label': at ? 'Copied' : lab } : {})} onClick={() => void navigator.clipboard.writeText(text()).then(() => { setAt(Date.now()); speak('Copied') }, () => say('Couldn’t copy'))}>{word ? (at ? 'Copied' : 'Copy') : undefined}</B>
+  return <B k="gho" h={h} className={cx(!!at && 'copied', word && 'copy-w')} icon={at ? 'check' : 'copy'} lab={word ? undefined : at ? 'Copied' : lab} {...(word ? { 'aria-label': at ? 'Copied' : lab } : {})} onClick={() => void put(text(), md).then(() => { setAt(Date.now()); speak('Copied'); unsayAs('copy') }, () => say('Couldn’t copy', noCopy))}>{word ? (at ? 'Copied' : 'Copy') : undefined}</B>
 }
-export const copy = (t: string) => { void navigator.clipboard.writeText(t).then(() => say('Copied'), () => say('Couldn’t copy')) }
+export const copy = (t: string, md?: boolean) => { void put(t, md).then(() => say('Copied', { as: 'copy' }), () => say('Couldn’t copy', noCopy)) }
 
 const CopyTable = lazy(() => import('./mdmore').then((m) => ({ default: m.CopyTable })))
 

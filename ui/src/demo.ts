@@ -740,7 +740,7 @@ export function demo(): Link {
   // For test/chat.mjs: what only an engine or Windows can do.
   Object.assign(window, {
     savrionDemo: {
-      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
+      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, put: (title: string, state: Task['state']) => set(world.tasks.find((x) => x.title.startsWith(title))!, { state }), slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
       /// For test/smooth.mjs: the task writes `text` as an answer, `size` letters every `ms`, as a busy agent would.
       stream: async (title: string, text: string, size = 6, ms = 16) => {
         const t = world.tasks.find((x) => x.title.startsWith(title))!, i = id('m'), began = Date.now()
@@ -768,6 +768,7 @@ export function demo(): Link {
     ...windowsOf(), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
     pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
+    newsSound: (kinds) => { ((window as { newsSounds?: string[][] }).newsSounds ??= []).push(kinds) },
     notificationSounds: on('nosounds') ? async () => null : demoSounds(),
     window: { minimise: none, maximise: none, close: none, fullScreen: none, drag: none, zoom: (z) => { document.documentElement.style.zoom = String(z) }, onFullScreen: (f) => { const t = () => f(innerWidth >= screen.width && innerHeight >= screen.height); t(); addEventListener('resize', t); return () => removeEventListener('resize', t) } }, onDrop: (f) => { dropped = f }, startup: async () => boot, setStartup: async (x) => { boot = x }, saveAs: async (name) => `C:\\Users\\sam\\Desktop\\${name}`,
   }

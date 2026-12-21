@@ -128,7 +128,7 @@ export default function Web({ task }: { task: Task }) {
     if (/^https?:\/\/[^/]+\.[^/]+/.test(url)) { setTyped(null); openLink(url); say('That site opened in your own browser. This tab is for this computer') }
     else say('Type an address such as localhost:3000, or an html file of the project')
   }
-  const own = () => { if (p.file) void shell()?.openEditor({ task: task.id, path: p.file, own: true }).catch((e) => say(e?.text ?? 'That didn’t work')); else if (p.url) shell()?.openUrl(p.url) }
+  const own = () => { if (p.file) void shell()?.openEditor({ task: task.id, path: p.file, own: true }).catch((e) => say(e?.text ?? 'That didn’t work', { bad: true })); else if (p.url) shell()?.openUrl(p.url) }
   const clear = async () => { if ((await ask(task, { do: 'clear' })) === undefined) return; say('Cookies and saved data of this project’s pages are gone'); void ask(task, { do: 'reload', fresh: true }) }
   const ended = mine?.why ?? programs.find((x) => x.state === 'stopped')?.why
   const fixes = () => { putText.f?.(`Start the website of this project, and tell me its address.${ended ? ` The last time it ended with: ${ended}` : ''}`, []) }

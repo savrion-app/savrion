@@ -47,12 +47,12 @@ async function now(t: Task, from: string | null, files: string[] | null) {
 /// Takes the last Undo of this task back.
 export async function redo(t: Task) {
   const e = chatOf(t).events.findLast((e) => e.type === 'files.undone')
-  if (e?.type !== 'files.undone') return say('Savrion can’t find that moment in the chat anymore')
+  if (e?.type !== 'files.undone') return say('Savrion can’t find that moment in the chat anymore', { bad: true })
   // Before the call, because the line in the chat comes before the answer.
   brought.add(e.data.commit)
   const r = await tell({ cmd: 'task.undo', args: { task: t.id, from: e.data.commit, files: null, look: false } })
   if (r?.is !== 'undo') brought.drop(e.data.commit)
-  if (r?.is === 'undo') say(r.undo.left.length ? `${count(r.undo.left.length, 'file')} couldn’t come back. The chat says why` : 'The changes are back', { as: 'undo:' + t.id })
+  if (r?.is === 'undo') say(r.undo.left.length ? `${count(r.undo.left.length, 'file')} couldn’t come back. The chat says why` : 'The changes are back', { bad: r.undo.left.length > 0, as: 'undo:' + t.id })
 }
 
 const Why = ({ l }: { l: LeftAlone[] }) => <ul className="why-l">{l.map((x) => <li key={x.path}><Icon n={fileIcon(x.path)} z={14} /><span><Path p={x.path} /><small>{shown(x.why)}</small></span></li>)}</ul>
@@ -133,7 +133,7 @@ export async function getNew(p: Project) {
   try {
     const r = await ask({ cmd: 'project.pull', args: { project: p.id } })
     if (r.is === 'pulled') say(r.commits ? `${count(r.commits, 'commit')} from ${shownName(r.from)} ${r.commits === 1 ? 'is' : 'are'} in your folder now, ${count(r.files, 'file')} changed` : `You already have everything from ${shownName(r.from)}`, { as: 'new' })
-  } catch (e) { const x = e as Problem; if (x.detail) { const old = told.find((y) => y.as === 'new'); if (old) unsay(old.id); asked.set({ is: 'new', task: '', project: p, problem: x }) } else say(x.text, { as: 'new' }) } finally { going.delete('new') }
+  } catch (e) { const x = e as Problem; if (x.detail) { const old = told.find((y) => y.as === 'new'); if (old) unsay(old.id); asked.set({ is: 'new', task: '', project: p, problem: x }) } else say(x.text, { bad: true, as: 'new' }) } finally { going.delete('new') }
 }
 function NotNew({ p, problem }: { p: Project; problem: Problem }) {
   const close = () => asked.set(null), files = (problem.detail ?? '').split('\n').map((x) => x.trim()).filter(Boolean), clash = problem.kind === 'merge_conflict'
@@ -181,7 +181,7 @@ export function DirectActs({ task }: { task: Task }) {
 
 // ---------- the files of a chat without a folder
 
-const fails = (f: Promise<void> | undefined, or: string) => void f?.catch((e: Problem) => say(e?.text ?? or))
+const fails = (f: Promise<void> | undefined, or: string) => void f?.catch((e: Problem) => say(e?.text ?? or, { bad: true }))
 const open = (t: Task, f: FileChange) => fails(shell()?.openEditor({ task: t.id, path: f.path, own: true }), 'Couldn’t open the file')
 const where = (t: Task, f: FileChange) => fails(shell()?.showFolder({ task: t.id, path: f.path }), 'Couldn’t open the folder')
 /// Windows asks before it replaces a file, so the engine doesn't have to.

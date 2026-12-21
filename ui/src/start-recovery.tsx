@@ -98,7 +98,7 @@ function write() {
 function save() {
   const ok = write()
   dirty = !ok
-  if (!ok) say('Couldn’t save an earlier draft. Copy it from New task before closing')
+  if (!ok) say('Couldn’t save an earlier draft. Copy it from New task before closing', { bad: true })
   return ok
 }
 function identity(id: string = crypto.randomUUID()) { return { id, revision: id } }
@@ -108,7 +108,7 @@ export const copiesSaved = () => !dirty || save(), notOnDisk = () => dirty
 export function keepFollowUp(text: string, file?: string | null, source?: string, task?: string) {
   const copy: Copy = { ...identity(), text, files: file ? [file] : [], source, kind: source ? undefined : 'follow', task, at: now() }
   read().push(copy)
-  if (save()) say(source ? 'Your attachment is separate in New task. Check the destination before sending' : 'This chat opened in another window. Your follow-up is in New task')
+  if (save()) say(source ? 'Your attachment is separate in New task. Check the destination before sending' : 'This chat opened in another window. Your follow-up is in New task', { bad: true })
   changed.fire()
   return (value: string) => {
     if (!read().includes(copy)) read().push(copy)
@@ -131,7 +131,7 @@ export function keepDamaged({ text, files }: { text: string; files: string[] }) 
   const copy = { ...identity(), text, files, unreadable: true }
   read().push(copy)
   if (!save()) { copies = read().filter(d => d !== copy); return false }
-  say('Savrion couldn’t read an earlier scheduled draft. Its words are kept under New task')
+  say('Savrion couldn’t read an earlier scheduled draft. Its words are kept under New task', { bad: true })
   changed.fire()
   return true
 }

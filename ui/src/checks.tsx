@@ -64,7 +64,7 @@ export function ChecksSetup({ project, close }: { project: Id; close: () => void
 }
 
 /// Starts the user's checks of a task. The engine says why when it can't.
-export const runChecks = (t: Task) => void ask({ cmd: 'task.checks.run', args: { task: t.id } }).catch((p: Problem) => say(p.text))
+export const runChecks = (t: Task) => void ask({ cmd: 'task.checks.run', args: { task: t.id } }).catch((p: Problem) => say(p.text, { bad: true }))
 export const stopChecks = (t: Task) => void tell({ cmd: 'task.checks.stop', args: { task: t.id } })
 /// Why Run checks can't start now, in words. Null: it can.
 export const notNow = (t: Task) => (busy(t) ? `Waits until ${agentName(t.agent)} is done` : t.state === 'merging' ? 'The task is merging' : null)

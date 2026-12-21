@@ -45,8 +45,8 @@ async function ownCopy(id: string) {
     }
     await ask({ cmd: 'task.place', args: { task: id, project: t.project, works: 'copy', bring: true } })
     say('This task now has its own copy', { as: 'place:' + id })
-  } catch (e) { say((e as Problem).text ?? 'It couldn’t get its own copy. It goes on in the folder') }
-  try { if (ran && now()?.state === 'stopped') await ask({ cmd: 'task.continue', args: { task: id } }) } catch (e) { say((e as Problem).text ?? 'Press Continue to go on') }
+  } catch (e) { say((e as Problem).text ?? 'It couldn’t get its own copy. It goes on in the folder', { bad: true }) }
+  try { if (ran && now()?.state === 'stopped') await ask({ cmd: 'task.continue', args: { task: id } }) } catch (e) { say((e as Problem).text ?? 'Press Continue to go on', { bad: true }) }
   moving.delete(id); sAny.fire()
 }
 

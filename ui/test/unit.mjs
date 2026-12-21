@@ -18,6 +18,58 @@ const { Rows, stopLines: stop } = await load('rows.ts'), store = await load('sto
 await mdReady
 const { rowsOf, rowsOfChanged, findIn, linkIn, secret } = await load('tree.ts'), { away, byTop } = await load('works.ts')
 
+const { stops } = await load('composer.tsx')
+test('only a clear stop stops the agent, and every other sentence is a message', () => {
+  for (const t of ['stop', 'Stop!', 'STOP STOP STOP', 'stop now', 'stop it', 'Wait, please', 'wait please', 'please stop', 'hold on', 'hold on a second', 'cancel', 'cancel that', 'wait a moment', 'pause.', ' halt \n', 'stop…']) assert.equal(stops(t), 'alone', t)
+  // Sent, and at once: these say stop and then something to know.
+  for (const t of ['Stop! Never touch the refund flow again', 'Wait. Use port 8080', 'Hold on! That’s the wrong file']) assert.equal(stops(t), 'first', t)
+  for (const t of ['cancel button broken', 'Stop button is grey', 'wait times too long', 'pause menu crashes', 'Stop.js is broken', 'stopwatch', 'hold on to it', 'cancel this order', 'stop that animation', 'wait for CI',
+    'Pause, resume and skip are broken', 'stop?', 'cancel-button', 'stop it from flickering', 'please wait for CI', 'halt and catch fire', 'wait... why?', 'Stop the server', 'stop: the build', 'don’t stop', 'annuleer', '']) assert.equal(stops(t), null, t)
+})
+
+/// Every tag that may stand in what goes on the clipboard, with all it may have.
+const OURS = /^<(?:\/?(?:strong|em|s|code|pre|blockquote|ul|li|table|thead|tbody|tr|th|td|p|h[1-6]|ol)|br|hr|ol start="\d+"|a href="(?:https?:|mailto:)[^"<>\s]*"|\/a)>$/
+test('an answer is formatted on the clipboard, and nothing the agent wrote becomes HTML', async () => {
+  const { html, chatHtml } = await load('rich.ts')
+  assert.equal(html('### Done\n\nIt is **fast** and *small*, see `a < b`.\n\n- [x] one\n- two\n\n> said'), '<h3>Done</h3><p>It is <strong>fast</strong> and <em>small</em>, see <code>a &#60; b</code>.</p><ul><li>☑ one</li><li>two</li></ul><blockquote><p>said</p></blockquote>')
+  assert.equal(html('| a | b |\n|---|--:|\n| 1 | **x** |'), '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td><strong>x</strong></td></tr></tbody></table>')
+  assert.equal(html('```js\n<b>&amp;\n```\n\n3. c\n4. d'), '<pre><code>&#60;b&#62;&#38;amp;</code></pre><ol start="3"><li>c</li><li>d</li></ol>')
+  assert.equal(html('[site](https://a.dev/?x=1&y=2) [mail](mailto:a@b.dev) [file](src/a.ts)'), '<p><a href="https://a.dev/?x=1&#38;y=2">site</a> <a href="mailto:a@b.dev">mail</a> file</p>')
+  const bad = ['<script>alert(1)</script>', '<img src=x onerror=alert(1)>', 'a <b onmouseover=x>b</b> <style>*{}</style>', '<br onload=x>', '[x](javascript:alert(1))', '[x](JaVaScRiPt:alert(1))', '[x](java&#115;cript:alert(1))', '[x](data:text/html,<script>1</script>)', '[x](file:///C:/a.exe)', '[x](vbscript:x)', '[x](ms-word:ofe|u|http://a)', '[x](//evil.dev/a)', '[x](\\\\evil\\share)',
+    '![p](https://evil.dev/p.png)', '![p](javascript:x)', '[![p](https://evil.dev/p.png)](https://a.dev)', '[a](https://a.dev/"onclick="x "t\\" onclick=\\"y")', '<https://a.dev/"><script>1</script>>', '| <script> | "><img src=x> |\n|---|---|\n| <iframe src=x> | [x](javascript:1) |', '# <svg onload=x>', '```"><script>\n</code></pre><script>1</script>\n```', '`</code><script>`', '- <object data=x>\n  <embed src=x>', '<!-- x --><meta http-equiv=refresh>', '<div style="position:fixed">x</div>', '$$<script>$$ and $<b>$', '[r]: javascript:x\n\n[r]', 'a\0<scr\0ipt>', '<a href="javascript:x">y</a>', '*'.repeat(400) + '<b>']
+  for (const t of bad) {
+    const made = html(t)
+    for (const tag of made.match(/<[^>]*>?/g) ?? []) assert.match(tag, OURS, `${t} gives ${made}`)
+    assert.doesNotMatch(made, /\0/)
+  }
+  assert.ok(!html('![p](https://evil.dev/p.png)').includes('<img')); assert.equal(html('[x](javascript:alert(1))'), '<p>x</p>')
+  // Excel would run a line that begins as a formula. A number with a sign stays a number.
+  for (const t of ['=1+1', '**=cmd|x**', '- =1+1', '# @SUM(A1)', 'a<br>=1+1', '| h |\n|---|\n| =HYPERLINK(1) |']) assert.match(html(t).replace(/&#61;/g, '='), /&#160;(?:<\w+>)*[=@]/, t)
+  assert.equal(html('| h |\n|---|\n| -5% |').includes('&#160;'), false)
+  // A whole chat: your own words are no Markdown.
+  const chat = chatHtml([{ k: 'me', text: '# not a heading\n<b>', files: [] }, { k: 'say', text: '# Heading' }], 'Bob <b>')
+  assert.equal(chat, '<p>You:<br># not a heading<br>&#60;b&#62;</p><p><strong>Bob &#60;b&#62;:</strong></p><h1>Heading</h1>')
+})
+
+test('an error stays next to an ordinary message, and only errors push out errors', async () => {
+  const ui = await load('ui.ts'), now = () => ui.told.map((t) => t.text), clear = () => { for (const t of [...ui.told]) ui.unsay(t.id) }
+  clear(); ui.say('Couldn’t save', { bad: true }); ui.say('Copied'); assert.deepEqual(now(), ['Couldn’t save', 'Copied'])
+  ui.say('Pinned', { undo() {} }); ui.say('Archived', { undo() {} }); assert.deepEqual(now(), ['Couldn’t save', 'Pinned', 'Archived'])
+  ui.say('Moved', { undo() {} }); assert.deepEqual(now(), ['Couldn’t save', 'Archived', 'Moved'])
+  ui.say('Couldn’t save', { bad: true }); assert.deepEqual(now(), ['Archived', 'Moved', 'Couldn’t save'], 'the same error is there once')
+  for (const x of ['b', 'c', 'd']) ui.say(x, { bad: true })
+  assert.deepEqual(now(), ['b', 'c', 'd']); ui.say('Copied'); assert.deepEqual(now(), ['b', 'c', 'd', 'Copied'])
+  ui.say('Getting it', { as: 'new', bad: true }); ui.say('Here it is', { as: 'new' }); assert.ok(!now().includes('Getting it'), 'news about the same thing takes its place'); clear()
+})
+
+test('the name of the window is one short line', async () => {
+  const { headOf, headNow } = await load('windows.tsx')
+  assert.equal(headOf('Fix the login'), 'Fix the login - Savrion'); assert.equal(headOf('  Fix\r\n\tthe\0 login\u2028now '), 'Fix the login now - Savrion')
+  assert.equal(headOf('Fix \u202Egnp.exe\u202C\u200F \u2066x\u2069'), 'Fix gnp.exe x - Savrion'); assert.equal(headOf('\u200E \n'), 'Savrion')
+  const long = headOf('👩‍💻 '.repeat(80)); assert.ok([...long].length <= 70 && long.endsWith('… - Savrion'))
+  assert.equal(headNow({ at: 'settings', page: 'general' }), 'Settings - Savrion'); assert.equal(headNow({ at: 'pull', project: 'p', number: 12 }), 'Pull request #12 - Savrion'); assert.equal(headNow({ at: 'chat', task: 'gone' }), 'Savrion')
+})
+
 let seq = 0
 const e = (type, data = {}, helper = null) => ({ v: 1, seq: ++seq, at: new Date(1e12 + seq * 1000).toISOString(), task: 't', chat: 'c', turn: 1, helper, type, data })
 const step = (id, kind = 'read', o = {}) => ({ id, kind, title: 'a.ts', why: null, more: [], file: null, diff: null, ...o })
@@ -1211,6 +1263,21 @@ test('an answer that streams in is read the same as when it is whole, though onl
   const { CODES } = await load('demo-code.ts'), all = (t) => JSON.stringify(t, (k, v) => (k === 'links' ? undefined : v))
   const texts = [...CODES, '> quote\n> more\nlazy\n\n- one\n- two\n\n  inside\n- three\n\nPara\n===\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```js\nconst x = 1\n```\n\ntext with [link][r] here\n\n[r]: https://x.test\n\nafter [r]\n',
     'Intro\n\n$$\na^2\n\nb^2\n$$\n\nThen \\[\nx = 1\n\ny\n\\]\n\nend $x^2$ ok\n\n<pre>\na\n\nb\n</pre>\n\ntail']
-  for (const text of texts) for (let n = 1; n <= text.length; n += 3) assert.equal(all(md.readLive(text.slice(0, n))), all(md.blocks(text.slice(0, n))), JSON.stringify(text.slice(0, n).slice(-60)))
+  for (const text of texts) for (let n = 1; n <= text.length; n += 3) {
+    // Only a last line of - or = under a paragraph is left out until more comes.
+    const now = text.slice(0, n), whole = all(md.blocks(now)), live = all(md.readLive(now))
+    if (live !== whole) { assert.match(now, /\n[ >]*(-+|=+)[ ]*$/); assert.equal(live, all(md.blocks(now.slice(0, now.lastIndexOf('\n')))), JSON.stringify(now.slice(-60))) }
+  }
+})
+test('a line that only just began never makes a heading of the one above it', () => {
+  const kinds = (t, read = md.readLive) => read(t).map((x) => x.type)
+  const stream = (text) => { const seen = []; for (let n = 1; n <= text.length; n++) seen.push(...kinds(text.slice(0, n))); return new Set(seen) }
+  for (const text of ['Here is what I did:\n- first\n- second', 'Here:\n  - first', 'Sum:\n= 3', 'a | b\n--- | ---\n1 | 2', '> Here:\n> - one', '- Here:\n  - one']) assert.ok(!JSON.stringify([...text].map((_, n) => md.readLive(text.slice(0, n + 1)))).includes('"heading"'), text)
+  assert.deepEqual([...stream('Here is what I did:\n- first')], ['paragraph', 'list'])
+  // More came, or the answer ended: then it is what it says.
+  assert.deepEqual(kinds('Title\n---\n'), ['heading']); assert.deepEqual(kinds('Title\n---\nText'), ['heading', 'paragraph']); assert.deepEqual(kinds('Title\n---', md.blocks), ['heading']); assert.deepEqual(kinds('Title\n-', md.blocks), ['heading'])
+  // Code and tables keep every line, and so do headings with #.
+  const code = md.readLive('```\na\n-'); assert.equal(code[0].text, 'a\n-'); assert.deepEqual(kinds('| a |\n|---|\n| - |'), ['table']); assert.deepEqual(kinds('Text\n\n# Head'), ['paragraph', 'heading'])
+  assert.deepEqual(kinds('Text\n\n---'), ['paragraph', 'hr'])
 })
 test('the test server closes', () => vite.close())

@@ -90,7 +90,7 @@ function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
     setWait(true); setBad('')
     try {
       const r = await ask({ cmd: 'agent.add', args: { name: name.trim(), command: command.trim() } }), a = r.is === 'agents' ? r.agents.find((x) => x.acp?.name.toLowerCase() === name.trim().replace(/\s+/g, ' ').toLowerCase()) : undefined
-      if (!a) say(`Savrion couldn’t confirm that ${name.trim()} was added. Check the list.`)
+      if (!a) say(`Savrion couldn’t confirm that ${name.trim()} was added. Check the list.`, { bad: true })
       else if (!a.acp?.on || a.acp.trouble || !isReady(a)) say(`${name.trim()} is in the list, but it doesn’t work yet`)
       else say(`Added ${name.trim()}`)
       close()

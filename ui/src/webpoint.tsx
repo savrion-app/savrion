@@ -70,7 +70,7 @@ export function Pointing({ task, page, done }: { task: Task; page: Page; done: (
 
   const look = async () => {
     const m = clean(await ask(task, { do: 'marks' })); await page.shoot()
-    if (!m || !page.picture) { say('This page can’t be pointed at now'); done(); return }
+    if (!m || !page.picture) { say('This page can’t be pointed at now', { bad: true }); done(); return }
     setView({ m, src: page.picture.src })
   }
   useEffect(() => { void look(); el.current?.focus() }, [])
@@ -108,13 +108,13 @@ export function Pointing({ task, page, done }: { task: Task; page: Page; done: (
     for (const n of notes) {
       const raw = n.mark ? ((await ask(task, { do: 'where', sel: n.mark.sel, tag: n.mark.tag, words: n.mark.words })) as { file: string; line: number | null } | null | undefined) : null
       const b = await cut(n.src, n.view, n.box).catch(() => null), pic = b && (await keepFile(b, `page-note-${n.n}.png`))
-      if (!pic) { say('Couldn’t save the picture. Try adding the notes again'); return false }
+      if (!pic) { say('Couldn’t save the picture. Try adding the notes again', { bad: true }); return false }
       const told = tellNote({ n: n.n, text: n.text, title: n.view.title, url: page.file ? `${page.file} (a file of the project)` : n.view.url, sel: n.mark?.sel ?? '', tag: n.mark?.tag ?? '', words: n.words, box: n.box, where: raw ?? null })
       const txt = await keepFile(new Blob([told], { type: 'text/plain' }), `page-note-${n.n}.txt`)
       if (!txt) return false
       files.push(pic, txt); lines.push(`Note ${n.n}: ${n.text || 'look at this'}`)
     }
-    if (!giveBack(task.id, lines.join('\n'), files, true)) { say('Couldn’t save the page notes in your draft'); return false }
+    if (!giveBack(task.id, lines.join('\n'), files, true)) { say('Couldn’t save the page notes in your draft', { bad: true }); return false }
     counted.set(task.id, first + notes.length - 1)
     done(); requestAnimationFrame(() => act.focus?.()); return true
   }

@@ -119,7 +119,7 @@ async function draw() {
   // Messages that wait for their agent go on waiting.
   if (!mine && keep.get('early', null)) await import('./early').catch(() => {})
   if (!mine && keep.get('draft:interrupted', null)) {
-    try { (await import('./follow-start')).recoverInterrupted() } catch { say('Check the last task before sending again') }
+    try { (await import('./follow-start')).recoverInterrupted() } catch { say('Check the last task before sending again', { bad: true }) }
   }
   createRoot(document.getElementById('root')!).render(<StrictMode><Safe part="whole" name="whole"><App /></Safe></StrictMode>)
 }
@@ -129,4 +129,4 @@ const first = view().at === 'chat' ? Promise.all([screens.wait?.(view()), Histor
 // md.tsx needs its reader the moment it is there, so that an answer isn't shown as plain paragraphs first.
 void import('./reader').catch(() => {})
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
-void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })
+void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })

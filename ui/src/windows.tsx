@@ -4,11 +4,12 @@ import { saveBeforeMove, takeBackDraft } from './composer'
 import { Menu } from './kit/kit'
 import type { WinSaid } from './link'
 import { search, toggle } from './nav'
+import { hearNews } from './news'
 import { agentPrefs, elsewhere, keep, mine, sAny, seen, shell, sTask, sWorld, useSignal, wins, world } from './store'
 import { bringBack, short } from './tasks'
 import { keyOf, reread } from './theme'
 import type { Id, Task } from './types'
-import { act, cols, go, medium, nextTask, openTask, say, sUi, togglePanel, ui, vacate, view } from './ui'
+import { act, cols, go, medium, nextTask, openTask, say, sUi, sView, togglePanel, ui, vacate, view, type View } from './ui'
 
 /// Windows with one chat: what the desktop window says about them, and what you can do with them. The same file works in the main
 /// window and in those windows, where `mine` is the chat. The desktop side is chats.rs.
@@ -36,7 +37,7 @@ async function handOver(attempt: number) {
     }
   } catch { /* Leave the draft with this window. */ }
   await send({ do: 'blocked', attempt }).catch(() => {})
-  say('Couldn’t save your draft. Keep this window open and try again.')
+  say('Couldn’t save your draft. Keep this window open and try again.', { bad: true })
 }
 export function hear(h: WinSaid) {
   if (h.is === 'list') {
@@ -45,7 +46,8 @@ export function hear(h: WinSaid) {
     wins.s.fire(); sWorld.fire(); sUi.fire()
   } else if (h.is === 'close') {
     void handOver(h.attempt)
-  } else if (h.is === 'left') {
+  } else if (h.is === 'news') hearNews(h.news)
+  else if (h.is === 'left') {
     // Shared storage can arrive later. If copying fails use the handover in memory.
     try {
       if (h.draft) {
@@ -56,7 +58,7 @@ export function hear(h: WinSaid) {
       takeBackDraft(h.task)
     } catch {
       const kept = takeBackDraft(h.task, h.draft ?? undefined)
-      say(kept ? 'Your draft is in this window. Keep it open until you can save.' : 'Couldn’t read this draft. Check the message before sending.')
+      say(kept ? 'Your draft is in this window. Keep it open until you can save.' : 'Couldn’t read this draft. Check the message before sending.', { bad: true })
     }
     try { for (const k of ['panel', 'panelW']) localStorage.removeItem(`${k}:${h.task}`) } catch { /* Optional layout preferences. */ }
     const t = world.tasks.get(h.task)
@@ -81,7 +83,7 @@ export async function popOut(id: Id, mouse = false) {
   const now = view(); if ('task' in now && now.task === id) vacate()
   wins.s.fire(); sUi.fire()
   await new Promise((r) => setTimeout(r))
-  await w({ do: 'open', task: id, mouse }).catch(() => { wins.all = wins.all.filter((x) => x.task !== id); wins.s.fire(); go(was); say('This window couldn’t open') })
+  await w({ do: 'open', task: id, mouse }).catch(() => { wins.all = wins.all.filter((x) => x.task !== id); wins.s.fire(); go(was); say('This window couldn’t open', { bad: true }) })
 }
 // Wait before the desktop starts its short close timeout.
 const back = async (then: 'open' | 'beside' | 'nothing') => {
@@ -119,14 +121,27 @@ addEventListener('storage', (e) => {
 // The last used chat is the one whose window you came to last.
 addEventListener('focus', () => { const v = view(); if ('task' in v && world.tasks.has(v.task)) keep.set('recent', [{ id: v.task, at: new Date().toISOString() }, ...keep.get<{ id: Id; at: string }[]>('recent', []).filter((x) => x.id !== v.task)].slice(0, 8)) })
 
+// ---------- what stands in Alt Tab and the taskbar
+
+const HIDDEN = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g
+/// The name of a chat can come from an issue or a message: one line, without signs that turn the order around, and short.
+export function headOf(name: string) {
+  const s = [...name.replace(HIDDEN, '').replace(/[\s\p{Cc}]+/gu, ' ').trim()], n = s.length > 60 ? s.slice(0, 59).join('').trimEnd() + '…' : s.join('')
+  return n ? `${n} - Savrion` : 'Savrion'
+}
+const PAGES: Partial<Record<View['at'], string>> = { new: 'New task', overview: 'Overview', autos: 'Automations', auto: 'Automations', plugins: 'Plugins', pulls: 'Pull requests', issues: 'Issues', settings: 'Settings' }
+export const headNow = (v: View) => headOf('task' in v ? world.tasks.get(v.task)?.title ?? '' : v.at === 'pull' ? `Pull request #${v.number}` : PAGES[v.at] ?? '')
+let head = ''
+const name = (n: string) => { if (n !== head) { head = n; document.title = n; void shell()?.windows?.({ do: 'title', text: n }) } }
+if (!mine) { const look = () => name(headNow(view())); sView.sub(look); sAny.sub(look); sWorld.sub(look); look() }
+
 if (mine) {
   // A delayed restart waits for typing here too, even without the main window's sidebar.
   void import('./updates').then((m) => m.begin())
   const id = mine
-  let title = ''
   const look = () => {
-    const t = world.tasks.get(id), n = t ? `${t.title} - Savrion` : 'Savrion'
-    if (n !== title) { title = n; document.title = n; void shell()?.windows?.({ do: 'title', text: n }) }
+    const t = world.tasks.get(id)
+    name(headOf(t?.title ?? ''))
     // Deleted, here or somewhere else. The main window says so, with Undo. A moment later, so that the engine has heard it.
     if (world.ready && (!t || t.deleted)) setTimeout(() => { const t = world.tasks.get(id); if (!t || t.deleted) void shell()?.windows?.({ do: 'leave', then: 'nothing' }) }, 500)
   }

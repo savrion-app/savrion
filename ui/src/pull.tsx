@@ -85,7 +85,7 @@ function remember(key: string, value: LocalReview) {
   const pending = sending.get(key)
   if (pending) pending.edited = true
   if (keep.set(key, value)) { unsaved.delete(key); return }
-  if (!unsaved.has(key)) say('Couldn’t save your draft on disk. Keep this window open.')
+  if (!unsaved.has(key)) say('Couldn’t save your draft on disk. Keep this window open.', { bad: true })
   unsaved.set(key, { value, disk: disk(key) })
 }
 // A change of account can remount the same editor before the original answer arrives.
@@ -117,7 +117,7 @@ async function postDraft(key: string, submitted: Mine | string, left: LocalRevie
 function stillHere(g: GitHub, p: Pull) {
   const now = hubs.get(g.project)
   if (now && !now.problem && now.me === g.me && now.repo === g.repo && exactPull(now, p)) return true
-  say('Check the repository and GitHub account before posting.')
+  say('Check the repository and GitHub account before posting.', { bad: true })
   return false
 }
 
@@ -145,7 +145,7 @@ function Whole({ page, p, g, problem, again }: { page: PullPage; p: Pull; g: Git
   const unfold = (path: string) => { if (matter.length && other.some((f) => f.change.path === path)) setRest(true) }
   const show = (path: string) => { unfold(path); setAt(path); requestAnimationFrame(() => jump(`[data-path="${CSS.escape(path)}"]`)) }
   const mark = (f: PullFile, on = !isRead(f)) => {
-    void ask({ cmd: 'github.seen', args: { project: g.project, number: p.number, head: page.pull.head, file: f.change.path, read: on } }).catch((x: Problem) => say(x.text))
+    void ask({ cmd: 'github.seen', args: { project: g.project, number: p.number, head: page.pull.head, file: f.change.path, read: on } }).catch((x: Problem) => say(x.text, { bad: true }))
     if (on) { const i = shows.indexOf(f), n = [...shows.slice(i + 1), ...shows.slice(0, i)].find((x) => x !== f && !isRead(x)); if (n) show(n.change.path) }
   }
   const talkAt = useRef(-1)
@@ -153,7 +153,7 @@ function Whole({ page, p, g, problem, again }: { page: PullPage; p: Pull; g: Git
   const nextTalk = () => { if (talks.length) toTalk(talks[(talkAt.current + 1) % talks.length]) }
   const fix = () => { if (cur) onCheck(g, p, cur) }
   const now = page.pull.head, [seen, setSeen] = useState(() => { if (!looked.has(k)) looked.set(k, now); return looked.get(k)! }), fresh = open && seen !== now
-  const sure = (f: () => void) => () => { if (!fresh) return f(); say('There are new commits. Look at them first'); if (box.current) box.current.scrollTop = 0 }
+  const sure = (f: () => void) => () => { if (!fresh) return f(); say('There are new commits. Look at them first', { bad: true }); if (box.current) box.current.scrollTop = 0 }
   const doMerge = sure(() => { if (canMerge(g, p)) void merge(g, p, false); else if (canWait(g, p)) void merge(g, p, true); else if (open && left.length) { say('Read the files that matter first'); show(left[0]) } })
   const here = shows.find((f) => f.change.path === at) ?? shows[0], toRead = here && !isRead(here) ? here : shows.find((f) => !isRead(f))
   useEffect(() => {

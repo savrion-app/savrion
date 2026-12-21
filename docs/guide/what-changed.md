@@ -78,7 +78,7 @@ To include attachments, choose **Don’t wait** and send the message yourself. R
 - **Changes** shows reported checks above the files. Select the result to open **Review**. An earlier check ran before the latest edit.
 - **Automations** shows the agent, what it’s allowed to do and the project for each automation. Each run has its own shape, so a failure doesn’t rely on colour.
 - Usage meters show how much of a plan is used and when it starts again, with the same words in the sidebar, **Settings → Agents** and **Usage**.
-- **Settings → General → Notification sounds** lets you choose alerts for questions, completed tasks, failures, automations and the tray.
+- **Settings → General → Notification sounds** lets you choose alerts for questions, completed tasks, failures, automations and the tray. The first time you turn it on, questions, completed tasks and failures are chosen.
 - **Settings → Support** has links to report a problem or read the guide, and the versions of Savrion and your agents with **Copy**. Donations aren’t available.
 
 ### Keyboard and display

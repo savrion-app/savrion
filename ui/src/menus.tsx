@@ -51,7 +51,7 @@ function inBox(el: Box, right: string[] = []): MenuItem[] {
 }
 function usual(el: Box, a: number, b: number, text: string): MenuItem[] {
   return [
-    ...(text ? [{ t: 'Cut', r: 'Ctrl X', do: () => void navigator.clipboard.writeText(text).then(() => { el.setSelectionRange(a, b); type(el, 'delete') }, () => say('Couldn’t copy')) }, { t: 'Copy', icon: 'copy', r: 'Ctrl C', do: () => copy(text) } as const] : []),
+    ...(text ? [{ t: 'Cut', r: 'Ctrl X', do: () => void navigator.clipboard.writeText(text).then(() => { el.setSelectionRange(a, b); type(el, 'delete') }, () => say('Couldn’t copy', { bad: true })) }, { t: 'Copy', icon: 'copy', r: 'Ctrl C', do: () => copy(text) } as const] : []),
     ...(el.readOnly ? [] : [{ t: 'Paste', r: 'Ctrl V', do: () => void paste(el) }]),
     ...(el.value && text !== el.value ? [{ t: 'Select all', r: 'Ctrl A', do: () => { el.focus(); el.select() } }] : []),
   ].map((x) => ({ icon: x.t === 'Cut' ? 'x' : x.t === 'Paste' ? 'arrow-down' : x.t === 'Select all' ? 'list-checks' : 'copy', ...x }) as MenuItem)
@@ -100,7 +100,7 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   // Your own message: copy it, go back to it, or take its words along. Each says what it does, and a new chat starts from this message.
   const fork = r?.k === 'me' ? (main && canGoBack(chat, r) ? r.id : null) : (r?.k === 'say' || r?.k === 'foot') && main ? answerAt(chatOf(chat!).rows, i) : null
   if (r?.k === 'me') out.push([{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }])
-  if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text) }, ...(act.quote ? [{ t: 'Ask about this answer', icon: 'message-square', do: () => { act.quote!(r.text); act.focus?.() } } as const] : [])])
+  if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text, true) }, ...(act.quote ? [{ t: 'Ask about this answer', icon: 'message-square', do: () => { act.quote!(r.text); act.focus?.() } } as const] : [])])
   if (r?.k === 'me') out.push([
     ...(fork ? [{ t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) } as const] : []),
     ...(putText.f ? [{ t: 'Edit as a new message', icon: 'pencil', do: () => putText.f!(r.text, r.files) } as const] : []),

@@ -286,7 +286,7 @@ function Window({ close }: { close: () => void }) {
   const command = (c: Cmd): Hit => ({ key: (c.writes ? ':put ' : 'cmd ') + c.t, lead: <Icon n={c.icon} z={15} />, name: c.t, sub: c.sub, go: c.writes ? 'Put in a new task' : 'Do it', do: c.writes ? put(c.writes) : c.do ?? (() => {}) })
   const file = (path: string): Hit => {
     const i = path.lastIndexOf('/'), name = path.slice(i + 1), sub = i > 0 ? path.slice(0, i) : p!.name, lead = <Icon n={/\.(md|txt)$/i.test(name) ? 'file-text' : 'file-code'} z={15} />
-    return mine ? { key: 'file ' + path, lead, name, sub, go: 'Open', do: () => { openTab('files'); showFile(mine.id, path) }, alt: { t: 'Open in editor', do: () => void shell()?.openEditor({ task: mine.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file')) } }
+    return mine ? { key: 'file ' + path, lead, name, sub, go: 'Open', do: () => { openTab('files'); showFile(mine.id, path) }, alt: { t: 'Open in editor', do: () => void shell()?.openEditor({ task: mine.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file', { bad: true })) } }
       : { key: ':put file ' + path, lead, name, sub, go: 'Ask about it', do: put(`@${path} `) }
   }
   const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={15} />, name: x.t, sub: x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go({ at: 'settings', page: x.page }) })

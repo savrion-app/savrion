@@ -205,7 +205,7 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
       // In your own folder the work is done: the last answer says so in one line, with Undo. Older ones have it in their own line.
       const here = !!t && direct(t)
       return <>{here && last && r.files > 0 && <DoneLine task={t} commit={r.commit} last />}<div className={cx('foot', last && 'last')}><span>{clock(r.at)} · {took(r.ms)}</span>
-        <CopyB lab="Copy the answer" text={answer} />
+        <CopyB lab="Copy the answer" text={answer} md />
         {t && !t.deleted && !chat.helper && <B k="gho" h={26} icon="git-branch" lab="New chat from here" onClick={() => { const l = chat.rows.list, id = answerAt(chat.rows, l.indexOf(r)); if (id) void branch(t, id) }} />}
         {r.commit && r.files > 0 && t && t.state !== 'merged' && t.state !== 'merging' && !before() && !(here && last) && (here ? <B k="gho" h={26} icon="history" lab="Undo everything from this message on" onClick={() => undoWork(t, r.commit)} /> : <span className="drop"><B k="gho" h={26} icon="history" lab="Put the files back as they were before this" data-opens={undo ? 'on' : undefined} onClick={() => setUndo(!undo)} />
           {undo && <UndoTurn task={t} commit={r.commit} files={r.files} close={() => setUndo(false)} />}</span>)}
