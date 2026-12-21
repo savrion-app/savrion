@@ -1,0 +1,116 @@
+// A send that got no answer because Savrion restarted in between: nothing that can send it twice. Also a Retry that shows
+// one bubble, a failed message that keeps its card when the same words go later, and Search your chats when Search is open.
+// Each part runs on its own; the test fails at the end if one of them did.
+import assert from 'node:assert/strict'
+import { until, wait, withEdge } from './edge.mjs'
+
+const str = JSON.stringify
+await withEdge(async (p) => {
+  await p.size(1366, 820)
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
+    window.starts = []
+    window.heard = r => { if (['task.start', 'task.send', 'task.schedule'].includes(r.cmd)) starts.push(r.cmd) }
+  ` })
+  const spot = (s, t = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && [e.ariaLabel, e.innerText, e.title].some((x) => (x || '').trim().startsWith(${str(t)})))`
+  const press = async (s, t) => { await until(p, spot(s, t), `${s} ${t}`); await p.run(`${spot(s, t)}.click()`) }
+  const chat = async (q, title) => {
+    await p.open(`?full&still${q}`)
+    await until(p, spot('.nav.task', title), title)
+    const came = `document.querySelector('.title h1')?.innerText.startsWith(${str(title)}) && document.querySelector('[data-chat] .row')`
+    await press('.nav.task', title); await until(p, came, 'the chat')
+    await wait(300)
+  }
+  const send = async (text) => { await p.run(() => document.querySelector('.chat .box textarea').focus()); await p.type(text); await p.key('Enter') }
+  const bubbles = (text) => p.run((text) => [...document.querySelectorAll('[data-chat] .me .bubble')].filter((b) => b.innerText.trim() === text).length, text)
+  const started = async (q) => {
+    await p.open(`?full&still${q}`)
+    await until(p, () => document.activeElement?.matches('.start .box textarea'), 'New task')
+    await p.type('Add a dark mode toggle to the settings'); await p.key('Enter')
+  }
+  const failed = []
+  const part = async (name, f) => {
+    try { await f(); assert.deepEqual(p.errors.splice(0), [], name); console.log(`ok  ${name}`) }
+    catch (e) { failed.push(name); p.errors.splice(0); console.log(`NOT ${name}\n    ${String(e.message).split('\n').slice(0, 6).join('\n    ')}`) }
+  }
+
+  await part('a message the engine kept before it restarted shows once, without a card', async () => {
+    await chat('&restartsaved', 'Where do we round prices?')
+    await send('Check the tax rounding too')
+    // The answer is lost, the new engine comes back with the message.
+    await until(p, () => window.starts.length === 1, 'sent')
+    await wait(1500)
+    assert.equal(await p.run(() => document.querySelector('.ns')?.innerText ?? ''), '', 'no card')
+    assert.equal(await bubbles('Check the tax rounding too'), 1)
+  })
+
+  await part('a message that may not have arrived says so, and Retry looks before it sends', async () => {
+    await chat('&restartlost', 'Where do we round prices?')
+    await send('Check the tax rounding too')
+    await until(p, () => document.querySelector('.ns[aria-label]'), 'the card')
+    const card = await p.run(() => ({ label: document.querySelector('.ns').ariaLabel, text: document.querySelector('.ns').innerText }))
+    assert.equal(card.label, 'Not confirmed as sent'); assert.match(card.text, /Not confirmed as sent/); assert.doesNotMatch(card.text, /didn.t get it/)
+    assert.match(card.text, /Retry checks the chat first/)
+    await press('.ns .b', 'Retry')
+    let most = 0
+    for (let i = 0; i < 12; i++) { most = Math.max(most, await bubbles('Check the tax rounding too')); await wait(100) }
+    await until(p, () => !document.querySelector('.ns'), 'the card goes')
+    assert.equal(most, 1, 'one bubble'); assert.deepEqual(await p.run(() => window.starts), ['task.send', 'task.send'])
+  })
+
+  await part('Retry shows one bubble, also when the message comes in before the answer', async () => {
+    await chat('&refuseonce&slowreply', 'Where do we round prices?')
+    await send('Check the tax rounding too')
+    await until(p, () => document.querySelector('.ns')?.innerText.includes('The disk is full'), 'the card')
+    await press('.ns .b', 'Retry')
+    let most = 0
+    for (let i = 0; i < 20; i++) { most = Math.max(most, await bubbles('Check the tax rounding too')); await wait(100) }
+    assert.equal(most, 1)
+    await until(p, () => !document.querySelector('.ns'), 'the card goes')
+  })
+
+  await part('the same words sent again stand in the queue, and the card stays', async () => {
+    await chat('&refuseonce', 'Upgrade to Vite 8')
+    await until(p, () => document.querySelector('.q-all')?.innerText.includes('2 waiting'), 'two waiting')
+    await send('Use pnpm, not npm')
+    await until(p, () => document.querySelector('.ns')?.innerText.includes('The disk is full'), 'the card')
+    await send('Use pnpm, not npm')
+    await until(p, () => window.starts.length === 2, 'sent again')
+    await wait(800)
+    assert.match(await p.run(() => document.querySelector('.queue')?.innerText ?? ''), /3 waiting/)
+    assert.ok(await p.run(() => !!document.querySelector('.ns')), 'the card stays')
+  })
+
+  await part('a first message the engine kept before it restarted finds its task, and nothing comes back in the box', async () => {
+    await started('&restartsaved')
+    await until(p, () => document.querySelector('[data-recovered-start] h3'), 'the card', 5000)
+    await until(p, () => document.querySelector('[data-recovered-start] h3').textContent === 'Your message started a task', 'it started a task')
+    assert.equal(await p.run(() => document.querySelector('.start .box textarea')?.value), '')
+    assert.deepEqual(await p.run(() => window.starts), ['task.start'])
+  })
+
+  await part('a first message that may not have arrived is still starting, without Put back', async () => {
+    await started('&restartlost')
+    await until(p, () => document.querySelector('[data-recovered-start] h3'), 'the card', 5000)
+    assert.equal(await p.run(() => document.querySelector('[data-recovered-start] h3').textContent), 'Still starting')
+    assert.ok(await p.run(() => ![...document.querySelectorAll('[data-recovered-start] button')].some((b) => b.innerText === 'Put back in the box')))
+    assert.equal(await p.run(() => document.querySelector('.start .box textarea')?.value), '')
+  })
+
+  await part('Search your chats fills Search when it is open already', async () => {
+    await p.open('?full&still')
+    await until(p, () => document.querySelector('.start .box'), 'New task')
+    await p.run(() => { localStorage['draft:starting'] = JSON.stringify([{ text: 'Rename the settings page to Preferences everywhere.', files: [] }]) })
+    await p.open('?full&still&keep', true)
+    await until(p, () => document.querySelector('[data-recovered-start] h3')?.textContent === 'Not confirmed as sent', 'the card')
+    await press('button.nav', 'Search')
+    await until(p, () => document.querySelector('[role=dialog] input'), 'Search')
+    await press('[data-recovered-start] .b', 'Search your chats')
+    await until(p, () => document.querySelector('[role=dialog] input')?.value === 'Rename the settings page to Preferences everywhere.', 'the words in Search', 2000)
+    await p.key('Escape'); await until(p, () => !document.querySelector('[role=dialog] input'), 'closed')
+    await press('button.nav', 'Search')
+    await until(p, () => document.querySelector('[role=dialog] input'), 'Search again')
+    assert.equal(await p.run(() => document.querySelector('[role=dialog] input').value), '', 'nothing left over')
+  })
+
+  assert.deepEqual(failed, [])
+})

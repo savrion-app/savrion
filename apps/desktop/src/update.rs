@@ -158,7 +158,11 @@ use problem::Problem;
 struct Kept {
     #[serde(default)]
     off: bool,
+    /// When it last tried to look, also without finding the list. For the once-a-day limit.
     looked: Option<u64>,
+    /// When it last read the list of versions. Only this is shown: without the list nothing was found or not found.
+    #[serde(default)]
+    seen: Option<u64>,
     tried: Option<Tried>,
     done: Option<New>,
 }
@@ -325,7 +329,10 @@ impl Inner {
             }
             _ => {
                 self.kept.looked = Some(now());
-                self.says.looked = self.kept.looked;
+                if !matches!(end, Ok(Listed::No)) {
+                    self.kept.seen = self.kept.looked;
+                    self.says.looked = self.kept.seen;
+                }
                 true
             }
         };
@@ -498,7 +505,7 @@ impl Updates {
             can: source.is_some(),
             on: !kept.off,
             version: format!("{a}.{b}.{c}"),
-            looked: kept.looked,
+            looked: kept.seen,
             // Only where there is a place to look: a build of its own has nothing to install from.
             problem: if place.is_some() && source.is_none() {
                 Problem::uninstalled()
@@ -1143,12 +1150,19 @@ mod tests {
         assert!(i.checked(Ok(Listed::No), false, false));
         assert_eq!(i.says.problem.text(), None);
         assert!(i.kept.looked.is_some());
+        // Nothing was looked at, so the page doesn't say that no newer version was found.
+        assert_eq!((i.kept.seen, i.says.looked), (None, None));
         let mut i = Inner::default();
         assert!(i.checked(Ok(Listed::No), true, true));
         assert_eq!(i.says.problem.text(), None);
         let mut i = Inner::default();
         assert!(i.checked(Ok(Listed::Yes), true, false));
         assert_eq!(i.says.problem.text(), None);
+        assert!(i.says.looked.is_some() && i.kept.seen == i.says.looked);
+        // A later look without the list keeps the time of the last real one.
+        let seen = i.says.looked;
+        assert!(i.checked(Ok(Listed::No), false, false));
+        assert_eq!((i.kept.seen, i.says.looked), (seen, seen));
     }
 
     #[test]

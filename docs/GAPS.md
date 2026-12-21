@@ -77,6 +77,8 @@ While the agent works, two or more waiting messages are one row ("2 waiting", th
 
 A message that couldn't be saved by the engine (not one with a time) stays in the chat under your words, with the reason, how often it was tried, Retry, Edit, Copy and Remove. It is kept on this computer (`notsent:<chat>` in the page's storage) until you send, edit or remove it, also after a restart. It isn't shared with a chat in its own window until that window opens the chat again.
 
+When Savrion's engine restarts in the middle of a send, no answer comes. The card then says "Not confirmed as sent" instead of claiming the agent didn't get it. A follow-up has no send ID: the card goes once a reading of the chat shows the same words after the last event that was there when you sent it, the words came back to the box, or they wait in the queue. A reading that began after the failure and doesn't have them turns the card into an ordinary "Couldn't send". Retry reads the chat first and sends only then. A first message that got no answer is kept under New task as after a crash ("Still starting", then found by its send ID or "wasn't sent"). Tested with the demo only, not across a native engine crash.
+
 ## Subagents
 
 Mixed tasks show the agent that launched each helper when the history identifies it. Real handoffs and native desktop rendering still need checking. Unknown launchers remain unlabelled.

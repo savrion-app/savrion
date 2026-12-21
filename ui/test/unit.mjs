@@ -1016,6 +1016,50 @@ test('a message that couldn’t be sent is kept for a restart, and gone once sen
   again.unsent(null, again.mine[0]); assert.deepEqual(new store.Chat(t).mine, [])
 })
 
+test('after a restart in the middle of a send, the card goes when the message arrived, and says so when it didn’t', async () => {
+  if (!store.world.tasks.size) { store.use(demo()); await new Promise((r) => setTimeout(r, 400)) }
+  const t = [...store.world.tasks.values()].find((x) => x.title.startsWith('Where do we round prices')), c = new store.Chat(t)
+  assert.ok(await c.recheck(), 'read')
+  const me = c.events.findLast((e) => e.type === 'message.user'), ago = (ms) => new Date(Date.now() + ms).toISOString()
+  const unsure = (o) => ({ key: 'u' + Math.random(), text: me.data.text, files: me.data.files, at: ago(-1000), waits: false, when: 'now', ...o, failed: { why: 'Savrion’s engine was restarted', tries: 1, last: ago(-500), unsure: true, ...o.failed } })
+  // It came in before the failure did: no card at all.
+  c.unsent(unsure({ seq: me.seq - 1 })); assert.deepEqual(c.mine, [])
+  // Nothing newer in the chat, and no reading since the failure: nobody can tell yet, also after a restart of the window.
+  c.unsent(unsure({ seq: me.seq })); assert.equal(c.mine.length, 1); assert.equal(new store.Chat(t).mine[0].failed.unsure, true, 'kept as not confirmed')
+  // A reading that began after the failure doesn't have it, so it never arrived. Retry can send it once.
+  assert.ok(await c.recheck()); assert.equal(c.mine.length, 1); assert.equal(c.mine[0].failed.unsure, false); assert.match(c.mine[0].failed.why, /restarted before it got/)
+  c.unsent(null, c.mine[0])
+  // A reading that began before the failure says nothing.
+  c.unsent(unsure({ seq: me.seq, failed: { last: ago(60_000) } })); assert.ok(await c.recheck()); assert.equal(c.mine[0].failed.unsure, true)
+  c.unsent(null, c.mine[0])
+  // A copy from before the chat was read goes by time: a message from before the send is another one.
+  c.unsent(unsure({ at: new Date(Date.parse(me.at) + 10_000).toISOString() })); assert.equal(c.mine.length, 1, 'older words are another message'); c.unsent(null, c.mine[0])
+  c.unsent(unsure({ at: new Date(Date.parse(me.at) - 1000).toISOString() })); assert.deepEqual(c.mine, [], 'by time')
+  // It waits in the queue: the card goes. A message that waited already when it was sent is another one.
+  const w = [...store.world.tasks.values()].find((x) => x.queue.length && !x.queue[0].schedule), q = w.queue[0], wc = new store.Chat(w)
+  wc.unsent(unsure({ text: q.text, files: q.files, queued: [q.id] })); assert.equal(wc.mine.length, 1, 'waited already'); wc.unsent(null, wc.mine[0])
+  wc.unsent(unsure({ text: q.text, files: q.files, queued: [] })); assert.deepEqual(wc.mine, [], 'in the queue')
+})
+test('a message that couldn’t be sent isn’t taken for the same words sent later', async () => {
+  if (!store.world.tasks.size) { store.use(demo()); await new Promise((r) => setTimeout(r, 400)) }
+  const t = [...store.world.tasks.values()].find((x) => x.title.startsWith('Where do we round prices')), c = new store.Chat(t)
+  await c.load()
+  const now = new Date().toISOString()
+  c.unsent({ key: 'f1', text: 'Check the tax', files: [], at: now, waits: false, when: 'now', failed: { why: 'The disk is full', tries: 1, last: now } })
+  c.show('Check the tax', [], false)
+  const last = c.events.at(-1)
+  c.add({ ...last, seq: last.seq + 1, helper: null, type: 'message.user', data: { id: 'new', text: 'Check the tax', files: [] } })
+  assert.deepEqual(c.mine.map((m) => !!m.failed), [true], 'the card stays, the bubble goes')
+  c.unsent(null, c.mine[0])
+})
+test('a follow-up for a deleted task goes back in the box, not into a chat without one', async () => {
+  const { plan } = await load('recovery-card.tsx')
+  const c = { id: 'f', revision: 'f', text: 'Also keep the old export button', files: [], kind: 'follow', task: 'tk', at: new Date().toISOString() }
+  const p = plan(c, undefined, { id: 'tk', title: 'Export', deleted: new Date().toISOString(), state: 'ready' })
+  assert.equal(p.main.t, 'Put back in the box'); assert.match(p.why, /deleted/)
+  assert.equal(plan(c, undefined, { id: 'tk', title: 'Export', deleted: null, state: 'ready' }).main.t, 'Add to the task')
+})
+
 test('a kept first message finds only the task it started', async () => {
   const { startedBy } = await load('recovery-card.tsx'), { world } = store
   const was = new Map(world.tasks), ready = world.ready, at = Date.parse('2026-12-20T14:00:00Z')

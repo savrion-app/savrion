@@ -124,7 +124,9 @@ export const seen = {
 
 /// A message of yours that the engine hasn't saved yet. It shows at once. `waits`: it goes in the queue. `failed`: it
 /// couldn't be saved, why, and how often it was tried. It stays in the chat until you send it again, edit it or remove it.
-export type Mine = { key: string; text: string; files: string[]; at: string; waits: boolean; when?: When; failed?: { why: string; tries: number; last: string } }
+/// `seq`: the last event of the chat when it was sent, and `queued` the messages that waited then, so that only a newer one
+/// counts as this one. `failed.unsure`: no answer came, because Savrion restarted. It may have arrived all the same.
+export type Mine = { key: string; text: string; files: string[]; at: string; waits: boolean; when?: When; seq?: number; queued?: string[]; failed?: { why: string; tries: number; last: string; unsure?: boolean } }
 export class Chat {
   id: Id
   task: Id
@@ -165,21 +167,45 @@ export class Chat {
     if (!h) return !e.helper || e.type === 'question.asked'
     return e.helper === h || (e.type.startsWith('helper.') && d.id === h) || ((e.type === 'question.answered' || e.type === 'question.expired' || e.type === 'question.reopened') && this.rows.asks(e.data.question))
   }
+  /// Reads the chat again now. Gives whether that worked.
+  recheck() { return this.read(Math.max(300, this.events.length)) }
   private reading = false
   private async read(limit: number) {
-    const first = this.state !== 'ready'
+    const first = this.state !== 'ready', began = Date.now()
+    let ok = false
     this.reading = true
     if (first) this.state = 'loading'
     try {
       const r = await ask({ cmd: 'chat.read', args: { chat: this.id, before: null, limit, ...this.part() } })
-      if (r.is !== 'events') return
+      if (r.is !== 'events') return false
       const last = r.events.at(-1)?.seq ?? -1
       this.events = [...r.events, ...this.early.filter((e) => e.seq > last)]
       this.more = r.more; this.problem = null; this.state = 'ready'
-      this.rebuild(); this.back()
-    } catch (p) { if (first) { this.state = 'new'; this.problem = p as Problem } }
-    this.early = []; this.reading = false
+      this.rebuild(); this.back(); this.settle(began); ok = true
+    } catch (p) { if (first) { this.state = 'new'; this.problem = p as Problem } } finally { this.early = []; this.reading = false }
     this.signal.fire()
+    return ok
+  }
+  /// A message that got no answer because Savrion restarted may have reached it all the same: then it stands in the chat,
+  /// came back to the box, or waits in the queue, and the card goes. `read`: when a reading of the chat began. One that
+  /// began after the failure comes from the engine as it is now, so what it doesn't have never arrived.
+  private settle(read = 0) {
+    if (this.helper || !this.mine.some((m) => m.failed?.unsure)) return
+    const t = world.tasks.get(this.task), used = new Set<unknown>()
+    let changed = false
+    const next = this.mine.flatMap((m) => {
+      const f = m.failed
+      if (!f?.unsure) return [m]
+      const same = (x: { text: string; files: string[] }) => x.text === m.text && x.files.join('\n') === m.files.join('\n')
+      const newer = (e: Event) => (m.seq !== undefined ? e.seq > m.seq : Date.parse(e.at) >= Date.parse(m.at) - 5000)
+      const hit = this.events.find((e) => (e.type === 'message.user' || e.type === 'message.unsent') && !used.has(e) && newer(e) && same(e.data))
+        ?? t?.queue.find((q) => !used.has(q) && !m.queued?.includes(q.id) && same(q))
+      if (hit) { used.add(hit); changed = true; return [] }
+      if (read <= Date.parse(f.last)) return [m]
+      changed = true
+      return [{ ...m, failed: { ...f, why: 'Savrion restarted before it got your message', unsure: false } }]
+    })
+    if (changed) { this.mine = next; this.keepUnsent(); this.signal.fire() }
   }
   /// Messages the agent never read come back in the box, once, also when that happened while this window was closed.
   private back() {
@@ -188,7 +214,7 @@ export class Chat {
   }
   /// Shows your message before the engine has it. Gives what takes it away again.
   show(text: string, files: string[], waits: boolean) {
-    const m: Mine = { key: 'p' + ++shownNow, text, files, at: new Date().toISOString(), waits }
+    const m: Mine = { key: 'p' + ++shownNow, text, files, at: new Date().toISOString(), waits, seq: this.state === 'ready' ? this.events.at(-1)?.seq ?? -1 : undefined, queued: world.tasks.get(this.task)?.queue.map((q) => q.id) }
     this.mine = [...this.mine, m]; this.signal.fire()
     return () => { if (this.mine.includes(m)) { this.mine = this.mine.filter((x) => x !== m); this.signal.fire() } }
   }
@@ -198,8 +224,10 @@ export class Chat {
   unsent(m: Mine | null, was?: Mine) {
     const at = was ? this.mine.indexOf(was) : -1, rest = this.mine.filter((x) => x !== was)
     this.mine = !m ? rest : at >= 0 ? rest.toSpliced(at, 0, m) : [...rest, m]; this.signal.fire(); this.keepUnsent()
+    // It may have come in before the failure did.
+    if (m?.failed?.unsure) this.settle()
   }
-  private keepUnsent() { keep.set(this.unsentKey(), this.mine.filter((x) => x.failed).map(({ text, files, at, when, failed }) => ({ text, files, at, when, failed }))) }
+  private keepUnsent() { keep.set(this.unsentKey(), this.mine.filter((x) => x.failed).map(({ text, files, at, when, seq, queued, failed }) => ({ text, files, at, when, seq, queued, failed }))) }
   private older = false
   async loadOlder() {
     if (!this.more || this.older || !this.events.length) return
@@ -214,11 +242,13 @@ export class Chat {
     if (this.reading) this.early.push(e)
     if (this.state !== 'ready' || e.seq <= (this.events.at(-1)?.seq ?? -1)) return
     if (e.type === 'message.user') {
-      const m = this.mine.find((x) => x.text === e.data.text)
+      // A message that couldn't be sent stays until you send it again: the same words sent later are another message.
+      const m = this.mine.find((x) => !x.failed && x.text === e.data.text)
       // The same height, so that nothing moves when the real one takes its place.
-      if (m) { this.mine = this.mine.filter((x) => x !== m); const h = this.view.heights.get(m.key); if (h) this.view.heights.set('m:' + e.seq, h); if (m.failed) this.keepUnsent() }
+      if (m) { this.mine = this.mine.filter((x) => x !== m); const h = this.view.heights.get(m.key); if (h) this.view.heights.set('m:' + e.seq, h) }
     }
     this.events.push(e); this.rows.add(e); touched.add(this.signal)
+    if (e.type === 'message.user' || e.type === 'message.unsent') this.settle()
   }
 }
 let shownNow = 0

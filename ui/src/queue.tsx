@@ -17,8 +17,8 @@ export function Queue({ task, chat }: { task: Task; chat: Chat }) {
   // Until the engine agrees, the new order is only here.
   const [order, setOrder] = useState<string[] | null>(null), [lift, setLift] = useState<string | null>(null), list = useRef<HTMLDivElement>(null)
   const all = order ? order.flatMap((id) => task.queue.find((q) => q.id === id) ?? []).concat(task.queue.filter((q) => !order.includes(q.id))) : task.queue
-  // A message that already stands in the chat isn't waiting anymore.
-  const first = firstOf(task, chat), queue = all.filter((q) => q !== first && !chat.mine.some((m) => !m.waits && m.text === q.text)), soonest = chat.mine.filter((m) => m.waits && !m.failed && !queue.some((q) => q.text === m.text))
+  // A message that already stands in the chat isn't waiting anymore. One that couldn't be sent is another message.
+  const first = firstOf(task, chat), queue = all.filter((q) => q !== first && !chat.mine.some((m) => !m.waits && !m.failed && m.text === q.text)), soonest = chat.mine.filter((m) => m.waits && !m.failed && !queue.some((q) => q.text === m.text))
   const n = queue.length + soonest.length, run = busy(task) || task.state === 'question'
   // Opening grows from the one row, and folding shrinks back to it, so the eye can follow.
   useLayoutEffect(() => { const l = list.current; if (!was.current || !l) return; move(l, [{ height: was.current + 'px', overflow: 'hidden' }, { height: l.offsetHeight + 'px', overflow: 'hidden' }], 220); was.current = 0 }, [open])

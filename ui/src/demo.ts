@@ -467,10 +467,20 @@ const suggestedChecks: CheckList = { checks: [{ kind: 'test', command: 'pnpm tes
 let ownChecks: CheckList | null = on('ownchecks') || on('slowchecks') ? { checks: [...suggestedChecks.checks, { kind: 'lint', command: 'pnpm lint --max-warnings 0' }], seconds: 600 } : null
 let signing: ((ok: boolean) => void) | null = null
 const chatsOf = chatsDemo({ world, on, events, task, project: (n, f) => project(n, f), ev: (t, b) => void ev(t, b), set, left: (left) => changes({ is: 'old_left', left }), wait })
+let restarted = false
 async function answer(r: Request): Promise<Reply> {
   const done: Reply = { is: 'done' }, t = 'args' in r && 'task' in r.args ? world.tasks.find((x) => x.id === (r.args as { task: string }).task) : undefined
   const no = (kind: Problem['kind'], text: string, detail: string | null = null) => { throw problem(kind, text, detail) }
   if ('args' in r && 'task' in r.args && r.args.task && !t) no('other', 'This task is gone')
+  // ?restartsaved and ?restartlost: the engine restarts during the first message that is sent. Saved: after it kept the message,
+  // and the new engine comes back with it. Lost: before, and the new engine isn't there yet. Either way no answer comes.
+  if ((on('restartsaved') || on('restartlost')) && !restarted && (r.cmd === 'task.send' || r.cmd === 'task.start')) {
+    restarted = true
+    if (on('restartsaved')) { await answer(r); await wait(300); setTimeout(() => send({ t: 'snapshot', snapshot: world }), 200) }
+    no('engine_restarted', 'Savrion’s engine was restarted before this was done. Try it again.')
+  }
+  // ?refuseonce: only the first message that is sent is refused.
+  if (on('refuseonce') && !restarted && r.cmd === 'task.send') { restarted = true; await wait(300); no('other', 'The disk is full, so this couldn’t be saved') }
   if (on('refuse') && (r.cmd === 'task.send' || r.cmd === 'queue.promote' || r.cmd === 'task.set' || r.cmd === 'task.start' || r.cmd === 'task.schedule' || r.cmd === 'queue.approve')) { await wait(600); no('other', 'The disk is full, so this couldn’t be saved') }
   const auto = await computerOf(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? standsOf.answer(r, t) ?? runsOf.answer(r, t) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
   switch (r.cmd) {
@@ -532,6 +542,8 @@ async function answer(r: Request): Promise<Reply> {
       }
       if (busy && run) run.stop = true
       setTimeout(() => void play(t!, message.text, message.files), busy ? 120 : 0)
+      // ?slowreply: the message is in the chat before the answer comes.
+      if (on('slowreply')) await wait(800)
       return done
     }
     case 'queue.edit': {

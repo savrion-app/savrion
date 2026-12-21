@@ -77,6 +77,9 @@ export const search: { open: boolean; text?: string } = { open: false }
 export const toggle = (on: boolean) => { if (search.open === on) return; search.open = on; sSearch.fire() }
 /// A window with one chat has no search. The main one comes forward with it.
 export const openSearch = () => { if (mine) void shell()?.windows?.({ do: 'go', task: null, go: { search: true } }); else toggle(true) }
+/// Search with these words. When it is open already, they take the place of what is typed there. A window with one chat
+/// opens the main one's search, without the words, so they can't turn up there later.
+export const searchFor = (text: string) => { if (mine) return openSearch(); search.text = text; if (search.open) sSearch.fire(); else toggle(true) }
 /// Ctrl K, and which tasks you opened last. Belongs once in the window.
 export function searchKeys() {
   const key = (e: KeyboardEvent) => {
