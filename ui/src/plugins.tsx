@@ -71,7 +71,7 @@ function Row({ it, act, i }: { it: m.Item; act: Act; i: number }) {
   return <div className={cx('pl', !on && 'off')} role="listitem" data-plug={it.parts[0].id} data-key={it.key} style={{ '--i': Math.min(i, 14) } as CSSProperties}>
     {/* Named by what it shows, so a speech command with the visible words finds it (a11y.mjs). */}
     <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
-      <PlugIcon name={it.name} runs={m.runsOf(it)} bare />
+      <PlugIcon kind={it.kind} name={it.name} runs={m.runsOf(it)} bare />
       <span className="pl-n"><b title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></b><span className="hidden">{m.kindWord[it.kind][0]}.</span>{about && <>{' '}<small title={shownName(about)}><Found t={shownName(about)} q={act.q} /></small></>}</span>
       <span className="pl-src" title={m.sources(it).join(', ')}>{it.parts.some((p) => p.of.some((o) => o.from.is === 'plugin')) && <Icon n="package" z={13} />}<span>{src}</span></span>
       <Agents it={it} />
@@ -89,7 +89,7 @@ function Attention({ it, act }: { it: m.Item; act: Act }) {
   const busy = act.busy.has(it.key)
   return <div className="pl-card" role="listitem" data-plug={it.parts[0].id} data-key={it.key}>
     <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
-      <PlugIcon name={it.name} runs={m.runsOf(it)} z={36} bare />
+      <PlugIcon kind={it.kind} name={it.name} runs={m.runsOf(it)} z={36} bare />
       <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span>{' '}<span className="pl-st">{busy ? <><Mark s="work" />{' '}Checking</> : <><Mark s={is === 'failed' ? 'fail' : 'warn'} />{' '}{m.words[is]}</>}</span></b>
         {' '}<small title={(s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : `Type ${shown(s.how)} in a terminal`) : '') + (o?.seen ? ` · ${seenAt(o.seen.at)}` : '')}>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
     </button>
@@ -145,7 +145,7 @@ function NoHits({ q, tab, act, clear, everything }: { q: string; tab: Tab; act: 
 function Discover({ offers, items, act, project }: { offers: Offer[]; items: m.Item[]; act: Act; project: string }) {
   const have = new Set(items.map((x) => x.name.toLowerCase().replace(/[^a-z0-9]/g, '')))
   const Card = ({ o }: { o: Offer }) => { const yours = have.has(o.name.toLowerCase().replace(/[^a-z0-9]/g, '')); return <div className="pl-offer" role="listitem">
-    <PlugIcon name={o.name} runs={[o.add]} z={36} />
+    <PlugIcon kind="server" name={o.name} runs={[o.add]} z={36} />
     <span className="pl-n"><b>{o.name}<small><Icon n={o.reach.includes('computer') ? 'monitor' : 'globe'} z={12} />{o.reach}</small></b><small title={o.about}>{o.about}</small>{o.why && <small className="pl-why" title={o.why}><Icon n="file-code" z={12} /><span>{o.why}</span></small>}</span>
     {yours ? <span className="pl-yours"><Icon n="check" z={14} />Yours</span> : <B k="gho" h={30} icon="plus" lab={`Add ${o.name}`} onClick={() => act.add(o.add)} />}
   </div> }
@@ -201,7 +201,7 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
   const gone = m.removeHow(it)
   return <div className="pl-det" data-plug={it.parts[0].id} data-key={it.key}>
     <header className="pl-hero">
-      <PlugIcon name={it.name} runs={runs} z={48} />
+      <PlugIcon kind={it.kind} name={it.name} runs={runs} z={48} />
       <div className="pl-ht">
         <h2>{name}</h2>
         <p className="pl-meta">{[m.kindWord[it.kind][0], more?.maker && `by ${more.maker}`, status].filter(Boolean).join(' · ')}</p>
@@ -293,7 +293,7 @@ function Add({ first, close, act }: { first: string; close: () => void; act: Act
       {bad && <p role="alert" className="bad"><Mark s="warn" />{bad}</p>}
       <div className="acts"><B k="gho" onClick={close}>Cancel</B><B k="pri" off={!text.trim()} onClick={() => void look(null)}>Look at it</B></div>
     </form> : <div role="group" aria-label="Add this MCP server?" tabIndex={-1} ref={yes} className="pl-plan">
-      <div className="pl-addh"><PlugIcon name={plan.name} runs={[plan.runs]} z={36} /><h2>{plan.online ? 'Connect your agents to this?' : 'Let your agents run this?'}</h2></div>
+      <div className="pl-addh"><PlugIcon kind="server" name={plan.name} runs={[plan.runs]} z={36} /><h2>{plan.online ? 'Connect your agents to this?' : 'Let your agents run this?'}</h2></div>
       <code className="pl-run">{shown(plan.runs)}</code>
       <p>From {shownName(plan.source)}. {plan.online ? 'What an agent asks it goes to that website, and its answers come back into the chat.' : 'It runs on this computer with the same rights as you: your files, your programs and the internet. Only add it if you trust who made it.'}</p>
       {plan.notes.map((n) => <p key={n}>{n}</p>)}
