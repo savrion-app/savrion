@@ -18,6 +18,15 @@ const { Rows, stopLines: stop } = await load('rows.ts'), store = await load('sto
 await mdReady
 const { rowsOf, rowsOfChanged, findIn, linkIn, secret } = await load('tree.ts'), { away, byTop } = await load('works.ts')
 
+const { stops } = await load('composer.tsx')
+test('only a clear stop stops the agent, and every other sentence is a message', () => {
+  for (const t of ['stop', 'Stop!', 'STOP STOP STOP', 'stop now', 'stop it', 'Wait, please', 'wait please', 'please stop', 'hold on', 'hold on a second', 'cancel', 'cancel that', 'wait a moment', 'pause.', ' halt \n', 'stop…']) assert.equal(stops(t), 'alone', t)
+  // Sent, and at once: these say stop and then something to know.
+  for (const t of ['Stop! Never touch the refund flow again', 'Wait. Use port 8080', 'Hold on! That’s the wrong file']) assert.equal(stops(t), 'first', t)
+  for (const t of ['cancel button broken', 'Stop button is grey', 'wait times too long', 'pause menu crashes', 'Stop.js is broken', 'stopwatch', 'hold on to it', 'cancel this order', 'stop that animation', 'wait for CI',
+    'Pause, resume and skip are broken', 'stop?', 'cancel-button', 'stop it from flickering', 'please wait for CI', 'halt and catch fire', 'wait... why?', 'Stop the server', 'stop: the build', 'don’t stop', 'annuleer', '']) assert.equal(stops(t), null, t)
+})
+
 let seq = 0
 const e = (type, data = {}, helper = null) => ({ v: 1, seq: ++seq, at: new Date(1e12 + seq * 1000).toISOString(), task: 't', chat: 'c', turn: 1, helper, type, data })
 const step = (id, kind = 'read', o = {}) => ({ id, kind, title: 'a.ts', why: null, more: [], file: null, diff: null, ...o })

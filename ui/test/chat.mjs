@@ -198,6 +198,9 @@ await withEdge(async (p) => {
       if (then) assert.ok(await p.run((x) => [...document.querySelectorAll('.bubble')].some((b) => b.textContent === x), then)); else assert.match(t, /You stopped Claude/)
     }
     await open('?full&still', 'Where do'); await p.type('stop'); await p.key('Enter'); await wait(150); assert.match(await text(), /Nothing is running/)
+    // A sentence that only begins with such a word is a message like any other, and the agent goes on.
+    await open('?full&speed=3', 'Upgrade'); await p.type('cancel button broken'); await p.key('Enter'); await p.run(unfold); await until(p, has('cancel button broken'), 'the message waits or is sent')
+    assert.equal(await box(), ''); assert.doesNotMatch(await text(), /You stopped Claude/)
   })
   await test('pasted pictures and long texts', async () => {
     await open('?full&still', 'Where do'); await paste({ picture: true }); await until(p, `document.querySelector('.box .chip img')?.complete && document.querySelector('.box .chip img').naturalWidth === 10`, 'the small picture')
