@@ -62,7 +62,7 @@ const known: KnownAgent[] = ([
   ['kilo', 'Kilo Code CLI', 'kilo acp', 'no', 'npm i -g @kilocode/cli'], ['duo', 'GitLab Duo CLI', 'duo acp', 'yes', null], ['auggie', 'Auggie', 'auggie --acp', 'unconfirmed', 'npm i -g @augmentcode/auggie'],
   ['droid', 'Factory Droid', 'droid exec --output-format acp', 'unconfirmed', 'npm i -g droid'], ['junie', 'Junie', 'junie --acp=true', 'unconfirmed', null], ['devin', 'Devin CLI', 'devin acp', 'unconfirmed', null],
   ['qoder', 'Qoder CLI', 'qoder --acp', 'unconfirmed', null], ['amp', 'Amp', 'amp-acp', 'unconfirmed', null], ['muse', 'Muse Code', 'muse acp', 'unconfirmed', null],
-  ['hermes', 'Hermes Agent', 'hermes acp', 'unconfirmed', null], ['interpreter', 'Open Interpreter', 'interpreter acp', 'yes', null], ['cortex', 'Cortex Code', 'cortex acp serve', 'yes', null],
+  ['hermes', 'Hermes Agent', 'hermes acp', 'unconfirmed', null], ['interpreter', 'Open Interpreter', 'interpreter acp', 'no', null], ['cortex', 'Cortex Code', 'cortex acp serve', 'yes', null],
   ['poolside', 'Poolside', 'pool acp', 'yes', null], ['bob', 'IBM Bob', 'bob acp', 'unconfirmed', 'npm i -g @ibm/bob'], ['codebuddy', 'CodeBuddy Code', 'codebuddy --acp', 'unconfirmed', 'npm i -g @tencent-ai/codebuddy-code'],
   ['minimax', 'MiniMax Code', 'mcode acp', 'unconfirmed', null], ['kimchi', 'Kimchi', 'kimchi --mode acp', 'unconfirmed', null], ['vtcode', 'VT Code', 'vtcode acp', 'unconfirmed', null],
   ['stakpak', 'Stakpak', 'stakpak acp', 'unconfirmed', null], ['autohand', 'Autohand', 'autohand --acp', 'unconfirmed', null], ['corust', 'Corust Agent', 'corust-agent-acp', 'unconfirmed', null],

@@ -280,7 +280,9 @@ pub const ALL: &[Known] = &[
         "Open Interpreter",
         "interpreter",
         &["acp"],
-        Yes,
+        // Its usual mode, workspace-write, runs commands in the folder without asking: in a real turn in Ask me, 0.0.71
+        // wrote a file with `echo` unasked.
+        No,
         None,
         "Type interpreter in a terminal and sign in, or set the key of a provider.",
         "https://www.openinterpreter.com/docs/terminal/acp",
@@ -515,10 +517,12 @@ mod tests {
         }
     }
 
-    /// In a real turn in Ask me, Kilo 7.10.0 wrote a file and ran a command without asking first.
+    /// In real turns in Ask me, Kilo 7.10.0 and Open Interpreter 0.0.71 wrote a file without asking first.
     #[test]
-    fn kilo_is_known_to_do_steps_without_asking() {
-        assert_eq!(of("kilo acp").map(|k| k.asks), Some(No));
+    fn agents_seen_doing_steps_unasked_are_known_so() {
+        for command in ["kilo acp", "interpreter acp"] {
+            assert_eq!(of(command).map(|k| k.asks), Some(No), "{command}");
+        }
     }
 
     #[test]
