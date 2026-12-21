@@ -1,9 +1,11 @@
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
+import { Busy, History, Moving, Panel, Queue, Sheet, Todo, Under } from './chat-parts'
+export { Busy, editing, editingQueue, History, Queue, Todo, Under } from './chat-parts'
 import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon } from './kit/kit'
-import { Details, Panel, useOpened } from './panel'
+import { Details, useOpened } from './panel'
 import { type Row, stopLines } from './rows'
 import { agentName, busy, type Chat, chatOf, stoppable, drop, useTask } from './store'
 import { intoOf } from './tasks'
@@ -11,7 +13,7 @@ import { useSettings } from './theme'
 import { Beside } from './where'
 import { giveDropped, moving } from './works'
 import { Runs } from './runs-open'
-import { part, piece, useThere } from './part'
+import { part, useThere } from './part'
 import { hideSubs, openOf } from './subagents-open'
 import type { Problem, Question, Task } from './types'
 import { going } from './going'
@@ -20,21 +22,14 @@ import { ToastSlot } from './frame'
 import { looked, medium, readTo, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
-// The line of what the agent does, its list of steps, a move that waits and the sheet over the panel come in a file of their own:
-// the first screen doesn't need them, and a chat waits for them before it is drawn (`pieces` in main.tsx).
-export const Todo = piece<{ task: Task; chat: Chat }>(() => import('./chat-more').then((m) => m.Todo)), Busy = piece<{ task: Task; chat: Chat }>(() => import('./chat-more').then((m) => m.Busy))
-const Moving = piece<{ task: Task }>(() => import('./chat-more').then((m) => m.Moving)), Sheet = piece<{ children: ReactNode }>(() => import('./chat-more').then((m) => m.Sheet))
 const Clash = part(() => import('./clash').then((m) => m.ClashCard))
 const PutLine = part(() => import('./later').then((m) => m.PutLine)), SubLine = part(() => import('./subagents-line').then((m) => m.SubLine)), Subs = part(() => import('./subagents-panel').then((m) => m.SubsPanel)), SubView = part(() => import('./subagents-panel').then((m) => m.SubView))
 
 /// Set by the list of the open chat for Find: goes to a row, opens what is folded without moving your place, and says how far down a row is.
 export const finds: { chat: { to: (i: number) => void; open: (f: () => void) => void; at: (i: number) => number } | null } = { chat: null }
 
-// Keep the box live on a slow or failed import. Only cache success so retry makes a fresh request.
-let historyList: typeof import('./chat-history').List | undefined
-export const History = { read: () => import('./chat-history').then(m => (historyList = m.List)) }
 function List(props: { chat: Chat; task: Task }) {
-  const [Content, show] = useState(() => historyList)
+  const [Content, show] = useState(() => History.list)
   const [failed, fail] = useState(false)
   useLayoutEffect(() => {
     if (Content || failed) return
@@ -53,15 +48,6 @@ export const firstOf = (t: Task, c: Chat) => (t.setup && c.state === 'ready' && 
 /// The list the agent made for itself. One line, and all of it after a click.
 
 /// A move to another agent that waits: when it happens, and a way to take it back.
-// A window handover only copies the composer. Keep dirty rows here until their
-// edits are saved, explicitly discarded or recovered after a row replacement.
-export const editing = new Map<object, string>()
-export const editingQueue = (id: string) => {
-  for (const task of editing.values()) if (task === id) return true
-  return false
-}
-// The messages that wait come in a file of their own, with the other pieces of a chat.
-export const Queue = piece(() => import('./queue').then((m) => m.Queue)), Under = piece(() => import('./queue').then((m) => m.Under))
 export function ChatView({ id }: { id: string }) {
   const now = useTask(id), kept = useRef<Task | null>(null)
   // A card whose file isn't there yet, in the first second or on a slow disk: the chat stays as it was, and then moves once.

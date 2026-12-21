@@ -13,6 +13,7 @@ import { accountsDemo } from './demo-accounts'
 import { plugsDemo } from './demo-plugins'
 import { autosDemo } from './demo-autos'
 import { backDemo } from './demo-back'
+import { backupOf } from './demo-backup'
 import { chatsDemo } from './demo-chats'
 import { folderDemo } from './demo-folder'
 import { heldCalls } from './demo-held'
@@ -32,6 +33,7 @@ import type { AgentInfo, AgentKind, Body, Change, CheckList, Effort, Event, File
 /// ?autos (with ?full) has automations that went well, failed, wait and are off.
 /// ?subagents and ?fifty (with ?full) have a task with many subagents, see demo-subagents.ts.
 /// ?newversion (with ?full) has a new version of Savrion that is ready, see demo-updates.ts.
+/// ?backup starts like an upgrade that first copies the chats, see demo-backup.ts.
 /// ?runs (with ?full) has a website that goes on, see demo-runs.ts.
 /// ?clash and ?pair (with ?full) have work that doesn't fit together anymore, see demo-clash.ts.
 /// ?backodd (with ?full) has files that can't simply go back with the chat, see demo-back.ts.
@@ -756,9 +758,11 @@ export function demo(): Link {
     answered: (title: string, text: string) => says(world.tasks.find((t) => t.title.startsWith(title))!, text),
     unsent: (title: string, text: string) => ev(world.tasks.find((t) => t.title.startsWith(title))!, { type: 'message.unsent', data: { id: id('m'), text, files: [] } }),
   })
+  const backup = backupOf(on('backup'))
   return {
     ...(on('nobrowser') ? {} : { browser: web.do, onBrowser: web.on }),
-    attach(f) { send = (p) => queueMicrotask(() => f(structuredClone(p))); send({ t: 'snapshot', snapshot: world }) },
+    ...(on('backup') ? { onBackup: backup.onBackup } : {}),
+    attach(f) { send = (p) => queueMicrotask(() => f(structuredClone(p))); const first = () => send({ t: 'snapshot', snapshot: world }); if (on('backup')) void backup.ready.then(first); else first() },
     send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void answer(r).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
     ...windowsOf(), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },

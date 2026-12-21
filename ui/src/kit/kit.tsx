@@ -4,6 +4,7 @@ import { agentName, presetOf, Signal, useSignal } from '../store'
 import { useLayer, useUi } from '../ui'
 import { piece } from '../part'
 import { icons, type IconName, logos } from './icons'
+export { Card, Over, Ring } from './more'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 
@@ -70,44 +71,11 @@ export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
 }
 export const signOf = (s: TaskState): Sign => ({ starting: 'work', working: 'work', question: 'ask', stopped: 'pause', failed: 'fail', ready: 'ready', answered: 'idle', done: 'idle', merging: 'work', merged: 'merged' } as const)[s]
 
-export const Ring = ({ p, z = 14, w = 2.2, children }: { p: number; z?: number; w?: number; children?: ReactNode }) => {
-  const r = (z - w) / 2, c = 2 * Math.PI * r
-  return <span className="ring"><svg aria-hidden width={z + 'rem'} height={z + 'rem'} viewBox={`0 0 ${z} ${z}`}><circle cx={z / 2} cy={z / 2} r={r} fill="none" stroke="var(--l2)" strokeWidth={w} />
-    <circle className="fill" cx={z / 2} cy={z / 2} r={r} fill="none" stroke="currentColor" strokeWidth={w} strokeDasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${z / 2} ${z / 2})`} /></svg>{children && <b>{children}</b>}</span>
-}
 /// How full something is: a plan, or the memory of a chat. A still arc in one colour on a soft disc, so it never reads as
 /// something that loads. It doesn't turn; a new number glides to its place. `children`: the number in the middle, for a large one.
 export const Meter = ({ p, z = 16, tone, children }: { p: number; z?: number; tone?: '' | 'soon' | 'full'; children?: ReactNode }) =>
   <i aria-hidden className={cx('meter', tone)} style={{ '--p': p, '--z': z + 'rem' } as CSSProperties}>{children && <b>{children}</b>}</i>
-/// Goes around what scrolls, for a bar that lies over the content instead of next to it. So a coloured line runs to the edge.
-export function Over({ children }: { children: ReactNode }) {
-  const el = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const bar = el.current!.firstElementChild as HTMLElement, box = el.current!.parentElement!
-    const size = () => { const h = box.clientHeight, all = box.scrollHeight, t = Math.max(32, (h * h) / all); return { t, way: h - t - 4, far: all - h } }
-    const place = () => { const { t, way, far } = size(); bar.style.display = far > 1 ? '' : 'none'; bar.style.height = t + 'px'; bar.style.transform = `translateY(${2 + (way * box.scrollTop) / Math.max(1, far)}px)` }
-    const hold = (e: PointerEvent) => {
-      const y = e.clientY, from = box.scrollTop, { way, far } = size()
-      e.preventDefault(); bar.setPointerCapture(e.pointerId)
-      const drag = (m: PointerEvent) => { box.scrollTop = from + ((m.clientY - y) * far) / way }
-      bar.addEventListener('pointermove', drag); bar.addEventListener('lostpointercapture', () => bar.removeEventListener('pointermove', drag), { once: true })
-    }
-    const ro = new ResizeObserver(place)
-    place(); ro.observe(box); ro.observe(inner.current!); box.addEventListener('scroll', place, { passive: true }); bar.addEventListener('pointerdown', hold)
-    return () => { ro.disconnect(); box.removeEventListener('scroll', place); bar.removeEventListener('pointerdown', hold) }
-  }, [])
-  return <><div ref={el} className="over-bar" aria-hidden><i /></div><div ref={inner}>{children}</div></>
-}
 export const Pm = ({ a, d }: { a: number; d: number }) => (a || d) ? <span className="pm" aria-label={`${a} lines added, ${d} removed`}>{a > 0 && <i>+{a}</i>}{d > 0 && <u>−{d}</u>}</span> : null
-
-/// A card for anything that stops an agent: the mark, the question, what it is about, the answers.
-export const Card = ({ mark, title, n, children, acts, label }: { mark: ReactNode; title: ReactNode; n?: ReactNode; children?: ReactNode; acts?: ReactNode; label?: string }) => (
-  <section className="card" aria-label={label ?? (typeof title === 'string' ? title : undefined)}>
-    <div className="card-t">{mark}<h2>{title}</h2>{n && <small>{n}</small>}</div>
-    <div className="card-b" tabIndex={-1}>{children}</div>
-    {acts && <div className="acts">{acts}</div>}
-  </section>
-)
 
 export type MenuItem = null | { t: ReactNode; sub?: ReactNode; icon?: IconName; lead?: ReactNode; r?: ReactNode; on?: boolean; radio?: boolean; red?: boolean; off?: boolean; do?: () => void }
 /// Groups of items, with a quiet line between groups and no empty group. Red items always stand last, in a group of their own.

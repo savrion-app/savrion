@@ -1,12 +1,10 @@
 import { appShortcut } from './command'
-import { useState } from 'react'
-import { allOf, partOf, tell, toTool, useGiven } from './ask'
+export { asked, useAnswers } from './answers'
 import { cx, Icon, Mark } from './kit/kit'
 import { autos, keep, mine, sAny, sAutos, shell, Signal, useSignal, useWorld, world } from './store'
 import { keyOf } from './theme'
-import { going } from './going'
-import type { Given, Id, Question, Task } from './types'
-import { go, layerOpen, speak, sView, useView, view, waitingTasks } from './ui'
+import type { Id } from './types'
+import { go, layerOpen, sView, useView, view, waitingTasks } from './ui'
 
 // The small parts of Overview, Search and Review that the rest of the window needs at once. Those screens themselves
 // come in files of their own, read when they are first needed, so that the window starts sooner.
@@ -26,26 +24,6 @@ const GUARD = 600
 const guard = { at: 0 }
 export const hold = (on = true) => { guard.at = on ? performance.now() : -GUARD }
 export const when = (f: () => void) => () => { if (performance.now() - guard.at >= GUARD) f() }
-
-// ---------- answers, also used by the search window
-
-export function useAnswers(t: Task, q: Question) {
-  const [given, setGiven] = useGiven(q), [sent, setSent] = useState(false)
-  const part = partOf(q)
-  const keepPart = (g: Given[]) => { setGiven(g); hold() }
-  const give = async (g: Given) => {
-    if (sent) return
-    const all = allOf(q, given, g)
-    if (all.length < q.parts.length) { keepPart(all); speak(q.parts[all.length].title); return }
-    // At a limit of yours: you choose the agent first, and the move answers it.
-    if (t.capped?.question === q.id && g.answers[0] === 'other') return going.set({ is: 'hand', task: t.id })
-    setSent(true)
-    if (!await tell({ cmd: 'task.answer', args: { task: t.id, question: q.id, given: all } })) setSent(false); else toTool(q, g)
-  }
-  return { p: q.parts[part], part, sent, give, back: part ? () => keepPart(given.slice(0, -1)) : null }
-}
-/// The question in one line, the same in every list.
-export const asked = (q: Question) => (q.kind === 'plan' ? 'Start with this plan?' : q.parts[partOf(q)].title)
 
 /// Search and Overview, for the top of the sidebar.
 /// Which project the overview shows, also from the sidebar. Null: all of them.
