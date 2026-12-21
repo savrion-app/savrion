@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { withEdge, until } from './edge.mjs'
 await withEdge(async p => {
-  const chunk = /[\\/]chat-[\w-]+\.js$/
+  const chunk = /[\\/]chat-history-[\w-]+\.js$/
   await p.size(1440, 900)
   await p.cdp('Network.enable')
   await p.cdp('Network.setCacheDisabled', { cacheDisabled: true })
