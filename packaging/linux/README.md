@@ -1,19 +1,46 @@
-# Savrion folder for Linux x86-64
+# Savrion for Linux x86-64
 
-Private prototype. It assembles a local folder from an existing Linux build. It does not install anything, start the app, change desktop settings or register an updater.
+Linux is planned, not shipped. The files here build two things from the same programs:
 
-## Build and test a private package
+- **Test downloads** (`bundle.sh`, `AppRun`, `manifest.mjs`): an AppImage, a `.deb` and a `.tar.gz`, built by the workflow [`linux-build.yml`](../../.github/workflows/linux-build.yml). How to try them on a real Ubuntu or Fedora computer: [TESTING.md](TESTING.md).
+- **A private trial folder** (`package.py`, `smoke_*.py`): an offline X11 and Wayland start check on disposable VMs. See the [Linux desktop trial checklist](NATIVE.md).
 
-Follow the [Linux desktop trial checklist](NATIVE.md) for the build, fixtures, offline transfer and optional X11 and Wayland checks. It is the single source for the required staging path and commands. The desktop entry refers to absolute paths. Reassemble for a different destination.
+None of them installs anything on the build machine, starts the app, changes desktop settings or registers an updater. The workflow uses no secrets and makes no release.
 
-The [desktop](../../apps/desktop/src/link.rs) finds its engine beside the running executable. The virtual-display trials use a temporary home and a pretend agent. Keep package metadata on the build VM.
+## How the downloads are made
 
-## What goes in
+1. `npm --prefix ui run build`, then `cargo build --release --locked -p engine -p savrion` on Ubuntu 24.04.
+2. [`package.py`](package.py) assembles the folder: both programs, the 256-pixel icon, `LICENSE.txt`, `THIRD_PARTY.md` and `third-party.txt`. It refuses unreviewed licences and checks both programs are x86-64 Linux executables. Details below.
+3. [`bundle.sh`](bundle.sh) packs that folder three ways and writes `SHA256SUMS.txt`. Every file time is `SOURCE_DATE_EPOCH` (the commit time), so the same programs give the same bytes.
+4. [`manifest.mjs`](manifest.mjs) writes `linux-x64.unsigned.json`, the body of a future update list. It has the keys of `windows-x64.txt`: `what` is `savrion linux-x64`, `file` is the `.tar.gz`. It is unsigned, and the updater does not read Linux lists yet.
 
-- Two x86-64 ELF executables, the 256-pixel Savrion PNG and a desktop entry. The packager checks that the program header table and loadable segments fit in each file and that the entry point falls inside executable bytes. The desktop entry passes no URLs or file arguments and requests no terminal.
+| File | Where Savrion goes | Notes |
+| --- | --- | --- |
+| `Savrion-linux-x64.AppImage` | wherever you put the file | Uses the system's WebKitGTK 4.1 and GTK 3; they are not inside. `AppRun` keeps the AppImage open while its engine still runs, because the engine outlives the window. Start with Windows (autostart) is off for AppImages. |
+| `savrion_<version>_amd64.deb` | `/opt/savrion`, with `/usr/bin/savrion`, a menu entry and an icon | Depends are what `dpkg-shlibdeps` found on Ubuntu 24.04, so it needs Ubuntu 24.04 or Debian 13 or newer. Recommends the AppIndicator library for the tray, and Git. |
+| `Savrion-linux-x64.tar.gz` | a folder `Savrion/` you unpack anywhere | No menu entry. The file the update list points at, as on Mac. |
+
+The window finds its engine beside its own program ([link.rs](../../apps/desktop/src/link.rs)), so both always sit in one folder.
+
+The AppImage runtime is the type2 runtime of [AppImage/type2-runtime](https://github.com/AppImage/type2-runtime), release `20251108`. The workflow fetches it and checks its SHA-256 first. It is copied in front of the packed files and never run during the build.
+
+All three are built against glibc 2.39 (Ubuntu 24.04). Older systems, such as Ubuntu 22.04, can't start them.
+
+## What `package.py` puts in
+
+- Two x86-64 ELF executables, the 256-pixel Savrion PNG and a desktop entry. The packager checks that the program header table and loadable segments fit in each file and that the entry point falls inside executable bytes. The desktop entry passes no URLs or file arguments and requests no terminal. It names the folder it was made in, so `bundle.sh` leaves it out and writes its own.
 - `LICENSE.txt`, the reviewed dependency list `THIRD_PARTY.md` and `third-party.txt`. The latter includes asset notices, interface licences, fonts and normal Rust dependencies reachable from the desktop and engine in the supplied Linux metadata. It adds source links and uses the reviewed attribution files for known missing licence texts. Keep those mappings aligned with [the existing generator](../licences.mjs). No build metadata is copied.
-- Missing notices, an unreviewed external crate, stale UI packages and ambiguous desktop entry paths block packaging. Existing destinations are refused. If writing fails partway, discard only that failed test output after inspection and select a fresh destination.
+- Missing notices, an unreviewed external crate, stale UI packages and ambiguous desktop entry paths block packaging. Existing destinations are refused.
+
+## Check the scripts without Linux
+
+```sh
+node --test packaging/linux/test-manifest.mjs
+python3 -I -B -S -m unittest discover -s packaging/linux -p 'test_*.py'
+```
+
+`bundle.sh` needs Linux with `dpkg-deb`, `dpkg-shlibdeps` (dpkg-dev), `mksquashfs` (squashfs-tools) and `desktop-file-validate` (desktop-file-utils).
 
 ## Limits
 
-The synthetic checks use invented packages and headers. They cannot establish Linux compatibility, executable provenance or permission to distribute the app. Verify generated notices and try the package on a disposable Linux VM before making release claims.
+Nothing here has started on a Linux desktop yet. The test downloads are unsigned. There is no Fedora package (`.rpm`): on Fedora use the AppImage or the `.tar.gz`. What is still Windows-only is listed in [docs/GAPS.md](../../docs/GAPS.md). Verify the generated notices and try the downloads on a real machine before any release claim.
