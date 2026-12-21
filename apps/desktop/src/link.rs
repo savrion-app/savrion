@@ -628,6 +628,14 @@ fn start(data: &Path) -> io::Result<()> {
             return Ok(());
         }
     }
+    // The same on Linux: a group of its own, so a terminal's Ctrl+C or hangup for the window's group passes it by.
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        if command().process_group(0).spawn().is_ok() {
+            return Ok(());
+        }
+    }
     command().spawn().map(|_| ())
 }
 

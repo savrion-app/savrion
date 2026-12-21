@@ -193,6 +193,9 @@ fn known(line: &str) -> bool {
         || line.starts_with("In the folder ")
         || line == "Without the user's PowerShell profile."
         || line == "Runs the user's PowerShell profile first."
+        // The same from Codex off Windows (agents/src/codex.rs `input_line`).
+        || line == "Without the user's shell profile."
+        || line == "Runs the user's shell profile first."
         || passing(line)
 }
 

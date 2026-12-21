@@ -326,7 +326,18 @@ fn real_path(open: &File, _: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
-#[cfg(unix)]
+/// Linux: the file that is open, as the kernel names it, so a link swapped in after opening can't change the answer.
+#[cfg(target_os = "linux")]
+fn real_path(open: &File, path: &Path) -> std::io::Result<PathBuf> {
+    use std::os::fd::AsRawFd;
+    match std::fs::read_link(format!("/proc/self/fd/{}", open.as_raw_fd())) {
+        // A removed file reads as "... (deleted)", and without /proc there is nothing to read.
+        Ok(real) if real.is_absolute() && real.exists() => Ok(real),
+        _ => path.canonicalize(),
+    }
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
 fn real_path(_: &File, path: &Path) -> std::io::Result<PathBuf> {
     path.canonicalize()
 }

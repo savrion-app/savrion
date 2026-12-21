@@ -70,13 +70,22 @@ const HARMLESS: &str = r#"prefix_rule(decision="prompt", pattern=[[
 ]])
 "#;
 
-/// Goes in front of the project's own AGENTS.md.
-const ADVICE: &str = "Commands start at the top of the project. Leave out `workdir`.\n\
+/// Goes in front of the project's own AGENTS.md. The plain reads only pass without a question where `plain_read` knows
+/// the shell: PowerShell on Windows. Elsewhere Codex runs a POSIX shell, so the PowerShell names would only fail there.
+const ADVICE: &str = if cfg!(windows) {
+    "Commands start at the top of the project. Leave out `workdir`.\n\
 To look at files, run one plain Get-Content, Get-ChildItem, Select-String or rg per command, without variables. \
 The user then isn't asked each time.\n\
 The user is asked before most other steps, and can be away for hours. Such a step just takes longer: nothing is broken. \
 When a script still runs, call `wait` for it again, as often as needed. Never end it, do the same in another way or make \
-it simpler because it takes long. If the user says no, you hear that.\n\n";
+it simpler because it takes long. If the user says no, you hear that.\n\n"
+} else {
+    "Commands start at the top of the project. Leave out `workdir`.\n\
+To look at files, run one plain cat, ls, grep or rg per command, without variables.\n\
+The user is asked before most other steps, and can be away for hours. Such a step just takes longer: nothing is broken. \
+When a script still runs, call `wait` for it again, as often as needed. Never end it, do the same in another way or make \
+it simpler because it takes long. If the user says no, you hear that.\n\n"
+};
 
 /// The line in there that isn't true in Full access.
 const ASKED: &str = "The user is asked before most other steps, and can be away for hours. ";
@@ -110,8 +119,13 @@ const OFF: [&str; 23] = [
     "shell_snapshot",
 ];
 
-const PLAN_FIRST: &str = "The user chose Plan first: change nothing and run no commands. Reading is fine, with one plain Get-Content, \
-     Get-ChildItem, Select-String or rg per command. Then show your plan.";
+const PLAN_FIRST: &str = if cfg!(windows) {
+    "The user chose Plan first: change nothing and run no commands. Reading is fine, with one plain Get-Content, \
+     Get-ChildItem, Select-String or rg per command. Then show your plan."
+} else {
+    // Off Windows no command counts as a plain read yet (see `plain_read`), so none can run in Plan first.
+    "The user chose Plan first: change nothing and run no commands. Then show your plan."
+};
 const STOPPED: &str = "The user pressed Stop.";
 const GIVEN_UP: &str = "Codex gave this up before there was an answer, so it didn't happen.";
 /// How often we look whether Codex still waits.
@@ -654,8 +668,14 @@ fn input_line(key: &str, value: &Value) -> String {
             format!("Time limit: {} s", ms.as_f64().unwrap_or_default() / 1000.0)
         }
         ("workdir", _) => format!("In the folder {value}"),
-        ("login", Value::Bool(true)) => "Runs the user's PowerShell profile first.".into(),
-        ("login", Value::Bool(false)) => "Without the user's PowerShell profile.".into(),
+        ("login", Value::Bool(true)) if cfg!(windows) => {
+            "Runs the user's PowerShell profile first.".into()
+        }
+        ("login", Value::Bool(false)) if cfg!(windows) => {
+            "Without the user's PowerShell profile.".into()
+        }
+        ("login", Value::Bool(true)) => "Runs the user's shell profile first.".into(),
+        ("login", Value::Bool(false)) => "Without the user's shell profile.".into(),
         ("justification", _) => format!("The model says: {value}"),
         _ => format!("{key}: {value}"),
     }

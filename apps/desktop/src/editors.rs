@@ -171,6 +171,9 @@ pub fn all(places: &Places) -> Vec<Editor> {
                 .map(|f| f.join(format!("bin/{file}64.exe")))
                 .find(|p| p.is_file())
         };
+        // Linux and Mac: the Toolbox scripts or a launcher in PATH (`idea`, `pycharm`, ...).
+        #[cfg(not(windows))]
+        let installed = || installed().or_else(|| in_path(file));
         if let Some(program) = toolbox.or_else(installed) {
             out.push(Editor {
                 id,
@@ -278,14 +281,24 @@ impl Editor {
             }
             _ if self.ide => plain(),
             // The programs of VS Code itself. The path is a whole one, so after `--goto` it can't be an option either.
-            (_, Some(at)) if name.ends_with(".cmd") || name.ends_with(".exe") => {
-                vec!["--goto".into(), at.after(file)]
-            }
-            _ if name.ends_with(".cmd") || name.ends_with(".exe") => {
-                vec!["--".into(), file.into()]
-            }
+            (_, Some(at)) if self.vs_code(&name) => vec!["--goto".into(), at.after(file)],
+            _ if self.vs_code(&name) => vec!["--".into(), file.into()],
             _ => plain(),
         }
+    }
+}
+
+impl Editor {
+    /// VS Code and its kind. On Windows by their `.cmd` or `.exe`; elsewhere their command is a script without an
+    /// extension (`/usr/bin/code`), so by id.
+    fn vs_code(&self, name: &str) -> bool {
+        name.ends_with(".cmd")
+            || name.ends_with(".exe")
+            || (cfg!(not(windows))
+                && matches!(
+                    self.id,
+                    "vscode" | "cursor" | "windsurf" | "insiders" | "vscodium"
+                ))
     }
 }
 
