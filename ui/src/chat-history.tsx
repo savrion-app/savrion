@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { B, clock, cx, Icon } from './kit/kit'
+import { AgentLogo, B, clock, cx, Icon } from './kit/kit'
 import { Glide, hands } from './follow'
 import { asText, type Row, stopLines } from './rows'
 import { RowView } from './rowview'
@@ -56,8 +56,8 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   }
   const end = () => s.pre[s.n]
   const find = (y: number) => { let a = 0, b = Math.max(0, s.n - 1); while (a < b) { const m = (a + b + 1) >> 1; if (s.pre[m] <= y) a = m; else b = m - 1 } return a }
-  // A short chat stands at the bottom, right above the message box.
-  const lead = () => Math.max(0, s.vh - end())
+  // A short chat starts at the top, as it will stay: your first message stands where it is, and the answer comes below it.
+  const lead = () => 0
   const range = () => {
     const a = find(s.top - OVER), b = Math.min(s.n, find(s.top + s.vh + OVER) + 1), ch = a !== s.a || b !== s.b
     s.a = a; s.b = b
@@ -249,7 +249,9 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     const r = all[i]
     // What went wrong stands in the card below already.
     const twice = !chat.helper && r.k === 'line' && ((r.icon === 'fail' && i === all.length - 1 && task.state === 'failed') || (i >= quiet && task.state === 'stopped'))
-    rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
+    // Each answer begins with the agent's logo, quietly, beside its first line.
+    const turn = !chat.helper && i > 0 && all[i - 1].k === 'me' && r.k !== 'me'
+    rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{turn && <span className="turn-a" aria-hidden><AgentLogo a={task.agent} z={16} /></span>}{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
   } }
   return (
     <div className="chat-mid">
