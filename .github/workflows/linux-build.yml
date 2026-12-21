@@ -1,5 +1,6 @@
 # Builds the Linux downloads (AppImage, .deb, .tar.gz) and keeps them as workflow artifacts.
-# Manual, plus pushes to the test/next test branch. Never makes a release, never publishes, uses no secrets.
+# Manual, plus pushes to the test/next test branch, and a pushed v1.2.3 tag when the repository variable
+# SAVRION_BUILD_ON_TAG is 'true' (as release.yml). Never makes a release, never publishes, uses no secrets.
 # The default GITHUB_TOKEN can only read. Nothing built here is started. See packaging/linux/TESTING.md.
 name: Linux downloads (test build)
 on:
@@ -12,6 +13,7 @@ on:
         default: Test build from GitHub Actions. Not a release.
   push:
     branches: [test/next]
+    tags: ['v*.*.*']
 
 permissions:
   contents: read
@@ -38,6 +40,7 @@ env:
 jobs:
   scripts:
     name: Check the packaging scripts and the list maker
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -63,6 +66,7 @@ jobs:
 
   tests:
     name: Rust and interface tests on Linux
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')
     needs: scripts
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -100,6 +104,7 @@ jobs:
 
   build:
     name: Build and pack AppImage, .deb and .tar.gz
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')
     needs: scripts
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -176,7 +181,7 @@ jobs:
           ls -l
       - name: Write the unsigned update list
         env:
-          NEWS: ${{ inputs.news || 'Test build from GitHub Actions. Not a release.' }}
+          NEWS: ${{ inputs.news || (startsWith(github.ref, 'refs/tags/v') && format('Savrion {0}', github.ref_name)) || 'Test build from GitHub Actions. Not a release.' }}
         run: |
           set -euo pipefail
           news=$(mktemp "$RUNNER_TEMP/news.XXXXXXXX")

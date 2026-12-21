@@ -94,4 +94,8 @@ In **Overview → Pull requests**, select an open or draft request and choose **
 
 The GitHub steps have been tested with simulated responses. Live accounts still need verification.
 
+## Starting with many chats
+
+The start no longer opens every chat file. On one busy Windows PC, the first start with 5,000 simulated chats and no chat index took a median of 24.7 s until the message box was ready. It now takes 4.7 s on the same PC, and 4.9 s with 5 chats. That PC was so busy that a start in 2.5 s, the goal, is not proven yet. See [Known limitations](../GAPS.md).
+
 [Known limitations](../GAPS.md) · [Common questions](faq.md)
