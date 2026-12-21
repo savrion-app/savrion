@@ -144,9 +144,14 @@ fn kind(question: &str) -> Kind {
     }
 }
 
-/// Lines that Aider prints for a terminal before its answer: its version, the model, the repository.
+/// Lines that Aider prints for a terminal before its answer: its version, the model, the repository. Also the notes that
+/// can come before them, each time: one that wasn't known here would let the whole banner through into the answer.
 fn banner(line: &str) -> bool {
     const STARTS: &[&str] = &[
+        // With analytics-disable in its settings, and on a computer where Git doesn't know the user's name yet.
+        "Analytics have been permanently disabled",
+        "Update git name with:",
+        "Update git email with:",
         "Aider v",
         "Main model:",
         "Weak model:",
@@ -873,6 +878,22 @@ mod tests {
                 Said::Text("Model: a word in the answer".into()),
             ]
         );
+    }
+
+    /// As Aider 0.86.2 really begins on a computer where Git has no name yet, with analytics-disable in its settings.
+    #[test]
+    fn notes_before_its_banner_dont_let_the_banner_through() {
+        let mut r = Reader::default();
+        let said = all(
+            &mut r,
+            &[
+                "Analytics have been permanently disabled.\n\nUpdate git name with: git config user.name \"Your Name\"\n",
+                "Update git email with: git config user.email \"you@example.com\"\nAider v0.86.2\n",
+                "Model: ollama_chat/qwen3:4b-instruct with whole edit format\nGit repo: .git with 1 files\n",
+                "Repo-map: using 1024 tokens, auto refresh\nRestored previous conversation history.\n\nready\n",
+            ],
+        );
+        assert_eq!(said, [Said::Text("ready".into())]);
     }
 
     #[test]
