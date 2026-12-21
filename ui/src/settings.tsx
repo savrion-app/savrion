@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { startupLabel } from './startup-label'
 import { appShortcut, shortcutLabel } from './command'
 import { openFeedback, repo } from './feedback-open'
@@ -145,7 +145,7 @@ function Keys() {
 const fullName = (a: AgentInfo) => (a.kind === 'claude' ? 'Claude Code' : agentName(a.kind))
 const ready = (a: AgentInfo) => a.version !== null && a.signed_in !== false
 /// An agent that is ready: how much of its plan is used, the model new tasks start with, and whether new tasks use it at all.
-function Ready({ a, q, check }: { a: AgentInfo; q?: string; check: () => void }) {
+function Ready({ a, q, check, account }: { a: AgentInfo; q?: string; check: () => void; account?: () => void }) {
   useSignal(agentPrefs.s); useUsageNow()
   const [menu, setMenu] = useState<'model' | 'more' | null>(null), all = useWorld().agents, name = fullName(a)
   const u = planNow(a), cur = modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null), off = agentPrefs.off.includes(a.kind)
@@ -161,10 +161,10 @@ function Ready({ a, q, check }: { a: AgentInfo; q?: string; check: () => void })
   return <div className={cx('agent ag', off && 'off')}><AgentLogo a={a.kind} z={20} /><span><b><Found t={name} q={q} /></b>{a.version && <i>{a.version}</i>}</span>
     <span className="use" title={u ? usageTitle(a) : undefined}>{u ? <><Meter p={u.pct} z={14} tone={u.tone} />{u.line}</> : a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span>
     {cur ? <span className="drop down"><B k="gho" aria-label={`Model for new tasks, ${cur.name}`} aria-haspopup="menu" aria-expanded={menu === 'model'} data-opens={menu === 'model' ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(menu === 'model' ? null : 'model')}>{cur.name}</B>
-      {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">For new tasks</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
+      {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">{account ? 'For new tasks. It picks its own subagent models' : 'For new tasks'}</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
     <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
-      {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[{ t: 'Check again', icon: 'refresh-cw', do: check }, { t: 'Copy the version', icon: 'copy', do: () => copy(`${name} ${a.version ?? ''}`.trim()) }]} />}</span>
-    <Switch label={`Use ${name} for new tasks`} on={!off} set={turn} /></div>
+      {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[...(account && !a.accounts?.length ? [{ t: 'Add an account', icon: 'plus' as const, do: account }] : []), { t: 'Check again', icon: 'refresh-cw', do: check }, { t: 'Copy the version', icon: 'copy', do: () => copy(`${name} ${a.version ?? ''}`.trim()) }]} />}</span>
+    <span className="ag-sw" title="Off: not offered for new tasks. Stop ends work in progress"><Switch label={`Use ${name} for new tasks`} on={!off} set={turn} /></span></div>
 }
 const Agent = ({ a, q }: { a: AgentInfo; q?: string }) => {
   const m = a.models.map((x) => x.name)
@@ -172,6 +172,11 @@ const Agent = ({ a, q }: { a: AgentInfo; q?: string }) => {
     {ready(a) ? <span>{a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span> : <span className="not"><Mark s="warn" z={12} />{notThere(a)}</span>}
     {ready(a) ? <span title={m.join(', ')}>{m.length > 3 ? `${m.slice(0, 2).join(', ')} and ${m.length - 2} more` : m.join(', ')}</span>
       : <span>{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : a.kind === 'claude' && !a.found ? <>Install Claude Code, then check again. <GetClaude /></> : howToSetUp(a) : <><SignHow a={a} /><SignB a={a} h={28} /><SignMore a={a} /></>}</span>}</div>
+}
+/// Claude Code or Codex: its row, what it costs when a key pays, and its accounts. Add an account is in its menu.
+function Mine({ a, check }: { a: AgentInfo; check: () => void }) {
+  const [adding, setAdding] = useState(false), many = a.kind === 'claude' || a.kind === 'codex'
+  return <><Ready a={a} check={check} account={many ? () => setAdding(true) : undefined} />{(a.key || a.old) && <PayRow a={a} />}{many && <Accounts a={a} adding={adding} done={() => setAdding(false)} />}</>
 }
 /// What each agent asks of you, side by side. The same window as at the first start.
 const Compare = piece(() => import('./firstrun').then((m) => m.CompareButton))
@@ -182,9 +187,8 @@ function Agents() {
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 4000); return () => clearTimeout(t) }, [done])
   const act = <span className="set-acts"><Compare /><B k="gho" icon="refresh-cw" off={wait} onClick={() => void check()}><span role="status">{wait ? 'Checking' : done ? 'Checked just now' : 'Check again'}</span></B></span>
   return <div className="set-in">
-    {good.length > 0 && <Block t="Ready to work" note="You sign in with each agent itself. One that is off isn’t offered for new tasks." act={act}>
-      {good.map((a) => <Fragment key={a.kind}><Ready a={a} check={() => void check()} />{(a.key || a.old) && <PayRow a={a} />}{(a.kind === 'claude' || a.kind === 'codex') && <Accounts a={a} />}</Fragment>)}
-      {good.some((a) => a.kind === 'claude' || a.kind === 'codex') && <p className="set-foot">The model is for main tasks. Claude Code and Codex choose their own subagent models.</p>}
+    {good.length > 0 && <Block t="Ready to work" act={act}>
+      {good.map((a) => <Mine key={a.kind} a={a} check={() => void check()} />)}
     </Block>}
     {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
     <More check={() => void check()} />

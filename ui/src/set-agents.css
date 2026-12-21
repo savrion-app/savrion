@@ -3,3 +3,11 @@
 @container set (width < 480rem) { .agent-choice { flex-wrap: wrap } .agent-choice > .b:last-child { margin-left: calc(var(--sp-3) * -1) } }
 .agent-presets { display: flex; flex-wrap: wrap; gap: var(--sp-1); min-width: 0 } .agent-presets .b { max-width: 100%; white-space: normal; overflow-wrap: anywhere } .agent-presets .b small { color: var(--d); font-size: var(--fs-1) }
 .agent-add > .agent-get { flex-wrap: nowrap; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--s) } .agent-get > span { flex: 1; min-width: 0; overflow-wrap: anywhere } .agent-get code { font: var(--fw-1) var(--fs-1) var(--mono); color: var(--t) }
+/* More agents: one more row opens what else was found; the presets and the details live in the form. */
+.agent-others > .ln-t b { font-weight: var(--fw-1); color: var(--s) }
+.ag.missing > span:nth-child(2) b { color: var(--s) }
+.agent-add-h { margin-top: var(--sp-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4) } .agent-add-h > p { flex: 1 1 260rem; margin: 0; font-size: var(--fs-1); color: var(--d) }
+.agent-q { flex: 0 1 220rem; min-width: 0; height: 30rem; padding: 0 var(--sp-3); border: 0; border-radius: var(--rd-1); background: var(--f); color: var(--t); font: inherit; font-size: var(--fs-2); outline: 0 } .agent-q::placeholder { color: var(--d) } .agent-q:focus-visible { box-shadow: 0 0 0 2px var(--ion) }
+.agent-presets > small { color: var(--d); font-size: var(--fs-1) }
+.agent-how summary { cursor: pointer; color: var(--s); font-size: var(--fs-1); list-style: none } .agent-how summary::-webkit-details-marker { display: none } .agent-how summary:hover { color: var(--t) } .agent-how summary::after { content: ' ›'; color: var(--d) } .agent-how[open] summary::after { content: ' ⌄' }
+.agent-how p { margin-top: var(--sp-1) }

@@ -135,7 +135,7 @@ await withEdge(async (p) => {
 
   // Accounts.
   await box('x=1'); assert.equal(await p.run(() => document.querySelectorAll('.side-b .use').length), 2, 'one ring for each agent')
-  await settings('Agents'); await until(p, `document.querySelectorAll('.acc').length === 2`, 'both agents'); await named('.acc .b', 'Add an account'); await until(p, `document.activeElement?.placeholder === 'Work'`, 'the name'); await p.type('Work'); assert.ok(await p.run(() => [...document.querySelectorAll('.acc-c > span')].every((e) => e.getBoundingClientRect().width > 200)), 'the choices are readable'); await snap('add-account', ['dark'])
+  await settings('Agents'); await until(p, `document.querySelectorAll('.acc').length === 2`, 'both agents'); await press('[aria-label="More for Claude Code"]'); await named('.menu .mi', 'Add an account'); await until(p, `document.activeElement?.placeholder === 'Work'`, 'the name'); await p.type('Work'); assert.ok(await p.run(() => [...document.querySelectorAll('.acc-c > span')].every((e) => e.getBoundingClientRect().width > 200)), 'the choices are readable'); await snap('add-account', ['dark'])
   assert.match(await text('.acc form'), /The sign-in is never shared/); await p.key('Enter'); await until(p, `document.querySelectorAll('[data-account]').length === 2`, 'two accounts')
   assert.match(await text('.acc'), /Usual account[\s\S]*Work[\s\S]*Not signed in/); await named('.acc .b', 'Sign in to Claude'); await sees(/Finish it in your browser/); await sees(/signed in to Claude with Work/)
   await named('.acc > .b', 'Add another'); await p.type('work'); await p.key('Enter'); await sees(/already has this name/); await p.key('Escape'); await wait(100)
