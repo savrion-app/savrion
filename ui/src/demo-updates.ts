@@ -1,6 +1,10 @@
 import type { Link } from './link'
 import type { Kind, Updates } from './updates'
 
+declare const __VERSION__: string
+/// The version this build was made as, the same one Support shows. Node tests have no build, so they get a stand-in.
+const built = typeof __VERSION__ === 'string' ? __VERSION__ : '0.0.0'
+
 /// The desktop window's part of updates, played. `?newversion`: one is ready. `&busywork`: a task works. `&serves`: a program runs.
 /// `?updated`: this version came just now. `?looks`: Check now finds one. `?noinstall`: it didn't work. `?noupdates`: no place to look.
 /// `&slowget`: the download takes a minute. `?upd=<state>` starts in one state, for pictures: looking, getting, current, off, offline, pending, broken, unsigned, room, failed,
@@ -26,7 +30,7 @@ export function updatesOf(on: (k: string) => boolean, title: () => string | unde
   const kinds: Record<string, Kind> = { offline: 'offline', pending: 'pending', broken: 'broken', unsigned: 'unsigned', room: 'room', failed: 'install', gone: 'install', drafts: 'drafts', cant: 'uninstalled' }
   const kindOf = (s: string | null | undefined): Pick<Updates, 'kind'> => (on('oldkind') ? {} : { kind: s ? kinds[s] ?? null : null })
   const busyTitle = 'Fix double charge on retry'
-  let u: Updates = { can: all, on: state !== 'off', version: on('updated') ? '0.2.0' : '0.1.0', doing: null, part: 0,
+  let u: Updates = { can: all, on: state !== 'off', version: on('updated') ? '0.2.0' : built, doing: null, part: 0,
     ready: on('newversion') || on('noinstall') || ['failed', 'drafts', 'waiting', 'installing', 'long'].includes(state ?? '') ? ready : null,
     looked: all && state !== 'unknown' ? Date.now() - 3.6e6 : null, problem: on('noinstall') ? failure('0.2.0') : problems[state ?? ''] ?? null, calm: null, done: on('updated') ? ready : null,
     // `?noupdates`: no place to look at all. `?upd=cant`: a place to look, but this copy wasn't installed.
