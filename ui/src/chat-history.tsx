@@ -252,7 +252,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
   } }
   return (
-    <div className="chat-mid">
+    <div className={cx('chat-mid', far && 'far')}>
       {msg?.k === 'me' && <button type="button" className="own" title={msg.text.slice(0, 400)} aria-description={chat.helper ? 'Goes to what it was asked' : 'Goes to your message'} onClick={() => { const i = s.keys.indexOf(msg.key); to(s.pre[i] - 20) }}><i>{chat.helper ? 'Asked' : 'You'}</i>{' '}<span dir="auto">{(quotesOf(msg.text, true).rest || msg.text).slice(0, 300)}</span>{' '}<small>{clock(msg.at)}</small><Icon n="arrow-up" z={16} /></button>}
       <div className={cx('scroll', whole && 'whole')} ref={box} tabIndex={-1} role="log" aria-label={chat.helper ? 'Chat of a subagent' : `Chat with ${agentName(task.agent)}`} aria-live="off" data-chat><div ref={size} className="size"><div ref={win} className="rows">{rows}</div></div></div>
       {pick && <div className="quote" role="toolbar" aria-label="Selected text" style={{ left: pick.x, top: pick.y }} onPointerDown={(e) => e.preventDefault()}>

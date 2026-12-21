@@ -10,10 +10,10 @@
 .hit.two { grid-template-columns: 16rem minmax(0, 1fr) auto; min-height: 54rem; padding: 6px var(--sp-3) 6px 10px } .hit.two b { display: block; font-weight: var(--fw-2); overflow-wrap: anywhere } .hit.two span { min-width: 0; overflow-wrap: anywhere } .hit.two span small { display: block; line-height: 18rem; color: var(--s) }
 .find-n { padding: var(--sp-2) var(--sp-4) var(--sp-3) calc(27px + 16rem) } .find-n b { display: block; font-size: var(--fs-4); line-height: var(--lh-4); font-weight: var(--fw-2); overflow-wrap: anywhere } .find-n span { color: var(--s) }
 .find-f { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1) var(--sp-3); flex: none; padding: 10px var(--sp-3) var(--sp-3) var(--sp-4) } .find-f small { flex: 1; min-width: 0 }
-.scrim:has(.find) { padding-top: min(150px, 16.7vh) }
+.scrim:has(> .find) { padding-top: min(150px, 16.7vh) }
 /* Everything behind it steps back the same, the sidebar and the work, also where the planet glows. */
-.scrim:has(.find) { background: rgba(4, 5, 6, .72); backdrop-filter: blur(3px) saturate(.8) } [data-theme=light] .scrim:has(.find) { background: rgba(20, 22, 26, .32) }
-@media (max-height: 520px) { .scrim:has(.find) { padding-top: var(--sp-3); padding-bottom: var(--sp-3) } }
+.scrim:has(> .find) { background: rgba(4, 5, 6, .72); backdrop-filter: blur(3px) saturate(.8) } [data-theme=light] .scrim:has(> .find) { background: rgba(20, 22, 26, .32) }
+@media (max-height: 520px) { .scrim:has(> .find) { padding-top: var(--sp-3); padding-bottom: var(--sp-3) } }
 @media (forced-colors: active) { .hit.on { outline: 1px solid Highlight; outline-offset: -1px } .hit-t mark { color: Highlight } }
 /* A sentence from a chat takes the room, and below it stands whose it is and where. */
 .hit.said { grid-template-columns: 16rem minmax(0, 1fr) auto; min-height: 50rem; padding-block: 5px } .hit.said .hit-s { grid-column: 2; grid-row: 2; line-height: 18rem; text-align: left } .hit.said > small:last-of-type { grid-column: 3; grid-row: 1 } 
