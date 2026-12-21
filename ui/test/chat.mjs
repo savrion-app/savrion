@@ -410,13 +410,13 @@ await withEdge(async (p) => {
     assert.match(await p.run(() => document.querySelector('[data-chat]')?.innerText ?? ''), /put back/)
   })
   await test('a project from GitHub: refused in plain words, then cloned, and Stop ends a clone', async () => {
-    await p.open('?empty'); await until(p, `document.querySelector('.ways button')`, 'the start'); await click('.ways button', -1); await until(p, has('From GitHub'), 'the dialog')
+    await p.open('?empty'); await until(p, `document.querySelector('[data-folder]')`, 'the start'); await click('[data-folder]'); await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await click('.menu.projects .mi', -1); await until(p, has('From GitHub'), 'the dialog')
     await click('.first-g .b'); assert.match(await text(), /Paste an address first/)
     await p.run(() => document.querySelector('.first-g input').focus()); await p.type('tidepool'); await p.key('Enter'); assert.match(await text(), /only one name\. Write it as owner\/name/)
     await p.run(() => { document.querySelector('.first-g input').select() }); await p.type('github.com/sam/coach-app'); await p.key('Enter')
     await until(p, `document.querySelector('.first-c')`, 'the progress')
     await until(p, `!document.querySelector('.add-p')`, 'the new project opens', 4000)
-    await p.open('?empty&still'); await until(p, `document.querySelector('.ways button')`, 'the start'); await click('.ways button', -1); await until(p, has('From GitHub'), 'the dialog')
+    await p.open('?empty&still'); await until(p, `document.querySelector('[data-folder]')`, 'the start'); await click('[data-folder]'); await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await click('.menu.projects .mi', -1); await until(p, has('From GitHub'), 'the dialog')
     await p.run(() => document.querySelector('.first-g input').focus()); await p.type('sam/coach-app'); await click('.first-g .b')
     await until(p, has('Receiving objects, 45%'), 'the progress')
     // The id the engine accepts: letters, digits and - only, as agreed with the engine.
@@ -425,7 +425,7 @@ await withEdge(async (p) => {
     assert.ok(await p.run(() => !!document.querySelector('.first-g input')), 'the field is back')
   })
   await test('start from nothing asks for a name and a place, and commits only when ticked', async () => {
-    await p.open('?empty'); await until(p, `document.querySelector('.ways button')`, 'the start'); await click('.ways button', -1); await until(p, has('Start from nothing'), 'the dialog')
+    await p.open('?empty'); await until(p, `document.querySelector('[data-folder]')`, 'the start'); await click('[data-folder]'); await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await click('.menu.projects .mi', -1); await until(p, has('Start from nothing'), 'the dialog')
     await click('.first-r .b', -1); await click('.first-a .b', -1); assert.match(await text(), /Give the project a name first/)
     await p.type('con'); await click('.first-a .b', -1); assert.match(await text(), /Windows keeps “con” for itself/)
     await p.run(() => document.querySelector('.first-n input[type=text]').select()); await p.type('swim-club'); await click('.first-a .b', -1); assert.match(await text(), /Choose where the new folder goes/)
@@ -510,7 +510,7 @@ await withEdge(async (p) => {
     const seen = ys.filter((y) => y !== null); assert.ok(seen.length > 5, ys.join()); assert.ok(Math.max(...seen) - Math.min(...seen) < 8, `Undo moved: ${ys.join(' ')}`)
   })
   await test('From GitHub refuses wrong addresses before the folder window, saying what is wrong', async () => {
-    await p.open('?empty'); await until(p, `document.querySelector('.ways button')`, 'the start'); await click('.ways button', -1); await until(p, has('From GitHub'), 'the dialog')
+    await p.open('?empty'); await until(p, `document.querySelector('[data-folder]')`, 'the start'); await click('[data-folder]'); await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await click('.menu.projects .mi', -1); await until(p, has('From GitHub'), 'the dialog')
     for (const [u, w] of [['http://github.com/sam/shop', /http:\/\/, which isn’t encrypted/], ['-x', /can’t start with “-”/], ['sam/-x', /can’t start with “-”/], ['ftp://example.com/a/b', /can’t clone from a ftp:\/\/ address/], ['github.com/sam', /After github\.com comes the owner and the name/], ['https://github.com/sam', /After github\.com comes the owner and the name/], ['git@github.com:shop', /After github\.com: comes the owner and the name/], ['\\\\server\\share\\shop', /network folder/]]) {
       await p.run(() => { const i = document.querySelector('.first-g input'); i.focus(); i.select() }); await p.type(u); await p.key('Enter'); await wait(150)
       const t = await text(); assert.match(t, w, u); assert.ok(!t.includes('your-name/-'), u); assert.ok(!(await p.run(() => !!document.querySelector('.first-c'))), `${u} reached the folder window`)

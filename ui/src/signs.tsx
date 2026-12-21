@@ -14,4 +14,4 @@ export function GetClaude() {
 /// The sign-in of an agent, read only when one isn't signed in.
 const of = <P extends object>(pick: (m: typeof import('./signin')) => React.ComponentType<P>) => { const X = lazy(() => import('./signin').then((m) => ({ default: pick(m) }))) as unknown as React.ComponentType<P>; return (p: P) => <Suspense fallback={null}><X {...p} /></Suspense> }
 export const SignHow = of<{ a: Seen; short?: boolean }>((m) => m.SignHow), SignMore = of<{ a: Seen }>((m) => m.SignMore)
-export const SignB = of<{ a: Seen; h?: number; then?: () => void; keys?: string }>((m) => m.SignB)
+export const SignB = of<{ a: Seen; h?: number; then?: () => void; keys?: string; quiet?: boolean }>((m) => m.SignB)

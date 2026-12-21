@@ -219,10 +219,12 @@ function StartForm({ reset }: { reset: () => void }) {
         {/* The box stands in the same place from the first frame. What comes above it, also later, grows upwards from it. */}
         <div className="start-top">
           <h1>{first ? 'What do you want to work on?' : hello()}</h1>
-          {intro && !early && <AgentsAtStart chosen={kind} account={account} />}
           {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && !(intro && w.all.some((a) => a.kind === bad.kind)) && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
-          {w.git && <Suspense fallback={null}><NoGit /></Suspense>}
+          {/* Git is for projects: at the first start without a folder it waits until you choose one, so one thing asks at a time. */}
+          {w.git && !(intro && !p) && <Suspense fallback={null}><NoGit /></Suspense>}
           {also && <TwoLine first={now} also={also} project={p} works={how} drop={() => setSecond(null)} />}{p && <Brings project={p.id} />}{info && agentTells(info) && <PayLine a={info} />}
+          {/* Last, right on the box: the one line for the agent of the box, while it needs you. */}
+          {intro && !early && <AgentsAtStart chosen={kind} account={account} />}
         </div>
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
         <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={also ? 'Message both' : p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} also={[also, setSecond]} down

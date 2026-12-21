@@ -36,11 +36,10 @@ export default [
 
   ['ACP agent that refuses an asking mode is not sent anything', async (t) => {
     await t.until(`!!document.querySelector('[aria-label^="Model:"]')`, 'the model choice')
-    await t.until(`[...document.querySelectorAll('.fr')].some((e) => e.innerText.includes('Pretend'))`, 'the pretend ACP agent is ready', 30_000)
-    // Its models come once it started; the menu can open before that.
+    // Its models come once it started; the menu can open before that, so it is tried for up to half a minute.
     for (let i = 0; ; i++) {
       await t.click('[aria-label^="Model:"]')
-      try { await t.click('.menu.models [role=option]', 'Small one', 4000); break } catch (e) { if (i === 4) throw e; await t.key('Escape'); await sleep(1000) }
+      try { await t.click('.menu.models [role=option]', 'Small one', 4000); break } catch (e) { if (i === 6) throw e; await t.key('Escape'); await sleep(1000) }
     }
     await t.until(`document.querySelector('[aria-label^="Model:"]')?.ariaLabel.includes('Small one')`, 'the pretend ACP agent is chosen')
     await t.key('Escape'); await t.until(`!document.querySelector('.menu.models')`, 'the menu closes') // It stays open for the effort.

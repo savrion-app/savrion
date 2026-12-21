@@ -16,6 +16,7 @@ const states = [
   ['05-now-ready', 'empty&signedout', async (p) => { await press('.fr-a button', 'Sign in to Claude')(p); await until(p, () => document.querySelector('.fr-a.now'), 'ready') }],
   ['06-nothing-installed', 'empty&noagent'],
   ['07-sent-while-not-ready', 'empty&noagent', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await wait(500) }],
+  ['07a-sent-while-signed-out', 'empty&signedout', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await wait(500) }],
   ['07b-sent-then-signed-in', 'empty&signedout', async (p) => { await box(p); await p.type('Make a to-do list page for my browser'); await p.key('Enter'); await until(p, () => document.querySelector('.dock .fr-a'), 'the first message'); await press('.dock .fr-a button', 'Sign in to Claude')(p); await until(p, () => document.querySelector('.dock .busy'), 'it starts'); await wait(300) }],
   ['08-check-failed', 'empty&stuck', async (p) => { await press('[aria-label^=Model]', '')(p); await until(p, () => document.querySelector('.pk-st'), 'the menu'); await p.run(() => document.querySelector('.pk-g[data-agent=codex]')?.scrollIntoView({ block: 'center' })); await wait(300) }],
   ['09-offline', 'empty&offline'],

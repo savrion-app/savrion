@@ -141,7 +141,7 @@ await withEdge(async (p) => {
     await start(); await p.type('Fourth one here'); await p.key('Enter'); await there('.chat .beside'); await sees('works in this folder too'); await shot('beside'); await asked(); await press('.beside .b', 'Use its own copy'); await sees('now has its own copy'); await until(p, `!document.querySelector('.beside')`, 'the line is gone')
     const went = (await asked()).map((r) => r.cmd).filter((c) => /^task\.(stop|place|continue)$/.test(c)); assert.deepEqual(went, ['task.stop', 'task.place', 'task.continue']); await there('.busy'); await shot('beside-copy')
     // Not signed in: the card says it, and nothing lies over the choice at the bottom.
-    await open('?empty&signedout&still'); await there('.start .box .perm'); await p.type('make me a page'); await p.key('Enter'); await sees('Sign in to Claude first. Your message stays here'); await wait(600); await shot('signed-out'); assert.ok(!(await p.run(`!!document.querySelector('.toast')`)), 'no message over the page')
+    await open('?empty&signedout&still'); await there('.start .box .perm'); await p.type('make me a page'); await p.key('Enter'); await sees('Your message goes once you’re signed in'); await wait(600); await shot('signed-out'); assert.ok(!(await p.run(`!!document.querySelector('.toast')`)), 'no message over the page')
     await p.run(`window.dispatchEvent(new Event('focus'))`); assert.equal(await p.run(`document.querySelector('.box textarea').value`), 'make me a page')
   })
 

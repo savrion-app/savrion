@@ -14,7 +14,7 @@ await withEdge(async (p) => {
   const setting = () => p.run(`document.querySelector('.box [data-shot=pick]').getAttribute('aria-label').split('Setting: ')[1]`), modes = async () => { await click('.box [data-shot=pick]'); await click('.mode-r') }, permissions = async () => { await click('.side-b .nav', -1); await named('.side-l .nav', 'Permissions'); await until(p, `document.querySelector('.set-in.permissions .set-more')`, 'the page') }
   await p.size(480, 400)
   await fresh('empty&signedout&nogit')
-  await until(p, `document.querySelector('.first-r.warn') && document.querySelector('.box .perm')`, 'first start')
+  await until(p, `document.querySelector('.first-r.warn, .fr-a') && document.querySelector('.box .perm')`, 'first start')
   assert.ok(await p.run(() => {
     const b = document.querySelector('.box .pick.full .perm'), r = b?.getBoundingClientRect()
     return !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && b.closest('.pick').getAttribute('aria-label').endsWith('Setting: Full access')

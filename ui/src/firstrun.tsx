@@ -1,14 +1,14 @@
 import './firstrun.css'
 import { useEffect, useRef, useState } from 'react'
 import { tell, useOnce } from './ask'
-import { Pic, type Picture } from './colour'
+import type { Picture } from './colour'
 import { putText } from './composer'
 import { examplesFor, factsOf, fullName, getIt, lineOf, modelsOf, online, shownAgents, type Stand, standOf, standWords } from './firstrun-facts'
-import { AgentLogo, B, cx, Dialog, Icon } from './kit/kit'
+import { AgentLogo, B, cx, Dialog, Icon, Mark } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { Chips } from './files'
 import { copy } from './md'
-import { SignB, SignHow, SignMore } from './signs'
+import { SignB, SignHow, SignMore, useSigning } from './signin'
 import { accountName, asAccount, type Seen } from './accounts'
 import { agentName, ask, shell, useWorld } from './store'
 import type { AgentInfo, AgentKind } from './types'
@@ -41,9 +41,9 @@ function useBack(on: boolean) {
 function Fix({ a, s, main, small, signNow }: { a: AgentInfo; s: Stand; main: boolean; small?: boolean; signNow?: (k: AgentKind) => void }) {
   const [busy, once] = useOnce(), get = getIt[a.kind], h = small ? 26 : 30, k = small ? 'gho' : 'def'
   // In Other agents: starts the sign-in there, and the row gets the page and the code field.
-  if (s === 'signin') return small && signNow ? <B k="gho" h={h} onClick={() => signNow(a.kind)}>Sign in</B> : <SignB a={a} h={h} />
+  if (s === 'signin') return small && signNow ? <B k="gho" h={h} onClick={() => signNow(a.kind)}>Sign in</B> : <SignB a={a} h={h} quiet={main} />
   if (s === 'install' && get?.page) return <B k={main ? 'pri' : k} h={h} icon="external-link" title={`Open the guide for ${nameOf(a)} in your browser`} onClick={() => shell()?.openUrl(get.page!)}>{get.label}</B>
-  if (s === 'install' && get?.command) return <B k={k} h={h} icon="copy" title={get.command} onClick={() => { copy(get.command!); say('Copied. Paste it in a terminal, then come back here') }}>{get.label}</B>
+  if (s === 'install' && get?.command) return <B k={k} h={h} icon="copy" title={get.command} onClick={() => { copy(get.command!); say('Copied. Paste it in PowerShell, then come back here') }}>{get.label}</B>
   if (s === 'off') return <B k={k} h={h} off={busy} onClick={() => once(() => tell({ cmd: 'agent.switch', args: { agent: a.kind, on: true } }))}>{busy ? 'Turning on' : 'Turn on'}</B>
   if (s === 'silent' || s === 'trouble') return <B k={k} h={h} icon="refresh-cw" off={busy} onClick={() => once(() => tell({ cmd: 'agents.check', args: {} }))}>{busy ? 'Checking' : 'Check again'}</B>
   return null
@@ -68,9 +68,9 @@ export function AgentsAtStart({ chosen, account, waiting }: { chosen: AgentKind;
     if (!a || p === undefined || p === 'ready' || s !== 'ready') return
     speak(`${nameOf(a)} is ready`); setLit(true); const t = setTimeout(() => setLit(false), 4000); return () => clearTimeout(t)
   }, [s, a?.kind])
-  const me = useRef<HTMLElement>(null)
+  const me = useRef<HTMLElement>(null), signing = useSigning(a ?? ({ kind: chosen } as Seen))
   // Sent before it was ready: the button gets the keyboard, so Enter goes on with it.
-  useEffect(() => { if (waiting) me.current?.querySelector<HTMLElement>('.fr-x .b')?.focus() }, [waiting])
+  useEffect(() => { if (waiting) me.current?.querySelector<HTMLElement>('.fr-x .b')?.focus({ focusVisible: false } as FocusOptions) }, [waiting])
   const said = !list.length ? 'Looking for agents' : !ready ? 'No agent is ready yet' : ready === 1 ? `${nameOf(list[stands.indexOf('ready')])} is ready` : `${ready} agents are ready`
   const show = !!a && (s !== 'ready' || lit)
   if (!on) return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready}>
@@ -79,16 +79,16 @@ export function AgentsAtStart({ chosen, account, waiting }: { chosen: AgentKind;
   if (!show) return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready} hidden />
   const name = nameOf(a), others_ = list.length > 1 && <B k="gho" h={30} className="fr-o" aria-haspopup="dialog" onClick={() => setOthers(true)}>Other agents</B>
   const head = s === 'ready' ? `${name} is ready` : waiting ? `Your message goes once ${s === 'signin' ? 'you’re signed in' : s === 'install' ? `${name} is installed` : s === 'off' ? `${name} is on` : `${name} answers`}`
-    : s === 'signin' ? `${name} isn’t signed in yet` : s === 'install' ? `${name} isn’t installed yet` : s === 'off' ? `${name} is off` : `${name} doesn’t answer yet`
-  const how = s === 'ready' ? 'Send your first message.' : s === 'signin' ? <SignHow a={a} short /> : lineOf(a, s)
+    : s === 'signin' ? (signing ? `Signing in to ${name}` : `${name} isn’t signed in yet`) : s === 'install' ? `${name} isn’t installed yet` : s === 'off' ? `${name} is off` : `${name} doesn’t answer yet`
+  const how = s === 'ready' ? null : s === 'signin' ? <SignHow a={a} short /> : lineOf(a, s)
   return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready}>
     <div className={cx('fr-a', lit && 'now')} data-stand={s} data-agent={a.kind}>
       <span className="fr-l"><AgentLogo a={a.kind} z={20} /><i className="fr-dot" aria-hidden /></span>
-      <span className="fr-t"><b>{head}</b><small>{how}</small></span>
+      <span className="fr-t"><b>{signing && <Mark s="work" />}{head}</b>{how && <small>{how}</small>}</span>
       <span className="fr-x">{!waiting && s !== 'ready' && others_}<Fix a={a} s={s} main /></span>
       {s === 'signin' && <SignMore a={a} />}
     </div>
-    {others && <Others close={() => setOthers(false)} chosen={chosen} account={account} />}
+    {others && <Others close={() => setOthers(false)} chosen={chosen} />}
   </section>
 }
 
@@ -96,27 +96,27 @@ export function AgentsAtStart({ chosen, account, waiting }: { chosen: AgentKind;
 /// do in the place of the box. It goes by itself once the agent is ready.
 export function FirstWait({ text, files, chosen, account, edit }: { text: string; files: string[]; chosen: AgentKind; account: string; edit: () => void }) {
   return <div className="chat" data-part="chat">
-    <div className="chat-mid loading fr-w"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={files} />{text}</div></div></div>
-      <div className="row fr-e"><B k="gho" h={26} icon="pencil" onClick={edit}>Edit message</B></div></div>
+    <div className="chat-mid loading"><div className="scroll fr-w"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={files} />{text}</div></div></div>
+      <div className="row fr-e"><B k="gho" h={26} icon="pencil" onClick={edit}>Edit message</B></div></div></div>
     <div className="dock"><AgentsAtStart chosen={chosen} account={account} waiting /></div>
   </div>
 }
 
-/// Every agent, each with where it stands and its one action, and what each needs. One step away from the first start.
-function Others({ close, chosen, account }: { close: () => void; chosen: AgentKind; account: string }) {
-  const list: Seen[] = shownAgents(useWorld().all).map((a) => (a.kind === chosen && account ? asAccount(a, account) : a)), [compare, setCompare] = useState(false)
+/// The other agents, each with where it stands and its one action, and what each needs. One step away from the first start.
+function Others({ close, chosen }: { close: () => void; chosen: AgentKind }) {
+  const list: Seen[] = shownAgents(useWorld().all).filter((a) => a.kind !== chosen), [compare, setCompare] = useState(false)
   const [open, setOpen] = useState<AgentKind[]>([]), signNow = (k: AgentKind) => { setOpen((o) => [...o, k]); void import('./signin').then((m) => m.signIn(k)) }
   if (compare) return <Compare close={() => setCompare(false)} />
-  return <Dialog label="Agents" close={close} className="fr-d">
-    <h2>Agents</h2>
-    <p className="cmp-p">Savrion works with the agents on this computer. Each one needs its own sign-in.</p>
+  return <Dialog label="Other agents" close={close} className="fr-d">
+    <h2>Other agents</h2>
+    <p className="cmp-p">Each agent uses its own account and plan. Once one is ready, pick it in the model menu.</p>
     <div className="fr-dl">{list.map((a) => { const s = standOf(a); return <div key={a.kind} className="fr-a fr-dr" data-stand={s} data-agent={a.kind}>
-      <span className="fr-l"><AgentLogo a={a.kind} z={20} /><i className="fr-dot" aria-hidden /></span>
+      <span className="fr-l"><AgentLogo a={a.kind} z={20} /></span>
       <span className="fr-t"><b>{nameOf(a)}</b><small>{s === 'signin' && open.includes(a.kind) ? <SignHow a={a} /> : lineOf(a, s)}</small></span>
       <span className="fr-x">{s === 'ready' ? <small className="fr-ok">Ready</small> : <Fix a={a} s={s} main={false} signNow={signNow} small />}</span>
       {s === 'signin' && <SignMore a={a} />}
     </div> })}</div>
-    <div className="acts"><B k="gho" icon="layers" aria-haspopup="dialog" onClick={() => setCompare(true)}>What each needs</B><span className="gap" /><B h={34} k="pri" data-first onClick={close}>Done</B></div>
+    <div className="acts"><B k="gho" icon="layers" aria-haspopup="dialog" onClick={() => setCompare(true)}>What each needs</B><span className="gap" /><B h={34} data-first onClick={close}>Done</B></div>
   </Dialog>
 }
 
@@ -137,20 +137,20 @@ export function Examples({ project }: { project: string | null }) {
   </div>
 }
 
-const rows: [keyof NonNullable<ReturnType<typeof factsOf>>, string, Picture][] = [['install', 'Install', 'terminal'], ['signin', 'Sign in with', 'key'], ['models', 'Models', 'spark'], ['pays', 'Paid through', 'wallet'], ['offline', 'Without internet', 'offline']]
+const rows: [keyof NonNullable<ReturnType<typeof factsOf>>, string, IconName][] = [['install', 'Install', 'package'], ['signin', 'Sign in with', 'lock'], ['models', 'Models', 'cpu'], ['pays', 'Paid through', 'gauge'], ['offline', 'Without internet', 'globe']]
 /// What each agent asks of you, side by side. From the first start and from Settings, Agents.
 export function Compare({ close }: { close: () => void }) {
   const list = shownAgents(useWorld().all).filter((a) => factsOf(a))
   return <Dialog label="What each agent needs" close={close} className="cmp-d">
     <h2>What each agent needs</h2>
-    <p className="cmp-p">Savrion starts the agents that are on this computer. You sign in to each one with its own account, and what it uses counts there.</p>
+    <p className="cmp-p">Each agent uses its own account and plan. Savrion starts the ones on this computer.</p>
     <div className="cmp-w"><div className="cmp" style={{ '--n': list.length } as React.CSSProperties}>
       <span className="cmp-c" aria-hidden />
-      {list.map((a) => { const s = standOf(a); return <span key={a.kind} className="cmp-a" data-stand={s}><span className="fr-l"><AgentLogo a={a.kind} z={18} /><i className="fr-dot" aria-hidden /></span><b>{nameOf(a)}</b><small>{standWords[s].replace(/^is /, '')}</small></span> })}
-      {rows.map(([k, t, pic]) => <div key={k} className="cmp-r" role="group" aria-label={t}><span className="cmp-c"><Pic n={pic} z={16} />{t}</span>
+      {list.map((a) => { const s = standOf(a); return <span key={a.kind} className="cmp-a" data-stand={s}><span className="fr-l"><AgentLogo a={a.kind} z={18} /></span><b>{nameOf(a)}</b><small>{standWords[s].replace(/^is /, '')}</small></span> })}
+      {rows.map(([k, t, pic]) => <div key={k} className="cmp-r" role="group" aria-label={t}><span className="cmp-c"><Icon n={pic} z={16} />{t}</span>
         {list.map((a) => <span key={a.kind} className="cmp-v"><i>{nameOf(a)}</i>{k === 'models' && a.models.length ? modelsOf(a) : factsOf(a)![k]}</span>)}</div>)}
     </div></div>
-    <div className="acts"><B h={34} k="pri" data-first onClick={close}>Close</B></div>
+    <div className="acts"><B h={34} data-first onClick={close}>Close</B></div>
   </Dialog>
 }
 
