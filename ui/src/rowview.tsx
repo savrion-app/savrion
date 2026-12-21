@@ -25,6 +25,8 @@ import { Chips, isShot, picOf, Thumb } from './files'
 const NotSent = lazy(() => import('./unsent').then((m) => ({ default: m.NotSent })))
 // A line of its height stands there until it's read, the first time.
 const HelperLine = part(() => import('./subagents-line').then((m) => m.HelperLine))
+// Files to use that were made in a project, under the last answer.
+const MadeCards = lazy(() => import('./made').then((m) => ({ default: m.MadeCards })))
 const ReadyRow = lazy(() => import('./ready').then((m) => ({ default: m.ReadyRow })))
 
 type OpenAt = (f: () => void) => void
@@ -205,7 +207,7 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
       const before = () => { const l = chat.rows.list; return l.indexOf(r) < l.findLastIndex((x) => x.k === 'line' && x.icon === 'merge') }
       // In your own folder the work is done: the last answer says so in one line, with Undo. Older ones have it in their own line.
       const here = !!t && direct(t)
-      return <>{here && last && r.files > 0 && <DoneLine task={t} commit={r.commit} last />}<div className={cx('foot', last && 'last')}><span>{clock(r.at)} · {took(r.ms)}</span>
+      return <>{t?.project && r.files > 0 && !chat.helper && !t.deleted && <Suspense fallback={null}><MadeCards task={t} chat={chat} foot={r} /></Suspense>}{here && last && r.files > 0 && <DoneLine task={t} commit={r.commit} last />}<div className={cx('foot', last && 'last')}><span>{clock(r.at)} · {took(r.ms)}</span>
         <CopyB lab="Copy the answer" text={answer} />
         {t && !t.deleted && !chat.helper && <B k="gho" h={26} icon="git-branch" lab="New chat from here" onClick={() => { const l = chat.rows.list, id = answerAt(chat.rows, l.indexOf(r)); if (id) void branch(t, id) }} />}
         {r.commit && r.files > 0 && t && t.state !== 'merged' && t.state !== 'merging' && !before() && !(here && last) && (here ? <B k="gho" h={26} icon="history" lab="Undo everything from this message on" onClick={() => undoWork(t, r.commit)} /> : <span className="drop"><B k="gho" h={26} icon="history" lab="Put the files back as they were before this" data-opens={undo ? 'on' : undefined} onClick={() => setUndo(!undo)} />
