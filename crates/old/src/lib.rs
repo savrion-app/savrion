@@ -14,6 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+pub use claude::{Tasks, tasks, todo};
 pub use text::millis;
 
 /// Where the two keep their chats. None: not there, or not to be looked at.

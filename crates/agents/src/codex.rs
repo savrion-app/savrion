@@ -1689,6 +1689,11 @@ impl Chat {
                     self.escaped(&p["run"]["entries"].to_string());
                 }
             }
+            // The whole list, every time. A helper has one of its own.
+            "turn/plan/updated" if main && self.turn.is_some() => {
+                let items = old::todo(&p["plan"]);
+                self.body(None, Body::Todo { items });
+            }
             "serverRequest/resolved" => self.resolved(&p["requestId"]),
             "thread/started" => self.helper_thread(&p["thread"]),
             "thread/tokenUsage/updated" => self.tokens(main, text(&p["turnId"]), &p["tokenUsage"]),

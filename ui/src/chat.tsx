@@ -83,7 +83,8 @@ function Open({ task }: { task: Task }) {
   useEffect(() => { const f = () => { if (document.hasFocus()) { readTo(task); if (task.state === 'ready') looked(task) } }; f(); addEventListener('focus', f); return () => removeEventListener('focus', f) }, [task.seq, task.state])
   useEffect(() => setSheet(false), [task.question?.id])
   useEffect(() => { if (!on || task.works !== 'alone' || task.deleted) return; const f = (p: string) => { giveDropped(task, p); return true }; drop.folder = f; return () => { if (drop.folder === f) drop.folder = undefined } }, [on, task.id, task.works, task.deleted])
-  const panel = on && (medium() ? u.over === 'panel' : u.panel), beside = panel && (tabs.of.get(task.id) ?? 'changes') === 'changes', run = busy(task), q = task.question
+  // Without a changed file there is no panel yet (`bare` in panelview.tsx), so nothing stands beside the chat.
+  const panel = on && (medium() ? u.over === 'panel' : u.panel), beside = panel && (tabs.of.get(task.id) ?? (medium() || task.lines.files ? 'changes' : '')) === 'changes', run = busy(task), q = task.question
   const list = chat.rows.list, last = list.findLast((r) => r.k === 'me'), doing = halted ? doingNow(list) : null
   const who = agentName(task.agent), asks = q && task.setup?.ask?.question === q.id ? task.setup.ask : null; useGivenOf(q)
   // Right after an answer the card goes, and the chat above would slide down under your mouse, Undo with it.

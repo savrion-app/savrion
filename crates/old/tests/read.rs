@@ -522,3 +522,24 @@ fn real_files_read_well() {
         }
     }
 }
+
+/// Since Claude Code has these tools, each of them tells one change of the list.
+#[test]
+fn a_list_of_single_changes_is_one_list() {
+    let home = Home::new();
+    let made = |id: u32, of: &str, n: &str| {
+        with(line("user", id, Some(id - 1), result(of, "ok")), "toolUseResult", json!({ "task": { "id": n } }))
+    };
+    let lines = [
+        line("user", 1, None, json!("Go")),
+        line("assistant", 2, Some(1), use_of("a", "TaskCreate", json!({ "subject": "Look", "description": "" }))),
+        made(3, "a", "1"),
+        line("assistant", 4, Some(3), use_of("b", "TaskCreate", json!({ "subject": "Build", "description": "" }))),
+        made(5, "b", "2"),
+        line("assistant", 6, Some(5), use_of("c", "TaskUpdate", json!({ "taskId": "1", "status": "completed" }))),
+        with(line("user", 7, Some(6), result("c", "ok")), "toolUseResult", json!({ "success": true, "taskId": "1" })),
+    ];
+    home.claude("shop", ONE, &lines);
+    let found = list(&home.places());
+    assert_eq!(told(&read_all(&found.chats[0])), ["user Go []", "todo 1", "todo 2", "todo 2", "done 6000"]);
+}

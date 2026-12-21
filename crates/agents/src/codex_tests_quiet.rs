@@ -109,3 +109,27 @@ fn what_cant_be_shown_is_refused_and_the_chat_says_so() {
     let note = |o: &Out| matches!(o, Out::Body { body: Body::Note { text }, .. } if text.contains("“tracker”"));
     assert!(told(&mut a).iter().any(note));
 }
+
+/// `TurnPlanUpdatedNotification` in codex-rs/app-server-protocol/src/protocol/v2/turn.rs, 0.179.
+#[test]
+fn the_plan_of_codex_is_the_list_in_the_chat() {
+    let mut a = alone(Setting::AskMe);
+    told(&mut a);
+    let plan = |thread: &str, second: &str| {
+        json!({ "method": "turn/plan/updated", "params": { "threadId": thread, "turnId": "turn", "explanation": null,
+            "plan": [{ "step": "Look", "status": "completed" }, { "step": "Build", "status": second }, { "step": "Test", "status": "pending" }] } })
+    };
+    a.says(plan("t", "pending"));
+    a.says(plan("t", "inProgress"));
+    a.says(plan("helper", "completed"));
+    let list = |o: Out| match o {
+        Out::Body {
+            helper: None,
+            body: Body::Todo { items },
+        } => Some(items.iter().map(|i| i.state).collect::<Vec<_>>()),
+        _ => None,
+    };
+    let lists: Vec<_> = told(&mut a).into_iter().filter_map(list).collect();
+    use TodoState::*;
+    assert_eq!(lists, [[Done, Open, Open], [Done, Doing, Open]]);
+}

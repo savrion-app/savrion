@@ -210,6 +210,7 @@ What the engine can count on:
 - `Step::title` of a command is exactly the command. `Step::why` is only what the agent says. `Step::more` is ours: every other input, in plain words where we can ("Goes on in the background."), otherwise as `name: value`, also inputs we don't know.
 - An edit of a notebook shows each cell as `# [kind] id` with its text, before and after, also for deleting a cell.
 - Files in `In::Send` are sent by us, named: text up to 256 KB and pictures up to 5 MB whole, of anything else only the name. Claude itself attaches nothing, also not for `@path`.
+- The to-do list is `Body::Todo`, always whole. `TodoWrite` tells it whole. `TaskCreate`, `TaskUpdate` and `TaskList` tell changes, so `old::Tasks` keeps the list, and a chat that goes on reads it from Claude's own file. Since 2.1.268 Claude Code only has these tools by default for Opus 4.7, Sonnet 4.6, Haiku 4.5 and older models. With a newer model there is no list, unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` is set.
 - Claude doesn't start when `CLAUDE.md`, `.claude`, its rules, or a file they import leads out of the copy through a link. The problem names that path in `detail`.
 - Programs that a turn started end before `turn.done`. Helpers in the background go on, and each of their steps asks.
 

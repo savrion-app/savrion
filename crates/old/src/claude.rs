@@ -6,7 +6,7 @@ use crate::{Chat, Found, Head, Keep, stamp};
 use protocol::{AgentKind, Body, Problem, ProblemKind, Step, StepKind, TodoItem, TodoState};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
@@ -261,7 +261,7 @@ pub fn read(file: &Path, cwd: &str, keep: Keep) -> std::io::Result<Chat> {
     let mut from = File::open(file)?;
     let mut t = Teller::new(keep);
     t.chat.broken = broken;
-    let mut steps = Steps::new();
+    let (mut steps, mut tasks) = (Steps::new(), Tasks::default());
     for (pos, len) in lines {
         let mut line = vec![0; len];
         from.seek(SeekFrom::Start(pos))?;
@@ -269,8 +269,8 @@ pub fn read(file: &Path, cwd: &str, keep: Keep) -> std::io::Result<Chat> {
         let Some(v) = text::json(&line) else { continue };
         t.time(str(&v, "timestamp"));
         match str(&v, "type") {
-            "assistant" => assistant(&mut t, &v, cwd, &mut steps),
-            "user" => user(&mut t, &v, cwd, &mut steps),
+            "assistant" => assistant(&mut t, &v, cwd, &mut steps, &mut tasks),
+            "user" => user(&mut t, &v, cwd, &mut steps, &mut tasks),
             "system" if v["subtype"] == "compact_boundary" => t.add(Body::Compacted {}),
             "system" if v["subtype"] == "turn_duration" => t.end(v["durationMs"].as_u64()),
             // Sent while it worked.
@@ -289,7 +289,7 @@ pub fn read(file: &Path, cwd: &str, keep: Keep) -> std::io::Result<Chat> {
     Ok(t.chat)
 }
 
-fn assistant(t: &mut Teller, v: &Value, cwd: &str, steps: &mut Steps) {
+fn assistant(t: &mut Teller, v: &Value, cwd: &str, steps: &mut Steps, tasks: &mut Tasks) {
     let blocks = v["message"]["content"].as_array();
     if v["isApiErrorMessage"] == true {
         let detail: Vec<&str> = blocks.into_iter().flatten().map(|b| str(b, "text")).collect();
@@ -306,6 +306,9 @@ fn assistant(t: &mut Teller, v: &Value, cwd: &str, steps: &mut Steps) {
                     t.add(Body::Todo { items: todo(&b["input"]["todos"]) });
                     continue;
                 }
+                if tasks.called(str(b, "id"), str(b, "name"), &b["input"]) {
+                    continue;
+                }
                 let step = tool(&t.id(), str(b, "name"), &b["input"], cwd);
                 t.add(Body::StepStarted { step: step.clone() });
                 steps.insert(str(b, "id").into(), (step, t.now()));
@@ -315,9 +318,12 @@ fn assistant(t: &mut Teller, v: &Value, cwd: &str, steps: &mut Steps) {
     }
 }
 
-fn user(t: &mut Teller, v: &Value, cwd: &str, steps: &mut Steps) {
+fn user(t: &mut Teller, v: &Value, cwd: &str, steps: &mut Steps, tasks: &mut Tasks) {
     let blocks = v["message"]["content"].as_array();
     for b in blocks.into_iter().flatten().filter(|b| b["type"] == "tool_result") {
+        if let Some(items) = tasks.done(str(b, "tool_use_id"), b["is_error"] != true, &v["toolUseResult"]) {
+            t.add(Body::Todo { items });
+        }
         let Some((mut step, began)) = steps.remove(str(b, "tool_use_id")) else {
             continue;
         };
@@ -368,16 +374,138 @@ fn patched(result: &Value, cwd: &str) -> Option<String> {
     Some(diff)
 }
 
+/// A whole list, as `TodoWrite` and `update_plan` of Codex tell it. Codex' app server writes `inProgress`.
 pub fn todo(items: &Value) -> Vec<TodoItem> {
     let one = |i: &Value| TodoItem {
         text: ["content", "step"].iter().find_map(|k| i[*k].as_str()).unwrap_or_default().into(),
         state: match str(i, "status") {
             "completed" => TodoState::Done,
-            "in_progress" => TodoState::Doing,
+            "in_progress" | "inProgress" => TodoState::Doing,
             _ => TodoState::Open,
         },
     };
     items.as_array().into_iter().flatten().map(one).collect()
+}
+
+/// Claude's list since it has `TaskCreate` and `TaskUpdate`: each tells one change, so the whole list is kept here. What
+/// goes in is in the call, and the number of a new task only in its result.
+/// https://code.claude.com/docs/en/agent-sdk/todo-tracking
+#[derive(Default)]
+pub struct Tasks {
+    list: Vec<(String, TodoItem)>,
+    /// What was asked and has no result yet, by the number of the call.
+    open: HashMap<String, (String, Value)>,
+}
+
+impl Tasks {
+    /// False: another tool.
+    pub fn called(&mut self, id: &str, name: &str, input: &Value) -> bool {
+        let its = ["TaskCreate", "TaskUpdate", "TaskList", "TaskGet"].contains(&name);
+        if its {
+            self.open.insert(id.into(), (name.into(), input.clone()));
+        }
+        its
+    }
+
+    /// `result` is the structured one that stands beside the message. Gives the whole list if something in it changed.
+    pub fn done(&mut self, id: &str, ok: bool, result: &Value) -> Option<Vec<TodoItem>> {
+        let (name, input) = self.open.remove(id)?;
+        let before = self.items();
+        match name.as_str() {
+            _ if !ok || result["success"] == false => {}
+            // The number can be one we have: a chat that goes on in a new one can count from the start again.
+            "TaskCreate" => {
+                self.has(&json!({ "id": result["task"]["id"], "subject": input["subject"], "status": "pending" }))
+            }
+            // The model sometimes gives the number another name, and Claude Code takes that.
+            "TaskUpdate" => {
+                let mut new = input.clone();
+                new["id"] =
+                    ["taskId", "task_id", "id"].iter().map(|k| &input[*k]).find(|v| !v.is_null()).cloned().into();
+                self.has(&new);
+            }
+            "TaskGet" => self.has(&result["task"]),
+            _ => {
+                if let Some(all) = result["tasks"].as_array() {
+                    self.list.clear();
+                    all.iter().for_each(|t| self.has(t));
+                }
+            }
+        }
+        let now = self.items();
+        (now != before).then_some(now)
+    }
+
+    pub fn items(&self) -> Vec<TodoItem> {
+        self.list.iter().map(|(_, t)| t.clone()).collect()
+    }
+
+    /// Takes over what `new` says about one task. One that nobody saw begin has no words, so it needs a `subject`.
+    fn has(&mut self, new: &Value) {
+        let id = match &new["id"] {
+            Value::String(s) if !s.is_empty() => s.clone(),
+            Value::Number(n) => n.to_string(),
+            _ => return,
+        };
+        let at = self.list.iter().position(|(i, _)| *i == id);
+        let state = match str(new, "status") {
+            "deleted" => {
+                self.list.retain(|(i, _)| *i != id);
+                return;
+            }
+            "completed" => Some(TodoState::Done),
+            "in_progress" => Some(TodoState::Doing),
+            "pending" => Some(TodoState::Open),
+            _ => None,
+        };
+        let text = new["subject"].as_str().filter(|t| !t.trim().is_empty());
+        match (at, text) {
+            (Some(at), text) => {
+                let item = &mut self.list[at].1;
+                if let Some(text) = text {
+                    item.text = text.into();
+                }
+                item.state = state.unwrap_or(item.state);
+            }
+            (None, Some(text)) => {
+                let item = TodoItem { text: text.into(), state: state.unwrap_or(TodoState::Open) };
+                self.list.push((id, item));
+            }
+            (None, None) => {}
+        }
+    }
+}
+
+/// The list as it was at the end of this chat, or just after its message `at`.
+pub fn tasks(file: &Path, at: Option<&str>) -> std::io::Result<Tasks> {
+    let mut tasks = Tasks::default();
+    let (lines, _) = branch(file)?;
+    let mut from = File::open(file)?;
+    for (pos, len) in lines {
+        let mut line = vec![0; len];
+        from.seek(SeekFrom::Start(pos))?;
+        from.read_exact(&mut line)?;
+        // Most lines have nothing to do with it, and some are very long.
+        let its = text::has_word(&line, "\"Task") || (!tasks.open.is_empty() && text::has_word(&line, "tool_result"));
+        let last = at.is_some_and(|at| text::has_word(&line, at));
+        if !its && !last {
+            continue;
+        }
+        let Some(v) = text::json(&line) else { continue };
+        for b in v["message"]["content"].as_array().into_iter().flatten() {
+            match str(b, "type") {
+                "tool_use" => drop(tasks.called(str(b, "id"), str(b, "name"), &b["input"])),
+                "tool_result" => {
+                    drop(tasks.done(str(b, "tool_use_id"), b["is_error"] != true, &v["toolUseResult"]));
+                }
+                _ => {}
+            }
+        }
+        if at.is_some_and(|at| v["uuid"] == at) {
+            break;
+        }
+    }
+    Ok(tasks)
 }
 
 fn tool(id: &str, name: &str, input: &Value, cwd: &str) -> Step {
