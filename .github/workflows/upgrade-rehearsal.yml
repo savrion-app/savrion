@@ -162,6 +162,10 @@ jobs:
             Write-Host "Installed WebView2 runtime: $pv (exit $($p.ExitCode))"
           }
           Write-Host "Session $([System.Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive)"
+          Get-ChildItem env: | Where-Object Name -match 'WEBVIEW2|EDGE' | ForEach-Object { Write-Host "env $($_.Name)=$($_.Value)" }
+          foreach ($k in 'HKLM:\SOFTWARE\Policies\Microsoft', 'HKCU:\SOFTWARE\Policies\Microsoft', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft') {
+            Get-ChildItem $k -Recurse -ErrorAction SilentlyContinue | Where-Object Name -match 'Edge|WebView' | ForEach-Object { $key = $_; $v = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue; Write-Host "policy $($key.Name): $(($key.Property | ForEach-Object { "$_=$($v.$_)" }) -join ', ')" }
+          }
       - name: Guards
         run: node packaging/rehearse-upgrade.mjs --self-test
       - name: Rehearse
@@ -216,6 +220,10 @@ jobs:
             Write-Host "Installed WebView2 runtime: $pv (exit $($p.ExitCode))"
           }
           Write-Host "Session $([System.Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive)"
+          Get-ChildItem env: | Where-Object Name -match 'WEBVIEW2|EDGE' | ForEach-Object { Write-Host "env $($_.Name)=$($_.Value)" }
+          foreach ($k in 'HKLM:\SOFTWARE\Policies\Microsoft', 'HKCU:\SOFTWARE\Policies\Microsoft', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft') {
+            Get-ChildItem $k -Recurse -ErrorAction SilentlyContinue | Where-Object Name -match 'Edge|WebView' | ForEach-Object { $key = $_; $v = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue; Write-Host "policy $($key.Name): $(($key.Property | ForEach-Object { "$_=$($v.$_)" }) -join ', ')" }
+          }
       - name: Python for the window helpers
         run: python -m pip install --disable-pip-version-check psutil
       - name: Engine migration and rollback (packaging/test-migration.mjs)
@@ -264,7 +272,7 @@ jobs:
           set -euo pipefail
           npm --prefix ui ci --no-audit --no-fund
           npm --prefix ui run check
-          (cd ui && node --test test/backing-up.mjs test/startup-preload.test.mjs)
+          (cd ui && node --test test/backing-up.mjs test/idle.mjs test/startup-preload.test.mjs)
           npm --prefix ui run build
       - name: Format and lint
         run: |
@@ -324,6 +332,10 @@ jobs:
             Write-Host "Installed WebView2 runtime: $pv (exit $($p.ExitCode))"
           }
           Write-Host "Session $([System.Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive)"
+          Get-ChildItem env: | Where-Object Name -match 'WEBVIEW2|EDGE' | ForEach-Object { Write-Host "env $($_.Name)=$($_.Value)" }
+          foreach ($k in 'HKLM:\SOFTWARE\Policies\Microsoft', 'HKCU:\SOFTWARE\Policies\Microsoft', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft') {
+            Get-ChildItem $k -Recurse -ErrorAction SilentlyContinue | Where-Object Name -match 'Edge|WebView' | ForEach-Object { $key = $_; $v = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue; Write-Host "policy $($key.Name): $(($key.Property | ForEach-Object { "$_=$($v.$_)" }) -join ', ')" }
+          }
       - name: Guards
         run: node packaging/rehearse-big-upgrade.mjs --self-test
       - name: Measure
@@ -390,6 +402,10 @@ jobs:
             Write-Host "Installed WebView2 runtime: $pv (exit $($p.ExitCode))"
           }
           Write-Host "Session $([System.Diagnostics.Process]::GetCurrentProcess().SessionId), interactive $([Environment]::UserInteractive)"
+          Get-ChildItem env: | Where-Object Name -match 'WEBVIEW2|EDGE' | ForEach-Object { Write-Host "env $($_.Name)=$($_.Value)" }
+          foreach ($k in 'HKLM:\SOFTWARE\Policies\Microsoft', 'HKCU:\SOFTWARE\Policies\Microsoft', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft') {
+            Get-ChildItem $k -Recurse -ErrorAction SilentlyContinue | Where-Object Name -match 'Edge|WebView' | ForEach-Object { $key = $_; $v = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue; Write-Host "policy $($key.Name): $(($key.Property | ForEach-Object { "$_=$($v.$_)" }) -join ', ')" }
+          }
       - name: Guards
         run: node packaging/test-update.mjs --self-test
       - name: The whole update with the real programs
@@ -466,6 +482,25 @@ jobs:
           python3 -I -B -S packaging/linux/package.py target/release "$WORK/metadata-next.json" "$WORK/new"
           bash packaging/linux/bundle.sh "$WORK/new" "$NEXT" "$WORK/runtime" "$WORK/new-out"
           ls -l "$WORK/old-out" "$WORK/new-out"
+      - name: Does this WebKit have requestIdleCallback? (only to know)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          sudo apt-get install --yes --no-install-recommends python3-gi gir1.2-webkit2-4.1 > /dev/null
+          cat > "$RUNNER_TEMP/probe.py" <<'PY'
+          import gi
+          gi.require_version('Gtk', '3.0'); gi.require_version('WebKit2', '4.1')
+          from gi.repository import Gtk, WebKit2, GLib
+          view = WebKit2.WebView(); window = Gtk.OffscreenWindow(); window.add(view); window.show_all()
+          def done(v, result):
+              print('WebKitGTK', WebKit2.get_major_version(), WebKit2.get_minor_version(), WebKit2.get_micro_version(),
+                    'typeof requestIdleCallback:', v.evaluate_javascript_finish(result).to_string()); Gtk.main_quit()
+          def loaded(v, event):
+              if event == WebKit2.LoadEvent.FINISHED: v.evaluate_javascript('typeof requestIdleCallback', -1, None, None, None, done)
+          view.connect('load-changed', loaded); view.load_html('<p>x</p>', 'http://localhost/')
+          GLib.timeout_add_seconds(60, Gtk.main_quit); Gtk.main()
+          PY
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run --auto-servernum python3 "$RUNNER_TEMP/probe.py"
       - name: Guards
         run: node packaging/rehearse-unix-update.mjs --self-test
       - name: Rehearse the folder from the .tar.gz
@@ -540,6 +575,24 @@ jobs:
           node packaging/mac/bundle.mjs build --reviewed --applications --with "target/$TRIPLE/release" --out "$WORK/new-app/Savrion.app"
           bash packaging/mac/package.sh "$WORK/new-app/Savrion.app" arm64 "$WORK/new-out"
           ls -l "$WORK/old-out" "$WORK/new-out"
+      - name: Does this WebKit have requestIdleCallback? (only to know)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          cat > "$RUNNER_TEMP/probe.swift" <<'SWIFT'
+          import AppKit
+          import WebKit
+          let app = NSApplication.shared
+          let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+          view.loadHTMLString("<p>x</p>", baseURL: URL(string: "http://localhost/"))
+          DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            view.evaluateJavaScript("typeof requestIdleCallback") { r, e in
+              print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString) WKWebView typeof requestIdleCallback:", r ?? "error \(String(describing: e))"); exit(0) }
+          }
+          DispatchQueue.main.asyncAfter(deadline: .now() + 60) { print("no answer"); exit(1) }
+          app.run()
+          SWIFT
+          swift "$RUNNER_TEMP/probe.swift"
       - name: Guards
         run: node packaging/rehearse-unix-update.mjs --self-test
       - name: Rehearse the app bundle

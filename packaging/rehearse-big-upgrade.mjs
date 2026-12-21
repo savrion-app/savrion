@@ -6,7 +6,7 @@
 // engine says that it backs up, and what the window would tell the user; pictures go to <out folder>. Nothing is asserted
 // about the time: it is measured and reported. It fails when the tasks never come, or when the window gives up on the engine.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
@@ -114,6 +114,9 @@ const stopEngine = (engine) => new Promise((ok) => spawn(engine, ['--stop'], { w
   const ow = spawn(join(oldBin, 'savrion.exe'), ['--fake'], { cwd: sandbox, windowsHide: true, stdio: 'ignore', env })
   const page = await cdp(() => Number(readFileSync(portFile, 'utf8').split('\n')[0]), (x) => /^https?:\/\/tauri\.localhost\//.test(x.url)).catch((e) => {
     const list = (d) => { try { return readdirSync(d).join(' ') } catch { return '-' } }
+    let views = '-'
+    try { views = execFileSync('powershell.exe', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }"], { encoding: 'utf8', windowsHide: true }).trim() } catch (x) { views = String(x.message) }
+    console.log('  WebView2 browser processes:\n' + views)
     throw new Error(`${e.message}\n  the 0.1.0 window ${ow.exitCode === null ? 'still runs' : 'ended with ' + ow.exitCode}\n  data: ${list(data)}\n  webview: ${list(join(data, 'webview'))} | ${list(join(data, 'webview', 'EBWebView'))}\n  told: ${said() || '-'}`)
   })
   await page.until(`document.body.innerText.includes('Chat 0')`, 'the 0.1.0 window lists the chats', 300_000)

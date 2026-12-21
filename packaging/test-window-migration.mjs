@@ -257,7 +257,8 @@ async function run([old, next]) {
     server.closeAllConnections()
     for (const dir of [probe, top]) {
       assert(plain(dir).isDirectory())
-      rmSync(dir, { recursive: true, maxRetries: 10 })
+      // A file that is still held must not hide why the test failed.
+      try { rmSync(dir, { recursive: true, maxRetries: 10 }) } catch (e) { console.warn(`Could not remove ${dir}: ${e.code ?? e.message}`) }
     }
   }
 }
