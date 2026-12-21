@@ -11,3 +11,7 @@
 @container set (width < 260rem) { .permissions .seg.big { grid-template-columns: minmax(0, 1fr) } .permissions .ln { flex-wrap: wrap } }
 /* The same quiet switch as on every other page: words only, one fill for the chosen one. */
 .permissions .seg.big { border-radius: var(--rd-1) } .permissions .seg.big button { border-radius: calc(var(--rd-1) - 2px) }
+/* One heading level: the block title is the header, each group is a quiet small label under it. */
+.permissions .allow-g h3 { min-height: 24rem; font-size: var(--fs-1); color: var(--d) } .permissions .allow-g h3 :is(b, .a) { font-weight: var(--fw-1); color: var(--s) } .permissions .allow-g + .allow-g { margin-top: var(--sp-5) }
+/* The warning is one short paragraph: what it means first, the risks right after it. */
+.permissions #permission-explainer strong { display: inline; font-size: var(--fs-1); line-height: inherit } .permissions #permission-explainer > span { display: block }
