@@ -25,7 +25,7 @@ await withEdge(async (p) => {
 
   await part('main', async () => {
     await open('?full&clash&speed=4'); await toTask('Fix double'); await sees('Let Claude combine both changes?')
-    const card = await text('.card'); assert.match(card, /Mira, on main Wait longer before every retry/); assert.match(card, /payments\/retry\.ts both changed the same lines/); assert.match(card, /old-keys\.ts main deleted it, this task changed it/); assert.match(card, /pnpm-lock\.yaml made again/)
+    const card = await text('.card'); assert.match(card, /Mira, on main Wait longer before every retry/); assert.match(card, /payments\/ retry\.ts both changed the same lines/); assert.equal(await p.run(`!!document.querySelector('.cl-f button[aria-label="payments/retry.ts"]')`), true); assert.match(card, /old-keys\.ts main deleted it, this task changed it/); assert.match(card, /pnpm-lock\.yaml made again/)
     // Nothing can be merged now, not with the keys either.
     assert.equal(await p.run(`[...document.querySelectorAll('.b')].filter((b) => b.offsetParent && /^Merge/.test(b.innerText)).length`), 0)
     await p.key('M', { ctrl: true, shift: true }); await wait(150); assert.deepEqual(await asked('task.merge'), [])
