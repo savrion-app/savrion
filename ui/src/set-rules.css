@@ -2,7 +2,7 @@
 .rules-page { --rul-r: calc(12px * var(--rad)) }
 .rul-lead { margin: 2px 0 18px; max-width: 80ch; color: var(--s); text-wrap: pretty } .rul-lead b { color: var(--t); font-weight: 500 }
 .rul-sec + .rul-sec { margin-top: 30px }
-.rul-sec { animation: rise .4s var(--ease) both } .rul-sec + .rul-sec { animation-delay: 70ms }
+.rul-sec { animation: rise .4s var(--ease) backwards } .rul-sec + .rul-sec { animation-delay: 70ms }
 .rul-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px }
 .rul-h > div { flex: 1 1 280rem; min-width: 0 }
 .set-page .rul-h h2 { display: block; min-height: 0; margin: 0; font-size: 15rem; line-height: 20rem; font-weight: 600 }
@@ -12,14 +12,14 @@
 
 /* Your rules: the words are the button that changes them. */
 .rules-page .rules { margin: 0 0 4px }
-.rules-page .rule { position: relative; border-top: 0; margin: 0 -12px; padding: 5px 12px; border-radius: var(--rul-r); transition: background-color .16s; animation: rise .34s var(--ease) both }
+.rules-page .rule { position: relative; border-top: 0; margin: 0 -12px; padding: 5px 12px; border-radius: var(--rul-r); transition: background-color .16s; animation: rise .34s var(--ease) backwards }
 .rules-page .rule:hover, .rules-page .rule:focus-within { background: var(--r) }
 .rule-t { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 34rem; margin: 0 0 0 -6px; padding: 4px 6px; border-radius: calc(8px * var(--rad)); text-align: left; color: var(--t) }
 .rule-t b { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; font-weight: 500 }
 .rule-pen { flex: none; color: var(--d); opacity: 0; translate: -3px 0; transition: opacity .16s, translate .2s var(--ease) }
 .rule-t:hover .rule-pen, .rule-t:focus-visible .rule-pen { opacity: 1; translate: 0 0 }
 .rule.off .rule-t b { color: var(--d) }
-.rules-page .rule-e { margin: 0 -12px 8px; animation: pop .18s var(--ease) both }
+.rules-page .rule-e { margin: 0 -12px 8px; animation: pop .18s var(--ease) backwards }
 .rule-e-k { margin-left: 9px; font-size: 12rem; color: var(--s) } .rule-e-h { font-size: 12rem; color: var(--d); margin-right: 4px }
 .rul-count { font-size: 12rem; color: var(--s) }
 
@@ -36,7 +36,7 @@
 
 /* The project's own files. */
 .rul-pros { display: flex; flex-direction: column; gap: 8px }
-.rul-pro { padding: 10px 14px; border-radius: var(--rul-r); background: var(--r); animation: rise .36s var(--ease) both; animation-delay: calc(90ms + var(--i, 0) * 45ms) }
+.rul-pro { padding: 10px 14px; border-radius: var(--rul-r); background: var(--r); animation: rise .36s var(--ease) backwards; animation-delay: calc(90ms + var(--i, 0) * 45ms) }
 .rul-pro-h { display: flex; align-items: baseline; gap: 8px; min-width: 0; min-height: 26rem; padding-bottom: 2px } .rul-pro-h .i { align-self: center; color: var(--s); flex: none }
 .rul-pro-h b { font-weight: 600; white-space: nowrap } .rul-pro-h small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12rem; color: var(--d); font-family: var(--mono) }
 .rul-file { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 34rem; margin: 0 -8px; padding: 2px 8px; border-radius: calc(8px * var(--rad)); transition: background-color .16s }

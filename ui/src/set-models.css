@@ -3,7 +3,7 @@
 .model-page > section + section { margin-top: 28px }
 
 /* What the next new task starts with. */
-.mod-next { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; padding: 20px 22px; border-radius: var(--mod-r); background: radial-gradient(90% 180% at 0% 0%, color-mix(in srgb, var(--on-0) 16%, transparent), transparent 64%), var(--r); animation: rise .42s var(--ease) both }
+.mod-next { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; padding: 20px 22px; border-radius: var(--mod-r); background: radial-gradient(90% 180% at 0% 0%, color-mix(in srgb, var(--on-0) 16%, transparent), transparent 64%), var(--r); animation: rise .42s var(--ease) backwards }
 .mod-next-l { flex: 1 1 380rem; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; min-width: 0 }
 .mod-next-l > div { flex: 1 1 160rem; min-width: 0; overflow-wrap: anywhere }
 .mod-next-logo { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--f); box-shadow: 0 0 0 6px color-mix(in srgb, var(--on-0) 8%, transparent) }
@@ -19,7 +19,7 @@
 
 /* One agent: a shaded card per agent, its models to pick from. */
 .mod-agents { display: flex; flex-direction: column; gap: 8px }
-.mod-a { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; border-radius: var(--mod-r); background: var(--r); animation: rise .42s var(--ease) both; animation-delay: calc(60ms + var(--i, 0) * 50ms); transition: background-color .2s }
+.mod-a { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; border-radius: var(--mod-r); background: var(--r); animation: rise .42s var(--ease) backwards; animation-delay: calc(60ms + var(--i, 0) * 50ms); transition: background-color .2s }
 .mod-a.mod-on { background: linear-gradient(100deg, color-mix(in srgb, var(--on-0) 9%, transparent), transparent 55%), var(--r) }
 .mod-a header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 26rem }
 .mod-a header b { font-size: 14rem; font-weight: 600 }
@@ -64,7 +64,7 @@
 .mod-go > span { display: flex; align-items: center; gap: 8px; min-width: 0 }
 .mod-go > span > small { font-size: 12rem; color: var(--s); text-align: left; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .mod-go b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.mod-go i { --hue: var(--on-1); height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--hue) 45%, transparent), var(--hue)) left / calc(100% * var(--at)) 100% no-repeat, var(--f); animation: mod-fill .9s var(--ease) both .2s }
+.mod-go i { --hue: var(--on-1); height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--hue) 45%, transparent), var(--hue)) left / calc(100% * var(--at)) 100% no-repeat, var(--f); animation: mod-fill .9s var(--ease) backwards .2s }
 @keyframes mod-fill { from { background-size: 0 100%, auto } }
 .mod-go.claude i { --hue: #D97757 } .mod-go.codex i { --hue: #7B83F5 }
 .mod-go > small { font-size: 12rem; color: var(--s); font-variant-numeric: tabular-nums; text-align: right }
