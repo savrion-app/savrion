@@ -93,6 +93,11 @@ async fn deleted_tasks_let_go_of_their_chats_and_the_engine_still_ends_at_once()
             );
             sleep(Duration::from_millis(50)).await;
         }
+        // Where open files can't be seen, wait for the snapshot itself. Elsewhere the file closes only after it.
+        while !SEES_OPEN_FILES && !snapshot_after_the_turn(&w.chat(task).await) {
+            assert!(began.elapsed() < Duration::from_secs(30), "no snapshot");
+            sleep(Duration::from_millis(50)).await;
+        }
         let chat = w.chat(task).await;
         assert!(snapshot_after_the_turn(&chat), "no snapshot");
     }
