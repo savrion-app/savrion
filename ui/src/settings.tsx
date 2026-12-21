@@ -6,7 +6,7 @@ import { tell } from './ask'
 import { howToSetUp, notThere } from './composer'
 import { Accents, BackPick, Glass, IconPick, LogoPick, Look, PlanetPick, skinNames } from './look'
 import { SideTop, TitleBar } from './frame'
-import { AgentLogo, B, count, cx, Icon, Mark, Menu, Meter } from './kit/kit'
+import { AgentLogo, B, count, cx, Icon, Mark, Menu } from './kit/kit'
 import { Empty } from './kit/empty'
 import { Planet } from './kit/planet'
 import { copy } from './md'
@@ -159,7 +159,7 @@ function Ready({ a, q, check, account }: { a: AgentInfo; q?: string; check: () =
     agentPrefs.set({ off: on ? agentPrefs.off.filter((k) => k !== a.kind) : [...agentPrefs.off, a.kind] })
   }
   return <div className={cx('agent ag', off && 'off')}><AgentLogo a={a.kind} z={20} /><span><b><Found t={name} q={q} /></b>{a.version && <i>{a.version}</i>}</span>
-    <span className="use" title={u ? usageTitle(a) : undefined}>{u ? <><Meter p={u.pct} z={14} tone={u.tone} />{u.line}</> : a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span>
+    <span className="use" title={u ? usageTitle(a) : undefined}>{u ? <span className={u.tone ? `use-${u.tone}` : undefined}>{u.line}</span> : a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span>
     {cur ? <span className="drop down"><B k="gho" aria-label={`Model for new tasks, ${cur.name}`} aria-haspopup="menu" aria-expanded={menu === 'model'} data-opens={menu === 'model' ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(menu === 'model' ? null : 'model')}>{cur.name}</B>
       {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">{account ? 'For new tasks. It picks its own subagent models' : 'For new tasks'}</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
     <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
@@ -179,13 +179,18 @@ function Mine({ a, check }: { a: AgentInfo; check: () => void }) {
   return <><Ready a={a} check={check} account={many ? () => setAdding(true) : undefined} />{(a.key || a.old) && <PayRow a={a} />}{many && <Accounts a={a} adding={adding} done={() => setAdding(false)} />}</>
 }
 /// What each agent asks of you, side by side. The same window as at the first start.
-const Compare = piece(() => import('./firstrun').then((m) => m.CompareButton))
+const Compare = piece(() => import('./firstrun').then((m) => m.Compare))
 // Show the switches and account rows together so loading a row cannot move a switch under the pointer.
 function Agents() {
   const w = useWorld(), [wait, setWait] = useState(false), [done, setDone] = useState(false), mine = w.agents.filter((a) => !a.acp), good = mine.filter(ready), bad = mine.filter((a) => !ready(a))
   const check = async () => { setWait(true); setDone(false); const r = await tell({ cmd: 'agents.check', args: {} }); setWait(false); setDone(!!r) }
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 4000); return () => clearTimeout(t) }, [done])
-  const act = <span className="set-acts"><Compare /><B k="gho" icon="refresh-cw" off={wait} onClick={() => void check()}><span role="status">{wait ? 'Checking' : done ? 'Checked just now' : 'Check again'}</span></B></span>
+  // One quiet menu for the page: what each agent needs, and looking again. What it is doing shows as words beside it.
+  const [menu, setMenu] = useState(false), [compare, setCompare] = useState(false)
+  const act = <span className="set-acts"><span role="status" className="set-st">{wait ? 'Checking' : done ? 'Checked just now' : ''}</span>
+    <span className="drop down"><B k="gho" icon="ellipsis" lab="More for agents" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />
+      {menu && <Menu className="end" label="More for agents" close={() => setMenu(false)} items={[{ t: 'Check again', icon: 'refresh-cw', do: () => void check() }, { t: 'What each needs', icon: 'layers', do: () => setCompare(true) }]} />}</span>
+    {compare && <Compare close={() => setCompare(false)} />}</span>
   return <div className="set-in">
     {good.length > 0 && <Block t="Ready to work" act={act}>
       {good.map((a) => <Mine key={a.kind} a={a} check={() => void check()} />)}

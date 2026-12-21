@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Block, Line, Select, Switch } from './setkit'
-import { B, count, Icon, Meter } from './kit/kit'
+import { B, count, Icon } from './kit/kit'
 import { bytes, useAsk } from './setdata'
 import { keep, shell } from './store'
 import { setStartup, useStartup } from './startup'
@@ -31,9 +31,9 @@ export function General() {
 function Copies() {
   const { data } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), d = data?.storage
   if (!d) return null
-  const mine = d.copies.reduce((n, c) => n + c.size, 0), used = d.size > 0 ? ((d.size - d.free) / d.size) * 100 : 0, tight = d.size > 0 && d.free < d.size * 0.1
+  const mine = d.copies.reduce((n, c) => n + c.size, 0), used = d.size > 0 ? ((d.size - d.free) / d.size) * 100 : 0
   return <Line r={{ t: 'Copies of the code', note: `${count(d.copies.length, 'copy', 'copies')}, ${bytes(mine)}. ${bytes(d.free)} free on this drive${d.size > 0 ? `, which is ${Math.round(used)}% full` : ''}`,
-    ui: <span className="gen-copies" title={d.folder}>{d.size > 0 && <Meter p={used} z={14} tone={tight ? 'soon' : ''} />}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />
+    ui: <span className="gen-copies" title={d.folder}><B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />
 }
 
 const soundChange = 'notification-sounds-changed'

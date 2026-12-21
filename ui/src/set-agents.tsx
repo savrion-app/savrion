@@ -67,7 +67,7 @@ function Found({ k }: { k: KnownAgent }) {
   return <>
     <div className="agent ag off found" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span>
       {wait ? <span role="status">Trying it</span> : <span title={`${asksText(k)}. ${k.command}`}>Found on this computer</span>}
-      <B k="gho" off={wait} aria-label={`Turn on ${k.name}`} title={`Starts it as you to check it. ${k.sign_in}`} onClick={() => void turn()}>Turn on</B></div>
+      <span className="ag-sw" title={`Starts it as you to check it. ${k.sign_in}`}><Switch label={`Turn on ${k.name}`} on={wait} set={() => { if (!wait) void turn() }} /></span></div>
     {bad && <div className="agent-more"><span role="alert" className="not"><Mark s="warn" />{bad}</span></div>}
   </>
 }
@@ -75,8 +75,8 @@ function Found({ k }: { k: KnownAgent }) {
 /// A curated agent that isn't on this computer: its name, and where to get it.
 function Missing({ k }: { k: KnownAgent }) {
   return <div className="agent ag missing" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span><span>Not on this computer</span>
-    {k.get ? <B k="gho" icon="copy" title={`Copies ${k.get}. Run it in a terminal, then check again.`} onClick={() => { copy(k.get!); say(`Copied ${k.get}`) }}>Get it</B>
-      : <B k="gho" icon="external-link" onClick={() => shell()?.openUrl(k.link)}>Get it</B>}</div>
+    {k.get ? <B k="gho" title={`Copies ${k.get}. Run it in a terminal, then check again.`} onClick={() => { copy(k.get!); say(`Copied ${k.get}`) }}>Get it</B>
+      : <B k="gho" title="Opens its page in your browser" onClick={() => shell()?.openUrl(k.link)}>Get it</B>}</div>
 }
 
 function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {

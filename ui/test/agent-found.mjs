@@ -17,6 +17,10 @@ await withEdge(async (p) => {
   }
   await p.size(1440, 900)
   await open('x=1')
+  // Copilot is one of the agents up front; the other three found ones wait behind one click.
+  await until(p, 'document.querySelectorAll(".ag.found").length === 1 && document.querySelector(".agent-others")', 'one found up front')
+  assert.match(await p.run(() => document.querySelector('.agent-others').innerText), /3 more found on this computer/)
+  await p.run(() => document.querySelector('.agent-others').click())
   await until(p, 'document.querySelectorAll(".ag.found").length === 4', 'four found')
   // Real logos, loaded when first shown, in their own colours.
   await until(p, 'document.querySelector(".ag.found[data-known=copilot] svg[data-brand=copilot]")', 'the Copilot logo')
