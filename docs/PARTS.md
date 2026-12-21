@@ -443,6 +443,12 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
   file. Without `task` it's what a new task will have. `first` are names to put higher (changed, opened last). `limit: 0` only reads
   the names beforehand. `fresh: false`: ask once more in a moment. A path goes in the message as `@src/a.ts`, or as `@"a b.md"` in the
   way of JSON when it has a space or an odd sign. What an agent knows in a project comes as `Change::Skills` and in `World.skills`.
+  A name that starts with `/` is a command of the agent itself: Claude's from the answer to `initialize` and from `commands_changed`
+  (or only the names in `slash_commands` of `init`), without those that are also skills; every command of an ACP agent. The `/` list
+  puts `/name ` at the start of the message, where the agent looks for it, and after its words Enter sends. A command that Savrion
+  does itself (`OWN` in `prompt.tsx`: compact, model, effort, clear, context, permissions, plan, diff…) is left out for Savrion's own
+  item. One that can't work here (`noteOf`) shows a single line instead of being sent: `/goal`, and Codex's terminal-only commands.
+  Claude answers a terminal-only command by itself ("isn't available in this environment"), and that comes as its answer.
 - Files tab. `task.tree { task, folder }` replies `Tree { folder, entries }`: one folder of where the task works, `folder` from
   the top with `/` and without one at the end, `""` for the top. Ask for a folder only when the user opens it, so
   `node_modules` costs nothing until then. `entries` are sorted: folders first, then files, without regard to capitals.

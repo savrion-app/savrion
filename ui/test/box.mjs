@@ -112,6 +112,17 @@ await withEdge(async (p) => {
   await test('a skill goes along in words', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/rel'); await shows(); await p.key('Enter'); await gone(); assert.equal(await box(), 'Use the skill “release-notes”. ')
   })
+  await test('the agent’s own commands go first in the message, and some say why they can’t work', async () => {
+    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/'); await shows(8); const all = await list()
+    assert.ok(all.some((x) => x.startsWith('/init')) && all.some((x) => x.startsWith('/security-review')), `${all}`); assert.equal(all.filter((x) => /^(\/compact|Compact)/.test(x)).length, 1, 'Savrion’s own Compact stands for Claude’s')
+    await type('ini'); await shows(); await p.key('Enter'); await gone(); assert.equal(await box(), '/init ')
+    await type('for the docs'); await wait(60); assert.equal(await p.run(() => document.querySelector('.pmt')), null, 'its words are no search')
+    await p.run(() => document.querySelector('.box textarea').select()); await type('Hello'); await press('[data-plus]'); await shows(); await type('secur'); await p.key('Enter'); await gone(); assert.equal(await box(), '/security-review Hello')
+    await p.run(() => document.querySelector('.box textarea').select()); await type('/goal tests pass'); await shows(); assert.match(await on(), /^\/goal Goals need Claude Code’s hooks/); await p.key('Enter'); await gone(); assert.equal(await box(), ''); await until(p, has('Goals need Claude Code’s hooks'), 'the line')
+    const codex = await p.run(() => [...document.querySelectorAll('.nav.task')].map((b) => b.title))
+    for (const t of codex) { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title === t).click(), t); await wait(150); if (!await p.run(() => /GPT|Codex/i.test(document.querySelector('.box .pick')?.innerText ?? ''))) continue; await p.run(() => document.querySelector('.box textarea').focus()); await type('/theme'); await shows(); assert.match(await on(), /works only in the Codex terminal app/); await p.key('Enter'); await gone(); assert.equal(await box(), ''); return }
+    assert.fail('no chat with Codex')
+  })
   await test('Compact is there for Claude and for Codex', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/compact'); await shows(); await p.key('Enter'); await gone(); await until(p, `(${unfold}, [...document.querySelectorAll('.q')].some((q) => q.innerText.includes('/compact')))`, 'it waits for the step')
     const codex = await p.run(() => [...document.querySelectorAll('.nav.task')].map((b) => b.title))
