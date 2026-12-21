@@ -1,0 +1,20 @@
+#!/bin/sh
+# Starts Savrion inside its AppImage. The engine outlives the window, and it runs from this
+# AppImage's temporary mount, which ends when this script ends. So after the window is gone
+# this script waits, without a window, until that engine has ended too.
+set -u
+here=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+lib="$here/usr/lib/savrion"
+"$lib/savrion" "$@"
+status=$?
+engine="$lib/savrion-engine"
+running() {
+  for exe in /proc/[0-9]*/exe; do
+    [ "$(readlink "$exe" 2>/dev/null)" = "$engine" ] && return 0
+  done
+  return 1
+}
+while running; do
+  sleep 10
+done
+exit "$status"
