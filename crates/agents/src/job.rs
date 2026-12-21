@@ -36,6 +36,7 @@ fn make(program: &OsStr) -> Command {
     #[cfg(windows)]
     c.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
     c.kill_on_drop(true);
+    crate::leftovers::mark(&mut c);
     c
 }
 
@@ -231,7 +232,7 @@ fn settings(off: Vec<(String, String)>) -> Vec<(String, String)> {
 }
 
 #[cfg(windows)]
-pub use windows::{Job, is_ours, running};
+pub use windows::{Job, end_with_me, is_ours, running};
 
 #[cfg(windows)]
 mod windows {
@@ -288,6 +289,21 @@ mod windows {
             CloseHandle(process);
             found
         }
+    }
+
+    /// Everything this process starts from now on, with all that starts, ends with this process, also when it crashes or
+    /// is killed: Windows closes the handle then. For the engine. A program that also gets a [`Job`] is in both. This
+    /// covers what a `Job` can't: a grandchild started before its parent was put in its `Job`, and programs that get no
+    /// `Job`, such as Git.
+    pub fn end_with_me() -> Result<()> {
+        let job = Job::empty()?;
+        // SAFETY: the pseudo handle of this process needs no closing.
+        if unsafe { AssignProcessToJobObject(job.0, GetCurrentProcess()) } == 0 {
+            return Err(Error::last_os_error());
+        }
+        // Open as long as this process lives: closing it would end this process with the rest.
+        std::mem::forget(job);
+        Ok(())
     }
 
     impl Job {

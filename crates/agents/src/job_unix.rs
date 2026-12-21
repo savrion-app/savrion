@@ -255,6 +255,8 @@ impl Job {
         lock(&job.0.roots).push(id);
         if leads {
             lock(&job.0.marks).push(id);
+            // For the next engine, if this one crashes.
+            crate::leftovers::leads(id);
         }
         Ok(job)
     }
