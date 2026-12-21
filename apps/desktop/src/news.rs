@@ -1536,6 +1536,7 @@ mod tests {
                 added: 2,
                 removed: 0,
             },
+            by: "Claude".into(),
             merges: false,
         })
         .unwrap();
