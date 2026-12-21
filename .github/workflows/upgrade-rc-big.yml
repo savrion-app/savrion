@@ -16,9 +16,9 @@ env:
   SAVRION_CDP_WAIT: '180000'
   OLD_SETUP_URL: https://github.com/savrion-app/savrion/releases/download/v0.1.0/Savrion-0.1.0-setup.exe
   OLD_SETUP_SHA256: 1d81350ca8aff3dfacc8a1a05b547dca0947d67390a85453e8c12d838935f23f
-  # The "Windows release build" run of test/next at b210eec, and its artifact.
-  RC_RUN: '50847308129'
-  RC_SHA: b210eec
+  # The "Windows release build" run of test/next at 672e458, and its artifact.
+  RC_RUN: '50919934828'
+  RC_SHA: 672e458
 
 defaults:
   run:
@@ -26,7 +26,7 @@ defaults:
 
 jobs:
   big:
-    name: Windows, 5,000 chats of 0.1.0, then the b210eec installer
+    name: Windows, 5,000 chats of 0.1.0, then the 672e458 installer
     runs-on: windows-2025
     timeout-minutes: 100
     steps:
@@ -37,7 +37,7 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: The run is the release build of b210eec
+      - name: The run is the release build of 672e458
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
