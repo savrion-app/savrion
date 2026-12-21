@@ -121,6 +121,24 @@ fn new_folder(files: &Path) -> Option<PathBuf> {
     None
 }
 
+/// The name to begin with in the Save dialog: the last part of the address of a picture that `picture` gives.
+pub fn name_in(url_path: &str) -> Option<String> {
+    decode(url_path.rsplit('/').next()?).filter(|n| ordinary(n))
+}
+
+/// Puts a picture where the user chose. Under another name first, so half a picture never takes the place of a whole one.
+pub fn put(bytes: &[u8], to: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    let half = to.with_file_name(format!(".savrion-{}.part", std::process::id()));
+    let written = File::create_new(&half)
+        .and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all()))
+        .and_then(|()| std::fs::rename(&half, to));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&half);
+    }
+    written
+}
+
 /// How a file of a copy may be opened. The agent wrote it, so Windows' own program for it could run it: only plain kinds
 /// get that. Other text goes to Notepad, which only shows it. The rest is only shown in Explorer.
 #[derive(Debug, PartialEq)]
@@ -783,6 +801,33 @@ mod tests {
     fn a_path_without_the_marks_of_windows() {
         assert_eq!(plain(Path::new(r"\\?\C:\a\b.ts")), Path::new(r"C:\a\b.ts"));
         assert_eq!(plain(Path::new(r"\\?\UNC\s\x")), Path::new(r"\\?\UNC\s\x"));
+    }
+
+    #[test]
+    fn a_picture_is_saved_whole_or_not_at_all() {
+        let d = tempfile::tempdir().unwrap();
+        let to = d.path().join("chart.png");
+        put(b"one", &to).unwrap();
+        put(b"two", &to).unwrap();
+        assert_eq!(fs::read(&to).unwrap(), b"two");
+        // A folder with that name can't be replaced, and nothing half is left behind.
+        fs::create_dir(d.path().join("folder.png")).unwrap();
+        fs::write(d.path().join("folder.png/x"), b"x").unwrap();
+        assert!(put(b"three", &d.path().join("folder.png")).is_err());
+        assert_eq!(fs::read_dir(d.path()).unwrap().count(), 2);
+        assert_eq!(
+            name_in("/copies/T1/a/my%20chart.png").as_deref(),
+            Some("my chart.png")
+        );
+        for odd in [
+            "/copies/T1/..",
+            "/copies/T1/a%5Cb.png",
+            "/copies/T1/a%2Fb.png",
+            "/copies/T1/c%3Ab.png",
+            "/",
+        ] {
+            assert_eq!(name_in(odd), None, "{odd}");
+        }
     }
 
     /// Agents write the files of a copy, so nothing in it may be run by opening it.

@@ -234,6 +234,7 @@ fn main() {
             open_in_editor,
             editors::editors,
             pick_files,
+            save_picture,
             data_folder,
             starts_with_windows,
             start_with_windows,
@@ -545,6 +546,51 @@ async fn pick_files(app: tauri::AppHandle) -> Vec<String> {
     tauri::async_runtime::spawn_blocking(pick)
         .await
         .unwrap_or_default()
+}
+
+/// Save as for a picture that the page shows. `src`: its address, judged again the way it was to show it. Where it goes is
+/// only what the user picks in the dialog, never something the page says. Gives the name it got; null when they cancel.
+#[tauri::command]
+async fn save_picture(
+    src: tauri::Url,
+    window: WebviewWindow,
+) -> Result<Option<String>, protocol::Problem> {
+    use tauri_plugin_dialog::DialogExt;
+    let no = |text: &str, detail: Option<String>| protocol::Problem {
+        kind: protocol::ProblemKind::Other,
+        text: text.into(),
+        detail,
+    };
+    let save = move || {
+        let (app, data) = (window.app_handle(), place::data());
+        let found = files::picture(&data, src.path(), |task| {
+            app.try_state::<link::Link>()?.task_folder(&data, task)
+        });
+        let (Some((bytes, _)), Some(name)) = (found, files::name_in(src.path())) else {
+            return Err(no("This picture isn't there anymore.", None));
+        };
+        if let Some(seen) = seam(&format!("save {name}")) {
+            return seen.map(|()| Some(name));
+        }
+        let kind = std::path::Path::new(&name)
+            .extension()
+            .and_then(|e| e.to_str());
+        let dialog = app.dialog().file().set_parent(&window);
+        let to = dialog
+            .add_filter("Picture", &[kind.unwrap_or_default()])
+            .set_file_name(&name)
+            .blocking_save_file()
+            .and_then(|p| p.into_path().ok());
+        let Some(to) = to else { return Ok(None) };
+        files::put(&bytes, &to).map_err(|e| {
+            let text = "Savrion can't save it there. Is the file open in another program?";
+            no(text, Some(e.to_string()))
+        })?;
+        Ok(to.file_name().map(|n| n.to_string_lossy().into_owned()))
+    };
+    tauri::async_runtime::spawn_blocking(save)
+        .await
+        .unwrap_or_else(|e| Err(no("The picture couldn't be saved.", Some(e.to_string()))))
 }
 
 #[tauri::command]
