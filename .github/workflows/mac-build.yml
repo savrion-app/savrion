@@ -127,7 +127,7 @@ jobs:
           spctl -a -vv "$APP" || echo "spctl rejected the app, as expected for an ad-hoc build (exit $?)"
       - name: Write the unsigned update list
         env:
-          NEWS: ${{ inputs.news }}
+          NEWS: ${{ inputs.news || 'Test build from GitHub Actions. Not a release.' }}
         run: |
           set -euo pipefail
           news=$(mktemp "$RUNNER_TEMP/news.XXXXXXXX")
