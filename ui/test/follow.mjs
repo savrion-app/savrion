@@ -46,7 +46,8 @@ await withEdge(async (p) => {
   const idle = () => until(p, `!document.querySelector('.send.run')`, 'the end of the turn', 40_000)
   // What a restart needs is written down every 2 seconds.
   const kept = () => until(p, `localStorage.view?.includes('"chat"') && localStorage.world?.includes(JSON.parse(localStorage.view).task)`, 'the place is kept')
-  const gap = () => p.run(`(() => { const b = document.querySelector('[data-chat]'), r = [...b.querySelectorAll('.row[data-i]')].at(-1); return Math.round(r.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom) })()`)
+  // A chat shorter than the view starts at the top and has nothing to follow yet: its end is where it ends.
+  const gap = () => p.run(`(() => { const b = document.querySelector('[data-chat]'), r = [...b.querySelectorAll('.row[data-i]')].at(-1), d = Math.round(r.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom); return d < 0 && b.scrollHeight <= b.clientHeight + 1 ? 0 : d })()`)
   const part = async (name, f, most = 450, turns = 0) => {
     if (only && !name.includes(only)) return
     await p.size(1440, 800); await f(async (g) => {
