@@ -404,6 +404,9 @@ export function Composer(p: Props) {
   const send = async (when: When, answer = false) => {
     if (d.current.damaged) { say('Check your attachments first'); return }
     if (sending.current || pending.has(p.id) || !hasInput()) return
+    // Nothing can go there now. The screen says why at once, and the draft stays as it is: no send waits in between
+    // that would swallow the next Enter or close a menu opened to choose again.
+    if (p.unavailable) { void p.send(d.current.text.trim(), d.current.files, when, false, hold, helper?.id); return }
     const target = destination.current, failures = failedFiles.current
     const word = d.current.files.length || adding.current.size || hold ? null : stops(d.current.text)
     if (word && p.stop && (p.run || p.asks)) {
