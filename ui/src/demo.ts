@@ -475,6 +475,8 @@ let merging = 0, after = 0, mergeNow = async () => {}
 const suggestedChecks: CheckList = { checks: [{ kind: 'test', command: 'pnpm test' }, { kind: 'types', command: 'pnpm run typecheck' }], seconds: 600 }
 // ?ownchecks: the list is saved already. ?slowchecks: each check takes a minute, to see them run.
 let ownChecks: CheckList | null = on('ownchecks') || on('slowchecks') ? { checks: [...suggestedChecks.checks, { kind: 'lint', command: 'pnpm lint --max-warnings 0' }], seconds: 600 } : null
+/// Stop ends the check that runs. As in the engine, the chat has its end first, and only then nothing runs anymore.
+const checksStop = new Set<string>()
 let signing: ((ok: boolean) => void) | null = null
 const chatsOf = chatsDemo({ world, on, events, task, project: (n, f) => project(n, f), ev: (t, b) => void ev(t, b), set, left: (left) => changes({ is: 'old_left', left }), wait })
 let restarted = false
@@ -613,15 +615,14 @@ async function answer(r: Request): Promise<Reply> {
       if (!ownChecks!.checks.length) no('other', 'This project has no checks yet. Add one first.')
       if (t!.running_checks) no('other', 'The checks of this task already run.')
       const list = ownChecks!.checks, x = t!
-      set(x, { running_checks: { commands: list.map((c) => c.command), at: 0, began: now() } })
+      set(x, { running_checks: { commands: list.map((c) => c.command), at: 0, began: now() } }); checksStop.delete(x.id)
       void (async () => {
         for (const [i, c] of list.entries()) {
-          if (!x.running_checks) break
           const step = { id: id('chk'), kind: 'command' as const, title: c.command, why: null, file: null, diff: null, more: [] }
-          const t0 = Date.now(); set(x, { running_checks: { ...x.running_checks, at: i } }); ev(x, { type: 'check.started', data: { step, kind: c.kind } })
+          const t0 = Date.now(); set(x, { running_checks: { ...x.running_checks!, at: i } }); ev(x, { type: 'check.started', data: { step, kind: c.kind } })
           changes({ is: 'delta', task: x.id, chat: x.chat, id: step.id, kind: 'output', add: `> ${c.command}\n` })
-          for (let w = 0; w < (on('slowchecks') ? 60_000 : 1200) && x.running_checks; w += 100) await wait(100)
-          const stopped = !x.running_checks, ok = i === 0 && !stopped, ms = Date.now() - t0
+          for (let w = 0; w < (on('slowchecks') ? 60_000 : 1200) && !checksStop.has(x.id); w += 100) await wait(100)
+          const stopped = checksStop.has(x.id), ok = i === 0 && !stopped, ms = Date.now() - t0
           ev(x, { type: 'check.done', data: { step, kind: c.kind, ok, ms, output: ok ? `> ${c.command}\n\n 12 passed (3.1s)` : `> ${c.command}\n\nsrc/pay/retry.ts:41:9 - error: Expected 2 arguments, but got 1.\n\nFound 1 error.`, full: null, code: stopped ? null : ok ? 0 : 1, ended: stopped ? 'You stopped it.' : null } })
           set(x, { checks: [...x.checks.filter((k) => k.kind !== c.kind), { kind: c.kind, command: c.command, step: step.id, ok, code: ok ? 0 : 1, at: now(), ms, edited_after: false, by: 'user' }] })
           if (stopped) break
@@ -631,7 +632,7 @@ async function answer(r: Request): Promise<Reply> {
       return { is: 'task', task: copyTask(x) }
     }
     case 'task.read': case 'task.tree': case 'task.tree.close': case 'term.open': case 'term.attach': case 'term.input': case 'term.ack': case 'term.resize': case 'term.close': return panel.answer(r, t)!
-    case 'task.checks.stop': if (!t!.running_checks) no('other', 'No checks run for this task.'); set(t!, { running_checks: null }); return done
+    case 'task.checks.stop': if (!t!.running_checks) no('other', 'No checks run for this task.'); checksStop.add(t!.id); return done
     case 'task.move.cancel': if (!t!.moving) no('other', 'No move waits for this task.'); set(t!, { moving: null }); return { is: 'task', task: t! }
     case 'task.move': { if (r.args.agent === t!.agent && (r.args.account ?? '') === (t!.account ?? '')) no('other', 'This task already works with this agent.'); if (r.args.until || r.args.limit) { set(t!, { moving: { agent: r.args.agent, model: r.args.model, at: r.args.until ?? null, limit: r.args.limit ?? null } }); return { is: 'task', task: t! } } const from = t!.agent, called = (k: string, i: string) => ({ id: i, name: accountName(k as 'claude', i) }); ev(t!, { type: 'agent.moved', data: { from, to: r.args.agent, account: t!.account || r.args.account ? { from: called(from, t!.account ?? ''), to: called(r.args.agent, r.args.account ?? '') } : null, model: r.args.model, handover: r.args.handover ?? 'Savrion moved this task to you. What the user asked, in their own words: …', notes: '# Handover notes\n\nThe changed files and the last message of the other agent.' } }); set(t!, { agent: r.args.agent, model: r.args.model, account: r.args.account ?? '' }); return { is: 'task', task: t! } }
     case 'task.stop': { const run = runs.get(t!.id); if (run && !run.stop) { run.stop = true; run.release?.() } else { if (t!.question) ev(t!, { type: 'question.expired', data: { question: t!.question.id } }); ev(t!, { type: 'turn.stopped', data: { ms: 4000, text: null } }); set(t!, { state: 'stopped', question: null }) } return done }

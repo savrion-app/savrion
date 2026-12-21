@@ -751,11 +751,17 @@ async fn a_click_ends_when_what_it_was_about_is_gone() {
             .lines()
             .count()
     };
-    // A look that was going on may end.
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    let before = asked();
-    tokio::time::sleep(Duration::from_millis(1000)).await;
-    assert_eq!(asked(), before);
+    // One look that was going on may end, however slow this computer is. A new one would begin four times a second, so
+    // then it's never quiet for a second.
+    let begun = std::time::Instant::now();
+    loop {
+        let before = asked();
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        if asked() == before {
+            break;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(20), "it still asks");
+    }
     assert!(!kept.exists());
     assert_eq!(h.changes(), []);
 }

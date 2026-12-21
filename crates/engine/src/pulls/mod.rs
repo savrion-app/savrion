@@ -347,6 +347,9 @@ impl Pulls {
                 .get(id)
                 .is_none_or(|k| from.as_ref().is_some_and(|f| *f != k.from))
             {
+                // Removed while this waited for its turn: it would come back in here and on the disk. `forget` comes after
+                // the project is gone, and takes the same lock.
+                e.hub.project(id).ok_or_else(gone)?;
                 all.insert(
                     id.clone(),
                     Known::new(id, from.as_deref().unwrap_or_default()),
@@ -454,6 +457,8 @@ impl Pulls {
         {
             let mut all = lock(&self.all);
             if all.get(id).is_none_or(|k| k.from != from) {
+                // As in `read`.
+                e.hub.project(id).ok_or_else(gone)?;
                 all.insert(id.clone(), Known::new(id, &from));
             }
         }
