@@ -11,7 +11,7 @@ export default function Scheduled({ task, q, busy }: { task: Task; q: Queued; bu
     if (reviewing.current) return
     reviewing.current = true
     try { await (await import('./schedule-review')).release(task, q) }
-    catch { say('Couldn’t open the review. Your message is still here') }
+    catch { say('Couldn’t open the review. Your message is still here', { bad: true }) }
     finally { reviewing.current = false }
   }
   const state = reviewState(task.state, review)

@@ -43,5 +43,5 @@ export async function copyTable(t: Tokens.Table, how: 'excel' | 'chat') {
     if (how === 'chat') await navigator.clipboard.writeText(forChat(rows, t.align))
     else { const x = forExcel(rows, t.align); await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([x.html], { type: 'text/html' }), 'text/plain': new Blob([x.text], { type: 'text/plain' }) })]) }
     say(how === 'excel' ? 'Copied. Paste it in Excel, Word or a mail' : 'Copied as text')
-  } catch { say('Couldn’t copy') }
+  } catch { say('Couldn’t copy', { bad: true }) }
 }

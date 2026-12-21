@@ -200,7 +200,7 @@ export function Quiet({ keys, shut }: Pick<Part, 'keys' | 'shut'>) {
 
 type Saved = { id: string; name: string; text: string }
 const prompts = () => keep.get<Saved[]>('prompts', [])
-const putPrompts = (l: Saved[]) => { if (!keep.set('prompts', l.length ? l : null)) say('There is no room left to keep this') }
+const putPrompts = (l: Saved[]) => { if (!keep.set('prompts', l.length ? l : null)) say('There is no room left to keep this', { bad: true }) }
 const nameOf = (text: string) => { const l = text.trim().split('\n')[0].trim(); return l.length > 48 ? l.slice(0, 47).trimEnd() + '…' : l }
 const fresh = (text = ''): Saved => ({ id: crypto.randomUUID(), name: nameOf(text), text: text.trim() })
 
@@ -293,7 +293,7 @@ export function HoldMenu({ host, close }: { host: Host; close: () => void }) {
   const account = task?.account ? agent?.accounts?.find((x) => x.id === task.account) : agent
   const l = account && fullest(account)
   const put = (d: Date | null) => {
-    if (!d) { say('The clock skips that time. Choose another time.'); return }
+    if (!d) { say('The clock skips that time. Choose another time.', { bad: true }); return }
     host.setHold({ until: d.toISOString(), limit: null, t: `${host.newTask && host.value.agent !== 'fake' ? 'Review' : 'Goes'} at ${localTime(d)}` })
     close()
   }

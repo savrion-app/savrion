@@ -43,7 +43,7 @@ export default function Files({ task, files }: { task: Task; files: FileChange[]
 const wholeOf = (task: Id, path: string) => inCopy(task, path, world.tasks.get(task)?.folder)
 export function addToMessage(task: Id, paths: string[]) {
   const ok = paths.filter((p) => !secret(p)), whole = ok.map((p) => wholeOf(task, p)).filter((p) => p !== null)
-  if (ok.length < paths.length) say('A file with secrets can’t go with a message')
+  if (ok.length < paths.length) say('A file with secrets can’t go with a message', { bad: true })
   if (whole.length) drop.f?.(whole, false)
 }
 
@@ -121,7 +121,7 @@ function Side({ t, task, files, changes, alone }: { t: Tree; task: Task; files: 
     else if (e.key === 'Enter' && q && rows.length) { e.preventDefault(); e.stopPropagation(); pick(Math.max(0, at)); show(rows[Math.max(0, at)]) }
   }
   const items = (r: Row): MenuItem[] => {
-    const l = mine(r), many = l.length > 1, dirty = l.filter((x) => changes.has(x.path)).map((x) => x.path), f = changes.get(r.path), alive = l.filter((x) => !x.gone).map((x) => x.path), fail = (p: Problem) => say(p?.text ?? 'That didn’t work')
+    const l = mine(r), many = l.length > 1, dirty = l.filter((x) => changes.has(x.path)).map((x) => x.path), f = changes.get(r.path), alive = l.filter((x) => !x.gone).map((x) => x.path), fail = (p: Problem) => say(p?.text ?? 'That didn’t work', { bad: true })
     const one: MenuItem[] = many ? [] : [
       ...(r.folder ? [{ t: r.open ? 'Fold' : 'Open', icon: 'folder', do: () => flip(r) } as const] : r.gone || r.link ? [] : [{ t: 'Open', icon: 'eye', r: 'Enter', do: () => show(r) } as const]),
       ...(f ? [{ t: 'Show changes', icon: 'file-diff', do: () => act.change?.(r.path) }, { t: 'Open in Review', icon: 'list-checks', do: () => go({ at: 'review', task: task.id, file: r.path }) }] as const : []),

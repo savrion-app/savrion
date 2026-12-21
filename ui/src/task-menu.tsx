@@ -47,7 +47,7 @@ export function taskItems(ts: Task[]): MenuItem[] {
     // The task's own copy, where the agent works. Your folder is in the project menu.
     one && [
       ...placeRow(t),
-      ...(t.works === 'alone' && !t.folder ? [] : [{ t: t.works === 'folder' ? 'Show the folder in Explorer' : t.works === 'alone' ? 'Show its files in Explorer' : 'Show its copy in Explorer', icon: 'folder', do: () => void shell()?.showFolder({ task: t.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder')) } as const]),
+      ...(t.works === 'alone' && !t.folder ? [] : [{ t: t.works === 'folder' ? 'Show the folder in Explorer' : t.works === 'alone' ? 'Show its files in Explorer' : 'Show its copy in Explorer', icon: 'folder', do: () => void shell()?.showFolder({ task: t.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true })) } as const]),
       { t: 'Copy the title', icon: 'copy', do: () => copy(t.title) },
     ],
     [{ t: deleteWord(ts), icon: 'trash', red: true, r: 'Del', do: () => remove(ts) }],

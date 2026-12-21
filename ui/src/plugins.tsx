@@ -329,7 +329,7 @@ export function Plugins({ item }: { item?: string }) {
     if (id && document.activeElement === document.body) document.querySelector<HTMLElement>(`.pl-screen [data-key="${CSS.escape(id)}"] [role=switch]`)?.focus()
   }, [page])
   // Only the last answer counts, and only for the project you look at.
-  const put = async (f: () => ReturnType<typeof ask>, wrong = (p: Problem) => say(p.text)) => {
+  const put = async (f: () => ReturnType<typeof ask>, wrong = (p: Problem) => say(p.text, { bad: true })) => {
     const mine = ++now.current, from = project
     try {
       const r = await f()

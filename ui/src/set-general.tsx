@@ -55,7 +55,7 @@ function NotificationSounds() {
     const read = () => {
       const request = ++revision.current
       void sounds().then((value) => { if (request === revision.current) show(value) },
-        () => { if (request === revision.current) say('Couldn’t read notification sounds.') })
+        () => { if (request === revision.current) say('Couldn’t read notification sounds.', { bad: true }) })
     }
     const changed = (event: StorageEvent) => { if (event.key === soundChange) read() }
     addEventListener('storage', changed)
@@ -75,7 +75,7 @@ function NotificationSounds() {
       show(saved)
       keep.set(soundChange, saved?.revision)
     } catch {
-      say('Couldn’t save notification sounds. Try again.')
+      say('Couldn’t save notification sounds. Try again.', { bad: true })
       const request = ++revision.current
       try { const latest = await sounds(); if (request === revision.current) show(latest) } catch { /* Keep the last confirmed settings. */ }
     } finally { saving.current = false }

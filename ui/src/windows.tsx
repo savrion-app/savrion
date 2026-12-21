@@ -37,7 +37,7 @@ async function handOver(attempt: number) {
     }
   } catch { /* Leave the draft with this window. */ }
   await send({ do: 'blocked', attempt }).catch(() => {})
-  say('Couldn’t save your draft. Keep this window open and try again.')
+  say('Couldn’t save your draft. Keep this window open and try again.', { bad: true })
 }
 export function hear(h: WinSaid) {
   if (h.is === 'list') {
@@ -58,7 +58,7 @@ export function hear(h: WinSaid) {
       takeBackDraft(h.task)
     } catch {
       const kept = takeBackDraft(h.task, h.draft ?? undefined)
-      say(kept ? 'Your draft is in this window. Keep it open until you can save.' : 'Couldn’t read this draft. Check the message before sending.')
+      say(kept ? 'Your draft is in this window. Keep it open until you can save.' : 'Couldn’t read this draft. Check the message before sending.', { bad: true })
     }
     try { for (const k of ['panel', 'panelW']) localStorage.removeItem(`${k}:${h.task}`) } catch { /* Optional layout preferences. */ }
     const t = world.tasks.get(h.task)
@@ -83,7 +83,7 @@ export async function popOut(id: Id, mouse = false) {
   const now = view(); if ('task' in now && now.task === id) vacate()
   wins.s.fire(); sUi.fire()
   await new Promise((r) => setTimeout(r))
-  await w({ do: 'open', task: id, mouse }).catch(() => { wins.all = wins.all.filter((x) => x.task !== id); wins.s.fire(); go(was); say('This window couldn’t open') })
+  await w({ do: 'open', task: id, mouse }).catch(() => { wins.all = wins.all.filter((x) => x.task !== id); wins.s.fire(); go(was); say('This window couldn’t open', { bad: true }) })
 }
 // Wait before the desktop starts its short close timeout.
 const back = async (then: 'open' | 'beside' | 'nothing') => {

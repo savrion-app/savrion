@@ -80,13 +80,13 @@ async function tauri(): Promise<Link> {
     send(r) { void invoke('send', { m: JSON.stringify(r) }) },
     // Cancel resolves to null. A rejected desktop call may contain a private path or sign-in URL.
     pickFolder: () => invoke<string | null>('plugin:dialog|open', { options: { directory: true } })
-      .catch(() => { say('Couldn’t open the folder picker'); return null }),
+      .catch(() => { say('Couldn’t open the folder picker', { bad: true }); return null }),
     // The window keeps picked and dropped pictures in our own folder first, so they can be shown.
     pickFiles: () => invoke<string[]>('pick_files'),
     picture: (file, task) => address(file, task)?.replace('http://pic.localhost/', pictureRoot) ?? null,
     openUrl: async (url, error) => {
       try { await invoke('plugin:opener|open_url', { url }); return true }
-      catch { if (error !== 'inline') say('Couldn’t open this link'); return false }
+      catch { if (error !== 'inline') say('Couldn’t open this link', { bad: true }); return false }
     },
     showFolder: (at) => invoke('show_in_folder', at),
     openEditor: (at) => invoke('open_in_editor', { ...at, with: keep.get<string | null>('editor', null) }),

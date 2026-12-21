@@ -114,11 +114,11 @@ afterStart(document.getElementById('root')!, () => view().at === 'new', preload,
 requestIdleCallback(() => void import('./motion').then((m) => m.beginMotion()), { timeout: 1000 })
 async function draw() {
   if (!mine && keep.get('draft:interrupted', null)) {
-    try { (await import('./follow-start')).recoverInterrupted() } catch { say('Check the last task before sending again') }
+    try { (await import('./follow-start')).recoverInterrupted() } catch { say('Check the last task before sending again', { bad: true }) }
   }
   createRoot(document.getElementById('root')!).render(<StrictMode><Safe part="whole" name="whole"><App /></Safe></StrictMode>)
 }
 // The screen you left is drawn at once and whole, so its files are read first. That takes a few milliseconds from the disk, and never more than half a second.
 const first = screens.wait?.(view())
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
-void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })
+void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })

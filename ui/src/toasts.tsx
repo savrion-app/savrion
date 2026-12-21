@@ -10,11 +10,12 @@ import { say, speak, sToast, type Told, told, unsay, useCol, useUi, useView, vie
 
 // The small words at the bottom and a merge that counts down. The place they stand in is in frame.tsx.
 
-/// One small text. It goes away by itself, but not while you point at it or stand on its button.
+/// One small text. It goes away by itself, but not while you point at it or stand on its button. An error stays as long as one
+/// with a button.
 function Small({ t }: { t: Told }) {
-  const [held, hold] = useState(false), gone = () => unsay(t.id)
-  useEffect(() => { if (held) return; const i = setTimeout(gone, t.undo || t.act ? 10_000 : 2500 + t.text.length * 45); return () => clearTimeout(i) }, [held, t])
-  return <div className="toast" aria-live={t.mute ? 'off' : undefined} onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}>{t.mark && <span className="toast-m"><Mark s={t.mark} z={16} /></span>}<span dir="auto">{t.text}</span>
+  const [over, setOver] = useState(false), [on, setOn] = useState(false), held = over || on, mark = t.mark ?? (t.bad ? 'warn' : undefined), gone = () => unsay(t.id)
+  useEffect(() => { if (held) return; const i = setTimeout(gone, t.undo || t.act || t.bad ? 10_000 : 2500 + t.text.length * 45); return () => clearTimeout(i) }, [held, t])
+  return <div className="toast" aria-live={t.mute ? 'off' : undefined} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} onFocus={() => setOn(true)} onBlur={() => setOn(false)}>{mark && <span className="toast-m"><Mark s={mark} z={16} /></span>}<span dir="auto">{t.text}</span>
     {t.act && <B h={26} icon={t.act.icon ?? 'retry'} onClick={() => { gone(); t.act!.do() }}>{t.act.t}</B>}
     {t.undo && <B h={26} icon="undo-2" keys="Ctrl Z" onClick={() => { gone(); t.undo!() }}>Undo</B>}<B k="gho" h={26} icon="x" lab="Close" onClick={gone} /></div>
 }
@@ -30,7 +31,7 @@ export function Toast() {
   const was = useRef(new Set<string>()), [done, setDone] = useState<string[]>([]), v = view(), now = merging()
   useEffect(() => {
     // A merge that didn't happen, for example because Savrion closed or a file changed during the check, says why.
-    for (const id of was.current) { const t = world.tasks.get(id); if (t && t.state !== 'merging' && t.state !== 'merged' && t.problem) say(t.problem.text) }
+    for (const id of was.current) { const t = world.tasks.get(id); if (t && t.state !== 'merging' && t.state !== 'merged' && t.problem) say(t.problem.text, { bad: true }) }
     const ready = [...was.current].filter((id) => world.tasks.get(id)?.state === 'merged')
     // A new merge makes the news of the one you undid old.
     for (const x of told) if (x.as === 'merge' && [...world.tasks.values()].some((t) => (t.state === 'merging' || t.state === 'merged') && Date.parse(t.since) > x.at)) unsay(x.id)

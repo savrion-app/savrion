@@ -51,7 +51,7 @@ function inBox(el: Box, right: string[] = []): MenuItem[] {
 }
 function usual(el: Box, a: number, b: number, text: string): MenuItem[] {
   return [
-    ...(text ? [{ t: 'Cut', r: 'Ctrl X', do: () => void navigator.clipboard.writeText(text).then(() => { el.setSelectionRange(a, b); type(el, 'delete') }, () => say('Couldn’t copy')) }, { t: 'Copy', icon: 'copy', r: 'Ctrl C', do: () => copy(text) } as const] : []),
+    ...(text ? [{ t: 'Cut', r: 'Ctrl X', do: () => void navigator.clipboard.writeText(text).then(() => { el.setSelectionRange(a, b); type(el, 'delete') }, () => say('Couldn’t copy', { bad: true })) }, { t: 'Copy', icon: 'copy', r: 'Ctrl C', do: () => copy(text) } as const] : []),
     ...(el.readOnly ? [] : [{ t: 'Paste', r: 'Ctrl V', do: () => void paste(el) }]),
     ...(el.value && text !== el.value ? [{ t: 'Select all', r: 'Ctrl A', do: () => { el.focus(); el.select() } }] : []),
   ].map((x) => ({ icon: x.t === 'Cut' ? 'x' : x.t === 'Paste' ? 'arrow-down' : x.t === 'Select all' ? 'list-checks' : 'copy', ...x }) as MenuItem)

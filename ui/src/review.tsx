@@ -170,7 +170,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const pressed = useRef(false)
   useEffect(() => { pressed.current = false }, [task.state])
   // A Git name asked for afterwards opens its window: Merge is free again, as when the name was missing from the start.
-  const git = useMerge(task, (p) => { pressed.current = false; if (p.detail) { setLate(p); speak(p.text) } else say(p.text) }, undefined, () => { pressed.current = false })
+  const git = useMerge(task, (p) => { pressed.current = false; if (p.detail) { setLate(p); speak(p.text) } else say(p.text, { bad: true }) }, undefined, () => { pressed.current = false })
   const newer = late ?? (ready && !git.needsName ? task.problem : null), fresh = newer?.detail?.split('\n').map((x) => x.trim()).filter(Boolean) ?? []
   const stuck = clashing(task), merge = () => {
     if (!ready || pressed.current) return

@@ -76,15 +76,15 @@ export const KeptAfter = memo(function KeptAfter({ sum, changed }: { sum: (bytes
     const still = bad && await ask({ cmd: 'held.read', args: {} }).then((r) => r.is !== 'held' || r.held.some((x) => x.id === h.id), () => true)
     doing.current.delete(h.id)
     if (bad && still) failed(bad)
-    else { next.current = after; open(h, null); say(bad ? `“${name(h)}” isn’t kept here anymore. It was put back or deleted in the meantime` : done); await again(); changed() }
+    else { next.current = after; open(h, null); say(bad ? `“${name(h)}” isn’t kept here anymore. It was put back or deleted in the meantime` : done, { bad: !!bad }); await again(); changed() }
     setBusy(new Set(doing.current))
   }
   const back = (h: Held, as?: string) => void act(h, () => ask({ cmd: 'held.back', args: { id: h.id, name: as ?? null } }), as ? `It’s back, as “${shownName(as)}”` : `“${name(h)}” is back where it was`, (p) => {
     if (p.kind === 'taken') open(h, { why: as ? `“${shownName(as)}” is there too. Choose another name.` : null })
     else if (as) open(h, { why: p.text })
-    else say(p.text)
+    else say(p.text, { bad: true })
   })
-  const remove = (h: Held) => void act(h, () => ask({ cmd: 'held.delete', args: { id: h.id } }), `“${name(h)}” is deleted for good`, (p) => say(p.text))
+  const remove = (h: Held) => void act(h, () => ask({ cmd: 'held.delete', args: { id: h.id } }), `“${name(h)}” is deleted for good`, (p) => say(p.text, { bad: true }))
   // The rows keep their own drawing, so five hundred of them don't all follow one click.
   const now = useRef({ back, open }); now.current = { back, open }
   const f = useRef({ back: (h: Held, n?: string) => now.current.back(h, n), gone: (h: Held) => setSure(h), stop: (h: Held) => { now.current.open(h, null); requestAnimationFrame(() => [...(box.current?.querySelectorAll<HTMLElement>('[data-held]') ?? [])].find((x) => x.dataset.held === h.id)?.querySelector<HTMLElement>('.held-b button')?.focus()) } }).current

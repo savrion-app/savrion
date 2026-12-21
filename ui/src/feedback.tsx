@@ -38,9 +38,9 @@ export function Feedback({ close }: { close: () => void }) {
   const [d, setD] = useState({ ...was }), [done, setDone] = useState<{ text: string | null } | null>(null), [copied, setCopied] = useState<'text' | 'picture' | null>(null)
   const file = useRef<HTMLInputElement>(null), k = kinds[d.kind], put = (c: Partial<typeof was>) => { Object.assign(was, c); setD({ ...was }) }
   useEffect(() => { if (was.about === null) void system().then((s) => { if (was.about === null) put({ about: `Savrion ${version}, ${s}` }) }) }, [])
-  const add = async (f?: Blob | null) => { if (!f) return; try { const png = await redraw(f); if (was.shot) URL.revokeObjectURL(was.shot.url); put({ shot: { png, url: URL.createObjectURL(png) } }) } catch { say('This picture can’t be opened') } }
-  const copyPicture = () => navigator.clipboard.write([new ClipboardItem({ 'image/png': was.shot!.png })]).then(() => setCopied('picture'), () => say('The picture couldn’t be copied'))
-  const copyText = (t: string) => navigator.clipboard.writeText(t).then(() => setCopied('text'), () => say('The text couldn’t be copied'))
+  const add = async (f?: Blob | null) => { if (!f) return; try { const png = await redraw(f); if (was.shot) URL.revokeObjectURL(was.shot.url); put({ shot: { png, url: URL.createObjectURL(png) } }) } catch { say('This picture can’t be opened', { bad: true }) } }
+  const copyPicture = () => navigator.clipboard.write([new ClipboardItem({ 'image/png': was.shot!.png })]).then(() => setCopied('picture'), () => say('The picture couldn’t be copied', { bad: true }))
+  const copyText = (t: string) => navigator.clipboard.writeText(t).then(() => setCopied('text'), () => say('The text couldn’t be copied', { bad: true }))
   const send = async () => {
     const { url, paste } = linkOf(d.title.trim(), d.text, d.about ?? '')
     // Before the browser comes to the front: a window in the back may not copy.

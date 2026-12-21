@@ -226,7 +226,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       // Formatted too, for Word and mail. Not for a chat as long as a few books, which would stop the window for seconds.
       const html = (t: string) => { try { return t.length < 2e6 && rich.current?.chatHtml(chat.rows.list, who) } catch { return '' } }
       if (!chat.more) { const t = text(), h = html(t); e.clipboardData!.setData('text/plain', t); if (h) e.clipboardData!.setData('text/html', h); done() }
-      else void (async () => { while (chat.more) await new Promise((r) => setTimeout(r, 50)); const t = text(), h = html(t); await (h ? rich.current!.put(t, h) : navigator.clipboard.writeText(t)).then(done, () => say('Couldn’t copy')) })()
+      else void (async () => { while (chat.more) await new Promise((r) => setTimeout(r, 50)); const t = text(), h = html(t); await (h ? rich.current!.put(t, h) : navigator.clipboard.writeText(t)).then(done, () => say('Couldn’t copy', { bad: true })) })()
     }
     const off = () => { if (all2.current) setWhole(false) }
     // What is selected stays drawn, so that a selection survives scrolling.

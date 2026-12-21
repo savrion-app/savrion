@@ -45,7 +45,7 @@ export function PullChange({ change, close, refresh }: { change: ChangePull; clo
   const unsaved = edit && (draft.title !== r.title || draft.text !== r.text)
   const back = () => {
     active.current = false
-    if (unsaved) say('Draft kept in this window. Closing the window will clear it.')
+    if (unsaved) say('Draft kept in this window. Closing the window will clear it.', { bad: true })
     close()
   }
   const save = (d: Draft) => {

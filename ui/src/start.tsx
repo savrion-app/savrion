@@ -24,13 +24,13 @@ import { setUsual, usually } from './works'
 /// restarted. The task may have started all the same, so the message is kept aside as after a crash.
 export async function startMessage(args: Extract<Call, { cmd: 'task.start' }>['args'], hold?: Hold | null) {
   let lost = false
-  const own = (p: Problem) => { if (unanswered(p)) lost = true; else say(p.text) }
+  const own = (p: Problem) => { if (unanswered(p)) lost = true; else say(p.text, { bad: true }) }
   const r = await (async () => {
     if (!hold && scheduledVersion() === null) return tell({ cmd: 'task.start', args }, undefined, own)
     try {
       const call = await (await import('./schedule-review')).review(args, hold ?? null)
       if (call) return tell(call, undefined, own)
-    } catch { say('Couldn’t open the review. Your message is still here') }
+    } catch { say('Couldn’t open the review. Your message is still here', { bad: true }) }
     return null
   })()
   if (lost) say('Savrion restarted while it started this. Your message is kept under New task, so it isn’t sent twice')

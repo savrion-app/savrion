@@ -51,6 +51,17 @@ test('an answer is formatted on the clipboard, and nothing the agent wrote becom
   assert.equal(chat, '<p>You:<br># not a heading<br>&#60;b&#62;</p><p><strong>Bob &#60;b&#62;:</strong></p><h1>Heading</h1>')
 })
 
+test('an error stays next to an ordinary message, and only errors push out errors', async () => {
+  const ui = await load('ui.ts'), now = () => ui.told.map((t) => t.text), clear = () => { for (const t of [...ui.told]) ui.unsay(t.id) }
+  clear(); ui.say('Couldn’t save', { bad: true }); ui.say('Copied'); assert.deepEqual(now(), ['Couldn’t save', 'Copied'])
+  ui.say('Pinned', { undo() {} }); ui.say('Archived', { undo() {} }); assert.deepEqual(now(), ['Couldn’t save', 'Pinned', 'Archived'])
+  ui.say('Moved', { undo() {} }); assert.deepEqual(now(), ['Couldn’t save', 'Archived', 'Moved'])
+  ui.say('Couldn’t save', { bad: true }); assert.deepEqual(now(), ['Archived', 'Moved', 'Couldn’t save'], 'the same error is there once')
+  for (const x of ['b', 'c', 'd']) ui.say(x, { bad: true })
+  assert.deepEqual(now(), ['b', 'c', 'd']); ui.say('Copied'); assert.deepEqual(now(), ['b', 'c', 'd', 'Copied'])
+  ui.say('Getting it', { as: 'new', bad: true }); ui.say('Here it is', { as: 'new' }); assert.ok(!now().includes('Getting it'), 'news about the same thing takes its place'); clear()
+})
+
 let seq = 0
 const e = (type, data = {}, helper = null) => ({ v: 1, seq: ++seq, at: new Date(1e12 + seq * 1000).toISOString(), task: 't', chat: 'c', turn: 1, helper, type, data })
 const step = (id, kind = 'read', o = {}) => ({ id, kind, title: 'a.ts', why: null, more: [], file: null, diff: null, ...o })

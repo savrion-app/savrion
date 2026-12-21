@@ -52,7 +52,7 @@ export async function openNamed(task: Task, named: string, line: number | undefi
   // A change shows more than the file itself, so that comes first. But not when the line stands in another part of the file.
   if (f && (!line || noDiff(f) || (await readDiff(task, f, null).then((d) => d.find(line) >= 0, () => true)))) return show({ path, line, n })
   if (fileIcon(path) === 'image') return whole()
-  await ask({ cmd: 'task.read', args: { task: task.id, path } }).then(whole, (x: Problem) => say(same.length > 1 ? `${count(same.length, 'file')} are called ${shownName(p)}` : x.text))
+  await ask({ cmd: 'task.read', args: { task: task.id, path } }).then(whole, (x: Problem) => say(same.length > 1 ? `${count(same.length, 'file')} are called ${shownName(p)}` : x.text, { bad: true }))
 }
 
 /// That many lines of a file that opened by itself.

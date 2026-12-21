@@ -36,7 +36,7 @@ const answerOf = (chat: Chat) => { const r = chat.rows.list.findLast((r) => r.k 
 async function copyAnswer(t: Task, id: Id) {
   const c = subChat(t, id); await c.load(); const a = answerOf(c)
   if (!a) return say('It hasn’t answered yet')
-  await put(a, true).then(() => say('Its answer is copied'), () => say('Couldn’t copy'))
+  await put(a, true).then(() => say('Its answer is copied'), () => say('Couldn’t copy', { bad: true }))
 }
 
 // ---------- one opened: what it was asked, its steps, its answer
