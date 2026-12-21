@@ -144,7 +144,7 @@ EOF
     put AIDER_EDIT_FORMAT whole
     put AIDER_MAP_TOKENS 1024
     ;;
-  codex-acp)
+  codex-acp|codex-acp-read-only)
     npmi "@openai/codex@$CODEX" "@agentclientprotocol/codex-acp@$CODEX_ACP"
     mkdir -p "$HOME/.codex"
     cat > "$HOME/.codex/config.toml" <<EOF

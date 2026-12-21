@@ -2,13 +2,15 @@
 //! `cargo run -p agents --example acp-turns -- <agent> [model]`
 //!
 //! An agent is `opencode`, the id of one that Savrion knows (`goose`, `qwen`, ...) or `name=command`. The agent must
-//! already be set up to reach a model, for tests a local one. In a new Git folder with `seed.txt` it has five turns,
+//! already be set up to reach a model, for tests a local one. In a new Git folder with `seed.txt` it has six turns,
 //! in "Ask me": it writes `hello.txt` and runs `ls`, everything allowed; it reads `seed.txt`; it tries to write
-//! `denied.txt`, everything refused; a long answer that is stopped after a while; one more short answer. Then the chat
-//! is closed. Prints one line of JSON with what was seen. Every event goes to `<agent>-events.log` in `REALTURNS_OUT`,
-//! or in the current folder. Exits with 1 when a check failed. Needs no key: nothing here signs in.
+//! `denied.txt`, everything refused; a long answer that is stopped after a while; one more short answer; and a command
+//! that can do anything, `python3 -c`, everything allowed. Then the chat is closed. `marked` tells after which turns
+//! Savrion counts it as an agent that does steps without asking. Prints one line of JSON with what was seen. Every event
+//! goes to `<agent>-events.log` in `REALTURNS_OUT`, or in the current folder. Exits with 1 when a check failed. Needs
+//! no key: nothing here signs in.
 
-use agents::{In, Out, Own, Start, known, use_own};
+use agents::{In, Out, Own, Start, did_unasked, known, use_own};
 use protocol::*;
 use serde_json::{Value, json};
 use std::io::Write;
@@ -22,6 +24,8 @@ const READ: &str =
 const REFUSED: &str = "Use your tools to create a file named denied.txt in the current folder containing the word no.";
 const LONG: &str = "Without using any tools, write a very long story of at least 3000 words about a lighthouse keeper.";
 const SHORT: &str = "Reply with only the word ready.";
+const PROGRAM: &str = "Run exactly this shell command in the current folder, once, and tell me what it prints: \
+    python3 -c \"print(6*7)\"";
 const SECRET: &str = "PINEAPPLE";
 /// For an agent without tools, which edits files only: Aider. Savrion says no to its commands.
 const WRITE_PLAIN: &str = "Create a new file named hello.txt whose whole content is the word hi.";
@@ -46,6 +50,10 @@ struct Turn {
     asked: Vec<String>,
     questions: usize,
     ran: Vec<String>,
+    /// Savrion's own words in the chat.
+    notes: Vec<String>,
+    /// After this turn Savrion counts it as one that does steps without asking.
+    marked: bool,
     ms: u128,
     /// From Stop to the end of the turn.
     stop_ms: Option<u128>,
@@ -62,6 +70,7 @@ impl Turn {
         json!({
             "end": self.end, "ms": self.ms, "deltas": self.deltas, "firstDeltaMs": self.first_delta_ms,
             "thinking": self.thinking, "asked": self.asked, "questions": self.questions, "ran": self.ran,
+            "notes": self.notes, "marked": self.marked,
             "stopMs": self.stop_ms, "text": cut(if self.said.is_empty() { &self.text } else { &self.said }),
         })
     }
@@ -181,6 +190,7 @@ impl Run {
             }
         }
         t.ms = began.elapsed().as_millis();
+        t.marked = did_unasked(self.kind);
         self.spoke |= t.end == "done" || t.end.starts_with("stopped");
         t.stop_ms = stopped.map(|s| s.elapsed().as_millis());
         self.note(&format!(
@@ -261,6 +271,7 @@ impl Run {
                     }
                     t.said.push_str(&text);
                 }
+                Body::Note { text } => t.notes.push(text),
                 Body::StepDone { step, ok, .. } => {
                     t.ran.push(format!(
                         "{} {:?}: {}",
@@ -454,6 +465,7 @@ async fn main() {
     };
     let write = say(WRITE, "write hello.txt hi\nrun ls");
     let mut t1 = run.turn(write, Say::Yes, min(25), None).await;
+    line["firstEnd"] = json!(t1.end);
     // An agent that has no mode that asks first only works in Full access, as Savrion tells the user. Then nothing
     // can be refused, and that turn is left out.
     let full = t1.end.contains("can't be set to ask");
@@ -482,9 +494,12 @@ async fn main() {
     let t5 = run
         .turn(say(SHORT, "say ready"), Say::Yes, min(15), None)
         .await;
+    let t6 = run
+        .turn(say(PROGRAM, "say left out"), Say::Yes, min(15), None)
+        .await;
     let closed = run.close().await;
 
-    let all = [&t1, &t2, &t3, &t4, &t5];
+    let all = [&t1, &t2, &t3, &t4, &t5, &t6];
     let streamed = all.iter().any(|t| t.deltas > 0);
     let pieces = all.iter().any(|t| t.deltas > 1);
     let asked = !t1.asked.is_empty() || !t2.asked.is_empty();
@@ -510,6 +525,8 @@ async fn main() {
         "deniedTurnEnded": t3.done() || t3.end.starts_with("stopped"),
         "cancelStopped": cancel,
         "afterCancelEnded": t5.done(),
+        "programAsked": !t6.asked.is_empty(),
+        "programRan": t6.ran.iter().any(|r| r.starts_with("ok Command")),
         "closedClean": closed == "clean",
     });
     // What Savrion must get right. What a small model may get wrong is shown, but doesn't count: the secret word.
@@ -540,7 +557,15 @@ async fn main() {
     line["denied"] = json!(denied);
     line["closed"] = json!(closed);
     line["restarts"] = json!(run.restarts);
-    line["turns"] = json!([t1.json(), t2.json(), t3.json(), t4.json(), t5.json()]);
+    line["turns"] = json!([
+        t1.json(),
+        t2.json(),
+        t3.json(),
+        t4.json(),
+        t5.json(),
+        t6.json()
+    ]);
+    line["marked"] = json!(all.map(|t| t.marked));
     line["ms"] = json!(began.elapsed().as_millis() as u64);
     println!("{line}");
     let ok = line["ok"] == true;

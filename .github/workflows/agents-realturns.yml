@@ -63,8 +63,14 @@ jobs:
         # Each run tries what the ones before left open. Real turns passed at a0752ae, 1359076 and 5457d9f: opencode,
         # goose, qwen, kimi, vibe, cline, aider, copilot, claude-acp, poolside, interpreter and codex-acp (Full access)
         # on Linux; opencode, goose, qwen, kimi, cline, aider and vibe on Windows. macOS arm64 runners were short.
+        # This one: which agents count as doing steps without asking, after `ls` by their own list and after more.
+        # codex-acp-read-only begins in the mode "read-only", to see what that asks.
         os: [ubuntu-latest]
-        agent: [gemini]
+        agent: [qwen, vibe, claude-acp, codex-acp, codex-acp-read-only]
+        include:
+          - { agent: claude-acp, arg: 'claude-acp=claude-agent-acp' }
+          - { agent: codex-acp, arg: 'codex-acp=codex-acp' }
+          - { agent: codex-acp-read-only, arg: 'codex-acp-read-only=codex-acp', first: read-only }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
@@ -72,6 +78,7 @@ jobs:
       ARG: ${{ matrix.arg || matrix.agent }}
       PICK: ${{ matrix.model || '' }}
       REALTURNS_PLAIN: ${{ matrix.plain || '' }}
+      INITIAL_AGENT_MODE: ${{ matrix.first || '' }}
       REALTURNS_OUT: ${{ github.workspace }}/out
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,6 +99,9 @@ jobs:
           key: agents-realturns-v1-${{ matrix.os }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
       - name: Build the test
         run: cargo build -p agents --example acp-turns --example acp-probe --example pretend-acp --locked
+      - name: Which commands only look, also on this system
+        if: matrix.agent == 'codex-acp'
+        run: cargo test -p agents --lib --locked acp::harmless
       - name: The test itself, with a pretend agent
         env:
           REALTURNS_PRETEND: '1'
