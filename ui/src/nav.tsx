@@ -56,7 +56,7 @@ export function OverviewNav() {
   const at = useView().at, on = at === 'overview' || at === 'pulls' || at === 'issues' || at === 'pull', n = waitingTasks().length + world.clashes.filter((c) => !c.first).length
   return <>
     <button type="button" className="nav" onClick={openSearch}><Icon n="search" /><span>Search</span><small>{keyOf('search')}</small></button>
-    <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={toOverview}><OwnIcon n="overview" /><span>Overview</span>{n > 0 && <small className="ov-count" title={n > 99 ? `${n.toLocaleString('en')} need you` : undefined} aria-label={n === 1 ? '1 needs you' : `${n.toLocaleString('en')} need you`}>{n > 99 ? '99+' : n}</small>}</button>
+    <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={toOverview}><OwnIcon n="overview" /><span title="Overview">Overview</span>{n > 0 && <small className="ov-count" title={n > 99 ? `${n.toLocaleString('en')} need you` : undefined} aria-label={n === 1 ? '1 needs you' : `${n.toLocaleString('en')} need you`}>{n > 99 ? '99+' : n}</small>}</button>
     <AutosNav />
   </>
 }
@@ -65,7 +65,7 @@ export function OverviewNav() {
 function AutosNav() {
   useSignal(sAutos)
   const on = useView().at.startsWith('auto'), n = [...autos.values()].filter((a) => a.paused || (a.on && a.fails > 0)).length
-  return <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={() => go({ at: 'autos' })}><Icon n="zap" /><span>Automations</span>{n > 0 && <small className="ov-count au-bad"><Mark s="fail" z={13} />{n} failed</small>}</button>
+  return <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={() => go({ at: 'autos' })}><Icon n="zap" /><span title="Automations">Automations</span>{n > 0 && <small className="ov-count au-bad"><Mark s="fail" z={13} />{n} failed</small>}</button>
 }
 
 // ---------- Search: whether it's open, and the key for it, which work before its own file is read

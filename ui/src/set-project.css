@@ -16,7 +16,7 @@
 .pro-pic { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 16px; background: var(--f) }
 .pro-id { flex: 1 1 320rem; min-width: 0 }
 .set-page .pro-id h2 { display: block; min-height: 0; margin: 0; font-size: 20rem; line-height: 28rem; letter-spacing: -.02em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.pro-path { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 1px 0 0 -6px; padding: 1px 6px; border-radius: calc(6px * var(--rad)); color: var(--s); transition: background-color .16s, color .16s }
+.pro-path { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; max-width: 100%; margin: 1px 0 0 -6px; padding: 1px 6px; border-radius: calc(6px * var(--rad)); color: var(--s); transition: background-color .16s, color .16s }
 .pro-path code { font-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
 .pro-path .i { flex: none; opacity: 0; transition: opacity .16s } .pro-path:hover { background: var(--f); color: var(--t) } .pro-path:hover .i, .pro-path:focus-visible .i { opacity: 1 }
 .pro-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 6px; font-size: 12rem; color: var(--s) }
@@ -34,7 +34,7 @@
 @container set (width < 700rem) {
   .pro-page .block .ln:not(:has(> .tog)) { flex-wrap: wrap }
   .pro-page .block .ln:not(:has(> .tog)) > :last-child:not(.ln-t) { margin-left: 34rem }
-  .pro-page .block .ln > .cmds { max-width: none; justify-content: flex-start }
+  .pro-page .block .ln > .cmds { max-width: calc(100% - 34rem); justify-content: flex-start } /* on its own line, under the words: never wider than that line */
   .pro-acts { margin-left: 0 }
 }
 @media (forced-colors: active) { .pro-hero, .pro-danger { border: 1px solid CanvasText } }

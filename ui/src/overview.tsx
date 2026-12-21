@@ -236,7 +236,7 @@ const Run = memo(({ t, p, menu }: RunProps) => {
 const Merged = memo(({ t, p, menu }: Omit<RunProps, 'tick'>) => (
   <div className="ov-run ov-merged ov-task" data-row={t.id} onContextMenu={right(t, menu)}><button type="button" className="ov-n" data-n onClick={() => openTask(t)}><Name t={t} p={p} /></button>
     <span className="ov-mark"><Mark s={signOf(t.state)} /></span><span className="ov-s">{t.state === 'merged' && t.lines.files ? `${count(t.lines.files, 'file')} in ${intoOf(t)}` : t.lines.files ? `${count(t.lines.files, 'file')} changed` : 'Answered'}</span>
-    <Acts t={t} menu={menu} /><Meta t={t} /><span className="ov-time">{clock(t.since)}</span></div>
+    <Acts t={t} menu={menu} /><Meta t={t} /><span className="ov-time" title={clock(t.since)}>{clock(t.since).split(', ')[0]}</span></div>
 ))
 const Strip = ({ icon, title, text, children, k }: { icon: ReactNode; title: string; text: string; children?: ReactNode; k: string }) => <div className="ov-strip" data-row={k} role="note">{icon}<b title={title}>{title}</b><span title={text}>{text}</span>{children}</div>
 const Head = ({ title, n, end, k }: { title: string; n: number; end?: string; k: string }) => <h2 className="ov-h" data-row={k}><span data-n>{title}</span><em key={n}>{n}</em>{end && <small>{end}</small>}</h2>
