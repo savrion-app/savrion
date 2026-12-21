@@ -218,7 +218,7 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 .set-page .keys kbd { background: var(--r); color: var(--s) } :root[data-theme=light] .set-page .keys kbd { background: var(--h) }
 button.sc:hover kbd { background: var(--f) }
 /* Glass keeps its slider on the row, like every other control; only a very narrow page puts it under the words. */
-.set-page .ln:has(.glass-r) { flex-wrap: nowrap } @container set (width < 640rem) { .set-page .glass-r { width: 160rem } } @container set (width < 420rem) { .set-page .ln:has(.glass-r) { flex-wrap: wrap } }
+.set-page .ln:has(.glass-r) { flex-wrap: nowrap } .set-page .ln:has(.glass-r):has(> small[role=status]) { flex-wrap: wrap } @container set (width < 640rem) { .set-page .glass-r { width: 160rem } } @container set (width < 420rem) { .set-page .ln:has(.glass-r) { flex-wrap: wrap } }
 /* Usage: a fixed lane above the bars for their numbers, so 100% never meets the row above or the name. */
 .set-page .bars { height: 76rem; padding-top: 20rem } .set-page .days + .days { margin-top: var(--sp-3) } .set-page .days > b { align-self: end; padding-bottom: var(--sp-2) }
 /* A short fade under the title bar, so a half row doesn't stop at a hard edge. */

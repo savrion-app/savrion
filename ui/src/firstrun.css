@@ -34,7 +34,7 @@
 /* Like a chat that just began: the message stands right above the line, which takes the place and width of the box. */
 .scroll.fr-w { height: 100%; display: flex; flex-direction: column; justify-content: flex-start; padding-bottom: var(--sp-4) }
 .dock > .fr { margin: 0 0 var(--sp-1) }
-.fr-w > .fr-e { display: flex; justify-content: flex-end; margin-top: var(--sp-1) } .fr-e .b { margin-right: -11px; color: var(--s); font-weight: var(--fw-1) } .fr-e .b:hover { color: var(--t) }
+.fr-w > .fr-e { display: flex; justify-content: flex-end; margin-top: var(--sp-1) } .fr-e .b { margin-right: -11px; color: var(--s); font-weight: var(--fw-1) } html[data-w=narrow] .fr-e .b { margin-right: 0 } .fr-e .b:hover { color: var(--t) }
 /* Meanwhile the start screen keeps your message in its box, out of sight. */
 .start[hidden] { display: none }
 
