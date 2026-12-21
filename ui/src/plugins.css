@@ -125,3 +125,23 @@
 }
 @media (prefers-reduced-motion: reduce) { .pl-orb, .pl-wait i { animation: none } }
 @media (forced-colors: active) { .pl-find, .pl-tabs, .pl-card, .pl-about-c, .pl-add textarea, .pl-add input, .pl-who i { border: 1px solid CanvasText } .pl-tabs [aria-selected=true] { outline: 1px solid Highlight } .pl-screen mark { forced-color-adjust: none } }
+
+/* ---------- the same calm as Settings: one column, rows instead of tinted cards, grey words, no coloured letters ---------- */
+.pl-in { max-width: 700rem; padding-top: var(--sp-6) }
+.pl-open { grid-template-columns: 32rem minmax(0, 1fr) 58rem minmax(0, 130rem) 14rem } .pl-src { display: none } .pl-cols { grid-template-columns: minmax(0, 1fr) }
+.pl-tabs { padding: 2px; border-radius: var(--rd-1) } .pl-tabs button { min-height: 28rem; font-weight: var(--fw-1) } .pl-tabs [aria-selected=true] { background: var(--f) } [data-theme=light] .pl-tabs { background: var(--h) } [data-theme=light] .pl-tabs [aria-selected=true] { background: var(--p) } .pl-tabs [aria-selected=true]::after { display: none }
+.pl-find { min-height: 34rem; border-radius: var(--rd-1) } .pl-find input { font-size: var(--fs-2) }
+.pl-gh h2 { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--d) } .pl-gh h2 small { color: var(--q) } .pl-gh p { font-size: var(--fs-1); color: var(--d) }
+.pl-g, .pl-g + .pl-g { margin-top: var(--sp-8) }
+.pl + .pl { margin-top: 0 } .pl + .pl::before, .pl-card + .pl-card::before { content: ''; position: absolute; left: 10px; right: 10px; top: 0; height: 1px; background: var(--l) } .pl:hover::before, .pl:hover + .pl::before, .pl-card:hover::before, .pl-card:hover + .pl-card::before { opacity: 0 }
+.pl-n b { font-weight: var(--fw-2) } .pl-st { color: var(--d) }
+/* Needs attention: rows like the rest, the sign before the words says what is wrong. */
+.pl-cards { display: block; margin-top: 0 } .pl-card, .pl-card:hover { --bg: none; background: none; border-radius: var(--rd-2); margin: 0 -10px; padding: 0 10px 0 0 } .pl-card:hover { background: var(--h) } [data-theme=light] .pl-card:hover { background: var(--r) }
+.pl-card .pl-open { grid-template-columns: 32rem minmax(0, 1fr); min-height: 56rem; padding-left: 10px } .pl-card .pl-n b .pl-st { color: var(--s); font-weight: var(--fw-1) }
+.pl-card-r .b:not(.gho) { background: none; color: var(--t) } .pl-card-r .b:not(.gho):hover { background: var(--f) }
+/* Letters instead of a logo: one grey, so the real logos are the only colour. */
+.pi.mono, [data-theme=light] .pi.mono { background: var(--f); color: var(--s); font-weight: var(--fw-1) }
+.pi.brand, .pi.brand.ink, [data-theme=light] .pi.brand, [data-theme=light] .pi.brand.ink { background: var(--r) }
+.pl-ti, .pl-teach > div { background: var(--r) } .pl-orb { background: var(--f); color: var(--s); animation: none }
+.pl-demo { padding: 0; background: none; color: var(--d); font-weight: var(--fw-1) }
+.pl-dh h2, .pl-disc h3 { font-size: var(--fs-2); color: var(--d) } .pl-empty h2, .pl-none b { font-size: var(--fs-3) }
