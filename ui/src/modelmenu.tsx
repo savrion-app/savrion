@@ -57,7 +57,7 @@ function AccountLines({ a, p, fixed }: { a: AgentInfo; p: PickAccount; fixed: bo
   const cur = p.of(a.kind)
   return <div className="plan-a" role="radiogroup" aria-label={`Account for ${agentName(a.kind)}`}>{eachAccount(a).map((s) => {
     const id = s.account ?? '', on = id === cur, { u, words } = used(s)
-    return <button key={id} type="button" role="radio" aria-checked={on} data-account={id || 'usual'} title={u ? usageTitle(s) : undefined} className={cx('model acc-o', on && 'on')} onClick={() => { if (!on) p.set(a.kind, id) }}>{u ? <Meter p={u.pct} z={14} tone={u.tone} /> : <Icon n="bot" z={14} className="dim" />}<b>{accountName(a.kind, s.account)}</b><small>{words}</small>{on && <Icon n="check" z={16} />}</button>
+    return <button key={id} type="button" role="radio" aria-checked={on} data-account={id || 'usual'} title={[accountName(a.kind, s.account), u && usageTitle(s)].filter(Boolean).join('\n')} className={cx('model acc-o', on && 'on')} onClick={() => { if (!on) p.set(a.kind, id) }}>{u ? <Meter p={u.pct} z={14} tone={u.tone} /> : <Icon n="bot" z={14} className="dim" />}<b>{accountName(a.kind, s.account)}</b><small>{words}</small>{on && <Icon n="check" z={16} />}</button>
   })}{fixed && <p className="plan-how">With another account this chat starts a new session there, with what was said so far.</p>}</div>
 }
 function HelperModels({ a, helpers }: { a: Seen; helpers: NonNullable<ModelMenuProps['helpers']> }) {
