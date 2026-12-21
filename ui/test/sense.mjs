@@ -26,5 +26,10 @@ await withEdge(async (p) => {
     await box('empty'); await view('Issues'); await until(p, `/No open issues/.test(document.querySelector('main')?.innerText)`, 'nothing open'); assert.ok(!(await has('.iss'))); assert.doesNotMatch(await text('main'), /Newest first|New issue/, 'no project to write one in')
     await box('full'); await view('Issues'); await there('.iss .gh-find'); assert.match(await text('.iss'), /Newest first/)
   })
+  await part('models: only agents that are here, once one is ready', async () => {
+    await box('full&justclaude'); await settings('Models'); assert.deepEqual(await p.run(() => [...document.querySelectorAll('.mod-a')].map((x) => x.getAttribute('aria-label'))), ['Claude Code'])
+    await box('full&codexout'); await settings('Models'); assert.match(await text('.mod-agents'), /Codex[\s\S]*Signed out/, 'signed out is here')
+    await box('empty&noagent'); await settings('Models'); assert.match(await text('.mod-agents'), /Install Codex/, 'with none ready both say how')
+  })
   assert.deepEqual(p.errors, [])
 })

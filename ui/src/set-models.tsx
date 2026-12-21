@@ -24,7 +24,8 @@ function choose(k: AgentKind, c: { model?: string; effort?: Effort }) {
 
 export function Models() {
   const w = useWorld(); useSignal(agentPrefs.s); useSignal(own.s)
-  const last = lastPick(), shown = w.agents.filter((a) => !a.acp || a.acp.on !== false || a.version !== null), next = nextAgent(shown, last)
+  // With an agent that is ready, one that isn't on this computer has nothing to set here. Settings, Agents says how to get it.
+  const last = lastPick(), able = w.agents.some(usable), shown = w.agents.filter((a) => (!a.acp || a.acp.on !== false || a.version !== null) && (!able || a.version !== null || a.found)), next = nextAgent(shown, last)
   return <div className="set-in model-page">
     <Next a={next} last={last} />
     <section className="mod-agents" aria-label="Per agent">
