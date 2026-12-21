@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { until, wait, withEdge } from './edge.mjs'
 
 await withEdge(async (p) => {
-  const more = () => p.run(() => document.querySelector('.block[aria-label="More agents"]')?.innerText ?? '')
+  // The row shows the name; how it starts and how much it asks wait in the row's tooltip, so they count as its text.
+  const more = () => p.run(() => [...document.querySelectorAll('.block[aria-label="More agents"] .agent')].map((r) => [r.innerText, ...[...r.querySelectorAll('[title]')].map((t) => t.title)].join('\n')).join('\n'))
   const calls = () => p.run(() => window.said.filter((r) => r.cmd.startsWith('agent.')).map(({ cmd, args }) => ({ cmd, args })))
   const open = async (q) => {
     await p.open(`?full&still&${q}`, true)
@@ -26,10 +27,10 @@ await withEdge(async (p) => {
   await until(p, 'document.querySelector(".ag.found[data-known=copilot] svg[data-brand=copilot]")', 'the Copilot logo')
   assert.equal(await p.run(() => document.querySelector('.ag.found[data-known=qwen] svg').getAttribute('fill')), '#6950EF')
   const text = await more()
-  assert.match(text, /Copilot CLI\s*copilot --acp --stdio\s*Asks before each step/)
-  assert.match(text, /Grok Build\s*grok agent stdio\s*It can do a step without asking first/)
+  assert.match(text, /Copilot CLI[\s\S]*Asks before each step\. copilot --acp --stdio/)
+  assert.match(text, /Grok Build[\s\S]*It can do a step without asking first\. grok agent stdio/)
   // Aider has no ACP: Savrion runs it itself, and says that it acts without asking.
-  assert.match(text, /Aider\s*aider\s*Acts without asking/)
+  assert.match(text, /Aider[\s\S]*Acts without asking\. aider/)
   assert.ok(await p.run(() => !!document.querySelector('.ag.found[data-known=aider]')))
   assert.deepEqual(await calls(), [], 'nothing starts by looking')
 
