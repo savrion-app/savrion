@@ -90,7 +90,7 @@ function Attention({ it, act }: { it: m.Item; act: Act }) {
     <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
       <PlugIcon name={it.name} runs={m.runsOf(it)} z={36} bare />
       <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span>{' '}<span className="pl-st">{busy ? <><Mark s="work" />{' '}Checking</> : <><Mark s={is === 'failed' ? 'fail' : 'warn'} />{' '}{m.words[is]}</>}</span></b>
-        {' '}<small>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
+        {' '}<small title={(s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : `Type ${shown(s.how)} in a terminal`) : '') + (o?.seen ? ` · ${seenAt(o.seen.at)}` : '')}>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
     </button>
     <span className="pl-card-r">
       {s?.is === 'sign_in' && !o?.stuck ? <B h={28} icon="copy" onClick={() => copy(s.how)}>Copy</B> : <B h={28} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check again'}</B>}
@@ -357,7 +357,7 @@ export function Plugins({ item }: { item?: string }) {
   }
   const scopeButton = <span className="drop down"><B k="gho" aria-label={`Where the switches count: ${project ? where : 'Everywhere'}`} aria-haspopup="menu" aria-expanded={scope} data-opens={scope ? 'on' : undefined} icon={project ? 'folder-git-2' : 'layers'} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setScope(!scope)}><span className="pl-w" title={where}>{project ? where : 'Everywhere'}</span></B>
     {scope && <Menu className="end" label="Where the switches count" close={() => setScope(false)} items={[{ t: 'Everywhere', sub: 'Every project that says nothing else', radio: true, on: !project, do: () => setAt(null) }, null, ...projects.map((p) => ({ t: shownName(p.name), radio: true, on: p.id === project, do: () => setAt(p.id) }))]} />}</span>
-  const title = item ? <nav className="pl-crumb" aria-label="Where you are"><button type="button" onClick={back}>Plugins</button><Icon n="chevron-right" z={14} className="dim" /><h1 title={it ? shownName(it.name) : ''}>{it ? shownName(it.name) : ''}</h1></nav> : <h1>Plugins</h1>
+  const title = item ? <nav className="pl-crumb" aria-label="Where you are"><button type="button" title="Plugins" onClick={back}>Plugins</button><Icon n="chevron-right" z={14} className="dim" /><h1 title={it ? shownName(it.name) : ''}>{it ? shownName(it.name) : ''}</h1></nav> : <h1 title="Plugins">Plugins</h1>
 
   let body: ReactNode
   if (!page) body = bad ? <div className="pl-none" role="alert"><span className="pl-ti"><Icon n="triangle-alert" z={18} /></span><b>The list couldn’t be read</b><p>{bad.text}</p><B onClick={read}>Try again</B></div> : <div className="pl-wait" role="status" aria-label="Reading what Claude Code and Codex have">{[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>
