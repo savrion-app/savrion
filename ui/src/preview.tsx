@@ -22,11 +22,13 @@ import { editAt } from './goto'
 export const writingOf = (t: Task) => (busy(t) && t.now ? t.now.replace(/\\/g, '/') : null)
 export const isNow = (now: string | null, path: string) => !!now && (now === path || now.endsWith('/' + path))
 const isMd = (p: string) => /\.(md|markdown|mdx)$/i.test(p)
+/// A drawing and the text it's written in: it shows as the first, and one press goes to the other.
+const isSvg = (p: string) => /\.svg$/i.test(p)
 
 type Props = { t: Tree; task: Task; open: { path: string; line?: number; n: number }; change?: FileChange; back: boolean; add: () => void }
 export function Preview({ t, task, open, change, back, add }: Props) {
-  const { path, line, n } = open, p = pic(path, task.id), picture = fileIcon(path) === 'image' && shows(p), own = useRef<{ find?: () => void }>({}).current, el = useRef<HTMLElement>(null)
-  const [source, setSource] = useState(t.source.has(path) || !!line), now = isNow(writingOf(task), path), entry = t.dirs.get(up(path))?.find((e) => e.name === base(path)), size = entry?.size ?? null
+  const { path, line, n } = open, p = pic(path, task.id), own = useRef<{ find?: () => void }>({}).current, el = useRef<HTMLElement>(null)
+  const [source, setSource] = useState(t.source.has(path) || !!line), picture = fileIcon(path) === 'image' && shows(p) && !(isSvg(path) && source), now = isNow(writingOf(task), path), entry = t.dirs.get(up(path))?.find((e) => e.name === base(path)), size = entry?.size ?? null
   const close = () => { showFile(task.id, null); requestAnimationFrame(() => document.querySelector<HTMLElement>('.ft-r')?.focus({ preventScroll: true })) }
   useEffect(() => { if (line) setSource(true) }, [n])
   // Enter in the folders goes to the file as soon as it's there.
@@ -39,7 +41,7 @@ export function Preview({ t, task, open, change, back, add }: Props) {
     if (back && e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); close() }
   }}>
     <header>{back && <B k="gho" h={26} icon="arrow-left" lab="Back to all files" onClick={close} />}<Path p={path} />{now && <span className="fp-now" role="status" title={`${who} is writing here`}><Mark s="work" z={12} /><span>{who} is writing here</span></span>}<span className="gap" />
-      {isMd(path) && <B k="gho" h={26} icon={source ? 'eye' : 'file-code'} lab={source ? 'Show as a page' : 'Show the text itself'} onClick={() => { if (source) t.source.delete(path); else t.source.add(path); setSource(!source) }} />}
+      {(isMd(path) || isSvg(path)) && <B k="gho" h={26} icon={source ? 'eye' : 'file-code'} lab={source ? (isSvg(path) ? 'Show as a picture' : 'Show as a page') : 'Show the text itself'} onClick={() => { if (source) t.source.delete(path); else t.source.add(path); setSource(!source) }} />}
       {change && !noDiff(change) && <B k="gho" h={26} onClick={() => act.change?.(path)}>Show changes</B>}
       <B k="gho" h={26} icon="external-link" lab="Open in your editor" onClick={edit} />
       {!medium() && <B k="gho" h={26} icon={tabs.big ? 'minimize' : 'maximize'} lab={tabs.big ? 'Back next to the chat, Esc' : 'Larger'} onClick={() => bigPanel(!tabs.big)} />}

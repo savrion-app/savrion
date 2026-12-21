@@ -49,6 +49,8 @@ export async function openNamed(task: Task, named: string, line: number | undefi
   const files = await ask({ cmd: 'task.files', args: { task: task.id, from: null } }).then((a) => (a.is === 'files' ? a.files : []), () => [])
   const p = named.replace(/\\/g, '/').replace(/^\.\//, ''), same = files.filter((f) => f.path === p || f.path.endsWith('/' + p)), f = same.find((x) => x.path === p) ?? (same.length === 1 ? same[0] : undefined), path = f?.path ?? p
   const show = (o: Opened) => { if (still()) change(o) }, whole = () => { if (still()) { showFile(task.id, path, line); openTab('files', false) } }
+  // A drawing is text too, but it's there to be looked at.
+  if (/\.svg$/i.test(path) && !line && f?.state !== 'removed') return whole()
   // A change shows more than the file itself, so that comes first. But not when the line stands in another part of the file.
   if (f && (!line || noDiff(f) || (await readDiff(task, f, null).then((d) => d.find(line) >= 0, () => true)))) return show({ path, line, n })
   if (fileIcon(path) === 'image') return whole()

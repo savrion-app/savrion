@@ -253,11 +253,19 @@ fn main() {
                 })
                 .filter(|_| get);
                 let response = match found {
-                    Some((bytes, kind)) => tauri::http::Response::builder()
-                        .header("Content-Type", kind)
-                        .header("X-Content-Type-Options", "nosniff")
-                        .header("Cache-Control", "no-store")
-                        .body(bytes),
+                    Some((bytes, kind)) => {
+                        let r = tauri::http::Response::builder()
+                            .header("Content-Type", kind)
+                            .header("X-Content-Type-Options", "nosniff")
+                            .header("Cache-Control", "no-store")
+                            // Only our own page may read what is in it, to copy it.
+                            .header("Access-Control-Allow-Origin", files::OUR_PAGE);
+                        let r = match kind {
+                            files::SVG => r.header("Content-Security-Policy", files::SVG_RULES),
+                            _ => r,
+                        };
+                        r.body(bytes)
+                    }
                     None => tauri::http::Response::builder().status(404).body(vec![]),
                 };
                 if let Ok(response) = response {

@@ -27,7 +27,7 @@ pub fn picture(
         [kind, id, rest @ ..] if kind == "copies" && is_id(id) => (works_in(id)?, rest),
         _ => return None,
     };
-    let kind = kind_of(rest.last()?)?;
+    let kind = shown_as(rest.last()?)?;
     let file = inside(&top, rest)?;
     let open = File::open(&file).ok()?;
     let meta = open.metadata().ok()?;
@@ -116,7 +116,31 @@ const PLAIN: &[&str] = &[
     "jpeg", "gif", "webp", "bmp", "pdf", "docx", "xlsx", "pptx",
 ];
 
-/// A letter, a sheet or a picture has a program of its own. In an editor for code it would only be signs.
+/// Sound and film: their usual program plays them. Not lists such as `.m3u` and not `.wmv` or `.wma`: those can tell a
+/// player to go to an address. A `.zip` isn't here either. Opening it runs nothing, but what is in it lost every mark that
+/// it came from an agent, so one more click on `invoice.pdf.exe` in there would start it without a question. It's only
+/// shown in its folder.
+const MEDIA: &[&str] = &[
+    "mp4", "m4v", "mov", "webm", "mkv", "avi", "mp3", "wav", "m4a", "aac", "ogg", "oga", "opus",
+    "flac",
+];
+
+/// Named as sound or film, but a program inside. Windows goes by the name, other systems can look at what is in it.
+fn is_program(path: &Path) -> bool {
+    let mut start = [0; 4];
+    let read = File::open(path).and_then(|mut f| f.read(&mut start));
+    // What can't be read isn't trusted either.
+    read.is_err()
+        || start.starts_with(b"MZ")
+        || start.starts_with(b"#!")
+        || start == *b"\x7fELF"
+        || matches!(
+            u32::from_be_bytes(start),
+            0xfeed_face | 0xfeed_facf | 0xcefa_edfe | 0xcffa_edfe | 0xcafe_babe
+        )
+}
+
+/// A letter, a sheet, a picture, sound or film has a program of its own. In an editor for code it would only be signs.
 pub fn not_text(found: &Path) -> bool {
     const KINDS: &[&str] = &[
         "png", "jpg", "jpeg", "gif", "webp", "bmp", "pdf", "docx", "xlsx", "pptx",
@@ -124,7 +148,8 @@ pub fn not_text(found: &Path) -> bool {
     found
         .extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| KINDS.contains(&e.to_ascii_lowercase().as_str()))
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|e| KINDS.contains(&e.as_str()) || MEDIA.contains(&e.as_str()))
 }
 
 /// The file when it may open in the program that belongs to it: what `opening` calls plain, and a web page, which a
@@ -160,7 +185,10 @@ pub fn opening(top: &Path, path: &str) -> Option<Opening> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     // Its usual program can be the editor itself, so a file that tells an editor what to run only goes to Notepad.
-    Some(if PLAIN.contains(&kind.as_str()) && !special {
+    // Text that is called sound or film is a list for a player, with addresses in it.
+    let plays =
+        || MEDIA.contains(&kind.as_str()) && !is_program(&found) && !looks_like_text(&found);
+    Some(if (PLAIN.contains(&kind.as_str()) || plays()) && !special {
         Opening::Plain(found)
     } else if !SHORTCUTS.contains(&kind.as_str()) && looks_like_text(&found) {
         Opening::Notepad(found)
@@ -257,7 +285,27 @@ fn is_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// Pictures only. Not SVG: it can hold a program.
+/// What the page may draw. An SVG can hold a program, but not one that runs: the page only draws it in an `<img>`, where a
+/// browser runs nothing and fetches nothing, and `SVG_RULES` says the same to anything that would open its address.
+fn shown_as(name: &str) -> Option<&'static str> {
+    let svg = Path::new(name)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+    if svg { Some(SVG) } else { kind_of(name) }
+}
+pub const SVG: &str = "image/svg+xml";
+/// Goes with every SVG: no program, nothing from elsewhere, and no place of its own.
+pub const SVG_RULES: &str =
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox";
+
+/// Where our own page comes from, as a browser names it. `useHttpsScheme` is off in tauri.conf.json.
+pub const OUR_PAGE: &str = if cfg!(windows) {
+    "http://tauri.localhost"
+} else {
+    "tauri://localhost"
+};
+
+/// Pictures that are kept as a file of their own when you attach them. Not SVG: an agent reads that as the text it is.
 fn kind_of(name: &str) -> Option<&'static str> {
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
     Some(match ext.as_str() {
@@ -400,6 +448,62 @@ mod tests {
     }
 
     #[test]
+    fn sound_and_film_play_and_nothing_else_starts() {
+        let d = tempfile::tempdir().unwrap();
+        let top = d.path();
+        let film = b"\0\0\0\x18ftypmp42";
+        let how = |name: &str, bytes: &[u8]| {
+            fs::write(top.join(name), bytes).unwrap();
+            opening(top, name).unwrap()
+        };
+        for name in ["a.mp4", "B.MP3", "c.wav", "d.webm", "tool.exe.mp3"] {
+            assert!(matches!(how(name, film), Opening::Plain(_)), "{name}");
+            assert!(own_program(top, name).is_some(), "{name}");
+            assert!(not_text(Path::new(name)), "{name}");
+        }
+        // The last ending counts, lists and archives are only pointed at, and so is a program with the name of a song.
+        for name in [
+            "song.mp3.exe",
+            "song.mp3.lnk",
+            "song.mp4.scr",
+            "song.wav.com",
+            "a.wmv",
+            "a.zip",
+            "a.7z",
+            "a.iso",
+            "a.msi",
+            "a.jar",
+        ] {
+            assert!(matches!(how(name, film), Opening::Folder(_)), "{name}");
+            assert!(own_program(top, name).is_none(), "{name}");
+        }
+        for program in [
+            &b"MZ\x90\0\x03"[..],
+            b"\x7fELF\0",
+            b"#!/bin/sh\n\0",
+            b"\xcf\xfa\xed\xfe\0",
+        ] {
+            assert!(
+                matches!(how("evil.mp3", program), Opening::Folder(_)),
+                "{program:?}"
+            );
+        }
+        // A list for a player, with the name of a film.
+        for name in ["list.mp4", "list.m3u"] {
+            assert!(
+                matches!(
+                    how(name, b"#EXTM3U\nhttp://x.example/"),
+                    Opening::Notepad(_)
+                ),
+                "{name}"
+            );
+        }
+        // SVG shows inside Savrion. Outside it, it's only ever text: a browser would run what is in it.
+        assert!(matches!(how("a.svg", b"<svg/>"), Opening::Notepad(_)));
+        assert!(own_program(top, "a.svg").is_none());
+    }
+
+    #[test]
     fn git_by_other_names_stays_closed() {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path();
@@ -496,6 +600,11 @@ mod tests {
             picture(data, "/copies/T1/docs/x.JPG").unwrap().1,
             "image/jpeg"
         );
+        // Drawn as an image, so nothing in it runs.
+        assert_eq!(
+            picture(data, "/copies/T1/x.svg").unwrap(),
+            (b"<svg/>".to_vec(), "image/svg+xml")
+        );
         // A task that works in the project's own folder.
         fs::create_dir_all(data.join("project/art")).unwrap();
         fs::write(data.join("project/art/p.png"), b"png").unwrap();
@@ -504,7 +613,12 @@ mod tests {
             "/copies/T9/../secret.png",
             "/copies/T9/%2e%2e/secret.png",
             "/copies/T1/.env",
-            "/copies/T1/x.svg",
+            "/copies/T1/x.svg.html",
+            "/copies/T1/COM1.png",
+            "/copies/T1/nul",
+            "/copies/T1/%5C%5Cserver%5Cshare%5Cx.png",
+            "/copies/T1//server/share/x.png",
+            "/copies/T1/x.png:evil.png",
             "/copies/T1/../../secret.png",
             "/copies/T1/%2e%2e/%2e%2e/secret.png",
             "/copies/T1/..%5C..%5Csecret.png",
@@ -594,6 +708,7 @@ mod tests {
             ("run.bat", b"@echo off\r\ndel *"),
             ("macro.docm", b"PK\x03\x04\0zip"),
             ("tool.exe", b"MZ\x90\0\x03"),
+            ("song.mp3.lnk", b"L\0\0\0\x01\x14\x02\0"),
             ("home.lnk", b"L\0\0\0\x01\x14\x02\0"),
             ("site.url", b"[InternetShortcut]\r\nURL=file:///C:/x.bat"),
         ] {
@@ -607,7 +722,13 @@ mod tests {
         for text in ["src/app.ts", "run.bat"] {
             assert_eq!(how(text), kind(Opening::Notepad(any())), "{text}");
         }
-        for never in ["macro.docm", "tool.exe", "home.lnk", "site.url"] {
+        for never in [
+            "macro.docm",
+            "tool.exe",
+            "song.mp3.lnk",
+            "home.lnk",
+            "site.url",
+        ] {
             assert_eq!(how(never), kind(Opening::Folder(any())), "{never}");
         }
         // A stream, a folder, a way up and a missing file are refused.

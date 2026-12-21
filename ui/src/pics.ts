@@ -11,8 +11,8 @@ export const home = (folder: string) => { data ??= folder }
 /// Use the engine's original spelling, including the leading backslashes of network shares.
 export const learn = (kept: string) => { const m = /^(.+)\/files\/[A-Za-z0-9]+\/[^/]+$/.exec(slash(kept)); if (m) data = kept.slice(0, m[1].length) }
 
-/// Not SVG: the window refuses it, because it can hold a program.
-const PICTURE = /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i
+/// An SVG too: it's only ever drawn in an `<img>`, where nothing in it runs.
+const PICTURE = /\.(png|jpe?g|gif|webp|bmp|ico|avif|svg)$/i
 const isId = (s: string) => /^[A-Za-z0-9]+$/.test(s)
 /// Only ordinary names: no way up, no drive, no stream, no Git.
 const odd = (p: string) => p === '' || p === '.' || p === '..' || /[\\/:\0]/.test(p) || p.toLowerCase() === '.git'
