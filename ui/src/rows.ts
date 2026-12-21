@@ -44,7 +44,8 @@ export class Rows {
   wait: { attempt: number; next: string | null } | null = null
   /// It sums up the older messages now, which can take minutes.
   sums = false
-  private turnFrom = ''
+  /// When the turn that goes on now began. Empty once it ended.
+  turnFrom = ''
   private segFrom = ''
   private segAt = 0 // rows from here on belong to the piece of work that is busy now
   private commit: string | null = null

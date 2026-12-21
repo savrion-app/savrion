@@ -67,6 +67,7 @@ export class Glide {
     // Only ever up from below: a hole under the last row would look as if the chat let go of its end.
     // The same when the chat got shorter because something below it grew.
     const tail = rows[last - 1], flows = tail?.k === 'say' && tail.live
+    const line = all > 0 && all <= 40 && !flows ? all : 0
     if (all > 40 && all < 900) this.go(win, all)
     else if (flows && all > 0.5 && all <= 40) this.flow(win, all)
     for (const e of win.children as HTMLCollectionOf<HTMLElement>) {
@@ -74,8 +75,9 @@ export class Glide {
       // A row that was still on its way is the last one now, because what stood below it folded into it: it stands at the end at once.
       if (i >= at) { this.runs.get(e)?.a.cancel(); this.runs.delete(e); continue }
       const o = old(i), n = now.get(rows[i].key); if (!o || !n) continue
-      // Only what stands above something that folded. What moves up makes room at once.
-      const d = o.y + o.h - n.y - n.h - all
+      // Only what stands above something that folded. What moves up makes room at once. When all of it moved up a line at once,
+      // this doesn't go up with it first: it glides down from where you saw it.
+      const d = o.y + o.h - n.y - n.h - all + line
       if (d < -24 && d > -900) this.go(e, d)
     }
   }

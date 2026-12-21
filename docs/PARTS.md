@@ -523,7 +523,7 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
 
 ### Text of an agent
 
-`ui/src/md.tsx` draws it, `reader.ts` reads it with marked. `mathin.ts` finds formulas, `math.tsx` draws them with temml as MathML and is only loaded for the first one. `path.ts` says what is a file of the project, for an answer and for the terminal. `table.ts` copies a table. `rich.ts` puts a copied answer on the clipboard as formatted text too: made from the parsed answer with all words escaped, and the plain text stays the Markdown. While an answer arrives, `readOn` leaves out a last line of only `-` or `=`, which would make the line above it a heading. Tests: `test/words.mjs`, `test/safe.mjs` and `test/copy.mjs`.
+`ui/src/md.tsx` draws it, `reader.ts` reads it with marked. `mathin.ts` finds formulas, `math.tsx` draws them with temml as MathML and is only loaded for the first one. `path.ts` says what is a file of the project, for an answer and for the terminal. `table.ts` copies a table. `rich.ts` puts a copied answer on the clipboard as formatted text too: made from the parsed answer with all words escaped, and the plain text stays the Markdown. While an answer arrives, `readOn` leaves out a last line of only `-` or `=`, which would make the line above it a heading. Tests: `test/words.mjs`, `test/safe.mjs` and `test/copy.mjs`. In the last paragraph it also leaves out a sign such as `**` that is the very last thing, and draws code that is still open as code.
 
 ### Automations
 

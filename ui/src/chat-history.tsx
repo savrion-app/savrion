@@ -121,6 +121,8 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   const glide = () => { const you = s.opened !== s.unfolded; s.unfolded = s.opened; s.way.done(win.current!, all, s.a, s.b, (i) => ({ y: s.pre[i] - s.top, h: s.pre[i + 1] - s.pre[i] }), s.stick && !you, s.jump); s.jump = 0 }
   useLayoutEffect(() => {
     if (s.want) void chat.loadOlder()
+    // What stands under the chat can have changed with it, such as the line about the work: one move, not two.
+    s.vh = box.current!.clientHeight
     let more = measure()
     // Opened at the end: it goes on following when the end is still in view, or while the agent works and what you clicked stays in view.
     if (s.held) {

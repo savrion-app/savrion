@@ -1285,14 +1285,17 @@ test('where a task stands: the branch, how far behind, and whether it merges, on
   assert.equal(merge({ behind: 0, github: { pull: 412, merged: false } }), null, 'GitHub says it for a pull request')
   assert.deepEqual(merge({ github: { pull: 412, merged: false }, solve: { stage: 'found', into: 'fix', github: true } }), ['Would clash', 'warn'])
 })
+const all = (t) => JSON.stringify(t, (k, v) => (k === 'links' ? undefined : v))
+/// What `live` may show instead of all of `now`: without the sign that just began at its very end, or with its open code closed.
+const began = (now, live) => { const sign = /(?:^|[\s([{"'“‘—])([*_`]{1,5})$/.exec(now), open = /(?:^|[\s([{"'“‘—*_~|])(`+)[^\s`][^\n]*$/.exec(now); return (sign && live === all(md.blocks(now.slice(0, -sign[1].length)))) || (open && live === all(md.blocks(now.replace(/`+$/, '') + open[1]))) }
 test('an answer that streams in is read the same as when it is whole, though only its end is read again', async () => {
-  const { CODES } = await load('demo-code.ts'), all = (t) => JSON.stringify(t, (k, v) => (k === 'links' ? undefined : v))
+  const { CODES } = await load('demo-code.ts')
   const texts = [...CODES, '> quote\n> more\nlazy\n\n- one\n- two\n\n  inside\n- three\n\nPara\n===\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```js\nconst x = 1\n```\n\ntext with [link][r] here\n\n[r]: https://x.test\n\nafter [r]\n',
     'Intro\n\n$$\na^2\n\nb^2\n$$\n\nThen \\[\nx = 1\n\ny\n\\]\n\nend $x^2$ ok\n\n<pre>\na\n\nb\n</pre>\n\ntail']
   for (const text of texts) for (let n = 1; n <= text.length; n += 3) {
-    // Only a last line of - or = under a paragraph is left out until more comes.
+    // Only a last line of - or = under a paragraph is left out until more comes, and a sign that only just began (the next test).
     const now = text.slice(0, n), whole = all(md.blocks(now)), live = all(md.readLive(now))
-    if (live !== whole) { assert.match(now, /\n[ >]*(-+|=+)[ ]*$/); assert.equal(live, all(md.blocks(now.slice(0, now.lastIndexOf('\n')))), JSON.stringify(now.slice(-60))) }
+    if (live !== whole && !began(now, live)) { assert.match(now, /\n[ >]*(-+|=+)[ ]*$/); assert.equal(live, all(md.blocks(now.slice(0, now.lastIndexOf('\n')))), JSON.stringify(now.slice(-60))) }
   }
 })
 test('a line that only just began never makes a heading of the one above it', () => {
@@ -1305,5 +1308,37 @@ test('a line that only just began never makes a heading of the one above it', ()
   // Code and tables keep every line, and so do headings with #.
   const code = md.readLive('```\na\n-'); assert.equal(code[0].text, 'a\n-'); assert.deepEqual(kinds('| a |\n|---|\n| - |'), ['table']); assert.deepEqual(kinds('Text\n\n# Head'), ['paragraph', 'heading'])
   assert.deepEqual(kinds('Text\n\n---'), ['paragraph', 'hr'])
+})
+test('a sign that only just began never shows, and no other sign is ever lost', () => {
+  const texts = ['Open `src/cart.js` and **keep** it.', 'Files that fit `**/*.ts` and `src/**`, or **/*.ts without code.', 'So a ** b is a power, 2 * 3 * 4 is not, and 5* stays.', '| a | b |\n| - | - |\n| `x` | **y** |\n| * | ` |\n\nAfter **it** ends.',
+    'Run:\n\n```sh\nls *.ts **/*.js `pwd`\n# **no**\n```\n\nThen `done`.', 'Text\n```js\nconst a = `b ${c}`\n```\n', 'A ``b ` c`` and `` ` `` and ***both*** and __init__ and snake_case_ and _it_.', '- **Name**: a `b` c\n- * d\n\n> **Quote** with `code`\n\nEnd **here**',
+    'It isn`t code, ` is a sign, and `this one\nends on the next line` with *more*.', '**`npm run build`** and *`x`*, (**y**) and "`z`" and [`link`](https://x.test/a_b*c).', 'Costs $a * b$ or $$x_1$$ and \\*not\\* \\`code\\` here.', '**Bold\nover lines** and `a|b` | c\n\n* * *\n\n*', 'See [r] and **b `c`**\n\n[r]: https://x.test\n\nafter `[r]` **now**', '`git log --format="%h *" -- **/*.ts` lists them, a*b*c and `a``b` too', 'Use * as a sign\n* one\n* two\n\n1. `a`\n2. **b**\n\n`']
+  const kinds = (t) => t.map((x) => x.type), signs = (t) => t.map((x) => x.raw).join('')
+  for (const text of texts) {
+    const alone = []
+    for (let n = 1; n <= text.length; n++) {
+      const now = text.slice(0, n), whole = md.blocks(now), live = md.readLive(now), l = all(live), msg = JSON.stringify(now.slice(-50))
+      alone.push(l)
+      if (l === all(whole)) continue
+      if (/\n[ >]*(-+|=+)[ ]*$/.test(now)) continue
+      assert.ok(began(now, l), msg)
+      // Only the last block, and only when that is plain text: tables, lists and blocks of code are read as ever.
+      assert.equal(whole.at(-1).type, 'paragraph', msg); assert.deepEqual(kinds(live), kinds(whole).slice(0, live.length), msg); assert.ok(whole.length - live.length < 2, msg)
+      assert.equal(all(live.slice(0, whole.length - 1)), all(whole.slice(0, -1)), msg)
+      // Nothing but signs is left out.
+      const words = (t) => t.map(md.words).join('\n').replace(/[*_`\s]/g, ''); assert.equal(words(live), words(whole), msg)
+    }
+    // Whatever pieces it comes in, and once it has ended every sign is there.
+    let seed = 7; const next = () => (seed = (seed * 48271) % 2147483647)
+    for (let r = 0; r < 60; r++) for (let n = 0; n < text.length;) { n = Math.min(text.length, n + 1 + (next() % (r % 9 + 1))); assert.equal(all(md.readLive(text.slice(0, n))), alone[n - 1], JSON.stringify(text.slice(0, n))) }
+  }
+  const shown = (t) => md.readLive(t).map(md.words).join('|'), inner = (t) => md.readLive(t).at(-1).tokens.map((x) => x.type)
+  assert.equal(shown('Look at **'), 'Look at '); assert.equal(shown('Look at `'), 'Look at '); assert.equal(shown('Done.\n\n**'), 'Done.')
+  assert.deepEqual(inner('Look at `src/ca'), ['text', 'codespan']); assert.equal(shown('Look at `src/ca'), 'Look at src/ca')
+  // Files with stars, a power and a number with a star keep them, and so does all that isn't the last thing.
+  for (const t of ['all **/', 'all **/*.ts', 'a ** b', 'it costs 5*', 'a ** b, a']) assert.equal(shown(t), t)
+  assert.equal(shown('all `**/*.t'), 'all **/*.t'); assert.equal(shown('a ` b'), 'a ` b')
+  // What is drawn as closed code isn't kept for code that never closed (`Block` in md.tsx looks at `raw`).
+  assert.notEqual(md.readLive('Look at `src/ca').at(-1).raw, md.blocks('Look at `src/ca').at(-1).raw); assert.equal(signs(md.readLive('Look at `src/ca`')), 'Look at `src/ca`')
 })
 test('the test server closes', () => vite.close())
