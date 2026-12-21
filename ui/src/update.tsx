@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import './update.css'
 import { Savrion, B, Dialog, Icon, Ring, cx } from './kit/kit'
 import type { Task } from './protocol'
@@ -7,11 +7,14 @@ import { asked, installNow, looking, lookNow, notesOf, openNew, phaseOf, seenPro
 
 /// The one quiet line in the sidebar, and what is new when you click on it. It never opens by itself.
 /// A check or a download Savrion starts by itself stays out of sight, and so does a failure that only has to wait.
+/// It rises when it is new, not again each time the sidebar comes back, as after a narrow window: a rise that hasn't started yet
+/// still holds the line 6px low, over the line below it.
+let risen = ''
 export function UpdateLine() {
   const u = useUpdates(); useSignal(asked.s)
-  if (!u) return null
-  const line = lineOf(u)
-  return line && <button type="button" className={cx('nav upd', line.tone)} aria-haspopup="dialog" onClick={() => openNew()}>
+  const line = u && lineOf(u), t = line?.t ?? '', [known] = useState(() => !!t && t === risen)
+  useEffect(() => { if (t) risen = t }, [t])
+  return line && <button type="button" className={cx('nav upd', line.tone, !known && 'upd-new')} aria-haspopup="dialog" onClick={() => openNew()}>
     {line.mark}<span>{line.t}<small title={line.under}>{line.under}</small></span></button>
 }
 function lineOf(u: Updates): { t: string; under: string; mark: ReactNode; tone?: string } | null {

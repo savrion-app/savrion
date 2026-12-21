@@ -33,7 +33,7 @@
 .upd-link { margin-left: -6px; padding: 0 7px; font-size: 12.5rem; font-weight: 500 }
 
 /* The line in the sidebar. */
-.nav.upd { min-height: 44rem; padding-block: 5px; text-align: left; color: var(--t); animation: rise 260ms var(--ease) } .nav.upd > :is(.i, .upd-orb, .ring) { width: 16rem; margin-inline: -4px } .nav.upd > .upd-orb { width: 24rem; height: 24rem; margin-inline: -4px } .nav.upd > .ring { flex: none; width: 16rem; margin-inline: 0 } .nav.upd > .ring .fill { stroke: var(--ion) }
+.nav.upd { min-height: 44rem; padding-block: 5px; text-align: left; color: var(--t) } .nav.upd-new { animation: rise 260ms var(--ease) } .nav.upd > :is(.i, .upd-orb, .ring) { width: 16rem; margin-inline: -4px } .nav.upd > .upd-orb { width: 24rem; height: 24rem; margin-inline: -4px } .nav.upd > .ring { flex: none; width: 16rem; margin-inline: 0 } .nav.upd > .ring .fill { stroke: var(--ion) }
 .nav.upd > span { line-height: 17rem } .nav.upd small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--s); font-size: 12rem } .nav.upd.upd-warn > .i { margin-inline: 0; color: var(--red) } .nav.upd.upd-calm > .i { margin-inline: 0; color: var(--d) }
 
 /* What is new. */
