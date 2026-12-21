@@ -56,7 +56,8 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   }
   const end = () => s.pre[s.n]
   const find = (y: number) => { let a = 0, b = Math.max(0, s.n - 1); while (a < b) { const m = (a + b + 1) >> 1; if (s.pre[m] <= y) a = m; else b = m - 1 } return a }
-  // A short chat starts at the top, as it will stay: your first message stands where it is, and the answer comes below it.
+  // A short chat starts at the top, as it will stay: your message stands where it is and the answer grows below it.
+  // Once it fills the view, the chat follows its end as before.
   const lead = () => 0
   const range = () => {
     const a = find(s.top - OVER), b = Math.min(s.n, find(s.top + s.vh + OVER) + 1), ch = a !== s.a || b !== s.b
