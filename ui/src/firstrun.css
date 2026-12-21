@@ -17,6 +17,8 @@
 .fr-c > small { color: var(--d); font-size: 12.5rem; white-space: nowrap }
 .fr-c.opt { padding-right: 3px; background: color-mix(in srgb, var(--r) 40%, transparent) } .fr-c.opt > b { color: var(--s); font-weight: 400 } .fr-c.opt .fr-l { opacity: .7 }
 .fr-c.opt > .b { margin-left: 2px; color: var(--s); border-radius: 999px } .fr-c.opt > .b:hover { color: var(--t) }
+/* With less motion they come all at once. One after the other, a short fade could still be half done when someone reads them. */
+@media (prefers-reduced-motion: reduce) { .fr-a { animation-delay: 0s !important } }
 /* Ready after you did something: a purple light passes over it once. */
 .fr-c { position: relative; isolation: isolate }
 .fr-c.now::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(100deg, transparent 15%, color-mix(in srgb, var(--ion) 45%, transparent) 50%, transparent 85%) 0 0 / 300% 100%, color-mix(in srgb, var(--ion) 16%, transparent); animation: fr-sweep 1400ms var(--ease) both }
