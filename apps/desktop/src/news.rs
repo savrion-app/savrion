@@ -1458,7 +1458,17 @@ mod tests {
             assert_eq!(c.chosen(&answer), Some(answer.clone()));
         }
         // A bare verb doesn't say which question, so it answers none.
-        for other in ["", "Allow", "allow", "deny", "allow|a", "open", "quit", "allow_task", "allow|a|other"] {
+        for other in [
+            "",
+            "Allow",
+            "allow",
+            "deny",
+            "allow|a",
+            "open",
+            "quit",
+            "allow_task",
+            "allow|a|other",
+        ] {
             assert_eq!(c.chosen(other), None, "{other}");
         }
         // Where the system has no buttons, the question says where to answer, once.
@@ -1515,10 +1525,21 @@ mod tests {
         assert_eq!(cards.of("a"), Some(7));
         cards.put(7, asked("a", "q2"));
         assert_eq!(cards.chosen(&7, "allow|a|q1"), None, "the question before");
-        assert_eq!(cards.chosen(&7, "allow|b|q9"), None, "another card's button");
-        assert_eq!(cards.chosen(&9, "allow|a|q2"), None, "a number of somebody else");
+        assert_eq!(
+            cards.chosen(&7, "allow|b|q9"),
+            None,
+            "another card's button"
+        );
+        assert_eq!(
+            cards.chosen(&9, "allow|a|q2"),
+            None,
+            "a number of somebody else"
+        );
         assert_eq!(cards.chosen(&7, CLICK).as_deref(), Some("open|a"));
-        assert_eq!(cards.chosen(&7, "allow|a|q2").as_deref(), Some("allow|a|q2"));
+        assert_eq!(
+            cards.chosen(&7, "allow|a|q2").as_deref(),
+            Some("allow|a|q2")
+        );
         for again in ["allow|a|q2", "deny|a|q2", CLICK] {
             assert_eq!(cards.chosen(&7, again), None, "{again}: a second click");
         }

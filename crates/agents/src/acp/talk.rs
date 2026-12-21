@@ -1043,7 +1043,12 @@ impl Talk {
         self.emit(Out::Skills {
             // A name with a space or a line break would put words of its own in the message.
             skills: all
-                .filter(|s| s.name.len() > 1 && !s.name.contains(|c: char| c.is_whitespace() || c.is_control()))
+                .filter(|s| {
+                    s.name.len() > 1
+                        && !s
+                            .name
+                            .contains(|c: char| c.is_whitespace() || c.is_control())
+                })
                 .collect(),
         });
     }

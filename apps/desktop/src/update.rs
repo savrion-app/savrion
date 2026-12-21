@@ -25,12 +25,12 @@ mod source;
 #[cfg(any(unix, test))]
 mod swap;
 
+#[cfg(unix)]
+pub use deb::ROOT;
 #[cfg(windows)]
 pub use mend::mend;
 #[cfg(unix)]
 pub use swap::{FINISH, finish};
-#[cfg(unix)]
-pub use deb::ROOT;
 
 #[cfg(windows)]
 use crate::hidden;

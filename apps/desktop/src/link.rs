@@ -489,7 +489,9 @@ async fn connect(app: &tauri::AppHandle) -> Pipe {
                     .buttons(buttons)
                     .show(move |open| {
                         if open {
-                            let _ = done.opener().open_path(folder.to_string_lossy(), None::<&str>);
+                            let _ = done
+                                .opener()
+                                .open_path(folder.to_string_lossy(), None::<&str>);
                         }
                         done.exit(0)
                     });

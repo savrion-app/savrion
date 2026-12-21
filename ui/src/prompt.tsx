@@ -296,6 +296,8 @@ const PROGRAMS = 'A program that goes on after the answer is above the message b
 /// start of the message, so the list stays short. With words behind it, only a new name for the chat is taken: with any other
 /// words it is a message, and "/delete the old files" must never delete the chat.
 type Does = Cmd & { names: string[] }
+/// These change the chat itself. A command of your own with the same name goes before them.
+const YOURS = new Set(['archive', 'delete', 'pin'])
 function does(t: Task | undefined, words: string): Does[] {
   const page = (names: string, page: SetPage, t: string, s: string, icon: Picture): Does => ({ id: 'does ' + page, names: names.split(' '), t, s, icon, do: () => go({ at: 'settings', page }) })
   const answer = t && lastAnswer(t), stops = t && stoppable(t)
@@ -347,8 +349,10 @@ const uses = () => keep.get<Record<string, number>>('menu-uses', {})
 
 function Commands({ at, host, keys, shut }: Part) {
   const used = useMemo(uses, []), q = fold(at.q.trim()), [word, ...more] = q.split(/\s+/), first = at.from === 0 && !at.bare, words = more.length ? at.q.trim().replace(/^\S+\s+/, '') : ''
-  const own = first && word.length > 1 ? does(host.task ? world.tasks.get(host.task) : undefined, words).filter((d) => d.names.some((n) => (words ? n === word : n.startsWith(word)))) : []
-  const exact = own.some((d) => d.names.includes(word)), note = first && !exact ? noteOf(host.value.agent, word) : null
+  // With words behind the cursor it is a message too: whoever mends a word in "/delete the old files" doesn't delete the chat.
+  const last = !host.text.slice(endOf(at)).trim(), yours = new Set(agentCommands(host).map((s) => fold(s.name.slice(1))).filter((n) => YOURS.has(n)))
+  const own = first && last && word.length > 1 ? does(host.task ? world.tasks.get(host.task) : undefined, words).filter((d) => d.names.some((n) => !yours.has(n) && (words ? n === word : n.startsWith(word)))) : []
+  const exact = own.some((d) => d.names.includes(word)), says = first && !exact && !yours.has(word) ? noteOf(host.value.agent, word) : null, note = says === BEGUN && (words || !last) ? null : says
   // Behind the name of an agent's command come its words, and Enter sends them.
   if (!note && !exact && /\s/.test(at.q.trimStart()) && agentCommands(host).some((s) => fold(s.name.slice(1)) === word)) return null
   const all: Cmd[] = note ? [{ id: 'note', t: `/${word}`, s: note, icon: 'terminal', do: () => { host.swap(0, endOf(at), ''); say(note) } }] : commands(at, host)

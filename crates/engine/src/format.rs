@@ -110,7 +110,9 @@ fn inferred(data: &Path) -> Result<Value, String> {
     };
     match marker(&data.join(COPY)) {
         Ok(Some(copy)) => match copy["format"].as_u64() {
-            Some(n) if n >= from_list => made(n, &copy["by"], format!("{COPY} says {n}, and {how}")),
+            Some(n) if n >= from_list => {
+                made(n, &copy["by"], format!("{COPY} says {n}, and {how}"))
+            }
             Some(n) => Err(format!("{COPY} says {n}, but {how}")),
             None => Err(format!("{COPY} is damaged too")),
         },
@@ -183,7 +185,10 @@ pub fn repair(data: &Path, mine: u64, version: &str) -> Result<Option<String>, S
     let Some(how) = kept.as_ref().and_then(|k| k["inferred"].as_str()) else {
         return Ok(None);
     };
-    let n = kept.as_ref().and_then(|k| k["format"].as_u64()).unwrap_or(1);
+    let n = kept
+        .as_ref()
+        .and_then(|k| k["format"].as_u64())
+        .unwrap_or(1);
     let size = std::fs::metadata(file(data)).map_or(0, |m| m.len());
     let now = serde_json::json!({ "format": n, "by": version });
     computer::save(&file(data), now.to_string().as_bytes()).map_err(|e| e.to_string())?;
@@ -395,7 +400,13 @@ mod tests {
     const ROW_1: &str = r#"{"v":1,"task":{"task":{"id":"t1","queue":[{"id":"q","text":"hi"}]},"extra":{"turn":1}}}"#;
 
     /// Empty, zeros, cut off, a BOM, bytes that aren't text: what a power cut or a damaged disk leaves.
-    const BROKEN: [&[u8]; 5] = [b"", &[0; 64], b"{\"form", b"\xEF\xBB\xBF{\"format\":1}", b"\xFF\xFE\x00"];
+    const BROKEN: [&[u8]; 5] = [
+        b"",
+        &[0; 64],
+        b"{\"form",
+        b"\xEF\xBB\xBF{\"format\":1}",
+        b"\xFF\xFE\x00",
+    ];
 
     fn with_list(rows: &[&str]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
@@ -415,12 +426,19 @@ mod tests {
             assert_eq!(newer(data, FORMAT, "candidate"), None, "{broken:?}");
             assert_eq!(older(data, FORMAT), Some(1), "it gets a backup first");
             let said = repair(data, FORMAT, "candidate").unwrap().unwrap();
-            assert!(said.contains("format 1") && said.contains("nothing that format 1 lacks"), "{said}");
+            assert!(
+                said.contains("format 1") && said.contains("nothing that format 1 lacks"),
+                "{said}"
+            );
             assert_eq!(
                 std::fs::read_to_string(file(data)).unwrap(),
                 r#"{"by":"candidate","format":1}"#
             );
-            assert_eq!(newer(data, 1, "0.1.0"), None, "the first beta opens it again");
+            assert_eq!(
+                newer(data, 1, "0.1.0"),
+                None,
+                "the first beta opens it again"
+            );
             assert_eq!(repair(data, FORMAT, "candidate"), Ok(None), "once");
         }
     }
@@ -428,7 +446,9 @@ mod tests {
     #[test]
     fn a_damaged_marker_of_format_2_data_is_written_again() {
         let task = |task: &str, extra: &str, more: &str| {
-            format!(r#"{{"v":1,"task":{{"task":{{"id":"t9"{task}}},"extra":{{"turn":1{extra}}}{more}}}}}"#)
+            format!(
+                r#"{{"v":1,"task":{{"task":{{"id":"t9"{task}}},"extra":{{"turn":1{extra}}}{more}}}}}"#
+            )
         };
         let second = [
             task(r#","send":"s1""#, "", ""),
@@ -440,7 +460,11 @@ mod tests {
             // Cut off by the same power cut.
             r#"{"v":1,"task":{"task":{"id":"t9","send":"s1","que"#.to_owned(),
             task(r#","queue":[{"id":"q","schedule":{"at":1}}]"#, "", ""),
-            task("", r#","kept":[{"queue":[{"id":"q","schedule":{"at":1}}]}]"#, ""),
+            task(
+                "",
+                r#","kept":[{"queue":[{"id":"q","schedule":{"at":1}}]}]"#,
+                "",
+            ),
         ];
         for row in &second {
             let dir = with_list(&[ROW_1, row]);
@@ -449,14 +473,21 @@ mod tests {
             assert_eq!(older(data, FORMAT), None, "{row}: no change, no backup");
             let said = repair(data, FORMAT, "candidate").unwrap().unwrap();
             assert!(said.contains("format 2"), "{row}: {said}");
-            assert!(newer(data, 1, "0.1.0").is_some(), "{row}: the first beta keeps its hands off");
+            assert!(
+                newer(data, 1, "0.1.0").is_some(),
+                "{row}: the first beta keeps its hands off"
+            );
         }
         // What the user wrote isn't a name of a field, also in a line that is cut off.
         let dir = with_list(&[r#"{"v":1,"task":{"task":{"id":"t9","title":"say \"send\": x"#]);
         std::fs::write(file(dir.path()), "").unwrap();
         assert_eq!(older(dir.path(), FORMAT), Some(1));
         // Empty values are what format 1 leaves out too.
-        let dir = with_list(&[&task(r#","send":null"#, r#","removing":[]"#, r#","scheduled":[]"#)]);
+        let dir = with_list(&[&task(
+            r#","send":null"#,
+            r#","removing":[]"#,
+            r#","scheduled":[]"#,
+        )]);
         std::fs::write(file(dir.path()), "").unwrap();
         assert_eq!(older(dir.path(), FORMAT), Some(1));
     }
@@ -466,11 +497,19 @@ mod tests {
         let dir = with_list(&[ROW_1]);
         let data = dir.path();
         keep(data, FORMAT, "candidate").unwrap();
-        assert_eq!(std::fs::read(data.join(COPY)).unwrap(), std::fs::read(file(data)).unwrap());
+        assert_eq!(
+            std::fs::read(data.join(COPY)).unwrap(),
+            std::fs::read(file(data)).unwrap()
+        );
         std::fs::write(file(data), "").unwrap();
         // The list alone would say 1.
         assert_eq!(older(data, FORMAT), None);
-        assert!(repair(data, FORMAT, "candidate").unwrap().unwrap().contains("format 2"));
+        assert!(
+            repair(data, FORMAT, "candidate")
+                .unwrap()
+                .unwrap()
+                .contains("format 2")
+        );
         // A newer version's copy: this one says so and changes nothing.
         keep(data, FORMAT + 1, "future").unwrap();
         std::fs::write(file(data), [0u8; 4]).unwrap();
@@ -504,7 +543,10 @@ mod tests {
             assert!(repair(data, FORMAT, "candidate").is_err());
             assert!(keep(data, FORMAT, "candidate").is_err());
             assert_eq!(std::fs::read(file(data)).ok().as_deref(), before);
-            assert_eq!(std::fs::read_to_string(data.join(COPY)).unwrap(), newer_copy);
+            assert_eq!(
+                std::fs::read_to_string(data.join(COPY)).unwrap(),
+                newer_copy
+            );
         }
     }
 
@@ -515,7 +557,11 @@ mod tests {
         keep(data, FORMAT, "candidate").unwrap();
         std::fs::remove_file(file(data)).unwrap();
         assert_eq!(newer(data, FORMAT, "candidate"), None);
-        assert_eq!(older(data, FORMAT), None, "format 2 data isn't taken for format 1");
+        assert_eq!(
+            older(data, FORMAT),
+            None,
+            "format 2 data isn't taken for format 1"
+        );
         assert_eq!(repair(data, FORMAT, "candidate"), Ok(None));
         keep(data, FORMAT, "candidate").unwrap();
         assert!(newer(data, 1, "0.1.0").is_some());

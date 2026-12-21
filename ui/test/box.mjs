@@ -129,6 +129,7 @@ await withEdge(async (p) => {
     await again('/rename'); await shows(); assert.match(await on(), /^Rename/); await p.key('Enter'); await until(p, `document.activeElement?.matches('input.rename')`, 'the name'); await p.key('Escape'); await wait(80)
     await again('/rename Vite, the new one'); await shows(); assert.match(await on(), /Vite, the new one/); await p.key('Enter'); await until(p, `document.querySelector('h1')?.title === 'Vite, the new one'`, 'the new name'); assert.equal(await box(), '')
     await again('/delete the old files'); await wait(150); assert.equal(await p.run(() => document.querySelector('.pmt')), null, 'a message is no command')
+    await again(' the old files'); await p.key('Home'); await type('/delete'); await wait(150); assert.ok(!(await p.run(() => document.querySelector('.pmt')?.innerText ?? '')).includes('Delete this chat'), 'with words behind the cursor it is a message too')
     await again('see /delete'); await wait(150); assert.ok(!(await p.run(() => document.querySelector('.pmt')?.innerText ?? '')).includes('Delete this chat'), 'only at the start')
     await again('/review'); await shows(); assert.match(await on(), /changes|^\/review/); assert.ok(!(await list()).some((x) => /^Review/.test(x)))
     for (const [t, says, there] of [['/schedule', /^Automations/, 'Automations'], ['/usage', /^Usage/, 'Usage'], ['/keymap', /^Shortcuts/, 'Shortcuts'], ['/mcp', /^Plugins/, 'Plugins']]) {

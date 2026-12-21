@@ -342,12 +342,24 @@ mod tests {
         // A list of somebody else for their own bytes.
         let mut text = String::from_utf8(list.clone()).unwrap();
         text = text.replace("0.2.0", "0.3.0");
-        assert!(refused(&sent(text.as_bytes(), DEB), &keys, MINE), "changed list");
-        assert!(refused(&sent(&list, DEB), &["00".repeat(64)], MINE), "another key");
+        assert!(
+            refused(&sent(text.as_bytes(), DEB), &keys, MINE),
+            "changed list"
+        );
+        assert!(
+            refused(&sent(&list, DEB), &["00".repeat(64)], MINE),
+            "another key"
+        );
         assert!(refused(&sent(&list, DEB), &[], MINE), "no key");
         // An old version with holes in it, signed at the time, and a list for another kind of file.
-        assert!(refused(&sent(&list, DEB), &keys, (0, 2, 0)), "the same version");
-        assert!(refused(&sent(&list, DEB), &keys, (0, 10, 0)), "an older one");
+        assert!(
+            refused(&sent(&list, DEB), &keys, (0, 2, 0)),
+            "the same version"
+        );
+        assert!(
+            refused(&sent(&list, DEB), &keys, (0, 10, 0)),
+            "an older one"
+        );
         let (keys, list) = signed_list("0.2.0", "linux-x64", DEB);
         assert!(refused(&sent(&list, DEB), &keys, MINE), "another platform");
         // Not even a list.
@@ -362,7 +374,10 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         fs::write(d.path().join("savrion.deb"), "somebody's").unwrap();
         assert!(receive(&mut &sent(&list, DEB)[..], d.path(), &keys, MINE).is_err());
-        assert_eq!(fs::read(d.path().join("savrion.deb")).unwrap(), b"somebody's");
+        assert_eq!(
+            fs::read(d.path().join("savrion.deb")).unwrap(),
+            b"somebody's"
+        );
     }
 
     #[cfg(unix)]

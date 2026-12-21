@@ -390,13 +390,29 @@ mod unix {
             let mut most: libc::c_int = 0;
             let mut size = size_of::<libc::c_int>();
             let mut ask = [libc::CTL_KERN, libc::KERN_ARGMAX];
-            if libc::sysctl(ask.as_mut_ptr(), 2, (&raw mut most).cast(), &mut size, null_mut(), 0) != 0 {
+            if libc::sysctl(
+                ask.as_mut_ptr(),
+                2,
+                (&raw mut most).cast(),
+                &mut size,
+                null_mut(),
+                0,
+            ) != 0
+            {
                 return None;
             }
             let mut all = vec![0u8; most.max(0) as usize];
             let mut size = all.len();
             let mut ask = [libc::CTL_KERN, libc::KERN_PROCARGS2, id as libc::c_int];
-            if libc::sysctl(ask.as_mut_ptr(), 3, all.as_mut_ptr().cast(), &mut size, null_mut(), 0) != 0 {
+            if libc::sysctl(
+                ask.as_mut_ptr(),
+                3,
+                all.as_mut_ptr().cast(),
+                &mut size,
+                null_mut(),
+                0,
+            ) != 0
+            {
                 return None;
             }
             all.truncate(size);
@@ -414,7 +430,12 @@ mod unix {
         for _ in 0..count {
             parts.next()?;
         }
-        Some(parts.take_while(|p| !p.is_empty()).map(<[u8]>::to_vec).collect())
+        Some(
+            parts
+                .take_while(|p| !p.is_empty())
+                .map(<[u8]>::to_vec)
+                .collect(),
+        )
     }
 
     #[cfg(target_os = "macos")]
@@ -439,7 +460,6 @@ mod unix {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::choice::{List, Run, Seen, chosen, mark_of};
@@ -461,7 +481,10 @@ mod tests {
     }
 
     fn ends(runs: &[Run], now: &[Seen]) -> Vec<u32> {
-        chosen(runs, HERE, now, 50, None).iter().map(|p| p.id).collect()
+        chosen(runs, HERE, now, 50, None)
+            .iter()
+            .map(|p| p.id)
+            .collect()
     }
 
     #[test]
@@ -505,10 +528,7 @@ mod tests {
         ];
         assert_eq!(ends(&runs(&["old"]), &now), [101]);
         // And nothing older than the one that leads.
-        let now = [
-            seen(100, 100, 1000, Some(&old)),
-            seen(90, 100, 999, None),
-        ];
+        let now = [seen(100, 100, 1000, Some(&old)), seen(90, 100, 999, None)];
         assert_eq!(ends(&runs(&["old"]), &now), [100]);
     }
 
@@ -522,7 +542,11 @@ mod tests {
             seen(101, 100, 1001, None),
         ];
         for made_up in ["theirs", "theirs.10.2b", "", ".", "theirs.10"] {
-            assert_eq!(ends(&runs(&[made_up]), &now), Vec::<u32>::new(), "{made_up}");
+            assert_eq!(
+                ends(&runs(&[made_up]), &now),
+                Vec::<u32>::new(),
+                "{made_up}"
+            );
         }
         assert_eq!(chosen(&runs(&["theirs"]), "10.2b", &now, 50, None).len(), 2);
     }
@@ -543,8 +567,18 @@ mod tests {
         let text = serde_json::to_string(&list).unwrap();
         assert_eq!(text, r#"{"runs":[{"id":"a"}]}"#);
         assert_eq!(serde_json::from_str::<List>(&text).unwrap(), list);
-        for damaged in ["", "\0\0\0", r#"{"runs":[{"id":"#, "{}", r#"{"runs":[7]}"#, "[]x"] {
-            assert!(serde_json::from_str::<List>(damaged).is_err(), "{damaged:?}");
+        for damaged in [
+            "",
+            "\0\0\0",
+            r#"{"runs":[{"id":"#,
+            "{}",
+            r#"{"runs":[7]}"#,
+            "[]x",
+        ] {
+            assert!(
+                serde_json::from_str::<List>(damaged).is_err(),
+                "{damaged:?}"
+            );
         }
     }
 
@@ -552,14 +586,16 @@ mod tests {
     /// `sleep`: macOS doesn't show the environment of its own programs.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
-    #[allow(clippy::zombie_processes, reason = "what is left on purpose is the test")]
+    #[allow(
+        clippy::zombie_processes,
+        reason = "what is left on purpose is the test"
+    )]
     fn programs_of_a_crashed_engine_end_at_the_next_start() {
         use super::unix::{VAR, all, end_old, one, place};
         use std::process::{Child, Stdio};
         use std::time::{Duration, Instant};
         const ROLE: &str = "SAVRION_TEST_LEFTOVER_ROLE";
-        const NAME: &str =
-            "leftovers::tests::programs_of_a_crashed_engine_end_at_the_next_start";
+        const NAME: &str = "leftovers::tests::programs_of_a_crashed_engine_end_at_the_next_start";
         let again = |role: &str, mark: Option<&str>| -> Child {
             let mut c = crate::job::command(std::env::current_exe().unwrap());
             let c = c.as_std_mut();
@@ -638,7 +674,10 @@ mod tests {
     /// such as the browser that a sign-in opened. Engine and sleeper are this test, started again in another role.
     #[cfg(windows)]
     #[tokio::test]
-    #[allow(clippy::zombie_processes, reason = "the sleeper is left on purpose, and the test ends it")]
+    #[allow(
+        clippy::zombie_processes,
+        reason = "the sleeper is left on purpose, and the test ends it"
+    )]
     async fn agents_end_when_the_engine_is_killed_and_a_browser_does_not() {
         use std::io::{BufRead, Write};
         use std::process::Stdio;

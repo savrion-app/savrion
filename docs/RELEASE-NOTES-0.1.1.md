@@ -49,7 +49,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 - In a long test run, open chat files stay bounded, and stopping the engine now takes under a second (it took about 40 s after 150 deleted tasks).
 - The first start with 5,000 chats and no index went from a median of 24.7 s to 4.7 s on one busy test PC.
 - A merge can now clean up a lock left by a Git that was stopped halfway.
-- If Savrion’s engine crashes on Mac or Linux, its next start ends what the agents left running. Windows already did this.
+- If Savrion’s engine crashes on Mac or Linux, programs that an agent started can go on running. On Windows they end with it.
 - If a power cut damages the file that says which version saved your chats, Savrion repairs it when your data makes clear what it was. Otherwise it stops, changes nothing and tells you what to do.
 - If Savrion stops while you send a message, a card tells you what happened to it and offers one next step.
 
