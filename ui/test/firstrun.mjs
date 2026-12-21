@@ -180,6 +180,24 @@ await withEdge(async (p) => {
     }
   })
 
+  // What Settings would have changed: the engine tells the new list of agents.
+  const agentsNow = (f) => p.run(`(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o); if (r.t !== 'snapshot') return r; window.structuredClone = copy; const { agents } = r.snapshot; (${f})(agents); return { t: 'changes', changes: [{ is: 'agents', agents }] } }; window.restart() })()`)
+  await test('its account or agent was removed: it says so, goes nowhere by itself, and you choose another', async () => {
+    await open('empty&accounts'); await press('[aria-label^=Model]', ''); await until(p, () => document.querySelector('[data-account=acc-client]'), 'the Client account'); await press('[data-account=acc-client]', ''); await p.key('Escape')
+    await until(p, () => document.querySelector('.fr:not([hidden]) .fr-a'), 'not ready'); await asks(); await send('for Client only'); await waits()
+    await agentsNow("(l) => { const c = l.find((a) => a.kind === 'codex'); c.accounts = c.accounts.filter((x) => x.id !== 'acc-client') }")
+    await until(p, has('The Codex account for this message was removed'), 'it says so'); await wait(300); assert.deepEqual(await asked('task.start'), [], 'not to another account by itself'); assert.equal((await bubble()).t, 'for Client only')
+    await press('.dock .fr-a button', 'Choose another'); await until(p, () => document.querySelector('.fr-d'), 'the choice')
+    const l = await p.run(() => [...document.querySelectorAll('.fr-d .fr-dr')].map((r) => r.querySelector('b').innerText)); assert.ok(l.includes('Codex') && l.some((t) => /^Claude Code, .*Work/.test(t)), l.join(' | '))
+    await p.run(() => [...document.querySelectorAll('.fr-d .fr-dr')].find((r) => /^Claude Code, .*Work/.test(r.innerText)).querySelector('.fr-x button').click())
+    await started(); assert.deepEqual((await asked('task.start')).map((r) => [r.agent, r.account, r.text]), [['claude', 'acc-work', 'for Client only']])
+    // An agent that you added: first only off, and then removed.
+    await open('empty&signedout'); await send('for my own agent'); await waits(); await p.run(() => { const l = JSON.parse(localStorage.early); l[0].agent = 'acp:my-agent'; localStorage.early = JSON.stringify(l) })
+    await p.open('?empty&keep', true); await until(p, has('My agent was removed'), 'it says so'); await asks(); await wait(300); assert.deepEqual(await asked('task.start'), [])
+    await agentsNow("(l) => { const o = l.find((a) => a.kind === 'opencode'); l.push({ ...o, kind: 'acp:my-agent', found: true, version: null, acp: { ...o.acp, name: 'My agent', command: 'my-agent', on: false, preset: null } }) }")
+    await until(p, has('Your message goes once My agent is on'), 'it can be turned on'); assert.deepEqual(await asked('task.start'), [])
+  })
+
   // While it starts, the box for more is a draft like any other.
   const more = () => p.run(() => document.querySelector('.box.waits textarea')?.value ?? null), starts = () => until(p, () => document.querySelector('.box.waits textarea'), 'it starts')
   await test('typed while it starts: there again after another chat, and after the window restarts', async () => {

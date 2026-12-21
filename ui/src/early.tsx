@@ -3,7 +3,7 @@ import { accountOf, asAccount } from './accounts'
 import { tell, unanswered } from './ask'
 import { giveBack, isReady } from './composer'
 import { Chips } from './files'
-import { AgentsAtStart } from './firstrun'
+import { AgentsAtStart, Removed } from './firstrun'
 import { ToastSlot } from './frame'
 import { helperModels } from './helper-model'
 import { AgentLogo, B } from './kit/kit'
@@ -170,7 +170,9 @@ export function Early({ id }: { id: Id }) {
   if (w.tried) return <Starting key={id} text={w.text} files={w.files} at={w.began ?? w.at} kind={w.agent} kept={w.follow} follow={{
     write: (t) => { w.follow = t; save() }, begin: () => { if (g) g.writing ??= new Promise((yes) => { g.end = yes }) }, end: () => { g?.end?.(); if (g) g.writing = g.end = undefined },
   }} />
-  const use = (agent: AgentKind) => { change(w, { agent, account: accountOf(agent, w.project), model: null, effort: null, helper: undefined, problem: undefined }); check() }
+  // Only once the engine has looked: right after it starts its list is empty.
+  const a = world.all.find((x) => x.kind === w.agent), noAccount = !!a && !!w.account && !a.accounts?.some((x) => x.id === w.account), gone = world.ready && !!world.all.length && (!a || noAccount)
+  const use = (agent: AgentKind, account = accountOf(agent, w.project)) => { change(w, { agent, account, model: null, effort: null, helper: undefined, problem: undefined }); check() }
   return <div className="chat" data-part="chat">
     <div className="chat-mid loading"><div className="scroll fr-w">{w.edit ? <Edit key={id} w={w} files={w.edit} /> : <>
       <div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={w.files} />{w.text}</div></div></div>
@@ -178,7 +180,7 @@ export function Early({ id }: { id: Id }) {
     <div className="dock"><ToastSlot />{w.problem ? <div className="fr"><div className="fr-a" role="status">
       <span className="fr-l"><AgentLogo a={w.agent} z={20} /></span><span className="fr-t"><b>Your message didn’t go</b><small>{w.problem}</small></span>
       <span className="fr-x"><B k="pri" h={30} onClick={() => { change(w, { problem: undefined }); check() }}>Send again</B></span></div></div>
-      : <AgentsAtStart key={w.agent} chosen={w.agent} account={w.account} waiting use={use} />}</div>
+      : gone ? <Removed agent={w.agent} account={noAccount} use={use} /> : <AgentsAtStart key={w.agent} chosen={w.agent} account={w.account} waiting use={use} />}</div>
   </div>
 }
 /// Your message in its own place, to change it. It goes when you're done, never halfway.
