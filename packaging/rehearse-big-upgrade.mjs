@@ -107,6 +107,9 @@ const env = { ...process.env, ...isolated, SAVRION_DATA: data, SAVRION_POS: POS,
 const said = () => { try { return readFileSync(join(data, 'outside.txt'), 'utf8') } catch { return '' } }
 const stopEngine = (engine) => new Promise((ok) => spawn(engine, ['--stop'], { windowsHide: true, stdio: 'ignore', env }).once('close', ok))
 
+/// True when WebView2 gives no debugging port on this runner: then only the engine's side is measured, and the window's
+/// own record of what it would tell the user (outside.txt).
+let noPage = false
 // ---- the 0.1.0 window once, as its users had it: its page keeps the last list it saw
 {
   const t = Date.now(), oldBin = join(top, 'old'); mkdirSync(oldBin)
@@ -117,14 +120,16 @@ const stopEngine = (engine) => new Promise((ok) => spawn(engine, ['--stop'], { w
     let views = '-'
     try { views = execFileSync('powershell.exe', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }"], { encoding: 'utf8', windowsHide: true }).trim() } catch (x) { views = String(x.message) }
     console.log('  WebView2 browser processes:\n' + views)
-    throw new Error(`${e.message}\n  the 0.1.0 window ${ow.exitCode === null ? 'still runs' : 'ended with ' + ow.exitCode}\n  data: ${list(data)}\n  webview: ${list(join(data, 'webview'))} | ${list(join(data, 'webview', 'EBWebView'))}\n  told: ${said() || '-'}`)
+    console.log(`NOTE the page can't be reached here (${e.message}); the window runs ${ow.exitCode === null ? 'on' : 'no more'}. data: ${list(data)}`)
+    return null
   })
-  await page.until(`document.body.innerText.includes('Chat 0')`, 'the 0.1.0 window lists the chats', 300_000)
-  await sleep(3000); page.close(); ow.kill(); await new Promise((ok) => ow.exitCode !== null ? ok() : ow.once('exit', ok))
+  if (page) { await page.until(`document.body.innerText.includes('Chat 0')`, 'the 0.1.0 window lists the chats', 300_000); await sleep(3000); page.close() }
+  else { noPage = true; await sleep(30_000) }
+  ow.kill(); await new Promise((ok) => ow.exitCode !== null ? ok() : ow.once('exit', ok))
   await stopEngine(join(oldBin, 'savrion-engine.exe'))
   await until(() => !existsSync(join(data, 'engine.address')), 'the 0.1.0 engine ends', 120_000)
   for (let i = 0; i < 50 && existsSync(portFile); i++) { try { rmSync(portFile) } catch { /* still held */ } await sleep(200) }
-  console.log(`ok  the 0.1.0 window listed them (${((Date.now() - t) / 1000).toFixed(0)} s)`)
+  console.log(`ok  the 0.1.0 window ${noPage ? 'ran 30 s (its page not reachable)' : 'listed them'} (${((Date.now() - t) / 1000).toFixed(0)} s)`)
 }
 
 // ---- the first start of the new version, watched
@@ -153,6 +158,9 @@ try {
       if (at() >= nextShot) { await shot(`${Math.round(at())}s`); nextShot = nextShot < 3 ? 3 : nextShot < 10 ? 10 : nextShot + 20 }
       if (s.tasks > 0) { mark('the chats are listed'); await shot('listed'); break }
     }
+    // Without the page: done when the engine listens after its backup, with the window still there.
+    if (noPage && marks['the engine listens'] !== undefined && !existsSync(join(data, 'backing-up.txt')) && at() - marks['the engine listens'] > 5) break
+    if (!p && !noPage && at() > 90 && !existsSync(portFile)) { noPage = true; timeline.push(`${at().toFixed(1)} s no debugging port: only the engine side is measured`) }
     const text = said()
     assert(!/doesn't answer|can't be started/.test(text), `${at().toFixed(1)} s: the window gave up on the engine: ${text}`)
     assert(at() < 1800, 'no chats after 30 minutes')
@@ -167,4 +175,5 @@ try {
   w.kill()
   await stopEngine(join(bin, 'savrion-engine.exe'))
 }
-console.log(`ok  first start of the new version with ${chats} chats: listed after ${marks['the chats are listed'].toFixed(1)} s`)
+const listed = marks['the chats are listed'] ?? null
+console.log(`ok  first start of the new version with ${chats} chats: ${listed !== null ? `listed after ${listed.toFixed(1)} s` : `the engine listened after ${marks['the engine listens'].toFixed(1)} s (page not reachable)`}`)

@@ -165,10 +165,14 @@ jobs:
           Get-ChildItem env: | Where-Object Name -match 'WEBVIEW2|EDGE' | ForEach-Object { Write-Host "env $($_.Name)=$($_.Value)" }
           # On this runner WebView2 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (its browser started without them), so the
           # tests couldn't reach the page. Its own policy for savrion.exe does the same, on this disposable runner only.
-          $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item -Path $policy -Force | Out-Null
-          New-ItemProperty -Path $policy -Name 'savrion.exe' -Value '--remote-debugging-port=0 --disable-background-networking' -PropertyType String -Force | Out-Null
-          Write-Host "WebView2 arguments for savrion.exe: $((Get-ItemProperty $policy).'savrion.exe')"
+          # An elevated program (as on this runner) may skip the user's settings, so the machine's too.
+          foreach ($policy in 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments', 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments') {
+            New-Item -Path $policy -Force | Out-Null
+            New-ItemProperty -Path $policy -Name 'savrion.exe' -Value '--remote-debugging-port=0 --disable-background-networking' -PropertyType String -Force | Out-Null
+            Write-Host "WebView2 arguments for savrion.exe in ${policy}: $((Get-ItemProperty $policy).'savrion.exe')"
+          }
+          $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          Write-Host "Elevated: $admin"
           foreach ($k in 'HKLM:\SOFTWARE\Policies\Microsoft', 'HKCU:\SOFTWARE\Policies\Microsoft', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft') {
             Get-ChildItem $k -Recurse -ErrorAction SilentlyContinue | Where-Object Name -match 'Edge|WebView' | ForEach-Object { $key = $_; $v = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue; Write-Host "policy $($key.Name): $(($key.Property | ForEach-Object { "$_=$($v.$_)" }) -join ', ')" }
           }
@@ -229,10 +233,14 @@ jobs:
           Get-ChildItem env: | Where-Object Name -match 'WEBVIEW2|EDGE' | ForEach-Object { Write-Host "env $($_.Name)=$($_.Value)" }
           # On this runner WebView2 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (its browser started without them), so the
           # tests couldn't reach the page. Its own policy for savrion.exe does the same, on this disposable runner only.
-          $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item -Path $policy -Force | Out-Null
-          New-ItemProperty -Path $policy -Name 'savrion.exe' -Value '--remote-debugging-port=0 --disable-background-networking' -PropertyType String -Force | Out-Null
-          Write-Host "WebView2 arguments for savrion.exe: $((Get-ItemProperty $policy).'savrion.exe')"
+          # An elevated program (as on this runner) may skip the user's settings, so the machine's too.
+          foreach ($policy in 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments', 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments') {
+            New-Item -Path $policy -Force | Out-Null
+            New-ItemProperty -Path $policy -Name 'savrion.exe' -Value '--remote-debugging-port=0 --disable-background-networking' -PropertyType String -Force | Out-Null
+            Write-Host "WebView2 arguments for savrion.exe in ${policy}: $((Get-ItemProperty $policy).'savrion.exe')"
+          }
+          $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          Write-Host "Elevated: $admin"
           foreach ($k in 'HKLM:\SOFTWARE\Policies\Microsoft', 'HKCU:\SOFTWARE\Policies\Microsoft', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft') {
             Get-ChildItem $k -Recurse -ErrorAction SilentlyContinue | Where-Object Name -match 'Edge|WebView' | ForEach-Object { $key = $_; $v = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue; Write-Host "policy $($key.Name): $(($key.Property | ForEach-Object { "$_=$($v.$_)" }) -join ', ')" }
           }
@@ -347,10 +355,14 @@ jobs:
           Get-ChildItem env: | Where-Object Name -match 'WEBVIEW2|EDGE' | ForEach-Object { Write-Host "env $($_.Name)=$($_.Value)" }
           # On this runner WebView2 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (its browser started without them), so the
           # tests couldn't reach the page. Its own policy for savrion.exe does the same, on this disposable runner only.
-          $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item -Path $policy -Force | Out-Null
-          New-ItemProperty -Path $policy -Name 'savrion.exe' -Value '--remote-debugging-port=0 --disable-background-networking' -PropertyType String -Force | Out-Null
-          Write-Host "WebView2 arguments for savrion.exe: $((Get-ItemProperty $policy).'savrion.exe')"
+          # An elevated program (as on this runner) may skip the user's settings, so the machine's too.
+          foreach ($policy in 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments', 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments') {
+            New-Item -Path $policy -Force | Out-Null
+            New-ItemProperty -Path $policy -Name 'savrion.exe' -Value '--remote-debugging-port=0 --disable-background-networking' -PropertyType String -Force | Out-Null
+            Write-Host "WebView2 arguments for savrion.exe in ${policy}: $((Get-ItemProperty $policy).'savrion.exe')"
+          }
+          $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          Write-Host "Elevated: $admin"
           foreach ($k in 'HKLM:\SOFTWARE\Policies\Microsoft', 'HKCU:\SOFTWARE\Policies\Microsoft', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft') {
             Get-ChildItem $k -Recurse -ErrorAction SilentlyContinue | Where-Object Name -match 'Edge|WebView' | ForEach-Object { $key = $_; $v = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue; Write-Host "policy $($key.Name): $(($key.Property | ForEach-Object { "$_=$($v.$_)" }) -join ', ')" }
           }
@@ -423,10 +435,14 @@ jobs:
           Get-ChildItem env: | Where-Object Name -match 'WEBVIEW2|EDGE' | ForEach-Object { Write-Host "env $($_.Name)=$($_.Value)" }
           # On this runner WebView2 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (its browser started without them), so the
           # tests couldn't reach the page. Its own policy for savrion.exe does the same, on this disposable runner only.
-          $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item -Path $policy -Force | Out-Null
-          New-ItemProperty -Path $policy -Name 'savrion.exe' -Value '--remote-debugging-port=0 --disable-background-networking' -PropertyType String -Force | Out-Null
-          Write-Host "WebView2 arguments for savrion.exe: $((Get-ItemProperty $policy).'savrion.exe')"
+          # An elevated program (as on this runner) may skip the user's settings, so the machine's too.
+          foreach ($policy in 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments', 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments') {
+            New-Item -Path $policy -Force | Out-Null
+            New-ItemProperty -Path $policy -Name 'savrion.exe' -Value '--remote-debugging-port=0 --disable-background-networking' -PropertyType String -Force | Out-Null
+            Write-Host "WebView2 arguments for savrion.exe in ${policy}: $((Get-ItemProperty $policy).'savrion.exe')"
+          }
+          $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          Write-Host "Elevated: $admin"
           foreach ($k in 'HKLM:\SOFTWARE\Policies\Microsoft', 'HKCU:\SOFTWARE\Policies\Microsoft', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft') {
             Get-ChildItem $k -Recurse -ErrorAction SilentlyContinue | Where-Object Name -match 'Edge|WebView' | ForEach-Object { $key = $_; $v = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue; Write-Host "policy $($key.Name): $(($key.Property | ForEach-Object { "$_=$($v.$_)" }) -join ', ')" }
           }
