@@ -66,7 +66,8 @@ export function setupDemo({ on, id, wait, no, set, ev, send, outputs }: Tools) {
         case 'project.setup': if (on('refuse')) no('other', 'Savrion can’t read this project now.'); return { is: 'setup', setup: structuredClone(s) }
         case 'project.setup.set': s.saved = r.args.setup; s.changed = []; for (const [k, f] of answers) if (k) f('saved'); return { is: 'setup', setup: structuredClone(s) }
         case 'task.answer': { const f = t && t.setup?.ask?.question === r.args.question ? answers.get(t.id) : undefined; if (!f) return null; f(r.args.given[0].answers[0]); return { is: 'done' } as Reply }
-        case 'task.setup.run': if (t!.state === 'working') part(t!, { waits: true }); else void go(t!, t!.setup!.list); return { is: 'task', task: structuredClone(t!) }
+        // As in the engine: also while the agent waits for an answer, its turn isn't over.
+        case 'task.setup.run': if (['starting', 'working', 'question'].includes(t!.state)) part(t!, { waits: true }); else void go(t!, t!.setup!.list); return { is: 'task', task: structuredClone(t!) }
         case 'task.setup.stop': if (t!.setup?.waits && !r.args.step) part(t!, { waits: false }); else stops.add(r.args.step ?? t!.id); return { is: 'task', task: structuredClone(t!) }
         default: return null
       }

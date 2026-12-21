@@ -564,7 +564,8 @@ impl Fake {
         {
             let gate = std::path::Path::new(&data).join("wait-for-desk");
             let end = tokio::time::Instant::now() + Duration::from_secs(60);
-            while gate.try_exists().map_err(|_| Halt::Stop)? {
+            // While Windows deletes a file, looking at it is refused. Only "not found" says that it's gone.
+            while gate.try_exists().unwrap_or(true) {
                 let now = tokio::time::Instant::now();
                 if now >= end {
                     return Err(Halt::Stop);
