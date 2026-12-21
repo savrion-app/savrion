@@ -184,3 +184,4 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 .set-more > summary::-webkit-details-marker { display: none } .set-more > summary:hover { background: var(--h); color: var(--t) }
 .set-more > summary .tw { transition: rotate var(--dur-1) var(--ease) } .set-more[open] > summary .tw { rotate: 90deg }
 .set-more-b { display: grid; gap: var(--sp-2); padding: var(--sp-1) 0 var(--sp-2); max-width: 72ch; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty } .set-more-b p { margin: 0 }
+.res-top { margin-bottom: var(--sp-2) } .res-top > h2 { margin: 0 } .res-cpu { font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums } .res-h { margin-bottom: var(--sp-4) }

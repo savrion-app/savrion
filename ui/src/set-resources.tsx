@@ -27,12 +27,11 @@ export function Resources() {
   const full = !!disk && disk.size > 0 && disk.free < disk.size * 0.05 && held > 0
   const asleep = live.filter((t) => !load.has(t.id)).length
   return <div className="set-in res">
-    <h2>Agents on this computer</h2>
+    <div className="block-h res-top"><h2>Agents on this computer</h2><span className="res-cpu">Processor {Math.round(r.cpu)}%</span></div>
     <div className="res-h">
     <div className="res-bar" role="img" aria-label={`Savrion and its agents use ${bytes(sum)}, other programs ${bytes(other)}, and ${bytes(r.free)} is free`}>{r.loads.filter((l) => l.memory).sort((a, b) => b.memory - a.memory).map((l) => <i key={l.task ?? 'own'} style={{ width: pct(l.memory) }} title={`${l.task ? w.tasks.get(l.task)?.title ?? 'A task' : 'Savrion itself'}, ${bytes(l.memory)}`} />)}<u style={{ width: pct(other) }} title={`Other programs, ${bytes(other)}`} /></div>
-      <span><b>{bytes(sum)}</b> of {bytes(r.memory)} of memory</span>
+      <span title={`Savrion and its agents in colour, other programs in grey. ${bytes(r.free)} is free`}><b>{bytes(sum)}</b> of {bytes(r.memory)} of memory</span>
     </div>
-    <p className="res-k" title={`Savrion and its agents in the accent colour, other programs in grey. ${bytes(r.free)} is free`}><span>Processor {Math.round(r.cpu)}% in use</span></p>
     <div className="tab" role="table" aria-label="Tasks">
       <div role="row" className="tab-h"><span role="columnheader">Task</span><span role="columnheader">State</span><span role="columnheader">Memory</span><span role="columnheader">Processor</span><span role="columnheader">Disk</span></div>
       {live.filter((t) => idle || load.has(t.id)).map((t) => { const l = load.get(t.id); return <Fragment key={t.id}><button type="button" role="row" className="tab-r" title={`Open ${t.title}`} onClick={() => openTask(t)}><span role="cell"><AgentLogo a={t.agent} z={15} /><b>{t.title}</b></span><span role="cell"><Mark s={l || t.state !== 'answered' ? signOf(t.state) : 'idle'} />{l ? words[t.state] : t.state === 'question' || t.state === 'ready' ? words[t.state] : t.state === 'answered' ? 'Asleep' : words[t.state]}</span><span role="cell" className={l ? 'much' : undefined}>{l ? bytes(l.memory) : '0'}</span><span role="cell">{l ? `${Math.round(l.cpu)}%` : '0%'}</span><span role="cell">{size(t.id)}</span></button>
@@ -41,7 +40,7 @@ export function Resources() {
       {merged.length > 0 && <div role="row" className="tab-r"><span role="cell"><Mark s="merged" z={15} /><b title={`${count(merged.length, 'merged task')}: their copies of the code`}>{count(merged.length, 'merged task')}</b></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell" className="much">{bytes(add(merged))}</span></div>}
       {rest.length > 0 && <div role="row" className="tab-r"><span role="cell"><Icon n="trash" z={15} className="dim" /><b title={`${count(rest.length, 'deleted task')}: their copies stay for 30 days, for Undo`}>{count(rest.length, 'deleted task')}</b></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell">{bytes(add(rest))}</span></div>}
     </div>
-    {asleep > 0 && <B k="gho" className="more-b" aria-expanded={idle} onClick={() => setIdle(!idle)}>{idle ? 'Only what runs' : `${count(asleep, 'task')} not running`}</B>}
+    {asleep > 0 && <B k="gho" className="more-b" aria-expanded={idle} onClick={() => setIdle(!idle)}>{idle ? 'Only what runs' : `${count(asleep, 'task')} not running`}<Icon n={idle ? 'chevron-down' : 'chevron-right'} z={12} className="dim" /></B>}
     <section className="res-details" aria-label="Saving memory">
       <h2>Saving memory</h2>
       <div className="ln"><span className="ln-t"><b>Idle agents go to sleep</b><span title="Your chats and files stay here, and your next message wakes the agent">After 5 minutes. Your next message wakes it</span></span></div>

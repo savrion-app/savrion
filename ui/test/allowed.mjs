@@ -10,7 +10,7 @@ await withEdge(async (p) => {
   const named = async (s, t) => { const f = `${all(s)}.find((x) => (x.title || x.innerText).trim().startsWith(${JSON.stringify(t)}))`; await until(p, f, `${s} ${t}`); await p.run(`${f}.click()`); await wait(150) }
   const start = async (q) => { await p.open(`?${q}`); await until(p, `document.querySelector('.side, .start') && document.documentElement.dataset.parts !== undefined`, 'start') }
   const fresh = async (q) => { await start(q); await p.run('localStorage.clear()'); await p.open(`?${q}`, true); await until(p, `document.querySelector('.side, .start') && document.documentElement.dataset.parts !== undefined`, 'start') }
-  const setting = () => p.run(`document.querySelector('[aria-label^="Setting:"]').getAttribute('aria-label').slice(9)`), permissions = async () => { await click('.side-b .nav', -1); await named('.side-l .nav', 'Permissions'); await until(p, `document.querySelector('.set-in .set-foot')`, 'the page') }
+  const setting = () => p.run(`document.querySelector('[aria-label^="Setting:"]').getAttribute('aria-label').slice(9)`), permissions = async () => { await click('.side-b .nav', -1); await named('.side-l .nav', 'Permissions'); await until(p, `document.querySelector('.set-in.permissions .set-more')`, 'the page') }
   await p.size(480, 400)
   await fresh('empty&signedout&nogit')
   await until(p, `document.querySelector('.first-r.warn') && document.querySelector('.box .perm')`, 'first start')

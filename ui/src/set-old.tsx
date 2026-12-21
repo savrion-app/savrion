@@ -14,7 +14,7 @@ import { isLight, say, useUi } from './ui'
 
 /// Projects and chats of Claude Code and Codex: what is on this computer, and bringing it over. At the first start, and later in Settings.
 
-const FEW = 12
+const FEW = 6
 const chatsOf = (o: OldProject) => o.claude + o.codex, newOf = (o: OldProject) => Math.max(0, chatsOf(o) - o.here)
 const sum = (l: OldProject[], f: (o: OldProject) => number) => l.reduce((n, o) => n + f(o), 0)
 /// What is there, read again after something was brought over. `left`: the chats that still have to be copied.
