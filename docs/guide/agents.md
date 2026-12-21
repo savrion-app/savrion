@@ -61,7 +61,7 @@ Savrion knows the agents below by name. Open **Settings → Agents → More agen
 | [Amp](https://github.com/tao12345666333/amp-acp) (community adapter) | `amp-acp` | Not confirmed |
 | [Muse Code](https://dev.meta.ai/docs/muse-code) | `muse acp`, with `MUSE_EXPERIMENTAL_ACP=on` that Savrion sets | Not confirmed |
 | [Hermes Agent](https://hermesagent.com/docs/user-guide/features/acp) | `hermes acp` | Not confirmed (it asks before risky commands) |
-| [Open Interpreter](https://www.openinterpreter.com/docs/terminal/acp) | `interpreter acp` | Yes |
+| [Open Interpreter](https://www.openinterpreter.com/docs/terminal/acp) | `interpreter acp` | No: 0.0.71 runs commands in the folder without asking |
 | [Cortex Code](https://docs.snowflake.com/en/user-guide/cortex-code/cortex-code-acp) (Snowflake) | `cortex acp serve` | Yes |
 | [Poolside](https://docs.poolside.ai/cli/agent-client-protocol) | `pool acp` | Yes |
 | [IBM Bob](https://bob.ibm.com/docs/shell/getting-started/install-and-setup) | `bob acp` | Not confirmed |
