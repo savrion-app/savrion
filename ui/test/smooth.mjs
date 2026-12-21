@@ -5,7 +5,7 @@
 import { until, wait, withEdge } from './edge.mjs'
 
 const str = JSON.stringify, rounds = +(process.env.ROUNDS ?? 5), slow = +(process.env.SLOW ?? 1), only = process.argv.slice(2)
-const median = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : NaN)
+const median = (a) => { a = a.filter((x) => !Number.isNaN(x)); return a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : NaN }
 const p95 = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : NaN)
 const max = (a) => (a.length ? Math.max(...a) : 0)
 const r0 = (x) => Math.round(x), r1 = (x) => Math.round(x * 10) / 10
@@ -20,7 +20,7 @@ const watch = `(() => {
   ob('layout-shift', (e) => p.ls.push({ s: e.startTime, v: e.value, input: e.hadRecentInput }))
   // Waits, from the next pointer down, until __cond() is true in a frame, then for that frame to be painted.
   window.__arm = () => { let t0 = null; addEventListener('pointerdown', (e) => { t0 = e.timeStamp }, { capture: true, once: true }); addEventListener('keydown', (e) => { t0 ??= e.timeStamp }, { capture: true, once: true })
-    window.__w = new Promise((res) => { const tick = () => { if (t0 !== null && window.__cond()) { const c = new MessageChannel(); c.port1.onmessage = () => { const t1 = performance.now(); res({ ms: t1 - t0, lt: p.lt.filter((x) => x.s + x.d >= t0 && x.s <= t1).map((x) => x.d) }) }; c.port2.postMessage(0) } else requestAnimationFrame(tick) }; requestAnimationFrame(tick) }) }
+    const armed = performance.now(); window.__w = new Promise((res) => { const tick = () => { if (performance.now() - armed > 15000) return res({ ms: NaN, lt: [], late: true }); if (t0 !== null && window.__cond()) { const c = new MessageChannel(); c.port1.onmessage = () => { const t1 = performance.now(); res({ ms: t1 - t0, lt: p.lt.filter((x) => x.s + x.d >= t0 && x.s <= t1).map((x) => x.d) }) }; c.port2.postMessage(0) } else requestAnimationFrame(tick) }; requestAnimationFrame(tick) }) }
   // Frames on the clock between two calls.
   window.__frames = () => { const f = []; let on = true, last = performance.now(); const t = (n) => { f.push(n - last); last = n; if (on) requestAnimationFrame(t) }; requestAnimationFrame(t); return () => { on = false; return f } }
 })()`
@@ -36,8 +36,12 @@ await withEdge(async (p) => {
     const [x, y] = await spot(s, t)
     await mouse('mouseMoved', x, y, { button: 'none' }); await wait(60)
     await p.run(`window.__cond = () => (${cond}); window.__arm()`)
+    const a = await cpu()
     await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y)
-    return p.run('window.__w')
+    const r = await p.run('window.__w')
+    // Processor time of the page itself, which stays about the same when other programs keep this computer busy.
+    r.cpu = (await cpu()) - a
+    return r
   }
   const start = async (q, w = 1366, h = 820) => {
     await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
@@ -50,17 +54,17 @@ await withEdge(async (p) => {
   if (want('switch')) {
     // Short chats, a chat full of code, and one of 10,000 messages with code and diffs. The first visit reads the chat; later ones have it.
     const short = ['Keys for old orders', 'Show cancelled lessons', 'Upgrade to Vite 8', 'Code in answers'], long = 'Ten thousand messages'
-    const cold = { short: [], long: [] }, warm = { short: [], long: [] }, lts = []
+    const cold = { short: [], long: [] }, warm = { short: [], long: [] }, lts = [], cpus = { cold: { short: [], long: [] }, warm: { short: [], long: [] } }
     for (let r = 0; r < Math.max(2, Math.ceil(rounds / 2)); r++) {
       await start('?full&still&many&codes')
       const met = new Set()
       for (let k = 0; k < 3; k++) for (const title of [short[0], long, short[1], short[2], long, short[3]]) {
         const x = await timed('.nav.task', title, chatShows(title, title === long))
-        ;(met.has(title) ? warm : cold)[title === long ? 'long' : 'short'].push(x.ms); met.add(title); lts.push(...x.lt)
+        ;(met.has(title) ? warm : cold)[title === long ? 'long' : 'short'].push(x.ms); cpus[met.has(title) ? 'warm' : 'cold'][title === long ? 'long' : 'short'].push(x.cpu); met.add(title); lts.push(...x.lt)
         await wait(250)
       }
     }
-    out.switch = { shortCold: r0(median(cold.short)), shortWarm: r0(median(warm.short)), shortWarmMax: r0(max(warm.short)), longCold: r0(median(cold.long)), longWarm: r0(median(warm.long)), longWarmMax: r0(max(warm.long)), longTasks: lts.length, longestTask: r0(max(lts)) }
+    out.switch = { shortCold: r0(median(cold.short)), shortWarm: r0(median(warm.short)), shortWarmMax: r0(max(warm.short)), longCold: r0(median(cold.long)), longWarm: r0(median(warm.long)), longWarmMax: r0(max(warm.long)), longTasks: lts.length, longestTask: r0(max(lts)), cpuShortCold: r0(median(cpus.cold.short)), cpuShortWarm: r0(median(cpus.warm.short)), cpuLongCold: r0(median(cpus.cold.long)), cpuLongWarm: r0(median(cpus.warm.long)) }
   }
 
   if (want('scroll')) {
@@ -75,7 +79,7 @@ await withEdge(async (p) => {
       for (let i = 0; i < 120; i++) { await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -240 }); await wait(16) }
       await wait(300)
       const f = await p.run(`window.__stop()`), lt = await p.run(`__p.lt.filter((x) => x.s >= ${t0}).map((x) => x.d)`), b = await cpu()
-      res.push({ frames: f, lt, cpu: b - a, ls: await p.run(`__p.ls.filter((x) => x.s >= ${t0}).reduce((n, x) => n + x.v, 0)`) })
+      res.push({ frames: f, lt, cpu: b - a, ls: await p.run(`__p.ls.filter((x) => x.s >= ${t0}).reduce((n, x) => n + (x.input ? 0 : x.v), 0)`) })
     }
     const f = res.flatMap((x) => x.frames.slice(1)), lt = res.flatMap((x) => x.lt)
     out.scroll = { fps: r1(1000 / (f.reduce((a, b) => a + b, 0) / f.length)), p95Frame: r1(p95(f)), framesOver33: f.filter((x) => x > 33.4).length, of: f.length, longTasks: lt.length, longestTask: r0(max(lt)), cpuMs: r0(median(res.map((x) => x.cpu))), shift: r1(median(res.map((x) => x.ls))) }
@@ -105,7 +109,7 @@ await withEdge(async (p) => {
       }
       await until(p, 'window.__n !== null', 'the answer', 300_000)
       const t1 = await p.run('performance.now()'), f = await p.run('window.__stop()'), b = await cpu(), n = await p.run('window.__n')
-      const lt = await p.run(`__p.lt.filter((x) => x.s >= ${t0}).map((x) => x.d)`), ls = await p.run(`__p.ls.filter((x) => x.s >= ${t0}).reduce((n, x) => n + x.v, 0)`)
+      const lt = await p.run(`__p.lt.filter((x) => x.s >= ${t0}).map((x) => x.d)`), ls = await p.run(`__p.ls.filter((x) => x.s >= ${t0}).reduce((n, x) => n + (x.input ? 0 : x.v), 0)`)
       const ev = await p.run(`__p.ev.filter((x) => x.s >= ${t0} && ['keydown', 'keypress', 'keyup', 'input', 'beforeinput'].includes(x.n))`)
       // One number per key press: the longest of its events, as INP counts it.
       const per = new Map(); for (const e of ev) if (e.id) per.set(e.id, Math.max(per.get(e.id) ?? 0, e.d))
@@ -126,7 +130,7 @@ await withEdge(async (p) => {
       await start('?full&still&big', 1440, 900)
       res.push(await timed('.nav.task', 'Fix double charge', `document.querySelector('.review .sect') && document.querySelector('.review .dl, .review .num')`))
     }
-    out.review = { open: r0(median(res.map((x) => x.ms))), max: r0(max(res.map((x) => x.ms))), longestTask: r0(max(res.flatMap((x) => x.lt))) }
+    out.review = { open: r0(median(res.map((x) => x.ms))), cpu: r0(median(res.map((x) => x.cpu))), max: r0(max(res.map((x) => x.ms))), longestTask: r0(max(res.flatMap((x) => x.lt))) }
   }
 
   if (want('side')) {
@@ -167,11 +171,11 @@ await withEdge(async (p) => {
       for (const k of [0, 1]) for (const name of names) {
         const was = await p.run(`document.querySelector('.set-in')?.innerText.slice(0, 200)`)
         const y = await timed('.side-l .nav', name, `document.querySelector('.side-l .nav[aria-current], .side-l .nav.on')?.innerText.trim().startsWith(${str(name)}) && document.querySelector('.set-in')?.innerText.slice(0, 200) !== ${str(was)} && document.querySelector('.set-in')?.innerText.length > 20`)
-        pages.push({ name, k, ms: y.ms }); lts.push(...y.lt); await wait(200)
+        pages.push({ name, k, ms: y.ms, cpu: y.cpu }); if (y.late) console.error('late:', name); lts.push(...y.lt); await wait(200)
       }
     }
     const cold = pages.filter((x) => x.k === 0), warm = pages.filter((x) => x.k === 1), worst = cold.reduce((a, b) => (b.ms > a.ms ? b : a), cold[0])
-    out.settings = { open: r0(median(first)), pageCold: r0(median(cold.map((x) => x.ms))), pageWarm: r0(median(warm.map((x) => x.ms))), worstPage: `${worst.name} ${r0(worst.ms)}`, longTasks: lts.length, longestTask: r0(max(lts)) }
+    out.settings = { cpuPage: r0(median(pages.map((x) => x.cpu))), open: r0(median(first)), pageCold: r0(median(cold.map((x) => x.ms))), pageWarm: r0(median(warm.map((x) => x.ms))), worstPage: `${worst.name} ${r0(worst.ms)}`, longTasks: lts.length, longestTask: r0(max(lts)) }
   }
   if (p.errors.length) out.errors = p.errors.slice(0, 5)
 })

@@ -103,7 +103,9 @@ function Open({ task, file }: { task: Task; file?: string }) {
     const b = box.current
     if (!b) return
     const end = b.getBoundingClientRect().bottom
-    for (const h of b.querySelectorAll<HTMLElement>('.sect > header')) { const r = h.getBoundingClientRect(), on = r.top < end && r.bottom > end; if (on !== h.hasAttribute('data-peek')) h.toggleAttribute('data-peek', on) }
+    // All places first, then the marks: a mark set between two reads would make the window lay out the review again for the next one.
+    const all = [...b.querySelectorAll<HTMLElement>('.sect > header')].map((h) => { const r = h.getBoundingClientRect(); return [h, r.top < end && r.bottom > end] as const })
+    for (const [h, on] of all) if (on !== h.hasAttribute('data-peek')) h.toggleAttribute('data-peek', on)
   }
   // Where you were the last time. When you come from a file somewhere else, that file.
   useLayoutEffect(() => {

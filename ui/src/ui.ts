@@ -173,7 +173,13 @@ export function panelWidth(least = PANEL) {
   const k = scale(), room = wide() - (ui.side ? sideWidth() : 0), most = room - 380
   return k * Math.round(ui.panelW === null ? Math.min(1080, Math.max(Math.min(least, Math.max(PANEL, room - 460)), PANEL + (room - CHAT - PANEL) * 0.7)) : Math.min(most, Math.max(300, ui.panelW / k)))
 }
-const shape = () => { document.documentElement.style.setProperty('--k', String(scale())); document.documentElement.style.setProperty('--side', `${sideWidth()}rem`); document.documentElement.style.setProperty('--side-k', String(sideWidth() / SIDE)); document.documentElement.dataset.w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'; document.documentElement.toggleAttribute('data-tight', tight()); document.documentElement.toggleAttribute('data-low', innerHeight / scale() < 340); document.documentElement.toggleAttribute('data-short', innerHeight / scale() < 480) }
+// Only what changed is written: writing the same width again still makes the window look at every element (speedD).
+const shape = () => {
+  const r = document.documentElement, put = (k: string, v: string) => { if (r.style.getPropertyValue(k) !== v) r.style.setProperty(k, v) }, w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'
+  put('--k', String(scale())); put('--side', `${sideWidth()}rem`); put('--side-k', String(sideWidth() / SIDE))
+  if (r.dataset.w !== w) r.dataset.w = w
+  r.toggleAttribute('data-tight', tight()); r.toggleAttribute('data-low', innerHeight / scale() < 340); r.toggleAttribute('data-short', innerHeight / scale() < 480)
+}
 shape()
 addEventListener('resize', () => { shape(); if (!medium()) ui.over = null; sUi.fire() })
 export function toggleSide() { if (mine) return; if (narrow()) set('over', ui.over === 'side' ? null : 'side'); else set('side', !ui.side) }
