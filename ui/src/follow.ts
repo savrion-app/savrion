@@ -33,7 +33,8 @@ export class Glide {
     const a = e.animate([{ transform: `translateY(${all}px)` }, { transform: 'translateY(0px)' }], { duration: MS, easing: EASE, composite: 'add' })
     this.runs.set(e, { a, d: all }); a.onfinish = () => { if (this.runs.get(e)?.a === a) this.runs.delete(e) }
   }
-  stop() { for (const r of this.runs.values()) r.a.cancel(); this.runs.clear(); for (const a of this.flowing) a.cancel(); this.flowing.clear() }
+  /// Lines that flow end by themselves within a moment, also when you send something; only another size of the window ends them.
+  stop(all = false) { for (const r of this.runs.values()) r.a.cancel(); this.runs.clear(); if (all) { for (const a of this.flowing) a.cancel(); this.flowing.clear() } }
   /// A line that an agent writes: added on top of what still moves, so the curve never starts again and the words flow.
   private flow(e: HTMLElement, d: number) {
     const a = e.animate([{ transform: `translateY(${d}px)` }, { transform: 'translateY(0px)' }], { duration: MS, easing: EASE, composite: 'add' })
@@ -49,7 +50,7 @@ export class Glide {
     for (let i = first; i < last; i++) { now.set(rows[i].key, spot(i)); keys.add(rows[i].key) }
     const old = (i: number) => was.get(rows[i].key) ?? (i === own && this.me !== null && !rows.some((r) => r.key === this.me) ? was.get(this.me) : undefined)
     this.was = now; this.me = rows[own]?.key ?? null
-    if (!stick || calm() || size || !was.size) { if (!stick || size) this.stop(); return }
+    if (!stick || calm() || size || !was.size) { if (!stick || size) this.stop(true); return }
     // Your own message, new or grown by what you can do about it, stands in its place at once, right above the box:
     // gliding up from below would put it under the box for a moment, with its buttons where the box is.
     const end = last - 1, mine = rows[end]?.k === 'me' && end === own ? now.get(rows[end].key) : undefined, before = mine && old(end)

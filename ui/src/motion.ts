@@ -242,13 +242,18 @@ function sideMoved() {
   lines = new WeakMap(now)
 }
 /// A task is done or ready: its new mark comes up with a small pop, so you see it without reading. A failure or a question only
-/// changes its mark; the colour says enough. The names are those of Mark in kit.tsx.
-const DONE = '.side-l, .ov', GOOD = ['Ready', 'Answered', 'Merged']
+/// changes its mark; the colour says enough. The signs are those of Mark in kit.tsx (data-s). When many end at once, such as
+/// after the computer woke up, only the first few that can be seen pop.
+const DONE = '.side-l, .ov', GOOD = ['ready', 'idle', 'merged']
+let popped = 0
 function settled(mark: Element) {
-  if (much() < 2 || !GOOD.includes(mark.getAttribute('aria-label') ?? '') || !mark.closest(DONE) || mark.closest('.leaving')) return
+  if (much() < 2 || popped >= 3 || !GOOD.includes((mark as HTMLElement).dataset?.s ?? '') || !mark.closest(DONE) || mark.closest('.leaving')) return
+  const r = mark.getBoundingClientRect()
+  if (!r.width || r.bottom < 0 || r.top > innerHeight) return
+  popped++
   run(mark, [{ opacity: 0.4, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.06)', offset: 0.6 }, { transform: 'none' }], DUR.slow)
 }
-const working = (n: Node) => n instanceof Element && n.getAttribute('aria-label') === 'Working'
+const working = (n: Node) => n instanceof Element && n.getAttribute('data-s') === 'work'
 
 // ---------- the planet
 
@@ -256,6 +261,8 @@ const working = (n: Node) => n instanceof Element && n.getAttribute('aria-label'
 /// graphics card fades, nothing else is drawn again. When nothing works it stands still, also in a hidden window, on the battery
 /// and with less motion.
 let looked = false
+/// A sun that is scrolled away or covered stands still too, so the graphics card does nothing for it.
+const seen = new IntersectionObserver((all) => { for (const e of all) (e.target as HTMLElement).style.animationPlayState = e.isIntersecting ? '' : 'paused' })
 function alive() {
   if (looked) return
   looked = true
@@ -264,6 +271,8 @@ function alive() {
     let on = !document.hidden && battery.on !== true && much() > 1
     if (on) { on = false; for (const t of world.tasks.values()) if (busy(t)) { on = true; break } }
     if (on !== root.hasAttribute('data-alive')) root.toggleAttribute('data-alive', on)
+    if (on) for (const s of document.querySelectorAll('.sun')) seen.observe(s)
+    else seen.disconnect()
   })
 }
 
@@ -318,12 +327,14 @@ function changed(records: MutationRecord[]) {
   if (fold) { if (performance.now() - fold.at > 1000 || !fold.b.isConnected) fold = null; else folded(fold) }
   let from: HTMLElement | null = null, to: HTMLElement | null = null, moved = false
   const turned = new Set<Node>(), added: [Node, Element][] = []
+  popped = 0
+  if (root.hasAttribute('data-alive')) alive() // a new sun, such as on the first screen, is watched too
   if (records.some((r) => [...r.addedNodes].some((n) => el(n) && n.matches(LAYER) && !n.matches('.leaving')))) gone()
   for (const r of records) {
     const p = r.target as HTMLElement
     if (r.type === 'characterData' || r.attributeName === 'aria-valuetext') continue
     if (r.type === 'attributes') {
-      if (r.attributeName === 'aria-label') { if (r.oldValue === 'Working' && !working(p) && p.matches('svg[role=img]')) settled(p) }
+      if (r.attributeName === 'data-s') { if (r.oldValue === 'work' && !working(p)) settled(p) }
       else if (p.parentElement?.matches(SLIDES)) { if (p.getAttribute(r.attributeName!) === 'true') to = p; else from = p }
       continue
     }
@@ -366,5 +377,5 @@ export function beginMotion() {
   new MutationObserver(alive).observe(root, { attributes: true, attributeFilter: ['data-motion'] })
   // Not needed for the first picture, so it comes in a file of its own a moment later.
   requestIdleCallback(() => void import('./light').then((m) => { m.beginLight(); light = m }), { timeout: 1500 })
-  new MutationObserver(changed).observe(document.getElementById('root')!, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-checked', 'aria-valuetext', 'aria-label'] })
+  new MutationObserver(changed).observe(document.getElementById('root')!, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-checked', 'aria-valuetext', 'data-s'] })
 }
