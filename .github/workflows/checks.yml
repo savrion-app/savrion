@@ -152,6 +152,45 @@ jobs:
           done
           exit "$failed"
 
+  e2e:
+    name: End-to-end flows on the real window, off screen
+    if: github.ref == 'refs/heads/test/next' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Rust, and Python with what the window pictures need
+        run: |
+          rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+          python -m pip install --disable-pip-version-check --quiet psutil Pillow
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: Build the window, the engine and the pretend ACP agent
+        run: |
+          cargo build --release --locked -j 4 -p engine -p savrion
+          cargo build --release --locked -j 4 -p agents --example pretend-acp
+      # Every flow has its own data folder and keeps the window at -6000,60.
+      - name: Every flow
+        env:
+          E2E_OUT: ${{ runner.temp }}/e2e-out
+        run: node ui/test/e2e/run.mjs target/release
+      - name: Keep the pictures of a failed flow
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failed-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e2e-out
+          if-no-files-found: ignore
+          retention-days: 7
+
   installer:
     outputs:
       artifact: ${{ steps.candidate.outputs.artifact-id }}
