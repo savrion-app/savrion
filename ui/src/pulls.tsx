@@ -4,7 +4,7 @@ import { useLeft } from './ask'
 import { ConnectHost, connect } from './ghconnect'
 import { Find, GhIcon, GhLogo, Loading, Nothing, Open, PullMark, Risk, Segs, Troubles, useGate, Views, visit, Who } from './ghkit'
 import { agentNow, begin, BeginHost, solvePull } from './ghstart'
-import { canMerge, canWait, hubs, listOf, merge, person, type Row, shownProjects, taskOf, undoPull, unread, useFresh, wayName, wayOf } from './github'
+import { canMerge, canWait, hubs, listOf, merge, person, type Row, sHub, shownProjects, taskOf, undoPull, unread, useFresh, wayName, wayOf } from './github'
 import { TitleBar } from './frame'
 import { ago, B, clock, count, cx, Icon, Mark, Menu, type MenuItem, Pm, Ring } from './kit/kit'
 import { copy } from './md'
@@ -100,9 +100,10 @@ const Quiet = memo(({ r, home, menu }: { r: Row; home: boolean; menu: Show }) =>
 const Head = ({ title, n, end, k }: { title: string; n: number; end?: string; k: string }) => <h2 className="ov-h" data-row={k}><span data-n>{title}</span><em key={n}>{n}</em>{end && <small>{end}</small>}</h2>
 
 export function PullsBar() {
-  useSignal(sMem); useUi()
-  const small = narrow()
-  return <TitleBar right={<>{small && <B k="gho" icon="square-pen" lab={`New task, ${keyOf('new')}`} onClick={() => go({ at: 'new' })} />}{!small && <Find value={mem.find} set={(find) => put({ find, more: 0 })} hint="Find a pull request" of={finder} />}{small && <B k="gho" icon="search" lab={`Search, ${keyOf('search')}`} onClick={openSearch} />}</>}><Views on="pulls" /></TitleBar>
+  useSignal(sMem); useSignal(sHub); useUi()
+  // A search field comes with the first pull request.
+  const small = narrow(), all = listOf(shownProjects()), some = !!mem.find || all.you.length + all.others.length + all.merged.length > 0
+  return <TitleBar right={<>{small && <B k="gho" icon="square-pen" lab={`New task, ${keyOf('new')}`} onClick={() => go({ at: 'new' })} />}{!small && some && <Find value={mem.find} set={(find) => put({ find, more: 0 })} hint="Find a pull request" of={finder} />}{small && <B k="gho" icon="search" lab={`Search, ${keyOf('search')}`} onClick={openSearch} />}</>}><Views on="pulls" /></TitleBar>
 }
 export function Pulls() {
   const w = useWorld(); useSignal(sAny); useSignal(sMem); useUi(); const { busy, again } = useFresh('pulls')

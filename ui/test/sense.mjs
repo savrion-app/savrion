@@ -18,5 +18,9 @@ await withEdge(async (p) => {
     assert.match(s, /One of these is enough/); assert.match(s, /Get Claude Code/); assert.match(s, /Get Codex CLI/); assert.match(s, /Check again/); assert.doesNotMatch(s, /\d of \d/)
     await box('empty&codexout'); await top('Overview'); await there('.ov-set'); s = await text('.ov-one'); assert.match(s, /Claude Code/); assert.doesNotMatch(s, /Codex|enough/, 'Codex is no step when Claude is ready')
   })
+  await part('pull requests: search comes with the first one', async () => {
+    await box('empty'); await view('Pull requests'); await until(p, `/No open pull requests/.test(document.querySelector('.ov')?.innerText)`, 'nothing open'); assert.ok(!(await has('.gh-find')))
+    await box('full'); await view('Pull requests'); await there('.title .gh-find')
+  })
   assert.deepEqual(p.errors, [])
 })
