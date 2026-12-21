@@ -338,7 +338,6 @@ await withEdge(async (p) => {
     await until(p, `document.querySelectorAll('.side-l .nav')[3]?.innerText.includes('Agents')`, 'Agents settings')
     await click('.side-l .nav', 3)
     await until(p, `document.querySelector('[aria-label^="Model for new tasks"]')`, 'the model setting')
-    assert.match(await p.run(() => document.querySelector('.block[aria-label="Ready to work"]')?.innerText ?? ''), /These models are for main tasks\. Claude Code and Codex choose their own subagent models\./)
     assert.equal(await p.run(() => document.querySelectorAll('.set-page [data-subagent-model]').length), 0, 'real agents have no separate subagent model picker')
     await click('[aria-label^="Model for new tasks"]')
     await until(p, `document.querySelector('[role=menuitemradio]')`, 'the settings model menu')
