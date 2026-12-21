@@ -18,7 +18,9 @@ await withEdge(async (p) => {
     await p.size(1440, 900); p.errors.length = 0
     try { await f(); assert.deepEqual(p.errors, []); console.log(`ok   ${name}`) } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.stack.slice(0, 500)}\n     errors: ${p.errors.join(' | ').slice(0, 400)}`); await shot(`NOT-${name}`).catch(() => {}) }
   }
-  const addFolder = async () => { await press('.side > .nav', 'New task'); await p.run(`document.querySelector('[aria-label^="Folder:"]').click()`); await wait(150); await p.run(`[...document.querySelectorAll('.menu .mi')].at(-1).click()`); await press('.add-p .b', 'Choose folder') }
+  // The folder menu comes in a file of its own: on a busy computer it can take a few seconds after the click.
+  const pickLast = async () => { await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await p.run(`[...document.querySelectorAll('.menu.projects .mi')].at(-1).click()`) }
+  const addFolder = async () => { await press('.side > .nav', 'New task'); await p.run(`document.querySelector('[aria-label^="Folder:"]').click()`); await pickLast(); await press('.add-p .b', 'Choose folder') }
 
   const added = () => until(p, `!document.querySelector('.add-p') && document.querySelector('[data-folder]')?.getAttribute('aria-label') === 'Folder: tidepool'`, 'the picker closed and the new task selected the folder')
 
@@ -95,7 +97,7 @@ await withEdge(async (p) => {
   })
 
   await part('clone', async () => {
-    const clone = async (q) => { await open(q); await press('.side > .nav', 'New task'); await p.run(`document.querySelector('[aria-label^="Folder:"]').click()`); await wait(150); await p.run(`[...document.querySelectorAll('.menu .mi')].at(-1).click()`); await until(p, `document.querySelector('.first-g input')`, 'the box'); await p.run(`document.querySelector('.first-g input').focus()`); await p.type('tide/app'); await press('.first-g .b', 'Clone') }
+    const clone = async (q) => { await open(q); await press('.side > .nav', 'New task'); await p.run(`document.querySelector('[aria-label^="Folder:"]').click()`); await pickLast(); await until(p, `document.querySelector('.first-g input')`, 'the box'); await p.run(`document.querySelector('.first-g input').focus()`); await p.type('tide/app'); await press('.first-g .b', 'Clone') }
     await clone('?full&lacks&speed=4'); await sees('is here, but not all of it'); await sees('14 large files and 2 other projects inside it'); await sees('github.com/tide/photos'); await shot('clone'); assert.equal((await cmds('project.extras.get')).length, 0, 'nothing is fetched by itself')
     await press('.dialog .b', 'Get it'); await not('is here, but not all of it'); assert.equal((await cmds('project.extras.get')).length, 1)
     await clone('?full&lacks&nolfs&speed=8'); await sees('need Git LFS'); await press('.dialog .b', 'Get it'); await until(p, one('.dialog .b', 'Get Git LFS'), 'only the large files are left'); await press('.dialog .b', 'Leave it'); await not('not all of it')

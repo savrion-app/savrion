@@ -412,10 +412,10 @@ export function Composer(p: Props) {
     } else if (word && /^\W*\p{L}+( on)?\W*$/u.test(d.current.text)) { put({ text: '' }); say('Nothing is running'); return }
     sending.current = true
     if (newTask && !follow) {
-      const before = d.current
       try { follow = await import('./follow-start') }
       catch { sending.current = false; say('Couldn’t open the message editor. Try again'); return }
-      if (before !== d.current || gone.current) { sending.current = false; return }
+      // A file that arrives meanwhile changes the draft. Enter still sends what stands there then, as it does after waiting for files below.
+      if (gone.current) { sending.current = false; return }
     }
     if (adding.current.size + reads.current.size) {
       while (adding.current.size + reads.current.size) await Promise.all([...adding.current, ...reads.current])
