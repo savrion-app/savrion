@@ -42,8 +42,9 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
       {state}
       {cur ? <span className="drop down"><B k="gho" aria-label={`Model for new tasks, ${cur.name}`} aria-haspopup="menu" aria-expanded={menu === 'model'} data-opens={menu === 'model' ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(menu === 'model' ? null : 'model')}>{cur.name}</B>
         {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">For new tasks</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
-      <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
-        {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[{ t: 'Check again', icon: 'refresh-cw', do: check }, ...(own ? [{ t: 'Copy its command', icon: 'copy' as const, do: () => copy(command) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span>
+      {/* Off and not added by you: nothing to do here but turn it on, like a found agent. */}
+      {on || own ? <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
+        {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[{ t: 'Check again', icon: 'refresh-cw', do: check }, ...(own ? [{ t: 'Copy its command', icon: 'copy' as const, do: () => copy(command) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span> : <span />}
       {a.found || own ? <Switch label={`Use ${name}`} on={on} set={(to) => void turn(to)} /> : <span />}</div>
     {!a.found && !own ? <div className="agent-more"><span>Get it with <code>{GET}</code> in a terminal, then check again.</span><B h={28} icon="copy" onClick={() => copy(GET)}>Copy</B></div>
       : on && a.signed_in === false ? <div className="agent-more"><span><SignHow a={a} /></span></div>

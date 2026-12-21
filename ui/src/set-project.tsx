@@ -63,14 +63,14 @@ export function Project({ id, rules, leave }: { id: Id; rules: () => void; leave
     <Block t="Where it works">
       <Line r={{ t: 'New tasks work', note: works === 'copy' ? 'Each in a copy of its own, so they don’t get in each other’s way' : works === 'alone' ? 'Without the folder' : 'Right in your folder, so you see each change at once', icon: 'route', ui: <Seg label="New tasks work" value={works === 'copy' ? 'copy' : 'folder'} of={[['copy', 'In a copy'], ['folder', 'In the folder']]} set={(x) => { setUsual(id, x); own.s.fire() }} /> }} />
       <Copies p={p} />
-      <Line r={{ t: 'Getting copies ready', note: 'What a task with its own copy needs first', icon: 'package', ui: <div className="cmds">{setup && <code title={[...setup.steps, ...setup.files].map(shownName).join('\n')}>{inShort(setup)}</code>}<B k={setup ? 'gho' : 'def'} onClick={() => openSetup(id)}>{setup ? 'Change' : 'Set up'}</B></div> }} />
+      <Line r={{ t: 'Getting copies ready', note: 'What a task with its own copy needs first', icon: 'package', ui: <div className="cmds">{setup && <code title={[...setup.steps, ...setup.files].map(shownName).join('\n')}>{inShort(setup)}</code>}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openSetup(id)}>{setup ? 'Change' : 'Set up'}</B></div> }} />
     </Block>
     <Block t="Git">
       {w.git && <Line r={{ t: 'Git isn’t ready', note: w.git.text, icon: 'ban' }} />}
       <Line r={{ t: 'Starts from and merges into', note: p.base ? 'The branch every task begins at, and goes back to' : 'This folder has no commit yet, so tasks start from the folder as it is', icon: 'branch', ui: <span className="val">{p.base ? <code>{shownName(p.base)}</code> : 'The folder as it is'}</span> }} />
       <Hub id={id} />
       <More p={p} />
-      <Line r={{ t: 'Checks before merging', note: 'You can still merge without them', icon: 'checks', ui: <div className="cmds">{cmds.map((c, i) => <code key={i} title={c.command}>{shownName(c.command)}</code>)}<B k={cmds.length ? 'gho' : 'def'} onClick={() => openChecks(id)}>{cmds.length ? 'Change' : 'Set up'}</B></div> }} />
+      <Line r={{ t: 'Checks before merging', note: 'You can still merge without them', icon: 'checks', ui: <div className="cmds">{cmds.map((c, i) => <code key={i} title={c.command}>{shownName(c.command)}</code>)}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openChecks(id)}>{cmds.length ? 'Change' : 'Set up'}</B></div> }} />
     </Block>
     <Block t="New tasks" note="Only for this project">
       <Line r={{ t: 'Start with', note: o.agent ? 'The agent and model, only here' : general ? `Now ${general}, as everywhere` : 'The agent and model', icon: 'chat', ui: <Choice label="Start with" value={o.agent && m ? `${agentName(o.agent)}, ${m.name}` : ''} lead={o.agent && <AgentLogo a={o.agent} z={14} />} same={() => less('agent', 'model', 'effort')}

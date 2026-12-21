@@ -103,7 +103,7 @@ function Compare() {
   }).sort((a, b) => b.n - a.n)
   const big = all.filter((m) => m.n >= FEW).sort((a, b) => b.merged / b.n - a.merged / a.n), [first, next] = big, clear = first && next && big.slice(1).every((m) => likely(first.merged, first.n)[0] > likely(m.merged, m.n)[1])
   const names = big.map((m) => m.name), verdict = !all.length ? null
-    : big.length < 2 ? `Too early to compare. That takes ${FEW} decided tasks with each of two models.`
+    : big.length < 2 ? null // too early: each row says how far it is
       : clear ? `${first.name} does best in your work: more of its tasks ended in a merge than with ${names.slice(1).join(' and ')}.`
         : `No clear winner yet: ${names.slice(0, -1).join(', ')} and ${names.at(-1)} are too close to call.`
   const total = all.reduce((n, m) => n + m.n, 0)
@@ -114,7 +114,7 @@ function Compare() {
     {problem && <p className="mod-warn" role="status">Times and sizes can’t be read now, so they show as a dash. {problem.text}</p>}
     {all.length > 0 ? <div className="tab mod-t" role="table" aria-label="Models"><div role="row" className="tab-h"><span role="columnheader">Model</span><span role="columnheader" title="How many of the decided tasks you kept, 0 to 100%">Merged</span><span role="columnheader">Passed its checks</span><span role="columnheader">Usual time</span><span role="columnheader" title="New tokens per task, the middle one">Usual size</span></div>
       {byAgent(all, (m) => m.agent).map(([agent, part]) => <Fragment key={agent}><div role="row" className="tab-g"><span role="cell"><AgentLogo a={agent} z={14} />{agentName(agent)}</span></div>
-      {part.map((m) => <div role="row" className="tab-r" key={m.key}><span role="cell"><b title={m.name}>{m.name}</b><small title={m.n < FEW ? `${FEW - m.n} more for a fair comparison` : m.n < 30 ? 'Under 30 tasks the likely range is still wide' : undefined}>{m.n < FEW ? `${m.n} of ${FEW}` : count(m.n, 'task')}</small></span><Share k={m.merged} n={m.n} agent={m.agent} /><Share k={m.passed} n={m.checked} agent={m.agent} /><span role="cell">{m.ms ? took(m.ms) : '–'}</span><span role="cell" title={m.size ? `${m.size.toLocaleString('en')} new tokens` : undefined}>{m.size ? tokens(m.size) : '–'}</span></div>)}</Fragment>)}</div>
+      {part.map((m) => <div role="row" className="tab-r" key={m.key}><span role="cell"><b title={m.name}>{m.name}</b><small title={m.n < FEW ? `${FEW - m.n} more for a fair comparison` : m.n < 30 ? 'Under 30 tasks the likely range is still wide' : undefined}>{m.n < FEW ? `${m.n} of ${FEW} to compare` : count(m.n, 'task')}</small></span><Share k={m.merged} n={m.n} agent={m.agent} /><Share k={m.passed} n={m.checked} agent={m.agent} /><span role="cell">{m.ms ? took(m.ms) : '–'}</span><span role="cell" title={m.size ? `${m.size.toLocaleString('en')} new tokens` : undefined}>{m.size ? tokens(m.size) : '–'}</span></div>)}</Fragment>)}</div>
       : <ol className="mod-steps" aria-label="How this fills">
         <li className="ln"><span>1</span><span className="ln-t"><b>Give tasks to different models</b><span>Above, or per task in the box where you write.</span></span></li>
         <li className="ln"><span>2</span><span className="ln-t"><b>Decide about each task</b><span>Merge what you keep, delete what you don’t. Both count.</span></span></li>

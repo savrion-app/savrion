@@ -165,7 +165,7 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 
 @container set (width < 620rem) {
   .tab-h { display: none } .tab-r { grid-template-columns: repeat(4, auto) 1fr; gap: 2px var(--sp-3); padding: var(--sp-2) 0 } .tab-r > :first-child { grid-column: 1 / -1 } .tab-r > span:empty { display: none } .use-t .tab-r > :nth-child(2) { grid-column: 1 / -1 } .mod-t .tab-r { grid-template-columns: 1fr 1fr auto auto } .mod-t .tab-r > :nth-child(2)::before { content: 'Merged'; color: var(--d) } .mod-t .tab-r > :nth-child(3)::before { content: 'Checks'; color: var(--d) }
-  .use-t .tab-r > :nth-child(3)::after { content: 'new'; font-weight: var(--fw-1); color: var(--d) } .use-t .tab-r > :nth-child(4)::after { content: 'read again'; color: var(--d) } .use-t .tab-r > :nth-child(5)::before { content: 'Answers:'; color: var(--d) } .use-t .tab-r > :nth-child(n + 3) { gap: var(--sp-1) }
+  .use-t .tab-r > :nth-child(3)::after { content: 'new'; font-weight: var(--fw-1); color: var(--d) } .use-t .tab-r > :nth-child(4)::after { content: 'read again'; color: var(--d) } .use-t .tab-r > :nth-child(5)::after { content: 'answers'; color: var(--d) } .use-t .tab-r > :nth-child(n + 3) { gap: var(--sp-1) }
   .res .tab-r > :nth-child(4)::after { content: 'processor'; color: var(--d) } .res .tab-r > :nth-child(5)::after { content: 'on disk'; color: var(--d) } .res .tab-r > :nth-child(n + 4) { gap: var(--sp-1) }
   .set-page .plan { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2) } .set-page .plan-columns { display: none } .plan-r:empty { display: none } .names i { display: block } .days { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2) } .days > b { align-self: start } .days > b, .names { grid-column: 1 }
   .held-w { flex-basis: calc(100% - 40rem) } .held-w p { display: block } .held-z { min-width: 0; margin-left: 28rem } .held-b { margin-left: auto }
@@ -219,3 +219,13 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 button.sc:hover kbd { background: var(--f) }
 /* Glass keeps its slider on the row, like every other control; only a very narrow page puts it under the words. */
 .set-page .ln:has(.glass-r) { flex-wrap: nowrap } @container set (width < 640rem) { .set-page .glass-r { width: 160rem } } @container set (width < 420rem) { .set-page .ln:has(.glass-r) { flex-wrap: wrap } }
+/* Usage: a fixed lane above the bars for their numbers, so 100% never meets the row above or the name. */
+.set-page .bars { height: 76rem; padding-top: 20rem } .set-page .days + .days { margin-top: var(--sp-3) } .set-page .days > b { align-self: end; padding-bottom: var(--sp-2) }
+/* A short fade under the title bar, so a half row doesn't stop at a hard edge. */
+.set-page.scroll { mask-image: linear-gradient(to bottom, transparent 0, #000 var(--sp-4)) }
+/* Models, narrow: each number says what it is. */
+@container set (width < 620rem) { .mod-t .tab-r > span:nth-child(n + 2) { display: inline-flex; gap: var(--sp-1); align-items: baseline } .mod-t .tab-r > :nth-child(2)::before { content: 'Merged'; color: var(--d) } .mod-t .tab-r > :nth-child(3)::before { content: 'Checks'; color: var(--d) } .mod-t .tab-r > :nth-child(4)::before { content: 'Time'; color: var(--d) } .mod-t .tab-r > :nth-child(5)::before { content: 'Size'; color: var(--d) } }
+/* Resources: every number in one colour; the sleep note sits right under the table. */
+.res .tab-r .much { color: var(--s) } .res .res-sleep { margin-top: var(--sp-3) }
+/* Tables: names in --t, every number in --s, so no column shouts. */
+.set-page .tab-r .much { color: var(--s) }

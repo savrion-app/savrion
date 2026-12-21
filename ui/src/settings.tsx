@@ -185,18 +185,18 @@ function Agents() {
   const w = useWorld(), [wait, setWait] = useState(false), [done, setDone] = useState(false), mine = w.agents.filter((a) => !a.acp), good = mine.filter(ready), bad = mine.filter((a) => !ready(a))
   const check = async () => { setWait(true); setDone(false); const r = await tell({ cmd: 'agents.check', args: {} }); setWait(false); setDone(!!r) }
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 4000); return () => clearTimeout(t) }, [done])
-  // One quiet menu for the page: what each agent needs, and looking again. What it is doing shows as words beside it.
-  const [menu, setMenu] = useState(false), [compare, setCompare] = useState(false)
+  // Looking again is one quiet text button; what each agent needs is a row at the end of the page.
+  const [compare, setCompare] = useState(false)
   const act = <span className="set-acts"><span role="status" className="set-st">{wait ? 'Checking' : done ? 'Checked just now' : ''}</span>
-    <span className="drop down"><B k="gho" icon="ellipsis" lab="More for agents" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} />
-      {menu && <Menu className="end" label="More for agents" close={() => setMenu(false)} items={[{ t: 'Check again', icon: 'refresh-cw', do: () => void check() }, { t: 'What each needs', icon: 'layers', do: () => setCompare(true) }]} />}</span>
-    {compare && <Compare close={() => setCompare(false)} />}</span>
+    <B k="gho" off={wait} onClick={() => void check()}>Check again</B></span>
   return <div className="set-in">
     {good.length > 0 && <Block t="Ready to work" act={act}>
       {good.map((a) => <Mine key={a.kind} a={a} check={() => void check()} />)}
     </Block>}
     {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
     <More check={() => void check()} />
+    <button type="button" className="ln to agent-needs" onClick={() => setCompare(true)}><span className="ln-t"><b>What each agent needs</b><span>How to install it, how you sign in and what you pay through</span></span><Icon n="chevron-right" z={12} className="dim" /></button>
+    {compare && <Compare close={() => setCompare(false)} />}
   </div>
 }
 
