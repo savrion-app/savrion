@@ -22,7 +22,7 @@
 .dw-b h4 { display: flex; align-items: center; min-height: 28rem; margin-top: var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-2); color: var(--d) }
 .dw-g, .dw-s { list-style: none; margin: 0; padding: 0; display: grid } .dw-g li, .dw-s li { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--s) } .dw-g li > span, .dw-s li > span { min-width: 0; overflow-wrap: anywhere }
 .dw-s li > .i, .dw-s li > i { flex: none; margin-top: 3rem } .dw-s li.done { color: var(--d) } .dw-s li.done > .i { color: var(--grn) } .dw-s li.doing { color: var(--t) }
-.dw-s li > i { width: 13rem; height: 13rem; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--l2) }
+.dw-s li > i { width: 13rem; height: 13rem; border-radius: var(--rd-round); box-shadow: inset 0 0 0 1.5px var(--l2) }
 .dw code, .fits code { font: var(--fw-1) var(--fs-1) var(--mono) }
 /* Does it fit: quiet rows under the files of a copy, on the sidebar's grid. */
 /* Where the copy stands: one quiet line of facts, apart by a dot. Only a warning has a mark and the bright text. */

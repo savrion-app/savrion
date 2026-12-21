@@ -21,8 +21,8 @@
 [data-side=right] .side-t { padding: 0 0 0 9px } [data-side=right] .side-t > .b { margin-right: 6px } [data-side=right] .side-t > b { flex: none } [data-side=right] .side-t > .wins { margin-left: auto }
 @container side (width < 270rem) { .side-t > b { display: none } }
 [data-side=right] .horizon > div { left: auto; right: 0; transform-origin: 100% 100% } [data-side=right] .horizon .planet { scale: -1 1 }
-[data-side=right] :is(.panel, .panel-s, .panel.bare-p .sheet) { border-radius: 0 calc(12px * var(--rad)) 0 0 } [data-side=right] .panel .grip { left: auto; right: -4px }
-[data-side=right] .panel.over { inset: 0 auto 0 0; border-radius: 0 calc(12px * var(--rad)) calc(12px * var(--rad)) 0 } [data-side=right] .panel:not(.over) { box-shadow: -560px 0 0 var(--bg) }
+[data-side=right] :is(.panel, .panel-s, .panel.bare-p .sheet) { border-radius: 0 var(--rd-3) 0 0 } [data-side=right] .panel .grip { left: auto; right: -4px }
+[data-side=right] .panel.over { inset: 0 auto 0 0; border-radius: 0 var(--rd-3) var(--rd-3) 0 } [data-side=right] .panel:not(.over) { box-shadow: -560px 0 0 var(--bg) }
 [data-side=right] .start .sky .turn { animation-name: dawn-r } @keyframes dawn-r { from { transform: rotate(9deg) } }
 [data-side=right] .mini { flex-direction: row-reverse }
 
