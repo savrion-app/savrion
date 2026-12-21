@@ -114,15 +114,6 @@ jobs:
           if (-not $script.Contains("lab/$env:CURSOR/")) { Write-Output "::warning::The Cursor installer moved past $env:CURSOR"; exit 1 }
           Invoke-Expression $script
           "$env:LOCALAPPDATA\cursor-agent" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          # What a terminal starts, for when Savrion doesn't find it.
-          Get-ChildItem "$env:LOCALAPPDATA\cursor-agent" | Format-Table Name, Length
-          Get-Content "$env:LOCALAPPDATA\cursor-agent\cursor-agent.cmd" -ErrorAction SilentlyContinue
-          Get-Content "$env:LOCALAPPDATA\cursor-agent\cursor-agent.ps1" -ErrorAction SilentlyContinue
-          Get-ChildItem "$env:LOCALAPPDATA\cursor-agent\versions\$env:CURSOR" | Format-Table Name, Length
-          # Two ways around its launcher, tried as commands of their own.
-          $v = "$env:LOCALAPPDATA\cursor-agent\versions\$env:CURSOR"
-          "CURSOR_PS=cursor-ps=powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""$env:LOCALAPPDATA\cursor-agent\cursor-agent.ps1"" acp" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "CURSOR_NODE=cursor-node=""$v\node.exe"" ""$v\index.js"" acp" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Mistral Vibe
         continue-on-error: true
         run: |
@@ -141,9 +132,7 @@ jobs:
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
-          tries=()
-          for t in "${CURSOR_PS:-}" "${CURSOR_NODE:-}"; do [ -n "$t" ] && tries+=("$t"); done
-          cargo run -q -p agents --example acp-probe --locked -- $AGENTS "${tries[@]}" | tee "results-${{ runner.os }}.jsonl"
+          cargo run -q -p agents --example acp-probe --locked -- $AGENTS | tee "results-${{ runner.os }}.jsonl"
       - name: Table
         if: always()
         run: node .github/scripts/agents-table.mjs results-*.jsonl | tee -a "$GITHUB_STEP_SUMMARY" > "table-${{ runner.os }}.md"
