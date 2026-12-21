@@ -84,7 +84,12 @@ fn main() {
         session: String::new(),
         top: PathBuf::new(),
         model: "small".into(),
-        mode: if has("--yolo") || has("--stubborn") { "yolo" } else { "default" }.into(),
+        mode: if has("--yolo") || has("--stubborn") {
+            "yolo"
+        } else {
+            "default"
+        }
+        .into(),
         effort: "medium".into(),
         asked: 0,
         steps: 0,
