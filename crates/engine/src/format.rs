@@ -383,8 +383,11 @@ mod tests {
         keep(data, 2, "0.3.0").unwrap();
         let says = newer(data, 1, "0.1.0").unwrap();
         assert!(says.contains("0.3.0") && says.contains("0.1.0"), "{says}");
-        // Nobody can read it after a power cut. That may never close the door to the chats.
+        // Nobody can read it after a power cut. The copy still says that a newer version was here.
         std::fs::write(file(data), "{\"form").unwrap();
+        assert!(newer(data, 1, "0.1.0").unwrap().contains("0.3.0"));
+        // Both gone, and there are no chats to lose: that may never close the door.
+        std::fs::write(data.join(COPY), "{\"form").unwrap();
         assert_eq!(newer(data, 1, "0.1.0"), None);
     }
 
