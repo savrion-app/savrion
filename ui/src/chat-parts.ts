@@ -10,8 +10,8 @@ import { medium, panelWidth, tabs } from './ui'
 /// drawn (`pieces` in main.tsx). Import those three from here or with `part`, or they are back in the first script.
 
 type P = { task: Task; chat: Chat }
-// What chat.tsx itself needs is asked for with it, instead of after it is read.
-export const ChatView = part<{ id: string }>(() => { void import('./panel').catch(() => {}); void import('./kit/more').catch(() => {}); return import('./chat').then((m) => m.ChatView) })
+// What chat.tsx and its rows need is asked for with it, instead of after it is read.
+export const ChatView = part<{ id: string }>(() => { for (const f of [import('./md'), import('./panel'), import('./kit/more'), import('./rows-read'), import('./pictures'), import('./subagents-open'), import('./pics'), import('./rowview')]) f.catch(() => {}); return import('./chat').then((m) => m.ChatView) })
 export const colours = { read: () => import('./md').then((m) => m.colours.read()) }
 
 // Keep the box live on a slow or failed import. Only cache success so retry makes a fresh request.

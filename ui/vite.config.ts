@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 // The app always runs in the WebView2 of an up to date Windows, so nothing is translated for old browsers.
 // The first picture waits for the script, so that it already has your theme. Vite leaves this word out of the page it builds.
 const noFlash = { name: 'no-flash', transformIndexHtml: { order: 'post', handler: (html) => html.replace('<script type="module"', '<script type="module" blocking="render"') } }
+// What the first script itself imports (the bundler's own few helpers) is named in the page, so that it's read beside that script instead of after it.
+const beside = { name: 'beside', transformIndexHtml: { order: 'post', handler: (_: string, at: { chunk?: { imports: string[] } }) => (at.chunk?.imports ?? []).map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: './' + f }, injectTo: 'head-prepend' })) } }
 // Keep Temml's MathML layout, but use the system math font for script letters and primes.
 // Remove the embedded font rule before Vite resolves URLs and copies font files.
 const systemMath = {
@@ -19,4 +21,4 @@ const systemMath = {
 const apart = { name: 'apart', transform(_: string, id: string) { if (/\/src\/(kit\/more|rows-read|pictures|answers)\.tsx?$/.test(id)) return { moduleSideEffects: false } } }
 // The version stands in one place, for the engine, the window and this.
 const version = /^version = "([^"]+)"/m.exec(readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8'))![1]
-export default { plugins: [react(), noFlash, systemMath, apart], base: './', define: { __VERSION__: JSON.stringify(version) }, build: { target: 'chrome140', modulePreload: false }, server: { port: 5199, strictPort: true } }
+export default { plugins: [react(), noFlash, systemMath, apart, beside], base: './', define: { __VERSION__: JSON.stringify(version) }, build: { target: 'chrome140', modulePreload: false }, server: { port: 5199, strictPort: true } }
