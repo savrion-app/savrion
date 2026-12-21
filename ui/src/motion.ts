@@ -328,7 +328,8 @@ function changed(records: MutationRecord[]) {
   let from: HTMLElement | null = null, to: HTMLElement | null = null, moved = false
   const turned = new Set<Node>(), added: [Node, Element][] = []
   popped = 0
-  if (root.hasAttribute('data-alive')) alive() // a new sun, such as on the first screen, is watched too
+  // A new sun, such as on the first screen, is watched too.
+  if (root.hasAttribute('data-alive') && records.some((r) => [...r.addedNodes].some((n) => n instanceof Element && (n.matches('.sun') || !!n.querySelector('.sun'))))) alive()
   if (records.some((r) => [...r.addedNodes].some((n) => el(n) && n.matches(LAYER) && !n.matches('.leaving')))) gone()
   for (const r of records) {
     const p = r.target as HTMLElement
