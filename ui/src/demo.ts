@@ -16,6 +16,7 @@ import { backDemo } from './demo-back'
 import { backupOf } from './demo-backup'
 import { chatsDemo } from './demo-chats'
 import { folderDemo } from './demo-folder'
+import { madeDemo, madePicture } from './demo-made'
 import { heldCalls } from './demo-held'
 import { githubDemo } from './demo-github'
 import { setupDemo } from './demo-setup'
@@ -386,6 +387,7 @@ function full() {
     clock = Date.now(); mk('Retry failed payments', { state: 'ready', lines: { files: 3, added: 42, removed: 7 } }, 'codex')
   }
   folderOf.fill(tide)
+  if (on('made')) madeDemo(tide, { task, me, says, did, done, put, set, step, edit, file })
   clock = Date.now(); past = false
 }
 
@@ -675,6 +677,8 @@ const DATA = 'C:\\Savrion'
 /// Pictures for the recording, drawn here: calm water at four times of day. Every other address goes to the test server, which has none.
 const seen = new Map<string, string>()
 function drawn(at: string): string | null {
+  const own = on('made') ? madePicture(at) : null
+  if (own) return own
   const w = /\/design\/week-(crossed|hidden)\.png$/.exec(at)
   if (w) return week(at, w[1] === 'crossed')
   const m = /\/(?:start-(night|morning|deep|above)|(reference|IMG_\d+))\.(?:png|jpg)$/.exec(at)
@@ -767,10 +771,10 @@ export function demo(): Link {
     send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void answer(r).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
     ...windowsOf(), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
-    pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
+    pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (on('realpics') ? a : drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
     newsSound: (kinds) => { ((window as { newsSounds?: string[][] }).newsSounds ??= []).push(kinds) },
     notificationSounds: on('nosounds') ? async () => null : demoSounds(),
-    window: { minimise: none, maximise: none, close: none, fullScreen: none, drag: none, zoom: (z) => { document.documentElement.style.zoom = String(z) }, onFullScreen: (f) => { const t = () => f(innerWidth >= screen.width && innerHeight >= screen.height); t(); addEventListener('resize', t); return () => removeEventListener('resize', t) } }, onDrop: (f) => { dropped = f }, startup: async () => boot, setStartup: async (x) => { boot = x }, saveAs: async (name) => `C:\\Users\\sam\\Desktop\\${name}`,
+    window: { minimise: none, maximise: none, close: none, fullScreen: none, drag: none, zoom: (z) => { document.documentElement.style.zoom = String(z) }, onFullScreen: (f) => { const t = () => f(innerWidth >= screen.width && innerHeight >= screen.height); t(); addEventListener('resize', t); return () => removeEventListener('resize', t) } }, onDrop: (f) => { dropped = f }, startup: async () => boot, setStartup: async (x) => { boot = x }, saveAs: async (name) => `C:\\Users\\sam\\Desktop\\${name}`, savePicture: async (src) => { ((window as { savedPictures?: string[] }).savedPictures ??= []).push(src); return on('nosave') ? null : 'Tides.png' },
   }
 }
 /// The other windows aren't there. What the desktop window would say about them is, and `asked` has what it was asked.

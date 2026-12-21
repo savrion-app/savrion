@@ -38,7 +38,13 @@ While an ordinary first message waits for confirmation, Savrion saves the origin
 
 Each task assigns planets in creation order. The overview keeps up to three planets in place as the row controls appear. Each planet describes its current step on hover and in the accessibility tree. Helpers waiting for an answer come first and omit the previous step. Clicking a planet opens the task. Adding a helper updates the colour choices and agent badges without walking the full history again. Reading a replacement list rebuilds both. A correction to the reported agent can remove a badge. The list and open helper chat also follow the display name for the reported model as the agent updates its model list.
 
-The desktop asks Tauri for the local picture origin. Windows uses http://pic.localhost and WebKit uses pic://localhost. The path validator encodes each part once. The image policy allows those origins only for images.
+The desktop asks Tauri for the local picture origin. Windows uses http://pic.localhost and WebKit uses pic://localhost. The path validator encodes each part once. The image policy allows those origins only for images. The answer names our own page as the only one that may read what is in a picture, which copying needs.
+
+**Pictures in an answer** (`ui/src/answerpic.tsx`): `![chart](chart.png)` shows when `answerpath.ts` finds the path below the task's folder, and `picture` in `apps/desktop/src/files.rs` judges it again. A path that leaves the folder, another computer, a device such as `COM1.png` or anything behind a link or junction gives nothing. Links are refused before the file is opened, because opening one to another computer already tells it. A picture from the internet stays a link. An SVG is only ever drawn in an `<img>`, with a policy that allows no program and no address. Copy and Save as (`picdo.ts`) are in the large view and the right click. `save_picture` takes the address of the picture and asks for the place itself.
+
+**Files to use that were made in a project** (`ui/src/made.tsx`): PDFs, documents, sheets, presentations, pictures, sound and video get Open and Save as under the last answer that changed them. Code, Markdown, web pages and what tools keep in folders such as `.next/` get none. A picture that the answer shows gets none either. Git leaves ignored files out of the list, so a PDF in an ignored folder has no card.
+
+**What Open does** (`opening` in `files.rs`): sound and video play in the program that belongs to them, when what is in the file isn't a program or a list for a player. The last ending decides, so `song.mp3.exe` and `song.mp3.lnk` are only shown in their folder. So is a zip: opening one runs nothing, but a program inside it would start with one more click and without the question that Windows asks about downloads.
 
 ## Review: comments, Run it and the keys
 
@@ -772,6 +778,7 @@ Read the events all the time: unread events hold up the task's internet. A yes f
 
 - **The engine's side** (`engine/src/look.rs`, call `file.look`): it starts itself once more for each file (`--read-file`), the order over stdin, so a password is in no command line, log or file. Windows ends that program at 1 GB of memory or 40 seconds, and it can start nothing. Two at a time. Nothing of a document is ever read in the engine itself.
 - What is made stands in `files/<id>/` and goes with the task, like a pasted picture. `files/<id>.look` says what the window knew of it, so a draft shows the same after a restart. A message gets `give`, not the original. Converted photos omit the original path. Sending an unread file after the warning can still give its original path to the agent.
+- **What reaches the agent** of a file Savrion makes nothing of (`reaches` in `look.rs`): text goes along with Claude and ACP agents, or can be read. Of sound, video, archives and other files that aren't text, every agent gets the name and the place, and the line under the box says so. An SVG is read as text.
 - **In the window:** `chips.tsx` draws the chips and asks `file.look`. Enter waits for a file that is being read, and doesn't send when it turns out to be locked or unreadable: you see that first.
 - **HEIC** decoding is off for the beta. The reader suggests JPEG before loading the photo. The optional Windows `heic` feature retains the decoder and tests.
 - Dependencies include `pdf-extract` (MIT) and optional `zune-heic` (MIT, Apache-2.0 or Zlib).

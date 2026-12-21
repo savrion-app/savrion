@@ -11,6 +11,8 @@ const known: [RegExp, FileKind, Partial<FileLook>, string | null][] = [
   [/\.pdf$/i, 'pdf', { size: 2.3 * MB, count: 2 }, '.md'],
   [/\.csv$/i, 'table', { size: 240_000, count: 5120 }, null],
   [/\.heic$/i, 'photo', { size: 2.1 * MB }, 'jpg'],
+  [/\.(mp[34]|zip|bmp|epub)$/i, 'other', { size: 9.6 * MB, line: 'The agent gets its name and place, not what is in it.' }, null],
+  [/\.svg$/i, 'other', { size: 4200, line: 'The agent reads it as text, not as a picture.' }, null],
   [/\.docx?$/i, 'other', { size: 52_000, state: 'unread', line: 'Can’t be read: it’s from an old version of Word. Save it as .docx and add that one.' }, null],
 ]
 const made = new Map<string, FileLook>()

@@ -69,6 +69,11 @@ const screens = [
   ['Chat subagents', '?full&still&subagents', async (p) => { await must(p, '.nav.task', ''); await wait(300); await p.run(() => [...document.querySelectorAll('.nav.task')].find((x) => /subagent|helper/i.test(x.innerHTML))?.click()); await wait(600) }],
   ['Chat recovery', '?full&still', async (p) => { await recovered(p); await p.open('?full&still&keep', true); await there(p, '[data-recovered-start]', 'recovery card') }],
   ['Chat menu', '?full&still', async (p) => { await task(p, 'Fix double'); await rclick(p, '.nav.task', 'Fix double') }],
+  ['Chat, pictures and files', '?full&still&made', async (p) => { await task(p, 'Report about'); await there(p, '.made-in .made-b'); await there(p, '.say-p img') }],
+  ['Chat, many files', '?full&still&made', async (p) => { await task(p, 'Pictures of every'); await there(p, '.made-m'); await must(p, '.made-m', 'Show') }],
+  ['Picture, large', '?full&still&made', async (p) => { await task(p, 'Report about'); await there(p, '.say-p img'); await must(p, '.say-p'); await there(p, '.pic img') }],
+  ['Picture menu', '?full&still&made', async (p) => { await task(p, 'Report about'); await there(p, '.say-p img'); await rclick(p, '.say-p') }],
+  ['Message box, files by name only', '?full&still&made', async (p) => { await task(p, 'Report about'); await p.run(() => window.dropFiles(['C:\\Users\\sam\\Music\\Theme.mp3', 'C:\\Users\\sam\\logo.svg'])); await there(p, '.chip-l p') }],
   ['Message menu', '?full&still', async (p) => { await task(p, 'Fix double'); await click(p, 'button', 'Chat'); await wait(500); await rclick(p, '.row[data-i] .me, .row[data-i] [class*=me]') }],
   // Composer
   ['Composer + menu', '?full&still', async (p) => { await p.run(() => document.querySelector('.box textarea').focus()); await must(p, '[data-plus]'); await there(p, '[role=listbox]', 'prompt menu') }],

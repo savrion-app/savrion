@@ -57,7 +57,7 @@ type Props = {
   /// The part of the question that is open now. `free`: words can be its answer.
   asks?: { key: string; free: boolean } | null
   /// Enter in an empty box, for the answer that is selected.
-  empty?: () => void; arrows?: (d: 1 | -1) => boolean; last?: () => string | undefined
+  empty?: () => void; arrows?: (d: 1 | -1) => boolean; /** What you sent before, the newest is 1. */ last?: (n: number) => string | undefined
 }
 
 /// What isn't sent yet. `born`: the question that was open when you began, because only then it can be the answer to it.
@@ -579,6 +579,8 @@ export function Composer(p: Props) {
 
   /// The browser undoes first, right after this key. When it had nothing, an earlier version comes back.
   const undid = useRef(false)
+  /// How far back you are in what you sent, and what stood there. Once you change it, it's a draft like any other.
+  const past = useRef({ n: 0, text: '' }).current
   const undo = (back: boolean) => {
     undid.current = false
     setTimeout(() => { if (undid.current || !el.current) return; const t = other(p.id, d.current.text, back); if (t !== null) { toEnd.current = true; put({ text: t }, 'undone') } })
@@ -591,9 +593,14 @@ export function Composer(p: Props) {
       e.preventDefault()
       if (!hasInput()) { if (!e.ctrlKey && !e.altKey && !e.repeat) p.empty?.(); return }
       void send(!p.run && !p.asks ? 'now' : e.ctrlKey ? 'now' : e.altKey ? 'when_done' : 'after_step')
-    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !text && !e.altKey && !e.ctrlKey) {
-      if (p.arrows?.(e.key === 'ArrowUp' ? -1 : 1)) e.preventDefault()
-      else if (e.key === 'ArrowUp') { const l = p.last?.(); if (l) { e.preventDefault(); write(l) } }
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.ctrlKey && !e.shiftKey) {
+      const d = e.key === 'ArrowUp' ? 1 : -1, { value: v, selectionStart: at } = e.currentTarget
+      if (text !== past.text) past.n = 0
+      // With words of your own, or the cursor inside older ones, the arrows only move the cursor.
+      if (text && (!past.n || at % v.length)) return
+      const n = past.n + d, l = n > 0 ? p.last?.(n) : ''
+      if (!past.n && p.arrows?.(d < 0 ? 1 : -1)) e.preventDefault()
+      else if (n >= 0 && l !== undefined) { e.preventDefault(); past.n = n; write(past.text = l) }
     }
   }
   const pasted = (e: React.ClipboardEvent) => {

@@ -215,8 +215,8 @@ await withEdge(async (p) => {
     const pics = () => p.run(() => ({ head: document.querySelector('.pic header')?.innerText.replace(/\s+/g, ' ').trim(), notes: [...document.querySelectorAll('.pic-no, .chip')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()), broken: [...document.images].filter((i) => i.complete && !i.naturalWidth).length, srcs: [...document.images].map((i) => i.src) }))
     await until(p, `[...document.querySelectorAll('.pic-t img')].filter((i) => i.complete && i.naturalWidth > 0).length === 4 && document.body.innerText.includes('can’t be loaded')`, 'the small pictures')
     let a = await pics()
-    // Gone, outside the copy, out of it with .., and SVG: a name and a quiet note. Never a broken picture, never an address of something else.
-    for (const n of ['moved-away.png can’t be loaded', 'private.png not shown here', 'reference.png not shown here', 'logo.svg not shown here']) assert.ok(a.notes.includes(n), n)
+    // Gone, outside the copy and out of it with ..: a name and a quiet note. Never a broken picture, never an address of something else.
+    for (const n of ['moved-away.png can’t be loaded', 'private.png not shown here', 'reference.png not shown here', 'logo.svg can’t be loaded']) assert.ok(a.notes.includes(n), n)
     assert.ok(a.notes.includes('old-guide.png'), 'a picture from elsewhere on the computer is a plain file'); assert.equal(a.broken, 0)
     assert.ok(a.srcs.filter((s) => !s.startsWith('data:')).every((s) => !/sam|\.\.|%2e/i.test(s)), a.srcs.join(' ').slice(0, 300))
     await press('.pic-t'); await until(p, `document.querySelector('.pic img')?.naturalWidth > 0`, 'the large picture'); assert.equal((await pics()).head, 'start-night.png 2 of 5')

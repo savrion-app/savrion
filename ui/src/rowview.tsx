@@ -19,11 +19,14 @@ import { answerAt, BringPart, FromChat, MeActs } from './goopen-chat'
 import { brought, direct, undoWork } from './works'
 import { DoneLine } from './where'
 import { Said } from './quotes'
-import { chatPictures, Chips, isShot, openInChat, picOf, Thumb } from './files'
+import { allPictures, openInAll, WithPictures } from './answerpic'
+import { Chips, isShot, picOf, Thumb } from './files'
 // What you can do with a message that couldn't be sent comes when there is one.
 const NotSent = lazy(() => import('./unsent').then((m) => ({ default: m.NotSent })))
 // A line of its height stands there until it's read, the first time.
 const HelperLine = part(() => import('./subagents-line').then((m) => m.HelperLine))
+// Files to use that were made in a project, under the last answer.
+const MadeCards = lazy(() => import('./made').then((m) => ({ default: m.MadeCards })))
 const ReadyRow = lazy(() => import('./ready').then((m) => ({ default: m.ReadyRow })))
 
 type OpenAt = (f: () => void) => void
@@ -70,7 +73,7 @@ export function StepLine({ it, chat, live, n, openAt }: { it: Extract<Item, { k:
 /// A picture that the agent made or looked at, small. A click shows it large, with the other pictures of the chat.
 function Shot({ of, chat }: { of: Step; chat: Chat }) {
   const p = picOf(of, chat.task)
-  return <Thumb p={p} open={() => openInChat(chat.rows.list, chat.task, p)} />
+  return <Thumb p={p} open={() => openInAll(chat, p)} />
 }
 /// Folded, the page in the browser tab shows as it was at the end, not once for each click.
 const folded = (all: Step[]) => { const last = all.findLast((s) => s.kind === 'page'); return all.filter((s) => s.kind !== 'page' || s === last) }
@@ -96,7 +99,7 @@ const items = (chat: Chat, list: Item[], live: boolean, from: number, openAt: Op
   if (run >= 0 && !chat.open.get('g' + list[run].id)) return run === i ? <Reads key={it.id} list={list} at={i} chat={chat} openAt={openAt} /> : <div key={it.id} className="step" hidden />
   switch (it.k) {
     case 'step': return <StepLine key={it.id} it={it} chat={chat} live={live} n={from + i + 1} openAt={openAt} />
-    case 'note': return <div key={it.id} className="note" data-note={it.id}><Markdown text={it.text} /></div>
+    case 'note': return <div key={it.id} className="note" data-note={it.id}><WithPictures chat={chat} of={it.id}><Markdown text={it.text} /></WithPictures></div>
     case 'think': return <Think key={it.id} it={it} chat={chat} openAt={openAt} />
     case 'helper': return <Suspense key={`${it.id} ${i}`} fallback={<div className="line" />}><HelperLine it={it} task={chat.task} /></Suspense>
   }
@@ -186,12 +189,12 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
   switch (r.k) {
     case 'me': return <div className={r.unsent ? 'me unsent' : 'me'}>
       {!r.unsent && <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} />}<CopyB lab="Copy the message" text={() => r.text} /></div>}
-      <div className="bubble" dir="auto"><Chips files={r.files} all={() => chatPictures(chat.rows.list, chat.task)} /><Said text={r.text} /></div>{r.unsent && <Suspense fallback={<div className="ns" />}><NotSent m={r.unsent} chat={chat} /></Suspense>}</div>
+      <div className="bubble" dir="auto"><Chips files={r.files} all={() => allPictures(chat.rows.list, chat.task)} /><Said text={r.text} /></div>{r.unsent && <Suspense fallback={<div className="ns" />}><NotSent m={r.unsent} chat={chat} /></Suspense>}</div>
     case 'work': return <WorkRow r={r} chat={chat} openAt={openAt} />
     case 'ready': return <Suspense fallback={<div className="ready-w" />}><ReadyRow r={r} chat={chat} openAt={openAt} /></Suspense>
     // All at once: while it is being written you only see that, then the whole answer at once.
-    case 'say': return <div className="say">{r.live && settings.answers === 'once' ? <p className="writing" role="status">Writing the answer…</p> : <Markdown text={r.text} live={r.live} />}</div>
-    case 'plan': return <PlanRow title={r.title} text={r.text} chat={chat} />
+    case 'say': return <div className="say">{r.live && settings.answers === 'once' ? <p className="writing" role="status">Writing the answer…</p> : <WithPictures chat={chat} of={r.key} live={r.live}><Markdown text={r.text} live={r.live} /></WithPictures>}</div>
+    case 'plan': return <WithPictures chat={chat} of={r.key}><PlanRow title={r.title} text={r.text} chat={chat} /></WithPictures>
     case 'line': {
       const open = chat.open.get(r.key) ?? false, back = brought.has(r.after), redo = r.undone && !back && <span><Redo chat={chat} id={r.key} one={/^1 /.test(r.text)} /></span>, inner = <>{r.icon === 'fail' ? <Mark s="fail" /> : <Icon n={lineIcon[r.icon]} z={14} className={r.icon === 'yes' ? 'grn' : r.icon === 'merge' ? 'vio' : undefined} />}<span><i>{back ? 'Brought back' : r.soft} </i><bdi>{r.code ? inline(r.text) : shown(r.text)}</bdi></span><small>{clock(r.at)}</small></>
       return r.raw || r.left ? <div className={cx('info', r.icon)}><button type="button" aria-expanded={open} onClick={() => openAt(() => chat.open.set(r.key, !open))}>{inner}<Icon n="chevron-right" z={14} className="tw" /></button>{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}{open && (r.left ? <ul className="why-l">{r.left.map((x) => <li key={x.path}>{x.path && <Icon n={fileIcon(x.path)} z={14} />}<span>{x.path && <Path p={x.path} />}{x.why && <small>{shown(x.why)}</small>}</span></li>)}</ul> : <pre className="raw" tabIndex={0}>{r.raw}</pre>)}</div>
@@ -204,7 +207,7 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
       const before = () => { const l = chat.rows.list; return l.indexOf(r) < l.findLastIndex((x) => x.k === 'line' && x.icon === 'merge') }
       // In your own folder the work is done: the last answer says so in one line, with Undo. Older ones have it in their own line.
       const here = !!t && direct(t)
-      return <>{here && last && r.files > 0 && <DoneLine task={t} commit={r.commit} last />}<div className={cx('foot', last && 'last')}><span>{clock(r.at)} · {took(r.ms)}</span>
+      return <>{t?.project && r.files > 0 && !chat.helper && !t.deleted && <Suspense fallback={null}><MadeCards task={t} chat={chat} foot={r} /></Suspense>}{here && last && r.files > 0 && <DoneLine task={t} commit={r.commit} last />}<div className={cx('foot', last && 'last')}><span>{clock(r.at)} · {took(r.ms)}</span>
         <CopyB lab="Copy the answer" text={answer} md />
         {t && !t.deleted && !chat.helper && <B k="gho" h={26} icon="git-branch" lab="New chat from here" onClick={() => { const l = chat.rows.list, id = answerAt(chat.rows, l.indexOf(r)); if (id) void branch(t, id) }} />}
         {r.commit && r.files > 0 && t && t.state !== 'merged' && t.state !== 'merging' && !before() && !(here && last) && (here ? <B k="gho" h={26} icon="history" lab="Undo everything from this message on" onClick={() => undoWork(t, r.commit)} /> : <span className="drop"><B k="gho" h={26} icon="history" lab="Put the files back as they were before this" data-opens={undo ? 'on' : undefined} onClick={() => setUndo(!undo)} />

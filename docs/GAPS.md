@@ -110,6 +110,8 @@ The screens work in the demo, in Edge (test/folder.mjs, test/sizes.mjs), and wit
 - The line in a chat after bringing files back says "Brought back" only in the window where you did it: `files.undone` doesn't say which moment it went to. With a `from` in that event it would be right everywhere.
 - When Git doesn't know your name, the Commit window asks for it (`git.name`). A merge that stops on the same problem still only says so.
 - Not yet with a real Claude or Codex, and not seen in the real window: dropping a folder on it, the window of Save as, and a page that opens in the browser. The rules for what may open are tested.
+- Copying a picture and Save as for one are tested in Edge with the answers that the window gives, not in the real window. Copying a picture on macOS and Linux is untested.
+- A file that Git ignores gets no card with Open and Save as in a project.
 - A copy can't be turned into "in the folder itself" from its menu: that would go around Review and Merge.
 - Review's Run it and the new Overview buttons are tried in the demo in Edge (test/review-keys.mjs), not with the real engine. Run it can't start a program the task did not start itself: there is no command for that yet.
 - The lines for `keeping` and `step.unkept`, and the Undo window for files that can be yours, are only tried in the demo, not with the real engine. A file outside the folder can't be opened from Review in an editor.

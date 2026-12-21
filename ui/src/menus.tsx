@@ -6,6 +6,7 @@ import type { Token, Tokens } from 'marked'
 import { blocks, copy, hostOf, placeOf, opens } from './md'
 import { tableItems } from './mdmore'
 import { selected } from './nav'
+import { copyPicture, savePicture } from './picdo'
 import { openOf } from './subagents-open'
 import { chatOf, shell, world } from './store'
 import { branch, goItems } from './goopen'
@@ -75,6 +76,8 @@ function itemsFor(e: MouseEvent): MenuItem[] {
       ...(act.find && text.length < 100 && !text.trim().includes('\n') ? [{ t: 'Find this', icon: 'search', r: 'Ctrl F', do: () => act.find!() } as const] : [])]
   }
   const a = at<HTMLAnchorElement>('a[href]'), named = at('[data-file]')?.dataset.file, line = at('.dl[data-l]'), path = at('[data-path]')?.dataset.path
+  const shown = el.matches('.fp-in') ? (el as HTMLImageElement) : at('.say-p,.pic-t,.pic-in,.made-b,.fp-pic,button.chip-m')?.querySelector('img')
+  if (shown?.naturalWidth) out.push([{ t: 'Copy the picture', icon: 'copy', do: () => void copyPicture(shown.src) }, { t: 'Save as', icon: 'arrow-down', do: () => void savePicture(shown.src) }])
   const tex = at('[data-tex]')?.dataset.tex
   if (tex) out.push([{ t: 'Copy the formula', icon: 'copy', do: () => copy(tex) }])
   if (a) out.push([...(isLocal(a.href) && shell()?.browser && chat ? [{ t: 'Open here', icon: 'globe', do: () => openHere(a.href) } as const] : []), { t: `Open ${hostOf(a.href) || 'it'} in your browser`, icon: 'external-link', do: () => shell()?.openUrl(a.href) }, { t: 'Copy link', icon: 'copy', do: () => copy(a.href) }])
@@ -136,5 +139,6 @@ export function RightClick() {
     }
     addEventListener('contextmenu', on); return () => removeEventListener('contextmenu', on)
   }, [])
-  return menu && <Menu key={menu.n} className="at" label="What you can do here" style={{ left: menu.x, top: menu.y }} items={menu.items} close={() => setMenu(null)} />
+  // Above a dialog, such as a large picture, and a press in it leaves that dialog open.
+  return menu && <div data-nested-dialog style={{ position: 'fixed', zIndex: 50 }}><Menu key={menu.n} className="at" label="What you can do here" style={{ left: menu.x, top: menu.y }} items={menu.items} close={() => setMenu(null)} /></div>
 }

@@ -7,7 +7,7 @@ const tests = [
   'click', 'panel', 'subagents', 'merge', 'clash', 'runs',
   'web', 'folder', 'computer', 'autos', 'pulls', 'settings-click',
   'ready', 'pays', 'agents', 'plugins', 'accounts', 'chats',
-  'windows', 'files', 'feedback', 'updates', 'allowed', 'pending',
+  'windows', 'files', 'made', 'feedback', 'updates', 'allowed', 'pending',
   'merge-name', 'agent-presets', 'check-results', 'update-drafts', 'approval-copy',
   'agent-disappears', 'task-frame', 'chat-code',
   'attachment-retry', 'schedule-conflict-first', 'schedule-conflict-quota',
