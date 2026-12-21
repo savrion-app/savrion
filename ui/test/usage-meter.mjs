@@ -18,10 +18,12 @@ await withEdge(async (p) => {
   }
   await p.size(1366, 820)
 
+  const later = (t) => { const [, d = '', h, m] = t.match(/^(.*?)(\d\d):(\d\d)$/), n = (Number(h) * 60 + Number(m) + 1) % 1440; return `${n ? d : '(?:\\d{1,2} \\w{3}, )?'}${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}` }
   // A time on another day has its date in front ("21 Dec, 00:11"), as near midnight.
   for (const [query, codexShort, codexHead] of [
     // The speed is known: Codex runs out before its reset. Everyone says when.
-    ['?full&still&forecast', /^out around ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^Out around ${t}, .+ before the reset$`)],
+    // The forecast is now plus what is left at this speed, so it moves on with the clock: by the Usage page it can be a minute later.
+    ['?full&still&forecast', /^out around ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^Out around (?:${t}|${later(t)}), .+ before the reset$`)],
     // Not known yet: how much, and when it starts again. Nobody says it lasts, or that it's used up.
     ['?full&still', /^91%, resets ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^91% used, starts again at ${t}$`)],
   ]) {
