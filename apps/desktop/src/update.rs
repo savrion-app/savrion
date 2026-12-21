@@ -2,7 +2,8 @@
 //! It fetches the setup program in the background, and nothing of it runs before the signature and the sum are right.
 //!
 //! It's installed when the user says so, after Quit, or by itself once the window has been away in the tray for a while. Never
-//! while something works. Setup does the rest, see packaging/setup.nsi: it changes all files in one go or none.
+//! while something works. On Windows setup does the rest, see packaging/setup.nsi: it changes all files in one go or none. On
+//! macOS and Linux a helper swaps the new copy in after Savrion is gone, see update/swap.rs. A .deb is only pointed to.
 //!
 //! The way: `look` (is there one?) -> `fetch` (into `update/`) -> `ready` -> `install` (setup starts, Savrion ends) -> the next
 //! start finds its own version and says what is new, or the old one and says that it didn't work.
@@ -10,15 +11,21 @@
 #[cfg(windows)]
 mod here;
 #[cfg(not(windows))]
-#[path = "update/elsewhere.rs"]
+#[path = "update/unix.rs"]
 mod here;
 #[cfg(any(windows, test))]
 mod mend;
+#[cfg(any(not(windows), test))]
+mod portable;
 mod release;
 mod source;
+#[cfg(any(unix, test))]
+mod swap;
 
 #[cfg(windows)]
 pub use mend::mend;
+#[cfg(unix)]
+pub use swap::{FINISH, finish};
 
 #[cfg(windows)]
 use crate::hidden;
@@ -104,6 +111,9 @@ pub enum Kind {
     Start,
     /// This copy wasn't installed. See `Problem::uninstalled`.
     Uninstalled,
+    /// A newer version is out, and this copy came from a package (.deb) or lies where it can't be replaced. The user
+    /// downloads it.
+    Manual,
 }
 
 mod problem {
@@ -312,10 +322,12 @@ fn stopped(stop: Option<Outcome>) -> Result<(), Option<Calm>> {
 }
 
 /// Whether the list of versions was there.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Listed {
     Yes,
     No,
+    /// It names this newer version, which the user installs by hand.
+    Manual(String),
 }
 
 impl Inner {
@@ -338,6 +350,8 @@ impl Inner {
         };
         self.says.problem.set(match end {
             Ok(Listed::Yes) => None,
+            // Also after a check of its own: nothing else would tell.
+            Ok(Listed::Manual(v)) => Some((Kind::Manual, format!("Savrion {v} is out. This copy can’t replace itself, so download the new version from GitHub and install it."))),
             Ok(Listed::No) | Err(_) if stopped => None,
             // Being without internet is nothing to worry about, unless somebody waits for it.
             Ok(Listed::No) | Err(Miss::Away | Miss::Missing) if !by_user => None,
@@ -454,6 +468,8 @@ impl Inner {
 
 pub struct Updates {
     source: Option<Source>,
+    /// See `manual()`.
+    manual: bool,
     folder: PathBuf,
     inner: Mutex<Inner>,
     /// Somebody clicked: look now.
@@ -481,10 +497,43 @@ fn mine() -> release::Version {
     release::version(env!("CARGO_PKG_VERSION")).unwrap_or_default()
 }
 
-/// The folder of this Savrion, when setup made it. Any other copy is left alone.
+/// The folder of this Savrion, when setup made it. Any other copy is left alone. On macOS and Linux: the bundle, the
+/// AppImage or the folder that is replaced (`swap::Install`).
+#[cfg(windows)]
 fn installed() -> Option<PathBuf> {
     let folder = std::env::current_exe().ok()?.parent()?.to_owned();
     folder.join("uninstall.exe").is_file().then_some(folder)
+}
+
+#[cfg(unix)]
+fn installed() -> Option<PathBuf> {
+    swap::detect()?.target().map(Path::to_owned)
+}
+
+#[cfg(not(any(windows, unix)))]
+fn installed() -> Option<PathBuf> {
+    None
+}
+
+/// This copy came from a package, or can't be written: it says where a new version is, and installs nothing.
+#[cfg(unix)]
+fn manual() -> bool {
+    swap::detect() == Some(swap::Install::Package)
+}
+
+#[cfg(not(unix))]
+fn manual() -> bool {
+    false
+}
+
+#[cfg(unix)]
+fn appimage() -> bool {
+    matches!(swap::detect(), Some(swap::Install::AppImage(_)))
+}
+
+#[cfg(not(unix))]
+fn appimage() -> bool {
+    false
 }
 
 /// Setup works at this moment, after `install` or `quit`. A start of Savrion then waits for it.
@@ -496,8 +545,9 @@ pub fn at_work(data: &Path) -> bool {
 
 impl Updates {
     pub fn new(data: &Path) -> Arc<Updates> {
-        let place = source::source();
-        let source = place.clone().filter(|_| installed().is_some());
+        let place = source::source(appimage());
+        let manual = manual();
+        let source = place.clone().filter(|_| manual || installed().is_some());
         let folder = data.join("update");
         let kept: Kept = computer::load(&folder.join("state.json")).unwrap_or_default();
         let (a, b, c) = mine();
@@ -516,6 +566,7 @@ impl Updates {
         };
         Arc::new(Updates {
             source,
+            manual,
             folder,
             inner: Mutex::new(Inner {
                 kept,
@@ -575,6 +626,10 @@ impl Updates {
                 Some((r, file)) if release::version(&r.version) > Some(me) => put(i, r, file),
                 _ => {
                     self.tidy();
+                    #[cfg(unix)]
+                    if let Some(install) = swap::detect() {
+                        swap::tidy(&install);
+                    }
                     if i.kept.tried.take().is_some() {
                         self.save(i);
                     }
@@ -595,7 +650,7 @@ impl Updates {
     /// One that was fetched earlier. Its signature and its sum are looked at again.
     fn on_disk(&self, source: &Source) -> Option<(Release, PathBuf)> {
         let list = fs::read(self.folder.join("ready.txt")).ok()?;
-        let r = release::read(&list, &source.keys, here::signed)?;
+        let r = release::read(&list, source.platform, &source.keys, here::signed)?;
         let file = self.folder.join(&r.file);
         whole(&r, &file)?;
         Some((r, file))
@@ -700,7 +755,7 @@ impl Updates {
 
     fn newest(&self, app: &AppHandle, source: &Source) -> Result<Listed, Miss> {
         let mut list = vec![];
-        let result = here::get(&format!("{}{}", source.at, source::LIST), |part| {
+        let result = here::get(&format!("{}{}", source.at, source.list()), |part| {
             list.extend(part);
             if list.len() > 1 << 16 {
                 Err(io::ErrorKind::InvalidData.into())
@@ -715,7 +770,8 @@ impl Updates {
             Err(Miss::Kept(_)) => return Err(Miss::Wrong),
             Err(other) => return Err(other),
         }
-        let r = release::read(&list, &source.keys, here::signed).ok_or(Miss::Wrong)?;
+        let r =
+            release::read(&list, source.platform, &source.keys, here::signed).ok_or(Miss::Wrong)?;
         let version = release::version(&r.version);
         let better = version > Some(mine())
             && self
@@ -725,6 +781,9 @@ impl Updates {
                 .is_none_or(|(old, _)| version > release::version(&old.version));
         if !better {
             return Ok(Listed::Yes);
+        }
+        if self.manual {
+            return Ok(Listed::Manual(r.version));
         }
         self.say(app, |i| (i.says.doing, i.says.part) = (Some("getting"), 0));
         fs::create_dir_all(&self.folder).map_err(Miss::Kept)?;
@@ -978,7 +1037,10 @@ fn start(setup: &Path, folder: &Path, how: &[&str]) -> io::Result<std::process::
         .or_else(|_| command().spawn())
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+use swap::start;
+
+#[cfg(not(any(windows, unix)))]
 fn start(_: &Path, _: &Path, _: &[&str]) -> io::Result<std::process::Child> {
     Err(io::ErrorKind::Unsupported.into())
 }
@@ -1524,6 +1586,7 @@ mod tests {
                 Kind::Room,
             ),
             (Err(kept()), Kind::Save),
+            (Ok(Listed::Manual("0.2.0".into())), Kind::Manual),
         ];
         for (end, kind) in cases {
             let mut i = Inner::default();
@@ -1539,6 +1602,18 @@ mod tests {
         let mut i = Inner::default();
         i.checked(Err(Miss::Away), false, false);
         assert_eq!(kind_of(&i), None);
+        // A copy from a package hears of a new version also from the daily check.
+        let mut i = Inner::default();
+        i.checked(Ok(Listed::Manual("0.2.0".into())), false, false);
+        assert_eq!(kind_of(&i), Some(Kind::Manual));
+        assert!(
+            i.says
+                .problem
+                .text()
+                .unwrap()
+                .starts_with("Savrion 0.2.0 is out")
+        );
+        assert!(i.says.looked.is_some());
     }
 
     #[test]
@@ -1577,8 +1652,6 @@ mod tests {
         );
     }
 
-    // Checking the download's sum is Windows-only for now (`update/elsewhere.rs`).
-    #[cfg(windows)]
     #[test]
     fn every_setup_failure_names_its_kind() {
         let data = tempfile::tempdir().unwrap();
@@ -1637,6 +1710,7 @@ mod tests {
             (Kind::Changed, "changed"),
             (Kind::Start, "start"),
             (Kind::Uninstalled, "uninstalled"),
+            (Kind::Manual, "manual"),
         ];
         // ui/src/updates.ts knows these names.
         for (kind, name) in names {
@@ -1651,7 +1725,7 @@ mod tests {
         let says = serde_json::to_value(&Updates::new(data.path()).inner().says).unwrap();
         assert_eq!(says["can"], false);
         assert_eq!(says["problem"], serde_json::Value::Null);
-        let expected = if source::source().is_some() {
+        let expected = if source::source(false).is_some() && !manual() {
             serde_json::json!("uninstalled")
         } else {
             serde_json::Value::Null

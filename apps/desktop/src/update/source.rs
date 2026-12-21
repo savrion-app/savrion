@@ -1,4 +1,5 @@
-//! Windows updates use the signed list attached to the latest GitHub release.
+//! Updates use the signed lists attached to the latest GitHub release: one list for each platform, all signed with the same
+//! offline key (docs/RELEASE.md).
 
 /// The folder with the list and the setup programs, with `/` at the end. On GitHub:
 /// `https://github.com/<owner>/<repository>/releases/latest/download/`
@@ -8,36 +9,60 @@ const RELEASES: &str = "https://github.com/savrion-app/savrion/releases/latest/d
 const KEYS: &[&str] = &[
     "20a426e4cae15747d32d6e1c4aa6a00cb0c5d7bda60b4605ef152925721c856192d57911afe1bc5e414a97ab1ccbbf2f8b1d604ab9c3807eb558141da73e5399",
 ];
-/// The list, next to the setup programs. Another system gets a list of its own.
-pub const LIST: &str = "windows-x64.txt";
-
 #[derive(Clone)]
 pub struct Source {
     pub at: String,
     pub keys: Vec<String>,
     /// How often it looks if there is something to do.
     pub every: std::time::Duration,
+    /// Which list: `windows-x64`, `macos-arm64`, `macos-x64`, `linux-x64` (the .tar.gz, also read by a .deb) or
+    /// `linux-x64-appimage`. See `release::PLATFORMS`.
+    pub platform: &'static str,
 }
 
-/// None: there is nothing to look at.
-pub fn source() -> Option<Source> {
-    let usual = || {
-        (!RELEASES.is_empty() && !KEYS.is_empty()).then(|| Source {
-            at: RELEASES.into(),
-            keys: KEYS.iter().map(|k| k.to_string()).collect(),
-            every: std::time::Duration::from_secs(60),
-        })
-    };
+impl Source {
+    /// The list, next to the files of the release.
+    pub fn list(&self) -> String {
+        format!("{}.txt", self.platform)
+    }
+}
+
+/// The platform of this program. `appimage`: it runs from an AppImage.
+pub fn platform(appimage: bool) -> Option<&'static str> {
     if cfg!(windows) {
-        tests().or_else(usual)
+        Some("windows-x64")
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some("macos-arm64")
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        Some("macos-x64")
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some(if appimage {
+            "linux-x64-appimage"
+        } else {
+            "linux-x64"
+        })
     } else {
         None
     }
 }
 
+/// None: there is nothing to look at. `appimage`: this copy runs from an AppImage.
+pub fn source(appimage: bool) -> Option<Source> {
+    let platform = platform(appimage)?;
+    let usual = || {
+        (!RELEASES.is_empty() && !KEYS.is_empty()).then(|| Source {
+            at: RELEASES.into(),
+            keys: KEYS.iter().map(|k| k.to_string()).collect(),
+            every: std::time::Duration::from_secs(60),
+            platform,
+        })
+    };
+    tests(platform).or_else(usual)
+}
+
 /// `SAVRION_UPDATES` is `<address> <key> <milliseconds>`. Only in a test, so with its own data and its window out of sight, and
 /// only from this computer itself.
-fn tests() -> Option<Source> {
+fn tests(platform: &'static str) -> Option<Source> {
     let set = |name| std::env::var(name).ok().filter(|v| !v.is_empty());
     (set("SAVRION_DATA").is_some() && set("SAVRION_POS").is_some()).then_some(())?;
     let all = set("SAVRION_UPDATES")?;
@@ -49,5 +74,6 @@ fn tests() -> Option<Source> {
         every: std::time::Duration::from_millis(
             parts.next().and_then(|n| n.parse().ok()).unwrap_or(1000),
         ),
+        platform,
     })
 }

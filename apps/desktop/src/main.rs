@@ -113,6 +113,14 @@ fn no_folder(text: &str) {
 }
 
 fn main() {
+    // The helper of an update on macOS and Linux: it waits until Savrion is gone, then swaps the new version in. No window.
+    #[cfg(unix)]
+    {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        if args.first().map(String::as_str) == Some(update::FINISH) {
+            std::process::exit(update::finish(&args[1..]));
+        }
+    }
     #[cfg(unix)]
     if let Err(why) = place::checked_data() {
         no_folder(&why);

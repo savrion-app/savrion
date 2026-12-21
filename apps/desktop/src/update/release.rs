@@ -17,7 +17,8 @@ pub fn version(text: &str) -> Option<Version> {
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Release {
-    /// Always `savrion windows-x64`, so that a list for another program or system with the same key is no use here.
+    /// `savrion ` and the platform, such as `savrion windows-x64`, so that a list for another program or system with the
+    /// same key is no use here.
     what: String,
     pub version: String,
     pub file: String,
@@ -28,11 +29,22 @@ pub struct Release {
     pub news: Vec<String>,
 }
 
+#[cfg(test)]
 pub const WHAT: &str = "savrion windows-x64";
 
-/// None: it isn't signed by one of these keys, or it isn't a release for here. `signed(key, message, signature)`.
+/// Every platform with a list of its own, `<platform>.txt`, and how its file ends.
+pub const PLATFORMS: [(&str, &str); 5] = [
+    ("windows-x64", ".exe"),
+    ("macos-arm64", ".tar.gz"),
+    ("macos-x64", ".tar.gz"),
+    ("linux-x64", ".tar.gz"),
+    ("linux-x64-appimage", ".AppImage"),
+];
+
+/// None: it isn't signed by one of these keys, or it isn't a release for this platform. `signed(key, message, signature)`.
 pub fn read(
     text: &[u8],
+    platform: &str,
     keys: &[String],
     signed: impl Fn(&str, &[u8], &str) -> bool,
 ) -> Option<Release> {
@@ -48,10 +60,12 @@ pub fn read(
         .file
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.');
-    let good = r.what == WHAT
+    let ending = PLATFORMS.iter().find(|(p, _)| *p == platform)?.1;
+    let good = r.what.strip_prefix("savrion ") == Some(platform)
         && version(&r.version).is_some()
         && name
-        && r.file.ends_with(".exe")
+        && r.file.ends_with(ending)
+        && r.file.len() > ending.len()
         && r.sha256.len() == 64;
     good.then_some(r)
 }
@@ -87,20 +101,26 @@ mod tests {
         let keys = ["key".to_owned()];
         let all = |json: &str| format!("sig\n{json}");
         let yes = |k: &str, m: &[u8], s: &str| k == "key" && s == "sig" && m.starts_with(b"{");
+        let w = "windows-x64";
         assert_eq!(
-            read(all(LIST).as_bytes(), &keys, yes).unwrap().news,
+            read(all(LIST).as_bytes(), w, &keys, yes).unwrap().news,
             ["Faster"]
         );
-        assert_eq!(read(all(LIST).as_bytes(), &keys, |_, _, _| false), None);
+        assert_eq!(read(all(LIST).as_bytes(), w, &keys, |_, _, _| false), None);
         assert_eq!(
-            read(all(LIST).as_bytes(), &[], yes),
+            read(all(LIST).as_bytes(), w, &[], yes),
             None,
             "without a key nothing is trusted"
         );
         assert_eq!(
-            read(LIST.as_bytes(), &keys, yes),
+            read(LIST.as_bytes(), w, &keys, yes),
             None,
             "no signature at all"
+        );
+        assert_eq!(
+            read(all(LIST).as_bytes(), "macos-arm64", &keys, yes),
+            None,
+            "another system"
         );
         for (from, to) in [
             ("savrion windows-x64", "another program"),
@@ -112,9 +132,68 @@ mod tests {
         ] {
             let other = LIST.replacen(from, to, 1);
             assert!(
-                other != LIST && read(all(&other).as_bytes(), &keys, yes).is_none(),
+                other != LIST && read(all(&other).as_bytes(), w, &keys, yes).is_none(),
                 "{to}"
             );
         }
+    }
+
+    #[test]
+    fn each_system_takes_only_its_own_list_and_file() {
+        let keys = ["key".to_owned()];
+        let yes = |_: &str, _: &[u8], s: &str| s == "sig";
+        let list = |platform: &str, file: &str| {
+            format!(
+                r#"sig
+{{"what":"savrion {platform}","version":"0.2.0","file":"{file}","size":5,"sha256":"{}","news":["Faster"]}}"#,
+                "a".repeat(64)
+            )
+        };
+        for (platform, file) in [
+            ("macos-arm64", "Savrion-macos-arm64.tar.gz"),
+            ("macos-x64", "Savrion-macos-x64.tar.gz"),
+            ("linux-x64", "Savrion-linux-x64.tar.gz"),
+            ("linux-x64-appimage", "Savrion-linux-x64.AppImage"),
+        ] {
+            let text = list(platform, file);
+            assert_eq!(
+                read(text.as_bytes(), platform, &keys, yes).unwrap().file,
+                file
+            );
+            for other in PLATFORMS.iter().map(|p| p.0).filter(|p| *p != platform) {
+                assert!(
+                    read(text.as_bytes(), other, &keys, yes).is_none(),
+                    "{platform} as {other}"
+                );
+            }
+            assert!(read(list(platform, "x.exe").as_bytes(), platform, &keys, yes).is_none());
+            assert!(
+                read(
+                    list(platform, "../a.tar.gz").as_bytes(),
+                    platform,
+                    &keys,
+                    yes
+                )
+                .is_none()
+            );
+        }
+        assert!(
+            read(
+                list("linux-x64", ".tar.gz").as_bytes(),
+                "linux-x64",
+                &keys,
+                yes
+            )
+            .is_none()
+        );
+        assert!(
+            read(
+                list("solaris", "a.tar.gz").as_bytes(),
+                "solaris",
+                &keys,
+                yes
+            )
+            .is_none()
+        );
     }
 }
