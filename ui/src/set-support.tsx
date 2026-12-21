@@ -25,7 +25,7 @@ const Group = ({ t, cls, act, note, children }: { t: string; cls: string; act?: 
 
 export function Support() {
   return <div className="set-in support-page">
-    <p className="support-head">Savrion is free and open source. Everyone gets every feature. Help is welcome, never needed.</p>
+    <p className="support-head">Savrion is free and open source. Help is welcome, never needed.</p>
     {repo && <Group t="Get help" cls="sup-ways">
       {ways().map((w) => <button key={w.data} type="button" className="ln to sup-way" data-support={w.data} {...(w.data === 'report' && { 'data-support-report': '' })}
         aria-label={`${w.t}. ${w.note}`} onClick={() => (w.url ? open(w.url) : openFeedback())}>

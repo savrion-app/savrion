@@ -229,7 +229,7 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
           {own ? <span className={cx('pl-sw', act.pending.has(key) && 'wait')} aria-busy={act.pending.has(key) || undefined}><Switch label={`${name} in ${m.nameOf(a)}`} on={typeof pa === 'boolean' ? pa : m.isOn(f.part)} set={(to) => act.turn(key, [f.part], to)} /></span> : <span className="pl-v">{f.on ? (f.why === 'Always on' || f.why === 'With its plugin' ? f.why : 'On') : 'Off'}</span>}
           <Failed f={act.failed.get(key)} name={`${name} in ${m.nameOf(a)}`} /></div>
       })}
-      {missing.map((a) => <div key={a} className="pl-agent none"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b><small>{it.kind === 'server' && runs.length ? 'Add it from a link to give it to both' : `Doesn’t have this ${m.kindWord[it.kind][0].toLowerCase()}`}</small></span><span className="pl-v">Not added</span></div>)}
+      {missing.map((a) => <div key={a} className="pl-agent none"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b><small>{it.kind === 'server' && runs.length ? 'Add it from a link to give it to both' : `Doesn’t have this ${m.kindWord[it.kind][0].replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())}`}</small></span><span className="pl-v">Not added</span></div>)}
       {ag.length > 1 && it.parts.length === 1 && sw.length > 0 && <p className="pl-note">One switch for both agents: Savrion can’t give it to one of them only yet.</p>}
       {why.map((w) => <p key={w} className="pl-note">{w}</p>)}
     </Sec>
