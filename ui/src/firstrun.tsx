@@ -156,7 +156,7 @@ export function Compare({ close }: { close: () => void }) {
       {rows.map(([k, t, pic]) => <div key={k} className="cmp-r" role="group" aria-label={t}><span className="cmp-c"><Pic n={pic} z={16} />{t}</span>
         {list.map((a) => <span key={a.kind} className="cmp-v"><i>{nameOf(a)}</i>{k === 'models' && a.models.length ? modelsOf(a) : factsOf(a)![k]}</span>)}</div>)}
     </div></div>
-    <div className="acts"><B h={34} k="pri" autoFocus onClick={close}>Close</B></div>
+    <div className="acts"><B h={34} k="pri" data-first onClick={close}>Close</B></div>
   </Dialog>
 }
 
