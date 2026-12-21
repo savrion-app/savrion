@@ -121,6 +121,10 @@ export function removeHow(it: Item): { t: string; run?: string } | null {
   if (l.some((o) => o.from.is === 'account')) return { t: 'To remove it, go to the settings of your Claude account.' }
   if (l.some((o) => o.from.is === 'project')) return { t: 'To remove it, take it out of the folder of this project.' }
   if (!you.length) return null
+  // A command to copy only for a name that means the same in every shell: letters, digits and . _ - @ : /, not starting with a dash.
+  // Then it needs no quotes in bash, PowerShell or cmd. Any other name gets the words only.
+  const safe = /^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,127}$/.test(name)
+  if (!safe && it.kind !== 'skill') return { t: it.kind === 'plugin' && you.includes('claude') ? 'To remove it, use claude plugin uninstall in a terminal with its name.' : `To remove it, use mcp remove in ${both(you)} with its name.` }
   if (it.kind === 'skill') return { t: `To remove it, delete its folder from the skills of ${both(you)}.` }
   if (it.kind === 'plugin') return you.includes('claude') ? { t: `To remove it, type this in a terminal${you.includes('codex') ? ', and remove it from Codex in Codex itself' : ''}:`, run: `claude plugin uninstall ${name}` } : { t: 'To remove it, remove it in Codex itself.' }
   return { t: `To remove it, type ${you.length > 1 ? 'these lines' : 'this'} in a terminal:`, run: you.map((a) => `${a} mcp remove ${name}`).join('\n') }
