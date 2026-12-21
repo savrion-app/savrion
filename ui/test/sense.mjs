@@ -39,5 +39,11 @@ await withEdge(async (p) => {
     await box('full&justone&infolder'); await settings('tidepool'); assert.doesNotMatch(await text('.pro-page'), /Copies go to|Getting copies ready/)
     await by('.pro-page [role=radio]', 'In a copy'); await until(p, `/Copies go to[\\s\\S]*Getting copies ready/.test(document.querySelector('.pro-page').innerText)`, 'both lines')
   })
+  await part('review: a pull request only for a project on GitHub', async () => {
+    for (const [q, on] of [['full', true], ['full&ghnone', false]]) {
+      await box(q); await view('Pull requests'); await wait(600); await top('New task'); await by('.nav.task', 'Fix double'); await there('.review footer, .review .bar'); await wait(300)
+      assert.equal(await p.run(() => [...document.querySelectorAll('.review .b')].some((b) => /^Pull request/.test(b.innerText.trim()))), on, q)
+    }
+  })
   assert.deepEqual(p.errors, [])
 })
