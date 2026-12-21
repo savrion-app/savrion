@@ -92,7 +92,8 @@ Built from the official types of the Claude Agent SDK, the schema of codex.exe a
 3. A message to one running subagent isn't possible, because neither agent lets us. A message with "Now" stops the turn, and with it Claude's subagents.
 4. Only the simulated agent offers **Default for new subagents**. Real agents choose their own subagent models. There is no control for how many subagents run at once.
 5. Older conversations may lack the role, question or end state of a subagent.
-6. The engine reads the chat to build the initial list. Large-chat loading and rendering under heavy activity have only limited test coverage.
+6. For other agents (ACP) the work of a subagent isn't shown: what comes from another conversation inside the agent is left out (`acp/talk.rs`).
+7. The engine reads the chat to build the initial list. Large-chat loading and rendering under heavy activity have only limited test coverage.
 
 ## Going on after a merge
 - Headless browser tests cover scrolling, sending, streaming, folding and resizing. A long chat kept its spacing at 135 window heights with a slowed CPU. That case, touch, direct scrollbar dragging and middle-button scrolling still need desktop testing.
@@ -397,11 +398,12 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - The commands under "To remove it" (`claude plugin uninstall`, `claude mcp remove`, `codex mcp remove`) weren't run against current versions of the agents.
 - There is no catalogue to browse. The Find more part of the screen (Fits this project, Popular) exists only in the demo, with example data; the engine would need a source for it, see the README of the design.
 - A skill or a server that both agents have has one switch for both. A switch for one agent needs `agent` in `plugins.switch`.
-- Logos are only there for about 60 known services, matched by name or address. A logo of the server itself (its favicon) isn't fetched.
+- Logos are only there for about 65 known services, matched by name or address. A logo of the server itself (its favicon) isn't fetched.
 - Signing in to a server is for the user: the row shows the command to type.
 - A value that a server needs has to be an environment variable of Windows. Savrion can't keep keys for servers yet.
 - Skills that come with the agents themselves aren't in the list. Connectors of the Claude account are only known after a chat.
 - OpenCode and other agents through ACP aren't in the list, and don't get what is added here.
+- Hooks of a plugin, and your own, don't run with Claude Code in Savrion: it starts Claude with `disableAllHooks`, and only hooks that an organisation manages can still run (its settings docs, 21 December 2026). Codex starts with hooks on and skips those of a plugin until you trust them in Codex; read in its docs, not tried with a real plugin. Turning them on is a separate safety decision.
 - Tool servers may inherit sensitive environment variables, especially through Claude. Review each server and limit the credentials available to it.
 - Newer versions of Codex than 0.144.4 weren't tried. The order in which rules of a company or of the user's own `deniedMcpServers` count together with ours isn't proved.
 - A switch counts from the next message. While subagents work, the agent that runs keeps what it had.

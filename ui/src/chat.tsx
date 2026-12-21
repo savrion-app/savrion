@@ -7,13 +7,13 @@ import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon } from './kit/kit'
 import { Details, useOpened } from './panel'
 import { type Row, stopLines } from './rows'
-import { agentName, busy, type Chat, chatOf, stoppable, drop, useTask } from './store'
+import { agentName, busy, type Chat, chatOf, isEarly, stoppable, drop, useTask } from './store'
 import { intoOf } from './tasks'
 import { useSettings } from './theme'
 import { Beside } from './where'
 import { giveDropped, moving } from './works'
 import { Runs } from './runs-open'
-import { part, useThere } from './part'
+import { part, piece, useThere } from './part'
 import { hideSubs, openOf } from './subagents-open'
 import type { Problem, Question, Task } from './types'
 import { going } from './going'
@@ -48,7 +48,10 @@ export const firstOf = (t: Task, c: Chat) => (t.setup && c.state === 'ready' && 
 /// The list the agent made for itself. One line, and all of it after a click.
 
 /// A move to another agent that waits: when it happens, and a way to take it back.
-export function ChatView({ id }: { id: string }) {
+/// A chat whose first message waits until its agent is ready.
+const Early = piece<{ id: string }>(() => import('./early').then((m) => m.Early))
+export const ChatView = ({ id }: { id: string }) => isEarly(id) ? <Early id={id} /> : <Real id={id} />
+function Real({ id }: { id: string }) {
   const now = useTask(id), kept = useRef<Task | null>(null)
   // A card whose file isn't there yet, in the first second or on a slow disk: the chat stays as it was, and then moves once.
   const there = useThere(now?.question ? QuestionCard : now?.state === 'stopped' || now?.state === 'failed' ? HaltCard : null)

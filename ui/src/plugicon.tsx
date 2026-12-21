@@ -1,9 +1,13 @@
-import type { CSSProperties } from 'react'
+import { type CSSProperties, useId } from 'react'
 import { brands } from './brands'
-import { cx } from './kit/kit'
+import { cx, Icon } from './kit/kit'
+import type { IconName } from './kit/icons'
+import { marks } from './marks'
+import type { PlugKind } from './types'
 
-/// The mark of a skill, MCP server or plugin. A known service gets its own logo in its own colour. Everything else gets its first
-/// letter on a soft gradient whose colour comes from the name, so the same name looks the same each time.
+/// The mark of a skill, MCP server or plugin. A known service gets its own logo in its own colours. Everything else has no logo, so it
+/// gets a quiet line icon that says what it is: the same one for every skill, every MCP server and every plugin.
+const icons: Record<PlugKind, IconName> = { skill: 'book-open', server: 'plug', plugin: 'component' }
 
 const words = new Map<string, string>()
 for (const [k, [, , , also]] of Object.entries(brands)) { words.set(k, k); for (const w of also ?? []) words.set(w, k) }
@@ -18,21 +22,17 @@ export function brandOf(name: string, runs: string[] = []): string | undefined {
   const from = runs.filter((r) => !/^https?:/.test(r)).flatMap(said).filter((w) => !starters.has(w))
   for (const w of [...said(name), ...hosts.flatMap(said), ...from]) if (w.length > 1 && words.has(w)) return words.get(w)
 }
-// A few colours that look good as a soft gradient, in dark and light. The name picks one.
-const hues = [262, 222, 192, 162, 332, 22, 292, 142, 242, 352]
-const hue = (s: string) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) } return hues[(h >>> 0) % hues.length] }
 const light = (hex: string) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return 0.2126 * r + 0.7152 * g + 0.0722 * b }
 
 /// `bare`: the name is already next to it, so a screen reader doesn't hear it twice.
-export function PlugIcon({ name, runs, z = 32, className, bare }: { name: string; runs?: string[]; z?: number; className?: string; bare?: boolean }) {
-  const b = brandOf(name, runs)
+export function PlugIcon({ name, kind, runs, z = 32, className, bare }: { name: string; kind: PlugKind; runs?: string[]; z?: number; className?: string; bare?: boolean }) {
+  const id = useId().replace(/[^\w-]/g, ''), b = brandOf(name, runs), m = b && marks[b], style = { '--z': z } as CSSProperties
+  if (m) return <span className={cx('pi', 'pi-own', m.full && 'pi-full', className)} style={style}><svg role="img" aria-label={brands[b][0]} aria-hidden={bare || undefined} viewBox={m.v} fill="none" dangerouslySetInnerHTML={{ __html: m.d.replaceAll('$', id) }} /></span>
   if (b) {
     // Near-black marks take the text colour. Deep blues and the like are lifted a little on dark, still in their own hue,
-    // so that a thin mark such as PostgreSQL's stays readable. The tile gets a hint of the brand colour.
+    // so that a thin mark such as PostgreSQL's stays readable.
     const [title, hex, d] = brands[b], l = light(hex)
-    return <span className={cx('pi', 'brand', l < 70 ? 'ink' : l < 125 && 'lift', className)} style={{ '--z': z, '--bc': hex } as CSSProperties}><svg role="img" aria-label={title} aria-hidden={bare || undefined} viewBox="0 0 24 24" width="56%" height="56%"><path d={d} /></svg></span>
+    return <span className={cx('pi', 'brand', l < 70 ? 'ink' : l < 125 && 'lift', className)} style={{ ...style, '--bc': hex } as CSSProperties}><svg role="img" aria-label={title} aria-hidden={bare || undefined} viewBox="0 0 24 24" width="56%" height="56%"><path d={d} /></svg></span>
   }
-  const style = { '--z': z } as CSSProperties
-  const h = hue(name.toLowerCase()), letter = (/[\p{L}\p{N}]/u.exec(name)?.[0] ?? '?').toUpperCase()
-  return <span className={cx('pi', 'mono', className)} aria-hidden style={{ ...style, '--hue': h } as CSSProperties}>{letter}</span>
+  return <span className={cx('pi', 'pi-none', className)} aria-hidden style={style}><Icon n={icons[kind]} z={Math.round(z * .5)} /></span>
 }

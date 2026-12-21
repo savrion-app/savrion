@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { tell } from './ask'
 import { count, signOf } from './kit/kit'
 import { shownText } from './shown'
-import { sAny, stoppable, Signal, sTask, sWorld, useSignal, world } from './store'
+import { isEarly, sAny, stoppable, Signal, sTask, sWorld, useSignal, world } from './store'
 import type { Id, Task } from './types'
 import { direct } from './works'
 import { act, openTask, say, view } from './ui'
@@ -23,7 +23,7 @@ export const intoOf = (t: Task) => { const p = world.projects.get(t.project); re
 /// After the 10 seconds the engine first checks the copy again, and only then merges.
 /// It doesn't fit on the newest code, so there is nothing to merge yet. The card in the chat says the rest.
 export const clashing = (t: Task) => !!t.solve && t.solve.stage !== 'solved'
-export const markOf = (t: Task) => (t.state === 'ready' && clashing(t) ? 'warn' : signOf(t.state))
+export const markOf = (t: Task) => (isEarly(t.id) && t.state === 'stopped' ? 'wait' : t.state === 'ready' && clashing(t) ? 'warn' : signOf(t.state))
 export const mergeNow = (t: Task, into = intoOf(t)) => (t.merge && !t.merge.started ? 'Checking…' : `Merging into ${into}…`)
 
 /// What a task did in your own folder stays there, so deleting it loses nothing.

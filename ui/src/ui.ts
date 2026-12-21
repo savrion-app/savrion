@@ -117,6 +117,8 @@ export function cols(): Id[] {
 function seat() { const v = view(); if (v.at !== 'chat') return; if (row.ids.length > 1 && !row.ids.includes(v.task)) { const i = Math.max(0, row.ids.indexOf(row.on!)); row.ids = row.ids.map((x, j) => (j === i ? v.task : x)); keep.set('row', row.ids) } row.on = v.task; queueMicrotask(shape) }
 /// Goes on in another one of them. That is no step that Back goes through.
 export function turnTo(id: Id) { if (id === row.on && same(view(), { at: 'chat', task: id })) return; note(); past[at] = { at: 'chat', task: id }; ui.over = null; seat(); note(); sView.fire(); sUi.fire() }
+/// A waiting chat became a real task: every place that showed it shows that task, also behind Back.
+export function became(from: Id, to: Id) { past = past.map((v) => ('task' in v && v.task === from ? { ...v, task: to } : v)); row.ids = row.ids.map((x) => (x === from ? to : x)); keep.set('row', row.ids.length > 1 ? row.ids : null); seat(); note(); sView.fire(); sUi.fire() }
 /// This chat went to another window: back to what you saw before it.
 export function vacate() { const l = cols().filter((id) => !gone({ at: 'chat', task: id })), to = l[0] ? { at: 'chat' as const, task: l[0] } : past.slice(0, at).findLast((v) => !gone(v)) ?? { at: 'new' as const }; past[at] = to; ui.over = null; seat(); note(); sView.fire(); sUi.fire() }
 /// Where a chat stands. Only the one you work in (`on`) hears the keys and takes what is dropped.

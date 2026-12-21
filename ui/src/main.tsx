@@ -116,6 +116,8 @@ afterStart(document.getElementById('root')!, () => view().at === 'new', preload,
   mine ? undefined : () => void import('./appicon').then((m) => m.follow()), warmChat)
 requestIdleCallback(() => void import('./motion').then((m) => m.beginMotion()), { timeout: 1000 })
 async function draw() {
+  // Messages that wait for their agent go on waiting.
+  if (!mine && keep.get('early', null)) await import('./early').catch(() => {})
   if (!mine && keep.get('draft:interrupted', null)) {
     try { (await import('./follow-start')).recoverInterrupted() } catch { say('Check the last task before sending again') }
   }
