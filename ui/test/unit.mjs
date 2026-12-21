@@ -22,7 +22,7 @@ const { stops } = await load('composer.tsx')
 test('only a clear stop stops the agent, and every other sentence is a message', () => {
   for (const t of ['stop', 'Stop!', 'STOP STOP STOP', 'stop now', 'stop it', 'Wait, please', 'wait please', 'please stop', 'hold on', 'hold on a second', 'cancel', 'cancel that', 'wait a moment', 'pause.', ' halt \n', 'stop…']) assert.equal(stops(t), 'alone', t)
   // Sent, and at once: these say stop and then something to know.
-  for (const t of ['Stop! Never touch the refund flow again', 'Wait. Use port 8080', 'Hold on! That’s the wrong file']) assert.equal(stops(t), 'first', t)
+  for (const t of ['Stop! Never touch the refund flow again', 'Wait. Use port 8080', 'Hold on! That’s the wrong file', 'stop deleting my files', 'Stop editing', 'wait, not that one', 'no, stop, wrong folder', 'stop - use the other branch']) assert.equal(stops(t), 'first', t)
   for (const t of ['cancel button broken', 'Stop button is grey', 'wait times too long', 'pause menu crashes', 'Stop.js is broken', 'stopwatch', 'hold on to it', 'cancel this order', 'stop that animation', 'wait for CI',
     'Pause, resume and skip are broken', 'stop?', 'cancel-button', 'stop it from flickering', 'please wait for CI', 'halt and catch fire', 'wait... why?', 'Stop the server', 'stop: the build', 'don’t stop', 'annuleer', '']) assert.equal(stops(t), null, t)
 })

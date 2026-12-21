@@ -277,7 +277,9 @@ onMoment.unsent = (task, text, files) => {
 /// These stop an agent that works. Only alone, with a few words that change nothing about them: "cancel button broken" and "wait for
 /// the tests" are messages. `first`: a clear stop such as "Stop! Never touch the refund flow", which stops and is sent at once.
 const STOP = /^\s*(?:please\s+)?(?:(?:stop|cancel|pause|halt)(?:\s+(?:stop|it|that|this|now|right now))*|(?:wait|hold on)(?:\s+(?:now|a (?:moment|second|sec|minute)))?)(?:,?\s+please)?\s*(?:[.!…]*\s*$|(?:!+|\.)\s+)/iu
-export const stops = (text: string): 'alone' | 'first' | null => { const m = STOP.exec(text); return m && (m[0].length === text.length ? 'alone' : 'first') }
+/// "Stop deleting my files" and "wait, not that one" can't wait either. Taken wrongly it costs little: the message still goes, only sooner.
+const NOW = /^\s*(?:(?:no|please),?\s+)?(?:(?:stop|halt|wait|hold on)\s*(?:,|[-–—]+\s)|stop\s+\p{L}+ing(?![\p{L}\p{N}_-]))/iu
+export const stops = (text: string): 'alone' | 'first' | null => { const m = STOP.exec(text); return m ? (m[0].length === text.length ? 'alone' : 'first') : NOW.test(text) ? 'first' : null }
 /// Longer pasted texts become a chip, in lines or in signs: one line of a few MB would stop the window.
 const LONG = 40, SIGNS = 20_000
 
