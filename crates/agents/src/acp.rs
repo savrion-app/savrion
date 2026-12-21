@@ -24,8 +24,9 @@ mod tests;
 
 use crate::job::{Job, command};
 use crate::*;
-pub(crate) use own::saw_unasked;
-pub use own::{Own, Program, asks_first, did_unasked, from_line, name, use_own};
+pub use own::{
+    Own, Program, asks_first, did_unasked, from_line, name, on_unasked, saw_unasked, use_own,
+};
 use serde_json::{Value, json};
 use std::io::Error;
 use std::process::Stdio;

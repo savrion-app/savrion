@@ -276,6 +276,20 @@ impl Engine {
         e.clashes.show(&e);
         e.auto.show(&e);
         e.caps.show(&e);
+        // A step without asking is kept on disk right away, so a restart before the next check can't forget it.
+        let weak = Arc::downgrade(&e);
+        agents::on_unasked(move |kind| {
+            let Some(e) = weak.upgrade() else {
+                return false;
+            };
+            e.own.keep_unasked();
+            e.hub.update_agents(|all| {
+                let ours = all.iter_mut().filter(|a| a.kind == kind);
+                let acp = ours.filter_map(|a| a.acp.as_mut()).filter(|a| a.asks_first);
+                acp.map(|a| a.asks_first = false).count() > 0
+            });
+            true
+        });
         Ok(e)
     }
 
