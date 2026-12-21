@@ -32,7 +32,7 @@
 @media (max-height: 480px) { .start-top > .fr > .fr-a > .fr-t small { display: none } .start-in:has(.fr:not([hidden])) > .fr-ex { display: none } }
 /* Sent before the agent was ready: the line stands where the box will be, under the first message. */
 /* Like a chat that just began: the message stands right above the line, which takes the place and width of the box. */
-.scroll.fr-w { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: var(--sp-4) }
+.scroll.fr-w { height: 100%; display: flex; flex-direction: column; justify-content: flex-start; padding-bottom: var(--sp-4) }
 .dock > .fr { margin: 0 0 var(--sp-1) }
 .fr-w > .fr-e { display: flex; justify-content: flex-end; margin-top: var(--sp-1) } .fr-e .b { margin-right: -11px; color: var(--s); font-weight: var(--fw-1) } .fr-e .b:hover { color: var(--t) }
 /* Meanwhile the start screen keeps your message in its box, out of sight. */
@@ -43,7 +43,7 @@
 .fr-d h2 { font-size: var(--fs-4); line-height: var(--lh-4); font-weight: var(--fw-2) }
 .fr-dl { margin-top: var(--sp-4); container-type: inline-size }
 .fr-dl .fr-a { min-height: 56rem; padding: var(--sp-3) 0; border-radius: 0; background: none; animation: none }
-.fr-dl .fr-a + .fr-a { box-shadow: inset 0 1px 0 var(--l) } .fr-dl .fr-t small { text-wrap: wrap }
+.fr-dl .fr-a + .fr-a { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--l2) 60%, transparent) } .fr-dl .fr-t small { text-wrap: wrap }
 .fr-ok { padding: 0 var(--sp-3); font-size: var(--fs-1); color: var(--d) }
 .fr-d .acts { display: flex; align-items: center; margin-top: var(--sp-4) } .fr-d .acts .gap { flex: 1 } .fr-d .acts .gho { margin-left: calc(-1 * var(--sp-3)); color: var(--s); font-weight: var(--fw-1) }
 
@@ -56,7 +56,7 @@
 .cmp-a { display: grid; grid-template-columns: 20rem minmax(0, 1fr); align-items: center; gap: 0 var(--sp-2); padding: 0 0 var(--sp-2) }
 .cmp-a .fr-l { grid-row: span 2; width: 20rem; height: 20rem } .cmp-a b { font-weight: var(--fw-2); color: var(--t); font-size: var(--fs-2); line-height: var(--lh-2) } .cmp-a small { color: var(--d); font-size: var(--fs-1); line-height: var(--lh-1) }
 .cmp-r { display: contents }
-.cmp-c, .cmp-v { padding: var(--sp-2) 0; box-shadow: inset 0 1px 0 var(--l); font-size: var(--fs-2); line-height: var(--lh-2) }
+.cmp-c, .cmp-v { padding: var(--sp-2) 0; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--l2) 60%, transparent); font-size: var(--fs-2); line-height: var(--lh-2) }
 .cmp-c { display: flex; align-self: stretch; align-items: flex-start; gap: var(--sp-2); color: var(--s) } .cmp-c > .i { flex: none; margin-top: 2px; color: var(--d) }
 .cmp > .cmp-c:first-child { box-shadow: none }
 .cmp-v { color: var(--t); text-wrap: pretty; overflow-wrap: anywhere }
