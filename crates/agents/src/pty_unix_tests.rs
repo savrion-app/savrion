@@ -340,6 +340,9 @@ fn close_stops_an_attached_foreground_job_that_ignores_hangup() {
     );
 }
 
+// macOS discards what is still queued on a PTY when the program's last slave closes, so there only a reader that is
+// already reading gets the last line. The terminal always has one; the test below checks that on macOS.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn closing_preserves_output_queued_before_the_child_exits() {
     let cwd = tempfile::tempdir().unwrap();
@@ -349,6 +352,21 @@ fn closing_preserves_output_queued_before_the_child_exits() {
     let mut bytes = String::new();
     output.read_to_string(&mut bytes).unwrap();
     assert!(bytes.contains("last bytes 日本語"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_reading_terminal_gets_the_last_output_before_the_child_exits() {
+    let cwd = tempfile::tempdir().unwrap();
+    let (pty, mut output, _input) = start_fixture(&cwd, "tail");
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = output.read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
+    });
+    let (_, code) = wait_after(pty, |_| {});
+    assert_eq!(code, Some(13));
+    assert!(reader.join().unwrap().contains("last bytes 日本語"));
 }
 
 #[test]

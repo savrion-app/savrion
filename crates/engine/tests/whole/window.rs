@@ -64,9 +64,13 @@ impl Place {
     pub fn new() -> Self {
         #[cfg(windows)]
         end_with_the_tests();
-        let p = Self {
-            tmp: tempfile::tempdir().unwrap(),
-        };
+        // The engine names its folders by their real path. On macOS the temporary folder is behind a link
+        // (/var is /private/var), so start from the real one to compare paths.
+        #[cfg(unix)]
+        let tmp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        #[cfg(not(unix))]
+        let tmp = tempfile::tempdir().unwrap();
+        let p = Self { tmp };
         // Some tests put data here before either program starts.
         #[cfg(unix)]
         {

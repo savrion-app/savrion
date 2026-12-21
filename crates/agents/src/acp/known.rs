@@ -489,10 +489,12 @@ mod tests {
     #[test]
     fn a_command_is_known_by_its_program_and_its_words() {
         assert_eq!(of("copilot --acp --stdio").map(|k| k.id), Some("copilot"));
-        assert_eq!(
-            of(r#""C:\Tools\Agy.EXE" acp"#).map(|k| k.id),
-            Some("antigravity")
-        );
+        // A whole path the way this system writes it.
+        #[cfg(windows)]
+        let path = r#""C:\Tools\Agy.EXE" acp"#;
+        #[cfg(not(windows))]
+        let path = r#""/opt/My Tools/agy" acp"#;
+        assert_eq!(of(path).map(|k| k.id), Some("antigravity"));
         assert_eq!(of("vibe-acp").map(|k| k.id), Some("vibe"));
         for other in [
             "copilot --acp",

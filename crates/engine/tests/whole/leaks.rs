@@ -8,7 +8,7 @@ use tokio::time::sleep;
 
 /// Nobody has the file open: then one can open it alone.
 #[cfg(windows)]
-fn closed(file: &Path) -> bool {
+fn closed(file: &Path, _engine: u32) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .read(true)
@@ -17,10 +17,25 @@ fn closed(file: &Path) -> bool {
         .is_ok()
 }
 
-#[cfg(not(windows))]
-fn closed(_: &Path) -> bool {
+/// The engine has no descriptor of the file open.
+#[cfg(target_os = "linux")]
+fn closed(file: &Path, engine: u32) -> bool {
+    let Ok(file) = file.canonicalize() else {
+        return true;
+    };
+    std::fs::read_dir(format!("/proc/{engine}/fd"))
+        .expect("the engine's descriptors")
+        .flatten()
+        .all(|fd| std::fs::read_link(fd.path()).ok().as_deref() != Some(file.as_path()))
+}
+
+/// macOS has no /proc. The file check runs on Windows and Linux; the timing below runs everywhere.
+#[cfg(not(any(windows, target_os = "linux")))]
+fn closed(_: &Path, _: u32) -> bool {
     true
 }
+
+const SEES_OPEN_FILES: bool = cfg!(any(windows, target_os = "linux"));
 
 async fn ready_tasks(w: &mut Window, project: &Project, n: usize) -> Vec<Id> {
     let mut tasks = vec![];
@@ -50,6 +65,7 @@ async fn delete_quickly(w: &mut Window, task: &Id) {
 async fn deleted_tasks_let_go_of_their_chats_and_the_engine_still_ends_at_once() {
     let p = Place::new();
     let mut engine = p.start("50");
+    let id = engine.0.id();
     let mut w = p.window().await;
     let project = w.add_project(&p.project()).await;
     let file = |w: &Window, task: &Id| {
@@ -62,12 +78,15 @@ async fn deleted_tasks_let_go_of_their_chats_and_the_engine_still_ends_at_once()
     // Each one deleted lets go of its chat file, once its snapshot is there.
     let first = ready_tasks(&mut w, &project, 6).await;
     for task in &first {
-        assert!(!closed(&file(&w, task)), "an open chat keeps its file");
+        assert!(
+            !SEES_OPEN_FILES || !closed(&file(&w, task), id),
+            "an open chat keeps its file"
+        );
         delete_quickly(&mut w, task).await;
     }
     for task in &first {
         let began = Instant::now();
-        while !closed(&file(&w, task)) {
+        while !closed(&file(&w, task), id) {
             assert!(
                 began.elapsed() < Duration::from_secs(30),
                 "the chat of a deleted task stays open"
