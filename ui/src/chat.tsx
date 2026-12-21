@@ -2,7 +2,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, use
 import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, inline, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useLeft, useOnce } from './ask'
 import { type Choice, Composer } from './composer'
-import { B, Dialog, Icon, Mark, Ring, took } from './kit/kit'
+import { B, Dialog, Icon, Mark, took } from './kit/kit'
 import { Details, Panel, useOpened } from './panel'
 import { noteOf, type Row, stopLines } from './rows'
 import { Timer } from './row-tools'
@@ -19,9 +19,12 @@ import type { Problem, Question, Task } from './types'
 import { going } from './going'
 import { Checking } from './start-recovery'
 import { ToastSlot } from './frame'
-import { DUR, looked, medium, move, readTo, scale, speak, tabs, useCol, useUi } from './ui'
+import { looked, medium, readTo, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
+// The agent's list of steps, and the sheet over the panel, come in a file of their own: the first screen doesn't need them.
+export const Todo = piece<{ task: Task; chat: Chat }>(() => import('./chat-todo').then((m) => m.Todo))
+const Sheet = piece<{ children: ReactNode }>(() => import('./chat-todo').then((m) => m.Sheet))
 const Clash = part(() => import('./clash').then((m) => m.ClashCard))
 const PutLine = part(() => import('./later').then((m) => m.PutLine)), SubLine = part(() => import('./subagents-line').then((m) => m.SubLine)), Subs = part(() => import('./subagents-panel').then((m) => m.SubsPanel)), SubView = part(() => import('./subagents-panel').then((m) => m.SubView))
 
@@ -68,16 +71,6 @@ function Busy({ task, chat }: { task: Task; chat: Chat }) {
   return <div className="busy">{!shown && <><Mark s="work" /><span>{task.state === 'starting' ? `Starting ${who}` : `${who} is thinking`}</span><small><Timer from={task.since} /></small></>}</div>
 }
 /// The list the agent made for itself. One line, and all of it after a click.
-function Todo({ task, chat }: { task: Task; chat: Chat }) {
-  useSignal(chat.signal)
-  const [open, setOpen] = useState(false), all = chat.rows.todo, n = all.filter((x) => x.state === 'done').length
-  if (!busy(task) || all.length < 2 || n === all.length) return null
-  const at = all.find((x) => x.state === 'doing') ?? all.find((x) => x.state === 'open')
-  return <div className="todo">
-    <button type="button" className="line" aria-expanded={open} title={at?.text} onClick={() => setOpen(!open)}><Ring p={(n / all.length) * 100} /><span className="line-t" dir="auto">{at?.text}</span><span className="line-r">{n} of {all.length} done</span><Icon n="chevron-right" z={14} className="tw" /></button>
-    {open && <ol>{all.map((x, i) => <li key={i} className={x.state}>{x.state === 'done' ? <Icon n="check" z={14} /> : x.state === 'doing' ? <Mark s="work" /> : <i />}<span dir="auto">{x.text}</span></li>)}</ol>}
-  </div>
-}
 
 /// A move to another agent that waits: when it happens, and a way to take it back.
 function Moving({ task }: { task: Task }) {
@@ -198,15 +191,3 @@ function drawnOf(chat: Chat, halted: boolean, stopped: boolean) {
 /// A question with several parts: which one is open changes what typed words mean.
 const none: Question = { id: '', kind: 'choice', asked: '', parts: [], step: null, steps: [] }
 const useGivenOf = (q: Question | null) => void useGiven(q ?? none)
-function Sheet({ children }: { children: ReactNode }) {
-  const el = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(24px)' }, {}], DUR.slow) }, [])
-  // It starts right under the head of the panel, so that no half line of the changes peeks out above it.
-  useLayoutEffect(() => {
-    const s = el.current, p = s?.parentElement, h = p?.querySelector<HTMLElement>(':scope > .panel-h')
-    if (!s || !h || p!.classList.contains('bare-p')) return
-    const fit = () => { s.style.top = `${h.offsetTop + h.offsetHeight + 4}px` }
-    fit(); const o = new ResizeObserver(fit); o.observe(h); return () => o.disconnect()
-  }, [])
-  return <div className="sheet" ref={el}>{children}</div>
-}
