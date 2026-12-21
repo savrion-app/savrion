@@ -265,6 +265,12 @@ The engine starts without opening any chat file. `Store::tasks_now` takes the nu
 
 When the chat index is empty, `Store::tasks` reads fewer than 128 chats directly. Larger collections use four readers, rising to eight on Windows for at least 1,024 chats. A four-file queue feeds one database writer. Missing files and incomplete lines still go through the per-chat recovery path. Search (`words.db`) looks at the size of a chat file before it opens it.
 
+At most `OPEN_CHATS` (64) chat files stay open. When another one opens, the file used longest ago is closed, unless that chat is in use at that moment; the next read or write opens it again and goes on in order. `Store::close` closes one at once: the worker of a deleted or archived task does that when it ends. A soak test before this found one more open file per chat ever opened, also for deleted tasks.
+
+The worker of a task that is deleted or archived ends once nothing of it runs or waits (no job, agent, program, queued call or timer), and only when the task and its extra in the hub are what it has. The next call starts a new one from that, as after a restart. `task.delete` replies once the task is saved as deleted; the snapshot for Undo follows in the background. If the engine ends first there is no snapshot line, as when the snapshot fails: the copy stays for 30 days.
+
+`engine.stop` ends the process within about a second. Before the end the engine waits for jobs counted by `engine::job` (`blocking`, and every job of a task worker from the moment it's queued): those write. Looks that only read, or save a whole file at once, run with `blocking_light` and are left: clashes, stands, awake, Git found, folder trees, CI, and the snapshot of a deleted task. Then the runtime gets 500 ms. When the wait for counted jobs takes over 2 s, `engine.log` says where they began.
+
 `Result` is `anyhow::Result`. One engine can open a data folder at a time. Store functions can be called from any thread.
 
 ```rust
