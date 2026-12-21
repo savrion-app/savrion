@@ -110,7 +110,8 @@ await withEdge(async (p) => {
 
   await test('after the first task the start screen is as before', async () => {
     await p.open('?full&still'); await p.key('n', { ctrl: true }); await until(p, () => document.querySelector('.start .box textarea'), 'the box')
-    assert.equal(await p.run(() => document.querySelectorAll('.fr, .fr-ex').length), 0)
+    // No agents section any more; the quiet suggestions stay on every New task, and keep their place from the first frame.
+    assert.equal(await p.run(() => document.querySelectorAll('.fr').length), 0); assert.equal(await p.run(() => document.querySelectorAll('.fr-ex').length), 1)
   })
 })
 if (failed.length) { console.log(`${failed.length} failed`); process.exit(1) }

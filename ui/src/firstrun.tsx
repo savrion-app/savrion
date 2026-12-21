@@ -121,7 +121,7 @@ export function AgentsAtStart({ chosen, account, pressed }: { chosen: AgentKind;
   </div>
   return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready} data-rows={rows.length}>
     {!ready && list.length > 0 && <div className="fr-h"><h2>Get one agent ready to begin</h2>{!line.length && needs}</div>}
-    {!on && <div className="fr-off" role="status"><Pic n="offline" z={20} /><span><b>You’re offline</b><small>Agents need the internet to answer. Write now, send when you’re back.</small></span></div>}
+    {!on && <div className="fr-off" role="status"><Pic n="offline" z={20} /><span><b>You’re offline</b><small>Agents need the internet to answer. Write now and send it when you’re back.</small></span></div>}
     {ready > 0 && strip}
     {rows.length > 0 && <div className="fr-l2">{rows.map((a, i) => <Row key={a.kind} a={a} i={i} main={a.kind === first} pressed={a.kind === chosen ? pressed : 0} />)}</div>}
     {!ready && strip}
