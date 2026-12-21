@@ -125,7 +125,8 @@ fn held_delete_checks_format_even_if_only_held_files_remain() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path();
     fs::create_dir(data.join("aside")).unwrap();
-    fs::write(data.join("format.json"), "{").unwrap();
+    // A cut-off marker is written again from the data (`format::repair`); a marker of another shape isn't.
+    fs::write(data.join("format.json"), "{}").unwrap();
     assert!(delete_held(data).is_err());
 }
 

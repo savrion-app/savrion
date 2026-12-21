@@ -666,7 +666,8 @@ mod tests {
             let id: u32 = out
                 .lines()
                 .map_while(Result::ok)
-                .find_map(|l| l.strip_prefix("sleeper ")?.trim().parse().ok())
+                // The test harness writes the name of the test on the same line.
+                .find_map(|l| l.split("sleeper ").nth(1)?.trim().parse().ok())
                 .expect("the engine says which sleeper it started");
             // SAFETY: plain calls; the handle is closed below. Opened while its engine runs, so it's our sleeper.
             unsafe {
