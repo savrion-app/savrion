@@ -43,7 +43,7 @@ export function HaltCard({ task, undo, doing, why, said = [] }: { task: Task; un
   return (
     <div ref={el} className="strip halt-r" role="group" aria-label={title}>
       {fail ? <Mark s="fail" z={15} /> : <Icon n="pause" z={15} />}
-      <span className="halt-t"><b>{title}</b><small>{words}</small></span>
+      <span className="halt-t"><b title={title}>{title}</b><small>{words}</small></span>
       <span className="halt-a">{acts}</span>
       {raw && <pre className="raw" tabIndex={0}>{p?.detail}</pre>}
     </div>
