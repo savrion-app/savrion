@@ -221,7 +221,7 @@ pub fn place(top: &std::path::Path, file: &str) -> Place {
 pub use accounts::{account_env, sign_out};
 pub use acp::{
     Own, asks_first, check as check_acp, did_unasked, from_line, known, name, on_unasked,
-    saw_unasked, unasked, use_own,
+    probe as probe_acp, saw_unasked, unasked, use_own,
 };
 #[cfg(not(windows))]
 pub use job::end_all;
