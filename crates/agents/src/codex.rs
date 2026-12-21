@@ -2863,8 +2863,8 @@ fn posix_reader(name: &str) -> Option<Known> {
         // Not `-R`: GNU grep then follows every link it meets, also one in the project that leads out of it.
         "grep" => (
             &[
-                "-n", "-i", "-r", "-l", "-F", "-w", "-c", "-E", "-H", "-s", "-rn", "-nr",
-                "-ri", "-ir", "-in", "-ni", "-rni", "-rin",
+                "-n", "-i", "-r", "-l", "-F", "-w", "-c", "-E", "-H", "-s", "-rn", "-nr", "-ri",
+                "-ir", "-in", "-ni", "-rni", "-rin",
             ],
             &["-A", "-B", "-C", "-m"],
             &["-e", "--include"],
