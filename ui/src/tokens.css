@@ -1,3 +1,4 @@
+@import './day.css';
 /* Design tokens: the one place for sizes, weights, space, corners, colours, shadow and motion.
    They come from the sidebar, which is the style anchor. A table of old values and what they map to is in
    notes/designs/claude/calm/README.md. New CSS uses these and no literal values.
@@ -22,7 +23,7 @@
   color-scheme: light;
   --bg: #F3F4F5; --p: #FFFFFF; --r: #F3F4F5; --h: #E8E9EB; --f: #E6E7EA; --me: #F3F4F5; --qa: #F3F4F5; --pop: #FFFFFF; --cmd: #FFFFFF; --boxc: #FFFFFF; --boxs: none;
   --l: #E8E9EB; --l2: #CDD0D5; --t: #16171A; --s: #4C5058; --d: #62666E; --q: #9A9EA6;
-  --blu: #1D5FCC; --grn: #13774A; --amf: #F2AE1C; --ama: #2A1C00; --red: #BE2F29; --vio: #6A45C9; --add: #EDF8F3; --del: #FDF1F0;
+  --blu: #1D5FCC; --grn: #13774A; --amf: #DB9A00; --ama: #2A1C00; --red: #BE2F29; --vio: #6A45C9; --add: #EDF8F3; --del: #FDF1F0;
   --pri: #16171A; --onp: #FFFFFF; --on: #FFFFFF; --scrim: rgba(20, 22, 26, .25); --sh: 0 8px 24px rgba(20, 22, 26, .12), 0 0 0 1px rgba(20, 22, 26, .06); --ion: #6A4FE8; --bar: #CDD0D5; --barh: #A5A9B1; --chk: #868A92;
 }
 
