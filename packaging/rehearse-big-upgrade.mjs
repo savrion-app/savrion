@@ -156,7 +156,10 @@ try {
       const now = `${s.backup ? `backup screen (${s.backup})` : s.blank ? 'blank start screen' : 'app'}, ${s.tasks} chats listed, ${s.box ? 'a box to type in' : 'no box'}: "${s.text}"`
       if (now !== last) { timeline.push(`${at().toFixed(1)} s ${now}`); last = now }
       if (at() >= nextShot) { await shot(`${Math.round(at())}s`); nextShot = nextShot < 3 ? 3 : nextShot < 10 ? 10 : nextShot + 20 }
-      if (s.tasks > 0) { mark('the chats are listed'); await shot('listed'); break }
+      // A list from before can show while the engine still backs up: it opens nothing yet. Done when the engine answers.
+      const answers = existsSync(join(data, 'engine.address')) && !existsSync(join(data, 'backing-up.txt'))
+      if (s.tasks > 0 && !answers) mark('the list kept from 0.1.0 shows, while the engine is busy')
+      if (s.tasks > 0 && answers) { mark('the chats are listed'); await sleep(2000); await shot('listed'); break }
     }
     // Without the page: done when the engine listens after its backup, with the window still there.
     if (noPage && marks['the engine listens'] !== undefined && !existsSync(join(data, 'backing-up.txt')) && at() - marks['the engine listens'] > 5) break

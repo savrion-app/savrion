@@ -140,6 +140,8 @@ async function visit(top, data, port, bytes, format, test) {
     assert.equal(py('-c', profileCheck, String(child.pid), profile, exe), 'ok')
     page = await cdp(debug, t => /^https?:\/\/tauri\.localhost\/(index\.html)?$/.test(t.url) &&
       t.webSocketDebuggerUrl.startsWith('ws://127.0.0.1:' + debug + '/devtools/page/'))
+    // A page that was just reached may not have its Tauri bridge yet.
+    await page.until(() => !!window.__TAURI_INTERNALS__?.invoke, 'the Tauri bridge in the page', 30_000)
     assert(await page.run(async path => document.hidden &&
       await window.__TAURI_INTERNALS__.invoke('data_folder') === path, data), 'Window was visible or used a different profile')
     await page.send('Emulation.setFocusEmulationEnabled', { enabled: true })
