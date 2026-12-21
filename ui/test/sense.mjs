@@ -53,5 +53,9 @@ await withEdge(async (p) => {
     await box('full&justone'); await top('More'); await there('.menu .mi'); assert.doesNotMatch(await text('.menu'), /Later/)
     await box('full&later'); await top('More'); await there('.menu .mi'); assert.match(await text('.menu'), /Later/)
   })
+  await part('usage: grouping and days come with the first use', async () => {
+    await box('empty'); await settings('Usage'); await until(p, `/What used it/.test(document.querySelector('.set-page').innerText)`, 'the list'); assert.ok(!(await has('[aria-label="Grouped by"]'))); assert.match(await text('[aria-label="What used it"]'), /Nothing yet/)
+    await box('full'); await settings('Usage'); await there('[aria-label="Grouped by"]')
+  })
   assert.deepEqual(p.errors, [])
 })

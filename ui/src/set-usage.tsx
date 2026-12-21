@@ -77,7 +77,7 @@ export function Usage() {
     {/* The lines need what was seen before: until then its place is kept. */}
     {data || problem ? <UsageGraph plans={plans} history={data?.limits ?? []} /> : plans.some((a) => a.limits.some((l) => fresh(l) && l.used > 0)) && <section aria-label="This window"><div className="use-h"><h2>{plans.every((a) => !a.limits.length || a.limits.some((l) => l.name === '5 hours')) ? 'This 5-hour window' : 'This window'}</h2></div><div className="wait-s burn-w" /></section>}
     {data && <Chart key={data.limits.some((l) => l.name === '5 hours') ? 'plan' : 'no'} rows={data.rows} limits={data.limits} />}
-    <section aria-label="What used it"><div className="use-h"><h2>What used it</h2><Seg label="Grouped by" value={by} of={[['task', 'Tasks'], ['model', 'Models'], ['project', 'Projects']]} set={turn(setBy)} /><Select label="Days" value={spansOf.find((x) => x[0] === span)![1]} of={() => spansOf.map(([, t]) => [t, t])} set={(t) => turn(setSpan)(spansOf.find((x) => x[1] === t)![0])} /></div>
+    <section aria-label="What used it"><div className="use-h"><h2>What used it</h2>{(!data || data.rows.length > 0) && <><Seg label="Grouped by" value={by} of={[['task', 'Tasks'], ['model', 'Models'], ['project', 'Projects']]} set={turn(setBy)} /><Select label="Days" value={spansOf.find((x) => x[0] === span)![1]} of={() => spansOf.map(([, t]) => [t, t])} set={(t) => turn(setSpan)(spansOf.find((x) => x[1] === t)![0])} /></>}</div>
       {!data ? (problem ? <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p> : <div className="wait-s tall" aria-label="Adding it up" />)
         : list.length ? <div className="tab use-t" role="table" aria-label="What used it"><div role="row" className="tab-h"><span role="columnheader">{by === 'task' ? 'Task' : by === 'model' ? 'Model' : 'Project'}</span><span role="columnheader">Share</span><span role="columnheader">New tokens</span><span role="columnheader" title="What an agent had read before. It costs far less of a plan">Read again</span><span role="columnheader">Answers</span></div>
           {/* Each agent's logo once, over its rows, in the order of the biggest share. */}
@@ -90,7 +90,7 @@ export function Usage() {
             return t && !t.deleted ? <button type="button" role="row" key={g.key} className="tab-r" title={`Open ${name}`} onClick={() => openTask(t)}>{cells}</button> : <div role="row" key={g.key} className="tab-r">{cells}</div>
           })}</Fragment>)}
           {list.length > 8 && <B k="gho" className="more-b" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Show less' : `${list.length - 8} more`}</B>}</div>
-          : <p className="nothing-s">{span === '1' ? 'Nothing was used today.' : `No task used anything in the last ${span} days.`}</p>}</section>
+          : <p className="nothing-s">{!data.rows.length ? 'Nothing yet. What your tasks use shows here.' : span === '1' ? 'Nothing was used today.' : `No task used anything in the last ${span} days.`}</p>}</section>
     {data && data.rows.length > 0 && <More t="What counts here"><p>Counted from {count(new Set(data.rows.map((r) => r.task)).size, 'chat')} in Savrion. What you use in other programs is in the plans above, not in this list.</p></More>}
   </div>
 }
