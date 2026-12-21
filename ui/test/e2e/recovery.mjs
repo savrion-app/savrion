@@ -20,8 +20,9 @@ export default [
     const stopped = await t.wait(() => t.events().find((e) => e.task === id && e.type === 'turn.stopped'), 'the new engine notes the stop', 30_000)
     assert.match(stopped.data.text ?? '', /engine of Savrion restarted/)
     const second = await engine(t); assert.notEqual(second, first, 'a new engine')
-    await t.until(`[...document.querySelectorAll('section.card')].some((c) => c.checkVisibility() && /stopped/.test(c.innerText))`, 'the card after the restart', 20_000)
-    await t.until(`!!${t.find('section.card button', 'Continue')}`, 'Continue')
+    // A stop is one quiet row above the box. After a restart it says that the engine restarted.
+    await t.until(`[...document.querySelectorAll('.halt-r')].some((r) => r.checkVisibility() && /stopped|restarted/.test(r.innerText))`, 'the row after the restart', 20_000)
+    await t.until(`!!${t.find('.halt-r button', 'Continue')}`, 'Continue')
     assert.doesNotMatch(t.w.outside(), /doesn't answer/)
 
     // 2. Killed while a message is on its way: nothing is lost, and Retry sends it once.

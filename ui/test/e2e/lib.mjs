@@ -90,15 +90,15 @@ function helpers(w) {
       await t.click('button[data-folder]'); await t.click('.menu .mi', name)
       await t.until(`document.querySelector('button[data-folder]')?.ariaLabel === ${str('Folder: ' + name)}`, 'the folder is chosen')
     },
-    /// "Ask me", "Full access", ...
+    /// "Ask me", "Full access", ... One menu has the model, the effort and, a step further, the setting.
     mode: async (name) => {
-      await t.click('[aria-label^="Setting:"]'); await t.click('.menu.modes button.mode', name)
-      await t.until(`!!document.querySelector(${str(`[aria-label="Setting: ${name}"]`)})`, 'the setting ' + name)
+      await t.click('[aria-label^="Model:"]'); await t.click('.menu.models button.mode-r'); await t.click('.menu.modes button.mode', name)
+      await t.until(`!!document.querySelector(${str(`[aria-label$=". Setting: ${name}"]`)})`, 'the setting ' + name)
     },
     /// Chooses a model of one agent in the composer's model menu, by the heading of that agent.
     model: async (agent, model) => {
       for (let i = 0; i < 5 && !(await w.main.run(`!!document.querySelector('.menu.models')`)); i++) { await t.click('[aria-label^="Model:"]'); await sleep(200) }
-      const at = await t.until(`(() => { let under = ''; for (const e of document.querySelectorAll('.menu.models [role=listbox] > *')) { if (e.getAttribute('role') !== 'option') { under = e.innerText; continue } if (under.includes(${str(agent)}) && e.querySelector('b')?.innerText === ${str(model)}) { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] } } })()`, `${model} of ${agent}`)
+      const at = await t.until(`(() => { for (const g of document.querySelectorAll('.menu.models .pk-g')) { if (!(g.getAttribute('aria-label') ?? '').includes(${str(agent)})) continue; for (const e of g.querySelectorAll('[role=option]')) if (e.querySelector('b')?.innerText === ${str(model)}) { e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] } } })()`, `${model} of ${agent}`)
       await w.main.mouse(...at); await sleep(150)
       if (await w.main.run(`!!document.querySelector('.menu.models')`)) await t.key('Escape') // It stays open for the effort.
     },
