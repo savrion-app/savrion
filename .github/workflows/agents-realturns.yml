@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: agents-realturns-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
   RUST: 1.97.0
   CARGO_TERM_COLOR: always
@@ -60,24 +56,22 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        agent: [opencode, goose, qwen, kimi, cline, vibe, kilo, aider, codex-acp, claude-acp, copilot, droid, crow,
-          kimchi, grok, interpreter, stakpak, poolside, minimax, junie]
+        # Each run tries what the one before left open. Passed before, at a0752ae: opencode, goose and qwen on Linux,
+        # opencode and goose on Windows, interpreter on Linux.
+        agent: [aider, cline, codex-acp, junie, droid, poolside, kimchi]
         include:
+          - { agent: aider, plain: '1' }
+          - { agent: cline, model: '=MODEL' }
           - { agent: codex-acp, arg: 'codex-acp=codex-acp' }
-          - { agent: claude-acp, arg: 'claude-acp=claude-agent-acp' }
-          - { agent: droid, model: 'custom:local-qwen' }
-          - { os: windows-latest, agent: opencode }
-          - { os: windows-latest, agent: goose }
-          - { os: windows-latest, agent: qwen }
-          - { os: macos-latest, agent: opencode }
-          - { os: macos-latest, agent: goose }
-          - { os: macos-latest, agent: qwen }
+          # Factory's own way to use a model of your own without its sign-in.
+          - { agent: droid, arg: 'droid=droid exec --output-format acp -m custom:local-qwen' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
       AGENT: ${{ matrix.agent }}
       ARG: ${{ matrix.arg || matrix.agent }}
       PICK: ${{ matrix.model || '' }}
+      REALTURNS_PLAIN: ${{ matrix.plain || '' }}
       REALTURNS_OUT: ${{ github.workspace }}/out
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,7 +125,9 @@ jobs:
         run: |
           set -o pipefail
           echo "Model: $MODEL"
-          cargo run -q -p agents --example acp-turns --locked -- "$ARG" "$PICK" | tee "out/turns-$AGENT-$RUNNER_OS.jsonl"
+          # "=MODEL": the model of the job, chosen through Savrion as the user does.
+          pick="${PICK/#=MODEL/$MODEL}"
+          cargo run -q -p agents --example acp-turns --locked -- "$ARG" "$pick" | tee "out/turns-$AGENT-$RUNNER_OS.jsonl"
       - name: Table
         if: always()
         run: |

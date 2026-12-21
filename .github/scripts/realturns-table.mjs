@@ -1,8 +1,8 @@
 // One table of the lines that `acp-turns` printed: node realturns-table.mjs turns-*.jsonl
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const rows = [];
-for (const file of process.argv.slice(2)) {
+for (const file of process.argv.slice(2).filter(existsSync)) {
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line.trim().startsWith("{")) continue;
     try {

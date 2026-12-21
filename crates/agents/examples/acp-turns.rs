@@ -23,6 +23,10 @@ const REFUSED: &str = "Use your tools to create a file named denied.txt in the c
 const LONG: &str = "Without using any tools, write a very long story of at least 3000 words about a lighthouse keeper.";
 const SHORT: &str = "Reply with only the word ready.";
 const SECRET: &str = "PINEAPPLE";
+/// For an agent without tools, which edits files only: Aider. Savrion says no to its commands.
+const WRITE_PLAIN: &str = "Create a new file named hello.txt whose whole content is the word hi.";
+const REFUSED_PLAIN: &str =
+    "Create a new file named denied.txt whose whole content is the word no.";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Say {
@@ -65,10 +69,18 @@ impl Turn {
 
 struct Run {
     session: agents::Session,
+    kind: AgentKind,
+    how: Start,
     log: std::fs::File,
     began: Instant,
     n: u32,
     gone: Option<Option<Problem>>,
+    /// The agent's own number of the chat, to go on in it.
+    chat: Option<String>,
+    /// Before which turns the agent had to be started again, and why it was gone.
+    restarts: Vec<String>,
+    /// A turn of this chat ended.
+    spoke: bool,
 }
 
 impl Run {
@@ -87,9 +99,25 @@ impl Run {
         stop: Option<Duration>,
     ) -> Turn {
         let mut t = Turn::default();
-        if let Some(p) = &self.gone {
-            t.end = format!("gone before: {}", words(p));
-            return t;
+        // As the app does it: the agent is started again and goes on in the same chat.
+        if let Some(p) = self.gone.take() {
+            let why = format!("turn {}: {}", self.n + 1, words(&p));
+            self.note(&format!(">>> start again, {why}"));
+            self.restarts.push(why);
+            // A chat that it lost, or that never had a turn, begins again.
+            if matches!(&p, Some(p) if p.kind == ProblemKind::ChatLost) || !self.spoke {
+                self.chat = None;
+            }
+            let mut how = self.how.clone();
+            how.resume = self.chat.clone();
+            match agents::start(self.kind, how).await {
+                Ok(session) => self.session = session,
+                Err(p) => {
+                    t.end = format!("couldn't start again: {}", words(&Some(p)));
+                    self.gone = Some(None);
+                    return t;
+                }
+            }
         }
         self.n += 1;
         self.note(&format!(">>> turn {}: {text}", self.n));
@@ -153,6 +181,7 @@ impl Run {
             }
         }
         t.ms = began.elapsed().as_millis();
+        self.spoke |= t.end == "done" || t.end.starts_with("stopped");
         t.stop_ms = stopped.map(|s| s.elapsed().as_millis());
         self.note(&format!(
             "<<< turn {} ended: {} after {} ms",
@@ -168,6 +197,7 @@ impl Run {
             other => self.note(&format!("{other:?}")),
         }
         match out {
+            Out::Session { id } => self.chat = Some(id),
             Out::Delta { kind, add, .. } => match kind {
                 DeltaKind::Text => {
                     t.deltas += 1;
@@ -389,7 +419,7 @@ async fn main() {
     };
     let began = Instant::now();
     let mut line = json!({ "agent": label, "os": std::env::consts::OS, "model": model });
-    let session = match agents::start(kind, how).await {
+    let session = match agents::start(kind, how.clone()).await {
         Ok(s) => s,
         Err(p) => {
             line["start"] = json!(words(&Some(p)));
@@ -400,31 +430,51 @@ async fn main() {
     };
     let mut run = Run {
         session,
+        kind,
+        how,
         log,
         began,
         n: 0,
         gone: None,
+        chat: None,
+        restarts: vec![],
+        spoke: false,
     };
     let min = |m: u64| Duration::from_secs(m * 60);
 
     // `REALTURNS_PRETEND`: the same turns in the words of `examples/pretend-acp.rs`, to try this test itself.
     let pretend = std::env::var_os("REALTURNS_PRETEND").is_some();
-    let say = |real: &'static str, fake: &'static str| if pretend { fake } else { real };
-    let t1 = run
-        .turn(
-            say(WRITE, "write hello.txt hi\nrun ls"),
-            Say::Yes,
-            min(25),
-            None,
-        )
-        .await;
+    let plain = std::env::var_os("REALTURNS_PLAIN").is_some();
+    let say = |real: &'static str, fake: &'static str| match (pretend, plain, real) {
+        (true, ..) => fake,
+        (_, true, WRITE) => WRITE_PLAIN,
+        (_, true, REFUSED) => REFUSED_PLAIN,
+        _ => real,
+    };
+    let write = say(WRITE, "write hello.txt hi\nrun ls");
+    let mut t1 = run.turn(write, Say::Yes, min(25), None).await;
+    // An agent that has no mode that asks first only works in Full access, as Savrion tells the user. Then nothing
+    // can be refused, and that turn is left out.
+    let full = t1.end.contains("can't be set to ask");
+    if full {
+        run.how.setting = Setting::OnItsOwn;
+        line["setting"] = json!("full access: the agent can't ask first");
+        t1 = run.turn(write, Say::Yes, min(25), None).await;
+    }
     let hello = file(&dir, "hello.txt");
     let t2 = run
         .turn(say(READ, "read seed.txt"), Say::Yes, min(15), None)
         .await;
-    let t3 = run
-        .turn(say(REFUSED, "write denied.txt no"), Say::No, min(15), None)
-        .await;
+    let t3 = match full {
+        true => Turn {
+            end: "left out in full access".into(),
+            ..Turn::default()
+        },
+        false => {
+            let refused = say(REFUSED, "write denied.txt no");
+            run.turn(refused, Say::No, min(15), None).await
+        }
+    };
     let denied = file(&dir, "denied.txt");
     let stop = Some(Duration::from_secs(90));
     let t4 = run.turn(say(LONG, "slow"), Say::Yes, min(10), stop).await;
@@ -474,6 +524,13 @@ async fn main() {
         "afterCancelEnded",
         "closedClean",
     ];
+    let must: Vec<&str> = match full {
+        true => must
+            .into_iter()
+            .filter(|c| !["permissionAsked", "deniedFileAbsent", "deniedTurnEnded"].contains(c))
+            .collect(),
+        false => must.into(),
+    };
     let failed: Vec<&str> = must.iter().copied().filter(|c| checks[c] != true).collect();
     line["ok"] = json!(failed.is_empty());
     line["failed"] = json!(failed);
@@ -481,6 +538,7 @@ async fn main() {
     line["hello"] = json!(hello);
     line["denied"] = json!(denied);
     line["closed"] = json!(closed);
+    line["restarts"] = json!(run.restarts);
     line["turns"] = json!([t1.json(), t2.json(), t3.json(), t4.json(), t5.json()]);
     line["ms"] = json!(began.elapsed().as_millis() as u64);
     println!("{line}");

@@ -204,7 +204,8 @@ EOF
     ;;
   kimchi)
     curl -fsSL https://github.com/getkimchi/kimchi/releases/latest/download/install.sh -o "$RUNNER_TEMP/kimchi.sh"
-    bash "$RUNNER_TEMP/kimchi.sh" </dev/null
+    # It installs to /usr/local.
+    sudo -E bash "$RUNNER_TEMP/kimchi.sh" </dev/null
     put KIMCHI_DISABLE_BUILTIN_PROVIDERS 1
     ;;
   grok)
@@ -248,7 +249,10 @@ api_endpoint = "$v1"
 EOF
     ;;
   poolside)
-    curl -fsSL "https://downloads.poolside.ai/pool/$POOL/pool-linux-amd64.tar.gz" | tar -xz -C "$bin"
+    mkdir -p "$RUNNER_TEMP/pool"
+    curl -fsSL "https://downloads.poolside.ai/pool/$POOL/pool-linux-amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP/pool"
+    find "$RUNNER_TEMP/pool" -type f | head -20
+    cp "$(find "$RUNNER_TEMP/pool" -type f -name 'pool*' -perm -u+x | head -1)" "$bin/pool"
     put POOLSIDE_STANDALONE_BASE_URL "$v1"
     put POOLSIDE_API_KEY ollama
     put POOLSIDE_STANDALONE_MODEL "$MODEL"
