@@ -18,8 +18,14 @@ await withEdge(async (p) => {
     await until(p, () => document.querySelector('.chat .r-me .bubble'), 'the waiting chat')
     assert.deepEqual(await asked('task.start'), [])
     assert.equal(await p.run(() => document.querySelector('.chat .r-me .bubble')?.innerText), 'keep this')
-    assert.equal(await p.run(() => document.querySelector('.box textarea').value), 'keep this', 'the box keeps it, out of sight')
     assert.match(await text(), /Your message goes once Claude Code is installed/)
+    // It is a chat of its own: New task is empty, and the words are there again when you come back, to read and to change.
+    assert.deepEqual(await side(), ['Chats', 'keep this'])
+    await p.key('n', { ctrl: true }); await until(p, () => document.querySelector('.start .box textarea'), 'New task'); assert.equal(await p.run(() => document.querySelector('.start .box textarea').value), '')
+    await by('.side-l .nav.task', 'keep this'); await until(p, () => document.querySelector('.chat .r-me .bubble')?.innerText === 'keep this', 'the waiting chat again')
+    await by('.fr-e button', 'Edit message'); await until(p, () => document.activeElement?.matches('.fr-ed textarea'), 'the editor'); assert.equal(await p.run(() => document.activeElement.value), 'keep this')
+    await p.type(' too'); await p.key('Enter'); await until(p, () => document.querySelector('.chat .r-me .bubble:not(.fr-ed)')?.innerText === 'keep this too', 'changed')
+    assert.deepEqual(await asked('task.start'), [], 'still nothing went')
   })
   await test('a new user can find the Codex CLI setup from the first screen', async () => {
     await p.size(480, 400)
