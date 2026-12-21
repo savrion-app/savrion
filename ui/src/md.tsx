@@ -128,9 +128,9 @@ const Block = memo(({ t }: { t: Token }): ReactNode => {
 
 // The Markdown reader comes in a file of its own, asked for right at the start. A chat only arrives after the engine answers,
 // so it's almost always there first. If not, the text shows as plain paragraphs for a moment.
-let reader: ((text: string) => Token[]) | null = null
+let reader: ((text: string) => Token[]) | null = null, readOn: ((text: string) => Token[]) | null = null
 const sReader = new Signal()
-const load = (n: number): Promise<void> => import('./reader').then((m) => { reader = m.read; sReader.fire() }, () => (n ? new Promise<void>((r) => setTimeout(r, 1000)).then(() => load(n - 1)) : undefined))
+const load = (n: number): Promise<void> => import('./reader').then((m) => { reader = m.read; readOn = m.readOn; sReader.fire() }, () => (n ? new Promise<void>((r) => setTimeout(r, 1000)).then(() => load(n - 1)) : undefined))
 export const mdReady = load(3)
 const plainBlocks = (text: string) => text.split(/\n{2,}/).filter((p) => p.trim()).map((p) => ({ type: 'paragraph', raw: p, text: p, tokens: undefined }) as unknown as Token)
 export const blocks = (text: string): Token[] => { if (!reader) return plainBlocks(text); try { return reader(text).filter((t) => t.type !== 'space') } catch { return [{ type: 'paragraph', raw: text, text, tokens: undefined } as unknown as Token] } }
@@ -152,26 +152,8 @@ export function words(t: Token): string {
   }
 }
 
-/// While an answer arrives, only its end is read again: the blocks before the last two don't change by what comes after them.
-/// The last two, because the first line of a block that is still being written can decide whether it joins the one before.
-/// A text with a link defined in it is read whole, as other blocks can use that definition. A few answers can stream at once.
-const streaming: { text: string; all: Token[] }[] = []
-export function readLive(text: string): Token[] {
-  if (!reader) return plainBlocks(text)
-  const i = streaming.findIndex((x) => text.startsWith(x.text)), was = i >= 0 ? streaming.splice(i, 1)[0] : null
-  let all: Token[]
-  try {
-    let cut = was ? was.all.length : 0
-    for (let n = 0; n < 2 && cut > 0;) if (was!.all[--cut].type !== 'space') n++
-    // A formula that is still open ($$ or \[) can close blocks further down and take all between into it.
-    const keep = was && cut > 0 && !was.all.some((t, j) => t.type === 'def' || (j < cut && (t.type === 'paragraph' || t.type === 'text') && /\$\$|\\\[/.test(t.raw))) ? was.all.slice(0, cut) : []
-    const tail = reader(text.slice(keep.reduce((n, t) => n + t.raw.length, 0)))
-    // A link defined at the end can be used above it: then all is read again.
-    all = keep.length && tail.some((t) => t.type === 'def') ? reader(text) : [...keep, ...tail]
-  } catch { return [{ type: 'paragraph', raw: text, text, tokens: undefined } as unknown as Token] }
-  streaming.unshift({ text, all }); streaming.length = Math.min(streaming.length, 4)
-  return all.filter((t) => t.type !== 'space')
-}
+/// While an answer arrives, only its end is read again (`readOn` in reader.ts).
+export const readLive = (text: string): Token[] => { if (!readOn) return blocks(text); try { return readOn(text).filter((t) => t.type !== 'space') } catch { return blocks(text) } }
 /// Text that is finished is read once. While it arrives it's read again, but only the last block is drawn again (see `Block`).
 const done = new Map<string, Token[]>()
 function read(text: string, live: boolean): Token[] {

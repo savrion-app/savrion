@@ -175,9 +175,9 @@ export function panelWidth(least = PANEL) {
 }
 // Only what changed is written: writing the same width again still makes the window look at every element (speedD).
 const shape = () => {
-  const r = document.documentElement, put = (k: string, v: string) => { if (r.style.getPropertyValue(k) !== v) r.style.setProperty(k, v) }, w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'
-  put('--k', String(scale())); put('--side', `${sideWidth()}rem`); put('--side-k', String(sideWidth() / SIDE))
-  if (r.dataset.w !== w) r.dataset.w = w
+  const r = document.documentElement, put = (k: string, v: unknown) => { v += ''; if (r.style.getPropertyValue(k) !== v) r.style.setProperty(k, v as string) }, w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'
+  put('--k', scale()); put('--side', sideWidth() + 'rem'); put('--side-k', sideWidth() / SIDE)
+  if (r.dataset.w != w) r.dataset.w = w
   r.toggleAttribute('data-tight', tight()); r.toggleAttribute('data-low', innerHeight / scale() < 340); r.toggleAttribute('data-short', innerHeight / scale() < 480)
 }
 shape()
