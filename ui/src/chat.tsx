@@ -1,13 +1,11 @@
 import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SetupCard } from './setup-open'
-import { type Asking, canUndo, doingOf, HaltCard, inline, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useLeft, useOnce } from './ask'
+import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
 import { type Choice, Composer } from './composer'
-import { B, Dialog, Icon, Mark, took } from './kit/kit'
+import { B, Dialog, Icon } from './kit/kit'
 import { Details, Panel, useOpened } from './panel'
-import { noteOf, type Row, stopLines } from './rows'
-import { Timer } from './row-tools'
-import { movingWhen } from './usage'
-import { agentName, busy, type Chat, chatOf, stoppable, drop, useSignal, useTask } from './store'
+import { type Row, stopLines } from './rows'
+import { agentName, busy, type Chat, chatOf, stoppable, drop, useTask } from './store'
 import { intoOf } from './tasks'
 import { useSettings } from './theme'
 import { Beside } from './where'
@@ -22,9 +20,10 @@ import { ToastSlot } from './frame'
 import { looked, medium, readTo, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
-// The agent's list of steps, and the sheet over the panel, come in a file of their own: the first screen doesn't need them.
-export const Todo = piece<{ task: Task; chat: Chat }>(() => import('./chat-todo').then((m) => m.Todo))
-const Sheet = piece<{ children: ReactNode }>(() => import('./chat-todo').then((m) => m.Sheet))
+// The line of what the agent does, its list of steps, a move that waits and the sheet over the panel come in a file of their own:
+// the first screen doesn't need them, and a chat waits for them before it is drawn (`pieces` in main.tsx).
+export const Todo = piece<{ task: Task; chat: Chat }>(() => import('./chat-more').then((m) => m.Todo)), Busy = piece<{ task: Task; chat: Chat }>(() => import('./chat-more').then((m) => m.Busy))
+const Moving = piece<{ task: Task }>(() => import('./chat-more').then((m) => m.Moving)), Sheet = piece<{ children: ReactNode }>(() => import('./chat-more').then((m) => m.Sheet))
 const Clash = part(() => import('./clash').then((m) => m.ClashCard))
 const PutLine = part(() => import('./later').then((m) => m.PutLine)), SubLine = part(() => import('./subagents-line').then((m) => m.SubLine)), Subs = part(() => import('./subagents-panel').then((m) => m.SubsPanel)), SubView = part(() => import('./subagents-panel').then((m) => m.SubView))
 
@@ -51,34 +50,9 @@ function List(props: { chat: Chat; task: Task }) {
 const Brings = lazy(() => import('./brought').then((m) => ({ default: m.BroughtLine })))
 export const firstOf = (t: Task, c: Chat) => (t.setup && c.state === 'ready' && (t.setup.running || t.setup.ask) && !c.rows.list.some((r) => r.k === 'me') ? t.queue[0] ?? null : null)
 /// Between two steps nothing else moves, so this says that the agent is busy.
-function Busy({ task, chat }: { task: Task; chat: Chat }) {
-  useSignal(chat.signal)
-  const left = useLeft(chat.rows.wait?.next ?? undefined)
-  // The steps that get the copy ready tell it themselves.
-  if (!busy(task) || task.setup?.running) return null
-  const l = chat.rows.list.at(-1), it = l?.k === 'work' && l.run ? l.items.at(-1) : null, who = agentName(task.agent), w = chat.rows.wait
-  if (w) return <div className="busy"><Mark s="work" /><span>{who}’s servers don’t answer</span><small>{left > 900 ? `tries again in ${took(left)}` : 'tries again now'}</small></div>
-  // A command that can write waits for this.
-  const k = task.keeping
-  if (k) return <div className="busy"><Mark s="work" /><span>Keeping a copy of your files first{k.of > 0 && `, ${k.done.toLocaleString('en')} of ${k.of.toLocaleString('en')}`}</span></div>
-  if (chat.rows.sums) return <div className="busy"><Mark s="work" /><span>{who} sums up older messages, to make room</span><small><Timer from={task.since} /></small></div>
-  // The agent waits for its subagents, or has answered while they go on: the line about them says it.
-  if (task.subagents > 0 && (l?.k === 'foot' || it?.k === 'helper')) return null
-  const shown = (l?.k === 'say' && l.live) || (it && ((it.k === 'step' || it.k === 'helper') ? it.state === 'run' : it.k === 'think' && it.live))
-  // What it last said it does. A step that runs has its own mark and its own time, so then it's only the words. It stays while the steps of it run, and goes when the turn ends. All of it is in the folded work.
-  const said = task.agent === 'claude' ? noteOf(chat.rows.list) : null
-  if (said) return <div className="busy said">{shown ? <i /> : <Mark s="work" />}<span key={said} dir="auto" title={said}>{inline(said)}</span>{!shown && <small><Timer from={task.since} /></small>}</div>
-  return <div className="busy">{!shown && <><Mark s="work" /><span>{task.state === 'starting' ? `Starting ${who}` : `${who} is thinking`}</span><small><Timer from={task.since} /></small></>}</div>
-}
 /// The list the agent made for itself. One line, and all of it after a click.
 
 /// A move to another agent that waits: when it happens, and a way to take it back.
-function Moving({ task }: { task: Task }) {
-  const [busy, once] = useOnce(), m = task.moving
-  if (!m) return null
-  const words = `Moves to ${agentName(m.agent)} ${movingWhen(m, task.agent)}`
-  return <div className="queue still"><div className="q held moving"><Icon n="clock" z={13} /><span title={words}>{words}</span><B k="gho" h={24} off={busy} onClick={() => once(() => tell({ cmd: 'task.move.cancel', args: { task: task.id } }))}>Don’t move</B></div></div>
-}
 // A window handover only copies the composer. Keep dirty rows here until their
 // edits are saved, explicitly discarded or recovered after a row replacement.
 export const editing = new Map<object, string>()

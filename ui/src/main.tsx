@@ -5,12 +5,12 @@ import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
 import { Said } from './quotes'
-import { ChatView, History, Queue, Todo } from './chat'
+import { Busy, ChatView, History, Queue, Todo } from './chat'
 import { hearPages } from './browse'
 import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
 import { Chips } from './files'
-import { part } from './part'
+import { part, piece } from './part'
 import { Menu } from './kit/kit'
 import { readLists } from './composer'
 import { Speak, TaskTitle, TitleBar, Toast } from './frame'
@@ -30,7 +30,7 @@ import { FolderHost, inPlace } from './where'
 import { Safe } from './safe'
 import { ProjectFilter, projectMenu, Sidebar } from './side'
 import { keep, mine, recall, Signal, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
-import { type BackingUp, backupNote } from './backing-up'
+import type { BackingUp } from './backing-up'
 import { begin, useSettings } from './theme'
 import { cols, go, leave, narrow, reopen, row, say, screens, ui, useUi, useView, view } from './ui'
 
@@ -48,7 +48,7 @@ const LaterBox = part(() => import('./later').then((m) => m.default))
 function Shelf() { useSignal(laterBox.s); return laterBox.of ? <Suspense fallback={null}><LaterBox key={laterBox.of.join()} /></Suspense> : null }
 const FindInChat = ({ id }: { id: string }) => <Suspense fallback={null}><FindLater id={id} /></Suspense>, RightClick = () => <Suspense fallback={null}><MenusLater /></Suspense>, Shortcuts = () => <Suspense fallback={null}><KeysLater /></Suspense>
 // Pieces of a chat that not every chat shows. They are read with the rest, and a chat that opens before that waits for them.
-const pieces = [TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Queue, Todo]
+const pieces = [TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Queue, Todo, Busy]
 // `data-parts` tells the tests that every screen can be drawn at once.
 // A window with one chat only reads what it can show.
 // Warm chat first once the composer has painted. Opening or restoring a chat can still request its pieces immediately.
@@ -79,19 +79,11 @@ const Extras = ({ at, folder }: { at: string; folder?: boolean }) => <>{([['toas
 /// this screen comes even before a list that was kept: a window that shows chats but opens none looks as if it hangs.
 let backingUp: BackingUp | null = null
 const sBackup = new Signal()
-function Backup() {
-  useSignal(sBackup)
-  const n = backupNote(backingUp)
-  if (!n) return null
-  return <div className="first"><div className="first-in" role="status" aria-live="polite" data-backup>
-    <h1>{n.title}</h1><p>{n.text}</p>
-    <div className="first-r first-c"><span><small>{n.detail}</small></span>
-      <i className="first-bar" role="progressbar" aria-label="How far the backup is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={n.percent ?? undefined}><i style={{ width: `${n.percent ?? 4}%` }} /></i></div>
-  </div></div>
-}
+// Its words and bar come in a file of their own: only an upgrade that backs up shows them, so the first script stays small.
+const Backup = piece<{ b: BackingUp }>(() => import('./backup-screen').then((m) => m.Backup))
 function App() {
   useKeys(); useSignal(sWorld); useSignal(sBackup)
-  if (!world.ready && backupNote(backingUp)) return <main className="app first-app"><TitleBar bare /><Backup /><Toast /><Shortcuts /></main>
+  if (!world.ready && backingUp?.on) return <main className="app first-app"><TitleBar bare /><Backup b={backingUp} /><Toast /><Shortcuts /></main>
   const u = useUi(), v = useView(), right = useSettings().sidebar === 'right'
   const at = v.at === 'settings' ? v.at : JSON.stringify(v)
   if (v.at === 'settings') return <div className="app"><Safe key="settings" part="page" name="settings"><Suspense fallback={null}><Settings page={v.page} project={v.project} open={(page, project) => go({ at: 'settings', page, ...(project && { project }) })} leave={leave} /></Suspense></Safe><Extras at={at} /></div>
