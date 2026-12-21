@@ -8,7 +8,7 @@ import { part } from './part'
 import { ask, busy, shell, terms, sTerms, useSignal, world } from './store'
 import { keyOf, onRight } from './theme'
 import type { Task } from './types'
-import { bigPanel, dragEdge, go, medium, move, openTab, panelWidth, scale, set, type Tab, tabs, togglePanel, useLayer, useUi } from './ui'
+import { bigPanel, dragEdge, go, medium, move, openTab, panelWidth, set, type Tab, tabs, togglePanel, useLayer, useUi } from './ui'
 import { direct } from './works'
 
 /// What a plan says itself about when it is done and which files it touches. Only from its own headings, never guessed.
@@ -48,8 +48,6 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
   // With the sidebar on the right it stands on the left: it comes from there, and its edge grows the other way.
   const out = onRight() ? -1 : 1
   useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${40 * out}px)`, opacity: 0 }, {}], 220) }, [])
-  // With enough room the first change is open, so that you see what is going on without a click.
-  const first = !over && innerHeight / scale() >= 600 ? files?.find((f) => !f.binary && (f.state !== 'renamed' || f.added + f.removed > 0)) : undefined
   // The list is newer than the task's lines: Undo of an answer puts files back without changing them.
   const l = files ? files.reduce((n, f) => ({ files: n.files + 1, added: n.added + f.added, removed: n.removed + f.removed }), { files: 0, added: 0, removed: 0 }) : task.lines, ready = task.state === 'ready'
   // Until something changed there is nothing to show beside the chat. Opened by hand over a small window, it still says so.
@@ -72,7 +70,7 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
         {task.works !== 'alone' && !!files?.length && (task.running_checks || !!task.checks?.length) && <Suspense fallback={null}><CheckSummary task={task} /></Suspense>}
         {task.works !== 'alone' && !!files?.length && <div className="sum-r"><span>{count(l.files, 'file')} changed</span><Pm a={l.added} d={l.removed} />{!ready && task.state !== 'merged' && <B k="gho" h={26} icon="eye" lab="Read the changes" onClick={() => go({ at: 'review', task: task.id })} />}</div>}
         {files?.length === 0 && !goal && <p className="nothing">{busy(task) ? 'Files appear here as soon as they change.' : 'Nothing has changed yet.'}</p>}
-        {task.works === 'alone' && files && files.length > 0 ? <Suspense fallback={null}><MadeList task={task} files={files} /></Suspense> : files && files.length > 0 && <Suspense fallback={<Ghost />}>{files.map((f) => <File key={f.path} task={task} f={f} open={open?.path === f.path ? open : null} peek={f === first} />)}</Suspense>}
+        {task.works === 'alone' && files && files.length > 0 ? <Suspense fallback={null}><MadeList task={task} files={files} /></Suspense> : files && files.length > 0 && <Suspense fallback={<Ghost />}>{files.map((f) => <File key={f.path} task={task} f={f} open={open?.path === f.path ? open : null} />)}</Suspense>}
       </Over></div>
       {direct(task) && l.files > 0 && <footer className="bar"><Suspense fallback={null}><DirectActs task={task} /></Suspense></footer>}
       {(ready || task.state === 'merging') && <footer className="bar">

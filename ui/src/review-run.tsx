@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
+import { tell, useOnce } from './ask'
 import { type At, hasSite, lastAt, openHere, openLink, sites, sWeb } from './browse'
-import { Icon, Mark } from './kit/kit'
+import { B, Icon, Mark } from './kit/kit'
 import { shownText } from './shown'
-import { shell, useSignal } from './store'
+import { ask, shell, useSignal } from './store'
 import type { Program, Task } from './types'
 import { pageOf, sPage } from './webpage'
 
@@ -21,6 +22,8 @@ function whereTo(t: Task): { url: string } | { path: string } | null {
   if (page) return { path: page }
   return p?.address ? { url: p.address } : null
 }
+/// One website that the agent started: then Run it is its only line in Review, with Stop or Start again beside it.
+export const oneRun = (t: Task) => { const l = t.programs ?? []; return l.length === 1 && !!l[0].address }
 export const canRun = (t: Task) => !t.deleted && (!!siteOf(t) || (hasSite(t) && !!whereTo(t)))
 /// Opens it in the browser next to the chat, or else in your own browser.
 export function runIt(t: Task) {
@@ -36,6 +39,10 @@ export function RunIt({ task, small }: { task: Task; small?: boolean }) {
   useSignal(sWeb); useSignal(sPage)
   const browser = !!shell()?.browser, page = browser ? pageOf(task) : null, p = siteOf(task), to = whereTo(task)
   useEffect(() => { void page?.readLast() }, [page])
+  // Nobody tells when another program takes or leaves the address, so it's looked up when you come here.
+  const id = p?.id
+  useEffect(() => { if (id) void ask({ cmd: 'task.program.look', args: { task: task.id } }).catch(() => {}) }, [task.id, id])
+  const [busy, once] = useOnce()
   if (!to) return null
   const name = p ? shownText(p.name) : 'url' in to ? shownText(to.url.replace(/^https?:\/\//, '').replace(/\/$/, '')) : shownText(to.path)
   const on = !p || alive(p), pic = page?.picture
@@ -53,6 +60,9 @@ export function RunIt({ task, small }: { task: Task; small?: boolean }) {
           {pic ? <img src={pic.src} alt="" draggable={false} /> : <span className="runit-ph" aria-hidden><Icon n={p && !p.address ? 'monitor' : 'globe'} z={22} /><code>{name}</code></span>}
         </span>}
       </button>
+      {/* Beside the line, over its right end: stop it, or start it again. Shown when you point at the line or tab to it. */}
+      {p && oneRun(task) && (alive(p) ? <B k="gho" h={26} className="runit-a" off={busy} aria-label={`Stop ${name}`} onClick={() => once(() => tell({ cmd: 'task.program.stop', args: { task: task.id, program: p.id } }))}>Stop</B>
+        : p.state === 'stopped' && p.command ? <B k="gho" h={26} className="runit-a" off={busy} title={`Runs: ${shownText(p.command)}`} aria-label={`Start ${name} again`} onClick={() => once(() => tell({ cmd: 'task.program.start', args: { task: task.id, program: p.id } }))}>Start again</B> : null)}
     </section>
   )
 }
