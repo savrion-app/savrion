@@ -676,6 +676,10 @@ impl Git {
         match there.code {
             0 => {
                 drop(saved);
+                // Git can be killed after it moved the branch but before it let go of HEAD.lock.
+                if j.branch.is_some() && !alive {
+                    self.stale_locks(&top, &branch, began)?;
+                }
                 return patient(|| fs::remove_file(&path)).map_err(failed).map(|()| true);
             }
             1 => {}

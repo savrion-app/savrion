@@ -31,6 +31,13 @@ async fn what_was_moved_away_outlives_its_task_and_its_project() {
         .unwrap();
     w.until("the delete", |w| w.task(&task).deleted.is_some())
         .await;
+    // The snapshot for Undo runs Git in the copy. Killed halfway, that Git can keep the copy open on Windows for longer
+    // than the next start tries to remove it, and then the task stays until the day after.
+    let began = std::time::Instant::now();
+    while !snapshot_after_the_turn(&w.chat(&task).await) {
+        assert!(began.elapsed().as_secs() < 30, "no snapshot of the delete");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     drop((w, engine));
     {
         let store = store::Store::open(&p.data()).unwrap();

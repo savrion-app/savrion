@@ -825,6 +825,33 @@ fn child_repairs() {
 }
 
 #[test]
+fn a_lock_left_after_the_branch_moved_goes_too() {
+    let w = World::new();
+    let (c, _) = big(&w);
+    let tip = sh(&w.user, &["rev-parse", "main"]);
+    let journal = w.dir.path().join("data/journal/p");
+    let mut k = child("child_merges", w.dir.path()).env("SAVRION_START", &c.start).spawn().unwrap();
+    // The journal comes in one rename, so what is read is whole.
+    let saved = loop {
+        if let Ok(bytes) = fs::read(&journal) {
+            break bytes;
+        }
+        assert!(k.try_wait().unwrap().is_none(), "the merge was too fast for this test");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    };
+    assert!(k.wait().unwrap().success());
+    assert_ne!(sh(&w.user, &["rev-parse", "main"]), tip);
+    // As if Git was killed after it moved the branch, before it took its lock away.
+    fs::write(&journal, saved).unwrap();
+    let lock = w.user.join(".git/HEAD.lock");
+    fs::write(&lock, "").unwrap();
+    assert!(matches!(w.git.repair(&w.project, &id("t")).unwrap(), Repaired::Finished(_)));
+    assert!(!journal.exists());
+    assert!(!lock.exists(), "HEAD.lock stays, and no Git works in the folder");
+    sh(&w.user, &["reset", "-q", "--keep", &tip]);
+}
+
+#[test]
 fn work_of_the_user_after_a_crash_is_kept() {
     let w = World::new();
     let (c, _) = big(&w);
