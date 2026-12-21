@@ -170,7 +170,8 @@ const CHAT = 740, PANEL = 404, SIDE = 296
 /// unless you chose a width yourself.
 export const sideWidth = () => Math.round(Math.max(220, Math.min(ui.sideW ?? Math.min(SIDE, Math.max(236, wide() * 0.27)), wide() - 500)))
 /// Little room next to the sidebar, so that words there make place for signs. Below about 1000 wide the screens put things under each other.
-export const tight = () => narrow() || wide() - (ui.side ? sideWidth() : 0) < 720
+const beside = () => wide() - (ui.side ? sideWidth() : 0)
+export const tight = () => narrow() || beside() < 720
 /// The chat keeps a width that reads well. On a wide screen the rest goes to the changes, up to a line of code that is still easy to read.
 /// `least`: a file or a terminal needs more room than a list, unless you chose a width.
 export function panelWidth(least = PANEL) {
@@ -185,7 +186,7 @@ const shape = () => {
   const r = document.documentElement, put = (k: string, v: unknown) => { v += ''; if (r.style.getPropertyValue(k) !== v) r.style.setProperty(k, v as string) }, w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'
   put('--k', scale()); put('--side', sideCss()); put('--side-k', sideWidth() / SIDE)
   if (r.dataset.w != w) r.dataset.w = w
-  r.toggleAttribute('data-tight', tight()); r.toggleAttribute('data-low', innerHeight / scale() < 340); r.toggleAttribute('data-short', innerHeight / scale() < 480)
+  r.toggleAttribute('data-tight', narrow() || beside() < 750) /* a little earlier than tight(): at 1000 the title goes before the folder and the branch */; r.toggleAttribute('data-low', innerHeight / scale() < 340); r.toggleAttribute('data-short', innerHeight / scale() < 480)
 }
 shape()
 addEventListener('resize', () => { shape(); if (!medium()) ui.over = null; sUi.fire() })

@@ -420,7 +420,7 @@ export function Plugins({ item }: { item?: string }) {
       </div>}
       {project && items.length > 0 && !(f && !ofTab(tab).length) && <p className="pl-i">What you switch here counts only in {where}.</p>}
       {project && items.some((x) => m.asks(x) && m.asks(x) !== 'no') && <div className="pl-ask" role="note"><Mark s="ask" /><span>{where} brings its own skills or MCP servers, and they wait for your yes.</span><B aria-haspopup="dialog" onClick={() => setLook(true)}>Look at them</B></div>}
-      {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>{m.nameOf(t.agent)}: <code>{shownName(t.file)}</code> {t.why}</span></p>)}</div>}
+      {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>The settings file of {m.nameOf(t.agent)} has a problem. {t.why} <code>{shownName(t.file)}</code></span></p>)}</div>}
       {!items.length && !page.trouble.length ? <Empty act={act} />
         : f && !ofTab(tab).length ? <NoHits q={q.trim()} tab={tab} act={act} clear={() => { setQ(''); find.current?.focus() }} everything={() => setTab('all')} />
           : <div key={`${tab} ${project}`} className="pl-list">

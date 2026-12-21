@@ -71,6 +71,8 @@ export function UsageGraph({ plans, history }: { plans: Seen[]; history: UsageLi
   </section>
 }
 
+/// A long account name would run out of the graph; the whole name stands in the lines above it.
+const brief = (s: string) => (s.length > 22 ? `${s.slice(0, 20).trimEnd()}…` : s)
 let ruler: CanvasRenderingContext2D | null | undefined
 /// The graph draws every digit as wide as a 0 (tabular-nums), and a canvas can't, so it measures zeros. Else times come out too narrow and touch.
 const widthOf = (t: string, font: string, px: number) => { const s = t.replace(/\d/g, '0'); ruler ??= document.createElement('canvas').getContext('2d'); if (!ruler) return s.length * px * 0.56; ruler.font = font; return ruler.measureText(s).width }
@@ -91,7 +93,7 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
   // Labels over the plot: when each runs out. Up to three rows, as many as they need; one that fits nowhere is left to the hover and the table.
   type Tag = { x: number; text: string; reset: boolean; of: string; lane?: number }
   const tags: Tag[] = [
-    ...p.lines.filter((l) => l.out).map((l) => ({ x: x(l.out!), text: `${one ? 'Out' : `${l.who} out`} ~${at(l.out!)}`, reset: false, of: l.key })),
+    ...p.lines.filter((l) => l.out).map((l) => ({ x: x(l.out!), text: `${one ? 'Out' : `${brief(l.who)} out`} ~${at(l.out!)}`, reset: false, of: l.key })),
   ]
   const taken: [number, number][][] = [[], [], []]
   for (const g of tags.sort((a, b) => Number(a.reset) - Number(b.reset) || a.x - b.x)) {

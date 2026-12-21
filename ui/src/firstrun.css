@@ -22,7 +22,7 @@
 .start-top > .fr:last-child > .fr-a { --tray: color-mix(in srgb, var(--boxc) 55%, var(--p)); background: var(--tray) } [data-theme=light] .start-top > .fr:last-child > .fr-a { --tray: var(--r) }
 .fr-a .sign-m input::placeholder { font-family: var(--sans) }
 /* Narrow: the buttons go under the words. */
-@container (max-width: 520px) {
+@container (max-width: 520rem) {
   .fr-a { grid-template-columns: 20rem minmax(0, 1fr); padding-right: var(--sp-3) }
   .fr-x { grid-column: 2 / -1; justify-content: flex-start; flex-wrap: wrap; margin-left: calc(-1 * var(--sp-3)) } .fr-x .b.pri { order: -1; margin-left: var(--sp-3) }
   .fr-a > .sign-m { grid-column: 1 / -1 }
