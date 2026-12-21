@@ -50,7 +50,7 @@ const effortFor = (m: Model | null, e: Effort | null) => !m ? null : e && m.effo
 function Head({ a, name }: { a: Seen; name?: string }) {
   useUsageNow()
   const { u, words } = used(a)
-  return <div className="plan-l pk-h" title={u ? usageTitle(a) : undefined}><span aria-hidden className="pk-lg"><AgentLogo a={a.kind} z={16} /></span><span>{agentName(a.kind)}{name && `, ${name}`}</span>{tags(a)}<small>{words}</small></div>
+  return <div className="plan-l pk-h" title={u ? usageTitle(a) : words || undefined}><span aria-hidden className="pk-lg"><AgentLogo a={a.kind} z={16} /></span><span>{agentName(a.kind)}{name && `, ${name}`}</span>{tags(a)}<small>{words}</small></div>
 }
 /// The accounts of one agent, when there is more than one: whose plan this task uses.
 function AccountLines({ a, p, fixed }: { a: AgentInfo; p: PickAccount; fixed: boolean }) {
