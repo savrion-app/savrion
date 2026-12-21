@@ -28,7 +28,8 @@ import { GoHost } from './going'
 import { FolderHost, inPlace } from './where'
 import { Safe } from './safe'
 import { ProjectFilter, projectMenu, Sidebar } from './side'
-import { keep, mine, recall, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
+import { keep, mine, recall, Signal, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
+import { type BackingUp, backupNote } from './backing-up'
 import { begin, useSettings } from './theme'
 import { cols, go, leave, narrow, reopen, row, say, screens, ui, useUi, useView, view } from './ui'
 
@@ -73,8 +74,23 @@ const NewVersion = part(() => import('./update').then((m) => m.NewVersion)), New
 
 /// Each of these by itself: when one can't be drawn it stays away until the next screen, and nothing else notices.
 const Extras = ({ at, folder }: { at: string; folder?: boolean }) => <>{([['toast', Toast], ...(mine ? [] : [['computer', Computer] as const, ['new', NewHost] as const]), ['speak', Speak], ['shortcuts', Shortcuts], ['find', Find], ['later', Shelf], ['menus', RightClick], ['checks', ChecksHost], ['go', GoHost], ['feedback', FeedbackHost], ['setup', SetupHost], ...(folder ? [['folder', FolderHost] as const] : [])] as const).map(([name, X]) => <Safe key={name} at={at} part="extra" name={name}><X /></Safe>)}</>
+/// While the engine backs up the chats before this version changes how they are saved. Until then nothing can open, so
+/// this screen comes even before a list that was kept: a window that shows chats but opens none looks as if it hangs.
+let backingUp: BackingUp | null = null
+const sBackup = new Signal()
+function Backup() {
+  useSignal(sBackup)
+  const n = backupNote(backingUp)
+  if (!n) return null
+  return <div className="first"><div className="first-in" role="status" aria-live="polite" data-backup>
+    <h1>{n.title}</h1><p>{n.text}</p>
+    <div className="first-r first-c"><span><small>{n.detail}</small></span>
+      <i className="first-bar" role="progressbar" aria-label="How far the backup is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={n.percent ?? undefined}><i style={{ width: `${n.percent ?? 4}%` }} /></i></div>
+  </div></div>
+}
 function App() {
-  useKeys(); useSignal(sWorld)
+  useKeys(); useSignal(sWorld); useSignal(sBackup)
+  if (!world.ready && backupNote(backingUp)) return <main className="app first-app"><TitleBar bare /><Backup /><Toast /><Shortcuts /></main>
   const u = useUi(), v = useView(), right = useSettings().sidebar === 'right'
   const at = v.at === 'settings' ? v.at : JSON.stringify(v)
   if (v.at === 'settings') return <div className="app"><Safe key="settings" part="page" name="settings"><Suspense fallback={null}><Settings page={v.page} project={v.project} open={(page, project) => go({ at: 'settings', page, ...(project && { project }) })} leave={leave} /></Suspense></Safe><Extras at={at} /></div>
@@ -111,4 +127,4 @@ async function draw() {
 // The screen you left is drawn at once and whole, so its files are read first. That takes a few milliseconds from the disk, and never more than half a second.
 const first = screens.wait?.(view())
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
-void connect().then((l) => { watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })
+void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })
