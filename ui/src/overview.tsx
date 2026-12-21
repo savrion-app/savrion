@@ -244,9 +244,12 @@ const Strip = ({ icon, title, text, children, k }: { icon: ReactNode; title: str
 const Head = ({ title, n, end, k }: { title: string; n: number; end?: string; k: string }) => <h2 className="ov-h" data-row={k}><span data-n>{title}</span><em key={n}>{n}</em>{end && <small>{end}</small>}</h2>
 
 /// A plan that is almost used up stops several tasks at once, so it's told once, here.
-const tight = () => world.agents.flatMap(eachAccount).flatMap((a) => { const l = fullest(a); return l && (l.used >= 85 || pace(rateKey(a), l).out) ? [{ a: a.kind, l, acc: a.account ?? '' }] : [] })
+const tight = () => world.agents.flatMap(eachAccount).flatMap((a) => { const l = fullest(a); return l && (l.used >= 85 || pace(rateKey(a), l).out) && matters(a.kind, a.account ?? '') ? [{ a: a.kind, l, acc: a.account ?? '' }] : [] })
 /// Each account has a plan of its own, so a line is only about the tasks that use it.
 const uses = (t: Task, a: AgentKind, acc: Id) => t.agent === a && (t.account ?? '') === acc && !t.deleted
+/// A plan that runs out only matters here when your work leans on it: a task that goes on, an automation, or what your next task starts with.
+/// The sidebar and Usage say it either way.
+const matters = (a: AgentKind, acc: Id) => keep.get<{ agent?: string } | null>('choice', null)?.agent === a || [...world.tasks.values()].some((t) => uses(t, a, acc) && !shelved(t) && t.state !== 'merged' && (t.state !== 'answered' || t.queue.length > 0)) || [...autos.values()].some((x) => x.on && x.plan.agent === a)
 const planKey = (a: AgentKind, acc: Id) => (acc ? `${a} ${acc}` : a), called = (a: AgentKind, acc: Id) => (world.agents.find((x) => x.kind === a)?.accounts?.length ? `${agentName(a)} (${accountName(a, acc)})` : agentName(a))
 const headOf = (a: AgentKind, l: Limit, acc: Id) => { const u = limitNow(planKey(a, acc), l), n = called(a, acc); return u.state === 'full' ? `${n} is used up` : u.state === 'soon' && u.out ? `${n} runs out around ${clock(new Date(u.out).toISOString())}` : `${n} is almost used up` }
 /// Bulk queue holds and releases apply only to the tasks in this view.

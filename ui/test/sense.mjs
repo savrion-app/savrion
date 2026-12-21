@@ -45,5 +45,9 @@ await withEdge(async (p) => {
       assert.equal(await p.run(() => [...document.querySelectorAll('.review .b')].some((b) => /^Pull request/.test(b.innerText.trim()))), on, q)
     }
   })
+  await part('overview, limit: a plan that runs out only when your work leans on it', async () => {
+    await box('full&justone'); await top('Overview'); await there('.ov-need'); assert.doesNotMatch(await text('.ov'), /Codex is almost used up/); assert.match(await text('.side-b'), /Codex\s*91%/, 'the sidebar says it either way')
+    await box('full'); await top('Overview'); await until(p, `/Codex is almost used up/.test(document.querySelector('.ov')?.innerText)`, 'a task uses Codex')
+  })
   assert.deepEqual(p.errors, [])
 })
