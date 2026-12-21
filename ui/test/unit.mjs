@@ -62,6 +62,14 @@ test('an error stays next to an ordinary message, and only errors push out error
   ui.say('Getting it', { as: 'new', bad: true }); ui.say('Here it is', { as: 'new' }); assert.ok(!now().includes('Getting it'), 'news about the same thing takes its place'); clear()
 })
 
+test('the name of the window is one short line', async () => {
+  const { headOf, headNow } = await load('windows.tsx')
+  assert.equal(headOf('Fix the login'), 'Fix the login - Savrion'); assert.equal(headOf('  Fix\r\n\tthe\0 login\u2028now '), 'Fix the login now - Savrion')
+  assert.equal(headOf('Fix \u202Egnp.exe\u202C\u200F \u2066x\u2069'), 'Fix gnp.exe x - Savrion'); assert.equal(headOf('\u200E \n'), 'Savrion')
+  const long = headOf('👩‍💻 '.repeat(80)); assert.ok([...long].length <= 70 && long.endsWith('… - Savrion'))
+  assert.equal(headNow({ at: 'settings', page: 'general' }), 'Settings - Savrion'); assert.equal(headNow({ at: 'pull', project: 'p', number: 12 }), 'Pull request #12 - Savrion'); assert.equal(headNow({ at: 'chat', task: 'gone' }), 'Savrion')
+})
+
 let seq = 0
 const e = (type, data = {}, helper = null) => ({ v: 1, seq: ++seq, at: new Date(1e12 + seq * 1000).toISOString(), task: 't', chat: 'c', turn: 1, helper, type, data })
 const step = (id, kind = 'read', o = {}) => ({ id, kind, title: 'a.ts', why: null, more: [], file: null, diff: null, ...o })

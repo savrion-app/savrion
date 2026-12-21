@@ -73,5 +73,10 @@ await withEdge(async (p) => {
   // Undoing the changes of a finished chat is no answer.
   const last = await heard(); await put(t.other, 'answered'); await wait(300); assert.equal(await heard(), last)
   console.log('ok   a screen reader hears that a normal chat finished')
+  // The name of the window, for Alt Tab and the taskbar.
+  const named = () => p.run(() => asked.filter((x) => x.do === 'title').at(-1)?.text)
+  await open(t.asks); await until(p, `document.title === 'Keys for old orders - Savrion'`, 'the name of the chat'); assert.equal(await named(), 'Keys for old orders - Savrion')
+  await settings(); await until(p, `document.title === 'Settings - Savrion'`, 'the settings'); assert.equal(await named(), 'Settings - Savrion')
+  console.log('ok   the window is called after what is open')
   assert.deepEqual(p.errors, [])
 })

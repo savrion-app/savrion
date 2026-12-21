@@ -276,7 +276,7 @@ pub async fn windows(window: WebviewWindow, what: Do) -> Result<Value, String> {
         Do::Narrow { on } if me != "main" => {
             narrow(&app, &window, on).map_err(|e| e.to_string())?;
         }
-        Do::Title { text } if me != "main" => {
+        Do::Title { text } => {
             let text: String = text.chars().take(200).collect();
             let _ = window.set_title(&text);
         }
