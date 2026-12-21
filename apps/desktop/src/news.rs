@@ -474,15 +474,75 @@ pub fn toast(notice: &Notice) -> Option<(String, String)> {
     Some((tag(task), body))
 }
 
-/// The notification as plain text, where it can't have buttons: its title and its lines. A question then says to open
-/// Savrion.
-#[cfg(not(windows))]
-pub fn plain(notice: &Notice) -> Option<(String, String)> {
-    let (_, title, mut lines, buttons) = words(notice)?;
-    if !buttons.is_empty() {
-        lines.push("Open Savrion to answer.".into());
+/// A notification for systems that take its parts one by one: the freedesktop notification service on Linux and the
+/// notification centre of macOS. The same words, buttons and clicks as the Windows one from [`toast`].
+#[cfg_attr(windows, allow(dead_code))]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Card {
+    /// A new card with the same tag replaces the old one, as on Windows.
+    pub tag: String,
+    pub title: String,
+    pub body: String,
+    /// What a click on the notification itself gives: `open|task`.
+    pub open: String,
+    /// The buttons: the name the system gives back (`allow`, `deny`), the label, and what a click gives (`allow|task|question`).
+    pub buttons: Vec<Button>,
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Button {
+    pub key: String,
+    pub label: String,
+    pub args: String,
+}
+
+/// What a click on a notification itself is called here. Linux calls it `default` too.
+#[cfg_attr(windows, allow(dead_code))]
+pub const CLICK: &str = "default";
+
+#[cfg_attr(windows, allow(dead_code))]
+pub fn card(notice: &Notice) -> Option<Card> {
+    let (task, title, lines, buttons) = words(notice)?;
+    Some(Card {
+        tag: tag(task),
+        title: title.clone(),
+        body: lines.join("\n"),
+        open: format!("open|{task}"),
+        buttons: buttons
+            .into_iter()
+            .map(|(args, label)| Button {
+                key: args.split('|').next().unwrap_or_default().to_owned(),
+                label,
+                args,
+            })
+            .collect(),
+    })
+}
+
+impl Card {
+    /// What `act` in shell.rs gets for an action that the system says was chosen on this card. None: not one of ours, so
+    /// nothing happens. A click on the notification itself opens the task, as on Windows.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn chosen(&self, action: &str) -> Option<String> {
+        if action == CLICK {
+            return Some(self.open.clone());
+        }
+        self.buttons
+            .iter()
+            .find(|b| b.key == action)
+            .map(|b| b.args.clone())
     }
-    Some((title.clone(), lines.join("\n")))
+
+    /// Without buttons, as where the system can't show them: a question then says to open Savrion.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn without_buttons(mut self) -> Card {
+        if !self.buttons.is_empty() {
+            self.buttons.clear();
+            self.body.push_str("\nOpen Savrion to answer.");
+        }
+        self
+    }
 }
 
 /// The line the first time the window closes.
@@ -1312,6 +1372,75 @@ mod tests {
         })
         .unwrap();
         assert!(xml.contains("Ready to merge: 2 files, +3 -1"));
+    }
+
+    /// Linux and macOS show the same words and buttons as Windows, and a click gives back what a Windows click gives.
+    #[test]
+    fn cards_match_the_windows_notification_and_route_clicks() {
+        let t = asking("a", "npm test");
+        let q = t.question.clone().unwrap();
+        let asked = |answers| Notice::Asked {
+            task: "a".into(),
+            title: "Fix the cart".into(),
+            question: Box::new(q.clone()),
+            answers,
+        };
+        let c = card(&asked(true)).unwrap();
+        let (tag_, xml) = toast(&asked(true)).unwrap();
+        assert_eq!(c.tag, tag_);
+        assert_eq!(c.title, "Fix the cart");
+        assert_eq!(c.body, format!("{}\nnpm test", q.parts[0].title));
+        assert!(xml.contains(&format!(r#"launch="{}""#, c.open)));
+        let labels: Vec<_> = c
+            .buttons
+            .iter()
+            .map(|b| (b.key.as_str(), b.label.as_str()))
+            .collect();
+        assert_eq!(labels, [("allow", "Allow"), ("deny", "Decline")]);
+        for b in &c.buttons {
+            assert!(
+                xml.contains(&format!(r#"arguments="{}""#, xml_text(&b.args))),
+                "{}",
+                b.args
+            );
+        }
+        // A click on the notification opens the task; a button answers; anything else does nothing.
+        assert_eq!(c.chosen(CLICK).as_deref(), Some("open|a"));
+        assert_eq!(c.chosen("allow"), Some(format!("allow|a|{}", q.id)));
+        assert_eq!(c.chosen("deny"), Some(format!("deny|a|{}", q.id)));
+        for other in ["", "Allow", "allow|a", "open", "quit", "allow_task"] {
+            assert_eq!(c.chosen(other), None, "{other}");
+        }
+        // Where the system has no buttons, the question says where to answer, once.
+        let bare = c.clone().without_buttons();
+        assert!(bare.buttons.is_empty() && bare.body.ends_with("\nOpen Savrion to answer."));
+        assert_eq!(bare.chosen("allow"), None);
+        assert_eq!(bare.chosen(CLICK).as_deref(), Some("open|a"));
+        let unanswerable = card(&asked(false)).unwrap();
+        assert!(unanswerable.buttons.is_empty());
+        assert_eq!(unanswerable.clone().without_buttons(), unanswerable);
+        assert_eq!(
+            unanswerable.body.matches("Open Savrion to answer.").count(),
+            1
+        );
+        // A finished task only opens.
+        let done = card(&Notice::Done {
+            task: "b".into(),
+            title: "t".into(),
+            lines: Lines {
+                files: 1,
+                added: 2,
+                removed: 0,
+            },
+            merges: false,
+        })
+        .unwrap();
+        assert_eq!(
+            (done.body.as_str(), done.buttons.len()),
+            ("Done: 1 file, +2 -0", 0)
+        );
+        assert_eq!(done.chosen(CLICK).as_deref(), Some("open|b"));
+        assert_eq!(card(&Notice::Over { task: "b".into() }), None);
     }
 
     /// In the user's own folder the work is there already: it's told once, and it never counts as waiting for the user.

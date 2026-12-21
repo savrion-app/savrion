@@ -99,7 +99,7 @@ function WhatsNew({ u, close }: { u: Updates; close: () => void }) {
     {!failed && <ul>{it.news.map((n) => <li key={n} dir="auto">{n}</li>)}</ul>}
     {why && <Problem why={why} u={u} bare={!!failed} />}
     {going && <Bar label="Restarting" />}
-    {u.ready && (!failed || again) && <p className="upd-n" role="status">{going ? `Savrion closes, installs ${it.version} and opens again.`
+    {u.ready && (!failed || again) && <p className="upd-n" role="status">{going ? `Savrion closes, ${u.admin ? 'your computer asks for your password, ' : ''}installs ${it.version} and opens again.`
       : waiting ? `${u.calm?.works.length ? `${named(u.calm.works)} isn’t done yet. ` : ''}Savrion restarts by itself when no agent works and you aren’t typing.`
       : runs ? `This ends ${named(runs)}, which an agent started. You can start it again from its chat.`
       : again ? `Trying again restarts Savrion${works ? ' once no agent works' : ''}. ${stays}`

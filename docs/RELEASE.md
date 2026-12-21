@@ -156,14 +156,15 @@ macOS and Linux copies update themselves with the same trust model as Windows: o
 | `windows-x64.txt` | `savrion windows-x64` | `Savrion-<version>-setup.exe` | Windows |
 | `macos-arm64.txt` | `savrion macos-arm64` | `Savrion-macos-arm64.tar.gz` | Mac, Apple Silicon |
 | `macos-x64.txt` | `savrion macos-x64` | `Savrion-macos-x64.tar.gz` | Mac, Intel |
-| `linux-x64.txt` | `savrion linux-x64` | `Savrion-linux-x64.tar.gz` | Linux folder from the .tar.gz, and a .deb (which only shows that a new version is out) |
+| `linux-x64.txt` | `savrion linux-x64` | `Savrion-linux-x64.tar.gz` | Linux folder from the .tar.gz |
 | `linux-x64-appimage.txt` | `savrion linux-x64-appimage` | `Savrion-linux-x64.AppImage` | Linux AppImage |
+| `linux-x64-deb.txt` | `savrion linux-x64-deb` | `Savrion-linux-x64.deb` | Linux .deb |
 
 Each list has the same form as `windows-x64.txt`: the signature in hex on the first line, then the signed JSON. The `what` field ties a list to its platform, so a list signed for one platform is refused by every other. One list per platform was chosen over one combined list because the Windows list and the app's reader stay exactly as they are.
 
 Steps on the trusted signing computer, in a checkout of the release commit:
 
-1. Put the release files in one empty folder, with exactly the names in the table above. Leave out a platform that isn't part of this release; the tool names what it didn't find. Check each file first: the Windows installer as in [Check the artifact and sign the update list](#check-the-artifact-and-sign-the-update-list), and the Mac and Linux files against the SHA-256 in their build run's summary or `SHA256SUMS.txt`.
+1. Put the release files in one empty folder, with exactly the names in the table above. The Linux build calls the .deb `savrion_<version>_amd64.deb`: copy it as `Savrion-linux-x64.deb`. Leave out a platform that isn't part of this release; the tool names what it didn't find. Check each file first: the Windows installer as in [Check the artifact and sign the update list](#check-the-artifact-and-sign-the-update-list), and the Mac and Linux files against the SHA-256 in their build run's summary or `SHA256SUMS.txt`.
 2. Optional for Mac: also put `macos-arm64.unsigned.json` and `macos-x64.unsigned.json` from the Mac build in that folder. The tool then refuses to sign when its own bytes differ from them, for example because `news.txt` differs.
 3. Sign, and enter the key's password at the prompt:
 
@@ -180,9 +181,20 @@ What each system does with a list:
 - **macOS**: downloads the `.tar.gz`, checks the sum, unpacks it next to the installed `Savrion.app`, checks the bundle identifier and the ad-hoc code signature (`codesign --verify --deep --strict`), and removes the quarantine flag from this copy only, as `install.sh` does. After Savrion quits, a helper swaps the two bundles in one step and opens Savrion again. A copy on a read-only disk or in App Translocation only says that a new version is out.
 - **Linux AppImage**: copies the new AppImage next to the old one, checks the copy's sum, gives it the old file's mode (so it stays executable) and renames it over the old one after Savrion quits.
 - **Linux .tar.gz folder**: unpacks next to the installed folder and swaps the folders after Savrion quits. The archive holds `savrion`, `savrion-engine`, `LICENSE.txt` and `third-party.txt`, either at the top or in one folder. A folder without the last two counts as a build of its own and doesn't update. Files you added to that folder are not kept.
-- **Linux .deb**, a copy under `/usr` or `/opt`, or one this user can't write: Settings says that the new version is out, with a button to the release. Download the new `.deb` and install it.
+- **Linux .deb** (dpkg lists the running program as a file of the package `savrion`): downloads `Savrion-linux-x64.deb` and checks it like every other download: the list's signature first, then the size and SHA-256. Nothing installs by itself. After the user clicks **Restart now**, Savrion closes and a helper checks the file's SHA-256 once more, then runs `pkexec /usr/bin/apt-get install --yes --no-remove <file>`. The desktop's own password window asks first. Then Savrion opens again, new or old. A dismissed password window or a failed install leaves the old version, and Savrion says so at its next start. When pkexec can't ask (no password window in this session, exit 127), the checked `.deb` opens in the desktop's software installer with `xdg-open`. Without `/usr/bin/pkexec` or `/usr/bin/apt-get`, Settings only says that the new version is out, with a button to the release, as before.
+- **Another copy under `/usr` or `/opt`**, or one this user can't write: Settings says that the new version is out, with a button to the release. Download the new version and install it.
 - Downloads use the system's `curl` (https only, also after a redirect, without the user's `.curlrc` and without cookies). Without `curl` Savrion says there is no connection.
 - If the swap fails, the old copy goes back and opens again, and Savrion says that the new version couldn't be installed.
+
+### The .deb update: what it trusts
+
+A .deb is installed by root, so updating it needs the user's approval every time. What this design gives and costs:
+
+- **Never as root without asking.** Only pkexec starts apt-get, and pkexec asks for the password in the desktop's own window. Savrion doesn't install by itself in the tray or after Quit, as the other copies do, because a password window there would come unasked. It never stores or sees the password.
+- **Verified three times.** The download must match the signed list (offline key, `savrion linux-x64-deb`), and its size and SHA-256. The sum is checked again before the helper starts, and once more by the helper right before apt-get reads the file. A changed file is refused and nothing runs.
+- **What it can't stop.** The file lies in the user's data folder (`~/.savrion/update`), so a program running as the same user could swap it between the last check and apt-get reading it, and the user would approve that in the password window. Such a program can already change the user's own files, but the password would give it root. Only `/usr/bin/pkexec` and `/usr/bin/apt-get` (or `/bin`) are used, never ones earlier in PATH.
+- **apt-get decides the rest.** `--yes` installs any new dependency from the system's own sources without a second question; `--no-remove` stops instead of removing another package. A .deb that apt-get refuses, or a dpkg lock held by another installer, ends as "couldn't be installed".
+- **The alternative** is the old way: Settings only links to the release, and the user downloads and installs the .deb. That stays when pkexec or apt-get is missing.
 
 ## After publication approval
 

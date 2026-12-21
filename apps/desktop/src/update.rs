@@ -3,11 +3,14 @@
 //!
 //! It's installed when the user says so, after Quit, or by itself once the window has been away in the tray for a while. Never
 //! while something works. On Windows setup does the rest, see packaging/setup.nsi: it changes all files in one go or none. On
-//! macOS and Linux a helper swaps the new copy in after Savrion is gone, see update/swap.rs. A .deb is only pointed to.
+//! macOS and Linux a helper swaps the new copy in after Savrion is gone, see update/swap.rs. A .deb goes to apt with the
+//! user's password, only after a click, see update/deb.rs.
 //!
 //! The way: `look` (is there one?) -> `fetch` (into `update/`) -> `ready` -> `install` (setup starts, Savrion ends) -> the next
 //! start finds its own version and says what is new, or the old one and says that it didn't work.
 
+#[cfg(any(unix, test))]
+mod deb;
 #[cfg(windows)]
 mod here;
 #[cfg(not(windows))]
@@ -80,6 +83,8 @@ pub struct Says {
     calm: Option<Calm>,
     /// This version came just now.
     done: Option<New>,
+    /// Installing asks for the computer's password (a .deb), so it happens only when the user clicks.
+    admin: bool,
 }
 
 /// Which problem `problem` describes. The page picks icon, tone and next step from this, not from the words.
@@ -388,6 +393,15 @@ impl Inner {
         self.says.problem.fail(Kind::Install, text);
     }
 
+    /// The new .deb went to the software installer, which may still be at work.
+    fn handed(&mut self, version: &str) {
+        let text = format!(
+            "Savrion {version} opened in your software installer. Install it there, then open Savrion again. Until then you have {}.",
+            self.says.version
+        );
+        self.says.problem.fail(Kind::Install, text);
+    }
+
     fn refused(&mut self, request: Restart, calm: Option<Calm>) {
         // Only a user request can turn into an explicit delayed restart.
         self.says.doing =
@@ -470,6 +484,8 @@ pub struct Updates {
     source: Option<Source>,
     /// See `manual()`.
     manual: bool,
+    /// See `admin()`. Never by itself in the tray, nor after Quit: a password window must not come unasked.
+    admin: bool,
     folder: PathBuf,
     inner: Mutex<Inner>,
     /// Somebody clicked: look now.
@@ -507,7 +523,10 @@ fn installed() -> Option<PathBuf> {
 
 #[cfg(unix)]
 fn installed() -> Option<PathBuf> {
-    swap::detect()?.target().map(Path::to_owned)
+    match swap::detect()? {
+        swap::Install::Deb(exe) => exe.parent().map(Path::to_owned),
+        other => other.target().map(Path::to_owned),
+    }
 }
 
 #[cfg(not(any(windows, unix)))]
@@ -515,14 +534,40 @@ fn installed() -> Option<PathBuf> {
     None
 }
 
-/// This copy came from a package, or can't be written: it says where a new version is, and installs nothing.
+/// This copy came from a package, or can't be written: it says where a new version is, and installs nothing. A .deb
+/// only when pkexec or apt-get is missing.
 #[cfg(unix)]
 fn manual() -> bool {
-    swap::detect() == Some(swap::Install::Package)
+    match swap::detect() {
+        Some(swap::Install::Package) => true,
+        Some(swap::Install::Deb(_)) => deb::tools().is_none(),
+        _ => false,
+    }
 }
 
 #[cfg(not(unix))]
 fn manual() -> bool {
+    false
+}
+
+/// A .deb that apt installs, after the computer asks for the password.
+#[cfg(unix)]
+fn admin() -> bool {
+    matches!(swap::detect(), Some(swap::Install::Deb(_))) && deb::tools().is_some()
+}
+
+#[cfg(not(unix))]
+fn admin() -> bool {
+    false
+}
+
+#[cfg(unix)]
+fn from_deb() -> bool {
+    matches!(swap::detect(), Some(swap::Install::Deb(_)))
+}
+
+#[cfg(not(unix))]
+fn from_deb() -> bool {
     false
 }
 
@@ -545,8 +590,9 @@ pub fn at_work(data: &Path) -> bool {
 
 impl Updates {
     pub fn new(data: &Path) -> Arc<Updates> {
-        let place = source::source(appimage());
+        let place = source::source(appimage(), from_deb());
         let manual = manual();
+        let admin = admin();
         let source = place.clone().filter(|_| manual || installed().is_some());
         let folder = data.join("update");
         let kept: Kept = computer::load(&folder.join("state.json")).unwrap_or_default();
@@ -562,11 +608,13 @@ impl Updates {
             } else {
                 Problem::default()
             },
+            admin,
             ..Says::default()
         };
         Arc::new(Updates {
             source,
             manual,
+            admin,
             folder,
             inner: Mutex::new(Inner {
                 kept,
@@ -611,12 +659,15 @@ impl Updates {
     /// After a start: did the last one work, and is there one that was fetched before?
     fn first(&self, app: &AppHandle) {
         let found = self.source.as_ref().and_then(|s| self.on_disk(s));
+        let handed = self.handed();
         self.say(app, |i| {
             let me = mine();
             if let Some(t) = i.kept.tried.clone() {
                 if release::version(&t.new.version) <= Some(me) {
                     (i.kept.done, i.kept.tried) = (Some(t.new), None);
                     self.save(i);
+                } else if handed {
+                    i.handed(&t.new.version);
                 } else {
                     i.not_installed(&t.new.version);
                 }
@@ -636,6 +687,20 @@ impl Updates {
                 }
             }
         });
+    }
+
+    /// The .deb helper couldn't ask for the password and opened the new version in the software installer instead
+    /// (update/deb.rs). Read once.
+    fn handed(&self) -> bool {
+        #[cfg(unix)]
+        {
+            let mark = self.folder.join(deb::HANDED);
+            let was = mark.is_file();
+            let _ = fs::remove_file(mark);
+            was
+        }
+        #[cfg(not(unix))]
+        false
     }
 
     /// Everything but `state.json` can go.
@@ -702,7 +767,7 @@ impl Updates {
                     // A finishing agent may have left a website running since the user clicked.
                     self.install(app, Restart::Delayed(round));
                 }
-            } else if ready && fresh && away >= AWAY {
+            } else if ready && fresh && away >= AWAY && !self.admin {
                 let quiet = calm(app).is_some_and(|c| c == Calm::default());
                 if quiet {
                     self.install(app, Restart::Quiet);
@@ -1104,7 +1169,8 @@ pub fn at_quit(app: &AppHandle) {
                 .as_ref()
                 .is_none_or(|t| now().saturating_sub(t.at) >= DAY)
     };
-    if good {
+    // A password window right after Quit would come unasked.
+    if good && !updates.admin {
         drop(updates.setup(&[]));
     }
 }
@@ -1725,7 +1791,7 @@ mod tests {
         let says = serde_json::to_value(&Updates::new(data.path()).inner().says).unwrap();
         assert_eq!(says["can"], false);
         assert_eq!(says["problem"], serde_json::Value::Null);
-        let expected = if source::source(false).is_some() && !manual() {
+        let expected = if source::source(false, false).is_some() && !manual() {
             serde_json::json!("uninstalled")
         } else {
             serde_json::Value::Null

@@ -33,12 +33,13 @@ pub struct Release {
 pub const WHAT: &str = "savrion windows-x64";
 
 /// Every platform with a list of its own, `<platform>.txt`, and how its file ends.
-pub const PLATFORMS: [(&str, &str); 5] = [
+pub const PLATFORMS: [(&str, &str); 6] = [
     ("windows-x64", ".exe"),
     ("macos-arm64", ".tar.gz"),
     ("macos-x64", ".tar.gz"),
     ("linux-x64", ".tar.gz"),
     ("linux-x64-appimage", ".AppImage"),
+    ("linux-x64-deb", ".deb"),
 ];
 
 /// None: it isn't signed by one of these keys, or it isn't a release for this platform. `signed(key, message, signature)`.
@@ -154,6 +155,7 @@ mod tests {
             ("macos-x64", "Savrion-macos-x64.tar.gz"),
             ("linux-x64", "Savrion-linux-x64.tar.gz"),
             ("linux-x64-appimage", "Savrion-linux-x64.AppImage"),
+            ("linux-x64-deb", "Savrion-linux-x64.deb"),
         ] {
             let text = list(platform, file);
             assert_eq!(

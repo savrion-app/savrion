@@ -25,6 +25,18 @@ libc = "0.2"
 p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 sha2 = "0.11"
 
+# Notifications with buttons (src/linux_notify.rs). Already in the Linux build through tauri-plugin-opener: no new crate.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+
+# Notifications with buttons (src/mac_notify.rs). objc2, objc2-foundation and block2 are already in the Mac build through
+# Tauri; objc2-user-notifications is the one new crate.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSObject", "NSSet", "NSString"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "System_UserProfile", "UI_Notifications", "Win32_Globalization", "Win32_System_Com", "Win32_UI_Shell"] }

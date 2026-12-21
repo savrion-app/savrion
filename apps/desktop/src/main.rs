@@ -17,9 +17,13 @@ mod hidden;
 mod icon;
 mod link;
 #[cfg(target_os = "linux")]
+mod linux_notify;
+#[cfg(target_os = "linux")]
 mod linux_reopen;
 #[cfg(target_os = "macos")]
 mod mac_menu;
+#[cfg(target_os = "macos")]
+mod mac_notify;
 #[cfg(target_os = "macos")]
 mod mac_profile;
 #[cfg(target_os = "macos")]
@@ -302,6 +306,10 @@ fn main() {
             });
             if let Some(o) = &outside {
                 app.state::<link::Link>().outside(o.clone());
+            }
+            #[cfg(not(windows))]
+            if !test {
+                shell::begin_notifications(app.handle());
             }
             update::begin(app.handle());
             let told = data.join("closed.once");

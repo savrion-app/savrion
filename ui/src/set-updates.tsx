@@ -52,11 +52,11 @@ function says(u: Updates) {
     case 'cant': return u.kind === null ? 'This copy doesn’t look for new versions.' : 'This copy wasn’t installed, so it doesn’t look for new versions.'
     case 'looking': return 'Asking GitHub for the newest version…'
     case 'getting': return `Downloading the new version, ${u.part}%. You can keep working.`
-    case 'installing': return 'Savrion is restarting. It closes, installs and opens again.'
+    case 'installing': return u.admin ? 'Savrion is restarting. It closes, your computer asks for your password to install, and it opens again.' : 'Savrion is restarting. It closes, installs and opens again.'
     case 'waiting': return works.length ? `Restarts by itself when “${works[0]}”${works.length > 1 ? ` and ${works.length - 1} more` : ''} ${works.length > 1 ? 'are' : 'is'} done and you stop typing.` : 'Restarts by itself when you stop typing.'
-    case 'ready': return `You have ${u.version}. It installs when you restart or quit Savrion.`
+    case 'ready': return u.admin ? `You have ${u.version}. It installs when you restart Savrion, after your computer asks for your password.` : `You have ${u.version}. It installs when you restart or quit Savrion.`
     // The shade below says what happened. Only a new version that is still here gets a line of its own.
-    case 'failed': return u.ready && whyOf(u.problem!, u).calm ? `You have ${u.version}. It installs when you restart or quit Savrion.` : ''
+    case 'failed': return u.ready && whyOf(u.problem!, u).calm ? `You have ${u.version}. It installs when you restart${u.admin ? '' : ' or quit'} Savrion.` : ''
     case 'installed': return 'Updated since your last start.'
     case 'off': return 'Automatic updates are off.'
     case 'current': return 'No newer version was found at the last check.'
