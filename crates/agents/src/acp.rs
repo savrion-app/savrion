@@ -518,6 +518,50 @@ async fn look(
     done
 }
 
+/// What an agent answers, word for word, to hello and to a new chat. Started exactly as a check starts it. Only for
+/// `examples/acp-probe.rs`, which tries real agents; Savrion itself uses `check`.
+#[doc(hidden)]
+pub async fn probe(kind: AgentKind) -> Result<(Value, Option<Value>), String> {
+    let program = tokio::task::spawn_blocking(move || own::program(kind))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|p| p.text)?;
+    let folder = std::env::temp_dir().join(format!("savrion-{}", new_id()));
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let mut c = command_of(kind, &program);
+    c.current_dir(&folder);
+    let done = match begin(kind, c) {
+        Ok(mut ran) => {
+            let hello = ask(&mut ran, 1, "initialize", hello()).await;
+            let new = match &hello {
+                Ok(h) if h.get("result").is_some() => {
+                    let params = json!({ "cwd": folder, "mcpServers": [] });
+                    Some(ask(&mut ran, 2, "session/new", params).await)
+                }
+                _ => None,
+            };
+            ran.job.end();
+            ran.child.start_kill();
+            let _ = timeout(Duration::from_secs(2), ran.child.wait()).await;
+            let said = timeout(Duration::from_secs(1), ran.errors)
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .unwrap_or_default();
+            let with = |e: String| match said.is_empty() {
+                true => e,
+                false => format!("{e} It said: {}", one_line(&said)),
+            };
+            hello
+                .map_err(with)
+                .map(|h| (h, new.map(|n| n.unwrap_or_else(|e| json!({ "probe": e })))))
+        }
+        Err(e) => Err(format!("It couldn't start: {e}")),
+    };
+    let _ = std::fs::remove_dir_all(&folder);
+    done
+}
+
 fn checked_chat(new: &Value) -> Result<Option<&Value>, String> {
     if new["error"]["code"] == -32000 {
         return Ok(None);
