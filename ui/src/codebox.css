@@ -47,3 +47,7 @@
 :root[data-motion] .codebox .cb-more svg { transition: none }
 @media (forced-colors: active) { .codebox { border: 1px solid CanvasText } .codebox.diff .cl.add { border-left: 3px solid Highlight } .codebox.diff .cl.del { border-left: 3px dashed CanvasText } }
 /* A change of several files: the name of each above its lines. */ .codebox .cl.file { color: var(--t); font-family: var(--sans); font-size: var(--fs-1); font-weight: var(--fw-2); margin: var(--sp-2) 0 2px } .codebox .cl.file:first-child { margin-top: 0 }
+
+/* Before the code box has loaded (md.tsx): the lines stand where they will be, and show only if it takes a while. */
+.md .cb-wait code { padding: 0 14px; white-space: pre } .cb-wait :is(.cb-lang, code) { opacity: 0; animation: cb-late 0s .6s forwards }
+@keyframes cb-late { to { opacity: 1 } }
