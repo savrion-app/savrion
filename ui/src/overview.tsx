@@ -1,5 +1,5 @@
 import './overview.css'
-import { Fragment, type KeyboardEvent as Key, memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, Fragment, type KeyboardEvent as Key, memo, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { alone, partOf, tell, undoMerge, useLeft, useOnce } from './ask'
 import { AskedBy } from './ask-more'
 import { broken, state } from './autowords'
@@ -7,7 +7,7 @@ import { type Choice, Composer, draftDestination, followStart, notThere } from '
 import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
 import { TitleBar } from './frame'
 import { Planet } from './kit/planet'
-import { AgentLogo, ago, B, base, clock, count, cx, fileIcon, Icon, Mark, Menu, type MenuItem, Meter, Pm, Ring, signOf } from './kit/kit'
+import { AgentLogo, ago, B, base, clock, count, cx, fileIcon, Icon, longestClock, Mark, Menu, type MenuItem, Meter, Pm, Ring, signOf } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { Views } from './ghkit'
 import { part, piece } from './part'
@@ -139,6 +139,8 @@ function Answered({ t, keys, dots }: Inside) {
 
 type Open = (t: Task, x: number, y: number) => void
 const Name = ({ t, p }: { t: Task; p?: string }) => <><span className="ov-t" dir="auto" title={t.title}>{t.title}</span>{p && <small className="ov-p" title={p}>{p}</small>}</>
+/// See .ov-time::after: the column of times fits how this computer writes them.
+const clockWidth = { '--tm-a': JSON.stringify(longestClock[0]), '--tm-b': JSON.stringify(longestClock[1]) } as CSSProperties
 const Time = ({ at }: { at: string }) => <span className="ov-time" title={clock(at)}>{listTime(at)}</span>
 const right = (t: Task, menu: Open) => (e: React.MouseEvent) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); menu(t, e.clientX || r.left + 40, e.clientY || r.bottom) }
 /// Whose work it is and how much it changed, at the same place in every row, so that the eye can run down the list.
@@ -439,7 +441,7 @@ export function Overview() {
   </Fragment>
   return (
     <div className="ov" ref={box} data-part="chat">
-      <div className="ov-in">
+      <div className="ov-in" style={clockWidth}>
         {!needs.length && !asks && reviewDue ? null : needs.length || asks || mem.only ? <Head title="Needs you" n={needs.length + asks} end={needs.length + asks ? 'waiting' : undefined} k=":needs" /> : <Calm n={prog.length} />}
         {pairs.length > 0 && <Suspense fallback={null}><Pairs only={mem.only} /></Suspense>}
         <div data-part="needs">

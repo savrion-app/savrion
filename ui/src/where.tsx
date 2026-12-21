@@ -41,8 +41,9 @@ export function FolderHost() { useSignal(asked.s); return asked.it && <Asked key
 export const DoneLine = piece(() => import('./inplace').then(m => m.DoneLine))
 const PlaceLater = piece(() => import('./inplace').then(m => m.Place))
 const BesideLater = piece(() => import('./inplace').then(m => m.Beside))
-/// Read with the other screens, right after the start.
-export const inPlace = [DoneLine, PlaceLater, BesideLater]
+/// Read with the other screens, right after the start. The folder menus too: React holds back a piece that
+/// still has to be read for a moment, so the first click on Folder took half a second to open its menu.
+export const inPlace = [DoneLine, PlaceLater, BesideLater, Folders, Workplaces]
 export const Beside = ({ task }: { task: Task }) => (task.beside?.length ? <BesideLater task={task} /> : null)
 export function Place({ task }: { task: Task }) {
   const p = world.projects.get(task.project)

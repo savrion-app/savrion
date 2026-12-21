@@ -104,8 +104,10 @@
 
 /* A task row: its mark, its name, what it says, what you can do with it, whose work it is with how much changed, and when.
    What you can do shows when you point at the row or it has the keyboard. Its place is kept while it's hidden, so nothing moves. */
-.ov-in { --meta: 104rem; --tm: 52rem }
-.ov-task.ov-need:not(.open), .ov-task.ov-run { grid-template-columns: calc(14rem + 12px) var(--n) minmax(0, 1fr) auto var(--meta) var(--tm) }
+.ov-in { --meta: 104rem }
+.ov-task.ov-need:not(.open), .ov-task.ov-run { grid-template-columns: calc(14rem + 12px) var(--n) minmax(0, 1fr) auto var(--meta) max-content }
+/* Every row holds the longest time and day this computer writes (02:59 AM, 30 Sept), unseen, so its column of times is as wide in every row. */
+.ov-task > .ov-time::after { content: var(--tm-a, '00:00') '\A' var(--tm-b, '28 Sept'); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre }
 .ov-task.ov-need:not(.open) { display: grid; align-items: center; min-height: 39rem; padding: 0 12px; border-radius: calc(8px * var(--rad)); transition: background 120ms }
 .ov-task > .ov-line { grid-column: 1 / 4; grid-row: 1; display: grid; grid-template-columns: subgrid; position: static; min-height: 39rem; padding: 0; border-radius: 0 } .ov-task > .ov-line:hover { background: none }
 .ov-task > .ov-line::after { content: ''; position: absolute; inset: 0; border-radius: calc(8px * var(--rad)) } .ov-task > .ov-line:focus-visible { outline: none } .ov-task > .ov-line:focus-visible::after { outline: 2px solid var(--blu); outline-offset: -1px }

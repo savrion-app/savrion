@@ -38,7 +38,7 @@
 .rul-pros { display: flex; flex-direction: column; gap: 8px }
 .rul-pro { padding: 10px 14px; border-radius: var(--rul-r); background: var(--r); animation: rise .36s var(--ease) backwards; animation-delay: calc(90ms + var(--i, 0) * 45ms) }
 .rul-pro-h { display: flex; align-items: baseline; gap: 8px; min-width: 0; min-height: 26rem; padding-bottom: 2px } .rul-pro-h .i { align-self: center; color: var(--s); flex: none }
-.rul-pro-h b { font-weight: 600; white-space: nowrap } .rul-pro-h small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12rem; color: var(--d); font-family: var(--mono) }
+.rul-pro-h b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; white-space: nowrap } .rul-pro-h small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12rem; color: var(--d); font-family: var(--mono) }
 .rul-file { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 34rem; margin: 0 -8px; padding: 2px 8px; border-radius: calc(8px * var(--rad)); transition: background-color .16s }
 .rul-file:hover { background: var(--f) }
 .rul-file > .i { color: var(--s); flex: none } .rul-file code { font-size: 12.5rem; color: var(--t); min-width: 0; overflow-wrap: anywhere }

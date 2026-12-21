@@ -171,6 +171,9 @@ export function Dialog({ close, label, children, className }: { close: () => voi
 
 const hm = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
 const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
+/// The longest time and day this computer writes, such as 02:59 AM and 30 Sept. For a column that has to fit every one of them.
+export const longestClock = [[0, 12].map((h) => hm.format(new Date(2000, 0, 1, h, 59))), [...Array(12).keys()].map((m) => day.format(new Date(2000, m, 28)))]
+  .map((l) => l.reduce((a, b) => (b.length > a.length ? b : a)))
 export const clock = (at: string) => { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? hm.format(d) : `${day.format(d)}, ${hm.format(d)}` }
 export function took(ms: number) {
   const s = Math.max(1, Math.round(ms / 1000)), m = Math.floor(s / 60)
