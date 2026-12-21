@@ -65,6 +65,7 @@ await withEdge(async (p) => {
   })
   await test('in the settings: numbers, twice brings nothing twice, and a problem in words', async () => {
     await open('full&old&oldslow'); await p.key(',', { ctrl: true }); await until(p, `document.querySelector('.set-page')`, 'the settings'); await by('.side-l .nav', 'Bring chats over'); await until(p, has('Looking for chats'), 'it looks'); await until(p, has('14 of 14 chosen'), 'the list')
+    await p.run(() => document.querySelector('.set-in .set-more summary').click()) // what was left out is one click away
     assert.match(await text(), /Left out: 12 chats where nothing was said, 340 files of subagents, 3 copies of the same chat and 1 file that can’t be read/)
     assert.match(await text(), /Agents can run anything on this computer without asking/)
     await asks(); await p.run(() => { const b = [...document.querySelectorAll('.b.pri')].find((x) => x.innerText.startsWith('Bring 14')); b.click(); b.click() }); await until(p, has('still to copy'), 'the rest comes'); await until(p, `!${has('still to copy')}`, 'done', 15000); await until(p, has('642 already here'), 'all here', 15000)

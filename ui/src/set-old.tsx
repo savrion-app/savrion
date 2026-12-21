@@ -49,7 +49,7 @@ function List({ old, picks }: { old: OldChats; picks: ReturnType<typeof usePicks
       const n = newOf(o), name = shownName(o.name), why = !n ? 'already here' : o.gone ? 'its folder is gone, so only the chats' : !o.folder ? 'not in a project, goes under Chats' : o.here ? `${n.toLocaleString('en')} new or longer` : ''
       return <button key={o.key} type="button" className="old-p" role="checkbox" aria-checked={n ? picks.has(o) : true} aria-disabled={!n || undefined} title={o.folder ? shownName(o.folder) : [name, why].filter(Boolean).join(', ')} onClick={() => { if (n) picks.turn([o.key], !picks.has(o)) }}>
         <i>{(!n || picks.has(o)) && <Icon n="check" z={12} />}</i><span className="old-n"><b>{name}</b>{why && <span>{why}</span>}</span>
-        <span className="old-c">{o.claude > 0 && <AgentLogo a="claude" z={13} />}{o.codex > 0 && <AgentLogo a="codex" z={13} />}{count(chatsOf(o), 'chat')}</span><span className="old-d">{dayOf(new Date(o.last))}</span></button>
+        <span className="old-c" title={[o.claude > 0 && `Claude Code ${o.claude.toLocaleString('en')}`, o.codex > 0 && `Codex ${o.codex.toLocaleString('en')}`].filter(Boolean).join(', ')}>{count(chatsOf(o), 'chat')}</span><span className="old-d">{dayOf(new Date(o.last))}</span></button>
     })}
     {rest > 0 && <B k="gho" h={30} icon="chevron-down" onClick={() => setAll(true)}>{rest} more</B>}
   </div>
@@ -69,11 +69,12 @@ export function OldPage() {
   return <div className="set-in">
     {old.projects.length ? <Block t="Projects" note={`${count(total, 'chat')}${here ? `, ${here.toLocaleString('en')} already here` : ''}`}>
       <List old={old} picks={picks} />
-      {picks.open.length > 0 && <><FirstMode value={setting} set={set} /><div className="old-a"><B k="pri" h={34} off={busy || !picks.on.length} onClick={() => once(async () => { if (await bring(picks.on, setting)) await look() })}>{busy ? 'Bringing them over' : bringWords(picks.on)}</B></div></>}
+      {picks.open.length > 0 && <><div className="ln old-mode"><span className="ln-t"><b>Their tasks start on</b></span><FirstMode value={setting} set={set} /></div><div className="old-a"><B k="pri" h={34} off={busy || !picks.on.length} onClick={() => once(async () => { if (await bring(picks.on, setting)) await look() })}>{busy ? 'Bringing them over' : bringWords(picks.on)}</B></div></>}
       {left > 0 && <p className="old-s old-left" role="status"><Mark s="work" />{`${count(left, 'chat')} still to copy. You can open them all already.`}</p>}
     </Block> : <Block t="Projects"><p className="old-w">No chats of Claude Code or Codex on this computer.</p></Block>}
-    <p className="old-s old-note">Savrion only copies. Nothing is sent, and your chats over there stay as they are.{leftOut(old) && <> {leftOut(old)}</>}</p>
+    <p className="old-s old-note">Savrion only copies. Your chats over there stay as they are.</p>
     <More t="More about copying">
+      {leftOut(old) && <p>{leftOut(old)}</p>}
       <p>Sign-ins and settings don’t come along. You can go on with a chat here, with the same agent. Claude Code normally deletes a chat after 30 days. A copy here stays.</p>
       <p>Other apps that run these agents keep their own lists, which aren’t read. Chats you had there with Claude Code or Codex are in here, because those programs keep them.</p>
     </More>
