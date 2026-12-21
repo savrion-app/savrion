@@ -48,3 +48,5 @@
 .rul-file > .b { opacity: 0; transition: opacity var(--dur-1) var(--ease) } .rul-file:is(:hover, :focus-within) > .b { opacity: 1 }
 @media (hover: none) { .rul-file > .b { opacity: 1 } }
 .rul-pros > .rul-pro { margin-top: var(--sp-5) } .rul-pros > .rul-pro:first-child { margin-top: var(--sp-3) } .rul-pro-h { min-height: 28rem; align-items: center }
+/* A rule is a sentence, not a title: normal weight. Project names in the headings stay a little heavier, their path quiet. */
+.rule > b, .rule-t b { font-weight: var(--fw-1); color: var(--t) } .rul-file code { font-weight: var(--fw-1) } .rul-pro-h b { color: var(--t) }
