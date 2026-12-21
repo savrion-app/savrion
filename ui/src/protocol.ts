@@ -184,7 +184,7 @@ export type AskedBy = { helper: string, title: string, };
 /**
  * Whether an agent that Savrion knows asks before each step, as far as its makers say.
  */
-export type AsksFirst = "yes" | "unconfirmed";
+export type AsksFirst = "yes" | "unconfirmed" | "no";
 
 /**
  * What an agent wants to say on GitHub. It stands there only when `state` is `posted`.
