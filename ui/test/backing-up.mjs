@@ -14,3 +14,15 @@ test('the start screen says that a backup runs and how far it is', () => {
   assert.equal(backupNote({ on: true, done: [1, 3] }).detail, '33%')
   assert.equal(backupNote({ on: true, done: [5, 4] }).percent, 100)
 })
+
+test('App calls every hook before it can return the backup screen', async () => {
+  // A return before a hook crashed the whole page when the backup began: React saw fewer hooks than on the render before.
+  const { readFileSync } = await import('node:fs')
+  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+  const body = main.slice(main.indexOf('function App() {'), main.indexOf('\n}\n', main.indexOf('function App() {')))
+  const firstReturn = body.indexOf('return ')
+  const hooks = [...body.matchAll(/\buse[A-Z]\w*\(/g)].map((m) => m.index)
+  assert(firstReturn > 0 && hooks.length >= 5, 'found App and its hooks')
+  assert(hooks.every((at) => at < firstReturn), 'every hook comes before the first return')
+  assert(body.indexOf('backupNote(backingUp)') > Math.max(...hooks))
+})

@@ -91,8 +91,9 @@ function Backup() {
 }
 function App() {
   useKeys(); useSignal(sWorld); useSignal(sBackup)
-  if (!world.ready && backupNote(backingUp)) return <main className="app first-app"><TitleBar bare /><Backup /><Toast /><Shortcuts /></main>
   const u = useUi(), v = useView(), right = useSettings().sidebar === 'right'
+  // After every hook: a return before one of them crashed the page when the backup began (fewer hooks than before).
+  if (!world.ready && backupNote(backingUp)) return <main className="app first-app"><TitleBar bare /><Backup /><Toast /><Shortcuts /></main>
   const at = v.at === 'settings' ? v.at : JSON.stringify(v)
   if (v.at === 'settings') return <div className="app"><Safe key="settings" part="page" name="settings"><Suspense fallback={null}><Settings page={v.page} project={v.project} open={(page, project) => go({ at: 'settings', page, ...(project && { project }) })} leave={leave} /></Suspense></Safe><Extras at={at} /></div>
   // Before the engine answers, the last known list is there. Without one this stays empty instead of guessing.
