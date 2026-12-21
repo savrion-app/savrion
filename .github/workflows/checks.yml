@@ -155,7 +155,9 @@ jobs:
   e2e:
     name: End-to-end flows on the real window, off screen
     if: github.ref == 'refs/heads/test/next' || github.event_name == 'workflow_dispatch'
-    runs-on: windows-2025
+    # On windows-2025 the WebView2 runtime of the image never opens its debugging port, so no flow can reach the page
+    # (actions/runner-images#14738: the same on every run, green on windows-2022). Back to 2025 once that works there.
+    runs-on: windows-2022
     timeout-minutes: 90
     env:
       CARGO_INCREMENTAL: '0'
