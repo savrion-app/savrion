@@ -235,9 +235,14 @@ fn behind(cmd: &Path) -> Option<Program> {
         p.file_name()
             .is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with(name))
     };
+    // npm writes `SET "_prog=node"` for a script whose first line asks for Node, also one without an ending, like
+    // `bin/cline` of Cline 3.0.77.
+    let lower = text.to_lowercase();
+    let for_node = lower.contains("\"_prog=node\"") || lower.contains("\"_prog=%dp0%\\node.exe\"");
+    let plain = |p: &Path| for_node && p.extension().is_none();
     let scripts: Vec<&PathBuf> = files
         .iter()
-        .filter(|p| is(p, &["js", "mjs", "cjs"]))
+        .filter(|p| is(p, &["js", "mjs", "cjs"]) || plain(p))
         .collect();
     let its = cmd.file_stem()?.to_string_lossy().to_lowercase();
     if let Some(script) = scripts.iter().find(|p| called(p, &its)).or(scripts.last()) {
@@ -309,6 +314,24 @@ mod tests {
                     SET \"NPX_CLI_JS=%~dp0\\node_modules\\npm\\bin\\npx-cli.js\"\r\n";
         let found = find(&put("npx.cmd", text).to_string_lossy()).unwrap();
         assert_eq!(Path::new(&found.args[0]), npx);
+
+        // A script for Node without an ending, as npm puts it in PATH for Cline 3.0.77.
+        let cline = put("node_modules/cline/bin/cline", "#!/usr/bin/env node\n");
+        let shim = "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\n\
+                    CALL :find_dp0\r\n\r\nIF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n) ELSE (\r\n  \
+                    SET \"_prog=node\"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || \
+                    title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\cline\\bin\\cline\" %*\r\n";
+        let found = from_line(&format!("\"{}\" --acp", put("cline.cmd", shim).display())).unwrap();
+        assert_eq!(found.exe, node);
+        assert_eq!(
+            (Path::new(&found.args[0]), found.args[1].as_str()),
+            (cline.as_path(), "--acp")
+        );
+        // The same file for another program, such as `sh`, isn't a script for Node.
+        let sh = shim
+            .replace("SET \"_prog=node\"", "SET \"_prog=sh\"")
+            .replace("node.exe", "sh.exe");
+        assert!(find(&put("other.cmd", &sh).to_string_lossy()).is_none());
 
         // Anything else would need a shell.
         assert!(find(&put("own.cmd", "echo hi & calc.exe\r\n").to_string_lossy()).is_none());
