@@ -207,7 +207,9 @@ pub fn begin_notifications(app: &AppHandle) {
     #[cfg(target_os = "linux")]
     {
         let app = app.clone();
-        std::thread::spawn(move || drop(bus(&app)));
+        std::thread::spawn(move || {
+            bus(&app);
+        });
     }
     #[cfg(target_os = "macos")]
     {
