@@ -466,6 +466,30 @@ impl Agent {
                 ]);
                 self.update(json!({ "sessionUpdate": "plan", "entries": entries }));
             }
+            // A picture between two pieces of text, as it came: `{ "type": "image", ... }`.
+            "picture" => {
+                let part: Value = serde_json::from_str(rest).unwrap_or_default();
+                self.say("Before.");
+                self.update(json!({ "sessionUpdate": "agent_message_chunk", "content": part }));
+                self.say("After.");
+            }
+            "plan-picture" => {
+                let part: Value = serde_json::from_str(rest).unwrap_or_default();
+                let chunk = |text: &str| json!({ "sessionUpdate": "agent_message_chunk", "messageId": "m", "content": { "type": "text", "text": text } });
+                self.update(chunk("# Plan\n- the first thing\n"));
+                self.update(json!({ "sessionUpdate": "agent_message_chunk", "messageId": "m", "content": part }));
+                self.update(chunk("- the second thing\n"));
+            }
+            // A step that gives one back, next to its words.
+            "look" => {
+                let part: Value = serde_json::from_str(rest).unwrap_or_default();
+                let id = self.step("other", "browser_take_screenshot", json!({}), json!([]));
+                let content = json!([
+                    { "type": "content", "content": { "type": "text", "text": "Took it." } },
+                    { "type": "content", "content": part },
+                ]);
+                self.update(json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed", "content": content }));
+            }
             // Savrion writes it.
             "write" => {
                 let (file, text) = rest.split_once(' ').unwrap_or((rest, ""));

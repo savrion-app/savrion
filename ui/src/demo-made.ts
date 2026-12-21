@@ -5,7 +5,7 @@ import type { FileChange, Project, Step, StepKind, Task } from './types'
 
 type File = FileChange & { diff: string }
 type Needs = {
-  task: (p: Project | null, title: string, agent?: 'claude' | 'codex', o?: Partial<Task>) => Task; me: (t: Task, text: string, f?: string[]) => void; says: (t: Task, text: string) => void; did: (t: Task, s: Step, ms: number) => void
+  task: (p: Project | null, title: string, agent?: 'claude' | 'codex', o?: Partial<Task>) => Task; me: (t: Task, text: string, f?: string[]) => void; says: (t: Task, text: string) => void; did: (t: Task, s: Step, ms: number) => void; pics: (t: Task, step: string | null, names: string[]) => void
   done: (t: Task, ms: number) => void; put: (t: Task, f: File[]) => void; set: (t: Task, c: Partial<Task>) => void; step: (k: StepKind, title: string, o?: Partial<Step>) => Step; edit: (f: File) => Step; file: (p: string, text: string, state?: FileChange['state']) => File
 }
 export function madeDemo(p: Project, n: Needs) {
@@ -18,6 +18,11 @@ export function madeDemo(p: Project, n: Needs) {
   const copy = n.task(p, 'A price list to print', 'claude', { works: 'copy' })
   n.me(copy, 'Make a price list I can print.'); n.did(copy, n.edit(code('src/prices.ts')), 900); n.did(copy, n.step('command', 'node print.js'), 3000)
   n.put(copy, [code('src/prices.ts'), it('Prices 2027.pdf'), code('src/print.ts')]); n.says(copy, 'The price list is one page, ready to print.'); n.done(copy, 30_000); n.set(copy, { state: 'ready' })
+
+  // Pictures from everywhere: tools, the text of an answer, and one that the agent sent into it. That one is also a file of the project.
+  const sent = n.task(p, 'Compare the pictures', 'claude', { works: 'folder', folder: p.folder }), shoot = (name: string) => { const s = n.step('tool', 'browser: shot'); n.did(sent, s, 900); n.pics(sent, s.id, [name]) }
+  n.me(sent, 'Draw the tides, and show me how the page looks.'); shoot('start-night.png'); n.says(sent, 'This is the plan: ![the plan](report/plan.svg)'); shoot('start-morning.png')
+  n.put(sent, [it('report/tides.png'), it('report/plan.svg'), it('report/Tides 2027.pdf')]); n.says(sent, 'Here is the chart.'); n.pics(sent, null, ['tides.png']); n.done(sent, 9000); n.set(sent, { state: 'done' })
 
   const t = n.task(p, 'Report about the tides', 'claude', { works: 'folder', folder: p.folder })
   n.me(t, 'Make a report about the tides of this year, with a chart.'); n.did(t, n.step('command', 'python report.py'), 9000)

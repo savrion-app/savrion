@@ -1000,6 +1000,9 @@ impl Talk {
             return;
         }
         match kind {
+            "agent_message_chunk" if picture::picture(&u["content"]).is_some() => {
+                self.shows(&u["content"]);
+            }
             "agent_message_chunk" => self.write(DeltaKind::Text, u),
             "agent_thought_chunk" => self.write(DeltaKind::Thinking, u),
             "tool_call" | "tool_call_update" => self.tool(u),
@@ -1122,6 +1125,30 @@ impl Talk {
             b.sent = to;
             let id = b.id.clone();
             self.emit(Out::Delta { id, kind, add });
+        }
+    }
+
+    /// A picture in the answer stands between what was said before and after it.
+    fn shows(&mut self, part: &Value) {
+        if self.turn.is_none() {
+            return;
+        }
+        // In the middle of a plan that would cut the plan in two, and only the last part would be asked about.
+        let plan = self.setting == Setting::PlanFirst
+            && self
+                .block
+                .as_ref()
+                .is_some_and(|b| b.kind == DeltaKind::Text && plan_at(&b.text).is_some());
+        if !plan {
+            self.flush();
+        }
+        self.pictures(None, picture::pictures([part]));
+    }
+
+    fn pictures(&self, step: Option<Id>, all: Vec<Picture>) {
+        if !all.is_empty() {
+            let helper = None;
+            self.emit(Out::Pictures { helper, step, all });
         }
     }
 
@@ -1314,11 +1341,16 @@ impl Talk {
         };
         let begun = tool.begun.filter(|_| !tool.closed);
         let (steps, code) = (tool.steps.clone(), tool.code);
+        let parts = tool.call["content"].as_array().into_iter().flatten();
+        let all = picture::pictures(parts.map(|c| &c["content"]));
         let output = std::mem::take(&mut tool.output);
         tool_over(&mut self.tools, id);
         let Some(begun) = begun else { return };
         let ms = begun.elapsed().as_millis() as u64;
         let mut output = Some(output).filter(|o| !o.trim().is_empty() && o != "(no output)");
+        if let Some(step) = steps.first() {
+            self.pictures(Some(step.id.clone()), all);
+        }
         for step in steps {
             let code = code.filter(|_| step.kind == StepKind::Command);
             self.body(Body::StepDone {

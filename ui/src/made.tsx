@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { picturesIn } from './answerpic'
 import { MadeList } from './folder'
+import { isPicture, pic } from './files'
+import { draw, readable } from './ink'
 import { B, count } from './kit/kit'
 import { useFiles } from './panel'
 import type { Row } from './rows'
@@ -29,11 +31,14 @@ export function MadeCards({ task, chat, foot }: Props) {
   const next = rows.find((r, i) => i > to && r.k === 'me' && !!r.commit && r.commit !== foot.commit), until = next?.k === 'me' ? next.commit : null
   // A picture that stands in the answer itself has everything there already.
   const drawn = new Set(turn.flatMap((r) => (r.k === 'say' ? picturesIn(r.text, task.id) : [])).map((p) => p.path))
-  return until && foot.commit ? <Older task={task} from={foot.commit} until={until} drawn={drawn} /> : <Newest task={task} from={foot.commit} drawn={drawn} />
+  // One that the agent sent into its answer is a file of Savrion's own, so only what is in it tells that it's the same.
+  const sent = turn.flatMap((r) => (r.k === 'pics' ? r.files : [])).join('\n')
+  return until && foot.commit ? <Older task={task} from={foot.commit} until={until} drawn={drawn} sent={sent} /> : <Newest task={task} from={foot.commit} drawn={drawn} sent={sent} />
 }
-const Newest = ({ task, from, drawn }: { task: Task; from: string | null; drawn: Set<string> }) => <Cards task={task} files={useFiles(task, from).files} drawn={drawn} />
+type Shown = { drawn: Set<string>; sent: string }
+const Newest = ({ task, from, ...shown }: { task: Task; from: string | null } & Shown) => <Cards task={task} files={useFiles(task, from).files} {...shown} />
 /// Looked up once, and again when a later turn is over or was taken back. Not at every step of the agent.
-function Older({ task, from, until, drawn }: { task: Task; from: string; until: string; drawn: Set<string> }) {
+function Older({ task, from, until, ...shown }: { task: Task; from: string; until: string } & Shown) {
   const [files, set] = useState<FileChange[] | null>(null), l = task.lines, stamp = useRef('')
   if (!stamp.current || !busy(task)) stamp.current = `${l.files} ${l.added} ${l.removed}`
   useEffect(() => {
@@ -42,11 +47,27 @@ function Older({ task, from, until, drawn }: { task: Task; from: string; until: 
     void since(from).then(async (all) => { const mine = all.filter((f) => forYou(f.path)), later = mine.length ? new Set((await since(until)).map((f) => f.path)) : null; if (on) set(mine.filter((f) => !later?.has(f.path))) }, () => {})
     return () => { on = false }
   }, [task.id, from, until, stamp.current])
-  return <Cards task={task} files={files} drawn={drawn} />
+  return <Cards task={task} files={files} {...shown} />
+}
+/// What is in a picture, small enough to compare. Null: it can't be read.
+const printOf = (src: string | null) => (src ? readable(src).then((i) => `${i.naturalWidth} ${i.naturalHeight} ${draw(i, 256, 256).c.toDataURL()}`).catch(() => null) : Promise.resolve(null))
+/// Which of these files are the same picture as one that was sent. Null while it's being looked at.
+function useSame(task: string, files: string, sent: string) {
+  const key = files && sent ? `${files}\n\n${sent}` : '', [found, set] = useState<{ key: string; same: Set<string> }>({ key: '', same: new Set() })
+  useEffect(() => {
+    if (!key) return
+    let on = true
+    const names = files.split('\n'), prints = (all: (string | null)[]) => Promise.all(all.map(printOf))
+    void Promise.all([prints(names.map((f) => pic(f, task).src)), prints(sent.split('\n').map((f) => pic(f).src))]).then(([a, b]) => { if (on) set({ key, same: new Set(names.filter((_, i) => a[i] !== null && b.includes(a[i]))) }) })
+    return () => { on = false }
+  }, [key, task])
+  return !key || found.key === key ? found.same : null
 }
 const SHOWN = 3
-function Cards({ task, files, drawn }: { task: Task; files: FileChange[] | null; drawn: Set<string> }) {
-  const [all, setAll] = useState(false), list = (files ?? []).filter((f) => f.state !== 'removed' && forYou(f.path) && !drawn.has(f.path)), more = list.length - SHOWN
+function Cards({ task, files, drawn, sent }: { task: Task; files: FileChange[] | null } & Shown) {
+  const mine = (files ?? []).filter((f) => f.state !== 'removed' && forYou(f.path) && !drawn.has(f.path)), same = useSame(task.id, mine.filter((f) => isPicture(f.path)).map((f) => f.path).join('\n'), sent)
+  // Until that is known a picture waits, so that no card comes and goes.
+  const [all, setAll] = useState(false), list = mine.filter((f) => (same ? !same.has(f.path) : !isPicture(f.path))), more = list.length - SHOWN
   if (!list.length) return null
   // One more takes no more room than the button for it.
   return <div className="made-in"><MadeList task={task} files={all || more < 2 ? list : list.slice(0, SHOWN)} />

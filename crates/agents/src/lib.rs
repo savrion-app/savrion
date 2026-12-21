@@ -17,6 +17,7 @@ pub mod leftovers;
 #[cfg(any(target_os = "macos", all(test, unix)))]
 mod mac_node;
 mod page;
+mod picture;
 mod plugs;
 pub mod pty;
 #[cfg(all(test, windows))]
@@ -131,6 +132,13 @@ pub enum Out {
         helper: Option<Id>,
         body: Body,
     },
+    /// Pictures of a step, just before its `Body::StepDone`, or in the answer. They have to be looked at and saved, and then
+    /// they are `Body::Pictures`.
+    Pictures {
+        helper: Option<Id>,
+        step: Option<Id>,
+        all: Vec<Picture>,
+    },
     Delta {
         id: Id,
         kind: DeltaKind,
@@ -229,6 +237,7 @@ pub use job::end_all;
 pub use job::{git_guard, is_ours, running};
 pub use kept::{Kept, PATIENCE, Paused, Run, Serves, addresses, cannot, listens, start_again};
 pub use key::use_key;
+pub use picture::Picture;
 pub use plugs::{Plugs, Runs, Server, line, off, run_own, try_servers};
 pub use signin::{Waits, sign_in};
 pub use step::{POWERSHELL, is_device};

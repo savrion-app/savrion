@@ -166,7 +166,7 @@ function piecesOf(r: Row): Piece[] {
     case 'say': return [{ text: plainText(r.text), part: in1('.say'), open: [] }]
     case 'plan': return [{ text: `${r.title}\n${plainText(r.text)}`, part: in1('.say'), open: [] }]
     case 'line': return [{ text: `${r.soft} ${shown(r.text)}`, part: in1('.info'), open: [] }]
-    case 'foot': return []
+    case 'foot': case 'pics': return []
     case 'ready': return r.items.flatMap((it, k): Piece[] => {
       const of = (sel: string) => (row: Element) => row.querySelector('.ready-l')?.children[k]?.querySelector(sel), open = [r.key]
       return [{ text: shown(it.title), part: of('.line-t'), open }, ...(it.output ? [{ text: shown(it.output), part: of('.out pre'), open: [...open, 'x' + it.id] }] : [])]

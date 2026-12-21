@@ -115,6 +115,8 @@ pub struct Chat {
     /// Those of them that go on after their turn.
     going: Vec<(String, Weak<crate::Kept>)>,
     leave: Option<Leave>,
+    /// Claude's own list of what it does. It tells one change at a time.
+    pub todos: old::Tasks,
 }
 
 struct Shell {
@@ -297,6 +299,7 @@ impl Chat {
             shells: vec![],
             going: vec![],
             leave: None,
+            todos: Default::default(),
             needs_credit: false,
         };
         // The time is in seconds. After it Claude refuses the step by itself, so a long one is only for comfort.
@@ -951,7 +954,13 @@ impl Chat {
                 "text" => DeltaKind::Text,
                 "thinking" => DeltaKind::Thinking,
                 "tool_use" => {
-                    self.open_step(text(&b["id"]), helper.clone());
+                    let (id, name) = (text(&b["id"]), text(&b["name"]));
+                    self.open_step(id, helper.clone());
+                    self.todos.called(id, name, &b["input"]);
+                    // A whole list. A helper has one of its own, and that isn't the list of this chat.
+                    if name == "TodoWrite" && helper.is_none() {
+                        self.todo(old::todo(&b["input"]["todos"]));
+                    }
                     continue;
                 }
                 _ => continue,
@@ -991,8 +1000,20 @@ impl Chat {
         self.at_place(v);
         for b in v["message"]["content"].as_array().into_iter().flatten() {
             if b["type"] == "tool_result" {
+                let (id, ok) = (text(&b["tool_use_id"]), b["is_error"] != true);
+                // Helpers change the same list as Claude itself.
+                if let Some(items) = self.todos.done(id, ok, &v["tool_use_result"]) {
+                    self.todo(items);
+                }
                 self.step_done(b);
             }
+        }
+    }
+
+    /// After its turn nobody sees the list, and it may not begin a new one.
+    fn todo(&self, items: Vec<TodoItem>) {
+        if self.turn.is_some() {
+            self.body(None, Body::Todo { items });
         }
     }
 
@@ -1052,6 +1073,14 @@ impl Chat {
         else {
             return;
         };
+        // The picture of a page stands in the chat by itself.
+        let of_page = step.kind == StepKind::Page;
+        let parts = b["content"].as_array().into_iter().flatten();
+        let all = picture::pictures(parts.filter(|_| !of_page));
+        if !all.is_empty() {
+            let (helper, step) = (helper.clone(), Some(step.id.clone()));
+            self.emit(Out::Pictures { helper, step, all });
+        }
         let output = match &b["content"] {
             Value::String(s) => s.clone(),
             Value::Array(parts) => {
@@ -1060,11 +1089,9 @@ impl Chat {
                         .as_str()
                         .map_or_else(|| format!("[{}]", text(&p["type"])), Into::into)
                 };
-                // The picture of a page stands in the chat by itself.
-                let shown = |p: &&Value| !(step.kind == StepKind::Page && p["type"] == "image");
                 parts
                     .iter()
-                    .filter(shown)
+                    .filter(|p| picture::picture(p).is_none())
                     .map(part)
                     .collect::<Vec<String>>()
                     .join("\n")
@@ -2016,6 +2043,12 @@ mod tests;
 #[cfg(test)]
 #[path = "chat_tests_helpers.rs"]
 mod tests_helpers;
+#[cfg(test)]
+#[path = "chat_tests_pictures.rs"]
+mod tests_pictures;
+#[cfg(test)]
+#[path = "chat_tests_todo.rs"]
+mod tests_todo;
 #[cfg(test)]
 #[path = "chat_tests_told.rs"]
 mod tests_told;

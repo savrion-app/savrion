@@ -4,11 +4,11 @@ import type { IconName } from './kit/icons'
 import { CopyB, Markdown } from './md'
 import { brief, pageLine } from './plain'
 import { type Item, readRun, type Row, type Work } from './rows'
-import { part } from './part'
+import { part, piece } from './part'
 import { checkName, DiffBox, Path, Timer } from './row-tools'
 import { shown, shownName } from './shown'
 import { ask, type Chat, useSignal, world } from './store'
-import type { Step, StepKind } from './types'
+import type { StepKind } from './types'
 import { settings } from './theme'
 import { ui } from './ui'
 import { canUndo, inline, PlanRow, sLately, undoAnswer } from './ask'
@@ -19,8 +19,8 @@ import { answerAt, BringPart, FromChat, MeActs } from './goopen-chat'
 import { brought, direct, undoWork } from './works'
 import { DoneLine } from './where'
 import { Said } from './quotes'
-import { allPictures, openInAll, WithPictures } from './answerpic'
-import { Chips, isShot, picOf, Thumb } from './files'
+import { allPictures, WithPictures } from './answerpic'
+import { Chips, isShot } from './files'
 // What you can do with a message that couldn't be sent comes when there is one.
 const NotSent = lazy(() => import('./unsent').then((m) => ({ default: m.NotSent })))
 // A line of its height stands there until it's read, the first time.
@@ -28,6 +28,9 @@ const HelperLine = part(() => import('./subagents-line').then((m) => m.HelperLin
 // Files to use that were made in a project, under the last answer.
 const MadeCards = lazy(() => import('./made').then((m) => ({ default: m.MadeCards })))
 const ReadyRow = lazy(() => import('./ready').then((m) => ({ default: m.ReadyRow })))
+
+// Pictures come when there is one.
+const Shots = piece(() => import('./shots').then((m) => m.Shots))
 
 type OpenAt = (f: () => void) => void
 const kinds: Record<StepKind, IconName> = { read: 'eye', edit: 'file-diff', command: 'square-terminal', web: 'globe', tool: 'component', plan: 'list-checks', picture: 'image', page: 'globe' }
@@ -59,7 +62,7 @@ export function StepLine({ it, chat, live, n, openAt }: { it: Extract<Item, { k:
       <button type="button" className="line" aria-expanded={has ? open : undefined} aria-disabled={!has || undefined} title={shown(file ?? s.why ?? said)} onClick={() => { if (has) openAt(() => chat.open.set(key, !open)) }}>
         {run ? <Mark s="work" /> : <Icon n={state === 'cut' ? 'pause' : state === 'not' ? 'x' : c ? 'list-checks' : kinds[s.kind]} z={14} />}<span className="line-t">{name}</span>{it.free && state !== 'not' && <span className="line-f" title={`You allowed this ${it.free === 'task' ? 'in this task' : 'in this project'}. It’s in Settings, Permissions`}><Icon n="shield-check" z={12} />Allowed before</span>}<span className="line-r">{info}</span>
       </button>
-      {isShot(it) && s.file && <div className="shots"><Shot of={s} chat={chat} /></div>}
+      {seen(it) && <Shots of={[it]} chat={chat} />}
       {open && (s.diff && (!out || state === 'not') ? <>{state === 'not' && out && <p className="step-n">{out}</p>}<DiffBox raw={s.diff} name={file ?? ''} /></> : (
         <div className={cx('out', run && 'live')}>
           {s.kind === 'command' && !c && <div className="out-c"><i>$ </i>{shown(s.title)}</div>}
@@ -70,14 +73,8 @@ export function StepLine({ it, chat, live, n, openAt }: { it: Extract<Item, { k:
     </div>
   )
 }
-/// A picture that the agent made or looked at, small. A click shows it large, with the other pictures of the chat.
-function Shot({ of, chat }: { of: Step; chat: Chat }) {
-  const p = picOf(of, chat.task)
-  return <Thumb p={p} open={() => openInAll(chat, p)} />
-}
-/// Folded, the page in the browser tab shows as it was at the end, not once for each click.
-const folded = (all: Step[]) => { const last = all.findLast((s) => s.kind === 'page'); return all.filter((s) => s.kind !== 'page' || s === last) }
-const shots = (items: Item[]) => items.flatMap((x) => (x.k === 'step' && isShot(x) && x.step.file ? [x.step] : []))
+/// It has a picture, or words about one that isn't shown.
+const seen = (x: Item) => x.k === 'step' && (x.pics || (isShot(x) && x.step.file))
 function Think({ it, chat, openAt }: { it: Extract<Item, { k: 'think' }>; chat: Chat; openAt: OpenAt }) {
   const open = chat.open.get('x' + it.id) ?? ui.detail === 'all'
   return <div className="step">
@@ -110,7 +107,7 @@ function summary(list: Item[]): [IconName, string][] {
   const edits = s.filter((x) => x.step.kind === 'edit' && x.state !== 'fail'), back = new Set(edits.filter((x) => x.back).map((x) => x.step.file ?? x.step.title))
   const files = new Set(edits.filter((x) => !back.has(x.step.file ?? x.step.title)).map((x) => x.step.file ?? x.step.title)).size
   const cmds = s.filter((x) => x.step.kind === 'command').length, read = new Set(s.filter((x) => x.step.kind === 'read').map((x) => x.step.title)).size
-  const pics = shots(list).filter((x) => x.kind === 'picture').length, page = s.filter((x) => x.step.kind === 'page').length, bad = s.filter((x) => x.state === 'fail').length, help = list.filter((x) => x.k === 'helper').length, web = s.filter((x) => x.step.kind === 'web').length
+  const pics = s.reduce((n, x) => n + (x.pics?.files.length ?? +!!(x.step.kind === 'picture' && seen(x))), 0), page = s.filter((x) => x.step.kind === 'page').length, bad = s.filter((x) => x.state === 'fail').length, help = list.filter((x) => x.k === 'helper').length, web = s.filter((x) => x.step.kind === 'web').length
   if (files) out.push(['file-diff', `${count(files, 'file')} edited`])
   if (back.size) out.push(['undo-2', `${count(back.size, 'file')} put back`])
   if (cmds) out.push(['square-terminal', count(cmds, 'command')])
@@ -158,7 +155,7 @@ function WorkRow({ r, chat, openAt }: { r: Work; chat: Chat; openAt: OpenAt }) {
     </button>
     {open && r.items.length > 0 && <div className="work-in">{items(chat, r.items, false, 0, openAt)}</div>}
     {/* Pictures stay in sight when the steps are folded. */}
-    {!open && shots(r.items).length > 0 && <div className="shots">{folded(shots(r.items)).map((s) => <Shot key={s.id} of={s} chat={chat} />)}</div>}
+    {!open && r.items.some(seen) && <Shots of={r.items} chat={chat} folded />}
   </div>
 }
 
@@ -194,6 +191,7 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
     case 'ready': return <Suspense fallback={<div className="ready-w" />}><ReadyRow r={r} chat={chat} openAt={openAt} /></Suspense>
     // All at once: while it is being written you only see that, then the whole answer at once.
     case 'say': return <div className="say">{r.live && settings.answers === 'once' ? <p className="writing" role="status">Writing the answer…</p> : <WithPictures chat={chat} of={r.key} live={r.live}><Markdown text={r.text} live={r.live} /></WithPictures>}</div>
+    case 'pics': return <div className="work"><Shots of={[r]} chat={chat} /></div>
     case 'plan': return <WithPictures chat={chat} of={r.key}><PlanRow title={r.title} text={r.text} chat={chat} /></WithPictures>
     case 'line': {
       const open = chat.open.get(r.key) ?? false, back = brought.has(r.after), redo = r.undone && !back && <span><Redo chat={chat} id={r.key} one={/^1 /.test(r.text)} /></span>, inner = <>{r.icon === 'fail' ? <Mark s="fail" /> : <Icon n={lineIcon[r.icon]} z={14} className={r.icon === 'yes' ? 'grn' : r.icon === 'merge' ? 'vio' : undefined} />}<span><i>{back ? 'Brought back' : r.soft} </i><bdi>{r.code ? inline(r.text) : shown(r.text)}</bdi></span><small>{clock(r.at)}</small></>

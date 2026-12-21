@@ -62,6 +62,28 @@ await withEdge(async (p) => {
     await open('?full&still&folder', 'Charge an order'); await wait(600); assert.equal(await p.run(() => document.querySelectorAll('.made-in').length), 0)
   })
 
+  await test('pictures from tools and from the agent itself go with the others', async () => {
+    await p.media({ 'prefers-color-scheme': 'dark', 'prefers-reduced-motion': 'reduce' }); await open('?full&still&made', 'Compare the pictures')
+    await until(p, `[...document.querySelectorAll('.shots img')].filter((i) => i.naturalWidth > 0).length === 3`, 'the pictures')
+    // The chart stands in the answer, so it has no card. What is only under the folded work has one.
+    await until(p, `document.querySelectorAll('.made-in .made-b b').length === 2`, 'the cards'); assert.deepEqual(await text('.made-in .made-b b'), ['plan.svg', 'Tides 2027.pdf'])
+    await mouse('.shots .pic-t', 'left', -1); await there('.pic img'); const names = [(await text('.pic header'))[0]]
+    for (let i = 0; i < 3; i++) { await p.key('ArrowLeft'); names.unshift((await text('.pic header'))[0]) }
+    assert.deepEqual(names.map((n) => n.replace(/ of.*/, '')), ['start-night.png 1', 'plan.svg 2', 'start-morning.png 3', 'tides.png 4']); await p.key('Escape'); await wait(80)
+    await mouse('.shots .pic-t', 'right', -1); await there('[role=menu]'); assert.deepEqual((await text('[role=menuitem]')).slice(0, 2), ['Copy the picture', 'Save as']); await p.key('Escape'); await wait(80)
+    // The window gets the address of the kept file, copies what is in it and saves the file itself.
+    const png = Buffer.from(await p.run(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 32; return c.toDataURL('image/png').split(',')[1] }), 'base64')
+    p.on('Fetch.requestPaused', ({ requestId, request }) => void p.cdp('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [['Content-Type', 'image/png'], ['Access-Control-Allow-Origin', new URL(request.headers.Referer ?? 'http://none').origin]].map(([name, value]) => ({ name, value })), body: png.toString('base64') }))
+    await p.cdp('Fetch.enable', { patterns: [{ urlPattern: 'http://pic.localhost/*' }] })
+    try {
+      await p.cdp('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] }); await open('?full&still&made&realpics', 'Compare the pictures')
+      await until(p, `[...document.querySelectorAll('.shots img')].filter((i) => i.naturalWidth > 0).length === 3`, 'the pictures'); assert.equal(await p.run(() => [...document.querySelectorAll('.shots img')].at(-1).src), 'http://pic.localhost/files/01tidespng/tides.png')
+      await mouse('.shots .pic-t', 'left', -1); await there('.pic img'); await mouse('.pic header .b'); await until(p, `document.querySelector('.pic header .b').innerText === 'Copied'`, 'the tick')
+      assert.deepEqual(await p.run(async () => { const b = await createImageBitmap(await (await navigator.clipboard.read())[0].getType('image/png')); return [b.width, b.height] }), [64, 32])
+      await mouse('.pic header .b', 'left', 1); await until(p, `window.savedPictures?.length === 1`, 'saved'); assert.match((await p.run('window.savedPictures'))[0], /files\/01tidespng\/tides\.png/)
+    } finally { await p.cdp('Fetch.disable'); p.on('Fetch.requestPaused') }
+  })
+
   for (const theme of ['dark', 'light']) await test(`a picture can be copied and saved, ${theme}`, async () => {
     // What the window sends back, in the browser that also draws the real one: the same address, type and rules (main.rs).
     const evil = [], png = Buffer.from(await (async () => { await p.open('?full&still'); return p.run(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 32; c.getContext('2d').fillStyle = '#2F72E0'; c.getContext('2d').fillRect(0, 0, 64, 32); return c.toDataURL('image/png').split(',')[1] }) })(), 'base64')

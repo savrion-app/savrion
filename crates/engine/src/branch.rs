@@ -4,7 +4,7 @@ use crate::back::{self, Part};
 use crate::engine::{Engine, disk};
 use crate::ground::Ground;
 use crate::hub::{busy, lock};
-use crate::{problem, task, time};
+use crate::{files, problem, task, time};
 use protocol::*;
 use std::sync::Arc;
 use store::Extra;
@@ -100,6 +100,13 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
         notes,
     )
     .and_then(|()| {
+        // They are in both chats now, so they stay as long as one of the two.
+        let both = events.iter().filter(|e| e.seq <= part.upto);
+        files::belongs(
+            &e.data,
+            &new.id,
+            &both.flat_map(files_of).cloned().collect::<Vec<_>>(),
+        );
         if copy && let Ok(seen) = Ground::Copy.files(e, &new.id, &extra.start) {
             new.lines = task::sum(&seen.files);
         }
@@ -185,6 +192,15 @@ fn fill(
         extra.handover = Some((format!("{before}{tell}\n"), file));
     }
     Ok(())
+}
+
+/// What this event shows from our own files.
+fn files_of(e: &Event) -> &[String] {
+    match &e.body {
+        Body::User { files, .. } | Body::Pictures { files, .. } => files,
+        Body::StepDone { step, .. } if step.kind == StepKind::Page => step.file.as_slice(),
+        _ => &[],
+    }
 }
 
 /// The old title with a number, so that the two can be told apart.

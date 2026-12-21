@@ -2,9 +2,10 @@ import { type ReactNode, useMemo } from 'react'
 import type { Token } from 'marked'
 import { pictureAt } from './answerpath'
 import './answerpic.css'
-import { chatPictures, fail, loadViewer, pic, type Pic, showPictures, shows, useGone } from './files'
+import { fail, loadViewer, pic, type Pic, showPictures, shows, useGone } from './files'
 import { blocks, InFile } from './md'
 import { useInk } from './ink'
+import { chatPictures, picsOf } from './pictures'
 import type { Row } from './rows'
 import { shownName } from './shown'
 import { type Chat, world } from './store'
@@ -30,7 +31,7 @@ export const picturesIn = (text: string, task: string, of = ''): Pic[] => (text.
 /// All of a chat, each file once: yours, those of the steps and those in the answers. The viewer goes from one to the next.
 export function allPictures(rows: Row[], task: string): Pic[] {
   const seen = new Set<string | undefined>()
-  return rows.flatMap((r) => [...chatPictures([r], task), ...(r.k === 'say' || r.k === 'plan' ? picturesIn(r.text, task, r.key) : r.k === 'work' ? r.items.flatMap((x) => (x.k === 'note' ? picturesIn(x.text, task, x.id) : [])) : [])])
+  return rows.flatMap((r) => r.k === 'say' || r.k === 'plan' ? picturesIn(r.text, task, r.key) : r.k === 'work' ? r.items.flatMap((x) => (x.k === 'note' ? picturesIn(x.text, task, x.id) : picsOf(x, task))) : chatPictures([r], task))
     .filter((p) => shows(p) && !seen.has(bare(p.src)) && seen.add(bare(p.src)))
 }
 export function openInAll(chat: Chat, p: Pic) {

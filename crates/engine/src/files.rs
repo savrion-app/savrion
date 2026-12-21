@@ -289,6 +289,14 @@ pub fn keep_page(data: &Path, task: &Id, file: &str, base64: &str) -> std::io::R
     Ok(())
 }
 
+/// A picture that came from a tool or an agent: `picture.rs` looked at it.
+pub fn keep_shown(data: &Path, task: &Id, name: &str, bytes: &[u8]) -> std::io::Result<String> {
+    let file = keep_bytes(data, name, bytes)?;
+    let file = file.to_string_lossy().into_owned();
+    belongs(data, task, std::slice::from_ref(&file));
+    Ok(file)
+}
+
 /// The folder where those pictures go.
 pub fn pages(data: &Path) -> PathBuf {
     folder(data)
@@ -429,6 +437,24 @@ fn given(data: &Path) -> impl Iterator<Item = (PathBuf, Vec<String>)> {
     })
 }
 
+/// Removes what belongs to this task alone, once it's gone. The rest is for `clean`.
+pub fn clean_of(data: &Path, task: &Id) {
+    let alone = |owners: &[String]| !owners.is_empty() && owners.iter().all(|o| o == task);
+    for (dir, owners) in given(data).collect::<Vec<_>>() {
+        if alone(&owners) {
+            remove(&dir);
+        }
+    }
+}
+
+fn remove(dir: &Path) {
+    if fs::remove_dir_all(dir).is_ok() {
+        for kind in ["task", "github", "look"] {
+            let _ = fs::remove_file(dir.with_extension(kind));
+        }
+    }
+}
+
 /// Removes what belongs to no task that still exists. What was never sent can still be in a message someone is writing,
 /// so it stays until it's older than `before`.
 pub fn clean(data: &Path, tasks: &[Id], before: std::time::SystemTime) {
@@ -441,10 +467,8 @@ pub fn clean(data: &Path, tasks: &[Id], before: std::time::SystemTime) {
         } else {
             !owners.iter().any(|o| tasks.contains(o))
         };
-        if goes && fs::remove_dir_all(&dir).is_ok() {
-            let _ = fs::remove_file(dir.with_extension("task"));
-            let _ = fs::remove_file(dir.with_extension("github"));
-            let _ = fs::remove_file(dir.with_extension("look"));
+        if goes {
+            remove(&dir);
         }
     }
 }

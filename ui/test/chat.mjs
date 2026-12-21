@@ -212,7 +212,7 @@ await withEdge(async (p) => {
   })
   await test('pictures show small, open large, and are never broken', async () => {
     await open('?full&still&pictures', 'A picture for')
-    const pics = () => p.run(() => ({ head: document.querySelector('.pic header')?.innerText.replace(/\s+/g, ' ').trim(), notes: [...document.querySelectorAll('.pic-no, .chip')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()), broken: [...document.images].filter((i) => i.complete && !i.naturalWidth).length, srcs: [...document.images].map((i) => i.src) }))
+    const pics = () => p.run(() => ({ head: [...document.querySelectorAll('.pic header > span, .pic header .pic-n')].map((e) => e.innerText.trim()).join(' ') || undefined, notes: [...document.querySelectorAll('.pic-no, .chip')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()), broken: [...document.images].filter((i) => i.complete && !i.naturalWidth).length, srcs: [...document.images].map((i) => i.src) }))
     await until(p, `[...document.querySelectorAll('.pic-t img')].filter((i) => i.complete && i.naturalWidth > 0).length === 4 && document.body.innerText.includes('can’t be loaded')`, 'the small pictures')
     let a = await pics()
     // Gone, outside the copy and out of it with ..: a name and a quiet note. Never a broken picture, never an address of something else.
@@ -227,6 +227,13 @@ await withEdge(async (p) => {
     await p.run(() => window.dropFiles(['C:\\Savrion\\files\\K9\\reference.png', 'C:\\Users\\sam\\Pictures\\screenshot.png'])); await wait(100)
     await until(p, `document.querySelector('.box .chip img')?.naturalWidth > 0`, 'the dropped picture'); assert.equal(await p.run(() => document.querySelectorAll('.box .chip img').length), 1)
     await press('.box .chip-m'); await until(p, `document.querySelector('.pic img')?.naturalWidth > 0`, 'it opens'); assert.equal((await pics()).head, 'reference.png'); await p.key('Escape')
+  })
+  await test('the list of steps and pictures from tools stand in the chat, before any file changed', async () => {
+    await open('?full&still&toolpics', 'Look at the start')
+    await until(p, `document.querySelectorAll('.shots img').length === 5 && [...document.querySelectorAll('.shots img')].every((i) => i.naturalWidth > 0)`, 'the pictures')
+    assert.match(await p.run(() => document.querySelector('.dock .todo')?.innerText ?? ''), /Compare the title\s*1 of 3 done/)
+    const said = await text(); assert.ok(said.includes('1 picture isn’t shown: too large.')); assert.ok(!said.includes('[image]'))
+    await press('.shots .pic-t', -1); await until(p, `document.querySelector('.pic img')?.naturalWidth > 0`, 'the large picture'); assert.match(await p.run(() => document.querySelector('.pic header').innerText.replace(/\s+/g, ' ')), /start-above.png 4 of 4/); await p.key('Escape')
   })
   await test('an answer can be taken back for 6 seconds', async () => {
     await open('?full', 'Show canc'); await wait(700); await p.key('1', { alt: true }); await until(p, has('You chose Crossed out'), 'the answer'); assert.match(await text(), /Undo\s*Ctrl Z/)

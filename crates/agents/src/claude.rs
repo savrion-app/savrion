@@ -183,15 +183,17 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
         chat.has_rules(read.await.ok().flatten(), how.resume.is_none());
     }
     if let Some(session) = how.resume.clone() {
-        let said = std::mem::take(&mut how.said);
+        let (said, at) = (std::mem::take(&mut how.said), how.at.clone());
         let check = move || {
-            let saved = std::fs::read(chat_file(&config, &session)?).ok()?;
+            let file = chat_file(&config, &session)?;
+            let saved = std::fs::read(&file).ok()?;
             let known = saved_texts(&saved);
             let lacks = crate::unsaved_note(&said, |s| known.contains(s));
-            Some((lacks, skills_in(&saved), last_place(&saved)))
+            let tasks = saved_tasks(&file, &saved, at.as_deref());
+            Some((lacks, skills_in(&saved), last_place(&saved), tasks))
         };
         let found = tokio::task::spawn_blocking(check).await.ok().flatten();
-        (chat.unsaved, chat.skills_told, chat.place) = found.unwrap_or_default();
+        (chat.unsaved, chat.skills_told, chat.place, chat.todos) = found.unwrap_or_default();
         if how.at.is_some() {
             chat.place = how.at.clone();
         }
@@ -320,6 +322,14 @@ fn saved_texts(all: &[u8]) -> std::collections::HashSet<String> {
         }
     }
     texts
+}
+
+/// The list of what it does, as it was in this chat. Most chats have none, and then the file isn't read again.
+fn saved_tasks(file: &Path, saved: &[u8], at: Option<&str>) -> old::Tasks {
+    let word = b"\"TaskCreate\"";
+    let any = saved.windows(word.len()).any(|w| w == word);
+    let read = any.then(|| old::tasks(file, at).ok()).flatten();
+    read.unwrap_or_default()
 }
 
 /// Claude's number of the newest message in its own file of this chat.

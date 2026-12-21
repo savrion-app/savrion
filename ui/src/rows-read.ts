@@ -6,7 +6,7 @@ import type { Item, Row } from './rows'
 /// Three or more files read one after the other are one line until you open it. Gives where that run starts, or -1.
 /// Every step keeps its own place among the children, so Find and the right click still know which is which.
 export function readRun(list: Item[], i: number): number {
-  const read = (x?: Item) => x?.k === 'step' && x.step.kind === 'read' && x.state === 'ok' && !x.output
+  const read = (x?: Item) => x?.k === 'step' && x.step.kind === 'read' && x.state === 'ok' && !x.output && !x.pics
   if (!read(list[i])) return -1
   let a = i, b = i
   while (read(list[a - 1])) a--
