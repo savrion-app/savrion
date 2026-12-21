@@ -445,8 +445,14 @@ async fn a_crash_at_any_moment_leaves_one_whole_chat_with_its_files() {
         say(&mut w, &task, text, TaskState::Done).await;
     }
     let newest = all(&top);
-    let (mut went, mut stayed) = (0, 0);
-    for n in 0..14u64 {
+    let (mut went, mut stayed, mut rounds) = (0, 0, vec![]);
+    // Kills from 0 to 585 ms after the call. When a busy or quick machine puts them all on one side of the go-back,
+    // a finer sweep follows near the start, where the go-back begins.
+    for n in 0..28u64 {
+        if n >= 14 && went > 0 && stayed > 0 {
+            break;
+        }
+        let wait = if n < 14 { n * 45 } else { (n - 14) * 5 };
         let message = message(&mut w, &task, "append a.js").await;
         let seen = changes(&look(&mut w, &task, &message).await);
         w.send(
@@ -460,7 +466,7 @@ async fn a_crash_at_any_moment_leaves_one_whole_chat_with_its_files() {
             },
         )
         .await;
-        tokio::time::sleep(std::time::Duration::from_millis(n * 45)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
         drop(engine);
         engine = start();
         w = p.window().await;
@@ -478,15 +484,17 @@ async fn a_crash_at_any_moment_leaves_one_whole_chat_with_its_files() {
             assert_eq!(t.kept.len(), 1);
             bring(&mut w, &task, &t.kept[0].id).await;
             went += 1;
+            rounds.push(format!("{wait} ms: went"));
         } else {
             stayed += 1;
+            rounds.push(format!("{wait} ms: stayed"));
         }
         assert_eq!(all(&top), newest, "round {n}");
         assert_eq!(messages(&mut w, &task).await.len(), 3, "round {n}");
     }
     assert!(
         went > 0 && stayed > 0,
-        "it never crashed in between: {went} and {stayed}"
+        "it never crashed in between: {went} and {stayed}. {rounds:?}"
     );
     let words = knows(&mut w, &task, TaskState::Done).await;
     assert!(

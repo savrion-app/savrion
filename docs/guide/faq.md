@@ -8,7 +8,7 @@ Get `Savrion-0.1.0-setup.exe` from the [official 0.1.0 release](https://github.c
 
 ### Which systems work?
 
-This beta needs Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. If setup reports missing WebView2, use the Microsoft page it offers to get the runtime. Mac and Linux are planned.
+This beta needs Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. If setup reports missing WebView2, use the Microsoft page it offers to get the runtime. Mac and Linux are in preview: see [Install](../../README.md#install).
 
 ### Does Savrion include an AI subscription?
 

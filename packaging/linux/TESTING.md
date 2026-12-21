@@ -18,7 +18,7 @@ The same run has a job **Rust and interface tests on Linux**. Check that it pass
 
 ## Before you start
 
-- An x86-64 computer or VM with a desktop: **Ubuntu 24.04 or newer** (GNOME), and **Fedora 41 or newer** (GNOME) if you can. Ubuntu 22.04 and older can't start these builds (they need glibc 2.39).
+- An x86-64 computer or VM with a desktop: **Ubuntu 24.04 or newer** (GNOME), and **Fedora 40 or newer** (GNOME) if you can. Ubuntu 22.04 and older can't start these builds (they need glibc 2.39).
 - Best: a VM, or a new user account made only for this (`sudo useradd -m -s /bin/bash savtest && sudo passwd savtest`, then log in as `savtest`). Savrion keeps its data in `~/.savrion`. A new user starts with none.
 - Quit any Savrion that already runs for that user.
 - Write down the system, its version and the session type:

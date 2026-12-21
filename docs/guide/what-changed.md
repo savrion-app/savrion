@@ -1,6 +1,6 @@
 # What changes after the Windows 0.1.0 beta?
 
-**0.1.1 is still in development.** The public Windows installer gives you 0.1.0.
+**0.1.1 is released.** The Windows installer now gives you 0.1.1.
 
 **Back up before installing 0.1.1.** The installer selects **Start Savrion** by default. Opening 0.1.1 updates the data format even if you don’t schedule anything. The first beta won’t open the updated folder.
 
