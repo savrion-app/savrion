@@ -280,6 +280,8 @@ export const sToast = new Signal()
 export let told: Told[] = []
 let tolds = 0
 export function say(text: string, o: Omit<Told, 'id' | 'at' | 'text'> = {}) {
+  // An error of the page itself has no words for you. It's never silent: without this the message about it would fail too.
+  if (typeof text !== 'string' || !text) [text, o] = ['That didn’t work. Try again', { ...o, bad: true }]
   // Only an error and what still has a button stay next to something new. The same error twice is one.
   told = [...told.filter((t) => (t.undo || t.act || t.bad) && (!o.as || t.as !== o.as) && !(t.bad && t.text === text)), { id: ++tolds, at: Date.now(), text, ...o }]
   // Three at most, but only another error pushes out an error.
