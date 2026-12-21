@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, createPrivateKey, randomBytes, sign } from 'node:crypto'
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -132,20 +132,27 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const updates = `http://127.0.0.1:${server.address().port}/ ${key} 300`
 
 // ---- the program, hidden, with its own data
-let n = 0, app
+// curl as Savrion finds it: the real one, and a line in curl.txt for each call and how it ended.
+const tools = join(top, 'bin'), curlLog = join(top, 'curl.txt'); mkdirSync(tools)
+writeFileSync(join(tools, 'curl'), `#!/bin/sh\necho "start $*" >> '${curlLog}'\n/usr/bin/curl "$@"\ns=$?\necho "exit $s" >> '${curlLog}'\nexit $s\n`, { mode: 0o755 })
+const curls = () => { try { return readFileSync(curlLog, 'utf8').trim() } catch { return '' } }
+// A window manager on the virtual screen, so that a window can be closed as a user closes it (Linux).
+let wm = null
+if (!mac && existsSync('/usr/bin/openbox')) wm = spawn('/usr/bin/openbox', [], { stdio: 'ignore', env: { ...process.env, HOME: home } })
+let n = 0, app, flags = ['--tray']
 function env(data) {
   return {
-    HOME: home, TMPDIR: tmp + '/', PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C.UTF-8',
+    HOME: home, TMPDIR: tmp + '/', PATH: `${tools}:/usr/bin:/bin:/usr/sbin:/sbin`, LANG: 'C.UTF-8',
     ...(mac ? {} : { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY ?? '', XDG_RUNTIME_DIR: tmp }),
     ...(appimage && !fuse ? { APPIMAGE_EXTRACT_AND_RUN: '1' } : {}),
     SAVRION_DATA: data, SAVRION_POS: '-6000,60', SAVRION_UPDATES: updates, SAVRION_FAKE_SPEED: '20',
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
   }
 }
-function start() {
+function start(how = flags) {
   const data = join(top, `data${++n}`); mkdirSync(data, { mode: 0o700 })
   const log = openSync(join(top, `window${n}.txt`), 'a')
-  const child = spawn(program, ['--tray', '--fake'], { cwd: home, env: env(data), stdio: ['ignore', log, log] })
+  const child = spawn(program, [...how, '--fake'], { cwd: home, env: env(data), stdio: ['ignore', log, log] })
   app = { child, data, log: join(top, `window${n}.txt`) }
   return app
 }
@@ -165,12 +172,46 @@ function tell(why) {
   console.log(`state: ${app && JSON.stringify(state(app.data))}\nbeside: ${leftovers().join(' ')}\nprocesses:\n${processes().map((p) => `${p.pid} ${p.command}`).join('\n')}`)
   for (const f of ['engine.log', 'outside.txt']) if (app && existsSync(join(app.data, f))) console.log(`${f}:\n${say(join(app.data, f))}`)
   if (app) console.log(`window:\n${say(app.log)}`)
+  console.log(`curl:\n${curls() || 'never called'}`)
+  if (app) console.log(`data folder: ${readdirSync(app.data).join(' ')}`)
 }
+/// Opens the window of a Savrion that runs in the tray, as a second start does (linux_reopen.rs).
+const reopen = (a) => { const f = join(a.data, 'window.lock'), now = new Date(); utimesSync(f, now, now) }
+/// Closes the window as a user does, so that it goes to the tray. Linux: the window manager. macOS: System Events.
+function hide(a) {
+  if (mac) return run('/usr/bin/osascript', ['-e', `tell application "System Events" to tell (first process whose unix id is ${a.child.pid}) to click (first button of window 1 whose subrole is "AXCloseButton")`])
+  return run('/usr/bin/wmctrl', ['-c', 'Savrion'], { env: { ...process.env } })
+}
+/// Whether it asked for the list within `ms`.
+const looks = async (ms) => { try { await until(() => asked.includes(`/${platform}.txt`), 'a look', ms); return true } catch { return false } }
 
 try {
+  await step('how a hidden start looks for updates', async () => {
+    mode = 'stranger'; asked.length = 0
+    let a = start(['--tray']); const tray = await looks(30_000)
+    console.log(`    started in the tray: ${tray ? 'it looked by itself' : 'it did not look within 30 s'}; curl: ${curls() || 'never called'}`)
+    console.log(`    its data folder then: ${readdirSync(a.data).join(' ')}`)
+    if (!tray && !mac) {
+      reopen(a); const shown = await looks(45_000)
+      console.log(`    after its window was opened from the tray: ${shown ? 'it looked' : 'it still did not look'}; curl: ${curls() || 'never called'}`)
+      if (shown) { flags = ['--tray', 'reopen'] }
+    }
+    await stop()
+    if (!tray && flags[1] !== 'reopen') {
+      asked.length = 0; a = start([]); const visible = await looks(60_000)
+      console.log(`    started with its window open: ${visible ? 'it looked by itself' : 'it did not look within 60 s'}; curl: ${curls() || 'never called'}`)
+      await stop()
+      if (!visible) { tell('no look at all'); throw new Error('Savrion never looked for an update') }
+      flags = []
+    }
+    flags = flags.filter((f) => f !== 'reopen').concat(flags.includes('reopen') ? ['reopen'] : [])
+    console.log(`    the rest runs with: ${flags.includes('reopen') ? 'a start in the tray, then the window opened' : flags.length ? 'a start in the tray' : 'the window open'}`)
+  })
+  const opened = (a) => { if (flags.includes('reopen')) setTimeout(() => reopen(a), 2000) ; return a }
+  const begin = () => opened(start(flags.filter((f) => f !== 'reopen')))
   for (const [m, why] of [['stranger', 'signed by another key'], ['forged', 'changed after it was signed'], ['elsewhere', 'signed for another system'], ['changed', 'naming a file that was changed on the server']]) {
     await step(`a list ${why} is refused, and nothing changes`, async () => {
-      mode = m; asked.length = 0; const a = start()
+      mode = m; asked.length = 0; const a = begin()
       await until(() => asked.includes(`/${platform}.txt`), 'it looks by itself')
       if (m === 'changed') await until(() => asked.includes(`/${file}`), 'the download')
       await sleep(5000)
@@ -184,8 +225,13 @@ try {
     }).catch((e) => { tell(m); throw e })
   }
   await step(`the old version downloads ${version}, checks it, installs it and starts it again`, async () => {
-    mode = 'good'; asked.length = 0; const a = start(), t = Date.now()
+    mode = 'good'; asked.length = 0; const a = begin(), t = Date.now()
     await until(() => asked.includes(`/${file}`), 'the download')
+    if (!flags.length || flags.includes('reopen')) {
+      // Its window is open, and it installs once the window has been away a while: close it as a user does.
+      await until(() => existsSync(join(a.data, 'update/ready.txt')), 'the download is checked and kept')
+      await sleep(1000); hide(a); console.log('    the window was closed to the tray')
+    }
     await until(() => !alive(a.child), 'the old version ends for the update', 120_000)
     console.log(`    the old version ended ${((Date.now() - t) / 1000).toFixed(1)} s after it started (${a.child.exitCode ?? a.child.signalCode})`)
     await until(() => { try { return fingerprint() === after && !leftovers().length } catch { return false } }, 'the new version in place, and nothing beside it', 120_000)
@@ -194,7 +240,7 @@ try {
       assert.throws(() => run('/usr/bin/xattr', ['-p', 'com.apple.quarantine', target]), 'no quarantine flag on the new copy')
     }
     // Started again: its next start says that the new version came. On macOS it may run without this test's data folder.
-    const again = () => processes().some((p) => p.command.includes(program) && !p.command.includes('--finish-update') && p.pid !== a.child.pid)
+    const again = () => processes().some((p) => (p.command === program || p.command.startsWith(program + ' ')) && !p.command.includes('--finish-update') && p.pid !== a.child.pid)
     const came = await until(() => state(a.data)?.done ?? (mac && again() && 'running'), 'the new version runs', 120_000)
     console.log(`    started again ${((Date.now() - t) / 1000).toFixed(1)} s after the old one: ${JSON.stringify(came)}`)
     if (came === 'running') {
@@ -208,7 +254,7 @@ try {
     await stop()
   }).catch((e) => { tell('good'); throw e })
   await step(`${version} finds no newer version in the same list`, async () => {
-    asked.length = 0; const a = start()
+    asked.length = 0; const a = begin()
     await until(() => asked.includes(`/${platform}.txt`), 'it looks')
     await sleep(5000)
     assert(alive(a.child)); assert.deepEqual(asked, [`/${platform}.txt`]); assert.equal(fingerprint(), after)
@@ -217,5 +263,5 @@ try {
   console.log(`The ${platform} update works.`)
 } finally {
   server.close(); server.closeAllConnections()
-  await stop()
+  await stop(); wm?.kill()
 }

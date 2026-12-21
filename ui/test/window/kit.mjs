@@ -15,7 +15,8 @@ export async function cdp(port, ok = () => true) {
   let t
   for (const from = Date.now(); !t; await sleep(30)) {
     try { t = (await (await fetch(`http://127.0.0.1:${typeof port === 'function' ? await port() : port}/json`)).json()).find((t) => t.type === 'page' && ok(t)) } catch { /* not yet */ }
-    if (!t && Date.now() - from > 40_000) throw new Error('no page at ' + port)
+    // A cold WebView2 on a hosted runner can take longer: SAVRION_CDP_WAIT (ms) gives it more time.
+    if (!t && Date.now() - from > (Number(process.env.SAVRION_CDP_WAIT) || 40_000)) throw new Error('no page at ' + port)
   }
   const ws = new WebSocket(t.webSocketDebuggerUrl)
   await new Promise((resolve, reject) => {

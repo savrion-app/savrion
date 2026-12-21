@@ -133,8 +133,9 @@ function client(socket) {
     const body = Buffer.from(JSON.stringify({ id: ++id, cmd, args: a })), size = Buffer.alloc(4); size.writeUInt32LE(body.length)
     socket.write(Buffer.concat([size, body]))
     for (;;) {
-      const msg = await next(); if (msg.t === 'changes') continue
-      assert(msg.t === 'reply' && msg.id === id, 'Unexpected message for ' + cmd)
+      const msg = await next()
+      // Pushes (changes, chat events of a chat that was read) come in between; only this reply counts.
+      if (msg.t !== 'reply' || msg.id !== id) continue
       assert(msg.result.ok, `${cmd} failed: ${JSON.stringify(msg.result)}`)
       return msg.result.ok
     }
@@ -164,6 +165,8 @@ async function session(engine, v, folder, visit, refused) {
     return result
   } finally { clearTimeout(timer); socket?.destroy(); if (!closed && child.exitCode === null) child.kill(); await gone }
 }
+/// One request at a time: the pipe client reads replies in order, so requests must not overlap.
+async function inTurn(list, f) { const all = []; for (const x of list) all.push(await f(x)); return all }
 async function chat(ask, task, reply) {
   for (const t = Date.now(); ; await sleep(50)) {
     const { events, more } = await ask('chat.read', { chat: task.chat, limit: 200 })
@@ -252,7 +255,7 @@ try {
     })
     const all = await session(join(dir, 'savrion-engine.exe'), 1, data, async (ask, snapshot) => {
       const tasks = before.ids.map((id) => snapshot.tasks.find((t) => t.id === id)); assert(tasks.every(Boolean))
-      return { tasks: tasks.map(pick), chats: await Promise.all(tasks.map((t) => chat(ask, t))), projects: snapshot.projects?.map((x) => x.id) }
+      return { tasks: tasks.map(pick), chats: await inTurn(tasks, (t) => chat(ask, t)), projects: snapshot.projects?.map((x) => x.id) }
     })
     before = { ...before, ...all }
     assert.equal(before.tasks[0].queue.length, 1)
@@ -388,9 +391,9 @@ try {
     })
   })
   await step('one way: 0.1.0 refuses the new data and changes nothing', async () => {
-    const saved = hashes(data, new Set(['engine.log']))
+    const saved = hashes(data)
     await session(join(keep, 'savrion-engine.exe'), 1, data, null, version)
-    assert.deepEqual(hashes(data, new Set(['engine.log'])), saved)
+    assert.deepEqual(hashes(data), saved)
   })
   await step('the backup, put back by renaming, opens in 0.1.0 with every task', async () => {
     const back = join(top, 'Savrion'); cpSync(backup, back, { recursive: true })
