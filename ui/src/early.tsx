@@ -34,8 +34,10 @@ const key = 'early', draftKey = (w: Wait) => 'draft:' + w.id, s = new Signal()
 let list = keep.get<Wait[]>(key, []).filter((w) => w && isEarly(w.id ?? '') && typeof w.text === 'string' && !w.deleted)
 const of = (id: Id | undefined) => list.find((w) => w.id === id)
 const save = () => keep.set(key, list.length ? list : null)
-/// The ones that start now. `writing`: an input method still makes a word in the box.
-const going = new Map<Id, { writing?: Promise<void>; end?: () => void }>()
+/// The ones that start now. `writing`: an input method still makes a word in the box. `lists`: how many full lists had come from the
+/// engine by then. `lost`: it restarted before it answered.
+const going = new Map<Id, { lists: number; lost?: boolean; writing?: Promise<void>; end?: () => void }>()
+let lists = 0
 /// The tasks they became, with the task of the engine while its chat is being read.
 const now = new Map<Id, Id>(), coming = new Map<Id, Task>()
 
@@ -74,9 +76,11 @@ function check() {
   for (const w of [...list]) {
     const t = [...world.tasks.values()].find((x) => x.send === w.send && !isEarly(x.id))
     if (t) { void become(w, t); continue }
-    if (coming.has(w.id) || going.has(w.id) || w.deleted || w.edit || w.problem) continue
+    // It may have kept the task just before it restarted. Only its next full list tells, and until then sending again could make a second one.
+    const g = going.get(w.id)
+    if (coming.has(w.id) || (g && !(g.lost && lists > g.lists)) || w.deleted || w.edit || w.problem) continue
     // The window closed while it started, and the engine has no such task.
-    if (w.tried) { failed(w, 'Savrion closed before it could start.'); continue }
+    if (w.tried) { failed(w, `Savrion ${g ? 'restarted' : 'closed'} before it could start.`); continue }
     const a = world.agents.find((x) => x.kind === w.agent), has = a && (!w.account || a.accounts?.some((x) => x.id === w.account))
     if (has && isReady(asAccount(a, w.account))) void start(w)
   }
@@ -91,15 +95,16 @@ async function start(w: Wait) {
   // Before the agent was there its models weren't known, so the usual one counts now.
   const m = modelOf(w.agent, w.model ?? agentPrefs.model[w.agent] ?? null, a.models) ?? (w.model ? undefined : modelOf(w.agent, null, a.models))
   if (w.model && !m) return void change(w, { problem: 'Its model isn’t available any more. Send it again to use the usual one.', model: null, effort: null })
-  going.set(w.id, {})
+  going.set(w.id, { lists })
   change(w, { tried: true, began: new Date().toISOString(), model: m?.id ?? null, effort: w.effort && m?.efforts.includes(w.effort) ? w.effort : startEffort(w.agent, m) })
   let why: Problem | undefined
   const helper = w.helper && helperModels(w.agent, w.account).some((x) => x.id === w.helper) ? w.helper : null
   const r = await tell({ cmd: 'task.start', args: { ...(helper && { subagent_model: helper }), send: w.send, project: w.project, text: w.text, files: w.files, agent: w.agent, account: w.account, model: w.model, effort: w.effort, setting: w.setting, after_plan: w.after, works: w.works } }, undefined, (p) => { why = p })
   if (r?.is === 'task') return become(w, r.task)
   if (!list.includes(w) || coming.has(w.id)) return
-  // Without an answer it may have started all the same. Then its task comes, and takes its place.
-  failed(w, why && unanswered(why) ? 'Savrion restarted before it could start.' : why?.text ?? 'It couldn’t start.')
+  const g = going.get(w.id)
+  if (g && why && unanswered(why)) { g.lost = true; return check() }
+  failed(w, why?.text ?? 'It couldn’t start.')
 }
 /// The engine has it: its task takes the place of the waiting one in the list and on the screen, in one go.
 async function become(w: Wait, t: Task) {
@@ -150,7 +155,7 @@ early.f = (c: Call): Promise<Reply> | undefined => {
 }
 /// The engine gave everything anew: these stay in the list.
 const back = () => { for (const w of list) if (!coming.has(w.id)) world.tasks.set(w.id, taskOf(w)) }
-hears.add((c) => { if (!c) back() })
+hears.add((c) => { if (!c) { lists++; back() } })
 sWorld.sub(check)
 back()
 // Savrion starts again: you are back in the chat you left.

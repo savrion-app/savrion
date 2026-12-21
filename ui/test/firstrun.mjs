@@ -198,6 +198,20 @@ await withEdge(async (p) => {
     await until(p, has('Your message goes once My agent is on'), 'it can be turned on'); assert.deepEqual(await asked('task.start'), [])
   })
 
+  await test('the engine restarts before it answers: Send again only after its next list, so nothing starts twice', async () => {
+    const again = () => p.run(() => [...document.querySelectorAll('.dock button')].some((b) => b.innerText.startsWith('Send again')))
+    await open('empty&signedout&restartlost'); await asks(); await send('Make a page'); await waits(); await signsIn(); await started(); await wait(700)
+    assert.equal(await again(), false, 'nobody knows yet whether it started'); assert.ok(await p.run(has('Starting Claude'))); assert.equal((await bubble()).t, 'Make a page')
+    // Its list comes, without the task.
+    await p.run(() => window.restart()); await until(p, has('Savrion restarted before it could start'), 'now it is known'); assert.equal(await again(), true)
+    await press('.dock button', 'Send again'); await until(p, () => document.querySelector('.chat .box:not(.waits) textarea'), 'the real chat'); assert.equal((await asked('task.start')).length, 2); assert.equal((await rows()).length, 1)
+    // Its list comes, with the task: that one takes the place, and nothing is sent again.
+    await open('empty&signedout&restartlost'); await asks(); await send('Make a page'); await waits(); await signsIn(); await started(); await wait(300)
+    await p.run(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o); if (r.t !== 'snapshot') return r; window.structuredClone = copy; const a = window.asked.find((x) => x.cmd === 'task.start').args, at = new Date().toISOString()
+      r.snapshot.tasks.push({ id: 'kept', chat: 'kept-chat', project: '', title: 'Make a page', agent: a.agent, account: '', model: a.model, effort: a.effort, setting: a.setting, state: 'working', since: at, created: at, problem: null, lines: { files: 0, added: 0, removed: 0 }, question: null, queue: [], context: null, merge: null, seq: 0, now: null, deleted: null, checks: [], works: 'alone', also: [], no_undo: [], subagents: 0, put: { pinned: false }, send: a.send }); return r }; window.restart() })
+    await until(p, () => !localStorage.early || localStorage.early === 'null', 'nothing waits any more'); assert.equal(await again(), false); assert.equal((await rows()).length, 1); assert.equal((await asked('task.start')).length, 1)
+  })
+
   // While it starts, the box for more is a draft like any other.
   const more = () => p.run(() => document.querySelector('.box.waits textarea')?.value ?? null), starts = () => until(p, () => document.querySelector('.box.waits textarea'), 'it starts')
   await test('typed while it starts: there again after another chat, and after the window restarts', async () => {
