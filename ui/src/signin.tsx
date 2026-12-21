@@ -63,8 +63,9 @@ export function SignMore({ a }: { a: Seen }) {
   if (!asks(a) || (!url && !now.code)) return null
   const send = () => { if (!code.trim()) return; void ask({ cmd: 'agent.signin.code', args: { code: code.trim() } }).catch((p: Problem) => say(p.text)); setCode(''); setSent(true); put({ bad: false }) }
   return <div className="sign-m">
+    {now.code && <form onSubmit={(e) => { e.preventDefault(); send() }}><input type="text" value={code} autoComplete="off" spellCheck={false} aria-label="Code from the page" aria-invalid={now.bad} placeholder="Paste the code from the sign-in page" onChange={(e) => setCode(e.target.value)} /><B h={30} off={!code.trim()} onClick={send}>Continue</B></form>}
+    {/* The page with the code is the way; when the browser didn't open it, here it is again. */}
     {url && <p><span>No page in your browser?</span><B k="gho" h={26} icon="external-link" title={url} onClick={() => shell()?.openUrl(url)}>Open it</B><B k="gho" h={26} icon="copy" onClick={() => copy(url)}>Copy the link</B></p>}
-    {now.code && <form onSubmit={(e) => { e.preventDefault(); send() }}><input type="text" value={code} autoComplete="off" spellCheck={false} aria-label="Code from the page" aria-invalid={now.bad} placeholder="If the page shows a code, paste it here" onChange={(e) => setCode(e.target.value)} /><B h={30} off={!code.trim()} onClick={send}>Send the code</B></form>}
     {now.bad ? <p role="alert">That code isn’t right. Copy all of it from the page and try again.</p> : sent && <p role="status">One moment, the code is being checked.</p>}
   </div>
 }

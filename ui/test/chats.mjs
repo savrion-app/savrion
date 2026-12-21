@@ -15,6 +15,7 @@ await withEdge(async (p) => {
   await test('Send with no agent shows the message as a chat, keeps it, and explains why', async () => {
     await open('empty&noagent'); await until(p, has('isn’t installed yet'), 'no agent')
     await asks(); await p.run(() => document.querySelector('.box textarea').focus()); await p.type('keep this'); await p.key('Enter'); await wait(300)
+    await until(p, () => document.querySelector('.chat .r-me .bubble'), 'the waiting chat')
     assert.deepEqual(await asked('task.start'), [])
     assert.equal(await p.run(() => document.querySelector('.chat .r-me .bubble')?.innerText), 'keep this')
     assert.equal(await p.run(() => document.querySelector('.box textarea').value), 'keep this', 'the box keeps it, out of sight')

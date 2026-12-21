@@ -31,7 +31,7 @@ export type Facts = { install: string; signin: string; models: string; pays: str
 const facts: Partial<Record<AgentKind, Facts>> = {
   claude: { install: 'One command in PowerShell, from Anthropic’s guide', signin: 'Your Claude account, or an Anthropic API key', models: 'Opus, Sonnet and Haiku', pays: 'A paid Claude plan, or per use with a key', offline: 'Needs the internet' },
   codex: { install: 'Codex, from OpenAI’s guide', signin: 'Your ChatGPT account, or an OpenAI API key', models: 'GPT models of OpenAI', pays: 'Your ChatGPT plan, or per use with a key', offline: 'Needs the internet' },
-  opencode: { install: 'One command. It needs Node.js', signin: 'Keys you add in OpenCode itself', models: 'Many providers, and models on this computer', pays: 'Each provider. Models on this computer are free', offline: 'Works with a model on this computer' },
+  opencode: { install: 'One command. It needs Node.js', signin: 'Keys you add in OpenCode itself', models: 'Many AI companies, and models on this computer', pays: 'Each company you add. Models on this computer are free', offline: 'Works with a model on this computer' },
 }
 export const factsOf = (a: AgentInfo): Facts | null => facts[a.kind] ?? (a.acp ? { install: a.acp.command ? 'Added by you' : '', signin: 'In its own program', models: 'What the agent offers', pays: 'Through the agent’s own account', offline: 'Depends on the agent' } : null)
 
@@ -52,13 +52,13 @@ export function lineOf(a: AgentInfo, s = standOf(a)): string {
   switch (s) {
     case 'ready': return `${modelsOf(a)}, ${paysOf(a)}`
     case 'signin': return a.kind === 'claude' ? 'Sign in with your Claude account. Your browser opens for it.' : a.kind === 'codex' ? 'Sign in with your ChatGPT account. Your browser opens for it.' : 'Sign in with its own program, then check again.'
-    case 'install': return a.kind === 'codex' ? 'Use your ChatGPT account. In the guide, choose Windows.' : a.kind === 'claude' ? 'Install it with Anthropic’s guide.' : a.kind === 'opencode' ? 'Optional, for other providers and for models on this computer.' : 'Install it, then check again.'
+    case 'install': return a.kind === 'codex' ? 'Use your ChatGPT account. In the guide, choose Windows.' : a.kind === 'claude' ? 'Install it with Anthropic’s guide.' : a.kind === 'opencode' ? 'Optional. For other AI companies, or models on this computer.' : 'Install it, then check again.'
     case 'silent': return 'It’s installed, but it didn’t answer. The first start can be slow.'
     case 'trouble': return a.acp?.trouble ?? 'It didn’t answer when Savrion asked.'
     case 'off': return 'Optional, for your own keys and models on this computer.'
   }
 }
-/// Optional ones don't ask for attention: OpenCode is for other providers.
+/// Optional ones don't ask for attention: OpenCode is for other AI companies.
 export const optional = (a: AgentInfo, s = standOf(a)) => s === 'off' || (s === 'install' && !!a.acp)
 /// The first words, after the name.
 export const standWords: Record<Stand, string> = { ready: 'is ready', signin: 'isn’t signed in', install: 'isn’t installed yet', silent: 'doesn’t answer yet', trouble: 'doesn’t work yet', off: 'is off' }

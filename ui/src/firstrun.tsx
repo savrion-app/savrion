@@ -83,8 +83,8 @@ export function AgentsAtStart({ chosen, account, waiting }: { chosen: AgentKind;
   const how = s === 'ready' ? null : s === 'signin' ? <SignHow a={a} short /> : lineOf(a, s)
   return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready}>
     <div className={cx('fr-a', lit && 'now')} data-stand={s} data-agent={a.kind}>
-      <span className="fr-l"><AgentLogo a={a.kind} z={20} /><i className="fr-dot" aria-hidden /></span>
-      <span className="fr-t"><b>{signing && <Mark s="work" />}{head}</b>{how && <small>{how}</small>}</span>
+      <span className="fr-l"><AgentLogo a={a.kind} z={20} />{signing ? <span className="fr-sp" aria-hidden><Mark s="work" z={11} /></span> : <i className="fr-dot" aria-hidden />}</span>
+      <span className="fr-t"><b>{head}</b>{how && <small>{how}</small>}</span>
       <span className="fr-x">{!waiting && s !== 'ready' && others_}<Fix a={a} s={s} main /></span>
       {s === 'signin' && <SignMore a={a} />}
     </div>

@@ -32,6 +32,8 @@ await withEdge(async (p) => {
   const shoot = async (name, q, act, w, h, light) => {
     await p.size(w, h); await p.media({ 'prefers-color-scheme': light ? 'light' : 'dark', 'prefers-reduced-motion': 'reduce' })
     await p.open('?' + q); await until(p, () => document.querySelector('.start .box textarea') || document.querySelector('.hello-in'), 'the first start')
+    // The first start fills in as the lazy parts arrive: the line (or its hidden place) and, where there is room, the examples.
+    await until(p, () => document.querySelector('.hello-in') || (document.querySelector('.start .fr') && (document.querySelector('.fr-ex button') || !document.querySelector('.fr-ex'))), 'the line and examples')
     await wait(500); if (act) await act(p)
     writeFileSync(join(out, `${name}-${tag}${light ? 'light' : 'dark'}-${w}.png`), await p.shot())
   }

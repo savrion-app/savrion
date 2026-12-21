@@ -1,9 +1,9 @@
 /* The first start: one line above the box for the agent of the box, when it needs you. Soft fill, no frame, the agent's own
    logo and one clear button. Every other agent is behind Other agents. */
 .fr { width: 100%; margin-bottom: var(--sp-3); container-type: inline-size; text-align: start }
-.fr-a { display: grid; grid-template-columns: 20rem minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2) var(--sp-3); min-height: 52rem; padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border-radius: var(--rd-2); background: var(--r); animation: rise var(--dur-2) var(--ease) backwards }
+.fr-a { display: grid; grid-template-columns: 20rem minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2) var(--sp-3); --tray: var(--r); min-height: 52rem; padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border-radius: var(--rd-2); background: var(--r); animation: rise var(--dur-2) var(--ease) backwards }
 .fr-t { min-width: 0; display: flex; flex-direction: column }
-.fr-t b > .mark, .fr-t b > svg { margin-right: var(--sp-2); vertical-align: -2px } .fr-t b { font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); color: var(--t); overflow-wrap: anywhere }
+.fr-l > .fr-sp { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 15rem; height: 15rem; border-radius: var(--rd-round); background: var(--tray) } .fr-t b { font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); color: var(--t); overflow-wrap: anywhere }
 .fr-t small { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--s); text-wrap: pretty; overflow-wrap: anywhere }
 .fr-t small code { font-size: var(--fs-1); color: var(--t) } .fr-t small i.sign-o { font-style: normal; color: inherit }
 .fr-x { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); min-width: 0 }
@@ -19,7 +19,7 @@
 /* Above the box it is a tray the box stands on, so the two read as one thing: the box covers its lower edge. */
 .start-top > .fr:last-child { margin-bottom: -16px } .start-top > .fr:last-child > .fr-a { padding-bottom: calc(var(--sp-2) + 16px); border-radius: var(--rd-3) var(--rd-3) 0 0 }
 .start-in:has(> .start-top > .fr:last-child:not([hidden])) > .box { z-index: 1 }
-.start-top > .fr:last-child > .fr-a { background: color-mix(in srgb, var(--boxc) 55%, var(--p)) } [data-theme=light] .start-top > .fr:last-child > .fr-a { background: var(--r) }
+.start-top > .fr:last-child > .fr-a { --tray: color-mix(in srgb, var(--boxc) 55%, var(--p)); background: var(--tray) } [data-theme=light] .start-top > .fr:last-child > .fr-a { --tray: var(--r) }
 .fr-a .sign-m input::placeholder { font-family: var(--sans) }
 /* Narrow: the buttons go under the words. */
 @container (max-width: 520px) {
@@ -34,16 +34,16 @@
 /* Like a chat that just began: the message stands right above the line, which takes the place and width of the box. */
 .scroll.fr-w { display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: var(--sp-4) }
 .dock > .fr { margin: 0 0 var(--sp-1) }
-.fr-w > .fr-e { display: flex; justify-content: flex-end; margin-top: var(--sp-1) } .fr-e .b { color: var(--s); font-weight: var(--fw-1) } .fr-e .b:hover { color: var(--t) }
+.fr-w > .fr-e { display: flex; justify-content: flex-end; margin-top: var(--sp-1) } .fr-e .b { margin-right: -11px; color: var(--s); font-weight: var(--fw-1) } .fr-e .b:hover { color: var(--t) }
 /* Meanwhile the start screen keeps your message in its box, out of sight. */
 .start[hidden] { display: none }
 
 /* Other agents: every agent as a row, apart by hairlines. */
-.dialog.fr-d { width: 600rem; max-width: calc(100vw - 32px) }
+.dialog.fr-d { width: 640rem; max-width: calc(100vw - 32px) }
 .fr-d h2 { font-size: var(--fs-4); line-height: var(--lh-4); font-weight: var(--fw-2) }
 .fr-dl { margin-top: var(--sp-4); container-type: inline-size }
 .fr-dl .fr-a { min-height: 56rem; padding: var(--sp-3) 0; border-radius: 0; background: none; animation: none }
-.fr-dl .fr-a + .fr-a { box-shadow: inset 0 1px 0 var(--l) }
+.fr-dl .fr-a + .fr-a { box-shadow: inset 0 1px 0 var(--l) } .fr-dl .fr-t small { text-wrap: wrap }
 .fr-ok { padding: 0 var(--sp-3); font-size: var(--fs-1); color: var(--d) }
 .fr-d .acts { display: flex; align-items: center; margin-top: var(--sp-4) } .fr-d .acts .gap { flex: 1 } .fr-d .acts .gho { margin-left: calc(-1 * var(--sp-3)); color: var(--s); font-weight: var(--fw-1) }
 

@@ -162,7 +162,7 @@ await withEdge(async (p) => {
     await focus('.box textarea'); await p.type('make me a page'); await p.key('Enter'); await sees('Your message goes once you’re signed in'); assert.equal(await text(), 'make me a page'); assert.deepEqual(await said('task.start'), [])
     await press('Sign in to Claude'); await sees('Finish it in your browser'); await there('.sign-m input'); await photo('sign-in-wait'); assert.deepEqual(await said('agent.signin'), [{ agent: 'claude', account: '' }])
     await press('Open it'); assert.match(await p.run(() => window.opened.at(-1)), /^https:\/\/claude\.ai\//)
-    await focus('.sign-m input'); await p.type('half'); await press('Send the code'); await sees('That code isn’t right'); await photo('sign-in-wrong')
+    await focus('.sign-m input'); await p.type('half'); await press('Continue'); await sees('That code isn’t right'); await photo('sign-in-wrong')
     await focus('.sign-m input'); await p.type(' good '); await p.key('Enter'); await none('isn’t signed in'); await until(p, () => window.said.some((r) => r.cmd === 'task.start' && r.args.text === 'make me a page'), 'it goes by itself once signed in')
     assert.ok(!(await p.run(() => JSON.stringify({ ...localStorage }).includes('half'))), 'a code is kept nowhere')
     await open('?empty&signedout&still'); await press('Sign in to Claude'); await sees('Finish it in your browser'); await press('Cancel'); await sees('Your browser opens'); assert.equal((await said('agent.signin.stop')).length, 1)
