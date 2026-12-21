@@ -287,18 +287,32 @@ await withEdge(async (p) => {
       continue
     }
     await send()
-    assert.deepEqual(await p.run(() => window.starts.map(r => r.agent)), [], scenario + ' sent the draft')
-    assert.equal(await p.run(() => document.querySelector('.box textarea').value), draft, scenario)
-    // At the first start the message waits as the first message of a chat, and says what it waits for.
-    await until(p, '/Codex (is unavailable|doesn’t answer)|Your message goes once Codex answers/.test(document.body.innerText)', scenario + ' explained')
-    if (await p.run(() => !!document.querySelector('.fr-e'))) {
-      assert.deepEqual(await p.run(() => window.starts.length), 0, scenario + ' waits')
+    // At the first start the message waits in a chat of its own, for the agent it was meant for. Otherwise, and when that agent
+    // is gone from the list, it stays in the box.
+    const waits = !absent && source !== 'project agent'
+    if (waits) {
+      await until(p, () => /Your message goes once Codex answers/.test(document.querySelector('.dock .fr-a')?.innerText), scenario + ' explained')
+      assert.equal(await p.run(() => document.querySelector('.chat .r-me .bubble').innerText), draft, scenario)
       await p.run(() => [...document.querySelectorAll('.fr-e button')].find(b => b.innerText.includes('Edit message')).click())
-      await ready()
-      assert.equal(await p.run(() => document.querySelector('.box textarea').value), draft, scenario + ' back in the box')
+      await until(p, () => document.activeElement?.matches('.fr-ed textarea'), scenario + ' can be changed')
+      assert.equal(await p.run(() => document.activeElement.value), draft, scenario + ' in the editor')
+      await p.key('Escape')
+      await until(p, () => document.querySelector('.fr-e'), 'editor closed')
+      // Claude is ready all this time, and still doesn't get it by itself.
+      await frames()
+      assert.deepEqual(await p.run(() => window.starts.map(r => r.agent)), [], scenario + ' sent the draft')
+      // Another agent only when you say so.
+      await p.run(() => document.querySelector('.dock .fr-o').click())
+      await until(p, () => [...document.querySelectorAll('.fr-d button')].some(b => b.innerText === 'Send with Claude'), 'the agents that can have it')
+      assert.deepEqual(await p.run(() => window.starts.map(r => r.agent)), [], scenario + ' waits for the choice')
+      await p.run(() => [...document.querySelectorAll('.fr-d button')].find(b => b.innerText === 'Send with Claude').click())
+    } else {
+      await until(p, '/Codex (is unavailable|doesn’t answer)/.test(document.body.innerText)', scenario + ' explained')
+      assert.deepEqual(await p.run(() => window.starts.map(r => r.agent)), [], scenario + ' sent the draft')
+      assert.equal(await p.run(() => document.querySelector('.box textarea').value), draft, scenario)
+      await model('Opus 5.5')
+      await send()
     }
-    await model('Opus 5.5')
-    await send()
     await until(p, 'window.starts.length > 0', 'explicit replacement')
     assert.deepEqual(await p.run(() => window.starts.map(({agent,text}) => [agent,text])), [['claude',draft]])
     assert.deepEqual(p.errors, [])

@@ -161,6 +161,25 @@ await withEdge(async (p) => {
     await press('.dock .fr-a button', 'Send again'); await until(p, () => window.asked.filter((r) => r.cmd === 'task.start').length === 2, 'again')
   })
 
+  await test('sent with a file that is still being added, before the sign-in: both go, once', async () => {
+    for (const signFirst of [true, false]) {
+      await open('empty&signedout'); await asks(); await p.run(() => document.querySelector('.box textarea').focus()); await p.type('Read this')
+      await p.run(() => {
+        const read = FileReader.prototype.readAsDataURL
+        FileReader.prototype.readAsDataURL = function (f) { FileReader.prototype.readAsDataURL = read; window.finishPaste = () => read.call(this, f) }
+        const d = new DataTransfer(); d.items.add(new File(['sample'], 'pending.txt', { type: 'text/plain' }))
+        document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }))
+      })
+      await until(p, () => !!window.finishPaste && document.querySelector('.box').innerText.includes('Adding a file'), 'the file is on its way'); await p.key('Enter'); await wait(200)
+      assert.deepEqual(await asked('task.start'), [])
+      if (signFirst) { await press('.fr-a button', 'Sign in to Claude'); await until(p, () => !document.querySelector('.start .fr-a:not(.now)'), 'signed in'); assert.deepEqual(await asked('task.start'), [], 'the file first') }
+      await p.run(() => window.finishPaste())
+      if (!signFirst) { await waits(); assert.deepEqual(await asked('task.start'), [], 'the sign-in first'); assert.match((await bubble()).t, /pending\.txt[\s\S]*Read this/); await signsIn() }
+      await started(); await wait(400); const l = await asked('task.start')
+      assert.equal(l.length, 1); assert.equal(l[0].text, 'Read this'); assert.match(l[0].files.join(), /pending\.txt$/); assert.equal((await rows()).length, 1)
+    }
+  })
+
   await test('edited while waiting: it doesn’t go halfway, and goes as you left it', async () => {
     await open('empty&signedout'); await asks(); await send('Make a page'); await waits()
     await press('.fr-e button', 'Edit message'); await until(p, () => document.activeElement?.matches('.fr-ed textarea'), 'the editor')
