@@ -11,7 +11,7 @@ import { SignB, SignHow, SignMore } from './signin'
 import { agentName, ask, world } from './store'
 import type { Account, AgentInfo, Problem } from './types'
 import { say } from './ui'
-import { planNow, usageTitle } from './usage'
+import { planNow, usageTitle, useUsageNow } from './usage'
 
 /// Settings, Agents: more than one account of Claude Code or Codex. Each has a folder of its own, where the agent's own program
 /// keeps the sign-in. Savrion only tells the agent which folder.
@@ -33,6 +33,7 @@ function Name({ was, done }: { was: string; done: (name: string | null) => void 
 }
 
 function Row({ a, s }: { a: AgentInfo; s: Seen }) {
+  useUsageNow()
   const [menu, setMenu] = useState(false), [open, setOpen] = useState(false), [naming, setNaming] = useState(false)
   const x = a.accounts?.find((o) => o.id === s.account), id = x?.id ?? '', name = x?.name ?? usualName(a), u = planNow(s)
   const where = (x?.projects ?? []).flatMap((p) => { const n = world.projects.get(p)?.name; return n ? [shownName(n)] : [] })

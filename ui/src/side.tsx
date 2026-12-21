@@ -11,7 +11,7 @@ import { agentName, elsewhere, keep, needsYou, onMoment, sAny, shelved, Signal, 
 import { chosen, laterBox } from './putaway'
 import { markOf, remove, rename } from './tasks'
 import { accountName, eachAccount, rateKey, type Seen } from './accounts'
-import { fullest, limitNow, unknownWhy, usagePeek, usageTitle } from './usage'
+import { fullest, limitNow, unknownWhy, usagePeek, usageTitle, useUsageNow } from './usage'
 import { part } from './part'
 import { addProject } from './start'
 import { away, byTop, CHATS, earlierCutoff, groupOf } from './works'
@@ -253,6 +253,7 @@ const NoProjects = () => <p className="none"><span>No projects yet</span><B k="g
 /// at it shows the number and the time until it starts again. A plan without a number says so, instead of leaving the row out.
 /// The words come from the same place as the Usage page. The name read out starts with the words you see (a11y.mjs).
 function Usage({ a }: { a: Seen }) {
+  useUsageNow()
   const l = fullest(a), why = l ? null : unknownWhy(a), [, look] = useState(0)
   if (!l && !why) return null
   const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)

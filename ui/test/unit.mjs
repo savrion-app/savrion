@@ -251,6 +251,20 @@ test('a plan ring and its title skip invalid and expired reset dates', async () 
   assert.match(usageTitle(plan), /^5 hours: 54% used, starts again at .+\nWeek: 32% used$/)
   assert.equal(usageTitle({ limits: [bad, old] }), '')
 })
+test('every place that shows usage reads one minute', async () => {
+  const { sMinute, usageNow, limitNow } = await load('usage.ts'), real = Date.now
+  const off = sMinute.sub(() => {})
+  try {
+    const at = usageNow(), back = new Date(at + 5 * 3.6e6).toISOString(), l = { name: '5 hours', used: 50, resets: back }
+    assert.equal(at % 60_000, 0, 'on the whole minute')
+    const before = limitNow('claude', l).line
+    // The clock turns, but the shared minute moves on only with its timer, for all at once.
+    Date.now = () => at + 61_000
+    assert.equal(usageNow(), at)
+    assert.equal(limitNow('claude', l).line, before)
+  } finally { off(); Date.now = real }
+  assert.equal(usageNow(), Math.floor(Date.now() / 60_000) * 60_000, 'without anything that shows it, each read is fresh')
+})
 test('a plan says when it runs out once the speed is known, otherwise when it starts again', async () => {
   const { pace, limitNow } = await load('usage.ts'), runsOut = (k, l, t) => pace(k, l, t).out, usageWords = (k, l) => limitNow(k, l).line, t0 = Date.parse('2026-12-15T12:00:00Z'), back = new Date(t0 + 5 * 3.6e6).toISOString()
   assert.equal(runsOut('codex', { name: '5 hours', used: 40, resets: back }, t0), null, 'the first number says nothing about the speed')

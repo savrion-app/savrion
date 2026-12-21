@@ -17,13 +17,18 @@ await withEdge(async (p) => {
     await p.run((t) => [...document.querySelectorAll('.side-l .nav')].find((e) => e.innerText.trim() === t).click(), page)
   }
   await p.size(1366, 820)
+  // Every place reads one shared minute (usage.ts), but the test reads them one after another, and the forecast moves on with
+  // the clock: a minute that turns between two reads would change "out around". A stopped clock compares them to the minute.
+  const frozen = Date.now()
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const T = ${frozen}, Real = Date
+    globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [T])) } static now() { return T } }
+  }` })
 
-  const later = (t) => { const [, d = '', h, m] = t.match(/^(.*?)(\d\d):(\d\d)$/), n = (Number(h) * 60 + Number(m) + 1) % 1440; return `${n ? d : '(?:\\d{1,2} \\w{3}, )?'}${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}` }
   // A time on another day has its date in front ("21 Dec, 00:11"), as near midnight.
   for (const [query, codexShort, codexHead] of [
     // The speed is known: Codex runs out before its reset. Everyone says when.
-    // The forecast is now plus what is left at this speed, so it moves on with the clock: by the Usage page it can be a minute later.
-    ['?full&still&forecast', /^out around ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^Out around (?:${t}|${later(t)}), .+ before the reset$`)],
+    ['?full&still&forecast', /^out around ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^Out around ${t}, .+ before the reset$`)],
     // Not known yet: how much, and when it starts again. Nobody says it lasts, or that it's used up.
     ['?full&still', /^91%, resets ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^91% used, starts again at ${t}$`)],
   ]) {
@@ -52,7 +57,7 @@ await withEdge(async (p) => {
     await settings('Agents')
     await see('document.querySelector(".ag .use .meter")', 'agents usage')
     const agent = await p.run(() => [...document.querySelectorAll('.ag')].find((x) => x.innerText.includes('Codex')).querySelector('.use').innerText)
-    assert.ok(new RegExp(`(?:${time}|${later(time)})`).test(agent) && agent.startsWith('91% used'), agent)
+    assert.ok(agent.includes(time) && agent.startsWith('91% used'), agent)
     assert.deepEqual(await still(), [])
     await p.key('Escape')
   }
