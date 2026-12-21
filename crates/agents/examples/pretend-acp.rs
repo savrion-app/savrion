@@ -4,7 +4,8 @@
 //! `--chats <folder>` keeps its chats there, so that it can go on with one. `--silent` never says anything. `--login` wants
 //! a sign-in first. `--odd` speaks another version. `--plain` offers no models and can't go on with a chat.
 //! `--http` takes tools from a server at an address. `--yolo` begins in a mode that does steps without asking, as some
-//! agents do. `--old-models` tells its models the older way, with `session/set_model`.
+//! agents do. `--old-models` tells its models the older way, with `session/set_model`. `--stubborn` begins like `--yolo`
+//! and refuses every switch of its mode.
 
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -17,6 +18,7 @@ struct Agent {
     plain: bool,
     login: bool,
     old_models: bool,
+    stubborn: bool,
     session: String,
     top: PathBuf,
     model: String,
@@ -78,10 +80,11 @@ fn main() {
         plain: has("--plain"),
         login: has("--login"),
         old_models: has("--old-models"),
+        stubborn: has("--stubborn"),
         session: String::new(),
         top: PathBuf::new(),
         model: "small".into(),
-        mode: if has("--yolo") { "yolo" } else { "default" }.into(),
+        mode: if has("--yolo") || has("--stubborn") { "yolo" } else { "default" }.into(),
         effort: "medium".into(),
         asked: 0,
         steps: 0,
@@ -200,6 +203,7 @@ impl Agent {
         let value = p["value"].as_str().unwrap_or_default().to_string();
         match p["configId"].as_str() {
             Some("which") if ["small", "large"].contains(&value.as_str()) => self.model = value,
+            Some("mode") if self.stubborn => return Err((-32603, "this mode can't be changed")),
             Some("mode") => self.mode = value,
             Some("think") => self.effort = value,
             _ => return Err((-32602, "no such choice")),

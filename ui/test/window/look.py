@@ -1,5 +1,6 @@
 # For the tests of the real window: what Windows draws of it, how much memory its browsers take, and ending what a test started.
 #   look.py shot <pid> <file.png>     look.py memory <user data folder>     look.py end <SAVRION_DATA>
+#   look.py engines <SAVRION_DATA>     look.py suspend|resume <SAVRION_DATA> <pid>
 import ctypes as c, json, sys, tempfile
 from pathlib import Path
 import psutil
@@ -37,7 +38,7 @@ def memory(folder):
         except psutil.Error: pass
     print(json.dumps({'processes': len(all), 'mb': round(sum(all) / 2**20)}))
 
-def end(data):
+def ours(data):
     # Only the binaries copied into this test's unique temporary directory.
     # Don't read another process's environment, even to identify it.
     base = Path(data).absolute().parent
@@ -49,13 +50,30 @@ def end(data):
         folder = base / 'program é & b'
     else:
         raise ValueError('unknown test folder')
-    ours = {folder / n for n in ('savrion.exe', 'savrion-engine.exe')}
+    return folder
+
+def mine(data, names=('savrion.exe', 'savrion-engine.exe')):
+    exes = {ours(data) / n for n in names}
     for p in psutil.process_iter(['pid', 'exe']):
         try:
-            if p.info['exe'] and Path(p.info['exe']) in ours and p.is_running():
-                p.kill()
+            if p.info['exe'] and Path(p.info['exe']) in exes and p.is_running(): yield p
         except psutil.Error: pass
+
+def end(data):
+    for p in mine(data):
+        try: p.kill()
+        except psutil.Error: pass
+
+def engines(data):
+    print(json.dumps([p.pid for p in mine(data, ('savrion-engine.exe',))]))
+
+def pause(how):
+    def go(data, pid):
+        p = next(p for p in mine(data) if p.pid == int(pid))
+        p.suspend() if how == 'suspend' else p.resume()
+    return go
 
 if __name__ == '__main__':
     if sys.argv[1] == 'shot': shot(int(sys.argv[2]), sys.argv[3])
-    else: {'memory': memory, 'end': end}[sys.argv[1]](sys.argv[2])
+    elif sys.argv[1] in ('suspend', 'resume'): pause(sys.argv[1])(sys.argv[2], sys.argv[3])
+    else: {'memory': memory, 'end': end, 'engines': engines}[sys.argv[1]](sys.argv[2])

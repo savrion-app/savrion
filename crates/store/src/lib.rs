@@ -690,10 +690,14 @@ impl Store {
     /// `[hidden: NAME]` in their place. Until then the engine has the real text in memory.
     pub fn put_task(&self, t: &Task, x: &Extra) -> Result<()> {
         let mut task = shown_only(t);
-        let cell = self.chat(&t.chat)?;
+        // A chat id that can't be a folder name, as from a damaged list, has no chat and no values to hide. Its task can
+        // still be saved: one such row must not stop the engine.
+        let cell = self.chat(&t.chat).ok();
         // First the list and then the values, or `hide` could write the list just before this old text gets in.
         let mut list = held(&self.list);
-        hide_task(&mut task, &held(&cell).hidden);
+        if let Some(cell) = &cell {
+            hide_task(&mut task, &held(cell).hidden);
+        }
         let mut read = false;
         if let Some((old, extra)) = list.tasks.iter_mut().find(|(o, _)| o.id == t.id) {
             old.seq = t.seq;

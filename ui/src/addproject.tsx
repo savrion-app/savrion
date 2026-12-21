@@ -95,7 +95,7 @@ export default function AddDialog({ took, close }: { took: (p: Project) => void;
   return <Dialog label="Add a project" close={close} className="add-p">
     <h2>Add a project</h2>
     <div className="first-l">
-      <div className="first-r"><Folder /><span><b>Open a folder</b><small>with files you already have</small></span><B h={34} k="pri" autoFocus onClick={() => void addProject().then((p) => p && took(p))}>Choose folder</B></div>
+      <div className="first-r"><Folder /><span><b>Open a folder</b><small>with files you already have</small></span><B h={34} k="pri" data-first onClick={() => void addProject().then((p) => p && took(p))}>Choose folder</B></div>
       <FromGitHub done={(p, extras) => (extras ? setMore({ p, extras }) : took(p))} />
       <FromNothing done={took} />
     </div>

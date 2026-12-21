@@ -25,8 +25,9 @@ await withEdge(async (p) => {
     }
     await p.run(() => document.querySelector('.box textarea').focus())
   }
-  const list = () => p.run(() => [...document.querySelectorAll('.pmt-i')].map((b) => b.getAttribute('aria-label')))
-  const on = () => p.run(() => document.querySelector('.pmt-i.on')?.getAttribute('aria-label') ?? null), shows = (n = 1) => until(p, `document.querySelectorAll('.pmt-i').length >= ${n}`, 'the list')
+  // A row is named by what it shows.
+  const list = () => p.run(() => [...document.querySelectorAll('.pmt-i')].map((b) => b.innerText.replace(/\s+/g, ' ').trim()))
+  const on = () => p.run(() => document.querySelector('.pmt-i.on')?.innerText.replace(/\s+/g, ' ').trim() ?? null), shows = (n = 1) => until(p, `document.querySelectorAll('.pmt-i').length >= ${n}`, 'the list')
   const gone = () => until(p, `!document.querySelector('.pmt')`, 'no list'), type = async (t) => { await p.type(t); await wait(60) }
   const inBox = () => p.run(() => document.activeElement === document.querySelector('.box textarea'))
   const test = async (name, f) => { if (only && !name.includes(only)) return; await p.size(1440, 900); p.errors.length = 0; try { await f(); assert.deepEqual(p.errors, []); console.log('ok   ' + name) } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.message.slice(0, 500)}\n${/box.mjs:\d+/.exec(e.stack.split('\n').slice(1).filter((l) => l.includes('box.mjs')).join())?.[0]}`) } }
@@ -35,20 +36,20 @@ await withEdge(async (p) => {
     await open('?full&still&copies', where); await type('Look at @cal'); await shows()
     assert.match(await on(), /calendar/); const n = (await list()).length
     await p.key('ArrowDown'); assert.equal(await on(), (await list())[1]); await p.key('ArrowUp'); await p.key('ArrowUp'); assert.equal(await on(), (await list())[n - 1], 'it goes round')
-    await p.key('ArrowDown'); const first = (await on()).split(',')[0]; await p.key('Enter'); await gone()
+    await p.key('ArrowDown'); const first = await p.run(() => document.querySelector('.pmt-i.on').title); await p.key('Enter'); await gone()
     assert.equal(await box(), `Look at @${first} `); assert.ok(await inBox())
     // Nothing was sent, and Ctrl Z gives back what you typed.
     await p.run(() => document.execCommand('undo')); assert.match(await box(), /^Look at @cal?/)
   })
   await test('@ begins with what changed, and what a program made comes last', async () => {
-    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('@'); await shows(8); const said = await list(), all = said.map((x) => x.split(',')[0]), last = said.findLastIndex((x) => /changed/i.test(x)), other = said.findIndex((x) => !/changed/i.test(x))
+    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('@'); await shows(8); const said = await list(), all = await p.run(() => [...document.querySelectorAll('.pmt-i')].map((b) => b.title)), last = said.findLastIndex((x) => /changed/i.test(x)), other = said.findIndex((x) => !/changed/i.test(x))
     assert.ok(last >= 1 && last < other, said.join(' | ')); assert.ok(all.indexOf('src/') >= 0 && all.indexOf('src/') < all.indexOf('.github/') && all.indexOf('docs/') < all.indexOf('dist/'), all.join(' '))
-    await type('dist'); await until(p, `document.querySelector('.pmt-i.on')?.getAttribute('aria-label').startsWith('dist/')`, 'dist, when you type it')
+    await type('dist'); await until(p, `document.querySelector('.pmt-i.on')?.innerText.trim().startsWith('dist/')`, 'dist, when you type it')
   })
   await test('@ in a chat without a folder has its own files, and a way to a folder', async () => {
     await open('?full&still&folder', 'Autumn newsletter'); await type('@'); await shows(4); const all = await list()
-    assert.ok(all.some((x) => x.includes('.docx')) && all.some((x) => x.startsWith('prices.pdf, You added this before')) && all.at(-1).startsWith('Choose a folder'), all.join(' | '))
-    await type('pric'); await until(p, `document.querySelector('.pmt-i.on')?.getAttribute('aria-label').startsWith('prices.pdf')`, 'the file'); await p.key('Enter'); await gone()
+    assert.ok(all.some((x) => x.includes('.docx')) && all.some((x) => x.startsWith('prices.pdf You added this before')) && all.at(-1).startsWith('Choose a folder'), all.join(' | '))
+    await type('pric'); await until(p, `document.querySelector('.pmt-i.on')?.innerText.trim().startsWith('prices.pdf')`, 'the file'); await p.key('Enter'); await gone()
     assert.equal(await box(), ''); await until(p, `document.querySelector('.box').innerText.includes('prices.pdf')`, 'it goes along again')
     await open('?full&still&copies', '', false); await type('@'); await shows(2); for (let i = 0; i < 4 && !(await on()).startsWith('Choose'); i++) await p.key('ArrowDown')
     await p.key('Enter'); await until(p, `document.querySelector('.menu.projects')`, 'the folders'); assert.equal(await box(), '')
@@ -59,7 +60,7 @@ await withEdge(async (p) => {
   })
   await test('a folder opens with Tab, and a name with a space or an odd sign stays one name', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('@docs'); await shows()
-    for (let i = 0; i < 40 && !(await on()).startsWith('docs/, folder'); i++) await p.key('ArrowDown')
+    for (let i = 0; i < 40 && (await p.run(() => document.querySelector('.pmt-i.on')?.title)) !== 'docs/'; i++) await p.key('ArrowDown')
     await p.key('Tab'); await wait(80); assert.equal(await box(), '@docs/'); await shows(3)
     await type('notes'); await until(p, `document.querySelector('.pmt-i.on')?.title === 'docs/My notes (old).md'`, 'the notes'); await p.key('Enter'); await gone()
     assert.equal(await box(), '@"docs/My notes (old).md" ')
@@ -490,7 +491,7 @@ await withEdge(async (p) => {
   })
   await test('a screen reader hears which line is chosen', async () => {
     await open('?full&still&copies'); await type('@cal'); await shows(2)
-    const of = () => p.run(() => { const e = document.querySelector('.box textarea'); return [document.getElementById(e.getAttribute('aria-activedescendant'))?.getAttribute('aria-label'), !!document.getElementById(e.getAttribute('aria-controls'))] })
+    const of = () => p.run(() => { const e = document.querySelector('.box textarea'); return [document.getElementById(e.getAttribute('aria-activedescendant'))?.innerText, !!document.getElementById(e.getAttribute('aria-controls'))] })
     const a = await of(); await p.key('ArrowDown'); const b = await of(); assert.ok(a[0] && b[0] && a[0] !== b[0] && a[1]); await p.key('Escape'); await gone(); assert.equal(await p.run(() => document.querySelector('.box textarea').hasAttribute('aria-activedescendant')), false)
   })
 })

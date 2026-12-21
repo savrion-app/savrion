@@ -41,7 +41,7 @@ export type Host = {
 
 // ---------- the list itself
 
-export type Line = { key: string; icon?: IconName; /** Instead of `icon`. */ lead?: ReactNode; tint?: string; body: ReactNode; r?: ReactNode; title?: string; /** For a screen reader. */ says: string; take: () => void; tab?: () => void }
+export type Line = { key: string; icon?: IconName; /** Instead of `icon`. */ lead?: ReactNode; tint?: string; body: ReactNode; r?: ReactNode; title?: string; /** Said when the list opens. The row itself is named by what it shows, also when the window is narrow (a11y.mjs). */ says: string; take: () => void; tab?: () => void }
 
 export function List({ lines, label, keys, shut, host, children, waits }: { lines: Line[]; label: string; keys: Keys; shut: () => void; host: Host; children?: ReactNode; /** Enter comes as soon as the answer is there. */ waits?: boolean }) {
   const box = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), [at, setAt] = useState(0), taking = useRef(false), [side, setSide] = useState({ below: !!host.down, max: 440, more: false })
@@ -90,8 +90,8 @@ export function List({ lines, label, keys, shut, host, children, waits }: { line
   return (
     <div ref={box} className={cx('pmt', side.below && 'below', host.big && 'in')} style={{ maxHeight: side.max }} onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.preventDefault()}>
       <div ref={list} id="pmt" role="listbox" aria-label={label} className={cx('pmt-l', side.more && 'pmt-more')} onScroll={(e) => { const l = e.currentTarget, more = l.scrollHeight - l.scrollTop - l.clientHeight > 4; if (more !== side.more) setSide({ ...side, more }) }}>
-        {lines.map((l, i) => <button key={l.key} id={`pmt-${l.key}`} type="button" role="option" aria-selected={i === now} aria-label={l.says} tabIndex={-1} title={l.title} className={cx('pmt-i', i === now && 'on')} onPointerMove={() => { if (i !== now) setAt(i) }} onClick={l.take}>
-          {l.lead ?? <Icon n={l.icon!} z={16} className={l.tint} />}{l.body}{l.r && <span className="pmt-r">{l.r}</span>}</button>)}
+        {lines.map((l, i) => <button key={l.key} id={`pmt-${l.key}`} type="button" role="option" aria-selected={i === now} tabIndex={-1} title={l.title} className={cx('pmt-i', i === now && 'on')} onPointerMove={() => { if (i !== now) setAt(i) }} onClick={l.take}>
+          {l.lead ?? <Icon n={l.icon!} z={16} className={l.tint} />}{l.body}{l.r && <>{' '}<span className="pmt-r">{l.r}</span></>}</button>)}
         {children}
       </div>
     </div>
@@ -156,7 +156,7 @@ function Files({ at, host, keys, shut }: Part) {
     return {
       key: keyed(h.path), icon: fileIcon(h.path), lead: folder ? <Pic n="folder" z={18} /> : undefined, tint: /test|spec/.test(h.path) ? 'grn' : undefined, title: shownName(h.path), r: folder ? count(h.files!, 'file') : undefined,
       says: `${shownName(h.path)}${folder ? `, folder, ${count(h.files!, 'file')}` : why && `, ${why}`}`,
-      body: <><span className="pmt-p">{d && <span>{marked(d, marks)}</span>}<bdi>{marked(name, marks, d.length)}</bdi></span>{why && <small title={why}>{why}</small>}</>,
+      body: <><span className="pmt-p">{d && <span>{marked(d, marks)}</span>}<bdi>{marked(name, marks, d.length)}</bdi></span>{why && <>{' '}<small title={why}>{why}</small></>}</>,
       take: () => { note(host.project, h.path); host.swap(at.from, end + close, mention(h.path) + (/^\s/.test(rest.slice(close)) ? '' : ' ')) },
       // A folder opens, and the list goes on in it.
       tab: folder ? () => host.swap(at.from, end, plain(h.path) ? '@' + h.path : `@"${inside(h.path)}`) : undefined,
@@ -179,7 +179,7 @@ function given(at: Typed, host: Host, end: number): Line[] {
   const t = host.task ? world.tasks.get(host.task) : undefined, q = fold(at.q.trim()), was = new Set<string>()
   if (t) for (const e of chatOf(t).events) if (e.type === 'message.user') for (const f of e.data.files) was.add(f)
   const then = (f: () => void) => () => { host.swap(at.from, end, ''); f() }
-  const one = (key: string, icon: IconName, t: string, s: string, take: () => void): Line => ({ key, icon, says: `${t}, ${s}`, body: <><b title={t}>{t}</b><small title={s}>{s}</small></>, take })
+  const one = (key: string, icon: IconName, t: string, s: string, take: () => void): Line => ({ key, icon, says: `${t}, ${s}`, body: <><b title={t}>{t}</b>{' '}<small title={s}>{s}</small></>, take })
   const line = (c: { t: string; also: string }) => !q || `${c.t} ${c.also}`.toLowerCase().split(' ').some((w) => w.startsWith(q))
   return [
     ...[...was].reverse().filter((f) => !host.files.includes(f)).map((f) => ({ f, n: fileName(f) })).filter((x) => !q || fold(x.n).includes(q)).slice(0, 30).map((x) => one('gave.' + keyed(x.f), fileIcon(x.f), x.n, 'You added this before', then(() => host.add([x.f])))),
@@ -278,7 +278,7 @@ function Commands({ at, host, keys, shut }: Part) {
   if (!found.length) return null
   return <List label="What you can do" keys={keys} shut={shut} host={host} lines={found.map(({ c, f }) => ({
     key: keyed(c.id), lead: <Pic n={c.icon} z={18} />, title: c.s.length > 60 ? c.s : undefined, says: `${c.t}, ${c.s}`, r: c.r,
-    body: <><b title={c.t}>{marked(c.t, new Set(f!.at))}</b><small title={c.s}>{c.s}</small></>,
+    body: <><b title={c.t}>{marked(c.t, new Set(f!.at))}</b>{' '}<small title={c.s}>{c.s}</small></>,
     take: () => { keep.set('menu-uses', { ...uses(), [c.id]: (uses()[c.id] ?? 0) + 1 }); c.do() },
   }))} />
 }

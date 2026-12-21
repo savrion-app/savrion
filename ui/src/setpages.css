@@ -9,7 +9,7 @@
 .side[aria-label=Settings] .nav:not(.on):hover { background: color-mix(in srgb, var(--h) 45%, transparent); color: var(--t) }
 .side[aria-label=Settings] .nav:focus-visible { background: none; color: var(--t); outline: 2px solid var(--ion); outline-offset: -2px } .side[aria-label=Settings] .nav.on:focus-visible { background: var(--h) }
 .set-find { display: flex; align-items: center; gap: var(--sp-2); min-height: 30rem; flex: none; margin: var(--sp-1) var(--sp-2) var(--sp-3); padding: 0 var(--sp-1) 0 var(--sp-3); border-radius: var(--rd-1); background: var(--r); color: var(--d); cursor: text } .set-find input { flex: 1; min-width: 0; min-height: 24px; color: var(--t) } .set-find input::placeholder { color: var(--d) } .set-find.full > .i { color: var(--s) } [data-theme=light] .side .set-find { background: var(--h) }
-.side .nav.none-of { opacity: .5 } .side .nav.hits { color: var(--t) } .side .nav.hits small { color: var(--s) }
+.side .nav.none-of { opacity: .7 } .side .nav.hits { color: var(--t) } .side .nav.hits small { color: var(--s) }
 
 /* ---------- the page and its column ---------- */
 /* The column is 660 wide. Its side padding is where ghost buttons and hovers reach past the text, so nothing overflows. */

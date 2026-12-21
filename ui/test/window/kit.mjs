@@ -38,10 +38,12 @@ export async function cdp(port, ok = () => true) {
   return { send, run, until, errors, mouse, close: () => ws.close() }
 }
 
-/// `web`: answers of our own small server, by path.
-export async function withWindow(web, use, env = {}) {
+/// `web`: answers of our own small server, by path. `seed({ data, top, bin })` runs before the window starts, can put files
+/// in its data and gives more of its surroundings.
+export async function withWindow(web, use, env = {}, seed) {
   const top = mkdtempSync(join(tmpdir(), 'savrion-window-')), data = join(top, 'data'), bin = join(top, 'bin')
   mkdirSync(data); mkdirSync(bin)
+  if (seed) env = { ...env, ...(await seed({ data, top, bin })) }
   // Never inherit a caller's WebView2 data. The launcher regression uses only our temporary main profile.
   const childEnv = { ...process.env }
   for (const key of Object.keys(childEnv)) if (key.toUpperCase() === 'WEBVIEW2_USER_DATA_FOLDER') delete childEnv[key]
@@ -72,6 +74,10 @@ export async function withWindow(web, use, env = {}) {
       pages: async () => (await (await fetch(`http://127.0.0.1:${await port('browser/pages')}/json`)).json()).filter((t) => t.type === 'page').length,
       /// What Windows draws of the whole window, with the page in it.
       shot: (file) => py('shot', p.pid, file),
+      /// Ids of the engines that this test started (from its own copy of the program).
+      engines: () => JSON.parse(py('engines', data)),
+      /// Pauses (`suspend`) or goes on with (`resume`) a process of this test, by its id.
+      pause: (pid, how = 'suspend') => py(how, data, pid),
       /// Bytes of the processes of one of the two browsers.
       memory: (folder) => JSON.parse(py('memory', join(data, folder))),
       outside: () => { try { return readFileSync(join(data, 'outside.txt'), 'utf8') } catch { return '' } },

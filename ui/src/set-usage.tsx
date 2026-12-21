@@ -25,7 +25,7 @@ function Plan({ a }: { a: Seen }) {
   return <div className="plan">
     <Whose a={a} />
     <div className={`plan-m ${m.tone}`} title={m.line}><Meter p={m.pct} z={36} tone={m.tone}>{m.pct}%</Meter>
-      <div><b>{limitHead(m, main)}</b>{end > 0 && span ? <><div className="when" aria-hidden><i style={{ left: at(now), right: `calc(100% - ${at(out ?? end)})` }} />{out && <u style={{ left: at(out) }} />}<s style={{ left: at(now) }} /></div><small title={`${clock(new Date(from).toISOString())} to ${clock(main.resets!)}`}><span>{main.name}</span></small></> : <small><span>{main.name}</span></small>}</div></div>
+      <div>{m.pct > 0 && m.pct < 100 && !limitHead(m, main).includes(`${m.pct}%`) && <span className="hidden">{m.pct}% used. </span>}<b>{limitHead(m, main)}</b>{end > 0 && span ? <><div className="when" aria-hidden><i style={{ left: at(now), right: `calc(100% - ${at(out ?? end)})` }} />{out && <u style={{ left: at(out) }} />}<s style={{ left: at(now) }} /></div><small title={`${clock(new Date(from).toISOString())} to ${clock(main.resets!)}`}><span>{main.name}</span></small></> : <small><span>{main.name}</span></small>}</div></div>
     <div className="plan-r">{rest.map((l) => { const o = limitNow(k, l); return <div key={l.name} className={o.tone} title={o.line}><Meter p={o.pct} z={16} tone={o.tone} /><span><b>{o.pct}% <i>{l.name}</i></b>{l.resets && <small>starts again {clock(l.resets)}</small>}</span></div> })}</div></div>
 }
 
