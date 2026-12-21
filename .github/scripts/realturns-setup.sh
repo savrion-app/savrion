@@ -286,11 +286,15 @@ model_list:
     litellm_params:
       model: ollama_chat/$MODEL
       api_base: $api
+# Only on this runner, on 127.0.0.1, for this one job.
+general_settings:
+  dangerously_permit_weak_or_unset_master_key: true
 YAML
     nohup "$bin/litellm" --config "$RUNNER_TEMP/litellm.yaml" --host 127.0.0.1 --port 4000 >"$RUNNER_TEMP/litellm.log" 2>&1 &
     disown || true
     for _ in $(seq 90); do curl -sf http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
     echo
+    curl -sf http://127.0.0.1:4000/health/liveliness || { tail -30 "$RUNNER_TEMP/litellm.log"; exit 1; }
     mkdir -p "$HOME/.gemini"
     cat > "$HOME/.gemini/settings.json" <<JSON
 { "security": { "auth": { "selectedType": "gemini-api-key" }, "folderTrust": { "enabled": false } },

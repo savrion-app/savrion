@@ -8,6 +8,10 @@ on:
   push:
     branches: [test/realturns]
 
+concurrency:
+  group: realturns
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -61,8 +65,6 @@ jobs:
         # on Linux; opencode, goose, qwen, kimi, cline, aider and vibe on Windows. macOS arm64 runners were short.
         os: [ubuntu-latest]
         agent: [gemini]
-        include:
-          - { os: macos-latest, agent: goose }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
