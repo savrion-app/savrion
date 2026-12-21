@@ -64,7 +64,9 @@ export async function withWindow(web, use, env = {}, seed) {
     let text = ''; try { text = readFileSync(said, 'utf8').trim().slice(-1500) } catch { /* nothing */ }
     return `the window ${p.exitCode === null ? 'still runs' : `ended with ${p.exitCode}`}; ${folder}: ${list(join(data, folder))}; crash reports: ${list(join(data, folder, 'EBWebView/Crashpad/reports'), 1)}; it said: ${text || 'nothing'}`
   }
-  const port = async (folder) => { const f = join(data, folder, 'EBWebView/DevToolsActivePort'); for (const t = Date.now(); !existsSync(f) || !readFileSync(f, 'utf8'); await sleep(30)) if (Date.now() - t > 40_000) throw new Error(`no port in ${folder}: ${why(folder)}`); return +readFileSync(f, 'utf8').split('\n')[0] }
+  // WebView2 can still hold the file while it writes it: then it is not there yet.
+  const read = (f) => { try { return readFileSync(f, 'utf8') } catch (e) { if (['ENOENT', 'EBUSY', 'EPERM'].includes(e.code)) return ''; throw e } }
+  const port = async (folder) => { const f = join(data, folder, 'EBWebView/DevToolsActivePort'); let text; for (const t = Date.now(); !(text = read(f)); await sleep(30)) if (Date.now() - t > 40_000) throw new Error(`no port in ${folder}: ${why(folder)}`); return +text.split('\n')[0] }
   try {
     const main = await cdp(await port('webview')); await main.send('Emulation.setFocusEmulationEnabled', { enabled: true })
     await main.until(`document.querySelector('textarea')`, 'the start screen', 40_000).catch(async (e) => { throw new Error(e.message + ': ' + (await main.run('location.href + " " + document.body.innerText.slice(0, 900)')) + main.errors.join()) })
