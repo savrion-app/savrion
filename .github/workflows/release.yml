@@ -218,8 +218,8 @@ jobs:
           exit "$status"
 
   # No checkout, build tools or execution of downloaded files in this job.
-  # Only runs from main or a tag get signed provenance. A manual run from any other branch still builds and keeps the
-  # artifact, but it isn't attested, so it can't pass `gh attestation verify` as an official build.
+  # Only runs from main or a tag on a commit of main get signed provenance. A manual run from any other branch still builds
+  # and keeps the artifact, but it isn't attested, so it can't pass `gh attestation verify` as an official build.
   provenance:
     name: Verify the tested installer and record where it was built
     needs: build
@@ -231,6 +231,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # Anyone who may push a tag could otherwise get provenance for a commit that was never merged. Asked of GitHub, as
+      # this job has no checkout: `behind` or `identical` means the commit is in the history of main.
+      - name: A tag only counts on a commit of main
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          if [[ $status != identical && $status != behind ]]; then
+            echo "::error::$GITHUB_REF_NAME points to $GITHUB_SHA, which isn't on main ($status). Nothing was attested."
+            exit 1
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact }}
