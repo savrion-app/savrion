@@ -35,14 +35,37 @@ function rust() {
     return JSON.parse(r.stdout)
   }
   const used = new Map()
+  // A package that is both a dev-dependency and a dependency for another system stays in the filtered list, with that
+  // system's cfg. Check the cfg against the target, so only what is built into the app counts.
+  const holds = (target) => {
+    const r = spawnSync('rustc', ['--print', 'cfg', '--target', target], { cwd: root, encoding: 'utf8', windowsHide: true })
+    if (r.status !== 0) throw new Error(`rustc --print cfg failed:\n${r.stderr}`)
+    const set = new Set(r.stdout.split(/\r?\n/).filter(Boolean))
+    const test = (e) => {
+      e = e.trim()
+      const call = /^(all|any|not)\((.*)\)$/s.exec(e)
+      if (!call) return set.has(e.replace(/\s*=\s*/, '='))
+      const parts = [], text = call[2]
+      let depth = 0, from = 0
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] === '(') depth++
+        else if (text[i] === ')') depth--
+        else if (text[i] === ',' && depth === 0) { parts.push(text.slice(from, i)); from = i + 1 }
+      }
+      if (text.slice(from).trim()) parts.push(text.slice(from))
+      if (call[1] === 'not') return !test(parts[0])
+      return call[1] === 'all' ? parts.every(test) : parts.some(test)
+    }
+    return (spec) => spec === null || (/^cfg\((.*)\)$/s.test(spec) ? test(/^cfg\((.*)\)$/s.exec(spec)[1]) : spec === target)
+  }
   const walk = (target, place) => {
-    const m = read('--filter-platform', target), nodes = new Map(m.resolve.nodes.map((n) => [n.id, n]))
+    const m = read('--filter-platform', target), nodes = new Map(m.resolve.nodes.map((n) => [n.id, n])), on = holds(target)
     const seen = new Set(), next = m.workspace_members.slice()
     while (next.length) {
       const id = next.pop()
       if (seen.has(id)) continue
       seen.add(id)
-      next.push(...nodes.get(id).deps.filter((d) => d.dep_kinds.some((k) => k.kind === null)).map((d) => d.pkg))
+      next.push(...nodes.get(id).deps.filter((d) => d.dep_kinds.some((k) => k.kind === null && on(k.target))).map((d) => d.pkg))
     }
     for (const id of seen) used.set(id, Math.min(place, used.get(id) ?? 2))
   }
