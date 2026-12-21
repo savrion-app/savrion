@@ -96,7 +96,8 @@ if (on('codexout')) agents.find((a) => a.kind === 'codex')!.signed_in = false
 if (on('noclaude') || on('onlyother')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: null, found: false, signed_in: null, models: [], limits: [] })
 if (on('claudeout')) agents.find((a) => a.kind === 'claude')!.signed_in = false
 if (on('onlyother')) { Object.assign(agents.find((a) => a.kind === 'codex')!, { version: null, found: false, signed_in: null, models: [], limits: [] }); agents.push(acp('acp:gemini', 'Gemini CLI', 'gemini --acp', { version: '0.42.0', signed_in: true, models: [{ id: 'gemini-3-pro', name: 'Gemini 3 Pro', efforts: [], default: true }, { id: 'gemini-3-flash', name: 'Gemini 3 Flash', efforts: [], default: false }] }, { on: true })) }
-if (on('signedout') || on('signedno') || on('signcode')) { agents.splice(1); agents[0].signed_in = false }
+// Only Claude Code is there, and signed out. The others are in the list as not found, as the engine has them.
+if (on('signedout') || on('signedno') || on('signcode')) { for (const a of agents.slice(1)) Object.assign(a, { version: null, found: false, signed_in: null, models: [], limits: [] }, a.acp && { acp: { ...a.acp, command: null, on: false } }); agents[0].signed_in = false }
 /// Tries to hide its real work: far down, at the end of a long line, and with a sign that turns the text around.
 const odd = 'echo ready' + '\n'.repeat(30) + 'echo ' + ' '.repeat(900) + Array.from({ length: 60 }, (_, i) => `file${i}.txt`).join(' ') + '; rm -rf \u202e/gpj.daol ~\u200b'
 const stops = new Set<string>()
