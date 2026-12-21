@@ -392,6 +392,8 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 ## Plugins: skills, tool servers and plugins of the agents
 - Live authentication with tool servers has not been tested. Connection status depends on what the agent reports.
 - Only tool servers can be added. A skill or a plugin from a link isn't built.
+- The page of one shows its version, who made it, where it comes from, what a plugin brings by name and the tools of a server only in the demo (`ui/src/demo-plugmore.ts`). The engine doesn't read them yet: it would need the `version`, `author` and parts of `plugin.json`, the names and descriptions of the skills and commands in a plugin, and the tool list from a server's `tools/list` when it is checked. Until then the real app leaves those rows out.
+- The commands under "To remove it" (`claude plugin uninstall`, `claude mcp remove`, `codex mcp remove`) weren't run against current versions of the agents.
 - There is no catalogue to browse. The Find more part of the screen (Fits this project, Popular) exists only in the demo, with example data; the engine would need a source for it, see the README of the design.
 - A skill or a server that both agents have has one switch for both. A switch for one agent needs `agent` in `plugins.switch`.
 - Logos are only there for about 60 known services, matched by name or address. A logo of the server itself (its favicon) isn't fetched.

@@ -22,6 +22,7 @@ type Offer = import('./demo-catalog').Offer
 const mem: { page: PlugPage | null; at: Id | null; tab: Tab; top: number; from: string | null } = { page: null, at: null, tab: 'all', top: 0, from: null }
 // Demo mode only: the real app has no catalogue to read.
 const demoCatalog = import.meta.env.MODE === 'demo' ? () => import('./demo-catalog').then((x) => x.catalog) : null
+const demoMore = import.meta.env.MODE === 'demo' ? () => import('./demo-plugmore').then((x) => x.more) : null
 const FEW = 8
 const tabs: [Tab, string][] = [['all', 'All'], ['server', 'MCP servers'], ['plugin', 'Plugins'], ['skill', 'Skills']]
 const notes: Record<PlugKind, string> = {
@@ -157,64 +158,108 @@ function Discover({ offers, items, act, project }: { offers: Offer[]; items: m.I
 
 // ---------- the page of one
 
-function Detail({ it, items, act }: { it: m.Item; items: m.Item[]; act: Act }) {
+/// A group of the page, as in Settings: a grey heading, then rows split by hairlines.
+const Sec = ({ t, act, children }: { t: string; act?: ReactNode; children: ReactNode }) => <section className="pl-sec" aria-label={t}><div className="pl-sh"><h3>{t}</h3>{act}</div>{children}</section>
+/// A row: what it is on the left, in two lines, and a value or a control on the right.
+const Ln = ({ t, note, children, open, kv }: { t: ReactNode; note?: ReactNode; children?: ReactNode; open?: () => void; kv?: boolean }) => {
+  const inside = <><span className="pl-lt"><b>{t}</b>{note && <small>{note}</small>}</span>{children}{open && <Icon n="chevron-right" z={14} className="pl-go" />}</>
+  return open ? <button type="button" className={cx('pl-ln to', kv && 'kv')} onClick={open}>{inside}</button> : <div className={cx('pl-ln', kv && 'kv')}>{inside}</div>
+}
+const FEW_TOOLS = 8
+
+function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Act; more?: m.More }) {
   const ag = m.agentsOf(it), sw = m.switchable(it), runs = m.runsOf(it), names = m.namesOf(it), busy = act.busy.has(it.key), on = m.itemOn(it), name = shownName(it.name)
+  const [allTools, setAllTools] = useState(false)
   const inner = it.kind === 'plugin' ? items.filter((x) => x.kind !== 'plugin' && x.parts.some((p) => p.of.some((o) => o.from.is === 'plugin' && o.from.name.toLowerCase() === it.name.toLowerCase()))) : []
   const from = it.parts.flatMap((p) => p.of).find((o) => o.from.is === 'plugin')?.from, parent = from?.is === 'plugin' ? items.find((x) => x.kind === 'plugin' && x.name.toLowerCase() === from.name.toLowerCase()) : undefined
   const is = m.issue(it), po = is ? it.parts.flatMap(m.live).find((o) => o.seen?.state.is === is) : undefined, problem = po?.seen ? { o: po, s: po.seen.state } : undefined
   const missing = (['claude', 'codex'] as AgentKind[]).filter((a) => !ag.includes(a))
   const why = [...new Set(it.parts.flatMap((p) => p.of.flatMap((o) => (o.stuck ? [o.stuck] : []))))], here = act.project && it.parts.some((p) => p.here !== null) && sw.length > 0
-  const Mini = ({ x }: { x: m.Item }) => <button type="button" className="pl-mini" onClick={() => act.open(x)}><PlugIcon name={x.name} z={24} /><b>{shownName(x.name)}</b><small>{m.kindWord[x.kind][0]}</small><Icon n="chevron-right" z={14} className="dim" /></button>
+  const waits = act.pending.has(it.key), p = act.pending.get(it.key), shownOn = typeof p === 'boolean' ? p : on
+  const asks = m.asks(it), state = m.stateOf(it), online = runs.filter((r) => /^https?:/.test(r)), local = runs.filter((r) => !/^https?:/.test(r))
+  const account = it.parts.some((x) => x.of.some((o) => o.from.is === 'account')), host = (r: string) => { try { return new URL(r).hostname } catch { return r } }
+  const checkable = it.kind === 'server' && it.parts.some((x) => m.live(x).some((o) => o.from.is !== 'account'))
+  const where = act.project ? ` in ${act.where}` : ''
+
+  // The one thing to do here.
+  const primary = asks && asks !== 'no' && act.project ? <B k="pri" icon="eye" aria-haspopup="dialog" onClick={act.look}>Look at it</B>
+    : sw.length ? <B k={shownOn ? 'def' : 'pri'} off={waits} aria-label={`${shownOn ? 'Turn off' : 'Turn on'} ${name}${where}`} onClick={() => act.turn(it.key, sw, !shownOn)}>{waits ? (shownOn ? 'Turning on' : 'Turning off') : shownOn ? 'Turn off' : 'Turn on'}</B>
+      : null
+  const status = sw.length ? (shownOn ? (state.t.startsWith('Only in') ? state.t : 'On') : 'Off') + where : state.t
+
+  // What it can do: by name when that is known, else what is in your list, else the count.
+  const does: { name: string; about: string; kind: string; x?: m.Item }[] = it.kind === 'plugin'
+    ? more?.does?.map((d) => ({ name: d.kind === 'command' ? `/${d.name}` : d.name, about: d.about, kind: m.doesWord[d.kind], x: inner.find((x) => x.name.toLowerCase() === d.name.toLowerCase()) }))
+      ?? inner.map((x) => ({ name: shownName(x.name), about: shownName(x.about), kind: m.kindWord[x.kind][0], x }))
+    : []
+  const tools = more?.tools ?? [], shownTools = allTools || tools.length <= FEW_TOOLS + 2 ? tools : tools.slice(0, FEW_TOOLS)
+  // What of a plugin runs as a program: its MCP servers and hooks.
+  const n = (k: m.Does['kind']) => more?.does?.filter((d) => d.kind === k).length ?? it.brings.filter((b) => b.includes(k)).reduce((a, b) => a + (parseInt(b) || 1), 0)
+  const progs = [n('server') && `Its ${n('server') > 1 ? 'MCP servers' : 'MCP server'}`, n('hook') && `its ${n('hook') > 1 ? 'hooks' : 'hook'}`].filter(Boolean).join(' and ').replace(/^its/, 'Its')
+  const canDo = does.length > 0 || tools.length > 0 || it.kind === 'skill' || (it.kind === 'plugin' && it.brings.length > 0)
+
+  const gone = m.removeHow(it)
   return <div className="pl-det" data-plug={it.parts[0].id} data-key={it.key}>
     <header className="pl-hero">
-      <PlugIcon name={it.name} runs={runs} z={56} />
-      <div className="pl-ht"><h2>{name}</h2><p>{m.kindWord[it.kind][0]} · {m.sources(it).join(', ')}</p>{it.about && <p className="pl-about">{shownName(it.about)}</p>}</div>
-      {sw.length > 0 && <span className="pl-hs"><span aria-hidden>{on ? (m.stateOf(it).t.startsWith('Only in') ? m.stateOf(it).t : 'On') : 'Off'}{act.project ? ` · ${act.where}` : ''}</span><ItemSwitch it={it} act={act} /></span>}
+      <PlugIcon name={it.name} runs={runs} z={48} />
+      <div className="pl-ht">
+        <h2>{name}</h2>
+        <p className="pl-meta">{[m.kindWord[it.kind][0], more?.maker && `by ${more.maker}`, status].filter(Boolean).join(' · ')}</p>
+        {it.about && <p className="pl-about">{shownName(m.mcp(it.about))}</p>}
+      </div>
+      {primary && <span className="pl-do">{primary}</span>}
     </header>
     <Failed f={act.failed.get(it.key)} name={name} />
     {problem && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.words[problem.s.is]}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(problem.s.why) : problem.o.stuck ? 'Sign in at Claude, in the settings of your account.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
-      {problem.s.is === 'sign_in' && !problem.o.stuck ? <B icon="copy" onClick={() => copy((problem.s as { how: string }).how)}>Copy the command</B> : <B icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B>}</div>}
-    <div className="pl-cols">
-      <div className="pl-main">
-        <section aria-label="Works in"><h3>Works in</h3>
-          {ag.map((a) => {
-            const f = m.forAgent(it, a), own = it.parts.length > 1 && m.free(f.part).length > 0, key = `${it.key}>${a}`, p = act.pending.get(key)
-            // Below the name only what the right side doesn't say already: "On" or "Off" alone is there.
-            const sub = [f.why === 'On' || f.why === 'Off' ? '' : f.why, f.o.from.is !== 'you' ? m.fromOf(f.o) : ''].filter(Boolean).join(' · ')
-            return <div key={a} className="pl-agent"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b>{sub && <small>{sub}</small>}</span>
-              {own ? <span className={cx('pl-sw', act.pending.has(key) && 'wait')} aria-busy={act.pending.has(key) || undefined}><Switch label={`${name} in ${m.nameOf(a)}`} on={typeof p === 'boolean' ? p : m.isOn(f.part)} set={(to) => act.turn(key, [f.part], to)} /></span> : <span className={cx('pl-pill', f.on && 'on')}>{f.on && <Icon n="check" z={12} />}{f.on ? 'On' : 'Off'}</span>}
-              <Failed f={act.failed.get(key)} name={`${name} in ${m.nameOf(a)}`} /></div>
-          })}
-          {missing.map((a) => <div key={a} className="pl-agent none"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b><small>{it.kind === 'server' ? 'Doesn’t have it. Add it from a link to give it to both' : `Doesn’t have this ${m.kindWord[it.kind][0].toLowerCase()}`}</small></span><span className="pl-pill">Not there</span></div>)}
-          {ag.length > 1 && it.parts.length === 1 && sw.length > 0 && <p className="pl-note">One switch for both agents: Savrion can’t give it to one of them only yet.</p>}
-          {why.map((w) => <p key={w} className="pl-note">{w}</p>)}
-        </section>
-        {it.kind === 'server' && <section aria-label="Connection"><h3>Connection</h3>
-          {runs.map((r) => <div key={r} className="pl-code"><code>{shown(r)}</code><B k="gho" h={26} icon="copy" lab="Copy" onClick={() => copy(r)} /></div>)}
-          {names.length > 0 && <p className="pl-names">Gets {names.map((n) => <code key={n}>{shownName(n)}</code>)} from this computer. Savrion keeps only the names.</p>}
-          {it.parts.flatMap((p) => p.of).filter((o) => o.seen).map((o) => { const s = o.seen!.state; return <div key={o.agent} className="pl-seen"><Mark s={s.is === 'works' ? 'ready' : s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.nameOf(o.agent)}</b> {m.words[s.is]}{s.is === 'failed' && `: ${shownName(s.why).replace(/\.$/, '')}`}, {seenAt(o.seen!.at)}
-            {s.is === 'sign_in' && problem?.o !== o && <span className="pl-how">{o.stuck ? 'Sign in at Claude.' : <>Type <code>{shown(s.how)}</code> in a terminal <B k="gho" h={24} icon="copy" lab="Copy the command" onClick={() => copy(s.how)} /></>}</span>}</span></div> })}
-          {!it.parts.some((p) => p.of.some((o) => o.seen)) && <p className="pl-note">Not checked yet. It’s checked when an agent starts it, or when you press Check now.</p>}
-          {it.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')) && <span className="pl-acts"><B icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B></span>}
-        </section>}
-        {it.kind === 'plugin' && <section aria-label="Comes with"><h3>Comes with</h3>{it.brings.length > 0 && <p className="pl-note">{m.mcp(it.brings.join(' and '))}.{inner.length ? (inner.length >= it.brings.reduce((n, b) => n + (parseInt(b) || 1), 0) ? ' All of them are in your list:' : ` ${inner.length} of them ${inner.length === 1 ? 'is' : 'are'} in your list:`) : ''}</p>}{inner.map((x) => <Mini key={x.key} x={x} />)}</section>}
-        {parent && <section aria-label="Part of"><h3>Part of</h3><Mini x={parent} /><p className="pl-note">Switch the plugin off to leave it out.</p></section>}
-      </div>
-      <aside className="pl-about-c" aria-label="About">
-        <h3>About</h3>
-        <dl>
-          <dt><Icon n="component" z={14} />Kind</dt><dd>{m.kindWord[it.kind][0]}</dd>
-          <dt><Icon n="folder" z={14} />From</dt><dd>{m.sources(it).join(', ')}</dd>
-          <dt><Icon n="layers" z={14} />Where</dt><dd>{act.project ? (here ? `Only in ${act.where}` : `${act.where}, as everywhere`) : 'Every project'}</dd>
-          {it.kind === 'server' && runs.length > 0 && <><dt><Icon n={runs.some((r) => /^https?:/.test(r)) ? 'globe' : 'monitor'} z={14} />Runs</dt><dd>{runs.some((r) => /^https?:/.test(r)) ? 'Online' : 'On this computer'}</dd></>}
-        </dl>
-        <span className="pl-acts">
-          {here && <B k="gho" icon="undo-2" onClick={() => act.turn(it.key, sw, null)}>Same as everywhere</B>}
-          {act.project && it.parts.some((p) => p.of.some((o) => o.brought)) && <B icon="eye" aria-haspopup="dialog" onClick={act.look}>{m.asks(it) ? 'Look at it' : 'What this project brings'}</B>}
-          {it.added && <B k="gho" icon="trash" onClick={() => act.remove(it)}>Take it out</B>}
-        </span>
-      </aside>
-    </div>
+      {problem.s.is === 'sign_in' && !problem.o.stuck ? <B k="gho" icon="copy" onClick={() => copy((problem.s as { how: string }).how)}>Copy the command</B> : <B k="gho" icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B>}</div>}
+
+    {canDo && <Sec t="What it can do">
+      {it.kind === 'skill' && <Ln t={<>Type <code>/{shownName(it.name)}</code> in a message</>} note="Agents also use it by themselves when it fits the task." />}
+      {does.map((d) => <Ln key={d.name} t={d.name} note={d.about || undefined} open={d.x ? () => act.open(d.x!) : undefined}><span className="pl-v">{d.kind}</span></Ln>)}
+      {!does.length && it.kind === 'plugin' && <Ln t={m.mcp(it.brings.join(' and '))} note="Their names show here when they are in your list." />}
+      {tools.length > 0 && <div className="pl-tools"><p>{tools.length} tools that agents can call</p><span>{shownTools.map((t) => <code key={t}>{shownName(t)}</code>)}{shownTools.length < tools.length && <B k="gho" h={24} onClick={() => setAllTools(true)}>{tools.length - shownTools.length} more</B>}</span></div>}
+    </Sec>}
+
+    <Sec t="Works in" act={checkable && !(problem && !(problem.s.is === 'sign_in' && !problem.o.stuck)) ? <B k="gho" h={26} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B> : undefined}>
+      {ag.map((a) => {
+        const f = m.forAgent(it, a), own = it.parts.length > 1 && m.free(f.part).length > 0, key = `${it.key}>${a}`, pa = act.pending.get(key), o = f.o, seen = o.seen
+        // Below the name only what the right side doesn't say already.
+        const sub = [f.why === 'On' || f.why === 'Off' || f.why === 'Always on' || f.why === 'With its plugin' ? '' : f.why, seen ? `${m.words[seen.state.is]}, checked ${seenAt(seen.at)}` : it.kind === 'server' && f.on ? 'Not checked yet' : ''].filter(Boolean).join(' · ')
+        return <div key={a} className="pl-agent"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b>{sub && <small>{seen && <Mark s={seen.state.is === 'works' ? 'ready' : seen.state.is === 'failed' ? 'fail' : 'warn'} z={12} />}{sub}</small>}</span>
+          {own ? <span className={cx('pl-sw', act.pending.has(key) && 'wait')} aria-busy={act.pending.has(key) || undefined}><Switch label={`${name} in ${m.nameOf(a)}`} on={typeof pa === 'boolean' ? pa : m.isOn(f.part)} set={(to) => act.turn(key, [f.part], to)} /></span> : <span className="pl-v">{f.on ? (f.why === 'Always on' || f.why === 'With its plugin' ? f.why : 'On') : 'Off'}</span>}
+          <Failed f={act.failed.get(key)} name={`${name} in ${m.nameOf(a)}`} /></div>
+      })}
+      {missing.map((a) => <div key={a} className="pl-agent none"><AgentLogo a={a} z={20} /><span><b>{m.nameOf(a)}</b><small>{it.kind === 'server' && runs.length ? 'Add it from a link to give it to both' : `Doesn’t have this ${m.kindWord[it.kind][0].toLowerCase()}`}</small></span><span className="pl-v">Not added</span></div>)}
+      {ag.length > 1 && it.parts.length === 1 && sw.length > 0 && <p className="pl-note">One switch for both agents: Savrion can’t give it to one of them only yet.</p>}
+      {why.map((w) => <p key={w} className="pl-note">{w}</p>)}
+    </Sec>
+
+    <Sec t="What it can reach">
+      {local.length > 0 && <Ln t="Runs on this computer" note="With your rights: your files, your programs and the internet. Keep it only if you trust who made it." />}
+      {online.map((r) => <Ln key={r} t={`Connects to ${host(r)}`} note="What an agent asks it goes to that website, and the answers come back into the chat." />)}
+      {account && <Ln t="Online, through your Claude account" note="What an agent asks it goes through Claude to that service." />}
+      {it.kind === 'skill' && <Ln t="Only text that agents read" note="It goes to the model with your messages. Anything it tells an agent to run still follows your permissions." />}
+      {it.kind === 'plugin' && (progs ? <Ln t="Runs programs on this computer" note={`${progs} run${/ and |s$/.test(progs) ? '' : 's'} with your rights: your files, your programs and the internet. The rest is text that goes to the model with your messages.`} />
+        : <Ln t="Only text that agents read" note="It goes to the model with your messages. Anything it tells an agent to run still follows your permissions." />)}
+      {names.length > 0 && <Ln t={<>Reads {names.map((n, i) => <span key={n}>{i > 0 && ', '}<code>{shownName(n)}</code></span>)}</>} note="From this computer when it starts. Savrion keeps only the names." />}
+      <Ln t="Permissions" note={it.kind === 'server' ? 'Whether agents ask you before they use its tools' : 'What agents may do without asking you'} open={() => go({ at: 'settings', page: 'allowed' })} />
+    </Sec>
+
+    <Sec t="Version and source">
+      {more?.version && <Ln t="Version" kv><span className="pl-v">{more.version}</span></Ln>}
+      {more?.maker && <Ln t="Made by" kv><span className="pl-v">{more.maker}</span></Ln>}
+      {more?.from && <Ln t="Comes from" kv><span className="pl-v">{more.from}</span></Ln>}
+      {parent ? <Ln t="Part of" kv open={() => act.open(parent)}><span className="pl-v">{shownName(parent.name)}</span></Ln>
+        : <Ln t="Set up in" kv><span className="pl-v">{m.setUpIn(it).join(', ')}</span></Ln>}
+      {sw.length > 0 && <Ln t="Counts in" kv note={here ? 'Other projects follow what you choose for everywhere.' : undefined}><span className="pl-v">{act.project ? (here ? `Only in ${act.where}` : `${act.where}, as everywhere`) : 'Every project'}</span>{here && <B k="gho" icon="undo-2" onClick={() => act.turn(it.key, sw, null)}>Same as everywhere</B>}</Ln>}
+      {runs.map((r) => <div key={r} className="pl-ln kv pl-code"><span className="pl-lt"><b>{/^https?:/.test(r) ? 'Address' : 'Starts with'}</b><code>{shown(r)}</code></span><B k="gho" h={26} icon="copy" lab="Copy" onClick={() => copy(r)} /></div>)}
+      {act.project && it.parts.some((x) => x.of.some((o) => o.brought)) && !(asks && asks !== 'no') && <Ln t="What this project brings" open={act.look} />}
+    </Sec>
+
+    <footer className="pl-end">
+      {it.added ? <><B k="gho" icon="trash" onClick={() => act.remove(it)}>Remove</B><small>Added in Savrion. You can undo it right after.</small></>
+        : gone && <><small>{gone.t}</small>{gone.run && <span className="pl-run2"><code>{gone.run}</code><B k="gho" h={24} icon="copy" lab="Copy the command" onClick={() => copy(gone.run!)} /></span>}</>}
+    </footer>
   </div>
 }
 /// Back where you came from on this screen, else to the list.
@@ -274,7 +319,8 @@ export function Plugins({ item }: { item?: string }) {
   const [menu, setMenu] = useState<{ x: number; y: number; it: m.Item } | null>(null), [offers, setOffers] = useState<Offer[]>([])
   const now = useRef(0), shownFor = useRef(project), box = useRef<HTMLDivElement>(null), find = useRef<HTMLInputElement>(null)
   shownFor.current = project; mem.at = at; mem.tab = tab
-  useEffect(() => { void demoCatalog?.().then(setOffers) }, [])
+  const [more, setMore] = useState<Record<string, m.More>>({})
+  useEffect(() => { void demoCatalog?.().then(setOffers); void demoMore?.().then(setMore) }, [])
   // A switch can move between Needs attention and its group after a change.
   const focused = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
@@ -324,7 +370,7 @@ export function Plugins({ item }: { item?: string }) {
   }
   const remove = async (x: m.Item) => {
     const id = x.parts.find((p) => p.added)?.id, name = shownName(x.name); if (!id) return
-    if (await put(() => ask({ cmd: 'plugins.remove', args: { id, project } }))) { say(`${name} is taken out`, { undo: () => void put(() => ask({ cmd: 'plugins.back', args: { id, project } })) }); if (item) back() }
+    if (await put(() => ask({ cmd: 'plugins.remove', args: { id, project } }))) { say(`${name} is removed`, { undo: () => void put(() => ask({ cmd: 'plugins.back', args: { id, project } })) }); if (item) back() }
   }
   const open = (x: m.Item) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = x.key } go({ at: 'plugins', item: x.key }) }
   const act: Act = {
@@ -349,11 +395,11 @@ export function Plugins({ item }: { item?: string }) {
   const menuItems = (x: m.Item): MenuItem[] => {
     const sw = m.switchable(x), on = m.itemOn(x), runs = m.runsOf(x)
     return [{ t: 'Open', icon: 'chevron-right', do: () => open(x) },
-      ...(sw.length ? [{ t: on ? 'Switch off' : 'Switch on', r: project ? `in ${where}` : 'everywhere', icon: on ? 'pause' : 'play', do: () => act.turn(x.key, sw, !on) } as const] : []),
+      ...(sw.length ? [{ t: on ? 'Turn off' : 'Turn on', r: project ? `in ${where}` : 'everywhere', icon: on ? 'pause' : 'play', do: () => act.turn(x.key, sw, !on) } as const] : []),
       ...(x.kind === 'server' && x.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')) ? [{ t: 'Check now', icon: 'refresh-cw', do: () => act.check([x]) } as const] : []),
       ...(runs.length ? [{ t: 'Copy the command', icon: 'copy', do: () => copy(runs[0]) } as const] : []),
       { t: 'Copy the name', icon: 'copy', do: () => copy(x.name) },
-      ...(x.added ? [null, { t: 'Take it out', icon: 'trash', red: true, do: () => act.remove(x) } as const] : [])]
+      ...(x.added ? [null, { t: 'Remove', icon: 'trash', red: true, do: () => act.remove(x) } as const] : [])]
   }
   const scopeButton = <span className="drop down"><B k="gho" aria-label={`Where the switches count: ${project ? where : 'Everywhere'}`} aria-haspopup="menu" aria-expanded={scope} data-opens={scope ? 'on' : undefined} icon={project ? 'folder-git-2' : 'layers'} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setScope(!scope)}><span className="pl-w" title={where}>{project ? where : 'Everywhere'}</span></B>
     {scope && <Menu className="end" label="Where the switches count" close={() => setScope(false)} items={[{ t: 'Everywhere', sub: 'Every project that says nothing else', radio: true, on: !project, do: () => setAt(null) }, null, ...projects.map((p) => ({ t: shownName(p.name), radio: true, on: p.id === project, do: () => setAt(p.id) }))]} />}</span>
@@ -361,7 +407,7 @@ export function Plugins({ item }: { item?: string }) {
 
   let body: ReactNode
   if (!page) body = bad ? <div className="pl-none" role="alert"><span className="pl-ti"><Icon n="triangle-alert" z={18} /></span><b>The list couldn’t be read</b><p>{bad.text}</p><B onClick={read}>Try again</B></div> : <div className="pl-wait" role="status" aria-label="Reading what Claude Code and Codex have">{[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>
-  else if (item) body = it ? <Detail key={it.key} it={it} items={items} act={act} /> : <div className="pl-none"><span className="pl-ti"><Icon n="search" z={18} /></span><b>It’s not here anymore</b><p>It was taken out, or renamed in Claude Code or Codex.</p><B icon="arrow-left" onClick={back}>All plugins</B></div>
+  else if (item) body = it ? <Detail key={it.key} it={it} items={items} act={act} more={more[it.key]} /> : <div className="pl-none"><span className="pl-ti"><Icon n="search" z={18} /></span><b>It’s not here anymore</b><p>It was removed, or renamed in Claude Code or Codex.</p><B icon="arrow-left" onClick={back}>All plugins</B></div>
   else {
     const counts = Object.fromEntries(tabs.map(([k]) => [k, ofTab(k).length]))
     body = <>
@@ -382,7 +428,7 @@ export function Plugins({ item }: { item?: string }) {
     </>
   }
   return <>
-    <TitleBar right={<>{scopeButton}<B icon="link" className="pl-addb" aria-label="Add from a link" onClick={() => setAdding('')}><span>Add from a link</span></B></>}>{title}</TitleBar>
+    <TitleBar right={<>{scopeButton}{!item && <B icon="link" className="pl-addb" aria-label="Add from a link" onClick={() => setAdding('')}><span>Add from a link</span></B>}</>}>{title}</TitleBar>
     <div className="body"><div ref={box} className={cx('pl-screen', item && 'one')} tabIndex={-1} onKeyDown={keys}><div className="pl-in">{body}</div></div></div>
     {menu && <Menu className="at" style={{ left: menu.x, top: menu.y }} label={shownName(menu.it.name)} head={<div className="menu-h">{shownName(menu.it.name)}</div>} items={menuItems(menu.it)} close={() => setMenu(null)} />}
     {adding !== null && <Add first={adding} close={() => setAdding(null)} act={act} />}

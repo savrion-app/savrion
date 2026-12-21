@@ -95,3 +95,33 @@ export const hay = (it: Item) => [it.name, it.about, kindWord[it.kind][0], ...so
 export const fits = (it: Item, q: string) => !q || hay(it).includes(q.toLowerCase())
 /// Text that could be added with Add from a link: an address, or a command that starts a tool server.
 export const linkish = (q: string) => /^https?:\/\/\S+$/.test(q.trim()) || /^(npx|uvx|node|docker|claude mcp add|codex mcp add) \S/.test(q.trim())
+
+// ---------- the page of one
+
+/// What the engine doesn't send yet. Each part is shown only when it is known.
+export type Does = { kind: 'skill' | 'command' | 'server' | 'hook' | 'agent'; name: string; about: string }
+export type More = { version?: string; maker?: string; from?: string; does?: Does[]; tools?: string[] }
+export const doesWord: Record<Does['kind'], string> = { skill: 'Skill', command: 'Command', server: 'MCP server', hook: 'Hook', agent: 'Subagent' }
+/// Where it is set up, for the page: "Your settings of Claude Code and Codex".
+export function setUpIn(it: Item): string[] {
+  const l = it.parts.flatMap((p) => p.of), by = (is: PlugOf['from']['is']) => l.filter((o) => o.from.is === is).map((o) => o.agent)
+  return [
+    by('you').length ? `Your settings of ${both(by('you'))}` : '',
+    by('project').length ? 'The folder of this project' : '',
+    ...[...new Set(l.flatMap((o) => (o.from.is === 'plugin' ? [shownName(o.from.name)] : [])))].map((n) => `The plugin ${n}`),
+    by('account').length ? 'Your Claude account' : '',
+    by('savrion').length ? 'Savrion' : '',
+    by('written').length ? `Savrion, kept in ${both(by('written'))}` : '',
+  ].filter(Boolean)
+}
+/// How to remove one that Savrion didn't add: the words, and a command to copy when there is one.
+export function removeHow(it: Item): { t: string; run?: string } | null {
+  const l = it.parts.flatMap((p) => p.of), you = l.filter((o) => o.from.is === 'you').map((o) => o.agent), name = it.name
+  if (l.some((o) => o.from.is === 'plugin')) return { t: 'To remove it, remove its plugin.' }
+  if (l.some((o) => o.from.is === 'account')) return { t: 'To remove it, go to the settings of your Claude account.' }
+  if (l.some((o) => o.from.is === 'project')) return { t: 'To remove it, take it out of the folder of this project.' }
+  if (!you.length) return null
+  if (it.kind === 'skill') return { t: `To remove it, delete its folder from the skills of ${both(you)}.` }
+  if (it.kind === 'plugin') return you.includes('claude') ? { t: `To remove it, type this in a terminal${you.includes('codex') ? ', and remove it from Codex in Codex itself' : ''}:`, run: `claude plugin uninstall ${name}` } : { t: 'To remove it, remove it in Codex itself.' }
+  return { t: `To remove it, type ${you.length > 1 ? 'these lines' : 'this'} in a terminal:`, run: you.map((a) => `${a} mcp remove ${name}`).join('\n') }
+}
