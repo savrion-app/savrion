@@ -99,7 +99,7 @@ await withEdge(async (p) => {
   await p.media({ 'prefers-reduced-motion': 'reduce' })
   await p.open('?empty&copies&speed=3')
   await until(p, () => document.body.innerText.includes('What do you want to work on?'), 'the start')
-  await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, () => document.querySelector('.box')?.innerText.includes('tidepool'), 'the folder')
+  await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, () => document.querySelector('.box-u')?.innerText.includes('tidepool'), 'the folder')
   await wait(150); await p.type('Fix the double charge'); await p.key('Enter')
   await until(p, () => /is ready|failed|asks/.test(document.querySelector('.hidden[aria-live=polite]')?.textContent ?? ''), 'a status change read out', 60_000)
   await wait(50)

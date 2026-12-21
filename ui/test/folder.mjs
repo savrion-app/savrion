@@ -23,25 +23,25 @@ await withEdge(async (p) => {
 
   await part('first', async () => {
     // Opening the app, typing and Enter. Nothing to choose, nothing to click.
-    await open('?empty&speed=8'); await sees('What do you want to work on?'); assert.equal(await p.run(`document.activeElement.tagName`), 'TEXTAREA', 'the box has the keyboard'); assert.match(await text('.box'), /No folder/)
+    await open('?empty&speed=8'); await sees('What do you want to work on?'); assert.equal(await p.run(`document.activeElement.tagName`), 'TEXTAREA', 'the box has the keyboard'); assert.match(await text('.box-u'), /No folder/)
     await p.type('Is it fine to round per line?'); await p.key('Enter'); await sees('Short answer: yes')
     const [s] = await cmds('task.start'); assert.equal(s.project, ''); assert.equal(s.works, 'alone')
     assert.deepEqual(await heads(), ['Chats']); assert.ok(!/needs you|Review|Merge|ready/i.test(await text('.chat')))
     // The rest of the app works without a project as well.
     await press('.side .nav', 'Overview'); await sees('Nothing needs you'); await sees('Done')
     await p.key('k', { ctrl: true }); await there('.find-h input'); await p.type('round'); await sees('Chats, answered'); await p.key('Escape')
-    await p.key('n', { ctrl: true }); await there('.start .box'); assert.match(await text('.box'), /No folder/)
+    await p.key('n', { ctrl: true }); await there('.start .box'); assert.match(await text('.box-u'), /No folder/)
   })
 
   await part('start', async () => {
-    await open('?full&speed=8'); await press('.side .nav', 'New task'); await there('.start .box'); assert.match(await text('.box'), /No folder/); assert.ok(!(await p.run(`!!document.querySelector('.where')`)), 'nothing about copies without a folder')
+    await open('?full&speed=8'); await press('.side .nav', 'New task'); await there('.start .box'); assert.match(await text('.box-u'), /No folder/); assert.ok(!(await p.run(`!!document.querySelector('.where')`)), 'nothing about copies without a folder')
     await p.run(`document.querySelector('[aria-label^="Folder:"]').click()`); await there('.menu.projects'); assert.equal(await p.run(`document.querySelector('.menu [aria-checked=true]').innerText.split('\\n')[0]`), 'No folder'); await press('.menu .mi', 'tidepool')
     assert.match(await text('.where'), /In the folder itself/); assert.equal(await p.run(`document.activeElement.tagName`), 'TEXTAREA', 'you can go on typing')
     await press('.where .pick', 'In the folder'); await press('.menu .mi', 'In its own copy'); await sees('then merge them')
     await p.type('Fix it'); await p.key('Enter'); await there('.chat .box:not(.waits)'); const [s] = await cmds('task.start'); assert.equal(s.works, 'copy')
     // The last choice of this project, and the last folder.
-    await p.key('n', { ctrl: true }); await there('.start .box'); assert.match(await text('.box'), /tidepool/); assert.match(await text('.where'), /In its own copy/)
-    await press('.where .pick', 'In its own'); await press('.menu .mi', 'In the folder itself'); await p.run(`dropFolder('C:\\\\Projects\\\\pool-site')`); await until(p, `document.querySelector('.box').innerText.includes('pool-site')`, 'a dropped folder is chosen')
+    await p.key('n', { ctrl: true }); await there('.start .box'); assert.match(await text('.box-u'), /tidepool/); assert.match(await text('.where'), /In its own copy/)
+    await press('.where .pick', 'In its own'); await press('.menu .mi', 'In the folder itself'); await p.run(`dropFolder('C:\\\\Projects\\\\pool-site')`); await until(p, `document.querySelector('.box-u').innerText.includes('pool-site')`, 'a dropped folder is chosen')
     assert.ok(!(await p.run(`!!document.querySelector('.box .chip')`)), 'and isn’t added as a file')
   })
 
@@ -111,7 +111,7 @@ await withEdge(async (p) => {
   })
   await part('keys', async () => {
     // With the keyboard alone: choose a folder, then where it works.
-    await open('?full&speed=8'); await p.key('n', { ctrl: true }); await there('.start .box'); await until(p, `document.activeElement.tagName === 'TEXTAREA'`, 'the box has the keyboard'); await wait(200); await p.run(`document.querySelector('.start [aria-label^="Folder:"]').focus()`); await p.key('Enter'); await there('.menu.projects'); await p.key('ArrowDown'); await p.key('Enter'); await until(p, `!document.querySelector('.box').innerText.includes('No folder')`, 'a folder')
+    await open('?full&speed=8'); await p.key('n', { ctrl: true }); await there('.start .box'); await until(p, `document.activeElement.tagName === 'TEXTAREA'`, 'the box has the keyboard'); await wait(200); await p.run(`document.querySelector('.start [aria-label^="Folder:"]').focus()`); await p.key('Enter'); await there('.menu.projects'); await p.key('ArrowDown'); await p.key('Enter'); await until(p, `!document.querySelector('.box-u').innerText.includes('No folder')`, 'a folder')
     await wait(100); await p.type('Why is it slow?'); await p.key('Enter'); await there('.chat .box:not(.waits)'); await p.key('n', { ctrl: true }); await there('.start .box')
     // Two fast presses on Undo are one Undo.
     await open('?full&folder&speed=8', 'Use cents')
@@ -133,7 +133,7 @@ await withEdge(async (p) => {
 
   await part('together', async () => {
     // A second task in a folder where one works: one line, and Enter simply goes on.
-    let begun = false; const start = async () => { if (begun) await until(p, `!document.querySelector('.start')`, 'the last one began'); begun = true; await p.key('n', { ctrl: true }); await there('.start .box'); await wait(150); if (!/tidepool/.test(await text('.box'))) { await p.run(`document.querySelector('.start [aria-label^="Folder:"]').click()`); await press('.menu.projects .mi', 'tidepool') } }
+    let begun = false; const start = async () => { if (begun) await until(p, `!document.querySelector('.start')`, 'the last one began'); begun = true; await p.key('n', { ctrl: true }); await there('.start .box'); await wait(150); if (!/tidepool/.test(await text('.box-u'))) { await p.run(`document.querySelector('.start [aria-label^="Folder:"]').click()`); await press('.menu.projects .mi', 'tidepool') } }
     await open('?full&speed=1'); await start(); assert.ok(!(await p.run(`!!document.querySelector('.where-o')`)), 'a task in its own copy is no reason'); await p.type('Fix the double charge'); await p.key('Enter'); await there('.chat .box:not(.waits)')
     await start(); await sees('works here too'); await shot('together'); await p.type('Second'); await press('.where-o .b', 'Use its own copy'); assert.equal(await p.run(`document.activeElement.value`), 'Second', 'you can go on typing'); assert.match(await text('.where'), /In its own copy/); await asked(); await p.key('Enter'); await there('.chat .box:not(.waits)'); assert.equal((await cmds('task.start'))[0].works, 'copy')
     await start(); assert.match(await text('.where'), /In the folder itself/, 'only that one task'); await p.type('Third'); await p.key('Enter'); await there('.chat .box:not(.waits)'); assert.equal((await cmds('task.start'))[0].works, 'folder')
@@ -141,7 +141,7 @@ await withEdge(async (p) => {
     await start(); await p.type('Fourth one here'); await p.key('Enter'); await there('.chat .beside'); await sees('works in this folder too'); await shot('beside'); await asked(); await press('.beside .b', 'Use its own copy'); await sees('now has its own copy'); await until(p, `!document.querySelector('.beside')`, 'the line is gone')
     const went = (await asked()).map((r) => r.cmd).filter((c) => /^task\.(stop|place|continue)$/.test(c)); assert.deepEqual(went, ['task.stop', 'task.place', 'task.continue']); await there('.busy'); await shot('beside-copy')
     // Not signed in: the card says it, and nothing lies over the choice at the bottom.
-    await open('?empty&signedout&still'); await there('.start .first-m'); await p.type('make me a page'); await p.key('Enter'); await sees('Sign in to Claude first. Your message stays here'); await wait(600); await shot('signed-out'); assert.ok(!(await p.run(`!!document.querySelector('.toast')`)), 'no message over the page')
+    await open('?empty&signedout&still'); await there('.start .box .perm'); await p.type('make me a page'); await p.key('Enter'); await sees('Sign in to Claude first. Your message stays here'); await wait(600); await shot('signed-out'); assert.ok(!(await p.run(`!!document.querySelector('.toast')`)), 'no message over the page')
     await p.run(`window.dispatchEvent(new Event('focus'))`); assert.equal(await p.run(`document.querySelector('.box textarea').value`), 'make me a page')
   })
 

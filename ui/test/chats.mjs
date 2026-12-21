@@ -55,7 +55,7 @@ await withEdge(async (p) => {
     await by('.first-m button', 'Ask me')
     await by('.b', 'Bring 1 project'); await until(p, has('61 chats are here'), 'they came'); assert.deepEqual((await asked('old.bring')).map((a) => a.keys), [['docs-site']])
     assert.equal((await asked('old.bring'))[0].setting, 'ask_me')
-    await until(p, `document.querySelector('[aria-label="Setting: Ask me"]')`, 'the first task respects the choice too')
+    await until(p, `document.querySelector('.box [aria-label$="Setting: Ask me"]')`, 'the first task respects the choice too')
     await open('empty&old'); await until(p, has('We found 14'), 'found'); await by('.b', 'Start empty'); await until(p, has('What do you want to work on?'), 'the first task')
     for (const q of ['empty', 'empty&oldbad']) { await open(q); await until(p, has('What do you want to work on?'), 'nothing to bring, so no such screen') }
   })
@@ -65,6 +65,7 @@ await withEdge(async (p) => {
   })
   await test('in the settings: numbers, twice brings nothing twice, and a problem in words', async () => {
     await open('full&old&oldslow'); await p.key(',', { ctrl: true }); await until(p, `document.querySelector('.set-page')`, 'the settings'); await by('.side-l .nav', 'Bring chats over'); await until(p, has('Looking for chats'), 'it looks'); await until(p, has('14 of 14 chosen'), 'the list')
+    await p.run(() => document.querySelector('.set-in .set-more summary').click()) // what was left out is one click away
     assert.match(await text(), /Left out: 12 chats where nothing was said, 340 files of subagents, 3 copies of the same chat and 1 file that can’t be read/)
     assert.match(await text(), /Agents can run anything on this computer without asking/)
     await asks(); await p.run(() => { const b = [...document.querySelectorAll('.b.pri')].find((x) => x.innerText.startsWith('Bring 14')); b.click(); b.click() }); await until(p, has('still to copy'), 'the rest comes'); await until(p, `!${has('still to copy')}`, 'done', 15000); await until(p, has('642 already here'), 'all here', 15000)

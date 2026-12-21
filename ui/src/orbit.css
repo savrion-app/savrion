@@ -6,7 +6,7 @@
   isolation: isolate;
   pointer-events: none;
 }
-.orbit-planet > * { position: absolute; inset: 0; transition: opacity .42s, filter .42s, background-color .3s, color .3s }
+.orbit-planet > * { position: absolute; inset: 0; transition: opacity .42s, filter .42s, background-color var(--dur-2), color var(--dur-2) }
 .orbit-world { width: 100%; height: 100%; z-index: 0 }
 .orbit-planet[data-state=done] .orbit-world { opacity: .79; filter: saturate(.91) }
 .orbit-planet[data-state=failed] .orbit-world { filter: brightness(.53) saturate(.09) }
@@ -16,7 +16,7 @@
   width: max(7px, .4em);
   height: max(7px, .4em);
   padding: .045em;
-  border-radius: 50%;
+  border-radius: var(--rd-round);
   color: white;
   background: #137b58;
 }
@@ -33,7 +33,7 @@
   transform: translate(-50%, -50%);
   width: max(3px, .17em);
   height: max(3px, .17em);
-  border-radius: 50%;
+  border-radius: var(--rd-round);
   background: radial-gradient(circle at 30% 25%, var(--moon), var(--tint) 75%);
   box-shadow: 0 .02em .055em #070e2366;
 }

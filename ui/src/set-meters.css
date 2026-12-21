@@ -1,33 +1,5 @@
-/* Keep the account headings on the same grid as their rings. */
-.set-page .use-p .plan { padding: 14px 0 }
-.set-page .use-p .plan-columns { padding: 5px 0 7px; color: var(--s); font-size: 12rem; border: 0 }
-.use-p .plan-m .when { height: 5px }
-.use-p .days .bars { height: 58rem; background: linear-gradient(var(--l), var(--l)) top / 100% 1px no-repeat }
-.use-p .days .bars span:not(.now) i { background: linear-gradient(var(--s), var(--chk)) }
-.use-p .days .bars span.now em { font-weight: 500 }
-.use-p .days + .days { margin-top: 30rem }
-.use-p section + section { margin-top: 22px }
-
-.res .res-h { gap: 6px 12px; margin-top: 6px }
-.res .res-bar { flex: 1 1 160rem; height: 8px; margin: 0 }
-.res .res-k { margin: 6px 0 12px }
-.res .res-h span { font-size: 12rem; font-variant-numeric: tabular-nums }
-.res .tab-r:not(:has(.much)) > span:first-child b { font-weight: 400; color: var(--s) }
-.res .res-details { margin-top: 20px }
-.res .res-details h2 { border-bottom: 1px solid var(--l); margin: 0 0 6px; min-height: 36rem }
-.res .res-details .set-foot { margin: 0 }
-@container set (width >= 700rem) {
-  .set-page .use-p .plan:not(.plan-columns) { padding-block: 10px }
-  .set-page .use-p section + section { margin-top: 10px }
-  .use-p .use-h + .days { margin-top: 16px }
-  .use-p .days .bars { height: 52rem }
-  .set-page :is(.res, .use-p) .tab-r { min-height: calc(33rem + var(--more, 0px)) }
-  .use-p section[aria-label="Your limits"]:has(> .nothing-s) { display: flex; align-items: center; gap: 14px }
-  .use-p section[aria-label="Your limits"]:has(> .nothing-s) .use-h { display: contents }
-  .use-p section[aria-label="Your limits"]:has(> .nothing-s) h2 { flex: none }
-  .use-p section[aria-label="Your limits"]:has(> .nothing-s) button { order: 1; margin-left: auto }
-}
-@container set (width < 700rem) {
-  .set-page .use-p .plan-columns { display: none }
-  .use-p .plan-r:empty { display: none }
-}
+/* Settings, Usage and Resources: what is only theirs. The rows, tables and bars are in setpages.css. */
+.use-p .use-h .drop:last-child { margin-right: calc(var(--sp-3) * -1) }
+.use-p .use-h > .seg + .drop { margin-left: var(--sp-1) }
+.use-p section[aria-label="Your limits"] .nothing-s { padding: 0 0 var(--sp-1); font-size: var(--fs-1); color: var(--d) }
+.res .res-details { margin-top: var(--sp-8) }

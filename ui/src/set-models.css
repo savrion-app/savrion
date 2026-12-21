@@ -1,100 +1,62 @@
-/* Settings, Models. Groups are shaded, never outlined; rows are separated by space and a hover. */
-.model-page { --mod-r: calc(14px * var(--rad)) }
-.model-page > section + section { margin-top: 28px }
+/* Settings, Models. The rows of every settings page: what new tasks start with, then one group per agent, then how each did. */
+.model-page > section + section, .mod-agents > .mod-a + .mod-a { margin-top: var(--sp-8) }
 
-/* What the next new task starts with. */
-.mod-next { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; padding: 20px 22px; border-radius: var(--mod-r); background: radial-gradient(90% 180% at 0% 0%, color-mix(in srgb, var(--on-0) 16%, transparent), transparent 64%), var(--r); animation: rise .42s var(--ease) backwards }
-.mod-next-l { flex: 1 1 380rem; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; min-width: 0 }
-.mod-next-l > div { flex: 1 1 160rem; min-width: 0; overflow-wrap: anywhere }
-.mod-next-logo { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--f); box-shadow: 0 0 0 6px color-mix(in srgb, var(--on-0) 8%, transparent) }
-.mod-next-logo.none { color: var(--s) }
-.mod-next small { display: block; font-size: 12rem; line-height: 16rem; color: var(--s) }
-.set-page .mod-next h2 { display: block; min-height: 0; margin: 1px 0 0; font-size: 22rem; line-height: 30rem; letter-spacing: -.02em; font-weight: 600; overflow-wrap: anywhere }
-.mod-next p { margin-top: 2px; color: var(--s); max-width: 70ch; text-wrap: pretty }
-.mod-own { display: flex; flex-direction: column; gap: 2px; flex: 0 1 300rem; min-width: 0; margin: 0 -8px 0 0; padding: 0; list-style: none }
-.mod-own button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30rem; padding: 4px 8px; border-radius: calc(8px * var(--rad)); text-align: left; transition: background-color .16s }
-.mod-own button:hover { background: var(--f) }
-.mod-own b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45% }
-.mod-own span { flex: 1; min-width: 0; color: var(--s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+/* What the next new task starts with: one row, a little larger, and the projects that start with something else. */
+.mod-h { flex: 1; font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); color: var(--d) }
+.mod-next-l { justify-content: flex-start; gap: var(--sp-2) var(--sp-3) } .mod-next-l > .i { flex: none; align-self: flex-start; margin-top: 2px }
+.set-page .mod-next-l h2 { margin: 0; font-size: var(--fs-3); line-height: var(--lh-3); font-weight: var(--fw-2); color: var(--t); overflow-wrap: anywhere }
+.mod-next-l > .b:last-child { margin-left: auto; margin-right: calc(var(--sp-3) * -1) }
+.mod-own { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--l) }
 
-/* One agent: a shaded card per agent, its models to pick from. */
-.mod-agents { display: flex; flex-direction: column; gap: 8px }
-.mod-a { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; border-radius: var(--mod-r); background: var(--r); animation: rise .42s var(--ease) backwards; animation-delay: calc(60ms + var(--i, 0) * 50ms); transition: background-color .2s }
-.mod-a.mod-on { background: linear-gradient(100deg, color-mix(in srgb, var(--on-0) 9%, transparent), transparent 55%), var(--r) }
-.mod-a header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 26rem }
-.mod-a header b { font-size: 14rem; font-weight: 600 }
-.mod-a header i { font-style: normal; font-size: 12rem; color: var(--d); font-variant-numeric: tabular-nums }
-.mod-tag { margin-left: auto; padding: 2px 9px; border-radius: 99px; font-size: 12rem; line-height: 18rem; color: var(--t); background: linear-gradient(90deg, color-mix(in srgb, var(--on-0) 30%, transparent), color-mix(in srgb, var(--on-1) 22%, transparent)) }
-.mod-why { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12rem; color: var(--s) }
-.mod-a.mod-dim header b, .mod-a.mod-dim .mod-pills { opacity: .62 } .mod-a.mod-dim header .i { filter: grayscale(.6); opacity: .7 }
-.mod-row { display: grid; grid-template-columns: 76rem minmax(0, 1fr); align-items: center; gap: 4px 12px; min-width: 0 }
-.mod-row > :nth-child(n + 3) { grid-column: 2 }
-.mod-row:has(.seg) { grid-template-columns: 76rem auto minmax(0, 1fr) } .mod-row:has(.seg) > :nth-child(n + 3) { grid-column: auto }
-.mod-k { font-size: 12rem; color: var(--s) }
-.mod-pills { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0 }
-.mod-pills > button, .mod-more { display: inline-flex; align-items: center; gap: 7px; min-height: 30rem; max-width: 100%; padding: 4px 12px; border-radius: calc(8px * var(--rad)); background: var(--f); color: var(--s); transition: background-color .18s, color .18s, box-shadow .25s var(--ease) }
-.mod-pills > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
-.mod-pills > button small { font-size: 11rem; color: var(--d) }
-.mod-pills > button:not(:disabled):hover, .mod-more:not(:disabled):hover { background: var(--l2); color: var(--t) }
-.mod-pills > button[aria-checked=true] { color: var(--t); font-weight: 500; background: linear-gradient(135deg, color-mix(in srgb, var(--on-0) 34%, var(--f)), color-mix(in srgb, var(--on-1) 26%, var(--f))); box-shadow: 0 1px 10px -2px color-mix(in srgb, var(--on-1) 40%, transparent) }
-.mod-pills > button[aria-checked=true] small { color: var(--s) }
-.mod-pills > button:disabled, .mod-more:disabled { cursor: default }
-.mod-est { min-width: 0; font-size: 12rem; color: var(--s) } .mod-est b { color: var(--t); font-weight: 500; font-variant-numeric: tabular-nums } .mod-est small { font-size: inherit; color: var(--s) } .mod-est b + small { color: var(--d) }
-.mod-none { color: var(--s); font-size: 13rem }
+/* One agent: its name as the group, then Model, Effort and Subagents as rows. */
+.mod-a > .block-h h2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0 } .mod-a > .block-h h2 i { font-style: normal; font-weight: var(--fw-1); font-variant-numeric: tabular-nums }
+.mod-tag, .mod-why { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-1); color: var(--d) }
+.mod-why > .b:last-child { margin-right: calc(var(--sp-3) * -1) }
+.mod-a.mod-dim .ln-t b, .mod-a.mod-dim .seg { opacity: .6 }
+.mod-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-1) }
+.mod-pills > button { overflow: hidden; text-overflow: ellipsis }
+.mod-pills > button:disabled { cursor: default }
+.mod-pick > .drop:last-child { margin-right: calc(var(--sp-3) * -1) }
+.mod-est b { color: var(--t); font-weight: var(--fw-2); font-variant-numeric: tabular-nums }
+.mod-none { padding: var(--sp-2) 0; font-size: var(--fs-1); color: var(--d) }
 
-/* How each model did: secondary, below. */
+/* How each model did. */
 .mod-cmp .use-h > span:not(.mod-period) { margin-left: auto }
-.model-page .mod-period { margin: 0 -10px 0 0 }
-.model-page .mod-period .b { font-size: 13rem; color: var(--t) }
-.mod-verdict { margin: 2px 0 10px; color: var(--t); max-width: 92ch; text-wrap: pretty } .mod-verdict span { color: var(--s) }
-.mod-warn { margin: 0 0 10px; font-size: 12rem; color: var(--s) }
+.model-page .mod-period { margin-right: calc(var(--sp-3) * -1) }
+.mod-verdict { margin: 0 0 var(--sp-3); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-1); color: var(--s); max-width: 72ch; text-wrap: pretty } .mod-verdict span { color: var(--d) }
+.mod-warn { margin: 0 0 var(--sp-3); font-size: var(--fs-1); color: var(--d) }
 .mod-t { --cols: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 80rem 80rem }
-.model-page .mod-t .tab-h small { color: var(--d); font-size: inherit; margin-left: 4px }
-.model-page .mod-t .tab-r { position: relative; border-top: 0; min-height: calc(44rem + var(--more, 0px)) }
-.model-page .mod-t .tab-r::before { content: ''; position: absolute; inset: 0 -10px; border-radius: calc(9px * var(--rad)); background: var(--r); opacity: 0; transition: opacity .16s }
-.model-page .mod-t .tab-r:nth-child(even)::before { opacity: .5 }
-.model-page .mod-t .tab-r:hover::before { opacity: 1 }
-.model-page .mod-t .tab-r > span { position: relative }
-.model-page .mod-t .tab-r > span:first-child b { font-weight: 600 }
-.model-page .band u { opacity: .5; background: linear-gradient(90deg, color-mix(in srgb, var(--hue) 55%, transparent), var(--hue)) }
+.model-page .mod-t .tab-h small { color: var(--d); font-size: inherit; margin-left: var(--sp-1) }
+.model-page .mod-t .tab-r > span:first-child b { font-weight: var(--fw-1) }
 
-/* How far each model is from a fair comparison. */
-.mod-soon { margin-top: 10px }
-.mod-go { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr) 130rem; align-items: center; gap: 16px; min-height: 38rem }
-.mod-go > span { display: flex; align-items: center; gap: 8px; min-width: 0 }
-.mod-go > span > small { font-size: 12rem; color: var(--s); text-align: left; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.mod-go b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.mod-go i { --hue: var(--on-1); height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--hue) 45%, transparent), var(--hue)) left / calc(100% * var(--at)) 100% no-repeat, var(--f); animation: mod-fill .9s var(--ease) backwards .2s }
-@keyframes mod-fill { from { background-size: 0 100%, auto } }
-.mod-go.claude i { --hue: #D97757 } .mod-go.codex i { --hue: #7B83F5 }
-.mod-go > small { font-size: 12rem; color: var(--s); font-variant-numeric: tabular-nums; text-align: right }
+/* How far each model is from a fair comparison: grey bars, the count on the right. */
+.mod-soon { margin-top: var(--sp-2) }
+.mod-go { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200rem) auto; align-items: center; gap: var(--sp-4); min-height: 40rem }
+.mod-go > span { display: flex; align-items: center; gap: var(--sp-2); min-width: 0 }
+.mod-go > span > small { font-size: var(--fs-1); color: var(--d); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.mod-go b { font-weight: var(--fw-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mod-go i { height: 4px; border-radius: var(--rd-round); background: linear-gradient(var(--s), var(--s)) left / calc(100% * var(--at)) 100% no-repeat, var(--f) }
+.mod-go > small { font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums; text-align: right }
 
-/* Nothing decided yet: what fills it, in order. */
-.mod-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 0; padding: 0; list-style: none }
-.mod-steps li { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: var(--mod-r); background: var(--r); min-width: 0 }
-.mod-steps li > span { display: grid; place-items: center; width: 22px; height: 22px; margin-bottom: 6px; border-radius: 50%; font-size: 12rem; font-weight: 600; color: #fff; background: linear-gradient(135deg, var(--on-0), var(--on-1)) }
-.mod-steps li b { font-weight: 600 } .mod-steps li small { font-size: 12rem; line-height: 18rem; color: var(--s); text-wrap: pretty }
+/* Nothing decided yet: what fills it, in order, as rows. */
+.mod-steps { margin: 0; padding: 0; list-style: none }
+.mod-steps li { justify-content: flex-start; gap: var(--sp-3) } .mod-steps li + li { border-top: 1px solid var(--l) }
+.mod-steps li > span:first-child { flex: none; width: 16rem; align-self: flex-start; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--d); font-variant-numeric: tabular-nums }
 
 /* How it's measured: there when you want it. */
-.mod-how { margin-top: 12px }
-.mod-how summary { display: inline-flex; align-items: center; gap: 8px; min-height: 30rem; padding: 0 10px; margin-left: -10px; border-radius: calc(8px * var(--rad)); color: var(--s); cursor: pointer; list-style: none }
+.mod-how { margin-top: var(--sp-3) }
+.mod-how summary { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28rem; padding: 0 var(--sp-3); margin-left: calc(var(--sp-3) * -1); border-radius: var(--rd-1); font-size: var(--fs-1); color: var(--d); cursor: pointer; list-style: none; transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
 .mod-how summary::-webkit-details-marker { display: none }
-.mod-how summary:hover { background: var(--r); color: var(--t) }
-.mod-how summary .tw { transition: rotate .18s var(--ease) } .mod-how[open] summary .tw { rotate: 90deg }
-.mod-how p { margin: 6px 0 0; max-width: 92ch; padding-left: 23rem; color: var(--s); text-wrap: pretty; animation: rise .24s var(--ease) }
+.mod-how summary:hover { background: var(--h); color: var(--t) }
+.mod-how summary .tw { transition: rotate var(--dur-1) var(--ease) } .mod-how[open] summary .tw { rotate: 90deg }
+.mod-how p { margin: var(--sp-1) 0 0; max-width: 72ch; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
 
-@container set (width < 700rem) {
-  .set-page .mod-next h2 { font-size: 19rem; line-height: 26rem }
-  .mod-next { padding: 16px }
+@container set (width < 520rem) {
   .model-page .mod-period { margin-right: 0 }
-  .mod-own { flex-basis: 100%; margin: 0 -8px }
-  .mod-row, .mod-row:has(.seg) { grid-template-columns: minmax(0, 1fr) } .mod-row:has(.seg) > :nth-child(n + 3) { grid-column: 1 } .mod-row .seg { justify-self: start }
+  .mod-a .ln:has(.mod-pick, .seg) { flex-wrap: wrap } .mod-pick { justify-content: flex-start }
   .model-page .mod-t .tab-r { grid-template-columns: 1fr 1fr auto auto }
-  .model-page .mod-t .tab-r > :nth-child(4)::before { content: 'Usual ' ; color: var(--s) }
-  .model-page .mod-t .tab-r > :nth-child(5)[title]::after { content: ' tokens'; color: var(--s) }
-  .model-page .mod-t .tab-r::before { inset: 0 }
-  .model-page .mod-t .tab-r { padding-inline: 8px }
-  .mod-steps { grid-template-columns: minmax(0, 1fr) }
-  .mod-go { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 4px 0 } .mod-go i { grid-column: 1 / -1; grid-row: 2 }
+  .model-page .mod-t .tab-r > :nth-child(4)::before { content: 'Usual '; color: var(--d) }
+  .model-page .mod-t .tab-r > :nth-child(5)[title]::after { content: ' tokens'; color: var(--d) }
+  .mod-go { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) 0 } .mod-go i { grid-column: 1 / -1; grid-row: 2 }
 }
-@media (forced-colors: active) { .mod-next, .mod-a, .mod-steps li, .mod-pills > button { border: 1px solid CanvasText } .mod-go i { forced-color-adjust: none } }
+@media (forced-colors: active) { .mod-go i { forced-color-adjust: none } }

@@ -21,7 +21,8 @@ await withEdge(async p => {
       if (name === 'Usage') {
         assert.match(await p.run(() => document.querySelector('.days').previousElementSibling.innerText), /last 2 weeks/i)
         if (width === 1440) {
-          assert(await p.run(() => document.querySelector('.plan-columns')?.offsetWidth > 0), 'label the account and limit columns')
+          // No column headings: each plan says whose it is and what its numbers are.
+          assert(await p.run(() => [...document.querySelectorAll('.plan')].every((r) => r.querySelector('.plan-n b')?.offsetWidth > 0)), 'each plan names its agent')
           assert(await p.run(() => document.querySelector('.days .bars').getBoundingClientRect().bottom < innerHeight), 'visible usage chart')
           const issues = []
           const bottom = await p.run(() => document.querySelector('.days .names').getBoundingClientRect().bottom)

@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
-import { AgentLogo, B, clock, count, Icon, Meter } from './kit/kit'
-import { dateOf, dayOf, projectName, sums, tokens, useAsk } from './setdata'
-import { Seg } from './setkit'
+import { Fragment, useMemo, useState } from 'react'
+import { AgentLogo, B, count } from './kit/kit'
+import { byAgent, dateOf, dayOf, projectName, sums, tokens, useAsk } from './setdata'
+import { More, Seg, Select } from './setkit'
 import { eachAccount, accountName, rateKey, type Seen } from './accounts'
 import { Caps } from './caps'
 import { notThere } from './composer'
@@ -14,29 +14,31 @@ import './set-meters.css'
 
 /// Settings, Usage: how full your plans are, and what used them.
 
-const HOUR = 3_600_000, spans: Record<string, number> = { '5 hours': 5 * HOUR, Week: 168 * HOUR }
+const HOUR = 3_600_000
 const fresh = (l: Limit) => !l.resets || Date.parse(l.resets) > Date.now()
 const Whose = ({ a }: { a: Seen }) => <span className="plan-n"><AgentLogo a={a.kind} z={20} /><span><b>{agentName(a.kind)}</b>{!!a.accounts?.length && <small>{accountName(a.kind, a.account)}</small>}</span></span>
 function Plan({ a }: { a: Seen }) {
-  const now = useUsageNow()
+  useUsageNow() // ticks, so the numbers move on by themselves
   const list = a.limits.filter(fresh), main = list.find((l) => l.name === '5 hours') ?? list[0], rest = list.filter((l) => l !== main)
   if (!main) return <div className="plan"><Whose a={a} /><span className="dim-s">{a.version === null || a.signed_in === false ? notThere(a) : 'Usage unavailable'}</span></div>
-  const k = rateKey(a), m = limitNow(k, main), out = m.out, end = main.resets ? Date.parse(main.resets) : 0, span = spans[main.name], from = end - span, at = (t: number) => `${Math.min(100, Math.max(0, ((t - from) / span) * 100))}%`
+  const k = rateKey(a), m = limitNow(k, main)
+  // The same parts on every row: how much, for which window, one static bar, and the other limits as words.
   return <div className="plan">
     <Whose a={a} />
-    <div className={`plan-m ${m.tone}`} title={m.line}><Meter p={m.pct} z={50} tone={m.tone}>{m.pct}%</Meter>
-      <div>{m.pct > 0 && m.pct < 100 && !limitHead(m, main).includes(`${m.pct}%`) && <span className="hidden">{m.pct}% used. </span>}<b>{limitHead(m, main)}</b>{end > 0 && span ? <><div className="when" aria-hidden><i style={{ left: at(now), right: `calc(100% - ${at(out ?? end)})` }} />{out && <u style={{ left: at(out) }} />}<s style={{ left: at(now) }} /></div><small><span>{clock(new Date(from).toISOString())}</span><span>{main.name}, starts again {clock(main.resets!)}</span></small></> : <small><span>{main.name}</span></small>}</div></div>
-    <div className="plan-r">{rest.map((l) => { const o = limitNow(k, l); return <div key={l.name} className={o.tone} title={o.line}><Meter p={o.pct} z={20} tone={o.tone} /><span><b>{o.pct}% <i>{l.name}</i></b>{l.resets && <small>starts again {clock(l.resets)}</small>}</span></div> })}</div></div>
+    <div className={`plan-m ${m.tone}`} title={m.line}>
+      <div className="plan-t"><b>{limitHead(m, main)}</b><small>{main.name}</small></div>
+      <i className="plan-bar" aria-hidden><i style={{ width: `${Math.min(100, m.pct)}%` }} /></i></div>
+    <div className="plan-r">{rest.length ? rest.map((l) => { const o = limitNow(k, l); return <span key={l.name} className={o.tone} title={o.line}>{l.name} <b>{o.pct}%</b></span> }) : <span className="plan-no" title={`${agentName(a.kind)} reports no other limit`}>No other limit</span>}</div></div>
 }
 
 /// One bar for each day. What the bars say is also in words, for who can't see them.
-const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' }), full = new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long' })
+const full = new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long' })
 function Days({ kind, days, top, of, say, last }: { kind: AgentKind; days: number[]; top: number; of: Map<number, number>; say: (n: number) => string; last: boolean }) {
   const w = [...of].filter(([d]) => days.includes(d)), most = w.reduce((m, x) => (x[1] > m[1] ? x : m), [0, 0]), today = days.at(-1)!
   return <div className="days" role="img" aria-label={`${agentName(kind)}: ${w.length ? `the most was ${say(most[1])}, on ${full.format(dateOf(most[0]))}. Today ${say(of.get(today) ?? 0)}` : 'nothing in these days'}`}>
     <b title={agentName(kind)}><AgentLogo a={kind} z={15} /><span>{agentName(kind)}</span></b>
     <div className="bars">{days.map((d) => { const n = of.get(d) ?? 0; return <span key={d} className={d === today ? 'now' : undefined} title={`${full.format(dateOf(d))}: ${n ? say(n) : 'nothing'}`}>{(d === most[0] || d === today) && n > 0 && <em style={{ bottom: `calc(${Math.min(100, (n / top) * 100)}% + 3px)` }}>{say(n)}</em>}<i style={{ height: `${Math.min(100, (n / top) * 100)}%` }} className={n ? undefined : 'zero'} /></span> })}</div>
-    {last && <div className="names" aria-hidden>{days.map((d) => <span key={d} className={d === today ? 'now' : undefined}>{d === today ? 'Today' : <>{weekday.format(dateOf(d))} <i>{dateOf(d).getDate()}</i></>}</span>)}</div>}</div>
+    {last && <div className="names" aria-hidden>{days.map((d) => <span key={d} className={d === today ? 'now' : undefined}>{d === today ? 'Today' : dateOf(d).getDate()}</span>)}</div>}</div>
 }
 const fill = <K,>(m: Map<K, number>, k: K, n: number, add: boolean) => m.set(k, add ? (m.get(k) ?? 0) + n : Math.max(m.get(k) ?? 0, n))
 function Chart({ rows, limits }: { rows: UsageRow[]; limits: UsageLimit[] }) {
@@ -60,25 +62,27 @@ export function Usage() {
   const turn = <T,>(f: (v: T) => void) => (v: T) => { f(v); setMore(false) }
   const plans = w.agents.filter((a) => a.version !== null && (!a.acp || a.limits.length > 0)).flatMap(eachAccount)
   return <div className="set-in use-p">
-    <section aria-label="Plans"><div className="use-h"><h2>Accounts</h2><span>Reported by each agent. Savrion doesn’t buy extra usage.</span></div>
+    <section aria-label="Plans"><div className="use-h"><h2 title="Reported by each agent. Savrion doesn’t buy extra usage">Accounts</h2></div>
       {plans.length ? <>
-        <div className="plan plan-columns" aria-hidden><span>Account</span><span>Current usage</span><span>{plans.some(a => a.limits.filter(fresh).length > 1) && 'Other limits'}</span></div>
         {plans.map((a) => <Plan key={rateKey(a)} a={a} />)}
       </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : 'No agent is installed yet.'}</p>}
     </section>
     <Caps />
-    <section aria-label="What used it"><div className="use-h"><h2>What used it</h2><Seg label="Days" value={span} of={spansOf} set={turn(setSpan)} /><Seg label="Grouped by" value={by} of={[['task', 'Tasks'], ['model', 'Models'], ['project', 'Projects']]} set={turn(setBy)} /></div>
+    {data && <Chart key={data.limits.some((l) => l.name === '5 hours') ? 'plan' : 'no'} rows={data.rows} limits={data.limits} />}
+    <section aria-label="What used it"><div className="use-h"><h2>What used it</h2><Seg label="Grouped by" value={by} of={[['task', 'Tasks'], ['model', 'Models'], ['project', 'Projects']]} set={turn(setBy)} /><Select label="Days" value={spansOf.find((x) => x[0] === span)![1]} of={() => spansOf.map(([, t]) => [t, t])} set={(t) => turn(setSpan)(spansOf.find((x) => x[1] === t)![0])} /></div>
       {!data ? (problem ? <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p> : <div className="wait-s tall" aria-label="Adding it up" />)
         : list.length ? <div className="tab use-t" role="table" aria-label="What used it"><div role="row" className="tab-h"><span role="columnheader">{by === 'task' ? 'Task' : by === 'model' ? 'Model' : 'Project'}</span><span role="columnheader">Share</span><span role="columnheader">New tokens</span><span role="columnheader" title="What an agent had read before. It costs far less of a plan">Read again</span><span role="columnheader">Answers</span></div>
-          {shown.map((g) => {
+          {/* Each agent's logo once, over its rows, in the order of the biggest share. */}
+          {(by === 'project' ? [[null, shown] as const] : byAgent(shown, (g) => g.of.at(-1)!.agent)).map(([agent, part]) => <Fragment key={agent ?? 'all'}>
+          {agent && <div role="row" className="tab-g"><span role="cell"><AgentLogo a={agent} z={14} />{agentName(agent)}</span></div>}
+          {part.map((g) => {
             const r = g.of.at(-1)!, t = by === 'task' ? world.tasks.get(r.task) : undefined, name = by === 'task' ? t?.title ?? r.title : by === 'model' ? modelName(r) : projectName(r.project), old = g.of.reduce((n, x) => n + x.cached, 0)
             const share = sum ? g.n / sum : 0
-            const cells = <><span role="cell">{by === 'project' ? <Icon n="folder-git-2" z={15} className="dim" /> : <AgentLogo a={r.agent} z={15} />}<b title={name}>{name}</b></span><span role="cell"><i className="part" style={{ '--at': share } as object} /><em>{Math.round(share * 100)}%</em></span><span role="cell" className="much" title={g.n.toLocaleString('en')}>{tokens(g.n)}</span><span role="cell" title={old.toLocaleString('en')}>{tokens(old)}</span><span role="cell">{g.of.reduce((n, x) => n + x.turns, 0)}</span></>
+            const cells = <><span role="cell"><b title={name}>{name}</b></span><span role="cell"><i className="part" style={{ '--at': share } as object} /><em>{Math.round(share * 100)}%</em></span><span role="cell" className="much" title={g.n.toLocaleString('en')}>{tokens(g.n)}</span><span role="cell" title={old.toLocaleString('en')}>{tokens(old)}</span><span role="cell">{g.of.reduce((n, x) => n + x.turns, 0)}</span></>
             return t && !t.deleted ? <button type="button" role="row" key={g.key} className="tab-r" title={`Open ${name}`} onClick={() => openTask(t)}>{cells}</button> : <div role="row" key={g.key} className="tab-r">{cells}</div>
-          })}
+          })}</Fragment>)}
           {list.length > 8 && <B k="gho" className="more-b" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Show less' : `${list.length - 8} more`}</B>}</div>
           : <p className="nothing-s">{span === '1' ? 'Nothing was used today.' : `No task used anything in the last ${span} days.`}</p>}</section>
-    {data && <Chart key={data.limits.some((l) => l.name === '5 hours') ? 'plan' : 'no'} rows={data.rows} limits={data.limits} />}
-    {data && data.rows.length > 0 && <p className="set-foot"><Icon n="eye" z={15} /><span>Counted from {count(new Set(data.rows.map((r) => r.task)).size, 'chat')} in Savrion. What you use in other programs is in the plans above, not in this list.</span></p>}
+    {data && data.rows.length > 0 && <More t="What counts here"><p>Counted from {count(new Set(data.rows.map((r) => r.task)).size, 'chat')} in Savrion. What you use in other programs is in the plans above, not in this list.</p></More>}
   </div>
 }

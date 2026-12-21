@@ -26,7 +26,7 @@ export function TaskTitle({ id }: { id: string }) {
     <TitleBar right={<>
       {inChat && !many && <Editor t={t} />}
       {others && !many && <B k="gho" icon="arrow-down" className="next" lab={`Next that needs you, ${keyOf('next')}`} keys={keyOf('next')} onClick={nextTask}><span>Next that needs you</span></B>}
-      {inChat && <B k="gho" icon={mirrored ? 'panel-left' : 'panel-right'} lab={`${u.panel ? 'Hide' : 'Show'} the changes, ${keyOf('panel')}`} onClick={togglePanel} />}
+      {inChat && <B k="gho" icon={mirrored ? 'panel-left' : 'panel-right'} lab={`${u.panel ? 'Hide' : 'Show'} the changes, ${keyOf('panel')}`} data-shot="panel" onClick={togglePanel} />}
       <span className="drop down"><B k="gho" icon="ellipsis" lab="More for this task" aria-haspopup="menu" aria-expanded={!!menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(menu ? false : mine ? 'window' : 'task')} />{menu === 'window' && <Suspense fallback={null}><OwnMenu close={() => setMenu(false)} more={() => setMenu('task')} /></Suspense>}{menu === 'task' && <Menu className="end" label="This task" close={() => setMenu(false)} items={taskItems([t])} />}</span>{many && <Suspense fallback={null}><ColActs id={id} /></Suspense>}</>}>
       <AgentLogo a={t.agent} z={15} />
       {edit ? <Rename t={t} done={() => setEdit(false)} /> : <h1 title={t.title} dir="auto" data-tauri-drag-region={many ? undefined : true} onPointerDown={many ? (e) => dragChat(e, id) : undefined} onMouseDown={(e) => {

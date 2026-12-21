@@ -37,15 +37,16 @@ await withEdge(async p => {
   assert.equal(await read(0), 'false')
   await toggle(0, true)
   for (let i = 1; i <= 5; i++) assert.equal(await read(i), 'false', labels[i] + ' requires opt-in')
+  // The same row as every setting: the name first, no picture in front, the switch on the right edge.
   const events = await p.run(() => [...document.querySelectorAll('[aria-label="Notifications"] .ln')].map(row => ({
-    icon: [...row.querySelectorAll('svg path')].map(path => path.getAttribute('d')).join(' '),
-    decorative: row.firstElementChild.getAttribute('aria-hidden') === 'true',
+    name: row.querySelector('.ln-t b').innerText,
+    first: row.firstElementChild.classList.contains('ln-t'),
     start: row.querySelector('.ln-t b').getBoundingClientRect().left,
     end: row.querySelector('[role=switch]').getBoundingClientRect().right,
   })))
   assert.equal(events.length, labels.length)
-  assert.equal(new Set(events.map(e => e.icon)).size, labels.length, 'each event has a distinct shape')
-  assert.ok(events.every(e => e.decorative && e.icon && e.end === events[0].end), 'decorative icons and aligned switches')
+  assert.equal(new Set(events.map(e => e.name)).size, labels.length, 'each event has its own name')
+  assert.ok(events.every(e => e.first && e.end === events[0].end), 'names first and aligned switches')
   assert.ok(events.slice(1).every(e => e.start === events[1].start && e.start > events[0].start), 'choices sit under the master')
   await expected([])
   for (let i = 1; i <= 5; i++) {

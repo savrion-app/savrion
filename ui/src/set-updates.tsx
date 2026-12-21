@@ -15,7 +15,7 @@ export function UpdateHeader() {
   // One click restarts, as in the dialog. When a program an agent started would end, the dialog asks first.
   const restart = () => void installNow(false).then(() => { const n = updatesNow(); if (n?.calm?.runs.length && n.doing === null) openNew() })
   return <section className="set-version" aria-label="Updates" data-phase={phase}>
-    <Orb z={44} p={phase === 'getting' ? u.part : undefined} spin={phase === 'looking' || phase === 'installing' || phase === 'waiting'} dot={(!!ready && phase !== 'waiting' && phase !== 'installing') || phase === 'installed'} />
+    <Orb z={32} p={phase === 'getting' ? u.part : undefined} spin={phase === 'looking' || phase === 'installing' || phase === 'waiting'} dot={(!!ready && phase !== 'waiting' && phase !== 'installing') || phase === 'installed'} />
     <div className="ln-t">
       <b>{phase === 'installing' && u.ready ? `Installing Savrion ${u.ready.version}` : `Savrion ${ready ? `${u.ready!.version} is ready` : u.version}`}</b>
       <span role="status">{says(u) || null}</span>
@@ -41,8 +41,8 @@ export function UpdateHeader() {
 export function UpdatePreference() {
   const u = useUpdates()
   if (!u?.can) return null
-  return <Line r={{ t: 'Look for new versions', icon: 'update', note: u.on ? 'Savrion checks GitHub once a day and downloads a new version in the background. It can install when you quit or when Savrion is idle in the tray.'
-    : 'Off: Savrion doesn’t check by itself. Check now in the line above still works.',
+  return <Line r={{ t: 'Look for new versions', note: u.on ? 'Once a day from GitHub, downloaded in the background. It can install when you quit or when Savrion is idle in the tray.'
+    : 'Off: Savrion doesn’t check by itself. Check now above still works.',
     ui: <Switch label="Look for new versions" on={u.on} set={(on) => void update({ do: 'on', on })} /> }} />
 }
 function says(u: Updates) {

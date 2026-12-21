@@ -4,7 +4,8 @@ import { tell, useOnce } from './ask'
 import { Pic, type Picture } from './colour'
 import { putText } from './composer'
 import { examplesFor, factsOf, optional, fullName, getIt, lineOf, modelsOf, online, shownAgents, type Stand, standOf, standWords } from './firstrun-facts'
-import { AgentLogo, B, cx, Dialog } from './kit/kit'
+import { AgentLogo, B, cx, Dialog, Icon } from './kit/kit'
+import type { IconName } from './kit/icons'
 import { copy } from './md'
 import { SignB, SignHow, SignMore } from './signs'
 import { accountName, asAccount, type Seen } from './accounts'
@@ -113,14 +114,14 @@ export function AgentsAtStart({ chosen, account, pressed }: { chosen: AgentKind;
   const said = !list.length ? 'Looking for agents' : !ready ? 'No agent is ready yet' : ready === 1 ? `${nameOf(list[stands.indexOf('ready')])} is ready` : `${ready} agents are ready`
   const needs = <B k="gho" h={28} icon="layers" aria-haspopup="dialog" title="What each agent needs: install, sign-in, models and who pays" onClick={() => setCompare(true)}><span>What each needs</span></B>
   // With nothing in the line, What each needs goes up next to the heading, so no line stands empty.
-  const strip = line.length > 0 && <div className="fr-s">
+  const strip = line.some((a) => standOf(a) !== 'ready') && <div className="fr-s">
     {ready > 0 && <small className="fr-k">Ready</small>}
     {line.map((a, i) => <Chip key={a.kind} a={a} i={i} lit={lit.includes(a.kind)} signNow={signNow} />)}
     {needs}
   </div>
   return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready} data-rows={rows.length}>
-    {!ready && list.length > 0 && <div className="fr-h"><h2>Get one agent ready to begin</h2><span>Each signs in and pays with its own account.</span>{!line.length && needs}</div>}
-    {!on && <div className="fr-off" role="status"><Pic n="offline" z={20} /><span><b>You’re offline</b><small>Claude Code and Codex need the internet to answer. You can write your first message now and send it when you’re back.</small></span></div>}
+    {!ready && list.length > 0 && <div className="fr-h"><h2>Get one agent ready to begin</h2>{!line.length && needs}</div>}
+    {!on && <div className="fr-off" role="status"><Pic n="offline" z={20} /><span><b>You’re offline</b><small>Agents need the internet to answer. Write now and send it when you’re back.</small></span></div>}
     {ready > 0 && strip}
     {rows.length > 0 && <div className="fr-l2">{rows.map((a, i) => <Row key={a.kind} a={a} i={i} main={a.kind === first} pressed={a.kind === chosen ? pressed : 0} />)}</div>}
     {!ready && strip}
@@ -129,6 +130,8 @@ export function AgentsAtStart({ chosen, account, pressed }: { chosen: AgentKind;
 }
 
 /// Ideas for a first message, under the box. Hidden while you type.
+/// The suggestions are quiet rows, like the sidebar's: line icons in the colour of the text.
+const plain: Partial<Record<Picture, IconName>> = { note: 'book-open', bug: 'search', checks: 'list-checks', globe: 'globe', chat: 'message-square', code: 'file-code' }
 export function Examples({ project }: { project: string | null }) {
   const [empty, setEmpty] = useState(true), list = examplesFor(project)
   useEffect(() => {
@@ -139,7 +142,7 @@ export function Examples({ project }: { project: string | null }) {
   }, [])
   if (!empty) return null
   return <div className="fr-ex" role="group" aria-label="Examples for a first message">
-    {list.map((x) => <button key={x.text} type="button" title="Put this in the box" onClick={() => { if (putText.f) { putText.f(x.text, []); setEmpty(false) } act.focus?.() }}><Pic n={x.pic} z={16} /><span>{x.text}</span></button>)}
+    {list.map((x) => <button key={x.text} type="button" title="Put this in the box" onClick={() => { if (putText.f) { putText.f(x.text, []); setEmpty(false) } act.focus?.() }}><Icon n={plain[x.pic] ?? 'square-pen'} z={16} /><span>{x.text}</span></button>)}
   </div>
 }
 

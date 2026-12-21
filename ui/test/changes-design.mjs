@@ -28,7 +28,7 @@ await withEdge(async p => {
     await p.run(() => [...document.querySelectorAll('.nav.task')].find(b => b.title.startsWith('Fix double')).click())
     await until(p, 'document.querySelector(".review .bar .b")', 'Review')
     await p.run(() => [...document.querySelectorAll('.review .bar .b')].find(b => b.innerText === 'Chat').click())
-    await until(p, 'document.querySelector(".panel-s .file-d")', 'diff in Changes')
+    await until(p, 'document.querySelector(".panel-s .file-h")', 'files in Changes')
     return p.run(() => document.querySelector('.panel-s .change-checks')?.innerText.replace(/\s+/g, ' ').trim())
   }
   const pass = ['test', true, false], fail = ['build', false, false], stale = ['types', false, true]

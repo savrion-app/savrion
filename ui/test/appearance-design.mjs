@@ -20,7 +20,7 @@ await withEdge(async p => {
     await shot(theme)
     const errors = await p.run(() => {
       const failures = []
-      const rows = [...document.querySelectorAll('.look > div:first-child > b')].map(x => x.innerText)
+      const rows = [...document.querySelectorAll('.look > .ln-t > b')].map(x => x.innerText)
       if (rows.indexOf('Planet') !== rows.indexOf('Background') + 1 || rows.indexOf('Glass') !== rows.indexOf('Planet') + 1) failures.push('planet separated from background')
       const dark = document.querySelectorAll('.skin')[1]
       if (getComputedStyle(dark.querySelector('.mini > i')).backgroundColor !== 'rgb(11, 12, 14)' ||

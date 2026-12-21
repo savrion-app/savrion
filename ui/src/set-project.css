@@ -1,40 +1,28 @@
-/* Settings, one project. Like General: the name of a setting on top, what it is under it, its control on the right. */
-.pro-page .block { animation: rise .4s var(--ease) backwards } .pro-page .block:nth-of-type(2) { animation-delay: 50ms } .pro-page .block:nth-of-type(3) { animation-delay: 100ms } .pro-page .block:nth-of-type(4) { animation-delay: 150ms }
-.pro-page .block .ln { flex-wrap: nowrap; min-height: calc(48rem + var(--more, 0px)); padding: 7px 0 }
-.pro-page .block .ln > .ln-t { flex: 1 1 auto; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 1px; min-width: 0; max-width: none; overflow-wrap: anywhere }
-.pro-page .block .ln > .ln-t > span { line-height: 18rem; color: var(--s); text-wrap: pretty }
-.pro-page .block .ln > :is(.i, svg:first-child, .pro-gh) { flex: none; align-self: flex-start; margin-top: 3px }
-.pro-page .block .ln > :last-child:not(.ln-t) { flex: none; margin-left: auto }
-.pro-page .block .ln > .cmds { flex: 0 1 auto; max-width: 55% }
-.pro-page .block-h p { color: var(--s) }
-.pro-code { display: block; font-size: 11.5rem; color: var(--t); overflow-wrap: anywhere }
+/* Settings, one project. The rows of every settings page. The name is the page title; under it the folder and the facts. */
+.pro-code { display: block; font-size: var(--fs-1); color: var(--s); overflow-wrap: anywhere }
 .pro-gh { display: grid; place-items: center; width: 20rem; height: 20rem; color: var(--t) }
 .pro-page .own-c .b .i.claude, .pro-page .own-c .b .i.codex { margin-right: 2px }
+.pro-page .block .ln > .cmds { flex: 0 1 auto; max-width: 55% }
 
-/* Who it is: name, folder, the facts at a glance. */
-.pro-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 18px 20px; margin: 4px 0 8px; border-radius: calc(14px * var(--rad)); background: radial-gradient(80% 170% at 0% 0%, color-mix(in srgb, var(--on-0) 12%, transparent), transparent 62%), var(--r); animation: rise .4s var(--ease) backwards }
-.pro-pic { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 16px; background: var(--f) }
+/* Who it is: the folder, the facts at a glance, and the two ways to get to it. No card. */
+.pro-hero { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: calc(var(--sp-2) * -1); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--l) }
 .pro-id { flex: 1 1 320rem; min-width: 0 }
-.set-page .pro-id h2 { display: block; min-height: 0; margin: 0; font-size: 20rem; line-height: 28rem; letter-spacing: -.02em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.pro-path { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; max-width: 100%; margin: 1px 0 0 -6px; padding: 1px 6px; border-radius: calc(6px * var(--rad)); color: var(--s); transition: background-color .16s, color .16s }
-.pro-path code { font-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
-.pro-path .i { flex: none; opacity: 0; transition: opacity .16s } .pro-path:hover { background: var(--f); color: var(--t) } .pro-path:hover .i, .pro-path:focus-visible .i { opacity: 1 }
-.pro-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 6px; font-size: 12rem; color: var(--s) }
-.pro-facts > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap } .pro-facts .i { color: var(--d) } .pro-facts .warn .i { color: var(--amf) }
-.pro-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto }
+.pro-path { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; margin-left: calc(var(--sp-2) * -1); padding: 2px var(--sp-2); border-radius: var(--rd-1); color: var(--s); transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
+.pro-path code { font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+.pro-path .i { flex: none; opacity: 0; transition: opacity var(--dur-1) var(--ease) } .pro-path:hover { background: var(--h); color: var(--t) } .pro-path:hover .i, .pro-path:focus-visible .i { opacity: 1 }
+.pro-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-1); font-size: var(--fs-1); color: var(--d) }
+.pro-facts > span { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap } .pro-facts .warn .i { color: var(--amf) }
+.pro-acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 calc(var(--sp-3) * -1) 0 auto }
 
-/* Removing stands apart: its own shade, a warm edge of colour, and a second click. */
-.pro-danger { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 34px; padding: 14px 16px; border-radius: calc(14px * var(--rad)); background: linear-gradient(100deg, color-mix(in srgb, var(--red) 9%, transparent), transparent 55%), var(--r); transition: background-color .25s; animation: rise .4s var(--ease) backwards .2s }
-.pro-danger.sure { background: linear-gradient(100deg, color-mix(in srgb, var(--red) 18%, transparent), transparent 70%), var(--r) }
-.pro-danger-i { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--red) 12%, var(--f)) }
-.pro-danger > div { flex: 1 1 280rem; min-width: 0 } .pro-danger b { font-weight: 600 } .pro-danger p { margin-top: 1px; font-size: 12rem; line-height: 18rem; color: var(--s); text-wrap: pretty }
-.pro-danger-b { display: flex; gap: 6px; margin-left: auto; animation: pop .18s var(--ease) backwards }
+/* Removing stands apart at the end, as one more row: a second click, and only then a red button. */
+.pro-danger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-8); padding-top: var(--sp-4); border-top: 1px solid var(--l) }
+.pro-danger > div { flex: 1 1 280rem; min-width: 0 } .pro-danger b { font-weight: var(--fw-2) } .pro-danger p { margin-top: 1px; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
+.pro-danger > .b:last-child { margin-right: calc(var(--sp-3) * -1) }
+.pro-danger-b { display: flex; gap: var(--sp-1); margin-left: auto }
 .pro-danger .b.red { background: color-mix(in srgb, var(--red) 22%, var(--f)); color: var(--t) } .pro-danger .b.red:hover { background: color-mix(in srgb, var(--red) 34%, var(--f)) }
 
 @container set (width < 700rem) {
   .pro-page .block .ln:not(:has(> .tog)) { flex-wrap: wrap }
-  .pro-page .block .ln:not(:has(> .tog)) > :last-child:not(.ln-t) { margin-left: 34rem }
-  .pro-page .block .ln > .cmds { max-width: calc(100% - 34rem); justify-content: flex-start } /* on its own line, under the words: never wider than that line */
-  .pro-acts { margin-left: 0 }
+  .pro-page .block .ln > .cmds { max-width: none; justify-content: flex-start }
+  .pro-acts { margin-left: calc(var(--sp-3) * -1) }
 }
-@media (forced-colors: active) { .pro-hero, .pro-danger { border: 1px solid CanvasText } }

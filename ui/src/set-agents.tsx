@@ -5,6 +5,7 @@ import { AgentLogo, B, BrandLogo, Icon, Mark, Menu } from './kit/kit'
 import { copy } from './md'
 import { SignHow } from './signs'
 import { Block, Switch } from './setkit'
+import { curatedIds, shownAgents } from './curated'
 import { agentName, agentPrefs, ask, keep, modelOf, shell, useSignal, useWorld } from './store'
 import type { AgentInfo, KnownAgent, Problem } from './types'
 import { say } from './ui'
@@ -41,8 +42,9 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
       {state}
       {cur ? <span className="drop down"><B k="gho" aria-label={`Model for new tasks, ${cur.name}`} aria-haspopup="menu" aria-expanded={menu === 'model'} data-opens={menu === 'model' ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(menu === 'model' ? null : 'model')}>{cur.name}</B>
         {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">For new tasks</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
-      <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
-        {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[{ t: 'Check again', icon: 'refresh-cw', do: check }, ...(own ? [{ t: 'Copy its command', icon: 'copy' as const, do: () => copy(command) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span>
+      {/* Off and not added by you: nothing to do here but turn it on, like a found agent. */}
+      {on || own ? <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />
+        {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[{ t: 'Check again', icon: 'refresh-cw', do: check }, ...(own ? [{ t: 'Copy its command', icon: 'copy' as const, do: () => copy(command) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span> : <span />}
       {a.found || own ? <Switch label={`Use ${name}`} on={on} set={(to) => void turn(to)} /> : <span />}</div>
     {!a.found && !own ? <div className="agent-more"><span>Get it with <code>{GET}</code> in a terminal, then check again.</span><B h={28} icon="copy" onClick={() => copy(GET)}>Copy</B></div>
       : on && a.signed_in === false ? <div className="agent-more"><span><SignHow a={a} /></span></div>
@@ -64,15 +66,23 @@ function Found({ k }: { k: KnownAgent }) {
     setWait(false)
   }
   return <>
-    <div className="agent ag off found" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b><i className="mono">{k.command}</i></span>
-      {wait ? <span role="status">Trying it</span> : <span>{asksText(k)}</span>}<span /><span />
-      <B h={28} off={wait} aria-label={`Turn on ${k.name}`} onClick={() => void turn()}>Turn on</B></div>
-    <div className="agent-more"><span>{bad ? <span role="alert" className="not"><Mark s="warn" />{bad}</span> : <small>Found on this computer. Turn on starts it as you to check it. {k.sign_in}</small>}</span></div>
+    <div className="agent ag off found" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span>
+      {wait ? <span role="status">Trying it</span> : <span title={`${asksText(k)}. ${k.command}`}>Found on this computer</span>}
+      <span className="ag-sw" title={`Starts it as you to check it. ${k.sign_in}`}><Switch label={`Turn on ${k.name}`} on={wait} set={() => { if (!wait) void turn() }} /></span></div>
+    {bad && <div className="agent-more"><span role="alert" className="not"><Mark s="warn" />{bad}</span></div>}
   </>
 }
 
+/// A curated agent that isn't on this computer: its name, and where to get it.
+function Missing({ k }: { k: KnownAgent }) {
+  return <div className="agent ag missing" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span><span>Not on this computer</span>
+    {k.get ? <B k="gho" title={`Copies ${k.get}. Run it in a terminal, then check again.`} onClick={() => { copy(k.get!); say(`Copied ${k.get}`) }}>Get it</B>
+      : <B k="gho" title="Opens its page in your browser" onClick={() => shell()?.openUrl(k.link)}>Get it</B>}</div>
+}
+
 function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
-  const [name, setName] = useState(''), [command, setCommand] = useState(''), [bad, setBad] = useState(''), [wait, setWait] = useState(false), first = useRef<HTMLInputElement>(null), can = !!name.trim() && !!command.trim() && !wait
+  const [name, setName] = useState(''), [command, setCommand] = useState(''), [bad, setBad] = useState(''), [wait, setWait] = useState(false), [q, setQ] = useState(''), first = useRef<HTMLInputElement>(null), can = !!name.trim() && !!command.trim() && !wait
+  const f = q.trim().toLowerCase(), list = f ? known.filter((k) => k.name.toLowerCase().includes(f) || k.command.includes(f)) : known
   const picked = known.find((x) => x.name === name && x.command === command)
   useEffect(() => first.current?.focus(), [])
   const send = async () => {
@@ -86,33 +96,43 @@ function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
       close()
     } catch (p) { setBad((p as Problem).text); setWait(false) }
   }
-  return <form className="agent-add" aria-label="Add an agent" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); close() } }}>
-    <p>Experimental presets fill in the fields below. Install the agent and sign in separately first.</p>
-    <div role="group" aria-label="Experimental presets" className="agent-presets">{known.map((k) =>
+  // The search sits above the form, so the form's own fields stay its first ones.
+  return <><div className="agent-add-h"><p>Experimental presets fill in the fields below. Install the agent and sign in with it first.</p>
+      <input type="search" className="agent-q" value={q} placeholder={`Search ${known.length} agents`} aria-label="Search the presets" spellCheck={false} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); if (q) setQ(''); else close() } }} /></div>
+  <form className="agent-add" aria-label="Add an agent" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); close() } }}>
+    <div role="group" aria-label="Experimental presets" className="agent-presets">{!list.length && <small>None has that name. Fill in its command below.</small>}{list.map((k) =>
       <B key={k.id} off={wait} after={k.found ? <small>found</small> : undefined} aria-pressed={name === k.name && command === k.command} onClick={() => { setName(k.name); setCommand(k.command); setBad('') }}><BrandLogo id={k.id} z={14} />{k.name}{legacy.has(k.id) && ' (legacy)'}</B>)}</div>
     {picked?.link && <div className="agent-get"><span>{picked.get ? <>{picked.found ? 'It’s on this computer.' : <>Get it with <code>{picked.get}</code>.</>} </> : picked.found ? 'It’s on this computer. ' : ''}{picked.sign_in}{picked.asks === 'no' && ' It acts without asking, so Savrion can’t hold most of its edits.'}</span>
       <B h={28} k="gho" icon="external-link" onClick={() => shell()?.openUrl(picked.link)}>Its instructions</B></div>}
     <label><span>Name</span><input ref={first} type="text" value={name} maxLength={60} autoComplete="off" spellCheck={false} placeholder="Gemini" onChange={(e) => setName(e.target.value)} /></label>
     <label><span>Command</span><input type="text" className="mono" value={command} autoComplete="off" spellCheck={false} aria-invalid={!!bad} placeholder="gemini --acp" onChange={(e) => { setCommand(e.target.value); setBad('') }} /></label>
-    <p>You can also enter another agent’s ACP command. For Goose CLI, put the full path to its program in double quotes followed by <code> acp</code>. The desktop app has the same file name.</p>
     <p><b>Add it</b> saves the command and starts the program as you. It can use your files without asking. Only add agents you trust. Keep keys out of the command.</p>
     {bad && <p role="alert" className="bad"><Mark s="warn" />{bad}</p>}
     <div><B k="pri" off={!can} onClick={() => void send()}>{wait ? 'Trying it' : 'Add it'}</B><B k="gho" off={wait} onClick={close}>Cancel</B>{wait && <small role="status">The first start can take a minute</small>}</div>
-  </form>
+    <details className="agent-how"><summary>Local models, your own command, and what Add it does</summary>
+      <p>For local models, start Ollama or LM Studio, choose a model in OpenCode, then turn on OpenCode.</p>
+      <p>Any agent that speaks ACP works with its command. For Goose CLI, put the full path to its program in double quotes followed by <code> acp</code>. The desktop app has the same file name.</p>
+      <p>Agents keep their own sign-ins and keys. Their commands can run during startup checks. Turning one off blocks new messages; Stop ends work in progress.</p></details>
+  </form></>
 }
 
 export function More({ check }: { check: () => void }) {
-  const world = useWorld(), all = world.all.filter((a) => a.acp), [add, setAdd] = useState(false), [known, setKnown] = useState<KnownAgent[] | null>(null)
+  const world = useWorld(), all = world.all.filter((a) => a.acp), [add, setAdd] = useState(false), [others, setOthers] = useState(false), [known, setKnown] = useState<KnownAgent[] | null>(null)
   // Looked for again whenever the list of agents changes, so also after Check again. It only looks on the disk.
   useEffect(() => { let live = true; ask({ cmd: 'agents.known', args: {} }).then((r) => { if (live && r.is === 'known') setKnown(r.agents) }, () => {}); return () => { live = false } }, [world.all])
-  const added = new Set(all.map((a) => a.acp?.preset).filter(Boolean)), found = (known ?? []).filter((k) => k.found && !added.has(k.id))
-  return <Block t="More agents" note="Agents keep their own sign-ins and keys. When enabled, their commands can run during startup checks.">
-    {all.map((a) => <One key={a.kind} a={a} check={check} />)}
-    {found.map((k) => <Found key={k.id} k={k} />)}
-    <div className="agent-choice"><Icon n="layers" z={16} /><span><b>Local models</b> Start Ollama or LM Studio, choose a model in OpenCode, then turn on OpenCode here.</span></div>
-    <div className="agent-choice"><Icon n="bot" z={16} /><span><b>Another agent</b> Use an experimental preset or your own ACP command.</span>
-      {!add && <B h={28} onClick={() => setAdd(true)}>Add an agent</B>}</div>
+  const added = new Set(all.map((a) => a.acp?.preset).filter(Boolean))
+  // Up front, in a fixed order: the curated agents, whether they are added, found or not here yet, then every agent that you added.
+  const isAdded = (id: string) => all.find((a) => a.acp?.preset === id || a.kind === `acp:${id}`)
+  const mine = shownAgents(all, (a) => !!a.acp?.on || a.acp?.command !== null).filter((a) => !curatedIds.some((id) => isAdded(id) === a) && a.kind !== 'opencode')
+  const rows = [...curatedIds.map((id) => { const a = isAdded(id), k = known?.find((x) => x.id === id); return a ? <One key={id} a={a} check={check} /> : k ? (k.found ? <Found key={id} k={k} /> : <Missing key={id} k={k} />) : null }),
+    ...all.filter((a) => a.kind === 'opencode').map((a) => <One key={a.kind} a={a} check={check} />), ...mine.map((a) => <One key={a.kind} a={a} check={check} />)]
+  const rest = (known ?? []).filter((k) => k.found && !added.has(k.id) && !(curatedIds as readonly string[]).includes(k.id))
+  return <Block t="More agents">
+    {rows}
+    {rest.length > 0 && <button type="button" className="ln to agent-others" aria-expanded={others} onClick={() => setOthers(!others)}><span className="ln-t"><b>{others ? 'Fewer' : `${rest.length} more found on this computer`}</b></span><Icon n={others ? 'chevron-down' : 'chevron-right'} z={14} className="dim" /></button>}
+    {others && rest.map((k) => <Found key={k.id} k={k} />)}
+    <div className="ln agent-choice"><span className="ln-t"><b>Another agent</b><span>Search {known?.length ?? 'more'} agents, or use its own command</span></span>
+      {!add && <B k="gho" icon="plus" onClick={() => setAdd(true)}>Add an agent</B>}</div>
     {add && <Add known={known ?? starting} close={() => setAdd(false)} />}
-    <p className="agent-note">Turning an agent off blocks new messages. Use Stop to end work in progress.</p>
   </Block>
 }

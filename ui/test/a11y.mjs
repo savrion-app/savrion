@@ -71,7 +71,7 @@ const screens = [
   // Composer
   ['Composer + menu', '?full&still', async (p) => { await p.run(() => document.querySelector('.box textarea').focus()); await must(p, '[data-plus]'); await there(p, '[role=listbox]', 'prompt menu') }],
   ['Composer model menu', '?full&still', async (p) => { await must(p, '.box button[aria-label^="Model:"]'); await there(p, '.box [role=dialog], [role=dialog]', 'model menu') }],
-  ['Composer setting menu', '?full&still', async (p) => { await must(p, '.box button[aria-label^="Setting:"]'); await there(p, '[role=menu]', 'setting menu') }],
+  ['Composer setting menu', '?full&still', async (p) => { await must(p, '.box [data-shot=pick]'); await there(p, '.mode-r', 'the menu'); await must(p, '.mode-r'); await there(p, '.modes[role=dialog]', 'setting menu') }],
   ['Composer slash', '?full&still', async (p) => { await p.run(() => document.querySelector('.box textarea').focus()); await p.type('/'); await there(p, '[role=listbox]', 'slash menu') }],
   ['Composer in a chat with a queue', '?full&still', (p) => task(p, 'Upgrade to Vite')],
   // Sidebar
@@ -101,8 +101,8 @@ const screens = [
   ['Toast undo', '?full&still', async (p) => { await rclick(p, '.nav.task', 'Faster photo'); await must(p, '[role=menu] .mi', 'Archive'); await there(p, '.toast, [role=status] .b, .toasts *', 'toast'); await wait(300) }],
   ['Toast refused', '?full&still&refuse', async (p) => { await task(p, 'Where do we round'); await p.run(() => document.querySelector('.box textarea')?.focus()); await p.type('Round down instead'); await p.key('Enter'); await wait(1200) }],
   // Settings, the agents list
-  ['Settings agents, 35 presets', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await wait(300) }],
-  ['Settings agents, picked a preset', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await must(p, '.agent-presets .b', 'Gemini'); await wait(300) }],
+  ['Settings agents, 35 presets', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await until(p, () => [...document.querySelectorAll('.set-page button')].some((b) => b.offsetParent && b.innerText.trim().startsWith('Add an agent')), 'the Add an agent button'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await wait(300) }],
+  ['Settings agents, picked a preset', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await until(p, () => [...document.querySelectorAll('.set-page button')].some((b) => b.offsetParent && b.innerText.trim().startsWith('Add an agent')), 'the Add an agent button'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await must(p, '.agent-presets .b', 'Gemini'); await wait(300) }],
   ['Settings agents, trouble', '?full&still&noopencode&ownbad', (p) => settingsPage(p, 'Agents')],
   ['Settings with a project', '?full&still', async (p) => { await settingsPage(p); await p.run(() => [...document.querySelectorAll('.side-l .nav')].at(-1)?.click()); await wait(500) }],
   ['Settings search', '?full&still', async (p) => { await settingsPage(p); await p.run(() => document.querySelector('.set-find input')?.focus()); await p.type('glass'); await wait(400) }],

@@ -4,9 +4,9 @@ import { readNewAgain, RecoveredStarts } from './start-recovery'
 import type { Hold } from './prompt'
 import type { Call, Problem } from './types'
 import { tell, unanswered } from './ask'
-import { type Choice, Composer, attachmentDestination, draftDestination, followStart } from './composer'
+import { type Also, type Choice, Composer, attachmentDestination, draftDestination, followStart, isReady } from './composer'
 import { Chips } from './files'
-import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
+import { afterPlan, choseMode, lastChoice } from './first'
 import { Mark } from './kit/kit'
 import { Planet } from './kit/planet'
 import { piece } from './part'
@@ -64,11 +64,11 @@ export function AddProject({ done }: { done: (p: Project) => void }) {
 const Welcome = piece(() => import('./set-old').then((m) => m.Welcome))
 /// The choice of how much agents may decide: only at the very first start, so it loads then. Its place is kept.
 const FirstMode = piece<{ value?: Setting; set?: (s: Setting) => void }>(() => import('./firstmode').then((m) => m.FirstMode), () => <div className="first-m" aria-hidden style={{ minHeight: '30rem' }} />)
-/// At the first start, under the box: what the one permission control in the box means, in one line.
-const FirstLine = piece<{ value: Setting }>(() => import('./firstmode').then((m) => m.FirstLine), () => <div className="first-m short" aria-hidden style={{ minHeight: '24rem' }} />)
 
 const NotReady = lazy(() => import('./notready').then((m) => ({ default: m.NotReady })))
 
+/// Asking two agents at once: the line above the box, and the start of both.
+const TwoLine = piece(() => import('./two').then((m) => m.TwoLine))
 const Brings = piece(() => import('./brought').then((m) => m.BroughtLine))
 const PayLine = piece(() => import('./pays').then((m) => m.PayLine))
 
@@ -76,8 +76,9 @@ const NoGit = lazy(() => import('./computer').then((m) => ({ default: m.NoGit })
 
 /// While Savrion is new to you: every agent with what it needs, and examples under the box. Its place is kept while it loads.
 type AgentsProps = { chosen: AgentKind; account: string; pressed: number; n: number }
-const AgentsAtStart = piece<AgentsProps>(() => import('./firstrun').then((m) => m.AgentsAtStart), ({ n }) => <section className="fr" aria-hidden style={{ minHeight: `${30 + n * 62}rem` }} />)
-const Examples = piece(() => import('./firstrun').then((m) => m.Examples))
+const AgentsAtStart = piece<AgentsProps>(() => import('./firstrun').then((m) => m.AgentsAtStart))
+// Its place is kept while its file is read, so the screen doesn't move when it comes.
+const Examples = piece<{ project: string | null }>(() => import('./firstrun').then((m) => m.Examples), () => <div className="fr-ex" aria-hidden><i /><i /><i /></div>)
 
 const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 
@@ -174,18 +175,25 @@ function StartForm({ reset }: { reset: () => void }) {
     : missingModel && !bad ? 'This model is unavailable. Choose another model.'
     : missingEffort && !bad ? 'This effort is unavailable. Choose a model or effort again.' : null
   const change = (c: Partial<Choice>) => { const n = { ...now, ...c }; setPicked(c.setting ? picked ?? 'mode' : 'agent'); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }
+  // A second agent for the same message. Only while it can work, and isn't the first one again.
+  const [second, setSecond] = useState<Also | null>(null), sa = second && w.agents.find((a) => a.kind === second.agent)
+  const also = sa && isReady(asAccount(sa, accounts.of(sa.kind))) && (second.agent !== now.agent || second.model !== now.model) ? second : null
   const choose = (c: Partial<Choice>) => {
     // When the last extra account disappears, picking a model explicitly chooses the usual account.
     if (missingAccount && c.agent === kind) setAcc({ ...acc, [kind]: '' })
+    // The effort goes for both, where the second has it.
+    if (c.effort && !c.agent && c.model === undefined && also && sa && modelOf(also.agent, also.model, sa.models)?.efforts.includes(c.effort)) setSecond({ ...also, effort: c.effort })
     change(c)
   }
   // Only before bringing chats over. At the first start itself the box has the one control, and a line under it says what it means.
   const mode = first && <FirstMode value={now.setting} set={(setting) => change({ setting })} />
   if (hi) return <Welcome mode={mode} setting={now.setting} done={(id) => { keep.set('greeted', true); setGreet(false); if (id) setPid(id); setTimeout(() => act.focus?.()) }} />
+  // Already the chat it becomes: your message where it stays, at the top, and the box and its working line where they will be.
+  // So nothing moves when the task is there and the real chat takes over.
   if (sent) return <div key="sent" className="chat" data-part="chat">
     <div className="chat-mid loading"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={sent.files} />{sent.text}</div></div></div></div>
     <div className="dock"><div className="busy"><Mark s="work" /><span>Starting {agentName(kind)}</span><small><Timer from={sent.at} /></small></div>
-      <div className="box waits"><textarea autoFocus rows={3} dir="auto" aria-label="Follow-up draft" placeholder="Keep typing while this task starts"
+      <div className="box waits"><textarea autoFocus dir="auto" aria-label="Follow-up draft" placeholder={`Say more while ${agentName(kind)} works`}
         onChange={e => sent.follow.write(e.currentTarget.value)}
         onCompositionStart={() => sent.follow.begin()}
         onCompositionEnd={e => { sent.follow.write(e.currentTarget.value); sent.follow.end() }}
@@ -201,16 +209,25 @@ function StartForm({ reset }: { reset: () => void }) {
     <div className="start" data-part="chat">
       <div className="sky low" aria-hidden><div><Planet id="st" w={3600} h={420} top={300} R={1500} k={2} light={isLight()} /></div></div>
       <div className={intro ? 'start-in fr-in' : 'start-in'}>
-        <h1>{first ? 'What do you want to work on?' : hello()}</h1>
-        {intro && <AgentsAtStart chosen={kind} account={account} pressed={pressed} n={w.all.filter((a) => a.kind !== 'fake').length} />}
-        {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && !(intro && w.all.some((a) => a.kind === bad.kind)) && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
-        {w.git && <Suspense fallback={null}><NoGit /></Suspense>}
+        {/* The box stands in the same place from the first frame. What comes above it, also later, grows upwards from it. */}
+        <div className="start-top">
+          <h1>{first ? 'What do you want to work on?' : hello()}</h1>
+          {unavailable ? <div className="first-r warn" role="status"><span><b>{unavailable}</b></span></div> : bad && !(intro && w.all.some((a) => a.kind === bad.kind)) && <Suspense fallback={null}><NotReady a={bad} pressed={pressed} /></Suspense>}
+          {w.git && <Suspense fallback={null}><NoGit /></Suspense>}
+          {also && <TwoLine first={now} also={also} project={p} works={how} drop={() => setSecond(null)} />}{p && <Brings project={p.id} />}{info && agentTells(info) && <PayLine a={info} />}
+        </div>
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
-        <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} down above={<>{p && <Brings project={p.id} />}{info && agentTells(info) ? <PayLine a={info} /> : first || mine.setting ? undefined : <ModeLine setting={now.setting} />}</>}
-          lead={<FolderPick p={p} set={setPid} />}
+        <Composer key="new" id="new" unavailable={!info || !!unavailable || !!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={also ? 'Message both' : p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} also={[also, setSecond]} down
+          lead={<FolderPick p={p} set={setPid} />} under={p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
           send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
+            if (also) {
+              const args = { ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
+              const ok = await (await import('./two')).startTwo(args, { ...also, account: accounts.of(also.agent) ?? null }, hold, () => view() === v && v.at === 'new' && request === navigationRequest())
+              if (ok) { if (p) setUsual(p.id, once === p.id ? 'folder' : null); setSecond(null) }
+              return ok
+            }
             const follow = !hold && scheduledVersion() === null ? followStart() : null
             if (follow) setSent({ text, files, at: new Date().toISOString(), follow })
             const request = navigationRequest()
@@ -239,9 +256,9 @@ function StartForm({ reset }: { reset: () => void }) {
             void open()
             return true
           }} />
-        {first && <FirstLine value={now.setting} />}
-        {intro && <Examples project={p ? p.name : null} />}
-        {p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
+        <Examples project={p ? p.name : null} />
+        {/* Last, so that nothing above it moves when it comes. */}
+        {intro && <AgentsAtStart chosen={kind} account={account} pressed={pressed} n={w.all.filter((a) => a.kind !== 'fake').length} />}
         <RecoveredStarts />
         {first && <FirstWays set={setPid} />}
       </div>

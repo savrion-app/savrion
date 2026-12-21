@@ -19,6 +19,8 @@ await withEdge(async (p) => {
   await click('.block .b', 'Add an agent')
   await form()
   await p.run(() => { window.said = []; window.heard = r => window.said.push(r) })
+  // The details are one click away in the form.
+  await p.run(() => document.querySelector('.agent-how summary').click())
   const help = await p.run(() => document.querySelector('.block[aria-label="More agents"]').innerText)
   assert.match(help, /Ollama/)
   assert.match(help, /LM Studio/)

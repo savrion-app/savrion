@@ -42,6 +42,10 @@ export class Glide {
     const old = (i: number) => was.get(rows[i].key) ?? (i === own && this.me !== null && !rows.some((r) => r.key === this.me) ? was.get(this.me) : undefined)
     this.was = now; this.me = rows[own]?.key ?? null
     if (!stick || calm() || size || !was.size) { if (!stick || size) this.stop(); return }
+    // Your own message, new or grown by what you can do about it, stands in its place at once, right above the box:
+    // gliding up from below would put it under the box for a moment, with its buttons where the box is.
+    const end = last - 1, mine = rows[end]?.k === 'me' && end === own ? now.get(rows[end].key) : undefined, before = mine && old(end)
+    if (mine && (!before || Math.abs(before.h - mine.h) > 1)) { this.stop(); return }
     if (from > 1) { this.stop(); this.go(win, Math.min(from, 480)); return }
     // The last row that was there before says how far everything moved.
     let all = 0, at = last - 1

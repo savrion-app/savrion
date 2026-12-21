@@ -96,10 +96,11 @@ function Add({ a, close }: { a: AgentInfo; close: () => void }) {
     <div><B k="pri" off={!can} onClick={() => void send()}>Add it</B><B k="gho" off={wait} onClick={close}>Cancel</B></div><input type="submit" hidden /></form>
 }
 
-export function Accounts({ a }: { a: AgentInfo }) {
-  const [add, setAdd] = useState(false), more = !!a.accounts?.length
-  return <div className="acc" role="group" aria-label={`Accounts of ${full(a)}`}>
+/// With one account nothing shows here: Add an account is in the agent's own menu, and `adding` opens the form from there.
+export function Accounts({ a, adding = false, done }: { a: AgentInfo; adding?: boolean; done?: () => void }) {
+  const [add, setAdd] = useState(false), more = !!a.accounts?.length, open = add || adding, close = () => { setAdd(false); done?.() }
+  return <div className="acc" role="group" aria-label={`Accounts of ${full(a)}`} data-none={!more && !open || undefined}>
     {more && eachAccount(a).map((s) => <Row key={s.account ?? ''} a={a} s={s} />)}
     <Gone a={a} />
-    {add ? <Add a={a} close={() => setAdd(false)} /> : <B k="gho" h={28} icon="plus" onClick={() => setAdd(true)}>{more ? 'Add another account' : 'Add an account'}</B>}</div>
+    {open ? <Add a={a} close={close} /> : more && <B k="gho" h={28} icon="plus" onClick={() => setAdd(true)}>Add another account</B>}</div>
 }

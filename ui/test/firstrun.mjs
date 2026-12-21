@@ -28,7 +28,9 @@ await withEdge(async (p) => {
     assert.equal(await p.run(() => document.querySelectorAll('.start .first-r.warn').length), 0)
     const mid = await p.run(() => { const r = document.querySelector('.start .box').getBoundingClientRect(); return (r.top + r.bottom) / 2 / innerHeight })
     assert.ok(mid > 0.35 && mid < 0.72, `the box is near the middle, at ${mid.toFixed(2)}`)
-    await asks(); await press('.fr-a[data-agent=opencode] button', 'Turn on'); await press('.fr-a[data-agent=opencode] button', 'Turn'); await until(p, () => document.querySelector('.fr-a[data-agent=opencode]')?.dataset.stand === 'ready', 'OpenCode on')
+    await asks(); await press('.fr-a[data-agent=opencode] button', 'Turn on'); await press('.fr-a[data-agent=opencode] button', 'Turn'); await until(p, () => /3 agents are ready/.test(document.querySelector('.fr')?.getAttribute('aria-label')), 'OpenCode on')
+    // Once nothing needs you, the line of agents goes: readiness shows only while something isn't ready.
+    await until(p, () => !document.querySelector('.fr-s, .fr-r'), 'the line goes')
     assert.equal((await asked('agent.switch')).length, 1, 'a fast second press does nothing more')
   })
 
@@ -62,7 +64,7 @@ await withEdge(async (p) => {
     await open('empty&signedout')
     assert.equal(await stand('claude'), 'signin'); assert.match(await row('claude'), /Your browser opens/)
     await asks(); await press('.fr-a button', 'Sign in to Claude'); await until(p, has('Finish it in your browser'), 'waiting')
-    await until(p, () => document.querySelector('.fr-a[data-agent=claude]')?.dataset.stand === 'ready', 'ready')
+    await until(p, () => /Claude Code is ready/.test(document.querySelector('.fr')?.getAttribute('aria-label')), 'ready')
     assert.match(await said(), /Claude Code is ready/)
     assert.deepEqual(await asked('agent.signin'), [{ agent: 'claude', account: '' }])
   })
@@ -102,13 +104,14 @@ await withEdge(async (p) => {
 
   await test('a very small window keeps the choice and the box first', async () => {
     await p.size(480, 400); await p.open('?empty&codexout'); await until(p, () => document.querySelector('.fr-a'), 'rows')
-    assert.ok(await p.run(() => { const r = document.querySelector('.first-m p').getBoundingClientRect(), b = document.querySelector('.start .box').getBoundingClientRect(), a = document.querySelector('.fr').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && b.bottom <= innerHeight && a.top > b.top }))
+    assert.ok(await p.run(() => { const r = document.querySelector('.box .perm').getBoundingClientRect(), b = document.querySelector('.start .box').getBoundingClientRect(), a = document.querySelector('.fr').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && b.bottom <= innerHeight && a.top > b.top }), 'the box with its permission comes first, the agents after it')
     assert.ok(await p.run(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sideways')
   })
 
   await test('after the first task the start screen is as before', async () => {
     await p.open('?full&still'); await p.key('n', { ctrl: true }); await until(p, () => document.querySelector('.start .box textarea'), 'the box')
-    assert.equal(await p.run(() => document.querySelectorAll('.fr, .fr-ex').length), 0)
+    // No agents section any more; the quiet suggestions stay on every New task, and keep their place from the first frame.
+    assert.equal(await p.run(() => document.querySelectorAll('.fr').length), 0); assert.equal(await p.run(() => document.querySelectorAll('.fr-ex').length), 1)
   })
 })
 if (failed.length) { console.log(`${failed.length} failed`); process.exit(1) }

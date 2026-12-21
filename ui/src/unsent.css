@@ -1,7 +1,7 @@
 /* A message that couldn't be sent: the bubble a little faded, and under it why and what you can do. Shade, no frame. */
 .me.unsent { flex-direction: column; align-items: flex-end; gap: 0 }
 .me.unsent .bubble { opacity: .7 }
-.ns { width: min(480rem, 88%); margin-top: 8px; padding: 10px 12px 12px; border-radius: calc(10px * var(--rad)); background: var(--qa) }
-.ns-t { display: flex; align-items: center; gap: 8px; font-size: 13.5rem; line-height: 20rem } .ns-t b { font-weight: 600; color: var(--t); unicode-bidi: plaintext }
-.ns-s { margin: 2px 0 0 22px; color: var(--d); font-size: 13rem; line-height: 20rem }
+.ns { width: min(480rem, 88%); margin-top: var(--sp-2); padding: 10px var(--sp-3) var(--sp-3); border-radius: var(--rd-2); background: var(--qa) }
+.ns-t { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-2); line-height: var(--lh-2) } .ns-t b { font-weight: var(--fw-2); color: var(--t); unicode-bidi: plaintext }
+.ns-s { margin: 2px 0 0 22px; color: var(--d); font-size: var(--fs-2); line-height: var(--lh-2) }
 .ns-a { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0 22px } .ns-a .ns-x { margin-left: auto; color: var(--d) } .ns-a .ns-x:hover { color: var(--t) }

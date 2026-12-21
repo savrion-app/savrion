@@ -4,12 +4,12 @@ import { copiesSaved, keepConflict, keepDamaged, keepFollowUp, separate, settled
 import { type Helper, validHelper } from './helper-model'
 import { Chips } from './files'
 import { AgentLogo, B, cx, Dialog, Icon, Meter, Pick } from './kit/kit'
-import { PlanetButton } from './kit/planet'
+import { SendButton } from './kit/planet'
 import { endOf, type Typed, typedAt } from './mention'
-import { icons, menu as modeMenu, ModeMenu } from './mode'
+import { icons, menu as modeMenu } from './mode'
 import { part } from './part'
 import type { Hold, Host, Sheet } from './prompt'
-import { agentName, draftFiles, drop, elsewhere, keep, modelLabel, onMoment, settingName, shell, world } from './store'
+import { agentName, draftFiles, drop, effortName, elsewhere, keep, modelLabel, onMoment, settingName, shell, world } from './store'
 import type { AgentInfo, AgentKind, Context, Effort, Setting, When, WorksIn } from './types'
 import { act, justClosed, layerOpen, say, useCol } from './ui'
 import { asAccount, type PickAccount } from './accounts'
@@ -25,9 +25,14 @@ export const howToSetUp = (a: AgentInfo) => (a.acp?.trouble ? a.acp.trouble : a.
 export const notThere = (a: AgentInfo) => (a.acp && !a.acp.on ? 'Off' : a.acp?.trouble ? 'Doesn’t work yet' : a.version !== null ? 'Not signed in' : a.found ? 'Doesn’t answer yet' : 'Not installed')
 export const isReady = (a: AgentInfo) => a.version !== null && a.signed_in !== false
 
+/// A second agent or model that gets the same message, in a task of its own. Only on the New task page.
+export type Also = Pick<Choice, 'agent' | 'model' | 'effort'>
+type Two = [Also | null, (a: Also | null) => void]
 /// The menu of the models, with the effort. Read right after the first screen.
-export type ModelMenuProps = { helpers?: [Helper | null, (h: Helper | null) => void]; value: Choice; /** In a chat the agent stays the same. */ fixed: boolean; set: (c: Partial<Choice>) => void; close: () => void; /** Only where an account can be chosen. */ accounts?: PickAccount }
+export type ModelMenuProps = { also?: Two; helpers?: [Helper | null, (h: Helper | null) => void]; value: Choice; /** Only in the composer: how much the agent may decide, as the last part of the menu, and which part shows first. */ mode?: { agent: string; task?: string; page: 'models' | 'mode' }; /** In a chat the agent stays the same. */ fixed: boolean; set: (c: Partial<Choice>) => void; close: () => void; /** Only where an account can be chosen. */ accounts?: PickAccount }
 const modelMenu = part<ModelMenuProps>(() => import('./modelmenu').then((m) => m.ModelMenu)), Models = modelMenu
+/// Pointing at the button already reads the menu, so it opens at once.
+const warmMenu = () => { modelMenu.read().catch(() => {}) }
 export const ModelMenu = (p: ModelMenuProps) => <Suspense fallback={null}><Models {...p} /></Suspense>
 
 /// The lists behind `@`, `/` and the plus come in a file of their own, after the first screen.
@@ -45,8 +50,10 @@ type Props = {
   /// Gives true when the text was taken. Otherwise it stays in the box. `late`: it's a message of its own, never the answer to the open question.
   /// `hold`: it waits for a time or for a limit. 'unsure': a new task got no answer, because Savrion restarted; it may have started.
   send: (text: string, files: string[], when: When, late: boolean, hold?: Hold | null, helper?: string, send?: string) => Promise<boolean | 'unsure'>
-  accounts?: PickAccount
-  stop?: () => void; context?: Context | null; lead?: ReactNode; above?: ReactNode; down?: boolean
+  accounts?: PickAccount; also?: Two
+  stop?: () => void; context?: Context | null; above?: ReactNode; down?: boolean
+  /// One quiet line under the box: `lead` is the folder to work in, `under` what else belongs there (the branch, the usage).
+  lead?: ReactNode; under?: ReactNode
   /// The part of the question that is open now. `free`: words can be its answer.
   asks?: { key: string; free: boolean } | null
   /// Enter in an empty box, for the answer that is selected.
@@ -605,10 +612,16 @@ export function Composer(p: Props) {
     d.current = { ...d.current, helper: helper ?? undefined }
     if ((some || (hold && !pending.has(p.id))) && !save()) say('Couldn’t save this draft. Copy it somewhere safe before closing')
   }, [p.id, some, helper, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, world.agents.length])
-  const model = modelLabel(p.value.agent, p.value.model, p.value.effort, agent && asAccount(agent, account)) || agentName(p.value.agent)
+  const seen = agent && asAccount(agent, account), model = modelLabel(p.value.agent, p.value.model, p.value.effort, seen) || agentName(p.value.agent)
+  // In the box: the agent's logo, then "Opus 5.5 · High" in plain words.
+  const two = p.also?.[0], one = modelLabel(p.value.agent, p.value.model, null, seen) || agentName(p.value.agent)
+  const shown = two ? `${one} + ${modelLabel(two.agent, two.model, null) || agentName(two.agent)}` : one + (p.value.effort ? ' · ' + effortName[p.value.effort] : '')
+  const menuOn = open === 'model' || open === 'mode', mode = p.value.setting, who = p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)
   const box = (
-    <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); el.current?.focus() } }}>
+    <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as Element).classList.contains('box-f')) { e.preventDefault(); el.current?.focus() } }}>
+      {/* The files go with the message in a strip of their own above the field. */}
       <Chips confirmFiles={d.current.damaged ? () => put({ damaged: undefined }) : undefined} files={files} texts={texts} coming={coming} remove={(f) => { put({ files: d.current.files.filter((x) => x !== f) }); el.current?.focus() }} back={back} open={read} />
+      <div className="box-f">
       {quotes.length > 0 && <QuoteCards quotes={quotes} out={unquote} el={el} />}
       {early && <div className="box-n"><span>You began this before the question. Enter sends it after.</span>{p.asks!.free && <B k="gho" h={26} onClick={() => void send('after_step', true)}>Send it as the answer</B>}</div>}
       {hold && lists && <lists.Waits hold={hold} clear={() => { setHold(null); el.current?.focus() }} />}
@@ -622,31 +635,33 @@ export function Composer(p: Props) {
           <B k="gho" icon="plus" lab="Files, commands and more" data-plus aria-haspopup="listbox" aria-expanded={menu?.kind === '/'} data-opens={open === 'hold' ? 'on' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={plusMenu} />
           {open === 'hold' && lists && <lists.HoldMenu host={host} close={() => setOpen(null)} />}
         </span>
-        {p.lead}
-        <span className={cx('drop', p.down && 'down')}>
-          <Pick lead={<AgentLogo a={p.value.agent} z={14} />} aria-haspopup="dialog" aria-expanded={open === 'model'} data-opens={open === 'model' ? 'on' : undefined} aria-label={`Model: ${model}`} onClick={() => setOpen(open === 'model' ? null : 'model')}>{model}</Pick>
-          {/* It stays open for the effort, but typing and Enter already work in the box again. */}
-          {open === 'model' && <ModelMenu helpers={newTask ? [helper, setHelper] : undefined} value={p.value} fixed={p.fixed} accounts={p.accounts} set={(c) => { p.set(c); if (c.model) el.current?.focus() }} close={() => setOpen(null)} />}
-        </span>
-        <span className={cx('drop', p.down && 'down')}>
-          <Pick lead={<Icon n={icons[p.value.setting]} z={14} />} aria-haspopup="menu" aria-expanded={open === 'mode'} data-opens={open === 'mode' ? 'on' : undefined} aria-label={`Setting: ${settingName[p.value.setting]}`} onClick={() => setOpen(open === 'mode' ? null : 'mode')}>{settingName[p.value.setting]}</Pick>
-          {open === 'mode' && <ModeMenu value={p.value.setting} agent={p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)} set={(setting) => p.set({ setting })} close={() => setOpen(null)} task={p.task} />}
-        </span>
         <span className="gap" />
         {(long || full) && <B k="gho" icon="square-pen" lab={full ? 'Back to the small box, Esc' : 'Write in a larger box'} onClick={() => { shut.current.at = el.current?.selectionStart ?? rest.length; setFull(!full) }} />}
-        {p.context && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
         {halts && some && <button type="button" className="esc" title="Stop, Esc" onClick={stop}>Esc stops</button>}
-        <PlanetButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? 'after_step' : 'now'); else if (halts) stop(); else el.current?.focus() }} />
+        {/* One menu for model, effort and how much the agent may decide. Its shortcut opens it at that last part. */}
+        <span className={cx('drop pk', p.down && 'down')}>
+          {/* One button: the agent's logo, model and effort, then how much it may decide (its shield, amber only for Full access). All of it is chosen in the menu. */}
+          <Pick data-shot="pick" className={cx(mode === 'on_its_own' && 'full')} lead={<AgentLogo a={p.value.agent} />}
+            aria-haspopup="dialog" aria-expanded={menuOn} data-opens={menuOn ? 'on' : undefined} aria-label={`Model: ${two ? shown : model}. Setting: ${settingName[mode]}`}
+            title={`${settingName[mode]}. How much ${who} may decide`} onPointerEnter={warmMenu} onFocus={warmMenu} onClick={() => setOpen(menuOn ? null : 'model')}>{shown}<i className="perm" aria-hidden><Icon n={icons[mode]} z={14} /></i></Pick>
+          {/* It stays open for the effort, but typing and Enter already work in the box again. */}
+          {menuOn && <ModelMenu also={p.also} helpers={newTask ? [helper, setHelper] : undefined} value={p.value} fixed={p.fixed} accounts={p.accounts} mode={{ agent: who, task: p.task, page: open === 'mode' ? 'mode' : 'models' }} set={(c) => { p.set(c); if (c.model || c.setting) el.current?.focus() }} close={() => setOpen(null)} />}
+        </span>
+        {/* The memory of the chat shows here only once it matters. Before that it is one step away: / or +, Memory of this chat. */}
+        {p.context && (fullOf(p.context) >= 70 || open === 'memory') && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
+        <SendButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? 'after_step' : 'now'); else if (halts) stop(); else el.current?.focus() }} />
+      </div>
       </div>
     </div>
   )
-  return <>{p.above}{full ? <Dialog close={() => { shut.current.at = el.current?.selectionStart ?? 0; setFull(false) }} label={p.label} className="write">{box}</Dialog> : box}{open === 'saved' && lists && <lists.SavedPrompts close={() => setOpen(null)} />}</>
+  return <>{p.above}{full ? <Dialog close={() => { shut.current.at = el.current?.selectionStart ?? 0; setFull(false) }} label={p.label} className="write">{box}</Dialog> : box}{(p.lead || p.under) && <div className="box-u">{p.lead}{p.under}</div>}{open === 'saved' && lists && <lists.SavedPrompts close={() => setOpen(null)} />}</>
 }
-/// How full the memory of the chat is. The number shows on hover, and by itself once it starts to matter.
+const fullOf = (c: Context) => Math.min(100, Math.round((c.used / Math.max(1, c.max)) * 100))
+/// How full the memory of the chat is, with its number, once it starts to matter.
 const Fullness = ({ c, open, press }: { c: Context; open: boolean; press: () => void }) => {
-  const n = Math.min(100, Math.round((c.used / Math.max(1, c.max)) * 100))
+  const n = fullOf(c)
   const t = `${n}% of the chat’s memory is used. When it’s full, older messages are summed up`
-  return <button type="button" className={cx('mem', n >= 60 && 'shows')} aria-haspopup="dialog" aria-expanded={open} data-opens={open ? 'on' : undefined} aria-label={t} title={t} onClick={press}><Meter p={n} z={15} tone={n >= 85 ? 'soon' : ''} /><b>{n}%</b></button>
+  return <button type="button" className={cx('mem', n >= 70 && 'shows')} aria-haspopup="dialog" aria-expanded={open} data-opens={open ? 'on' : undefined} aria-label={t} title={t} onClick={press}><Meter p={n} z={15} tone={n >= 85 ? 'soon' : ''} /><b>{n}%</b></button>
 }
 export const escStops = () => { if (!justClosed()) act.stop?.() }
 

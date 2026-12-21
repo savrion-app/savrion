@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { until, wait, withEdge } from './edge.mjs'
 
 // 90783, second viewport, step 40. Original hit Agents. Replay hit Support.
-for (const [label, ready] of [['Agents', 'Check again'], ['Support', 'Savrion is free and open source']]) await withEdge(async p => {
+for (const [label, ready] of [['Agents', 'Ready to work'], ['Support', 'Savrion is free and open source']]) await withEdge(async p => {
   await p.size(900, 640)
   await p.cdp('Network.enable')
   await p.cdp('Network.setCacheDisabled', { cacheDisabled: true })

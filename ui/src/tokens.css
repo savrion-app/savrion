@@ -1,0 +1,78 @@
+/* Design tokens: the one place for sizes, weights, space, corners, colours, shadow and motion.
+   They come from the sidebar, which is the style anchor. A table of old values and what they map to is in
+   notes/designs/claude/calm/README.md. New CSS uses these and no literal values.
+   Text is in rem (1rem is 1px at the normal text size, see scale() in ui.ts); space between things is in px. */
+/* Colours. Neutrals, from the deepest ground up:
+   --bg window and sidebar ground   --p pane   --r raised fill (boxes, groups)   --h hover and selected   --f control fill
+   --l hairline   --l2 strong hairline   --t text   --s secondary text   --d quiet text   --q faint text and disabled.
+   One violet accent: --ion for fills, rings and focus, --vio for accent text (the same hue, tuned to be read).
+   --amf amber for warnings (Full access), --red for errors and stop-worthy things, --grn for done and added lines.
+   --blu is kept only for the working mark and the terminal, which the sidebar shows; it is not a second accent.
+   One soft shadow, --sh, for popovers, menus and dialogs. --boxs (the message box) is none. */
+:root {
+  color-scheme: dark; font-size: 6.25%;
+  --bg: #0B0C0E; --p: #131416; --r: #1C1D20; --h: #1E2023; --f: #2B2D32; --me: #1A1B1E; --qa: #212327; --pop: #1E2023; --cmd: #0B0C0E; --boxc: #1C1D20; --boxs: none;
+  --l: #212327; --l2: #33363B; --t: #EDEEF0; --s: #A8ABB2; --d: #868A92; --q: #565A62;
+  --blu: #6AA6FF; --grn: #4CC38A; --amf: #F0B429; --ama: #17130A; --red: #FF7B72; --vio: #B79CFF; --add: #192622; --del: #2B1E1F;
+  --pri: #EDEEF0; --onp: #111214; --on: #0B0C0E; --scrim: rgba(4, 5, 6, .6); --sh: 0 8px 24px rgba(0, 0, 0, .32), 0 0 0 1px rgba(255, 255, 255, .04); --ion: #A996FF; --bar: #3A3D43; --barh: #5F636B; --chk: #62666E;
+  --msh: var(--sh); --sans: Geist, 'Segoe UI', system-ui, sans-serif; --mono: 'Geist Mono', Consolas, monospace; --ease: cubic-bezier(.2, .8, .2, 1); --rad: 1;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme=dark]) { --p: #FFFFFF; --bg: #F3F4F5 } }
+:root[data-theme=light] {
+  color-scheme: light;
+  --bg: #F3F4F5; --p: #FFFFFF; --r: #F3F4F5; --h: #E8E9EB; --f: #E6E7EA; --me: #F3F4F5; --qa: #F3F4F5; --pop: #FFFFFF; --cmd: #FFFFFF; --boxc: #FFFFFF; --boxs: none;
+  --l: #E8E9EB; --l2: #CDD0D5; --t: #16171A; --s: #4C5058; --d: #62666E; --q: #9A9EA6;
+  --blu: #1D5FCC; --grn: #13774A; --amf: #F2AE1C; --ama: #2A1C00; --red: #BE2F29; --vio: #6A45C9; --add: #EDF8F3; --del: #FDF1F0;
+  --pri: #16171A; --onp: #FFFFFF; --on: #FFFFFF; --scrim: rgba(20, 22, 26, .25); --sh: 0 8px 24px rgba(20, 22, 26, .12), 0 0 0 1px rgba(20, 22, 26, .06); --ion: #6A4FE8; --bar: #CDD0D5; --barh: #A5A9B1; --chk: #868A92;
+}
+
+/* More grounds: Black for OLED screens, Nebula, Fjord and Moss with a little colour, Paper for daylight. The test compares them with grounds in theme.ts. */
+:root[data-skin=black] {
+  --bg: #000000; --p: #050506; --r: #111214; --h: #151619; --qa: #17181B; --f: #222428; --me: #111214; --pop: #151619; --cmd: #000000; --boxc: #111214;
+  --l: #17181B; --t: #EDEEF0; --s: #A8ABB2;
+}
+:root[data-skin=nebula] {
+  --bg: #0C0916; --p: #151122; --r: #211B34; --h: #241E39; --qa: #272140; --f: #31294D; --me: #1D1830; --pop: #241E39; --cmd: #0C0916; --boxc: #211B34;
+  --l: #272140; --l2: #3B3257; --t: #EDEEF0; --s: #B1ABC4; --d: #918AA8; --q: #625A7C; --bar: #463C63; --barh: #6A5F8B; --chk: #6C6389;
+}
+:root[data-skin=fjord] {
+  --bg: #091217; --p: #0F1B22; --r: #182A33; --h: #1A2D37; --qa: #1C303A; --f: #243B47; --me: #15252D; --pop: #1A2D37; --cmd: #091217; --boxc: #182A33;
+  --l: #1C303A; --l2: #2C434F; --t: #EDEEF0; --s: #A9B7BF; --d: #869AA5; --q: #566B77; --bar: #35505D; --barh: #587380; --chk: #5E7885;
+}
+:root[data-skin=moss] {
+  --bg: #0C110D; --p: #131A14; --r: #1E2920; --h: #202C23; --qa: #232F26; --f: #2B3A2F; --me: #1A241C; --pop: #202C23; --cmd: #0C110D; --boxc: #1E2920;
+  --l: #232F26; --l2: #35463A; --t: #EDEEF0; --s: #ABB6AD; --d: #88968B; --q: #5A6A5E; --bar: #3D5043; --barh: #61766A; --chk: #66796C;
+}
+:root[data-skin=paper] {
+  --bg: #EFEBE3; --p: #FAF7F0; --r: #F0ECE4; --h: #E7E2D8; --qa: #F0ECE4; --f: #E3DED3; --me: #F0ECE4; --pop: #FFFDF8; --cmd: #FFFDF8; --boxc: #FFFDF8;
+  --l: #E7E2D8; --l2: #CFC8BA; --t: #1C1A16; --s: #4F4B44; --d: #625E56; --q: #9C978C; --bar: #CFC8BA; --chk: #858075;
+}
+/* Contrast: high makes grey text and lines brighter, soft calms the brightest text. Grey text never drops below 4.5. */
+:root[data-contrast=high] { --s: #C4C7CD; --d: #A8ABB2; --q: #7A7E86; --l2: #4A4E55; --chk: #8A8E96; --bar: #50545B }
+:root[data-theme=light][data-contrast=high] { --s: #2F3238; --d: #4C5058; --q: #6E727A; --l2: #A9ADB5; --chk: #62666E; --bar: #A9ADB5 }
+/* Glass: what lies behind can be a little brighter than a plain ground, so the greys are too. glass.ts keeps it inside what they can stand. */
+:root[data-glass] { --s: #CDD0D6; --d: #B9BCC3; --q: #7A7E86; --blu: #82B4FF; --red: #FF958D; --vio: #C3ADFF; --grn: #55CB92 }
+:root[data-theme=light][data-glass] { --s: #33363C; --d: #3F434A; --q: #6E727A; --grn: #0B5A36; --red: #9C1F1A; --blu: #174A9E; --vio: #52329F }
+:root[data-contrast=soft] { --t: #D3D5D9 } :root[data-theme=light][data-contrast=soft] { --t: #2E3035 }
+/* Corners: every rounded corner follows this. */
+:root[data-corners=sharp] { --rad: .4 } :root[data-corners=round] { --rad: 1.6 }
+
+/* Sizes, weights, space, corners and motion. */
+:root {
+  /* Text: five sizes, each with its line height. 1 meta and descriptions, 2 interface (the sidebar size),
+     3 prompt and chat, 4 section and dialog titles, 5 page titles and the start heading. */
+  --fs-1: 12rem; --lh-1: 16rem;
+  --fs-2: 13rem; --lh-2: 20rem;
+  --fs-3: 14rem; --lh-3: 22rem;
+  --fs-4: 16rem; --lh-4: 24rem;
+  --fs-5: 22rem; --lh-5: 28rem;
+  /* Two weights: regular for reading, medium for names and titles. Nothing bolder. */
+  --fw-1: 400; --fw-2: 500;
+  /* Space on a 4px grid. */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
+  /* Three corners: 1 controls and rows (the sidebar row), 2 menus, cards and popovers, 3 the message box and dialogs.
+     Round things (dots, the send button, switches) are 999px: a shape, not a fourth corner. --rad is the corners setting. */
+  --rd-1: calc(6px * var(--rad)); --rd-2: calc(10px * var(--rad)); --rd-3: calc(14px * var(--rad)); --rd-round: 999px;
+  /* Motion: quick for hover and press, calm for panels, menus and pages. One easing. */
+  --dur-1: 120ms; --dur-2: 200ms;
+}

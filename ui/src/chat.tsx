@@ -94,7 +94,7 @@ export const editingQueue = (id: string) => {
   return false
 }
 // The messages that wait come in a file of their own, with the other pieces of a chat.
-export const Queue = piece(() => import('./queue').then((m) => m.Queue))
+export const Queue = piece(() => import('./queue').then((m) => m.Queue)), Under = piece(() => import('./queue').then((m) => m.Under))
 export function ChatView({ id }: { id: string }) {
   const now = useTask(id), kept = useRef<Task | null>(null)
   // A card whose file isn't there yet, in the first second or on a slow disk: the chat stays as it was, and then moves once.
@@ -143,7 +143,8 @@ function Open({ task }: { task: Task }) {
         {chat.state === 'ready' ? <List key={chat.id + scale()} chat={chat} task={task} /> : <div className="chat-mid loading">{chat.problem ? <div className="empty"><p>{chat.problem.text}</p><B onClick={() => void chat.load()}>Try again</B></div> : slow && <div className="ghosts" role="img" aria-label="Loading"><i /><i /><i /></div>}</div>}
         <div className="dock" data-part="box" ref={dock}>
           <ToastSlot />
-          {chat.state === 'ready' && <><Todo task={task} chat={chat} /><Busy task={task} chat={chat} /></>}
+          {/* The agent's own steps stand in the changes when those are open beside the chat; otherwise as one line at the end of it. */}
+          {chat.state === 'ready' && <>{!beside && <Todo task={task} chat={chat} />}<Busy task={task} chat={chat} /></>}
           {!!task.programs?.length && !task.deleted && !task.put.archived && <Suspense fallback={null}><Runs task={task} /></Suspense>}
           {task.subagents > 0 && !task.deleted && <Suspense fallback={null}><SubLine task={task} /></Suspense>}
           {/* With the changes open, the next step stands there. */}
@@ -174,6 +175,7 @@ function Open({ task }: { task: Task }) {
               return !!r
             }}
             stop={() => void tell({ cmd: 'task.stop', args: { task: task.id } })}
+            under={!task.deleted && <Under task={task} />}
             empty={() => api.current?.enter()} arrows={(d) => api.current?.arrows(d) ?? false}
             last={() => (last?.k === 'me' ? last.text : undefined)} />}
         </div>

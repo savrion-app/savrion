@@ -1,5 +1,5 @@
 import { type KeyboardEvent as Key, type ReactElement, type ReactNode, type Ref, useState } from 'react'
-import { Pic, type Picture } from './colour'
+import type { Picture } from './colour'
 import type { IconName } from './kit/icons'
 import { B, Icon, Menu } from './kit/kit'
 import { change, type Settings as Chosen, settings, useSettings } from './theme'
@@ -40,6 +40,11 @@ export const Found = ({ t, q }: { t: string; q?: string }) => {
   const i = q ? t.toLowerCase().indexOf(q.toLowerCase()) : -1
   return i < 0 ? <>{t}</> : <>{t.slice(0, i)}<mark>{t.slice(i, i + q!.length)}</mark>{t.slice(i + q!.length)}</>
 }
-/// A group: its name on the left, its rows on the right. The same on every page.
-export const Block = ({ t, note, act, children }: { t: string; note?: string; act?: ReactNode; children: ReactNode }) => <section className="block" aria-label={t}><div className="block-h"><h2>{t}</h2>{note && <p>{note}</p>}{act}</div><div>{children}</div></section>
-export const Line = ({ r, q }: { r: { t: string; note?: ReactNode; icon: Picture | ReactElement; ui?: ReactNode }; q?: string }) => <div className="ln">{typeof r.icon === 'string' ? <Pic n={r.icon as Picture} /> : r.icon}<span className="ln-t"><b><Found t={r.t} q={q} /></b>{r.note && <span>{typeof r.note === 'string' ? <Found t={r.note} q={q} /> : r.note}</span>}</span>{r.ui}</div>
+/// A group: a grey name, an action on its right, a short line under it when one is needed, then its rows. The same on every page.
+export const Block = ({ t, note, act, children }: { t: string; note?: ReactNode; act?: ReactNode; children: ReactNode }) => <section className="block" aria-label={t}><div className="block-h"><h2>{t}</h2>{act}</div>{note && <p className="block-n">{note}</p>}<div className="block-b">{children}</div></section>
+/// One setting: its name, what it does in grey under it, its control on the right. `sub` hangs it under the row above.
+/// No picture in front of the row: the name says it. `icon` stays for the search index of older pages.
+export const Line = ({ r, q }: { r: { t: string; note?: ReactNode; icon?: Picture | ReactElement; ui?: ReactNode; sub?: boolean }; q?: string }) => <div className={r.sub ? 'ln sub' : 'ln'}><span className="ln-t"><b><Found t={r.t} q={q} /></b>{r.note && <span>{typeof r.note === 'string' ? <Found t={r.note} q={q} /> : r.note}</span>}</span>{r.ui}</div>
+/// What not everyone needs to read, one click away: a grey line that opens to the words under it. The same on every page.
+export const More = ({ t, children, className }: { t: string; children: ReactNode; className?: string }) =>
+  <details className={className ? `set-more ${className}` : 'set-more'}><summary><span>{t}</span><Icon n="chevron-right" z={12} className="tw" /></summary><div className="set-more-b">{children}</div></details>
