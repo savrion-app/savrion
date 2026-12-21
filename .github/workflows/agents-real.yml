@@ -74,18 +74,30 @@ jobs:
       - name: npm agents
         continue-on-error: true
         run: |
-          for p in "@google/gemini-cli@$GEMINI" "@github/copilot@$COPILOT" "opencode-ai@$OPENCODE" \
-                   "@qwen-code/qwen-code@$QWEN" "@moonshot-ai/kimi-code@$KIMI" "cline@$CLINE" \
-                   "@sourcegraph/amp@$AMP" "amp-acp@$AMP_ACP" "@anthropic-ai/claude-code@$CLAUDE" \
-                   "@agentclientprotocol/claude-agent-acp@$CLAUDE_ACP" "@openai/codex@$CODEX" \
-                   "@agentclientprotocol/codex-acp@$CODEX_ACP"; do
+          all=("@google/gemini-cli@$GEMINI" "@github/copilot@$COPILOT" "opencode-ai@$OPENCODE" \
+              "@qwen-code/qwen-code@$QWEN" "@moonshot-ai/kimi-code@$KIMI" "cline@$CLINE" \
+              "@sourcegraph/amp@$AMP" "amp-acp@$AMP_ACP" "@anthropic-ai/claude-code@$CLAUDE" \
+              "@agentclientprotocol/claude-agent-acp@$CLAUDE_ACP" "@openai/codex@$CODEX" \
+              "@agentclientprotocol/codex-acp@$CODEX_ACP")
+          # All at once is much faster on Windows. One at a time only when that fails.
+          npm install --global --no-audit --no-fund "${all[@]}" && exit 0
+          for p in "${all[@]}"; do
             npm install --global --no-audit --no-fund "$p" || echo "::warning::$p did not install"
           done
-      - name: Goose
+      - name: Goose on Mac and Linux
+        if: runner.os != 'Windows'
         continue-on-error: true
         run: |
           curl -fsSL "https://github.com/block/goose/releases/download/$GOOSE/download_cli.sh" -o goose-install.sh
           GOOSE_VERSION="$GOOSE" CONFIGURE=false bash goose-install.sh </dev/null
+      - name: Goose on Windows
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $env:GOOSE_VERSION = $env:GOOSE
+          $env:CONFIGURE = 'false'
+          Invoke-Expression (Invoke-RestMethod "https://raw.githubusercontent.com/block/goose/$env:GOOSE/download_cli.ps1")
       - name: Cursor CLI on Mac and Linux
         if: runner.os != 'Windows'
         continue-on-error: true
@@ -102,6 +114,9 @@ jobs:
           if (-not $script.Contains("lab/$env:CURSOR/")) { Write-Output "::warning::The Cursor installer moved past $env:CURSOR"; exit 1 }
           Invoke-Expression $script
           "$env:LOCALAPPDATA\cursor-agent" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          # What a terminal starts, for when Savrion doesn't find it.
+          Get-ChildItem "$env:LOCALAPPDATA\cursor-agent" | Format-Table Name, Length
+          Get-Content "$env:LOCALAPPDATA\cursor-agent\cursor-agent.cmd" -ErrorAction SilentlyContinue
       - name: Mistral Vibe
         continue-on-error: true
         run: |
