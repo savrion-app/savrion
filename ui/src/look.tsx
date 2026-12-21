@@ -113,7 +113,7 @@ export function Look() {
         <span aria-hidden><Mini of={k === 'system' ? 'dark' : k} />{k === 'system' && <Mini half of="light" />}{s.theme === k && <Check z={12} />}</span><b>{skinNames[k]}</b></button>)}</div>
     </Block>
     <Block t="Colour and logo">
-      <Item t="Colour" note="For switches, the logo and the planet. Agents and statuses keep theirs."><Accents /></Item>
+      <Item t="Colour" note="For the logo, the planet and what is chosen. Agents and statuses keep theirs."><Accents /></Item>
       <Item t="Logo" note="Your own image in the sidebar and on the start screen. Stays on this computer."><LogoPick /></Item>
       <Item t="App icon" note="In the taskbar and the tray. Automatic fits a dark or light taskbar."><IconPick /></Item>
     </Block>

@@ -44,7 +44,7 @@ type Row = { page: 'look' | 'layout'; group: string; t: string; note?: string; i
 const faces = (kind: 'chat' | 'code', own: string) => (): [string, ReactNode][] => [[own, own], ...fonts(kind).map((f): [string, ReactNode] => [f, <span style={{ fontFamily: `'${f}'` }}>{f}</span>])]
 const rows = (s: Chosen): Row[] => [
   { page: 'look', group: 'Look', t: 'Theme', icon: 'palette', words: `${skinNames.system} system dark light night day black white paper oled warm cream nebula fjord moss purple blue green`, ui: <Select label="Theme" value={skinNames[s.theme]} of={() => themes.map((k) => [skinNames[k], skinNames[k]])} set={(t) => change({ theme: themes.find((k) => skinNames[k] === t)! })} /> },
-  { page: 'look', group: 'Look', t: 'Colour', icon: 'palette', words: 'accent color custom hue your own colour logo switches violet ocean aurora gold ember rose moon purple blue green pink grey', ui: <Accents /> },
+  { page: 'look', group: 'Look', t: 'Colour', icon: 'palette', words: 'accent color custom hue your own colour logo violet ocean aurora gold ember rose moon purple blue green pink grey', ui: <Accents /> },
   { page: 'look', group: 'Look', t: 'Planet', icon: 'moon', words: 'sidebar background sun horizon decoration', ui: <PlanetPick /> },
   { page: 'look', group: 'Look', t: 'Logo', note: 'Your own image in the sidebar and on the start screen', icon: 'photo', words: 'icon picture brand mark own image', ui: <LogoPick /> },
   { page: 'look', group: 'Look', t: 'App icon', note: 'In the taskbar, in your colour', icon: 'app', words: 'taskbar tray icon background white dark automatic none alt tab windows', ui: <IconPick /> },
