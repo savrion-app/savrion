@@ -41,11 +41,13 @@ const screens = [
   // New task and the first run
   ['New task', '?full&still', (p) => there(p, '.start .box textarea', 'the box')],
   ['New task, nothing typed yet', '?empty&still', (p) => there(p, '.start .box textarea', 'the box')],
-  ['First run', '?empty', async (p) => { await there(p, '.fr-a, .hello-in', 'first run') }],
+  ['First run', '?empty', async (p) => { await there(p, '.fr, .hello-in', 'first run') }],
   ['First run, no agent', '?empty&noagent', async (p) => { await there(p, '.fr-a, .hello-in', 'first run') }],
   ['First run, signed out', '?empty&signedout', async (p) => { await there(p, '.fr-a, .hello-in', 'first run') }],
   ['First run, offline', '?empty&stuck&offline', async (p) => { await there(p, '.fr-a, .hello-in', 'first run') }],
-  ['First run, what each needs', '?empty', async (p) => { await there(p, '.fr-a', 'first run'); await must(p, 'button', 'What each needs'); await there(p, '[role=dialog]') }],
+  ['First run, sent before ready', '?empty&signedout', async (p) => { await there(p, '.fr-a', 'first run'); await p.run(() => document.querySelector('.start .box textarea').focus()); await p.type('Make a page'); await p.key('Enter'); await there(p, '.dock .fr-a', 'the first message') }],
+  ['First run, other agents', '?empty&noagent', async (p) => { await there(p, '.fr-a', 'first run'); await must(p, 'button', 'Other agents'); await there(p, '[role=dialog]') }],
+  ['First run, what each needs', '?empty&noagent', async (p) => { await there(p, '.fr-a', 'first run'); await must(p, 'button', 'Other agents'); await there(p, '[role=dialog]'); await must(p, '.fr-d button', 'What each needs'); await there(p, '.cmp-d') }],
   // Chat
   ['Chat answered', '?full&still', (p) => task(p, 'Fix double')],
   ['Chat working', '?full&still', (p) => task(p, 'Upgrade to Vite')],
@@ -163,7 +165,7 @@ const keyWalk = async (p, where) => {
 await withEdge(async (p) => {
   const prepare = async (theme, zoom, q, keep = false) => {
     await p.open(q, keep)
-    await until(p, () => document.querySelector('.side-b .nav') || document.querySelector('.fr-a, .hello-in'), 'the app')
+    await until(p, () => document.querySelector('.side-b .nav') || document.querySelector('.start .box textarea, .hello-in'), 'the app')
   }
   // Text at 200% comes after the way there, as when someone makes the text larger on that screen.
   const grow = (zoom) => p.run(`document.documentElement.style.fontSize = ${zoom === 1 ? "''" : `'${6.25 * zoom}%'`}`)

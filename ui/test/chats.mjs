@@ -12,18 +12,21 @@ await withEdge(async (p) => {
   const asks = () => p.run(() => { window.asked = []; window.heard = (r) => window.asked.push(r) }), asked = (cmd) => p.run((cmd) => window.asked.filter((r) => r.cmd === cmd).map((r) => r.args), cmd)
   const test = async (name, f) => { if (only && !name.includes(only)) return; await p.size(1440, 900); p.errors.length = 0; try { await f(); assert.deepEqual(p.errors, []); console.log('ok   ' + name) } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.message.slice(0, 700)}`) } }
 
-  await test('Send with no agent keeps the message and explains why', async () => {
+  await test('Send with no agent shows the message as a chat, keeps it, and explains why', async () => {
     await open('empty&noagent'); await until(p, has('isn’t installed yet'), 'no agent')
     await asks(); await p.run(() => document.querySelector('.box textarea').focus()); await p.type('keep this'); await p.key('Enter'); await wait(300)
+    await until(p, () => document.querySelector('.chat .r-me .bubble'), 'the waiting chat')
     assert.deepEqual(await asked('task.start'), [])
-    assert.equal(await p.run(() => document.querySelector('.box textarea').value), 'keep this')
-    assert.match(await text(), /Your message stays here/)
+    assert.equal(await p.run(() => document.querySelector('.chat .r-me .bubble')?.innerText), 'keep this')
+    assert.equal(await p.run(() => document.querySelector('.box textarea').value), 'keep this', 'the box keeps it, out of sight')
+    assert.match(await text(), /Your message goes once Claude Code is installed/)
   })
   await test('a new user can find the Codex CLI setup from the first screen', async () => {
     await p.size(480, 400)
     await open('empty&noagent'); await until(p, has('isn’t installed yet'), 'no agent')
+    await by('.fr-x button', 'Other agents'); await until(p, () => document.querySelector('.fr-d'), 'Other agents')
     assert.match(await text(), /choose Windows/i)
-    await by('.fr-a button', 'Get Codex CLI')
+    await by('.fr-d .fr-a button', 'Get Codex')
     assert.deepEqual(await p.run(() => window.opened), ['https://learn.chatgpt.com/docs/codex/cli'])
   })
   await test('long project names still leave the first warning in view before import', async () => {

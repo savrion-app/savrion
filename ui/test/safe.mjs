@@ -157,13 +157,13 @@ await withEdge(async (p) => {
   await test('broken: one quiet line after the page came back', async () => { await open('?full&still&cameback'); await sees('The window had stopped. It’s back'); await photo('came-back') })
   await test('sign in: one button, and your message stays', async () => {
     const press = async (t) => { await until(p, `[...document.querySelectorAll('button')].some((b) => b.innerText.trim() === ${str(t)})`, t); await p.run((t) => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === t).click(), t) }, none = (t) => until(p, `!document.body.innerText.includes(${str(t)})`, 'no ' + t)
-    await open('?empty&signcode'); await sees('The Claude app has its own sign-in, so you do this once here.'); await photo('sign-in'); assert.ok(!(await has('terminal')))
+    await open('?empty&signcode'); await sees('Your browser opens, and you sign in with your Claude account.'); await photo('sign-in'); assert.ok(!(await has('terminal')))
     // Sending doesn't throw your words away.
-    await focus('.box textarea'); await p.type('make me a page'); await p.key('Enter'); await sees('Your message stays here'); assert.equal(await text(), 'make me a page'); assert.deepEqual(await said('task.start'), [])
+    await focus('.box textarea'); await p.type('make me a page'); await p.key('Enter'); await sees('Your message goes once you’re signed in'); assert.equal(await text(), 'make me a page'); assert.deepEqual(await said('task.start'), [])
     await press('Sign in to Claude'); await sees('Finish it in your browser'); await there('.sign-m input'); await photo('sign-in-wait'); assert.deepEqual(await said('agent.signin'), [{ agent: 'claude', account: '' }])
     await press('Open it'); assert.match(await p.run(() => window.opened.at(-1)), /^https:\/\/claude\.ai\//)
-    await focus('.sign-m input'); await p.type('half'); await press('Send the code'); await sees('That code isn’t right'); await photo('sign-in-wrong')
-    await focus('.sign-m input'); await p.type(' good '); await p.key('Enter'); await sees('You’re signed in to Claude'); await none('isn’t signed in'); assert.equal(await text(), 'make me a page')
+    await focus('.sign-m input'); await p.type('half'); await press('Continue'); await sees('That code isn’t right'); await photo('sign-in-wrong')
+    await focus('.sign-m input'); await p.type(' good '); await p.key('Enter'); await none('isn’t signed in'); await until(p, () => window.said.some((r) => r.cmd === 'task.start' && r.args.text === 'make me a page'), 'it goes by itself once signed in')
     assert.ok(!(await p.run(() => JSON.stringify({ ...localStorage }).includes('half'))), 'a code is kept nowhere')
     await open('?empty&signedout&still'); await press('Sign in to Claude'); await sees('Finish it in your browser'); await press('Cancel'); await sees('Your browser opens'); assert.equal((await said('agent.signin.stop')).length, 1)
     await open('?empty&signedno'); await press('Sign in to Claude'); await sees('The sign-in didn’t finish'); await there('.fr-a .b')

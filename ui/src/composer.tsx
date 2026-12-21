@@ -545,11 +545,12 @@ export function Composer(p: Props) {
     act.stop = halts ? stop : undefined
     act.mode = () => setOpen((o) => (o === 'mode' ? null : 'mode'))
     act.focus = () => el.current?.focus()
+    act.send = () => void send('now')
     // Above your own words, and several after each other, each with its own remark.
     act.quote = (t) => { const q = quotesOf(d.current.text); write(q.head + quoted(t) + q.rest) }
     act.attach = (t, name) => { void bring(new Blob([t], { type: 'text/plain' }), name, t); el.current?.focus() }
     putText.f = boxes.get(p.id)!.give
-    return () => { act.files = act.save = act.stop = act.mode = act.focus = act.quote = act.attach = undefined; putText.f = null }
+    return () => { act.files = act.save = act.stop = act.mode = act.focus = act.send = act.quote = act.attach = undefined; putText.f = null }
   })
   useEffect(() => {
     if (!on) return
