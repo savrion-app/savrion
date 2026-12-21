@@ -16,4 +16,6 @@
 .side .nav.use:hover .use-w { display: none }
 .side .nav.use.unknown > small { color: var(--d) }
 .side .nav.use .use-mark { position: relative; display: inline-grid; place-items: center; flex: none; width: 22rem; height: 22rem; margin-inline: -3px }
+/* The ring's colour says how full the plan is, so the logo in it has none. */
+.side .nav.use .use-mark > svg { color: var(--t) } .side .nav.use .use-mark > svg.claude { fill: currentColor } .side .nav.use .use-mark > svg[data-brand] { filter: grayscale(1) }
 .side .nav.use .use-mark > * { grid-area: 1 / 1 } .side .nav.use .use-mark > .gauge { position: absolute; inset: 0 }
