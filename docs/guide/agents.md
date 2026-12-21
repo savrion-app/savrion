@@ -51,7 +51,7 @@ Savrion knows the agents below by name. Open **Settings → Agents → More agen
 | [Cline CLI](https://docs.cline.bot/cline-cli/acp-editor-integrations) | `cline --acp` | Yes |
 | [Goose](https://goose-docs.ai/docs/getting-started/installation) | `goose acp` | Yes, in its approve mode |
 | [Mistral Vibe](https://docs.mistral.ai/mistral-vibe/introduction) | `vibe-acp` | Yes |
-| [Kilo Code CLI](https://kilo.ai/docs/cli) | `kilo acp` | Yes |
+| [Kilo Code CLI](https://kilo.ai/docs/cli) | `kilo acp` | No: 7.10.0 writes and runs commands without asking |
 | [GitLab Duo CLI](https://docs.gitlab.com/user/gitlab_duo_cli/) | `duo acp` | Yes |
 | [Auggie](https://docs.augmentcode.com/cli/acp) | `auggie --acp` | Not confirmed |
 | [Factory Droid](https://docs.factory.com/integrations/zed) | `droid exec --output-format acp` | Not confirmed |
