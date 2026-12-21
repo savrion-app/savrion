@@ -581,7 +581,8 @@ impl Store {
 
     /// Brings the index of a chat from `tasks_now` up to date with its file. `found` gets the number of the last event
     /// while nothing else can write to the chat, so a number given out there stays true until the next event. False: the
-    /// chat was checked already, and `found` isn't called.
+    /// chat was checked already, and `found` isn't called; the `found` of that check has returned by then, so what it
+    /// changed can be read.
     pub fn check(&self, chat: &Id, found: impl FnOnce(u64)) -> Result<bool> {
         if !held(&self.unchecked).contains_key(chat) {
             return Ok(false);
@@ -600,10 +601,13 @@ impl Store {
             }
             _ => self.seq_of(chat, &mut c),
         };
-        // Also after an error: the next try is when the chat opens, as before.
+        // Only after `found`, or a check that waits for nothing could read what `found` hasn't changed yet. Also after
+        // an error: the next try is when the chat opens, as before.
+        if let Ok(seq) = seq {
+            found(seq);
+        }
         held(&self.unchecked).remove(chat);
-        found(seq?);
-        Ok(true)
+        seq.map(|_| true)
     }
 
     /// `check` for each of these chats, in this order, on a few threads of their own: opening a file can take

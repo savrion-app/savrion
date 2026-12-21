@@ -21,6 +21,15 @@ pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Default)]
 pub struct Hub(Mutex<State>, Notify);
 
+#[cfg(test)]
+type Meanwhile = Box<dyn FnOnce(&Hub)>;
+
+#[cfg(test)]
+thread_local! {
+    /// Runs once, right after the next `task` on this thread let go of the lock: what another thread could do then.
+    pub static AFTER_READ: std::cell::RefCell<Option<Meanwhile>> = const { std::cell::RefCell::new(None) };
+}
+
 #[derive(Default)]
 struct State {
     projects: BTreeMap<Id, Project>,
@@ -99,6 +108,16 @@ impl Hub {
         if s.tasks.contains_key(&task.id) {
             self.change_locked(&mut s, Change::Task { task });
         }
+    }
+
+    /// Changes a task in place and tells every window, for what isn't its worker. A copy changed outside the lock and
+    /// given to `update_task` could take back what changed meanwhile, as a number from `set_seq`. None: it's gone.
+    pub fn edit_task(&self, id: &str, edit: impl FnOnce(&mut Task)) -> Option<Task> {
+        let mut s = lock(&self.0);
+        let mut task = s.tasks.get(id)?.clone();
+        edit(&mut task);
+        self.change_locked(&mut s, Change::Task { task: task.clone() });
+        Some(task)
     }
 
     /// The number of the last event of a task, as its chat file says. Only that changes, so a newer state of the task
@@ -241,7 +260,12 @@ impl Hub {
     }
 
     pub fn task(&self, id: &str) -> Option<Task> {
-        lock(&self.0).tasks.get(id).cloned()
+        let task = lock(&self.0).tasks.get(id).cloned();
+        #[cfg(test)]
+        if let Some(meanwhile) = AFTER_READ.with(|m| m.borrow_mut().take()) {
+            meanwhile(self);
+        }
+        task
     }
 
     pub fn has_task(&self, id: &str) -> bool {
