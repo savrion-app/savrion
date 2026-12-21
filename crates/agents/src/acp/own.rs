@@ -202,7 +202,10 @@ pub(super) fn find_now(name: &str) -> Option<Program> {
         let script = f
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
-        if script { behind(&f) } else { Some(plain(f)) }
+        match script {
+            true => behind(&f).or_else(|| newest_version(&f)),
+            false => Some(plain(f)),
+        }
     })
 }
 
@@ -260,6 +263,49 @@ fn behind(cmd: &Path) -> Option<Program> {
         .into_iter()
         .find(|p| is(p, &["exe"]) && !called(p, "node"))?;
     Some(Program { exe, args: vec![] })
+}
+
+/// Cursor CLI puts a `cursor-agent.cmd` in PATH that starts PowerShell with `cursor-agent.ps1`, which runs the newest
+/// `versions\<date>-<commit>\index.js` beside it with the `node.exe` there. Savrion starts that one itself, as the script
+/// would. Seen with Cursor CLI 2026.12.15.
+fn newest_version(cmd: &Path) -> Option<Program> {
+    let ps1 = cmd.with_extension("ps1");
+    let name = ps1.file_name()?.to_string_lossy().to_lowercase();
+    let text = std::fs::read(cmd).ok().filter(|t| t.len() <= 64 << 10)?;
+    if !ps1.is_file()
+        || !String::from_utf8_lossy(&text)
+            .to_lowercase()
+            .contains(&name)
+    {
+        return None;
+    }
+    // `2026.12.15-99da7c2`, also with a time between: as the script reads it, by its date.
+    let date = |name: &str| -> Option<u32> {
+        let (date, rest) = name.split_once('-')?;
+        let parts: Vec<u32> = date
+            .split('.')
+            .map(|p| p.parse().ok())
+            .collect::<Option<_>>()?;
+        let [y, m, d] = parts[..] else { return None };
+        let commit = rest.rsplit('-').next()?;
+        let fine = !commit.is_empty() && commit.chars().all(|c| c.is_ascii_hexdigit());
+        fine.then_some(y * 10_000 + m * 100 + d)
+    };
+    let versions = std::fs::read_dir(cmd.parent()?.join("versions")).ok()?;
+    let (_, _, dir) = versions
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            Some((date(&name)?, name, e.path()))
+        })
+        .filter(|(.., p)| p.join("node.exe").is_file() && p.join("index.js").is_file())
+        .max()?;
+    let (node, script) = (dir.join("node.exe"), dir.join("index.js"));
+    (computer::allowed(&node) && computer::allowed(&script)).then(|| Program {
+        exe: node,
+        args: vec![script.to_string_lossy().into_owned()],
+    })
 }
 
 #[cfg(test)]
@@ -332,6 +378,30 @@ mod tests {
             .replace("SET \"_prog=node\"", "SET \"_prog=sh\"")
             .replace("node.exe", "sh.exe");
         assert!(find(&put("other.cmd", &sh).to_string_lossy()).is_none());
+
+        // Cursor CLI: its launcher runs the newest version with its own Node, through PowerShell.
+        let launcher = "@echo off\r\nset \"SCRIPT_DIR=%~dp0\"\r\n%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\\
+                        powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"%SCRIPT_DIR%\\cursor-agent.ps1\" %*\r\n";
+        let cursor = put("cursor/cursor-agent.cmd", launcher);
+        assert!(
+            find(&cursor.to_string_lossy()).is_none(),
+            "no script beside it"
+        );
+        put("cursor/cursor-agent.ps1", "");
+        for version in ["2026.9.30-abc123", "2026.12.15-99da7c2", "2026.12.2-ffff"] {
+            put(&format!("cursor/versions/{version}/node.exe"), "MZ");
+            put(&format!("cursor/versions/{version}/index.js"), "");
+        }
+        put("cursor/versions/2027.1.1-staged.new/node.exe", "MZ");
+        put("cursor/versions/2027.1.1-staged.new/index.js", "");
+        put("cursor/versions/2027.2.2-nonode/index.js", "");
+        let found = from_line(&format!("\"{}\" acp", cursor.display())).unwrap();
+        let newest = dir.path().join("cursor/versions/2026.12.15-99da7c2");
+        assert_eq!(found.exe, newest.join("node.exe"));
+        assert_eq!(
+            (Path::new(&found.args[0]), found.args[1].as_str()),
+            (newest.join("index.js").as_path(), "acp")
+        );
 
         // Anything else would need a shell.
         assert!(find(&put("own.cmd", "echo hi & calc.exe\r\n").to_string_lossy()).is_none());
