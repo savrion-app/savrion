@@ -314,7 +314,7 @@ function does(t: Task | undefined, words: string): Does[] {
     { id: 'does plugins', names: ['mcp', 'plugins', 'plugin', 'skills', 'apps'], t: 'Plugins', s: 'Skills and tools for your agents', icon: 'bolt', do: () => go({ at: 'plugins' }) },
     page('usage cost stats', 'usage', 'Usage', 'What is left of your limits', 'db'),
     page('config settings', 'general', 'Settings', 'How Savrion works', 'memory'),
-    page('theme', 'look', 'Look', 'Colours and text size', 'photo'),
+    page('theme', 'look', 'Appearance', 'Colours and text size', 'photo'),
     page('keymap keybindings', 'keys', 'Shortcuts', 'See and change them', 'edit'),
     page('import', 'old', 'Bring chats over', 'From Claude Code and Codex', 'folder'),
     page('login logout', 'agents', 'Agents', 'Sign in or out', 'shield'),
