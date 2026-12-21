@@ -19,18 +19,16 @@ const hints: Record<Effort, string> = { low: 'Quick, for small things', medium: 
 /// Movement only with full motion.
 const calm = () => !!document.documentElement.dataset.motion || matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/// Effort as plain words in a row. Pointing at one says what it does; arrows move the choice.
+/// Effort as plain words in one row. What each does, and how long a turn takes, is in its title; arrows move the choice.
 function EffortRow({ list, value, set, agent }: { list: Effort[]; value: Effort; set: (e: Effort) => void; agent?: AgentInfo }) {
-  const [look, setLook] = useState<Effort | null>(null), shown = look ?? value, est = estimateOf(agent, shown)
   const take = (k: number) => { const e = list[Math.min(list.length - 1, Math.max(0, k))]; if (e !== value) set(e) }
   return (
     <div className="effort">
-      <div className="effort-s" role="radiogroup" aria-label="Effort" onMouseLeave={() => setLook(null)}
+      <div className="effort-s" role="radiogroup" aria-label="Effort"
         onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); take(list.indexOf(value) + d); const at = e.currentTarget; setTimeout(() => at.querySelector<HTMLElement>('[aria-checked=true]')?.focus()) } }}>
         <span>Effort</span>
-        {list.map((e) => <button key={e} type="button" role="radio" aria-checked={e === value} tabIndex={e === value ? 0 : -1} className={cx(e === value && 'on')} onMouseEnter={() => setLook(e)} onFocus={() => setLook(e)} onBlur={() => setLook(null)} onClick={() => take(list.indexOf(e))}>{effortName[e]}</button>)}
+        {list.map((e) => { const t = estimateOf(agent, e); return <button key={e} type="button" role="radio" aria-checked={e === value} tabIndex={e === value ? 0 : -1} className={cx(e === value && 'on')} title={t ? `${hints[e]}, ${t} a turn` : hints[e]} onClick={() => take(list.indexOf(e))}>{effortName[e]}</button> })}
       </div>
-      <div className="effort-h"><span>{hints[shown]}</span>{est && <small className="effort-t">{est} a turn</small>}</div>
     </div>
   )
 }
@@ -38,7 +36,7 @@ function EffortRow({ list, value, set, agent }: { list: Effort[]; value: Effort;
 /// Where you pick an agent that doesn't have to ask: what Savrion can't keep safe then.
 const late = 'It can do a step without asking first. Undo works for the files of your project, not for anything else on this computer.'
 /// How much of its plan an agent used, in a few words, or what it still needs.
-const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a) : u ? u.line : '' } }
+const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a) : !u ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : u.state === 'full' ? u.line : u.state === 'fresh' ? '' : `${u.pct}% used` } }
 /// Small marks beside a name, only from what the engine says.
 const tags = (a: AgentInfo) => [a.acp?.command ? <em key="x" className="pk-tag" title="Added by its ACP command. Savrion supports these as an experiment.">Experimental</em> : null,
   a.old ? <em key="o" className="pk-tag" title={`Older than any version Savrion was tried with. Update it with: ${a.old}`}>Older version</em> : null]
