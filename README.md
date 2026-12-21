@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center"><strong>All your AI coding agents. One app.</strong><br>
-Run Claude Code, Codex and more side by side. Give each task its own copy of your project, then review and merge what you want to keep. Free and open source.</p>
+Run Claude Code, Codex and about 35 other agents side by side in one calm app. Give each task its own copy of your project, then review and merge what you want to keep. Free and open source.</p>
 
 <p align="center">
   <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.1/Savrion-0.1.1-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.1.1 beta for Windows x64"></a><br>
@@ -23,6 +23,14 @@ Run Claude Code, Codex and more side by side. Give each task its own copy of you
 <p align="center"><img src="docs/guide/retry.gif" width="680" alt="A test agent reads the payment code, asks a question and shows a fix for review"></p>
 
 <p align="center"><em>A 14-second simulation with an example project. The model name illustrates the interface. No live agent ran.</em></p>
+
+## New in 0.1.1: a calmer look
+
+- **A quieter message box.** Model, effort and permission sit in one button. The agent’s logo shows next to the model and on its replies, so you always see who is answering.
+- **Start by typing.** No setup screen. If your agent still needs installing or a sign-in, one line on the message box says so, with one button. A message you send before it’s ready shows as a chat straight away and goes as soon as the agent is ready.
+- **Light mode.** Light and dark follow your system by default. Pick one in **Settings → Appearance**.
+- **See when you’ll run out.** **Settings → Usage** draws a graph of your usage window: when you’ll run out at this pace, and when a second account takes over.
+- **Settings in one column**, calmer side panels, a page for each plugin and smoother motion.
 
 ## What it does
 
@@ -109,8 +117,8 @@ Every release has a `SHA256SUMS.txt` to check your download against.
 **Full access is selected on first start.** An agent can then run commands, read private files and change files outside your project without asking. A project copy keeps edits apart but doesn’t isolate the agent.
 
 1. Open Savrion. Choose **Start empty** if it offers to bring older chats over.
-2. The first screen lists your agents, each with one step such as **Get Claude Code**, a sign-in or **Check again**.
-3. Pick **Ask me**. Try an example under the message box, or choose a spare project without secrets and ask “Find where this app starts. Explain it without changing files.”
+2. You land on the message box. If your agent needs something, a line on the box says what, with one button such as **Get Claude Code** or **Sign in to Claude**. **Other agents** lists the rest.
+3. Open the button with the model and pick **Ask me**. Try an example under the message box, or choose a spare project without secrets and ask “Find where this app starts. Explain it without changing files.”
 
 More in the [first task guide](docs/guide/start.md).
 
@@ -122,7 +130,7 @@ Savrion checks GitHub once a day for a new version, signed with an offline key. 
 
 ## Good to know
 
-- On Windows 0.1.0, Savrion was ready to type in a median of **1.38 s** with **202 MB** idle memory and a **9.39 MB** installer, on one PC with a simulated agent. [How we measured](docs/guide/performance.md). 0.1.1 isn’t measured yet.
+- Measured on one Windows PC with a simulated agent: 0.1.1 uses about **208 MB** of memory at idle, and its test build’s installer was **9.76 MB**. With 5,000 chats, the first start went from **24.7 s to 4.7 s**. A 0.1.1 start time isn’t published yet: in 0.1.0, Savrion was ready to type in a median of **1.38 s**. [How we measured](docs/guide/performance.md).
 - The built-in browser tab works on Windows only.
 - HEIC photos need converting to JPEG or PNG.
 - Everything we haven’t verified yet is listed in [Known limitations](docs/GAPS.md).

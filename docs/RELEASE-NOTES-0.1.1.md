@@ -1,6 +1,6 @@
 # Savrion 0.1.1
 
-**All your AI coding agents. One app.** 0.1.1 adds experimental support for 35+ more agents, a first preview for Mac and Linux, and many fixes to the engine and safety checks.
+**All your AI coding agents. One app.** 0.1.1 brings a calmer new look with a light mode, experimental support for 35+ more agents, a first preview for Mac and Linux, and many fixes to the engine and safety checks.
 
 ## Before you upgrade from 0.1.0
 
@@ -17,6 +17,19 @@ Notification sounds are now off until you turn them on in **Settings → General
 
 ## What’s new
 
+**A calmer look.** The whole app was redesigned to be quieter and easier to read.
+- **The message box** is simpler: model, effort and permission sit in one button.
+- **Agent logos.** The agent’s brand logo shows next to the model and on its replies.
+- **Settings** is one column, and side panels are calmer.
+- **Light mode.** Light and dark follow your system by default (**Match Windows** on Windows). Pick one in **Settings → Appearance**.
+- **Smoother motion.** Menus, panels and the first send move more evenly. Your system’s reduced-motion setting stops it.
+
+**A first start without a setup screen.** You land on the message box. If your agent isn’t installed or signed in yet, one line on the box says so, with one button, and **Other agents** lists the rest. A message you send before the agent is ready shows as a chat straight away, with **Edit message**, and goes by itself once the agent is ready.
+
+**Usage forecast.** **Settings → Usage** draws a graph of your current usage window: where it goes at this pace, when you’d run out and when a second account takes over. It assumes the same pace on every account, so a bigger plan lasts longer than drawn.
+
+**A page for each plugin.** Open a plugin or MCP server to see what it does, where it works, what it can reach and one button to turn it on or off.
+
 **More agents.** Claude Code and Codex stay fully supported. OpenCode, Aider and 35+ other agents that speak the Agent Client Protocol are now found on your computer and can be turned on in **Settings → Agents → More agents**. They are **experimental**: Savrion has connected to each one only with a simulated agent, never with a real model. Agents that ask before each step get Savrion’s normal approval card. Agents that can act without asking are marked so. [Setup per agent](https://github.com/savrion-app/savrion/blob/main/docs/guide/agents.md).
 
 **Mac and Linux preview.** Downloads for Mac (Apple Silicon and Intel, `.dmg` and `.tar.gz`, plus an install script) and Linux (AppImage, `.deb`, `.tar.gz`). See **Mac and Linux preview** below.
@@ -27,7 +40,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 - **Ctrl K** searches tasks, files, chats, commands and settings.
 - In **Review**, comment on lines and **Send back** all comments as one message. **See the message** shows the exact text first.
 - **Overview** lets you review, merge or answer a task right from its row.
-- **Plugins** shows the MCP servers, plugins and skills of Claude Code and Codex in one list, with a switch for each.
+- **Plugins** shows the MCP servers, plugins and skills of Claude Code and Codex in one list, with a switch for each, and a page for each one.
 - Code in answers has file names, line numbers, **Copy** and **Open in your editor**.
 
 **Steadier engine.**
@@ -61,8 +74,13 @@ The full list is in [Known limitations](https://github.com/savrion-app/savrion/b
 - Scheduled first messages need your review at send time and can’t carry attachments. Sleep and restart with real accounts are untested.
 - Only the simulated agent lets you pick a model for subagents.
 - Screen reader use and Windows high contrast still need checking on a real desktop.
-- Speed for 0.1.1 isn’t measured yet. The 0.1.0 numbers are on [How fast does Savrion open?](https://github.com/savrion-app/savrion/blob/main/docs/guide/performance.md)
+- The new look, the light mode, the usage graph and the plugin page were mostly checked in demo mode. The usage graph hasn’t been checked with real plans: it only sees usage that goes through Savrion. A plugin page leaves out version, maker and the plugin’s parts until the engine reads them.
+- A 0.1.1 start time isn’t published: the test PC was too busy to measure it fairly. The 0.1.0 numbers are on [How fast does Savrion open?](https://github.com/savrion-app/savrion/blob/main/docs/guide/performance.md)
 - Agents and the programs they start use your own permissions. Run Savrion as a standard user, keep backups and pick **Ask me** when you want to approve steps.
+
+## Measured
+
+On one Windows PC with a simulated agent: about **208 MB** of memory at idle (0.1.0: 202 MB), and a **9.76 MB** installer for the test build. With 5,000 chats, the first start went from **24.7 s to 4.7 s** (medians, one busy test PC).
 
 ## Check your download
 
