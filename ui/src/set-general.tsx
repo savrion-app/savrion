@@ -36,6 +36,7 @@ function Copies() {
     ui: <span className="gen-copies" title={d.folder}><B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />
 }
 
+const events = Object.keys(soundLabels) as (keyof typeof soundLabels)[]
 const soundChange = 'notification-sounds-changed'
 function NotificationSounds() {
   const [on, setOn] = useState<SoundChoices | null>(null), saving = useRef(false), revision = useRef(0)
@@ -67,7 +68,9 @@ function NotificationSounds() {
     if (saving.current) return
     saving.current = true
     try {
-      const saved = await sounds({ key, on: value, revision: on.revision })
+      let saved = await sounds({ key, on: value, revision: on.revision })
+      // With none chosen, on would still be silent. Only on this click, so what someone chose before stays as it is.
+      if (key === 'enabled' && value) for (const usual of saved && !events.some((k) => saved![k]) ? ['asked', 'done', 'failed'] as const : []) saved = await sounds({ key: usual, on: true, revision: saved!.revision })
       revision.current++
       show(saved)
       keep.set(soundChange, saved?.revision)
@@ -80,7 +83,7 @@ function NotificationSounds() {
   return <Block t="Notifications">
     <Line r={{ t: 'Notification sounds', note: <span id={hint}>Which alerts can use the Windows sound. Muting keeps your choices.</span>,
       ui: <Switch ref={master} describedBy={hint} label="Notification sounds" on={on.enabled} set={(x) => void save('enabled', x)} /> }} />
-    {on.enabled && (Object.keys(soundLabels) as (keyof typeof soundLabels)[]).map(key =>
+    {on.enabled && events.map(key =>
       <Line key={key} r={{ t: soundLabels[key], sub: true,
         note: key === 'tray' && <span id={trayHint}>Only the first time Savrion closes to the tray.</span>,
         ui: <Switch label={soundLabels[key]} describedBy={key === 'tray' ? trayHint : undefined} on={on[key]} set={x => void save(key, x)} /> }} />)}
