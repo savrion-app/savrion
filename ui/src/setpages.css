@@ -12,9 +12,10 @@
 .side .nav.none-of { opacity: .5 } .side .nav.hits { color: var(--t) } .side .nav.hits small { color: var(--s) }
 
 /* ---------- the page and its column ---------- */
-.set-page { flex: 1; min-width: 0; container: set / inline-size; padding: var(--sp-8) var(--sp-8) var(--sp-12); background: var(--p) }
-.set-in, .set-h { max-width: 660rem; margin-inline: auto }
-[data-w=narrow] .set-page { padding: var(--sp-5) var(--sp-4) var(--sp-8) }
+/* The column is 660 wide. Its side padding is where ghost buttons and hovers reach past the text, so nothing overflows. */
+.set-page { flex: 1; min-width: 0; container: set / inline-size; padding: var(--sp-8) var(--sp-5) var(--sp-12); background: var(--p) }
+.set-in, .set-h { max-width: calc(660rem + var(--sp-6)); margin-inline: auto; padding-inline: var(--sp-3) }
+[data-w=narrow] .set-page { padding: var(--sp-5) var(--sp-1) var(--sp-8) }
 .set-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-6) }
 .set-t { flex: 1 1 200rem; display: flex; align-items: center; min-width: 0 } .set-t h1 { min-width: 0; font-size: var(--fs-5); line-height: var(--lh-5); font-weight: var(--fw-2); color: var(--t); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .set-h > .b.gho { margin-right: calc(var(--sp-3) * -1) } .set-tabs { flex: 1 0 100% }
@@ -39,7 +40,8 @@
 .ln.sub { min-height: calc(40rem + var(--more, 0px)); padding-left: var(--sp-6) }
 .ln .val { color: var(--s); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere } .ln .val code { color: var(--t) }
 /* A row that is a link to somewhere else in the settings. */
-.ln.to { width: calc(100% + var(--sp-6)); margin-inline: calc(var(--sp-3) * -1); padding-inline: var(--sp-3); border-radius: var(--rd-1); text-align: left; transition: background-color var(--dur-1) var(--ease) } .ln.to:hover { background: var(--h) } .ln.to > .dim { color: var(--d) }
+/* A row that opens something: the hover reaches a little past the column on both sides, drawn by shadows so nothing overflows. */
+.ln.to { width: 100%; border-radius: var(--rd-1); text-align: left; transition: background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease) } .ln.to:hover { background: var(--h); box-shadow: calc(var(--sp-3) * -1) 0 var(--h), var(--sp-3) 0 var(--h) } .ln.to > .dim { color: var(--d) }
 /* The hairline: between the rows of one section, not above the first, not above what belongs to the row before it. */
 .block-b > * + :not(.agent-more, .acc, .agent-add, .ln.sub, .set-foot, .block-n, .acc-d, p, form, .rule-e, .first-m, .old-a),
 .ln + .ln:not(.sub), .ln.sub + .ln:not(.sub), .sc + .sc, .allow + .allow, .cap + .cap, .held + .held, .tab-r + .tab-r, .plan + .plan:not(.plan-columns), .acc-r + .acc-r { border-top: 1px solid var(--l) }

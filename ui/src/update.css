@@ -45,7 +45,8 @@
 .dialog .upd-n { margin: 18px 0 0; color: var(--s); font-size: 13rem; line-height: 19rem; overflow-wrap: anywhere } .upd-d .upd-bar { max-width: none; margin-top: 18px } .upd-d .upd-bar + .upd-n { margin-top: 10px }
 
 /* Settings, General: which version, and how it goes. The first row of the page: the mark, the version, the next step on the right. */
-.set-version { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0 0 var(--sp-2); padding: 0 0 var(--sp-4); border-bottom: 1px solid var(--l); container-type: inline-size }
+/* It reaches into the column's side room, so its ghost buttons line up with the rows below; the line under it stays in the column. */
+.set-version { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0 calc(var(--sp-3) * -1) var(--sp-2) 0; padding: 0 var(--sp-3) var(--sp-4) 0; background: linear-gradient(var(--l), var(--l)) left bottom / calc(100% - var(--sp-3)) 1px no-repeat; container-type: inline-size }
 .set-version > .upd-orb { align-self: flex-start } .set-version > .upd-orb::before { display: none }
 .set-version .ln-t { display: flex; flex: 1 1 260rem; min-width: 0; flex-direction: column; overflow-wrap: anywhere }
 .set-version .ln-t > b { font-size: var(--fs-3); line-height: var(--lh-3); font-weight: var(--fw-2); color: var(--t) } .set-version .ln-t > [role=status] { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--s) }

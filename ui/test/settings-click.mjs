@@ -206,7 +206,7 @@ try {
 
     // ---------- the pages with numbers
     await start('full&still&judged'); await settings('Usage'); await until(p, "document.querySelectorAll('.use-t .tab-r').length > 3", 'usage')
-    const first = await text('.use-t .tab-r'); await named('.use-h [role=radio]', 'Models'); assert.notEqual(await text('.use-t .tab-r'), first); await named('.use-h [role=radio]', 'Projects'); await named('.use-h [role=radio]', 'Today'); assert.ok((await has('.use-t .tab-r')) || (await has('.nothing-s')))
+    const first = await text('.use-t .tab-r'); await named('.use-h [role=radio]', 'Models'); assert.notEqual(await text('.use-t .tab-r'), first); await named('.use-h [role=radio]', 'Projects'); await click('.use-h [aria-label^="Days,"]'); await named('.menu .mi', 'Today'); assert.ok((await has('.use-t .tab-r')) || (await has('.nothing-s')))
     await named('.use-h [role=radio]', 'Tokens'); assert.match(await p.run("document.querySelector('.days').getAttribute('aria-label')"), /Claude: the most was [\d.]+K/); did('usage by task, model, project, day and unit')
     await named('.side-l .nav', 'Models'); await until(p, "document.querySelectorAll('.band').length", 'bands'); assert.match(await text('.mod-verdict'), /No clear winner yet/); assert.match(await text('.mod-t'), /\d+%/); did('models are compared only when there is enough')
     await named('.mod-a[aria-label="Claude Code"] .mod-pills [role=radio]', 'Sonnet 5.5'); await named('.mod-a[aria-label="Claude Code"] .seg [role=radio]', 'Low')

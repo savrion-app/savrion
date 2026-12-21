@@ -27,7 +27,8 @@ await withEdge(async p => {
         return {
           overflow: page.scrollWidth > page.clientWidth + 1,
           icons: modes.filter(m => m.querySelector('svg')).length,
-          rules: [...page.querySelectorAll('.allow')].every(row => row.querySelector('svg')),
+          // One row grammar on every settings page: a rule starts with its words, not a picture.
+          rules: [...page.querySelectorAll('.allow')].every(row => row.innerText.trim() && !row.firstElementChild.matches('svg, .i')),
           fits: modes.every(m => m.scrollWidth <= m.clientWidth + 1 && m.clientHeight >= 32),
           fills: Math.abs(strip.clientWidth - strip.parentElement.clientWidth) <= 1,
           warning: page.innerText.includes('It can run anything on this computer.'),
