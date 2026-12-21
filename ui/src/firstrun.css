@@ -62,10 +62,6 @@
 /* Examples under the box. */
 
 /* The whole first start stands in the middle, with the box near the centre. */
-.start .start-in.fr-in, .start .start-in.fr-in:has(> .first-r) { padding-top: 20px; padding-bottom: 20px }
-.start .start-in.fr-in > :first-child { margin-top: auto }
-.start .start-in.fr-in > :last-child { margin-bottom: auto }
-.start .start-in.fr-in > h1 { margin-bottom: 24px }
 /* Under the box: what the one permission control in the box means, one quiet centred line. */
 .start .start-in.fr-in > .first-m.short { width: 100%; max-width: var(--box, 676rem); margin: 8px 0 0; padding: 0 8px; justify-content: center; flex-wrap: nowrap; gap: 8px }
 .first-m.short p { flex: 0 1 auto; font-size: 12.5rem; line-height: 24rem; color: var(--d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .first-m.short .b { flex: none; color: var(--s) } .first-m.short .b:hover { color: var(--t) }
@@ -78,8 +74,8 @@
 @keyframes fr-breathe { 0% { transform: scale(1); opacity: .7 } 70%, 100% { transform: scale(2.4); opacity: 0 } }
 /* Little height: the box and what it means first, the agents after them. */
 .start .start-in.fr-in[data-tight] > .fr { order: 1; margin: 16px 0 0 } .start .start-in.fr-in[data-tight] > .ways { order: 2 }
-.start .start-in.fr-in[data-tight]:has(> .fr[data-ready="0"]) > h1 { display: none }
-.start .start-in.fr-in[data-tight] > h1 { margin-bottom: 16px }
+.start .start-in.fr-in[data-tight]:has(> .fr[data-ready="0"]) h1 { display: none }
+.start .start-in.fr-in[data-tight] h1 { margin-bottom: var(--sp-4) }
 .start .start-in.fr-in[data-tight] .fr-r { min-height: 0; padding: 8px } .start .start-in.fr-in[data-tight] .fr-h > span { display: none }
 .start .start-in.fr-in[data-tight="2"] > .fr-ex { display: none }
 
@@ -107,7 +103,4 @@
   .cmp-v { display: grid; grid-template-columns: 110rem minmax(0, 1fr); gap: 10px; border-radius: calc(8px * var(--rad)) } .cmp-v > i { display: block; font-style: normal; color: var(--s) }
 }
 /* Suggestions under the box: quiet rows like the sidebar's, with line icons. They go once you type. */
-.fr-ex { width: 100%; max-width: var(--box, 676rem); display: grid; gap: 0; margin-top: var(--sp-4) }
-.fr-ex button { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 30rem; padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--rd-1); color: var(--s); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); text-align: start; transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
-.fr-ex button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .fr-ex button > .i { flex: none; color: var(--d) }
-.fr-ex button:hover { background: var(--h); color: var(--t) } .fr-ex button:hover > .i { color: var(--s) }
+.start .start-in > .fr { margin-top: var(--sp-6) }

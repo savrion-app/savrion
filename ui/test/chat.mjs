@@ -244,7 +244,7 @@ await withEdge(async (p) => {
     for (const q of ['new', 'chat']) {
       await open('?full&still', q === 'chat' ? 'Where do' : null)
       await press('[aria-label^=Setting]'); await press('.mode', 1); assert.ok(await inBox(), 'after the setting')
-      await press('[aria-label^=Model]'); await press('.model', -1); assert.ok(await inBox(), 'after the model'); await p.type('x'); await wait(50); assert.equal(await p.run(() => !!document.querySelector('.models')), false); assert.equal(await box(), 'x')
+      await press('[aria-label^=Model]'); await press('.model[role=option]', -1); assert.ok(await inBox(), 'after the model'); await p.type('x'); await wait(50); assert.equal(await p.run(() => !!document.querySelector('.models')), false); assert.equal(await box(), 'x')
       await press('[aria-label^=Model]'); await p.key('Escape'); await wait(50); assert.ok(await inBox(), 'after Esc')
       if (q === 'new') { await press('[aria-label^=Folder]'); await press('.mi', 1); await wait(50); assert.ok(await inBox(), 'after the project') }
     }
@@ -304,7 +304,7 @@ await withEdge(async (p) => {
   })
   await test('with the test agent the engine decides, not an old choice', async () => {
     const menu = async () => { await press('[aria-label^=Model]'); await until(p, `document.querySelector('.model')`, 'the model menu') }
-    await open('?full&still'); await menu(); await press('.model', -1); await p.key('Escape')
+    await open('?full&still'); await menu(); await press('.model[role=option]', -1); await p.key('Escape')
     assert.match(await p.run(() => localStorage.getItem('choice')), /"agent":"codex"/)
     const model = async () => { await until(p, `document.querySelector('[aria-label^=Model]')`, 'the model button'); return p.run(() => document.querySelector('[aria-label^=Model]').getAttribute('aria-label')) }
     await p.open('?full&still&fake&keep', true); assert.match(await model(), /Echo/)
@@ -316,11 +316,8 @@ await withEdge(async (p) => {
     /// Each header with what is under it, until the next header.
     const menu = () => p.run(() => {
       const out = []
-      for (const e of document.querySelector('.models [role=listbox]').children) {
-        if (e.classList.contains('plan-l')) out.push({ head: e.innerText.replace(/\s+/g, ' ').trim(), models: [], how: '' })
-        else if (e.classList.contains('model')) out.at(-1).models.push(e.querySelector('b').textContent)
-        else if (e.classList.contains('plan-how')) out.at(-1).how = e.textContent
-      }
+      // Each agent is a group: its name, then its models, or what it still needs.
+      for (const g of document.querySelectorAll('.models [role=listbox] > .pk-g')) out.push({ head: g.querySelector('.plan-l').innerText.replace(/\s+/g, ' ').trim(), models: [...g.querySelectorAll('.model[role=option] b')].map((b) => b.textContent), how: [...g.querySelectorAll('.plan-how, .pk-st')].map((x) => x.textContent).join(' ') })
       return out
     })
     const shut = async () => { await p.key('Escape'); await wait(150) }
@@ -331,7 +328,7 @@ await withEdge(async (p) => {
     assert.match(m[0].head, /30% used/); assert.deepEqual(m[0].models, ['Echo']); assert.deepEqual(m[1].models, ['Opus 5.5', 'Sonnet 5.5'])
     assert.match(m[1].head, /Usage unavailable/)
     assert.doesNotMatch(m[1].head, /0%/)
-    assert.deepEqual(m[2].models, [], 'signed out: no models'); assert.match(m[2].head, /not signed in/); await until(p, `/Sign in/.test(document.querySelector('.models .plan-how')?.innerText ?? '')`, 'the button to sign in'); await shut()
+    assert.deepEqual(m[2].models, [], 'signed out: no models'); assert.match(m[2].head, /not signed in/i); await until(p, `/Sign in/.test(document.querySelector('.models .pk-st')?.innerText ?? '')`, 'the button to sign in'); await shut()
     // A task: only its own agent.
     await open('?full&still&codexout', 'Where do'); await press('[aria-label^=Model]'); await until(p, `document.querySelector('.models')`, 'the task menu'); m = await menu()
     assert.equal(m.length, 1, JSON.stringify(m)); assert.match(m[0].head, /^Claude/); assert.deepEqual(m[0].models, ['Opus 5.5', 'Sonnet 5.5']); await shut()
@@ -397,7 +394,7 @@ await withEdge(async (p) => {
   await test('after a restart the reason is said once', async () => {
     const line = 'The engine of Savrion restarted, so the command was interrupted.'
     await open('?full&still&restarted', 'Check the cart'); await until(p, has(line), 'the chat')
-    assert.equal((await text()).split(line).length - 1, 1, 'said once'); assert.ok(await p.run(() => document.querySelector('.card').innerText.includes('Claude stopped')))
+    assert.equal((await text()).split(line).length - 1, 1, 'said once'); assert.ok(await p.run(() => document.querySelector('.halt-r').innerText.includes('Claude stopped')), 'the stop is one row above the box')
     await task('Never begun'); await until(p, has('Savrion was closed before this task began'), 'the problem without a turn')
   })
   await test('a file that Undo put back leaves the changes at once', async () => {

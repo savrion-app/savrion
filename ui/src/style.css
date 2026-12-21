@@ -147,8 +147,11 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .first h1 { margin-top: min(28px, 3vh); font-size: clamp(26rem, 5.2vw, 44rem); line-height: 1.18; letter-spacing: -.035em; text-wrap: balance } .first-in > p { text-wrap: balance; margin-top: 12px; font-size: 16rem; line-height: 26rem; color: var(--s) }
 .first-l { width: 600rem; max-width: 100%; margin-top: min(30px, 4vh); display: grid; gap: 8px; text-align: left } .first-r { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 60rem; padding: 12px 16px; border-radius: calc(12px * var(--rad)); background: var(--r) } .first-r > span { flex: 1 1 160rem; display: flex; flex-wrap: wrap; gap: 0 16px; align-items: baseline } .first-r b { font-size: 15rem; font-weight: 500 } .first-r small { font-size: 13rem } .first-r > svg { flex: none } .first-r .b { padding: 0 14px }
 [data-theme=light] .first-r { background: #fff; box-shadow: var(--boxs) }
-.start { flex: 1; min-width: 0; position: relative; display: flex } .start-in { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: max(4px, calc(26vh - 8rem)) 32px 16px } .start .box textarea { min-height: calc(var(--lh-3) * 2 + var(--sp-4)) } .start h1 { font-size: var(--fs-5); line-height: var(--lh-5); font-weight: var(--fw-2); margin-bottom: var(--sp-6); text-align: center; color: var(--t) } .start .box { width: 100%; max-width: var(--box); flex: none }
-@media (max-height: 520px) { .start-in { padding-top: 8px } .start h1 { margin-bottom: 14px } }
+.start { flex: 1; min-width: 0; position: relative; display: flex } .start-in { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 0 32px 16px }
+/* Above the box (start.tsx): the heading and any notice. Always at least as tall as the room the heading needs, and what comes later grows
+   upwards from the box, so the box never moves. */
+.start-top { flex: none; width: 100%; max-width: var(--box); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: calc(max(4px, 26vh - 8rem) + var(--lh-5) + var(--sp-6)) } .start-top > * { flex: none } .start-top > :not(h1) { width: 100% } .start .box textarea { min-height: calc(var(--lh-3) * 2 + var(--sp-4)) } .start h1 { font-size: var(--fs-5); line-height: var(--lh-5); font-weight: var(--fw-2); margin-bottom: var(--sp-6); text-align: center; color: var(--t) } .start .box { width: 100%; max-width: var(--box); flex: none }
+@media (max-height: 520px) { .start-top { min-height: calc(var(--sp-2) + var(--lh-5) + var(--sp-3)) } .start h1 { margin-bottom: var(--sp-3) } }
 
 /* ---------- chat ---------- */
 /* The column grows with the room, from where a small window has it to what still reads well. Text stays narrower than code and tables. */
@@ -272,6 +275,12 @@ hr { border: 0; height: 1px; background: var(--l2) }
 /* One quiet line under the box: the folder, where it works, the branch. */
 .box-u { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-1); width: 100%; max-width: var(--box); min-height: calc(var(--lh-1) + var(--sp-3)); padding: var(--sp-1) var(--sp-1) 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
 @media (max-height: 560px) { .chat .box-u { display: none } }
+/* The suggestions under the box on New task (firstrun.tsx). Here, so that their place is kept from the first frame, before their file is read. */
+.fr-ex { width: 100%; max-width: var(--box, 676rem); display: grid; gap: 0; margin-top: var(--sp-4) }
+.fr-ex button { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 30rem; padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--rd-1); color: var(--s); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); text-align: start; transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
+.fr-ex button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .fr-ex button > .i { flex: none; color: var(--d) }
+.fr-ex button:hover { background: var(--h); color: var(--t) } .fr-ex button:hover > .i { color: var(--s) }
+.fr-ex > i { min-height: 30rem }
 .box-u > * + *::before { content: '·'; margin-right: var(--sp-1); color: var(--q) } .box-u .where { display: contents } .box-u .where > small { color: var(--d) }
 .box-u .pick { height: auto; min-height: calc(var(--lh-1) + var(--sp-2)); gap: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--rd-1); font-size: var(--fs-1); color: var(--d) } .box-u .pick > .i:first-child { width: var(--fs-3); height: var(--fs-3) } .box-u .pick:hover, .box-u .pick[aria-expanded=true] { background: var(--h); color: var(--t) }
 .write { width: 820rem; padding: 0; background: none } .write .box textarea { min-height: 50vh; max-height: 70vh }
@@ -392,7 +401,7 @@ hr { border: 0; height: 1px; background: var(--l2) }
 [data-recovered-start] > p { user-select: text; cursor: text; margin-block: 4px }
 .start .start-in:has(> .first-r) { padding-top: clamp(4px, 55vh - 320rem, 22vh) }
 .start .start-in:has(> .first-r) > .first-m { margin: 0 0 8px; padding-top: 0 }
-@media (max-height: 800px) { .start-in:has(> .first-r) h1 { display: none } }
+@media (max-height: 800px) { .start-in:has(> .first-r) h1, .start-top:has(> .first-r) h1 { display: none } }
 @media (max-height: 560px) {
   .start .start-in:has(> .first-r) { padding-inline: 12px }
   .start .start-in .first-r { gap: 4px 8px; padding: 4px 8px }
