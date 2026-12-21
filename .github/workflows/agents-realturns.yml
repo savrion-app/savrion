@@ -38,6 +38,7 @@ env:
   CLAUDE: 2.1.353
   CLAUDE_ACP: 0.118.1
   COPILOT: 1.0.129
+  GEMINI: 0.74.1
   DROID: 1.38.0
   CROW: 0.1.53
   GROK: 1.0.116
@@ -55,16 +56,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each run tries what the ones before left open. Real turns passed at a0752ae and 1359076: opencode, goose, qwen,
-        # kimi, vibe, cline, aider, copilot, claude-acp, poolside and interpreter on Linux; opencode, goose and qwen on
-        # Windows.
-        os: [windows-latest]
-        agent: [kimi, cline, claude-acp, copilot, aider, vibe]
+        # Each run tries what the ones before left open. Real turns passed at a0752ae, 1359076 and 5457d9f: opencode,
+        # goose, qwen, kimi, vibe, cline, aider, copilot, claude-acp, poolside, interpreter and codex-acp (Full access)
+        # on Linux; opencode, goose, qwen, kimi, cline, aider and vibe on Windows. macOS arm64 runners were short.
+        os: [ubuntu-latest]
+        agent: [gemini]
         include:
-          - { agent: aider, plain: '1' }
-          - { agent: cline, model: '=MODEL' }
-          - { agent: claude-acp, arg: 'claude-acp=claude-agent-acp' }
-          - { os: ubuntu-latest, agent: codex-acp, arg: 'codex-acp=codex-acp' }
           - { os: macos-latest, agent: goose }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -133,7 +130,7 @@ jobs:
         if: always()
         run: |
           node .github/scripts/realturns-table.mjs out/turns-*.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
-          cp "$RUNNER_TEMP"/ollama.log* out/ 2>/dev/null || true
+          cp "$RUNNER_TEMP"/ollama.log* "$RUNNER_TEMP"/litellm.log out/ 2>/dev/null || true
           tail -n 60 "$RUNNER_TEMP/ollama.log" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

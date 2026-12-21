@@ -272,6 +272,36 @@ EOF
 EOF
     put JUNIE_MODEL custom:local-ollama
     ;;
+  gemini)
+    # Gemini CLI speaks only Google's API. LiteLLM turns that into calls to Ollama, for every model name it asks for.
+    npmi "@google/gemini-cli@$GEMINI"
+    uvi --python 3.12 "litellm[proxy]"
+    cat > "$RUNNER_TEMP/litellm.yaml" <<YAML
+model_list:
+  - model_name: "*"
+    litellm_params:
+      model: ollama_chat/$MODEL
+      api_base: $api
+  - model_name: local
+    litellm_params:
+      model: ollama_chat/$MODEL
+      api_base: $api
+YAML
+    nohup "$bin/litellm" --config "$RUNNER_TEMP/litellm.yaml" --host 127.0.0.1 --port 4000 >"$RUNNER_TEMP/litellm.log" 2>&1 &
+    disown || true
+    for _ in $(seq 90); do curl -sf http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
+    echo
+    mkdir -p "$HOME/.gemini"
+    cat > "$HOME/.gemini/settings.json" <<JSON
+{ "security": { "auth": { "selectedType": "gemini-api-key" }, "folderTrust": { "enabled": false } },
+  "model": { "name": "local" },
+  "privacy": { "usageStatisticsEnabled": false },
+  "general": { "disableAutoUpdate": true, "disableUpdateNag": true } }
+JSON
+    put GOOGLE_GEMINI_BASE_URL http://127.0.0.1:4000
+    put GEMINI_API_KEY ollama
+    put GEMINI_MODEL local
+    ;;
   *)
     echo "::error::No setup for $agent"
     exit 1
