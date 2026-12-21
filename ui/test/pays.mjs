@@ -6,7 +6,11 @@ await withEdge(async (p) => {
   const text = (s) => p.run((s) => document.querySelector(s)?.innerText ?? '', s), line = () => text('.mode-l')
   const press = (t) => p.run((t) => [...document.querySelectorAll('.mode-l .b')].find((b) => b.innerText === t).click(), t)
   const start = async (q) => { await p.open('?full', true); await p.run(() => localStorage.clear()); await p.open(`?full&${q}`, true); await until(p, `document.querySelector('.box textarea')`, 'the box'); await until(p, `document.querySelector('.mode-l code, .mode-l')?.innerText.match(/API key|older/)`, 'the line') }
-  const agents = async () => { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await wait(300); await p.run(() => [...document.querySelectorAll('.side-l .nav')].find((b) => b.innerText.startsWith('Agents')).click()); await wait(500) }
+  // Settings come in a file of their own: each step waits for what it presses.
+  const agents = async () => {
+    await until(p, `document.querySelector('.side-b .nav')`, 'Settings in the sidebar'); await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
+    await until(p, `[...document.querySelectorAll('.side-l .nav')].find((b) => b.innerText.startsWith('Agents'))`, 'Agents in Settings'); await p.run(() => [...document.querySelectorAll('.side-l .nav')].find((b) => b.innerText.startsWith('Agents')).click()); await wait(500)
+  }
   await p.size(1440, 900)
 
   await start('key'); assert.match(await line(), /paid per use, so Savrion uses your plan/)

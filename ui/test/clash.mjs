@@ -57,7 +57,7 @@ await withEdge(async (p) => {
     await p.run(`[...document.querySelectorAll('.ov-line')].find((b) => b.innerText.includes('Clashes with main'))?.click()`); await wait(500); await press('Let Claude solve it'); await there('.gh-s'); assert.match(await text('.gh-s'), /Solve the clash in #/); await wait(300); await p.run(`document.querySelector('.gh-s .box textarea').focus()`); await p.key('Enter'); await there('[data-chat]'); const [t] = await asked('github.task'); assert.equal(t.args.solve, true)
   })
   await part('pair', async () => {
-    await open('?full&pair&still'); await there('.side .cl-nav'); assert.match(await text('.side .cl-nav'), /^Both change the same lines$/); assert.match(await p.run(`document.querySelector('.side .cl-nav').title`), /Fix double[\s\S]*Upgrade to Vite 8/)
+    await open('?full&pair&still'); await there('.side .cl-nav[title]'); assert.match(await text('.side .cl-nav'), /^Both change the same lines$/); assert.match(await p.run(`document.querySelector('.side .cl-nav').title`), /Fix double[\s\S]*Upgrade to Vite 8/)
     // Both tasks stand right under it, moved in.
     assert.deepEqual(await p.run(`[...document.querySelectorAll('.side-l [data-line]')].slice(1, 4).map((l) => l.dataset.line + (l.querySelector('.sub') ? ' sub' : ''))`), ['clash', 'task sub', 'task sub']); await click('.side .cl-nav'); await sees('Which of these goes first?'); assert.equal(await p.run(`document.querySelectorAll('.cl-q').length`), 1, 'one question')
     await wait(500); await press('Something else', '.cl-q'); await p.type('Split the file in two'); await p.key('Enter'); await sees('You told both agents'); assert.deepEqual((await asked('clash.answer')).map((r) => [r.args.first, r.args.text]), [[null, 'Split the file in two']])
