@@ -19,7 +19,7 @@ import { keyOf, useSettings } from './theme'
 import type { FileChange, Problem, Task } from './types'
 import { Runs } from './runs-open'
 import { editAt } from './goto'
-import { canRun, RunIt, runIt } from './review-run'
+import { canRun, oneRun, RunIt, runIt } from './review-run'
 import { Checks, notNow, runChecks, stopChecks, useChecks } from './checks'
 import { act, go, layerOpen, looked, medium, nextTask, readTo, say, scale, speak, tight, useUi, type View, view, waitingTasks } from './ui'
 
@@ -103,7 +103,9 @@ function Open({ task, file }: { task: Task; file?: string }) {
     const b = box.current
     if (!b) return
     const end = b.getBoundingClientRect().bottom
-    for (const h of b.querySelectorAll<HTMLElement>('.sect > header')) { const r = h.getBoundingClientRect(), on = r.top < end && r.bottom > end; if (on !== h.hasAttribute('data-peek')) h.toggleAttribute('data-peek', on) }
+    // All places first, then the marks: a mark set between two reads would make the window lay out the review again for the next one.
+    const all = [...b.querySelectorAll<HTMLElement>('.sect > header')].map((h) => { const r = h.getBoundingClientRect(); return [h, r.top < end && r.bottom > end] as const })
+    for (const [h, on] of all) if (on !== h.hasAttribute('data-peek')) h.toggleAttribute('data-peek', on)
   }
   // Where you were the last time. When you come from a file somewhere else, that file.
   useLayoutEffect(() => {
@@ -276,7 +278,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   ]
   const more = <span className="drop down"><B k="gho" h={26} icon="ellipsis" lab="Which changes you see, and how" aria-haspopup="menu" aria-expanded={menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(!menu)} />{menu && <Menu className="see end" label="Which changes you see, and how" items={items} close={() => setMenu(false)} />}</span>
 
-  const into = intoOf(task), all = (main.length ? main : other).length
+  const into = intoOf(task), mergeLab = git.needsName ? 'Set Git name' : `Merge into ${into}`, all = (main.length ? main : other).length
   // The heading says what is left to do. While the agent still works, only what it changed so far.
   const heading = !files ? '' : !files.length && !since ? 'No changes' : waits || task.state !== 'ready' ? `${count(all, 'file')} changed` : left ? (left === 1 ? 'Read this file' : `Read these ${left} files`) : `All ${count(all, 'file')} read`
   const [list, setList] = useState(false)
@@ -291,7 +293,8 @@ function Open({ task, file }: { task: Task; file?: string }) {
   const backLabel = sending ? 'Sending' : medium() ? `Send back ${count(unsent.length, 'comment')}` : `Send back ${count(unsent.length, 'comment')} to ${who}`
   const run = !!task.running_checks, ownN = useChecks(task.project)?.saved?.checks.length ?? 0
   const here = shown.find((f) => f.path === at) ?? shown[0], eFile = here && isRead(here) ? shown.find((x) => !isRead(x)) : here
-  const says = waits ? `${who} is still busy with this` : ready ? left ? `${count(left, 'file')} not read yet` : unsent.length ? `${count(unsent.length, 'comment')} not sent yet` : '' : ''
+  // What is left is in the heading and the circles; the bar only says when the agent still works.
+  const says = waits ? `${who} is still busy with this` : '', notRead = ready && left ? `${count(left, 'file')} not read yet` : undefined
   const sinceText = since && <p className="since" data-since><span>Only since “{short(asks.find((m) => m.commit === since)?.text ?? 'an earlier message', 40)}”</span><button type="button" className="more" onClick={() => see(null)}>Show everything</button></p>
   // Beside the sidebar: on the right it stands right of the code, also in the page, so that Tab goes the way you see.
   const tray = <Tray list={unsent} who={who} later={busy(task)} going={sending} fold={small} go={(c) => void toComment(c)} drop={(c) => change(null, c)} />
@@ -303,7 +306,8 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {other.length > 0 && main.length > 0 && <button type="button" className="nav quiet" aria-expanded={rest} onClick={() => setRest(!rest)}><Icon n="chevron-right" className="tw" /><span>{count(other.length, 'other file')}</span></button>}
             {rest && main.length > 0 && other.map((f) => <FileCard key={f.path} f={f} on={at === f.path} read={isRead(f)} n={0} show={() => show(f.path)} mark={() => read(f)} />)}
             {(files?.length !== 0 || !!task.checks?.length) && <Checks task={task} />}
-            {goes && <div className="runs-s"><Suspense fallback={null}><Runs task={task} /></Suspense></div>}
+            {/* One website is the Run it line below. Several programs, or one without an address, stand here. */}
+            {goes && !(runs && oneRun(task)) && <div className="runs-s"><Suspense fallback={null}><Runs task={task} /></Suspense></div>}
           </div>
           {/* Your comments and Run it stand below the list, outside its scroll: the files and checks keep their room, and the comments theirs. */}
           {(unsent.length > 0 || runs) && <div className="review-dock">{unsent.length > 0 && tray}{runs && <RunIt task={task} small={unsent.length > 0} />}</div>}</div>
@@ -338,13 +342,12 @@ function Open({ task, file }: { task: Task; file?: string }) {
         {direct(task) ? <><B k="gho" icon="message-square" onClick={() => go({ at: 'chat', task: task.id })}>Chat</B>{runs && <B k="gho" icon="play" title="Open what this task made, to try it" onClick={() => runIt(task)}>Run it</B>}<span className="gap" />{unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span>{sending ? 'Sending' : `Send ${count(unsent.length, 'comment')}`}</span></B>}<Suspense fallback={null}><DirectActs task={task} /></Suspense></> : task.state === 'merging' ? <MergeLine task={task} /> : <>
           {task.state !== 'merged' && <B k="gho" icon="message-square" onClick={() => go({ at: 'chat', task: task.id })}>Chat</B>}
           {/* With the column of files, Run it stands under them. Without it, here. */}
-          {task.state !== 'merged' && runs && small && <B k="gho" icon="play" lab={tight() ? 'Run it' : undefined} title="Open what this task made, to try it before you merge" onClick={() => runIt(task)}>{tight() ? undefined : 'Run it'}</B>}
-          {canDrop && !tight() && <B k="gho" className="quiet-b" icon="trash" lab={medium() ? 'Discard this task and its changes' : undefined} title="Deletes this task and what it changed. Savrion asks first, and you can undo it" onClick={discard}>{medium() ? undefined : 'Discard'}</B>}
+          {task.state !== 'merged' && runs && small && !goes && <B k="gho" icon="play" lab={tight() ? 'Run it' : undefined} title="Open what this task made, to try it before you merge" onClick={() => runIt(task)}>{tight() ? undefined : 'Run it'}</B>}
           {task.state !== 'merged' && <span className="gap" />}
           {task.state === 'merged' ? <><MergeLine task={task} />
             {tight() ? <B k="gho" icon="square-pen" lab="New task" onClick={() => go({ at: 'new' })} /> : <B k="gho" keys={medium() ? undefined : keyOf('new')} onClick={() => go({ at: 'new' })}>New task</B>}
             {waitingTasks().length > 0 && !tight() && <B k="gho" keys={medium() ? undefined : keyOf('next')} onClick={nextTask}>Next that needs you</B>}
-            {unsent.length > 0 && <B icon="undo-2" off={sending} onClick={() => void send()}>{sending ? 'Sending' : `Send ${count(unsent.length, 'comment')}`}</B>}
+            {unsent.length > 0 && <B k="gho" icon="undo-2" off={sending} onClick={() => void send()}>{sending ? 'Sending' : `Send ${count(unsent.length, 'comment')}`}</B>}
             <B k="pri" icon="message-square" onClick={toChat}>Go on in the chat</B></> : <>
             {says && !run && !(tight() && unsent.length) && <small>{says}</small>}
             {run ? <><small role="status">Merge waits for your checks</small><B k="gho" icon="pause" onClick={() => stopChecks(task)}>Stop checks</B></>
@@ -352,7 +355,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {unsent.length > 0 && <B k="pri" icon="undo-2" off={sending} keys={sending ? undefined : keyOf('send-back')} onClick={() => void send()}><span key={unsent.length} className="rv-roll">{backLabel}</span></B>}
             {/* Where it can go besides your own folder. Nothing is sent by this click: the page shows first what goes. */}
             {!waits && task.lines.files > 0 && !tight() && <B k="gho" onClick={() => (task.github?.pull && !task.github.merged && task.github.state === state ? go({ at: 'pull', project: task.project, number: task.github.pull }) : go({ at: 'send', task: task.id }))}>{task.github?.pull && !task.github.merged ? (task.github.state === state ? `Pull request #${task.github.pull}` : `Push to #${task.github.pull}`) : 'Pull request'}</B>}
-            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'def'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : undefined} keys={!ready || run || medium() ? undefined : keyOf('merge')} onClick={merge}>{git.needsName ? 'Set Git name' : `Merge into ${into}`}</B>}</>}
+            {files?.length === 0 && !since ? null : stuck ? <B k="pri" onClick={toChat}>{task.solve!.stage === 'found' ? `Clashes with ${task.solve!.into}` : 'Not put together yet'}</B> : !waits && <B k={calm && !run ? 'pri' : 'gho'} className={calm && !run ? undefined : 'quiet-b'} icon="git-merge" off={!ready || run || (!since && !state)} title={run ? 'Waits until your checks are done' : calm ? undefined : [`${mergeLab} (${keyOf('merge')})`, notRead].filter(Boolean).join('\n')} keys={!ready || run || medium() || !calm ? undefined : keyOf('merge')} onClick={merge}>{mergeLab}</B>}</>}
         </>}
       </footer>
     </div>
@@ -363,14 +366,15 @@ function Open({ task, file }: { task: Task; file?: string }) {
 function Tray({ list, who, later, going, fold, go, drop }: { list: Comment[]; who: string; later: boolean; going: boolean; fold: boolean; go: (c: Comment) => void; drop: (c: Comment) => void }) {
   const [see, setSee] = useState(false), [shut, setShut] = useState(true), closed = fold && shut
   const where = list.map((c) => `${shownName(base(c.file))}:${c.line}`).join(', ')
+  // How it goes says the header when you point at it; at rest only the comments show.
+  const how = later ? `One message, for after ${who}’s current step.` : `One message, with the file and line of each.`
   return (
-    <section className={cx('tray', fold && 'fold')} data-going={going || undefined} aria-label={`Comments for ${who}`}>
-      <header>{fold ? <button type="button" className="tray-t" aria-expanded={!shut} onClick={() => setShut(!shut)}><Icon n="chevron-right" className="tw" /><b className="tray-h">For {who}</b><em>{list.length}</em>{closed && <span className="tray-w" title={where}>{where}</span>}</button>
+    <section className={cx('tray', fold && 'fold')} data-going={going || undefined} aria-label={`Comments for ${who}`} aria-description={how}>
+      <header title={how}>{fold ? <button type="button" className="tray-t" aria-expanded={!shut} onClick={() => setShut(!shut)}><Icon n="chevron-right" z={16} className="tw" /><b className="tray-h">For {who}</b><em>{list.length}</em>{closed && <span className="tray-w" title={where}>{where}</span>}</button>
         : <><h3>For {who}</h3><em key={list.length} className="rv-roll">{list.length}</em></>}<span className="gap" />{!closed && <button type="button" className="more" aria-expanded={see} onClick={() => setSee(!see)}>{see ? 'Show the list' : 'See the message'}</button>}</header>
       {closed ? null : see ? <Preview list={list} who={who} />
-        : <ol>{list.map((c) => <li key={c.id}><button type="button" className="tray-c" title={`${shownName(c.file)}, ${linesOf(c).toLowerCase()}`} onClick={() => go(c)}><code>{shownName(base(c.file))}:{c.line}{c.to ? `–${c.to.line}` : ''}</code><span dir="auto">{c.text.trim()}</span>{!c.fix && <small>Only an answer</small>}</button>
+        : <ol>{list.map((c) => <li key={c.id}><button type="button" className="tray-c" title={`${shownName(c.file)}, ${linesOf(c).toLowerCase()}\n${c.text.trim()}`} onClick={() => go(c)}><Icon n="message-square" z={16} /><code>{shownName(base(c.file))}:{c.line}{c.to ? `–${c.to.line}` : ''}</code><span dir="auto">{c.text.trim()}</span>{!c.fix && <small>Only an answer</small>}</button>
           <B k="gho" h={24} icon="x" lab="Remove the comment" onClick={() => drop(c)} /></li>)}</ol>}
-      {!closed && <p className="tray-f">{later ? `One message, for after ${who}’s current step.` : `One message, with the file and line of each.`}</p>}
     </section>
   )
 }
@@ -425,13 +429,13 @@ function useCols(box: RefObject<HTMLDivElement | null>, on: boolean) {
 }
 /// Without the agent's own reason for a file, its card says how much changed. That tells you how long it takes to read.
 const sizeOf = (f: FileChange) => f.binary ? 'Not text' : f.state === 'added' ? `New, ${count(f.added, 'line')}` : f.state === 'removed' ? `Deleted, ${count(f.removed, 'line')}` : f.state === 'renamed' && !f.added && !f.removed ? 'Only renamed' : count(f.added + f.removed, 'changed line')
-const FileCard = ({ f, on, read, n, show, mark }: { f: FileChange; on: boolean; read: boolean; n: number; show: () => void; mark: () => void }) => (
-  <div className={cx('fcard', on && 'on')}>
-    <button type="button" className={cx('check', read && 'in')} role="checkbox" aria-checked={read} aria-label={`${shownName(base(f.path))} is read`} onClick={mark}><i>{read && <Icon n="check" z={13} />}</i></button>
-    <button type="button" className="fcard-b" data-path={f.path} title={shownName(f.path)} aria-current={on || undefined} onClick={show}><b>{shownName(base(f.path))}</b><Pm a={f.added} d={f.removed} />{f.why ? <small className="why-f" dir="auto">{shown(f.why)}</small> : <small>{sizeOf(f)}, in {shownName(dir(f.path).slice(0, -1)) || 'the top folder'}</small>}{n > 0 && <em>{count(n, 'comment')}</em>}</button>
+const FileCard = ({ f, on, read, n, show, mark }: { f: FileChange; on: boolean; read: boolean; n: number; show: () => void; mark: () => void }) => {
+  const what = f.why ? shown(f.why) : `${sizeOf(f)}, in ${shownName(dir(f.path).slice(0, -1)) || 'the top folder'}`
+  return <div className={cx('fcard', on && 'on', read && 'read')}>
+    <button type="button" className={cx('check', read && 'in')} role="checkbox" aria-checked={read} aria-label={`${shownName(base(f.path))} is read`} title={read ? 'Read. Click to mark it as not read' : 'Mark as read'} onClick={mark}><i>{read && <Icon n="check" z={11} />}</i></button>
+    <button type="button" className="fcard-b" data-path={f.path} title={`${shownName(f.path)}\n${what}`} aria-current={on || undefined} onClick={show}><b>{shownName(base(f.path))}</b>{n > 0 && <em aria-label={count(n, 'comment')}><Icon n="message-square" z={12} />{n}</em>}<Pm a={f.added} d={f.removed} /></button>
   </div>
-)
-
+}
 type Sel = { file: string; a: number; b: number; /** The end that moves, and the one that stays. */ head?: number; tail?: number }
 /// `y`: where a line stands in this file. `at`: which line stands there, and how far above it starts.
 type Part = { el: HTMLElement; d: Diff | null; y: (line: number) => number; at: (y: number) => [number, number] | null }
@@ -502,8 +506,11 @@ function Section({ as, task, f, from: since, box, parts, read, mark, eKey, cur, 
   return (
     <section ref={el} className={cx('sect', read && 'read')} aria-label={shownName(f.path)} data-path={f.path}>
       <header><Path p={f.path} /><Pm a={f.added} d={f.removed} /><span className="gap" />{/* The window only opens what is in the folder of the task. */}
-        {f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) && <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path, d ? firstOf(d) : null)} />}<B icon={read ? 'check' : undefined} keys={read || !eKey ? undefined : keyOf('read')} aria-pressed={read} onClick={mark}>{read ? 'Read' : 'Mark as read'}</B></header>
-      {tight() && f.why && <p className="sect-why" dir="auto">{shown(f.why)}</p>}
+        {/* One right edge for every file: the place of Open stays when a file can't be opened, and Read is as wide as Mark as read. The
+            shortcut is in the tooltip, for the file you are at. */}
+        <span className="sect-a">{f.state !== 'removed' && !f.binary && !/^([a-z]:)?\//i.test(f.path) ? <B k="gho" h={26} icon="external-link" lab={`Open ${shownName(base(f.path))} in your editor`} onClick={() => edit(task, f.path, d ? firstOf(d) : null)} /> : <i className="sect-sp" aria-hidden />}
+          <B k="gho" className={cx('rd-b', read && 'in')} title={read ? 'Read. Click to mark it as not read' : eKey ? `Mark as read, ${keyOf('read')}` : 'Mark as read'} aria-pressed={read} onClick={mark}><i className={cx('mcheck', read && 'in')} aria-hidden>{read && <Icon n="check" z={11} />}</i><span className="rd-t" data-w="Mark as read">{read ? 'Read' : 'Mark as read'}</span></B></span></header>
+      {f.why && <p className="sect-why" dir="auto">{shown(f.why)}</p>}
       {none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="code">{body}</div> : <div style={{ height: (f.added + f.removed + 8) * h }}>{near && <Ghost n={6} />}</div>}
     </section>
   )

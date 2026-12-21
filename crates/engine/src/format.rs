@@ -58,10 +58,11 @@ pub fn newer(data: &Path, mine: u64, version: &str) -> Option<String> {
 /// window shows what it says.
 pub const WAITS: &str = "backup-needed.txt";
 
-/// The engine writes this while it backs up the data, again every `BUSY_EVERY`, and removes it after. Meanwhile the
-/// window waits for the outcome instead of saying that the engine doesn't answer.
+/// The engine writes this while it backs up the data, again well within every `BUSY_EVERY` (with how far it is, see
+/// `busy_text`), and removes it after. Meanwhile the window waits for the outcome and shows how far it is, instead of
+/// saying that the engine doesn't answer.
 pub const BUSY: &str = "backing-up.txt";
-#[allow(dead_code, reason = "only the engine writes it")]
+#[allow(dead_code, reason = "only the window reads it")]
 pub const BUSY_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Whether the engine backs up the data now: it wrote `BUSY` a short while ago. One that stopped halfway leaves an old
@@ -73,6 +74,29 @@ pub fn backing_up(data: &Path) -> bool {
         .ok()
         .and_then(|at| at.elapsed().ok())
         .is_some_and(|age| age < BUSY_EVERY * 4)
+}
+
+/// What `BUSY` holds: when the backup began, then how far it is, as `<done> <of>`. Copying a file and saving it to disk
+/// are one step each, so `of` is twice the number of files. `of` is 0 while the engine still counts them.
+#[allow(dead_code, reason = "only the engine writes it")]
+pub fn busy_text(began: &str, done: u64, of: u64) -> String {
+    format!("{began}\n{done} {of}\n")
+}
+
+/// How far the backup that runs now is: (done, of). None while no backup runs or while it still counts the files.
+#[allow(dead_code, reason = "only the window reads it")]
+pub fn backup_progress(data: &Path) -> Option<(u64, u64)> {
+    if !backing_up(data) {
+        return None;
+    }
+    progress_of(&std::fs::read_to_string(data.join(BUSY)).ok()?)
+}
+
+#[allow(dead_code, reason = "only the window reads it")]
+fn progress_of(text: &str) -> Option<(u64, u64)> {
+    let (done, of) = text.lines().nth(1)?.trim().split_once(' ')?;
+    let (done, of) = (done.parse::<u64>().ok()?, of.parse::<u64>().ok()?);
+    (of > 0).then_some((done.min(of), of))
 }
 
 /// The format of the saved data, when this version would change it. Nothing saved yet: nothing to change.
@@ -118,6 +142,29 @@ pub fn keep(data: &Path, mine: u64, version: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn how_far_the_backup_is() {
+        assert_eq!(
+            progress_of(&busy_text("2026-12-21T10:00:00Z", 3, 10)),
+            Some((3, 10))
+        );
+        assert_eq!(progress_of(&busy_text("x", 12, 10)), Some((10, 10)));
+        // Still counting, written by an older engine, or broken.
+        for text in [
+            busy_text("x", 0, 0),
+            "2026-12-21T10:00:00Z".into(),
+            "x\n1\n".into(),
+            "x\na b\n".into(),
+            String::new(),
+        ] {
+            assert_eq!(progress_of(&text), None, "{text:?}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(backup_progress(dir.path()), None);
+        std::fs::write(dir.path().join(BUSY), busy_text("x", 5, 20)).unwrap();
+        assert_eq!(backup_progress(dir.path()), Some((5, 20)));
+    }
 
     #[test]
     fn a_missing_marker_still_allows_migration_but_read_errors_do_not() {

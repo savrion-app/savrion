@@ -12,18 +12,21 @@ await withEdge(async (p) => {
   const asks = () => p.run(() => { window.asked = []; window.heard = (r) => window.asked.push(r) }), asked = (cmd) => p.run((cmd) => window.asked.filter((r) => r.cmd === cmd).map((r) => r.args), cmd)
   const test = async (name, f) => { if (only && !name.includes(only)) return; await p.size(1440, 900); p.errors.length = 0; try { await f(); assert.deepEqual(p.errors, []); console.log('ok   ' + name) } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.message.slice(0, 700)}`) } }
 
-  await test('Send with no agent keeps the message and explains why', async () => {
+  await test('Send with no agent shows the message as a chat, keeps it, and explains why', async () => {
     await open('empty&noagent'); await until(p, has('isn’t installed yet'), 'no agent')
     await asks(); await p.run(() => document.querySelector('.box textarea').focus()); await p.type('keep this'); await p.key('Enter'); await wait(300)
+    await until(p, () => document.querySelector('.chat .r-me .bubble'), 'the waiting chat')
     assert.deepEqual(await asked('task.start'), [])
-    assert.equal(await p.run(() => document.querySelector('.box textarea').value), 'keep this')
-    assert.match(await text(), /Your message stays here/)
+    assert.equal(await p.run(() => document.querySelector('.chat .r-me .bubble')?.innerText), 'keep this')
+    assert.equal(await p.run(() => document.querySelector('.box textarea').value), 'keep this', 'the box keeps it, out of sight')
+    assert.match(await text(), /Your message goes once Claude Code is installed/)
   })
   await test('a new user can find the Codex CLI setup from the first screen', async () => {
     await p.size(480, 400)
     await open('empty&noagent'); await until(p, has('isn’t installed yet'), 'no agent')
+    await by('.fr-x button', 'Other agents'); await until(p, () => document.querySelector('.fr-d'), 'Other agents')
     assert.match(await text(), /choose Windows/i)
-    await by('.fr-a button', 'Get Codex CLI')
+    await by('.fr-d .fr-a button', 'Get Codex')
     assert.deepEqual(await p.run(() => window.opened), ['https://learn.chatgpt.com/docs/codex/cli'])
   })
   await test('long project names still leave the first warning in view before import', async () => {
@@ -55,7 +58,7 @@ await withEdge(async (p) => {
     await by('.first-m button', 'Ask me')
     await by('.b', 'Bring 1 project'); await until(p, has('61 chats are here'), 'they came'); assert.deepEqual((await asked('old.bring')).map((a) => a.keys), [['docs-site']])
     assert.equal((await asked('old.bring'))[0].setting, 'ask_me')
-    await until(p, `document.querySelector('[aria-label="Setting: Ask me"]')`, 'the first task respects the choice too')
+    await until(p, `document.querySelector('.box [aria-label$="Setting: Ask me"]')`, 'the first task respects the choice too')
     await open('empty&old'); await until(p, has('We found 14'), 'found'); await by('.b', 'Start empty'); await until(p, has('What do you want to work on?'), 'the first task')
     for (const q of ['empty', 'empty&oldbad']) { await open(q); await until(p, has('What do you want to work on?'), 'nothing to bring, so no such screen') }
   })
@@ -65,6 +68,7 @@ await withEdge(async (p) => {
   })
   await test('in the settings: numbers, twice brings nothing twice, and a problem in words', async () => {
     await open('full&old&oldslow'); await p.key(',', { ctrl: true }); await until(p, `document.querySelector('.set-page')`, 'the settings'); await by('.side-l .nav', 'Bring chats over'); await until(p, has('Looking for chats'), 'it looks'); await until(p, has('14 of 14 chosen'), 'the list')
+    await p.run(() => document.querySelector('.set-in .set-more summary').click()) // what was left out is one click away
     assert.match(await text(), /Left out: 12 chats where nothing was said, 340 files of subagents, 3 copies of the same chat and 1 file that can’t be read/)
     assert.match(await text(), /Agents can run anything on this computer without asking/)
     await asks(); await p.run(() => { const b = [...document.querySelectorAll('.b.pri')].find((x) => x.innerText.startsWith('Bring 14')); b.click(); b.click() }); await until(p, has('still to copy'), 'the rest comes'); await until(p, `!${has('still to copy')}`, 'done', 15000); await until(p, has('642 already here'), 'all here', 15000)

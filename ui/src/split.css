@@ -1,11 +1,11 @@
 /* The gap between two chats shows the plain ground, so no lines are needed. */
-.app > main.cols { flex-direction: row; gap: 4px; background: var(--bg) }
+.app > main.cols { flex-direction: row; gap: var(--sp-1); background: var(--bg) }
 .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--p); overflow: clip }
-.col + .col { border-radius: calc(12px * var(--rad)) 0 0 0 } .col:not(:last-child) { border-top-right-radius: calc(12px * var(--rad)) }
+.col + .col { border-radius: var(--rd-3) 0 0 0 } .col:not(:last-child) { border-top-right-radius: var(--rd-3) }
 /* The one you work in is lighter than the others. The others can be read just as well. */
 .col:not(.on) { --p: color-mix(in srgb, var(--p-on) 45%, var(--bg)) } :root { --p-on: var(--p) }
-.col .title { gap: 2px; padding-left: 18px } .col .title-r { margin-right: 4px } .col .title.lead { padding-left: 12px }
-.col:not(.on) .title-l h1 { color: var(--s); font-weight: 500 }
+.col .title { gap: 2px; padding-left: 18px } .col .title-r { margin-right: var(--sp-1) } .col .title.lead { padding-left: var(--sp-3) }
+.col:not(.on) .title-l h1 { color: var(--s); font-weight: var(--fw-2) }
 /* Keys work in the active one only, so only that one shows them. */
 .col:not(.on) .kbd, .col:not(.on) .answer kbd { display: none }
 /* A chat that is open next to the active one. */

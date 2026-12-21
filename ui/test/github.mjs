@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 const keep = new Map()
 Object.assign(globalThis, {
   localStorage: { getItem: (k) => keep.get(k) ?? null, setItem: (k, v) => keep.set(k, v), removeItem: (k) => keep.delete(k), clear: () => keep.clear() },
-  location: { search: '' }, document: { hidden: true, documentElement: { dataset: {}, style: { setProperty() {} }, toggleAttribute() {} }, body: {}, addEventListener() {} }, window: globalThis, innerWidth: 1440, innerHeight: 900,
+  location: { search: '' }, document: { hidden: true, documentElement: { dataset: {}, style: { setProperty() {}, getPropertyValue: () => '' }, toggleAttribute() {} }, body: {}, addEventListener() {} }, window: globalThis, innerWidth: 1440, innerHeight: 900,
   getComputedStyle: () => ({ fontSize: '13px' }), matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, requestAnimationFrame: (f) => setTimeout(f),
 })
 const web = await createServer({ configFile: false, server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })

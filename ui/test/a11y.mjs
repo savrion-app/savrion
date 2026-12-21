@@ -41,11 +41,13 @@ const screens = [
   // New task and the first run
   ['New task', '?full&still', (p) => there(p, '.start .box textarea', 'the box')],
   ['New task, nothing typed yet', '?empty&still', (p) => there(p, '.start .box textarea', 'the box')],
-  ['First run', '?empty', async (p) => { await there(p, '.fr-a, .hello-in', 'first run') }],
+  ['First run', '?empty', async (p) => { await there(p, '.fr, .hello-in', 'first run') }],
   ['First run, no agent', '?empty&noagent', async (p) => { await there(p, '.fr-a, .hello-in', 'first run') }],
   ['First run, signed out', '?empty&signedout', async (p) => { await there(p, '.fr-a, .hello-in', 'first run') }],
   ['First run, offline', '?empty&stuck&offline', async (p) => { await there(p, '.fr-a, .hello-in', 'first run') }],
-  ['First run, what each needs', '?empty', async (p) => { await there(p, '.fr-a', 'first run'); await must(p, 'button', 'What each needs'); await there(p, '[role=dialog]') }],
+  ['First run, sent before ready', '?empty&signedout', async (p) => { await there(p, '.fr-a', 'first run'); await p.run(() => document.querySelector('.start .box textarea').focus()); await p.type('Make a page'); await p.key('Enter'); await there(p, '.dock .fr-a', 'the first message') }],
+  ['First run, other agents', '?empty&noagent', async (p) => { await there(p, '.fr-a', 'first run'); await must(p, 'button', 'Other agents'); await there(p, '[role=dialog]') }],
+  ['First run, what each needs', '?empty&noagent', async (p) => { await there(p, '.fr-a', 'first run'); await must(p, 'button', 'Other agents'); await there(p, '[role=dialog]'); await must(p, '.fr-d button', 'What each needs'); await there(p, '.cmp-d') }],
   // Chat
   ['Chat answered', '?full&still', (p) => task(p, 'Fix double')],
   ['Chat working', '?full&still', (p) => task(p, 'Upgrade to Vite')],
@@ -71,7 +73,7 @@ const screens = [
   // Composer
   ['Composer + menu', '?full&still', async (p) => { await p.run(() => document.querySelector('.box textarea').focus()); await must(p, '[data-plus]'); await there(p, '[role=listbox]', 'prompt menu') }],
   ['Composer model menu', '?full&still', async (p) => { await must(p, '.box button[aria-label^="Model:"]'); await there(p, '.box [role=dialog], [role=dialog]', 'model menu') }],
-  ['Composer setting menu', '?full&still', async (p) => { await must(p, '.box button[aria-label^="Setting:"]'); await there(p, '[role=menu]', 'setting menu') }],
+  ['Composer setting menu', '?full&still', async (p) => { await must(p, '.box [data-shot=pick]'); await there(p, '.mode-r', 'the menu'); await must(p, '.mode-r'); await there(p, '.modes[role=dialog]', 'setting menu') }],
   ['Composer slash', '?full&still', async (p) => { await p.run(() => document.querySelector('.box textarea').focus()); await p.type('/'); await there(p, '[role=listbox]', 'slash menu') }],
   ['Composer in a chat with a queue', '?full&still', (p) => task(p, 'Upgrade to Vite')],
   // Sidebar
@@ -101,9 +103,11 @@ const screens = [
   ['Toast undo', '?full&still', async (p) => { await rclick(p, '.nav.task', 'Faster photo'); await must(p, '[role=menu] .mi', 'Archive'); await there(p, '.toast, [role=status] .b, .toasts *', 'toast'); await wait(300) }],
   ['Toast refused', '?full&still&refuse', async (p) => { await task(p, 'Where do we round'); await p.run(() => document.querySelector('.box textarea')?.focus()); await p.type('Round down instead'); await p.key('Enter'); await wait(1200) }],
   // Settings, the agents list
-  ['Settings agents, 35 presets', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await wait(300) }],
-  ['Settings agents, picked a preset', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await must(p, '.agent-presets .b', 'Gemini'); await wait(300) }],
+  ['Settings agents, 35 presets', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await until(p, () => [...document.querySelectorAll('.set-page button')].some((b) => b.offsetParent && b.innerText.trim().startsWith('Add an agent')), 'the Add an agent button'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await wait(300) }],
+  ['Settings agents, picked a preset', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await until(p, () => [...document.querySelectorAll('.set-page button')].some((b) => b.offsetParent && b.innerText.trim().startsWith('Add an agent')), 'the Add an agent button'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await must(p, '.agent-presets .b', 'Gemini'); await wait(300) }],
   ['Settings agents, trouble', '?full&still&noopencode&ownbad', (p) => settingsPage(p, 'Agents')],
+  ['Settings usage graph, two accounts', '?full&still&use=58,20@3.9,off&burn', async (p) => { await settingsPage(p, 'Usage'); await there(p, '.burn-i svg', 'the usage graph') }],
+  ['Settings usage graph, table', '?full&still&use=58,20@3.9,40&burn', async (p) => { await settingsPage(p, 'Usage'); await there(p, '.burn-i svg', 'the usage graph'); await must(p, '.burn [role=radio]', 'Table'); await there(p, '.burn-t') }],
   ['Settings with a project', '?full&still', async (p) => { await settingsPage(p); await p.run(() => [...document.querySelectorAll('.side-l .nav')].at(-1)?.click()); await wait(500) }],
   ['Settings search', '?full&still', async (p) => { await settingsPage(p); await p.run(() => document.querySelector('.set-find input')?.focus()); await p.type('glass'); await wait(400) }],
 ]
@@ -161,7 +165,7 @@ const keyWalk = async (p, where) => {
 await withEdge(async (p) => {
   const prepare = async (theme, zoom, q, keep = false) => {
     await p.open(q, keep)
-    await until(p, () => document.querySelector('.side-b .nav') || document.querySelector('.fr-a, .hello-in'), 'the app')
+    await until(p, () => document.querySelector('.side-b .nav') || document.querySelector('.start .box textarea, .hello-in'), 'the app')
   }
   // Text at 200% comes after the way there, as when someone makes the text larger on that screen.
   const grow = (zoom) => p.run(`document.documentElement.style.fontSize = ${zoom === 1 ? "''" : `'${6.25 * zoom}%'`}`)

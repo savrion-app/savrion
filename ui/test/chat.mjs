@@ -7,6 +7,8 @@ await withEdge(async (p) => {
   // SLOW=4 runs it on a CPU four times slower, to find tests that wait on time instead of on what they expect.
   if (process.env.SLOW) await p.cdp('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW })
   const text = () => p.run(() => document.body.innerText), has = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`
+  // Two or more waiting messages are one line above the box; this opens them, once.
+  const unfold = `document.querySelector('.queue.shut .q-all[aria-expanded=false]')?.click()`
   const box = () => p.run(() => document.querySelector('.box textarea').value), inBox = () => p.run(() => document.activeElement === document.querySelector('.box textarea'))
   const click = (s, n = 0) => p.run((s, n) => [...document.querySelectorAll(s)].at(n).click(), s, n)
   /// A real press with the mouse, because that also moves the focus.
@@ -123,7 +125,7 @@ await withEdge(async (p) => {
     await p.open('?empty&copies&speed=2')
     await until(p, 'document.documentElement.dataset.parts !== undefined && document.querySelector(".box textarea")', 'start')
     await p.run(() => dropFolder('C:\\Projects\\tidepool'))
-    await until(p, 'document.querySelector(".box")?.innerText.includes("tidepool")', 'folder')
+    await until(p, 'document.querySelector(\'[aria-label="Folder: tidepool"]\')', 'folder')
     await p.run(() => document.querySelector('.box textarea').focus())
     await p.type('Fix double charges on retry.')
     await p.key('Enter')
@@ -140,7 +142,8 @@ await withEdge(async (p) => {
       const bounds = (s) => document.querySelector('.dock ' + s).getBoundingClientRect()
       return {
         activity: bounds('.busy').top - bounds('.todo').bottom,
-        bottom: document.querySelector('.dock').getBoundingClientRect().bottom - bounds('.box').bottom,
+        // The box, and the quiet line under it, stand at the bottom.
+        bottom: document.querySelector('.dock').getBoundingClientRect().bottom - (document.querySelector('.dock .box-u') ?? document.querySelector('.dock .box')).getBoundingClientRect().bottom,
       }
     })
     assert.ok(gaps.activity >= 0 && gaps.bottom <= 24, JSON.stringify(gaps))
@@ -150,7 +153,7 @@ await withEdge(async (p) => {
     await p.size(480, 400)
     await until(p, "document.documentElement.dataset.w === 'narrow' && !document.querySelector('.side .nav.task')", 'the narrow chat layout')
     await until(p, 'document.querySelector(".dock .q-all")?.innerText.includes("2 waiting") && document.querySelector(".busy.said")', 'both waiting messages in one row, and activity')
-    await p.run(() => document.querySelector('.q-all').click()); await until(p, 'document.querySelectorAll(".dock .q").length === 2', 'both queues open')
+    await p.run(() => document.querySelector('.q-all').click()); await until(p, 'document.querySelectorAll(".dock .q[data-q]").length === 2', 'both queues open')
     await p.run(() => document.querySelector('.box textarea').focus())
     await p.type('Line of the draft.\n'.repeat(10))
     await p.run(() => dropFiles(['C:\\Users\\sam\\a.docx', 'C:\\Users\\sam\\b.pdf']))
@@ -180,7 +183,7 @@ await withEdge(async (p) => {
     assert.ok(visible, 'Undo is visible and can be clicked')
   })
   await test('text from before a question is never its answer', async () => {
-    await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('.box')?.innerText.includes('tidepool')`, 'the box')
+    await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('[aria-label="Folder: tidepool"]')`, 'the box')
     await wait(150); await p.type('Fix the double charge'); await p.key('Enter'); await until(p, has('1m 0s').replace('1m 0s', 'Claude'), 'the chat'); await wait(400)
     await p.type('Also use port 8080'); assert.ok(!(await text()).includes('1 of 2'), 'typed too late for this test')
     await until(p, has('1 of 2'), 'the question'); await wait(700); assert.match(await text(), /Enter sends it after/)
@@ -240,8 +243,8 @@ await withEdge(async (p) => {
   await test('after a choice in a menu you can go on typing', async () => {
     for (const q of ['new', 'chat']) {
       await open('?full&still', q === 'chat' ? 'Where do' : null)
-      await press('[aria-label^=Setting]'); await press('.mode', 1); assert.ok(await inBox(), 'after the setting')
-      await press('[aria-label^=Model]'); await press('.model', -1); assert.ok(await inBox(), 'after the model'); await p.type('x'); await wait(50); assert.equal(await p.run(() => !!document.querySelector('.models')), false); assert.equal(await box(), 'x')
+      await press('[aria-label^=Model]'); await press('.mode-r'); await press('.mode', 1); assert.ok(await inBox(), 'after the setting')
+      await press('[aria-label^=Model]'); await press('.model[role=option]', -1); assert.ok(await inBox(), 'after the model'); await p.type('x'); await wait(50); assert.equal(await p.run(() => !!document.querySelector('.models')), false); assert.equal(await box(), 'x')
       await press('[aria-label^=Model]'); await p.key('Escape'); await wait(50); assert.ok(await inBox(), 'after Esc')
       if (q === 'new') { await press('[aria-label^=Folder]'); await press('.mi', 1); await wait(50); assert.ok(await inBox(), 'after the project') }
     }
@@ -271,8 +274,8 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.ns .b')].find((b) => b.innerText === 'Edit').click()); await until(p, `!document.querySelector('.me.unsent')`, 'out of the chat'); assert.equal(await box(), 'Please look again')
     assert.ok(!(await p.run(() => Object.keys(localStorage).some((k) => k.startsWith('notsent:') && localStorage.getItem(k) !== '[]'))), 'nothing left to keep')
     await p.run(() => { const t = document.querySelector('.box textarea'); t.focus(); t.select() }); await p.key('Backspace'); await until(p, `!document.querySelector('.box textarea').value`, 'box empty again')
-    const mode = () => p.run(() => document.querySelector('[aria-label^=Setting]').innerText); const was = await mode()
-    await press('[aria-label^=Setting]'); await press('.mode', 2); assert.equal(await mode(), 'Ask me'); await wait(900); assert.equal(await mode(), was)
+    const mode = () => p.run(() => document.querySelector('.box [data-shot=pick]').getAttribute('aria-label').split('Setting: ')[1]); const was = await mode()
+    await press('[aria-label^=Model]'); await press('.mode-r'); await press('.mode', 2); assert.equal(await mode(), 'Ask me'); await wait(900); assert.equal(await mode(), was)
     await open('?full&refuse'); await p.type('A new one'); await p.key('Enter'); await wait(150); assert.equal(await p.run(() => document.querySelector('.bubble')?.textContent), 'A new one'); await until(p, `document.querySelector('.start .box')`, 'back'); await wait(80); assert.equal(await box(), 'A new one')
   })
   await test('one press is one press', async () => {
@@ -301,7 +304,7 @@ await withEdge(async (p) => {
   })
   await test('with the test agent the engine decides, not an old choice', async () => {
     const menu = async () => { await press('[aria-label^=Model]'); await until(p, `document.querySelector('.model')`, 'the model menu') }
-    await open('?full&still'); await menu(); await press('.model', -1); await p.key('Escape')
+    await open('?full&still'); await menu(); await press('.model[role=option]', -1); await p.key('Escape')
     assert.match(await p.run(() => localStorage.getItem('choice')), /"agent":"codex"/)
     const model = async () => { await until(p, `document.querySelector('[aria-label^=Model]')`, 'the model button'); return p.run(() => document.querySelector('[aria-label^=Model]').getAttribute('aria-label')) }
     await p.open('?full&still&fake&keep', true); assert.match(await model(), /Echo/)
@@ -313,11 +316,8 @@ await withEdge(async (p) => {
     /// Each header with what is under it, until the next header.
     const menu = () => p.run(() => {
       const out = []
-      for (const e of document.querySelector('.models [role=listbox]').children) {
-        if (e.classList.contains('plan-l')) out.push({ head: e.innerText.replace(/\s+/g, ' ').trim(), models: [], how: '' })
-        else if (e.classList.contains('model')) out.at(-1).models.push(e.querySelector('b').textContent)
-        else if (e.classList.contains('plan-how')) out.at(-1).how = e.textContent
-      }
+      // Each agent is a group: its name, then its models, or what it still needs.
+      for (const g of document.querySelectorAll('.models .pk-list > .pk-g')) out.push({ head: g.querySelector('.plan-l').innerText.replace(/\s+/g, ' ').trim(), models: [...g.querySelectorAll('.model[role=option] b')].map((b) => b.textContent), how: [...g.querySelectorAll('.plan-how, .pk-st')].map((x) => x.textContent).join(' ') })
       return out
     })
     const shut = async () => { await p.key('Escape'); await wait(150) }
@@ -325,20 +325,19 @@ await withEdge(async (p) => {
     await open('?full&still&fake&codexout'); await p.key('n', { ctrl: true }); await until(p, `document.querySelector('.start .box textarea')`, 'the start')
     await press('[aria-label^=Model]'); await until(p, `document.querySelector('.models')`, 'the menu'); let m = await menu()
     assert.deepEqual(m.map((g) => g.head.split(' ')[0] === 'Test' ? 'Test agent' : g.head.split(' ')[0]), ['Test agent', 'Claude', 'Codex'], JSON.stringify(m))
-    assert.match(m[0].head, /30% used/); assert.deepEqual(m[0].models, ['Echo']); assert.deepEqual(m[1].models, ['Opus 5.5', 'Sonnet 5.5'])
+    assert.match(m[0].head, /30%/); assert.deepEqual(m[0].models, ['Echo']); assert.deepEqual(m[1].models, ['Opus 5.5', 'Sonnet 5.5'])
     assert.match(m[1].head, /Usage unavailable/)
     assert.doesNotMatch(m[1].head, /0%/)
-    assert.deepEqual(m[2].models, [], 'signed out: no models'); assert.match(m[2].head, /not signed in/); await until(p, `/Sign in/.test(document.querySelector('.models .plan-how')?.innerText ?? '')`, 'the button to sign in'); await shut()
+    assert.deepEqual(m[2].models, [], 'signed out: no models'); assert.match(m[2].head, /not signed in/i); await until(p, `/Sign in/.test(document.querySelector('.models .pk-st')?.innerText ?? '')`, 'the button to sign in'); await shut()
     // A task: only its own agent.
     await open('?full&still&codexout', 'Where do'); await press('[aria-label^=Model]'); await until(p, `document.querySelector('.models')`, 'the task menu'); m = await menu()
     assert.equal(m.length, 1, JSON.stringify(m)); assert.match(m[0].head, /^Claude/); assert.deepEqual(m[0].models, ['Opus 5.5', 'Sonnet 5.5']); await shut()
-    assert.match(m[0].head, /39% used/)
+    assert.match(m[0].head, /39%/)
     // Settings: the menu of an agent has only its models, and one that isn't ready has none.
     await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
     await until(p, `document.querySelectorAll('.side-l .nav')[3]?.innerText.includes('Agents')`, 'Agents settings')
     await click('.side-l .nav', 3)
     await until(p, `document.querySelector('[aria-label^="Model for new tasks"]')`, 'the model setting')
-    assert.match(await p.run(() => document.querySelector('.block[aria-label="Ready to work"]')?.innerText ?? ''), /These models are for main tasks\. Claude Code and Codex choose their own subagent models\./)
     assert.equal(await p.run(() => document.querySelectorAll('.set-page [data-subagent-model]').length), 0, 'real agents have no separate subagent model picker')
     await click('[aria-label^="Model for new tasks"]')
     await until(p, `document.querySelector('[role=menuitemradio]')`, 'the settings model menu')
@@ -354,12 +353,13 @@ await withEdge(async (p) => {
     await p.run(() => window.unsent('Where do', 'And round down')); await wait(100); await task('Where do'); assert.equal(await box(), 'And round down')
   })
   await test('messages that wait can be changed and moved', async () => {
-    const rows = () => p.run(() => [...document.querySelectorAll('.q > span')].map((x) => x.textContent))
+    const rows = () => p.run(() => [...document.querySelectorAll('.q[data-q] > span')].map((x) => x.textContent))
     const expectRows = async (expected, why) => {
-      await until(p, `JSON.stringify([...document.querySelectorAll('.q > span')].map(x => x.textContent)) === ${JSON.stringify(JSON.stringify(expected))}`, why, 5000)
+      await until(p, `JSON.stringify([...document.querySelectorAll('.q[data-q] > span')].map(x => x.textContent)) === ${JSON.stringify(JSON.stringify(expected))}`, why, 5000)
       assert.deepEqual(await rows(), expected, why)
     }
-    await open('?full&still', 'Rewrite'); const [a, b] = await rows()
+    // The two that wait are one line above the box; it opens them in a small popover.
+    await open('?full&still', 'Rewrite'); await until(p, `(${unfold}, document.querySelectorAll('.q[data-q]').length === 2)`, 'the waiting messages open'); const [a, b] = await rows()
     assert.ok(a && b && a !== b, 'two different queued messages')
     await p.run(() => document.querySelector('.grab').focus()); await p.key('ArrowDown'); await expectRows([b, a], 'keyboard move')
     const [x, y] = await p.run(() => { const r = document.querySelectorAll('.grab')[1].getBoundingClientRect(); return [r.x + 8, r.y + 10] })
@@ -383,7 +383,7 @@ await withEdge(async (p) => {
     assert.equal(said.code, 'payments/retry.ts'); assert.ok(!said.text.includes('`'), said.text)
   })
   await test('Stop is there while a question waits', async () => {
-    await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('.box')?.innerText.includes('tidepool')`, 'the box')
+    await p.open('?empty&copies&speed=3'); await until(p, has('What do you want to work on?'), 'the start'); await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('[aria-label="Folder: tidepool"]')`, 'the box')
     await wait(150); await p.type('Fix the double charge'); await p.key('Enter'); await until(p, has('1 of 2'), 'the question')
     assert.ok(await p.run(() => !!document.querySelector('.box .send[aria-label=Stop]')), 'Stop in the box')
     await click('[aria-label="More for this task"]'); await wait(150)
@@ -393,7 +393,7 @@ await withEdge(async (p) => {
   await test('after a restart the reason is said once', async () => {
     const line = 'The engine of Savrion restarted, so the command was interrupted.'
     await open('?full&still&restarted', 'Check the cart'); await until(p, has(line), 'the chat')
-    assert.equal((await text()).split(line).length - 1, 1, 'said once'); assert.ok(await p.run(() => document.querySelector('.card').innerText.includes('Claude stopped')))
+    assert.equal((await text()).split(line).length - 1, 1, 'said once'); assert.ok(await p.run(() => document.querySelector('.halt-r').innerText.includes('Claude stopped')), 'the stop is one row above the box')
     await task('Never begun'); await until(p, has('Savrion was closed before this task began'), 'the problem without a turn')
   })
   await test('a file that Undo put back leaves the changes at once', async () => {
@@ -410,13 +410,13 @@ await withEdge(async (p) => {
     assert.match(await p.run(() => document.querySelector('[data-chat]')?.innerText ?? ''), /put back/)
   })
   await test('a project from GitHub: refused in plain words, then cloned, and Stop ends a clone', async () => {
-    await p.open('?empty'); await until(p, `document.querySelector('.ways button')`, 'the start'); await click('.ways button', -1); await until(p, has('From GitHub'), 'the dialog')
+    await p.open('?empty'); await until(p, `document.querySelector('[data-folder]')`, 'the start'); await click('[data-folder]'); await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await click('.menu.projects .mi', -1); await until(p, has('From GitHub'), 'the dialog')
     await click('.first-g .b'); assert.match(await text(), /Paste an address first/)
     await p.run(() => document.querySelector('.first-g input').focus()); await p.type('tidepool'); await p.key('Enter'); assert.match(await text(), /only one name\. Write it as owner\/name/)
     await p.run(() => { document.querySelector('.first-g input').select() }); await p.type('github.com/sam/coach-app'); await p.key('Enter')
     await until(p, `document.querySelector('.first-c')`, 'the progress')
     await until(p, `!document.querySelector('.add-p')`, 'the new project opens', 4000)
-    await p.open('?empty&still'); await until(p, `document.querySelector('.ways button')`, 'the start'); await click('.ways button', -1); await until(p, has('From GitHub'), 'the dialog')
+    await p.open('?empty&still'); await until(p, `document.querySelector('[data-folder]')`, 'the start'); await click('[data-folder]'); await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await click('.menu.projects .mi', -1); await until(p, has('From GitHub'), 'the dialog')
     await p.run(() => document.querySelector('.first-g input').focus()); await p.type('sam/coach-app'); await click('.first-g .b')
     await until(p, has('Receiving objects, 45%'), 'the progress')
     // The id the engine accepts: letters, digits and - only, as agreed with the engine.
@@ -425,7 +425,7 @@ await withEdge(async (p) => {
     assert.ok(await p.run(() => !!document.querySelector('.first-g input')), 'the field is back')
   })
   await test('start from nothing asks for a name and a place, and commits only when ticked', async () => {
-    await p.open('?empty'); await until(p, `document.querySelector('.ways button')`, 'the start'); await click('.ways button', -1); await until(p, has('Start from nothing'), 'the dialog')
+    await p.open('?empty'); await until(p, `document.querySelector('[data-folder]')`, 'the start'); await click('[data-folder]'); await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await click('.menu.projects .mi', -1); await until(p, has('Start from nothing'), 'the dialog')
     await click('.first-r .b', -1); await click('.first-a .b', -1); assert.match(await text(), /Give the project a name first/)
     await p.type('con'); await click('.first-a .b', -1); assert.match(await text(), /Windows keeps “con” for itself/)
     await p.run(() => document.querySelector('.first-n input[type=text]').select()); await p.type('swim-club'); await click('.first-a .b', -1); assert.match(await text(), /Choose where the new folder goes/)
@@ -460,14 +460,14 @@ await withEdge(async (p) => {
     const b = await p.run(() => [...document.querySelectorAll('.ov-hold .b')].map((x) => x.innerText.trim()))
     assert.ok(b.some((x) => /^Move (at \d|to Claude)/.test(x)), b.join()); assert.ok(b.some((x) => /^Wait until \d/.test(x)), b.join())
     await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Wait until')).click()); await until(p, has('2 messages wait'), 'said')
-    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')?.innerText`, 'held in the chat')
+    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `(${unfold}, document.querySelector('.q.held')?.innerText)`, 'held in the chat')
     assert.match(await p.run(() => document.querySelector('.q.held .q-when').title), /Goes at .*when the 5 hours limit starts again/); assert.match(await p.run(() => document.querySelector('.q.held').innerText), /Goes at \d/)
     assert.equal(await p.run(() => document.querySelectorAll('.q.held').length), 2)
-    await p.run(() => [...document.querySelectorAll('.q.held .b')].find((x) => x.innerText === 'Send now').click()); await until(p, `document.querySelectorAll('.q.held').length === 1`, 'it goes, the other still waits')
+    await p.run(() => [...document.querySelectorAll('.q.held .b')].find((x) => x.getAttribute('aria-label') === 'Send now').click()); await until(p, `document.querySelectorAll('.q.held').length === 1`, 'it goes, the other still waits')
     // A time of your own from the menu.
     await open('?full&still'); await overview(); await until(p, `document.querySelector('.ov-hold .drop .b')`, 'the menu button')
     await click('.ov-hold .drop .b'); await until(p, has('Tomorrow morning'), 'the menu'); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.includes('Tomorrow morning')).click())
-    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `document.querySelector('.q.held')?.innerText`, 'held in the chat')
+    await p.run(() => [...document.querySelectorAll('.ov-n')].find((x) => x.textContent.includes('Rewrite')).click()); await until(p, `(${unfold}, document.querySelector('.q.held')?.innerText)`, 'held in the chat')
     assert.match(await p.run(() => document.querySelector('.q.held').innerText), /Goes at .*09:00/); assert.ok(!(await p.run(() => document.querySelector('.q.held').innerText)).includes('limit'))
   })
   await test('Move hands the tasks of a used-up agent to the other one, and the chat says so', async () => {
@@ -510,7 +510,7 @@ await withEdge(async (p) => {
     const seen = ys.filter((y) => y !== null); assert.ok(seen.length > 5, ys.join()); assert.ok(Math.max(...seen) - Math.min(...seen) < 8, `Undo moved: ${ys.join(' ')}`)
   })
   await test('From GitHub refuses wrong addresses before the folder window, saying what is wrong', async () => {
-    await p.open('?empty'); await until(p, `document.querySelector('.ways button')`, 'the start'); await click('.ways button', -1); await until(p, has('From GitHub'), 'the dialog')
+    await p.open('?empty'); await until(p, `document.querySelector('[data-folder]')`, 'the start'); await click('[data-folder]'); await until(p, `document.querySelector('.menu.projects .mi')`, 'the folder menu'); await click('.menu.projects .mi', -1); await until(p, has('From GitHub'), 'the dialog')
     for (const [u, w] of [['http://github.com/sam/shop', /http:\/\/, which isn’t encrypted/], ['-x', /can’t start with “-”/], ['sam/-x', /can’t start with “-”/], ['ftp://example.com/a/b', /can’t clone from a ftp:\/\/ address/], ['github.com/sam', /After github\.com comes the owner and the name/], ['https://github.com/sam', /After github\.com comes the owner and the name/], ['git@github.com:shop', /After github\.com: comes the owner and the name/], ['\\\\server\\share\\shop', /network folder/]]) {
       await p.run(() => { const i = document.querySelector('.first-g input'); i.focus(); i.select() }); await p.type(u); await p.key('Enter'); await wait(150)
       const t = await text(); assert.match(t, w, u); assert.ok(!t.includes('your-name/-'), u); assert.ok(!(await p.run(() => !!document.querySelector('.first-c'))), `${u} reached the folder window`)
@@ -565,7 +565,7 @@ await withEdge(async (p) => {
   })
   await test('the effort says how long a turn usually takes, only when it is known', async () => {
     await open('?full&still', 'Fix broken'); await click('[aria-label^=Model]'); await until(p, `document.querySelector('.effort')`, 'the effort')
-    const e = () => p.run(() => document.querySelector('.effort-h').innerText)
+    const e = () => p.run(() => document.querySelector('.effort-s [aria-checked=true]').title)
     const k = await p.run(() => document.querySelector('[aria-label^=Model]').getAttribute('aria-label'))
     if (/high/i.test(k) && /Opus|Sonnet/.test(k)) assert.match(await e(), /about 4 min a turn/); else assert.ok(!/about/.test(await e()), await e())
   })})

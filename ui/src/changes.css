@@ -1,36 +1,34 @@
+/* What the checks said: one sidebar row. Only the mark has colour; the row has none. */
 .nav.change-checks {
-  --tone: var(--d);
-  margin-block: 4px 6px;
-  padding-block: 6px;
-  background: color-mix(in srgb, var(--tone) 8%, transparent);
-  font-size: 13rem;
-  color: var(--t);
+  margin-block: var(--sp-1) 0;
+  color: var(--s);
 }
-.change-checks[data-state=ready] { --tone: var(--grn) }
-.change-checks[data-state=fail] { --tone: var(--red) }
-.change-checks[data-state=work] { --tone: var(--blu) }
-.nav.change-checks:hover { background: color-mix(in srgb, var(--tone) 15%, transparent) }
+.nav.change-checks:hover { color: var(--t) }
 .nav.change-checks > span { white-space: normal; overflow-wrap: anywhere }
-.change-checks small, .change-checks .i { color: var(--s) }
-/* Done when: one line with how far the steps are, the points and the steps after a click. */
-.dw { margin: 2px 0 6px }
-.dw-h { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34rem; padding: 0 18px; color: var(--t) } .dw-h:hover { background: var(--h) } .dw-h b { font-weight: 500; font-size: 13rem }
-.dw-h small { margin-left: 0; color: var(--s); font-size: 12rem; font-variant-numeric: tabular-nums; white-space: nowrap }
-.dw-bar { display: flex; gap: 3px; margin-left: auto; width: min(88rem, 30%); height: 4px } .dw-bar i { flex: 1; border-radius: 2px; background: var(--l2); transition: background 300ms var(--ease) }
-.dw-bar i.done { background: linear-gradient(90deg in oklab, var(--vio), var(--ion)) }
-.dw-bar i.doing { background: linear-gradient(90deg in oklab, color-mix(in oklab, var(--vio) 70%, transparent), transparent); background-size: 200% 100%; animation: dw-go 1.6s var(--ease) infinite alternate }
-@keyframes dw-go { from { background-position: 100% 0 } to { background-position: 0 0 } }
+.change-checks small { color: var(--d); font-size: var(--fs-1) }
+.change-checks > .i:last-child { color: var(--q) } .change-checks:hover > .i:last-child { color: var(--d) }
+.change-checks[data-state=idle] > .i:first-child { color: var(--d) }
+/* Done when: one quiet row with how far the steps are; the points and the steps after a click. */
+.dw { margin: var(--sp-1) 0 0 }
+.dw-h { position: relative; display: flex; align-items: center; gap: 10px; width: calc(100% - 2 * var(--sp-2)); min-height: 30rem; margin: 0 var(--sp-2); padding: 0 10px; border-radius: var(--rd-1); color: var(--s); transition: background-color var(--dur-1) }
+.dw-h:hover { background: color-mix(in srgb, var(--h) 60%, transparent); color: var(--t) } .dw-h > .tw { flex: none }
+.dw-h b { font-weight: var(--fw-2); font-size: var(--fs-2) }
+.dw-h small { margin-left: 0; color: var(--d); font-size: var(--fs-1); font-variant-numeric: tabular-nums; white-space: nowrap }
+.dw-bar { display: flex; gap: 2px; margin-left: auto; width: min(72rem, 26%); height: 3px } .dw-bar i { flex: 1; border-radius: var(--rd-round); background: var(--l2); transition: background-color var(--dur-2) var(--ease) }
+.dw-bar i.done { background: var(--ion) }
+.dw-bar i.doing { background: color-mix(in srgb, var(--ion) 40%, var(--l2)) }
 .dw-h .dw-n { margin-left: auto }
-.dw-b { padding: 2px 18px 10px 39rem; animation: rise 180ms var(--ease) }
-.dw-b h4 { margin: 10px 0 4px; font-size: 12rem; font-weight: 500; color: var(--d) }
-.dw-g, .dw-s { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px } .dw-g li, .dw-s li { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; line-height: 20rem; color: var(--s) } .dw-g li > span, .dw-s li > span { min-width: 0; overflow-wrap: anywhere }
+.dw-b { padding: 2px 18px var(--sp-2) 44rem; animation: rise var(--dur-2) var(--ease) }
+.dw-b h4 { display: flex; align-items: center; min-height: 28rem; margin-top: var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-2); color: var(--d) }
+.dw-g, .dw-s { list-style: none; margin: 0; padding: 0; display: grid } .dw-g li, .dw-s li { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--s) } .dw-g li > span, .dw-s li > span { min-width: 0; overflow-wrap: anywhere }
 .dw-s li > .i, .dw-s li > i { flex: none; margin-top: 3rem } .dw-s li.done { color: var(--d) } .dw-s li.done > .i { color: var(--grn) } .dw-s li.doing { color: var(--t) }
-.dw-s li > i { width: 13rem; height: 13rem; border-radius: 50%; background: var(--l2) }
-.dw code, .fits code { font: 400 12rem var(--mono) }
-/* Does it fit: three quiet lines under the files of a copy. */
-.fits { list-style: none; margin: 10px 0 12px; padding: 0 18px; display: grid; gap: 2px; font-size: 12.5rem; color: var(--s) }
-.fits li { display: flex; align-items: flex-start; gap: 10px; min-height: 26rem; padding: 3px 0; line-height: 20rem } .fits li > .i, .fits li > svg { flex: none; margin-top: 3rem; color: var(--d) } .fits li.ok > .i { color: var(--grn) }
-.fits li > span { min-width: 0; overflow-wrap: anywhere }
-/* Links in a line of text, still 24 px high to click: the extra height doesn't push the lines apart. */
-.fits button { display: inline-block; max-width: 100%; min-height: 24px; margin: -2px 0; padding: 2px 0; text-align: left; vertical-align: baseline; color: var(--t); text-decoration: underline; text-decoration-color: var(--l2); text-underline-offset: 3px } .fits button:hover { text-decoration-color: currentColor }
-.fits bdi { font-family: var(--mono); font-size: 12rem }
+.dw-s li > i { width: 13rem; height: 13rem; border-radius: var(--rd-round); box-shadow: inset 0 0 0 1.5px var(--l2) }
+.dw code, .fits code { font: var(--fw-1) var(--fs-1) var(--mono) }
+/* Where the copy stands: one quiet fact at rest, the most important one. The others are in the tooltip and stay readable for a
+   screen reader, out of sight. */
+.fits { position: relative; list-style: none; display: flex; align-items: center; margin: var(--sp-1) var(--sp-2) var(--sp-2); padding: 5px 10px; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); font-variant-numeric: tabular-nums }
+.fits li { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0 } .fits li > svg { flex: none } .fits li.warn { color: var(--s) }
+.fits li.rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap } .fits li.rest > span { overflow: hidden; text-overflow: ellipsis }
+.fits li > span { min-width: 0; overflow-wrap: anywhere } /* Links in a line of text, still 24 px high to click: the extra height doesn't push the lines apart. */
+.fits button { display: inline-block; max-width: 100%; min-height: 24px; margin: -2px 0; padding: 2px 0; text-align: left; vertical-align: baseline; color: var(--s); text-decoration: underline; text-decoration-color: var(--l2); text-underline-offset: 3px } .fits button:hover { color: var(--t); text-decoration-color: currentColor }
+.fits bdi { font-family: var(--mono); font-size: var(--fs-1) }

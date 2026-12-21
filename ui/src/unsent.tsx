@@ -5,7 +5,7 @@ import { B, clock, Mark } from './kit/kit'
 import { CopyB } from './md'
 import { agentName, busy, type Chat, type Mine, world } from './store'
 import type { Problem } from './types'
-import { act, move, say, speak } from './ui'
+import { act, DUR, move, say, speak } from './ui'
 import './unsent.css'
 
 /// A message of yours that couldn't be sent, under it in the chat instead of a note that covers the text: why, how often
@@ -14,7 +14,7 @@ import './unsent.css'
 export function NotSent({ m, chat }: { m: Mine; chat: Chat }) {
   const [going, setGoing] = useState(false), el = useRef<HTMLDivElement>(null), f = m.failed!
   const task = world.tasks.get(chat.task), who = task ? agentName(task.agent) : 'The agent'
-  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(-4px)' }, {}], 220) }, [])
+  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(-4px)' }, {}], DUR.base) }, [])
   const retry = async () => {
     if (going) return
     setGoing(true)

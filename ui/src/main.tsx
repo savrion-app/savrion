@@ -1,15 +1,16 @@
+import './idle'
 import './latin'
 import { afterStart } from './after-start'
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
 import { Said } from './quotes'
-import { ChatView, History, Queue } from './chat'
+import { Busy, ChatView, History, Queue, Todo } from './chat'
 import { hearPages } from './browse'
 import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
 import { Chips } from './files'
-import { part } from './part'
+import { part, piece } from './part'
 import { Menu } from './kit/kit'
 import { readLists } from './composer'
 import { Speak, TaskTitle, TitleBar, Toast } from './frame'
@@ -28,7 +29,8 @@ import { GoHost } from './going'
 import { FolderHost, inPlace } from './where'
 import { Safe } from './safe'
 import { ProjectFilter, projectMenu, Sidebar } from './side'
-import { keep, mine, recall, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
+import { keep, mine, recall, Signal, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
+import type { BackingUp } from './backing-up'
 import { begin, useSettings } from './theme'
 import { cols, go, leave, narrow, reopen, row, say, screens, ui, useUi, useView, view } from './ui'
 
@@ -46,7 +48,7 @@ const LaterBox = part(() => import('./later').then((m) => m.default))
 function Shelf() { useSignal(laterBox.s); return laterBox.of ? <Suspense fallback={null}><LaterBox key={laterBox.of.join()} /></Suspense> : null }
 const FindInChat = ({ id }: { id: string }) => <Suspense fallback={null}><FindLater id={id} /></Suspense>, RightClick = () => <Suspense fallback={null}><MenusLater /></Suspense>, Shortcuts = () => <Suspense fallback={null}><KeysLater /></Suspense>
 // Pieces of a chat that not every chat shows. They are read with the rest, and a chat that opens before that waits for them.
-const pieces = [TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Queue]
+const pieces = [TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Queue, Todo, Busy]
 // `data-parts` tells the tests that every screen can be drawn at once.
 // A window with one chat only reads what it can show.
 // Warm chat first once the composer has painted. Opening or restoring a chat can still request its pieces immediately.
@@ -73,9 +75,17 @@ const NewVersion = part(() => import('./update').then((m) => m.NewVersion)), New
 
 /// Each of these by itself: when one can't be drawn it stays away until the next screen, and nothing else notices.
 const Extras = ({ at, folder }: { at: string; folder?: boolean }) => <>{([['toast', Toast], ...(mine ? [] : [['computer', Computer] as const, ['new', NewHost] as const]), ['speak', Speak], ['shortcuts', Shortcuts], ['find', Find], ['later', Shelf], ['menus', RightClick], ['checks', ChecksHost], ['go', GoHost], ['feedback', FeedbackHost], ['setup', SetupHost], ...(folder ? [['folder', FolderHost] as const] : [])] as const).map(([name, X]) => <Safe key={name} at={at} part="extra" name={name}><X /></Safe>)}</>
+/// While the engine backs up the chats before this version changes how they are saved. Until then nothing can open, so
+/// this screen comes even before a list that was kept: a window that shows chats but opens none looks as if it hangs.
+let backingUp: BackingUp | null = null
+const sBackup = new Signal()
+// Its words and bar come in a file of their own: only an upgrade that backs up shows them, so the first script stays small.
+const Backup = piece<{ b: BackingUp }>(() => import('./backup-screen').then((m) => m.Backup))
 function App() {
-  useKeys(); useSignal(sWorld)
+  useKeys(); useSignal(sWorld); useSignal(sBackup)
   const u = useUi(), v = useView(), right = useSettings().sidebar === 'right'
+  // After every hook: a return before one of them crashed the page when the backup began (fewer hooks than before).
+  if (!world.ready && backingUp?.on) return <main className="app first-app"><TitleBar bare /><Backup b={backingUp} /><Toast /><Shortcuts /></main>
   const at = v.at === 'settings' ? v.at : JSON.stringify(v)
   if (v.at === 'settings') return <div className="app"><Safe key="settings" part="page" name="settings"><Suspense fallback={null}><Settings page={v.page} project={v.project} open={(page, project) => go({ at: 'settings', page, ...(project && { project }) })} leave={leave} /></Suspense></Safe><Extras at={at} /></div>
   // Before the engine answers, the last known list is there. Without one this stays empty instead of guessing.
@@ -111,4 +121,4 @@ async function draw() {
 // The screen you left is drawn at once and whole, so its files are read first. That takes a few milliseconds from the disk, and never more than half a second.
 const first = screens.wait?.(view())
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
-void connect().then((l) => { watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })
+void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone') }) })

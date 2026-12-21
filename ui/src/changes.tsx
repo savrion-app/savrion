@@ -56,12 +56,11 @@ export async function openNamed(task: Task, named: string, line: number | undefi
 }
 
 /// That many lines of a file that opened by itself.
-const PEEK = 14
 // For a task in your own folder, or without one.
 const FileUndo = part(() => import('./folder').then((m) => m.FileUndo)), FileWords = part(() => import('./folder').then((m) => m.FileWords))
-export function File({ task, f, open, peek }: { task: Task; f: FileChange; open: Opened | null; peek: boolean }) {
-  // Null: not chosen by you yet.
-  const [mine, setOn] = useState<boolean | null>(open ? true : null), on = mine ?? peek, [all, setAll] = useState(false), { d, problem } = useDiff(task, f, on), el = useRef<HTMLDivElement>(null), done = useRef(0)
+/// Closed until you open it: the list says what changed, the lines are one click away.
+export function File({ task, f, open }: { task: Task; f: FileChange; open: Opened | null }) {
+  const [on, setOn] = useState(!!open), { d, problem } = useDiff(task, f, on), el = useRef<HTMLDivElement>(null), done = useRef(0)
   useEffect(() => { if (open) setOn(true) }, [open])
   const none = noDiff(f), i = d && open?.line ? d.find(open.line) : -1
   // Waits for the diff, so that it can go to the line.
@@ -71,13 +70,11 @@ export function File({ task, f, open, peek }: { task: Task; f: FileChange; open:
     const lines = el.current!.querySelector<HTMLElement>('.lines')
     if (i >= 0 && lines) toLine(lines, flowOf(d!, 20 * scale(), 28 * scale()).pos[i]); else el.current!.scrollIntoView({ block: 'nearest' })
   })
-  const short = d && mine === null && !all, from = short ? Math.max(0, d.sign.findIndex((s) => s === '+' || s === '-') - 1) : 0, to = d ? (short ? Math.min(d.length, from + PEEK) : d.length) : 0
-  const more = short ? d.sign.slice(to).filter((s) => s === '+' || s === '-').length : 0
   return (
     <div ref={el} className="file">
-      <button type="button" className="file-h" aria-expanded={on} onClick={() => setOn(!on)} data-path={f.path}><Icon n="chevron-right" z={13} className="tw" /><Icon n={fileIcon(f.path)} z={14} /><Path p={f.path} />
+      <button type="button" className="file-h" aria-expanded={on} onClick={() => setOn(!on)} data-path={f.path}><Icon n="chevron-right" z={16} className="tw" /><Icon n={fileIcon(f.path)} z={16} /><Path p={f.path} />
         {f.state !== 'changed' && <small>{f.state === 'added' ? 'new' : f.state === 'removed' ? 'deleted' : 'renamed'}</small>}<Pm a={f.added} d={f.removed} /></button>{direct(task) && <><Suspense fallback={null}><FileUndo task={task} f={f} /><FileWords task={task} f={f} /></Suspense></>}
-      {on && (none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="file-d" tabIndex={0} data-path={f.path}><Lines d={d} from={from} to={to} mark={i >= 0 ? { a: i, b: i } : null} />{more > 0 && <button type="button" className="more rest" onClick={() => setAll(true)}>{count(more, 'more changed line')}</button>}</div> : <Ghost n={Math.min(8, f.added + f.removed)} />)}
+      {on && (none || problem ? <p className="file-n">{none ?? problem!.text}</p> : d ? <div className="file-d" tabIndex={0} data-path={f.path}><Lines d={d} from={0} to={d.length} mark={i >= 0 ? { a: i, b: i } : null} /></div> : <Ghost n={Math.min(8, f.added + f.removed)} />)}
     </div>
   )
 }
@@ -91,7 +88,7 @@ export function Goal({ p }: { p: PlanParts }) {
   const done = doneLines(p.done_when), n = p.will_change.length
   return <div className="goal">
     {done.length > 0 && <section aria-label="Done when"><h3>Done when</h3><ul>{done.map((d, i) => <li key={i}><i className="goal-o" aria-hidden /><span dir="auto">{inline(d)}</span></li>)}</ul></section>}
-    {n > 0 && <section aria-label="Will change"><h3>Will change<small>{count(n, 'file')}</small></h3><ul>{p.will_change.map((f) => <li key={f}><Icon n={fileIcon(f)} z={14} /><Path p={f} /></li>)}</ul></section>}
+    {n > 0 && <section aria-label="Will change"><h3>Will change<small>{count(n, 'file')}</small></h3><ul>{p.will_change.map((f) => <li key={f}><Icon n={fileIcon(f)} z={16} /><Path p={f} /></li>)}</ul></section>}
   </div>
 }
 
@@ -108,7 +105,7 @@ export function DoneWhen({ task, files }: { task: Task; files: boolean }) {
   if (!goals.length && !steps.length) return null
   const open = dwOpen.get(task.id) ?? !files, name = goals.length ? 'Done when' : 'Steps'
   return <section className={cx('dw', open && 'on')} aria-label={name}>
-    <button type="button" className="dw-h" aria-expanded={open} onClick={() => { dwOpen.set(task.id, !open); again((x) => x + 1) }}><Icon n="chevron-right" z={13} className="tw" /><b>{name}</b>
+    <button type="button" className="dw-h" aria-expanded={open} onClick={() => { dwOpen.set(task.id, !open); again((x) => x + 1) }}><Icon n="chevron-right" z={16} className="tw" /><b>{name}</b>
       {steps.length > 0 ? <><span className="dw-bar" role="img" aria-label={`${n} of ${count(steps.length, 'step')} done`}>{steps.map((x, i) => <i key={i} className={x.state} />)}</span><small title={goals.length ? `How far ${agentName(task.agent)}’s own steps are. Which points are met isn’t known yet` : undefined}>{n} of {goals.length ? count(steps.length, 'step') : steps.length}</small></> : <small className="dw-n">{count(goals.length, 'point')}</small>}</button>
     {open && <div className="dw-b">
       {goals.length > 0 && <ul className="dw-g" aria-label="Done when">{goals.map((d, i) => <li key={i}><i className="goal-o" aria-hidden /><span dir="auto">{inline(d)}</span></li>)}</ul>}
@@ -124,10 +121,15 @@ export function Fits({ task, state }: { task: Task; state: string | null }) {
   const pair = world.clashes?.find((c) => c.tasks.includes(task.id)), other = pair && world.tasks.get(pair.tasks.find((x) => x !== task.id) ?? '')
   const base = world.projects.get(task.project)?.base ?? null, g = task.github, pull = g?.pull && !g.merged ? g.pull : null
   const lines = [behindLine(task, base), mergeLine(task, base, agentName(task.agent))].filter((x) => x !== null)
-  return <ul className="fits" aria-label="Does it fit">
-    {lines.map((x) => <li key={x.icon + x.text} className={x.tone} title={x.title}>{x.tone === 'warn' ? <Mark s="warn" z={14} /> : <Icon n={x.icon} z={14} />}<span>{x.text}{x.see && <>. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></>}</span></li>)}
-    {other ? <li className="warn"><Mark s="warn" z={14} /><span>Clashes with <button type="button" title={other.title} onClick={() => openTask(other)}><bdi>{shown(other.title)}</bdi></button></span></li>
-      : <li className="ok"><Icon n="check" z={14} /><span>No clash with your other tasks</span></li>}
-    {pull !== null && <li><Icon n="git-merge" z={14} /><span><button type="button" onClick={() => go({ at: 'pull', project: task.project, number: pull })}>Pull request #{pull}</button>{state && (g!.state === state ? ' has everything' : ', with newer changes to push')}</span></li>}
+  // One fact at rest: a warning if there is one, else the first. The others stay for screen readers, and all are in the tooltip.
+  const warn = lines.findIndex((x) => x.tone === 'warn'), lead = warn >= 0 ? warn : other ? lines.length : 0, rest = (i: number) => (i === lead ? undefined : 'rest')
+  const all = [...lines.map((x) => x.text + (x.see ? '. See how' : '')), other ? `Clashes with ${shown(other.title)}` : 'No clash with your other tasks', ...(pull !== null ? [`Pull request #${pull}`] : [])]
+  // The fact you see explains itself in its tooltip, and lists the others under it.
+  const tip = (i: number, own: string | undefined) => (i === lead ? [own, ...all.filter((_, k) => k !== i)].filter(Boolean).join('\n') : own)
+  return <ul className="fits" aria-label="Does it fit" title={all.join('\n')}>
+    {lines.map((x, i) => <li key={x.icon + x.text} className={cx(x.tone, rest(i))} title={tip(i, x.title)}>{x.tone === 'warn' && <Mark s="warn" z={14} />}<span>{x.text}{x.see && <>. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></>}</span></li>)}
+    {other ? <li className={cx('warn', rest(lines.length))} title={tip(lines.length, undefined)}><Mark s="warn" z={14} /><span>Clashes with <button type="button" title={other.title} onClick={() => openTask(other)}><bdi>{shown(other.title)}</bdi></button></span></li>
+      : <li className="ok rest" title="Checked after every turn and every 30 seconds"><span>No clash with your other tasks</span></li>}
+    {pull !== null && <li className="rest"><span><button type="button" onClick={() => go({ at: 'pull', project: task.project, number: pull })}>Pull request #{pull}</button>{state && (g!.state === state ? ' has everything' : ', with newer changes to push')}</span></li>}
   </ul>
 }

@@ -57,6 +57,46 @@ const KEEP: usize = 2;
 /// Room that stays free after the copy, so Savrion can go on writing.
 const SPARE: u64 = 100 << 20;
 const PARTIAL: &str = ".partial";
+/// How often the backup says how far it is. The window shows it.
+const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+// The window must never think that the backup stopped.
+const _: () = assert!(PROGRESS_EVERY.as_millis() < crate::format::BUSY_EVERY.as_millis());
+
+/// `BUSY` in the data folder, written again while the backup goes: the window waits for it instead of saying that the
+/// engine doesn't answer, and shows how far it is. Also while the files are counted and while they are saved to disk.
+struct Busy {
+    path: PathBuf,
+    began: String,
+    told: Instant,
+}
+
+impl Busy {
+    fn begin(data: &Path, began: &str) -> Self {
+        let busy = Self {
+            path: data.join(crate::format::BUSY),
+            began: began.to_owned(),
+            told: Instant::now(),
+        };
+        busy.write(0, 0);
+        busy
+    }
+
+    fn write(&self, done: u64, of: u64) {
+        let _ = fs::write(&self.path, crate::format::busy_text(&self.began, done, of));
+    }
+
+    /// Now and then, not for each file.
+    fn tell(&mut self, done: u64, of: u64) {
+        if self.told.elapsed() >= PROGRESS_EVERY {
+            self.write(done, of);
+            self.told = Instant::now();
+        }
+    }
+
+    fn end(self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
 
 /// Each step that writes. The tests stop at each one in turn, as a crash there would (`backup_fuzz.rs`).
 #[cfg(test)]
@@ -462,18 +502,30 @@ fn make(
         }
     }
 
-    let mut bytes = 0;
-    walk(data, true, &mut |_, meta| {
-        bytes += if meta.is_file() { meta.len() } else { 0 };
+    // Before the files are counted: with many chats that alone takes a while.
+    let mut busy = Busy::begin(data, now);
+    step("busy written");
+    let (mut bytes, mut all) = (0, 0u64);
+    let counted = walk(data, true, &mut |_, meta| {
+        if meta.is_file() {
+            (bytes, all) = (bytes + meta.len(), all + 1);
+        }
+        busy.tell(0, 0);
         Ok(())
-    })
-    .map_err(Failed::Copy)?;
+    });
+    if let Err(why) = counted {
+        busy.end();
+        return Err(Failed::Copy(why));
+    }
     let need = bytes + SPARE;
     if let Some(free) = room(parent)
         && free < need
     {
+        busy.end();
         return Err(Failed::Room { need, free });
     }
+    // Copying a file and saving it to disk are a step each.
+    let of = (all * 2).max(1);
 
     let base = format!("{prefix}{}", stamp(now));
     let mut final_name = base.clone();
@@ -496,16 +548,8 @@ fn make(
         step("mark saved");
         let mut files = 0u64;
         let mut copies = vec![];
-        let busy = data.join(crate::format::BUSY);
-        let mut told = Instant::now();
-        let _ = fs::write(&busy, now);
-        step("busy written");
         walk(data, true, &mut |path, meta| {
-            // The window waits while this is new, instead of saying that the engine doesn't answer.
-            if told.elapsed() > crate::format::BUSY_EVERY {
-                let _ = fs::write(&busy, now);
-                told = Instant::now();
-            }
+            busy.tell(files.min(all), of);
             let rel = path.strip_prefix(data).map_err(|e| e.to_string())?;
             let into = temp.join(rel);
             if meta.is_dir() {
@@ -528,7 +572,8 @@ fn make(
             Ok(())
         })?;
         // On disk before the folder gets its name. Once at the end: by then the system has written most of it.
-        for copy in &copies {
+        for (n, copy) in copies.iter().enumerate() {
+            busy.tell(all + (n as u64).min(all), of);
             fs::OpenOptions::new()
                 .write(true)
                 .open(copy)
@@ -548,7 +593,7 @@ fn make(
         step("backup named");
         Ok::<_, String>(files)
     })();
-    let _ = fs::remove_file(data.join(crate::format::BUSY));
+    busy.end();
     step("busy removed");
     let files = match copied {
         Ok(files) => files,
@@ -1076,6 +1121,32 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    #[test]
+    fn the_backup_says_how_far_it_is_while_it_counts_copies_and_saves() {
+        let (_dir, data) = first_beta();
+        let mut busy = Busy::begin(&data, AT);
+        assert!(format::backing_up(&data));
+        assert_eq!(format::backup_progress(&data), None, "still counting");
+        busy.told = Instant::now() - PROGRESS_EVERY;
+        busy.tell(3, 10);
+        assert_eq!(format::backup_progress(&data), Some((3, 10)));
+        busy.tell(4, 10);
+        assert_eq!(
+            format::backup_progress(&data),
+            Some((3, 10)),
+            "not for each file"
+        );
+        busy.end();
+        assert!(!data.join(format::BUSY).exists());
+        // A whole backup leaves nothing behind, and says nothing after it.
+        guard(&data, FORMAT, "candidate", AT, plenty, None).unwrap();
+        assert!(!data.join(format::BUSY).exists() && format::backup_progress(&data).is_none());
+        // One without room leaves no busy file either.
+        let (_dir, data) = first_beta();
+        assert!(guard(&data, FORMAT, "candidate", AT, little, None).is_err());
+        assert!(!data.join(format::BUSY).exists());
     }
 
     #[test]

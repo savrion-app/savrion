@@ -79,7 +79,8 @@ await withEdge(async (p) => {
 
   await part('discard', async () => {
     await open('?full&still'); await task('Fix double charge'); await there('.review .sect'); await wait(300); await asked()
-    await click('.review .bar .b', 'Discard'); await there('[role=dialog]'); assert.match(await text('[role=dialog]'), /Delete “Fix double charge on retry”\?[\s\S]*Changes not merged/)
+    // Discard is in the menu at the top of the files, out of the way of Merge.
+    await click('.review [aria-label="Which changes you see, and how"]'); await click('.menu .mi', 'Discard this task'); await there('[role=dialog]'); assert.match(await text('[role=dialog]'), /Delete “Fix double charge on retry”\?[\s\S]*Changes not merged/)
     await click('[role=dialog] .b', 'Delete the task'); await until(p, `[...document.querySelectorAll('.toast .b, .toast button')].some((b) => /Undo/.test(b.innerText))`, 'Undo')
     assert.ok((await asked()).some((r) => r.cmd === 'task.delete'))
     await click('.toast .b, .toast button', 'Undo'); await wait(300); assert.ok((await asked()).some((r) => r.cmd === 'task.bring_back'), 'Undo brings it back')

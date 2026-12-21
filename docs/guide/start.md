@@ -30,7 +30,7 @@ A first chat needs no folder or Git. Projects and Undo need Git 2.45 or newer. I
 
 *Full access is selected by default. Choose Ask me before opening a folder.*
 
-Select **Choose a folder**, then your spare project. Savrion may ask **Do you trust this folder?** twice for different reasons.
+Under the message box, open the folder menu (**No folder**), select **Choose a folder**, then your spare project. Savrion may ask **Do you trust this folder?** twice for different reasons.
 
 - **Another Windows account owns the folder.** If you’re unsure, choose **Don’t trust it** and pick another folder. **Trust this folder** adds it to Git’s trusted folders for your Windows account, including outside Savrion.
 - **Git can run programs from this project.** Read the list. Choose **Restrict Git** to open the project with those programs turned off, or **Cancel** to stop. Choose **Trust this folder** only if you trust the listed programs.

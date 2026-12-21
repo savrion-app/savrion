@@ -1,11 +1,11 @@
 import { needsYou, sAny, sWorld, world } from './store'
-import { EASE, view } from './ui'
+import { DUR, EASE } from './ui'
 import { end, leave, much, one, run, side, turn } from './motion'
 import './light.css'
 
 /// What moves after the first paint and doesn't have to be there for it: the light of the planet (a shooting star after a merge,
-/// a sunrise when nothing needs you, following the mouse, the trip of the sun after the first message), sparks at Max and numbers
-/// that roll. motion.ts loads it when the window is idle and calls it from there.
+/// a sunrise when nothing needs you, the trip of the sun after the first message) and numbers that roll. motion.ts loads it when the window is idle and calls it from there.
+/// The light of the planet takes its own, slower time; the numbers keep to DUR (ui.ts).
 
 const root = document.documentElement, reduce = matchMedia('(prefers-reduced-motion: reduce)')
 const all = (q: string) => [...document.querySelectorAll<HTMLElement>(q)]
@@ -84,34 +84,6 @@ function tasksChanged() {
   needs = world.ready ? n : -1
 }
 
-/// On the start screen the light of the planet follows your mouse a little, slowly. Turning the planet moves its sun along the edge.
-let follow = 0, mx = 0
-function pointed(e: PointerEvent) {
-  mx = e.clientX
-  if (follow || e.pointerType === 'touch' || (view().at !== 'new' && world.projects.size)) return
-  follow = requestAnimationFrame(() => {
-    follow = 0
-    const t = one('main :is(.start, .first):not(.leaving) > .sky .turn')
-    if (!t || much() < 2) return
-    const r = t.closest('.sky')!.getBoundingClientRect(), k = Math.max(-1, Math.min(1, (mx - r.left - r.width / 2) / (r.width / 2 || 1)))
-    const deg = (Math.round(k * 2.4 * 20) / 20).toFixed(2) + 'deg'
-    if (t.style.rotate !== deg) t.style.rotate = deg
-  })
-}
-
-// ---------- the effort slider
-
-/// Max throws a few sparks from the knob, when it gets there.
-function sparks(bar: HTMLElement) {
-  const at = parseFloat(bar.style.getPropertyValue('--at')) || 0, x = 15 + (bar.clientWidth - 30) * at
-  for (let i = 0; i < 8; i++) {
-    // Up and away from the end of the bar, never down over the names of the steps.
-    const el = spot(bar, 'spark'), a = (-172 + i * 25 + ((i * 37) % 9)) * Math.PI / 180, d = 26 + ((i * 5) % 3) * 5, p = (r: number) => `translate(${x + Math.cos(a) * r}px, ${15 + Math.sin(a) * r}px)`
-    glow(el, [{ transform: p(12) + ' scale(1.2)', opacity: 1 }, { opacity: 1, offset: 0.35 }, { transform: p(d) + ' scale(.4)', opacity: 0 }],
-      480 + (i % 3) * 70, { delay: 140, easing: 'cubic-bezier(.15, .7, .3, 1)', fill: 'backwards' }, () => el.remove())
-  }
-}
-
 // ---------- numbers
 
 /// Where a number counts something. Elsewhere `data-roll` asks for the same.
@@ -127,8 +99,8 @@ function roll(el: HTMLElement, was: string) {
   // Both end together and leave nothing behind: a movement whose pseudo-element is gone would never finish, and never let the window rest.
   let both: (Animation | undefined)[] = []
   const tidy = () => { el.classList.remove('rolling'); delete el.dataset.was; delete el.dataset.now; for (const x of both) x?.cancel(); both = [] }
-  both = [run(el, [{ transform: `translateY(${0.8 * d}em)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 220, { pseudoElement: '::before', fill: 'forwards' }),
-    run(el, [{}, { transform: `translateY(${-0.8 * d}em)`, opacity: 0 }], 220, { pseudoElement: '::after', fill: 'forwards' }, tidy)]
+  both = [run(el, [{ transform: `translateY(${0.8 * d}em)`, opacity: 0 }, { transform: 'none', opacity: 1 }], DUR.base, { pseudoElement: '::before', fill: 'forwards' }),
+    run(el, [{}, { transform: `translateY(${-0.8 * d}em)`, opacity: 0 }], DUR.base, { pseudoElement: '::after', fill: 'forwards' }, tidy)]
 }
 
 // ---------- the first message
@@ -138,7 +110,7 @@ export function travel(start: HTMLElement, body: HTMLElement) {
   const t = much() > 1 ? one('.sky .turn', start) : null
   if (!t) return false
   const from = getComputedStyle(t).transform
-  leave(start, body, [{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }], 560); run(one('.start-in', start), { opacity: 0 }, 340, { fill: 'forwards' })
+  leave(start, body, [{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }], 560); run(one('.start-in', start), { opacity: 0 }, DUR.slow, { fill: 'forwards' })
   run(t, [{ transform: from }, { transform: `rotate(${-24 * side()}deg)` }], 560, { easing: 'cubic-bezier(.35, 0, .75, .6)', fill: 'forwards' })
   return true
 }
@@ -154,7 +126,7 @@ export function rise(began: number) {
 
 // ---------- watching
 
-/// What React changed, after motion.ts saw it: numbers that changed, and the effort slider reaching Max.
+/// What React changed, after motion.ts saw it: numbers that changed.
 export function changed(records: MutationRecord[]) {
   const counts = new Map<HTMLElement, string>(), lost = new Map<Node, string>()
   for (const r of records) {
@@ -162,8 +134,7 @@ export function changed(records: MutationRecord[]) {
     if (r.type === 'characterData') {
       const c = p.parentElement
       if (c?.matches(COUNT) && !counts.has(c)) counts.set(c, [...c.childNodes].map((x) => (x === p ? r.oldValue : x.textContent)).join(''))
-    } else if (r.type === 'attributes') { if (r.attributeName === 'aria-valuetext' && p.matches('.bar[role=slider]') && p.ariaValueText === 'Max' && r.oldValue !== 'Max') sparks(p) }
-    else {
+    } else if (r.type !== 'attributes') {
       // A number that comes as a new element, with a key of its own. Gone from the page, it no longer matches what stood around it.
       for (const n of r.removedNodes) if (el(n) && !n.childElementCount && !lost.has(p)) lost.set(p, n.textContent ?? '')
       for (const n of r.addedNodes) if (el(n) && n.matches(COUNT) && lost.has(p)) counts.set(n, lost.get(p)!)
@@ -175,7 +146,6 @@ export function changed(records: MutationRecord[]) {
 export function beginLight() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) dim() })
   sAny.sub(tasksChanged); sWorld.sub(tasksChanged); tasksChanged()
-  document.addEventListener('pointermove', pointed, { passive: true })
   // Whatever still shines stops at once when you turn motion off.
   new MutationObserver(() => { if (!much()) { dim(); for (const t of all('.sky .turn[style*=rotate]')) t.style.rotate = '' } }).observe(root, { attributes: true, attributeFilter: ['data-motion'] })
   reduce.addEventListener('change', () => { if (reduce.matches) dim() })

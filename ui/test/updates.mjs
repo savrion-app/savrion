@@ -1,9 +1,11 @@
 // A new version of Savrion: one quiet line, what is new, and never in the middle of work. node test/updates.mjs, after npm run demo
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { until as waitForWindow, wait, withEdge } from './edge.mjs'
 
+// The version this copy is, from the one place it stands, as the build reads it.
+const V = /^version = "([^"]+)"/m.exec(readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8'))[1].replaceAll('.', '\\.')
 const SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const until = async (p, js, what) => { for (let i = 0; i < 100; i++) { if (await p.run(`!!(${js})`)) return; await wait(50) } throw new Error(`${what} never came`) }
 await withEdge(async (p) => {
@@ -29,11 +31,11 @@ await withEdge(async (p) => {
   await p.size(1440, 900)
 
   // Nothing to say: no line, and without a place to look no buttons either.
-  await load('?full&still'); assert.equal(await text('.upd'), null); await general(); assert.match(await text('[aria-label=Updates]'), /Savrion 0\.1\.0/); assert.equal(await p.run(`document.querySelectorAll('[aria-label=Updates] button').length`), 0); assert.match(await text('[aria-label=Updates]'), /doesn’t look for new versions/); assert.doesNotMatch(await text('[aria-label=Updates]'), /installed/)
+  await load('?full&still'); assert.equal(await text('.upd'), null); await general(); assert.match(await text('[aria-label=Updates]'), new RegExp(`Savrion ${V}`)); assert.equal(await p.run(`document.querySelectorAll('[aria-label=Updates] button').length`), 0); assert.match(await text('[aria-label=Updates]'), /doesn’t look for new versions/); assert.doesNotMatch(await text('[aria-label=Updates]'), /installed/)
 
   // One is ready. It says so in one line, and nothing opens by itself.
   await load('?full&still&newversion'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /Restart to update\s+Savrion 0\.2\.0 is ready/); assert.equal(await text('[role=dialog]'), null); await shot('line')
-  await click('.upd'); assert.match(await text('.upd-d'), /Savrion 0\.2\.0 is ready[\s\S]*You have 0\.1\.0[\s\S]*Demo note[\s\S]*Your chats stay/); await shot('new')
+  await click('.upd'); assert.match(await text('.upd-d'), new RegExp(`Savrion 0\\.2\\.0 is ready[\\s\\S]*You have ${V}[\\s\\S]*Demo note[\\s\\S]*Your chats stay`)); await shot('new')
   // The release notes open on GitHub, and the dialog stays.
   await click('.upd-d .b', 'Release notes'); assert.deepEqual(await p.run(`window.opened`), ['https://github.com/savrion-app/savrion/releases/tag/v0.2.0']); assert.ok(await text('.upd-d')); await p.size(480, 700); await wait(200); assert.match(await text('.upd-d'), /Restart when/, 'it stays when the sidebar folds away'); await shot('new-480'); await p.size(1440, 900)
   await p.key('Escape'); await until(p, `!document.querySelector('[role=dialog]')`, 'the end of the window'); assert.deepEqual(await asked(), [])
@@ -83,7 +85,7 @@ await withEdge(async (p) => {
   await until(p, `document.querySelector('[aria-label=Updates] [role=progressbar]')`, 'the bar')
   await until(p, `/0\\.2\\.0 is ready/.test(document.querySelector('[aria-label=Updates]').innerText)`, 'the new one')
   // A failed install says so in the sidebar, once. Its one step tries the install again.
-  await load('?full&still&noinstall'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /didn’t install\s+You still have 0\.1\.0/)
+  await load('?full&still&noinstall'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), new RegExp(`didn’t install\\s+You still have ${V}`))
   await click('.upd'); assert.match(await text('.upd-d [role=alert]'), /Nothing on this computer changed/); assert.match(await text('.upd-d h2'), /0\.2\.0 didn’t install/); await shot('failed')
   await p.key('Escape'); await until(p, `!document.querySelector('.upd-d')`, 'the end of the window'); await until(p, `/Restart to update/.test(document.querySelector('.nav.upd')?.innerText)`, 'the plain line after it was seen')
   await general(); assert.match(await text('[aria-label=Updates] [role=alert]'), /didn’t install/, 'Settings still says it'); await click('[aria-label=Updates] .upd-why .b', 'Try again'); assert.deepEqual((await asked()).at(-1), { do: 'install', anyway: false })
@@ -97,7 +99,7 @@ await withEdge(async (p) => {
   // A window from before `kind` can't tell this from a build of its own: no link.
   await load('?full&still&upd=cant&oldkind'); await general(); assert.match(await text('[aria-label=Updates]'), /wasn’t installed/); assert.equal(await p.run(`document.querySelectorAll('[aria-label=Updates] .b').length`), 0)
   // The words alone still tell a failed install apart.
-  await load('?full&still&noinstall&oldkind'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), /didn’t install\s+You still have 0\.1\.0/)
+  await load('?full&still&noinstall&oldkind'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); assert.match(await text('.upd'), new RegExp(`didn’t install\\s+You still have ${V}`))
 
   // The window asks whether something is typed, before it goes on by itself.
   await load('?full&still&newversion'); await until(p, `document.querySelector('.nav.upd')`, 'the line'); await p.run(`Object.keys(localStorage).filter((k) => k.startsWith('draft:')).forEach((k) => localStorage.removeItem(k))`); const typed = async () => { await p.run(`askTyped()`); await wait(100); return p.run(`updatesAsked.filter((w) => w.do === 'typed').at(-1)`) }

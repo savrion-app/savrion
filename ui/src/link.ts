@@ -1,3 +1,4 @@
+import type { BackingUp } from './backing-up'
 import { address, home } from './pics'
 import type { Push, Request } from './protocol'
 import { keep, type Win } from './store'
@@ -57,6 +58,8 @@ export interface Link {
   /// New versions appear in main. Every chat window answers typing checks.
   updates?(what: UpdateDo): Promise<Updates>
   onUpdates?(f: (u: Updates | null, probe?: number) => void): void
+  /// While the engine backs up the chats before a new version changes how they are saved. See backing-up.ts.
+  onBackup?(f: (b: BackingUp) => void): void
   /// What the spelling check would write instead, after a right click in a box that wasn't taken away from the browser.
   onSpelling?(f: (words: string[]) => void): void
 }
@@ -117,6 +120,7 @@ async function tauri(): Promise<Link> {
       return ready.then(() => {})
     },
     updates: (what) => invoke('updates', { what }), onUpdates(f) { void win.listen<Updates>('updates', (e) => f(e.payload)); void win.listen<number>('updates-typed', (e) => f(null, e.payload)) },
+    onBackup(f) { void win.listen<BackingUp>('backing-up', (e) => f(e.payload)) },
     onSpelling: (f) => void win.listen<string[]>('savrion-spelling', (e) => f(e.payload)),
   }
 }

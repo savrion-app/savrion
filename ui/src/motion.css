@@ -10,5 +10,10 @@
 /* The ground of the chosen one is a piece of its own, so that it can glide. It lies below the words of its neighbours. */
 .seg { isolation: isolate } .seg button { position: relative } .seg :is([aria-checked=true], [aria-selected=true]) { background: none }
 .seg :is([aria-checked=true], [aria-selected=true])::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--l2); transform-origin: 0 0 }
+/* The tabs of the side panel the same way. */
+.tabs { isolation: isolate } .tabs button { position: relative } .tabs [aria-selected=true], .tabs [aria-selected=true]:hover { background: none }
+.tabs [aria-selected=true]::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--h); transform-origin: 0 0 }
+/* While an agent works the sun breathes, slowly (motion.ts). */
+[data-alive] :is(.horizon, .sky) .sun { animation: shine 5s var(--ease-io) infinite } @keyframes shine { 50% { opacity: .78 } }
 /* The chat glides along below it. */
 .side:not(.over, .scrim) { position: relative; z-index: 6 }

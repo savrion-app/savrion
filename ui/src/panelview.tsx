@@ -8,7 +8,7 @@ import { part } from './part'
 import { ask, busy, shell, terms, sTerms, useSignal, world } from './store'
 import { keyOf, onRight } from './theme'
 import type { Task } from './types'
-import { bigPanel, dragEdge, go, medium, move, openTab, panelWidth, scale, set, type Tab, tabs, togglePanel, useLayer, useUi } from './ui'
+import { bigPanel, dragEdge, DUR, go, medium, move, openTab, panelWidth, set, tabs, togglePanel, type Tab, useLayer, useUi } from './ui'
 import { direct } from './works'
 
 /// What a plan says itself about when it is done and which files it touches. Only from its own headings, never guessed.
@@ -47,32 +47,30 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
   useLayer(() => bigPanel(false), big)
   // With the sidebar on the right it stands on the left: it comes from there, and its edge grows the other way.
   const out = onRight() ? -1 : 1
-  useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${40 * out}px)`, opacity: 0 }, {}], 220) }, [])
-  // With enough room the first change is open, so that you see what is going on without a click.
-  const first = !over && innerHeight / scale() >= 600 ? files?.find((f) => !f.binary && (f.state !== 'renamed' || f.added + f.removed > 0)) : undefined
+  useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${40 * out}px)`, opacity: 0 }, {}], DUR.base) }, [])
   // The list is newer than the task's lines: Undo of an answer puts files back without changing them.
   const l = files ? files.reduce((n, f) => ({ files: n.files + 1, added: n.added + f.added, removed: n.removed + f.removed }), { files: 0, added: 0, removed: 0 }) : task.lines, ready = task.state === 'ready'
   // Until something changed there is nothing to show beside the chat. Opened by hand over a small window, it still says so.
   const bare = !l.files && !files?.length, goal = goalOf(task)
   if (bare && !over && !children && !goal && !bySelf && !tabs.of.has(task.id)) return null
   return <>
-    {over && <div className="scrim side" onPointerDown={() => set('over', null)} />}
+    {over && <div className="scrim panel-scrim" onPointerDown={() => set('over', null)} />}
     <aside ref={el} className={cx('panel', over && 'over', big && 'big', bare && 'bare-p')} style={{ width: over ? undefined : panelWidth(tab === 'term' || tab === 'web' || (tab === 'files' && tabs.file.has(task.id)) ? 588 : undefined) }} aria-label={names.find(([k]) => k === tab)![1]} data-part="panel">
       {!over && !big && <div className="grip" role="separator" aria-orientation="vertical" aria-label="Width of the panel" aria-valuenow={Math.round(panelWidth())} tabIndex={0} onPointerDown={(e) => { const w = panelWidth(); dragEdge(e, 'panelW', (d) => w - out * d) }} onDoubleClick={() => set('panelW', null)}
         onKeyDown={(e) => { const d = (e.key === 'ArrowLeft' ? 24 : e.key === 'ArrowRight' ? -24 : 0) * out; if (d) set('panelW', panelWidth() + d) }} />}
       <header className="panel-h"><div className="tabs" role="tablist" aria-label="Parts of the panel" onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); const k = names[(names.findIndex(([x]) => x === tab) + d + names.length) % names.length][0]; openTab(k, false); e.currentTarget.querySelector<HTMLElement>(`[data-tab=${k}]`)?.focus() }}>
-        {names.map(([k, name, icon]) => <button key={k} type="button" role="tab" data-tab={k} aria-selected={k === tab} tabIndex={k === tab ? 0 : -1} title={k === 'files' ? `Files, ${keyOf('files')}` : k === 'term' ? `Terminal, ${keyOf('term')}` : name} aria-label={k === 'changes' && l.files ? `Changes, ${count(l.files, 'file')}` : undefined} onClick={() => openTab(k, k !== 'files')}>
-          <Icon n={icon} z={15} /><span>{k === 'changes' && task.works === 'alone' ? 'Made' : name}</span>{' '}{k === 'changes' && l.files > 0 ? <small>{l.files.toLocaleString('en')}</small> : k === 'term' && live > 1 ? <small>{live}</small> : null}</button>)}</div><span className="gap" />
+        {names.map(([k, name, icon]) => <button key={k} type="button" role="tab" data-tab={k} data-shot={k === 'changes' ? 'changes' : undefined} aria-selected={k === tab} tabIndex={k === tab ? 0 : -1} title={k === 'files' ? `Files, ${keyOf('files')}` : k === 'term' ? `Terminal, ${keyOf('term')}` : name} aria-label={k === 'changes' && l.files ? `Changes, ${count(l.files, 'file')}` : undefined} onClick={() => openTab(k, k !== 'files')}>
+          <Icon n={icon} z={16} /><span>{k === 'changes' && task.works === 'alone' ? 'Made' : name}</span>{' '}{k === 'changes' && l.files > 0 ? <small>{l.files.toLocaleString('en')}</small> : k === 'term' && live > 1 ? <small>{live}</small> : null}</button>)}</div><span className="gap" />
         {over && <B k="gho" icon="x" lab="Close" onClick={togglePanel} />}</header>
       {tab !== 'changes' ? <Suspense fallback={<div className="panel-s"><Ghost /></div>}>{tab === 'files' ? <Files key={task.id} task={task} files={files} /> : tab === 'web' ? <Web key={task.id} task={task} /> : <Term key={task.id} task={task} />}</Suspense> : <><div className="panel-s scroll bare" tabIndex={-1}><Over>
         {problem && <p className="file-n">{problem.text}</p>}
-        {!files && !problem && <Ghost />}
+        {!files && !problem && <Ghost n={2} />}
         {task.works === 'copy' && !!files?.length && task.state !== 'merging' && task.state !== 'merged' && <Suspense fallback={null}><Fits task={task} state={state} /></Suspense>}
         {goal ? <Suspense fallback={null}><Goal p={goal} /></Suspense> : <Suspense fallback={null}><DoneWhen task={task} files={!!files?.length} /></Suspense>}
         {task.works !== 'alone' && !!files?.length && (task.running_checks || !!task.checks?.length) && <Suspense fallback={null}><CheckSummary task={task} /></Suspense>}
         {task.works !== 'alone' && !!files?.length && <div className="sum-r"><span>{count(l.files, 'file')} changed</span><Pm a={l.added} d={l.removed} />{!ready && task.state !== 'merged' && <B k="gho" h={26} icon="eye" lab="Read the changes" onClick={() => go({ at: 'review', task: task.id })} />}</div>}
         {files?.length === 0 && !goal && <p className="nothing">{busy(task) ? 'Files appear here as soon as they change.' : 'Nothing has changed yet.'}</p>}
-        {task.works === 'alone' && files && files.length > 0 ? <Suspense fallback={null}><MadeList task={task} files={files} /></Suspense> : files && files.length > 0 && <Suspense fallback={<Ghost />}>{files.map((f) => <File key={f.path} task={task} f={f} open={open?.path === f.path ? open : null} peek={f === first} />)}</Suspense>}
+        {task.works === 'alone' && files && files.length > 0 ? <Suspense fallback={null}><MadeList task={task} files={files} /></Suspense> : files && files.length > 0 && <Suspense fallback={<Ghost />}>{files.map((f) => <File key={f.path} task={task} f={f} open={open?.path === f.path ? open : null} />)}</Suspense>}
       </Over></div>
       {direct(task) && l.files > 0 && <footer className="bar"><Suspense fallback={null}><DirectActs task={task} /></Suspense></footer>}
       {(ready || task.state === 'merging') && <footer className="bar">

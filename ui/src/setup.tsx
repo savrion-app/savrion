@@ -7,7 +7,7 @@ import { fileWords, Script, SetupEditor, useSetup } from './setup-list'
 import { shown, shownName } from './shown'
 import { agentName, world } from './store'
 import type { Id, SetupAsk, Task } from './types'
-import { act, move, speak, useCol } from './ui'
+import { act, DUR, move, speak, useCol } from './ui'
 
 export function SetupDialog({ project, close }: { project: Id; close: () => void }) {
   const name = world.projects.get(project)?.name ?? 'this project'
@@ -36,7 +36,7 @@ export function SetupCard({ task, ask }: { task: Task; ask: SetupAsk }) {
     const r = await tell({ cmd: 'task.answer', args: { task: task.id, question: ask.question, given: [{ answers: [id], text: null }] } })
     if (!r) { lock.current = false; setSent(false) }
   }
-  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(10px)' }, {}], 260) }, [])
+  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(10px)' }, {}], DUR.base) }, [])
   const { on: here } = useCol()
   useLayoutEffect(() => { if (!here) return; act.answer = (i) => { const a = answers[i]; if (a) void give(a.id) }; return () => { act.answer = undefined } })
   useEffect(() => speak(title), [])

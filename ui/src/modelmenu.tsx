@@ -1,44 +1,56 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import './picker.css'
 import { accountName, asAccount, eachAccount, type PickAccount, type Seen } from './accounts'
+import { tell } from './ask'
 import { helperModels } from './helper-model'
 import { type ModelMenuProps, estimateOf, howToSetUp, isReady, notThere } from './composer'
-import { AgentLogo, cx, Icon, Meter, usePop } from './kit/kit'
-import { GetCodex, SignB, SignHow, SignMore } from './signs'
-import { agentName, agentPrefs, effortName, modelOf, useWorld } from './store'
-import type { AgentInfo, Effort } from './types'
+import { upFront } from './curated'
+import { AgentLogo, B, cx, Icon, Meter, usePop } from './kit/kit'
+import { icons } from './mode'
+import { brief, ModeList } from './modemenu'
+import { keyOf } from './theme'
+import { GetCodex, SignB } from './signs'
+import { agentName, agentPrefs, effortName, modelOf, settingName, useWorld } from './store'
+import type { AgentInfo, Effort, Model } from './types'
+import { go } from './ui'
 import { planNow, usageTitle, useUsageNow } from './usage'
 
 const hints: Record<Effort, string> = { low: 'Quick, for small things', medium: 'Everyday work', high: 'Thinks before it edits', extra: 'Hard bugs, big changes', max: 'For the hardest work' }
-/// One thick slider. The colour lies under the whole bar and opens up as far as you drag.
-function EffortBar({ list, value, set, agent }: { list: Effort[]; value: Effort; set: (e: Effort) => void; agent?: AgentInfo }) {
-  const bar = useRef<HTMLDivElement>(null), n = list.length, [at, setAt] = useState(Math.max(0, list.indexOf(value)))
-  const x = (k: number) => (n === 1 ? 100 : (k / (n - 1)) * 100)
-  const move = (cx: number) => { const r = bar.current!.getBoundingClientRect(); setAt(Math.round(Math.min(1, Math.max(0, (cx - r.left - 15) / (r.width - 30))) * (n - 1))) }
-  // When the engine refuses, the old one is back.
-  useEffect(() => setAt(Math.max(0, list.indexOf(value))), [value])
-  const take = (k: number) => { setAt(k); if (list[k] !== value) set(list[k]) }
+/// Movement only with full motion.
+const calm = () => !!document.documentElement.dataset.motion || matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/// Effort as plain words in one row. What each does, and how long a turn takes, is in its title; arrows move the choice.
+function EffortRow({ list, value, set, agent }: { list: Effort[]; value: Effort; set: (e: Effort) => void; agent?: AgentInfo }) {
+  const take = (k: number) => { const e = list[Math.min(list.length - 1, Math.max(0, k))]; if (e !== value) set(e) }
   return (
     <div className="effort">
-      <div className="effort-h"><b>Effort</b><span>{hints[list[at]]}</span>{estimateOf(agent, list[at]) && <small className="effort-t">{estimateOf(agent, list[at])} a turn</small>}</div>
-      <div ref={bar} className="bar" role="slider" tabIndex={0} aria-label="Effort" aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={at} aria-valuetext={effortName[list[at]]} style={{ '--at': x(at) / 100 } as React.CSSProperties}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); move(e.clientX) }} onPointerMove={(e) => { if (e.buttons) move(e.clientX) }} onPointerUp={() => take(at)}
-        onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); take(Math.min(n - 1, Math.max(0, at + d))) } }}>
-        <i className="bar-f" />{list.map((e, k) => <i key={e} className={cx('dot', k < at && 'in', k === at && 'no')} style={{ left: `calc(15px + (100% - 30px) * ${x(k) / 100})` }} />)}<i className="thumb" />
+      <div className="effort-s" role="radiogroup" aria-label="Effort"
+        onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); take(list.indexOf(value) + d); const at = e.currentTarget; setTimeout(() => at.querySelector<HTMLElement>('[aria-checked=true]')?.focus()) } }}>
+        <span>Effort</span>
+        {list.map((e) => { const t = estimateOf(agent, e); return <button key={e} type="button" role="radio" aria-checked={e === value} tabIndex={e === value ? 0 : -1} className={cx(e === value && 'on')} title={t ? `${hints[e]}, ${t} a turn` : hints[e]} onClick={() => take(list.indexOf(e))}>{effortName[e]}</button> })}
       </div>
-      <div className="bar-l" aria-hidden>{list.map((e, k) => <button key={e} type="button" tabIndex={-1} className={k === at ? 'on' : undefined} style={{ left: `calc(15px + (100% - 30px) * ${x(k) / 100})` }} onClick={() => take(k)}>{effortName[e]}</button>)}</div>
     </div>
   )
 }
 
 /// Where you pick an agent that doesn't have to ask: what Savrion can't keep safe then.
 const late = 'It can do a step without asking first. Undo works for the files of your project, not for anything else on this computer.'
-/// Above the models of an agent: its name, how much of its plan is used, and when that changes. Always there, so no model looks like another agent's.
-const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a).replace(/^./, (x) => x.toLowerCase()) : !u ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : u.line } }
-function PlanLine({ a, name }: { a: Seen; name?: string }) {
+/// How much of its plan an agent used, in a few words, or what it still needs.
+/// In the same words as the sidebar: "91%, resets 13:02", or what matters more, such as "out around 12:40".
+const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a) : !u ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : u.state === 'full' ? u.line : u.state === 'fresh' ? '' : u.short || `${u.pct}%${u.back ? `, resets ${u.back}` : ''}` } }
+/// Small marks beside a name, only from what the engine says.
+const tags = (a: AgentInfo) => [a.acp?.command ? <em key="x" className="pk-tag" title="Added by its ACP command. Savrion supports these as an experiment.">Experimental</em> : null,
+  a.old ? <em key="o" className="pk-tag" title={`Older than any version Savrion was tried with. Update it with: ${a.old}`}>Older version</em> : null]
+/// The words that fit what you look for stand out.
+const lit = (t: string, f: string): ReactNode => { const i = f ? t.toLowerCase().indexOf(f) : -1; return i < 0 ? t : <>{t.slice(0, i)}<mark className="pk-m">{t.slice(i, i + f.length)}</mark>{t.slice(i + f.length)}</> }
+/// The effort a model gets when you choose it: the one you had if it has that, otherwise High, otherwise its first.
+const effortFor = (m: Model | null, e: Effort | null) => !m ? null : e && m.efforts.includes(e) ? e : m.efforts.includes('high') ? 'high' : (m.efforts[0] ?? null)
+
+/// Above the models of an agent: its logo and name, and how much of its plan is used. Always there, so no model looks like another agent's.
+function Head({ a, name }: { a: Seen; name?: string }) {
   useUsageNow()
   const { u, words } = used(a)
-  return <div className="plan-l" title={u ? usageTitle(a) : undefined}>{u ? <Meter p={u.pct} z={14} tone={u.tone} /> : <AgentLogo a={a.kind} z={14} />}<span>{agentName(a.kind)}{name && `, ${name}`}</span>
-    <small>{words}</small></div>
+  return <div className="plan-l pk-h" title={u ? usageTitle(a) : words || undefined}><span aria-hidden className="pk-lg"><AgentLogo a={a.kind} z={16} /></span><span>{agentName(a.kind)}{name && `, ${name}`}</span>{tags(a)}<small>{words}</small></div>
 }
 /// The accounts of one agent, when there is more than one: whose plan this task uses.
 function AccountLines({ a, p, fixed }: { a: AgentInfo; p: PickAccount; fixed: boolean }) {
@@ -51,7 +63,7 @@ function AccountLines({ a, p, fixed }: { a: AgentInfo; p: PickAccount; fixed: bo
 function HelperModels({ a, helpers }: { a: Seen; helpers: NonNullable<ModelMenuProps['helpers']> }) {
   const [picked, choose] = helpers, options = helperModels(a.kind, a.account ?? '')
   if (!options.length) return null
-  return <div className="effort">
+  return <div className="effort helpers">
     <div className="effort-h"><b>Default for new subagents</b><span>Some subagents choose their own model.</span></div>
     <div role="radiogroup" aria-label="Default for new subagents">
       {[{ id: '', name: 'Agent decides' }, ...options].map(({ id, name }) => {
@@ -64,26 +76,131 @@ function HelperModels({ a, helpers }: { a: Seen; helpers: NonNullable<ModelMenuP
     </div>
   </div>
 }
-export function ModelMenu({ value, fixed, set, close, accounts, helpers }: ModelMenuProps) {
-  const box = usePop(close)
+/// What an agent that can't work yet needs, in the place of its models: what is wrong, and the one thing to do about it. The how is in its title.
+function Fix({ a }: { a: Seen }) {
+  const [busy, setBusy] = useState(false)
+  const again = () => { setBusy(true); void tell({ cmd: 'agents.check', args: {} }).finally(() => setBusy(false)) }
+  const out = a.version !== null
+  return <div className="pk-st" role="note" title={out ? undefined : howToSetUp(a) || undefined}>
+    <span>{out ? 'Sign in to use it' : a.kind === 'codex' && !a.found ? 'Install Codex CLI, then check again' : howToSetUp(a) || 'Savrion found it, but it doesn’t answer yet'}</span>
+    {out ? <SignB a={a} h={26} /> : a.kind === 'codex' && !a.found ? <GetCodex /> : <B k="gho" h={26} off={busy} onClick={again}>{busy ? 'Checking' : 'Check again'}</B>}
+  </div>
+}
+
+/// The one menu behind the composer's model button: a rail of agent logos, a search, the models grouped by agent, the effort,
+/// and at the bottom how much the agent may decide, which opens as a page of its own. Elsewhere (automations, issues, going back)
+/// it's only models and effort. Only the agents most people know, and any other that is installed and on, are listed; a search finds the rest.
+export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, also }: ModelMenuProps) {
+  const box = usePop(close), [page, setPage] = useState(mode?.page ?? 'models'), scroller = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null)
   // Each agent only with the models the engine says it has. One that can't work yet shows how to set it up instead.
-  const w = useWorld(), list = w.agents.map((a) => (accounts ? asAccount(a, accounts.of(a.kind)) : a)).filter((a) => (!fixed || a.kind === value.agent) && (!agentPrefs.off.includes(a.kind) || a.kind === value.agent) && (!isReady(a) ? a.kind !== 'fake' : a.acp || a.models.length > 0))
-  // OpenCode can know hundreds of them.
-  const [q, setQ] = useState(''), f = q.trim().toLowerCase(), many = list.reduce((n, a) => n + a.models.length, 0) > 14, fits = (a: AgentInfo, name: string) => !f || `${name} ${agentName(a.kind)}`.toLowerCase().includes(f)
-  const here = list.find((a) => a.kind === value.agent), now = here && isReady(here) ? modelOf(value.agent, value.model, here.models) : null
+  const w = useWorld(), all = w.agents.map((a) => (accounts ? asAccount(a, accounts.of(a.kind)) : a)).filter((a) => (!fixed || a.kind === value.agent) && (!agentPrefs.off.includes(a.kind) || a.kind === value.agent) && (!isReady(a) ? a.kind !== 'fake' : a.acp || a.models.length > 0 || a.kind !== 'fake'))
+  const [q, setQ] = useState(''), f = q.trim().toLowerCase(), fits = (a: AgentInfo, name: string) => !f || `${name} ${agentName(a.kind)}`.toLowerCase().includes(f)
+  // A search also looks through the agents that aren't listed up front.
+  const list = f ? all : all.filter((a) => a.kind === 'fake' || a.kind === value.agent || upFront(a))
+  const here = all.find((a) => a.kind === value.agent), now = here && isReady(here) ? modelOf(value.agent, value.model, here.models) : null
+  const shown = list.filter((a) => !f || (isReady(a) && a.models.some((m) => fits(a, m.name))) || agentName(a.kind).toLowerCase().includes(f))
+  const rail = list.length > 2, searching = rail || all.length > list.length || all.reduce((n, a) => n + a.models.length, 0) > 8
+  const [cur, setCur] = useState<string>(value.agent), jumping = useRef(0)
+  const [two, setTwo] = also ?? [null, null], isTwo = (a: AgentInfo, m: Model | null) => !!two && two.agent === a.kind && two.model === (m?.id ?? null)
+  useEffect(() => { if (mode?.page) setPage(mode.page) }, [mode?.page])
+  const pick = (a: AgentInfo, m: Model | null) => {
+    // The second one you chose becomes the first, and the first the second.
+    if (setTwo && isTwo(a, m)) setTwo({ agent: value.agent, model: value.model, effort: value.effort })
+    set({ agent: a.kind, model: m?.id ?? null, effort: effortFor(m, value.effort) })
+  }
+  const groups = () => [...(scroller.current?.querySelectorAll<HTMLElement>('.pk-g') ?? [])]
+  const options = () => [...(scroller.current?.querySelectorAll<HTMLElement>('[role=option]') ?? [])]
+  // As tall as there is room on its side of the box, so it never lies over the box it belongs to.
+  const [room, setRoom] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const fit = () => { const el = box.current, at = (el?.closest('.box') ?? el?.parentElement)?.getBoundingClientRect(); if (!el || !at) return; const down = el.parentElement!.classList.contains('down'); setRoom(Math.max(240, Math.floor(down ? innerHeight - at.bottom - 16 : at.top - 16))) }
+    fit(); addEventListener('resize', fit); return () => removeEventListener('resize', fit)
+  }, [])
+  // The chosen one is in view when it opens, and typing goes to the search at once.
+  useLayoutEffect(() => {
+    // On the page of the four choices the focus goes to the chosen one, so it isn't lost with the row that opened it.
+    if (page === 'mode') { if (mode?.page !== 'mode') box.current?.querySelector<HTMLElement>('.mode.on, .mode')?.focus(); return }
+    if (page !== 'models') return
+    const s = scroller.current, on = s?.querySelector<HTMLElement>('[aria-selected=true]')
+    if (s && on && on.offsetTop + on.offsetHeight > s.clientHeight) s.scrollTop = on.offsetTop - s.clientHeight / 3
+    if (mode?.page !== 'mode') (search.current ?? on ?? s?.querySelector<HTMLElement>('[role=option]'))?.focus({ preventScroll: true })
+  }, [page])
+  /// The rail follows the list: the agent whose models fill the top of it.
+  const spy = () => {
+    const s = scroller.current
+    if (!s || s.scrollHeight <= s.clientHeight + 2 || performance.now() < jumping.current) return
+    const g = groups(), top = s.scrollTop + 12, at = s.scrollTop > 0 && s.scrollTop + s.clientHeight >= s.scrollHeight - 2 ? g.at(-1) : g.filter((x) => x.offsetTop <= top).at(-1) ?? g[0]
+    if (at && at.dataset.agent !== cur) setCur(at.dataset.agent!)
+  }
+  useEffect(spy, [f])
+  const jump = (kind: string, focus = false) => {
+    const s = scroller.current, g = groups().find((x) => x.dataset.agent === kind)
+    if (!s || !g) return
+    setCur(kind); jumping.current = performance.now() + (calm() ? 60 : 500)
+    s.scrollTo({ top: g.offsetTop, behavior: calm() ? 'auto' : 'smooth' })
+    if (focus) g.querySelector<HTMLElement>('[role=option], [role=radio], button')?.focus({ preventScroll: true })
+  }
+  const step = (e: KeyboardEvent, from: HTMLElement | null) => {
+    const l = options(), i = from ? l.indexOf(from) : -1, k = e.key
+    const to = k === 'ArrowDown' ? l[i + 1] : k === 'ArrowUp' ? (i <= 0 ? search.current : l[i - 1]) : k === 'Home' ? l[0] : k === 'End' ? l.at(-1)
+      : k === 'PageDown' || k === 'PageUp' ? (() => { const g = groups(), at = g.findIndex((x) => x.contains(from ?? x)), n = g[Math.max(0, Math.min(g.length - 1, at + (k === 'PageDown' ? 1 : -1)))]; if (n) jump(n.dataset.agent!); return n?.querySelector<HTMLElement>('[role=option]') })() : undefined
+    if (to === undefined) return false
+    e.preventDefault(); to?.focus({ preventScroll: false }); return true
+  }
+  const tall = room ? { maxHeight: `min(560rem, ${room}px)` } : undefined
+  if (mode && page === 'mode') return (
+    <div ref={box} className="menu models modes" role="dialog" aria-label={`How much may ${mode.agent} decide?`} data-shot="pick-menu" style={tall}>
+      <button type="button" className="menu-h back" onClick={() => setPage('models')}><Icon n="arrow-left" z={14} />How much may {mode.agent} decide?<span>{keyOf('mode')}</span></button>
+      <ModeList menu value={value.setting} agent={mode.agent} task={mode.task} set={(setting) => { close(); set({ setting }) }} />
+    </div>
+  )
   return (
-    <div ref={box} className="menu models" role="dialog" aria-label="Model and effort">
-      {many && <label className="model-f"><Icon n="search" /><input type="text" aria-label="Search models" placeholder="Search models" value={q} autoComplete="off" spellCheck={false} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); box.current?.querySelector<HTMLElement>('.model')?.click() } }} /></label>}
-      <div role="listbox" aria-label="Model">
-        {list.filter((a) => !f || a.models.some((m) => fits(a, m.name))).map((a) => [accounts && a.accounts?.length ? <Fragment key={a.kind}><div className="plan-l"><AgentLogo a={a.kind} z={14} /><span>{agentName(a.kind)}</span></div><AccountLines a={w.agents.find((x) => x.kind === a.kind)!} p={accounts} fixed={fixed} /></Fragment> : <PlanLine key={a.kind} a={a} />, ...(!isReady(a) ? [<div key={a.kind + ' how'} className="plan-how">{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : howToSetUp(a) : <><SignHow a={a} /><SignB a={a} h={26} /><SignMore a={a} /></>}</div>] : !a.models.length ? [<button key={a.kind + ' own'} type="button" role="option" aria-selected={a.kind === value.agent} className={cx('model', a.kind === value.agent && 'on')} onClick={() => set({ agent: a.kind, model: null, effort: null })}><AgentLogo a={a.kind} z={20} /><b>Set in {agentName(a.kind)}</b>{a.kind === value.agent && <Icon n="check" z={16} />}</button>] : a.models.filter((m) => fits(a, m.name)).map((m) => {
-          const on = a.kind === value.agent && m.id === now?.id
-          return <button key={a.kind + m.id} type="button" role="option" aria-selected={on} className={cx('model', on && 'on')} onClick={() => set({ agent: a.kind, model: m.id, effort: value.effort && m.efforts.includes(value.effort) ? value.effort : m.efforts.includes('high') ? 'high' : (m.efforts[0] ?? null) })}>
-            <AgentLogo a={a.kind} z={20} /><b>{m.name}</b>{on && <Icon n="check" z={16} />}</button>
-        })), ...(isReady(a) && a.acp && !a.acp.asks_first ? [<p key={a.kind + ' asks'} className="plan-how">{late}</p>] : [])])}
-        {!list.length && <p className="menu-f">No model is known yet. The agent then picks its own.</p>}
+    <div ref={box} className={cx('menu models pk', rail && 'pk-has-rail')} role="dialog" aria-label="Model and effort" data-shot="pick-menu" style={tall}>
+      {rail && <nav className="pk-rail" aria-label="Agents">{list.map((a) => <button key={a.kind} type="button" className={cx('pk-r', cur === a.kind && 'on', !isReady(a) && 'off')} aria-label={agentName(a.kind)} title={`${agentName(a.kind)}${isReady(a) ? '' : `, ${notThere(a).toLowerCase()}`}`} aria-current={cur === a.kind || undefined}
+        onClick={() => { if (f && !shown.includes(a)) setQ(''); requestAnimationFrame(() => jump(a.kind, true)) }}
+        onKeyDown={(e) => { const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!d) return; e.preventDefault(); const b = [...e.currentTarget.parentElement!.children] as HTMLElement[]; b[(b.indexOf(e.currentTarget) + d + b.length) % b.length].focus() }}>
+        <AgentLogo a={a.kind} z={18} /></button>)}</nav>}
+      <div className="pk-main">
+        {searching && <label className="model-f pk-s"><Icon n="search" z={14} /><input ref={search} type="text" aria-label="Search models" placeholder={rail ? 'Search agents and models' : 'Search models'} value={q} autoComplete="off" spellCheck={false}
+          onChange={(e) => { setQ(e.target.value); scroller.current?.scrollTo({ top: 0 }) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); options()[0]?.click() } else if (e.key === 'ArrowDown') { e.preventDefault(); (scroller.current?.querySelector<HTMLElement>('[aria-selected=true]') && !f ? scroller.current.querySelector<HTMLElement>('[aria-selected=true]') : options()[0])?.focus() } }} />
+          {q && <button type="button" className="pk-x" aria-label="Clear the search" onClick={() => { setQ(''); search.current?.focus() }}><Icon n="x" z={14} /></button>}</label>}
+        <div ref={scroller} className="pk-list" onScroll={spy} onWheel={() => { jumping.current = 0 }}
+          onKeyDown={(e) => {
+            const t = e.target as HTMLElement, add = t.nextElementSibling?.matches('.pk-add') ? t.nextElementSibling as HTMLElement : null
+            // On a model, + asks that one too (the plus beside it is for the mouse).
+            if (add && e.key === '+') { e.preventDefault(); add.click(); return }
+            if (t.matches('[role=option]') && step(e, t)) return; if (e.key.length !== 1 || e.ctrlKey || e.altKey || e.metaKey || e.key === ' ') return
+            // Letters go to the search, or without one back to the message, where you were typing.
+            const to = search.current ?? box.current?.closest('.box')?.querySelector('textarea')
+            to?.focus(); if (!search.current && to) close() }}>
+          {shown.map((a) => {
+            const ms = isReady(a) ? a.models.filter((m) => fits(a, m.name) || agentName(a.kind).toLowerCase().includes(f)) : []
+            // Each agent: its head, then a list of only its models, so a reader hears a clean list.
+            return <div key={a.kind} className="pk-g" role="group" aria-label={agentName(a.kind)} data-agent={a.kind}>
+              {accounts && a.accounts?.length ? <><Head a={a} /><AccountLines a={w.agents.find((x) => x.kind === a.kind)!} p={accounts} fixed={fixed} /></> : <Head a={a} />}
+              {!isReady(a) ? <Fix a={a} />
+                : <div role="listbox" aria-label={`${agentName(a.kind)} models`}>{(a.models.length ? ms : [null]).map((m) => {
+                  const on = a.kind === value.agent && (m ? m.id === now?.id : !a.models.length), second = isTwo(a, m), name = m?.name ?? (a.acp ? `Set in ${agentName(a.kind)}` : 'Agent decides')
+                  const row = <button key="o" type="button" role="option" aria-selected={on} aria-keyshortcuts={setTwo && !on ? '+' : undefined} className={cx('model pk-o', on && 'on', second && 'two')} title={m?.default && a.models.length > 1 ? `${name}, the default` : undefined} onClick={() => pick(a, m)}>
+                    <b>{m ? lit(name, f) : name}</b>{second && <em className="pk-tag">Also</em>}{on && <Icon n="check" z={16} />}</button>
+                  // With a plus beside it you ask this one too: a second task with the same message.
+                  return <div key={m?.id ?? ''} className="pk-row" role="none">{row}{setTwo && !on && <button type="button" tabIndex={-1} aria-hidden className={cx('pk-add', second && 'on')}
+                    title={second ? 'Ask only one' : 'Also ask this one, in a second task'} onClick={() => setTwo(second ? null : { agent: a.kind, model: m?.id ?? null, effort: effortFor(m, value.effort) })}><Icon n={second ? 'x' : 'plus'} z={14} /></button>}</div>
+                })}</div>}
+              {isReady(a) && !a.models.length && !a.acp && <p className="plan-how">It uses the model it’s set to.</p>}
+              {isReady(a) && a.acp && !a.acp.asks_first && <p className="plan-how">{late}</p>}
+            </div>
+          })}
+          {!all.length && <div className="pk-st pk-empty" role="note"><span>No agent here yet. Install Claude Code, Codex or OpenCode.</span><B k="gho" h={26} onClick={() => void tell({ cmd: 'agents.check', args: {} }, 'Looked for agents again')}>Check again</B></div>}
+          {!!all.length && !shown.length && <div className="pk-none"><p>Nothing called “{q.trim()}”.</p><B k="gho" h={26} onClick={() => { setQ(''); search.current?.focus() }}>Show all</B></div>}
+          {!fixed && !f && <button type="button" className="model pk-more" onClick={() => { close(); go({ at: 'settings', page: 'agents' }) }}><Icon n="plus" z={14} /><b>Add another agent</b></button>}
+        </div>
+        {helpers && here && !fixed && !accounts?.of(here.kind) && <HelperModels a={here} helpers={helpers} />}
+        {now && now.efforts.length > 1 && <EffortRow key={now.id} list={now.efforts} value={value.effort && now.efforts.includes(value.effort) ? value.effort : now.efforts[0]} agent={here} set={(effort) => set({ effort })} />}
+        {mode && <button type="button" className="mode-r" aria-haspopup title="Change how much agents may decide" onClick={() => setPage('mode')}>
+          <Icon n={icons[value.setting]} z={16} className={value.setting === 'on_its_own' ? 'amf' : undefined} /><b>{settingName[value.setting]}</b><small>{brief[value.setting]}</small><Icon n="chevron-right" z={14} /></button>}
       </div>
-      {helpers && here && !fixed && !accounts?.of(here.kind) && <HelperModels a={here} helpers={helpers} />}
-      {now && now.efforts.length > 1 && <EffortBar key={now.id} list={now.efforts} value={value.effort ?? now.efforts[0]} agent={here} set={(effort) => set({ effort })} />}
     </div>
   )
 }

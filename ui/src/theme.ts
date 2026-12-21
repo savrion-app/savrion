@@ -152,7 +152,7 @@ export const palette = (a: Settings['accent']) => (typeof a === 'number' ? own(a
 const day = { hot: '#5B34F2', a: '112,78,246', b: '128,92,255', c: '146,118,255', d: '170,148,255', e: '210,200,255', body: '#FBFAFF', limb: '212,200,255', i: '110,165,255', m: '255,140,220' }
 const dayIon = '#6A4FE8'
 
-/// The grounds that text stands on, the same as in style.css, where the test compares them.
+/// The grounds that text stands on, the same as in tokens.css, where the test compares them.
 export const grounds: Record<Skin, Record<'p' | 'bg' | 'r' | 'h' | 'qa' | 'f' | 't' | 's', string>> = {
   dark: { p: '#131416', bg: '#0B0C0E', r: '#1C1D20', h: '#1E2023', qa: '#212327', f: '#2B2D32', t: '#EDEEF0', s: '#A8ABB2' },
   light: { p: '#FFFFFF', bg: '#F3F4F5', r: '#F3F4F5', h: '#E8E9EB', qa: '#F3F4F5', f: '#E6E7EA', t: '#16171A', s: '#4C5058' },
@@ -171,7 +171,7 @@ export const syntax = {
   dark: { k: '#C3A6FF', s: '#8BD5A0', n: '#F2A65A', f: '#7CB7FF', t: '#E8C574', p: '#6FD3E3' },
   light: { k: '#6B3BC4', s: '#18703F', n: '#9A4700', f: '#1A5BBE', t: '#7E5300', p: '#0A6676' },
 }
-export const codeGrounds = { dark: ['#10231A', '#2A1719', '#0B0C0E'], light: ['#E6F5EC', '#FDECEB', '#FFFFFF'] }
+export const codeGrounds = { dark: ['#192622', '#2B1E1F', '#0B0C0E'], light: ['#EDF8F3', '#FDF1F0', '#FFFFFF'] }
 /// Makes a colour lighter or darker until it can be read on all of these grounds.
 export function readable(c: string, on: string[], up: boolean, need = 4.5): string {
   const [L, C, h] = lch(c)

@@ -63,3 +63,10 @@ export function sums<T, K extends string>(list: T[], key: (x: T) => K, n: (x: T)
 /// The likely range of a share, when `k` of `n` went well (Wilson, 90%).
 export function likely(k: number, n: number): [number, number] { if (!n) return [0, 1]; const z = 1.645, p = k / n, d = 1 + (z * z) / n, m = (p + (z * z) / (2 * n)) / d, w = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d; return [Math.max(0, m - w), Math.min(1, m + w)] }
 export const projectName = (id: Id) => world.projects.get(id)?.name ?? 'a project that is gone'
+
+/// Rows in groups of one agent each, in the order the list already has: an agent's logo can then show once, over its rows.
+export function byAgent<T, K>(list: T[], key: (x: T) => K): [K, T[]][] {
+  const m = new Map<K, T[]>()
+  for (const x of list) { const k = key(x); m.set(k, [...(m.get(k) ?? []), x]) }
+  return [...m]
+}

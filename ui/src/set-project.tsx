@@ -12,7 +12,6 @@ import { copy } from './md'
 import { modes } from './mode'
 import { shownName } from './shown'
 import { bytes, countsIn, useAsk, useRuleFiles, useRules } from './setdata'
-import { Pic } from './colour'
 import { Block, Line, Seg } from './setkit'
 import { lastPick, nextAgent, said, startOf } from './start-of'
 import { own, type Own } from './starts'
@@ -39,6 +38,12 @@ function Account({ a, project }: { a: AgentInfo; project: Id }) {
 }
 const openFolder = (id: Id) => void shell()?.showFolder({ project: id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder'))
 
+/// Finding a folder that was moved is rare: it waits in a small menu beside Open folder.
+function FolderMore({ find }: { find: () => void }) {
+  const [on, setOn] = useState(false)
+  return <span className="drop down"><B k="gho" icon="ellipsis" lab="More for the folder" aria-haspopup="menu" aria-expanded={on} onClick={() => setOn(!on)} />
+    {on && <Menu className="end" label="More for the folder" close={() => setOn(false)} items={[{ t: 'Find the folder', icon: 'search', do: find }]} />}</span>
+}
 export function Project({ id, rules, leave }: { id: Id; rules: () => void; leave: () => void }) {
   const w = useWorld(), p = w.projects.get(id), all = useRules(), checks = useChecks(id), setup = useSetup(id)?.saved, files = useRuleFiles(p?.id); useSignal(own.s); useSignal(agentPrefs.s)
   if (!p) return <div className="set-in"><div className="none-s"><b>This project isn’t in the list anymore</b><p>Its folder is still where it was. Open it again to bring it and its tasks back.</p><B onClick={leave}>All settings</B></div></div>
@@ -47,31 +52,30 @@ export function Project({ id, rules, leave }: { id: Id; rules: () => void; leave
   const there = w.agents.filter((a) => a.version !== null && !agentPrefs.off.includes(a.kind))
   const tasks = [...w.tasks.values()].filter((t) => t.project === id && !t.deleted), works = usually(id) ?? p.works ?? 'folder'
   const last = lastPick(), a = nextAgent(w.agents, last), g = a && startOf(a, last), general = a && g ? `${agentName(a.kind)}, ${said(g.m, g.effort)}` : ''
-  const ruleNote = [n === undefined ? null : n ? `${count(n, 'rule')} of yours` : 'none of yours', files.files ? (files.files.length ? files.files.map(shownName).join(', ') : 'no CLAUDE.md or AGENTS.md') : null].filter(Boolean).join(' · ')
+  const ruleNote = [n === undefined ? null : n ? `${count(n, 'rule')} of yours` : 'None of yours', files.files ? (files.files.length ? files.files.map(shownName).join(', ') : 'no CLAUDE.md or AGENTS.md') : null].filter(Boolean).join(' · ')
   return <div className="set-in pro-page">
-    <header className="pro-hero">
-      <span className="pro-pic"><Pic n="folder" z={34} /></span>
-      <div className="pro-id"><h2 title={p.name}>{shownName(p.name)}</h2>
+    <header className="pro-hero" aria-label={shownName(p.name)}>
+      <div className="pro-id">
         <button type="button" className="pro-path" title="Copy the path" onClick={() => { copy(p.folder); say('Path copied') }}><code>{shownName(p.folder)}</code><Icon n="copy" z={12} /></button>
-        <p className="pro-facts">{p.base ? <span><Icon n="git-branch" z={13} />{shownName(p.base)}</span> : <span className="warn"><Icon n="git-branch" z={13} />No commit yet</span>}<span>{count(tasks.length, 'task')}</span>{p.used && <span>Used {ago(p.used)}</span>}<Hub id={id} small /></p></div>
-      <div className="pro-acts"><B icon="folder" onClick={() => openFolder(id)}>Open folder</B><B k="gho" onClick={() => void import('./computer').then((x) => x.findFolder(p))}>Find the folder</B></div>
+        <p className="pro-facts">{p.base ? <span><Icon n="git-branch" z={12} />{shownName(p.base)}</span> : <span className="warn"><Icon n="git-branch" z={12} />No commit yet</span>}<span>{count(tasks.length, 'task')}</span>{p.used && <span>Used {ago(p.used)}</span>}<Hub id={id} small /></p></div>
+      <div className="pro-acts"><B k="gho" icon="folder" onClick={() => openFolder(id)}>Open folder</B><FolderMore find={() => void import('./computer').then((x) => x.findFolder(p))} /></div>
     </header>
-    <Block t="Where it works" note="New tasks, and the copies they work in">
-      <Line r={{ t: 'New tasks work', note: works === 'copy' ? 'each in a copy of its own, so they don’t get in each other’s way' : works === 'alone' ? 'without the folder' : 'right in your folder, where you see each change at once', icon: 'route', ui: <Seg label="New tasks work" value={works === 'copy' ? 'copy' : 'folder'} of={[['copy', 'In a copy'], ['folder', 'In the folder']]} set={(x) => { setUsual(id, x); own.s.fire() }} /> }} />
+    <Block t="Where it works">
+      <Line r={{ t: 'New tasks work', note: works === 'copy' ? 'Each in a copy of its own, so they don’t get in each other’s way' : works === 'alone' ? 'Without the folder' : 'Right in your folder, so you see each change at once', icon: 'route', ui: <Seg label="New tasks work" value={works === 'copy' ? 'copy' : 'folder'} of={[['copy', 'In a copy'], ['folder', 'In the folder']]} set={(x) => { setUsual(id, x); own.s.fire() }} /> }} />
       <Copies p={p} />
-      <Line r={{ t: 'Getting copies ready', note: 'what a task with its own copy needs first', icon: 'package', ui: <div className="cmds">{setup && <code title={[...setup.steps, ...setup.files].map(shownName).join('\n')}>{inShort(setup)}</code>}<B k={setup ? 'gho' : 'def'} onClick={() => openSetup(id)}>{setup ? 'Change' : 'Set up'}</B></div> }} />
+      <Line r={{ t: 'Getting copies ready', note: 'What a task with its own copy needs first', icon: 'package', ui: <div className="cmds">{setup && <code title={[...setup.steps, ...setup.files].map(shownName).join('\n')}>{inShort(setup)}</code>}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openSetup(id)}>{setup ? 'Change' : 'Set up'}</B></div> }} />
     </Block>
-    <Block t="Git" note="What Savrion reads in the folder">
+    <Block t="Git">
       {w.git && <Line r={{ t: 'Git isn’t ready', note: w.git.text, icon: 'ban' }} />}
-      <Line r={{ t: 'Starts from and merges into', note: p.base ? 'the branch every task begins at, and goes back to' : 'this folder has no commit yet, so tasks start from the folder as it is', icon: 'branch', ui: <span className="val">{p.base ? <code>{shownName(p.base)}</code> : 'The folder as it is'}</span> }} />
+      <Line r={{ t: 'Starts from and merges into', note: p.base ? 'The branch every task begins at, and goes back to' : 'This folder has no commit yet, so tasks start from the folder as it is', icon: 'branch', ui: <span className="val">{p.base ? <code>{shownName(p.base)}</code> : 'The folder as it is'}</span> }} />
       <Hub id={id} />
       <More p={p} />
-      <Line r={{ t: 'Checks before merging', note: 'you can still merge without them', icon: 'checks', ui: <div className="cmds">{cmds.map((c, i) => <code key={i} title={c.command}>{shownName(c.command)}</code>)}<B k={cmds.length ? 'gho' : 'def'} onClick={() => openChecks(id)}>{cmds.length ? 'Change' : 'Set up'}</B></div> }} />
+      <Line r={{ t: 'Checks before merging', note: 'You can still merge without them', icon: 'checks', ui: <div className="cmds">{cmds.map((c, i) => <code key={i} title={c.command}>{shownName(c.command)}</code>)}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openChecks(id)}>{cmds.length ? 'Change' : 'Set up'}</B></div> }} />
     </Block>
-    <Block t="New tasks" note="Change one and it counts only here">
-      <Line r={{ t: 'Start with', note: o.agent ? 'the agent and model, only here' : general ? `now ${general}, as everywhere` : 'the agent and model', icon: 'chat', ui: <Choice label="Start with" value={o.agent && m ? `${agentName(o.agent)}, ${m.name}` : ''} lead={o.agent && <AgentLogo a={o.agent} z={14} />} same={() => less('agent', 'model', 'effort')}
+    <Block t="New tasks" note="Only for this project">
+      <Line r={{ t: 'Start with', note: o.agent ? 'The agent and model, only here' : general ? `Now ${general}, as everywhere` : 'The agent and model', icon: 'chat', ui: <Choice label="Start with" value={o.agent && m ? `${agentName(o.agent)}, ${m.name}` : ''} lead={o.agent && <AgentLogo a={o.agent} z={14} />} same={() => less('agent', 'model', 'effort')}
         items={there.flatMap((a) => a.models.map((x) => ({ t: x.name, sub: agentName(a.kind), radio: true, on: o.agent === a.kind && m?.id === x.id, do: () => put({ agent: a.kind, model: x.id, effort: null }) })))} /> }} />
-      {there.filter((a) => a.accounts?.length).map((a) => <Line key={a.kind} r={{ t: `Account for ${agentName(a.kind)}`, note: 'tasks that are there already keep theirs', icon: 'people', ui: <Account a={a} project={id} /> }} />)}
+      {there.filter((a) => a.accounts?.length).map((a) => <Line key={a.kind} r={{ t: `Account for ${agentName(a.kind)}`, note: 'Tasks that are there already keep theirs', icon: 'people', ui: <Account a={a} project={id} /> }} />)}
       <Line r={{ t: 'How much it may decide', icon: 'shield', ui: <Choice label="How much it may decide" value={o.setting ? settingName[o.setting] : ''} same={() => less('setting')}
         items={modes.map((s) => ({ t: settingName[s], radio: true, on: o.setting === s, do: () => put({ setting: s }) }))} /> }} />
       <Line r={{ t: 'Rules', note: ruleNote || undefined, icon: 'note', ui: <B k="gho" className="end-b" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={rules}>Open</B> }} />
@@ -93,7 +97,7 @@ function Hub({ id, small }: { id: Id; small?: boolean }) {
   useSignal(sHub); useEffect(() => { if (!hubs.has(id)) void readHub(id, 'pulls', 'kept') }, [id])
   const g = hubs.get(id), none = g?.problem?.kind === 'github_none' || (g && !g.repo)
   if (small) return g?.repo ? <span><GhLogo z={12} />{g.repo}</span> : null
-  return <Line r={{ t: 'GitHub', icon: <span className="pro-gh"><GhLogo z={16} /></span>, note: !g ? 'Not looked at yet' : none ? 'this folder isn’t on GitHub' : g.problem ? g.problem.text : `${g.can_write ? 'you can push and merge' : 'you can read, not push'}${g.me ? `, as ${g.me}` : ''}`,
+  return <Line r={{ t: 'GitHub', icon: <span className="pro-gh"><GhLogo z={16} /></span>, note: !g ? 'Not looked at yet' : none ? 'This folder isn’t on GitHub' : g.problem ? g.problem.text : `${g.can_write ? 'You can push and merge' : 'You can read, not push'}${g.me ? `, as ${g.me}` : ''}`,
     ui: g?.repo && g.url ? <B k="gho" className="end-b" icon="external-link" onClick={() => void shell()?.openUrl(g.url!)}>{g.repo}</B> : undefined }} />
 }
 
@@ -118,7 +122,6 @@ function Remove({ p, tasks, leave }: { p: P; tasks: number; leave: () => void })
     say(`${p.name} is off the list${tasks ? `, with ${count(tasks, 'task')}` : ''}. The folder stays`, { undo: () => void ask({ cmd: 'project.add', args: { folder: p.folder } }).catch((e: Problem) => say(e.text)) })
   }
   return <section className={cx('pro-danger', sure && 'sure')} aria-label="Remove">
-    <span className="pro-danger-i"><Pic n="trash" z={18} /></span>
     <div><b>Remove from Savrion</b><p>{sure ? `${shownName(p.name)} and ${tasks ? count(tasks, 'task') : 'its tasks'} leave the list. Your folder, its branches and the chats in it stay, and Undo brings it back.` : 'Your folder, branches and chats stay where they are.'}</p></div>
     {sure ? <span className="pro-danger-b"><B k="gho" onClick={() => setSure(false)}>Cancel</B><B className="red" off={busy} onClick={() => void remove()}>{busy ? 'Removing' : `Remove ${shownName(p.name)}`}</B></span> : <B k="gho" onClick={() => setSure(true)}>Remove…</B>}
   </section>

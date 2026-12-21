@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { part } from './part'
 import type { Setting } from './types'
 
-export const icons = { on_its_own: 'compass', automatic: 'shield-check', ask_me: 'hand', plan_first: 'list-checks' } as const
+export const icons = { on_its_own: 'shield-alert', automatic: 'shield-check', ask_me: 'hand', plan_first: 'list-checks' } as const
 export const modes = Object.keys(icons) as Setting[]
 
 /// The menu itself is read right after the first screen.

@@ -54,15 +54,16 @@ export default [
     await t.wait(() => t.events().some((e) => e.type === 'step.started'), 'the agent works', 30_000)
     await t.click('button.send.stop[aria-label="Stop"]')
     await t.wait(() => t.events().some((e) => e.type === 'turn.stopped'), 'the turn stopped')
-    await t.until(`[...document.querySelectorAll('section.card h2')].some((h) => h.innerText.startsWith('You stopped'))`, 'the card says so')
-    await t.until(`!!${t.find('section.card button', 'Continue')}`, 'it can go on')
+    // A stop is one quiet row above the box, named by what happened.
+    await t.until(`[...document.querySelectorAll('.halt-r')].some((r) => r.checkVisibility() && (r.ariaLabel ?? '').startsWith('You stopped'))`, 'the row says so')
+    await t.until(`!!${t.find('.halt-r button', 'Continue')}`, 'it can go on')
     // Nothing more happens after Stop.
     const n = t.events().length; await sleep(2500)
     assert.equal(t.events().length, n, 'nothing after the stop: ' + str(t.events().slice(n).map((e) => e.type)))
     assert.ok(!t.events().some((e) => e.type === 'turn.done'))
     assert.doesNotMatch(readFileSync(join(dir, 'src/cart.js'), 'utf8'), /item\.price \* item\.quantity/, 'the edit never came')
     // Continue goes on where it was.
-    await sleep(700); await t.click('section.card button', 'Continue')
+    await sleep(700); await t.click('.halt-r button', 'Continue')
     await t.wait(() => t.events().some((e) => e.type === 'turn.done'), 'it finished after Continue', 60_000)
   }, { env: { SAVRION_FAKE_SPEED: '1' } }],
 

@@ -7,7 +7,7 @@ import { type Choice, ModelMenu } from './composer'
 import { afterPlan, firstMode } from './first'
 import { TitleBar } from './frame'
 import { AgentLogo, B, count, cx, Icon, Mark, Menu, type MenuItem, Pick, Ring, usePop } from './kit/kit'
-import { PlanetButton } from './kit/planet'
+import { SendButton } from './kit/planet'
 import { icons, ModeMenu } from './mode'
 import { type Picture, Pic } from './colour'
 import { Seg, Switch } from './setkit'
@@ -119,7 +119,7 @@ export function Fresh() {
     <div className="body"><div className="au au-new" data-part="autos"><div className="au-in">
       <h1>What should happen by itself?</h1>
       <div className="au-ask"><textarea ref={el} rows={1} dir="auto" aria-label="What should happen by itself?" placeholder="Every Friday at four, write down what we merged this week" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
-        <div><Agent c={c} set={(x) => setC({ ...c, ...x })} /><Projects id={p?.id ?? ''} set={setPid} /><span className="au-go"><PlanetButton run={false} full={!!text.trim()} onClick={send} /></span></div></div>
+        <div><Agent c={c} set={(x) => setC({ ...c, ...x })} /><Projects id={p?.id ?? ''} set={setPid} /><span className="au-go"><SendButton run={false} full={!!text.trim()} onClick={send} /></span></div></div>
       <p className="au-hint">Next you see when it starts and what it may do. Nothing starts before you switch it on.</p>
       <section className="au-ideas" aria-label="Or start from one of these"><h2>Or start from one of these</h2>
         {ideas.map((i) => <div key={i.t} className="au-i">{i.art in art ? <Art n={i.art as keyof typeof art} /> : <Pic n={i.art as Picture} z={24} />}<span><b>{i.t}</b><small>{i.sub}</small></span><span className="au-st"><StartsIcon s={i.starts} /><span title={whole(i.starts)}>{whole(i.starts)}</span></span><B aria-label={`Use this: ${i.t}`} onClick={() => make({ name: i.t, text: i.text, starts: i.starts })}>Use this</B></div>)}

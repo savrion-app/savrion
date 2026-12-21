@@ -40,7 +40,7 @@ await withEdge(async (p) => {
   const selected = () => text('.model[role=option][aria-selected=true] b')
   const initial = await selected()
   await named('.model[role=option]', 'Client only')
-  const chosen = await selected(), efforts = await text('.bar-l'), label = await text('[aria-label^="Model:"]')
+  const chosen = await selected(), efforts = await text('.effort-s'), label = await p.run(() => document.querySelector('[aria-label^="Model:"]').getAttribute('aria-label'))
   await p.key('Escape'); await press('.box textarea'); await p.type('Check the model'); await p.key('Enter')
   await until(p, 'window.started', 'task.start')
   assert.deepEqual(await p.run(() => { const { agent, account, model, effort } = window.started; return { agent, account, model, effort } }), { agent: 'codex', account: 'acc-client', model: 'client-only', effort: 'low' })
@@ -127,7 +127,7 @@ await withEdge(async (p) => {
   assert.deepEqual(await p.run(() => window.starts), [], 'do not send with a substituted effort')
   assert.deepEqual(await destination(), expected)
   await p.run(() => window.refreshClient('ready'))
-  await until(p, `document.querySelector('.start [aria-label^="Model:"]')?.innerText.includes('Client model, extra')`, 'original Client choice')
+  await until(p, `document.querySelector('.start [aria-label^="Model:"]')?.getAttribute('aria-label').includes('Client model, extra')`, 'original Client choice')
   await press('.box textarea'); await p.key('Enter')
   await until(p, 'window.starts.length', 'send to restored account')
   assert.deepEqual(await p.run(() => window.starts.map(({ account, model, effort }) => ({ account, model, effort }))), [expected])
@@ -135,7 +135,7 @@ await withEdge(async (p) => {
 
   // Accounts.
   await box('x=1'); assert.equal(await p.run(() => document.querySelectorAll('.side-b .use').length), 2, 'one ring for each agent')
-  await settings('Agents'); await until(p, `document.querySelectorAll('.acc').length === 2`, 'both agents'); await named('.acc .b', 'Add an account'); await until(p, `document.activeElement?.placeholder === 'Work'`, 'the name'); await p.type('Work'); assert.ok(await p.run(() => [...document.querySelectorAll('.acc-c > span')].every((e) => e.getBoundingClientRect().width > 200)), 'the choices are readable'); await snap('add-account', ['dark'])
+  await settings('Agents'); await until(p, `document.querySelectorAll('.acc').length === 2`, 'both agents'); await press('[aria-label="More for Claude Code"]'); await named('.menu .mi', 'Add an account'); await until(p, `document.activeElement?.placeholder === 'Work'`, 'the name'); await p.type('Work'); assert.ok(await p.run(() => [...document.querySelectorAll('.acc-c > span')].every((e) => e.getBoundingClientRect().width > 200)), 'the choices are readable'); await snap('add-account', ['dark'])
   assert.match(await text('.acc form'), /The sign-in is never shared/); await p.key('Enter'); await until(p, `document.querySelectorAll('[data-account]').length === 2`, 'two accounts')
   assert.match(await text('.acc'), /Usual account[\s\S]*Work[\s\S]*Not signed in/); await named('.acc .b', 'Sign in to Claude'); await sees(/Finish it in your browser/); await sees(/signed in to Claude with Work/)
   await named('.acc > .b', 'Add another'); await p.type('work'); await p.key('Enter'); await sees(/already has this name/); await p.key('Escape'); await wait(100)
@@ -159,7 +159,7 @@ await withEdge(async (p) => {
   await named('.dialog .b', await p.run(() => [...document.querySelectorAll('.dialog .b')].at(-1).innerText.trim())); await sees(new RegExp(`Moved from \\w+ \\(\\w+\\) to\\s+\\w+ \\(${other}\\)`)); did('another account in a chat is a move that says what it does')
 
   // Limits.
-  await box('x=1'); await settings('Usage'); await until(p, `document.querySelector('[aria-label="Your limits"]')`, 'the limits'); assert.match(await text('[aria-label="Your limits"]'), /None\./); assert.doesNotMatch(await text('[aria-label="Your limits"]'), /suggest|recommend/i)
+  await box('x=1'); await settings('Usage'); await until(p, `document.querySelector('[aria-label="Your limits"]')`, 'the limits'); assert.equal(await p.run(() => document.querySelectorAll('[aria-label="Your limits"] .cap').length), 0, 'no limit until you set one'); assert.doesNotMatch(await text('[aria-label="Your limits"]'), /suggest|recommend/i)
   await named('[aria-label="Your limits"] .b', 'Add a limit'); assert.doesNotMatch(await text('.cap-f'), /Money/, 'no money without a key'); assert.doesNotMatch(await text('.cap-f'), /Percent/, 'no percentage of every plan'); await p.type('200,000'); await p.key('Enter'); await until(p, `document.querySelector('[data-cap]')`, 'the limit'); assert.match(await text('[data-cap]'), /Every agent, 200,000 tokens a day/)
   await press('[data-cap] [aria-label^=Change]'); await press('.cap-f [aria-label^=For]'); await named('.menu .mi', 'Claude'); await named('.cap-f [role=radio]', 'Percent'); await p.run(() => document.querySelector('.cap-f input').focus()); await p.type('80'); await p.key('Enter'); await until(p, `/Claude, 80% of the plan \\(5 hours\\)/.test(document.querySelector('[data-cap]')?.innerText ?? '')`, 'the new one')
   await press('[data-cap] [aria-label^=Remove]'); await until(p, `!document.querySelector('[data-cap]')`, 'gone'); await named('.toast .b, .toast button', 'Undo'); await until(p, `document.querySelector('[data-cap]')`, 'back'); did('a limit is set, changed and removed, and only what is known is offered')
@@ -172,7 +172,7 @@ await withEdge(async (p) => {
   await press('.bro-a .b'); await until(p, `document.querySelectorAll('.bro-l li').length === 4`, 'the list'); await sees(/not other files that those load/); assert.ok(await p.run(() => { const r = [...document.querySelectorAll('.mode-l')].map((e) => e.getBoundingClientRect()); return r.every((x, i) => !i || x.top >= r[i - 1].bottom) }), 'also behind the list'); assert.match(await text('.bro'), /node scripts\/db\.js --read-only[\s\S]*DATABASE_URL[\s\S]*git log --oneline/); await snap('brings')
   await p.run(() => document.querySelector('.bro-l input').click()); await wait(80); await named('.bro .acts .b', 'Use these 3'); await until(p, `!document.querySelector('.bro-a') && !document.querySelector('.bro')`, 'the answer is kept')
   await settings('Plugins'); await until(p, `document.querySelector('.pl-screen .pl')`, 'the plugins'); await press('[aria-label^="Where the switches count"]'); await named('.menu .mi', 'tidepool'); await until(p, `document.querySelector('[data-plug="server:shop-db"]')`, 'the server'); assert.match(await text('[data-plug="server:shop-db"]'), /You said no/); assert.ok(await p.run(() => !!document.querySelector('[data-plug="skill:orders"] [role=switch]')))
-  await press('[data-plug="server:shop-db"] .pl-open'); await until(p, `document.querySelector('.pl-det')`, 'its page'); await named('[data-plug="server:shop-db"] .b', 'Look at it'); await until(p, `document.querySelectorAll('.bro-l li').length === 4`, 'all of them'); await p.run(() => document.querySelector('.bro-l input').click()); await wait(80); await named('.bro .acts .b', 'Use all 4'); await until(p, `document.querySelector('[data-plug="server:shop-db"] [role=switch]')`, 'it has a switch now'); did('a project is asked once, and the Plugins page changes the answer')
+  await press('[data-plug="server:shop-db"] .pl-open'); await until(p, `document.querySelector('.pl-det')`, 'its page'); await named('.pl-det .pl-ln.to', 'What this project brings'); await until(p, `document.querySelectorAll('.bro-l li').length === 4`, 'all of them'); await p.run(() => document.querySelector('.bro-l input').click()); await wait(80); await named('.bro .acts .b', 'Use all 4'); await until(p, `document.querySelector('[data-plug="server:shop-db"] [aria-label="Turn off shop-db in tidepool"]')`, 'it is on now, with its switch'); did('a project is asked once, and the Plugins page changes the answer')
   await box('brought'); await press('[aria-label^=Folder]'); await named('.menu .mi', 'tidepool'); await sees(/1 skill of this project changed since your yes\. Use it like this\?/); did('only what changed asks again')
 
   for (const w of [1000, 480]) {

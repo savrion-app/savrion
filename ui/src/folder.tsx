@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { tell, useOnce } from './ask'
 import { pic, showPictures, shows, Thumb } from './files'
-import { agentName, ask, busy, chatOf, shell, world } from './store'
+import { agentName, ask, busy, chatOf, shell, useSignal, world } from './store'
 import { B, base, clock, count, cx, Dialog, fileIcon, Icon, Menu, type MenuItem, Pm } from './kit/kit'
 import { useFiles } from './panel'
 import { Path } from './row-tools'
@@ -170,7 +170,9 @@ function ToGitHub({ task, off }: { task: Task; off: boolean }) {
   return <B k="gho" off={off} title={off ? `You can send it as soon as ${agentName(task.agent)} is done` : undefined} onClick={() => go(sent ? { at: 'pull', project: task.project, number: open! } : { at: 'send', task: task.id })}>{open === null ? 'Pull request' : sent ? `Pull request #${open}` : `Push to #${open}`}</B>
 }
 export function DirectActs({ task }: { task: Task }) {
-  const on = busy(task) || task.state === 'question', git = task.works === 'folder' && world.projects.get(task.project)?.base, last = chatOf(task).events.findLast((e) => e.type === 'commit.done' || e.type === 'turn.done' || e.type === 'files.undone')
+  // The commit status follows the chat: a commit comes in as one of its events.
+  const chat = chatOf(task); useSignal(chat.signal)
+  const on = busy(task) || task.state === 'question', git = task.works === 'folder' && world.projects.get(task.project)?.base, last = chat.events.findLast((e) => e.type === 'commit.done' || e.type === 'turn.done' || e.type === 'files.undone')
   return <><B icon="undo-2" off={on} title={on ? `You can undo it as soon as ${agentName(task.agent)} is done` : undefined} onClick={() => undoWork(task)}>Undo everything</B>
     {git && last?.type !== 'commit.done' && <B k="gho" icon="git-commit" off={on} onClick={() => openCommit(task)}>Commit</B>}
     {git && <ToGitHub task={task} off={on} />}

@@ -44,7 +44,9 @@ await withEdge(async p => {
             const version = document.querySelector('.set-page .ln-t:has([role=status])')
             if (!version || version.getBoundingClientRect().left - version.previousElementSibling.getBoundingClientRect().right > 18) issues.push('version detached from logo')
             const header = document.querySelector('.set-general > [aria-label=Updates]')
-            const area = document.querySelector('.set-general').getBoundingClientRect()
+            // The column's own width, without the side room where ghost buttons reach past the text.
+            const column = document.querySelector('.set-general'), room = parseFloat(getComputedStyle(column).paddingLeft) + parseFloat(getComputedStyle(column).paddingRight)
+            const area = { width: column.getBoundingClientRect().width - room }
             const blocks = [...document.querySelectorAll('.set-general .block')].map(e => e.getAttribute('aria-label'))
             if (blocks.join('|') !== 'The app|Opens in|Notifications') issues.push('wrong groups ' + blocks)
             if (!header || header.getBoundingClientRect().width < area.width - 1 ||

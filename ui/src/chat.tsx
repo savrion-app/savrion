@@ -1,13 +1,11 @@
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SetupCard } from './setup-open'
-import { type Asking, canUndo, doingOf, HaltCard, inline, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useLeft, useOnce } from './ask'
+import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
 import { type Choice, Composer } from './composer'
-import { B, Dialog, Icon, Mark, Ring, took } from './kit/kit'
+import { B, Dialog, Icon } from './kit/kit'
 import { Details, Panel, useOpened } from './panel'
-import { noteOf, stopLines } from './rows'
-import { Timer } from './row-tools'
-import { movingWhen } from './usage'
-import { agentName, busy, type Chat, chatOf, stoppable, drop, useSignal, useTask } from './store'
+import { type Row, stopLines } from './rows'
+import { agentName, busy, type Chat, chatOf, stoppable, drop, useTask } from './store'
 import { intoOf } from './tasks'
 import { useSettings } from './theme'
 import { Beside } from './where'
@@ -19,9 +17,13 @@ import type { Problem, Question, Task } from './types'
 import { going } from './going'
 import { Checking } from './start-recovery'
 import { ToastSlot } from './frame'
-import { looked, medium, move, readTo, scale, speak, tabs, useCol, useUi } from './ui'
+import { looked, medium, readTo, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
+// The line of what the agent does, its list of steps, a move that waits and the sheet over the panel come in a file of their own:
+// the first screen doesn't need them, and a chat waits for them before it is drawn (`pieces` in main.tsx).
+export const Todo = piece<{ task: Task; chat: Chat }>(() => import('./chat-more').then((m) => m.Todo)), Busy = piece<{ task: Task; chat: Chat }>(() => import('./chat-more').then((m) => m.Busy))
+const Moving = piece<{ task: Task }>(() => import('./chat-more').then((m) => m.Moving)), Sheet = piece<{ children: ReactNode }>(() => import('./chat-more').then((m) => m.Sheet))
 const Clash = part(() => import('./clash').then((m) => m.ClashCard))
 const PutLine = part(() => import('./later').then((m) => m.PutLine)), SubLine = part(() => import('./subagents-line').then((m) => m.SubLine)), Subs = part(() => import('./subagents-panel').then((m) => m.SubsPanel)), SubView = part(() => import('./subagents-panel').then((m) => m.SubView))
 
@@ -48,44 +50,9 @@ function List(props: { chat: Chat; task: Task }) {
 const Brings = lazy(() => import('./brought').then((m) => ({ default: m.BroughtLine })))
 export const firstOf = (t: Task, c: Chat) => (t.setup && c.state === 'ready' && (t.setup.running || t.setup.ask) && !c.rows.list.some((r) => r.k === 'me') ? t.queue[0] ?? null : null)
 /// Between two steps nothing else moves, so this says that the agent is busy.
-function Busy({ task, chat }: { task: Task; chat: Chat }) {
-  useSignal(chat.signal)
-  const left = useLeft(chat.rows.wait?.next ?? undefined)
-  // The steps that get the copy ready tell it themselves.
-  if (!busy(task) || task.setup?.running) return null
-  const l = chat.rows.list.at(-1), it = l?.k === 'work' && l.run ? l.items.at(-1) : null, who = agentName(task.agent), w = chat.rows.wait
-  if (w) return <div className="busy"><Mark s="work" /><span>{who}’s servers don’t answer</span><small>{left > 900 ? `tries again in ${took(left)}` : 'tries again now'}</small></div>
-  // A command that can write waits for this.
-  const k = task.keeping
-  if (k) return <div className="busy"><Mark s="work" /><span>Keeping a copy of your files first{k.of > 0 && `, ${k.done.toLocaleString('en')} of ${k.of.toLocaleString('en')}`}</span></div>
-  if (chat.rows.sums) return <div className="busy"><Mark s="work" /><span>{who} sums up older messages, to make room</span><small><Timer from={task.since} /></small></div>
-  // The agent waits for its subagents, or has answered while they go on: the line about them says it.
-  if (task.subagents > 0 && (l?.k === 'foot' || it?.k === 'helper')) return null
-  const shown = (l?.k === 'say' && l.live) || (it && ((it.k === 'step' || it.k === 'helper') ? it.state === 'run' : it.k === 'think' && it.live))
-  // What it last said it does. A step that runs has its own mark and its own time, so then it's only the words. It stays while the steps of it run, and goes when the turn ends. All of it is in the folded work.
-  const said = task.agent === 'claude' ? noteOf(chat.rows.list) : null
-  if (said) return <div className="busy said">{shown ? <i /> : <Mark s="work" />}<span key={said} dir="auto" title={said}>{inline(said)}</span>{!shown && <small><Timer from={task.since} /></small>}</div>
-  return <div className="busy">{!shown && <><Mark s="work" /><span>{task.state === 'starting' ? `Starting ${who}` : `${who} is thinking`}</span><small><Timer from={task.since} /></small></>}</div>
-}
 /// The list the agent made for itself. One line, and all of it after a click.
-function Todo({ task, chat }: { task: Task; chat: Chat }) {
-  useSignal(chat.signal)
-  const [open, setOpen] = useState(false), all = chat.rows.todo, n = all.filter((x) => x.state === 'done').length
-  if (!busy(task) || all.length < 2 || n === all.length) return null
-  const at = all.find((x) => x.state === 'doing') ?? all.find((x) => x.state === 'open')
-  return <div className="todo">
-    <button type="button" className="line" aria-expanded={open} title={at?.text} onClick={() => setOpen(!open)}><Ring p={(n / all.length) * 100} /><span className="line-t" dir="auto">{at?.text}</span><span className="line-r">{n} of {all.length} done</span><Icon n="chevron-right" z={14} className="tw" /></button>
-    {open && <ol>{all.map((x, i) => <li key={i} className={x.state}>{x.state === 'done' ? <Icon n="check" z={14} /> : x.state === 'doing' ? <Mark s="work" /> : <i />}<span dir="auto">{x.text}</span></li>)}</ol>}
-  </div>
-}
 
 /// A move to another agent that waits: when it happens, and a way to take it back.
-function Moving({ task }: { task: Task }) {
-  const [busy, once] = useOnce(), m = task.moving
-  if (!m) return null
-  const words = `Moves to ${agentName(m.agent)} ${movingWhen(m, task.agent)}`
-  return <div className="queue still"><div className="q held moving"><Icon n="clock" z={13} /><span title={words}>{words}</span><B k="gho" h={24} off={busy} onClick={() => once(() => tell({ cmd: 'task.move.cancel', args: { task: task.id } }))}>Don’t move</B></div></div>
-}
 // A window handover only copies the composer. Keep dirty rows here until their
 // edits are saved, explicitly discarded or recovered after a row replacement.
 export const editing = new Map<object, string>()
@@ -94,7 +61,7 @@ export const editingQueue = (id: string) => {
   return false
 }
 // The messages that wait come in a file of their own, with the other pieces of a chat.
-export const Queue = piece(() => import('./queue').then((m) => m.Queue))
+export const Queue = piece(() => import('./queue').then((m) => m.Queue)), Under = piece(() => import('./queue').then((m) => m.Under))
 export function ChatView({ id }: { id: string }) {
   const now = useTask(id), kept = useRef<Task | null>(null)
   // A card whose file isn't there yet, in the first second or on a slow disk: the chat stays as it was, and then moves once.
@@ -109,14 +76,15 @@ function Open({ task }: { task: Task }) {
   const [sheet, setSheet] = useState(false), [slow, setSlow] = useState(false), file = useOpened(task)
   // A changed setting shows at once. When the engine says no, the old one is back.
   const [want, setWant] = useState<Partial<Choice>>({}), [backing, once] = useOnce()
-  useSignal(chat.signal)
+  const halted = task.state === 'stopped' || task.state === 'failed'
+  // Only what this part draws itself: the rows, the line about the work and the queue listen to every word of an answer themselves.
+  useSyncExternalStore(chat.signal.sub, () => drawnOf(chat, halted, task.state === 'stopped'))
   useEffect(() => { void chat.load(); const t = setTimeout(() => setSlow(true), 300); return () => clearTimeout(t) }, [chat])
   useEffect(() => { const f = () => { if (document.hasFocus()) { readTo(task); if (task.state === 'ready') looked(task) } }; f(); addEventListener('focus', f); return () => removeEventListener('focus', f) }, [task.seq, task.state])
   useEffect(() => setSheet(false), [task.question?.id])
   useEffect(() => { if (!on || task.works !== 'alone' || task.deleted) return; const f = (p: string) => { giveDropped(task, p); return true }; drop.folder = f; return () => { if (drop.folder === f) drop.folder = undefined } }, [on, task.id, task.works, task.deleted])
-  const panel = on && (medium() ? u.over === 'panel' : u.panel), beside = panel && (tabs.of.get(task.id) ?? 'changes') === 'changes', run = busy(task), q = task.question, halted = task.state === 'stopped' || task.state === 'failed'
-  const list = chat.rows.list, last = list.findLast((r) => r.k === 'me'), cut = list.findLast((r) => r.k === 'work')
-  const it = cut?.k === 'work' ? cut.items.findLast((x) => x.k === 'step') : null, doing = it?.k === 'step' && it.state === 'cut' ? doingOf(it.step.kind, it.step.file) : null
+  const panel = on && (medium() ? u.over === 'panel' : u.panel), beside = panel && (tabs.of.get(task.id) ?? 'changes') === 'changes', run = busy(task), q = task.question
+  const list = chat.rows.list, last = list.findLast((r) => r.k === 'me'), doing = halted ? doingNow(list) : null
   const who = agentName(task.agent), asks = q && task.setup?.ask?.question === q.id ? task.setup.ask : null; useGivenOf(q)
   // Right after an answer the card goes, and the chat above would slide down under your mouse, Undo with it.
   // The box keeps the card's height for a moment, so Undo stays where you saw it, and a next card takes that place.
@@ -143,7 +111,8 @@ function Open({ task }: { task: Task }) {
         {chat.state === 'ready' ? <List key={chat.id + scale()} chat={chat} task={task} /> : <div className="chat-mid loading">{chat.problem ? <div className="empty"><p>{chat.problem.text}</p><B onClick={() => void chat.load()}>Try again</B></div> : slow && <div className="ghosts" role="img" aria-label="Loading"><i /><i /><i /></div>}</div>}
         <div className="dock" data-part="box" ref={dock}>
           <ToastSlot />
-          {chat.state === 'ready' && <><Todo task={task} chat={chat} /><Busy task={task} chat={chat} /></>}
+          {/* The agent's own steps stand in the changes when those are open beside the chat; otherwise as one line at the end of it. */}
+          {chat.state === 'ready' && <>{!beside && <Todo task={task} chat={chat} />}<Busy task={task} chat={chat} /></>}
           {!!task.programs?.length && !task.deleted && !task.put.archived && <Suspense fallback={null}><Runs task={task} /></Suspense>}
           {task.subagents > 0 && !task.deleted && <Suspense fallback={null}><SubLine task={task} /></Suspense>}
           {/* With the changes open, the next step stands there. */}
@@ -174,8 +143,9 @@ function Open({ task }: { task: Task }) {
               return !!r
             }}
             stop={() => void tell({ cmd: 'task.stop', args: { task: task.id } })}
+            under={!task.deleted && <Under task={task} />}
             empty={() => api.current?.enter()} arrows={(d) => api.current?.arrows(d) ?? false}
-            last={() => (last?.k === 'me' ? last.text : undefined)} />}
+            last={() => { const l = chat.rows.list.findLast((r) => r.k === 'me'); return l?.k === 'me' ? l.text : undefined }} />}
         </div>
       </div>}
       {!right && side}
@@ -183,18 +153,15 @@ function Open({ task }: { task: Task }) {
     </>
   )
 }
+/// What was cut off when the work stopped.
+const doingNow = (list: Row[]) => { const cut = list.findLast((r) => r.k === 'work'), it = cut?.k === 'work' ? cut.items.findLast((x) => x.k === 'step') : null; return it?.k === 'step' && it.state === 'cut' ? doingOf(it.step.kind, it.step.file) : null }
+/// Everything of the chat that the open task draws outside of its rows. The same text means nothing to draw again, also while an answer streams in.
+function drawnOf(chat: Chat, halted: boolean, stopped: boolean) {
+  const base = `${chat.state}\n${chat.problem?.text ?? ''}`
+  if (!halted || chat.state !== 'ready') return base
+  const list = chat.rows.list, last = list.findLast((r) => r.k === 'me')
+  return JSON.stringify([base, last?.key, last?.k === 'me' ? last.commit : null, doingNow(list), chat.rows.stopped, stopped ? list.slice(stopLines(list)).map((r) => r.key) : null])
+}
 /// A question with several parts: which one is open changes what typed words mean.
 const none: Question = { id: '', kind: 'choice', asked: '', parts: [], step: null, steps: [] }
 const useGivenOf = (q: Question | null) => void useGiven(q ?? none)
-function Sheet({ children }: { children: ReactNode }) {
-  const el = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => { move(el.current, [{ opacity: 0, transform: 'translateY(24px)' }, {}], 260) }, [])
-  // It starts right under the head of the panel, so that no half line of the changes peeks out above it.
-  useLayoutEffect(() => {
-    const s = el.current, p = s?.parentElement, h = p?.querySelector<HTMLElement>(':scope > .panel-h')
-    if (!s || !h || p!.classList.contains('bare-p')) return
-    const fit = () => { s.style.top = `${h.offsetTop + h.offsetHeight + 4}px` }
-    fit(); const o = new ResizeObserver(fit); o.observe(h); return () => o.disconnect()
-  }, [])
-  return <div className="sheet" ref={el}>{children}</div>
-}

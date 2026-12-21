@@ -5,7 +5,7 @@ import { until, withEdge } from './edge.mjs'
 await withEdge(async p => {
   await p.size(1440, 900)
   const focus = () => p.run(() => document.querySelector('.start .box textarea').focus())
-  const modeLabel = () => p.run(() => document.querySelector('.box [aria-label^="Setting:"]').getAttribute('aria-label'))
+  const modeLabel = () => p.run(() => 'Setting: ' + document.querySelector('.box [data-shot=pick]').getAttribute('aria-label').split('Setting: ')[1])
   for (const reload of [false, true]) {
     await p.open('?full&still&accounts&copies')
     await until(p, () => document.querySelector('[aria-label="Folder: tidepool"]'), 'original folder')
@@ -17,7 +17,7 @@ await withEdge(async p => {
       localStorage['mode-told'] = 'true'
     })
     await p.open('?full&still&accounts&copies&keep', true)
-    await until(p, () => document.querySelector('[aria-label="Setting: Ask me"]'), 'project overrides global Full access')
+    await until(p, () => document.querySelector('.box [aria-label$="Setting: Ask me"]'), 'project overrides global Full access')
     await p.run(() => document.querySelector('.box [aria-label^="Model:"]').click())
     await until(p, () => document.querySelector('[data-account=acc-work]'), 'Work account')
     await p.run(() => document.querySelector('[data-account=acc-work]').click())

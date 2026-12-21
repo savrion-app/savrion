@@ -7,6 +7,8 @@ import { until, withEdge } from './edge.mjs'
 // has a value and responds to keys. Check the actual track and thumb pixels.
 async function thumb(p, theme) {
   const clip = await p.run(() => {
+    // The page is taller than the window: look at the slider where it is shown.
+    document.querySelector('.glass-r input').scrollIntoView({ block: 'center' })
     const { x, y, width, height } = document.querySelector('.glass-r input').getBoundingClientRect()
     return { x, y, width, height, scale: 1 }
   })

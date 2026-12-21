@@ -36,20 +36,21 @@ export default [
 
   ['ACP agent that refuses an asking mode is not sent anything', async (t) => {
     await t.until(`!!document.querySelector('[aria-label^="Model:"]')`, 'the model choice')
-    await t.until(`[...document.querySelectorAll('.fr')].some((e) => e.innerText.includes('Pretend'))`, 'the pretend ACP agent is ready', 30_000)
-    // Its models come once it started; the menu can open before that.
+    // Its models come once it started; the menu can open before that, so it is tried for up to half a minute.
     for (let i = 0; ; i++) {
       await t.click('[aria-label^="Model:"]')
-      try { await t.click('.menu.models [role=option]', 'Small one', 4000); break } catch (e) { if (i === 4) throw e; await t.key('Escape'); await sleep(1000) }
+      try { await t.click('.menu.models [role=option]', 'Small one', 4000); break } catch (e) { if (i === 6) throw e; await t.key('Escape'); await sleep(1000) }
     }
     await t.until(`document.querySelector('[aria-label^="Model:"]')?.ariaLabel.includes('Small one')`, 'the pretend ACP agent is chosen')
     await t.key('Escape'); await t.until(`!document.querySelector('.menu.models')`, 'the menu closes') // It stays open for the effort.
     await t.mode('Ask me')
     await t.say('echo hello')
-    await t.until(card('Pretend can') + `?.innerText.includes("didn't send your message")`, 'the refusal', 30_000)
+    // A failed task is one quiet row above the box, named by what went wrong.
+    await t.until(`[...document.querySelectorAll('.halt-r')].some((r) => r.checkVisibility() && (r.ariaLabel ?? '').startsWith('Pretend can') && r.innerText.includes("didn't send your message"))`, 'the refusal', 30_000)
     // The task failed with that reason, and the message waits in the queue: it is not in the chat.
     await t.wait(() => /can't be set to ask before each step/.test(readFileSync(join(t.data, 'list.jsonl'), 'utf8')), 'the task failed with the reason')
-    await t.until(`document.body.innerText.includes('1 queued message')`, 'the message waits')
+    // One message waits: the folded queue counts it, or the stop row says it is read first.
+    await t.until(`document.body.innerText.includes('1 queued message') || [...document.querySelectorAll('.halt-r')].some((r) => r.innerText.includes('reads your waiting message first'))`, 'the message waits')
     const ev = t.events()
     assert.ok(!ev.some((e) => e.type === 'message.user' || e.type === 'message.agent' || e.type.startsWith('step.')), 'nothing was sent or ran: ' + str(ev.map((e) => e.type)))
     // It keeps its own record of what it was told: no message arrived.

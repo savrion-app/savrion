@@ -91,6 +91,11 @@ if (on('fake')) { for (const a of agents) a.limits = []; agents.unshift({ kind: 
 if (on('key') || on('keyonly')) agents.find((a) => a.kind === 'claude')!.key = { plan: on('key'), used: !on('key'), chosen: false }
 if (on('oldagent')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: '2.1.100', old: 'claude update' })
 if (on('codexout')) agents.find((a) => a.kind === 'codex')!.signed_in = false
+// Someone with ChatGPT and no Claude: `noclaude` (Claude Code not installed), `claudeout` (installed, signed out).
+// `onlyother`: neither Claude Code nor Codex, only one other agent (Gemini CLI) that is ready.
+if (on('noclaude') || on('onlyother')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: null, found: false, signed_in: null, models: [], limits: [] })
+if (on('claudeout')) agents.find((a) => a.kind === 'claude')!.signed_in = false
+if (on('onlyother')) { Object.assign(agents.find((a) => a.kind === 'codex')!, { version: null, found: false, signed_in: null, models: [], limits: [] }); agents.push(acp('acp:gemini', 'Gemini CLI', 'gemini --acp', { version: '0.42.0', signed_in: true, models: [{ id: 'gemini-3-pro', name: 'Gemini 3 Pro', efforts: [], default: true }, { id: 'gemini-3-flash', name: 'Gemini 3 Flash', efforts: [], default: false }] }, { on: true })) }
 if (on('signedout') || on('signedno') || on('signcode')) { agents.splice(1); agents[0].signed_in = false }
 /// Tries to hide its real work: far down, at the end of a long line, and with a sign that turns the text around.
 const odd = 'echo ready' + '\n'.repeat(30) + 'echo ' + ' '.repeat(900) + Array.from({ length: 60 }, (_, i) => `file${i}.txt`).join(' ') + '; rm -rf \u202e/gpj.daol ~\u200b'
@@ -733,6 +738,14 @@ export function demo(): Link {
   Object.assign(window, {
     savrionDemo: {
       state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
+      /// For test/smooth.mjs: the task writes `text` as an answer, `size` letters every `ms`, as a busy agent would.
+      stream: async (title: string, text: string, size = 6, ms = 16) => {
+        const t = world.tasks.find((x) => x.title.startsWith(title))!, i = id('m'), began = Date.now()
+        me(t, 'Write it all out, with the code.'); set(t, { state: 'working' })
+        for (let p = 0; p < text.length; p += size) { changes({ is: 'delta', task: t.id, chat: t.chat, id: i, kind: 'text', add: text.slice(p, p + size) }); await new Promise((r) => setTimeout(r, ms)) }
+        ev(t, { type: 'message.agent', data: { id: i, text } }); ev(t, { type: 'turn.done', data: { ms: Date.now() - began, lines: lines(t) } }); set(t, { state: 'answered' })
+        return Math.ceil(text.length / size)
+      },
       sneak: (title: string, path: string) => {
         const t = world.tasks.find((x) => x.title.startsWith(title))!
         files.set(t.id, files.get(t.id)!.map((f) => (f.path === path ? { ...f, added: f.added + 1, diff: f.diff.replace(/\n$/, '') + '\n+// added while you looked' } : f))); sneaked.set(t.id, [...(sneaked.get(t.id) ?? []), path])

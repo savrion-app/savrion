@@ -29,7 +29,7 @@ export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light
           `radial-gradient(ellipse ${px(150)} ${px(74)} at ${sx + 34 * k + 240}px ${sy + 240}px, ${v('m', .27)}, ${v('m', .13)} 34%, ${v('m', .05)} 68%, transparent)`,
           `radial-gradient(ellipse ${px(270)} ${px(128)} at ${sx + 240}px ${sy + 240}px, ${v('b', .46)}, ${v('c', .33)} 20%, ${v('c', .17)} 42%, ${v('d', .075)} 64%, ${v('e', .02)} 84%, transparent)`,
           `radial-gradient(ellipse ${px(420)} ${px(150)} at ${sx - 120 * k + 240}px ${sy + 14 * k + 240}px, ${v('i', .3)}, ${v('i', .15)} 34%, ${v('i', .05)} 64%, transparent)`].join(', ') }} />
-        <div style={{ left: sx - 110 * k, top: sy - 46 * k, width: 220 * k, height: 92 * k, background: `radial-gradient(ellipse 30% 50% at 50% 50%, ${v('a', .34)}, ${v('b', .13)} 42%, transparent)` }} />
+        <div className="sun" style={{ left: sx - 110 * k, top: sy - 46 * k, width: 220 * k, height: 92 * k, background: `radial-gradient(ellipse 30% 50% at 50% 50%, ${v('a', .34)}, ${v('b', .13)} 42%, transparent)` }} />
         <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
           <defs>
             {grad('a', 300, [[0, c.hot, 1], [.12, rgb('a'), 1], [.32, rgb('b'), .95], [.58, rgb('c'), .6], [.82, rgb('d'), .25], [1, rgb('e'), 0]])}
@@ -50,20 +50,14 @@ export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light
   )
 })
 
-/// The send button. A particle goes round while an agent works. Without text it stops the agent.
+/// The send button: a plain round disc. Grey while the box is empty, bright once there is something to send, and a square to
+/// stop the agent when the box is empty while it works. What runs shows in the sidebar, so the button itself doesn't move.
 /// `quiet`: a card above has the bright button, so Stop stays grey.
-export const PlanetButton = ({ run, halts = run, full, quiet, onClick }: { run: boolean; halts?: boolean; full: boolean; quiet?: boolean; onClick: () => void }) => {
+export const SendButton = ({ run, halts = run, full, quiet, onClick }: { run: boolean; halts?: boolean; full: boolean; quiet?: boolean; onClick: () => void }) => {
   const stop = halts && !full
   return (
     <button type="button" className={`send${run ? ' run' : ''}${full ? ' full' : ''}${stop ? ' stop' : ''}${quiet && stop ? ' quiet' : ''}`} aria-label={stop ? 'Stop' : 'Send'} title={stop ? 'Stop, Esc' : 'Send, Enter'} aria-disabled={(!halts && !full) || undefined} onClick={onClick}>
-      <svg aria-hidden width="40" height="40" viewBox="0 0 40 40" fill="none">
-        <defs><radialGradient id="sendg" gradientUnits="userSpaceOnUse" cx="28" cy="8" r="30"><stop offset="0" stopColor="var(--logo-1)" /><stop offset=".42" stopColor="var(--logo-2)" /><stop offset="1" stopColor="var(--on-0)" /></radialGradient></defs>
-        <circle className="s-ring" cx="20" cy="20" r="18.7" stroke="var(--l2)" strokeWidth="1.2" />
-        <circle cx="20" cy="20" r="15.5" fill="var(--f)" /><circle className="s-disc" cx="20" cy="20" r="15.5" fill="url(#sendg)" />
-        <path className="s-arrow" d="M20 26v-11.6M14.6 19.4L20 14l5.4 5.4" stroke="var(--ink)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
-        <rect className="s-sq" x="14.5" y="14.5" width="11" height="11" rx="2.8" fill="var(--ink)" />
-        <g className="s-dot"><circle cx="20" cy="1.3" r="2.3" fill="var(--ion)" /></g>
-      </svg>
+      <svg aria-hidden width="16rem" height="16rem" viewBox="0 0 16 16" fill="none">{stop ? <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" /> : <path d="M8 13V3.5M3.8 7.6 8 3.4l4.2 4.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}</svg>
     </button>
   )
 }

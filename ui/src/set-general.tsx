@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Block, Line, Select, Switch } from './setkit'
-import { Pic } from './colour'
-import { B, count, Icon, Mark, Meter } from './kit/kit'
+import { B, count, Icon } from './kit/kit'
 import { bytes, useAsk } from './setdata'
 import { keep, shell } from './store'
 import { setStartup, useStartup } from './startup'
@@ -17,13 +16,13 @@ export function General() {
   const on = useStartup()
   return <div className="set-in set-general">
     <UpdateHeader />
-    <Block t="The app" note="How Savrion runs on this computer">
-      <Line r={{ t: startupLabel(), icon: 'window', note: on === null ? 'Unavailable on this computer' : on === undefined ? 'Checking availability…' : 'Quietly in the tray, so automations can run on time',
+    <Block t="The app">
+      <Line r={{ t: startupLabel(), note: on === null ? 'Unavailable on this computer' : on === undefined ? 'Checking availability…' : 'Quietly in the tray, so automations can run on time',
         ui: on === null || on === undefined ? null : <Switch label={startupLabel()} on={on} set={(x) => void setStartup(x)} /> }} />
       <StayAwake />
       <UpdatePreference />
     </Block>
-    <Block t="Opens in" note="Where your work goes and opens"><Editor /><Copies /></Block>
+    <Block t="Opens in"><Editor /><Copies /></Block>
     <NotificationSounds />
   </div>
 }
@@ -32,19 +31,12 @@ export function General() {
 function Copies() {
   const { data } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), d = data?.storage
   if (!d) return null
-  const mine = d.copies.reduce((n, c) => n + c.size, 0), used = d.size > 0 ? ((d.size - d.free) / d.size) * 100 : 0, tight = d.size > 0 && d.free < d.size * 0.1
-  return <Line r={{ t: 'Copies of the code', icon: 'folder', note: `${count(d.copies.length, 'copy', 'copies')}, ${bytes(mine)}. ${bytes(d.free)} free on this drive`,
-    ui: <span className="gen-copies" title={d.folder}>{d.size > 0 && <><Meter p={used} z={16} tone={tight ? 'soon' : ''} /><small>Drive {Math.round(used)}% full</small></>}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />
+  const mine = d.copies.reduce((n, c) => n + c.size, 0), used = d.size > 0 ? ((d.size - d.free) / d.size) * 100 : 0
+  return <Line r={{ t: 'Copies of the code', note: `${count(d.copies.length, 'copy', 'copies')}, ${bytes(mine)}. ${bytes(d.free)} free on this drive${d.size > 0 ? `, which is ${Math.round(used)}% full` : ''}`,
+    ui: <span className="gen-copies" title={d.folder}><B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />
 }
 
 const soundChange = 'notification-sounds-changed'
-const soundIcons = {
-  asked: <Mark s="ask" z={16} />,
-  done: <Mark s="ready" z={16} />,
-  failed: <Mark s="fail" z={16} />,
-  automation: <Pic n="bolt" z={16} />,
-  tray: <Pic n="window" z={16} />,
-}
 function NotificationSounds() {
   const [on, setOn] = useState<SoundChoices | null>(null), saving = useRef(false), revision = useRef(0)
   const sounds = shell()?.notificationSounds
@@ -85,11 +77,11 @@ function NotificationSounds() {
       try { const latest = await sounds(); if (request === revision.current) show(latest) } catch { /* Keep the last confirmed settings. */ }
     } finally { saving.current = false }
   }
-  return <Block t="Notifications" note="What you hear when something happens">
-    <Line r={{ t: 'Notification sounds', icon: 'sound', note: <span id={hint}>Choose which alerts can use the Windows sound. Muting keeps your choices.</span>,
+  return <Block t="Notifications">
+    <Line r={{ t: 'Notification sounds', note: <span id={hint}>Which alerts can use the Windows sound. Muting keeps your choices.</span>,
       ui: <Switch ref={master} describedBy={hint} label="Notification sounds" on={on.enabled} set={(x) => void save('enabled', x)} /> }} />
     {on.enabled && (Object.keys(soundLabels) as (keyof typeof soundLabels)[]).map(key =>
-      <Line key={key} r={{ t: soundLabels[key], icon: <span className="i" aria-hidden style={{ paddingInlineStart: '20rem' }}>{soundIcons[key]}</span>,
+      <Line key={key} r={{ t: soundLabels[key], sub: true,
         note: key === 'tray' && <span id={trayHint}>Only the first time Savrion closes to the tray.</span>,
         ui: <Switch label={soundLabels[key]} describedBy={key === 'tray' ? trayHint : undefined} on={on[key]} set={x => void save(key, x)} /> }} />)}
   </Block>
@@ -103,6 +95,6 @@ function Editor() {
   if (!all) return null
   const now = id === 'windows' ? WINDOWS : (all.find((x) => x[0] === id) ?? all[0])?.[1] ?? WINDOWS
   const set = (name: string) => { const x = all.find((e) => e[1] === name)?.[0] ?? 'windows'; keep.set('editor', x); setId(x) }
-  return <Line r={{ t: 'Open files in', icon: 'code', note: all.length ? 'For the code in a task. Pictures and documents open in their own program' : 'No editor was found here, so Windows chooses',
+  return <Line r={{ t: 'Open files in', note: all.length ? 'For the code in a task. Pictures and documents open in their own program' : 'No editor was found here, so Windows chooses',
     ui: all.length ? <Select label="Open files in" value={now} of={() => [...all.map((x) => x[1]), WINDOWS].map((x) => [x, x])} set={set} /> : null }} />
 }

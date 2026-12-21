@@ -1,11 +1,12 @@
 .side button.nav.use:hover { background: color-mix(in srgb, var(--h) 60%, transparent) }
+/* Sidebar: only values equal to a token are tokens; the 2px gap, 5px padding and 1.35 line height stay as they look now. */
 .side button.nav.use:focus-visible { flex-wrap: wrap; row-gap: 2px; padding-block: 5px }
 .side button.nav.use:focus-visible > small { display: none }
 .side button.nav.use:focus-visible::after {
   content: attr(title);
   flex: 1 1 100%;
   text-align: left;
-  font-size: 12rem;
+  font-size: var(--fs-1);
   line-height: 1.35;
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -14,3 +15,7 @@
 .side .nav.use:hover .use-peek { display: inline }
 .side .nav.use:hover .use-w { display: none }
 .side .nav.use.unknown > small { color: var(--d) }
+.side .nav.use .use-mark { position: relative; display: inline-grid; place-items: center; flex: none; width: 22rem; height: 22rem; margin-inline: -3px }
+.side .nav.use .use-mark > * { grid-area: 1 / 1 } .side .nav.use .use-mark > .gauge { position: absolute; inset: 0 }
+.side .nav.use.off .use-mark > svg { filter: grayscale(1); opacity: .45 } .side .nav.use.off > span { color: var(--d) } .side .nav.use.off > small { color: var(--s) }
+.side .nav.use.off:hover > small { color: var(--t) }

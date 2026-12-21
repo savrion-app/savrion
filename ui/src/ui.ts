@@ -176,7 +176,13 @@ export function panelWidth(least = PANEL) {
 /// The width of the sidebar is the same sum as sideWidth(), worked out by the browser itself. The browser draws a new window size
 /// before it says so, and a sidebar of the old size then pushed the rest away for a moment, also from under the pointer.
 const sideCss = () => `round(max(220rem, min(${ui.sideW === null ? 'min(296rem, max(236rem, 27vw))' : `${ui.sideW}rem`}, 100vw - 500rem)), 1rem)`
-const shape = () => { document.documentElement.style.setProperty('--k', String(scale())); document.documentElement.style.setProperty('--side', sideCss()); document.documentElement.style.setProperty('--side-k', String(sideWidth() / SIDE)); document.documentElement.dataset.w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'; document.documentElement.toggleAttribute('data-tight', tight()); document.documentElement.toggleAttribute('data-low', innerHeight / scale() < 340); document.documentElement.toggleAttribute('data-short', innerHeight / scale() < 480) }
+// Only what changed is written: writing the same width again still makes the window look at every element (speedD).
+const shape = () => {
+  const r = document.documentElement, put = (k: string, v: unknown) => { v += ''; if (r.style.getPropertyValue(k) !== v) r.style.setProperty(k, v as string) }, w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'
+  put('--k', scale()); put('--side', sideCss()); put('--side-k', sideWidth() / SIDE)
+  if (r.dataset.w != w) r.dataset.w = w
+  r.toggleAttribute('data-tight', tight()); r.toggleAttribute('data-low', innerHeight / scale() < 340); r.toggleAttribute('data-short', innerHeight / scale() < 480)
+}
 shape()
 addEventListener('resize', () => { shape(); if (!medium()) ui.over = null; sUi.fire() })
 export function toggleSide() { if (mine) return; if (narrow()) set('over', ui.over === 'side' ? null : 'side'); else set('side', !ui.side) }
@@ -244,6 +250,8 @@ export const part = () => { const a = document.activeElement; return a && a !== 
 export const act: {
   /// Keeps what stands in the message box, also what is still being added.
   save?: () => Promise<void>
+  /// Sends what stands in the box of a new task, as Enter does.
+  send?: () => void
   answer?: (n: number) => void; stop?: () => void; mode?: () => void; rename?: () => void; focus?: () => void; merge?: () => void
   /// Puts selected text above the message you are writing.
   quote?: (text: string) => void
@@ -284,5 +292,8 @@ export const unread = (t: Task) => !busy(t) && t.state !== 'merging' && !seen.ha
 export function markUnread(t: Task) { seen.all[t.id] = -1; keep.set('seen', seen.all); sTask(t.id).fire(); sAny.fire() }
 export const calm = () => !!document.documentElement.dataset.motion || matchMedia('(prefers-reduced-motion: reduce)').matches
 export const EASE = 'cubic-bezier(.2,.8,.2,1)'
+/// The three durations of all movement, the same as --dur-1, 2 and 3 in tokens.css: quick for hover, press, menus and what closes,
+/// base for panels, pages, tabs and what comes in, slow for what settles or is done.
+export const DUR = { quick: 120, base: 200, slow: 320 } as const
 export const move = (el: Element | null | undefined, f: Keyframe[], duration: number, o: KeyframeAnimationOptions = {}) =>
   el && !calm() ? el.animate(f, { duration, easing: EASE, ...o }) : undefined

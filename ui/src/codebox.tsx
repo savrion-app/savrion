@@ -5,7 +5,7 @@ import { colours, CopyB, Named, opens, placeOf } from './md'
 import { named, type Where } from './path'
 import { shownName } from './shown'
 import { shell } from './store'
-import { move, speak } from './ui'
+import { DUR, move, speak } from './ui'
 import { editAt } from './goto'
 
 /// A block of code in an answer: the file it comes from with Open in your editor and Copy, numbers, + and − lines of a
@@ -26,7 +26,7 @@ export function Code({ text, info }: { text: string; info: string }) {
   const shown = all || !long ? c.lines : c.lines.slice(0, FOLD), hl = colours.paint
   const coloured = useMemo(() => (hl ? hl.lines(shown.map((l) => l.text), c.lang) : null), [hl, c, shown.length])
   // Opening and closing grow from where it was, so the eye can follow. Without motion it is there at once.
-  useLayoutEffect(() => { const b = body.current; if (!from.current || !b) return; const to = b.offsetHeight; move(b, [{ height: from.current + 'px', overflow: 'hidden' }, { height: to + 'px', overflow: 'hidden' }], 260); from.current = 0 }, [all])
+  useLayoutEffect(() => { const b = body.current; if (!from.current || !b) return; const to = b.offsetHeight; move(b, [{ height: from.current + 'px', overflow: 'hidden' }, { height: to + 'px', overflow: 'hidden' }], DUR.slow); from.current = 0 }, [all])
   const fold = () => {
     from.current = body.current?.offsetHeight ?? 0; setAll(!all); speak(all ? 'Folded' : count(n, 'line') + ' shown')
     // Closing a long block from below: its top comes back into sight, and nothing else jumps.

@@ -1,4 +1,2 @@
-/* Keep the last text line inside each preview where the grid first fits four columns. */
-.skins .skin > span { width: 100%; min-height: 74px }
 /* The mark on the split preview sits on its light half in either system theme. */
 .skin .mini.half + .on-it { background: #16171a; color: #fff }

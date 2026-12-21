@@ -1,60 +1,17 @@
-/* The chosen mode and its explanation stay together as the page narrows. */
-.permissions .seg.big {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  width: 100%;
-  padding: 3px;
-  border-radius: calc(10px * var(--rad));
-}
-.permissions .seg.big button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8rem;
-  padding: 4px;
-  min-height: max(34px, 34rem);
-  font-size: 13rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.permissions .seg .i { color: var(--d) }
-.permissions .seg [aria-checked=true] .i { color: inherit }
-.permissions #permission-explainer { margin-top: 8px; color: var(--s) }
-.permissions #permission-explainer:has(strong) {
-  display: flex;
-  align-items: flex-start;
-  gap: 9rem;
-  padding: 10rem 12rem;
-  border-radius: calc(8px * var(--rad));
-  background: var(--r);
-  line-height: 19rem;
-  overflow-wrap: anywhere;
-}
-.permissions #permission-explainer .i { margin-top: 1rem; color: var(--amf) }
-.permissions #permission-explainer strong { display: block; color: var(--t); font-weight: 500 }
-.set-page .permissions .block:is(:first-child, :last-of-type) h2 { font-size: 13rem; letter-spacing: normal }
-.permissions .allow {
-  display: grid;
-  grid-template-columns: 20rem minmax(0, 1fr) auto auto;
-  min-height: calc(40rem + var(--more, 0px));
-}
-.permissions .allow-u { text-align: right }
-.permissions .allow-g h3 { min-height: 28rem; align-items: center }
-.permissions .set-foot { margin-top: 24px; align-items: flex-start }
-.permissions .set-foot .i { margin-top: 2rem }
+/* Settings, Permissions. The four modes fill the column; what the chosen one means stands right under it. */
+.permissions .seg.big { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; padding: 2px; border-radius: var(--rd-2) }
+.permissions .seg.big button { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-1); min-height: max(32px, 32rem); border-radius: calc(var(--rd-2) - 2px); white-space: normal; overflow-wrap: anywhere }
+.permissions .seg .i { color: var(--d) } .permissions .seg [aria-checked=true] .i { color: inherit }
+.permissions #permission-explainer { margin-top: var(--sp-2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
+.permissions #permission-explainer:has(strong) { display: flex; align-items: flex-start; gap: var(--sp-2); overflow-wrap: anywhere }
+.permissions #permission-explainer .i { flex: none; margin-top: 1px; color: var(--amf) }
+.permissions #permission-explainer strong { display: block; color: var(--t); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2) }
 .permissions .ln { flex-wrap: nowrap }
-.permissions .ln-t { min-width: 0; overflow-wrap: anywhere }
-@container set (width < 840rem) {
-  .permissions .allow { grid-template-columns: 20rem minmax(0, 1fr) auto }
-  .permissions .allow-u { grid-column: 2; text-align: left }
-  .permissions .allow .b { grid-column: 3; grid-row: 1 / span 2 }
-}
-@container set (width < 480rem) {
-  .permissions .seg.big { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-}
-@container set (width < 260rem) {
-  .permissions .seg.big { grid-template-columns: minmax(0, 1fr) }
-  .permissions .allow .b { grid-column: 2; grid-row: 3; justify-self: start }
-  .permissions .allow { grid-template-columns: 20rem minmax(0, 1fr) }
-  .permissions .ln { flex-wrap: wrap }
-}
+@container set (width < 480rem) { .permissions .seg.big { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@container set (width < 260rem) { .permissions .seg.big { grid-template-columns: minmax(0, 1fr) } .permissions .ln { flex-wrap: wrap } }
+/* The same quiet switch as on every other page: words only, one fill for the chosen one. */
+.permissions .seg.big { border-radius: var(--rd-1) } .permissions .seg.big button { border-radius: calc(var(--rd-1) - 2px) }
+/* One heading level: the block title is the header, each group is a quiet small label under it. */
+.permissions .allow-g h3 { min-height: 24rem; font-size: var(--fs-1); color: var(--d) } .permissions .allow-g h3 :is(b, .a) { font-weight: var(--fw-1); color: var(--s) } .permissions .allow-g + .allow-g { margin-top: var(--sp-5) }
+/* The warning is one short paragraph: what it means first, the risks right after it. */
+.permissions #permission-explainer strong { display: inline; font-size: var(--fs-1); line-height: inherit } .permissions #permission-explainer > span { display: block }

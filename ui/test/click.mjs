@@ -15,7 +15,7 @@ await withEdge(async (p) => {
   const t0 = Date.now()
   await p.size(1440, 900); await p.open('?empty&copies&speed=4&holdfollowup')
   await until(p, has('What do you want to work on?'), 'the first start')
-  await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('.box')?.innerText.includes('tidepool')`, 'the box') // A folder, and work in its own copy
+  await p.run(() => dropFolder('C:\\Projects\\tidepool')); await until(p, `document.querySelector('[aria-label="Folder: tidepool"]')`, 'the box') // A folder, and work in its own copy
   await until(p, `document.querySelector('textarea')`, 'the message box'); await wait(100)
   await p.type('A parent was charged twice. Find out why and fix it'); await p.key('Enter')
   await until(p, has('1 of 2'), 'the question'); await p.key('Enter'); await wait(200)
@@ -31,10 +31,10 @@ await withEdge(async (p) => {
   await until(p, has('You stopped Claude'), 'stopped'); await wait(700); await p.key('1', { alt: true }); await until(p, `document.querySelector('.nav.task svg[aria-label=Ready]')`, 'ready again', 40_000)
   await p.run(() => document.querySelector('.sum').click()); await until(p, `document.querySelector('.work-in .line')`, 'the steps, opened')
   await p.run(() => document.querySelector('.panel .b.pri').click())
-  await until(p, has('4 files not read yet'), 'the review'); await wait(300)
+  await until(p, has('Read these 4 files'), 'the review'); await wait(300)
   await p.run(() => document.activeElement.blur())
   for (let i = 0; i < 4; i++) { await p.key('e'); await wait(80) }
-  await until(p, `!${has('not read yet')}`, 'all read'); await p.key('M', { ctrl: true, shift: true }); await until(p, has('Nothing is merged yet'), 'the 10 seconds')
+  await until(p, has('All 4 files read'), 'all read'); await p.key('M', { ctrl: true, shift: true }); await until(p, has('Nothing is merged yet'), 'the 10 seconds')
   await p.key('z'); await until(p, `!${has('Nothing is merged yet')}`, 'undone'); await wait(100)
   await p.key('M', { ctrl: true, shift: true }); await until(p, has('Merged into main'), 'merged', 15_000)
   assert.deepEqual(p.errors, [])

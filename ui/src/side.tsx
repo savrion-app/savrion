@@ -2,7 +2,7 @@ import './side-shortcuts.css'
 import { appShortcut, selectMore } from './command'
 import { type KeyboardEvent as Key, memo, type MouseEvent as Click, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { dragChat, SideTop } from './frame'
-import { B, count, cx, Icon, Mark, Menu, type MenuItem } from './kit/kit'
+import { AgentLogo, B, count, cx, Icon, Mark, Menu, type MenuItem } from './kit/kit'
 import { Gauge } from './kit/gauge'
 import { Planet } from './kit/planet'
 import { OverviewNav } from './nav'
@@ -13,11 +13,10 @@ import { markOf, remove, rename } from './tasks'
 import { accountName, eachAccount, rateKey, type Seen } from './accounts'
 import { fullest, limitNow, unknownWhy, usagePeek, usageTitle, useUsageNow } from './usage'
 import { part } from './part'
-import { addProject } from './start'
 import { away, byTop, CHATS, earlierCutoff, groupOf } from './works'
 import { keyOf, listTime, onRight, useSettings } from './theme'
 import type { Id, Project, Task, TaskClash } from './types'
-import { cols, dragEdge, go, isLight, move, narrow, openTask, set, sideWidth, unread, useLayer, useUi, useView, view } from './ui'
+import { cols, dragEdge, DUR, go, isLight, move, narrow, openTask, set, sideWidth, unread, useLayer, useUi, useView, view } from './ui'
 
 const UpdateLine = part(() => import('./update').then((m) => m.UpdateLine))
 const PairNav = part(() => import('./clash').then((m) => m.PairNav)), ClashLine = part(() => import('./clash').then((m) => m.ClashLine))
@@ -113,8 +112,7 @@ function sidebarLines(w: typeof world, groups: Map<Id, Task[]>, off: number, now
   const n = groups.get(EARLIER)!.length, folded = folds.all.has(EARLIER)
   if (n) { out.push({ k: 'fold', key: EARLIER, n, folded }); put(EARLIER, folded) }
   if (off) out.push({ k: 'later', key: LATER, n: off })
-  // Nothing at all yet: the list says so, with the way to begin.
-  if (!out.length && !w.projects.size) out.push({ k: 'none', key: 'none' })
+  // Nothing at all yet: the list stays empty. A folder is chosen in the box, under it.
   return out
 }
 
@@ -168,7 +166,10 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
     const step = (i: number) => Math.floor(i / AHEAD) * AHEAD, from = Math.max(0, step(find(b.scrollTop)) - AHEAD), to = Math.min(n, step(find(b.scrollTop + b.clientHeight)) + 2 * AHEAD)
     if (from !== r.from || to !== r.to) setR({ from, to })
   }
-  useLayoutEffect(() => look.current())
+  // Only when the lines or their range changed: measuring makes the browser lay out the whole window at once, and while an agent
+  // writes the sidebar is drawn again often. A new size of the list (also of the text) and scrolling look by themselves.
+  const looked = useRef<unknown[]>([])
+  useLayoutEffect(() => { const k = [lines, tall, r]; if (k.some((x, i) => x !== looked.current[i])) { looked.current = k; look.current() } })
   useEffect(() => {
     const f = () => look.current(), b = el.current!, ro = new ResizeObserver(f)
     ro.observe(b); b.addEventListener('scroll', f, { passive: true })
@@ -227,7 +228,7 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
       case 'less': return <button type="button" className="nav quiet older less" data-key={l.key} tabIndex={tab ? 0 : -1} title="Fold the older tasks again" onClick={() => { older(OLDER + l.of, false); focus(OLDER + l.of) }}><Icon n="chevron-right" className="tw" /><span>Show only the newest</span></button>
       case 'pins': return <h2><span className="side-p"><span>Pinned</span></span></h2>
       case 'later': return <button type="button" className="nav quiet" data-key={l.key} tabIndex={tab ? 0 : -1} aria-haspopup="dialog" title="Put away, or in the archive" onClick={() => laterBox.open([])}><Icon n="clock" /><span>Later</span><small>{l.n}</small></button>
-      case 'none': return l.key === 'none' ? <NoProjects /> : <p className="none"><span>No tasks yet</span><B k="gho" h={24} icon="plus" tabIndex={-1} onClick={() => go({ at: 'new', project: l.key.slice(4) })}>New task</B></p>
+      case 'none': return <p className="none"><span>No tasks yet</span><B k="gho" h={24} icon="plus" tabIndex={-1} onClick={() => go({ at: 'new', project: l.key.slice(4) })}>New task</B></p>
       case 'fold': return <button type="button" className="nav quiet" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!l.folded} title="Finished on another day, and you looked at it. Write in one and it’s back on top" onClick={() => fold(EARLIER)}><Icon n="chevron-right" className="tw" /><span>Earlier</span><small>{l.n}</small></button>
     }
   }
@@ -245,24 +246,25 @@ function range(to: Id) {
 }
 export const ProjectFilter = part(() => import('./project-filter').then((m) => m.ProjectFilter))
 function Projects() {
-  const w = useWorld()
-  return <nav className="side-l" aria-label="Projects">{!w.projects.size && <NoProjects />}<Suspense fallback={null}><ProjectFilter /></Suspense><Horizon /></nav>
+  return <nav className="side-l" aria-label="Projects"><Suspense fallback={null}><ProjectFilter /></Suspense><Horizon /></nav>
 }
-/// Before the first project: the list says so, with the way to add one.
-const NoProjects = () => <p className="none"><span>No projects yet</span><B k="gho" h={24} icon="folder" onClick={() => void addProject().then((x) => x && go({ at: 'new', project: x.id }))}>Choose a folder</B></p>
 /// How much of a plan is used, as a gauge, and only what matters next to it: when it runs out, or that it's used up. Pointing
 /// at it shows the number and the time until it starts again. A plan without a number says so, instead of leaving the row out.
 /// The words come from the same place as the Usage page. The name read out starts with the words you see (a11y.mjs).
 function Usage({ a }: { a: Seen }) {
   useUsageNow()
   const l = fullest(a), why = l ? null : unknownWhy(a), [, look] = useState(0)
-  if (!l && !why) return null
   const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
+  // Claude and Codex that can't answer yet keep their row, muted, with what to do next.
+  const off = a.kind !== 'claude' && a.kind !== 'codex' ? null : !a.found ? 'Not installed' : a.signed_in === false ? 'Sign in' : null
+  if (off) return <button type="button" onClick={() => go({ at: 'settings', page: 'agents' })} aria-label={`${name}, ${off === 'Sign in' ? 'sign in. You’re signed out' : 'not installed. Open agents'}`} className="nav use off" title={off === 'Sign in' ? 'Signed out' : 'Not installed on this computer'}>
+    <i className="use-mark"><AgentLogo a={a.kind} z={14} /></i><span title={name}>{name}</span>{' '}<small>{off}</small></button>
+  if (!l && !why) return null
   if (!l) return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, usage not known. ${why}. Open usage`} className="nav use unknown" title={why!}>
-    <Gauge p={null} /><span title={name}>{name}</span><small>Not known</small></button>
+    <i className="use-mark"><Gauge p={null} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span>{' '}<small>Not known</small></button>
   const u = limitNow(rateKey(a), l), details = usageTitle(a)
   return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} onPointerEnter={() => look((x) => x + 1)} aria-label={`${name}, ${u.short || u.line}. ${details}. Open usage`} className={cx('nav use', u.tone && 'tight')} title={details}>
-    <Gauge p={u.pct} /><span title={name}>{name}</span>{u.short && <>{' '}<small className="use-w">{u.short}</small></>}<small className="use-peek" aria-hidden>{usagePeek(l)}</small></button>
+    <i className="use-mark"><Gauge p={u.pct} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span>{u.short && <>{' '}<small className="use-w">{u.short}</small></>}<small className="use-peek" aria-hidden>{usagePeek(l)}</small></button>
 }
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {
@@ -290,7 +292,7 @@ export function Sidebar() {
   useEffect(() => () => pick([]), [])
   // It comes in from its own side, and its edge grows the other way on the right.
   const out = onRight() ? -1 : 1
-  useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${-40 * out}px)`, opacity: 0 }, {}], 220) }, [])
+  useLayoutEffect(() => { if (over) move(el.current, [{ transform: `translateX(${-40 * out}px)`, opacity: 0 }, {}], DUR.base) }, [])
   /// `items` can come a moment later, from a file of their own. The place is taken at once, from the click.
   const open = (items: MenuItem[] | (() => Promise<MenuItem[]>), e: Click, label?: string) => {
     e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = e.type !== 'contextmenu' || (!e.clientX && !e.clientY)

@@ -18,7 +18,8 @@ await withEdge(async (p) => {
   }
 
   await open('runs', true)
-  await sees('localhost:5173', '.review .runs'); await click('.review .runs .b', 'Open localhost:5173')
+  // In Review one website is the Run it line: a click opens it, Stop stands beside it.
+  await sees('localhost:5173', '.review .runit'); assert.equal(await n('.review .runs'), 0, 'not twice'); assert.equal(await n('.review .runit [aria-label="Stop localhost:5173"]'), 1); await click('.review .runit-b')
   await until(p, `window.browsed.findLast((x) => x.do === 'open')?.url === 'http://localhost:5173/'`, 'the page in the browser tab'); assert.equal(await p.run('window.opened'), undefined)
   await open('runs')
   await sees('Running: localhost:5173 npm run dev'); assert.equal(await n('.nav.task .subs-c [aria-label="Running: localhost:5173"]'), 1)

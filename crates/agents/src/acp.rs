@@ -6,6 +6,7 @@
 //! Claude Code and Codex have their own connection, which can do more.
 
 mod aider;
+mod harmless;
 pub mod known;
 mod opencode;
 mod own;
