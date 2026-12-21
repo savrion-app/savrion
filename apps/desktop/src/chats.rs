@@ -670,8 +670,18 @@ pub fn came_back(app: &AppHandle, label: &str) -> Option<&'static str> {
     back.filter(|b| *b).map(|_| "page")
 }
 
-/// Whether the user looks at a window that says it already. The main one does for every task, because it has the sidebar.
-pub fn seen(app: &AppHandle, task: &str) -> bool {
+/// Which window the user looks at, when something happens in a task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Looks {
+    /// At none of them, or at the window of another chat.
+    Away,
+    /// At the window of this chat.
+    AtChat,
+    /// At the main one. Only its page knows whether the task is on the screen there.
+    AtMain,
+}
+
+pub fn looks(app: &AppHandle, task: &str) -> Looks {
     let at = |label: &str| {
         app.get_webview_window(label).is_some_and(|w| {
             w.is_visible().unwrap_or(false)
@@ -679,7 +689,13 @@ pub fn seen(app: &AppHandle, task: &str) -> bool {
                 && !w.is_minimized().unwrap_or(false)
         })
     };
-    at("main") || chats(app).of(task).is_some_and(|l| at(&l))
+    if at("main") {
+        Looks::AtMain
+    } else if chats(app).of(task).is_some_and(|l| at(&l)) {
+        Looks::AtChat
+    } else {
+        Looks::Away
+    }
 }
 
 #[cfg(test)]

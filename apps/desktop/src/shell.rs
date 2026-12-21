@@ -1,6 +1,7 @@
 //! The real [`Outside`]: notifications, the number on the taskbar and the tray. In tests (`SAVRION_POS`) none of it
 //! appears; every call is written to `outside.txt` in the data folder instead.
 
+use crate::chats::Looks;
 use crate::link::Link;
 use crate::news::{self, Notice, Outside};
 use protocol::{Call, Given, Id};
@@ -100,8 +101,8 @@ impl Real {
 
 impl Outside for Real {
     #[cfg(not(windows))]
-    fn tell(&self, notice: &Notice, _: bool) {
-        notify(&self.app, notice);
+    fn tell(&self, notice: &Notice, first: bool) {
+        notify(&self.app, notice, first);
     }
 
     #[cfg(windows)]
@@ -110,7 +111,7 @@ impl Outside for Real {
         | Notice::Done { task, .. }
         | Notice::Failed { task, .. }
         | Notice::Over { task }) = notice;
-        if crate::chats::seen(&self.app, task) {
+        if in_window(&self.app, task, notice, first) {
             return;
         }
         if let Some((tag, xml)) = news::toast(notice) {
@@ -171,14 +172,38 @@ impl Outside for Real {
     }
 }
 
+/// While the user looks at Savrion there is no notification of the system. The page of the main window hears it instead
+/// and says it there when the task isn't on the screen (ui/src/news.ts), so it's never said twice.
+fn in_window(app: &AppHandle, task: &str, notice: &Notice, first: bool) -> bool {
+    let looks = crate::chats::looks(app, task);
+    if looks == Looks::AtMain
+        && let Some(news) = inside(notice, first)
+    {
+        let _ = app.emit_to("main", "savrion-news", news);
+    }
+    looks != Looks::Away
+}
+
+/// `kind`: also which sound belongs to it. `first`: false for what was told before, which makes no sound.
+fn inside(notice: &Notice, first: bool) -> Option<serde_json::Value> {
+    let kind = crate::sounds::Key::for_notice(notice)?;
+    let (Notice::Asked { task, title, .. }
+    | Notice::Done { task, title, .. }
+    | Notice::Failed { task, title, .. }) = notice
+    else {
+        return None;
+    };
+    Some(serde_json::json!({ "task": task, "title": title, "kind": kind, "first": first }))
+}
+
 /// Only notifications, where there is no tray.
 #[cfg(not(windows))]
 pub struct Notify(pub AppHandle);
 
 #[cfg(not(windows))]
 impl Outside for Notify {
-    fn tell(&self, notice: &Notice, _: bool) {
-        notify(&self.0, notice);
+    fn tell(&self, notice: &Notice, first: bool) {
+        notify(&self.0, notice, first);
     }
     fn take_back(&self, _: &Id) {}
     fn waiting(&self, _: &[(Id, String)]) {}
@@ -199,12 +224,12 @@ fn not_an_option(text: &str) -> String {
 /// A plain notification through the system: `notify-send` (libnotify) on Linux, `osascript` on macOS. It has no buttons
 /// and a click doesn't open the task. Nothing appears when the program isn't there.
 #[cfg(not(windows))]
-fn notify(app: &AppHandle, notice: &Notice) {
+fn notify(app: &AppHandle, notice: &Notice, first: bool) {
     let (Notice::Asked { task, .. }
     | Notice::Done { task, .. }
     | Notice::Failed { task, .. }
     | Notice::Over { task }) = notice;
-    if crate::chats::seen(app, task) {
+    if in_window(app, task, notice, first) {
         return;
     }
     let Some((title, text)) = news::plain(notice) else {
@@ -535,7 +560,8 @@ pub fn end(app: &AppHandle) {
 
 #[cfg(test)]
 mod notify_tests {
-    use super::not_an_option;
+    use super::{inside, not_an_option};
+    use crate::news::Notice;
 
     #[test]
     fn a_title_never_becomes_an_option_of_osascript() {
@@ -546,5 +572,25 @@ mod notify_tests {
         }
         assert_eq!(not_an_option("Fix the - sign"), "Fix the - sign");
         assert_eq!(not_an_option(""), "");
+    }
+
+    /// While Savrion is in front the page gets everything it needs to say it there.
+    #[test]
+    fn the_page_hears_what_no_notification_says() {
+        let failed = |task: &str| Notice::Failed {
+            task: task.into(),
+            title: "Fix the cart".into(),
+            text: "No connection.".into(),
+        };
+        let says = |n: &Notice, first| inside(n, first).unwrap().to_string();
+        assert_eq!(
+            says(&failed("a"), true),
+            r#"{"first":true,"kind":"failed","task":"a","title":"Fix the cart"}"#
+        );
+        assert_eq!(
+            says(&failed("auto:b"), false),
+            r#"{"first":false,"kind":"automation","task":"auto:b","title":"Fix the cart"}"#
+        );
+        assert_eq!(inside(&Notice::Over { task: "a".into() }, true), None);
     }
 }

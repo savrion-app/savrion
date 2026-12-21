@@ -229,6 +229,7 @@ fn main() {
             link::send,
             crash::came_back,
             sounds::notification_sounds,
+            sounds::news_sound,
             snap_area,
             show_in_folder,
             open_in_editor,

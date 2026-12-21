@@ -4,6 +4,7 @@ import { saveBeforeMove, takeBackDraft } from './composer'
 import { Menu } from './kit/kit'
 import type { WinSaid } from './link'
 import { search, toggle } from './nav'
+import { hearNews } from './news'
 import { agentPrefs, elsewhere, keep, mine, sAny, seen, shell, sTask, sWorld, useSignal, wins, world } from './store'
 import { bringBack, short } from './tasks'
 import { keyOf, reread } from './theme'
@@ -45,7 +46,8 @@ export function hear(h: WinSaid) {
     wins.s.fire(); sWorld.fire(); sUi.fire()
   } else if (h.is === 'close') {
     void handOver(h.attempt)
-  } else if (h.is === 'left') {
+  } else if (h.is === 'news') hearNews(h.news)
+  else if (h.is === 'left') {
     // Shared storage can arrive later. If copying fails use the handover in memory.
     try {
       if (h.draft) {

@@ -14,8 +14,8 @@ import { say, speak, sToast, type Told, told, unsay, useCol, useUi, useView, vie
 function Small({ t }: { t: Told }) {
   const [held, hold] = useState(false), gone = () => unsay(t.id)
   useEffect(() => { if (held) return; const i = setTimeout(gone, t.undo || t.act ? 10_000 : 2500 + t.text.length * 45); return () => clearTimeout(i) }, [held, t])
-  return <div className="toast" onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}><span dir="auto">{t.text}</span>
-    {t.act && <B h={26} icon="retry" onClick={() => { gone(); t.act!.do() }}>{t.act.t}</B>}
+  return <div className="toast" aria-live={t.mute ? 'off' : undefined} onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}>{t.mark && <span className="toast-m"><Mark s={t.mark} z={16} /></span>}<span dir="auto">{t.text}</span>
+    {t.act && <B h={26} icon={t.act.icon ?? 'retry'} onClick={() => { gone(); t.act!.do() }}>{t.act.t}</B>}
     {t.undo && <B h={26} icon="undo-2" keys="Ctrl Z" onClick={() => { gone(); t.undo!() }}>Undo</B>}<B k="gho" h={26} icon="x" lab="Close" onClick={gone} /></div>
 }
 /// A merge that counts down follows you to every screen, until a moment after it's done. Where its own line is in view it isn't said twice.
