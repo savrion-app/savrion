@@ -1,3 +1,4 @@
+import './idle'
 import './latin'
 import { afterStart } from './after-start'
 import { StrictMode, Suspense } from 'react'
