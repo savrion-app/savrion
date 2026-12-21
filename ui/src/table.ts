@@ -15,12 +15,15 @@ const number = (s: string) => /^[-+−]?[€$£¥]? ?(?!0\d)\d[\d.,  ]*%?$/.test
 const asText = (s: string) => /^[=+\-@−\t\r]/.test(s) || /^\d/.test(s)
 const keepText = (s: string) => asText(s) && !number(s)
 
+/// What a program could take for a formula, with nothing in front of it.
+export const formula = (s: string) => /^[=+\-@−]/.test(s) && !number(s)
+
 export function forExcel(rows: string[][], align: (string | null)[]) {
   const td = (s: string, i: number, head: boolean) => { const css = [keepText(s) && "mso-number-format:'\\@'", align[i] && `text-align:${align[i]}`].filter(Boolean).join(';'), k = head ? 'th' : 'td'; return `<${k}${css ? ` style="${css}"` : ''}>${html(s)}</${k}>` }
   return {
     html: `<table>${rows.map((r, n) => `<tr>${r.map((s, i) => td(s, i, !n)).join('')}</tr>`).join('')}</table>`,
     // For programs that only take text. A space in front keeps a formula from running there too.
-    text: rows.map((r) => r.map((s) => (/^[=+\-@−]/.test(s) && !number(s) ? ' ' + s : s)).join('\t')).join('\n'),
+    text: rows.map((r) => r.map((s) => (formula(s) ? ' ' + s : s)).join('\t')).join('\n'),
   }
 }
 

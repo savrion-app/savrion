@@ -27,6 +27,30 @@ test('only a clear stop stops the agent, and every other sentence is a message',
     'Pause, resume and skip are broken', 'stop?', 'cancel-button', 'stop it from flickering', 'please wait for CI', 'halt and catch fire', 'wait... why?', 'Stop the server', 'stop: the build', 'don’t stop', 'annuleer', '']) assert.equal(stops(t), null, t)
 })
 
+/// Every tag that may stand in what goes on the clipboard, with all it may have.
+const OURS = /^<(?:\/?(?:strong|em|s|code|pre|blockquote|ul|li|table|thead|tbody|tr|th|td|p|h[1-6]|ol)|br|hr|ol start="\d+"|a href="(?:https?:|mailto:)[^"<>\s]*"|\/a)>$/
+test('an answer is formatted on the clipboard, and nothing the agent wrote becomes HTML', async () => {
+  const { html, chatHtml } = await load('rich.ts')
+  assert.equal(html('### Done\n\nIt is **fast** and *small*, see `a < b`.\n\n- [x] one\n- two\n\n> said'), '<h3>Done</h3><p>It is <strong>fast</strong> and <em>small</em>, see <code>a &#60; b</code>.</p><ul><li>☑ one</li><li>two</li></ul><blockquote><p>said</p></blockquote>')
+  assert.equal(html('| a | b |\n|---|--:|\n| 1 | **x** |'), '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td><strong>x</strong></td></tr></tbody></table>')
+  assert.equal(html('```js\n<b>&amp;\n```\n\n3. c\n4. d'), '<pre><code>&#60;b&#62;&#38;amp;</code></pre><ol start="3"><li>c</li><li>d</li></ol>')
+  assert.equal(html('[site](https://a.dev/?x=1&y=2) [mail](mailto:a@b.dev) [file](src/a.ts)'), '<p><a href="https://a.dev/?x=1&#38;y=2">site</a> <a href="mailto:a@b.dev">mail</a> file</p>')
+  const bad = ['<script>alert(1)</script>', '<img src=x onerror=alert(1)>', 'a <b onmouseover=x>b</b> <style>*{}</style>', '<br onload=x>', '[x](javascript:alert(1))', '[x](JaVaScRiPt:alert(1))', '[x](java&#115;cript:alert(1))', '[x](data:text/html,<script>1</script>)', '[x](file:///C:/a.exe)', '[x](vbscript:x)', '[x](ms-word:ofe|u|http://a)', '[x](//evil.dev/a)', '[x](\\\\evil\\share)',
+    '![p](https://evil.dev/p.png)', '![p](javascript:x)', '[![p](https://evil.dev/p.png)](https://a.dev)', '[a](https://a.dev/"onclick="x "t\\" onclick=\\"y")', '<https://a.dev/"><script>1</script>>', '| <script> | "><img src=x> |\n|---|---|\n| <iframe src=x> | [x](javascript:1) |', '# <svg onload=x>', '```"><script>\n</code></pre><script>1</script>\n```', '`</code><script>`', '- <object data=x>\n  <embed src=x>', '<!-- x --><meta http-equiv=refresh>', '<div style="position:fixed">x</div>', '$$<script>$$ and $<b>$', '[r]: javascript:x\n\n[r]', 'a\0<scr\0ipt>', '<a href="javascript:x">y</a>', '*'.repeat(400) + '<b>']
+  for (const t of bad) {
+    const made = html(t)
+    for (const tag of made.match(/<[^>]*>?/g) ?? []) assert.match(tag, OURS, `${t} gives ${made}`)
+    assert.doesNotMatch(made, /\0/)
+  }
+  assert.ok(!html('![p](https://evil.dev/p.png)').includes('<img')); assert.equal(html('[x](javascript:alert(1))'), '<p>x</p>')
+  // Excel would run a line that begins as a formula. A number with a sign stays a number.
+  for (const t of ['=1+1', '**=cmd|x**', '- =1+1', '# @SUM(A1)', 'a<br>=1+1', '| h |\n|---|\n| =HYPERLINK(1) |']) assert.match(html(t).replace(/&#61;/g, '='), /&#160;(?:<\w+>)*[=@]/, t)
+  assert.equal(html('| h |\n|---|\n| -5% |').includes('&#160;'), false)
+  // A whole chat: your own words are no Markdown.
+  const chat = chatHtml([{ k: 'me', text: '# not a heading\n<b>', files: [] }, { k: 'say', text: '# Heading' }], 'Bob <b>')
+  assert.equal(chat, '<p>You:<br># not a heading<br>&#60;b&#62;</p><p><strong>Bob &#60;b&#62;:</strong></p><h1>Heading</h1>')
+})
+
 let seq = 0
 const e = (type, data = {}, helper = null) => ({ v: 1, seq: ++seq, at: new Date(1e12 + seq * 1000).toISOString(), task: 't', chat: 'c', turn: 1, helper, type, data })
 const step = (id, kind = 'read', o = {}) => ({ id, kind, title: 'a.ts', why: null, more: [], file: null, diff: null, ...o })
