@@ -615,8 +615,10 @@ export function Composer(p: Props) {
   const shown = two ? `${one} + ${modelLabel(two.agent, two.model, null) || agentName(two.agent)}` : one + (p.value.effort ? ' · ' + effortName[p.value.effort] : '')
   const mode = p.value.setting, who = p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)
   const box = (
-    <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); el.current?.focus() } }}>
+    <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as Element).classList.contains('box-f')) { e.preventDefault(); el.current?.focus() } }}>
+      {/* The files go with the message in a strip of their own above the field. */}
       <Chips confirmFiles={d.current.damaged ? () => put({ damaged: undefined }) : undefined} files={files} texts={texts} coming={coming} remove={(f) => { put({ files: d.current.files.filter((x) => x !== f) }); el.current?.focus() }} back={back} open={read} />
+      <div className="box-f">
       {quotes.length > 0 && <QuoteCards quotes={quotes} out={unquote} el={el} />}
       {early && <div className="box-n"><span>You began this before the question. Enter sends it after.</span>{p.asks!.free && <B k="gho" h={26} onClick={() => void send('after_step', true)}>Send it as the answer</B>}</div>}
       {hold && lists && <lists.Waits hold={hold} clear={() => { setHold(null); el.current?.focus() }} />}
@@ -642,6 +644,7 @@ export function Composer(p: Props) {
         </span>
         {p.context && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
         <SendButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? 'after_step' : 'now'); else if (halts) stop(); else el.current?.focus() }} />
+      </div>
       </div>
     </div>
   )
