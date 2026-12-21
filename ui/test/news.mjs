@@ -64,5 +64,14 @@ await withEdge(async (p) => {
   await settings(); await failed(t.chat); await news([t.chat, 'failed']); await says('failed')
   await p.run(() => fromWindow({ is: 'news', news: { task: 'auto:x', title: 'Nightly tests', kind: 'automation', first: true } })); await says('2 need you')
   console.log('ok   more at once is one message')
+
+  // A normal chat ends as answered, or as done when it changed files in your own folder. A screen reader hears both.
+  t = await start()
+  const heard = () => p.run(() => document.querySelector('.hidden[aria-live=polite]').textContent), put = (title, state) => p.run((t, s) => savrionDemo.put(t, s), title, state)
+  await put(t.chat, 'working'); await put(t.chat, 'answered'); await until(p, `document.querySelector('.hidden[aria-live=polite]').textContent.includes('answered in ${t.chat}')`, 'answered is read out')
+  await put(t.other, 'done'); await until(p, `document.querySelector('.hidden[aria-live=polite]').textContent.includes('finished ${t.other}')`, 'done is read out')
+  // Undoing the changes of a finished chat is no answer.
+  const last = await heard(); await put(t.other, 'answered'); await wait(300); assert.equal(await heard(), last)
+  console.log('ok   a screen reader hears that a normal chat finished')
   assert.deepEqual(p.errors, [])
 })

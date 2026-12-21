@@ -737,7 +737,7 @@ export function demo(): Link {
   // For test/chat.mjs: what only an engine or Windows can do.
   Object.assign(window, {
     savrionDemo: {
-      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
+      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, put: (title: string, state: Task['state']) => set(world.tasks.find((x) => x.title.startsWith(title))!, { state }), slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
       /// For test/smooth.mjs: the task writes `text` as an answer, `size` letters every `ms`, as a busy agent would.
       stream: async (title: string, text: string, size = 6, ms = 16) => {
         const t = world.tasks.find((x) => x.title.startsWith(title))!, i = id('m'), began = Date.now()
