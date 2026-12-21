@@ -24,6 +24,8 @@ The first start lists every agent with its state and one action, and examples un
 
 Overview checks cover keyboard navigation, pointer targeting and the browser accessibility tree with simulated helpers. Spoken output with Windows Narrator and updates from real providers still need a manual check.
 
+`ui/test/a11y.mjs` checks every screen of the demo with axe (dark, light, 200% text) and walks each with Tab alone. Windows high contrast was only emulated in Edge. Overview rows are still read with the status before the title, and a toast with Retry goes after 10 seconds with no key of its own.
+
 See [what changed since the Windows beta](guide/what-changed.md) for the steps to try and precautions before upgrading.
 
 - Scheduled first messages for real accounts need your review at send time. Attachments require immediate sending. A recovered message may need a new time and destination. Test sleep and restart with real accounts before relying on delivery.

@@ -23,13 +23,14 @@ const hues = [262, 222, 192, 162, 332, 22, 292, 142, 242, 352]
 const hue = (s: string) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) } return hues[(h >>> 0) % hues.length] }
 const light = (hex: string) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return 0.2126 * r + 0.7152 * g + 0.0722 * b }
 
-export function PlugIcon({ name, runs, z = 32, className }: { name: string; runs?: string[]; z?: number; className?: string }) {
+/// `bare`: the name is already next to it, so a screen reader doesn't hear it twice.
+export function PlugIcon({ name, runs, z = 32, className, bare }: { name: string; runs?: string[]; z?: number; className?: string; bare?: boolean }) {
   const b = brandOf(name, runs)
   if (b) {
     // Near-black marks take the text colour. Deep blues and the like are lifted a little on dark, still in their own hue,
     // so that a thin mark such as PostgreSQL's stays readable. The tile gets a hint of the brand colour.
     const [title, hex, d] = brands[b], l = light(hex)
-    return <span className={cx('pi', 'brand', l < 70 ? 'ink' : l < 125 && 'lift', className)} style={{ '--z': z, '--bc': hex } as CSSProperties}><svg role="img" aria-label={title} viewBox="0 0 24 24" width="56%" height="56%"><path d={d} /></svg></span>
+    return <span className={cx('pi', 'brand', l < 70 ? 'ink' : l < 125 && 'lift', className)} style={{ '--z': z, '--bc': hex } as CSSProperties}><svg role="img" aria-label={title} aria-hidden={bare || undefined} viewBox="0 0 24 24" width="56%" height="56%"><path d={d} /></svg></span>
   }
   const style = { '--z': z } as CSSProperties
   const h = hue(name.toLowerCase()), letter = (/[\p{L}\p{N}]/u.exec(name)?.[0] ?? '?').toUpperCase()
