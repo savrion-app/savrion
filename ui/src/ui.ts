@@ -173,7 +173,10 @@ export function panelWidth(least = PANEL) {
   const k = scale(), room = wide() - (ui.side ? sideWidth() : 0), most = room - 380
   return k * Math.round(ui.panelW === null ? Math.min(1080, Math.max(Math.min(least, Math.max(PANEL, room - 460)), PANEL + (room - CHAT - PANEL) * 0.7)) : Math.min(most, Math.max(300, ui.panelW / k)))
 }
-const shape = () => { document.documentElement.style.setProperty('--k', String(scale())); document.documentElement.style.setProperty('--side', `${sideWidth()}rem`); document.documentElement.style.setProperty('--side-k', String(sideWidth() / SIDE)); document.documentElement.dataset.w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'; document.documentElement.toggleAttribute('data-tight', tight()); document.documentElement.toggleAttribute('data-low', innerHeight / scale() < 340); document.documentElement.toggleAttribute('data-short', innerHeight / scale() < 480) }
+/// The width of the sidebar is the same sum as sideWidth(), worked out by the browser itself. The browser draws a new window size
+/// before it says so, and a sidebar of the old size then pushed the rest away for a moment, also from under the pointer.
+const sideCss = () => `round(max(220rem, min(${ui.sideW === null ? 'min(296rem, max(236rem, 27vw))' : `${ui.sideW}rem`}, 100vw - 500rem)), 1rem)`
+const shape = () => { document.documentElement.style.setProperty('--k', String(scale())); document.documentElement.style.setProperty('--side', sideCss()); document.documentElement.style.setProperty('--side-k', String(sideWidth() / SIDE)); document.documentElement.dataset.w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'; document.documentElement.toggleAttribute('data-tight', tight()); document.documentElement.toggleAttribute('data-low', innerHeight / scale() < 340); document.documentElement.toggleAttribute('data-short', innerHeight / scale() < 480) }
 shape()
 addEventListener('resize', () => { shape(); if (!medium()) ui.over = null; sUi.fire() })
 export function toggleSide() { if (mine) return; if (narrow()) set('over', ui.over === 'side' ? null : 'side'); else set('side', !ui.side) }
