@@ -14,21 +14,20 @@ export const Icon = ({ n, z = 16, className, label }: { n: IconName; z?: number;
 let brands: typeof import('../agent-brands').brands | null = null, loading = false
 const sBrands = new Signal()
 /// The logo of an agent that Savrion knows by name. The drawings load the first time one is needed; until then a plain one.
+/// A drawing with a gradient names it with `$`: each logo on the screen gets its own names.
 export const BrandLogo = ({ id, z = 14, label }: { id: string; z?: number; label?: string }) => {
   useSignal(sBrands)
+  const own = 'b' + useId().replace(/\W/g, '')
   useEffect(() => { if (!brands && !loading) { loading = true; void import('../agent-brands').then((m) => { brands = m.brands; sBrands.fire() }, () => { loading = false }) } }, [])
   const b = brands?.[id]
   return b ? <svg {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className="i" width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill={b.c ?? 'currentColor'} fillRule="evenodd" data-brand={id}
-    dangerouslySetInnerHTML={{ __html: b.d }} /> : <Icon n="bot" z={z} label={label} />
+    dangerouslySetInnerHTML={{ __html: b.d.includes('$') ? b.d.replaceAll('$', own) : b.d }} /> : <Icon n="bot" z={z} label={label} />
 }
-/// The agents keep the colours of their own logo. Codex: its mark in its own gradient, light violet to deep blue.
+/// The agents keep the colours of their own logo. Codex shows the OpenAI mark in the colour of the text, as OpenAI does.
 export function AgentLogo({ a, z = 14 }: { a: AgentKind; z?: number }) {
-  const id = 'g' + useId().replace(/\W/g, '')
   if (a === 'fake' || a.startsWith('acp:')) return a !== 'fake' && presetOf(a) ? <BrandLogo id={presetOf(a)!} z={z} label={agentName(a)} /> : <Icon n="bot" z={z} />
-  const codex = a === 'codex'
-  return <svg role="img" aria-label={agentName(a)} className={'i ' + a} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill={a === 'claude' ? '#D97757' : codex ? `url(#${id})` : 'currentColor'} fillRule="evenodd">
-    {codex && <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop stopColor="#B1A7FF" /><stop offset=".5" stopColor="#7A9DFF" /><stop offset="1" stopColor="#3941FF" /></linearGradient></defs>}
-    <g dangerouslySetInnerHTML={{ __html: logos[a as keyof typeof logos] }} /></svg>
+  return <svg role="img" aria-label={agentName(a)} className={'i ' + a} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill={a === 'claude' ? '#D97757' : 'currentColor'} fillRule="evenodd"
+    dangerouslySetInnerHTML={{ __html: logos[a as keyof typeof logos] }} />
 }
 export const Savrion = ({ z = 18 }: { z?: number }) => (
   <svg aria-hidden width={z + 'rem'} height={z + 'rem'} viewBox="0 0 20 20" className="i">
