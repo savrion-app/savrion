@@ -816,3 +816,58 @@ async fn a_known_agent_gets_what_its_acp_mode_needs() {
     let mut c = Chat::new(add("plain-env", ""), how(dir.path(), Setting::AskMe)).await;
     assert_eq!(said(&c.turn("env MUSE_EXPERIMENTAL_ACP").await), "");
 }
+
+/// `ImageContent` and `ToolCallContent` of the protocol, in schema/v1/schema.json.
+#[tokio::test]
+async fn a_picture_is_shown_where_it_stands() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Chat::new(add("pictures", ""), how(dir.path(), Setting::OnItsOwn)).await;
+    let part = json!({ "type": "image", "data": "AAAA", "mimeType": "image/png" });
+    c.turn(&format!("picture {part}\nlook {part}")).await;
+    let short = |o: &Out| match o {
+        Out::Body {
+            body: Body::Agent { text, .. },
+            ..
+        } => Some(text.clone()),
+        Out::Pictures { step, all, .. } => {
+            assert_eq!(*all, [Picture::Data("AAAA".into())]);
+            Some(format!("picture {}", step.is_some()))
+        }
+        Out::Body {
+            body: Body::StepDone { output, .. },
+            ..
+        } => output.as_ref().map(|o| o.trim().into()),
+        _ => None,
+    };
+    let all: Vec<String> = c.all.iter().filter_map(short).collect();
+    assert_eq!(
+        all,
+        [
+            "Before.",
+            "picture false",
+            "After.",
+            "picture true",
+            "Took it."
+        ]
+    );
+
+    // With Plan first a picture in the middle doesn't cut the plan in two.
+    c.tell(In::Close);
+    c.gone().await;
+    let mut c = Chat::new(add("pictures", ""), how(dir.path(), Setting::PlanFirst)).await;
+    c.all.clear();
+    c.send(&format!("plan-picture {part}"), When::WhenDone);
+    let Out::Ask { question, .. } = c.until(|o| matches!(o, Out::Ask { .. })).await else {
+        unreachable!()
+    };
+    let plan = question.parts[0].line.clone().unwrap_or_default();
+    assert!(
+        plan.contains("first") && plan.contains("second"),
+        "{question:?}"
+    );
+    assert!(
+        c.all
+            .iter()
+            .any(|o| matches!(o, Out::Pictures { step: None, .. }))
+    );
+}

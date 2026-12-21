@@ -500,3 +500,135 @@ async fn it_asks_in_its_own_copy_and_stays_off_when_the_user_says_so() {
             .is_err()
     );
 }
+
+fn pictures(chat: &[Event]) -> Vec<String> {
+    let files = |e: &Event| match &e.body {
+        Body::Pictures { files, .. } => files.clone(),
+        _ => vec![],
+    };
+    chat.iter().flat_map(files).collect()
+}
+
+/// From the agent to the file, in the order that it told, and gone when no chat has it anymore.
+#[tokio::test]
+async fn pictures_of_an_agent_stay_as_long_as_a_chat_that_shows_them() {
+    let p = Place::new();
+    let engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let agent = add(&mut w).await;
+    // One dot, whole. It's said to be SVG, and that doesn't count.
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    let good = serde_json::json!({ "type": "image", "data": png, "mimeType": "image/svg+xml" });
+    let bad = serde_json::json!({ "type": "image", "data": "PHN2Zy8+", "mimeType": "image/png" });
+    let text = format!("picture {good}\nlook {good}\nlook {bad}");
+    let task = start(
+        &mut w,
+        call(&project, agent, &text, Setting::OnItsOwn, WorksIn::Folder),
+    )
+    .await;
+    w.until("the answer", |w| {
+        w.tasks
+            .get(&task)
+            .is_some_and(|t| t.state == TaskState::Answered)
+    })
+    .await;
+    let chat = w.chat(&task).await;
+    let short = |e: &Event| match &e.body {
+        Body::Agent { text, .. } => Some(text.clone()),
+        Body::Pictures { step, files, why } => Some(format!(
+            "{} {} {}",
+            step.is_some(),
+            files.len(),
+            why.is_some()
+        )),
+        Body::StepDone { output, .. } => output.as_ref().map(|o| o.trim().into()),
+        _ => None,
+    };
+    let told: Vec<String> = chat.iter().filter_map(short).collect();
+    assert_eq!(
+        told,
+        [
+            "Before.",
+            "false 1 false",
+            "After.",
+            "true 1 false",
+            "Took it.",
+            "true 0 true",
+            "Took it."
+        ]
+    );
+    let files = pictures(&chat);
+    let there = |files: &[String]| files.iter().all(|f| std::path::Path::new(f).is_file());
+    assert!(files.len() == 2 && there(&files));
+    assert!(files.iter().all(|f| f.ends_with("picture.png")));
+
+    let Ok(Reply::Task { task: branch }) = w
+        .ask(Call::TaskBranch {
+            task: task.clone(),
+            upto: None,
+        })
+        .await
+    else {
+        panic!("no branch")
+    };
+    assert_eq!(pictures(&w.chat(&branch.id).await), files);
+    // One that nothing else shows.
+    let alone = start(
+        &mut w,
+        call(
+            &project,
+            agent,
+            &format!("look {good}"),
+            Setting::OnItsOwn,
+            WorksIn::Folder,
+        ),
+    )
+    .await;
+    w.until("the answer", |w| {
+        w.tasks
+            .get(&alone)
+            .is_some_and(|t| t.state == TaskState::Answered)
+    })
+    .await;
+    let own = pictures(&w.chat(&alone).await);
+    assert!(own.len() == 1 && there(&own));
+
+    // A delete can still be taken back, so nothing goes yet.
+    for task in [&task, &alone] {
+        w.ask(Call::TaskDelete { task: task.clone() })
+            .await
+            .unwrap();
+        w.until("the delete", |w| w.task(task).deleted.is_some())
+            .await;
+    }
+    assert!(there(&files) && there(&own));
+    // Deleted so long ago that the next start removes them for good.
+    drop((w, engine));
+    {
+        let store = store::Store::open(&p.data()).unwrap();
+        for (mut old, extra) in store.tasks().unwrap() {
+            if old.deleted.is_some() {
+                old.deleted = Some("2020-01-01T00:00:00Z".into());
+                store.put_task(&old, &extra).unwrap();
+            }
+        }
+    }
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let began = std::time::Instant::now();
+    while w.tasks.contains_key(&task) || w.tasks.contains_key(&alone) {
+        assert!(
+            began.elapsed().as_secs() < 60,
+            "the tasks are never removed"
+        );
+        // As the start does. On Windows a file can be held for a moment by something of the engine that was killed.
+        for task in [&task, &alone] {
+            let _ = w.try_ask(Call::TaskDelete { task: task.clone() }).await;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    assert!(there(&files), "the branch shows them too");
+    assert_eq!(pictures(&w.chat(&branch.id).await), files);
+    assert!(!std::path::Path::new(&own[0]).exists());
+}
