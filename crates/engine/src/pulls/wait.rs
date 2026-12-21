@@ -114,7 +114,8 @@ pub async fn run(e: Arc<Engine>) {
         }
         for (project, number, id) in e.pulls.for_ci() {
             let e = e.clone();
-            let _ = blocking(move || {
+            // Only looks: the engine can end before it's done.
+            let _ = crate::engine::blocking_light(move || {
                 e.pulls.look(&e, &project, number, &id);
                 Ok(())
             })

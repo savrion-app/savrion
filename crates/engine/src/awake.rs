@@ -5,7 +5,7 @@
 //! ends it together with the process, however that ends, so nothing stays behind after a crash. A closed lid, the power
 //! button and an empty battery are Windows' own, and Windows wins.
 
-use crate::engine::{Engine, blocking, disk};
+use crate::engine::{Engine, blocking_light, disk};
 use crate::hub::lock;
 use protocol::*;
 use serde::{Deserialize, Serialize};
@@ -89,7 +89,8 @@ fn needed(e: &Engine) -> bool {
 pub async fn run(e: Arc<Engine>) {
     loop {
         let looks = e.clone();
-        let _ = blocking(move || {
+        // Only looks: the engine can end before it's done.
+        let _ = blocking_light(move || {
             looks.awake.look(&looks);
             Ok(())
         })
