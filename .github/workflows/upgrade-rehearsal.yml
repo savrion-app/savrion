@@ -1,0 +1,372 @@
+# Rehearses what 0.1.0 users go through, with the real installers and the real updaters, on disposable GitHub runners:
+#   A. the 0.1.1 installer over a real 0.1.0 installation with 0.1.0 data (format 1 → 2, the backup, every task and chat);
+#   B. self-update: 0.1.0's updater to 0.1.1 on Windows, and this version's updater to a next version on Windows, macOS and
+#      Linux, including the refusal of lists that a test key didn't sign or that were changed.
+# Every key is made in the run and thrown away; the real update key is never used. Windows stay off screen (SAVRION_POS),
+# Linux draws on a virtual screen, the agent is the pretend one. It makes no release and uses no secrets.
+name: Upgrade rehearsal
+on:
+  push:
+    branches: [test/upgrade]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrade-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST: 1.97.0
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  # The public first beta. The same file as `gh release download v0.1.0 -R savrion-app/savrion`, fetched without a token
+  # and checked against the digest GitHub lists for that asset.
+  OLD_SETUP_URL: https://github.com/savrion-app/savrion/releases/download/v0.1.0/Savrion-0.1.0-setup.exe
+  OLD_SETUP_SHA256: 1d81350ca8aff3dfacc8a1a05b547dca0947d67390a85453e8c12d838935f23f
+  APPIMAGE_RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+  APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+  APT_BUILD: libssl-dev libxdo-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+
+jobs:
+  windows-build:
+    name: Windows, build the 0.1.1 installer
+    runs-on: windows-2025
+    timeout-minutes: 150
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The version
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' Cargo.toml)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Rust, the version in rust-toolchain.toml
+        run: |
+          set -euo pipefail
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$rust" --profile minimal
+          rustc -V | grep -F "rustc $rust "
+      - name: NSIS, the copy that Tauri uses
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\nsis.zip"
+          Invoke-WebRequest https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($hash -ne 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8') { throw "Not the file we know: $hash" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\nsis"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\nsis" -Recurse -Filter makensis.exe | Sort-Object { $_.FullName.Length } | Select-Object -First 1
+          "MAKENSIS=$($exe.FullName)" >> $env:GITHUB_ENV
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rehearsal-v1-windows-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      # The same command as for a release: interface, cargo --release --locked, licence texts and makensis.
+      - name: Build it
+        run: node packaging/build.mjs
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rehearsal-v1-windows-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Keep the installer and its programs
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p keep/programs
+          cp "target/packaging/Savrion-$VERSION-setup.exe" keep/
+          cp target/packaging/app/savrion.exe target/packaging/app/savrion-engine.exe keep/programs/
+          (cd keep && sha256sum "Savrion-$VERSION-setup.exe" programs/savrion.exe programs/savrion-engine.exe | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-windows-${{ github.sha }}
+          path: keep/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  windows-upgrade:
+    name: Windows, 0.1.0 to 0.1.1 via the ${{ matrix.via }}
+    needs: windows-build
+    strategy:
+      fail-fast: false
+      matrix:
+        via: [installer, updater]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-windows-${{ github.sha }}
+          path: keep
+      - name: The public 0.1.0 installer, checked
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v0.1.0"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$RUNNER_TEMP/v0.1.0/Savrion-0.1.0-setup.exe" "$OLD_SETUP_URL"
+          echo "$OLD_SETUP_SHA256  $RUNNER_TEMP/v0.1.0/Savrion-0.1.0-setup.exe" | sha256sum --check --strict
+          (cd keep && sha256sum --check --strict SHA256SUMS.txt)
+      - name: Guards
+        run: node packaging/rehearse-upgrade.mjs --self-test
+      - name: Rehearse
+        env:
+          VERSION: ${{ needs.windows-build.outputs.version }}
+        run: node packaging/rehearse-upgrade.mjs --via ${{ matrix.via }} "$RUNNER_TEMP/v0.1.0/Savrion-0.1.0-setup.exe" "keep/Savrion-$VERSION-setup.exe" keep/programs
+
+  windows-migration:
+    name: Windows, engine and window migration tests with the real 0.1.0 programs
+    needs: windows-build
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-windows-${{ github.sha }}
+          path: keep
+      - name: The 0.1.0 programs from the public installer, into a folder of the runner
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP\Savrion-0.1.0-setup.exe"
+          Invoke-WebRequest $env:OLD_SETUP_URL -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:OLD_SETUP_SHA256) { throw 'Not the public 0.1.0 installer' }
+          $to = "$env:RUNNER_TEMP\first"
+          $p = Start-Process $setup -ArgumentList '/S', "/D=$to" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "0.1.0 setup ended with $($p.ExitCode)" }
+          New-Item -ItemType Directory -Force target\first-beta, target\candidate | Out-Null
+          Copy-Item "$to\savrion.exe", "$to\savrion-engine.exe" target\first-beta\
+          Copy-Item keep\programs\savrion.exe, keep\programs\savrion-engine.exe target\candidate\
+      - name: Python for the window helpers
+        run: python -m pip install --disable-pip-version-check psutil
+      - name: Engine migration and rollback (packaging/test-migration.mjs)
+        run: node packaging/test-migration.mjs --run first-beta candidate
+      - name: Drafts across a forced close, the upgrade and a restart (packaging/test-window-migration.mjs)
+        run: node packaging/test-window-migration.mjs --run first-beta candidate
+
+  windows-update-next:
+    name: Windows, the 0.1.1 updater to a next version (packaging/test-update.mjs)
+    needs: windows-build
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-windows-${{ github.sha }}
+          path: keep
+      - name: Rust and the crates, for the licence texts of the test installers
+        run: |
+          set -euo pipefail
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$rust" --profile minimal
+          cargo fetch --locked
+          npm --prefix ui ci --no-audit --no-fund
+      - name: NSIS, the copy that Tauri uses
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\nsis.zip"
+          Invoke-WebRequest https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($hash -ne 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8') { throw "Not the file we know: $hash" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\nsis"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\nsis" -Recurse -Filter makensis.exe | Sort-Object { $_.FullName.Length } | Select-Object -First 1
+          "MAKENSIS=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Python for the window helpers
+        run: python -m pip install --disable-pip-version-check psutil
+      - name: Guards
+        run: node packaging/test-update.mjs --self-test
+      - name: The whole update with the real programs
+        run: node packaging/test-update.mjs keep/programs
+
+  linux-update:
+    name: Linux, the 0.1.1 updater to a next version (folder and AppImage)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Packages and Rust
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          sudo apt-get update
+          # shellcheck disable=SC2086 # a list of package names
+          sudo apt-get install --yes --no-install-recommends $APT_BUILD desktop-file-utils dpkg-dev squashfs-tools zstd xvfb xauth fuse3
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rehearsal-v1-linux-${{ hashFiles('Cargo.lock') }}
+      - name: Interface
+        run: |
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+      - name: Build this version
+        run: cargo build --release --locked -j 4 -p engine -p savrion
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rehearsal-v1-linux-${{ hashFiles('Cargo.lock') }}
+      - name: Pack this version, and the AppImage runtime
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/rehearse"; mkdir -p "$work/old-out" "$work/new-out"
+          export SOURCE_DATE_EPOCH; SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$work/runtime" "$APPIMAGE_RUNTIME_URL"
+          echo "$APPIMAGE_RUNTIME_SHA256  $work/runtime" | sha256sum --check --strict
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' Cargo.toml)
+          {
+            echo "WORK=$work"
+            echo "OLD=$version"
+            echo "NEXT=$(echo "$version" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')"
+            echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+          } >> "$GITHUB_ENV"
+          cargo metadata --offline --locked --format-version 1 --filter-platform x86_64-unknown-linux-gnu > "$work/metadata.json"
+          python3 -I -B -S packaging/linux/package.py target/release "$work/metadata.json" "$work/old"
+          bash packaging/linux/bundle.sh "$work/old" "$version" "$work/runtime" "$work/old-out"
+          cp target/release/savrion-engine "$work/engine"
+      - name: Build and pack a next version
+        run: |
+          set -euo pipefail
+          sed -i -E "/^\[workspace\.package\]/,/^\[/ s/^version = \"[0-9.]+\"$/version = \"$NEXT\"/" Cargo.toml
+          grep -n "^version = \"$NEXT\"" Cargo.toml
+          cargo build --release --offline -j 4 -p engine -p savrion
+          cargo metadata --offline --format-version 1 --filter-platform x86_64-unknown-linux-gnu > "$WORK/metadata-next.json"
+          python3 -I -B -S packaging/linux/package.py target/release "$WORK/metadata-next.json" "$WORK/new"
+          bash packaging/linux/bundle.sh "$WORK/new" "$NEXT" "$WORK/runtime" "$WORK/new-out"
+          ls -l "$WORK/old-out" "$WORK/new-out"
+      - name: Guards
+        run: node packaging/rehearse-unix-update.mjs --self-test
+      - name: Rehearse the folder from the .tar.gz
+        timeout-minutes: 20
+        run: xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24' node packaging/rehearse-unix-update.mjs linux-x64 "$WORK/old-out/Savrion-linux-x64.tar.gz" "$WORK/new-out/Savrion-linux-x64.tar.gz" "$WORK/engine"
+      - name: Rehearse the AppImage
+        if: success() || failure()
+        timeout-minutes: 20
+        run: xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24' node packaging/rehearse-unix-update.mjs linux-x64-appimage "$WORK/old-out/Savrion-linux-x64.AppImage" "$WORK/new-out/Savrion-linux-x64.AppImage" "$WORK/engine"
+
+  mac-update:
+    name: macOS, the 0.1.1 updater to a next version
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      TRIPLE: aarch64-apple-darwin
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Rust
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          rustup toolchain install "$RUST" --profile minimal --target "$TRIPLE"
+          rustup default "$RUST"
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rehearsal-v1-mac-${{ hashFiles('Cargo.lock') }}
+      - name: Interface
+        run: |
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+      - name: Build this version
+        run: cargo build --release --locked -j 4 -p engine -p savrion --target "$TRIPLE"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rehearsal-v1-mac-${{ hashFiles('Cargo.lock') }}
+      - name: Bundle, sign ad-hoc and pack this version
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/rehearse.XXXXXXXX"); mkdir "$work/old-app" "$work/old-out" "$work/new-app" "$work/new-out"
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' Cargo.toml)
+          {
+            echo "WORK=$work"
+            echo "NEXT=$(echo "$version" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')"
+          } >> "$GITHUB_ENV"
+          node packaging/mac/bundle.mjs build --reviewed --applications --with "target/$TRIPLE/release" --out "$work/old-app/Savrion.app"
+          bash packaging/mac/package.sh "$work/old-app/Savrion.app" arm64 "$work/old-out"
+          cp "target/$TRIPLE/release/savrion-engine" "$work/engine"
+      - name: Build, bundle and pack a next version
+        run: |
+          set -euo pipefail
+          sed -i '' -E "/^\[workspace\.package\]/,/^\[/ s/^version = \"[0-9.]+\"$/version = \"$NEXT\"/" Cargo.toml
+          grep -n "^version = \"$NEXT\"" Cargo.toml
+          cargo build --release --offline -j 4 -p engine -p savrion --target "$TRIPLE"
+          node packaging/mac/bundle.mjs build --reviewed --applications --with "target/$TRIPLE/release" --out "$WORK/new-app/Savrion.app"
+          bash packaging/mac/package.sh "$WORK/new-app/Savrion.app" arm64 "$WORK/new-out"
+          ls -l "$WORK/old-out" "$WORK/new-out"
+      - name: Guards
+        run: node packaging/rehearse-unix-update.mjs --self-test
+      - name: Rehearse the app bundle
+        timeout-minutes: 20
+        run: node packaging/rehearse-unix-update.mjs macos-arm64 "$WORK/old-out/Savrion-macos-arm64.tar.gz" "$WORK/new-out/Savrion-macos-arm64.tar.gz" "$WORK/engine"
