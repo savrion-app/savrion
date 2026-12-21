@@ -74,7 +74,7 @@ fn listed(t: &mut Test) -> Option<Vec<String>> {
         Out::Skills { skills } => Some(skills.into_iter().map(|s| s.name).collect()),
         _ => None,
     };
-    t.told().into_iter().filter_map(names).last()
+    t.told().into_iter().filter_map(names).next_back()
 }
 
 #[test]
