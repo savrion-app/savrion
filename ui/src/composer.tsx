@@ -43,8 +43,8 @@ type Props = {
   draftProject?: string; draftWorks?: WorksIn; unavailable?: boolean
   id: string; label: string; hint: string; run: boolean; /** Stop is there, also when it doesn't work, such as while a question waits. */ halts?: boolean; value: Choice; fixed: boolean; set: (c: Partial<Choice>) => void
   /// Gives true when the text was taken. Otherwise it stays in the box. `late`: it's a message of its own, never the answer to the open question.
-  /// `hold`: it waits for a time or for a limit.
-  send: (text: string, files: string[], when: When, late: boolean, hold?: Hold | null, helper?: string, send?: string) => Promise<boolean>
+  /// `hold`: it waits for a time or for a limit. 'unsure': a new task got no answer, because Savrion restarted; it may have started.
+  send: (text: string, files: string[], when: When, late: boolean, hold?: Hold | null, helper?: string, send?: string) => Promise<boolean | 'unsure'>
   accounts?: PickAccount
   stop?: () => void; context?: Context | null; lead?: ReactNode; above?: ReactNode; down?: boolean
   /// The part of the question that is open now. `free`: words can be its answer.
@@ -442,12 +442,22 @@ export function Composer(p: Props) {
     const request: Pending = { first: was, next: d.current, scheduled: saved.version ?? undefined,
       starting: newTask && saved.version === null, origin: newTask ? where.current : undefined, at: new Date().toISOString(), send: newTask ? crypto.randomUUID() : undefined }
     pending.set(p.id, request)
-    const ok = await p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits, helper?.id, request.send).catch(() => false)
+    const got = await p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits, helper?.id, request.send).catch(() => false)
+    const ok = got === true, heard = got !== 'unsure'
     sending.current = false
     // A reply from before a window handoff can't clear its edits or settle a newer send.
     if (pending.get(p.id) !== request) return
     pending.delete(p.id)
-    if (request.separate) { settled(ok); return }
+    if (request.separate) { settled(ok, heard); return }
+    if (!heard) {
+      // No answer, because Savrion restarted: the task may have started. Kept aside as after a crash, so that it can't start twice.
+      separate(request.first, request.send, request.origin, request.at); settled(false, false)
+      // Its words are in the copy now. The box keeps only what was typed since, also when it isn't on screen.
+      const box = boxes.get(p.id)
+      if (box) box.finish(undefined, waits)
+      else if (!stale() && !elsewhere(p.id) && sameDraft(draft(p.id), together(request.first, request.next))) store(p.id, request.next, null)
+      return
+    }
     // A remount may already have read the replacement and its new account.
     if (request.scheduled && request.scheduled !== scheduledVersion()) {
       // Restore only the editor that asked for approval. Its stale save guard protects the newer disk copy.

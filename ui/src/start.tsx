@@ -2,8 +2,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { scheduledVersion, useSchedule } from './schedule-loader'
 import { readNewAgain, RecoveredStarts } from './start-recovery'
 import type { Hold } from './prompt'
-import type { Call } from './types'
-import { tell } from './ask'
+import type { Call, Problem } from './types'
+import { tell, unanswered } from './ask'
 import { type Choice, Composer, attachmentDestination, draftDestination, followStart } from './composer'
 import { Chips } from './files'
 import { afterPlan, choseMode, lastChoice, ModeLine } from './first'
@@ -20,14 +20,21 @@ import type { AgentInfo, AgentKind, Id, Project, Setting, WorksIn } from './type
 import { FirstWays, FolderPick, WorksPick } from './where'
 import { setUsual, usually } from './works'
 
-/// The start screen and Overview share the same draft, including its time.
+/// The start screen and Overview share the same draft, including its time. Undefined: no answer came, because Savrion
+/// restarted. The task may have started all the same, so the message is kept aside as after a crash.
 export async function startMessage(args: Extract<Call, { cmd: 'task.start' }>['args'], hold?: Hold | null) {
-  if (!hold && scheduledVersion() === null) return tell({ cmd: 'task.start', args })
-  try {
-    const call = await (await import('./schedule-review')).review(args, hold ?? null)
-    if (call) return tell(call)
-  } catch { say('Couldn’t open the review. Your message is still here') }
-  return null
+  let lost = false
+  const own = (p: Problem) => { if (unanswered(p)) lost = true; else say(p.text) }
+  const r = await (async () => {
+    if (!hold && scheduledVersion() === null) return tell({ cmd: 'task.start', args }, undefined, own)
+    try {
+      const call = await (await import('./schedule-review')).review(args, hold ?? null)
+      if (call) return tell(call, undefined, own)
+    } catch { say('Couldn’t open the review. Your message is still here') }
+    return null
+  })()
+  if (lost) say('Savrion restarted while it started this. Your message is kept under New task, so it isn’t sent twice')
+  return lost ? undefined : r
 }
 
 /// One at a time: a second press while the folder window is open, or while the engine reads the folder, waits for the first.
@@ -215,7 +222,7 @@ function StartForm({ reset }: { reset: () => void }) {
               // Read a different draft and its own destination only after the old send settles.
               if (replaced) setTimeout(reset)
               else setSent(null)
-              return false
+              return r === undefined ? 'unsure' : false
             }
             if (p) setUsual(p.id, once === p.id ? 'folder' : null)
             keep.set('project', p?.id ?? ''); world.tasks.has(r.task.id) || world.tasks.set(r.task.id, r.task)

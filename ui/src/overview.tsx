@@ -555,7 +555,7 @@ function DayOne() {
           const follow = !hold && scheduledVersion() === null ? followStart() : null
           const r = await startMessage({ ...(helper && { subagent_model: helper }), ...(send && { send }), project: p?.id ?? '', text, files, ...now, account: '', after_plan: afterPlan(), works: p ? works ?? p.works ?? 'folder' : 'alone' }, hold)
           follow?.finish(r?.is === 'task' ? r.task.id : undefined)
-          if (r?.is !== 'task') return false
+          if (r?.is !== 'task') return r === undefined ? 'unsure' : false
           if (!world.tasks.has(r.task.id)) world.tasks.set(r.task.id, r.task)
           if (navigationRequest() === request && view().at === 'overview') {
             keep.set('project', p?.id ?? '')
