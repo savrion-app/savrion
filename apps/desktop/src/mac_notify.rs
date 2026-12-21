@@ -6,8 +6,12 @@
 //! copy outside a bundle (a build of its own), [`show`] gives false and shell.rs falls back to `osascript`, which has no
 //! buttons and whose click doesn't open the task. Savrion's bundle is signed ad hoc, not by a registered developer: macOS
 //! may then refuse notifications altogether, which also leads to the fallback.
+//!
+//! **What a click may do.** Each question has a notification of its own ([`Card::shown`]), and a button only counts while
+//! that very one is shown ([`Cards`]). So a click on a question that was just followed by the next one does nothing.
+//! Allow needs an unlocked Mac. The engine then checks the question again and takes one answer.
 
-use crate::news::{CLICK, Card};
+use crate::news::{CLICK, Card, Cards};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject};
@@ -20,7 +24,6 @@ use objc2_user_notifications::{
     UNNotificationRequest, UNNotificationResponse, UNUserNotificationCenter,
     UNUserNotificationCenterDelegate,
 };
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -31,8 +34,14 @@ const ASK: &str = "savrion.ask";
 
 struct State {
     on_click: OnClick,
-    /// What each shown tag offers. A response for a tag or action that isn't here does nothing.
-    cards: Mutex<HashMap<String, Card>>,
+    /// What is shown now, by the name of its request.
+    cards: Mutex<Cards<String>>,
+}
+
+impl State {
+    fn cards(&self) -> std::sync::MutexGuard<'_, Cards<String>> {
+        self.cards.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 static STATE: OnceLock<Option<State>> = OnceLock::new();
@@ -71,16 +80,18 @@ define_class!(
             response: &UNNotificationResponse,
             done: &block2::DynBlock<dyn Fn()>,
         ) {
-            let tag = response.notification().request().identifier().to_string();
+            let shown = response.notification().request().identifier().to_string();
             let action = response.actionIdentifier();
             // SAFETY: a constant of the framework, which is loaded.
             let click = action.isEqualToString(unsafe { UNNotificationDefaultActionIdentifier });
+            // The system only knows one name for each button. With the question of this notification it's the whole
+            // answer, as on Linux and Windows.
             let action = if click {
                 CLICK.to_owned()
             } else {
-                action.to_string()
+                format!("{action}|{shown}")
             };
-            chosen(&tag, &action);
+            chosen(&shown, &action);
             done.call(());
         }
     }
@@ -94,16 +105,11 @@ impl Delegate {
     }
 }
 
-fn chosen(tag: &str, action: &str) {
+fn chosen(shown: &str, action: &str) {
     let Some(Some(state)) = STATE.get() else {
         return;
     };
-    let args = state
-        .cards
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(tag)
-        .and_then(|c| c.chosen(action));
+    let args = state.cards().chosen(&shown.to_owned(), action);
     if let Some(args) = args {
         (state.on_click)(args);
     }
@@ -128,16 +134,18 @@ pub fn begin(on_click: OnClick) {
         let delegate = Delegate::new();
         center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         std::mem::forget(delegate);
-        let none = UNNotificationActionOptions::empty();
+        // What a Savrion that crashed left there can't be answered anymore.
+        center.removeAllDeliveredNotifications();
         let allow = UNNotificationAction::actionWithIdentifier_title_options(
             &NSString::from_str("allow"),
             &NSString::from_str("Allow"),
-            none,
+            // Not from the lock screen.
+            UNNotificationActionOptions::AuthenticationRequired,
         );
         let deny = UNNotificationAction::actionWithIdentifier_title_options(
             &NSString::from_str("deny"),
             &NSString::from_str("Decline"),
-            none,
+            UNNotificationActionOptions::empty(),
         );
         let ask = UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
             &NSString::from_str(ASK),
@@ -174,17 +182,17 @@ pub fn show(card: &Card) -> bool {
     if !card.buttons.is_empty() {
         content.setCategoryIdentifier(&NSString::from_str(ASK));
     }
-    // A request with the identifier of one still shown replaces it, as a tag does on Windows.
+    // What was said about this task before goes first, unless this one has its name and so takes its place.
+    let before = state.cards().take_back(&card.tag);
+    if let Some(before) = before.filter(|b| *b != card.shown) {
+        remove(&before);
+    }
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-        &NSString::from_str(&card.tag),
+        &NSString::from_str(&card.shown),
         &content,
         None,
     );
-    state
-        .cards
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(card.tag.clone(), card.clone());
+    state.cards().put(card.shown.clone(), card.clone());
     UNUserNotificationCenter::currentNotificationCenter()
         .addNotificationRequest_withCompletionHandler(&request, None);
     true
@@ -195,18 +203,17 @@ pub fn close(tag: &str) {
     let Some(Some(state)) = STATE.get() else {
         return;
     };
-    let had = state
-        .cards
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(tag)
-        .is_some();
-    if had {
-        let ids = NSArray::from_retained_slice(&[NSString::from_str(tag)]);
-        let center = UNUserNotificationCenter::currentNotificationCenter();
-        center.removeDeliveredNotificationsWithIdentifiers(&ids);
-        center.removePendingNotificationRequestsWithIdentifiers(&ids);
+    let shown = state.cards().take_back(tag);
+    if let Some(shown) = shown {
+        remove(&shown);
     }
+}
+
+fn remove(shown: &str) {
+    let ids = NSArray::from_retained_slice(&[NSString::from_str(shown)]);
+    let center = UNUserNotificationCenter::currentNotificationCenter();
+    center.removeDeliveredNotificationsWithIdentifiers(&ids);
+    center.removePendingNotificationRequestsWithIdentifiers(&ids);
 }
 
 /// Everything, when Savrion ends: nothing may stay that can't be answered anymore.
@@ -214,10 +221,6 @@ pub fn close_all() {
     let Some(Some(state)) = STATE.get() else {
         return;
     };
-    state
-        .cards
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clear();
+    *state.cards() = Cards::default();
     UNUserNotificationCenter::currentNotificationCenter().removeAllDeliveredNotifications();
 }

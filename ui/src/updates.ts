@@ -52,7 +52,7 @@ export const installerAt = 'https://github.com/savrion-app/savrion/releases/late
 /// `text`: the reason in plain words. `step`: the one safe thing to do next. `calm`: nothing is wrong with this computer, it only has to wait.
 export type Why = { kind: Kind | 'other'; title: string; text: string; step: { t: string; do: 'look' | 'install' } | null; calm: boolean }
 /// `on: false`: Savrion doesn't look by itself, so no text may promise that it tries again.
-export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version'> & { on?: boolean; kind?: Kind | null }): Why {
+export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version' | 'admin'> & { on?: boolean; kind?: Kind | null }): Why {
   const again = { t: 'Check again', do: 'look' } as const, retry = u.ready ? { t: 'Try again', do: 'install' } as const : again, look = { t: 'Try again', do: 'look' } as const
   const is = (title: string, text: string, step: Why['step'], calm = false) => ({ title, text, step, calm })
   const self = u.on !== false
@@ -65,7 +65,7 @@ export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version'> & {
     case 'unsigned': return { kind, ...is('A download was thrown away', 'It wasn’t signed by the makers of Savrion, so nothing of it ran. Your copy is as it was.', again) }
     case 'room': return { kind, ...is('The disk is full', 'There isn’t enough room on this disk for the new version. Free some space, then try again.', look) }
     case 'save': return { kind, ...is('The new version couldn’t be saved', problem, look) }
-    case 'install': return { kind, ...is(tried ? `Savrion ${tried} didn’t install` : 'The update didn’t install', `Nothing on this computer changed. You can try again now${self ? ', or Savrion tries again by itself tomorrow' : ''}.`, retry) }
+    case 'install': return { kind, ...is(tried ? `Savrion ${tried} didn’t install` : 'The update didn’t install', `Nothing on this computer changed. You can try again now${self && !u.admin ? ', or Savrion tries again by itself tomorrow' : ''}.`, retry) }
     // A draft that is still being saved only has to wait a moment: nothing is wrong.
     case 'drafts': return { kind, ...is('Savrion didn’t restart', problem, retry, true) }
     case 'quitting': return { kind, ...is('Savrion didn’t restart', problem, retry, true) }
@@ -74,7 +74,7 @@ export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version'> & {
     case 'start': return { kind, ...is('Savrion didn’t restart', problem, retry) }
     case 'changed': return { kind, ...is('A download was thrown away', problem, again) }
     case 'uninstalled': return { kind, ...is('This copy can’t update', 'It wasn’t installed, so it doesn’t look for new versions.', null) }
-    // A .deb, or a copy where Savrion can't write: the user installs the new version. Settings shows the download.
+    // A copy where Savrion can't write, or a .deb without pkexec: the user installs the new version. Settings shows the download.
     case 'manual': return { kind, ...is(/^Savrion (\S+) is out/i.test(problem) ? `Savrion ${/^Savrion (\S+)/.exec(problem)![1]} is out` : 'A new version is out', 'This copy can’t replace itself. Download the new version from GitHub and install it.', null, true) }
     case 'gone': return { kind, ...is('The update stopped', problem, again) }
     default: return { kind: 'other', ...is('The update stopped', problem, again) }

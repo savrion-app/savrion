@@ -124,6 +124,10 @@ fn main() {
         if args.first().map(String::as_str) == Some(update::FINISH) {
             std::process::exit(update::finish(&args[1..]));
         }
+        // The part of a .deb update that runs as root, started by pkexec. Before anything reads a setting of the user.
+        if args.first().map(String::as_str) == Some(update::ROOT) {
+            std::process::exit(update::install_as_root());
+        }
     }
     #[cfg(unix)]
     if let Err(why) = place::checked_data() {
@@ -307,7 +311,7 @@ fn main() {
             if let Some(o) = &outside {
                 app.state::<link::Link>().outside(o.clone());
             }
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
             if !test {
                 shell::begin_notifications(app.handle());
             }

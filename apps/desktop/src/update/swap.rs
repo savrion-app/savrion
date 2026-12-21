@@ -6,7 +6,7 @@
 //!   packaging/mac/install.sh.
 //! - Linux AppImage: the file, which keeps its mode and so `+x`.
 //! - Linux .tar.gz: the whole folder. It must hold `savrion`, `savrion-engine`, `LICENSE.txt` and `third-party.txt`.
-//! - The .deb: apt installs the new .deb after Savrion is gone, with the user's password (update/deb.rs).
+//! - The .deb: after Savrion is gone and with the user's password, root checks and installs it (update/deb.rs).
 //! - Another system package, or a place this user can't write: Savrion only says where the new version is.
 //!
 //! The swap is one step where the system has one (`renamex_np` on macOS, `renameat2` on Linux). Elsewhere it is two
@@ -482,16 +482,11 @@ mod system {
         Ok(child)
     }
 
-    /// Starts the helper for a .deb. It hands the file to apt once Savrion is gone, see update/deb.rs. The file was just
-    /// checked against the signed list; the helper checks its sum once more right before apt reads it.
+    /// Starts the helper for a .deb, which waits until Savrion is gone. See update/deb.rs.
     fn start_deb(download: &Path, exe: &Path, how: &[&str]) -> io::Result<Child> {
         super::super::deb::tools().ok_or_else(|| said("pkexec or apt-get isn’t there."))?;
-        let sum = super::super::here::sum_of(&mut fs::File::open(download)?)?;
         let mut c = hidden::command(exe);
-        c.arg(FINISH)
-            .arg("--deb")
-            .arg(download)
-            .args(["--sha256", &sum]);
+        c.arg(FINISH).arg("--deb").arg(download);
         if how.contains(&"/R") {
             c.arg("--open");
         }
@@ -511,60 +506,52 @@ mod system {
         Ok(child)
     }
 
-    /// The helper for a .deb, after Savrion is gone: check the file once more, install it with the user's password,
-    /// and open Savrion again, new or old.
-    fn finish_deb(args: &[String], open: bool, tray: bool) -> i32 {
-        use super::super::deb::{self, Done};
-        let (Some(file), Some(sum)) = (deb::value(args, "--deb"), deb::value(args, "--sha256"))
-        else {
-            return 2;
-        };
+    /// The helper for a .deb, after Savrion is gone: gives the signed list and the file to the part that runs as root,
+    /// after the user's password, and opens Savrion again, new or old. What it sends is checked there.
+    fn finish_deb(file: &Path, open: bool, tray: bool) -> i32 {
         let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
         let Some(Install::Deb(exe)) = detect() else {
             return 2;
         };
-        let file = Path::new(file);
-        let right = fs::File::open(file)
-            .and_then(|mut f| super::super::here::sum_of(&mut f))
-            .is_ok_and(|s| s == sum);
-        let run = deb::tools().and_then(|t| deb::command(&t, file));
-        let done = match run {
-            Some((pkexec, args)) if right => {
-                let ended = hidden::command(pkexec)
-                    .args(args)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-                deb::outcome(ended.ok().and_then(|s| s.code()))
-            }
-            _ => Done::Failed,
-        };
-        if done == Done::NoApproval {
-            // No password window here: the desktop's software installer can ask in its own way.
-            let opened = hidden::command("xdg-open")
-                .arg(file)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .is_ok_and(|s| s.success());
-            if opened {
-                let _ = fs::write(file.with_file_name(deb::HANDED), "");
-            }
-        }
+        let done = install_deb(file, &exe);
         if open {
             let _ = relaunch(&Install::Deb(exe.clone()), &exe, tray);
         }
-        i32::from(done != Done::Installed)
+        i32::from(!done.unwrap_or(false))
+    }
+
+    /// Whether it was installed. The file can be changed by the user at any moment, so nothing is checked here: root does.
+    fn install_deb(file: &Path, exe: &Path) -> io::Result<bool> {
+        use super::super::deb;
+        let tools = deb::tools().ok_or(io::ErrorKind::NotFound)?;
+        if !deb::only_root_writes(exe) {
+            return Ok(false);
+        }
+        let list = fs::read(file.with_file_name("ready.txt"))?;
+        let mut from = fs::File::open(file)?;
+        let mut child = hidden::command(tools.pkexec)
+            .arg(exe)
+            .arg(deb::ROOT)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        if let Some(mut to) = child.stdin.take() {
+            // It breaks off when the user closes the password window. How pkexec ended says enough.
+            let _ = deb::send(&mut to, &list, &mut from);
+        }
+        Ok(child.wait()?.success())
     }
 
     /// The helper. Returns the exit code.
     pub fn finish(args: &[String]) -> i32 {
         let open = args.iter().any(|a| a == "--open");
         let tray = args.iter().any(|a| a == crate::startup::QUIET);
-        if args.iter().any(|a| a == "--deb") {
-            return finish_deb(args, open, tray);
+        if let Some(at) = args.iter().position(|a| a == "--deb") {
+            let Some(file) = args.get(at + 1) else {
+                return 2;
+            };
+            return finish_deb(Path::new(file), open, tray);
         }
         // Savrion is gone when its end of stdin closes.
         let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());

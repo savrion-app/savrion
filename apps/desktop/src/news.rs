@@ -481,19 +481,21 @@ pub fn toast(notice: &Notice) -> Option<(String, String)> {
 pub struct Card {
     /// A new card with the same tag replaces the old one, as on Windows.
     pub tag: String,
+    /// What exactly it shows: `task|question` with buttons, otherwise the task.
+    pub shown: String,
     pub title: String,
     pub body: String,
     /// What a click on the notification itself gives: `open|task`.
     pub open: String,
-    /// The buttons: the name the system gives back (`allow`, `deny`), the label, and what a click gives (`allow|task|question`).
     pub buttons: Vec<Button>,
 }
 
 #[cfg_attr(windows, allow(dead_code))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Button {
-    pub key: String,
     pub label: String,
+    /// The whole answer, `allow|task|question`: what a click gives, and the only name by which the button counts. Never
+    /// just `allow`, which would fit the next question too.
     pub args: String,
 }
 
@@ -504,18 +506,16 @@ pub const CLICK: &str = "default";
 #[cfg_attr(windows, allow(dead_code))]
 pub fn card(notice: &Notice) -> Option<Card> {
     let (task, title, lines, buttons) = words(notice)?;
+    let question = buttons.first().and_then(|(args, _)| args.split_once('|'));
     Some(Card {
         tag: tag(task),
+        shown: question.map_or_else(|| task.clone(), |(_, shown)| shown.to_owned()),
         title: title.clone(),
         body: lines.join("\n"),
         open: format!("open|{task}"),
         buttons: buttons
             .into_iter()
-            .map(|(args, label)| Button {
-                key: args.split('|').next().unwrap_or_default().to_owned(),
-                label,
-                args,
-            })
+            .map(|(args, label)| Button { label, args })
             .collect(),
     })
 }
@@ -524,13 +524,13 @@ impl Card {
     /// What `act` in shell.rs gets for an action that the system says was chosen on this card. None: not one of ours, so
     /// nothing happens. A click on the notification itself opens the task, as on Windows.
     #[cfg_attr(windows, allow(dead_code))]
-    pub fn chosen(&self, action: &str) -> Option<String> {
+    fn chosen(&self, action: &str) -> Option<String> {
         if action == CLICK {
             return Some(self.open.clone());
         }
         self.buttons
             .iter()
-            .find(|b| b.key == action)
+            .find(|b| b.args == action)
             .map(|b| b.args.clone())
     }
 
@@ -542,6 +542,56 @@ impl Card {
             self.body.push_str("\nOpen Savrion to answer.");
         }
         self
+    }
+}
+
+/// The cards that are shown now, each by the number or name that the system knows it by. A click on anything else does
+/// nothing.
+#[cfg(any(not(windows), test))]
+#[derive(Debug, Default)]
+pub struct Cards<I>(Vec<(I, Card)>);
+
+#[cfg(any(not(windows), test))]
+impl<I: PartialEq> Cards<I> {
+    /// In the place of the one with this tag, and of any other with this id.
+    pub fn put(&mut self, id: I, card: Card) {
+        self.0.retain(|(i, c)| *i != id && c.tag != card.tag);
+        self.0.push((id, card));
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    pub fn of(&self, tag: &str) -> Option<I>
+    where
+        I: Copy,
+    {
+        self.0.iter().find(|(_, c)| c.tag == tag).map(|(i, _)| *i)
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    pub fn tags(&self) -> Vec<String> {
+        self.0.iter().map(|(_, c)| c.tag.clone()).collect()
+    }
+
+    /// It was answered elsewhere or is out of date.
+    pub fn take_back(&mut self, tag: &str) -> Option<I> {
+        let i = self.0.iter().position(|(_, c)| c.tag == tag)?;
+        Some(self.0.swap_remove(i).0)
+    }
+
+    /// The system took it away.
+    #[cfg(any(target_os = "linux", test))]
+    pub fn gone(&mut self, id: &I) {
+        self.0.retain(|(i, _)| i != id);
+    }
+
+    /// What a click on this card gives. A button works once: its card is gone after it.
+    pub fn chosen(&mut self, id: &I, action: &str) -> Option<String> {
+        let i = self.0.iter().position(|(i, _)| i == id)?;
+        let args = self.0[i].1.chosen(action)?;
+        if action != CLICK {
+            self.0.swap_remove(i);
+        }
+        Some(args)
     }
 }
 
@@ -1391,12 +1441,9 @@ mod tests {
         assert_eq!(c.title, "Fix the cart");
         assert_eq!(c.body, format!("{}\nnpm test", q.parts[0].title));
         assert!(xml.contains(&format!(r#"launch="{}""#, c.open)));
-        let labels: Vec<_> = c
-            .buttons
-            .iter()
-            .map(|b| (b.key.as_str(), b.label.as_str()))
-            .collect();
-        assert_eq!(labels, [("allow", "Allow"), ("deny", "Decline")]);
+        let labels: Vec<_> = c.buttons.iter().map(|b| b.label.as_str()).collect();
+        assert_eq!(labels, ["Allow", "Decline"]);
+        assert_eq!(c.shown, format!("a|{}", q.id));
         for b in &c.buttons {
             assert!(
                 xml.contains(&format!(r#"arguments="{}""#, xml_text(&b.args))),
@@ -1406,15 +1453,18 @@ mod tests {
         }
         // A click on the notification opens the task; a button answers; anything else does nothing.
         assert_eq!(c.chosen(CLICK).as_deref(), Some("open|a"));
-        assert_eq!(c.chosen("allow"), Some(format!("allow|a|{}", q.id)));
-        assert_eq!(c.chosen("deny"), Some(format!("deny|a|{}", q.id)));
-        for other in ["", "Allow", "allow|a", "open", "quit", "allow_task"] {
+        for verb in ["allow", "deny"] {
+            let answer = format!("{verb}|{}", c.shown);
+            assert_eq!(c.chosen(&answer), Some(answer.clone()));
+        }
+        // A bare verb doesn't say which question, so it answers none.
+        for other in ["", "Allow", "allow", "deny", "allow|a", "open", "quit", "allow_task", "allow|a|other"] {
             assert_eq!(c.chosen(other), None, "{other}");
         }
         // Where the system has no buttons, the question says where to answer, once.
         let bare = c.clone().without_buttons();
         assert!(bare.buttons.is_empty() && bare.body.ends_with("\nOpen Savrion to answer."));
-        assert_eq!(bare.chosen("allow"), None);
+        assert_eq!(bare.chosen(&format!("allow|{}", c.shown)), None);
         assert_eq!(bare.chosen(CLICK).as_deref(), Some("open|a"));
         let unanswerable = card(&asked(false)).unwrap();
         assert!(unanswerable.buttons.is_empty());
@@ -1440,7 +1490,49 @@ mod tests {
             ("Done: 1 file, +2 -0", 0)
         );
         assert_eq!(done.chosen(CLICK).as_deref(), Some("open|b"));
+        assert_eq!(done.shown, "b");
         assert_eq!(card(&Notice::Over { task: "b".into() }), None);
+    }
+
+    /// Allow answers the question that was on the screen, once, and never the one that came in its place.
+    #[test]
+    fn a_button_answers_only_its_own_question_and_once() {
+        let asked = |task: &str, id: &str| {
+            let mut question = asking(task, "npm test").question.clone().unwrap();
+            question.id = id.into();
+            card(&Notice::Asked {
+                task: task.into(),
+                title: "Fix the cart".into(),
+                question: Box::new(question),
+                answers: true,
+            })
+            .unwrap()
+        };
+        let mut cards = Cards::default();
+        cards.put(7u32, asked("a", "q1"));
+        cards.put(8, asked("b", "q9"));
+        // The next question of the task takes the place and the number of the first, just as the user clicks.
+        assert_eq!(cards.of("a"), Some(7));
+        cards.put(7, asked("a", "q2"));
+        assert_eq!(cards.chosen(&7, "allow|a|q1"), None, "the question before");
+        assert_eq!(cards.chosen(&7, "allow|b|q9"), None, "another card's button");
+        assert_eq!(cards.chosen(&9, "allow|a|q2"), None, "a number of somebody else");
+        assert_eq!(cards.chosen(&7, CLICK).as_deref(), Some("open|a"));
+        assert_eq!(cards.chosen(&7, "allow|a|q2").as_deref(), Some("allow|a|q2"));
+        for again in ["allow|a|q2", "deny|a|q2", CLICK] {
+            assert_eq!(cards.chosen(&7, again), None, "{again}: a second click");
+        }
+        // Answered in the window, or given up by the agent: taken back, and then a late click does nothing.
+        assert_eq!(cards.take_back("b"), Some(8));
+        assert_eq!(cards.chosen(&8, "allow|b|q9"), None);
+        assert_eq!(cards.take_back("b"), None);
+        // The next one of the task got a new number: the old number is no longer there.
+        cards.put(10, asked("a", "q3"));
+        cards.put(11, asked("a", "q4"));
+        assert_eq!(cards.chosen(&10, "allow|a|q3"), None);
+        assert_eq!(cards.tags(), ["a"]);
+        cards.gone(&11);
+        assert_eq!(cards.chosen(&11, "allow|a|q4"), None);
     }
 
     /// In the user's own folder the work is there already: it's told once, and it never counts as waiting for the user.

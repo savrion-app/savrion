@@ -34,7 +34,9 @@ Notification sounds are now off until you turn them on in **Settings → General
 
 **Mac and Linux preview.** Downloads for Mac (Apple Silicon and Intel, `.dmg` and `.tar.gz`, plus an install script) and Linux (AppImage, `.deb`, `.tar.gz`). See **Mac and Linux preview** below.
 
-**Updates on every system.** Mac and Linux copies check for updates the same way as Windows: a list signed with an offline key, checked before anything is downloaded, and a SHA-256 checked before anything is installed. A `.deb` copy tells you a new version is out and links to it.
+**Updates on every system.** Mac and Linux copies check for updates the same way as Windows: a list signed with an offline key, checked before anything is downloaded, and a SHA-256 checked before anything is installed. A `.deb` copy installs a new version only after you click **Restart now** and enter your computer’s password. What runs as administrator checks the signature itself, right before it installs.
+
+**Your agent’s own commands.** Type **/** in the message box: next to Savrion’s own items, the list now shows the commands Claude Code and the experimental agents offer, such as `/init` or your own commands. Codex doesn’t tell its commands, so for Codex you see its skills. A command that can’t work in Savrion, such as `/goal`, says why in one line.
 
 **Find and review faster.**
 - **Ctrl K** searches tasks, files, chats, commands and settings.
@@ -47,6 +49,8 @@ Notification sounds are now off until you turn them on in **Settings → General
 - In a long test run, open chat files stay bounded, and stopping the engine now takes under a second (it took about 40 s after 150 deleted tasks).
 - The first start with 5,000 chats and no index went from a median of 24.7 s to 4.7 s on one busy test PC.
 - A merge can now clean up a lock left by a Git that was stopped halfway.
+- If Savrion’s engine crashes on Mac or Linux, its next start ends what the agents left running. Windows already did this.
+- If a power cut damages the file that says which version saved your chats, Savrion repairs it when your data makes clear what it was. Otherwise it stops, changes nothing and tells you what to do.
 - If Savrion stops while you send a message, a card tells you what happened to it and offers one next step.
 
 **Updates you can follow.** **Settings → General** shows each update step. When agents are busy, **Restart when agents finish** waits for them.
@@ -59,8 +63,9 @@ These builds passed automated checks on GitHub’s Mac and Linux machines. **The
 
 - **Mac:** macOS 11 or newer. Ad-hoc signed and not notarized by Apple, so the first open needs **Open Anyway** in **System Settings → Privacy & Security**, or use the install script. The Intel build was never started. Quitting from the Dock can skip the busy-agent warning: use **Quit Savrion** in the app menu.
 - **Linux:** x64 with glibc 2.39 or newer (Ubuntu 24.04+, Fedora 40+, Debian 13+) and the system’s WebKitGTK 4.1. Ubuntu 22.04 and older can’t start it. No `.rpm` yet.
-- **Not yet on Mac and Linux:** the built-in browser tab. Notifications are plain, without buttons.
-- Self-updating on Mac and Linux has only been tested with temporary folders on Windows.
+- **Not yet on Mac and Linux:** the built-in browser tab and notification sounds.
+- **Notifications** have **Allow** and **Decline** for short commands, as on Windows, where your desktop supports buttons. A Mac asks once whether Savrion may notify, and may refuse because the app isn’t signed by a registered developer. Then you get a plain notification without buttons.
+- Self-updating on Mac and Linux has only been tested with temporary folders on Windows. The `.deb` update has never run on a real Linux desktop.
 
 Install steps: [README](https://github.com/savrion-app/savrion/blob/main/README.md#install).
 
@@ -70,6 +75,7 @@ The full list is in [Known limitations](https://github.com/savrion-app/savrion/b
 
 - Experimental agents haven’t been tried with real models. Live subscription usage and paid plans haven’t been measured.
 - The Windows installer has no publisher signature yet, so SmartScreen warns. Choose **More info → Run anyway** after checking the file.
+- The list of Claude’s own commands was read from Claude Code 2.1.206 itself, and tested with a pretend Claude, not a real one.
 - The automatic backup is tested on temporary folders. A disk that fills during the copy, a power cut and a restore with the real 0.1.0 installer still need testing.
 - Scheduled first messages need your review at send time and can’t carry attachments. Sleep and restart with real accounts are untested.
 - Only the simulated agent lets you pick a model for subagents.
@@ -84,4 +90,4 @@ On one Windows PC with a simulated agent: about **208 MB** of memory at idle (0.
 
 ## Check your download
 
-Every file has a SHA-256 in `SHA256SUMS.txt` on this release. Each platform also has a signed list (`windows-x64.txt`, `macos-arm64.txt`, `macos-x64.txt`, `linux-x64.txt`, `linux-x64-appimage.txt`) that Savrion’s updater checks.
+Every file has a SHA-256 in `SHA256SUMS.txt` on this release. Each platform also has a signed list (`windows-x64.txt`, `macos-arm64.txt`, `macos-x64.txt`, `linux-x64.txt`, `linux-x64-appimage.txt`, `linux-x64-deb.txt`) that Savrion’s updater checks.

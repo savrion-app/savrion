@@ -29,6 +29,8 @@ mod swap;
 pub use mend::mend;
 #[cfg(unix)]
 pub use swap::{FINISH, finish};
+#[cfg(unix)]
+pub use deb::ROOT;
 
 #[cfg(windows)]
 use crate::hidden;
@@ -393,15 +395,6 @@ impl Inner {
         self.says.problem.fail(Kind::Install, text);
     }
 
-    /// The new .deb went to the software installer, which may still be at work.
-    fn handed(&mut self, version: &str) {
-        let text = format!(
-            "Savrion {version} opened in your software installer. Install it there, then open Savrion again. Until then you have {}.",
-            self.says.version
-        );
-        self.says.problem.fail(Kind::Install, text);
-    }
-
     fn refused(&mut self, request: Restart, calm: Option<Calm>) {
         // Only a user request can turn into an explicit delayed restart.
         self.says.doing =
@@ -535,12 +528,12 @@ fn installed() -> Option<PathBuf> {
 }
 
 /// This copy came from a package, or can't be written: it says where a new version is, and installs nothing. A .deb
-/// only when pkexec or apt-get is missing.
+/// only when pkexec or apt-get is missing, or somebody other than root can change this program.
 #[cfg(unix)]
 fn manual() -> bool {
     match swap::detect() {
         Some(swap::Install::Package) => true,
-        Some(swap::Install::Deb(_)) => deb::tools().is_none(),
+        Some(swap::Install::Deb(exe)) => !deb_installs(&exe),
         _ => false,
     }
 }
@@ -553,7 +546,19 @@ fn manual() -> bool {
 /// A .deb that apt installs, after the computer asks for the password.
 #[cfg(unix)]
 fn admin() -> bool {
-    matches!(swap::detect(), Some(swap::Install::Deb(_))) && deb::tools().is_some()
+    matches!(swap::detect(), Some(swap::Install::Deb(exe)) if deb_installs(&exe))
+}
+
+/// pkexec and apt-get are there, and only root can change this program, which becomes root for the update.
+#[cfg(unix)]
+fn deb_installs(exe: &Path) -> bool {
+    deb::tools().is_some() && deb::only_root_writes(exe)
+}
+
+/// See update/deb.rs. Only the keys inside this program count here, never those of a test.
+#[cfg(unix)]
+pub fn install_as_root() -> i32 {
+    deb::install_as_root(&source::keys(), mine())
 }
 
 #[cfg(not(unix))]
@@ -659,15 +664,12 @@ impl Updates {
     /// After a start: did the last one work, and is there one that was fetched before?
     fn first(&self, app: &AppHandle) {
         let found = self.source.as_ref().and_then(|s| self.on_disk(s));
-        let handed = self.handed();
         self.say(app, |i| {
             let me = mine();
             if let Some(t) = i.kept.tried.clone() {
                 if release::version(&t.new.version) <= Some(me) {
                     (i.kept.done, i.kept.tried) = (Some(t.new), None);
                     self.save(i);
-                } else if handed {
-                    i.handed(&t.new.version);
                 } else {
                     i.not_installed(&t.new.version);
                 }
@@ -687,20 +689,6 @@ impl Updates {
                 }
             }
         });
-    }
-
-    /// The .deb helper couldn't ask for the password and opened the new version in the software installer instead
-    /// (update/deb.rs). Read once.
-    fn handed(&self) -> bool {
-        #[cfg(unix)]
-        {
-            let mark = self.folder.join(deb::HANDED);
-            let was = mark.is_file();
-            let _ = fs::remove_file(mark);
-            was
-        }
-        #[cfg(not(unix))]
-        false
     }
 
     /// Everything but `state.json` can go.

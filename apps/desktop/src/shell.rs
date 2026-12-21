@@ -198,40 +198,30 @@ fn not_an_option(text: &str) -> String {
     }
 }
 
-/// The notification service of the system: the freedesktop one over D-Bus on Linux, the notification centre on macOS.
-/// Both have the buttons of Windows, and a click opens the task. None: there is none now.
+/// See linux_notify.rs. Set early, in `begin_notifications`.
 #[cfg(target_os = "linux")]
-static BUS: std::sync::OnceLock<Option<Arc<crate::linux_notify::Bus>>> = std::sync::OnceLock::new();
+static SHOWN: std::sync::OnceLock<crate::linux_notify::Notifications> = std::sync::OnceLock::new();
 
 #[cfg(target_os = "linux")]
-fn bus(app: &AppHandle) -> Option<&'static Arc<crate::linux_notify::Bus>> {
-    BUS.get_or_init(|| {
+fn shown(app: &AppHandle) -> &'static crate::linux_notify::Notifications {
+    SHOWN.get_or_init(|| {
         let app = app.clone();
-        crate::linux_notify::Bus::start(Arc::new(move |args: String| act(&app, &args)))
+        crate::linux_notify::Notifications::start(
+            Arc::new(move |args: String| act(&app, &args)),
+            plainly,
+        )
     })
-    .as_ref()
 }
 
-/// Early, so that macOS asks the user before the first notification and the D-Bus connection is there. Not in tests.
-#[cfg(not(windows))]
+/// Early, so that macOS asks the user before the first notification. Not in tests.
+#[cfg(target_os = "macos")]
 pub fn begin_notifications(app: &AppHandle) {
-    #[cfg(target_os = "linux")]
-    {
-        let app = app.clone();
-        std::thread::spawn(move || {
-            bus(&app);
-        });
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let app = app.clone();
-        crate::mac_notify::begin(Arc::new(move |args: String| act(&app, &args)));
-    }
+    let app = app.clone();
+    crate::mac_notify::begin(Arc::new(move |args: String| act(&app, &args)));
 }
 
-/// A notification with buttons through the system (see `bus`). Where that isn't there, a plain one: `notify-send`
-/// (libnotify) on Linux, `osascript` on macOS. That has no buttons and a click doesn't open the task. Nothing appears when
-/// neither is there.
+/// A notification through the system, with the buttons of Windows, and a click opens the task: the freedesktop service on
+/// Linux, the notification centre on macOS. Where that isn't there, a plain one (see `plainly`).
 #[cfg(not(windows))]
 fn notify(app: &AppHandle, notice: &Notice) {
     let (Notice::Asked { task, .. }
@@ -245,13 +235,19 @@ fn notify(app: &AppHandle, notice: &Notice) {
         return;
     };
     #[cfg(target_os = "linux")]
-    if bus(app).is_some_and(|b| b.show(&card)) {
-        return;
-    }
+    shown(app).show(card);
     #[cfg(target_os = "macos")]
-    if crate::mac_notify::show(&card) {
-        return;
+    if !crate::mac_notify::show(&card) {
+        plainly(card);
     }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    plainly(card);
+}
+
+/// A plain notification: `notify-send` (libnotify) on Linux, `osascript` on macOS. It has no buttons and a click doesn't
+/// open the task. Nothing appears when the program isn't there.
+#[cfg(not(windows))]
+fn plainly(card: news::Card) {
     let card = card.without_buttons();
     // The title can be that of an issue or pull request on GitHub, written by anybody.
     let (title, text) = (not_an_option(&card.title), not_an_option(&card.body));
@@ -283,11 +279,13 @@ fn notify(app: &AppHandle, notice: &Notice) {
 fn unnotify(app: &AppHandle, task: &Id) {
     let tag = news::tag(task);
     #[cfg(target_os = "linux")]
-    if let Some(b) = bus(app) {
-        b.close(&tag);
-    }
+    shown(app).close(tag);
     #[cfg(target_os = "macos")]
-    crate::mac_notify::close(&tag);
+    {
+        let _ = app;
+        crate::mac_notify::close(&tag);
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let _ = (app, tag);
 }
 
@@ -588,9 +586,9 @@ pub fn end(app: &AppHandle) {
     }
     #[cfg(target_os = "linux")]
     if crate::test_place().is_none()
-        && let Some(Some(b)) = BUS.get()
+        && let Some(shown) = SHOWN.get()
     {
-        b.close_all();
+        shown.close_all();
     }
     #[cfg(target_os = "macos")]
     if crate::test_place().is_none() {

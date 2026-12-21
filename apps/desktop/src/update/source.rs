@@ -9,6 +9,13 @@ const RELEASES: &str = "https://github.com/savrion-app/savrion/releases/latest/d
 const KEYS: &[&str] = &[
     "20a426e4cae15747d32d6e1c4aa6a00cb0c5d7bda60b4605ef152925721c856192d57911afe1bc5e414a97ab1ccbbf2f8b1d604ab9c3807eb558141da73e5399",
 ];
+
+/// The keys inside this program, for the part of an update that runs as root.
+#[cfg(unix)]
+pub fn keys() -> Vec<String> {
+    KEYS.iter().map(|k| (*k).to_owned()).collect()
+}
+
 #[derive(Clone)]
 pub struct Source {
     pub at: String,
