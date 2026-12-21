@@ -92,7 +92,8 @@ async function prepare(key: string, day: boolean) {
   const own = settings.back === 'own' ? picture.get() : null, c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true })!
   c.width = W; c.height = H
   // The edge is drawn a little outside the canvas: a blur takes in what lies beyond it.
-  x.filter = `blur(${own ? 9 : 14}px)`
+  // In a light theme a built-in scene is turned to day: its night sky becomes white and its colours stay, as pale tints.
+  x.filter = `blur(${own ? 9 : 14}px)${day && !own ? ' invert(1) hue-rotate(180deg)' : ''}`
   if (own) {
     const i = new Image(); i.src = own.data; await i.decode()
     const k = Math.max((W + 60) / i.naturalWidth, (H + 60) / i.naturalHeight), w = i.naturalWidth * k, h = i.naturalHeight * k
