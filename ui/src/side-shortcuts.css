@@ -17,5 +17,3 @@
 .side .nav.use.unknown > small { color: var(--d) }
 .side .nav.use .use-mark { position: relative; display: inline-grid; place-items: center; flex: none; width: 22rem; height: 22rem; margin-inline: -3px }
 .side .nav.use .use-mark > * { grid-area: 1 / 1 } .side .nav.use .use-mark > .gauge { position: absolute; inset: 0 }
-.side .nav.use.off .use-mark > svg { filter: grayscale(1); opacity: .45 } .side .nav.use.off > span { color: var(--d) } .side .nav.use.off > small { color: var(--s) }
-.side .nav.use.off:hover > small { color: var(--t) }

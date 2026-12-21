@@ -255,10 +255,8 @@ function Usage({ a }: { a: Seen }) {
   useUsageNow()
   const l = fullest(a), why = l ? null : unknownWhy(a), [, look] = useState(0)
   const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
-  // Claude and Codex that can't answer yet keep their row, muted, with what to do next.
-  const off = a.kind !== 'claude' && a.kind !== 'codex' ? null : !a.found ? 'Not installed' : a.signed_in === false ? 'Sign in' : null
-  if (off) return <button type="button" onClick={() => go({ at: 'settings', page: 'agents' })} aria-label={`${name}, ${off === 'Sign in' ? 'sign in. You’re signed out' : 'not installed. Open agents'}`} className="nav use off" title={off === 'Sign in' ? 'Signed out' : 'Not installed on this computer'}>
-    <i className="use-mark"><AgentLogo a={a.kind} z={14} /></i><span title={name}>{name}</span>{' '}<small>{off}</small></button>
+  // Only what is connected. How to install one or sign in is on the New task page and in Settings, Agents.
+  if (!a.found || a.signed_in === false) return null
   if (!l && !why) return null
   if (!l) return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, usage not known. ${why}. Open usage`} className="nav use unknown" title={why!}>
     <i className="use-mark"><Gauge p={null} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span>{' '}<small>Not known</small></button>

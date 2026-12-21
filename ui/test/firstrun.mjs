@@ -31,6 +31,12 @@ await withEdge(async (p) => {
 
   // Someone with ChatGPT and no Claude: everything follows the agent that is ready, never Claude by default.
   const pickBtn = () => p.run(() => { const b = document.querySelector('.start .box [data-shot=pick]'); return { label: b.getAttribute('aria-label'), text: b.innerText.trim(), logo: b.querySelector('svg[role=img]')?.getAttribute('aria-label') ?? '' } })
+  await test('beside Settings stands only an agent that is connected', async () => {
+    const rows = () => p.run(() => [...document.querySelectorAll('.side-b .nav')].map((b) => b.querySelector(':scope > span')?.innerText))
+    for (const [q, is] of [['empty', ['Claude', 'Codex', 'Settings']], ['empty&codexout', ['Claude', 'Settings']], ['empty&signedout', ['Settings']], ['empty&noagent', ['Settings']]]) { await open(q); await wait(200); assert.deepEqual(await rows(), is, q) }
+    // It comes as soon as you are signed in.
+    await open('empty&signedout'); await press('.fr-a button', 'Sign in to Claude'); await until(p, () => [...document.querySelectorAll('.side-b .nav')].some((b) => b.innerText.startsWith('Claude')), 'the row of Claude')
+  })
   await test('only Codex: Codex leads the box, with the OpenAI mark and GPT models, and nothing asks for Claude', async () => {
     await open('empty&noclaude')
     const b = await pickBtn()
