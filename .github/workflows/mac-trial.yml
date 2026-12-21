@@ -565,8 +565,29 @@ jobs:
                       raise ValueError(f"WebKit marker or identity mismatch in phase {i+1}.")
                   previous[name] = tag+"d"
 
+          def birth_ns(folder):
+              # Python reports a Mac birth time only as a float. getattrlist gives the exact
+              # seconds and nanoseconds that Rust's created() reads.
+              import ctypes, struct
+              class AttrList(ctypes.Structure):
+                  _fields_ = [("bitmapcount", ctypes.c_ushort), ("reserved", ctypes.c_uint16),
+                              ("commonattr", ctypes.c_uint32), ("volattr", ctypes.c_uint32),
+                              ("dirattr", ctypes.c_uint32), ("fileattr", ctypes.c_uint32),
+                              ("forkattr", ctypes.c_uint32)]
+              libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+              libc.getattrlist.argtypes = [ctypes.c_char_p, ctypes.POINTER(AttrList), ctypes.c_void_p,
+                                           ctypes.c_size_t, ctypes.c_uint]
+              want = AttrList(bitmapcount=5, commonattr=0x00000200)  # ATTR_CMN_CRTIME
+              buf = ctypes.create_string_buffer(64)
+              if libc.getattrlist(os.fsencode(folder), ctypes.byref(want), buf, len(buf), 0) != 0:
+                  raise OSError(ctypes.get_errno(), "getattrlist failed")
+              length, sec, nsec = struct.unpack_from("=Iqq", buf.raw)
+              if length < 20 or sec < 0 or not 0 <= nsec < 10**9:
+                  raise ValueError("Unexpected birth time.")
+              return sec * 10**9 + nsec
+
           def identifier(folder):
-              born = folder.stat().st_birthtime_ns
+              born = birth_ns(folder)
               key = os.fsencode(folder.resolve(strict=True)) + born.to_bytes(16, "big")
               return hashlib.sha256(key).hexdigest()[:32]
 
@@ -695,11 +716,11 @@ jobs:
           test "$SAVRION_WEBKIT_PROBE" = disposable
           test "$(sw_vers -productVersion | cut -d. -f1)" -ge 14
           for py in python3.14 python3.13 python3.12 python3; do
-            if command -v "$py" >/dev/null && "$py" -I -B -c 'import os, sys; sys.exit(sys.version_info < (3,12) or not hasattr(os.stat("."), "st_birthtime_ns"))'; then
+            if command -v "$py" >/dev/null && "$py" -I -B -c 'import os, sys; sys.exit(sys.version_info < (3,12))'; then
               exec "$py" -I -B "$PROBE_DIR/probe.py" "$PROBE_DIR/mac_webkit_probe"
             fi
           done
-          echo "Python 3.12+ with nanosecond birth times is required on this runner." >&2
+          echo "Python 3.12+ is required on this runner." >&2
           exit 1
       - name: Check the native terminal with a pretend child
         timeout-minutes: 25
