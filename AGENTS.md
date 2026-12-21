@@ -17,6 +17,7 @@ cd ui && npx tsc                                     # types
 ```
 - Click tests: `npx vite build --mode demo --outDir node_modules/.demo-look --emptyOutDir` in `ui`, then `SAVRION_DEMO=<that folder> node ui/test/<name>.mjs`.
 - The real window, off screen, with a pretend agent: `node ui/test/window/agent.mjs "<target/release>"`.
+- The key flows end to end (real window and engine, pretend agents, a fresh data folder each): `node ui/test/e2e/run.mjs <target/release>`, see `ui/test/e2e/README.md`.
 - Engine and window understand `SAVRION_DATA=<folder>` (own data), `SAVRION_POS=-6000,60` (off screen) and `--fake` (pretend agent).
 
 ## Light and fast

@@ -1,0 +1,111 @@
+// What every end-to-end flow shares: the real window and engine off screen, each flow with a fresh SAVRION_DATA.
+// See README.md. A flow is `flow(name, async (t) => { ... }, options)`; a failure keeps a picture of the window.
+import assert from 'node:assert/strict'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+import { sleep, withWindow } from '../window/kit.mjs'
+
+export { assert, sleep }
+export const root = join(import.meta.dirname, '../../..')
+export const str = JSON.stringify
+const OUT = process.env.E2E_OUT ?? join(import.meta.dirname, 'out')
+
+/// A folder with a git repository of the small shop that the pretend agent knows, with one commit.
+export function shop(where, { git = true } = {}) {
+  cpSync(join(root, 'fixtures/shop'), where, { recursive: true })
+  if (git) {
+    const g = (...a) => execFileSync('git', ['-C', where, ...a], { windowsHide: true, stdio: 'pipe', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(where, '..', 'none') } })
+    g('init', '-q', '-b', 'main'); g('config', 'user.name', 'Test'); g('config', 'user.email', 'test@example.invalid'); g('config', 'core.autocrlf', 'false')
+    g('add', '-A'); g('commit', '-q', '-m', 'The shop')
+  }
+  return where
+}
+
+/// Runs one flow in a fresh window. `options.env` adds to its surroundings, `options.seed({ data, top, bin })` runs before it starts.
+export async function flow(name, body, { env = {}, seed, web } = {}) {
+  const started = Date.now()
+  try {
+    await withWindow(web ?? (() => '<!doctype html><h1>Nothing here</h1>'), async (w) => {
+      const t = helpers(w)
+      try { await body(t) } catch (e) {
+        mkdirSync(OUT, { recursive: true }); const file = join(OUT, `${name}.png`)
+        try { w.shot(file); e.message += `\n  picture of the window: ${file}` } catch (x) { e.message += `\n  (no picture: ${x.message.split('\n')[0]})` }
+        try { writeFileSync(join(OUT, `${name}.txt`), await t.main.run('document.body.innerText')) } catch { /* the page is gone */ }
+        throw e
+      }
+      assert.deepEqual(t.main.errors, [], 'errors in the page')
+    }, { SAVRION_FAKE_SPEED: '20', ...env }, seed)
+    console.log(`ok   ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`)
+    return true
+  } catch (e) {
+    console.log(`FAIL ${name}: ${e.stack ?? e}`)
+    process.exitCode = 1
+    return false
+  }
+}
+
+function helpers(w) {
+  const t = {
+    w, get main() { return w.main }, data: w.data, top: w.top,
+    run: (...a) => w.main.run(...a),
+    until: (f, what, ms) => w.main.until(f, what, ms),
+    /// Every event of every chat on disk, in order of each chat.
+    events: () => { const dir = join(w.data, 'chats'); return existsSync(dir) ? readdirSync(dir).flatMap((c) => { try { return readFileSync(join(dir, c, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) } catch { return [] } }) : [] },
+    /// Waits for a condition on the disk (or anything else in node).
+    wait: async (f, what, ms = 20_000) => { for (const s = Date.now(); ; await sleep(50)) { const v = await f(); if (v) return v; if (Date.now() - s > ms) throw new Error('Waited too long for: ' + what) } },
+    /// What list.jsonl says last about each task and project, by id.
+    list: () => {
+      const all = new Map(), walk = (x) => { if (!x || typeof x !== 'object') return; if (typeof x.id === 'string' && ('agent' in x || 'folder' in x)) all.set(x.id, { ...all.get(x.id), ...x }); else Object.values(x).forEach(walk) }
+      try { for (const l of readFileSync(join(w.data, 'list.jsonl'), 'utf8').split('\n').filter(Boolean)) walk(JSON.parse(l)) } catch { /* none yet */ }
+      return all
+    },
+    /// The first visible element for a selector whose label or text starts with `text`.
+    find: (s, text = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && (e.ariaLabel || e.title || e.innerText || '').trim().startsWith(${str(text)}))`,
+    /// A real click of the mouse in the middle of it.
+    click: async (s, text = '', ms) => {
+      await w.main.until(`!!${t.find(s, text)}`, `${s} “${text}”`, ms)
+      // Where it is once it stays there: the start screen moves while the agents come in.
+      const where = `(() => { const e = ${t.find(s, text)}; if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return e.contains(document.elementFromPoint(x, y)) ? [x, y] : null })()`
+      let at = null
+      for (let last = '', n = 0; n < 50; n++, await sleep(60)) { const now = await w.main.run(where); if (now && str(now) === last) { at = now; break } last = str(now) }
+      if (!at) throw new Error(`${s} “${text}” doesn't stay in one place, or something covers it`)
+      await w.main.mouse(...at)
+    },
+    key: async (key, m = {}) => {
+      const modifiers = (m.alt ? 1 : 0) + (m.ctrl ? 2 : 0) + (m.shift ? 8 : 0), code = { Enter: 13, Escape: 27 }[key] ?? key.toUpperCase().charCodeAt(0)
+      const k = { key, modifiers, windowsVirtualKeyCode: code, code: key.length === 1 ? (/\d/.test(key) ? 'Digit' + key : 'Key' + key.toUpperCase()) : key }
+      await w.main.send('Input.dispatchKeyEvent', { type: 'keyDown', ...k, text: key === 'Enter' && !modifiers ? '\r' : undefined }); await w.main.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k })
+    },
+    /// Types into the visible box (the start or the chat) and sends it with Enter.
+    say: async (text, { send = true } = {}) => {
+      await w.main.until(`!!${t.find('textarea')}`, 'the box'); await w.main.run(`${t.find('textarea')}.focus()`)
+      await w.main.send('Input.insertText', { text }); if (send) await t.key('Enter')
+    },
+    /// A command straight to the engine, over the same bridge that the page uses (for what only a native dialog does).
+    engine: (cmd, args) => w.main.run(`window.__TAURI_INTERNALS__.invoke('send', { m: JSON.stringify({ id: ${900_000 + Math.floor(Math.random() * 90_000)}, cmd: ${str(cmd)}, args: ${str(args)} }) })`),
+    /// Adds the folder as a project (the folder picker is a native dialog) and chooses it on the start screen.
+    folder: async (dir, name) => {
+      await t.engine('project.add', { folder: dir })
+      await t.click('button[data-folder]'); await t.click('.menu .mi', name)
+      await t.until(`document.querySelector('button[data-folder]')?.ariaLabel === ${str('Folder: ' + name)}`, 'the folder is chosen')
+    },
+    /// "Ask me", "Full access", ...
+    mode: async (name) => {
+      await t.click('[aria-label^="Setting:"]'); await t.click('.menu.modes button.mode', name)
+      await t.until(`!!document.querySelector(${str(`[aria-label="Setting: ${name}"]`)})`, 'the setting ' + name)
+    },
+    /// Chooses a model of one agent in the composer's model menu, by the heading of that agent.
+    model: async (agent, model) => {
+      for (let i = 0; i < 5 && !(await w.main.run(`!!document.querySelector('.menu.models')`)); i++) { await t.click('[aria-label^="Model:"]'); await sleep(200) }
+      const at = await t.until(`(() => { let under = ''; for (const e of document.querySelectorAll('.menu.models [role=listbox] > *')) { if (e.getAttribute('role') !== 'option') { under = e.innerText; continue } if (under.includes(${str(agent)}) && e.querySelector('b')?.innerText === ${str(model)}) { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] } } })()`, `${model} of ${agent}`)
+      await w.main.mouse(...at); await sleep(150)
+      if (await w.main.run(`!!document.querySelector('.menu.models')`)) await t.key('Escape') // It stays open for the effort.
+    },
+    /// The open task, from the sidebar.
+    task: () => w.main.run(`document.querySelector('.nav.task.on')?.dataset.key`),
+    text: () => w.main.run('document.body.innerText'),
+    shot: (name) => { mkdirSync(OUT, { recursive: true }); w.shot(join(OUT, name + '.png')) },
+  }
+  return t
+}
