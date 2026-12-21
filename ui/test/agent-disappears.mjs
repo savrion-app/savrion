@@ -289,7 +289,14 @@ await withEdge(async (p) => {
     await send()
     assert.deepEqual(await p.run(() => window.starts.map(r => r.agent)), [], scenario + ' sent the draft')
     assert.equal(await p.run(() => document.querySelector('.box textarea').value), draft, scenario)
-    await until(p, '/Codex (is unavailable|doesn’t answer)/.test(document.body.innerText)', scenario + ' explained')
+    // At the first start the message waits as the first message of a chat, and says what it waits for.
+    await until(p, '/Codex (is unavailable|doesn’t answer)|Your message goes once Codex answers/.test(document.body.innerText)', scenario + ' explained')
+    if (await p.run(() => !!document.querySelector('.fr-e'))) {
+      assert.deepEqual(await p.run(() => window.starts.length), 0, scenario + ' waits')
+      await p.run(() => [...document.querySelectorAll('.fr-e button')].find(b => b.innerText.includes('Edit message')).click())
+      await ready()
+      assert.equal(await p.run(() => document.querySelector('.box textarea').value), draft, scenario + ' back in the box')
+    }
     await model('Opus 5.5')
     await send()
     await until(p, 'window.starts.length > 0', 'explicit replacement')
