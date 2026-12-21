@@ -22,7 +22,7 @@ export function hands(b: HTMLElement) {
 type Spot = { y: number; h: number }
 /// What was in view moves smoothly to its new place. New rows come up from below, and what folds closes from above, so the last row stays at the end.
 export class Glide {
-  private was = new Map<string, Spot>(); private me: string | null = null; private wide = 0; private tall = 0; private seen = 0
+  private was = new Map<string, Spot>(); private me: string | null = null; private wide = 0; private tall = 0
   private runs = new Map<Element, { a: Animation; d: number }>(); private flowing = new Set<Animation>()
   /// How far something still is from its place, when it was on its way already.
   private rest(e: Element) { const r = this.runs.get(e); if (!r) return 0; const p = r.a.playState === 'finished' ? 1 : r.a.effect?.getComputedTiming().progress ?? 1; return r.d * (1 - p) }
@@ -41,11 +41,8 @@ export class Glide {
     this.flowing.add(a); a.onfinish = a.oncancel = () => this.flowing.delete(a)
   }
   /// After everything stands in its new place. `spot`: the top and height of a row in the view. `from`: how far it was from the end, for a jump to it.
-  /// `vh`: the height of the chat in view. When it changes while the window doesn't, something below it grew or shrank, such as
-  /// the line of what the agent does or a toast.
-  done(win: HTMLElement, rows: Row[], first: number, last: number, spot: (i: number) => Spot, stick: boolean, from = 0, vh = 0) {
+  done(win: HTMLElement, rows: Row[], first: number, last: number, spot: (i: number) => Spot, stick: boolean, from = 0) {
     const was = this.was, now = new Map<string, Spot>(), size = innerWidth !== this.wide || innerHeight !== this.tall; this.wide = innerWidth; this.tall = innerHeight
-    const squeezed = !size && !!this.seen && vh !== this.seen; this.seen = vh
     const own = rows.findLastIndex((r) => r.k === 'me'), keys = new Set<string>()
     for (let i = first; i < last; i++) { now.set(rows[i].key, spot(i)); keys.add(rows[i].key) }
     const old = (i: number) => was.get(rows[i].key) ?? (i === own && this.me !== null && !rows.some((r) => r.key === this.me) ? was.get(this.me) : undefined)
@@ -69,11 +66,9 @@ export class Glide {
     // writes now are the exception: every new line glides up, so the answer flows instead of jumping line by line.
     // Only ever up from below: a hole under the last row would look as if the chat let go of its end.
     // The same when the chat got shorter because something below it grew.
-    const tail = rows[last - 1], flows = (tail?.k === 'say' && tail.live) || squeezed
+    const tail = rows[last - 1], flows = tail?.k === 'say' && tail.live
     if (all > 40 && all < 900) this.go(win, all)
     else if (flows && all > 0.5 && all <= 40) this.flow(win, all)
-    // When it got taller instead, the end follows the edge below it down, rather than jumping there.
-    else if (squeezed && all < -0.5 && all > -200) this.go(win, all)
     for (const e of win.children as HTMLCollectionOf<HTMLElement>) {
       const i = +(e.dataset.i ?? -1); if (i < first) continue
       // A row that was still on its way is the last one now, because what stood below it folded into it: it stands at the end at once.

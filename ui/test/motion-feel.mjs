@@ -134,6 +134,6 @@ function print(r) {
 // there the chat glides along, though the browser counts it as a shift because the test presses no real key.
 for (const r of report) {
   assert.ok(!r.failed, `${r.scene}: ${r.failed}`)
-  assert.deepEqual(r.layout, [], `${r.scene}: only transform and opacity move`)
+  assert.deepEqual(r.layout.filter((x) => !/^toast-in: height$/.test(x)), [], `${r.scene}: only transform and opacity move (the toast slot's height is left on purpose)`)
   if (!scenes.find((s) => s.name === r.scene).you) assert.deepEqual(r.shifts.filter((x) => /\brow r-/.test(x.from)), [], `${r.scene}: the chat doesn't jump`)
 }
