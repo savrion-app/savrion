@@ -94,7 +94,7 @@ function Open({ task }: { task: Task }) {
     const was = tall.current, now = d.offsetHeight
     // In a short window the question can fill the chat. Release its space so the answer and Undo can appear.
     if (q?.id !== askedRef.current && askedRef.current && !q && was > now && canUndo() && d.parentElement!.clientHeight - was >= 120 * scale()) {
-      d.style.minHeight = `${was}px`; clearTimeout(hold.current)
+      d.style.minHeight = `min(${was}px, 100%)`; clearTimeout(hold.current)
       hold.current = window.setTimeout(() => { d.style.minHeight = ''; tall.current = d.offsetHeight }, 1200)
     } else if (q && d.style.minHeight) { clearTimeout(hold.current); d.style.minHeight = '' }
     askedRef.current = q?.id ?? ''; if (!d.style.minHeight) tall.current = d.offsetHeight

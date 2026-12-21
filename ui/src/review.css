@@ -2,19 +2,19 @@
    for your comments and Run it, no cards, colour only on marks and numbers. */
 
 /* A file: its read mark, its name, the lines that changed and, in grey under it, what changed in it. */
-.review-l .fcard { position: relative; display: flex; align-items: flex-start; gap: 10px; margin: 0 var(--sp-2) 2px; padding: 5px 10px; border-radius: var(--rd-1); transition: background-color var(--dur-1) }
-.review-l .fcard:hover { background: color-mix(in srgb, var(--h) 60%, transparent) } .review-l .fcard.on { background: var(--h) }
-.review-l .fcard > .check { width: 16rem; height: 20rem; flex: none; display: grid; place-items: center } .review-l .fcard > .check i { width: 15rem; height: 15rem; border-radius: var(--rd-round); box-shadow: inset 0 0 0 1.5px var(--chk); display: grid; place-items: center; transition: background-color var(--dur-1), box-shadow var(--dur-1) }
+:is(.review-l, .gh-side) .fcard { position: relative; display: flex; align-items: flex-start; gap: 10px; margin: 0 var(--sp-2) 2px; padding: 5px 10px; border-radius: var(--rd-1); transition: background-color var(--dur-1) }
+:is(.review-l, .gh-side) .fcard:hover { background: color-mix(in srgb, var(--h) 60%, transparent) } :is(.review-l, .gh-side) .fcard.on { background: var(--h) }
+:is(.review-l, .gh-side) .fcard > .check { width: 16rem; height: 20rem; flex: none; display: grid; place-items: center } :is(.review-l, .gh-side) .fcard > .check i { width: 15rem; height: 15rem; border-radius: var(--rd-round); box-shadow: inset 0 0 0 1.5px var(--chk); display: grid; place-items: center; transition: background-color var(--dur-1), box-shadow var(--dur-1) }
 /* The check and the file are at least 24 px to click. What they get beyond their look comes off their margins, so nothing moves. */
-.review-l .fcard > .check { min-width: 24px; min-height: 24px; margin: min(0px, 10rem - 12px) min(0px, 8rem - 12px) } .review-l .fcard-b { padding-block: 2px; margin-block: -2px }
-.review-l .fcard > .check:hover i { box-shadow: inset 0 0 0 1.5px var(--s) } .review-l .fcard > .check.in i { background: var(--grn); color: var(--on); box-shadow: none }
-.review-l .fcard-b { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--sp-2); text-align: start }
-.review-l .fcard-b > b { font: var(--fw-2) var(--fs-2)/var(--lh-2) var(--sans); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.review-l .fcard-b .pm { font-size: var(--fs-1); line-height: var(--lh-2); font-variant-numeric: tabular-nums }
-.review-l .fcard-b > em { display: inline-flex; align-items: center; gap: var(--sp-1); font-style: normal; font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums }
-.review-l .fcard-b > small { grid-column: 1 / -1; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.review-l .fcard:hover .fcard-b > b, .review-l .fcard.on .fcard-b > b { color: var(--t) }
-.review-l .fcard.read:not(.on) .fcard-b > b { color: var(--d) }
+:is(.review-l, .gh-side) .fcard > .check { min-width: 24px; min-height: 24px; margin: min(0px, 10rem - 12px) min(0px, 8rem - 12px) } :is(.review-l, .gh-side) .fcard-b { padding-block: 2px; margin-block: -2px }
+:is(.review-l, .gh-side) .fcard > .check:hover i { box-shadow: inset 0 0 0 1.5px var(--s) } :is(.review-l, .gh-side) .fcard > .check.in i { background: var(--grn); color: var(--on); box-shadow: none }
+:is(.review-l, .gh-side) .fcard-b { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--sp-2); text-align: start }
+:is(.review-l, .gh-side) .fcard-b > b { font: var(--fw-2) var(--fs-2)/var(--lh-2) var(--sans); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+:is(.review-l, .gh-side) .fcard-b .pm { font-size: var(--fs-1); line-height: var(--lh-2); font-variant-numeric: tabular-nums }
+:is(.review-l, .gh-side) .fcard-b > em { display: inline-flex; align-items: center; gap: var(--sp-1); font-style: normal; font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums }
+:is(.review-l, .gh-side) .fcard-b > small { grid-column: 1 / -1; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+:is(.review-l, .gh-side) .fcard:hover .fcard-b > b, :is(.review-l, .gh-side) .fcard.on .fcard-b > b { color: var(--t) }
+:is(.review-l, .gh-side) .fcard.read:not(.on) .fcard-b > b { color: var(--d) }
 /* A file you mark as read: its check fills with a small spring. */
 .review .check.in i, .review .mcheck.in { animation: rv-check var(--dur-2) var(--ease) } @keyframes rv-check { 0% { scale: .55 } 60% { scale: 1.12 } }
 
@@ -76,7 +76,7 @@
 .runit-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); padding: 0 var(--sp-4); color: var(--d) } .runit-ph code { max-width: 90%; font: var(--fs-1) var(--mono); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 /* A low window keeps the room for the files: only the line stays. */
 @media (max-height: 640px) { .runit-pic { display: none } }
-@media (forced-colors: active) { .runit-b, .review-l .fcard.on { outline: 1px solid CanvasText } .runit-dot { background: CanvasText } }
+@media (forced-colors: active) { .runit-b, :is(.review-l, .gh-side) .fcard.on { outline: 1px solid CanvasText } .runit-dot { background: CanvasText } }
 
 /* The list fades out above your comments, so a row cut at the edge reads as more below. When the files are few, your comments
    and Run it follow right under them, as one list; when they are many, the files scroll and the comments keep their place. */
@@ -103,9 +103,9 @@
 .sect > header .rd-b { gap: var(--sp-2); color: var(--d); font-weight: var(--fw-2) } .sect > header .rd-b:hover { color: var(--t) } .sect > header .rd-b.in { color: var(--s) }
 .sect > header .rd-b .mcheck { box-shadow: inset 0 0 0 1.5px var(--chk) } .sect > header .rd-b:hover .mcheck:not(.in) { box-shadow: inset 0 0 0 1.5px var(--s) } .sect > header .rd-b .mcheck.in { box-shadow: none }
 /* Your comment in the code: a raised ground, no shadow, no frame. What should happen is a small, quiet choice. */
-.comment .seg { padding: 2px; border-radius: var(--rd-1); background: var(--h) } .comment .seg button { min-height: 22rem; padding: 0 var(--sp-2); border-radius: calc(var(--rd-1) - 2px); font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d) } .comment .seg button:hover { color: var(--t) } .comment .seg [aria-checked=true] { color: var(--t); font-weight: var(--fw-1) } .comment .seg [aria-checked=true]::before { background: var(--f) } [data-theme=light] .comment .seg [aria-checked=true]::before { background: var(--p); box-shadow: 0 1px 2px rgba(20, 22, 26, .1) }
+.comment .seg { padding: 1px 2px; border-radius: var(--rd-1); background: var(--h) } .comment .seg button { min-height: max(24px, 22rem); padding: 0 var(--sp-2); border-radius: calc(var(--rd-1) - 2px); font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d) } .comment .seg button:hover { color: var(--t) } .comment .seg [aria-checked=true] { color: var(--t); font-weight: var(--fw-1) } .comment .seg [aria-checked=true]::before { background: var(--f) } [data-theme=light] .comment .seg [aria-checked=true]::before { background: var(--p); box-shadow: 0 1px 2px rgba(20, 22, 26, .1) }
 /* Pressing a file presses its whole row, as in the sidebar. */
-.review-l .fcard-b:active { background: none } .review-l .fcard:has(> .fcard-b:active) { background: var(--f) }
+:is(.review-l, .gh-side) .fcard-b:active { background: none } :is(.review-l, .gh-side) .fcard:has(> .fcard-b:active) { background: var(--f) }
 /* The programs that go on: a quiet row like the others, its Open and Stop as grey words. */
 .review-l .runs-s .run-l { min-height: 30rem; color: var(--s) } .review-l .runs-s .run-l > .i { color: var(--d) } .review-l .runs-s .run-l .run-t b, .checks-s .runs .run-l .run-t b { color: var(--s) } .review-l .runs-s .run-b .b { color: var(--d) } .review-l .runs-s .run-b .b:hover { color: var(--t) }
 /* Stop or Start again sits over the end of the Run it line, where its dot is, when you point at the line or tab to it. */
