@@ -104,6 +104,8 @@ const screens = [
   ['Settings agents, 35 presets', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await until(p, () => [...document.querySelectorAll('.set-page button')].some((b) => b.offsetParent && b.innerText.trim().startsWith('Add an agent')), 'the Add an agent button'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await wait(300) }],
   ['Settings agents, picked a preset', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await until(p, () => [...document.querySelectorAll('.set-page button')].some((b) => b.offsetParent && b.innerText.trim().startsWith('Add an agent')), 'the Add an agent button'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await must(p, '.agent-presets .b', 'Gemini'); await wait(300) }],
   ['Settings agents, trouble', '?full&still&noopencode&ownbad', (p) => settingsPage(p, 'Agents')],
+  ['Settings usage graph, two accounts', '?full&still&use=58,20@3.9,off&burn', async (p) => { await settingsPage(p, 'Usage'); await there(p, '.burn-i svg', 'the usage graph') }],
+  ['Settings usage graph, table', '?full&still&use=58,20@3.9,40&burn', async (p) => { await settingsPage(p, 'Usage'); await there(p, '.burn-i svg', 'the usage graph'); await must(p, '.burn [role=radio]', 'Table'); await there(p, '.burn-t') }],
   ['Settings with a project', '?full&still', async (p) => { await settingsPage(p); await p.run(() => [...document.querySelectorAll('.side-l .nav')].at(-1)?.click()); await wait(500) }],
   ['Settings search', '?full&still', async (p) => { await settingsPage(p); await p.run(() => document.querySelector('.set-find input')?.focus()); await p.type('glass'); await wait(400) }],
 ]

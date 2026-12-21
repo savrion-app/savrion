@@ -3,3 +3,33 @@
 .use-p .use-h > .seg + .drop { margin-left: var(--sp-1) }
 .use-p section[aria-label="Your limits"] .nothing-s { padding: 0 0 var(--sp-1); font-size: var(--fs-1); color: var(--d) }
 .res .res-details { margin-top: var(--sp-8) }
+
+/* The graph of this window (usage-graph.tsx). One colour per account, in the order of the plan rows, checked for colour blindness
+   on the pane in both themes (dataviz validator: dark against #131416, light against #FFFFFF). Text keeps the text colours. */
+.burn { --u1: #9887EF; --u2: #00A888; --u3: #E76624; --u4: #338CED; --u5: #E24D8B }
+:root[data-theme=light] .burn { --u1: #6A4FE8; --u2: #008F72; --u3: #E8622A; --u4: #257DE0; --u5: #D6457F }
+.burn-p { margin-top: var(--sp-3) } .burn-p + .burn-p { margin-top: var(--sp-6) }
+.burn-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-4) }
+.burn-h p { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; margin: 0; color: var(--s) } .burn-h p > svg, .burn-h p > img { align-self: center; flex: none }
+.burn-h b { font-weight: var(--fw-2); color: var(--t); white-space: nowrap } .burn-h span { min-width: 0 } .burn-h b + span::before { content: '·'; margin-right: var(--sp-2); color: var(--q) }
+.burn-k { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin-left: auto; font-size: var(--fs-1); color: var(--d) }
+.burn-k span { display: inline-flex; align-items: center; gap: 6px } .burn-k i, .burn-tip i { width: 14px; height: 2px; border-radius: 1px }
+.burn-k i.dash, .burn-tip i.dash { background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px) } .burn-k i.dash { color: var(--s) }
+.burn-g { position: relative; margin-top: var(--sp-1); font-size: var(--fs-1) } .burn-i { border-radius: var(--rd-1); outline-offset: 4px } .burn-g svg { display: block; overflow: visible }
+.burn-g .grid { stroke: var(--l); stroke-width: 1 } .burn-g .now { stroke: var(--l2); stroke-width: 1 }
+.burn-g .reset { stroke: var(--d); stroke-width: 1.5; stroke-dasharray: 6 4 }
+.burn-g text { fill: var(--d); font-variant-numeric: tabular-nums } .burn-g .now-t { fill: var(--t) } .burn-g .reset-t { fill: var(--s) }
+.burn-k i.tick { width: 0; height: 12px; border-left: 1.5px dashed var(--d); border-radius: 0 } .burn-g .tag { fill: var(--t) } .burn-g .tag.soft { fill: var(--s) }
+.burn-g path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .burn-g path.ahead { stroke-dasharray: 5 5 }
+.burn-g .dot { fill: currentColor; stroke: var(--p); stroke-width: 2 }
+.burn-g .cross line { stroke: var(--s); stroke-width: 1 } .burn-g .hit { fill: transparent; cursor: crosshair }
+.burn-tip { position: absolute; z-index: 2; display: grid; gap: 2px; min-width: 120rem; padding: var(--sp-2) var(--sp-3); border-radius: var(--rd-2); background: var(--pop); box-shadow: var(--sh); color: var(--s); pointer-events: none; white-space: nowrap }
+.burn-tip b { font-weight: var(--fw-2); color: var(--t) } .burn-tip small { font-size: var(--fs-1); color: var(--d) }
+.burn-tip span { display: flex; align-items: center; gap: var(--sp-2) } .burn-tip i { flex: none; background: currentColor } .burn-tip strong { font-weight: var(--fw-2); color: var(--t); font-variant-numeric: tabular-nums } .burn-tip em { font-style: normal; color: var(--d) }
+.burn-no { margin: var(--sp-2) 0 0; font-size: var(--fs-1); color: var(--d) }
+.burn-t { margin-top: var(--sp-2) } .burn-t .tab-r { min-height: 32rem } .burn-t .tab-r.now { color: var(--t) }
+.burn-t :is(.tab-h, .tab-r) > :nth-child(n + 2) { justify-content: flex-end; text-align: right } .burn-t :is(.tab-h, .tab-r) > :last-child { justify-content: flex-start; text-align: left; color: var(--d) }
+@media (forced-colors: active) { .burn-g path, .burn-g .dot { forced-color-adjust: none } }
+/* The table keeps its columns when narrow: each value needs its heading. Very narrow, what happens goes under the numbers. */
+@container set (width < 620rem) { .set-in .burn-t .tab-h { display: grid } .set-in .burn-t .tab-r { display: grid; grid-template-columns: var(--cols); gap: 2px var(--sp-4); padding: var(--sp-1) 0 } .set-in .burn-t .tab-r > :first-child { grid-column: auto } .set-in .burn-t .tab-r > span:empty { display: block } }
+@container set (width < 480rem) { .set-in .burn-t :is(.tab-h, .tab-r) { grid-template-columns: var(--cols) } .set-in .burn-t :is(.tab-h, .tab-r) > :last-child { grid-column: 1 / -1 } .set-in .burn-t .tab-h > :last-child { display: none } .set-in .burn-t .tab-r > :last-child:empty { display: none } }

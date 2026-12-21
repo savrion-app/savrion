@@ -276,6 +276,37 @@ test('a plan says when it runs out once the speed is known, otherwise when it st
   assert.match(usageWords('claude', { name: '30 days', used: 1, resets: back }), /^1% used/, 'a fresh plan is not used up')
   assert.match(usageWords('claude', { name: '5 hours', used: 100, resets: back }), /^used up until /)
 })
+test('the usage graph draws only what was seen, and goes on at the pace the sidebar uses', async () => {
+  const { panelsOf, story } = await load('burn.ts'), { limitNow } = await load('usage.ts'), H = 3.6e6, t0 = Date.parse('2026-12-15T12:00:00Z'), at = (h) => new Date(t0 + h * H).toISOString()
+  const was = store.world.agents
+  store.world.agents = [{ kind: 'claude', usual: 'Personal', accounts: [{ id: 'w', name: 'Work' }] }]
+  try {
+    // Personal: its window started at 11:00. 20% at 12:00, 65% at 13:30: 30 points an hour. Work: 30%, unused since it was seen.
+    const personal = { kind: 'claude', limits: [{ name: '5 hours', used: 20, resets: at(4) }] }, work = { kind: 'claude', account: 'w', limits: [{ name: '5 hours', used: 30, resets: at(6) }] }
+    limitNow('claude', personal.limits[0], t0); limitNow('claude w', work.limits[0], t0)
+    personal.limits[0].used = 65
+    const now = t0 + 1.5 * H, history = [
+      { agent: 'claude', account: '', name: '5 hours', hour: (t0 - 2 * H) / H, used: 90 }, // the window before: left out
+      { agent: 'claude', account: '', name: '5 hours', hour: (t0 - H) / H, used: 10 },
+      { agent: 'claude', account: '', name: '5 hours', hour: t0 / H, used: 45 },
+    ]
+    const [p] = panelsOf([personal, work], history, now), [a, b] = p.lines
+    assert.deepEqual(a.seen.map((x) => [(x.t - t0) / H, x.v, x.is]), [[-1, 0, 'start'], [0, 20, 'seen'], [1, 45, 'seen'], [1.5, 65, 'now']])
+    // Runs out when the sidebar says, 35 points at 30 an hour later.
+    assert.equal(a.out, limitNow('claude', personal.limits[0], now).out); assert.equal(a.out, now + (35 / 30) * H)
+    // Work takes over then, at the same pace, and is out 70 points later. Personal starts again before that: enough room.
+    assert.equal(b.takes, true); assert.equal(b.out, a.out + (70 / 30) * H)
+    assert.deepEqual(p.end, { is: 'back', at: t0 + 4 * H, who: 'Personal' })
+    assert.match(story(p), /^Enough room: Work takes over when Personal runs out at .+, and Personal is back at .+$/)
+    // Alone, Personal runs out before its reset.
+    const [q] = panelsOf([personal], history, now)
+    assert.equal(q.end.is, 'out'); assert.match(story(q), /^Runs out around .+, 1h 20m before the reset$/)
+    // A first number says nothing about the pace: no way ahead is drawn. A plan without a reset time has no window to draw.
+    const early = { kind: 'codex', limits: [{ name: '5 hours', used: 40, resets: at(3) }] }, blind = { kind: 'codex', account: 'x', limits: [{ name: '5 hours', used: 10, resets: null }] }
+    const [e] = panelsOf([early, blind], [], now)
+    assert.equal(e.end.is, 'unknown'); assert.deepEqual(e.lines[0].ahead, []); assert.equal(story(e), 'Too early to tell the pace'); assert.deepEqual(e.blind.length, 1)
+  } finally { store.world.agents = was }
+})
 test('the sidebar, the lists and the Usage page say the same about a plan', async () => {
   const { limitNow: plain } = await load('usage.ts'), { limitHead } = await load('usage-head.ts'), limitNow = (k, x, t) => { const n = plain(k, x, t); return { ...n, head: limitHead(n, x) } }, t0 = Date.parse('2026-12-15T12:00:00Z'), back = new Date(t0 + 5 * 3.6e6).toISOString(), l = (used, resets = back) => ({ name: '5 hours', used, resets })
   const at = (s) => s.match(/\d\d?:\d\d|\d+%/g) ?? []

@@ -1,4 +1,4 @@
-import type { Account, AgentInfo, Brought, BroughtItem, Cap, Change, Id, Question, Reply, Request, Task, World } from './types'
+import type { Account, AgentInfo, Brought, BroughtItem, Cap, Change, Id, Question, Reply, Request, Task, UsageLimit, World } from './types'
 
 /// More than one account, limits that the user set, and what a project brings. Like demo.ts it's never part of the real app.
 /// ?accounts: two more accounts, one of them not signed in. ?caps: three limits. ?brings: the project has its own skills and servers.
@@ -16,12 +16,18 @@ export function accountsDemo({ on, wait, no, long, changes, world, agents, id, s
     of('claude').usual = 'Personal'
   }
   // ?use=0,40,85,100,x: the plan rings at these numbers, for pictures. Claude, its Work account, Codex, its Work and its Home account.
-  // x: the last number is from before the plan started again, so how much is used now isn't known.
+  // x: the last number is from before the plan started again, so how much is used now isn't known. 40@3.5: it starts again in 3.5 hours.
+  // off as the third: no Codex. ?burn: the first account of each agent has been used at a steady pace since its window started, the
+  // others were used earlier and rest now. The usage graph gets the numbers of each hour, and the pace is known.
   const use = new URLSearchParams(location.search).get('use')?.split(',')
+  let paces: Record<string, unknown> | null = null
   if (use) {
-    const reset = (h: number) => new Date(Date.now() + h * 3.6e6).toISOString(), lim = (v: string | undefined, h: number) => (v === 'x' ? [{ name: '5 hours', used: 64, resets: reset(-1) }] : v ? [{ name: '5 hours', used: +v, resets: reset(h) }] : [])
+    const reset = (h: number) => new Date(Date.now() + h * 3.6e6).toISOString(), lim = (v: string | undefined, h: number) => { const [u, hh] = v?.includes('@') ? [v.split('@')[0], +v.split('@')[1]] : [v, h]; return u === 'x' ? [{ name: '5 hours', used: 64, resets: reset(-1) }] : u && u !== 'off' ? [{ name: '5 hours', used: +u, resets: reset(hh) }] : [] }
     of('claude').limits = lim(use[0], 3.2); of('claude').accounts = use[1] ? [account('claude', 'acc-work', 'Work', { limits: lim(use[1], 1.4) })] : []
+    if (use[1]) of('claude').usual ||= 'Personal'
     of('codex').limits = lim(use[2], 2.1); of('codex').accounts = [...(use[3] ? [account('codex', 'acc-cwork', 'Work', { limits: lim(use[3], 0.6) })] : []), ...(use[4] ? [account('codex', 'acc-home', 'Home', { limits: lim(use[4], 4) })] : [])]
+    if (use[2] === 'off') Object.assign(of('codex'), { version: null, found: false, accounts: [] })
+    if (on('burn')) paces = burn(agents)
     // A new number for Claude, as after a turn: `dispatchEvent(new CustomEvent('demo-use', { detail: 72 }))`.
     window.addEventListener('demo-use', (e) => { of('claude').limits = lim(String((e as CustomEvent<number>).detail), 3.2); changes({ is: 'agents', agents: [...agents] }) })
   }
@@ -43,6 +49,8 @@ export function accountsDemo({ on, wait, no, long, changes, world, agents, id, s
     caps: () => caps, brought: (p: Id) => brought(p).items,
     /// After the tasks are there.
     begin() {
+      // After the demo has cleared what an earlier start kept.
+      if (paces) localStorage.setItem('rates', JSON.stringify({ ...JSON.parse(localStorage.getItem('rates') ?? '{}'), ...paces }))
       if (on('accounts')) of('claude').accounts![0].projects = [first()!].filter(Boolean)
       const t = on('capped') ? world.tasks.find((x) => x.title.startsWith('Fix double charge')) : undefined
       if (t) { const q = asks(); set(t, { state: 'question', question: q, capped: { cap: 'cap1', question: q.id } }) }
@@ -72,4 +80,21 @@ export function accountsDemo({ on, wait, no, long, changes, world, agents, id, s
       }
     },
   }
+}
+
+/// ?burn: what the chats saw of each hour of this window, for the usage graph (setdemo.ts adds it to the usage).
+export const burned: UsageLimit[] = []
+function burn(agents: AgentInfo[]) {
+  const HOUR = 3.6e6, now = Date.now(), first: Record<string, { resets: string | null; used: number; at: number }> = {}
+  for (const a of agents.filter((x) => x.kind === 'claude' || x.kind === 'codex')) {
+    [{ id: '', limits: a.limits }, ...(a.accounts ?? [])].filter((x) => x.limits[0]?.resets && Date.parse(x.limits[0].resets) > now).forEach((x, i) => {
+      const l = x.limits[0], start = Date.parse(l.resets!) - 5 * HOUR, gone = now - start
+      // The first one is used now, a little faster lately. The others stopped a while ago.
+      const stop = i ? Math.max(start + gone / 2, now - 70 * 60_000) : now, used = (t: number) => l.used * Math.min(1, Math.max(0, (t - start) / (stop - start))) ** (i ? 1 : 1.15)
+      const seen = i ? stop : Math.max(start + 5 * 60_000, now - 75 * 60_000)
+      first[`${a.kind}${x.id ? ` ${x.id}` : ''} ${l.name}`] = { resets: l.resets, used: Math.round(used(seen) * 10) / 10, at: seen }
+      for (let h = Math.ceil(start / HOUR); h * HOUR < now; h++) { const v = Math.round(used(Math.min((h + 1) * HOUR, now))); if (v > 0) burned.push({ agent: a.kind, account: x.id, name: l.name, hour: h, used: v }) }
+    })
+  }
+  return first
 }

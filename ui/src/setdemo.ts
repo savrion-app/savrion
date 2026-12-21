@@ -1,3 +1,4 @@
+import { burned } from './demo-accounts'
 import { heldCalls } from './demo-held'
 import type { HouseRule, Reply, Request, Task, UsageRow, World } from './types'
 
@@ -14,7 +15,9 @@ export function settle(r: Request, w: World, on: (k: string) => boolean): Reply 
     if (none) return { is: 'usage', rows: [], limits: [] }
     const rows: UsageRow[] = w.tasks.slice(0, 40).flatMap((t, i) => [0, 1, 2].map((k) => ({ task: t.id, project: t.project, title: t.title, agent: t.agent, model: t.model, hour: now - ((i * 37 + k * 5) % 330), input: 9000 + ((i * 7919) % 41_000), cached: 400_000 + ((i * 104_729) % 900_000), output: 3000 + ((i * 3571) % 19_000), turns: 1 + (i % 4), ms: 60_000 * (2 + (i % 9)) })))
     const peaks = { claude: [34, 48, 61, 43, 0, 11, 38, 56, 83, 49, 60, 0, 0, 39], codex: [42, 70, 100, 57, 0, 0, 63, 88, 100, 78, 90, 0, 0, 91] }
-    return { is: 'usage', rows: rows.sort((a, b) => a.hour - b.hour), limits: (['claude', 'codex'] as const).flatMap((agent) => peaks[agent].map((used, i) => ({ agent, name: '5 hours', hour: now - (13 - i) * 24, used })).filter((x) => x.used)) }
+    // With ?burn, today's hours are the ones of the window (demo-accounts.ts).
+    const hours = burned.filter((x) => x.hour <= now), mine = new Set(hours.map((x) => x.agent))
+    return { is: 'usage', rows: rows.sort((a, b) => a.hour - b.hour), limits: [...(['claude', 'codex'] as const).flatMap((agent) => peaks[agent].map((used, i) => ({ agent, name: '5 hours', hour: now - (13 - i) * 24, used })).filter((x) => x.used && !(mine.has(x.agent) && x.hour === now))), ...hours].sort((a, b) => a.hour - b.hour) }
   }
   if (r.cmd === 'resources.read') {
     const GB = 1e9, loads = w.tasks.filter(live).slice(0, on('busy') ? 40 : 6).map((t, i) => ({ task: t.id, memory: Math.round((on('busy') ? 1.3 : 0.69) * GB / (1 + i * 0.4)), cpu: [9.2, 2.1, 4.4, 0, 1.7, 0][i % 6], programs: 3 + i, goes_on: (t.programs ?? []).filter((p) => p.state === 'running').map((p, k) => ({ id: p.id, name: p.name, memory: (142 - k * 31) * 1e6 })) }))
