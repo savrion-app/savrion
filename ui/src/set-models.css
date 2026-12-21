@@ -51,7 +51,7 @@
 .mod-how summary .tw { transition: rotate var(--dur-1) var(--ease) } .mod-how[open] summary .tw { rotate: 90deg }
 .mod-how p { margin: var(--sp-1) 0 0; max-width: 72ch; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
 
-@container set (width < 620rem) {
+@container set (width < 520rem) {
   .model-page .mod-period { margin-right: 0 }
   .mod-a .ln:has(.mod-pick, .seg) { flex-wrap: wrap } .mod-pick { justify-content: flex-start }
   .model-page .mod-t .tab-r { grid-template-columns: 1fr 1fr auto auto }
