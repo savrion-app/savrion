@@ -201,8 +201,9 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !active.current) return
       if (e.key === 'PageUp' || e.key === 'PageDown' || e.key === 'End') s.kept = null
-      const t = e.target as HTMLElement, field = !!t.closest?.('input,textarea')
-      if (e.ctrlKey && e.key === 'End' && !field) { e.preventDefault(); to(end(), true) }
+      const t = e.target as HTMLElement, f = t.closest?.<HTMLInputElement>('input,textarea')
+      // In an empty message box there is no end of the text to go to.
+      if (e.ctrlKey && e.key === 'End' && (!f || (f.closest('.box') && !f.value))) { e.preventDefault(); to(end(), true) }
       else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); const y = s.top + (e.key === 'PageUp' ? -1 : 1) * (s.vh - 60); to(Math.min(y, end() - s.vh), y >= end() - s.vh) }
     }
     addEventListener('keydown', key); return () => removeEventListener('keydown', key)
