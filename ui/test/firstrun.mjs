@@ -212,6 +212,18 @@ await withEdge(async (p) => {
     await until(p, () => !localStorage.early || localStorage.early === 'null', 'nothing waits any more'); assert.equal(await again(), false); assert.equal((await rows()).length, 1); assert.equal((await asked('task.start')).length, 1)
   })
 
+  await test('a waiting chat has no window of its own: not from the menu, the keys or by dragging it out', async () => {
+    await open('empty&signedout'); await send('Make a page'); await waits()
+    const opened = () => p.run(() => window.asked.filter((x) => x.do === 'open').length), mouse = (type, x, y, more = {}) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !more.buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, ...more })
+    const [x, y] = await p.run(() => { const r = document.querySelector('.side-l .nav.task').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+    await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, { button: 'right' }); await mouse('mouseReleased', x, y, { button: 'right' }); await until(p, () => document.querySelector('.menu'), 'its menu')
+    assert.ok(!(await p.run(() => document.querySelector('.menu').innerText.includes('own window')))); await p.key('Escape'); await until(p, () => !document.querySelector('.menu'), 'closed')
+    await p.key('N', { ctrl: true, shift: true }); await wait(500); assert.equal(await opened(), 0, 'not with the keys')
+    await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await wait(60); for (let n = 1; n <= 8; n++) { await mouse('mouseMoved', x + ((400 - x) * n) / 8, y + ((-30 - y) * n) / 8, { buttons: 1 }); await wait(25) }
+    assert.equal(await p.run(() => document.querySelector('.dc-held')?.innerText), 'Make a page', 'it is held, and promises no window'); await mouse('mouseReleased', 400, -30); await wait(500)
+    assert.equal(await opened(), 0, 'not by dragging'); assert.deepEqual(await rows(), [{ t: 'Make a page', on: true }]); assert.equal((await bubble()).t, 'Make a page'); assert.ok(!(await p.run(has('couldn’t open'))))
+  })
+
   // While it starts, the box for more is a draft like any other.
   const more = () => p.run(() => document.querySelector('.box.waits textarea')?.value ?? null), starts = () => until(p, () => document.querySelector('.box.waits textarea'), 'it starts')
   await test('typed while it starts: there again after another chat, and after the window restarts', async () => {
