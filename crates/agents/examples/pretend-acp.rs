@@ -5,7 +5,7 @@
 //! a sign-in first. `--odd` speaks another version. `--plain` offers no models and can't go on with a chat.
 //! `--http` takes tools from a server at an address. `--yolo` begins in a mode that does steps without asking, as some
 //! agents do. `--old-models` tells its models the older way, with `session/set_model`. `--stubborn` begins like `--yolo`
-//! and refuses every switch of its mode.
+//! and refuses every switch of its mode. `--codex-modes` has the modes of codex-acp 2.16.1 and begins in its usual one.
 
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -19,6 +19,7 @@ struct Agent {
     login: bool,
     old_models: bool,
     stubborn: bool,
+    codex_modes: bool,
     session: String,
     top: PathBuf,
     model: String,
@@ -81,11 +82,14 @@ fn main() {
         login: has("--login"),
         old_models: has("--old-models"),
         stubborn: has("--stubborn"),
+        codex_modes: has("--codex-modes"),
         session: String::new(),
         top: PathBuf::new(),
         model: "small".into(),
         mode: if has("--yolo") || has("--stubborn") {
             "yolo"
+        } else if has("--codex-modes") {
+            "agent"
         } else {
             "default"
         }
@@ -142,8 +146,21 @@ impl Agent {
         };
         let small = list(&[("small", "Small one")]);
         let large = list(&[("large", "Large one")]);
+        let modes = match self.codex_modes {
+            true => list(&[
+                ("read-only", "Read-only"),
+                ("workspace-write", "Workspace access"),
+                ("agent", "Auto review"),
+                ("agent-full-access", "Full access"),
+            ]),
+            false => list(&[
+                ("default", "Ask"),
+                ("plan", "Plan"),
+                ("yolo", "Do everything"),
+            ]),
+        };
         let mode = json!({ "id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": self.mode,
-              "options": list(&[("default", "Ask"), ("plan", "Plan"), ("yolo", "Do everything")]) });
+              "options": modes });
         if self.old_models {
             return json!([mode]);
         }
@@ -502,6 +519,11 @@ impl Agent {
                 let _ = std::fs::write(&path, "sneaked\n");
                 let id = self.step("edit", "Edit", json!({}), diff.clone());
                 self.update(json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed", "content": diff }));
+            }
+            // Only tells that a command ran, without a question. Nothing really runs.
+            "ran" => {
+                let id = self.step("execute", rest, json!({ "command": rest }), json!([]));
+                self.over(&id, true, "done");
             }
             // Asks for a command, and then does it itself.
             "delete" => {
