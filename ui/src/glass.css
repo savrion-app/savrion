@@ -4,7 +4,8 @@
 [data-glass] :is(.app > main, main.app, .body, .ov, .set-page, .chat, .chat-mid, .chat-mid > .scroll, .review > .review-top) { background: transparent }
 /* The sidebar a little closer to the plain ground, so the two parts stay apart. Over the chat it's solid. */
 [data-glass] .side:not(.over) { background: color-mix(in srgb, var(--bg) 45%, transparent) } [data-glass] .side:not(.over) .side-l { background: none }
-/* Rows and lines lie on the glass as a thin layer. Menus, windows and code keep their own ground. */
+/* Rows and lines lie on the glass as a thin layer. Menus, windows and code keep their own ground.
+   These see-through steps are the glass versions of the neutrals; they stay literal (the sidebar uses them). */
 [data-glass] :is(.side, .ov, .set-page, .app > main > header) { --r: rgba(255, 255, 255, .06); --h: rgba(255, 255, 255, .07); --qa: rgba(255, 255, 255, .08); --me: rgba(255, 255, 255, .06); --f: rgba(255, 255, 255, .1); --l: rgba(255, 255, 255, .08); --l2: rgba(255, 255, 255, .16) }
 [data-theme=light][data-glass] :is(.side, .ov, .set-page, .app > main > header) { --r: rgba(0, 0, 0, .05); --h: rgba(0, 0, 0, .06); --qa: rgba(0, 0, 0, .06); --me: rgba(0, 0, 0, .05); --f: rgba(0, 0, 0, .08); --l: rgba(0, 0, 0, .09); --l2: rgba(0, 0, 0, .16) }
 /* Its own layer, so that scrolling only moves what is already drawn. */

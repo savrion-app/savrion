@@ -1,11 +1,12 @@
 .side button.nav.use:hover { background: color-mix(in srgb, var(--h) 60%, transparent) }
+/* Sidebar: only values equal to a token are tokens; the 2px gap, 5px padding and 1.35 line height stay as they look now. */
 .side button.nav.use:focus-visible { flex-wrap: wrap; row-gap: 2px; padding-block: 5px }
 .side button.nav.use:focus-visible > small { display: none }
 .side button.nav.use:focus-visible::after {
   content: attr(title);
   flex: 1 1 100%;
   text-align: left;
-  font-size: 12rem;
+  font-size: var(--fs-1);
   line-height: 1.35;
   white-space: pre-line;
   overflow-wrap: anywhere;

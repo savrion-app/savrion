@@ -1,6 +1,6 @@
-.dc-held { position: fixed; z-index: 90; left: 0; top: 0; max-width: 280rem; padding: 7px 12px; border-radius: calc(8px * var(--rad)); background: var(--f); color: var(--t); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); opacity: .96 }
+.dc-held { position: fixed; z-index: 90; left: 0; top: 0; max-width: 280rem; padding: 7px var(--sp-3); border-radius: var(--rd-2); background: var(--f); color: var(--t); font-weight: var(--fw-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: var(--sh); opacity: .96 }
 /* Where it lands, before you let go. */
-.dc-to { position: fixed; z-index: 80; pointer-events: none; border-radius: calc(12px * var(--rad)); background: color-mix(in srgb, var(--ion) 22%, transparent); display: grid; place-items: start center; padding-top: 64rem; transition: left 120ms var(--ease), top 120ms var(--ease), width 120ms var(--ease), height 120ms var(--ease) }
-.dc-to span { padding: 6px 12px; border-radius: calc(8px * var(--rad)); background: var(--f); color: var(--t); font-weight: 500; text-align: center }
+.dc-to { position: fixed; z-index: 80; pointer-events: none; border-radius: var(--rd-3); background: color-mix(in srgb, var(--ion) 22%, transparent); display: grid; place-items: start center; padding-top: 64rem; transition: left var(--dur-1) var(--ease), top var(--dur-1) var(--ease), width var(--dur-1) var(--ease), height var(--dur-1) var(--ease) }
+.dc-to span { padding: 6px var(--sp-3); border-radius: var(--rd-2); background: var(--f); color: var(--t); font-weight: var(--fw-2); text-align: center }
 [data-motion] .dc-to { transition: none } @media (prefers-reduced-motion: reduce) { .dc-to { transition: none } }
 html.dc-on, html.dc-on * { cursor: grabbing !important; user-select: none !important }
