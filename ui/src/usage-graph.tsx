@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { AgentLogo, clock } from './kit/kit'
+import { AgentLogo } from './kit/kit'
 import type { Seen } from './accounts'
-import { panelsOf, story, type Line, type Panel } from './burn'
+import { at, panelsOf, story, type Line, type Panel } from './burn'
 import { Seg } from './setkit'
 import { agentName } from './store'
 import type { UsageLimit } from './types'
@@ -11,7 +11,7 @@ import { useUsageNow } from './usage'
 /// Hover or the arrow keys give the numbers of a moment; the table has all of them.
 
 const HOUR = 3_600_000
-const at = (t: number) => clock(new Date(t).toISOString())
+const dayOnly = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
 const colour = (l: Line) => (l.slot < 5 ? `var(--u${l.slot + 1})` : 'var(--s)')
 const all = (l: Line) => [...l.seen, ...l.ahead.slice(1)]
 const pct = (v: number) => `${Math.round(v)}%`
@@ -43,32 +43,37 @@ const moments = (p: Panel, from: number, to: number) => [...new Set(p.lines.flat
 
 export function UsageGraph({ plans, history }: { plans: Seen[]; history: UsageLimit[] }) {
   const now = useUsageNow(), [view, setView] = useState<'graph' | 'table'>('graph')
-  const panels = panelsOf(plans, history, now), lines = panels.flatMap((p) => p.lines)
-  if (!panels.length) return null
+  // What can be drawn comes first; a plan that can't is one quiet line under it.
+  const panels = panelsOf(plans, history, now).sort((a, b) => Number(!a.lines.length) - Number(!b.lines.length)), lines = panels.flatMap((p) => p.lines)
+  // Before the first use there is nothing to draw, and the rows above say so.
+  if (!panels.length || (lines.length > 0 && lines.every((l) => l.used <= 0))) return null
   const from = Math.min(now - HOUR, ...lines.map((l) => l.start)), to = Math.min(now + 12 * HOUR, Math.max(now + HOUR, ...lines.flatMap((l) => [l.reset, ...l.ahead.map((x) => x.t)])))
   const five = lines.every((l) => l.limit.name === '5 hours')
   return <section aria-label="This window" className="burn">
     <div className="use-h"><h2>{five ? 'This 5-hour window' : 'This window'}</h2>{lines.length > 0 && <Seg label="Shown as" value={view} of={[['graph', 'Graph'], ['table', 'Table']]} set={setView} />}</div>
-    {panels.map((p) => {
+    {panels.map((p, i) => {
       // A plan without a reset time has no window to draw: said in the place of the graph, or under it when others have one.
-      const blind = !p.blind.length ? '' : p.lines.length ? `No line for ${p.blind.join(' and ')}: ${agentName(p.kind)} doesn’t say when ${p.blind.length > 1 ? 'their windows' : 'its window'} started` : `No graph: ${agentName(p.kind)} doesn’t say when this window started`
+      const blind = !p.blind.length ? '' : p.lines.length ? `No line for ${p.blind.join(' and ')}: ${agentName(p.kind)} doesn’t say when ${p.blind.length > 1 ? 'their windows' : 'its window'} started` : `No line for ${agentName(p.kind)}: it doesn’t say when its window started`
       const dashed = p.lines.some((l) => l.ahead.length), early = p.end.is === 'unknown' && !p.lines.some((l) => l.used >= 100)
-      // Too early is said only when no way ahead is drawn, and after the number that is drawn, so the two never disagree.
-      const said = !p.lines.length ? blind : early && dashed ? '' : early ? `${p.lines.map((l) => `${p.lines.length > 1 ? `${l.who} ` : ''}${Math.round(l.used)}% used`).join(', ')}. Too early to tell the pace` : story(p)
+      if (!p.lines.length) return <p className="burn-no lone" key={p.kind}><AgentLogo a={p.kind} z={16} />{blind}</p>
+      // What one account says stands in its row above. Here only what the graph adds: that it is too early (only when no way ahead is
+      // drawn), or how several accounts go on after each other.
+      const said = early && dashed ? '' : p.lines.length > 1 || early ? story(p) : ''
       return <div className="burn-p" key={p.kind}>
-        <div className="burn-h"><p><AgentLogo a={p.kind} z={16} /><b>{agentName(p.kind)}</b>{said && <span title={p.end.is === 'unknown' ? 'Savrion tells the pace after 10 minutes and a few percent of use in this window' : undefined}>{said}</span>}</p>
-          {view === 'graph' && p.lines.length > 0 && <div className="burn-k" aria-hidden>
+        <div className={p.lines.length > 1 ? 'burn-h many' : 'burn-h'}><p><AgentLogo a={p.kind} z={16} /><b>{agentName(p.kind)}</b>{said && <span title={p.end.is === 'unknown' ? 'Savrion tells the pace after 10 minutes and a few percent of use in this window' : undefined}>{said}</span>}</p>
+          {view === 'graph' && (i === 0 || p.lines.length > 1) && <div className="burn-k" aria-hidden>
             {p.lines.length > 1 && p.lines.map((l) => <span key={l.key}><i style={{ background: colour(l) }} />{l.who}</span>)}
-            {dashed && <span><i className="dash" />At this pace</span>}<span><i className="tick" />Starts again</span></div>}</div>
-        {p.lines.length > 0 && (view === 'graph' ? <Plot p={p} from={from} to={to} now={now} said={said} small={panels.length > 1} /> : <Table p={p} from={from} to={to} now={now} />)}
-        {p.lines.length > 0 && blind && <p className="burn-no">{blind}</p>}
+            {i === 0 && <>{panels.some((x) => x.lines.some((l) => l.ahead.length)) && <span><i className="dash" />At this pace</span>}<span><i className="tick" />Starts again</span></>}</div>}</div>
+        {(view === 'graph' ? <Plot p={p} from={from} to={to} now={now} said={story(p)} small={panels.length > 1} /> : <Table p={p} from={from} to={to} now={now} />)}
+        {blind && <p className="burn-no">{blind}</p>}
       </div>
     })}
   </section>
 }
 
 let ruler: CanvasRenderingContext2D | null | undefined
-const widthOf = (s: string, font: string, px: number) => { ruler ??= document.createElement('canvas').getContext('2d'); if (!ruler) return s.length * px * 0.56; ruler.font = font; return ruler.measureText(s).width }
+/// The graph draws every digit as wide as a 0 (tabular-nums), and a canvas can't, so it measures zeros. Else times come out too narrow and touch.
+const widthOf = (t: string, font: string, px: number) => { const s = t.replace(/\d/g, '0'); ruler ??= document.createElement('canvas').getContext('2d'); if (!ruler) return s.length * px * 0.56; ruler.font = font; return ruler.measureText(s).width }
 
 function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: number; now: number; said: string; small: boolean }) {
   const box = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, px: 12, font: '12px sans-serif' }), [pick, setPick] = useState<number | null>(null)
@@ -101,10 +106,11 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
   const hourPx = (w - padL - padR) / ((to - from) / HOUR), every = [1, 2, 3, 4, 6].find((n) => n * hourPx >= widthOf('00:00', font, px) + 18) ?? 6
   // Labels are measured where they are drawn, pulled in from the edges, so two never touch.
   const spot = (t: number, text: string) => { const half = widthOf(text, font, px) / 2; return Math.max(half, Math.min(x(t), w - half)) }
-  const under: { t: number; text: string; is: 'now' | 'reset' | 'hour' }[] = [], free = (t: number, text: string) => { const half = widthOf(text, font, px) / 2 + 10; return under.every((u) => Math.abs(spot(u.t, u.text) - spot(t, text)) >= half + widthOf(u.text, font, px) / 2) }
+  const under: { t: number; text: string; is: 'now' | 'reset' | 'hour' }[] = [], free = (t: number, text: string) => { const half = widthOf(text, font, px) / 2 + 18; return under.every((u) => Math.abs(spot(u.t, u.text) - spot(t, text)) >= half + widthOf(u.text, font, px) / 2) }
   under.push({ t: now, text: 'Now', is: 'now' })
   for (const r of [...new Set(p.lines.map((l) => l.reset))].filter((t) => t <= to).sort((a, b) => a - b)) if (free(r, at(r))) under.push({ t: r, text: at(r), is: 'reset' })
-  for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR) if (new Date(t).getHours() % every === 0 && free(t, at(t))) under.push({ t, text: at(t), is: 'hour' })
+  if (to - from > 48 * HOUR) { for (const d = new Date(new Date(from).setHours(24, 0, 0, 0)); +d <= to; d.setDate(d.getDate() + 1)) if (free(+d, dayOnly.format(d))) under.push({ t: +d, text: dayOnly.format(d), is: 'hour' }) }
+  else for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR) if (new Date(t).getHours() % every === 0 && free(t, at(t))) under.push({ t, text: at(t), is: 'hour' })
   const near = (e: PointerEvent<SVGRectElement>) => {
     const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left + padL
     let best = 0
@@ -129,7 +135,7 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
     {w > 0 && <svg width={w} height={h} aria-hidden>
       {[0, 50, 100].map((v) => <g key={v}><line className="grid" x1={padL} x2={w - padR} y1={y(v)} y2={y(v)} /><text className="ax" x={padL - 8} y={y(v)} dy="0.35em" textAnchor="end">{v}%</text></g>)}
       <line className="now" x1={x(now)} x2={x(now)} y1={top} y2={base} />
-      {p.lines.filter((l) => l.reset <= to).map((l) => { return <line key={l.key} className="reset" x1={x(l.reset)} x2={x(l.reset)} y1={top - 4} y2={base} /> })}
+      {p.lines.filter((l) => l.reset <= to).map((l) => { return <line key={l.key} className="reset" x1={x(l.reset)} x2={x(l.reset)} y1={top} y2={base} /> })}
       {p.lines.map((l) => <g key={l.key} style={{ color: colour(l) }}>
         <path className="seen" d={path(l.seen)} />
         {l.ahead.length > 1 && <path className="ahead" d={path(l.ahead)} />}

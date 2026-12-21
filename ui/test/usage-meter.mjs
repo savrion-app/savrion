@@ -28,7 +28,7 @@ await withEdge(async (p) => {
   // A time on another day has its date in front ("21 Dec, 00:11"), as near midnight.
   for (const [query, codexShort, codexHead] of [
     // The speed is known: Codex runs out before its reset. Everyone says when.
-    ['?full&still&forecast', /^out around ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^Out around ${t}, .+ before the reset$`)],
+    ['?full&still&forecast', /^out around ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^91% used, out around ${t}, .+ before the reset$`)],
     // Not known yet: how much, and when it starts again. Nobody says it lasts, or that it's used up.
     ['?full&still', /^91%, resets ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^91% used, starts again at ${t}$`)],
   ]) {

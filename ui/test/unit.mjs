@@ -320,9 +320,9 @@ test('the sidebar, the lists and the Usage page say the same about a plan', asyn
   // A little use in half an hour that could still reach 100% before the reset: still not known.
   n = limitNow('a', l(92), t0 + 30 * 60_000); assert.equal(n.state, 'used'); agree(n, 'slow but not slow enough')
   // 30 points an hour: out in another hour, three hours before the reset.
-  limitNow('b', l(40), t0); n = limitNow('b', l(70), t0 + 3.6e6); assert.equal(n.state, 'soon'); assert.match(n.head, /^Out around .+, 3h before the reset$/); assert.match(n.short, /^out around /); assert.match(n.line, /^70% used, out around /); agree(n, 'runs out')
+  limitNow('b', l(40), t0); n = limitNow('b', l(70), t0 + 3.6e6); assert.equal(n.state, 'soon'); assert.match(n.head, /^70% used, out around .+, 3h before the reset$/); assert.match(n.short, /^out around /); assert.match(n.line, /^70% used, out around /); agree(n, 'runs out')
   // 2 points an hour reaches the reset first: it lasts. Quiet in the sidebar while there's plenty left.
-  limitNow('c', l(50), t0); n = limitNow('c', l(52), t0 + 3.6e6); assert.equal(n.state, 'lasts'); assert.match(n.head, /^Should last until the reset at /); assert.equal(n.short, ''); assert.equal(n.tone, ''); agree(n, 'lasts, quiet')
+  limitNow('c', l(50), t0); n = limitNow('c', l(52), t0 + 3.6e6); assert.equal(n.state, 'lasts'); assert.match(n.head, /^52% used, should last until the reset at /); assert.equal(n.short, ''); assert.equal(n.tone, ''); agree(n, 'lasts, quiet')
   limitNow('d', l(80), t0); n = limitNow('d', l(81), t0 + 3.6e6); assert.equal(n.state, 'lasts'); assert.equal(n.short, 'lasts until the reset'); agree(n, 'lasts, nearly full')
   // Nobody used it for an hour: that says nothing about how fast the next task uses it. Only the number and the reset.
   limitNow('h', l(95), t0); n = limitNow('h', l(95), t0 + 3.6e6); assert.equal(n.state, 'used'); assert.match(n.line, /^95% used, starts again at /); assert.match(n.short, /^95%, resets /); assert.doesNotMatch(n.line + n.short + n.head, /last/i); agree(n, 'no use seen')

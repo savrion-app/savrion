@@ -13,11 +13,13 @@ import { limitHead } from './usage-head'
 import { UsageGraph } from './usage-graph'
 import './set-meters.css'
 
-/// Settings, Usage: where this window goes, how full your plans are, and what used them.
+/// Settings, Usage: how full your plans are, your own limits, where this window goes, and what used them. The answer comes first.
 
 const HOUR = 3_600_000
 const fresh = (l: Limit) => !l.resets || Date.parse(l.resets) > Date.now()
 const Whose = ({ a }: { a: Seen }) => <span className="plan-n"><AgentLogo a={a.kind} z={20} /><span><b>{agentName(a.kind)}</b>{!!a.accounts?.length && <small>{accountName(a.kind, a.account)}</small>}</span></span>
+/// How much is used is the word you look for, so it is the bright one. The rest of the sentence is quieter.
+const Says = ({ s }: { s: string }) => { const m = /^(\d+% used)(.+)$/.exec(s); return <b>{m ? <>{m[1]}<span>{m[2]}</span></> : s}</b> }
 function Plan({ a }: { a: Seen }) {
   useUsageNow() // ticks, so the numbers move on by themselves
   const list = a.limits.filter(fresh), main = list.find((l) => l.name === '5 hours') ?? list[0], rest = list.filter((l) => l !== main)
@@ -27,9 +29,9 @@ function Plan({ a }: { a: Seen }) {
   return <div className="plan">
     <Whose a={a} />
     <div className={`plan-m ${m.tone}`} title={m.line}>
-      <div className="plan-t"><b>{limitHead(m, main)}</b><small>{main.name}</small></div>
+      <div className="plan-t"><Says s={limitHead(m, main)} /><small>{main.name}</small></div>
       <i className="plan-bar" aria-hidden><i style={{ width: `${Math.min(100, m.pct)}%` }} /></i></div>
-    <div className="plan-r">{rest.length ? rest.map((l) => { const o = limitNow(k, l); return <span key={l.name} className={o.tone} title={o.line}>{l.name} <b>{o.pct}%</b></span> }) : <span className="plan-no" title={`${agentName(a.kind)} reports no other limit`}>No other limit</span>}</div></div>
+    {rest.length > 0 && <div className="plan-r">{rest.map((l) => { const o = limitNow(k, l); return <span key={l.name} className={o.tone} title={o.line}>{l.name} <b>{o.pct}%</b></span> })}</div>}</div>
 }
 
 /// One bar for each day. What the bars say is also in words, for who can't see them.
@@ -66,13 +68,14 @@ export function Usage() {
   const graphed = new Set([...(data?.limits ?? []), ...(data?.rows ?? [])].map((x) => x.agent))
   const listed = [...plans, ...w.agents.filter((a) => graphed.has(a.kind) && !plans.some((p) => p.kind === a.kind))]
   return <div className="set-in use-p">
-    {(data || problem) && <UsageGraph plans={plans} history={data?.limits ?? []} />}
     <section aria-label="Plans"><div className="use-h"><h2 title="Reported by each agent. Savrion doesn’t buy extra usage">Accounts</h2></div>
       {listed.length ? <>
         {listed.map((a) => <Plan key={rateKey(a)} a={a} />)}
       </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : 'No agent is installed yet.'}</p>}
     </section>
     <Caps />
+    {/* The lines need what was seen before: until then its place is kept. */}
+    {data || problem ? <UsageGraph plans={plans} history={data?.limits ?? []} /> : plans.some((a) => a.limits.some((l) => fresh(l) && l.used > 0)) && <section aria-label="This window"><div className="use-h"><h2>{plans.every((a) => !a.limits.length || a.limits.some((l) => l.name === '5 hours')) ? 'This 5-hour window' : 'This window'}</h2></div><div className="wait-s burn-w" /></section>}
     {data && <Chart key={data.limits.some((l) => l.name === '5 hours') ? 'plan' : 'no'} rows={data.rows} limits={data.limits} />}
     <section aria-label="What used it"><div className="use-h"><h2>What used it</h2><Seg label="Grouped by" value={by} of={[['task', 'Tasks'], ['model', 'Models'], ['project', 'Projects']]} set={turn(setBy)} /><Select label="Days" value={spansOf.find((x) => x[0] === span)![1]} of={() => spansOf.map(([, t]) => [t, t])} set={(t) => turn(setSpan)(spansOf.find((x) => x[1] === t)![0])} /></div>
       {!data ? (problem ? <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p> : <div className="wait-s tall" aria-label="Adding it up" />)
