@@ -43,7 +43,7 @@ function Next({ a, last }: { a: AgentInfo | undefined; last: Last }) {
     <div className="block-h"><span className="mod-h">New tasks start with</span></div>
     {a && s ? <>
       <div className="ln mod-next-l"><AgentLogo a={a.kind} z={20} /><span className="ln-t"><h2>{said(s.m, s.effort) || fullName(a.kind)}</h2>
-          <span>{fullName(a.kind)}{s.box ? ', as you picked it in the box last time.' : ', the agent you used last.'} The box where you write can change it for one task.</span></span></div>
+          <span title="The box where you write can change it for one task">{fullName(a.kind)}{s.box ? ', as you picked it in the box last time' : ', the agent you used last'}</span></span></div>
       {projects.length > 0 && <ul className="mod-own" aria-label="Projects that start with something else">{projects.map((p) => <li key={p.id}><button type="button" className="ln to" onClick={() => go({ at: 'settings', page: 'project', project: p.id as Id })}><span className="ln-t"><b>{p.name}</b><span>{fullName(p.kind)}{p.line ? `, ${p.line}` : ''}, only in this project</span></span><Icon n="chevron-right" z={14} className="dim" /></button></li>)}</ul>}
     </> : <div className="ln mod-next-l"><span className="ln-t"><h2>No agent is ready</h2><span>Install Claude Code or Codex, or switch one on, and its models show here.</span></span>
       <B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'agents' })}>Open Agents</B></div>}
@@ -60,9 +60,9 @@ function AgentModels({ a, last, next }: { a: AgentInfo; last: Last; next: boolea
   const def = list.find((m) => m.default)
   return <article className={cx('mod-a', !ok && 'mod-dim', next && 'mod-on')} aria-label={name}>
     <header className="block-h"><h2><AgentLogo a={a.kind} z={16} /><span>{name}</span>{a.version && <i>{a.version}</i>}</h2>
-      {next && ok ? <span className="mod-tag">Next new task</span> : why ? <span className="mod-why">{why}<B k="gho" h={24} after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'agents' })}>Agents</B></span> : null}</header>
+      {next && ok ? null : why ? <span className="mod-why">{why}<B k="gho" h={24} after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'agents' })}>Agents</B></span> : null}</header>
     {list.length > 0 ? <>
-      <div className="ln"><span className="ln-t"><b>Model</b><span>{def ? `${def.name} is what ${name} picks when nobody chooses` : 'From the models it says it has now'}</span></span>
+      <div className="ln"><span className="ln-t"><b>Model</b><span>{def ? `${name} picks ${def.name} by itself` : 'From the models it says it has now'}</span></span>
         <div className="mod-pick"><div className="seg mod-pills" role="radiogroup" aria-label={`Model for new tasks with ${name}`}>{pills.map((m) => <button key={m.id} type="button" role="radio" aria-checked={m.id === cur?.id} disabled={!ok} title={m.default ? `${name} picks this one when nobody chooses` : undefined} onClick={() => choose(a.kind, { model: m.id })}>{m.name}</button>)}</div>
           {list.length > pills.length && <span className="drop down"><B k="gho" className="mod-more" off={!ok} aria-haspopup="menu" aria-expanded={more} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMore(!more)}>{count(list.length - pills.length, 'more model')}</B>
             {more && <Menu className="end" label={`All models of ${name}`} close={() => setMore(false)} items={list.map((m) => ({ t: m.name, radio: true, on: m.id === cur?.id, do: () => choose(a.kind, { model: m.id }) }))} />}</span>}</div></div>
@@ -108,9 +108,9 @@ function Compare() {
         : `No clear winner yet: ${names.slice(0, -1).join(', ')} and ${names.at(-1)} are too close to call.`
   const total = all.reduce((n, m) => n + m.n, 0), short = all.filter((m) => m.n < FEW)
   return <section className="mod-cmp" aria-label="How each model did">
-    <div className="use-h"><h2>How each model did in your projects</h2><span>{all.length ? `${count(total, 'decided task')}, counted on this computer` : 'Your tasks only, counted on this computer'}</span>
+    <div className="use-h"><h2 title={all.length ? `${count(total, 'decided task')}, counted on this computer` : 'Your tasks only, counted on this computer'}>How each model did in your projects</h2>
       <span className="mod-period"><Select label="Compare models over the last" value={period} set={setPeriod} of={() => ['7 days', '14 days', '30 days'].map(n => [n, n])} /></span></div>
-    {verdict && <p className="mod-verdict">{verdict}{' '}<span>You chose which model got which task, so harder work may have gone to one of them.</span></p>}
+    {verdict && <p className="mod-verdict" title="You chose which model got which task, so harder work may have gone to one of them">{verdict}</p>}
     {problem && <p className="mod-warn" role="status">Times and sizes can’t be read now, so they show as a dash. {problem.text}</p>}
     {all.length > 0 ? <div className="tab mod-t" role="table" aria-label="Models"><div role="row" className="tab-h"><span role="columnheader">Model</span><span role="columnheader">Merged <small>0 to 100%</small></span><span role="columnheader">Passed its checks</span><span role="columnheader">Usual time</span><span role="columnheader" title="New tokens per task, the middle one">Usual size</span></div>
       {all.map((m) => <div role="row" className="tab-r" key={m.key}><span role="cell"><AgentLogo a={m.agent} z={16} /><b title={m.name}>{m.name}</b><small title={m.n >= FEW && m.n < 30 ? 'Under 30 tasks the likely range is still wide' : undefined}>{count(m.n, 'task')}</small></span><Share k={m.merged} n={m.n} agent={m.agent} /><Share k={m.passed} n={m.checked} agent={m.agent} /><span role="cell">{m.ms ? took(m.ms) : '–'}</span><span role="cell" title={m.size ? `${m.size.toLocaleString('en')} new tokens` : undefined}>{m.size ? tokens(m.size) : '–'}</span></div>)}</div>
@@ -125,6 +125,7 @@ function Compare() {
         <small>{FEW - m.n === 1 ? '1 more task' : `${FEW - m.n} more tasks`}</small></div>)}
     </div>}
     <details className="mod-how"><summary><span>How this is measured</span><Icon n="chevron-right" z={12} className="tw" /></summary>
+      <p>Only your tasks, counted on this computer. You chose which model got which task, so harder work may have gone to one of them.</p>
       <p>A task counts when you merged it, or deleted it while it had changes. Merged is how many of those you kept. Checks are from the last run. The band is the likely range: where two bands overlap, the difference may be chance. With fewer than {FEW} tasks you only see the count. Time and size are the middle task, from the same numbers as Usage.</p></details>
   </section>
 }

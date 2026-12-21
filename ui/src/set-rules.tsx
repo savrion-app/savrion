@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { B, count, cx, Icon, Menu } from './kit/kit'
 import { countsIn, house, readBy, readRules, setRules, useRuleFiles, useRules } from './setdata'
-import { Found, Switch } from './setkit'
+import { Found, More, Switch } from './setkit'
 import { shownName } from './shown'
 import { shell, useWorld } from './store'
 import type { HouseRule, Id, Problem, Project } from './types'
@@ -56,7 +56,7 @@ export function Rules({ project }: { project?: Id }) {
   return <div className="set-in rules-page">
     <section className="rul-sec" aria-label="Your rules">
       <div className="rul-h block-h"><h2>Yours</h2>{rules && at !== 'new' && <B k="gho" icon="plus" onClick={() => add()}>Add rule</B>}</div>
-      <p className="block-n">{only ? `The ones that count in ${shownName(only.name)}. ` : ''}Savrion gives these to every agent with your next message.{list.length > 0 && ` ${on === list.length ? `${count(on, 'rule')} on` : `${on} of ${count(list.length, 'rule')} on`}. Click a rule to change its words.`}</p>
+      <p className="block-n" title={list.length ? 'Click a rule to change its words' : undefined}>{only ? `The ones that count in ${shownName(only.name)}. ` : ''}Every agent gets these with your next message.{list.length > 0 && ` ${on === list.length ? `${count(on, 'rule')} on` : `${on} of ${count(list.length, 'rule')} on`}.`}</p>
       {at === 'new' && <Edit r={fresh()} done={done} />}
       {!rules ? (bad ? <div className="rul-bad" role="alert"><Icon n="triangle-alert" z={16} /><div><b>Your rules can’t be read now</b><p>{bad.text}. Nothing was changed; try again in a moment.</p></div><B k="gho" off={trying} icon="refresh-cw" onClick={again}>{trying ? 'Trying' : 'Try again'}</B></div> : <div className="wait-s" aria-label="Reading your rules" />)
         : list.length ? <div className="rules">{list.map((r) => (at === r.id ? <Edit key={r.id} r={r} done={done} /> : <RuleRow key={r.id} r={r} edit={() => setAt(r.id)} />))}</div>
@@ -65,12 +65,12 @@ export function Rules({ project }: { project?: Id }) {
     </section>
     <section className="rul-sec" aria-label="In the project">
       <div className="rul-h block-h"><h2>{only ? `In ${shownName(only.name)}` : 'In your projects'}</h2></div>
-      <p className="block-n">CLAUDE.md and AGENTS.md in the folder. Agents read them by themselves when they start, and anyone can change them like any other file.</p>
+      <p className="block-n" title="Agents read them by themselves when they start, and anyone can change them like any other file">CLAUDE.md and AGENTS.md in each folder.</p>
       {projects.length ? <div className="rul-pros">{few.map((p, i) => <Files key={p.id} p={p} i={i} alone={!!only} />)}
         {projects.length > few.length || every ? <B k="gho" className="rul-all" icon={every ? 'chevron-down' : 'chevron-right'} aria-expanded={every} onClick={() => setEvery(!every)}>{every ? 'Fewer projects' : `All ${count(projects.length, 'project')}`}</B> : null}</div>
         : <p className="nothing-s">No projects yet. Their CLAUDE.md and AGENTS.md show here once you add one.</p>}
     </section>
-    <p className="set-foot"><span>A rule is an instruction, not a lock: an agent can miss one. What it may do at all, you choose at each task.</span></p>
+    <More t="Rules are not locks"><p>A rule is an instruction: an agent can miss one. What it may do at all, you choose at each task, and in Permissions.</p></More>
   </div>
 }
 

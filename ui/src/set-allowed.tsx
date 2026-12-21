@@ -4,7 +4,7 @@ import { choseMode, firstMode } from './first'
 import { B, count, Icon } from './kit/kit'
 import { icons, modes } from './mode'
 import { modeWords } from './modemenu'
-import { Block, Line, roam, Switch } from './setkit'
+import { Block, Line, More, roam, Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { allowed, sAllowed, settingName, useSignal, useWorld } from './store'
 import type { AllowRule, Id } from './types'
@@ -29,8 +29,8 @@ async function remove(r: AllowRule) {
 const Rule = ({ r }: { r: AllowRule }) => (
   <div className="allow" data-kind={r.kind}>
     <span>{r.kind === 'command' || r.kind === 'site' ? <code title={name(r)}>{name(r)}</code> : <b>{name(r)}</b>}{sub(r) && <small>{sub(r)}</small>}</span>
-    <small className="allow-u">{r.used ? `used ${when(r.used)}${r.uses > 1 ? `, ${count(r.uses, 'time')} in all` : ''}` : `not used yet, from ${when(r.made)}`}</small>
-    <B k="gho" h={26} onClick={() => void remove(r)} aria-label={`Remove ${name(r)}`}>Remove</B>
+    <small className="allow-u" title={r.used ? `${count(r.uses, 'time')} in all. Allowed ${when(r.made)}` : `Allowed ${when(r.made)}`}>{r.used ? `used ${when(r.used)}` : 'not used yet'}</small>
+    <B k="gho" h={26} icon="x" onClick={() => void remove(r)} lab={`Remove ${name(r)}`} />
   </div>
 )
 
@@ -54,8 +54,8 @@ export function Allowed() {
     groups.get(key)!.rules.push(r)
   }
   return <div className="set-in permissions">
-    <Block t="New tasks start on" note="A project can have its own, on its page. You can change it at each task.">
-      <div className="seg big" role="radiogroup" aria-label="How much an agent may decide" aria-describedby="permission-explainer" onKeyDown={roam}>
+    <Block t="New tasks start on">
+      <div className="seg big" role="radiogroup" title="A project can have its own, on its page. You can change it at each task" aria-label="How much an agent may decide" aria-describedby="permission-explainer" onKeyDown={roam}>
         {[...modes].reverse().map((m) => <button key={m} type="button" role="radio" aria-checked={m === mode} tabIndex={m === mode ? 0 : -1} onClick={() => { choseMode(m); setMode(m) }}>
           <Icon n={icons[m]} z={14} />{settingName[m]}
         </button>)}
@@ -67,15 +67,18 @@ export function Allowed() {
         </> : modeWords[mode]}
       </p>
     </Block>
-    <Block t="Runs without asking" note={all.length ? 'Only exactly these. A command asks again when the file that says what it does has changed, such as package.json.' : undefined}>
-      {!all.length && <div className="none-s"><b>Nothing yet</b><p>When an agent asks before a step, the arrow next to Allow once lets it go from now on, in that task or in the whole project. What you allow there stands here.</p></div>}
+    <Block t="Runs without asking">
+      {!all.length && <div className="none-s"><b>Nothing yet</b><p>Allow once has an arrow: from there a step can run from now on, in that task or the whole project.</p></div>}
       {[...groups.values()].map((g) => {
         const t = g.task ? w.tasks.get(g.task) : null, p = shownName(w.projects.get(g.project)?.name ?? 'A project')
         return <section key={`${g.project} ${g.task}`} className="allow-g" aria-label={t ? t.title : p}>
           <h3>{g.task ? <>Only in {t && !t.deleted ? <button type="button" className="a" onClick={() => go({ at: 'chat', task: t.id })}>{shownName(t.title)}</button> : <b>{shownName(t?.title ?? 'a deleted task')}</b>}<small>{p}</small></> : <>Every task of <b>{p}</b></>}</h3>
           {g.rules.map((r) => <Rule key={r.id} r={r} />)}</section>
       })}
-      <p className="set-foot"><span>Only you can add one, with the answer to a question. An agent can’t write in this list or ask for a place in it. Deleting a project, pushing, installing something new and commands that Savrion can’t fully read ask each time, except with Full access.</span></p>
+      <More t="How this list works">
+        {all.length > 0 && <p>Only exactly these. A command asks again when the file that says what it does has changed, such as package.json.</p>}
+        <p>Only you can add one, with the answer to a question. An agent can’t write in this list or ask for a place in it. Deleting a project, pushing, installing something new and commands that Savrion can’t fully read ask each time, except with Full access.</p>
+      </More>
     </Block>
     <Waits />
   </div>

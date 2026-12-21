@@ -3,6 +3,7 @@ import { aboutLines, system, version } from './about'
 import { openFeedback, repo } from './feedback-open'
 import { B, Icon } from './kit/kit'
 import { shell, useWorld } from './store'
+import { More } from './setkit'
 import { say } from './ui'
 import './set-support.css'
 
@@ -33,12 +34,14 @@ export function Support() {
     </Group>}
     <ThisCopy />
     <Group t="Donations" cls="sup-gift" act={<span className="sup-soon">Coming</span>}
-      note="Donations aren’t available yet. When they are, they go through GitHub Sponsors in your own browser, once or every month. Savrion never sees your card, and nothing in the app changes.">
+      note="Not available yet. Later through GitHub Sponsors in your own browser.">
+      <More t="What they would pay for">
+      <p>Once or every month. Savrion never sees your card, and nothing in the app changes.</p>
       <ul className="sup-pays" aria-label="What donations would pay for">
         <li className="ln"><span className="ln-t"><b>Signing the app</b><span>So Windows and macOS can check who published it</span></span></li>
         <li className="ln"><span className="ln-t"><b>Test computers</b><span>Every version tried on Windows, Mac and Linux</span></span></li>
         <li className="ln"><span className="ln-t"><b>Time</b><span>For repairs, answers and new features</span></span></li>
-      </ul>
+      </ul></More>
     </Group>
     {repo && <Group t="Help without money" cls="sup-free">
       <div className="ln"><span className="ln-t"><b>Star Savrion on GitHub</b><span>More people find it that way</span></span>
@@ -54,7 +57,7 @@ function ThisCopy() {
   const lines = aboutLines(os || 'Windows', w.agents)
   const copy = () => navigator.clipboard.writeText(lines.join('\n')).then(() => { setCopied(true); say('Copied the versions') }, () => say('Couldn’t copy'))
   useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 1800); return () => clearTimeout(t) }, [copied])
-  return <Group t="This copy" cls="sup-copy" note="Paste it into a question or a report, so it’s clear what you use." act={<B k="gho" data-support-copy icon={copied ? 'check' : 'copy'} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</B>}>
+  return <Group t="This copy" cls="sup-copy" note="Paste it into a question or a report." act={<B k="gho" data-support-copy icon={copied ? 'check' : 'copy'} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</B>}>
     <dl>
       <div><dt>Savrion</dt><dd>{version}</dd></div>
       <div><dt>System</dt><dd>{os || 'Windows'}</dd></div>

@@ -45,3 +45,6 @@ export const Block = ({ t, note, act, children }: { t: string; note?: ReactNode;
 /// One setting: its name, what it does in grey under it, its control on the right. `sub` hangs it under the row above.
 /// No picture in front of the row: the name says it. `icon` stays for the search index of older pages.
 export const Line = ({ r, q }: { r: { t: string; note?: ReactNode; icon?: Picture | ReactElement; ui?: ReactNode; sub?: boolean }; q?: string }) => <div className={r.sub ? 'ln sub' : 'ln'}><span className="ln-t"><b><Found t={r.t} q={q} /></b>{r.note && <span>{typeof r.note === 'string' ? <Found t={r.note} q={q} /> : r.note}</span>}</span>{r.ui}</div>
+/// What not everyone needs to read, one click away: a grey line that opens to the words under it. The same on every page.
+export const More = ({ t, children, className }: { t: string; children: ReactNode; className?: string }) =>
+  <details className={className ? `set-more ${className}` : 'set-more'}><summary><span>{t}</span><Icon n="chevron-right" z={12} className="tw" /></summary><div className="set-more-b">{children}</div></details>

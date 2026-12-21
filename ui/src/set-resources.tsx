@@ -14,7 +14,7 @@ const words: Record<TaskState, string> = { starting: 'Starting', working: 'Worki
 export function Resources() {
   const w = useWorld(); useSignal(sAny)
   const { data, problem, again } = useAsk({ cmd: 'resources.read', args: {} }, 'resources', 2000), drive = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), disk = drive.data?.storage, r = data?.resources
-  const [held, setHeld] = useState(0), read = drive.again, changed = useCallback(() => void read(), [])
+  const [held, setHeld] = useState(0), [idle, setIdle] = useState(false), read = drive.again, changed = useCallback(() => void read(), [])
   const copies = useMemo(() => new Map(disk?.copies.map((c) => [c.task, c.size])), [disk])
   if (!r) return <div className="set-in">{problem ? <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p> : <div className="wait-s tall" aria-label="Measuring" />}</div>
   const load = new Map(r.loads.filter((l) => l.task).map((l) => [l.task!, l])), own = r.loads.find((l) => !l.task), sum = r.loads.reduce((n, l) => n + l.memory, 0)
@@ -25,25 +25,27 @@ export function Resources() {
   const other = Math.max(0, r.memory - r.free - sum), pct = (n: number) => `${(n / r.memory) * 100}%`
   // Only when deleting something here would help.
   const full = !!disk && disk.size > 0 && disk.free < disk.size * 0.05 && held > 0
+  const asleep = live.filter((t) => !load.has(t.id)).length
   return <div className="set-in res">
     <h2>Agents on this computer</h2>
     <div className="res-h">
     <div className="res-bar" role="img" aria-label={`Savrion and its agents use ${bytes(sum)}, other programs ${bytes(other)}, and ${bytes(r.free)} is free`}>{r.loads.filter((l) => l.memory).sort((a, b) => b.memory - a.memory).map((l) => <i key={l.task ?? 'own'} style={{ width: pct(l.memory) }} title={`${l.task ? w.tasks.get(l.task)?.title ?? 'A task' : 'Savrion itself'}, ${bytes(l.memory)}`} />)}<u style={{ width: pct(other) }} title={`Other programs, ${bytes(other)}`} /></div>
       <span><b>{bytes(sum)}</b> of {bytes(r.memory)} of memory</span>
     </div>
-    <p className="res-k"><i />Savrion and its agents<u />Other programs<s />Free, {bytes(r.free)}<span>Processor: {Math.round(r.cpu)}% in use</span></p>
+    <p className="res-k" title={`Savrion and its agents in the accent colour, other programs in grey. ${bytes(r.free)} is free`}><span>Processor {Math.round(r.cpu)}% in use</span></p>
     <div className="tab" role="table" aria-label="Tasks">
       <div role="row" className="tab-h"><span role="columnheader">Task</span><span role="columnheader">State</span><span role="columnheader">Memory</span><span role="columnheader">Processor</span><span role="columnheader">Disk</span></div>
-      {live.map((t) => { const l = load.get(t.id); return <Fragment key={t.id}><button type="button" role="row" className="tab-r" title={`Open ${t.title}`} onClick={() => openTask(t)}><span role="cell"><AgentLogo a={t.agent} z={15} /><b>{t.title}</b></span><span role="cell"><Mark s={l || t.state !== 'answered' ? signOf(t.state) : 'idle'} />{l ? words[t.state] : t.state === 'question' || t.state === 'ready' ? words[t.state] : t.state === 'answered' ? 'Asleep' : words[t.state]}</span><span role="cell" className={l ? 'much' : undefined}>{l ? bytes(l.memory) : '0'}</span><span role="cell">{l ? `${Math.round(l.cpu)}%` : '0%'}</span><span role="cell">{size(t.id)}</span></button>
+      {live.filter((t) => idle || load.has(t.id)).map((t) => { const l = load.get(t.id); return <Fragment key={t.id}><button type="button" role="row" className="tab-r" title={`Open ${t.title}`} onClick={() => openTask(t)}><span role="cell"><AgentLogo a={t.agent} z={15} /><b>{t.title}</b></span><span role="cell"><Mark s={l || t.state !== 'answered' ? signOf(t.state) : 'idle'} />{l ? words[t.state] : t.state === 'question' || t.state === 'ready' ? words[t.state] : t.state === 'answered' ? 'Asleep' : words[t.state]}</span><span role="cell" className={l ? 'much' : undefined}>{l ? bytes(l.memory) : '0'}</span><span role="cell">{l ? `${Math.round(l.cpu)}%` : '0%'}</span><span role="cell">{size(t.id)}</span></button>
         {l?.goes_on.map((g) => <div role="row" key={g.id} className="tab-r res-g"><span role="cell"><Icon n="globe" z={14} className="dim" /><b title={g.name}>{g.name}</b><small title="goes on until you stop it">goes on until you stop it</small></span><span role="cell"><B k="gho" h={26} aria-label={`Stop ${g.name}`} onClick={() => void tell({ cmd: 'task.program.stop', args: { task: t.id, program: g.id } }).then(() => again())}>Stop</B></span><span role="cell">{bytes(g.memory)}</span><span role="cell" /><span role="cell" /></div>)}</Fragment> })}
-      <div role="row" className="tab-r"><span role="cell"><Savrion z={15} /><b title="Savrion itself">Savrion itself</b><small title="the window and its engine">the window and its engine</small></span><span role="cell" /><span role="cell" className="much">{bytes(own?.memory ?? 0)}</span><span role="cell">{Math.round(own?.cpu ?? 0)}%</span><span role="cell">{disk ? bytes(disk.other + disk.chats + disk.files) : '…'}</span></div>
-      {merged.length > 0 && <div role="row" className="tab-r"><span role="cell"><Mark s="merged" z={15} /><b title={count(merged.length, 'merged task')}>{count(merged.length, 'merged task')}</b><small title="their copies of the code">their copies of the code</small></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell" className="much">{bytes(add(merged))}</span></div>}
-      {rest.length > 0 && <div role="row" className="tab-r"><span role="cell"><Icon n="trash" z={15} className="dim" /><b title={count(rest.length, 'deleted task')}>{count(rest.length, 'deleted task')}</b><small title="their copies stay for 30 days, for Undo">their copies stay for 30 days, for Undo</small></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell">{bytes(add(rest))}</span></div>}
+      <div role="row" className="tab-r"><span role="cell"><Savrion z={15} /><b title="Savrion itself: the window and its engine">Savrion itself</b></span><span role="cell" /><span role="cell" className="much">{bytes(own?.memory ?? 0)}</span><span role="cell">{Math.round(own?.cpu ?? 0)}%</span><span role="cell">{disk ? bytes(disk.other + disk.chats + disk.files) : '…'}</span></div>
+      {merged.length > 0 && <div role="row" className="tab-r"><span role="cell"><Mark s="merged" z={15} /><b title={`${count(merged.length, 'merged task')}: their copies of the code`}>{count(merged.length, 'merged task')}</b></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell" className="much">{bytes(add(merged))}</span></div>}
+      {rest.length > 0 && <div role="row" className="tab-r"><span role="cell"><Icon n="trash" z={15} className="dim" /><b title={`${count(rest.length, 'deleted task')}: their copies stay for 30 days, for Undo`}>{count(rest.length, 'deleted task')}</b></span><span role="cell" /><span role="cell">0</span><span role="cell">0%</span><span role="cell">{bytes(add(rest))}</span></div>}
     </div>
+    {asleep > 0 && <B k="gho" className="more-b" aria-expanded={idle} onClick={() => setIdle(!idle)}>{idle ? 'Only what runs' : `${count(asleep, 'task')} not running`}</B>}
     <section className="res-details" aria-label="Saving memory">
       <h2>Saving memory</h2>
-      <div className="ln"><span className="ln-t"><b>Idle agents go to sleep</b><span>After 5 minutes. Your chats and files stay here, and your next message wakes the agent.</span></span></div>
-      {disk && <div className="ln res-d"><span className="ln-t"><b>Free on the drive</b><span title={disk.folder}>{full ? <>The disk is nearly full. What is kept below takes {bytes(held)}, until you delete it for good.</> : <>The drive with Savrion’s own files, {disk.folder}.</>}</span></span><span className="val">{bytes(disk.free)}</span></div>}
+      <div className="ln"><span className="ln-t"><b>Idle agents go to sleep</b><span title="Your chats and files stay here, and your next message wakes the agent">After 5 minutes. Your next message wakes it</span></span></div>
+      {disk && <div className="ln res-d"><span className="ln-t"><b>Free on the drive</b><span title={disk.folder}>{full ? <>The disk is nearly full. What is kept below takes {bytes(held)}, until you delete it for good.</> : <>Where Savrion keeps its files</>}</span></span><span className="val">{bytes(disk.free)}</span></div>}
     </section>
     <KeptAfter sum={setHeld} changed={changed} />
   </div>

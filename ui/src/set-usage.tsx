@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AgentLogo, B, clock, count, Icon, Meter } from './kit/kit'
 import { dateOf, dayOf, projectName, sums, tokens, useAsk } from './setdata'
-import { Seg, Select } from './setkit'
+import { More, Seg, Select } from './setkit'
 import { eachAccount, accountName, rateKey, type Seen } from './accounts'
 import { Caps } from './caps'
 import { notThere } from './composer'
@@ -25,7 +25,7 @@ function Plan({ a }: { a: Seen }) {
   return <div className="plan">
     <Whose a={a} />
     <div className={`plan-m ${m.tone}`} title={m.line}><Meter p={m.pct} z={36} tone={m.tone}>{m.pct}%</Meter>
-      <div><b>{limitHead(m, main)}</b>{end > 0 && span ? <><div className="when" aria-hidden><i style={{ left: at(now), right: `calc(100% - ${at(out ?? end)})` }} />{out && <u style={{ left: at(out) }} />}<s style={{ left: at(now) }} /></div><small><span>{clock(new Date(from).toISOString())}</span><span>{main.name}, starts again {clock(main.resets!)}</span></small></> : <small><span>{main.name}</span></small>}</div></div>
+      <div><b>{limitHead(m, main)}</b>{end > 0 && span ? <><div className="when" aria-hidden><i style={{ left: at(now), right: `calc(100% - ${at(out ?? end)})` }} />{out && <u style={{ left: at(out) }} />}<s style={{ left: at(now) }} /></div><small title={`${clock(new Date(from).toISOString())} to ${clock(main.resets!)}`}><span>{main.name}</span></small></> : <small><span>{main.name}</span></small>}</div></div>
     <div className="plan-r">{rest.map((l) => { const o = limitNow(k, l); return <div key={l.name} className={o.tone} title={o.line}><Meter p={o.pct} z={16} tone={o.tone} /><span><b>{o.pct}% <i>{l.name}</i></b>{l.resets && <small>starts again {clock(l.resets)}</small>}</span></div> })}</div></div>
 }
 
@@ -60,9 +60,8 @@ export function Usage() {
   const turn = <T,>(f: (v: T) => void) => (v: T) => { f(v); setMore(false) }
   const plans = w.agents.filter((a) => a.version !== null && (!a.acp || a.limits.length > 0)).flatMap(eachAccount)
   return <div className="set-in use-p">
-    <section aria-label="Plans"><div className="use-h"><h2>Accounts</h2><span>Reported by each agent. Savrion doesn’t buy extra usage.</span></div>
+    <section aria-label="Plans"><div className="use-h"><h2 title="Reported by each agent. Savrion doesn’t buy extra usage">Accounts</h2></div>
       {plans.length ? <>
-        <div className="plan plan-columns" aria-hidden><span>Account</span><span>Current usage</span><span>{plans.some(a => a.limits.filter(fresh).length > 1) && 'Other limits'}</span></div>
         {plans.map((a) => <Plan key={rateKey(a)} a={a} />)}
       </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : 'No agent is installed yet.'}</p>}
     </section>
@@ -79,6 +78,6 @@ export function Usage() {
           })}
           {list.length > 8 && <B k="gho" className="more-b" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Show less' : `${list.length - 8} more`}</B>}</div>
           : <p className="nothing-s">{span === '1' ? 'Nothing was used today.' : `No task used anything in the last ${span} days.`}</p>}</section>
-    {data && data.rows.length > 0 && <p className="set-foot"><span>Counted from {count(new Set(data.rows.map((r) => r.task)).size, 'chat')} in Savrion. What you use in other programs is in the plans above, not in this list.</span></p>}
+    {data && data.rows.length > 0 && <More t="What counts here"><p>Counted from {count(new Set(data.rows.map((r) => r.task)).size, 'chat')} in Savrion. What you use in other programs is in the plans above, not in this list.</p></More>}
   </div>
 }

@@ -6,7 +6,7 @@ import { FirstMode } from './firstmode'
 import { AgentLogo, Savrion, B, count, Icon, Mark } from './kit/kit'
 import { Planet } from './kit/planet'
 import { dayOf } from './later'
-import { Block } from './setkit'
+import { Block, More } from './setkit'
 import { shownName } from './shown'
 import { ask, hears, world } from './store'
 import type { Change, Id, OldChats, OldProject, Problem, Setting } from './types'
@@ -72,12 +72,11 @@ export function OldPage() {
       {picks.open.length > 0 && <><FirstMode value={setting} set={set} /><div className="old-a"><B k="pri" h={34} off={busy || !picks.on.length} onClick={() => once(async () => { if (await bring(picks.on, setting)) await look() })}>{busy ? 'Bringing them over' : bringWords(picks.on)}</B></div></>}
       {left > 0 && <p className="old-s old-left" role="status"><Mark s="work" />{`${count(left, 'chat')} still to copy. You can open them all already.`}</p>}
     </Block> : <Block t="Projects"><p className="old-w">No chats of Claude Code or Codex on this computer.</p></Block>}
-    <Block t="Good to know">
-      <p className="old-s">Savrion only copies. Nothing is sent, and your chats over there stay as they are. Sign-ins and settings don’t come along.</p>
-      <p className="old-s">You can go on with a chat here, with the same agent. Claude Code normally deletes a chat after 30 days. A copy here stays.</p>
-      <p className="old-s">Other apps that run these agents keep their own lists, which aren’t read. Chats you had there with Claude Code or Codex are in here, because those programs keep them.</p>
-      {leftOut(old) && <p className="old-s">{leftOut(old)}</p>}
-    </Block>
+    <p className="old-s old-note">Savrion only copies. Nothing is sent, and your chats over there stay as they are.{leftOut(old) && <> {leftOut(old)}</>}</p>
+    <More t="More about copying">
+      <p>Sign-ins and settings don’t come along. You can go on with a chat here, with the same agent. Claude Code normally deletes a chat after 30 days. A copy here stays.</p>
+      <p>Other apps that run these agents keep their own lists, which aren’t read. Chats you had there with Claude Code or Codex are in here, because those programs keep them.</p>
+    </More>
   </div>
 }
 

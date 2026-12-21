@@ -12,7 +12,7 @@ export function Privacy() {
   const u = useUpdates(), looks = !!u?.can && u.on, w = useWorld(), { data, problem, again } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), s = data?.storage, here = new Set(w.agents.filter((a) => a.version !== null).map((a) => a.kind))
   const size = (n: number | undefined) => <span className="val">{n === undefined ? (problem ? 'Not known' : '…') : bytes(n)}</span>
   return <div className="set-in set-privacy">
-    <Block t="Leaves this computer" note={`When Savrion starts, agents may contact their providers to check your usage limits. Tasks and automations can also send data.${looks ? ' Savrion checks for updates once a day.' : ''}`}>
+    <Block t="Leaves this computer" note={`When Savrion starts, agents may contact their providers about your usage limits. Tasks and automations send data too.${looks ? ' Updates are checked once a day.' : ''}`}>
       {here.has('claude') && <Line r={{ t: 'Claude', note: 'Your messages, and the code and output it reads', ui: <span className="val">to Anthropic</span> }} />}
       {here.has('codex') && <Line r={{ t: 'Codex', note: 'Your messages, and the code and output it reads', ui: <span className="val">to OpenAI</span> }} />}
       {w.agents.filter((a) => a.acp && a.version !== null).map((a) => <Line key={a.kind} r={{ t: agentName(a.kind), note: 'Your messages, and the code and output it reads', ui: <span className="val">to the company of its model</span> }} />)}
@@ -21,7 +21,7 @@ export function Privacy() {
       {looks && <Line r={{ t: 'New versions', note: 'Checks for and downloads updates. GitHub sees your IP address.', ui: <span className="val">to GitHub</span> }} />}
       <Line r={{ t: 'Savrion', note: 'No Savrion account, no tracking, no automatic crash reports' }} />
     </Block>
-    <Block t="Saved on this computer" note="Savrion doesn’t encrypt these files. Anyone using your Windows account can read them."
+    <Block t="Saved on this computer" note="Not encrypted: anyone using your Windows account can read them."
       act={s && <B k="gho" icon="copy" onClick={() => copy(s.folder)}>Copy the folder’s path</B>}>
       {problem && !s && <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p>}
       <Line r={{ t: 'Chats', note: 'Until you delete the task, and then 30 days more', ui: size(s?.chats) }} />

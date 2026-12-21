@@ -18,3 +18,4 @@ html[data-w=narrow] .old-p { grid-template-columns: 17rem minmax(0, 1fr) auto } 
 .set-in .old-a { margin-top: var(--sp-4) }
 .set-in .old-s { max-width: none; margin-top: 0; padding: var(--sp-2) 0; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--s) } .set-in .old-s + .old-s { margin-top: 0; border-top: 1px solid var(--l) }
 .set-in .first-m { width: auto; justify-content: flex-start; margin-top: var(--sp-4) } .set-in .first-m p { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
+.set-in > .old-note { margin-top: var(--sp-6); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); padding: 0 } .set-in > .old-note + .set-more { margin-top: var(--sp-1) }
