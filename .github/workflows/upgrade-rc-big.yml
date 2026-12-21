@@ -18,7 +18,7 @@ env:
   OLD_SETUP_SHA256: 1d81350ca8aff3dfacc8a1a05b547dca0947d67390a85453e8c12d838935f23f
   # The "Windows release build" run of test/next at 672e458, and its artifact.
   RC_RUN: '50919934828'
-  RC_SHA: 672e458
+  RC_SHA: '672e458'
 
 defaults:
   run:
