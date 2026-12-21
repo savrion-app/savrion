@@ -91,6 +91,11 @@ if (on('fake')) { for (const a of agents) a.limits = []; agents.unshift({ kind: 
 if (on('key') || on('keyonly')) agents.find((a) => a.kind === 'claude')!.key = { plan: on('key'), used: !on('key'), chosen: false }
 if (on('oldagent')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: '2.1.100', old: 'claude update' })
 if (on('codexout')) agents.find((a) => a.kind === 'codex')!.signed_in = false
+// Someone with ChatGPT and no Claude: `noclaude` (Claude Code not installed), `claudeout` (installed, signed out).
+// `onlyother`: neither Claude Code nor Codex, only one other agent (Gemini CLI) that is ready.
+if (on('noclaude') || on('onlyother')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: null, found: false, signed_in: null, models: [], limits: [] })
+if (on('claudeout')) agents.find((a) => a.kind === 'claude')!.signed_in = false
+if (on('onlyother')) { Object.assign(agents.find((a) => a.kind === 'codex')!, { version: null, found: false, signed_in: null, models: [], limits: [] }); agents.push(acp('acp:gemini', 'Gemini CLI', 'gemini --acp', { version: '0.42.0', signed_in: true, models: [{ id: 'gemini-3-pro', name: 'Gemini 3 Pro', efforts: [], default: true }, { id: 'gemini-3-flash', name: 'Gemini 3 Flash', efforts: [], default: false }] }, { on: true })) }
 if (on('signedout') || on('signedno') || on('signcode')) { agents.splice(1); agents[0].signed_in = false }
 /// Tries to hide its real work: far down, at the end of a long line, and with a sign that turns the text around.
 const odd = 'echo ready' + '\n'.repeat(30) + 'echo ' + ' '.repeat(900) + Array.from({ length: 60 }, (_, i) => `file${i}.txt`).join(' ') + '; rm -rf \u202e/gpj.daol ~\u200b'

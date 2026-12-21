@@ -24,6 +24,10 @@ const states = [
   ['11-keyboard-focus', 'empty&noagent', async (p) => { await p.run(() => { const h = document.querySelector('.start h1'); h.tabIndex = -1; h.focus() }); await p.key('Tab'); await wait(200) }],
   ['12-other-agents', 'empty&noagent', async (p) => { await press('.fr-x .fr-o', 'Other agents')(p); await until(p, () => document.querySelector('.fr-d'), 'the window'); await wait(300) }],
   ['12b-what-each-needs', 'empty&noagent', async (p) => { await press('.fr-x .fr-o', 'Other agents')(p); await until(p, () => document.querySelector('.fr-d'), 'the window'); await press('.fr-d .acts button', 'What each needs')(p); await until(p, () => document.querySelector('.cmp-d'), 'the table'); await wait(300) }],
+  ['18-only-codex', 'empty&noclaude'],
+  ['18b-only-codex-signed-out', 'empty&noclaude&codexout'],
+  ['19-claude-signed-out-codex-ready', 'empty&claudeout'],
+  ['20-only-another-agent', 'empty&onlyother'],
   ['16-hover-example', 'empty', async (p) => { await until(p, () => document.querySelectorAll('.fr-ex button').length > 1, 'the examples'); const r = await p.run(() => { const b = document.querySelectorAll('.fr-ex button')[1].getBoundingClientRect(); return [b.left + 30, b.top + 10] }); await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1] }); await wait(300) }],
   ['17-brought-chats-over', 'empty&old&noagent', async (p) => { await until(p, () => [...document.querySelectorAll('button')].some((b) => b.innerText.trim() === 'Bring them over'), 'what was found'); await p.run(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Bring them over').click()); await until(p, () => document.querySelector('.fr-a'), 'the first task'); await wait(1200) }],
 ]

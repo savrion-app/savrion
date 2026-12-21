@@ -29,6 +29,34 @@ await withEdge(async (p) => {
     assert.ok(mid > 0.35 && mid < 0.72, `the box is near the middle, at ${mid.toFixed(2)}`)
   })
 
+  // Someone with ChatGPT and no Claude: everything follows the agent that is ready, never Claude by default.
+  const pickBtn = () => p.run(() => { const b = document.querySelector('.start .box [data-shot=pick]'); return { label: b.getAttribute('aria-label'), text: b.innerText.trim(), logo: b.querySelector('svg[role=img]')?.getAttribute('aria-label') ?? '' } })
+  await test('only Codex: Codex leads the box, with the OpenAI mark and GPT models, and nothing asks for Claude', async () => {
+    await open('empty&noclaude')
+    const b = await pickBtn()
+    assert.match(b.text, /GPT/, `the model button shows a GPT model: ${b.text}`); assert.equal(b.logo, 'Codex', 'the OpenAI mark of Codex leads the button')
+    assert.equal(await line(), '', 'no line: the agent of the box is ready')
+    assert.ok(!(await p.run(() => document.querySelector('.start').innerText.includes('Claude'))), 'nothing on the first start names Claude')
+    assert.equal(await p.run(() => document.querySelectorAll('.fr-ex button').length), 3, 'the three suggestions')
+    await asks(); await send('make me a page')
+    await until(p, () => window.asked.some((r) => r.cmd === 'task.start'), 'the task starts')
+    assert.equal((await asked('task.start'))[0].agent, 'codex', 'the first message goes to Codex')
+  })
+  await test('only Codex, signed out: the line is for Codex and signs in with ChatGPT', async () => {
+    await open('empty&noclaude&codexout')
+    assert.match(await line(), /Codex isn’t signed in yet/); assert.match(await line(), /ChatGPT/)
+    assert.match((await pickBtn()).text, /GPT/)
+  })
+  await test('Claude signed out and Codex ready: Codex is chosen, no line', async () => {
+    await open('empty&claudeout')
+    assert.equal((await pickBtn()).logo, 'Codex'); assert.equal(await line(), '')
+  })
+  await test('only one other agent: Gemini CLI leads the box with its own mark', async () => {
+    await open('empty&onlyother')
+    const b = await pickBtn()
+    assert.match(b.text, /Gemini 3 Pro/); assert.equal(b.logo, 'Gemini CLI'); assert.equal(await line(), '')
+  })
+
   await test('an example fills the box, hides while you type, and comes back when it is empty', async () => {
     await open('empty')
     assert.equal(await p.run(() => document.querySelectorAll('.fr-ex button').length), 3)
