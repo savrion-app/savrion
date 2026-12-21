@@ -176,7 +176,13 @@ export function panelWidth(least = PANEL) {
 /// The width of the sidebar is the same sum as sideWidth(), worked out by the browser itself. The browser draws a new window size
 /// before it says so, and a sidebar of the old size then pushed the rest away for a moment, also from under the pointer.
 const sideCss = () => `round(max(220rem, min(${ui.sideW === null ? 'min(296rem, max(236rem, 27vw))' : `${ui.sideW}rem`}, 100vw - 500rem)), 1rem)`
-const shape = () => { document.documentElement.style.setProperty('--k', String(scale())); document.documentElement.style.setProperty('--side', sideCss()); document.documentElement.style.setProperty('--side-k', String(sideWidth() / SIDE)); document.documentElement.dataset.w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'; document.documentElement.toggleAttribute('data-tight', tight()); document.documentElement.toggleAttribute('data-low', innerHeight / scale() < 340); document.documentElement.toggleAttribute('data-short', innerHeight / scale() < 480) }
+// Only what changed is written: writing the same width again still makes the window look at every element (speedD).
+const shape = () => {
+  const r = document.documentElement, put = (k: string, v: string) => { if (r.style.getPropertyValue(k) !== v) r.style.setProperty(k, v) }, w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'
+  put('--k', String(scale())); put('--side', sideCss()); put('--side-k', String(sideWidth() / SIDE))
+  if (r.dataset.w !== w) r.dataset.w = w
+  r.toggleAttribute('data-tight', tight()); r.toggleAttribute('data-low', innerHeight / scale() < 340); r.toggleAttribute('data-short', innerHeight / scale() < 480)
+}
 shape()
 addEventListener('resize', () => { shape(); if (!medium()) ui.over = null; sUi.fire() })
 export function toggleSide() { if (mine) return; if (narrow()) set('over', ui.over === 'side' ? null : 'side'); else set('side', !ui.side) }

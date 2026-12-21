@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 const keep = new Map()
 Object.assign(globalThis, {
   localStorage: { getItem: (k) => keep.get(k) ?? null, setItem: (k, v) => keep.set(k, v), removeItem: (k) => keep.delete(k), clear: () => keep.clear() },
-  location: { search: '?full&still' }, document: { hidden: true, documentElement: { dataset: {}, style: { setProperty() {} }, toggleAttribute() {} }, body: {} }, window: globalThis, innerWidth: 1440, innerHeight: 900,
+  location: { search: '?full&still' }, document: { hidden: true, documentElement: { dataset: {}, style: { setProperty() {}, getPropertyValue: () => '' }, toggleAttribute() {} }, body: {} }, window: globalThis, innerWidth: 1440, innerHeight: 900,
   getComputedStyle: () => ({ fontSize: '13px' }), matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, requestAnimationFrame: (f) => setTimeout(f),
 })
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
@@ -1202,5 +1202,11 @@ test('where a task stands: the branch, how far behind, and whether it merges, on
   assert.equal(merge({ behind: 2, solve: { stage: 'solved', into: 'main' } }), null, 'main moved on after the solve: not checked again yet')
   assert.equal(merge({ behind: 0, github: { pull: 412, merged: false } }), null, 'GitHub says it for a pull request')
   assert.deepEqual(merge({ github: { pull: 412, merged: false }, solve: { stage: 'found', into: 'fix', github: true } }), ['Would clash', 'warn'])
+})
+test('an answer that streams in is read the same as when it is whole, though only its end is read again', async () => {
+  const { CODES } = await load('demo-code.ts'), all = (t) => JSON.stringify(t, (k, v) => (k === 'links' ? undefined : v))
+  const texts = [...CODES, '> quote\n> more\nlazy\n\n- one\n- two\n\n  inside\n- three\n\nPara\n===\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```js\nconst x = 1\n```\n\ntext with [link][r] here\n\n[r]: https://x.test\n\nafter [r]\n',
+    'Intro\n\n$$\na^2\n\nb^2\n$$\n\nThen \\[\nx = 1\n\ny\n\\]\n\nend $x^2$ ok\n\n<pre>\na\n\nb\n</pre>\n\ntail']
+  for (const text of texts) for (let n = 1; n <= text.length; n += 3) assert.equal(all(md.readLive(text.slice(0, n))), all(md.blocks(text.slice(0, n))), JSON.stringify(text.slice(0, n).slice(-60)))
 })
 test('the test server closes', () => vite.close())

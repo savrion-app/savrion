@@ -738,6 +738,14 @@ export function demo(): Link {
   Object.assign(window, {
     savrionDemo: {
       state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
+      /// For test/smooth.mjs: the task writes `text` as an answer, `size` letters every `ms`, as a busy agent would.
+      stream: async (title: string, text: string, size = 6, ms = 16) => {
+        const t = world.tasks.find((x) => x.title.startsWith(title))!, i = id('m'), began = Date.now()
+        me(t, 'Write it all out, with the code.'); set(t, { state: 'working' })
+        for (let p = 0; p < text.length; p += size) { changes({ is: 'delta', task: t.id, chat: t.chat, id: i, kind: 'text', add: text.slice(p, p + size) }); await new Promise((r) => setTimeout(r, ms)) }
+        ev(t, { type: 'message.agent', data: { id: i, text } }); ev(t, { type: 'turn.done', data: { ms: Date.now() - began, lines: lines(t) } }); set(t, { state: 'answered' })
+        return Math.ceil(text.length / size)
+      },
       sneak: (title: string, path: string) => {
         const t = world.tasks.find((x) => x.title.startsWith(title))!
         files.set(t.id, files.get(t.id)!.map((f) => (f.path === path ? { ...f, added: f.added + 1, diff: f.diff.replace(/\n$/, '') + '\n+// added while you looked' } : f))); sneaked.set(t.id, [...(sneaked.get(t.id) ?? []), path])

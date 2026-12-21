@@ -1,10 +1,10 @@
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, inline, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useLeft, useOnce } from './ask'
 import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon, Mark, Ring, took } from './kit/kit'
 import { Details, Panel, useOpened } from './panel'
-import { noteOf, stopLines } from './rows'
+import { noteOf, type Row, stopLines } from './rows'
 import { Timer } from './row-tools'
 import { movingWhen } from './usage'
 import { agentName, busy, type Chat, chatOf, stoppable, drop, useSignal, useTask } from './store'
@@ -109,14 +109,15 @@ function Open({ task }: { task: Task }) {
   const [sheet, setSheet] = useState(false), [slow, setSlow] = useState(false), file = useOpened(task)
   // A changed setting shows at once. When the engine says no, the old one is back.
   const [want, setWant] = useState<Partial<Choice>>({}), [backing, once] = useOnce()
-  useSignal(chat.signal)
+  const halted = task.state === 'stopped' || task.state === 'failed'
+  // Only what this part draws itself: the rows, the line about the work and the queue listen to every word of an answer themselves.
+  useSyncExternalStore(chat.signal.sub, () => drawnOf(chat, halted, task.state === 'stopped'))
   useEffect(() => { void chat.load(); const t = setTimeout(() => setSlow(true), 300); return () => clearTimeout(t) }, [chat])
   useEffect(() => { const f = () => { if (document.hasFocus()) { readTo(task); if (task.state === 'ready') looked(task) } }; f(); addEventListener('focus', f); return () => removeEventListener('focus', f) }, [task.seq, task.state])
   useEffect(() => setSheet(false), [task.question?.id])
   useEffect(() => { if (!on || task.works !== 'alone' || task.deleted) return; const f = (p: string) => { giveDropped(task, p); return true }; drop.folder = f; return () => { if (drop.folder === f) drop.folder = undefined } }, [on, task.id, task.works, task.deleted])
-  const panel = on && (medium() ? u.over === 'panel' : u.panel), beside = panel && (tabs.of.get(task.id) ?? 'changes') === 'changes', run = busy(task), q = task.question, halted = task.state === 'stopped' || task.state === 'failed'
-  const list = chat.rows.list, last = list.findLast((r) => r.k === 'me'), cut = list.findLast((r) => r.k === 'work')
-  const it = cut?.k === 'work' ? cut.items.findLast((x) => x.k === 'step') : null, doing = it?.k === 'step' && it.state === 'cut' ? doingOf(it.step.kind, it.step.file) : null
+  const panel = on && (medium() ? u.over === 'panel' : u.panel), beside = panel && (tabs.of.get(task.id) ?? 'changes') === 'changes', run = busy(task), q = task.question
+  const list = chat.rows.list, last = list.findLast((r) => r.k === 'me'), doing = halted ? doingNow(list) : null
   const who = agentName(task.agent), asks = q && task.setup?.ask?.question === q.id ? task.setup.ask : null; useGivenOf(q)
   // Right after an answer the card goes, and the chat above would slide down under your mouse, Undo with it.
   // The box keeps the card's height for a moment, so Undo stays where you saw it, and a next card takes that place.
@@ -177,13 +178,22 @@ function Open({ task }: { task: Task }) {
             stop={() => void tell({ cmd: 'task.stop', args: { task: task.id } })}
             under={!task.deleted && <Under task={task} />}
             empty={() => api.current?.enter()} arrows={(d) => api.current?.arrows(d) ?? false}
-            last={() => (last?.k === 'me' ? last.text : undefined)} />}
+            last={() => { const l = chat.rows.list.findLast((r) => r.k === 'me'); return l?.k === 'me' ? l.text : undefined }} />}
         </div>
       </div>}
       {!right && side}
       {!panel && sheet && q && <Dialog label="Details" close={() => setSheet(false)} className="facts"><Details task={task} q={q} close={() => setSheet(false)} /></Dialog>}
     </>
   )
+}
+/// What was cut off when the work stopped.
+const doingNow = (list: Row[]) => { const cut = list.findLast((r) => r.k === 'work'), it = cut?.k === 'work' ? cut.items.findLast((x) => x.k === 'step') : null; return it?.k === 'step' && it.state === 'cut' ? doingOf(it.step.kind, it.step.file) : null }
+/// Everything of the chat that the open task draws outside of its rows. The same text means nothing to draw again, also while an answer streams in.
+function drawnOf(chat: Chat, halted: boolean, stopped: boolean) {
+  const base = `${chat.state}\n${chat.problem?.text ?? ''}`
+  if (!halted || chat.state !== 'ready') return base
+  const list = chat.rows.list, last = list.findLast((r) => r.k === 'me')
+  return JSON.stringify([base, last?.key, last?.k === 'me' ? last.commit : null, doingNow(list), chat.rows.stopped, stopped ? list.slice(stopLines(list)).map((r) => r.key) : null])
 }
 /// A question with several parts: which one is open changes what typed words mean.
 const none: Question = { id: '', kind: 'choice', asked: '', parts: [], step: null, steps: [] }
