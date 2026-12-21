@@ -33,14 +33,15 @@ let kept: Rates | null = null
 const rates = () => (kept ??= keep.get<Rates>('rates', {}))
 /// How fast a limit fills, from the first number seen since it last started again.
 /// `out`: when it runs out at that speed, if before the reset. `known`: the speed is known well enough to say it lasts.
-export function pace(kind: string, l: Limit, now = usageNow()): { out: number | null; known: boolean } {
+/// `rate`: that speed in percent per millisecond, only when known. `first`: the number it is measured from (also the usage graph shows it).
+export function pace(kind: string, l: Limit, now = usageNow()): { out: number | null; known: boolean; rate: number | null; first: { at: number; used: number } | null } {
   const first = rates(), k = `${kind} ${l.name}`, f = first[k], reset = l.resets ? Date.parse(l.resets) : Infinity
-  if (!f || f.resets !== l.resets || l.used < f.used) { first[k] = { resets: l.resets, used: l.used, at: now }; keep.set('rates', first); return { out: null, known: false } }
+  if (!f || f.resets !== l.resets || l.used < f.used) { first[k] = { resets: l.resets, used: l.used, at: now }; keep.set('rates', first); return { out: null, known: false, rate: null, first: { at: now, used: l.used } } }
   const grew = l.used - f.used, out = grew > 0 ? now + (100 - l.used) / (grew / (now - f.at)) : Infinity
   // Less than 10 minutes says too little about the speed, and so does no use at all: the next task can be fast.
   // A few percent is too little to say when it runs out, but enough to say that it lasts, when even that speed reaches the reset first.
   const known = now - f.at >= 10 * 60_000 && l.used < 100 && grew > 0 && (grew >= 3 || out >= reset)
-  return { out: known && out < reset ? out : null, known }
+  return { out: known && out < reset ? out : null, known, rate: known ? grew / (now - f.at) : null, first: { at: f.at, used: f.used } }
 }
 
 /// What one limit says, in every place that shows it: the sidebar, the menus, Agents, Overview and Usage (its sentence is in usage-head.ts,

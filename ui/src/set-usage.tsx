@@ -10,9 +10,10 @@ import type { AgentKind, Limit, UsageLimit, UsageRow } from './types'
 import { openTask } from './ui'
 import { limitNow, useUsageNow } from './usage'
 import { limitHead } from './usage-head'
+import { UsageGraph } from './usage-graph'
 import './set-meters.css'
 
-/// Settings, Usage: how full your plans are, and what used them.
+/// Settings, Usage: where this window goes, how full your plans are, and what used them.
 
 const HOUR = 3_600_000
 const fresh = (l: Limit) => !l.resets || Date.parse(l.resets) > Date.now()
@@ -62,6 +63,7 @@ export function Usage() {
   const turn = <T,>(f: (v: T) => void) => (v: T) => { f(v); setMore(false) }
   const plans = w.agents.filter((a) => a.version !== null && (!a.acp || a.limits.length > 0)).flatMap(eachAccount)
   return <div className="set-in use-p">
+    {(data || problem) && <UsageGraph plans={plans} history={data?.limits ?? []} />}
     <section aria-label="Plans"><div className="use-h"><h2 title="Reported by each agent. Savrion doesn’t buy extra usage">Accounts</h2></div>
       {plans.length ? <>
         {plans.map((a) => <Plan key={rateKey(a)} a={a} />)}
