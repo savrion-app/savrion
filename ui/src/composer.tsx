@@ -613,7 +613,7 @@ export function Composer(p: Props) {
   // In the box: "Opus 5.5 · High", plain words. The agent's logo is in the menu, where you choose it.
   const two = p.also?.[0], one = modelLabel(p.value.agent, p.value.model, null, seen) || agentName(p.value.agent)
   const shown = two ? `${one} + ${modelLabel(two.agent, two.model, null) || agentName(two.agent)}` : one + (p.value.effort ? ' · ' + effortName[p.value.effort] : '')
-  const mode = p.value.setting, who = p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)
+  const menuOn = open === 'model' || open === 'mode', mode = p.value.setting, who = p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)
   const box = (
     <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as Element).classList.contains('box-f')) { e.preventDefault(); el.current?.focus() } }}>
       {/* The files go with the message in a strip of their own above the field. */}
@@ -639,10 +639,10 @@ export function Composer(p: Props) {
         <span className={cx('drop pk', p.down && 'down')}>
           {/* One button: how much the agent may decide (its shield, amber only for Full access), then model and effort. All of it is chosen in the menu. */}
           <Pick data-shot="pick" className={cx(mode === 'on_its_own' && 'full')} lead={<span className="perm" aria-hidden><Icon n={icons[mode]} z={14} /></span>}
-            aria-haspopup="dialog" aria-expanded={open === 'model' || open === 'mode'} data-opens={open === 'model' || open === 'mode' ? 'on' : undefined} aria-label={`Model: ${two ? shown : model}. Setting: ${settingName[mode]}`}
-            title={`${settingName[mode]}. How much ${who} may decide`} onPointerEnter={warmMenu} onFocus={warmMenu} onClick={() => setOpen(open === 'model' || open === 'mode' ? null : 'model')}>{shown}</Pick>
+            aria-haspopup="dialog" aria-expanded={menuOn} data-opens={menuOn ? 'on' : undefined} aria-label={`Model: ${two ? shown : model}. Setting: ${settingName[mode]}`}
+            title={`${settingName[mode]}. How much ${who} may decide`} onPointerEnter={warmMenu} onFocus={warmMenu} onClick={() => setOpen(menuOn ? null : 'model')}>{shown}</Pick>
           {/* It stays open for the effort, but typing and Enter already work in the box again. */}
-          {(open === 'model' || open === 'mode') && <ModelMenu also={p.also} helpers={newTask ? [helper, setHelper] : undefined} value={p.value} fixed={p.fixed} accounts={p.accounts} mode={{ agent: who, task: p.task, page: open === 'mode' ? 'mode' : 'models' }} set={(c) => { p.set(c); if (c.model || c.setting) el.current?.focus() }} close={() => setOpen(null)} />}
+          {menuOn && <ModelMenu also={p.also} helpers={newTask ? [helper, setHelper] : undefined} value={p.value} fixed={p.fixed} accounts={p.accounts} mode={{ agent: who, task: p.task, page: open === 'mode' ? 'mode' : 'models' }} set={(c) => { p.set(c); if (c.model || c.setting) el.current?.focus() }} close={() => setOpen(null)} />}
         </span>
         {/* The memory of the chat shows here only once it matters. Before that it is one step away: / or +, Memory of this chat. */}
         {p.context && (fullOf(p.context) >= 70 || open === 'memory') && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
