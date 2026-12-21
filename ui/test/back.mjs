@@ -56,8 +56,8 @@ await withEdge(async (p) => {
   })
   await part('limit', async () => {
     await open('?full&still'); await toTask(T); await p.run(`window.failed(${str(T)}, { kind: 'plan_limit', text: 'Your Claude plan is used up', detail: null })`); await sees('Go on when it starts again'); await wait(500)
-    await press('Go on when it starts again', '.card'); await sees('goes on by itself at'); await wait(300); await press('Don’t go on by itself', '.card'); await sees('Go on when it starts again'); await wait(300); assert.deepEqual((await asked('task.goes_on')).map((r) => r.args.on), [true, false])
-    await press('Hand over', '.card'); await there('.go-h textarea'); await sees('goes on right away')
+    await press('Go on when it starts again', '.halt-r'); await sees('goes on by itself at'); await wait(300); await press('Don’t go on by itself', '.halt-r'); await sees('Go on when it starts again'); await wait(300); assert.deepEqual((await asked('task.goes_on')).map((r) => r.args.on), [true, false])
+    await press('Hand over', '.halt-r'); await there('.go-h textarea'); await sees('goes on right away')
   })
   if (shots && (!only || only === 'shots')) for (const scheme of ['dark', 'light']) for (const [w, h] of [[1440, 900], [1000, 700], [480, 720]]) {
     const at = `${w}-${scheme}`
@@ -65,6 +65,6 @@ await withEdge(async (p) => {
     await p.run(`document.querySelector('.goback .acts .pri').click()`); await sees('You went back'); await wait(400); await shot(`went-${at}`)
     await menuOf('.r-line .info', -1); await shot(`menu-${at}`); await press('Earlier versions of this chat', '.menu'); await there('.go-k li'); await shot(`kept-${at}`); await p.key('Escape')
     await open('?full&still&backodd', [w, h], scheme); await toTask(T); await back(); await shot(`odd-${at}`)
-    await open('?full&still', [w, h], scheme); await toTask(T); await p.run(`window.failed(${str(T)}, { kind: 'plan_limit', text: 'Your Claude plan is used up', detail: null })`); await sees('Go on when it starts again'); await wait(400); await press('Go on when it starts again', '.card'); await sees('goes on by itself at'); await shot(`limit-${at}`); await press('Hand over', '.card'); await there('.go-h textarea'); await shot(`hand-${at}`)
+    await open('?full&still', [w, h], scheme); await toTask(T); await p.run(`window.failed(${str(T)}, { kind: 'plan_limit', text: 'Your Claude plan is used up', detail: null })`); await sees('Go on when it starts again'); await wait(400); await press('Go on when it starts again', '.halt-r'); await sees('goes on by itself at'); await shot(`limit-${at}`); await press('Hand over', '.halt-r'); await there('.go-h textarea'); await shot(`hand-${at}`)
   }
 })
