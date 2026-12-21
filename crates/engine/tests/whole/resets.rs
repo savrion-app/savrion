@@ -91,6 +91,15 @@ async fn window(p: &Place) -> Window {
     w
 }
 
+/// A window hears of it a moment after the answer.
+async fn unsure(w: &mut Window, wanted: bool) {
+    w.until(if wanted { "not known" } else { "known" }, |w| {
+        let resets = info(w).and_then(|a| a.resets.as_ref());
+        resets.is_some_and(|r| r.unsure) == wanted
+    })
+    .await;
+}
+
 async fn look(w: &mut Window, account: &str) -> (Option<ResetOffer>, bool) {
     let call = Call::ResetLook {
         agent: AgentKind::Codex,
@@ -232,7 +241,7 @@ async fn a_lost_answer_is_asked_again_with_the_same_key() {
     // Codex ended before it did anything. Nobody knows, until the user asks again.
     let offer = look(&mut w, "").await.0.unwrap();
     assert_eq!(end(w.ask(use_it(&offer)).await).0, ResetEnd::Unsure);
-    assert!(info(&w).unwrap().resets.as_ref().unwrap().unsure);
+    unsure(&mut w, true).await;
     let again = look(&mut w, "").await.0.unwrap();
     assert_eq!((again.again, &again.key), (true, &offer.key));
     // OpenAI took it this time, but Codex gave up before it heard so. A look tells that it's gone.
@@ -245,7 +254,7 @@ async fn a_lost_answer_is_asked_again_with_the_same_key() {
     assert_eq!(asked.len(), 2);
     assert!(asked.iter().all(|a| *a == asked[0]), "{asked:?}");
     assert_eq!(codex.left(), ["later"]);
-    assert!(!info(&w).unwrap().resets.as_ref().unwrap().unsure);
+    unsure(&mut w, false).await;
 
     // A version that only says how many there are can't tell that. The same key does.
     codex.set("version", json!("0.141.0"));
@@ -285,7 +294,7 @@ async fn a_restart_halfway_keeps_the_same_key() {
     let _engine = start(&p, &codex.home);
     let mut w = window(&p).await;
     let there = codex.left().len() == 2;
-    assert!(info(&w).unwrap().resets.as_ref().unwrap().unsure);
+    unsure(&mut w, true).await;
     // Nothing goes by itself after the start.
     assert_eq!(codex.asked().len(), 1);
     if there {
@@ -298,7 +307,7 @@ async fn a_restart_halfway_keeps_the_same_key() {
         assert!(look(&mut w, "").await.1);
     }
     assert_eq!(codex.left(), ["later"]);
-    assert!(!info(&w).unwrap().resets.as_ref().unwrap().unsure);
+    unsure(&mut w, false).await;
 }
 
 /// Somebody else signs in while the end of a use isn't known: the old key stays for when the first one is back.
@@ -364,7 +373,7 @@ async fn what_changed_since_the_question_uses_nothing() {
         end(w.ask(use_it(&offer)).await),
         (ResetEnd::Gone, Some(0), 0)
     );
-    assert!(info(&w).unwrap().resets.is_none());
+    w.until("none", |w| info(w).unwrap().resets.is_none()).await;
     // A key that Savrion never gave out.
     let made_up = Call::ResetUse {
         agent: AgentKind::Codex,
@@ -421,6 +430,11 @@ async fn it_is_for_the_account_that_was_chosen() {
     .unwrap();
     w.ask(Call::AgentsCheck {}).await.unwrap();
     let mine = |w: &Window| info(w).unwrap().accounts[0].clone();
+    w.until("the account", |w| {
+        let accounts = &info(w).unwrap().accounts;
+        accounts.first().is_some_and(|a| a.resets.is_some())
+    })
+    .await;
     let id = mine(&w).id;
     assert_eq!(mine(&w).resets.unwrap().count, 2);
     let offer = look(&mut w, &id).await.0.unwrap();
@@ -435,7 +449,8 @@ async fn it_is_for_the_account_that_was_chosen() {
     assert_eq!(end(w.ask(use_it(&offer)).await).0, ResetEnd::Used);
     assert_eq!((work.left().len(), usual.left().len()), (1, 2));
     assert!(usual.asked().is_empty());
-    assert_eq!(used(&mine(&w).limits), [0.0, 0.0]);
+    w.until("the new numbers", |w| used(&mine(w).limits) == [0.0, 0.0])
+        .await;
     assert_eq!(used(&info(&w).unwrap().limits), [100.0, 62.0]);
 }
 
