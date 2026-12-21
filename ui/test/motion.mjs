@@ -86,9 +86,25 @@ await withEdge(async (p) => {
     assert.ok(await p.run(`[...document.querySelectorAll('${q}')].every((x) => getComputedStyle(x).pointerEvents === 'none')`), `${what} takes no click`)
     await until(p, `!document.querySelector('${q}')`, `${what} is gone again`, 3000)
   }
-  const max = async () => { await p.key('n', { ctrl: true }); await wait(300); await p.run(`document.querySelector('.start [aria-haspopup=dialog]').click()`); await wait(300); await p.run(`(async () => { const b = document.querySelector('.bar[role=slider]'); b.focus(); for (let i = 0; i < 5; i++) { key('ArrowLeft'); await sleep(30) } for (let i = 0; i < 5; i++) { key('ArrowRight'); await sleep(30) } })()`) }
+  // The effort slider comes in a file of its own, so each step waits for what it uses. `sparks`: the sparks come from a part that
+  // loads when the window is idle, and Max reached before that has none, so the slider goes back and to Max again until they come.
+  const max = async (sparks = false) => {
+    await p.key('n', { ctrl: true }); await until(p, `document.querySelector('.start [aria-haspopup=dialog]')`, 'the agent choice')
+    await p.run(`document.querySelector('.start [aria-haspopup=dialog]').click()`); await until(p, `document.querySelector('.bar[role=slider]')`, 'the effort slider')
+    for (let i = 0; ; i++) {
+      // Away from Max and back, one key at a time, each to the slider itself: the dialog can still move the focus while it opens.
+      await p.run(`(async () => {
+        const b = () => document.querySelector('.bar[role=slider]'), press = async (k) => { b().focus(); key(k); await sleep(30) }
+        for (let i = 0; i < 8 && b().ariaValueText === 'Max'; i++) await press('ArrowLeft')
+        for (let i = 0; i < 8 && b().ariaValueText !== 'Max'; i++) await press('ArrowRight')
+      })()`)
+      assert.equal(await p.run(`document.querySelector('.bar[role=slider]').ariaValueText`), 'Max', 'the slider reaches Max')
+      if (!sparks) return
+      try { await until(p, `!!document.querySelector('.spark')`, 'sparks at Max', 1500); return } catch (e) { if (i === 10) throw e }
+    }
+  }
   await p.open('?full&speed=50'); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(`localStorage.setItem('settings', JSON.stringify({ planet: 'both' }))`); await p.open('?full&speed=50&keep', true); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(800)
-  await max(); await light('.spark', 'sparks at Max'); await p.key('Escape'); await wait(300)
+  await max(true); await light('.spark', 'sparks at Max'); await p.key('Escape'); await wait(300)
   await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1400, y: 300 }); await wait(100)
   assert.match(await p.run(`document.querySelector('.start .sky .turn').style.rotate`), /^[1-9]/, 'the planet follows the mouse')
   await p.run(`task('Fix double charge on retry').click()`); await wait(600)
