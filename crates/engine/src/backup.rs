@@ -10,7 +10,8 @@
 //! - **Too little room, or the copy fails:** the format stays as it is and the engine doesn't start. It says why in
 //!   `format::WAITS`, which the window shows, and in `engine.log`. The version from before can still open the data, and
 //!   the next start tries again. There is no read-only mode to fall back on.
-//! - **Once:** no new backup while the newest one is of the same data for the same change. The two newest stay.
+//! - **Once:** no new backup while the newest one is of the same data for the same change. The first backup of this change
+//!   and the newest stay: only the first has the bytes from before this version first ran.
 //! - **Sign-ins:** `accounts/` holds the agents' sign-in files, so it's never copied. After a restore the user signs in
 //!   again. Wiping an account or uninstalling then leaves no copy of a sign-in behind.
 //! - **Only ours:** a folder counts as a backup, and may be replaced or cleaned up, only when it's a real folder (never a
@@ -56,6 +57,12 @@ const KEEP: usize = 2;
 /// Room that stays free after the copy, so Savrion can go on writing.
 const SPARE: u64 = 100 << 20;
 const PARTIAL: &str = ".partial";
+
+/// Each step that writes. The tests stop at each one in turn, as a crash there would (`backup_fuzz.rs`).
+#[cfg(test)]
+use fuzz::crash::step;
+#[cfg(not(test))]
+fn step(_: &str) {}
 
 #[derive(Debug)]
 pub enum Done {
@@ -111,6 +118,7 @@ fn guard(
     let waits = data.join(crate::format::WAITS);
     let Some(from) = crate::format::older(data, to) else {
         let _ = fs::remove_file(&waits);
+        step("no change: message removed");
         return Ok(());
     };
     let began = Instant::now();
@@ -129,12 +137,15 @@ fn guard(
                 ),
             };
             log(data, &what);
+            step("logged");
             let _ = fs::remove_file(&waits);
+            step("message removed");
             Ok(())
         }
         Err(failed) => {
             let text = failed.text();
             let _ = fs::write(&waits, &text);
+            step("message written");
             Err(text)
         }
     }
@@ -249,6 +260,7 @@ fn data_id(data: &Path) -> Result<String, String> {
     let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     computer::save(&file, id.as_bytes())
         .map_err(|e| format!("Can't save {}: {e}", file.display()))?;
+    step("id saved");
     Ok(id)
 }
 
@@ -437,6 +449,7 @@ fn make(
     // Left by a copy that was cut off.
     for half in partial {
         let _ = fs::remove_dir_all(half);
+        step("leftover removed");
     }
     let now_state = state(data);
     if let Some(last) = whole.last() {
@@ -475,15 +488,18 @@ fn make(
     let temp = parent.join(format!("{final_name}{PARTIAL}"));
     let copied = (|| {
         private_dir(&temp).map_err(|e| format!("Can't make {}: {e}", temp.display()))?;
+        step("partial folder made");
         // First, so that what a crash leaves is known as ours and cleaned up.
         let mark = json!({ "id": id, "owner": me, "partial": true });
         computer::save(&temp.join(ABOUT), mark.to_string().as_bytes())
             .map_err(|e| format!("Can't save {}: {e}", temp.join(ABOUT).display()))?;
+        step("mark saved");
         let mut files = 0u64;
         let mut copies = vec![];
         let busy = data.join(crate::format::BUSY);
         let mut told = Instant::now();
         let _ = fs::write(&busy, now);
+        step("busy written");
         walk(data, true, &mut |path, meta| {
             // The window waits while this is new, instead of saying that the engine doesn't answer.
             if told.elapsed() > crate::format::BUSY_EVERY {
@@ -493,8 +509,9 @@ fn make(
             let rel = path.strip_prefix(data).map_err(|e| e.to_string())?;
             let into = temp.join(rel);
             if meta.is_dir() {
-                return fs::create_dir(&into)
-                    .map_err(|e| format!("Can't make {}: {e}", into.display()));
+                fs::create_dir(&into).map_err(|e| format!("Can't make {}: {e}", into.display()))?;
+                step("folder copied");
+                return Ok(());
             }
             if stop_after.is_some_and(|most| files >= most) {
                 return Err("The copy was cut off.".into());
@@ -505,6 +522,7 @@ fn make(
                 }
                 other => other.map_err(|e| format!("Can't copy {}: {e}", path.display()))?,
             }
+            step("file copied");
             copies.push(into);
             files += 1;
             Ok(())
@@ -516,6 +534,7 @@ fn make(
                 .open(copy)
                 .and_then(|f| f.sync_all())
                 .map_err(|e| format!("Can't save {}: {e}", copy.display()))?;
+            step("file synced");
         }
         let about = json!({
             "id": id, "owner": me, "from": from, "to": to, "by": by, "made": now, "files": files, "bytes": bytes,
@@ -523,11 +542,14 @@ fn make(
         });
         computer::save(&temp.join(ABOUT), about.to_string().as_bytes())
             .map_err(|e| format!("Can't save {}: {e}", temp.join(ABOUT).display()))?;
+        step("about saved");
         computer::rename(&temp, &target)
             .map_err(|e| format!("Can't name {}: {e}", target.display()))?;
+        step("backup named");
         Ok::<_, String>(files)
     })();
     let _ = fs::remove_file(data.join(crate::format::BUSY));
+    step("busy removed");
     let files = match copied {
         Ok(files) => files,
         Err(why) => {
@@ -539,8 +561,29 @@ fn make(
     // Only after the new one is complete, and only backups that Savrion made of this data. `remove_dir_all` doesn't
     // follow links or junctions inside.
     let (whole, _) = backups(parent, &prefix, &id, &me);
-    for old in whole.iter().rev().skip(KEEP).filter(|old| **old != target) {
+    // The first backup of this change holds the data from before this version first ran. A start that stopped after its
+    // backup and before the change may have written to the data, and so may the older version in between: the backups
+    // after it hold those bytes, not the first ones. So the first one stays, with the newest.
+    let first = whole.iter().find(|b| {
+        let about = fs::read(b.join(ABOUT)).ok();
+        let about: Value = about
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        about["from"] == from && about["to"] == to
+    });
+    let mut keep: Vec<&PathBuf> = whole.iter().rev().take(KEEP).collect();
+    if let Some(first) = first
+        && !keep.contains(&first)
+    {
+        keep.pop();
+        keep.push(first);
+    }
+    for old in whole
+        .iter()
+        .filter(|old| !keep.contains(old) && **old != target)
+    {
         let _ = fs::remove_dir_all(old);
+        step("old backup removed");
     }
     Ok(Done::Made {
         at: target,
@@ -597,6 +640,10 @@ fn free(folder: &Path) -> Option<u64> {
         (libc::statvfs(name.as_ptr(), &mut s) == 0).then(|| s.f_bavail as u64 * s.f_frsize as u64)
     }
 }
+
+#[cfg(test)]
+#[path = "backup_fuzz.rs"]
+mod fuzz;
 
 #[cfg(test)]
 mod tests {
@@ -747,7 +794,7 @@ mod tests {
     }
 
     #[test]
-    fn the_two_newest_backups_stay() {
+    fn the_first_and_the_newest_backup_stay() {
         let (_dir, data) = first_beta();
         for (i, at) in [
             "2026-12-20T10:00:00.000Z",
@@ -768,7 +815,7 @@ mod tests {
         assert_eq!(
             left,
             [
-                "Savrion-backup-2026-12-20-110000",
+                "Savrion-backup-2026-12-20-100000",
                 "Savrion-backup-2026-12-20-120000"
             ]
         );
@@ -836,7 +883,7 @@ mod tests {
         assert_eq!(
             names,
             [
-                "Savrion-backup-2026-12-20-110000",
+                "Savrion-backup-2026-12-20-100000",
                 "Savrion-backup-2026-12-20-120000"
             ]
         );
