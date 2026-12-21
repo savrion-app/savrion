@@ -185,6 +185,17 @@ impl Outside for Notify {
     fn still_here(&self) {}
 }
 
+/// osascript takes every word up to the first that isn't an option as one: a title such as `-eproperty p : (do shell
+/// script "…")` would be one more line of the script, and run. A word joiner, which nobody sees, keeps a text a text.
+/// notify-send gets `--` as well.
+#[cfg(any(not(windows), test))]
+fn not_an_option(text: &str) -> String {
+    match text.starts_with('-') {
+        true => format!("\u{2060}{text}"),
+        false => text.to_owned(),
+    }
+}
+
 /// A plain notification through the system: `notify-send` (libnotify) on Linux, `osascript` on macOS. It has no buttons
 /// and a click doesn't open the task. Nothing appears when the program isn't there.
 #[cfg(not(windows))]
@@ -199,9 +210,11 @@ fn notify(app: &AppHandle, notice: &Notice) {
     let Some((title, text)) = news::plain(notice) else {
         return;
     };
+    // The title can be that of an issue or pull request on GitHub, written by anybody.
+    let (title, text) = (not_an_option(&title), not_an_option(&text));
     #[cfg(target_os = "macos")]
     let mut c = {
-        let mut c = crate::hidden::command("osascript");
+        let mut c = crate::hidden::command("/usr/bin/osascript");
         let say = "display notification (item 2 of argv) with title (item 1 of argv)";
         c.args(["-e", "on run argv", "-e", say, "-e", "end run"]);
         c
@@ -518,4 +531,20 @@ pub fn end(app: &AppHandle) {
         crate::toast::remove_all();
     }
     app.exit(0);
+}
+
+#[cfg(test)]
+mod notify_tests {
+    use super::not_an_option;
+
+    #[test]
+    fn a_title_never_becomes_an_option_of_osascript() {
+        for text in ["-eproperty p : (do shell script \"x\")", "-e", "--", "-"] {
+            let safe = not_an_option(text);
+            assert!(!safe.starts_with('-'), "{text}");
+            assert_eq!(safe.trim_start_matches('\u{2060}'), text);
+        }
+        assert_eq!(not_an_option("Fix the - sign"), "Fix the - sign");
+        assert_eq!(not_an_option(""), "");
+    }
 }
