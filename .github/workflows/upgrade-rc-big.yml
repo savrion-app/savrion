@@ -1,0 +1,84 @@
+# One check of the release candidate: 5,000 chats written by the real 0.1.0, then the candidate's own installer (the
+# unsigned artifact of its "Windows release build" run) over that 0.1.0, then its first start watched: the backup screen
+# with progress, no crash, no "engine doesn't answer", and a chat that opens after. Windows only, off screen, the pretend
+# agent, no secrets. The token only reads that run's artifact.
+name: Release candidate, first start with big data
+on:
+  push:
+    branches: [test/upgrade]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  SAVRION_CDP_WAIT: '180000'
+  OLD_SETUP_URL: https://github.com/savrion-app/savrion/releases/download/v0.1.0/Savrion-0.1.0-setup.exe
+  OLD_SETUP_SHA256: 1d81350ca8aff3dfacc8a1a05b547dca0947d67390a85453e8c12d838935f23f
+  # The "Windows release build" run of test/next at b210eec, and its artifact.
+  RC_RUN: '50847308129'
+  RC_SHA: b210eec
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  big:
+    name: Windows, 5,000 chats of 0.1.0, then the b210eec installer
+    runs-on: windows-2025
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: The run is the release build of b210eec
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run view "$RC_RUN" -R "$GITHUB_REPOSITORY" --json workflowName,headSha,conclusion -q '.workflowName+" "+.headSha+" "+.conclusion' | tee "$RUNNER_TEMP/rc.txt"
+          grep -q "^Windows release build $RC_SHA" "$RUNNER_TEMP/rc.txt"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: savrion-0.1.1-windows-x64-unsigned
+          path: rc
+          run-id: ${{ env.RC_RUN }}
+          github-token: ${{ github.token }}
+      - name: The candidate's files are the ones its build hashed
+        run: |
+          set -euo pipefail
+          cd rc && sha256sum --check --strict SHA256SUMS.txt && ls -la . programs
+      - name: The real 0.1.0, installed as a user installs it
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP\Savrion-0.1.0-setup.exe"
+          Invoke-WebRequest $env:OLD_SETUP_URL -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:OLD_SETUP_SHA256) { throw 'Not the public 0.1.0 installer' }
+          $p = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "0.1.0 setup ended with $($p.ExitCode)" }
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Savrion"
+          if (Get-Process savrion, savrion-engine -ErrorAction SilentlyContinue) { throw 'Silent setup started Savrion' }
+      - name: WebView2's debugging port for savrion.exe, on this runner only
+        shell: pwsh
+        run: |
+          foreach ($policy in 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments', 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments') {
+            New-Item -Path $policy -Force | Out-Null
+            New-ItemProperty -Path $policy -Name 'savrion.exe' -Value '--remote-debugging-port=0 --disable-background-networking' -PropertyType String -Force | Out-Null
+          }
+      - name: Guards
+        run: node packaging/rehearse-big-upgrade.mjs --self-test
+      - name: 5,000 chats, the candidate's installer, and its first start
+        run: node packaging/rehearse-big-upgrade.mjs 5000 "$LOCALAPPDATA/Programs/Savrion" rc/programs "$RUNNER_TEMP/big-out" rc/Savrion-0.1.1-setup.exe
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rc-big-5000-${{ github.sha }}
+          path: ${{ runner.temp }}/big-out/
+          if-no-files-found: warn
+          retention-days: 7

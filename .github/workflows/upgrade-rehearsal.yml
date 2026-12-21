@@ -5,9 +5,8 @@
 # Every key is made in the run and thrown away; the real update key is never used. Windows stay off screen (SAVRION_POS),
 # Linux draws on a virtual screen, the agent is the pretend one. It makes no release and uses no secrets.
 name: Upgrade rehearsal
+# By hand only since the release: a push to test/upgrade runs upgrade-rc-big.yml alone.
 on:
-  push:
-    branches: [test/upgrade]
   workflow_dispatch:
 
 permissions:

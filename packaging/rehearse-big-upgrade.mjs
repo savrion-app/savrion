@@ -18,8 +18,8 @@ const POS = '-30000,-30000'
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 function args(list) {
   const chats = Number(list[0])
-  assert(list.length === 4 && Number.isInteger(chats) && chats > 0 && chats <= 20_000, 'Use --self-test, or <chats> <0.1.0 programs> <new programs> <out folder>')
-  return { chats, old: resolve(list[1]), next: resolve(list[2]), out: resolve(list[3]) }
+  assert((list.length === 4 || list.length === 5) && Number.isInteger(chats) && chats > 0 && chats <= 20_000, 'Use --self-test, or <chats> <0.1.0 programs> <new programs> <out folder> [new setup.exe]')
+  return { chats, old: resolve(list[1]), next: resolve(list[2]), out: resolve(list[3]), setup: list[4] ? resolve(list[4]) : null }
 }
 function disposable(env) {
   assert(env.GITHUB_ACTIONS === 'true' && env.RUNNER_ENVIRONMENT === 'github-hosted' && env.RUNNER_TEMP, 'This runs only on a disposable GitHub-hosted runner.')
@@ -41,7 +41,9 @@ if (process.argv[2] === '--self-test') {
 }
 disposable(process.env)
 assert.equal(process.platform, 'win32')
-const { chats, old, next, out } = args(process.argv.slice(2))
+// `setup`: the new installer runs silently over the installed 0.1.0 (in `old`), and the new version starts from there. Then
+// the backup screen must show, and a chat must open after it.
+const { chats, old, next, out, setup } = args(process.argv.slice(2))
 assert.equal(sha(readFileSync(join(old, 'savrion-engine.exe'))), OLD_ENGINE, 'not the 0.1.0 engine')
 mkdirSync(out, { recursive: true })
 const top = mkdtempSync(join(process.env.RUNNER_TEMP, `big-${chats}-`)), data = join(top, 'Savrion'), sandbox = join(top, 'sandbox'), bin = join(top, 'bin')
@@ -134,7 +136,16 @@ let noPage = false
 
 // ---- the first start of the new version, watched
 const t0 = Date.now(), at = () => (Date.now() - t0) / 1000
-const w = spawn(join(bin, 'savrion.exe'), ['--fake'], { cwd: sandbox, windowsHide: true, stdio: 'ignore', env })
+let run = bin
+if (setup) {
+  const t = Date.now()
+  const code = await new Promise((ok) => spawn(setup, ['/S'], { windowsHide: true, stdio: 'ignore' }).once('close', ok))
+  assert.equal(code, 0, 'the new setup ended with ' + code)
+  for (const f of ['savrion.exe', 'savrion-engine.exe']) assert.equal(sha(readFileSync(join(old, f))), sha(readFileSync(join(next, f))), f + ' in the installed folder is the new one')
+  run = old
+  console.log(`ok  the new setup, silent, over the installed 0.1.0 (${((Date.now() - t) / 1000).toFixed(1)} s)`)
+}
+const w = spawn(join(run, 'savrion.exe'), ['--fake'], { cwd: sandbox, windowsHide: true, stdio: 'ignore', env })
 const marks = {}, mark = (name) => { if (!(name in marks)) { marks[name] = at(); console.log(`    ${at().toFixed(1)} s  ${name}`) } }
 let p, last = '', shots = 0
 const shot = async (name) => { try { const r = await p.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, `${chats}-${String(++shots).padStart(2, '0')}-${name}.png`), Buffer.from(r.result.data, 'base64')) } catch { /* the page is busy */ } }
@@ -159,7 +170,23 @@ try {
       // A list from before can show while the engine still backs up: it opens nothing yet. Done when the engine answers.
       const answers = existsSync(join(data, 'engine.address')) && !existsSync(join(data, 'backing-up.txt'))
       if (s.tasks > 0 && !answers) mark('the list kept from 0.1.0 shows, while the engine is busy')
-      if (s.tasks > 0 && answers) { mark('the chats are listed'); await sleep(2000); await shot('listed'); break }
+      if (s.tasks > 0 && answers) {
+        mark('the chats are listed'); await sleep(2000); await shot('listed')
+        if (setup) {
+          // Usable: a chat opens and shows its whole answer, which the list cuts short.
+          const spot = await p.run(() => {
+            const has = (e) => /Chat \d{5}:/.test(e.textContent ?? '')
+            const el = [...document.querySelectorAll('body *')].find((e) => has(e) && ![...e.children].some(has))
+            const r = (el?.closest('a, button, [role=button], [role=option], [role=treeitem], li, [tabindex]') ?? el)?.getBoundingClientRect()
+            return r ? [r.x + r.width / 2, r.y + r.height / 2] : null
+          })
+          assert(spot, 'a chat in the list to click')
+          await p.mouse(...spot)
+          await p.until(`document.body.innerText.includes('line 14 of a made-up answer')`, 'a chat opens with its whole answer', 60_000)
+          mark('a chat opens'); await shot('chat')
+        }
+        break
+      }
     }
     // Without the page: done when the engine listens after its backup, with the window still there.
     if (noPage && marks['the engine listens'] !== undefined && !existsSync(join(data, 'backing-up.txt')) && at() - marks['the engine listens'] > 5) break
@@ -176,7 +203,13 @@ try {
   writeFileSync(join(out, `${chats}-timeline.txt`), [`${chats} chats, ${files} files, ${(bytes / 2 ** 20).toFixed(1)} MB`, ...Object.entries(marks).map(([k, v]) => `${v.toFixed(1)} s  ${k}`), '', ...timeline, '', log].join('\n'))
   try { p?.close() } catch { /* gone */ }
   w.kill()
-  await stopEngine(join(bin, 'savrion-engine.exe'))
+  await stopEngine(join(run, 'savrion-engine.exe'))
+}
+if (setup) {
+  assert(marks['the backup screen shows'] !== undefined, 'the backup screen never showed')
+  assert(marks['a chat opens'] !== undefined, 'no chat opened')
+  assert(timeline.some((l) => /backup screen \(.*\d+%/.test(l)), 'the backup screen showed no progress')
+  assert(!timeline.some((l) => /can’t be shown/.test(l)), 'the page crashed')
 }
 const listed = marks['the chats are listed'] ?? null
 console.log(`ok  first start of the new version with ${chats} chats: ${listed !== null ? `listed after ${listed.toFixed(1)} s` : `the engine listened after ${marks['the engine listens'].toFixed(1)} s (page not reachable)`}`)
