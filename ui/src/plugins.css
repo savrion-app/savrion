@@ -83,27 +83,33 @@
 .pl-offer .pl-n b { display: flex; align-items: baseline; gap: var(--sp-2) } .pl-offer .pl-n b small { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d); white-space: nowrap } .pl-offer .pl-n > small { color: var(--s) } .pl-offer .pl-why { display: flex; align-items: center; gap: 5px; color: var(--d) } .pl-why > span { min-width: 0; overflow: hidden; text-overflow: ellipsis } .pl-why > .i { flex: none }
 .pl-yours { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; font-size: var(--fs-1); color: var(--s) } .pl-yours .i { color: var(--grn) }
 
-/* One of them */
-.pl-det { animation: pl-in var(--dur-2) var(--ease) } @keyframes pl-in { from { opacity: 0; translate: 10px 0 } }
-.pl-hero { display: grid; grid-template-columns: 56rem minmax(0, 1fr) auto; align-items: start; gap: var(--sp-1) 18px; padding: 18px 0 var(--sp-2) }
-.pl-prob { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 10px 0 var(--sp-1); padding: var(--sp-3) 14px; border-radius: var(--rd-3); background: linear-gradient(120deg, color-mix(in srgb, var(--amf) 10%, var(--r)), var(--r) 60%); animation: rise var(--dur-2) var(--ease) } .pl-prob.failed { background: linear-gradient(120deg, color-mix(in srgb, var(--red) 11%, var(--r)), var(--r) 60%) } .pl-prob > span { flex: 1 1 260rem; min-width: 0; display: grid; gap: 2px; color: var(--s); overflow-wrap: anywhere } .pl-prob b { color: var(--t); font-weight: var(--fw-2) } .pl-prob > :first-child { flex: none }
-.pl-agent.none { opacity: .6 }
-.pl-ht h2 { font-size: var(--fs-5); line-height: var(--lh-5); letter-spacing: -.015em; overflow-wrap: anywhere } .pl-ht p { margin: 2px 0 0; color: var(--d); overflow-wrap: anywhere } .pl-ht .pl-about { margin-top: var(--sp-2); color: var(--s); max-width: 72ch; text-wrap: pretty }
-.pl-hs { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px var(--sp-3); border-radius: var(--rd-round); background: var(--r); font-size: var(--fs-1); color: var(--s); white-space: nowrap }
-.pl-det > .pl-err { margin-left: 74rem }
-.pl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220rem, 300rem); gap: 28px var(--sp-10); margin-top: 18px }
-.pl-det h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-3); font-weight: var(--fw-2) } .pl-main > section + section { margin-top: 26px }
-.pl-agent { display: grid; grid-template-columns: 34rem minmax(0, 1fr) auto; align-items: center; gap: 0 var(--sp-3); padding: var(--sp-2) 0 } .pl-agent > svg { justify-self: center; width: 34rem; height: 34rem; padding: 7rem; border-radius: var(--rd-round); background: var(--r) } .pl-agent > span:nth-child(2) { display: grid; min-width: 0 } .pl-agent b { font-weight: var(--fw-2) } .pl-agent small { color: var(--d); font-size: var(--fs-1); overflow-wrap: anywhere } .pl-agent + .pl-agent { margin-top: 2px } .pl-agent .pl-err { margin-left: 46rem }
-.pl-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: var(--rd-round); font-size: var(--fs-1); font-weight: var(--fw-2); color: var(--d); background: var(--r) } .pl-pill.on { color: var(--t) } .pl-pill.on .i { color: var(--grn) }
-.pl-note { margin: var(--sp-2) 0 0; font-size: var(--fs-1); line-height: 19rem; color: var(--d); max-width: 72ch; text-wrap: pretty; overflow-wrap: anywhere }
-.pl-code { display: flex; align-items: flex-start; gap: var(--sp-2); padding: 9px 6px 9px var(--sp-3); border-radius: var(--rd-2); background: var(--cmd) } [data-theme=light] .pl-code { background: var(--r) } .pl-code code { flex: 1; min-width: 0; padding-top: 3px } .pl-code + .pl-code { margin-top: 6px }
-.pl-names { margin: 10px 0 0; color: var(--s); line-height: 22rem } .pl-names code { margin: 0 var(--sp-1); padding: 1px 6px; border-radius: var(--rd-1); background: var(--r) }
-.pl-seen { display: flex; align-items: flex-start; gap: 9px; margin-top: 10px; color: var(--s); overflow-wrap: anywhere } .pl-seen > .i, .pl-seen > svg { flex: none; margin-top: 3rem } .pl-seen b { font-weight: var(--fw-2); color: var(--t) } .pl-how { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin-top: 2px }
-.pl-main .pl-acts { margin-top: var(--sp-3) }
-.pl-mini { display: grid; grid-template-columns: 24rem minmax(0, 1fr) auto 14rem; align-items: center; gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 7px var(--sp-2); border-radius: var(--rd-2); text-align: left } .pl-mini:hover { background: var(--h) } .pl-mini b { font-weight: var(--fw-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .pl-mini small { color: var(--d); font-size: var(--fs-1) }
-.pl-about-c { align-self: start; padding: var(--sp-4) 18px; border-radius: var(--rd-3); background: var(--r) }
-.pl-about-c dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px 14px; margin: var(--sp-1) 0 0; font-size: var(--fs-1) } .pl-about-c dt { display: flex; align-items: center; gap: 7px; color: var(--d) } .pl-about-c dd { margin: 0; color: var(--t); overflow-wrap: anywhere }
-.pl-about-c .pl-acts { margin-top: var(--sp-4) } .pl-about-c .pl-acts:empty { display: none }
+/* One of them: the same calm as Settings. A header with the one thing to do, then groups of rows split by hairlines. */
+.pl-det { max-width: 640rem; margin: 0 auto; animation: pl-in var(--dur-2) var(--ease) } @keyframes pl-in { from { opacity: 0; translate: 10px 0 } }
+.pl-hero { display: grid; grid-template-columns: 48rem minmax(0, 1fr) auto; align-items: start; gap: var(--sp-1) var(--sp-4); padding: var(--sp-2) 0 0 }
+.pl-ht { min-width: 0 } .pl-ht h2 { font-size: var(--fs-5); line-height: var(--lh-5); overflow-wrap: anywhere }
+.pl-meta { margin: 2px 0 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); overflow-wrap: anywhere }
+.pl-ht .pl-about { margin: var(--sp-2) 0 0; color: var(--s); text-wrap: pretty; overflow-wrap: anywhere }
+.pl-do { align-self: start; display: flex; gap: var(--sp-2); margin-top: 2rem }
+.pl-det > .pl-err { margin: var(--sp-3) 0 0 }
+.pl-prob { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-5); padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-3); border-radius: var(--rd-2); background: var(--r) } .pl-prob > span { flex: 1 1 260rem; min-width: 0; display: grid; color: var(--s); font-size: var(--fs-1); line-height: var(--lh-1); overflow-wrap: anywhere } .pl-prob b { color: var(--t); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2) } .pl-prob > :first-child { flex: none; align-self: start; margin-top: 3rem }
+.pl-sec { margin-top: var(--sp-8) } .pl-sh { display: flex; align-items: center; gap: var(--sp-3); min-height: 28rem; margin-bottom: var(--sp-1) } .pl-sh h3 { flex: 1; min-width: 0; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--d) }
+.pl-ln { display: flex; align-items: center; gap: var(--sp-2) var(--sp-6); width: 100%; min-height: 48rem; padding: var(--sp-2) 0; text-align: left }
+.pl-ln.to { border-radius: var(--rd-1); transition: background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease) } .pl-ln.to:hover { background: var(--h) }
+/* Ghost buttons line their words up with the column, and a hovered row reaches past it, only where there is room for that. */
+@container pl (width > 680rem) { .pl-sh > .b.gho:last-child, .pl-ln > .b.gho:last-child { margin-right: calc(var(--sp-3) * -1) } .pl-end > .b.gho:first-child { margin-left: calc(var(--sp-3) * -1) } .pl-ln.to:hover { box-shadow: calc(var(--sp-3) * -1) 0 var(--h), var(--sp-3) 0 var(--h) } }
+.pl-lt { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere } .pl-lt > b { font-weight: var(--fw-2) } .pl-lt > small { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
+.pl-v { flex: none; max-width: 62%; margin-left: auto; color: var(--s); text-align: right; overflow-wrap: anywhere }
+.pl-ln > .pl-go { flex: none; margin-left: calc(var(--sp-6) * -1 + var(--sp-2)) } .pl-ln:not(:has(.pl-v)) > .pl-go { margin-left: auto }
+.pl-ln.kv { min-height: 40rem; padding: 6px 0 } .pl-ln.kv .pl-lt > b { font-weight: var(--fw-1); color: var(--s) } .pl-ln.kv .pl-v { color: var(--t) }
+.pl-ln.to:hover .pl-go { translate: 2px; color: var(--s) }
+.pl-sec > :is(.pl-ln, .pl-agent, .pl-tools) + :is(.pl-ln, .pl-agent, .pl-tools) { border-top: 1px solid var(--l) } .pl-sec > .pl-ln.to:hover, .pl-sec > .pl-ln.to:hover + * { border-top-color: transparent }
+.pl-det code { padding: 1px 5px; border-radius: var(--rd-1); background: var(--r) } .pl-prob code { background: var(--f) }
+.pl-code .pl-lt { gap: 2px } .pl-code .pl-lt code { align-self: start; padding: 0; background: none; color: var(--s) }
+.pl-tools { padding: var(--sp-3) 0 } .pl-tools p { margin: 0 0 var(--sp-2); font-weight: var(--fw-2) } .pl-tools > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px } .pl-tools code { color: var(--s) }
+.pl-agent { display: grid; grid-template-columns: 20rem minmax(0, 1fr) auto; align-items: center; gap: 0 var(--sp-3); min-height: 48rem; padding: var(--sp-2) 0 } .pl-agent > svg { justify-self: center } .pl-agent > span:nth-child(2) { display: grid; min-width: 0 } .pl-agent b { font-weight: var(--fw-2) } .pl-agent small { display: flex; align-items: center; gap: 6px; color: var(--d); font-size: var(--fs-1); line-height: var(--lh-1); overflow-wrap: anywhere } .pl-agent small > :first-child { flex: none } .pl-agent .pl-err { margin-left: 32rem } .pl-agent > .pl-v { max-width: none; white-space: nowrap } .pl-agent.none { opacity: .6 }
+.pl-note { margin: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty; overflow-wrap: anywhere }
+.pl-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-10); padding-top: var(--sp-4); border-top: 1px solid var(--l); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .pl-end:empty { display: none }
+.pl-end > small { flex: 1 1 260rem; font-size: inherit } .pl-run2 { display: flex; align-items: center; gap: var(--sp-1); flex: 1 1 100% } .pl-run2 code { white-space: pre-wrap }
 
 /* Add from a link */
 .dialog.pl-add { width: 600rem } .pl-add form, .pl-plan { display: grid; gap: var(--sp-3); outline: 0 } .pl-addh { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-1) } .pl-addh h2 { font-size: var(--fs-4) }
@@ -117,18 +123,18 @@
 
 /* Narrower */
 @media (max-width: 1060px) { .pl-addb > span { display: none } .pl-addb.has { padding: 0 7px } }
-@container pl (width < 880rem) { .pl-open { grid-template-columns: 32rem minmax(0, 1fr) 58rem minmax(0, 130rem) 14rem } .pl-src { display: none } .pl-cols { grid-template-columns: minmax(0, 1fr) } }
+@container pl (width < 880rem) { .pl-open { grid-template-columns: 32rem minmax(0, 1fr) 58rem minmax(0, 130rem) 14rem } .pl-src { display: none } }
 @container pl (width < 600rem) { .pl-top { flex-direction: column; align-items: stretch } .pl-find { flex: none } .pl-tabs { align-self: flex-start } .pl-open { grid-template-columns: 32rem minmax(0, 1fr) 58rem minmax(0, 132rem) 14rem; gap: 2px 10px } .pl-screen { padding-inline: var(--sp-4) 10px } }
 @container pl (width < 460rem) {
   .pl-open { grid-template-columns: 32rem minmax(0, 1fr) 14rem; row-gap: var(--sp-1) } .pl-ags { grid-area: 2 / 2 } .pl-open > .pl-st { grid-area: 3 / 2; justify-content: flex-start } .pl-go { grid-area: 1 / 3 } .pl-open > .pi { grid-row: 1 / 4; align-self: start; margin-top: 2px }
-  .pl-hero { grid-template-columns: 44rem minmax(0, 1fr) } .pl-hero > .pi { --z: 44 !important } .pl-hs { grid-column: 1 / -1; justify-self: start }
+  .pl-hero { grid-template-columns: 40rem minmax(0, 1fr) } .pl-hero > .pi { --z: 40 !important } .pl-do { grid-column: 2; justify-self: start }
 }
 @media (prefers-reduced-motion: reduce) { .pl-orb, .pl-wait i { animation: none } }
-@media (forced-colors: active) { .pl-find, .pl-tabs, .pl-card, .pl-about-c, .pl-add textarea, .pl-add input, .pl-who i { border: 1px solid CanvasText } .pl-tabs [aria-selected=true] { outline: 1px solid Highlight } .pl-screen mark { forced-color-adjust: none } }
+@media (forced-colors: active) { .pl-find, .pl-tabs, .pl-card, .pl-add textarea, .pl-add input, .pl-who i { border: 1px solid CanvasText } .pl-tabs [aria-selected=true] { outline: 1px solid Highlight } .pl-screen mark { forced-color-adjust: none } }
 
 /* ---------- the same calm as Settings: one column, rows instead of tinted cards, grey words, no coloured letters ---------- */
 .pl-in { max-width: 700rem; padding-top: var(--sp-6) }
-.pl-open { grid-template-columns: 32rem minmax(0, 1fr) 58rem minmax(0, 130rem) 14rem } .pl-src { display: none } .pl-cols { grid-template-columns: minmax(0, 1fr) }
+.pl-open { grid-template-columns: 32rem minmax(0, 1fr) 58rem minmax(0, 130rem) 14rem } .pl-src { display: none }
 .pl-tabs { padding: 2px; border-radius: var(--rd-1) } .pl-tabs button { min-height: 28rem; font-weight: var(--fw-1) } .pl-tabs [aria-selected=true] { background: var(--f) } [data-theme=light] .pl-tabs { background: var(--h) } [data-theme=light] .pl-tabs [aria-selected=true] { background: var(--p) } .pl-tabs [aria-selected=true]::after { display: none }
 .pl-find { min-height: 34rem; border-radius: var(--rd-1) } .pl-find input { font-size: var(--fs-2) }
 .pl-gh h2 { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--d) } .pl-gh h2 small { color: var(--q) } .pl-gh p { font-size: var(--fs-1); color: var(--d) }
