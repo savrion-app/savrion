@@ -52,7 +52,9 @@ export function UsageGraph({ plans, history }: { plans: Seen[]; history: UsageLi
     {panels.map((p) => {
       // A plan without a reset time has no window to draw: said in the place of the graph, or under it when others have one.
       const blind = !p.blind.length ? '' : p.lines.length ? `No line for ${p.blind.join(' and ')}: ${agentName(p.kind)} doesn’t say when ${p.blind.length > 1 ? 'their windows' : 'its window'} started` : `No graph: ${agentName(p.kind)} doesn’t say when this window started`
-      const said = p.lines.length ? story(p) : blind, dashed = p.lines.some((l) => l.ahead.length)
+      const dashed = p.lines.some((l) => l.ahead.length), early = p.end.is === 'unknown' && !p.lines.some((l) => l.used >= 100)
+      // Too early is said only when no way ahead is drawn, and after the number that is drawn, so the two never disagree.
+      const said = !p.lines.length ? blind : early && dashed ? '' : early ? `${p.lines.map((l) => `${p.lines.length > 1 ? `${l.who} ` : ''}${Math.round(l.used)}% used`).join(', ')}. Too early to tell the pace` : story(p)
       return <div className="burn-p" key={p.kind}>
         <div className="burn-h"><p><AgentLogo a={p.kind} z={16} /><b>{agentName(p.kind)}</b>{said && <span title={p.end.is === 'unknown' ? 'Savrion tells the pace after 10 minutes and a few percent of use in this window' : undefined}>{said}</span>}</p>
           {view === 'graph' && p.lines.length > 0 && <div className="burn-k" aria-hidden>
@@ -97,7 +99,9 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
   const y = (v: number) => top + plotH * (1 - Math.min(100, Math.max(0, v)) / 100)
   // Under the plot: Now, then the time each window starts again (under its dashed line), then whole hours where they fit.
   const hourPx = (w - padL - padR) / ((to - from) / HOUR), every = [1, 2, 3, 4, 6].find((n) => n * hourPx >= widthOf('00:00', font, px) + 18) ?? 6
-  const under: { t: number; text: string; is: 'now' | 'reset' | 'hour' }[] = [], free = (t: number, text: string) => { const half = widthOf(text, font, px) / 2 + 8; return under.every((u) => Math.abs(x(u.t) - x(t)) >= half + widthOf(u.text, font, px) / 2) }
+  // Labels are measured where they are drawn, pulled in from the edges, so two never touch.
+  const spot = (t: number, text: string) => { const half = widthOf(text, font, px) / 2; return Math.max(half, Math.min(x(t), w - half)) }
+  const under: { t: number; text: string; is: 'now' | 'reset' | 'hour' }[] = [], free = (t: number, text: string) => { const half = widthOf(text, font, px) / 2 + 10; return under.every((u) => Math.abs(spot(u.t, u.text) - spot(t, text)) >= half + widthOf(u.text, font, px) / 2) }
   under.push({ t: now, text: 'Now', is: 'now' })
   for (const r of [...new Set(p.lines.map((l) => l.reset))].filter((t) => t <= to).sort((a, b) => a - b)) if (free(r, at(r))) under.push({ t: r, text: at(r), is: 'reset' })
   for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR) if (new Date(t).getHours() % every === 0 && free(t, at(t))) under.push({ t, text: at(t), is: 'hour' })
@@ -135,7 +139,7 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
         {!l.out && l.ahead.length > 1 && l.ahead.at(-1)!.t === l.reset && <text className="tag soft" x={x(l.reset) - 8} y={y(l.ahead.at(-1)!.v) - 8} textAnchor="end">~{pct(l.ahead.at(-1)!.v)}</text>}
       </g>)}
       {tags.filter((g) => g.lane !== undefined).map((g) => <text key={g.of + g.reset} className={g.reset ? 'tag soft' : 'tag'} x={g.x} y={top - 8 - g.lane! * lane} textAnchor="middle">{g.text}</text>)}
-      {under.map((u) => <text key={u.is + u.t} className={`ax ${u.is}-t`} x={Math.min(x(u.t), w - widthOf(u.text, font, px) / 2)} y={base + lane + 3} textAnchor="middle">{u.text}</text>)}
+      {under.map((u) => <text key={u.is + u.t} className={`ax ${u.is}-t`} x={spot(u.t, u.text)} y={base + lane + 3} textAnchor="middle">{u.text}</text>)}
       {cur !== null && <g className="cross"><line x1={x(cur)} x2={x(cur)} y1={top} y2={base} />{tip!.rows.map(({ l, at: v }) => <circle key={l.key} className="dot" style={{ color: colour(l) }} cx={x(cur)} cy={y(v!.v)} r={4} />)}</g>}
       <rect className="hit" x={padL} y={0} width={Math.max(0, w - padL - padR)} height={h} onPointerMove={near} onPointerLeave={() => setPick(null)} />
     </svg>}</div>

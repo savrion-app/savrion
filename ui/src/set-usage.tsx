@@ -62,11 +62,14 @@ export function Usage() {
   const list = sums(rows, (r) => (by === 'task' ? r.task : by === 'model' ? `${r.agent} ${modelName(r)}` : r.project), (r) => r.input + r.output), sum = list.reduce((n, g) => n + g.n, 0), shown = more ? list : list.slice(0, 8)
   const turn = <T,>(f: (v: T) => void) => (v: T) => { f(v); setMore(false) }
   const plans = w.agents.filter((a) => a.version !== null && (!a.acp || a.limits.length > 0)).flatMap(eachAccount)
+  // Every agent the graphs show has a row here, also one that is signed out or gone now.
+  const graphed = new Set([...(data?.limits ?? []), ...(data?.rows ?? [])].map((x) => x.agent))
+  const listed = [...plans, ...w.agents.filter((a) => graphed.has(a.kind) && !plans.some((p) => p.kind === a.kind))]
   return <div className="set-in use-p">
     {(data || problem) && <UsageGraph plans={plans} history={data?.limits ?? []} />}
     <section aria-label="Plans"><div className="use-h"><h2 title="Reported by each agent. Savrion doesn’t buy extra usage">Accounts</h2></div>
-      {plans.length ? <>
-        {plans.map((a) => <Plan key={rateKey(a)} a={a} />)}
+      {listed.length ? <>
+        {listed.map((a) => <Plan key={rateKey(a)} a={a} />)}
       </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : 'No agent is installed yet.'}</p>}
     </section>
     <Caps />
