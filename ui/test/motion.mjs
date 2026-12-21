@@ -34,7 +34,8 @@ await withEdge(async (p) => {
     const s = await p.run(`state()`)
     assert.deepEqual(s, { left: 0, moving: [], body, broke: false, aside: [], style: 0, wide: 0 }, what); assert.deepEqual(p.errors, [])
   }
-  await p.size(1440, 900); await p.open('?many&still&speed=50'); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(1300)
+  // A computer can have animations turned off, as on a Windows server. Movement is on until the test turns it off itself.
+  await p.size(1440, 900); await p.media({ 'prefers-reduced-motion': 'no-preference' }); await p.open('?many&still&speed=50'); await until(p, `document.querySelectorAll('.nav.task').length > 8`, 'the tasks'); await p.run(inPage); await wait(1300)
   let body = await p.run('bodies()')
 
   await p.run(`task('${A}').click()`); await wait(500); await p.run(`task('${B}').click()`)

@@ -19,7 +19,7 @@ await withEdge(async (p) => {
   await search()
   assert.equal(await p.run(() => document.querySelector('.find-h input').placeholder), 'Find a task, file, chat, command or setting')
   assert.deepEqual((await groups()).slice(0, 2), ['Last opened', 'From here'])
-  assert.match(await on(), /^Keys for old orders .* \d{1,2}:\d\d$/, 'last opened has its time')
+  assert.match(await on(), /^Keys for old orders .* \d{1,2}:\d\d( ?[AP]M)?$/, 'last opened has its time, as this computer writes the time')
   // The whole app steps back, not only the sidebar.
   assert.ok(await p.run(() => /0\.7/.test(getComputedStyle(document.querySelector('.scrim:has(.find)')).backgroundColor)))
   // Keys walk over the rows, and Ctrl Enter puts a task beside the open chat.
@@ -62,7 +62,8 @@ await withEdge(async (p) => {
   await p.run(() => document.querySelector('.nav.older').click()); await there('.nav.older[aria-expanded=false]', 'closed again')
   // Scrolling through all of them stays quick: only what is in view is drawn.
   assert.ok(await p.run(() => document.querySelectorAll('.side-l .nav.task').length < 80))
-  await p.size(900, 820); await wait(300)
-  assert.ok(await p.run(() => document.querySelector('aside.side').getBoundingClientRect().width <= 250), 'narrower at 900')
+  // A busy computer can take a moment to lay out the new size.
+  await p.size(900, 820)
+  await until(p, () => document.querySelector('aside.side').getBoundingClientRect().width <= 250, 'narrower at 900', 5000)
   assert.deepEqual(p.errors, [])
 })

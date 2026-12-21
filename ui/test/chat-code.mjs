@@ -24,8 +24,9 @@ await withEdge(async (p) => {
     for (let t = 0; t < 4 && !(await p.run(`!!(${box(head)})`)); t++) await p.run(`(async () => { const c = document.querySelector('[data-chat]'), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); c.scrollTop = 0; await frame(); await frame(); for (let i = 0; i < 80 && !(${box(head)}); i++) { c.scrollTop += 400; await frame() } })()`)
     await until(p, box(head), head); await p.run(`${box(head)}.scrollIntoView({ block: ${str(where)} })`); await wait(250)
   }
+  // Folding is checked while it moves. A computer can have animations turned off, as on a Windows server: ask for them.
   const open = async (q, title, { w = 1366, h = 820, theme = 'dark' } = {}) => {
-    await p.size(w, h); await p.media({ 'prefers-color-scheme': theme }); await p.open(`?full&still&codes&${q}`)
+    await p.size(w, h); await p.media({ 'prefers-color-scheme': theme, 'prefers-reduced-motion': 'no-preference' }); await p.open(`?full&still&codes&${q}`)
     await until(p, spot('.nav.task', title), title)
     const came = `document.querySelector('.title h1')?.innerText.startsWith(${str(title)}) && document.querySelector('.dock')`
     await click('.nav.task', title); await until(p, came, 'the chat').catch(async () => { await click('.nav.task', title); await until(p, came, 'the chat') })
