@@ -1,0 +1,69 @@
+# Savrion 0.1.1
+
+**All your AI coding agents. One app.** 0.1.1 adds experimental support for 35+ more agents, a first preview for Mac and Linux, and many fixes to the engine and safety checks.
+
+## Before you upgrade from 0.1.0
+
+0.1.1 upgrades your data to a new format the first time it opens. **This is one-way: 0.1.0 can’t open the upgraded data.**
+
+- **Savrion makes a backup first.** Before it changes anything, it copies your chats, tasks and settings to a folder next to your data, named like `Savrion-backup-2026-12-21-153000`. It leaves out project copies, browser data and your agent sign-ins, which stay where they are.
+- **If the backup can’t be made**, for example because the disk is full, Savrion changes nothing, tells you why and closes. 0.1.0 can still open your data.
+- **Keep your own backup too.** Finish active tasks, quit Savrion from the tray and copy your data folder somewhere private. Back up your project folders as well.
+- **Going back to 0.1.0** is possible with the automatic backup. Chats from after the upgrade stay only in the 0.1.1 folder.
+
+Step by step: [What changes after 0.1.0](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md), including [going back to 0.1.0](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md#go-back-to-010).
+
+Notification sounds are now off until you turn them on in **Settings → General → Notification sounds**.
+
+## What’s new
+
+**More agents.** Claude Code and Codex stay fully supported. OpenCode, Aider and 35+ other agents that speak the Agent Client Protocol are now found on your computer and can be turned on in **Settings → Agents → More agents**. They are **experimental**: Savrion has connected to each one only with a simulated agent, never with a real model. Agents that ask before each step get Savrion’s normal approval card. Agents that can act without asking are marked so. [Setup per agent](https://github.com/savrion-app/savrion/blob/main/docs/guide/agents.md).
+
+**Mac and Linux preview.** Downloads for Mac (Apple Silicon and Intel, `.dmg` and `.tar.gz`, plus an install script) and Linux (AppImage, `.deb`, `.tar.gz`). See **Mac and Linux preview** below.
+
+**Updates on every system.** Mac and Linux copies check for updates the same way as Windows: a list signed with an offline key, checked before anything is downloaded, and a SHA-256 checked before anything is installed. A `.deb` copy tells you a new version is out and links to it.
+
+**Find and review faster.**
+- **Ctrl K** searches tasks, files, chats, commands and settings.
+- In **Review**, comment on lines and **Send back** all comments as one message. **See the message** shows the exact text first.
+- **Overview** lets you review, merge or answer a task right from its row.
+- **Plugins** shows the MCP servers, plugins and skills of Claude Code and Codex in one list, with a switch for each.
+- Code in answers has file names, line numbers, **Copy** and **Open in your editor**.
+
+**Steadier engine.**
+- In a long test run, open chat files stay bounded, and stopping the engine now takes under a second (it took about 40 s after 150 deleted tasks).
+- The first start with 5,000 chats and no index went from a median of 24.7 s to 4.7 s on one busy test PC.
+- A merge can now clean up a lock left by a Git that was stopped halfway.
+- If Savrion stops while you send a message, a card tells you what happened to it and offers one next step.
+
+**Updates you can follow.** **Settings → General** shows each update step. When agents are busy, **Restart when agents finish** waits for them.
+
+More detail: [What changes after 0.1.0](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md).
+
+## Mac and Linux preview
+
+These builds passed automated checks on GitHub’s Mac and Linux machines. **They have not been tried on a real Mac or Linux PC yet.** Please try them on a spare account or machine and [report what you find](https://github.com/savrion-app/savrion/blob/main/CONTRIBUTING.md).
+
+- **Mac:** macOS 11 or newer. Ad-hoc signed and not notarized by Apple, so the first open needs **Open Anyway** in **System Settings → Privacy & Security**, or use the install script. The Intel build was never started. Quitting from the Dock can skip the busy-agent warning: use **Quit Savrion** in the app menu.
+- **Linux:** x64 with glibc 2.39 or newer (Ubuntu 24.04+, Fedora 40+, Debian 13+) and the system’s WebKitGTK 4.1. Ubuntu 22.04 and older can’t start it. No `.rpm` yet.
+- **Not yet on Mac and Linux:** the built-in browser tab. Notifications are plain, without buttons.
+- Self-updating on Mac and Linux has only been tested with temporary folders on Windows.
+
+Install steps: [README](https://github.com/savrion-app/savrion/blob/main/README.md#install).
+
+## Known gaps
+
+The full list is in [Known limitations](https://github.com/savrion-app/savrion/blob/main/docs/GAPS.md). The main ones:
+
+- Experimental agents haven’t been tried with real models. Live subscription usage and paid plans haven’t been measured.
+- The Windows installer has no publisher signature yet, so SmartScreen warns. Choose **More info → Run anyway** after checking the file.
+- The automatic backup is tested on temporary folders. A disk that fills during the copy, a power cut and a restore with the real 0.1.0 installer still need testing.
+- Scheduled first messages need your review at send time and can’t carry attachments. Sleep and restart with real accounts are untested.
+- Only the simulated agent lets you pick a model for subagents.
+- Screen reader use and Windows high contrast still need checking on a real desktop.
+- Speed for 0.1.1 isn’t measured yet. The 0.1.0 numbers are on [How fast does Savrion open?](https://github.com/savrion-app/savrion/blob/main/docs/guide/performance.md)
+- Agents and the programs they start use your own permissions. Run Savrion as a standard user, keep backups and pick **Ask me** when you want to approve steps.
+
+## Check your download
+
+Every file has a SHA-256 in `SHA256SUMS.txt` on this release. Each platform also has a signed list (`windows-x64.txt`, `macos-arm64.txt`, `macos-x64.txt`, `linux-x64.txt`, `linux-x64-appimage.txt`) that Savrion’s updater checks.

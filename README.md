@@ -5,17 +5,12 @@
   </picture>
 </h1>
 
-<p align="center"><strong>Run Claude Code and Codex in parallel.</strong><br>
-Give each task its own project copy and review changes in one lightweight, open-source Windows app.</p>
+<p align="center"><strong>All your AI coding agents. One app.</strong><br>
+Run Claude Code, Codex and more side by side. Give each task its own copy of your project, then review and merge what you want to keep. Free and open source.</p>
 
 <p align="center">
-  <strong>1.38 s</strong> ready to type · <strong>9.39 MB</strong> installer · <strong>202 MB</strong> idle memory · <strong>0.16%</strong> idle CPU<br>
-  <a href="docs/guide/performance.md">Windows 0.1.0 beta, measured on one PC with a simulated agent</a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.0/Savrion-0.1.0-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.1.0 beta for Windows x64"></a><br>
-  <a href="https://github.com/savrion-app/savrion/releases/tag/v0.1.0">Release notes</a> · <a href="#build-on-windows">Build from source</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
+  <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.1/Savrion-0.1.1-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.1.1 beta for Windows x64"></a><br>
+  <a href="#install">Mac and Linux (preview)</a> · <a href="docs/RELEASE-NOTES-0.1.1.md">Release notes</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
 </p>
 
 <p align="center">
@@ -29,38 +24,110 @@ Give each task its own project copy and review changes in one lightweight, open-
 
 <p align="center"><em>A 14-second simulation with an example project. The model name illustrates the interface. No live agent ran.</em></p>
 
-## Why use Savrion?
+## What it does
 
 Say a customer gets charged twice. Ask Claude Code to fix the payment flow while Codex writes a test that catches the bug.
 
-- **Catch clashes before you merge.** If two tasks change the same lines in their copies, Savrion flags the clash and asks which change should go first.
-- **See who needs you.** The [task overview](docs/guide/overview.png) lists every task. Answer a question, or review and merge a finished task, right from its row while other agents keep working.
-- **Choose what to keep.** Read the changes beside the chat, comment on lines and send the comments back to the agent as one message. Undo a turn or merge the changes. Check GitHub issues, pull requests and test results with GitHub CLI.
-- **Find anything.** Press **Ctrl K** to search tasks, files, chats, commands and settings.
-- **See what your agents can use.** The **Plugins** screen shows the MCP servers, plugins and skills of Claude Code and Codex in one list, with a switch for each.
-- **Use the accounts you have.** Savrion is free. Your coding agents’ prices and usage limits still apply. [See supported agents and setup steps](docs/guide/agents.md).
+- **Run agents side by side.** Each task gets its own copy of the project, so agents don’t trip over each other. Or work straight in your folder, or chat without one.
+- **See who needs you.** The [task overview](docs/guide/overview.png) shows every task. Answer a question, review or merge right from its row.
+- **Catch clashes before you merge.** When two tasks change the same lines, Savrion says so and asks which goes first.
+- **Keep only what you want.** Read the changes beside the chat, comment on lines and send the comments back as one message. Undo a turn or merge.
+- **Find anything.** **Ctrl K** searches tasks, files, chats, commands and settings.
+- **Use the accounts you have.** Savrion is free. Your agents’ own prices and limits still apply.
 
-## Try your first task
+## Which agents work
 
-**Windows 10 version 1809 or newer (x64)** with Microsoft Edge WebView2. Mac and Linux are planned.
+| Agent | Support |
+| --- | --- |
+| **Claude Code** | Full |
+| **Codex CLI** | Full |
+| OpenCode, Aider and 35+ others through the [Agent Client Protocol](https://agentclientprotocol.com) | Experimental: Savrion finds and connects them, but they were only tried with a simulated agent, never with a real model |
 
-**Full access is selected on first start.** An agent can run commands, read private files and change files outside your project without asking. A project copy keeps edits separate but doesn’t isolate the agent.
+Install the agents you want separately. [Setup steps per agent](docs/guide/agents.md).
 
-1. After installation, open Savrion from **Start**. For a source build, use the [separate launch instructions](#build-on-windows). Choose **Start empty** if Savrion offers to bring older chats over.
-2. The first screen lists your agents. Each row says whether the agent is ready and offers one step, such as **Get Claude Code**, **Get Codex CLI**, a sign-in or **Check again**. A first chat needs no folder or Git. Projects and Undo need Git 2.45 or newer.
-3. Pick **Ask me**. Try one of the examples under the message box, or choose a spare project without secrets and ask “Find where this app starts. Explain it without changing files.”
+## Install
 
-## Agents and privacy
+| System | Status | Needs |
+| --- | --- | --- |
+| Windows 10 1809 or newer, x64 | Beta | Microsoft Edge WebView2 |
+| macOS 11 or newer, Apple Silicon or Intel | **Preview** | – |
+| Linux x64 | **Preview** | Ubuntu 24.04+ or Fedora 40+ (glibc 2.39), WebKitGTK 4.1 |
 
-Savrion connects to Claude Code and Codex CLI. Install the agents you want to use separately. OpenCode and other agents using the Agent Client Protocol are experimental.
+Mac and Linux builds have passed automated checks on GitHub’s machines but haven’t been tried on a real Mac or Linux PC yet. Expect rough edges and please [report what you find](CONTRIBUTING.md).
 
-Savrion keeps chats, attachments and settings on your PC without encrypting them. Agents may contact their providers when Savrion starts to check usage limits. Your agent can send prompts, files and command output to its provider. GitHub features and commands can also use the internet. See **Settings → Privacy** for details.
+Projects and Undo need Git 2.45 or newer. A first chat needs no folder or Git.
 
-Installed copies check GitHub once a day and download new versions by default. An update installs when you choose **Restart now**, when you quit, or after Savrion has waited in the tray for a while. It doesn’t install while an agent is working. Turn this off in **Settings → General → Look for new versions**. Standalone builds skip the automatic check.
+### Windows
 
-## Beta limits
+Download [Savrion-0.1.1-setup.exe](https://github.com/savrion-app/savrion/releases/download/v0.1.1/Savrion-0.1.1-setup.exe) and run it.
 
-The installer has no Windows publisher signature. [Check the download before running it](docs/guide/faq.md#why-does-windows-say-the-publisher-is-unknown). HEIC photos need conversion to JPEG or PNG. Some added agents can act without asking. [Report a problem](CONTRIBUTING.md) or [report a security concern privately](SECURITY.md).
+The installer has no Windows publisher signature yet, so SmartScreen may say **Windows protected your PC**. Choose **More info**, check the file name, then **Run anyway**. To check your copy first, see [Why does Windows say the publisher is unknown?](docs/guide/faq.md#why-does-windows-say-the-publisher-is-unknown)
+
+**Coming from 0.1.0?** 0.1.1 upgrades your data and makes a backup first. 0.1.0 can’t open the upgraded data. [Read this before upgrading](docs/guide/what-changed.md).
+
+### Mac (preview)
+
+Savrion for Mac is ad-hoc signed and not notarized by Apple, so macOS doesn’t open it with a plain double-click the first time. Pick one way:
+
+**Terminal.** This downloads the app for your Mac, checks its SHA-256 and code signature, copies it into Applications and removes the download warning from Savrion only. It doesn’t use `sudo` or change system settings.
+
+```sh
+curl -fsSLO https://github.com/savrion-app/savrion/releases/latest/download/install.sh
+less install.sh     # read it first
+sh install.sh
+```
+
+**Disk image.** Download `Savrion-macos-arm64.dmg` (Apple Silicon) or `Savrion-macos-x64.dmg` (Intel) from the [latest release](https://github.com/savrion-app/savrion/releases/latest) and drag Savrion to Applications.
+
+1. Double-click Savrion. macOS refuses to open it. Choose **Done**.
+2. Open **System Settings → Privacy & Security**, scroll to **Security** and choose **Open Anyway** next to Savrion. Enter your password.
+3. Choose **Open**. After this, Savrion opens normally.
+
+If macOS says Savrion **is damaged**, don’t work around it. Delete the copy and [report it](CONTRIBUTING.md).
+
+### Linux (preview)
+
+Get one of these from the [latest release](https://github.com/savrion-app/savrion/releases/latest):
+
+- **AppImage** (`Savrion-linux-x64.AppImage`): one file, no install. Make it executable (`chmod +x`) and run it.
+- **.deb** (`savrion_0.1.1_amd64.deb`) for Ubuntu 24.04+ and Debian 13+: `sudo apt install ./savrion_0.1.1_amd64.deb`
+- **.tar.gz** (`Savrion-linux-x64.tar.gz`): unpack anywhere and run `Savrion/savrion`.
+
+The AppImage and .tar.gz use the system’s WebKitGTK 4.1 and GTK 3:
+
+```sh
+sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0t64 libayatana-appindicator3-1 libxdo3 git     # Ubuntu
+sudo dnf install webkit2gtk4.1 gtk3 libayatana-appindicator-gtk3 libxdo fuse3 git            # Fedora
+```
+
+Ubuntu 22.04 and older can’t start these builds. There is no .rpm yet: on Fedora, use the AppImage or the .tar.gz.
+
+Every release has a `SHA256SUMS.txt` to check your download against.
+
+## Your first task
+
+**Full access is selected on first start.** An agent can then run commands, read private files and change files outside your project without asking. A project copy keeps edits apart but doesn’t isolate the agent.
+
+1. Open Savrion. Choose **Start empty** if it offers to bring older chats over.
+2. The first screen lists your agents, each with one step such as **Get Claude Code**, a sign-in or **Check again**.
+3. Pick **Ask me**. Try an example under the message box, or choose a spare project without secrets and ask “Find where this app starts. Explain it without changing files.”
+
+More in the [first task guide](docs/guide/start.md).
+
+## Privacy and updates
+
+Savrion keeps chats, attachments and settings on your computer without encrypting them. Your agent can send prompts, files and command output to its provider. GitHub features use the internet. See **Settings → Privacy**.
+
+Savrion checks GitHub once a day for a new version, signed with an offline key. On Windows and in a Mac app, AppImage or .tar.gz folder it installs the update when you restart, never while an agent works. A .deb copy only tells you a new version is out. Turn this off in **Settings → General → Look for new versions**.
+
+## Good to know
+
+- On Windows 0.1.0, Savrion was ready to type in a median of **1.38 s** with **202 MB** idle memory and a **9.39 MB** installer, on one PC with a simulated agent. [How we measured](docs/guide/performance.md). 0.1.1 isn’t measured yet.
+- The built-in browser tab works on Windows only.
+- HEIC photos need converting to JPEG or PNG.
+- Everything we haven’t verified yet is listed in [Known limitations](docs/GAPS.md).
+
+[Report a problem](CONTRIBUTING.md) · [Report a security concern privately](SECURITY.md)
 
 ## Build on Windows
 
@@ -72,7 +139,7 @@ npm --prefix ui run build
 cargo build --release --locked -j 4 -p engine -p savrion
 ```
 
-**Before opening a source build**, [back up your beta data](docs/guide/what-changed.md). This branch builds 0.1.1. Opening it with your usual data folder upgrades that folder and prevents 0.1.0 from reading it.
+**Before opening a source build**, [back up your data](docs/guide/what-changed.md). Opening a 0.1.1 build with your usual data folder upgrades that folder and prevents 0.1.0 from reading it.
 
 Quit Savrion from the tray. To try the build with separate chats, run the following in a fresh PowerShell window from the project folder. Use the same command each time you launch this build. Double-clicking the executable skips this setting.
 
@@ -82,5 +149,7 @@ if ($env:SAVRION_DATA) { .\target\release\savrion.exe }
 ```
 
 Keep `savrion-engine.exe` beside the app. A separate data folder still gives agents access to any projects you choose. Use a spare project.
+
+Mac and Linux builds: see [packaging/mac](packaging/mac/README.md) and [packaging/linux](packaging/linux/README.md).
 
 [Contributing](CONTRIBUTING.md) · [Apache 2.0 license](LICENSE)
