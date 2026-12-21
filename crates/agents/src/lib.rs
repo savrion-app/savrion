@@ -15,6 +15,7 @@ mod kept;
 mod key;
 #[cfg(any(target_os = "macos", all(test, unix)))]
 mod mac_node;
+mod makes;
 mod page;
 mod plugs;
 pub mod pty;
@@ -24,6 +25,7 @@ pub mod run;
 mod signin;
 mod step;
 mod subagent_model;
+mod through;
 
 use protocol::*;
 use std::collections::HashSet;
@@ -105,6 +107,11 @@ pub enum In {
         id: Id,
         said: Box<PageSaid>,
     },
+    /// The answer to `Out::Make`.
+    Made {
+        id: Id,
+        said: Box<MadeSaid>,
+    },
     Close,
 }
 
@@ -185,6 +192,12 @@ pub enum Out {
         file: Option<String>,
         what: PageDo,
     },
+    /// Make this with a connection of the user, and answer with `In::Made`. Its step was allowed and runs. It can take minutes.
+    Make {
+        id: Id,
+        step: Id,
+        what: Make,
+    },
     /// Programs that go on after this turn. It comes just before the end of the turn. Dropping one ends it.
     Kept {
         programs: Vec<Arc<Kept>>,
@@ -220,7 +233,7 @@ pub fn place(top: &std::path::Path, file: &str) -> Place {
 
 pub use accounts::{account_env, sign_out};
 pub use acp::{
-    Own, asks_first, check as check_acp, did_unasked, from_line, known, name, on_unasked,
+    Own, asks_first, bridge, check as check_acp, did_unasked, from_line, known, name, on_unasked,
     probe as probe_acp, saw_unasked, unasked, use_own,
 };
 #[cfg(not(windows))]
@@ -228,9 +241,11 @@ pub use job::end_all;
 pub use job::{git_guard, is_ours, running};
 pub use kept::{Kept, PATIENCE, Paused, Run, Serves, addresses, cannot, listens, start_again};
 pub use key::use_key;
+pub use makes::{MadeSaid, Make, Makes};
 pub use plugs::{Plugs, Runs, Server, line, off, run_own, try_servers};
 pub use signin::{Waits, sign_in};
 pub use step::{POWERSHELL, is_device};
+pub use through::{PREFIX, Through, can_go_through};
 
 /// Which agents there are. Never starts a conversation. Without the fake one: that isn't installed, only replayed.
 pub async fn check() -> Vec<AgentInfo> {

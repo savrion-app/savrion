@@ -22,6 +22,7 @@ old.workspace = true
 git.workspace = true
 github.workspace = true
 documents.workspace = true
+connect.workspace = true
 tempfile = "3"
 serde.workspace = true
 serde_json.workspace = true

@@ -1,6 +1,7 @@
 //! The page in the browser tab of the task, as a tool of the agent. Claude Code and Codex ask for it over the same line as
 //! everything else, so there is no server, no port and no program for it. An ACP agent gets an address, see `acp/page.rs`.
 
+use crate::makes::{self, MadeSaid, Make, Makes};
 use crate::{Out, PathBuf, fenced, one_line};
 use protocol::*;
 use serde_json::{Value, json};
@@ -27,17 +28,19 @@ pub(crate) fn tool() -> (&'static str, Value) {
     (about, shape)
 }
 
-/// Whether an agent means this tool, with the name that its program gives it.
-pub(crate) fn is_it(name: &str) -> bool {
-    name == NAME
-        || name
-            .strip_prefix("mcp__")
-            .is_some_and(|n| n.strip_prefix(SERVER) == Some("__page"))
+/// Our own name of a tool, from the one that the program of an agent gives it.
+pub(crate) fn plain(name: &str) -> &str {
+    let ours = name
+        .strip_prefix("mcp__")
+        .and_then(|n| n.strip_prefix(SERVER));
+    ours.and_then(|n| n.strip_prefix("__")).unwrap_or(name)
 }
 
-pub(crate) fn for_codex() -> Value {
-    let (about, shape) = tool();
-    json!({ "type": "function", "name": NAME, "description": about, "inputSchema": shape })
+/// One use of a tool of ours.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Do {
+    Page(PageDo),
+    Make(Make),
 }
 
 /// Also fine in Plan first.
@@ -131,7 +134,8 @@ pub(crate) struct Page {
     now: String,
     /// What the numbers on it stood for, so that a step doesn't say "Clicked 1".
     names: HashMap<String, String>,
-    waits: HashMap<Id, (Waits, PageDo)>,
+    waits: HashMap<Id, (Waits, Do)>,
+    makes: Makes,
 }
 
 /// Who gets the answer.
@@ -145,19 +149,65 @@ pub(crate) enum Waits {
 }
 
 impl Page {
-    pub fn new(pictures: Option<PathBuf>) -> Self {
+    pub fn new(plugs: &crate::Plugs) -> Self {
         Self {
-            pictures,
+            pictures: plugs.page.clone(),
+            makes: plugs.makes.clone(),
             ..Self::default()
         }
     }
 
     pub fn is_on(&self) -> bool {
-        self.pictures.is_some()
+        self.pictures.is_some() || self.makes.any()
+    }
+
+    /// The program that passes our tools on, when there is something to make.
+    pub fn bridge(&self) -> Option<PathBuf> {
+        self.makes.bridge.clone().filter(|_| self.makes.any())
+    }
+
+    /// Whether an agent means one of our tools, with the name that its program gives it.
+    pub fn has(&self, name: &str) -> bool {
+        let name = plain(name);
+        name == NAME && self.pictures.is_some() || self.makes.has(name)
+    }
+
+    /// All of them, each with what it is and what it takes.
+    fn tools(&self) -> Vec<(&'static str, &'static str, Value)> {
+        let page = self.pictures.is_some().then(|| {
+            let (about, shape) = tool();
+            (NAME, about, shape)
+        });
+        page.into_iter().chain(self.makes.tools()).collect()
+    }
+
+    pub fn for_codex(&self) -> Vec<Value> {
+        let one = |(name, about, shape)| json!({ "type": "function", "name": name, "description": about, "inputSchema": shape });
+        self.tools().into_iter().map(one).collect()
+    }
+
+    /// For `tools/list`.
+    pub fn list(&self) -> Value {
+        let one = |(name, about, shape)| json!({ "name": name, "description": about, "inputSchema": shape });
+        self.tools().into_iter().map(one).collect()
+    }
+
+    pub fn read(&self, name: &str, input: &Value) -> Result<Do, &'static str> {
+        match plain(name) {
+            NAME => read(input).map(Do::Page),
+            name => makes::read(name, input).map(Do::Make),
+        }
     }
 
     /// `Place::Inside`: it only looks at what is there.
-    pub fn step(&self, id: Id, input: &Value) -> (Step, crate::Place) {
+    pub fn step(&self, id: Id, name: &str, input: &Value) -> (Step, crate::Place) {
+        match plain(name) {
+            NAME => self.page_step(id, input),
+            name => (self.makes.step(id, name, input), crate::Place::Unknown),
+        }
+    }
+
+    fn page_step(&self, id: Id, input: &Value) -> (Step, crate::Place) {
         let on = if self.now.is_empty() {
             "the page".into()
         } else {
@@ -224,12 +274,22 @@ impl Page {
     }
 
     /// Only called for a step that was allowed and that runs.
-    pub fn ask(&mut self, waits: Waits, step: &Step, mut what: PageDo) -> Out {
+    pub fn ask(&mut self, waits: Waits, step: &Step, what: Do) -> Out {
         let id = crate::new_id();
+        self.waits.insert(id.clone(), (waits, what.clone()));
+        let mut what = match what {
+            Do::Page(what) => what,
+            Do::Make(what) => {
+                return Out::Make {
+                    id,
+                    step: step.id.clone(),
+                    what,
+                };
+            }
+        };
         if let PageDo::Click { at } | PageDo::Type { at, .. } = &mut what {
             self.hold(at, &step.title);
         }
-        self.waits.insert(id.clone(), (waits, what.clone()));
         Out::Page {
             id,
             file: step.file.clone(),
@@ -257,7 +317,9 @@ impl Page {
     }
 
     pub fn said(&mut self, id: &str, said: &PageSaid) -> Option<(Waits, Words)> {
-        let (waits, what) = self.waits.remove(id)?;
+        let (waits, Do::Page(what)) = self.waits.remove(id)? else {
+            return None;
+        };
         if !said.url.is_empty() {
             self.now = said.url.clone();
         }
@@ -266,6 +328,11 @@ impl Page {
             self.names = names(&said.text);
         }
         Some((waits, words(&what, said)))
+    }
+
+    pub fn made(&mut self, id: &str, said: &MadeSaid) -> Option<(Waits, Words)> {
+        let (waits, _) = self.waits.remove(id)?;
+        Some((waits, makes::words(said)))
     }
 }
 
@@ -347,7 +414,7 @@ fn words(what: &PageDo, said: &PageSaid) -> Words {
 }
 
 /// The few things that a program asks a tool server, without the call itself. `None`: it wants no answer.
-pub(crate) fn serve(message: &Value) -> Option<Value> {
+pub(crate) fn serve(message: &Value, tools: &Value) -> Option<Value> {
     let id = message.get("id").filter(|i| !i.is_null())?;
     let result = match message["method"].as_str().unwrap_or_default() {
         "initialize" => json!({
@@ -355,10 +422,7 @@ pub(crate) fn serve(message: &Value) -> Option<Value> {
             "capabilities": { "tools": {} },
             "serverInfo": { "name": SERVER, "version": "1" },
         }),
-        "tools/list" => {
-            let (about, shape) = tool();
-            json!({ "tools": [{ "name": NAME, "description": about, "inputSchema": shape }] })
-        }
+        "tools/list" => json!({ "tools": tools }),
         "ping" => json!({}),
         _ => {
             let error = json!({ "code": -32601, "message": "Savrion doesn't know this." });
@@ -377,13 +441,16 @@ mod tests {
     use super::*;
 
     fn step(page: &Page, input: Value) -> (String, crate::Place) {
-        let (s, p) = page.step("A-1".into(), &input);
+        let (s, p) = page.step("A-1".into(), NAME, &input);
         (s.title, p)
     }
 
     #[test]
     fn a_step_says_in_plain_words_what_happens() {
-        let mut page = Page::new(Some("C:/data/files".into()));
+        let mut page = Page {
+            pictures: Some("C:/data/files".into()),
+            ..Page::default()
+        };
         for (input, title, looks) in [
             (
                 json!({ "do": "open", "at": "http://localhost:5173/" }),
@@ -460,10 +527,10 @@ mod tests {
         );
         // What is shown is what goes to the page, also when the page was read again meanwhile.
         let sent = |page: &mut Page, title: &str| {
-            let (mut s, _) = page.step("A".into(), &json!({ "do": "read" }));
+            let (mut s, _) = page.step("A".into(), NAME, &json!({ "do": "read" }));
             s.title = title.into();
             let what = PageDo::Click { at: "[1]".into() };
-            match page.ask(Waits::Codex(Value::Null), &s, what) {
+            match page.ask(Waits::Codex(Value::Null), &s, Do::Page(what)) {
                 Out::Page {
                     what: PageDo::Click { at },
                     ..
@@ -478,7 +545,7 @@ mod tests {
         page.stop();
         // More keys than fit in the title.
         let keys = "ArrowUp ".repeat(12) + "Enter";
-        let (s, _) = page.step("A".into(), &json!({ "do": "press", "text": keys }));
+        let (s, _) = page.step("A".into(), NAME, &json!({ "do": "press", "text": keys }));
         assert_eq!(s.more, [format!("Presses: {keys}")]);
         page.now = "http://localhost:5173/shop?key=1".into();
         assert_eq!(
@@ -490,7 +557,7 @@ mod tests {
             step(&page, json!({ "do": "errors" })).0,
             "Checked site/index.html for errors"
         );
-        let (s, _) = page.step("A-1".into(), &json!({ "do": "read" }));
+        let (s, _) = page.step("A-1".into(), NAME, &json!({ "do": "read" }));
         assert!(
             s.file
                 .unwrap()
@@ -498,7 +565,7 @@ mod tests {
                 .ends_with("files/PA1/page.jpg")
         );
         assert!(
-            page.step("A-1".into(), &json!({ "do": "errors" }))
+            page.step("A-1".into(), NAME, &json!({ "do": "errors" }))
                 .0
                 .file
                 .is_none()

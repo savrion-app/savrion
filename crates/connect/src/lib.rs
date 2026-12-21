@@ -10,7 +10,7 @@ mod pictures;
 mod voice;
 mod web;
 
-pub use bytes::{Kind, look};
+pub use bytes::{Kind, look, measure};
 pub use gate::{Gate, Pass, Rules};
 pub use pictures::{Draw, Drawn, PictureModel, Shape, draw, picture_models};
 pub use voice::{LONGEST, Spoken, Voice, speak, voices};
@@ -301,6 +301,58 @@ impl Line {
             return Err(refusal(self, status, &body));
         }
         serde_json::from_slice(&body).map_err(|_| Trouble::Odd("an answer it can read"))
+    }
+
+    /// The same for a picture that can come in steps. Each one that isn't the last goes to `drafts`, looked at. A service
+    /// that sends all at once does that here too.
+    async fn steps(
+        &self,
+        ask: web::Ask<'_>,
+        most: usize,
+        drafts: &(dyn Fn(Vec<u8>) + Sync),
+    ) -> Result<Value, Trouble> {
+        let mut answer = web::open(ask).await?;
+        let kind = answer.header("content-type").unwrap_or_default();
+        if answer.status != 200 || !kind.contains("event-stream") {
+            let status = answer.status;
+            let body = answer.all(most).await?;
+            if status != 200 {
+                return Err(refusal(self, status, &body));
+            }
+            return serde_json::from_slice(&body)
+                .map_err(|_| Trouble::Odd("an answer it can read"));
+        }
+        let (mut rest, mut seen, mut all) = (vec![], 0, 0);
+        while let Some(part) = answer.next().await? {
+            all += part.len();
+            rest.extend_from_slice(&part);
+            // A few drafts and the picture.
+            if rest.len() > most || all > most * 5 {
+                return Err(web::Fail::TooLarge.into());
+            }
+            while let Some(at) = rest[seen..].iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = rest.drain(..=seen + at).collect();
+                seen = 0;
+                let Some(json) = line.strip_prefix(b"data:") else {
+                    continue;
+                };
+                let Ok(v) = serde_json::from_slice::<Value>(json) else {
+                    continue;
+                };
+                let what = v["type"].as_str().unwrap_or_default();
+                if what == "error" {
+                    return Err(refusal(self, 400, json));
+                } else if what.ends_with(".partial_image") {
+                    if let Some(bytes) = pictures::inside(&v["b64_json"]) {
+                        drafts(bytes);
+                    }
+                } else if what.ends_with(".completed") {
+                    return Ok(serde_json::json!({ "data": [v], "usage": v["usage"] }));
+                }
+            }
+            seen = rest.len();
+        }
+        Err(Trouble::Odd("a whole answer"))
     }
 
     /// Whether the key works, without spending anything. The text is what the service says about it: what is left.

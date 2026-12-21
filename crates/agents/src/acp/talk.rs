@@ -190,9 +190,12 @@ enum Asked {
         request: Value,
         wish: Box<Wish>,
     },
+    /// A tool of ours.
     Page {
+        name: String,
         input: Value,
         answer: tokio::sync::oneshot::Sender<Value>,
+        began: Arc<tokio::sync::Notify>,
     },
     /// With a request: the agent has a question of its own for this. Without: ours, after its turn.
     Plan(Option<(Value, Value)>),
@@ -293,7 +296,7 @@ impl Talk {
             heard,
             kind,
             name: name(kind),
-            page: Page::new(how.plugs.page),
+            page: Page::new(&how.plugs),
             pages: 0,
             root: how.cwd,
             guard,
@@ -410,6 +413,7 @@ impl Talk {
                 effort,
             } => self.set(setting, model, effort),
             In::Page { id, said } => self.page_said(&id, &said),
+            In::Made { id, said } => self.made(&id, &said),
             In::Stop => self.stop(false),
             // The protocol can't end one helper. And the caller does Close: it has the process.
             In::StopHelper { .. } | In::Ends { .. } | In::Close => {}

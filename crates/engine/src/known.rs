@@ -25,7 +25,7 @@ pub fn settle(new: &mut AgentInfo, old: &AgentInfo) {
     if !matches!(new.kind, protocol::AgentKind::Acp(_)) {
         new.signed_in = new.signed_in.or(old.signed_in);
     }
-    if new.models.is_empty() {
+    if new.models.iter().all(|m| crate::connect::through(&m.id)) {
         new.models = old.models.clone();
     }
 }
@@ -87,7 +87,8 @@ fn silent(a: &AgentInfo) -> bool {
     // One that speaks ACP says itself what is wrong, and its start can be slow. The user asks it again.
     a.acp.is_none()
         && a.found
-        && (a.version.is_none() || a.signed_in == Some(true) && a.models.is_empty())
+        && (a.version.is_none()
+            || a.signed_in == Some(true) && a.models.iter().all(|m| crate::connect::through(&m.id)))
 }
 
 const FIRST: Duration = Duration::from_secs(5);

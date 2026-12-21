@@ -144,6 +144,11 @@ pub async fn start(mut how: Start) -> Result<Session, Problem> {
         return Err(problem(ProblemKind::Other, &text, Some(link)));
     }
     let fresh = Fresh::new(&how.cwd, how.setting).map_err(cannot)?;
+    if how.plugs.through.is_some() {
+        how.model = how
+            .model
+            .and_then(|m| crate::Through::model(AgentKind::Codex, &m));
+    }
     how.env
         .extend(crate::job::git_guard(&how.cwd, how.real).await);
     let codex = Codex::launch(&how, &fresh)?;
@@ -213,6 +218,10 @@ impl Codex {
         }
         for setting in how.plugs.codex_settings() {
             c.arg("-c").arg(setting);
+        }
+        if let (Some(way), Some(model)) = (&how.plugs.through, &how.model) {
+            c.args(way.codex().iter().flat_map(|s| ["-c", s]));
+            c.envs(way.env(AgentKind::Codex, model));
         }
         // Codex leaves names with KEY out of the environment of its commands, unless they're set here.
         // Values can contain private arguments to a user-defined driver. Pass them only by inheritance.
@@ -650,7 +659,7 @@ fn other_inputs(what: &What, item: &str, call: Option<&Value>) -> Option<Vec<Str
     };
     match what {
         // Its step says all of it, and it does only what was read there.
-        What::Page(input, ..) => (input.as_object() == Some(given)).then(Vec::new),
+        What::Page(_, input, ..) => (input.as_object() == Some(given)).then(Vec::new),
         What::Command(said) if given.get("command")? == said => Some(others("command")),
         What::Patch(said, _) if given.get("input")? == said => Some(others("input")),
         What::Tool(_, input) if input.as_object() == Some(given) => Some(vec![]),
@@ -860,8 +869,8 @@ enum What {
     /// Only what Codex made of it: those are other files than in the text, or the text is too odd for us.
     Changes(Value),
     Tool(String, Value),
-    /// The page in the browser tab, with its step.
-    Page(Value, Step, crate::Place),
+    /// A tool of ours: its name, what it got, and its step.
+    Page(String, Value, Step, crate::Place),
 }
 
 impl What {
@@ -871,7 +880,7 @@ impl What {
             What::Patch(said, _) => patch_steps(said, root),
             What::Changes(changes) => change_steps(changes, root),
             What::Tool(name, input) => vec![tool_step(name, input, root)],
-            What::Page(_, step, place) => vec![(step.clone(), *place)],
+            What::Page(_, _, step, place) => vec![(step.clone(), *place)],
         }
     }
 
@@ -955,7 +964,7 @@ impl Chat {
         Chat {
             out,
             to: None,
-            page: Page::new(how.plugs.page.clone()),
+            page: Page::new(&how.plugs),
             how,
             fresh,
             job: None,
@@ -1127,6 +1136,11 @@ impl Chat {
             }
             In::Page { id, said } => {
                 if let Some((Waits::Codex(request), words)) = self.page.said(&id, &said) {
+                    self.reply(&request, words.codex());
+                }
+            }
+            In::Made { id, said } => {
+                if let Some((Waits::Codex(request), words)) = self.page.made(&id, &said) {
                     self.reply(&request, words.codex());
                 }
             }
@@ -1866,7 +1880,7 @@ impl Chat {
             }
             ("commandExecution", false) => {}
             // We do this one ourselves, so it begins when we do.
-            ("dynamicToolCall", done) if self.page.is_on() && page::is_it(text(&i["tool"])) => {
+            ("dynamicToolCall", done) if self.page.has(text(&i["tool"])) => {
                 if done {
                     self.finished(item, i);
                 }
@@ -1995,7 +2009,7 @@ impl Chat {
         let what = match name {
             "Bash" => What::Command(said.into()),
             "apply_patch" => What::Patch(said.into(), Value::Null),
-            _ if self.page.is_on() && page::is_it(name) => self.page_what(input),
+            _ if self.page.has(name) => self.page_what(name, input),
             _ => What::Tool(name.into(), input.clone()),
         };
         let Some(more) = other_inputs(&what, item, hook.call.as_ref()) else {
@@ -2086,7 +2100,7 @@ impl Chat {
                 let answer = json!({ "action": action, "content": content, "_meta": null });
                 self.reply(request, answer);
             }
-            "item/tool/call" if self.page.is_on() && page::is_it(text(&p["tool"])) => {
+            "item/tool/call" if self.page.has(text(&p["tool"])) => {
                 self.page_call(request, p, over);
             }
             "item/permissions/requestApproval" => {
@@ -2160,7 +2174,7 @@ impl Chat {
             return;
         };
         let looks =
-            matches!(&open.what, What::Page(_, step, place) if page::only_looks(step, *place));
+            matches!(&open.what, What::Page(_, _, step, place) if page::only_looks(step, *place));
         if self.how.setting == Setting::PlanFirst && !only_reads(&open.steps) && !looks {
             return self.refuse(item, PLAN_FIRST);
         }

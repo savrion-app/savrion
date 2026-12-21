@@ -201,6 +201,8 @@ mod back;
 mod brought;
 #[path = "codex_more/goes_on.rs"]
 mod goes_on;
+#[path = "codex_more/makes.rs"]
+mod makes;
 #[path = "codex_more/page.rs"]
 mod page;
 #[path = "codex_more/plugs.rs"]

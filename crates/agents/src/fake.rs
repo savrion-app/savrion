@@ -158,7 +158,7 @@ pub fn start(how: Start, subagent_model: Option<String>) -> Session {
         .unwrap_or(1.0);
     let mut fake = Fake {
         subagent_model,
-        page: page::Page::new(how.plugs.page.clone()),
+        page: page::Page::new(&how.plugs),
         rx,
         out,
         how,
@@ -267,6 +267,9 @@ impl Fake {
                     _ if self.solves(&text) => Next::Solve(text.clone()),
                     _ if text.contains("page: ") => {
                         Next::Page(text.split_once("page: ").map_or("", |t| t.1).into())
+                    }
+                    _ if text.contains("make: ") => {
+                        Next::Page(text.split_once("make: ").map_or("", |t| t.1).into())
                     }
                     _ if text.contains("serve: ") => {
                         Next::Serve(text.split_once("serve: ").map_or("", |t| t.1).into())

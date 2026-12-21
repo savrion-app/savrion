@@ -1204,6 +1204,7 @@ fn matters(body: &Body) -> bool {
         | Body::Asked { .. }
         | Body::Answered { .. }
         | Body::StepRescued { .. }
+        | Body::Made { .. }
         | Body::StepUnkept { .. }
         | Body::Expired { .. }
         | Body::Unsent { .. }

@@ -40,6 +40,11 @@ impl Kind {
 
 /// None: something else, too large, or a picture that says it is larger than a picture can be.
 pub fn look(b: &[u8]) -> Option<Kind> {
+    measure(b).map(|m| m.0)
+}
+
+/// With the width and height of a picture. A sound has none.
+pub fn measure(b: &[u8]) -> Option<(Kind, [u32; 2])> {
     if b.len() > MOST {
         return None;
     }
@@ -52,11 +57,14 @@ pub fn look(b: &[u8]) -> Option<Kind> {
         Some(part.iter().rev().fold(0u32, |v, x| v << 8 | *x as u32))
     };
     let fits = |w: u32, h: u32| {
-        (1..=EDGE).contains(&w) && (1..=EDGE).contains(&h) && w as u64 * h as u64 <= DOTS
+        let fine =
+            (1..=EDGE).contains(&w) && (1..=EDGE).contains(&h) && w as u64 * h as u64 <= DOTS;
+        fine.then_some([w, h])
     };
     if b.starts_with(b"\x89PNG\r\n\x1a\n") {
         let first = b.get(12..16)? == b"IHDR";
-        return (first && fits(big(16, 4)?, big(20, 4)?)).then_some(Kind::Png);
+        let size = fits(big(16, 4)?, big(20, 4)?)?;
+        return first.then_some((Kind::Png, size));
     }
     if b.starts_with(b"\xff\xd8\xff") {
         let mut at = 2;
@@ -68,7 +76,7 @@ pub fn look(b: &[u8]) -> Option<Kind> {
             let (mark, long) = (big(at, 2)?, big(at + 2, 2)? as usize);
             match mark {
                 0xffc0..=0xffcf if !matches!(mark, 0xffc4 | 0xffc8 | 0xffcc) => {
-                    return fits(big(at + 7, 2)?, big(at + 5, 2)?).then_some(Kind::Jpeg);
+                    return Some((Kind::Jpeg, fits(big(at + 7, 2)?, big(at + 5, 2)?)?));
                 }
                 0xff01..=0xfffe if long >= 2 && mark != 0xffda => at += 2 + long,
                 _ => return None,
@@ -85,7 +93,7 @@ pub fn look(b: &[u8]) -> Option<Kind> {
             b"VP8X" => (small(24, 3)? + 1, small(27, 3)? + 1),
             _ => return None,
         };
-        return fits(w, h).then_some(Kind::Webp);
+        return Some((Kind::Webp, fits(w, h)?));
     }
     // MPEG-1, 2 or 2.5, layer 3, with a rate that exists.
     let frame = |at: usize| {
@@ -102,9 +110,9 @@ pub fn look(b: &[u8]) -> Option<Kind> {
             .get(6..10)?
             .iter()
             .fold(0usize, |v, x| v << 7 | (*x & 0x7f) as usize);
-        return frame(10 + size).then_some(Kind::Mp3);
+        return frame(10 + size).then_some((Kind::Mp3, [0, 0]));
     }
-    frame(0).then_some(Kind::Mp3)
+    frame(0).then_some((Kind::Mp3, [0, 0]))
 }
 
 #[cfg(test)]
@@ -127,17 +135,17 @@ pub(crate) mod tests {
 
     #[test]
     fn only_the_first_bytes_count() {
-        assert_eq!(look(&png(1024, 768)), Some(Kind::Png));
+        assert_eq!(measure(&png(1024, 768)), Some((Kind::Png, [1024, 768])));
         assert_eq!(look(&mp3()), Some(Kind::Mp3));
         let mut tagged = b"ID3\x04\0\0\0\0\0\x05.....".to_vec();
         tagged.extend(mp3());
         assert_eq!(look(&tagged), Some(Kind::Mp3));
         let jpeg =
             b"\xff\xd8\xff\xe0\x00\x04ab\xff\xff\xc0\x00\x11\x08\x03\x00\x04\x00\x03\x01\x22\x00";
-        assert_eq!(look(jpeg), Some(Kind::Jpeg));
+        assert_eq!(measure(jpeg), Some((Kind::Jpeg, [1024, 768])));
         let mut webp = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\0\0\0\0".to_vec();
         webp.extend([0xff, 3, 0, 0xff, 2, 0]);
-        assert_eq!(look(&webp), Some(Kind::Webp));
+        assert_eq!(measure(&webp), Some((Kind::Webp, [1024, 768])));
         webp[12..16].copy_from_slice(b"VP9 ");
         assert_eq!(look(&webp), None);
     }

@@ -87,7 +87,7 @@ async fn both_services_make_and_change_a_picture() {
     let s = Services::start();
     for service in [Service::OpenAi, Service::OpenRouter] {
         let l = line(&s, service);
-        let made = draw(&l, &words("a red fox")).await.unwrap();
+        let made = draw(&l, &words("a red fox"), &|_| {}).await.unwrap();
         assert_eq!((made.bytes, made.kind), (picture(), Kind::Png));
         let cost = match service {
             Service::OpenAi => Cost {
@@ -109,6 +109,7 @@ async fn both_services_make_and_change_a_picture() {
                 shape: None,
                 ..words("make it blue")
             },
+            &|_| {},
         )
         .await
         .unwrap();
@@ -117,7 +118,10 @@ async fn both_services_make_and_change_a_picture() {
             from: Some(b"API_KEY=secret".to_vec()),
             ..words("x")
         };
-        assert!(matches!(draw(&l, &text).await, Err(Trouble::Here(_))));
+        assert!(matches!(
+            draw(&l, &text, &|_| {}).await,
+            Err(Trouble::Here(_))
+        ));
     }
     let heard: Vec<_> = s
         .heard()
@@ -143,6 +147,43 @@ async fn both_services_make_and_change_a_picture() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_picture_comes_in_steps_where_a_service_does_that() {
+    let s = Services::start();
+    let l = line(&s, Service::OpenAi);
+    let got = std::sync::Mutex::new(vec![]);
+    let hear = |b: Vec<u8>| got.lock().unwrap().push(b);
+    let n = || std::mem::take(&mut *got.lock().unwrap()).len();
+    let made = draw(&l, &words("a red fox"), &hear).await.unwrap();
+    assert_eq!((made.bytes, made.size), (picture(), [1, 1]));
+    assert!(made.cost.usd.is_some());
+    assert_eq!(n(), 2);
+    // All at once is fine too, and a draft that isn't a picture is no draft.
+    draw(&l, &words("a whole fox"), &hear).await.unwrap();
+    assert_eq!(n(), 0);
+    draw(&l, &words("bad draft"), &hear).await.unwrap();
+    assert_eq!(n(), 0);
+    let e = draw(&l, &words("breaks"), &hear).await.unwrap_err();
+    assert_eq!(
+        e,
+        Trouble::Refused("The picture <b>broke</b> halfway.".into())
+    );
+    let e = draw(&l, &words("half"), &hear).await.unwrap_err();
+    assert_eq!(e, Trouble::Odd("a whole answer"));
+    n();
+
+    // Of the models of OpenRouter, only one that says so is asked.
+    let l = line(&s, Service::OpenRouter);
+    draw(&l, &words("a red fox"), &hear).await.unwrap();
+    assert_eq!(n(), 0);
+    let other = Draw {
+        model: "bytedance-seed/seedream-5-5".into(),
+        ..words("a red fox")
+    };
+    draw(&l, &other, &hear).await.unwrap();
+    assert_eq!(n(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn only_models_that_can_be_used_are_offered() {
     let s = Services::start();
     let l = line(&s, Service::OpenRouter);
@@ -162,7 +203,7 @@ async fn only_models_that_can_be_used_are_offered() {
         ..words("x")
     };
     assert!(
-        matches!(draw(&l, &cannot).await, Err(Trouble::Here(t)) if t.contains("only make new pictures"))
+        matches!(draw(&l, &cannot, &|_| {}).await, Err(Trouble::Here(t)) if t.contains("only make new pictures"))
     );
     let agents: Vec<_> = l
         .agent_models()
@@ -194,18 +235,18 @@ async fn what_goes_wrong_has_plain_words() {
             ("down", Trouble::Down),
         ] {
             assert_eq!(
-                draw(&l, &words(say)).await.unwrap_err(),
+                draw(&l, &words(say), &|_| {}).await.unwrap_err(),
                 want,
                 "{service:?} {say}"
             );
         }
-        let Err(Trouble::Refused(why)) = draw(&l, &words("refused")).await else {
+        let Err(Trouble::Refused(why)) = draw(&l, &words("refused"), &|_| {}).await else {
             panic!()
         };
         assert_eq!(why, "Your request was <b>refused</b> by the safety system.");
         // Hostile answers: never a file, never a second address.
         for bad in ["svg", "html", "huge", "link", "cut", "moved"] {
-            let e = draw(&l, &words(bad)).await.unwrap_err();
+            let e = draw(&l, &words(bad), &|_| {}).await.unwrap_err();
             assert!(
                 matches!(e, Trouble::Odd(_) | Trouble::Refused(_)),
                 "{bad} {e:?}"
@@ -272,7 +313,8 @@ async fn a_slow_one_can_be_stopped() {
     let l = line(&s, Service::OpenAi);
     let began = Instant::now();
     let slow = words("slow");
-    let ended = tokio::time::timeout(std::time::Duration::from_secs(1), draw(&l, &slow)).await;
+    let ended =
+        tokio::time::timeout(std::time::Duration::from_secs(1), draw(&l, &slow, &|_| {})).await;
     assert!(ended.is_err() && began.elapsed().as_secs() < 3);
 }
 
@@ -453,7 +495,7 @@ async fn a_request_ends_with_the_agent() {
 async fn the_key_isnt_in_the_program_that_sends_it() {
     let s = Services::start();
     let l = line(&s, Service::OpenAi);
-    let sending = tokio::spawn(async move { draw(&l, &words("slow")).await });
+    let sending = tokio::spawn(async move { draw(&l, &words("slow"), &|_| {}).await });
     tokio::time::sleep(std::time::Duration::from_millis(700)).await;
     let mut seen = 0;
     for p in std::fs::read_dir("/proc").unwrap().flatten() {

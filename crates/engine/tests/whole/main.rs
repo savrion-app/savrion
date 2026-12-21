@@ -12,6 +12,7 @@ mod back;
 mod calls;
 mod caps;
 mod chats;
+mod connect;
 mod files;
 mod find;
 mod folder;

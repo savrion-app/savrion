@@ -5,7 +5,7 @@
 //! a sign-in first. `--odd` speaks another version. `--plain` offers no models and can't go on with a chat.
 //! `--http` takes tools from a server at an address. `--yolo` begins in a mode that does steps without asking, as some
 //! agents do. `--old-models` tells its models the older way, with `session/set_model`. `--stubborn` begins like `--yolo`
-//! and refuses every switch of its mode.
+//! and refuses every switch of its mode. `--tools` is no agent at all: it's the tool server that passes on, as the engine is.
 
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -64,6 +64,9 @@ fn preset(args: &[String]) -> Option<&'static str> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |name: &str| args.iter().any(|a| a == name);
+    if has(agents::bridge::ARGUMENT) {
+        return agents::bridge::pass_on();
+    }
     if has("--silent") {
         loop {
             read();
@@ -300,6 +303,36 @@ impl Agent {
         said
     }
 
+    /// The first tool server as a program: what it says to these lines.
+    fn program(&self, program: &str, lines: &[Value]) -> String {
+        use std::io::Read;
+        let mut c = std::process::Command::new(program);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+        let texts = |v: &Value| v.as_str().unwrap_or_default().to_string();
+        c.args(
+            self.servers[0]["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(texts),
+        );
+        for one in self.servers[0]["env"].as_array().unwrap() {
+            c.env(texts(&one["name"]), texts(&one["value"]));
+        }
+        let pipe = std::process::Stdio::piped;
+        let mut child = c.stdin(pipe()).stdout(pipe()).spawn().unwrap();
+        let mut to = child.stdin.take().unwrap();
+        for line in lines {
+            writeln!(to, "{line}").unwrap();
+        }
+        drop(to);
+        let mut said = String::new();
+        let _ = child.stdout.take().unwrap().read_to_string(&mut said);
+        let _ = child.wait();
+        said
+    }
+
     fn at(&self, file: &str) -> String {
         match Path::new(file).is_absolute() {
             true => file.into(),
@@ -404,6 +437,21 @@ impl Agent {
                 let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "page", "arguments": input } });
                 let said = self.http("POST", &more, &call);
                 self.over(&id, true, &said);
+                self.say(&said);
+            }
+            // One of the tools that make something: `make_image {...}`. Over the address, or through the program that it was given.
+            "make_image" | "speak" => {
+                let input: Value = serde_json::from_str(rest).unwrap_or_default();
+                let list = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" });
+                let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": what, "arguments": input } });
+                let said = match self.servers[0]["command"].as_str() {
+                    Some(program) => self.program(program, &[list, call]),
+                    None => {
+                        let secret = self.servers[0]["headers"][0]["value"].as_str();
+                        let more = format!("Authorization: {}\r\n", secret.unwrap_or_default());
+                        self.http("POST", &more, &list) + &self.http("POST", &more, &call)
+                    }
+                };
                 self.say(&said);
             }
             "page-without" => {

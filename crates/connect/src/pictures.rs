@@ -3,7 +3,7 @@
 //!
 //! The picture is asked for inside the answer. An address in an answer is never followed.
 
-use crate::bytes::{MOST, look};
+use crate::bytes::{MOST, look, measure};
 use crate::{Cost, Kind, Line, Service, Trouble, is_model, plain};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -12,6 +12,8 @@ use std::time::Duration;
 
 /// "Complex prompts may take up to 2 minutes." Longer, because an answer that is given up can still cost money.
 const PATIENCE: Duration = Duration::from_secs(300);
+/// How often OpenAI shows a picture on its way. Each costs 100 tokens of a picture, so 0.3 cents.
+const DRAFTS: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
@@ -35,6 +37,8 @@ pub struct Draw {
 pub struct Drawn {
     pub bytes: Vec<u8>,
     pub kind: Kind,
+    /// Width and height.
+    pub size: [u32; 2],
     pub cost: Cost,
 }
 
@@ -111,7 +115,18 @@ async fn known(line: &Line) -> Result<Vec<Value>, Trouble> {
     }
 }
 
-pub async fn draw(line: &Line, how: &Draw) -> Result<Drawn, Trouble> {
+/// The picture in base64, when it is one.
+pub(crate) fn inside(v: &Value) -> Option<Vec<u8>> {
+    let bytes = STANDARD.decode(v.as_str()?).ok()?;
+    look(&bytes)?.is_picture().then_some(bytes)
+}
+
+/// `drafts` gets how it looks on the way, from a service that shows it.
+pub async fn draw(
+    line: &Line,
+    how: &Draw,
+    drafts: &(dyn Fn(Vec<u8>) + Sync),
+) -> Result<Drawn, Trouble> {
     let model = if how.model.is_empty() {
         usual(line.service)
     } else {
@@ -143,7 +158,8 @@ pub async fn draw(line: &Line, how: &Draw) -> Result<Drawn, Trouble> {
                 Some(Shape::Tall) => "1024x1536",
                 None => "auto",
             };
-            let mut body = json!({ "model": model, "prompt": how.words, "n": 1, "size": size, "output_format": "png" });
+            let mut body = json!({ "model": model, "prompt": how.words, "n": 1, "size": size, "output_format": "png",
+                "stream": true, "partial_images": DRAFTS });
             match from {
                 Some(url) => {
                     body["images"] = json!([{ "image_url": url }]);
@@ -159,13 +175,17 @@ pub async fn draw(line: &Line, how: &Draw) -> Result<Drawn, Trouble> {
     ask.body = Some(body.to_string().into_bytes());
     ask.patience = Some(PATIENCE);
     // In base64 it is a third larger, and there are words around it.
-    let v = line.json(ask, MOST / 3 * 4 + (1 << 20)).await?;
+    let v = line.steps(ask, MOST / 3 * 4 + (1 << 20), drafts).await?;
     let odd = || Trouble::Odd("a picture");
-    let data = v["data"][0]["b64_json"].as_str().ok_or_else(odd)?;
-    let bytes = STANDARD.decode(data).map_err(|_| odd())?;
-    let kind = look(&bytes).filter(|k| k.is_picture()).ok_or_else(odd)?;
+    let bytes = inside(&v["data"][0]["b64_json"]).ok_or_else(odd)?;
+    let (kind, size) = measure(&bytes).ok_or_else(odd)?;
     let cost = cost(line.service, model, &v["usage"]);
-    Ok(Drawn { bytes, kind, cost })
+    Ok(Drawn {
+        bytes,
+        kind,
+        size,
+        cost,
+    })
 }
 
 /// Models differ in what they take, and one that gets more than that refuses.
@@ -193,6 +213,10 @@ async fn open_router(
     });
     if let Some(shape) = shape.filter(|s| takes("aspect_ratio", s)) {
         body["aspect_ratio"] = shape.into();
+    }
+    // It asks for the drafts itself, and they cost nothing there.
+    if m["supports_streaming"] == true {
+        body["stream"] = true.into();
     }
     if takes("output_format", "png") {
         body["output_format"] = "png".into();

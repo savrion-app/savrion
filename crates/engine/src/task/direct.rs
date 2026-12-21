@@ -108,7 +108,10 @@ impl Worker {
             names: vec![],
         };
         match (step.kind, step.file.as_deref()) {
-            (StepKind::Read | StepKind::Plan | StepKind::Web | StepKind::Page, _) => return None,
+            (
+                StepKind::Read | StepKind::Plan | StepKind::Web | StepKind::Page | StepKind::Make,
+                _,
+            ) => return None,
             (StepKind::Edit, Some(f)) => {
                 let name = f.replace('\\', "/");
                 let full = self.extra.copy.join(f);
@@ -453,10 +456,12 @@ impl Worker {
     }
 
     pub(super) fn save_as(&self, path: String, to_file: String, over: bool, to: Asker) {
-        if self.extra.start.is_empty() {
+        // What a connection made is among our own files.
+        let made = files::made(&self.e.data, &self.task.id, &path);
+        if self.extra.start.is_empty() && made.is_none() {
             return to.reply(Err(problem("This task has no files yet.", None)));
         }
-        let top = self.extra.copy.clone();
+        let (top, path) = made.unwrap_or_else(|| (self.extra.copy.clone(), path));
         let work = move || ground::save(&top, &path, &to_file, over).map(|()| Reply::Done);
         tokio::spawn(async move { to.reply(blocking(work).await) });
     }

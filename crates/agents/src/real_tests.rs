@@ -19,6 +19,8 @@ mod accounts;
 mod back;
 #[path = "real_goes_on.rs"]
 mod goes_on;
+#[path = "real_makes.rs"]
+mod makes;
 #[path = "real_page.rs"]
 mod page;
 #[path = "real_plugs.rs"]

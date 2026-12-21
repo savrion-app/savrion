@@ -2,7 +2,7 @@
 //! descriptions of 21 December 2026. `/<service>` stands before each path. The tests of the engine use this file too.
 //!
 //! What the words of a picture or a text say decides what goes wrong: `no credit`, `busy`, `down`, `refused`, `slow`, `svg`,
-//! `html`, `huge`, `link`, `cut`, `moved`, `endless`.
+//! `html`, `huge`, `link`, `cut`, `moved`, `endless`. And how a picture comes: `whole`, `in steps`, `bad draft`, `breaks`, `half`.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -165,6 +165,31 @@ fn serve(stream: TcpStream, all: &Mutex<Vec<Heard>>) {
                 "openai" => json!({ "input_tokens": 50, "input_tokens_details": { "text_tokens": 50, "image_tokens": 0 }, "output_tokens": 1000, "total_tokens": 1050 }),
                 _ => json!({ "prompt_tokens": 0, "completion_tokens": 1000, "total_tokens": 1000, "cost": 0.04 }),
             };
+            if body["stream"] == true && !words.contains("cut") && !words.contains("whole") {
+                let what = if path.ends_with("edits") { "image_edit" } else { "image_generation" };
+                to.head("200 OK", "Content-Type: text/event-stream; charset=utf-8\r\n");
+                to.part(": keepalive\n\n");
+                let draft = STANDARD.encode(if words.contains("bad draft") { b"<svg onload='alert(1)'/>".to_vec() } else { picture() });
+                for n in 0..2 {
+                    let one = json!({ "type": format!("{what}.partial_image"), "partial_image_index": n, "b64_json": draft });
+                    to.part(&format!("event: {what}.partial_image\ndata: {one}\n\n"));
+                    if words.contains("in steps") {
+                        std::thread::sleep(Duration::from_millis(1500));
+                    }
+                }
+                if words.contains("breaks") {
+                    let one = json!({ "type": "error", "error": { "message": "The picture <b>broke</b> halfway.", "code": "x" } });
+                    to.part(&format!("event: error\ndata: {one}\n\n"));
+                    return;
+                }
+                if !words.contains("half") {
+                    let mut one = data[0].clone();
+                    one["type"] = format!("{what}.completed").into();
+                    one["usage"] = usage;
+                    to.part(&format!("event: {what}.completed\ndata: {one}\n\ndata: [DONE]\n\n"));
+                }
+                return;
+            }
             let all = json!({ "created": 1, "data": data, "usage": usage });
             match words.contains("cut") {
                 true => to.raw("200 OK", "Content-Length: 5000\r\n", all.to_string().as_bytes()),
@@ -175,7 +200,7 @@ fn serve(stream: TcpStream, all: &Mutex<Vec<Heard>>) {
         ("openrouter", "api/v1/images/models") => {
             let one = |id: &str, name: &str, formats: Value, least: u32, most: u32| {
                 let ratios = json!({ "type": "enum", "values": ["1:1", "3:2", "2:3", "16:9"] });
-                json!({ "id": id, "name": name, "supported_parameters": { "aspect_ratio": ratios, "output_format": { "type": "enum", "values": formats },
+                json!({ "id": id, "name": name, "supports_streaming": id.starts_with("bytedance"), "supported_parameters": { "aspect_ratio": ratios, "output_format": { "type": "enum", "values": formats },
                     "input_references": { "type": "range", "min": least, "max": most } } })
             };
             to.json(200, &json!({ "data": [

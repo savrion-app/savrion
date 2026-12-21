@@ -1,19 +1,28 @@
-//! The page in the browser tab, for an agent that speaks the Agent Client Protocol. Such an agent only takes tools from a
+//! Our own tools, such as the page in the browser tab, for an agent that speaks the Agent Client Protocol. Such an agent only takes tools from a
 //! tool server, so this is one: an address on this computer that lives as long as the agent, and that only answers with a
 //! secret that only this agent gets, over its own pipe. It isn't there for an agent that can't use it.
 
 use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 
 /// What an agent may send us at once. It only names a few words.
 const MOST: usize = 4 << 20;
+/// Many agents give up on a tool after a minute. A picture can take longer, and then it still comes: in the chat.
+const SOON: Duration = Duration::from_secs(45);
+const LATER: &str = "This takes longer. It still goes on, and shows up in the chat by itself when it's ready. Don't ask for it \
+    again: that would cost the user twice. Go on, or end your turn.";
 
 impl Talk {
     /// For `mcpServers` of the chat.
     pub(super) fn page_server(&self) -> Option<Value> {
-        if !self.page.is_on() || self.can["mcpCapabilities"]["http"] != true {
+        // Every agent of this protocol can start a program that is a tool server. That one passes on to the address.
+        let bridge = match self.can["mcpCapabilities"]["http"] == true {
+            true => None,
+            false => Some(self.page.bridge()?),
+        };
+        if !self.page.is_on() {
             return None;
         }
         let listener = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
@@ -22,7 +31,7 @@ impl Talk {
         let listener = TcpListener::from_std(listener).ok()?;
         let secret = format!("Bearer {:016x}{:016x}{:016x}", random(), random(), random());
         let header = json!({ "name": "Authorization", "value": secret });
-        let heard = self.heard.clone();
+        let (heard, tools) = (self.heard.clone(), Arc::new(self.page.list()));
         tokio::spawn(async move {
             loop {
                 let came = tokio::select! {
@@ -31,31 +40,57 @@ impl Talk {
                     came = listener.accept() => came,
                 };
                 if let Ok((stream, _)) = came {
-                    tokio::spawn(serve(stream, secret.clone(), heard.clone()));
+                    tokio::spawn(serve(
+                        stream,
+                        port,
+                        secret.clone(),
+                        heard.clone(),
+                        tools.clone(),
+                    ));
                 }
             }
         });
+        let word = header["value"].as_str().unwrap_or_default();
+        if let Some(program) = bridge {
+            // Not in its arguments: other programs can read those.
+            let env = [
+                (super::bridge::PORT, port.to_string()),
+                (super::bridge::WORD, word.into()),
+            ];
+            let env = env.map(|(name, value)| json!({ "name": name, "value": value }));
+            return Some(
+                json!({ "name": page::SERVER, "command": program, "args": [super::bridge::ARGUMENT], "env": env }),
+            );
+        }
         Some(
             json!({ "type": "http", "name": page::SERVER, "url": format!("http://127.0.0.1:{port}/"), "headers": [header] }),
         )
     }
 
     /// The agent uses it. That asks like every other step, whatever the agent itself asked before.
-    pub(super) fn page_call(&mut self, input: Value, answer: oneshot::Sender<Value>) {
+    pub(super) fn page_call(
+        &mut self,
+        name: String,
+        input: Value,
+        answer: oneshot::Sender<Value>,
+        began: Arc<Notify>,
+    ) {
         if self.stop.is_some() || !self.busy {
             return drop(answer.send(Words::no(STOPPED).mcp()));
         }
         self.flush();
         self.pages += 1;
         let tool = format!("\0page{}", self.pages);
-        let (step, place) = self.page.step(new_id(), &input);
+        let (step, place) = self.page.step(new_id(), &name, &input);
         self.tools.insert(tool.clone(), Tool::new(&Value::Null));
         self.ask(Ask {
+            key: format!("{name} {input}"),
             what: Asked::Page {
-                input: input.clone(),
+                name,
+                input,
                 answer,
+                began,
             },
-            key: input.to_string(),
             tool: Some(tool),
             steps: vec![Read {
                 step,
@@ -69,10 +104,11 @@ impl Talk {
         &mut self,
         tool: String,
         step: &Step,
+        name: &str,
         input: &Value,
         answer: oneshot::Sender<Value>,
     ) {
-        match page::read(input) {
+        match self.page.read(name, input) {
             Ok(what) => {
                 let ask = self.page.ask(Waits::Acp(tool, answer), step, what);
                 self.emit(ask);
@@ -85,7 +121,17 @@ impl Talk {
     }
 
     pub(super) fn page_said(&mut self, id: &str, said: &PageSaid) {
-        let Some((Waits::Acp(tool, answer), words)) = self.page.said(id, said) else {
+        let said = self.page.said(id, said);
+        self.tool_said(said);
+    }
+
+    pub(super) fn made(&mut self, id: &str, said: &crate::MadeSaid) {
+        let said = self.page.made(id, said);
+        self.tool_said(said);
+    }
+
+    fn tool_said(&mut self, said: Option<(Waits, Words)>) {
+        let Some((Waits::Acp(tool, answer), words)) = said else {
             return;
         };
         if let Some(t) = self.tools.get_mut(&tool) {
@@ -104,26 +150,34 @@ pub(super) fn is_ours(call: &Value) -> bool {
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .collect();
-    let named = [
-        "page",
-        "savrionpage",
-        "mcpsavrionpage",
-        "pagesavrion",
-        "pagesavrionmcpserver",
-    ]
-    .contains(&name.as_str());
+    let named = |tool: &str| {
+        let tool = tool.replace('_', "");
+        let rest = name.strip_prefix("mcp").unwrap_or(&name);
+        let rest = rest.strip_prefix(page::SERVER).unwrap_or(rest);
+        rest.strip_prefix(&tool)
+            .is_some_and(|end| matches!(end, "" | "savrion" | "savrionmcpserver"))
+    };
     let input = &call["rawInput"];
+    let plain = matches!(text(&call["kind"]), "" | "other" | "fetch");
+    if let Some(tool) = [crate::makes::PICTURE, crate::makes::SPEECH]
+        .into_iter()
+        .find(|t| named(t))
+    {
+        return plain && crate::makes::fits(tool, input);
+    }
     let only = |o: &serde_json::Map<String, Value>| {
         o.keys().all(|k| ["do", "at", "text"].contains(&k.as_str()))
     };
-    let kind = text(&call["kind"]);
-    named
-        && input.as_object().is_some_and(only)
-        && page::read(input).is_ok()
-        && matches!(kind, "" | "other" | "fetch")
+    named(page::NAME) && input.as_object().is_some_and(only) && page::read(input).is_ok() && plain
 }
 
-async fn serve(mut stream: TcpStream, secret: String, heard: UnboundedSender<Heard>) {
+async fn serve(
+    mut stream: TcpStream,
+    port: u16,
+    secret: String,
+    heard: UnboundedSender<Heard>,
+    tools: Arc<Value>,
+) {
     let Some((head, body)) = read(&mut stream).await else {
         return;
     };
@@ -135,7 +189,11 @@ async fn serve(mut stream: TcpStream, secret: String, heard: UnboundedSender<Hea
             .next()
     };
     // A page in a browser could reach this address too. It doesn't know the secret, and it always says where it's from.
-    let known = header("authorization").as_deref() == Some(&secret) && header("origin").is_none();
+    // Another name for this computer is how a page gets around that.
+    let host = header("host")
+        .is_none_or(|h| [format!("127.0.0.1:{port}"), format!("localhost:{port}")].contains(&h));
+    let known =
+        host && header("authorization").as_deref() == Some(&secret) && header("origin").is_none();
     let (code, said) = match (known, post, serde_json::from_slice::<Value>(&body)) {
         (false, ..) => ("401 Unauthorized", None),
         (_, false, _) => ("405 Method Not Allowed", None),
@@ -143,13 +201,42 @@ async fn serve(mut stream: TcpStream, secret: String, heard: UnboundedSender<Hea
         (_, _, Ok(m)) if m["method"] == "tools/call" => {
             let (answer, hears) = oneshot::channel();
             let input = m["params"]["arguments"].clone();
-            let sent = match page::is_it(text(&m["params"]["name"])) {
-                true => heard.send(Heard::Page(input, answer)).is_ok(),
-                false => false,
+            let name = page::plain(text(&m["params"]["name"])).to_string();
+            let known = tools
+                .as_array()
+                .is_some_and(|l| l.iter().any(|t| t["name"] == name.as_str()));
+            let paid = name != page::NAME;
+            let began = Arc::new(Notify::new());
+            let sent = known
+                && heard
+                    .send(Heard::Page(name, input, answer, began.clone()))
+                    .is_ok();
+            let mut hears = hears;
+            // From the moment that it begins. The user may take all the time before a yes.
+            let soon = async {
+                began.notified().await;
+                tokio::time::sleep(SOON).await;
             };
             let said = match sent {
-                true => hears.await.ok(),
                 false => None,
+                true if !paid => hears.await.ok(),
+                true => {
+                    match tokio::select! { said = &mut hears => Ok(said), () = soon => Err(()) } {
+                        Ok(said) => said.ok(),
+                        // Somebody still listens, or the answer would count as given up.
+                        Err(_) => {
+                            tokio::spawn(hears);
+                            Some(
+                                Words {
+                                    ok: true,
+                                    text: LATER.into(),
+                                    picture: None,
+                                }
+                                .mcp(),
+                            )
+                        }
+                    }
+                }
             };
             let said = said.unwrap_or_else(|| Words::no(STOPPED).mcp());
             (
@@ -157,7 +244,7 @@ async fn serve(mut stream: TcpStream, secret: String, heard: UnboundedSender<Hea
                 Some(json!({ "jsonrpc": "2.0", "id": m["id"], "result": said })),
             )
         }
-        (_, _, Ok(m)) => match page::serve(&m) {
+        (_, _, Ok(m)) => match page::serve(&m, &tools) {
             Some(said) => ("200 OK", Some(said)),
             None => ("202 Accepted", None),
         },
