@@ -1,5 +1,5 @@
 import { arrived, remove } from './beside'
-import { editingQueue } from './chat'
+import { editingQueue } from './chat-parts'
 import { saveBeforeMove, takeBackDraft } from './composer'
 import { Menu } from './kit/kit'
 import type { WinSaid } from './link'
