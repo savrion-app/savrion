@@ -2,7 +2,7 @@ import './side-shortcuts.css'
 import { appShortcut, selectMore } from './command'
 import { type KeyboardEvent as Key, memo, type MouseEvent as Click, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { dragChat, SideTop } from './frame'
-import { B, count, cx, Icon, Mark, Menu, type MenuItem } from './kit/kit'
+import { AgentLogo, B, count, cx, Icon, Mark, Menu, type MenuItem } from './kit/kit'
 import { Gauge } from './kit/gauge'
 import { Planet } from './kit/planet'
 import { OverviewNav } from './nav'
@@ -254,13 +254,17 @@ function Projects() {
 function Usage({ a }: { a: Seen }) {
   useUsageNow()
   const l = fullest(a), why = l ? null : unknownWhy(a), [, look] = useState(0)
-  if (!l && !why) return null
   const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
+  // Claude and Codex that can't answer yet keep their row, muted, with what to do next.
+  const off = a.kind !== 'claude' && a.kind !== 'codex' ? null : !a.found ? 'Not installed' : a.signed_in === false ? 'Sign in' : null
+  if (off) return <button type="button" onClick={() => go({ at: 'settings', page: 'agents' })} aria-label={`${name}, ${off === 'Sign in' ? 'signed out. Sign in' : 'not installed. Open agents'}`} className="nav use off" title={off === 'Sign in' ? 'Signed out' : 'Not installed on this computer'}>
+    <i className="use-mark"><AgentLogo a={a.kind} z={14} /></i><span title={name}>{name}</span><small>{off}</small></button>
+  if (!l && !why) return null
   if (!l) return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, usage not known. ${why}. Open usage`} className="nav use unknown" title={why!}>
-    <Gauge p={null} /><span title={name}>{name}</span><small>Not known</small></button>
+    <i className="use-mark"><Gauge p={null} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span><small>Not known</small></button>
   const u = limitNow(rateKey(a), l), details = usageTitle(a)
   return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} onPointerEnter={() => look((x) => x + 1)} aria-label={`${name}, ${u.short || u.line}. ${details}. Open usage`} className={cx('nav use', u.tone && 'tight')} title={details}>
-    <Gauge p={u.pct} /><span title={name}>{name}</span>{u.short && <>{' '}<small className="use-w">{u.short}</small></>}<small className="use-peek" aria-hidden>{usagePeek(l)}</small></button>
+    <i className="use-mark"><Gauge p={u.pct} z={22} /><AgentLogo a={a.kind} z={12} /></i><span title={name}>{name}</span>{u.short && <>{' '}<small className="use-w">{u.short}</small></>}<small className="use-peek" aria-hidden>{usagePeek(l)}</small></button>
 }
 /// Turns a little after every finished step, and brightens once when something is ready.
 function Horizon() {
