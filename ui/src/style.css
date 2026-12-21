@@ -74,6 +74,8 @@ hr { border: 0; height: 1px; background: var(--l2) }
 ::selection { background: color-mix(in srgb, var(--ion) 34%, transparent) }
 ::-webkit-scrollbar { width: 10px; height: 10px } ::-webkit-scrollbar-thumb { background: var(--bar); border-radius: calc(5px * var(--rad)); border: 3px solid transparent; background-clip: padding-box } ::-webkit-scrollbar-thumb:hover { background-color: var(--barh) } ::-webkit-scrollbar-corner { background: transparent }
 .i { flex: none; display: block }
+/* Bob's helmet, in the colours bob.ibm.com uses for each theme */
+[data-brand=bob] { --a: #BC93FD; --b: #4587FD } [data-theme=light] [data-brand=bob] { --a: #A16EFB; --b: #0E61FA }
 .gap { flex: 1 } .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .red, .red .i { color: var(--red) } .grn { color: var(--grn) } .vio { color: var(--vio) } .dim { color: var(--d) }
 /* Every scrolling part has its own solid ground. Without it a third of the frames is lost. */
