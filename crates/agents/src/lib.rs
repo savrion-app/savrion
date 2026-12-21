@@ -247,6 +247,14 @@ pub async fn check_one(kind: AgentKind, env: &[(String, String)]) -> AgentInfo {
     }
 }
 
+pub use codex::check_at as check_codex_at;
+/// The saved resets of a Codex plan.
+pub use codex::resets;
+/// Where Codex is on this computer.
+pub fn codex_program() -> Option<PathBuf> {
+    installed::find(AgentKind::Codex)
+}
+
 /// The oldest versions Savrion was tried with, and how the user updates: the program's own way, from its documentation.
 /// Change these together with the version the tests with the real programs run against.
 const OLDEST: [(AgentKind, [u32; 3], &str); 3] = [

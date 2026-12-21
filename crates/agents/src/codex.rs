@@ -3180,6 +3180,7 @@ fn empty_info() -> AgentInfo {
         models: vec![],
         subagent_models: vec![],
         limits: vec![],
+        resets: None,
         estimates: vec![],
         key: None,
         old: None,
@@ -3190,25 +3191,35 @@ fn empty_info() -> AgentInfo {
     }
 }
 
+/// A Codex that only answers questions about itself. It never starts a conversation.
+fn server(exe: &Path, env: &[(String, String)]) -> tokio::process::Command {
+    let mut c = command(exe);
+    c.arg("app-server")
+        .args(["-c", "features.plugins=false", "-c", "features.apps=false"])
+        // Newer ones don't start with "untrusted" in the user's own settings.
+        .args(["-c", "approval_policy=\"on-request\""])
+        .current_dir(std::env::temp_dir())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    crate::accounts::give(&mut c, env);
+    c
+}
+
 /// Version, sign in, models and limits. Never starts a conversation.
 pub async fn check(env: &[(String, String)]) -> AgentInfo {
+    match crate::installed::find(AgentKind::Codex) {
+        Some(exe) => check_at(&exe, env).await,
+        None => empty_info(),
+    }
+}
+
+/// The same with the program at this place.
+pub async fn check_at(exe: &Path, env: &[(String, String)]) -> AgentInfo {
     let mut info = empty_info();
-    let Some(exe) = crate::installed::find(AgentKind::Codex) else {
-        return info;
-    };
     info.found = true;
     let asks = async {
-        let mut c = command(exe);
-        c.arg("app-server")
-            .args(["-c", "features.plugins=false", "-c", "features.apps=false"])
-            // Newer ones don't start with "untrusted" in the user's own settings.
-            .args(["-c", "approval_policy=\"on-request\""])
-            .current_dir(std::env::temp_dir())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        crate::accounts::give(&mut c, env);
-        let mut child = c.spawn().ok()?;
+        let mut child = server(exe, env).spawn().ok()?;
         let _job = Job::new(&child).ok()?;
         let stdin = child.stdin.take()?;
         let lines = BufReader::new(child.stdout.take()?).lines();
@@ -3293,7 +3304,7 @@ async fn check_replies(
                         .extend(extra.drain(..).filter(|m| models.insert(m.id.clone())));
                 }
             }
-            _ => info.limits = limits(&answer),
+            _ => (info.limits, info.resets) = (limits(&answer), resets::saved(&answer)),
         }
     }
     Some(())
@@ -3342,6 +3353,8 @@ use helpers::stopped_helper;
 
 #[path = "codex_page.rs"]
 mod paged;
+#[path = "codex_resets.rs"]
+pub mod resets;
 #[path = "codex_told.rs"]
 mod told;
 use told::{Opening, crashed, is_compact, known_problem, signed_out};

@@ -443,6 +443,7 @@ pub fn unasked(kind: AgentKind, command: Option<String>, on: bool) -> AgentInfo 
         models: vec![],
         subagent_models: vec![],
         limits: vec![],
+        resets: None,
         estimates: vec![],
         key: None,
         old: None,

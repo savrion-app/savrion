@@ -189,9 +189,13 @@ impl Accounts {
                 .is_some_and(|a| a.found);
             asked.push(async move {
                 // The test engine starts no other program, and one that isn't there says nothing.
-                let info = match found && !fake && one.folder.is_dir() {
-                    true => Some(agents::check_one(one.agent, &env).await),
-                    false => None,
+                let there = found && one.folder.is_dir();
+                let info = match (fake, e.resets.pretend()) {
+                    (false, _) if there => Some(agents::check_one(one.agent, &env).await),
+                    (true, Some(exe)) if there && one.agent == AgentKind::Codex => {
+                        Some(agents::check_codex_at(exe, &env).await)
+                    }
+                    _ => None,
                 };
                 (one, info)
             });
@@ -211,6 +215,7 @@ impl Accounts {
             if let Some(info) = info {
                 (account.signed_in, account.models, account.limits) =
                     (info.signed_in, info.models, info.limits);
+                account.resets = info.resets;
             } else if e.fake {
                 (account.signed_in, account.limits) = (
                     Some(one.folder.join("signed-in").exists()),
@@ -222,8 +227,11 @@ impl Accounts {
                 if account.models.is_empty() {
                     account.models = old.models.clone();
                 }
+                if account.limits.is_empty() && account.signed_in != Some(false) {
+                    account.resets = old.resets.clone();
+                }
                 // A plan only tells it while the agent works.
-                if account.limits.is_empty() || e.fake {
+                if account.limits.is_empty() || e.fake && e.resets.pretend().is_none() {
                     account.limits = old.limits.clone();
                 }
             }
@@ -263,6 +271,7 @@ impl Accounts {
             signed_in: None,
             models: vec![],
             limits: vec![],
+            resets: None,
             same: one.same,
             has: e.plugins.has(one.agent, &one.other()),
             projects,
@@ -285,6 +294,7 @@ impl Accounts {
                         now.signed_in = old.signed_in;
                         now.models = std::mem::take(&mut old.models);
                         now.limits = std::mem::take(&mut old.limits);
+                        now.resets = old.resets.take();
                     } else if e.fake {
                         (now.signed_in, now.limits) = (Some(false), crate::pretend::limits(None));
                     }

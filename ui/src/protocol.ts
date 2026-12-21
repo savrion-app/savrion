@@ -18,6 +18,10 @@ ours: boolean,
  */
 signed_in: boolean | null, models: Array<Model>, limits: Array<Limit>, 
 /**
+ * See `AgentInfo::resets`.
+ */
+resets?: Resets | null, 
+/**
  * It gets the skills, plugins, rules and tool servers of the usual account, as far as that works.
  */
 same: boolean, has: AccountHas, 
@@ -88,6 +92,10 @@ signed_in: boolean | null, models: Array<Model>,
  * Verified defaults for new subagents on the usual account. Missing means unavailable.
  */
 subagent_models?: Array<string>, limits: Array<Limit>, 
+/**
+ * The saved resets of the usual account's plan. None: it has none, or its program doesn't say it.
+ */
+resets?: Resets | null, 
 /**
  * How long a turn of this user with this agent usually takes, per effort. Only an effort with enough turns of its
  * own is here: no estimate is better than a wrong one.
@@ -513,7 +521,7 @@ password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said
 /**
  * "": the usual one. 
  */
-account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> };
+account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "reset.look", "args": { agent: AgentKind, account: string, } } | { "cmd": "reset.use", "args": { agent: AgentKind, account: string, key: string, } } | { "cmd": "reset.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> };
 
 /**
  * All empty and not `soon`: nobody would notice.
@@ -1663,7 +1671,7 @@ export type Reply = { "is": "done" } | { "is": "project", project: Project, } | 
 /**
  * There are older ones. 
  */
-more: boolean, } | { "is": "text", text: string, } | { "is": "look", look: FileLook, } | { "is": "files", files: Array<FileChange>, state: string, } | { "is": "undo", undo: Undo, } | { "is": "calm", calm: Calm, } | { "is": "back", look: BackLook, } | { "is": "commit_draft", draft: CommitDraft, } | { "is": "lost", lost: Lost, } | { "is": "held", held: Array<Held>, } | { "is": "away", waits: boolean, } | { "is": "awake", awake: Awake, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "known", agents: Array<KnownAgent>, } | { "is": "checks", saved: CheckList | null, suggested: CheckList, } | { "is": "setup", setup: ProjectSetup, } | { "is": "tree", folder: string, entries: Array<TreeEntry>, } | { "is": "found", hits: Array<Hit>, fresh: boolean, } | { "is": "term", term: TermInfo, } | { "is": "auto", auto: Automation, } | { "is": "auto_runs", runs: Array<AutoRun>, 
+more: boolean, } | { "is": "text", text: string, } | { "is": "look", look: FileLook, } | { "is": "files", files: Array<FileChange>, state: string, } | { "is": "undo", undo: Undo, } | { "is": "calm", calm: Calm, } | { "is": "back", look: BackLook, } | { "is": "commit_draft", draft: CommitDraft, } | { "is": "lost", lost: Lost, } | { "is": "held", held: Array<Held>, } | { "is": "away", waits: boolean, } | { "is": "awake", awake: Awake, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "reset_offer", offer: ResetOffer | null, used: boolean, } | { "is": "reset_used", end: ResetEnd, limits: Array<Limit>, left: number | null, tasks: number, } | { "is": "known", agents: Array<KnownAgent>, } | { "is": "checks", saved: CheckList | null, suggested: CheckList, } | { "is": "setup", setup: ProjectSetup, } | { "is": "tree", folder: string, entries: Array<TreeEntry>, } | { "is": "found", hits: Array<Hit>, fresh: boolean, } | { "is": "term", term: TermInfo, } | { "is": "auto", auto: Automation, } | { "is": "auto_runs", runs: Array<AutoRun>, 
 /**
  * There are older ones. 
  */
@@ -1716,7 +1724,43 @@ password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said
 /**
  * "": the usual one. 
  */
-account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> });
+account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "reset.look", "args": { agent: AgentKind, account: string, } } | { "cmd": "reset.use", "args": { agent: AgentKind, account: string, key: string, } } | { "cmd": "reset.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> });
+
+export type ResetEnd = "used" | "already" | "nothing" | "gone" | "unsure";
+
+/**
+ * What was looked up this moment, for the question before one is used. The reply to `reset.look`.
+ */
+export type ResetOffer = { 
+/**
+ * Names this one use. Give it to `reset.use`: however often that is asked with the same key, one reset goes at most.
+ */
+key: string, agent: AgentKind, account: string, limits: Array<Limit>, count: number, 
+/**
+ * The one that goes, as far as the agent tells it: the first to expire.
+ */
+reset: SavedReset, 
+/**
+ * It was asked for before, and no answer came. This asks for that same one.
+ */
+again: boolean, };
+
+/**
+ * What one account has of them. Only there when it has any, or when `unsure`.
+ */
+export type Resets = { 
+/**
+ * How many can be used now, as the agent's own program says it.
+ */
+count: number, 
+/**
+ * Those it told more about, the first to expire first. It can be fewer than `count`, or none.
+ */
+list: Array<SavedReset>, 
+/**
+ * Savrion asked to use one and never heard whether that worked. Trying again asks for that same one.
+ */
+unsure: boolean, };
 
 export type Resources = { 
 /**
@@ -1755,6 +1799,16 @@ mine: boolean,
  * The sentence with the words, or a part of it.
  */
 text: string, };
+
+export type SavedReset = { 
+/**
+ * How its maker calls it and what it does, in the maker's own words.
+ */
+name: string | null, about: string | null, 
+/**
+ * Until when it can be used. None: it doesn't expire, or that isn't known (`dated` false).
+ */
+until: string | null, dated: boolean, };
 
 /**
  * The first message waits here until delivery or an explicit review.

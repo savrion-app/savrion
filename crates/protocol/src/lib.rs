@@ -52,6 +52,9 @@ pub use plugins::*;
 mod prompt;
 pub use prompt::*;
 
+mod resets;
+pub use resets::*;
+
 mod settings;
 pub use settings::*;
 
@@ -309,6 +312,8 @@ pub struct AgentInfo {
     /// Verified defaults for new subagents on the usual account. Missing means unavailable.
     #[serde(default, skip_serializing_if = "Vec::is_empty")] #[ts(as = "Option<Vec<String>>", optional)] pub subagent_models: Vec<String>,
     pub limits: Vec<Limit>,
+    /// The saved resets of the usual account's plan. None: it has none, or its program doesn't say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub resets: Option<Resets>,
     /// How long a turn of this user with this agent usually takes, per effort. Only an effort with enough turns of its
     /// own is here: no estimate is better than a wrong one.
     #[serde(default)] pub estimates: Vec<Estimate>,
@@ -949,6 +954,17 @@ pub enum Call {
     #[serde(rename = "account.wipe")] AccountWipe { agent: AgentKind, account: Id },
     /// What new tasks of this project use.
     #[serde(rename = "account.use")] AccountUse { project: Id, agent: AgentKind, account: Id },
+    /// Asks the agent's own program which resets this account has now, and how full its limits are. Uses nothing. The reply is
+    /// `ResetOffer`.
+    #[serde(rename = "reset.look")] ResetLook { agent: AgentKind, account: Id },
+    /// Uses the reset of that offer. Only on the user's own yes: nothing in the engine asks for this by itself, and programs of an agent
+    /// can't connect. It can't be undone. The reply is `ResetUsed`.
+    #[serde(rename = "reset.use")] ResetUse { agent: AgentKind, account: Id, key: Id },
+    /// The user comes back from the page where Claude's resets are used. Asks this agent once how full its limits are now, through
+    /// its own program, and lets go on what waited for one that isn't full anymore. Uses nothing. The reply is `Done`.
+    #[serde(rename = "reset.back")] ResetBack { agent: AgentKind, account: Id },
+    /// Only inside the engine: a reset started these limits of the task's agent again, so what waited for them goes on.
+    #[serde(skip)] #[ts(skip)] TaskLifted { task: Id, limits: Vec<String> },
     /// Makes or changes a limit on use. `used` and `more` in it mean nothing.
     #[serde(rename = "cap.set")] CapSet { cap: Cap },
     #[serde(rename = "cap.remove")] CapRemove { id: Id },
@@ -1020,6 +1036,10 @@ pub enum Reply {
     Away { waits: bool },
     Awake { awake: Awake },
     Agents { agents: Vec<AgentInfo> },
+    /// `offer` None: there is none to use. `used`: an earlier one that wasn't sure turns out to be used.
+    ResetOffer { offer: Option<ResetOffer>, used: bool },
+    /// `limits` and `left` as they are after it. `left` None: not known. `tasks`: how many go on because of it.
+    ResetUsed { end: ResetEnd, limits: Vec<Limit>, left: Option<u32>, tasks: u32 },
     Known { agents: Vec<KnownAgent> },
     Checks { saved: Option<CheckList>, suggested: CheckList },
     Setup { setup: ProjectSetup },

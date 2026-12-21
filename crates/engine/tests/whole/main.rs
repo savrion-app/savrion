@@ -36,6 +36,7 @@ mod plugins;
 mod programs;
 mod pulls;
 mod ready;
+mod resets;
 mod solving;
 mod stands;
 mod subagents;

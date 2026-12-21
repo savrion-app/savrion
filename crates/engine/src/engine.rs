@@ -61,6 +61,8 @@ pub struct Engine {
     pub accounts: crate::accounts::Accounts,
     /// Limits on use that the user set.
     pub caps: crate::caps::Caps,
+    /// Saved resets of a plan, and the ones that were asked for.
+    pub resets: crate::resets::Saved,
     /// OpenCode and the agents that the user added.
     pub own: crate::own_agents::OwnAgents,
     /// One complete refresh at a time. Within a refresh the agents still answer in parallel.
@@ -282,6 +284,7 @@ impl Engine {
             house: crate::house::House::open(data),
             accounts: crate::accounts::Accounts::open(data),
             caps: crate::caps::Caps::open(data, fake),
+            resets: crate::resets::Saved::open(data, fake),
             own: crate::own_agents::OwnAgents::open(data),
             agent_refresh: Default::default(),
             finder: Default::default(),
@@ -873,6 +876,7 @@ impl Engine {
             | TaskSolve { ref task, .. }
             | TaskSolveBack { ref task }
             | TaskClashes { ref task, .. }
+            | TaskLifted { ref task, .. }
             | TaskProgramStart { ref task, .. }
             | TaskProgramStop { ref task, .. }
             | TaskProgramForget { ref task, .. }
@@ -907,6 +911,9 @@ impl Engine {
             | AccountBack { .. }
             | AccountWipe { .. }
             | AccountUse { .. } => crate::accounts::call(self, call, to),
+            ResetLook { .. } | ResetUse { .. } | ResetBack { .. } => {
+                crate::resets::call(self, call, to)
+            }
             CapSet { cap } => self.later(to, move |e| e.caps.set(e, cap)),
             CapRemove { id } => self.later(to, move |e| e.caps.remove(e, &id)),
             PluginsRead { .. }
@@ -1199,6 +1206,7 @@ impl Engine {
                     models,
                     subagent_models: vec![],
                     limits: crate::pretend::now(&self.pretend),
+                    resets: None,
                     estimates: vec![],
                     key: None,
                     old: None,
@@ -1214,6 +1222,13 @@ impl Engine {
                 stand_in.version = Some("pretend".into());
                 stand_in.limits.clear();
                 agents.push(stand_in);
+            }
+            // The plan of a pretend Codex, when a test brings one.
+            if let Some(exe) = self.resets.pretend()
+                && let Some(codex) = agents.iter_mut().find(|a| a.kind == AgentKind::Codex)
+            {
+                let told = agents::check_codex_at(exe, &[]).await;
+                (codex.limits, codex.resets) = (told.limits, told.resets);
             }
             // The Claude and Codex stand-ins must not inherit the recorder's capability.
             agents[0].subagent_models = agents::subagent_models(AgentKind::Fake)
@@ -1242,6 +1257,7 @@ impl Engine {
             }
         }
         self.accounts.look(self, &mut agents, &known).await;
+        self.resets.mark(&mut agents);
         self.hub.checked_agents(&known, &mut agents);
         self.caps.show(self);
         agents
@@ -1845,8 +1861,11 @@ impl Engine {
 
 /// The task that a call is about.
 fn task_of(call: &Call) -> Option<Id> {
-    // These two never leave the engine, so they can't be written down.
-    if let Call::PullMerged { task, .. } | Call::TaskClashes { task, .. } = call {
+    // These never leave the engine, so they can't be written down.
+    if let Call::PullMerged { task, .. }
+    | Call::TaskClashes { task, .. }
+    | Call::TaskLifted { task, .. } = call
+    {
         return Some(task.clone());
     }
     let call = serde_json::to_value(call).ok()?;

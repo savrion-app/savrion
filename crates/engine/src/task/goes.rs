@@ -96,6 +96,22 @@ impl Worker {
         let _ = self.go_on();
     }
 
+    /// A saved reset started these limits again before their time. What waited for that goes on now, as the user set it.
+    pub(super) fn lifted(&mut self, limits: &[String]) {
+        let now = time::now();
+        if self.at_limit() && self.task.goes_on.is_some() {
+            // Already past, so it goes at once, or when what runs now is over.
+            let at = Some(time::ago(LATER));
+            self.task.goes_on = Some(GoesOn { at });
+        }
+        for q in &mut self.task.queue {
+            if q.limit.as_ref().is_some_and(|l| limits.contains(l)) {
+                (q.until, q.limit) = (Some(now.clone()), None);
+            }
+        }
+        let _ = self.publish();
+    }
+
     /// What another agent would be told now.
     pub(super) fn draft_handover(&self, to: Asker) {
         let (e, task, extra, ground) = (

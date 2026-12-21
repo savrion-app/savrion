@@ -28,6 +28,10 @@ pub fn settle(new: &mut AgentInfo, old: &AgentInfo) {
     if new.models.is_empty() {
         new.models = old.models.clone();
     }
+    // Without its limits it didn't say its saved resets either.
+    if new.limits.is_empty() && new.resets.is_none() && new.signed_in != Some(false) {
+        new.resets = old.resets.clone();
+    }
 }
 
 /// Each report can describe just one plan window. Keep other unexpired windows,
@@ -65,7 +69,12 @@ pub fn reconcile_limits(checked: &mut AgentInfo, before: &[AgentInfo], live: &[A
             .is_some_and(|a| !a.on || a.trouble.is_some());
     if unavailable || checked.signed_in == Some(false) {
         checked.limits.clear();
+        checked.resets = None;
     } else if let Some(now) = now {
+        // One was used during the check, or looked at since.
+        if old.is_some_and(|a| a.resets != now.resets) {
+            checked.resets = now.resets.clone();
+        }
         let prior = old.map_or(&[][..], |a| a.limits.as_slice());
         merge_limits(&mut checked.limits, &now.limits, Some(prior));
     }
@@ -73,10 +82,13 @@ pub fn reconcile_limits(checked: &mut AgentInfo, before: &[AgentInfo], live: &[A
         let same = |a: &&protocol::Account| a.id == account.id;
         if unavailable || account.signed_in == Some(false) {
             account.limits.clear();
+            account.resets = None;
         } else if let Some(current) = now.and_then(|a| a.accounts.iter().find(same)) {
-            let prior = old
-                .and_then(|a| a.accounts.iter().find(same))
-                .map_or(&[][..], |a| a.limits.as_slice());
+            let old = old.and_then(|a| a.accounts.iter().find(same));
+            if old.is_some_and(|a| a.resets != current.resets) {
+                account.resets = current.resets.clone();
+            }
+            let prior = old.map_or(&[][..], |a| a.limits.as_slice());
             merge_limits(&mut account.limits, &current.limits, Some(prior));
         }
     }
@@ -128,6 +140,7 @@ mod tests {
             models: models.iter().map(model).collect(),
             subagent_models: vec![],
             limits: vec![],
+            resets: None,
             estimates: vec![],
             key: None,
             old: None,
@@ -147,6 +160,7 @@ mod tests {
             signed_in: Some(true),
             models: vec![],
             limits: quota(used),
+            resets: None,
             same: false,
             has: Default::default(),
             projects: vec![],
@@ -380,6 +394,37 @@ mod tests {
             settle(&mut new, &old);
             assert!(new.version.is_none() && new.signed_in.is_none());
         }
+    }
+
+    #[test]
+    fn a_reset_used_during_a_check_stays_used() {
+        let saved = |count| {
+            Some(protocol::Resets {
+                count,
+                ..Default::default()
+            })
+        };
+        let mut before = info(Some("1.1"), Some(true), &["a"]);
+        before.accounts.push(account("work", 80.0));
+        (before.resets, before.accounts[0].resets) = (saved(2), saved(1));
+        let mut live = before.clone();
+        (live.resets, live.accounts[0].resets) = (saved(1), None);
+        // The check asked before the use, and is ready after it.
+        let mut checked = before.clone();
+        reconcile_limits(&mut checked, &[before.clone()], &[live]);
+        assert_eq!(
+            (checked.resets, checked.accounts.remove(0).resets),
+            (saved(1), None)
+        );
+        // Without a use, what the check found counts.
+        let mut checked = before.clone();
+        checked.resets = None;
+        reconcile_limits(&mut checked, &[before.clone()], &[before.clone()]);
+        assert_eq!(checked.resets, None);
+        // A check without an answer says nothing about them.
+        let mut silent = info(Some("1.1"), None, &[]);
+        settle(&mut silent, &before);
+        assert_eq!(silent.resets, saved(2));
     }
 
     #[test]
