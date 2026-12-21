@@ -128,9 +128,9 @@ const Block = memo(({ t }: { t: Token }): ReactNode => {
 
 // The Markdown reader comes in a file of its own, asked for right at the start. A chat only arrives after the engine answers,
 // so it's almost always there first. If not, the text shows as plain paragraphs for a moment.
-let reader: ((text: string) => Token[]) | null = null, readLive: ((text: string) => Token[]) | null = null
+let reader: ((text: string) => Token[]) | null = null, readOn: ((text: string) => Token[]) | null = null
 const sReader = new Signal()
-const load = (n: number): Promise<void> => import('./reader').then((m) => { reader = m.read; readLive = m.readLive; sReader.fire() }, () => (n ? new Promise<void>((r) => setTimeout(r, 1000)).then(() => load(n - 1)) : undefined))
+const load = (n: number): Promise<void> => import('./reader').then((m) => { reader = m.read; readOn = m.readOn; sReader.fire() }, () => (n ? new Promise<void>((r) => setTimeout(r, 1000)).then(() => load(n - 1)) : undefined))
 export const mdReady = load(3)
 const plainBlocks = (text: string) => text.split(/\n{2,}/).filter((p) => p.trim()).map((p) => ({ type: 'paragraph', raw: p, text: p, tokens: undefined }) as unknown as Token)
 export const blocks = (text: string): Token[] => { if (!reader) return plainBlocks(text); try { return reader(text).filter((t) => t.type !== 'space') } catch { return [{ type: 'paragraph', raw: text, text, tokens: undefined } as unknown as Token] } }
@@ -152,12 +152,14 @@ export function words(t: Token): string {
   }
 }
 
+/// While an answer arrives, only its end is read again (`readOn` in reader.ts).
+export const readLive = (text: string): Token[] => { if (!readOn) return blocks(text); try { return readOn(text).filter((t) => t.type !== 'space') } catch { return blocks(text) } }
 /// Text that is finished is read once. While it arrives it's read again, but only the last block is drawn again (see `Block`).
 const done = new Map<string, Token[]>()
 function read(text: string, live: boolean): Token[] {
   const had = done.get(text)
   if (had) return had
-  if (live && readLive) { try { return readLive(text) } catch { return [{ type: 'paragraph', raw: text, text, tokens: undefined } as unknown as Token] } }
+  if (live) return readLive(text)
   const t = blocks(text)
   if (!live && reader) { if (done.size > 400) done.delete(done.keys().next().value!); done.set(text, t) }
   return t

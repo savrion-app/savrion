@@ -178,9 +178,9 @@ export function panelWidth(least = PANEL) {
 const sideCss = () => `round(max(220rem, min(${ui.sideW === null ? 'min(296rem, max(236rem, 27vw))' : `${ui.sideW}rem`}, 100vw - 500rem)), 1rem)`
 // Only what changed is written: writing the same width again still makes the window look at every element (speedD).
 const shape = () => {
-  const r = document.documentElement, put = (k: string, v: string) => { if (r.style.getPropertyValue(k) !== v) r.style.setProperty(k, v) }, w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'
-  put('--k', String(scale())); put('--side', sideCss()); put('--side-k', String(sideWidth() / SIDE))
-  if (r.dataset.w !== w) r.dataset.w = w
+  const r = document.documentElement, put = (k: string, v: unknown) => { v += ''; if (r.style.getPropertyValue(k) !== v) r.style.setProperty(k, v as string) }, w = narrow() ? 'narrow' : medium() ? 'medium' : 'wide'
+  put('--k', scale()); put('--side', sideCss()); put('--side-k', sideWidth() / SIDE)
+  if (r.dataset.w != w) r.dataset.w = w
   r.toggleAttribute('data-tight', tight()); r.toggleAttribute('data-low', innerHeight / scale() < 340); r.toggleAttribute('data-short', innerHeight / scale() < 480)
 }
 shape()

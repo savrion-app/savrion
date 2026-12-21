@@ -1204,9 +1204,9 @@ test('where a task stands: the branch, how far behind, and whether it merges, on
   assert.deepEqual(merge({ github: { pull: 412, merged: false }, solve: { stage: 'found', into: 'fix', github: true } }), ['Would clash', 'warn'])
 })
 test('an answer that streams in is read the same as when it is whole, though only its end is read again', async () => {
-  const { CODES } = await load('demo-code.ts'), { readLive } = await load('reader.ts'), all = (t) => JSON.stringify(t, (k, v) => (k === 'links' ? undefined : v))
+  const { CODES } = await load('demo-code.ts'), all = (t) => JSON.stringify(t, (k, v) => (k === 'links' ? undefined : v))
   const texts = [...CODES, '> quote\n> more\nlazy\n\n- one\n- two\n\n  inside\n- three\n\nPara\n===\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```js\nconst x = 1\n```\n\ntext with [link][r] here\n\n[r]: https://x.test\n\nafter [r]\n',
     'Intro\n\n$$\na^2\n\nb^2\n$$\n\nThen \\[\nx = 1\n\ny\n\\]\n\nend $x^2$ ok\n\n<pre>\na\n\nb\n</pre>\n\ntail']
-  for (const text of texts) for (let n = 1; n <= text.length; n += 3) assert.equal(all(readLive(text.slice(0, n))), all(md.blocks(text.slice(0, n))), JSON.stringify(text.slice(0, n).slice(-60)))
+  for (const text of texts) for (let n = 1; n <= text.length; n += 3) assert.equal(all(md.readLive(text.slice(0, n))), all(md.blocks(text.slice(0, n))), JSON.stringify(text.slice(0, n).slice(-60)))
 })
 test('the test server closes', () => vite.close())

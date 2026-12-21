@@ -10,9 +10,8 @@ export const read = (text: string): Token[] => new Lexer({ gfm: true, tokenizer:
 /// While an answer arrives, only its end is read again: the blocks before the last two don't change by what comes after them.
 /// The last two, because the first line of a block that is still being written can decide whether it joins the one before.
 /// A text with a link defined in it is read whole, as other blocks can use that definition. A few answers can stream at once.
-/// It comes with the reader, so the first script stays small. When it throws, md.tsx shows the text as one paragraph.
 const streaming: { text: string; all: Token[] }[] = []
-export function readLive(text: string): Token[] {
+export function readOn(text: string): Token[] {
   const i = streaming.findIndex((x) => text.startsWith(x.text)), was = i >= 0 ? streaming.splice(i, 1)[0] : null
   let cut = was ? was.all.length : 0
   for (let n = 0; n < 2 && cut > 0;) if (was!.all[--cut].type !== 'space') n++
@@ -22,5 +21,5 @@ export function readLive(text: string): Token[] {
   // A link defined at the end can be used above it: then all is read again.
   const all = keep.length && tail.some((t) => t.type === 'def') ? read(text) : [...keep, ...tail]
   streaming.unshift({ text, all }); streaming.length = Math.min(streaming.length, 4)
-  return all.filter((t) => t.type !== 'space')
+  return all
 }
