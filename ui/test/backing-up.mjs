@@ -26,3 +26,10 @@ test('App calls every hook before it can return the backup screen', async () => 
   assert(hooks.every((at) => at < firstReturn), 'every hook comes before the first return')
   assert(body.indexOf('backingUp?.on') > Math.max(...hooks), 'the backup screen comes after the hooks')
 })
+
+test('the pretend backup is only in the recording, which the real app leaves out', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const at = new URL('../src/', import.meta.url), uses = readdirSync(at).filter((f) => /\.tsx?$/.test(f) && /demo-backup'|fromBackup/.test(readFileSync(new URL(f, at), 'utf8')))
+  assert.deepEqual(uses.sort(), ['demo-backup.ts', 'demo.ts'])
+  assert.match(readFileSync(new URL('link.ts', at), 'utf8'), /import\.meta\.env\.MODE === 'demo' \? import\('\.\/demo'\)/)
+})
