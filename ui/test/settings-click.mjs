@@ -194,7 +194,7 @@ try {
     await click('[aria-label^="How much it may decide"]'); await named('.menu .mi', 'Plan first')
     await named('.side > .nav', 'Back'); await wait(200); await click('.side > .nav', 0); await until(p, "document.querySelector('.start')", 'new task')
     // The permission is a shield in the composer now; its name is in the label.
-    const box = () => p.run("document.querySelector('.start .box').innerText + document.querySelector('.start').innerText + (document.querySelector('.start .perm')?.getAttribute('aria-label') ?? '')")
+    const box = () => p.run("document.querySelector('.start .box').innerText + document.querySelector('.start').innerText + (document.querySelector('.start [data-shot=pick]')?.getAttribute('aria-label') ?? '')")
     await click('[aria-label^=Folder]'); await named('.menu.projects .mi', 'tidepool'); assert.match(await box(), /GPT-6.2 Sol/); assert.match(await box(), /Plan first/)
     await click('[aria-label^=Folder]'); await named('.menu.projects .mi', 'docs-site'); assert.doesNotMatch(await box(), /Plan first/)
     did('new tasks of one project start with their own agent and mode, and others don’t')

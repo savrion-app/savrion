@@ -103,7 +103,7 @@ await withEdge(async (p) => {
   })
   await test('a command runs at once, and text that only looks like one is sent', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/plan'); await shows(); await p.key('Enter'); await gone(); assert.equal(await box(), '')
-    await until(p, `document.querySelector('.box [aria-label="Setting: Plan first"]')`, 'plan first is on')
+    await until(p, `document.querySelector('.box [aria-label$="Setting: Plan first"]')`, 'plan first is on')
     await type('/effort'); await shows(); await p.key('Enter'); await until(p, `document.querySelector('.menu.models')`, 'the models'); await p.key('Escape'); await wait(80); assert.ok(await inBox())
     await type('/clear'); await shows(); assert.match(await on(), /^New task/)
     await p.run(() => document.querySelector('.box textarea').select()); await type('/usr/bin is missing'); await wait(60); assert.equal(await p.run(() => document.querySelector('.pmt')), null)
@@ -477,8 +477,9 @@ await withEdge(async (p) => {
     await click('.saved [aria-label^="Delete"]'); await until(p, has('You have none yet'), 'empty'); await p.run(() => [...document.querySelectorAll('.toast button')].findLast((b) => b.innerText.startsWith('Undo')).click()); await until(p, `document.querySelectorAll('.saved-l input').length === 1`, 'back')
     await p.key('Escape'); await until(p, `!document.querySelector('.saved')`, 'closed')
   })
-  await test('the ring tells about the memory', async () => {
-    await open('?full&still&copies', 'Upgrade to Vite 8'); await press('.mem'); await until(p, has('Claude sums up the oldest part'), 'the card'); assert.ok(await p.run(() => document.querySelector('.pmt-mem').innerText.includes('48K')))
+  await test('the memory: no ring while there is room, one step away in the / menu', async () => {
+    await open('?full&still&copies', 'Upgrade to Vite 8'); assert.ok(!(await p.run(() => !!document.querySelector('.mem'))), 'no ring at 24%')
+    await press('.box textarea'); await p.type('/memory'); await until(p, has('Memory of this chat'), 'the / menu'); await p.key('Enter'); await until(p, has('Claude sums up the oldest part'), 'the card'); assert.ok(await p.run(() => document.querySelector('.pmt-mem').innerText.includes('48K')))
     await press('.mem'); await until(p, `!document.querySelector('.pmt-mem')`, 'closed by the ring too')
   })
   await test('the list stays in the window, also a small one, and in the large box', async () => {

@@ -635,14 +635,17 @@ export function Composer(p: Props) {
         <span className="gap" />
         {(long || full) && <B k="gho" icon="square-pen" lab={full ? 'Back to the small box, Esc' : 'Write in a larger box'} onClick={() => { shut.current.at = el.current?.selectionStart ?? rest.length; setFull(!full) }} />}
         {halts && some && <button type="button" className="esc" title="Stop, Esc" onClick={stop}>Esc stops</button>}
-        {/* One menu for model, effort and how much the agent may decide. The shield opens it at that last part. */}
+        {/* One menu for model, effort and how much the agent may decide. Its shortcut opens it at that last part. */}
         <span className={cx('drop pk', p.down && 'down')}>
-          <button type="button" className={cx('perm', mode === 'on_its_own' && 'full')} aria-haspopup="dialog" aria-expanded={open === 'mode'} data-opens={open === 'mode' ? 'on' : undefined} aria-label={`Setting: ${settingName[mode]}`} onPointerEnter={warmMenu} onFocus={warmMenu} title={`${settingName[mode]}. How much ${who} may decide`} onClick={() => setOpen(open === 'mode' ? null : 'mode')}><Icon n={icons[mode]} z={14} />{mode === 'on_its_own' && <span>{settingName[mode]}</span>}</button>
-          <Pick data-shot="pick" aria-haspopup="dialog" aria-expanded={open === 'model'} data-opens={open === 'model' ? 'on' : undefined} aria-label={`Model: ${two ? shown : model}`} onPointerEnter={warmMenu} onFocus={warmMenu} onClick={() => setOpen(open === 'model' ? null : 'model')}>{shown}</Pick>
+          {/* One button: how much the agent may decide (its shield, amber only for Full access), then model and effort. All of it is chosen in the menu. */}
+          <Pick data-shot="pick" className={cx(mode === 'on_its_own' && 'full')} lead={<span className="perm" aria-hidden><Icon n={icons[mode]} z={14} /></span>}
+            aria-haspopup="dialog" aria-expanded={open === 'model' || open === 'mode'} data-opens={open === 'model' || open === 'mode' ? 'on' : undefined} aria-label={`Model: ${two ? shown : model}. Setting: ${settingName[mode]}`}
+            title={`${settingName[mode]}. How much ${who} may decide`} onPointerEnter={warmMenu} onFocus={warmMenu} onClick={() => setOpen(open === 'model' || open === 'mode' ? null : 'model')}>{shown}</Pick>
           {/* It stays open for the effort, but typing and Enter already work in the box again. */}
           {(open === 'model' || open === 'mode') && <ModelMenu also={p.also} helpers={newTask ? [helper, setHelper] : undefined} value={p.value} fixed={p.fixed} accounts={p.accounts} mode={{ agent: who, task: p.task, page: open === 'mode' ? 'mode' : 'models' }} set={(c) => { p.set(c); if (c.model || c.setting) el.current?.focus() }} close={() => setOpen(null)} />}
         </span>
-        {p.context && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
+        {/* The memory of the chat shows here only once it matters. Before that it is one step away: / or +, Memory of this chat. */}
+        {p.context && (fullOf(p.context) >= 70 || open === 'memory') && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
         <SendButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? 'after_step' : 'now'); else if (halts) stop(); else el.current?.focus() }} />
       </div>
       </div>
@@ -650,11 +653,12 @@ export function Composer(p: Props) {
   )
   return <>{p.above}{full ? <Dialog close={() => { shut.current.at = el.current?.selectionStart ?? 0; setFull(false) }} label={p.label} className="write">{box}</Dialog> : box}{(p.lead || p.under) && <div className="box-u">{p.lead}{p.under}</div>}{open === 'saved' && lists && <lists.SavedPrompts close={() => setOpen(null)} />}</>
 }
-/// How full the memory of the chat is. The number shows on hover, and by itself once it starts to matter.
+const fullOf = (c: Context) => Math.min(100, Math.round((c.used / Math.max(1, c.max)) * 100))
+/// How full the memory of the chat is, with its number, once it starts to matter.
 const Fullness = ({ c, open, press }: { c: Context; open: boolean; press: () => void }) => {
-  const n = Math.min(100, Math.round((c.used / Math.max(1, c.max)) * 100))
+  const n = fullOf(c)
   const t = `${n}% of the chat’s memory is used. When it’s full, older messages are summed up`
-  return <button type="button" className={cx('mem', n >= 60 && 'shows')} aria-haspopup="dialog" aria-expanded={open} data-opens={open ? 'on' : undefined} aria-label={t} title={t} onClick={press}><Meter p={n} z={15} tone={n >= 85 ? 'soon' : ''} /><b>{n}%</b></button>
+  return <button type="button" className={cx('mem', n >= 70 && 'shows')} aria-haspopup="dialog" aria-expanded={open} data-opens={open ? 'on' : undefined} aria-label={t} title={t} onClick={press}><Meter p={n} z={15} tone={n >= 85 ? 'soon' : ''} /><b>{n}%</b></button>
 }
 export const escStops = () => { if (!justClosed()) act.stop?.() }
 

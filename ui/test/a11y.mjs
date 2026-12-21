@@ -71,7 +71,7 @@ const screens = [
   // Composer
   ['Composer + menu', '?full&still', async (p) => { await p.run(() => document.querySelector('.box textarea').focus()); await must(p, '[data-plus]'); await there(p, '[role=listbox]', 'prompt menu') }],
   ['Composer model menu', '?full&still', async (p) => { await must(p, '.box button[aria-label^="Model:"]'); await there(p, '.box [role=dialog], [role=dialog]', 'model menu') }],
-  ['Composer setting menu', '?full&still', async (p) => { await must(p, '.box button[aria-label^="Setting:"]'); await there(p, '.modes[role=dialog]', 'setting menu') }],
+  ['Composer setting menu', '?full&still', async (p) => { await must(p, '.box [data-shot=pick]'); await must(p, '.mode-r'); await there(p, '.modes[role=dialog]', 'setting menu') }],
   ['Composer slash', '?full&still', async (p) => { await p.run(() => document.querySelector('.box textarea').focus()); await p.type('/'); await there(p, '[role=listbox]', 'slash menu') }],
   ['Composer in a chat with a queue', '?full&still', (p) => task(p, 'Upgrade to Vite')],
   // Sidebar

@@ -55,7 +55,7 @@ await withEdge(async (p) => {
     await by('.first-m button', 'Ask me')
     await by('.b', 'Bring 1 project'); await until(p, has('61 chats are here'), 'they came'); assert.deepEqual((await asked('old.bring')).map((a) => a.keys), [['docs-site']])
     assert.equal((await asked('old.bring'))[0].setting, 'ask_me')
-    await until(p, `document.querySelector('[aria-label="Setting: Ask me"]')`, 'the first task respects the choice too')
+    await until(p, `document.querySelector('.box [aria-label$="Setting: Ask me"]')`, 'the first task respects the choice too')
     await open('empty&old'); await until(p, has('We found 14'), 'found'); await by('.b', 'Start empty'); await until(p, has('What do you want to work on?'), 'the first task')
     for (const q of ['empty', 'empty&oldbad']) { await open(q); await until(p, has('What do you want to work on?'), 'nothing to bring, so no such screen') }
   })

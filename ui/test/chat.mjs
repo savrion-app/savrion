@@ -243,7 +243,7 @@ await withEdge(async (p) => {
   await test('after a choice in a menu you can go on typing', async () => {
     for (const q of ['new', 'chat']) {
       await open('?full&still', q === 'chat' ? 'Where do' : null)
-      await press('[aria-label^=Setting]'); await press('.mode', 1); assert.ok(await inBox(), 'after the setting')
+      await press('[aria-label^=Model]'); await press('.mode-r'); await press('.mode', 1); assert.ok(await inBox(), 'after the setting')
       await press('[aria-label^=Model]'); await press('.model[role=option]', -1); assert.ok(await inBox(), 'after the model'); await p.type('x'); await wait(50); assert.equal(await p.run(() => !!document.querySelector('.models')), false); assert.equal(await box(), 'x')
       await press('[aria-label^=Model]'); await p.key('Escape'); await wait(50); assert.ok(await inBox(), 'after Esc')
       if (q === 'new') { await press('[aria-label^=Folder]'); await press('.mi', 1); await wait(50); assert.ok(await inBox(), 'after the project') }
@@ -274,8 +274,8 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.ns .b')].find((b) => b.innerText === 'Edit').click()); await until(p, `!document.querySelector('.me.unsent')`, 'out of the chat'); assert.equal(await box(), 'Please look again')
     assert.ok(!(await p.run(() => Object.keys(localStorage).some((k) => k.startsWith('notsent:') && localStorage.getItem(k) !== '[]'))), 'nothing left to keep')
     await p.run(() => { const t = document.querySelector('.box textarea'); t.focus(); t.select() }); await p.key('Backspace'); await until(p, `!document.querySelector('.box textarea').value`, 'box empty again')
-    const mode = () => p.run(() => document.querySelector('[aria-label^=Setting]').getAttribute('aria-label').slice(9)); const was = await mode()
-    await press('[aria-label^=Setting]'); await press('.mode', 2); assert.equal(await mode(), 'Ask me'); await wait(900); assert.equal(await mode(), was)
+    const mode = () => p.run(() => document.querySelector('.box [data-shot=pick]').getAttribute('aria-label').split('Setting: ')[1]); const was = await mode()
+    await press('[aria-label^=Model]'); await press('.mode-r'); await press('.mode', 2); assert.equal(await mode(), 'Ask me'); await wait(900); assert.equal(await mode(), was)
     await open('?full&refuse'); await p.type('A new one'); await p.key('Enter'); await wait(150); assert.equal(await p.run(() => document.querySelector('.bubble')?.textContent), 'A new one'); await until(p, `document.querySelector('.start .box')`, 'back'); await wait(80); assert.equal(await box(), 'A new one')
   })
   await test('one press is one press', async () => {
