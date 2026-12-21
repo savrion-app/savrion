@@ -35,7 +35,7 @@ jobs:
           test "$HOST" = github-hosted
           test "$(uname -m)" = x86_64
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends desktop-file-utils libssl-dev libxdo-dev \
+          sudo apt-get install --yes --no-install-recommends desktop-file-utils libssl-dev libxdo-dev xvfb xauth \
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustc -vV | grep -Fx 'host: x86_64-unknown-linux-gnu'
@@ -68,3 +68,64 @@ jobs:
             test -x "$stage/Savrion/$bin"
             cmp "target/release/$bin" "$stage/Savrion/$bin"
           done
+          echo "LINUX_APP=$stage/Savrion" >> "$GITHUB_ENV"
+      # A virtual X screen on the disposable runner, so nothing shows anywhere.
+      - name: Start the packaged desktop on a virtual screen with a pretend agent
+        if: runner.environment == 'github-hosted'
+        timeout-minutes: 4
+        run: |
+          xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24' python3 -I - <<'PY'
+          import fcntl, os, subprocess, tempfile, time
+          from pathlib import Path
+
+          binaries = Path(os.environ["LINUX_APP"])
+          with tempfile.TemporaryDirectory(prefix="sav-") as temp:
+              home = Path(temp)
+              data = home / "data"
+              data.mkdir(mode=0o700)
+              run = home / "run"
+              run.mkdir(mode=0o700)
+              env = dict(HOME=temp, TMPDIR=temp, PATH="/usr/bin:/bin:/usr/sbin:/sbin",
+                         DISPLAY=os.environ["DISPLAY"], XAUTHORITY=os.environ.get("XAUTHORITY", ""),
+                         XDG_RUNTIME_DIR=str(run), SAVRION_DATA=str(data), SAVRION_POS="-6000,60",
+                         GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+              log = home / "desktop.txt"
+              with log.open("wb") as out:
+                  settings = dict(cwd=temp, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
+                  proc = subprocess.Popen([binaries / "savrion", "--tray", "--fake"], **settings)
+                  try:
+                      until = time.monotonic() + 45
+                      while True:
+                          if proc.poll() is not None:
+                              raise SystemExit(f"Desktop exited before startup completed ({proc.returncode}).")
+                          if (data / "window.name").is_file() and (data / "engine.sock").is_socket():
+                              break
+                          if time.monotonic() >= until:
+                              raise SystemExit("Window creation or engine startup timed out.")
+                          time.sleep(0.25)
+                      time.sleep(4)
+                      if proc.poll() is not None or not (data / "engine.sock").is_socket():
+                          raise SystemExit("Window or engine closed during startup.")
+                      with (data / "engine.lock").open("rb") as lock:
+                          try:
+                              fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                          except BlockingIOError:
+                              pass
+                          else:
+                              raise SystemExit("The engine no longer holds its lock.")
+                      if (data / "engine.log").exists():
+                          raise SystemExit("The engine recorded an error.")
+                  finally:
+                      if proc.poll() is None:
+                          proc.terminate()
+                          try:
+                              proc.wait(timeout=8)
+                          except subprocess.TimeoutExpired:
+                              proc.kill()
+                              proc.wait(timeout=5)
+                      subprocess.run([binaries / "savrion-engine", "--stop"], cwd=temp, env=env,
+                                     stdin=subprocess.DEVNULL, check=False, timeout=30)
+                      # Only the window's own messages, from a fresh profile with a pretend agent.
+                      print(log.read_text(errors="replace")[-4000:])
+          print("The packaged desktop created its window and started its engine.")
+          PY

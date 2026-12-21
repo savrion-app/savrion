@@ -36,10 +36,10 @@ test('letters, dead keys, AltGr and paste still reach the composer', () => {
 test('other platforms keep Ctrl and ignore the system key', () => {
   for (const os of ['Win32', 'Linux x86_64']) {
     assert.equal(press('k', { ctrlKey: true }, os).ctrlKey, true)
-    assert.equal(toComposer(press('v', { ctrlKey: true }, os)), true)
+    assert.equal(toComposer(press('v', { ctrlKey: true }, os), os), true)
     const system = press('k', { metaKey: true }, os)
     assert.equal(system.ctrlKey, false)
-    assert.equal(toComposer(system), false)
+    assert.equal(toComposer(system, os), false)
   }
 })
 

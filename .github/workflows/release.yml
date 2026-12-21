@@ -7,6 +7,7 @@ name: Windows release build
 on:
   push:
     branches: [test/next]
+    tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
       twice:
@@ -14,8 +15,6 @@ on:
         description: Build a second time in another folder, and fail if the files differ
         required: false
         default: false
-  push:
-    tags: ['v*.*.*']
 
 permissions:
   contents: read

@@ -12,6 +12,8 @@ Object.assign(globalThis, {
   getComputedStyle: () => ({ fontSize: '13px' }), matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener: (n, f) => { heard[n] = f }, dispatchEvent() {}, requestAnimationFrame: (f) => setTimeout(f),
   KeyboardEvent: class { constructor(type, o) { Object.assign(this, o) } },
 })
+// The keys below are the ones on Windows and Linux. Node reports the system it runs on, so name it here.
+Object.defineProperty(globalThis, 'navigator', { value: { platform: 'Win32' }, configurable: true })
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
 const t = { ...await vite.ssrLoadModule('/src/theme.ts'), ...await vite.ssrLoadModule('/src/themeset.ts') }
 const glass = await vite.ssrLoadModule('/src/glass.ts')
@@ -97,7 +99,7 @@ test('keys get the name that is on them', () => {
   for (const [e, name] of [[key('m', { ctrlKey: true, shiftKey: true }), 'Ctrl Shift M'], [key('-', { ctrlKey: true }), 'Ctrl −'], [key('ArrowLeft', { altKey: true }), 'Alt ←'], [key('?', { shiftKey: true }), '?'], [key('!', { code: 'Digit1', ctrlKey: true, shiftKey: true }), 'Ctrl Shift 1'], [key('F7', { shiftKey: true }), 'Shift F7'], [key('Control', { ctrlKey: true }), '']]) assert.equal(t.pressedKeys(e), name)
 })
 test('keys that cannot work are refused, and the standard ones are not', () => {
-  assert.match(t.refused(by('new'), 'Ctrl C'), /Windows/); assert.match(t.refused(by('new'), 'Esc'), /fixed/); assert.match(t.refused(by('new'), 'Q'), /Ctrl or Alt/)
+  assert.match(t.refused(by('new'), 'Ctrl C'), /Windows/); assert.equal(t.refused(by('new'), 'Ctrl C', 'Linux x86_64'), 'Reserved shortcut (Ctrl C)'); assert.equal(t.refused(by('new'), 'Ctrl C', 'MacIntel'), 'Reserved shortcut (Cmd C)'); assert.match(t.refused(by('new'), 'Esc'), /fixed/); assert.match(t.refused(by('new'), 'Q'), /Ctrl or Alt/)
   assert.equal(t.refused(by('read'), 'Q'), null); assert.equal(t.refused(by('new'), 'Ctrl Q'), null)
   for (const s of t.shortcuts) { if (!s.fixed) assert.equal(t.refused(s, s.k), null, s.t); assert.deepEqual(t.sameKeys(s), [], s.t) }
 })

@@ -682,7 +682,7 @@ jobs:
           mv apps/desktop/src/bin "$probe/staged-source"
           echo "PROBE_DIR=$probe" >> "$GITHUB_ENV"
       - name: Verify storage isolation across five hidden Mac starts
-        if: inputs.run_hidden && runner.environment == 'github-hosted' && runner.os == 'macOS'
+        if: (inputs.run_hidden || github.event_name == 'push') && runner.environment == 'github-hosted' && runner.os == 'macOS'
         env:
           PROBE_HOST: ${{ runner.environment }}
           SAVRION_WEBKIT_PROBE: disposable
@@ -724,7 +724,7 @@ jobs:
           done
           echo "MAC_APP=$app" >> "$GITHUB_ENV"
       - name: Start the bundled desktop with a hidden window and pretend agent
-        if: inputs.run_hidden && runner.environment == 'github-hosted' && runner.os == 'macOS'
+        if: (inputs.run_hidden || github.event_name == 'push') && runner.environment == 'github-hosted' && runner.os == 'macOS'
         env:
           PROBE_HOST: ${{ runner.environment }}
           SAVRION_WEBKIT_PROBE: disposable

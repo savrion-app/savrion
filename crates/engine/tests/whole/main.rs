@@ -954,7 +954,10 @@ async fn the_send_id_comes_back_with_the_task() {
     let Ok(Reply::Task { task }) = w.ask(call).await else {
         panic!()
     };
-    assert_eq!((task.title.as_str(), task.send.as_deref()), ("Another name", Some("send-now")));
+    assert_eq!(
+        (task.title.as_str(), task.send.as_deref()),
+        ("Another name", Some("send-now"))
+    );
     drop((w, engine));
     let _engine = p.start("50");
     let w = p.window().await;
