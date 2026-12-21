@@ -200,7 +200,7 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 /* Weights: names of rows in --fw-2, every value and every name inside a table in --fw-1. */
 .set-page .tab-r b, .set-page .tab-r .much, .set-page .plan b, .mod-est b, .mod-go b, .model-page .mod-t .tab-r > span:first-child b, .old-n b, .held-w b, .set-page .ln > .val, .res-h b { font-weight: var(--fw-1) }
 .set-page .tab-r .much { color: var(--t) } .set-page .tab-r > span:not(.much) { color: var(--s) } .set-page .tab-r > span:first-child, .set-page .tab-r b { color: var(--t) }
-.set-page code, .allow code { font-weight: 350 }
+.set-page code, .allow code { font-weight: var(--fw-1) }
 /* Usage: each account the same: whose, what is used with one static bar, the other limits as words. */
 .set-page .plan { grid-template-columns: 140rem minmax(0, 1fr) 96rem; align-items: center }
 .plan-m { display: block } .plan-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--sp-3) } .plan-t small { font-size: var(--fs-1); color: var(--d) }
