@@ -546,6 +546,7 @@ function DayOne() {
   ]
   return (
     <div className="ov-one">
+      <header><h2>Nothing here yet</h2><p>Give an agent its first task. This page then shows what every task does, and which one needs you.</p></header>
       {full ? <B k="pri" onClick={() => go({ at: 'new', project: resume?.project ?? p?.id })}>{resume ? 'Continue your draft' : 'New task'}</B> :
       <Composer key="new" id="new" unavailable={!ready || !!missingModel} project={p?.id} draftWorks={p ? works ?? p.works ?? 'folder' : 'alone'} label={p ? `New task in ${p.name}` : 'New chat'} hint={p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} down set={(c) => { const n = { ...now, ...c }; if (c.agent) setPicked(true); setChoice(n); keep.set('choice', n); if (c.setting) choseMode(c.setting) }}
         lead={<FolderPick p={p} set={setPid} />}
