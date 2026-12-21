@@ -76,8 +76,9 @@
 @media (max-height: 640px) { .runit-pic { display: none } }
 @media (forced-colors: active) { .runit-b, .review-l .fcard.on { outline: 1px solid CanvasText } .runit-dot { background: CanvasText } }
 
-/* The list fades out above your comments, so a row cut at the edge reads as more below. */
-.review-l:has(> .review-dock) > .scroll { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent) }
+/* The list fades out above your comments, so a row cut at the edge reads as more below. When the files are few, your comments
+   and Run it follow right under them, as one list; when they are many, the files scroll and the comments keep their place. */
+.review-l:has(> .review-dock) > .scroll { flex: 0 1 auto; padding-bottom: var(--sp-3); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sp-3)), transparent) }
 /* In a small window the offer to set up checks is only its button: the code needs the room. */
 .checks-s .own-first { padding: 0 10px 8px 14px } .checks-s .own-first p { display: none }
 /* In a small window the two offers under the checks share one row. */
@@ -101,3 +102,5 @@
 .comment .seg { padding: 2px; border-radius: var(--rd-1); background: var(--h) } .comment .seg button { min-height: 22rem; padding: 0 var(--sp-2); border-radius: calc(var(--rd-1) - 2px); font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d) } .comment .seg button:hover { color: var(--t) } .comment .seg [aria-checked=true] { color: var(--t); font-weight: var(--fw-1) } .comment .seg [aria-checked=true]::before { background: var(--f) }
 /* Pressing a file presses its whole row, as in the sidebar. */
 .review-l .fcard-b:active { background: none } .review-l .fcard:has(> .fcard-b:active) { background: var(--f) }
+/* The programs that go on: a quiet row like the others, its Open and Stop as grey words. */
+.review-l .runs-s .run-l { min-height: 30rem; color: var(--s) } .review-l .runs-s .run-l > .i { color: var(--d) } .review-l .runs-s .run-l .run-t b { color: var(--s) } .review-l .runs-s .run-b .b { color: var(--d) } .review-l .runs-s .run-b .b:hover { color: var(--t) }
