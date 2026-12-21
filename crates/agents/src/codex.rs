@@ -70,8 +70,8 @@ const HARMLESS: &str = r#"prefix_rule(decision="prompt", pattern=[[
 ]])
 "#;
 
-/// Goes in front of the project's own AGENTS.md. The plain reads only pass without a question where `plain_read` knows
-/// the shell: PowerShell on Windows. Elsewhere Codex runs a POSIX shell, so the PowerShell names would only fail there.
+/// Goes in front of the project's own AGENTS.md. The plain reads are those that `plain_read` knows: PowerShell on Windows,
+/// a POSIX shell elsewhere, where the PowerShell names would only fail.
 const ADVICE: &str = if cfg!(windows) {
     "Commands start at the top of the project. Leave out `workdir`.\n\
 To look at files, run one plain Get-Content, Get-ChildItem, Select-String or rg per command, without variables. \
@@ -81,7 +81,8 @@ When a script still runs, call `wait` for it again, as often as needed. Never en
 it simpler because it takes long. If the user says no, you hear that.\n\n"
 } else {
     "Commands start at the top of the project. Leave out `workdir`.\n\
-To look at files, run one plain cat, ls, grep or rg per command, without variables.\n\
+To look at files, run one plain cat, ls, grep or rg per command, without variables. \
+The user then isn't asked each time.\n\
 The user is asked before most other steps, and can be away for hours. Such a step just takes longer: nothing is broken. \
 When a script still runs, call `wait` for it again, as often as needed. Never end it, do the same in another way or make \
 it simpler because it takes long. If the user says no, you hear that.\n\n"
@@ -123,8 +124,8 @@ const PLAN_FIRST: &str = if cfg!(windows) {
     "The user chose Plan first: change nothing and run no commands. Reading is fine, with one plain Get-Content, \
      Get-ChildItem, Select-String or rg per command. Then show your plan."
 } else {
-    // Off Windows no command counts as a plain read yet (see `plain_read`), so none can run in Plan first.
-    "The user chose Plan first: change nothing and run no commands. Then show your plan."
+    "The user chose Plan first: change nothing and run no commands. Reading is fine, with one plain cat, ls, grep or \
+     rg per command. Then show your plan."
 };
 const STOPPED: &str = "The user pressed Stop.";
 const GIVEN_UP: &str = "Codex gave this up before there was an answer, so it didn't happen.";
@@ -2679,10 +2680,10 @@ fn command_step(said: &str, root: &Path, cwd: &Path) -> (Step, crate::Place) {
 }
 
 /// Whether a command only reads one file or folder, and which. Such a step may run without a question, so everything
-/// that isn't completely plain is a command: variables, wildcards, several at once, and every letter PowerShell might
-/// see in another way than we do.
+/// that isn't completely plain is a command: variables, wildcards, several at once, and every letter the shell might
+/// see in another way than we do. PowerShell on Windows, a POSIX shell elsewhere.
 fn plain_read(said: &str) -> Option<Option<String>> {
-    if !cfg!(windows) || !said.bytes().all(|b| (b' '..=b'~').contains(&b)) {
+    if !said.bytes().all(|b| (b' '..=b'~').contains(&b)) {
         return None;
     }
     let mut words: Vec<(String, bool)> = vec![];
@@ -2696,11 +2697,17 @@ fn plain_read(said: &str) -> Option<Option<String>> {
                 if !(after.is_empty() || after.starts_with(' ')) || word.contains(['$', '`', '"']) {
                     return None;
                 }
+                // To a POSIX shell a backslash between double quotes takes away the next letter.
+                if !cfg!(windows) && word.contains('\\') {
+                    return None;
+                }
                 (word, after)
             }
             None => rest.split_at(rest.find(' ').unwrap_or(rest.len())),
         };
-        let plain = |c: char| c.is_ascii_alphanumeric() || "_-./\\:".contains(c);
+        // Outside quotes a POSIX shell takes a backslash away too.
+        let marks = if cfg!(windows) { "_-./\\:" } else { "_-./:" };
+        let plain = |c: char| c.is_ascii_alphanumeric() || marks.contains(c);
         if quote.is_none() && word != "|" && !word.chars().all(plain) {
             return None;
         }
@@ -2711,11 +2718,15 @@ fn plain_read(said: &str) -> Option<Option<String>> {
     if let Some(at) = words.iter().position(|w| w == &("|".into(), false)) {
         let tail = words.split_off(at);
         let tail: Vec<&str> = tail[1..].iter().map(|w| w.0.as_str()).collect();
-        let cut = |p: &[&str]| {
-            p.len() == 2 && ["-First", "-Last", "-Skip"].contains(&p[0]) && number(p[1])
-        };
-        let name = tail.first().is_some_and(|n| *n == "Select-Object");
-        if !name || tail.len() < 3 || !tail[1..].chunks(2).all(cut) {
+        if cfg!(windows) {
+            let cut = |p: &[&str]| {
+                p.len() == 2 && ["-First", "-Last", "-Skip"].contains(&p[0]) && number(p[1])
+            };
+            let name = tail.first().is_some_and(|n| *n == "Select-Object");
+            if !name || tail.len() < 3 || !tail[1..].chunks(2).all(cut) {
+                return None;
+            }
+        } else if !matches!(tail.as_slice(), ["head" | "tail", "-n", n] if number(n)) {
             return None;
         }
     }
@@ -2723,15 +2734,70 @@ fn plain_read(said: &str) -> Option<Option<String>> {
     let (name, false) = words.next()? else {
         return None;
     };
-    // Without a value, with a number, with a text. Then how many words come before the path, and if there must be one.
-    type Known = (
-        &'static [&'static str],
-        &'static [&'static str],
-        &'static [&'static str],
-        usize,
-        bool,
-    );
-    let (alone, numbers, texts, mut before, must): Known = match name.as_str() {
+    let (alone, numbers, texts, mut before, must) = if cfg!(windows) {
+        windows_reader(&name)?
+    } else {
+        posix_reader(&name)?
+    };
+    let paths = name != "rg" && !matches!(name.as_str(), "Get-Location" | "get-location" | "pwd");
+    let mut path = None;
+    let mut first = true;
+    while let Some((word, quoted)) = words.next() {
+        // For programs such as rg a quoted `-x` is an option too.
+        if word.starts_with('-') {
+            if quoted {
+                return None;
+            }
+            let word = word.as_str();
+            if word == "--files" {
+                before = 0;
+            }
+            if alone.contains(&word) {
+                continue;
+            }
+            let (value, quoted) = words.next()?;
+            if !quoted && value.starts_with('-') || value.is_empty() {
+                return None;
+            }
+            match word {
+                _ if numbers.contains(&word) && number(&value) => {}
+                "-Pattern" | "-e" if texts.contains(&word) && first => before = 0,
+                // These match names. With a folder in it they could leave the project.
+                "-Filter" | "-g" | "--glob" | "--include"
+                    if texts.contains(&word)
+                        && !value.contains(['/', '\\', ':'])
+                        && !value.contains("..") => {}
+                "-Path" | "-LiteralPath" if cfg!(windows) && paths && path.is_none() => {
+                    path = Some(value)
+                }
+                _ => return None,
+            }
+        } else if before > 0 {
+            before -= 1;
+            first = false;
+        } else if path.is_none()
+            && !matches!(name.as_str(), "Get-Location" | "get-location" | "pwd")
+        {
+            path = Some(word);
+        } else {
+            return None;
+        }
+    }
+    (before == 0 && (path.is_some() || !must) && path.as_deref() != Some("")).then_some(path)
+}
+
+/// Without a value, with a number, with a text. Then how many words come before the path, and if there must be one.
+type Known = (
+    &'static [&'static str],
+    &'static [&'static str],
+    &'static [&'static str],
+    usize,
+    bool,
+);
+
+/// The PowerShell commands that only read, as [`plain_read`] knows them.
+fn windows_reader(name: &str) -> Option<Known> {
+    Some(match name {
         "Get-Content" | "get-content" | "gc" | "cat" | "type" => (
             &["-Raw"],
             &["-TotalCount", "-Tail", "-Head", "-First"],
@@ -2776,50 +2842,57 @@ fn plain_read(said: &str) -> Option<Option<String>> {
             false,
         ),
         _ => return None,
-    };
-    let paths = name != "rg" && !matches!(name.as_str(), "Get-Location" | "get-location" | "pwd");
-    let mut path = None;
-    let mut first = true;
-    while let Some((word, quoted)) = words.next() {
-        // For programs such as rg a quoted `-x` is an option too.
-        if word.starts_with('-') {
-            if quoted {
-                return None;
-            }
-            let word = word.as_str();
-            if word == "--files" {
-                before = 0;
-            }
-            if alone.contains(&word) {
-                continue;
-            }
-            let (value, quoted) = words.next()?;
-            if !quoted && value.starts_with('-') || value.is_empty() {
-                return None;
-            }
-            match word {
-                _ if numbers.contains(&word) && number(&value) => {}
-                "-Pattern" if texts.contains(&word) && first => before = 0,
-                // These match names. With a folder in it they could leave the project.
-                "-Filter" | "-g" | "--glob"
-                    if texts.contains(&word)
-                        && !value.contains(['/', '\\', ':'])
-                        && !value.contains("..") => {}
-                "-Path" | "-LiteralPath" if paths && path.is_none() => path = Some(value),
-                _ => return None,
-            }
-        } else if before > 0 {
-            before -= 1;
-            first = false;
-        } else if path.is_none()
-            && !matches!(name.as_str(), "Get-Location" | "get-location" | "pwd")
-        {
-            path = Some(word);
-        } else {
-            return None;
-        }
-    }
-    (before == 0 && (path.is_some() || !must) && path.as_deref() != Some("")).then_some(path)
+    })
+}
+
+/// The same for a POSIX shell, on Linux and macOS.
+fn posix_reader(name: &str) -> Option<Known> {
+    Some(match name {
+        "cat" => (&["-n", "-b"], &[], &[], 0, true),
+        "head" | "tail" => (&[], &["-n", "-c"], &[], 0, true),
+        "wc" => (&["-l", "-w", "-c", "-m"], &[], &[], 0, true),
+        "ls" => (
+            &[
+                "-a", "-A", "-l", "-la", "-al", "-lh", "-lah", "-alh", "-1", "-R", "-F", "-h", "-d",
+            ],
+            &[],
+            &[],
+            0,
+            false,
+        ),
+        "grep" => (
+            &[
+                "-n", "-i", "-r", "-R", "-l", "-F", "-w", "-c", "-E", "-H", "-s", "-rn", "-nr",
+                "-ri", "-ir", "-in", "-ni", "-rni", "-rin",
+            ],
+            &["-A", "-B", "-C", "-m"],
+            &["-e", "--include"],
+            1,
+            false,
+        ),
+        "pwd" => (&[], &[], &[], 0, false),
+        "rg" => (
+            &[
+                "-n",
+                "-i",
+                "-S",
+                "-F",
+                "-w",
+                "-l",
+                "--files",
+                "--hidden",
+                "--line-number",
+                "--ignore-case",
+                "--fixed-strings",
+                "--no-heading",
+            ],
+            &["-A", "-B", "-C", "-m"],
+            &["-g", "--glob"],
+            1,
+            false,
+        ),
+        _ => return None,
+    })
 }
 
 fn number(word: &str) -> bool {
@@ -3638,6 +3711,72 @@ mod tests {
         assert!(Path::new(&s.file.unwrap()).is_absolute());
         let s = command_step("Get-Content x", &root, Path::new(r"\\192.0.2.1\share")).0;
         assert_eq!((s.kind, s.file), (StepKind::Command, None));
+    }
+
+    /// The same in the POSIX shell that Codex uses on Linux and macOS, so that Plan first can read there too.
+    #[test]
+    #[cfg(not(windows))]
+    fn only_completely_plain_posix_commands_count_as_reading() {
+        let (_dir, root) = project();
+        let kind = |said: &str| {
+            let s = command_step(said, &root, &root).0;
+            (s.kind, s.file)
+        };
+        for (said, file) in [
+            ("cat a.txt", "a.txt"),
+            ("cat -n 'src/b c.rs'", "src/b c.rs"),
+            ("head -n 20 a.txt", "a.txt"),
+            ("tail -n 5 a.txt", "a.txt"),
+            ("cat a.txt | head -n 5", "a.txt"),
+            ("wc -l a.txt", "a.txt"),
+            ("ls", "."),
+            ("ls -la src", "src"),
+            ("grep -rn 'fn main' src", "src"),
+            ("grep -n -e x a.txt", "a.txt"),
+            ("grep -r --include '*.rs' x src", "src"),
+            ("rg -n 'fn (main|x)' src", "src"),
+            ("rg --files", "."),
+            ("pwd", "."),
+        ] {
+            assert_eq!(kind(said), (StepKind::Read, Some(file.into())), "{said}");
+        }
+        for said in [
+            "cat a.txt; rm a.txt",
+            "cat a.txt && rm a.txt",
+            "cat a.txt | sh",
+            "cat a.txt | head -n 5 | sh",
+            "cat a.txt > b.txt",
+            "cat a.txt\nrm a.txt",
+            "cat $HOME/x",
+            "cat \"$(ls)\"",
+            "cat `ls`",
+            "cat ~/x",
+            "cat *.txt",
+            "cat a?.txt",
+            "cat a.txt b.txt",
+            "cat src\\a.txt",
+            "cat \"src\\a.txt\"",
+            "cat 'a'b",
+            "cat",
+            "cat a.txt &",
+            "cat a.txt #",
+            "tail -f a.txt",
+            "grep -f x a.txt",
+            "grep x a.txt --include '../*'",
+            "rg --pre calc x src",
+            "rg x a b",
+            "sed -n 1p a.txt",
+            "find . -delete",
+            "git status",
+            "Get-Content a.txt",
+            "pwd x",
+        ] {
+            assert_eq!(kind(said), (StepKind::Command, None), "{said}");
+        }
+        // Reading, but not something that can be judged.
+        for said in ["cat '../secret'", "cat 'a%b'"] {
+            assert_eq!(kind(said), (StepKind::Read, None), "{said}");
+        }
     }
 
     #[test]
