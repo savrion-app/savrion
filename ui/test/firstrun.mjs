@@ -275,7 +275,8 @@ await withEdge(async (p) => {
     for (const q of ['empty&signedout', 'empty&noagent', 'empty&noagent&stuck', 'empty&noagent&offline', 'empty&noclaude&codexout']) { await open(q); await until(p, () => document.querySelector('.fr-o'), q); assert.equal(await button(), 1, q) }
     await open('empty&signcode'); await press('.fr-a button', 'Sign in to Claude'); await until(p, () => document.querySelector('.sign-m'), 'signing in'); assert.equal(await button(), 1, 'while signing in')
     const alone = async (what) => {
-      await wait(300)
+      // It fades. On a busy computer that takes longer than its own time.
+      await until(p, () => [...document.querySelectorAll('.start-in, .chat-mid, .dock')].every((e) => +getComputedStyle(e).opacity === 0), `${what}: what lies under it is gone`); await wait(300)
       const r = await p.run(() => { const d = document.querySelector('.fr-d').getBoundingClientRect(), m = document.querySelector('.app > main').getBoundingClientRect(); return { off: Math.round((d.left + d.right) / 2 - (m.left + m.right) / 2), in: d.top >= 0 && d.bottom <= innerHeight, seen: [...document.querySelectorAll('.start-in, .chat-mid, .dock')].filter((e) => +getComputedStyle(e).opacity > 0).length, focus: document.querySelector('.fr-d').contains(document.activeElement) } })
       assert.deepEqual(r, { off: 0, in: true, seen: 0, focus: true }, what)
     }
@@ -287,7 +288,7 @@ await withEdge(async (p) => {
       assert.match(await p.run(() => document.activeElement.innerText), /What each needs/)
       await p.key('Escape'); await until(p, () => !document.querySelector('.fr-d'), 'closed'); await wait(300)
       assert.equal(await p.run(() => document.activeElement.innerText), 'Other agents', 'the keyboard is back on the button')
-      assert.equal(await p.run(() => getComputedStyle(document.querySelector('.start-in, .dock')).opacity), '1')
+      await until(p, () => getComputedStyle(document.querySelector('.start-in, .dock')).opacity === '1', 'all of it is back')
     }
   })
 
