@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { tell } from './ask'
 import { choseMode, firstMode } from './first'
 import { B, count, Icon } from './kit/kit'
-import { icons, modes } from './mode'
+import { modes } from './mode'
 import { modeWords } from './modemenu'
 import { Block, Line, More, roam, Switch } from './setkit'
 import { shown, shownName } from './shown'
@@ -57,7 +57,7 @@ export function Allowed() {
     <Block t="New tasks start on">
       <div className="seg big" role="radiogroup" title="A project can have its own, on its page. You can change it at each task" aria-label="How much an agent may decide" aria-describedby="permission-explainer" onKeyDown={roam}>
         {[...modes].reverse().map((m) => <button key={m} type="button" role="radio" aria-checked={m === mode} tabIndex={m === mode ? 0 : -1} onClick={() => { choseMode(m); setMode(m) }}>
-          <Icon n={icons[m]} z={14} />{settingName[m]}
+          {settingName[m]}
         </button>)}
       </div>
       <p id="permission-explainer" aria-live="polite" aria-atomic="true">

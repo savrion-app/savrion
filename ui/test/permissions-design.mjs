@@ -26,6 +26,7 @@ await withEdge(async p => {
         if (rect.top < strip.getBoundingClientRect().bottom || rect.bottom > innerHeight || warning.scrollWidth > warning.clientWidth + 1) return 'warning outside the visible area'
         return {
           overflow: page.scrollWidth > page.clientWidth + 1,
+          // Words only, like every other switch in Settings.
           icons: modes.filter(m => m.querySelector('svg')).length,
           // One row grammar on every settings page: a rule starts with its words, not a picture.
           rules: [...page.querySelectorAll('.allow')].every(row => row.innerText.trim() && !row.firstElementChild.matches('svg, .i')),
@@ -36,7 +37,7 @@ await withEdge(async p => {
           away: page.querySelector('[role=switch]').compareDocumentPosition(page.querySelector('.allow')) === Node.DOCUMENT_POSITION_PRECEDING,
         }
       })
-      assert.deepEqual(layout, { overflow: false, icons: 4, rules: true, fits: true, fills: true, warning: true, risks: true, away: true }, theme + ' ' + width + 'x' + height)
+      assert.deepEqual(layout, { overflow: false, icons: 0, rules: true, fits: true, fills: true, warning: true, risks: true, away: true }, theme + ' ' + width + 'x' + height)
     }
     await p.run(() => document.querySelector('.set-page [role=radio][aria-checked=true]').focus())
     await p.key('ArrowRight')

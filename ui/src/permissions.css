@@ -9,3 +9,5 @@
 .permissions .ln { flex-wrap: nowrap }
 @container set (width < 480rem) { .permissions .seg.big { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @container set (width < 260rem) { .permissions .seg.big { grid-template-columns: minmax(0, 1fr) } .permissions .ln { flex-wrap: wrap } }
+/* The same quiet switch as on every other page: words only, one fill for the chosen one. */
+.permissions .seg.big { border-radius: var(--rd-1) } .permissions .seg.big button { border-radius: calc(var(--rd-1) - 2px) }
