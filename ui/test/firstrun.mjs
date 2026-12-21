@@ -180,6 +180,20 @@ await withEdge(async (p) => {
     }
   })
 
+  // While it starts, the box for more is a draft like any other.
+  const more = () => p.run(() => document.querySelector('.box.waits textarea')?.value ?? null), starts = () => until(p, () => document.querySelector('.box.waits textarea'), 'it starts')
+  await test('typed while it starts: there again after another chat, and after the window restarts', async () => {
+    await open('empty&signedout&slowstart'); await asks(); await send('Make a page'); await waits(); await signsIn(); await starts(); await p.type('and make it')
+    await press('.side .nav', 'Overview'); await until(p, () => !!document.querySelector('.ov') && !document.querySelector('.box.waits'), 'Overview')
+    await press('.side .nav', 'New task'); await until(p, () => document.querySelector('.side-l .nav.task'), 'its row'); await press('.side-l .nav.task', 'Make a page'); await starts(); assert.equal(await more(), 'and make it', 'the words are still there')
+    await until(p, () => document.activeElement?.matches('.box.waits textarea'), 'the keyboard'); await p.type(' blue')
+    await until(p, () => document.querySelector('.chat .box:not(.waits) textarea'), 'the real chat', 9000); await until(p, () => document.querySelector('.chat .box textarea').value === 'and make it blue', 'all of it is in its box')
+    assert.equal((await asked('task.start')).length, 1)
+    // The window restarts in those seconds. This demo's engine then has no such task, so the words go with the message.
+    await open('empty&signedout&slowstart'); await send('Make a page'); await waits(); await signsIn(); await starts(); await p.type('and make it blue')
+    await p.open('?empty&signedout&keep', true); await until(p, has('Your message didn’t go'), 'it says so'); assert.equal((await bubble()).t, 'Make a page\nand make it blue'); assert.equal((await rows()).length, 1)
+  })
+
   await test('edited while waiting: it doesn’t go halfway, and goes as you left it', async () => {
     await open('empty&signedout'); await asks(); await send('Make a page'); await waits()
     await press('.fr-e button', 'Edit message'); await until(p, () => document.activeElement?.matches('.fr-ed textarea'), 'the editor')

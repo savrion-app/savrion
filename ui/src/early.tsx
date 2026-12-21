@@ -25,8 +25,8 @@ type Wait = {
   name?: string; pinned?: boolean; deleted?: string | null
   /// Being edited: what stands there now. It doesn't go meanwhile. Its text is kept like any other draft, so its row says so.
   edit?: string[] | null
-  /// It was given to the engine, and no answer came yet.
-  tried?: boolean
+  /// It was given to the engine, and no answer came yet. `began`: since when. `follow`: what you typed meanwhile, for the box of the real chat.
+  tried?: boolean; began?: string; follow?: string
   problem?: string
 }
 const key = 'early', draftKey = (w: Wait) => 'draft:' + w.id, s = new Signal()
@@ -34,8 +34,8 @@ const key = 'early', draftKey = (w: Wait) => 'draft:' + w.id, s = new Signal()
 let list = keep.get<Wait[]>(key, []).filter((w) => w && isEarly(w.id ?? '') && typeof w.text === 'string' && !w.deleted)
 const of = (id: Id | undefined) => list.find((w) => w.id === id)
 const save = () => keep.set(key, list.length ? list : null)
-/// The ones that start now, and what you type meanwhile.
-const going = new Map<Id, { at: string; follow: string; writing?: Promise<void>; end?: () => void }>()
+/// The ones that start now. `writing`: an input method still makes a word in the box.
+const going = new Map<Id, { writing?: Promise<void>; end?: () => void }>()
 /// The tasks they became, with the task of the engine while its chat is being read.
 const now = new Map<Id, Id>(), coming = new Map<Id, Task>()
 
@@ -48,7 +48,7 @@ export function titleOf(text: string, files: string[]) {
 }
 const taskOf = (w: Wait): Task => ({
   id: w.id, chat: w.id, project: w.project, title: w.name ?? titleOf(w.text, w.files), agent: w.agent, account: w.account, model: w.model, effort: w.effort, setting: w.setting,
-  state: going.has(w.id) ? 'starting' : w.problem ? 'failed' : 'stopped', since: going.get(w.id)?.at ?? w.at, created: w.at, problem: w.problem ? { kind: 'other', text: w.problem, detail: null } : null,
+  state: w.tried ? 'starting' : w.problem ? 'failed' : 'stopped', since: (w.tried && w.began) || w.at, created: w.at, problem: w.problem ? { kind: 'other', text: w.problem, detail: null } : null,
   lines: { files: 0, added: 0, removed: 0 }, question: null, queue: [], context: null, merge: null, seq: 0, now: null, deleted: w.deleted ?? null, checks: [], works: w.works, also: [], no_undo: [], subagents: 0, put: { pinned: !!w.pinned },
 })
 /// Draws it again, everywhere.
@@ -76,27 +76,30 @@ function check() {
     if (t) { void become(w, t); continue }
     if (coming.has(w.id) || going.has(w.id) || w.deleted || w.edit || w.problem) continue
     // The window closed while it started, and the engine has no such task.
-    if (w.tried) { change(w, { tried: false, problem: 'Savrion closed before it could start.' }); continue }
+    if (w.tried) { failed(w, 'Savrion closed before it could start.'); continue }
     const a = world.agents.find((x) => x.kind === w.agent), has = a && (!w.account || a.accounts?.some((x) => x.id === w.account))
     if (has && isReady(asAccount(a, w.account))) void start(w)
   }
+}
+/// What you typed meanwhile goes with it, so that nothing is lost.
+function failed(w: Wait, problem: string) {
+  const more = w.follow?.trim(); going.delete(w.id)
+  change(w, { tried: false, follow: undefined, ...(more && { text: `${w.text}\n${more}` }), problem })
 }
 async function start(w: Wait) {
   const a = asAccount(world.agents.find((x) => x.kind === w.agent)!, w.account)
   // Before the agent was there its models weren't known, so the usual one counts now.
   const m = modelOf(w.agent, w.model ?? agentPrefs.model[w.agent] ?? null, a.models) ?? (w.model ? undefined : modelOf(w.agent, null, a.models))
   if (w.model && !m) return void change(w, { problem: 'Its model isn’t available any more. Send it again to use the usual one.', model: null, effort: null })
-  going.set(w.id, { at: new Date().toISOString(), follow: '' })
-  change(w, { tried: true, model: m?.id ?? null, effort: w.effort && m?.efforts.includes(w.effort) ? w.effort : startEffort(w.agent, m) })
+  going.set(w.id, {})
+  change(w, { tried: true, began: new Date().toISOString(), model: m?.id ?? null, effort: w.effort && m?.efforts.includes(w.effort) ? w.effort : startEffort(w.agent, m) })
   let why: Problem | undefined
   const helper = w.helper && helperModels(w.agent, w.account).some((x) => x.id === w.helper) ? w.helper : null
   const r = await tell({ cmd: 'task.start', args: { ...(helper && { subagent_model: helper }), send: w.send, project: w.project, text: w.text, files: w.files, agent: w.agent, account: w.account, model: w.model, effort: w.effort, setting: w.setting, after_plan: w.after, works: w.works } }, undefined, (p) => { why = p })
   if (r?.is === 'task') return become(w, r.task)
   if (!list.includes(w) || coming.has(w.id)) return
-  // What you typed meanwhile goes with it, so that nothing is lost.
-  const more = going.get(w.id)?.follow.trim(); going.delete(w.id)
   // Without an answer it may have started all the same. Then its task comes, and takes its place.
-  change(w, { tried: false, ...(more && { text: `${w.text}\n${more}` }), problem: why && unanswered(why) ? 'Savrion restarted before it could start.' : why?.text ?? 'It couldn’t start.' })
+  failed(w, why && unanswered(why) ? 'Savrion restarted before it could start.' : why?.text ?? 'It couldn’t start.')
 }
 /// The engine has it: its task takes the place of the waiting one in the list and on the screen, in one go.
 async function become(w: Wait, t: Task) {
@@ -112,7 +115,7 @@ async function become(w: Wait, t: Task) {
     await Promise.race([read().catch(() => {}), new Promise((yes) => setTimeout(yes, 700))])
     await going.get(w.id)?.writing
   }
-  const real = coming.get(w.id)!, follow = going.get(w.id)?.follow
+  const real = coming.get(w.id)!, follow = w.follow
   coming.delete(w.id); going.delete(w.id); now.set(w.id, real.id); early.was.add(real.id)
   list = list.filter((x) => x !== w); save(); keep.set(draftKey(w), null)
   world.tasks.delete(w.id); world.tasks.set(real.id, w.name ? { ...real, title: w.name } : real)
@@ -158,12 +161,14 @@ check()
 
 export function Early({ id }: { id: Id }) {
   useSignal(s); useSignal(sWorld)
-  const w = of(id), g = going.get(id)
+  const w = of(id)
   // Only to where you type. A button would take the Enter that ended a rename, and begin the sign-in.
   useLayoutEffect(() => { act.focus = () => document.querySelector<HTMLElement>('.fr-w textarea')?.focus(); return () => { act.focus = undefined } }, [])
   if (!w) return <div className="chat"><div className="chat-mid loading" /></div>
-  if (g) return <Starting text={w.text} files={w.files} at={g.at} kind={w.agent} follow={{
-    write: (t) => { g.follow = t }, begin: () => { g.writing ??= new Promise((yes) => { g.end = yes }) }, end: () => { g.end?.(); g.writing = g.end = undefined },
+  const g = going.get(id)
+  // Kept at every key, like any other draft: also when you look elsewhere, and when the window closes.
+  if (w.tried) return <Starting key={id} text={w.text} files={w.files} at={w.began ?? w.at} kind={w.agent} kept={w.follow} follow={{
+    write: (t) => { w.follow = t; save() }, begin: () => { if (g) g.writing ??= new Promise((yes) => { g.end = yes }) }, end: () => { g?.end?.(); if (g) g.writing = g.end = undefined },
   }} />
   const use = (agent: AgentKind) => { change(w, { agent, account: accountOf(agent, w.project), model: null, effort: null, helper: undefined, problem: undefined }); check() }
   return <div className="chat" data-part="chat">
