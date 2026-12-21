@@ -35,5 +35,9 @@ await withEdge(async (p) => {
     await box('empty'); await settings('General'); assert.match(await text('.set-general'), /Open files in/); assert.doesNotMatch(await text('.set-general'), /Copies of the code/)
     await box('full'); await settings('General'); assert.match(await text('.set-general'), /Copies of the code\s+\d+ cop/)
   })
+  await part('project: about copies only when tasks work in one', async () => {
+    await box('full&justone&infolder'); await settings('tidepool'); assert.doesNotMatch(await text('.pro-page'), /Copies go to|Getting copies ready/)
+    await by('.pro-page [role=radio]', 'In a copy'); await until(p, `/Copies go to[\\s\\S]*Getting copies ready/.test(document.querySelector('.pro-page').innerText)`, 'both lines')
+  })
   assert.deepEqual(p.errors, [])
 })
