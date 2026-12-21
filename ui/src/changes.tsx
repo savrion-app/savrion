@@ -124,10 +124,12 @@ export function Fits({ task, state }: { task: Task; state: string | null }) {
   // One fact at rest: a warning if there is one, else the first. The others stay for screen readers, and all are in the tooltip.
   const warn = lines.findIndex((x) => x.tone === 'warn'), lead = warn >= 0 ? warn : other ? lines.length : 0, rest = (i: number) => (i === lead ? undefined : 'rest')
   const all = [...lines.map((x) => x.text + (x.see ? '. See how' : '')), other ? `Clashes with ${shown(other.title)}` : 'No clash with your other tasks', ...(pull !== null ? [`Pull request #${pull}`] : [])]
+  // The fact you see explains itself in its tooltip, and lists the others under it.
+  const tip = (i: number, own: string | undefined) => (i === lead ? [own, ...all.filter((_, k) => k !== i)].filter(Boolean).join('\n') : own)
   return <ul className="fits" aria-label="Does it fit" title={all.join('\n')}>
-    {lines.map((x, i) => <li key={x.icon + x.text} className={cx(x.tone, rest(i))}>{x.tone === 'warn' && <Mark s="warn" z={14} />}<span>{x.text}{x.see && <>. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></>}</span></li>)}
-    {other ? <li className={cx('warn', rest(lines.length))}><Mark s="warn" z={14} /><span>Clashes with <button type="button" title={other.title} onClick={() => openTask(other)}><bdi>{shown(other.title)}</bdi></button></span></li>
-      : <li className="ok rest"><span>No clash with your other tasks</span></li>}
+    {lines.map((x, i) => <li key={x.icon + x.text} className={cx(x.tone, rest(i))} title={tip(i, x.title)}>{x.tone === 'warn' && <Mark s="warn" z={14} />}<span>{x.text}{x.see && <>. <button type="button" onClick={() => go({ at: 'chat', task: task.id })}>See how</button></>}</span></li>)}
+    {other ? <li className={cx('warn', rest(lines.length))} title={tip(lines.length, undefined)}><Mark s="warn" z={14} /><span>Clashes with <button type="button" title={other.title} onClick={() => openTask(other)}><bdi>{shown(other.title)}</bdi></button></span></li>
+      : <li className="ok rest" title="Checked after every turn and every 30 seconds"><span>No clash with your other tasks</span></li>}
     {pull !== null && <li className="rest"><span><button type="button" onClick={() => go({ at: 'pull', project: task.project, number: pull })}>Pull request #{pull}</button>{state && (g!.state === state ? ' has everything' : ', with newer changes to push')}</span></li>}
   </ul>
 }
