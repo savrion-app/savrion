@@ -836,9 +836,10 @@ fn by_name(copy: &Path, command: &str) -> Option<String> {
         .split_whitespace()
         .skip_while(|w| w.eq_ignore_ascii_case("call"));
     let name = words.next().filter(|w| !w.contains(['/', '\\', '"']))?;
-    copy.join(name)
-        .is_file()
-        .then(|| format!("Write .\\{name} to run the file of the project."))
+    copy.join(name).is_file().then(|| {
+        let here = if cfg!(windows) { ".\\" } else { "./" };
+        format!("Write {here}{name} to run the file of the project.")
+    })
 }
 
 /// How many packages were installed, if the program says so: "added 612 packages in 9s", "Installed 12 packages".
