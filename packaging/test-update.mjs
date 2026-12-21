@@ -213,10 +213,11 @@ try {
   const refuses = async (m, want) => { mode = m; const u = await look(); assert.match(u.problem ?? '', want, m); assert.equal(u.ready, null); assert.deepEqual(kept(), ['state.json'], 'nothing is left of it') }
   await step('a list or a program that isn\'t signed by us is thrown away', async () => { for (const m of ['stranger', 'forged', 'changed']) await refuses(m, /wasn’t signed/) })
   await step('half a download, a full disk, no answer and an empty unsigned list', async () => { await refuses('half', /didn’t come in whole/); await refuses('huge', /not enough room/); await refuses('away', /no connection/); await refuses('empty', /wasn’t signed/) })
-  await step('a missing list means there is no update', async () => {
+  // Since 105a499 a check the user asked for says that it couldn't check, instead of nothing.
+  await step('a missing list means there is no update, and a check by hand says it couldn’t check', async () => {
     mode = 'missing-list'; asked.length = 0
     const u = await look()
-    assert.equal(u.ready, null); assert.equal(u.problem, null); assert.deepEqual(asked, ['/windows-x64.txt'])
+    assert.equal(u.ready, null); assert.match(u.problem ?? '', /couldn’t check for updates right now/); assert.deepEqual(asked, ['/windows-x64.txt'])
     assert.deepEqual(kept(), ['state.json'])
   })
   await step('a missing installer waits quietly and explains a manual check', async () => {
