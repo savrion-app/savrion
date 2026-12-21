@@ -86,6 +86,10 @@ async fn one(name: &str) -> Value {
             }
         }
     }
+    // Savrion itself judges whether the answer to a new chat means "sign in first".
+    if info.signed_in == Some(false) {
+        line["session"]["signIn"] = json!(true);
+    }
     let handshake = line["handshake"]["protocolVersion"] == 1;
     let session = line["session"]["ok"] == true || line["session"]["signIn"] == true;
     let trouble = info.acp.as_ref().and_then(|a| a.trouble.clone());
