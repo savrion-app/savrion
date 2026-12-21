@@ -15,8 +15,8 @@
 @keyframes upd-beat { 50% { scale: 1.35; opacity: .75 } }
 
 /* How far it is. Without a number it glides back and forth. */
-.upd-bar { position: relative; height: 4px; margin-top: 12px; max-width: 440rem; border-radius: 2px; background: var(--l2); overflow: hidden }
-.upd-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--upd-g); transition: width 300ms var(--ease) }
+.upd-bar { position: relative; height: 4px; margin-top: var(--sp-3); max-width: 440rem; border-radius: var(--rd-round); background: var(--l2); overflow: hidden }
+.upd-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--upd-g); transition: width var(--dur-2) var(--ease) }
 .upd-bar:not(.any) > i { background-size: 200% 100%; background-image: linear-gradient(90deg, #6A4FE8, #B49BFF, #6A4FE8); animation: upd-flow 1.8s linear infinite }
 .upd-bar.any > i { width: 34%; animation: upd-any 1.2s var(--ease) infinite alternate }
 @keyframes upd-flow { to { background-position: -200% 0 } }
@@ -26,23 +26,23 @@
 @media (prefers-reduced-motion: reduce) { .upd-bar.any > i { width: 100%; opacity: .45; transform: none } }
 
 /* What went wrong, on a shade of its own. The icon carries the colour; the words stay white and grey. */
-.upd-why { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; margin-top: 16px; padding: 12px 12px 12px 14px; border-radius: calc(10px * var(--rad)); background: color-mix(in srgb, var(--t) 5%, transparent); animation: rise 220ms var(--ease) }
+.upd-why { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-4); padding: var(--sp-3) var(--sp-3) var(--sp-3) 14px; border-radius: var(--rd-2); background: color-mix(in srgb, var(--t) 5%, transparent); animation: rise var(--dur-2) var(--ease) }
 .upd-why.upd-bare { grid-template-columns: auto minmax(0, 1fr) } .upd-why > .i { align-self: start; margin-top: 2px; color: var(--red) } .upd-why.calm > .i { color: var(--d) }
-.upd-why b { display: block; color: var(--t); font-weight: 600; line-height: 20rem } .upd-why p { margin: 2px 0 0; color: var(--s); font-size: 13rem; line-height: 19rem; overflow-wrap: anywhere; text-wrap: pretty }
+.upd-why b { display: block; color: var(--t); font-weight: var(--fw-2); line-height: var(--lh-2) } .upd-why p { margin: 2px 0 0; color: var(--s); font-size: var(--fs-2); line-height: 19rem; overflow-wrap: anywhere; text-wrap: pretty }
 @container (max-width: 420px) { .upd-why > .b { grid-column: 2 } }
-.upd-link { margin-left: -6px; padding: 0 7px; font-size: 12.5rem; font-weight: 500 }
+.upd-link { margin-left: -6px; padding: 0 7px; font-size: var(--fs-1); font-weight: var(--fw-2) }
 
 /* The line in the sidebar. */
 .nav.upd { min-height: 44rem; padding-block: 5px; text-align: left; color: var(--t); animation: rise 260ms var(--ease) } .nav.upd > :is(.i, .upd-orb, .ring) { width: 16rem; margin-inline: -4px } .nav.upd > .upd-orb { width: 24rem; height: 24rem; margin-inline: -4px } .nav.upd > .ring { flex: none; width: 16rem; margin-inline: 0 } .nav.upd > .ring .fill { stroke: var(--ion) }
-.nav.upd > span { line-height: 17rem } .nav.upd small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--s); font-size: 12rem } .nav.upd.upd-warn > .i { margin-inline: 0; color: var(--red) } .nav.upd.upd-calm > .i { margin-inline: 0; color: var(--d) }
+.nav.upd > span { line-height: 17rem } .nav.upd small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--s); font-size: var(--fs-1) } .nav.upd.upd-warn > .i { margin-inline: 0; color: var(--red) } .nav.upd.upd-calm > .i { margin-inline: 0; color: var(--d) }
 
 /* What is new. */
 .dialog.upd-d { width: 480rem; background: radial-gradient(120% 70% at 0% 0%, var(--upd-glow), transparent 60%), var(--pop); container-type: inline-size }
-.upd-d header { display: flex; align-items: center; gap: 14px } .upd-d header h2 { margin: 0 } .upd-d header p { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; margin: 1px 0 0; color: var(--s); font-size: 13rem }
-.upd-d ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 9px; max-height: 44vh; overflow: auto } .upd-d li { position: relative; padding-left: 18px; line-height: 21rem; overflow-wrap: anywhere; animation: rise 300ms var(--ease) backwards }
+.upd-d header { display: flex; align-items: center; gap: 14px } .upd-d header h2 { margin: 0 } .upd-d header p { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; margin: 1px 0 0; color: var(--s); font-size: var(--fs-2) }
+.upd-d ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 9px; max-height: 44vh; overflow: auto } .upd-d li { position: relative; padding-left: 18px; line-height: 21rem; overflow-wrap: anywhere; animation: rise var(--dur-2) var(--ease) backwards }
 .upd-d li:nth-child(2) { animation-delay: 40ms } .upd-d li:nth-child(3) { animation-delay: 80ms } .upd-d li:nth-child(n+4) { animation-delay: 120ms }
-.upd-d li::before { content: ''; position: absolute; left: 3px; top: 8rem; width: 6rem; height: 6rem; border-radius: 50%; background: var(--upd-g) }
-.dialog .upd-n { margin: 18px 0 0; color: var(--s); font-size: 13rem; line-height: 19rem; overflow-wrap: anywhere } .upd-d .upd-bar { max-width: none; margin-top: 18px } .upd-d .upd-bar + .upd-n { margin-top: 10px }
+.upd-d li::before { content: ''; position: absolute; left: 3px; top: 8rem; width: 6rem; height: 6rem; border-radius: var(--rd-round); background: var(--upd-g) }
+.dialog .upd-n { margin: 18px 0 0; color: var(--s); font-size: var(--fs-2); line-height: var(--lh-2); overflow-wrap: anywhere } .upd-d .upd-bar { max-width: none; margin-top: 18px } .upd-d .upd-bar + .upd-n { margin-top: 10px }
 
 /* Settings, General: which version, and how it goes. The first row of the page: the mark, the version, the next step on the right. */
 /* It reaches into the column's side room, so its ghost buttons line up with the rows below; the line under it stays in the column. */
