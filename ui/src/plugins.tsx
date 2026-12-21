@@ -43,7 +43,7 @@ type Act = {
 function ItemSwitch({ it, act, label }: { it: m.Item; act: Act; label?: string }) {
   const sw = m.switchable(it), on = m.itemOn(it), p = act.pending.get(it.key)
   if (!sw.length) return <span className="pl-no" />
-  return <span className={cx('pl-sw', act.pending.has(it.key) && 'wait')} aria-busy={act.pending.has(it.key) || undefined}>
+  return <span className={cx('pl-sw', act.pending.has(it.key) && 'wait')} aria-busy={act.pending.has(it.key) || undefined} title="Off: Savrion starts agents without it. Outside Savrion nothing changes.">
     <Switch label={label ?? `${shownName(it.name)}${act.project ? ` in ${act.where}` : ''}`} on={typeof p === 'boolean' ? p : on} set={(to) => act.turn(it.key, sw, to)} />
   </span>
 }
@@ -104,7 +104,7 @@ function Group({ k, list, act, all, more, total }: { k: PlugKind; list: m.Item[]
   const sorted = [...list.filter((x) => !m.unused(x)), ...list.filter(m.unused)], few = all || act.q || sorted.length <= FEW + 2 ? sorted : sorted.slice(0, FEW)
   const servers = list.filter((x) => x.kind === 'server' && m.switchable(x).length && m.itemOn(x) && x.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')))
   return <section className="pl-g" aria-label={m.kindWord[k][1]}>
-    <div className="pl-gh"><h2>{m.kindWord[k][1]}<small title={total > list.length ? `${total - list.length} more under Needs attention` : undefined}>{total}</small></h2><p>{notes[k]}</p>
+    <div className="pl-gh"><h2 title={notes[k]}>{m.kindWord[k][1]}<small title={total > list.length ? `${total - list.length} more under Needs attention` : undefined}>{total}</small></h2>
       {k === 'server' && <B k="gho" h={26} icon="refresh-cw" off={!servers.length || act.busy.size > 0} title="Starts each MCP server for a moment to see if it works" onClick={() => act.check(servers)}>{act.busy.size ? 'Checking' : 'Check all'}</B>}</div>
     <div role="list" aria-label={m.kindWord[k][1]}>{few.map((it, i) => <Row key={it.key} it={it} act={act} i={i} />)}</div>
     {few.length < sorted.length && <B k="gho" h={28} className="pl-more" icon="chevron-right" onClick={more}>All {sorted.length} {m.kindWord[k][2]}</B>}
@@ -149,7 +149,7 @@ function Discover({ offers, items, act, project }: { offers: Offer[]; items: m.I
     {yours ? <span className="pl-yours"><Icon n="check" z={14} />Yours</span> : <B k="gho" h={30} icon="plus" lab={`Add ${o.name}`} onClick={() => act.add(o.add)} />}
   </div> }
   return <section className="pl-disc" aria-label="Find more">
-    <div className="pl-dh"><h2>Find more</h2><span className="pl-demo">Example</span><p>Savrion can’t read a catalogue yet. This shows where one goes; the + is real and opens Add from a link.</p></div>
+    <div className="pl-dh"><h2>Find more</h2><p>A few suggestions to add.</p></div>
     {(['fits', 'popular'] as const).filter((g) => offers.some((o) => o.group === g)).map((g) => <div key={g}><h3>{g === 'fits' ? <>Fits {project}<small>Found in your code, on this computer</small></> : 'Popular'}</h3>
       <div className="pl-offers" role="list">{offers.filter((o) => o.group === g).map((o) => <Card key={o.name} o={o} />)}</div></div>)}
   </section>
@@ -369,13 +369,13 @@ export function Plugins({ item }: { item?: string }) {
         <label className={cx('pl-find', q && 'full')}><Icon n="search" z={16} /><input ref={find} type="text" aria-label="Search plugins" placeholder="Search skills, MCP servers and plugins" value={q} spellCheck={false} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } else if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector<HTMLElement>('.pl-screen .pl-open')?.focus() } }} />{q ? <B k="gho" h={24} icon="x" lab="Clear the search" onClick={() => { setQ(''); find.current?.focus() }} /> : <kbd>/</kbd>}</label>
         <span className="pl-tabs" role="tablist" aria-label="Show" onKeyDown={roam}>{tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>{t}<small>{counts[k]}</small></button>)}</span>
       </div>}
-      {items.length > 0 && !(f && !ofTab(tab).length) && <p className="pl-i">{project ? `What you switch here counts only in ${where}.` : 'Off means that Savrion starts an agent without it. Outside Savrion nothing changes.'}</p>}
+      {project && items.length > 0 && !(f && !ofTab(tab).length) && <p className="pl-i">What you switch here counts only in {where}.</p>}
       {project && items.some((x) => m.asks(x) && m.asks(x) !== 'no') && <div className="pl-ask" role="note"><Mark s="ask" /><span>{where} brings its own skills or MCP servers, and they wait for your yes.</span><B aria-haspopup="dialog" onClick={() => setLook(true)}>Look at them</B></div>}
       {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>{m.nameOf(t.agent)}: <code>{shownName(t.file)}</code> {t.why}</span></p>)}</div>}
       {!items.length && !page.trouble.length ? <Empty act={act} />
         : f && !ofTab(tab).length ? <NoHits q={q.trim()} tab={tab} act={act} clear={() => { setQ(''); find.current?.focus() }} everything={() => setTab('all')} />
           : <div key={`${tab} ${project}`} className="pl-list">
-            {attention.length > 0 && <section className="pl-g" aria-label="Needs attention"><div className="pl-gh"><h2>Needs attention<small>{attention.length}</small></h2><p>Open one to see what went wrong or how to sign in</p></div><div className="pl-cards" role="list">{attention.map((x) => <Attention key={x.key} it={x} act={act} />)}</div></section>}
+            {attention.length > 0 && <section className="pl-g" aria-label="Needs attention"><div className="pl-gh"><h2 title="Open one to see what went wrong or how to sign in">Needs attention<small>{attention.length}</small></h2></div><div className="pl-cards" role="list">{attention.map((x) => <Attention key={x.key} it={x} act={act} />)}</div></section>}
             {(tab === 'all' ? (['server', 'plugin', 'skill'] as PlugKind[]) : [tab]).map((k) => { const l = rest.filter((x) => x.kind === k); return l.length ? <Group key={k} k={k} list={l} total={ofTab(k).length} act={act} all={tab !== 'all'} more={() => { setTab(k); box.current?.scrollTo(0, 0) }} /> : tab === k && !attention.length && !f ? <NoneOfKind key={k} k={k} act={act} /> : null })}
           </div>}
       {(tab === 'all' || tab === 'server') && offers.some((o) => !f || `${o.name} ${o.about} ${o.reach}`.toLowerCase().includes(f)) && <Discover offers={offers.filter((o) => !f || `${o.name} ${o.about} ${o.reach}`.toLowerCase().includes(f))} items={items} act={act} project={project ? where : shownName(projects[0]?.name ?? 'this project')} />}
