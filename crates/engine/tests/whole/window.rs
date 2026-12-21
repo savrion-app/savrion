@@ -562,3 +562,15 @@ async fn data_of_a_newer_version_is_left_alone() {
         "what nobody here understands"
     );
 }
+
+/// The snapshot for Undo that a delete takes after its reply: one after the last turn. The chat also has the snapshot from
+/// before the first message, so any snapshot isn't enough.
+pub fn snapshot_after_the_turn(chat: &[Event]) -> bool {
+    chat.iter()
+        .rposition(|e| matches!(e.body, Body::TurnStopped { .. } | Body::TurnDone { .. }))
+        .is_some_and(|end| {
+            chat[end + 1..]
+                .iter()
+                .any(|e| matches!(e.body, Body::Snapshot { .. }))
+        })
+}

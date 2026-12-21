@@ -94,10 +94,7 @@ async fn deleted_tasks_let_go_of_their_chats_and_the_engine_still_ends_at_once()
             sleep(Duration::from_millis(50)).await;
         }
         let chat = w.chat(task).await;
-        assert!(
-            chat.iter().any(|e| matches!(e.body, Body::Snapshot { .. })),
-            "no snapshot"
-        );
+        assert!(snapshot_after_the_turn(&chat), "no snapshot");
     }
 
     // Many deletes, and Quit right after: the snapshots don't hold it up, and every delete counts.

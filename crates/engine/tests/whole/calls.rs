@@ -644,7 +644,7 @@ async fn delete_stops_the_agent_and_can_be_taken_back() {
     let began = Instant::now();
     let chat = loop {
         let chat = w.chat(&task).await;
-        if chat.iter().any(|e| matches!(e.body, Body::Snapshot { .. })) {
+        if snapshot_after_the_turn(&chat) {
             break chat;
         }
         assert!(began.elapsed() < Duration::from_secs(30), "no snapshot");
@@ -666,7 +666,17 @@ async fn delete_stops_the_agent_and_can_be_taken_back() {
     let _engine = p.start("50");
     let mut w = p.window().await;
     assert!(w.task(&task).deleted.is_some());
-    assert_eq!(w.chat(&task).await.len(), chat.len());
+    let again = w.chat(&task).await;
+    let bodies = |c: &[Event]| {
+        c.iter()
+            .map(|e| format!("{} {:?}", e.seq, e.body))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        bodies(&again),
+        bodies(&chat),
+        "the chat changed with the restart"
+    );
 
     w.ask(Call::TaskBringBack { task: task.clone() })
         .await
