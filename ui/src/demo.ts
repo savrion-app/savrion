@@ -4,6 +4,7 @@ import { lookAt } from './demo-files'
 import { allowedDemo, awayCalls, awayDemo } from './demo-allowed'
 import { computerDemo } from './demo-computer'
 import { clashDemo } from './demo-clash'
+import { standsDemo } from './demo-stands'
 import { runsDemo } from './demo-runs'
 import { updatesOf } from './demo-updates'
 import { demoSounds } from './demo-sounds'
@@ -61,7 +62,12 @@ const known: KnownAgent[] = ([
   ['kilo', 'Kilo Code CLI', 'kilo acp', 'yes', 'npm i -g @kilocode/cli'], ['duo', 'GitLab Duo CLI', 'duo acp', 'yes', null], ['auggie', 'Auggie', 'auggie --acp', 'unconfirmed', 'npm i -g @augmentcode/auggie'],
   ['droid', 'Factory Droid', 'droid exec --output-format acp', 'unconfirmed', 'npm i -g droid'], ['junie', 'Junie', 'junie --acp=true', 'unconfirmed', null], ['devin', 'Devin CLI', 'devin acp', 'unconfirmed', null],
   ['qoder', 'Qoder CLI', 'qoder --acp', 'unconfirmed', null], ['amp', 'Amp', 'amp-acp', 'unconfirmed', null], ['muse', 'Muse Code', 'muse acp', 'unconfirmed', null],
-] as const).map(([id, name, command, asks, get]) => ({ id, name, command, asks, get, found: !on('nofound') && ['copilot', 'qwen', 'grok'].includes(id), sign_in: `Sign in with ${name} itself first.`, link: 'https://agentclientprotocol.com/get-started/agents' }))
+  ['hermes', 'Hermes Agent', 'hermes acp', 'unconfirmed', null], ['interpreter', 'Open Interpreter', 'interpreter acp', 'yes', null], ['cortex', 'Cortex Code', 'cortex acp serve', 'yes', null],
+  ['poolside', 'Poolside', 'pool acp', 'yes', null], ['bob', 'IBM Bob', 'bob acp', 'unconfirmed', 'npm i -g @ibm/bob'], ['codebuddy', 'CodeBuddy Code', 'codebuddy --acp', 'unconfirmed', 'npm i -g @tencent-ai/codebuddy-code'],
+  ['minimax', 'MiniMax Code', 'mcode acp', 'unconfirmed', null], ['kimchi', 'Kimchi', 'kimchi --mode acp', 'unconfirmed', null], ['vtcode', 'VT Code', 'vtcode acp', 'unconfirmed', null],
+  ['stakpak', 'Stakpak', 'stakpak acp', 'unconfirmed', null], ['autohand', 'Autohand', 'autohand --acp', 'unconfirmed', null], ['corust', 'Corust Agent', 'corust-agent-acp', 'unconfirmed', null],
+  ['crow', 'crow-cli', 'crow-cli acp', 'unconfirmed', null], ['harn', 'Harn', 'harn serve acp', 'unconfirmed', null], ['aider', 'Aider', 'aider', 'no', 'uv tool install aider-chat'],
+] as const).map(([id, name, command, asks, get]) => ({ id, name, command, asks, get, found: !on('nofound') && ['copilot', 'qwen', 'grok', 'aider'].includes(id), sign_in: `Sign in with ${name} itself first.`, link: 'https://agentclientprotocol.com/get-started/agents' }))
 const presetOf = (command: string | null) => known.find((k) => k.command === command) ?? null
 const acp = (kind: AgentInfo['kind'], name: string, command: string | null, x: Partial<AgentInfo> = {}, of: Partial<NonNullable<AgentInfo['acp']>> = {}): AgentInfo => ({ kind, version: null, found: true, signed_in: null, limits: [], estimates: [], models: [], acp: { name, command, on: false, trouble: null, asks_first: command === null || presetOf(command)?.asks === 'yes', preset: presetOf(command)?.id ?? null, ...of }, ...x })
 const openOn = { version: '1.19.6', models: models([['default', 'Set in OpenCode', []], ['anthropic/sonnet', 'Sonnet 5.5 (anthropic)', ['low', 'medium', 'high']], ['openrouter/glm', 'GLM 5 (openrouter)', []]]) }
@@ -461,12 +467,22 @@ const suggestedChecks: CheckList = { checks: [{ kind: 'test', command: 'pnpm tes
 let ownChecks: CheckList | null = on('ownchecks') || on('slowchecks') ? { checks: [...suggestedChecks.checks, { kind: 'lint', command: 'pnpm lint --max-warnings 0' }], seconds: 600 } : null
 let signing: ((ok: boolean) => void) | null = null
 const chatsOf = chatsDemo({ world, on, events, task, project: (n, f) => project(n, f), ev: (t, b) => void ev(t, b), set, left: (left) => changes({ is: 'old_left', left }), wait })
+let restarted = false
 async function answer(r: Request): Promise<Reply> {
   const done: Reply = { is: 'done' }, t = 'args' in r && 'task' in r.args ? world.tasks.find((x) => x.id === (r.args as { task: string }).task) : undefined
   const no = (kind: Problem['kind'], text: string, detail: string | null = null) => { throw problem(kind, text, detail) }
   if ('args' in r && 'task' in r.args && r.args.task && !t) no('other', 'This task is gone')
+  // ?restartsaved and ?restartlost: the engine restarts during the first message that is sent. Saved: after it kept the message,
+  // and the new engine comes back with it. Lost: before, and the new engine isn't there yet. Either way no answer comes.
+  if ((on('restartsaved') || on('restartlost')) && !restarted && (r.cmd === 'task.send' || r.cmd === 'task.start')) {
+    restarted = true
+    if (on('restartsaved')) { await answer(r); await wait(300); setTimeout(() => send({ t: 'snapshot', snapshot: world }), 200) }
+    no('engine_restarted', 'Savrion’s engine was restarted before this was done. Try it again.')
+  }
+  // ?refuseonce: only the first message that is sent is refused.
+  if (on('refuseonce') && !restarted && r.cmd === 'task.send') { restarted = true; await wait(300); no('other', 'The disk is full, so this couldn’t be saved') }
   if (on('refuse') && (r.cmd === 'task.send' || r.cmd === 'queue.promote' || r.cmd === 'task.set' || r.cmd === 'task.start' || r.cmd === 'task.schedule' || r.cmd === 'queue.approve')) { await wait(600); no('other', 'The disk is full, so this couldn’t be saved') }
-  const auto = await computerOf(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? runsOf.answer(r, t) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
+  const auto = await computerOf(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? standsOf.answer(r, t) ?? runsOf.answer(r, t) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
   switch (r.cmd) {
     case 'hello': case 'engine.stop': return done
     case 'agents.check': return { is: 'agents', agents }
@@ -526,6 +542,8 @@ async function answer(r: Request): Promise<Reply> {
       }
       if (busy && run) run.stop = true
       setTimeout(() => void play(t!, message.text, message.files), busy ? 120 : 0)
+      // ?slowreply: the message is in the chat before the answer comes.
+      if (on('slowreply')) await wait(800)
       return done
     }
     case 'queue.edit': {
@@ -684,6 +702,7 @@ function week(at: string, crossed: boolean) {
 
 /// Tasks in your own folder, and chats without one.
 const clashOf = clashDemo({ on, world, set, ev, wait, says, me, send: (...c) => changes(...c), no: (kind, text, detail) => { throw problem(kind, text, detail ?? null) } })
+const standsOf = standsDemo({ on, world, set, wait, no: (kind, text) => { throw problem(kind, text, null) } })
 const accountsOf = accountsDemo({ on, wait, long, changes, world, agents, id, set, no: (text) => { throw problem('other', text, null) } }); world.caps = accountsOf.caps()
 const plugsOf = plugsDemo({ brought: accountsOf.brought, on, wait, long, changes, world, no: (text) => { throw problem('other', text, null) } })
 const backOf = backDemo({ on, events, files, tasks: () => world.tasks, wait, id, ev: (t, b) => void ev(t, b), set, put, add: (t) => { world.tasks.push(t); changes({ is: 'task', task: copyTask(t) }) }, stop: (t) => { const run = runs.get(t.id); if (run) run.stop = true } })
@@ -704,7 +723,7 @@ export function demo(): Link {
   // ?judged: enough finished tasks to compare two models, in Settings.
   if (on('judged')) { const one = world.tasks[0]; for (let i = 0; i < 74; i++) { const k = i % 3 ? 'claude' as const : 'codex' as const, good = i % (k === 'claude' ? 8 : 6) !== 1; world.tasks.push({ ...one, id: `judged${i}`, chat: `judged${i}`, agent: k, model: k === 'codex' ? 'gpt-6.2-sol' : i % 7 ? 'opus-5.5' : 'sonnet-5.5', title: `An earlier task ${i + 1}`, state: good ? 'merged' : 'ready', deleted: good && i % 2 ? null : new Date().toISOString(), since: new Date(Date.now() - i * 2e7).toISOString(), lines: { files: 2, added: 30, removed: 4 }, question: null, queue: [], now: null, checks: [{ kind: 'test', command: 'pnpm test', step: 's', ok: i % 5 !== 2, code: null }] as Task['checks'] }) } }
   if (on('nogit')) for (const p of world.projects) p.base = null
-  autosOf.fill(); githubOf.fill(); chatsOf.fill(); clashOf.fill(); runsOf.fill(); const web = webDemo(on, long); web.fill(world.tasks)
+  autosOf.fill(); githubOf.fill(); chatsOf.fill(); clashOf.fill(); standsOf.fill(); runsOf.fill(); const web = webDemo(on, long); web.fill(world.tasks)
   // The overview when nothing needs you.
   if (on('calm')) world.tasks = world.tasks.filter((t) => !['question', 'failed', 'ready'].includes(t.state))
   past = false

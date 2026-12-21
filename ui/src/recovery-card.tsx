@@ -4,7 +4,7 @@ import { draftDestination, draftState, giveBack } from './composer'
 import { AgentLogo, B, cx, Icon, Mark, Menu, type MenuItem, signOf } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { CopyB, copy as copyText } from './md'
-import { openSearch, search } from './nav'
+import { searchFor } from './nav'
 import { readSchedule } from './schedule-loader'
 import { type Copy, type Where as Place, addBack, answeredHere, notOnDisk, readNewAgain, recoveryList, removeCopy, unsure } from './start-recovery'
 import { agentName, elsewhere, modelOf, sAny, sWorld, useSignal, world } from './store'
@@ -108,14 +108,15 @@ function discard(c: Copy) {
 const starting = (c: Copy) => !answeredHere(c) && Date.parse(c.at ?? '') + LATE > Date.now()
 type Step = { t: string; icon: IconName; do: () => unknown }
 type Plan = { icon: IconName; title: string; why: string; main?: Step; more?: Step; live?: boolean }
-function plan(c: Copy, found: Task | null | undefined, target: Task | undefined): Plan {
+export function plan(c: Copy, found: Task | null | undefined, target: Task | undefined): Plan {
   const back: Step = { t: 'Put back in the box', icon: 'undo-2', do: () => putBack(c) }
   const open = (t: Task): Step => ({ t: 'Open task', icon: 'arrow-right', do: () => go({ at: 'chat', task: t.id }) })
   if (c.source) return { icon: 'paperclip', title: 'Attachment kept aside', why: c.source === 'Earlier draft' ? 'It belongs to an earlier draft. Check where it goes before you send it.' : 'The destination changed after you added it. Check where it goes before you send it.', main: back }
   if (c.unreadable) return { icon: 'clock', title: 'Earlier scheduled draft', why: 'Savrion couldn’t read all of it. The words it could read are kept here.', main: back }
   if (c.kind === 'edit') return { icon: 'pencil', title: 'Your edits, kept aside', why: 'Another window changed this draft. Your version is kept here.', main: back }
   if (c.kind === 'follow') {
-    if (!target) return { icon: 'message-square', title: 'Follow-up not sent', why: 'Its task is gone. Your words are kept here.', main: back }
+    // A deleted task has no message box: words added there would stay out of sight until it's brought back.
+    if (!target || target.deleted) return { icon: 'message-square', title: 'Follow-up not sent', why: target ? 'Its task is deleted. Your words are kept here.' : 'Its task is gone. Your words are kept here.', main: back }
     if (elsewhere(target.id)) return { icon: 'message-square', title: 'Follow-up not sent', why: 'Its task is open in another window. Add it there, or copy the words.', main: open(target) }
     return { icon: 'message-square', title: 'Follow-up not sent', why: 'Its task opened in another window before it went. Add it when you’re ready.',
       main: { t: 'Add to the task', icon: 'arrow-right', do: () => {
@@ -132,7 +133,7 @@ function plan(c: Copy, found: Task | null | undefined, target: Task | undefined)
   if (found === null && starting(c)) return { icon: 'clock', title: 'Still starting', why: `It may still be on its way to ${who}. Savrion checks again in a moment, so it isn’t sent twice.`, live: true }
   if (found === null) return { icon: 'arrow-up', title: 'Your message wasn’t sent', why: `No task started with it, so nothing reached ${who}. Put it back in the box to send it.`, main: back }
   // Searching finds the words in every chat, also in a task that was renamed since.
-  const look: Step = { t: 'Search your chats', icon: 'search', do: () => { search.text = firstLine(c).slice(0, 80); openSearch() } }
+  const look: Step = { t: 'Search your chats', icon: 'search', do: () => searchFor(firstLine(c).slice(0, 80)) }
   return { icon: 'arrow-up', title: 'Not confirmed as sent', why: 'Savrion can’t tell whether it went. Search your chats for it before you send it again.', main: c.text ? look : back, more: c.text ? back : undefined, live: true }
 }
 

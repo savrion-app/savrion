@@ -9,7 +9,7 @@ import { keyOf } from './theme'
 import { GetCodex, SignB, SignHow, SignMore } from './signs'
 import { agentName, agentPrefs, effortName, modelOf, settingName, useWorld } from './store'
 import type { AgentInfo, Effort } from './types'
-import { planNow, usageTitle } from './usage'
+import { planNow, usageTitle, useUsageNow } from './usage'
 
 const hints: Record<Effort, string> = { low: 'Quick, for small things', medium: 'Everyday work', high: 'Thinks before it edits', extra: 'Hard bugs, big changes', max: 'For the hardest work' }
 /// Effort as plain words in a row. Pointing at one says what it does; arrows move the choice.
@@ -33,6 +33,7 @@ const late = 'It can do a step without asking first. Undo works for the files of
 /// Above the models of an agent: its name, how much of its plan is used, and when that changes. Always there, so no model looks like another agent's.
 const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a).replace(/^./, (x) => x.toLowerCase()) : !u ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : u.line } }
 function PlanLine({ a, name }: { a: Seen; name?: string }) {
+  useUsageNow()
   const { u, words } = used(a)
   return <div className="plan-l" title={u ? usageTitle(a) : undefined}><span>{agentName(a.kind)}{name && `, ${name}`}</span>
     <small>{words}</small></div>

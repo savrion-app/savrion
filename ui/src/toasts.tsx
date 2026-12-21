@@ -49,7 +49,8 @@ export function Toast() {
     if (!toasts.isConnected) document.body.append(toasts)
     if (!now.length && !done.length && !told.length && !world.waits.length) return
     const place = () => {
-      const on = document.querySelector('.col.on'), home = [...slots].find((s) => s.isConnected && (!on || on.contains(s)))
+      const on = document.querySelector('.col.on'), home = [...slots].find((s) => s.isConnected && s.getClientRects().length > 0 && (!on || on.contains(s)))
+      // A low window has no slot (style.css): the message box needs all of the height, and the words float above it.
       for (const s of slots) if (s !== home) s.style.height = '0px'
       if (home) {
         if (toasts.parentElement !== home) { home.append(toasts); toasts.removeAttribute('style') }

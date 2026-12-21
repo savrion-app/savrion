@@ -58,6 +58,23 @@ pub fn newer(data: &Path, mine: u64, version: &str) -> Option<String> {
 /// window shows what it says.
 pub const WAITS: &str = "backup-needed.txt";
 
+/// The engine writes this while it backs up the data, again every `BUSY_EVERY`, and removes it after. Meanwhile the
+/// window waits for the outcome instead of saying that the engine doesn't answer.
+pub const BUSY: &str = "backing-up.txt";
+#[allow(dead_code, reason = "only the engine writes it")]
+pub const BUSY_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Whether the engine backs up the data now: it wrote `BUSY` a short while ago. One that stopped halfway leaves an old
+/// file, and then this is false again.
+#[allow(dead_code, reason = "only the window reads it")]
+pub fn backing_up(data: &Path) -> bool {
+    std::fs::metadata(data.join(BUSY))
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|at| at.elapsed().ok())
+        .is_some_and(|age| age < BUSY_EVERY * 4)
+}
+
 /// The format of the saved data, when this version would change it. Nothing saved yet: nothing to change.
 #[allow(dead_code, reason = "the window only reads")]
 pub fn older(data: &Path, mine: u64) -> Option<u64> {

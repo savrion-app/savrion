@@ -120,7 +120,7 @@ function Compare() {
         <li className="ln"><span>3</span><span className="ln-t"><b>Compare after {FEW} each</b><span>Then you see how often each model’s work was kept. Nothing decided in the last {period}.</span></span></li>
       </ol>}
     {short.length > 0 && all.length > 0 && <div className="mod-soon" aria-label="Before a fair comparison">
-      {short.map((m) => <div key={m.key} className={`mod-go ${m.agent}`}><span><AgentLogo a={m.agent} z={16} /><b title={m.name}>{m.name}</b><small>{m.n} of {FEW} for a fair comparison</small></span>
+      {short.map((m) => <div key={m.key} className={`mod-go ${m.agent}`}><span><AgentLogo a={m.agent} z={16} /><b title={m.name}>{m.name}</b><small title={`${m.n} of ${FEW} for a fair comparison`}>{m.n} of {FEW} for a fair comparison</small></span>
         <i role="progressbar" aria-label={`${m.name}: ${m.n} of ${FEW}`} aria-valuemin={0} aria-valuemax={FEW} aria-valuenow={m.n} style={{ '--at': m.n / FEW } as object} />
         <small>{FEW - m.n === 1 ? '1 more task' : `${FEW - m.n} more tasks`}</small></div>)}
     </div>}

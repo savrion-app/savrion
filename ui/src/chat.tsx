@@ -1,6 +1,6 @@
 import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SetupCard } from './setup-open'
-import { type Asking, canUndo, doingOf, HaltCard, inline, NextStep, partOf, QuestionCard, tell, useGiven, useLeft, useOnce } from './ask'
+import { type Asking, canUndo, doingOf, HaltCard, inline, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useLeft, useOnce } from './ask'
 import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon, Mark, Ring, took } from './kit/kit'
 import { Details, Panel, useOpened } from './panel'
@@ -166,7 +166,11 @@ function Open({ task }: { task: Task }) {
               let why: Problem | null = null
               const waits = !!hold || (when !== 'now' && (run || !!q)), off = chat.show(text, f, waits), shown = chat.mine.at(-1)!, r = await tell({ cmd: 'task.send', args: { task: task.id, text, files: f, when, until: hold?.until ?? null, limit: hold?.limit ?? null } }, undefined, hold ? undefined : (p) => { why = p })
               if (r) setTimeout(off, waits ? 400 : 5000)
-              else if (why) { const now = new Date().toISOString(); chat.unsent({ ...shown, waits: false, when, failed: { why: (why as Problem).text, tries: 1, last: now } }, shown); speak('Not sent. ' + (why as Problem).text); return true }
+              else if (why) {
+                // After a restart nobody can tell yet whether it arrived. The card says so, and looks before a Retry.
+                const no = why as Problem, unsure = unanswered(no), now = new Date().toISOString()
+                chat.unsent({ ...shown, waits: false, when, failed: { why: no.text, tries: 1, last: now, ...(unsure && { unsure }) } }, shown); speak(unsure ? 'Not confirmed as sent. Savrion restarted' : 'Not sent. ' + no.text); return true
+              }
               else off()
               return !!r
             }}

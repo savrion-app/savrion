@@ -97,6 +97,8 @@ pub struct Talk {
     first_mode: Option<String>,
     /// Choices we already asked for, so that one that doesn't work isn't asked again and again.
     tried: HashSet<(String, String)>,
+    /// The agent refused to go to this mode: why, as it said.
+    mode_refused: Option<(String, String)>,
     ready: bool,
     /// Until when it has to say something while it starts.
     patience: Duration,
@@ -311,6 +313,7 @@ impl Talk {
             modes: json!({}),
             first_mode: None,
             tried: HashSet::new(),
+            mode_refused: None,
             ready: false,
             patience,
             deadline: Some(Instant::now() + patience),
@@ -449,6 +452,11 @@ impl Talk {
         if !self.ready || self.busy || self.over.is_some() || plan {
             return;
         }
+        if (self.follow.is_some() || !self.queue.is_empty())
+            && let Some(why) = self.fails_open()
+        {
+            return self.wont_ask(why);
+        }
         let mut content = if let Some(words) = self.follow.take() {
             vec![json!({ "type": "text", "text": words })]
         } else if let Some((id, content)) = self.queue.pop_front() {
@@ -509,6 +517,7 @@ impl Talk {
         }
         self.effort = effort.or(self.effort);
         self.tried.clear();
+        self.mode_refused = None;
         if self.ready {
             // The next message waits until the agent took it.
             self.ready = self.busy;
@@ -699,7 +708,7 @@ impl Talk {
             What::Open { old } => self.not_opened(error, old),
             What::Choice { id, value, model } => {
                 if let Some(all) = r["configOptions"].as_array() {
-                    self.options = all.clone();
+                    self.new_options(all.clone());
                 }
                 if !error.is_null() && model {
                     let value = one_line(&value);
@@ -711,6 +720,9 @@ impl Talk {
                 }
                 if error.is_null() && id == MODE {
                     self.modes["currentModeId"] = value.clone().into();
+                }
+                if !error.is_null() && self.mode().is_some_and(|(m, ..)| m == id) {
+                    self.mode_refused = Some((value.clone(), detail(error)));
                 }
                 if error.is_null() && id == super::MODEL {
                     let ours = self.options.iter_mut().find(|o| o["id"] == super::MODEL);
@@ -825,6 +837,20 @@ impl Talk {
         self.choose();
     }
 
+    /// The agent's choices, as it tells them again. The models that it tells the older way (`\0model`) aren't among
+    /// them, so they're kept, with the model chosen last, as long as no choice of a model comes instead.
+    fn new_options(&mut self, all: Vec<Value>) {
+        let older = self
+            .options
+            .iter()
+            .find(|o| o["id"] == super::MODEL)
+            .cloned();
+        self.options = all;
+        if super::option(&self.options, "model").is_none() {
+            self.options.extend(older);
+        }
+    }
+
     /// The choice of a mode: its id, what it is now, and which there are, each with a name.
     fn mode(&self) -> Option<Mode> {
         if let Some(o) = super::option(&self.options, "mode") {
@@ -838,6 +864,44 @@ impl Talk {
             text(&self.modes["currentModeId"]).into(),
             all.collect(),
         ))
+    }
+
+    /// Under Ask me and Automatic: why the agent would do steps without asking first, as far as its mode tells. An agent
+    /// without modes, OpenCode (told to ask in its environment) and one in a mode that asks go on.
+    fn fails_open(&self) -> Option<String> {
+        if !matches!(self.setting, Setting::AskMe | Setting::Automatic)
+            || self.kind == AgentKind::OpenCode
+        {
+            return None;
+        }
+        if let Some((to, why)) = &self.mode_refused {
+            return Some(format!(
+                "It refused to switch to its mode “{}”: {why}",
+                one_line(to)
+            ));
+        }
+        let (_, now, all) = self.mode()?;
+        let name = all.iter().find(|(id, _)| *id == now).map_or("", |(_, n)| n);
+        skips_asking(&now, name).then(|| {
+            let shown = if name.is_empty() { &now } else { name };
+            format!(
+                "Its mode is “{}”, which doesn't ask first, and it has no mode that asks.",
+                one_line(shown)
+            )
+        })
+    }
+
+    /// Fails closed: nothing is sent to an agent that would do steps without asking while the user wants a question.
+    fn wont_ask(&mut self, detail: String) {
+        if matches!(self.kind, AgentKind::Acp(_)) {
+            super::saw_unasked(self.kind);
+        }
+        let words = format!(
+            "{} can't be set to ask before each step, so Savrion didn't send your message and nothing ran. Choose \
+             Full access to let it work without asking, or choose another agent.",
+            self.name
+        );
+        self.over = Some(Some(problem(ProblemKind::Other, &words, Some(detail))));
     }
 
     /// Asks for the first choice that isn't as the user wants it. One at a time: another model can bring other efforts.
@@ -936,9 +1000,15 @@ impl Talk {
             "plan" => self.todo(&u["entries"]),
             "available_commands_update" => self.skills(u),
             "config_option_update" => {
-                self.options = u["configOptions"].as_array().cloned().unwrap_or_default();
+                self.new_options(u["configOptions"].as_array().cloned().unwrap_or_default());
             }
             "current_mode_update" => self.modes["currentModeId"] = u["currentModeId"].clone(),
+            "current_model_update" => {
+                let older = self.options.iter_mut().find(|o| o["id"] == super::MODEL);
+                if let Some(o) = older {
+                    o["currentValue"] = u["currentModelId"].clone();
+                }
+            }
             "usage_update" => {
                 let n = |v: &Value| v.as_u64().unwrap_or(0).min(u32::MAX.into()) as u32;
                 let context = Context {
@@ -1661,6 +1731,103 @@ mod tests {
                 assert!(p.talk.over.is_none());
             }
         }
+    }
+
+    fn opened_in(p: &mut Probe, setting: Setting, now: &str, modes: &[&str]) {
+        p.talk.setting = setting;
+        let all: Vec<Value> = modes.iter().map(|m| json!({"id":m,"name":m})).collect();
+        p.reply(
+            "session/new",
+            json!({"result":{
+                "sessionId":"chat",
+                "modes":{"currentModeId":now,"availableModes":all}
+            }}),
+        );
+    }
+
+    #[test]
+    fn ask_me_fails_closed_when_the_agent_stays_in_a_mode_that_skips_asking() {
+        for setting in [Setting::AskMe, Setting::Automatic] {
+            // No mode that asks: nothing goes, and no switch is tried.
+            let mut p = Probe::new(None, json!({}));
+            opened_in(&mut p, setting, "yolo", &["yolo", "plan"]);
+            p.blocked("first");
+            let Some(Some(problem)) = &p.talk.over else {
+                unreachable!()
+            };
+            assert!(problem.text.contains("Full access") && problem.text.contains("another agent"));
+
+            // The switch to a mode that asks is refused: nothing goes either.
+            let mut p = Probe::new(None, json!({}));
+            opened_in(&mut p, setting, "yolo", &["default", "yolo"]);
+            p.reply(
+                "session/set_mode",
+                json!({"error":{"code":-32603,"message":"not now"}}),
+            );
+            p.blocked("first");
+        }
+    }
+
+    #[test]
+    fn ask_me_goes_on_with_an_agent_that_asks() {
+        for (now, modes, switch) in [
+            ("default", &["default", "yolo"][..], false),
+            ("code", &["code", "architect"][..], false),
+            ("yolo", &["default", "yolo"][..], true),
+        ] {
+            let mut p = Probe::new(None, json!({}));
+            opened_in(&mut p, Setting::AskMe, now, modes);
+            if switch {
+                p.reply("session/set_mode", json!({"result":{}}));
+            }
+            assert_eq!(p.wire.try_recv().unwrap()["method"], "session/prompt");
+            assert!(p.talk.over.is_none());
+        }
+        // Full access may stay in a mode that skips asking.
+        let mut p = Probe::new(None, json!({}));
+        opened_in(&mut p, Setting::OnItsOwn, "yolo", &["yolo"]);
+        assert_eq!(p.wire.try_recv().unwrap()["method"], "session/prompt");
+    }
+
+    #[test]
+    fn models_told_the_older_way_survive_new_options() {
+        let mode = |now: &str| {
+            json!([{"id":"mode","category":"mode","currentValue":now,
+                "options":[{"value":"default","name":"Default"},{"value":"yolo","name":"YOLO"}]}])
+        };
+        let mut p = Probe::new(None, json!({}));
+        p.talk.model = Some("big".into());
+        p.reply(
+            "session/new",
+            json!({"result":{
+                "sessionId":"chat",
+                "configOptions":mode("yolo"),
+                "models":{"currentModelId":"small","availableModels":[
+                    {"modelId":"small","name":"Small"},{"modelId":"big","name":"Big"}]}
+            }}),
+        );
+        // The mode first; its reply tells the options again, without the models.
+        p.reply(
+            "session/set_config_option",
+            json!({"result":{"configOptions":mode("default")}}),
+        );
+        let set = p.wire.try_recv().expect("the model is still set");
+        assert_eq!(
+            (set["method"].as_str(), set["params"]["modelId"].as_str()),
+            (Some("session/set_model"), Some("big"))
+        );
+        set_reply(&mut p, set, json!({"result":{}}));
+        assert_eq!(p.wire.try_recv().unwrap()["method"], "session/prompt");
+        let update = json!({"method":"session/update","params":{"sessionId":"chat",
+            "update":{"sessionUpdate":"config_option_update","configOptions":mode("default")}}});
+        p.talk.line(&update.to_string());
+        let model = super::super::option(&p.talk.options, "model").unwrap();
+        assert_eq!(model["currentValue"], "big");
+    }
+
+    fn set_reply(p: &mut Probe, request: Value, mut reply: Value) {
+        reply["id"] = request["id"].clone();
+        p.talk.line(&reply.to_string());
     }
 
     #[test]

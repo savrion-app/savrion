@@ -13,10 +13,17 @@ await withEdge(async (p) => {
   const still = () => p.run(() => [...document.querySelectorAll('.meter, .meter *, .gauge, .gauge *')].flatMap((e) => [...e.getAnimations()].filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity).map(() => e.className)))
   const settings = async (page) => {
     if (!(await p.run(() => !!document.querySelector('aside[aria-label="Settings"], .set-in')))) await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click())
-    await see('document.querySelector(".side-l .nav")')
+    await see(`[...document.querySelectorAll('.side-l .nav')].some((e) => e.innerText.trim() === ${JSON.stringify(page)})`, `${page} in the settings list`)
     await p.run((t) => [...document.querySelectorAll('.side-l .nav')].find((e) => e.innerText.trim() === t).click(), page)
   }
   await p.size(1366, 820)
+  // Every place reads one shared minute (usage.ts), but the test reads them one after another, and the forecast moves on with
+  // the clock: a minute that turns between two reads would change "out around". A stopped clock compares them to the minute.
+  const frozen = Date.now()
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const T = ${frozen}, Real = Date
+    globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [T])) } static now() { return T } }
+  }` })
 
   // A time on another day has its date in front ("21 Dec, 00:11"), as near midnight.
   for (const [query, codexShort, codexHead] of [

@@ -56,7 +56,7 @@ export function OverviewNav() {
   const at = useView().at, on = at === 'overview' || at === 'pulls' || at === 'issues' || at === 'pull', n = waitingTasks().length + world.clashes.filter((c) => !c.first).length
   return <>
     <button type="button" className="nav" onClick={openSearch}><Icon n="search" /><span>Search</span><small>{keyOf('search')}</small></button>
-    <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={toOverview}><OwnIcon n="overview" /><span>Overview</span>{n > 0 && <small className="ov-count" title={n > 99 ? `${n.toLocaleString('en')} need you` : undefined} aria-label={n === 1 ? '1 needs you' : `${n.toLocaleString('en')} need you`}>{n > 99 ? '99+' : n}</small>}</button>
+    <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={toOverview}><OwnIcon n="overview" /><span title="Overview">Overview</span>{n > 0 && <small className="ov-count" title={n > 99 ? `${n.toLocaleString('en')} need you` : undefined} aria-label={n === 1 ? '1 needs you' : `${n.toLocaleString('en')} need you`}>{n > 99 ? '99+' : n}</small>}</button>
     <AutosNav />
   </>
 }
@@ -65,7 +65,7 @@ export function OverviewNav() {
 function AutosNav() {
   useSignal(sAutos)
   const on = useView().at.startsWith('auto'), n = [...autos.values()].filter((a) => a.paused || (a.on && a.fails > 0)).length
-  return <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={() => go({ at: 'autos' })}><Icon n="zap" /><span>Automations</span>{n > 0 && <small className="ov-count au-bad"><Mark s="fail" z={13} />{n} failed</small>}</button>
+  return <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={() => go({ at: 'autos' })}><Icon n="zap" /><span title="Automations">Automations</span>{n > 0 && <small className="ov-count au-bad"><Mark s="fail" z={13} />{n} failed</small>}</button>
 }
 
 // ---------- Search: whether it's open, and the key for it, which work before its own file is read
@@ -77,6 +77,9 @@ export const search: { open: boolean; text?: string } = { open: false }
 export const toggle = (on: boolean) => { if (search.open === on) return; search.open = on; sSearch.fire() }
 /// A window with one chat has no search. The main one comes forward with it.
 export const openSearch = () => { if (mine) void shell()?.windows?.({ do: 'go', task: null, go: { search: true } }); else toggle(true) }
+/// Search with these words. When it is open already, they take the place of what is typed there. A window with one chat
+/// opens the main one's search, without the words, so they can't turn up there later.
+export const searchFor = (text: string) => { if (mine) return openSearch(); search.text = text; if (search.open) sSearch.fire(); else toggle(true) }
 /// Ctrl K, and which tasks you opened last. Belongs once in the window.
 export function searchKeys() {
   const key = (e: KeyboardEvent) => {

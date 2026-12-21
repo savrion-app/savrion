@@ -1,4 +1,5 @@
 // A sign-out or a removed account can leave every selected ID unchanged while Enter waits.
+// On the first start (firstrun) a signed-out agent is a row of the agent list (.fr-r) instead of the warning line.
 import assert from 'node:assert/strict'
 import { until, withEdge } from './edge.mjs'
 
@@ -100,7 +101,7 @@ await withEdge(async p => {
       }
     } else {
       await refresh(action)
-      await until(p, () => /account is unavailable|isn’t signed in/i.test(document.querySelector('.start .first-r.warn')?.innerText), 'account unavailable before paste finishes')
+      await until(p, () => /account is unavailable|isn’t signed in/i.test(document.querySelector('.start :is(.first-r.warn, .fr-r[data-agent=claude]:not([data-stand=ready]))')?.innerText), 'account unavailable before paste finishes')
     }
     assert.equal(await p.run(() => window.starts.length), 0)
     await p.run(() => window.finishPaste())
@@ -134,7 +135,7 @@ await withEdge(async p => {
     await until(p, () => document.querySelector('.start .box')?.innerText.includes('pending.txt'), 'attachment retained')
     assert.equal(await p.run(() => document.querySelector('.start textarea').value), 'Review the attached note')
     await refresh('restore')
-    await until(p, () => !document.querySelector('.start .first-r.warn'), 'same account back')
+    await until(p, () => !document.querySelector('.start :is(.first-r.warn, .fr-r[data-agent=claude]:not([data-stand=ready]))'), 'same account back')
     await focus()
     await p.key('Enter')
     await until(p, () => window.starts.length, 'retry after checking account')
@@ -179,7 +180,7 @@ await withEdge(async p => {
     assert.equal(after.account, 'acc-work', 'a folder switch must not silently reroute a saved file')
     if (removed) {
       await refresh('remove work')
-      await until(p, () => /account is unavailable/i.test(document.querySelector('.start .first-r.warn')?.innerText), 'missing Work account')
+      await until(p, () => /account is unavailable/i.test(document.querySelector('.start :is(.first-r.warn, .fr-r[data-agent=claude]:not([data-stand=ready]))')?.innerText), 'missing Work account')
     }
     assert.deepEqual(await p.run(() => window.starts), [])
     await focus()

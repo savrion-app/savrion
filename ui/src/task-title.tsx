@@ -10,6 +10,7 @@ import { keyOf, useSettings } from './theme'
 import type { FileChange, Problem, Task } from './types'
 import { act, medium, nextTask, openTab, say, togglePanel, useCol, useLayer, useUi, view, waitingTasks } from './ui'
 import { Place } from './where'
+import { branchLine } from './stands'
 import { editAt } from './goto'
 
 export function TaskTitle({ id }: { id: string }) {
@@ -18,6 +19,7 @@ export function TaskTitle({ id }: { id: string }) {
   const [edit, setEdit] = useState(() => renames.id === id), [menu, setMenu] = useState<false | 'window' | 'task'>(false), { on, many } = useCol()
   useLayoutEffect(() => { if (!on) return; act.rename = () => setEdit(true); return () => { act.rename = undefined } }, [on])
   useEffect(() => { renames.id = null }, [])
+  useLook(t)
   if (!t) return <TitleBar />
   const others = waitingTasks().some((x) => x.id !== id), inChat = view().at === 'chat'
   return <>
@@ -44,23 +46,26 @@ function Rename({ t, done }: { t: Task; done: () => void }) {
   return <input ref={el} className="rename" dir="auto" aria-label="Name of the task" defaultValue={t.title} autoFocus onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
 }
 
-/// Next to the place: the branch, only where it is known. Pushed to GitHub, the branch of your folder at its last commit, or
-/// for a copy the branch it comes from and goes back into. The engine doesn't say yet which branch is open in your folder now.
-export function branchOf(t: Task): { name: string; copy?: boolean; title: string } | null {
-  const g = t.github, p = world.projects.get(t.project)
-  if (g?.branch && !g.merged) return { name: g.branch, title: `Its branch on GitHub, in ${g.branch_repo ?? g.repo}` }
-  if (t.works === 'folder') {
-    const c = chatOf(t).events.findLast((e) => e.type === 'commit.done')
-    return c?.type === 'commit.done' ? { name: c.data.branch, title: 'Your folder was on this branch at the last commit' } : null
-  }
-  return t.works === 'copy' && p?.base ? { name: p.base, copy: true, title: `Works in its own copy of ${p.base}. Merging brings it back there` } : null
-}
+/// Next to the place: the branch. For your own folder what is open there now, as the engine says; for a copy the branch it comes
+/// from and goes back into; once pushed, its branch on GitHub. Not known yet says so. See `stands.ts`.
 const still = new Signal()
 function Branch({ t }: { t: Task }) {
-  // Only a task in your own folder reads its chat for this, and only again when events came.
+  // Only a task in your own folder reads its chat, for the hint of the last commit, and only again when events came.
   const chat = chatOf(t), ev = chat.events; useSignal(t.works === 'folder' ? chat.signal : still)
-  const b = useMemo(() => branchOf(t), [t, ev, ev.length])
-  return b && <span className="branch" title={shownName(b.title)} data-branch={b.name}><Icon n={b.copy ? 'layers' : 'git-branch'} z={12} />{b.copy && <span className="branch-c">copy of</span>}<bdi>{shownName(b.name)}</bdi></span>
+  const last = useMemo(() => { const c = t.works === 'folder' && !t.head ? ev.findLast((e) => e.type === 'commit.done') : undefined; return c?.type === 'commit.done' ? c.data.branch : null }, [t.works, t.head, ev, ev.length])
+  const b = branchLine(t, world.projects.get(t.project)?.base ?? null, last)
+  return b && <span className="branch" title={shownName(b.title)} data-branch={b.name ?? undefined} data-known={b.known ? undefined : 'no'}><Icon n={b.icon} z={12} />{b.lead && <span className={b.name ? 'branch-c' : 'branch-u'}>{b.lead}</span>}{b.name && <bdi>{shownName(b.name)}</bdi>}</span>
+}
+/// Asks the engine to look again where this task stands: when its chat opens, and when the window comes to the front. The answer
+/// comes as a change of the task. An engine from before `git.look` says no, and then the title says "not known yet".
+function useLook(t: Task | undefined) {
+  const id = t?.id, on = !!t && t.works !== 'alone' && !t.deleted
+  useEffect(() => {
+    if (!id || !on) return
+    const look = () => { if (!document.hidden) void ask({ cmd: 'git.look', args: { task: id } }).catch(() => {}) }
+    look(); addEventListener('focus', look)
+    return () => removeEventListener('focus', look)
+  }, [id, on])
 }
 
 /// Which editor files open in: the one chosen in Settings, else the first one found.

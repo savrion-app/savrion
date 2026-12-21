@@ -19,11 +19,30 @@ static OWN: Mutex<Vec<Own>> = Mutex::new(Vec::new());
 /// Those that did a step without asking first since Savrion started.
 static UNASKED: Mutex<Vec<AgentKind>> = Mutex::new(Vec::new());
 
+/// Told at once of an agent that did a step without asking first, so that it's kept on disk before anything else
+/// happens. A hook that answers false is gone and is dropped.
+type Hook = Box<dyn Fn(AgentKind) -> bool + Send + Sync>;
+static HOOKS: Mutex<Vec<Hook>> = Mutex::new(Vec::new());
+
+/// The engine keeps the flag on disk with this, and tells the window.
+pub fn on_unasked(hook: impl Fn(AgentKind) -> bool + Send + Sync + 'static) {
+    let mut all = HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+    all.push(Box::new(hook));
+}
+
 /// It did a step without asking first, while Savrion wanted a question.
-pub(crate) fn saw_unasked(kind: AgentKind) {
-    let mut all = UNASKED.lock().unwrap_or_else(PoisonError::into_inner);
-    if !all.contains(&kind) {
-        all.push(kind);
+pub fn saw_unasked(kind: AgentKind) {
+    let new = {
+        let mut all = UNASKED.lock().unwrap_or_else(PoisonError::into_inner);
+        let new = !all.contains(&kind);
+        if new {
+            all.push(kind);
+        }
+        new
+    };
+    if new {
+        let mut hooks = HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+        hooks.retain(|hook| hook(kind));
     }
 }
 

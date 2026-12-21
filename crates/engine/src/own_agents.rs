@@ -237,7 +237,7 @@ impl OwnAgents {
 
 impl OwnAgents {
     /// Keeps on disk which agents did a step without asking first, so that the window still says so after a restart.
-    fn keep_unasked(&self) {
+    pub fn keep_unasked(&self) {
         let did =
             |o: &One| AcpId::new(&o.id).is_some_and(|id| agents::did_unasked(AgentKind::Acp(id)));
         let new: Vec<String> = lock(&self.kept)
@@ -444,6 +444,25 @@ mod tests {
         all.add("Example", &command).unwrap();
         let removed = AgentKind::Acp(AcpId::new("example").unwrap());
         assert!(all.refuse(removed).is_some());
+    }
+
+    #[tokio::test]
+    async fn a_step_without_asking_is_kept_on_disk_at_once() {
+        let _guard = lock(&LIST);
+        let dir = tempfile::tempdir().unwrap();
+        let e = Engine::open(dir.path(), true).unwrap();
+        let command = format!(
+            "\"{}\" --pretend-unasked",
+            std::env::current_exe().unwrap().display()
+        );
+        e.own.add("Unasked keeper", &command).unwrap();
+        let kind = e.own.list()[1].kind;
+        agents::saw_unasked(kind);
+        // No agent check ran in between: a restart now still knows it.
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join("agents.json")).unwrap())
+                .unwrap();
+        assert_eq!(saved["own"][0]["unasked"], true);
     }
 
     #[test]

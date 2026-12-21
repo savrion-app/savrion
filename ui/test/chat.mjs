@@ -234,7 +234,7 @@ await withEdge(async (p) => {
     await wait(6300); assert.ok(!/Undo\s*Ctrl Z/.test(await text())); await click('.change'); await wait(50); assert.equal(await box(), 'Instead of “Hidden”: ')
   })
   await test('edit your own message and quote', async () => {
-    await open('?full&still', 'Where do'); await click('.me [aria-label^=Edit]'); await until(p, has('Go back to this message'), 'the question first'); await p.key('Escape')
+    await open('?full&still', 'Where do'); await click('.me [aria-label^="Go back to this message"]'); await until(p, has('Go back to this message'), 'the question first'); await p.key('Escape')
     await open('?full&still', 'Upgrade'); await p.run(() => { const n = [...document.querySelectorAll('.say p')].at(-1).firstChild, r = document.createRange(); r.selectNodeContents(n); getSelection().removeAllRanges(); getSelection().addRange(r) })
     await until(p, `document.querySelector('.quote')`, 'the button'); await press('.quote .b')
     // The quote is a card above the box; the box keeps only your own words.

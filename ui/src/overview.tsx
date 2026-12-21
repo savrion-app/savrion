@@ -30,7 +30,7 @@ import type { AgentKind, Id, Limit, Problem, Project, Question, Task, WorksIn } 
 import { FolderPick, WorksPick } from './where'
 import { away, CHATS, direct, groupOf, placeName } from './works'
 import { accountName, accountOf, eachAccount, rateKey } from './accounts'
-import { fullest, limitNow, pace, validHoldTime } from './usage'
+import { fullest, limitNow, pace, useUsageNow, validHoldTime } from './usage'
 import { act, calm, go, isLight, layerOpen, looked, move, narrow, navigationRequest, openTask, say, useUi, view, waitingTasks } from './ui'
 import { RecoveredStarts } from './start-recovery'
 
@@ -236,7 +236,7 @@ const Run = memo(({ t, p, menu }: RunProps) => {
 const Merged = memo(({ t, p, menu }: Omit<RunProps, 'tick'>) => (
   <div className="ov-run ov-merged ov-task" data-row={t.id} onContextMenu={right(t, menu)}><button type="button" className="ov-n" data-n onClick={() => openTask(t)}><Name t={t} p={p} /></button>
     <span className="ov-mark"><Mark s={signOf(t.state)} /></span><span className="ov-s">{t.state === 'merged' && t.lines.files ? `${count(t.lines.files, 'file')} in ${intoOf(t)}` : t.lines.files ? `${count(t.lines.files, 'file')} changed` : 'Answered'}</span>
-    <Acts t={t} menu={menu} /><Meta t={t} /><span className="ov-time">{clock(t.since)}</span></div>
+    <Acts t={t} menu={menu} /><Meta t={t} /><span className="ov-time" title={clock(t.since)}>{clock(t.since).split(', ')[0]}</span></div>
 ))
 const Strip = ({ icon, title, text, children, k }: { icon: ReactNode; title: string; text: string; children?: ReactNode; k: string }) => <div className="ov-strip" data-row={k} role="note">{icon}<b title={title}>{title}</b><span title={text}>{text}</span>{children}</div>
 const Head = ({ title, n, end, k }: { title: string; n: number; end?: string; k: string }) => <h2 className="ov-h" data-row={k}><span data-n>{title}</span><em key={n}>{n}</em>{end && <small>{end}</small>}</h2>
@@ -281,7 +281,7 @@ function LimitActs({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
 }
 /// The line of a plan that runs out. It follows every task, so a move that waits shows at once.
 function LimitLine({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
-  useSignal(sAny)
+  useSignal(sAny); useUsageNow()
   return <Strip k={':limit' + planKey(a, acc)} icon={<span><Meter p={l.used} z={16} tone={l.used >= 100 ? 'full' : 'soon'} /></span>} title={headOf(a, l, acc)} text={movingOf(a, acc) || roomOf(a, l)}><LimitActs a={a} l={l} acc={acc} /></Strip>
 }
 /// An automation that failed before it had a task, or that Savrion switched off. One with a task stands above already, with that task.
@@ -555,7 +555,7 @@ function DayOne() {
           const follow = !hold && scheduledVersion() === null ? followStart() : null
           const r = await startMessage({ ...(helper && { subagent_model: helper }), ...(send && { send }), project: p?.id ?? '', text, files, ...now, account: '', after_plan: afterPlan(), works: p ? works ?? p.works ?? 'folder' : 'alone' }, hold)
           follow?.finish(r?.is === 'task' ? r.task.id : undefined)
-          if (r?.is !== 'task') return false
+          if (r?.is !== 'task') return r === undefined ? 'unsure' : false
           if (!world.tasks.has(r.task.id)) world.tasks.set(r.task.id, r.task)
           if (navigationRequest() === request && view().at === 'overview') {
             keep.set('project', p?.id ?? '')

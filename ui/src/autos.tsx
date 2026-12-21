@@ -78,7 +78,7 @@ function Row({ a, menu, held }: { a: Automation; menu: (e: Click, a: Automation)
     <span className="au-st c-may" title={mayWhy}><Icon n={modeIcons[p.setting]} z={14} /><span>{may}</span></span><span className="c-pro" title={project}>{project}</span>
     <Bars a={a} />
     <span className="au-st c-res" title={text}>{s.sign && <Mark s={s.sign} />}<span className="au-rs">{s.sign === 'fail' || s.sign === 'ask' ? <b>{text}</b> : <span>{text}</span>}{(s.at || left || a.waiting > 0) && <small>{s.at && <span>{listed(s.at)}</span>}{left && <span className="au-left">{left}</span>}{a.waiting > 0 && <span>{a.waiting === 1 ? 'one more waits' : `${a.waiting} more wait`}</span>}</small>}</span>{t && <B h={26} k="pri" onClick={() => openTask(t)}>Answer</B>}</span>
-    <span className="c-meta">{[next.text && (next.text === 'on change' || next.text === 'off' || next.text === 'by hand' || next.text === 'runs now' ? next.text : `next ${next.text}`), may, project].filter(Boolean).join(' · ')}</span>
+    {(() => { const meta = [next.text && (next.text === 'on change' || next.text === 'off' || next.text === 'by hand' || next.text === 'runs now' ? next.text : `next ${next.text}`), may, project].filter(Boolean).join(' · '); return <span className="c-meta" title={meta}>{meta}</span> })()}
     <B k="gho" h={26} icon="ellipsis" className="au-dots" lab={`More for ${p.name}`} aria-haspopup="menu" onClick={(e) => menu(e, a)} />
     <Switch label={`${p.name}: on`} on={a.on} set={(on) => setOn(a, on)} />
   </li>

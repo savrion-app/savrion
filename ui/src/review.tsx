@@ -415,10 +415,11 @@ function useCols(box: RefObject<HTMLDivElement | null>, on: boolean) {
   const [cols, setCols] = useState(0)
   useLayoutEffect(() => {
     if (!on) return
-    const b = box.current!, probe = document.createElement('i')
-    probe.className = 'probe'; probe.textContent = '0'.repeat(100); b.append(probe)
-    const look = () => { const k = scale(); setCols(Math.max(10, Math.floor((b.clientWidth - 54 * k - 20) / (probe.getBoundingClientRect().width / 100) + 0.001))) }
-    const ro = new ResizeObserver(look); ro.observe(b); ro.observe(probe); look()
+    // The zeros are measured inside a box of no size, so that they never make the page wider (it would scroll sideways).
+    const b = box.current!, probe = document.createElement('i'), zeros = document.createElement('span')
+    probe.className = 'probe'; zeros.textContent = '0'.repeat(100); probe.append(zeros); b.append(probe)
+    const look = () => { const k = scale(); setCols(Math.max(10, Math.floor((b.clientWidth - 54 * k - 20) / (zeros.getBoundingClientRect().width / 100) + 0.001))) }
+    const ro = new ResizeObserver(look); ro.observe(b); ro.observe(zeros); look()
     return () => { ro.disconnect(); probe.remove() }
   }, [on])
   return on ? cols : 0

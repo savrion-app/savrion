@@ -5,7 +5,7 @@ import { giveBack } from './composer'
 import { B, count, cx, Icon, usePop } from './kit/kit'
 import { heldWords, planNow, usageTitle } from './usage'
 import { asAccount } from './accounts'
-import { branchOf } from './task-title'
+import { branchLine } from './stands'
 import { shownName } from './shown'
 import { agentName, busy, type Chat, useSignal, world } from './store'
 import type { Queued, Task } from './types'
@@ -20,8 +20,8 @@ export function Queue({ task, chat }: { task: Task; chat: Chat }) {
   // Until the engine agrees, the new order is only here.
   const [order, setOrder] = useState<string[] | null>(null), [lift, setLift] = useState<string | null>(null), list = useRef<HTMLDivElement>(null)
   const all = order ? order.flatMap((id) => task.queue.find((q) => q.id === id) ?? []).concat(task.queue.filter((q) => !order.includes(q.id))) : task.queue
-  // A message that already stands in the chat isn't waiting anymore.
-  const first = firstOf(task, chat), queue = all.filter((q) => q !== first && !chat.mine.some((m) => !m.waits && m.text === q.text)), soonest = chat.mine.filter((m) => m.waits && !m.failed && !queue.some((q) => q.text === m.text))
+  // A message that already stands in the chat isn't waiting anymore. One that couldn't be sent is another message.
+  const first = firstOf(task, chat), queue = all.filter((q) => q !== first && !chat.mine.some((m) => !m.waits && !m.failed && m.text === q.text)), soonest = chat.mine.filter((m) => m.waits && !m.failed && !queue.some((q) => q.text === m.text))
   const n = queue.length + soonest.length, run = busy(task) || task.state === 'question'
   if (n < 2 && open) { opened.delete(task.id); setOpen(false) }
   if (!n) return null
@@ -122,6 +122,6 @@ function Waiting({ task, q, run, grip, lift, when }: { task: Task; q: Queued; ru
 
 /// The quiet line under the box: the folder, the branch it works on, and how much of the agent's plan is used.
 export function Under({ task }: { task: Task }) {
-  const p = world.projects.get(task.project), b = branchOf(task), a = world.agents.find((x) => x.kind === task.agent), seen = a && asAccount(a, task.account ?? undefined), u = seen && planNow(seen)
-  return <>{p && <span title={p.folder}>{shownName(p.name)}</span>}{b && <span title={shownName(b.title)}>{b.copy && 'copy of '}<bdi>{shownName(b.name)}</bdi></span>}{u && u.state !== 'fresh' && <span title={usageTitle(seen)}>{agentName(task.agent)} {u.state === 'full' ? u.line : `${u.pct}% used`}</span>}</>
+  const p = world.projects.get(task.project), b = p ? branchLine(task, p.base ?? null) : null, a = world.agents.find((x) => x.kind === task.agent), seen = a && asAccount(a, task.account ?? undefined), u = seen && planNow(seen)
+  return <>{p && <span title={p.folder}>{shownName(p.name)}</span>}{b?.name && <span title={shownName(b.title)}>{b.lead === 'copy of' && 'copy of '}<bdi>{shownName(b.name)}</bdi></span>}{u && u.state !== 'fresh' && <span title={usageTitle(seen)}>{agentName(task.agent)} {u.state === 'full' ? u.line : `${u.pct}% used`}</span>}</>
 }

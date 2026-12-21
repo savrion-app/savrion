@@ -16,6 +16,8 @@ export function tell(call: Parameters<typeof ask>[0], done?: string, own?: (p: P
     async (p: Problem) => own && !outs.includes(p.kind) ? (own(p), null) : await wayOut(p, call, () => void tell(call, done, own)) ? tell(call, done, own) : null)
 }
 const outs: Problem['kind'][] = ['git_missing', 'git_untrusted', 'folder_gone']
+/// No answer came, because Savrion's engine restarted in between. What was sent may have arrived all the same.
+export const unanswered = (p: Problem | null) => p?.kind === 'engine_restarted'
 /// These set something to a value, or only read or stop, so doing them twice changes nothing more. When one fails, the
 /// small words offer to try again. A message or a new task isn't here: the message box keeps that text.
 const again = new Set(['task.set', 'task.pin', 'task.archive', 'task.later', 'task.goes_on', 'task.stop', 'task.program.stop', 'task.checks.stop', 'task.move.cancel', 'subagent.stop',

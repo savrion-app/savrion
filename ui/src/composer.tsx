@@ -43,8 +43,8 @@ type Props = {
   draftProject?: string; draftWorks?: WorksIn; unavailable?: boolean
   id: string; label: string; hint: string; run: boolean; /** Stop is there, also when it doesn't work, such as while a question waits. */ halts?: boolean; value: Choice; fixed: boolean; set: (c: Partial<Choice>) => void
   /// Gives true when the text was taken. Otherwise it stays in the box. `late`: it's a message of its own, never the answer to the open question.
-  /// `hold`: it waits for a time or for a limit.
-  send: (text: string, files: string[], when: When, late: boolean, hold?: Hold | null, helper?: string, send?: string) => Promise<boolean>
+  /// `hold`: it waits for a time or for a limit. 'unsure': a new task got no answer, because Savrion restarted; it may have started.
+  send: (text: string, files: string[], when: When, late: boolean, hold?: Hold | null, helper?: string, send?: string) => Promise<boolean | 'unsure'>
   accounts?: PickAccount
   stop?: () => void; context?: Context | null; above?: ReactNode; down?: boolean
   /// One quiet line under the box: `lead` is the folder to work in, `under` what else belongs there (the branch, the usage).
@@ -414,10 +414,10 @@ export function Composer(p: Props) {
     } else if (word && /^\W*\p{L}+( on)?\W*$/u.test(d.current.text)) { put({ text: '' }); say('Nothing is running'); return }
     sending.current = true
     if (newTask && !follow) {
-      const before = d.current
       try { follow = await import('./follow-start') }
       catch { sending.current = false; say('Couldn’t open the message editor. Try again'); return }
-      if (before !== d.current || gone.current) { sending.current = false; return }
+      // A file that arrives meanwhile changes the draft. Enter still sends what stands there then, as it does after waiting for files below.
+      if (gone.current) { sending.current = false; return }
     }
     if (adding.current.size + reads.current.size) {
       while (adding.current.size + reads.current.size) await Promise.all([...adding.current, ...reads.current])
@@ -444,12 +444,22 @@ export function Composer(p: Props) {
     const request: Pending = { first: was, next: d.current, scheduled: saved.version ?? undefined,
       starting: newTask && saved.version === null, origin: newTask ? where.current : undefined, at: new Date().toISOString(), send: newTask ? crypto.randomUUID() : undefined }
     pending.set(p.id, request)
-    const ok = await p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits, helper?.id, request.send).catch(() => false)
+    const got = await p.send(was.text.trim(), was.files, waits ? 'when_done' : when, word === 'first' || (early && !answer) || !!waits, waits, helper?.id, request.send).catch(() => false)
+    const ok = got === true, heard = got !== 'unsure'
     sending.current = false
     // A reply from before a window handoff can't clear its edits or settle a newer send.
     if (pending.get(p.id) !== request) return
     pending.delete(p.id)
-    if (request.separate) { settled(ok); return }
+    if (request.separate) { settled(ok, heard); return }
+    if (!heard) {
+      // No answer, because Savrion restarted: the task may have started. Kept aside as after a crash, so that it can't start twice.
+      separate(request.first, request.send, request.origin, request.at); settled(false, false)
+      // Its words are in the copy now. The box keeps only what was typed since, also when it isn't on screen.
+      const box = boxes.get(p.id)
+      if (box) box.finish(undefined, waits)
+      else if (!stale() && !elsewhere(p.id) && sameDraft(draft(p.id), together(request.first, request.next))) store(p.id, request.next, null)
+      return
+    }
     // A remount may already have read the replacement and its new account.
     if (request.scheduled && request.scheduled !== scheduledVersion()) {
       // Restore only the editor that asked for approval. Its stale save guard protects the newer disk copy.

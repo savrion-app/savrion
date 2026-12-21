@@ -1073,6 +1073,50 @@ fn a_chat_written_again_after_the_start_is_checked_from_its_file() {
 }
 
 #[test]
+fn a_check_that_finds_the_chat_checked_comes_after_the_number_is_given_out() {
+    use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+    use std::sync::mpsc;
+    let d = tempfile::tempdir().unwrap();
+    let t = task("a");
+    let s = Store::open(d.path()).unwrap();
+    s.put_tasks(&[(t.clone(), Extra::default())]).unwrap();
+    for _ in 0..3 {
+        s.append(&t.id, &t.chat, 1, None, said("x")).unwrap();
+    }
+    drop(s);
+    let s = Store::open(d.path()).unwrap();
+    s.tasks_now().unwrap();
+    // What `found` gives out, as the engine does with `Hub::set_seq`.
+    let given = AtomicU64::new(0);
+    let (s, t, given) = (&s, &t, &given);
+    let (inside, entered) = mpsc::channel();
+    let (release, wait) = mpsc::channel::<()>();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let found = |seq| {
+                inside.send(()).unwrap();
+                let _ = wait.recv();
+                given.store(seq, SeqCst);
+            };
+            assert!(s.check(&t.chat, found).unwrap());
+        });
+        entered.recv().unwrap();
+        // A worker that starts now checks the same chat, and then takes the number.
+        let (done, returned) = mpsc::channel();
+        scope.spawn(move || {
+            let checked = s.check(&t.chat, |_| unreachable!("checked once")).unwrap();
+            done.send((checked, given.load(SeqCst))).unwrap();
+        });
+        // It may not come back while `found` still runs. Let that go on after a while either way.
+        let early = returned.recv_timeout(Duration::from_millis(100)).ok();
+        release.send(()).unwrap();
+        let (checked, seen) = early.unwrap_or_else(|| returned.recv().unwrap());
+        assert!(!checked);
+        assert_eq!(seen, 3, "the number of the first check was given out");
+    });
+}
+
+#[test]
 fn checking_many_chats_matches_a_full_rebuild_while_chats_are_written() {
     let dir = tempfile::tempdir().unwrap();
     let rows: Vec<_> = (0..1031).map(|i| (task(&format!("checked{i}")), Extra::default())).collect();

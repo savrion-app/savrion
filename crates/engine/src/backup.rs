@@ -11,6 +11,11 @@
 //!   `format::WAITS`, which the window shows, and in `engine.log`. The version from before can still open the data, and
 //!   the next start tries again. There is no read-only mode to fall back on.
 //! - **Once:** no new backup while the newest one is of the same data for the same change. The two newest stay.
+//! - **Sign-ins:** `accounts/` holds the agents' sign-in files, so it's never copied. After a restore the user signs in
+//!   again. Wiping an account or uninstalling then leaves no copy of a sign-in behind.
+//! - **Only ours:** a folder counts as a backup, and may be replaced or cleaned up, only when it's a real folder (never a
+//!   link or junction) in the data folder's own parent, owned by this user, with a `backup.json` that names this user and
+//!   the random id in `<data>/backup-id`. Anything else there, also with the right name, is left alone.
 
 use serde_json::{Value, json};
 use std::fs;
@@ -19,7 +24,11 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// Not copied: big or made again, or only there while Savrion runs.
-const LEFT_OUT: [&str; 16] = [
+const LEFT_OUT: [&str; 19] = [
+    // Sign-in files of the agents: never in a copy that outlives an account wipe or an uninstall.
+    "accounts",
+    // Spare npm installs (`setup/spare.rs`): big, and made again.
+    "ready",
     "copies",
     "snaps",
     "mirrors",
@@ -36,10 +45,13 @@ const LEFT_OUT: [&str; 16] = [
     "engine.log",
     ABOUT,
     crate::format::WAITS,
+    crate::format::BUSY,
 ];
 
 /// In each backup: what it is, and of which data.
 const ABOUT: &str = "backup.json";
+/// In the data folder: a random id that each backup of it names. It's copied too, so a restored folder keeps it.
+const ID: &str = "backup-id";
 const KEEP: usize = 2;
 /// Room that stays free after the copy, so Savrion can go on writing.
 const SPARE: u64 = 100 << 20;
@@ -160,8 +172,9 @@ fn ours(rest: &str) -> bool {
     shape && extra_ok
 }
 
-/// Backups and leftovers of this data folder in the folder around it: (complete ones oldest first, partial ones).
-fn backups(parent: &Path, prefix: &str) -> (Vec<PathBuf>, Vec<PathBuf>) {
+/// Backups and leftovers that Savrion made of this data folder, in the folder around it: (complete ones oldest first,
+/// partial ones). Only folders right in `parent` that `made_here` accepts.
+fn backups(parent: &Path, prefix: &str, id: &str, me: &str) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let (mut whole, mut partial) = (Vec::new(), Vec::new());
     for entry in fs::read_dir(parent).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -172,14 +185,185 @@ fn backups(parent: &Path, prefix: &str) -> (Vec<PathBuf>, Vec<PathBuf>) {
         if !entry.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
+        let path = parent.join(entry.file_name());
         match rest.strip_suffix(PARTIAL) {
-            Some(rest) if ours(rest) => partial.push(entry.path()),
-            None if ours(rest) && entry.path().join(ABOUT).is_file() => whole.push(entry.path()),
+            Some(rest) if ours(rest) && made_here(&path, id, me) => partial.push(path),
+            None if ours(rest) && made_here(&path, id, me) => whole.push(path),
             _ => {}
         }
     }
     whole.sort();
     (whole, partial)
+}
+
+/// A link, or on Windows any reparse point such as a junction.
+fn linked(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const REPARSE: u32 = 0x400;
+        meta.is_symlink() || meta.file_attributes() & REPARSE != 0
+    }
+    #[cfg(not(windows))]
+    meta.is_symlink()
+}
+
+/// Savrion made this folder, as this user, of the data folder with this id: a real folder and a plain marker file, both
+/// owned by this user, and the marker names the id and the user. Without an id or a user, nothing is.
+fn made_here(dir: &Path, id: &str, me: &str) -> bool {
+    if id.is_empty() || me.is_empty() {
+        return false;
+    }
+    let plain = |path: &Path, folder: bool| {
+        fs::symlink_metadata(path).is_ok_and(|m| {
+            let kind = if folder { m.is_dir() } else { m.is_file() };
+            kind && !linked(&m) && owned(path, &m)
+        })
+    };
+    let marker = dir.join(ABOUT);
+    if !plain(dir, true) || !plain(&marker, false) {
+        return false;
+    }
+    let about: Value = fs::read(&marker)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    about["id"] == id && about["owner"] == me
+}
+
+/// The id of this data folder, made the first time.
+fn data_id(data: &Path) -> Result<String, String> {
+    let file = data.join(ID);
+    let kept = fs::symlink_metadata(&file)
+        .ok()
+        .filter(|m| m.is_file() && !linked(m))
+        .and_then(|_| fs::read_to_string(&file).ok());
+    if let Some(id) = kept.as_deref().map(str::trim)
+        && id.len() == 32
+        && id.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Ok(id.into());
+    }
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|e| format!("Can't make an id for the backups: {e}"))?;
+    let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    computer::save(&file, id.as_bytes())
+        .map_err(|e| format!("Can't save {}: {e}", file.display()))?;
+    Ok(id)
+}
+
+/// Who runs Savrion: the user id on Unix, the SID of the user on Windows. None: it can't be told.
+#[cfg(unix)]
+fn me() -> Option<String> {
+    // SAFETY: geteuid has no arguments or preconditions.
+    Some(unsafe { libc::geteuid() }.to_string())
+}
+
+#[cfg(unix)]
+fn owned(_: &Path, meta: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: geteuid has no arguments or preconditions.
+    meta.uid() == unsafe { libc::geteuid() }
+}
+
+#[cfg(windows)]
+fn me() -> Option<String> {
+    owner::token(windows_sys::Win32::Security::TokenUser)
+}
+
+/// Owned by the user, or by the default owner of what this process makes (the Administrators when it runs elevated).
+#[cfg(windows)]
+fn owned(path: &Path, _: &fs::Metadata) -> bool {
+    use windows_sys::Win32::Security::{TokenOwner, TokenUser};
+    let Some(of) = owner::of(path) else {
+        return false;
+    };
+    [TokenUser, TokenOwner]
+        .into_iter()
+        .any(|class| owner::token(class).is_some_and(|sid| sid == of))
+}
+
+#[cfg(windows)]
+mod owner {
+    use std::path::Path;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, GetNamedSecurityInfoW, SE_FILE_OBJECT,
+    };
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, OWNER_SECURITY_INFORMATION, PSID, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    /// A SID as text, such as `S-1-5-21-…`.
+    ///
+    /// # Safety
+    /// `sid` points to a valid SID.
+    unsafe fn text(sid: PSID) -> Option<String> {
+        let mut out = std::ptr::null_mut();
+        // SAFETY: as the caller promised; `out` is ours to fill and is freed below.
+        unsafe {
+            if ConvertSidToStringSidW(sid, &mut out) == 0 {
+                return None;
+            }
+            let len = (0..).take_while(|i| *out.add(*i) != 0).count();
+            let text = String::from_utf16_lossy(std::slice::from_raw_parts(out, len));
+            LocalFree(out.cast());
+            Some(text)
+        }
+    }
+
+    /// The SID that this process's token names for `class`: `TokenUser` or `TokenOwner`. Both begin with a SID pointer.
+    pub fn token(class: TOKEN_INFORMATION_CLASS) -> Option<String> {
+        // SAFETY: every pointer is to a local that lives long enough, and every result is checked. The buffer is aligned
+        // for the pointer that TOKEN_USER and TOKEN_OWNER begin with.
+        unsafe {
+            let mut token: HANDLE = std::ptr::null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                return None;
+            }
+            let mut buffer = [0u64; 64];
+            let mut size = 0;
+            let ok = GetTokenInformation(
+                token,
+                class,
+                buffer.as_mut_ptr().cast(),
+                size_of_val(&buffer) as u32,
+                &mut size,
+            );
+            CloseHandle(token);
+            if ok == 0 {
+                return None;
+            }
+            text(*buffer.as_ptr().cast::<PSID>())
+        }
+    }
+
+    /// Who owns this file or folder.
+    pub fn of(path: &Path) -> Option<String> {
+        use std::os::windows::ffi::OsStrExt;
+        let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let (mut sid, mut described) = (std::ptr::null_mut(), std::ptr::null_mut());
+        // SAFETY: the name ends with a zero. The owner points into `described`, which is freed after it's read.
+        unsafe {
+            let failed = GetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION,
+                &mut sid,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut described,
+            );
+            if failed != 0 {
+                return None;
+            }
+            let owner = if sid.is_null() { None } else { text(sid) };
+            LocalFree(described.cast());
+            owner
+        }
+    }
 }
 
 /// What says whether the data changed since a backup: the format marker and the list of tasks.
@@ -196,12 +380,18 @@ fn state(data: &Path) -> Value {
     json!({ "marker": marker, "list": list })
 }
 
+/// Every file and folder under `from`, except what is left out. What disappears while the walk goes, such as a file
+/// that the window saves as `.new` and renames, is skipped: it isn't data that the copy misses.
 fn walk(
     from: &Path,
     top: bool,
     each: &mut dyn FnMut(&Path, &fs::Metadata) -> Result<(), String>,
 ) -> Result<(), String> {
-    let entries = fs::read_dir(from).map_err(|e| format!("Can't read {}: {e}", from.display()))?;
+    let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    let entries = match fs::read_dir(from) {
+        Err(e) if !top && gone(&e) => return Ok(()),
+        other => other.map_err(|e| format!("Can't read {}: {e}", from.display()))?,
+    };
     for entry in entries {
         let entry = entry.map_err(|e| format!("Can't read {}: {e}", from.display()))?;
         let name = entry.file_name();
@@ -209,10 +399,12 @@ fn walk(
             continue;
         }
         let path = entry.path();
-        // Links aren't followed: they can lead out of the data folder.
-        let meta = fs::symlink_metadata(&path)
-            .map_err(|e| format!("Can't read {}: {e}", path.display()))?;
-        if meta.is_symlink() {
+        // Links and junctions aren't followed: they can lead out of the data folder.
+        let meta = match fs::symlink_metadata(&path) {
+            Err(e) if gone(&e) => continue,
+            other => other.map_err(|e| format!("Can't read {}: {e}", path.display()))?,
+        };
+        if linked(&meta) {
             continue;
         }
         each(&path, &meta)?;
@@ -239,7 +431,9 @@ fn make(
         )));
     };
     let prefix = format!("{}-backup-", name.to_string_lossy());
-    let (whole, partial) = backups(parent, &prefix);
+    let id = data_id(data).map_err(Failed::Copy)?;
+    let me = me().unwrap_or_default();
+    let (whole, partial) = backups(parent, &prefix, &id, &me);
     // Left by a copy that was cut off.
     for half in partial {
         let _ = fs::remove_dir_all(half);
@@ -281,8 +475,21 @@ fn make(
     let temp = parent.join(format!("{final_name}{PARTIAL}"));
     let copied = (|| {
         private_dir(&temp).map_err(|e| format!("Can't make {}: {e}", temp.display()))?;
+        // First, so that what a crash leaves is known as ours and cleaned up.
+        let mark = json!({ "id": id, "owner": me, "partial": true });
+        computer::save(&temp.join(ABOUT), mark.to_string().as_bytes())
+            .map_err(|e| format!("Can't save {}: {e}", temp.join(ABOUT).display()))?;
         let mut files = 0u64;
+        let mut copies = vec![];
+        let busy = data.join(crate::format::BUSY);
+        let mut told = Instant::now();
+        let _ = fs::write(&busy, now);
         walk(data, true, &mut |path, meta| {
+            // The window waits while this is new, instead of saying that the engine doesn't answer.
+            if told.elapsed() > crate::format::BUSY_EVERY {
+                let _ = fs::write(&busy, now);
+                told = Instant::now();
+            }
             let rel = path.strip_prefix(data).map_err(|e| e.to_string())?;
             let into = temp.join(rel);
             if meta.is_dir() {
@@ -292,17 +499,35 @@ fn make(
             if stop_after.is_some_and(|most| files >= most) {
                 return Err("The copy was cut off.".into());
             }
-            copy_file(path, &into).map_err(|e| format!("Can't copy {}: {e}", path.display()))?;
+            match copy_file(path, &into) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && !into.exists() => {
+                    return Ok(());
+                }
+                other => other.map_err(|e| format!("Can't copy {}: {e}", path.display()))?,
+            }
+            copies.push(into);
             files += 1;
             Ok(())
         })?;
-        let about = json!({ "from": from, "to": to, "by": by, "made": now, "files": files, "bytes": bytes, "state": now_state });
+        // On disk before the folder gets its name. Once at the end: by then the system has written most of it.
+        for copy in &copies {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(copy)
+                .and_then(|f| f.sync_all())
+                .map_err(|e| format!("Can't save {}: {e}", copy.display()))?;
+        }
+        let about = json!({
+            "id": id, "owner": me, "from": from, "to": to, "by": by, "made": now, "files": files, "bytes": bytes,
+            "state": now_state,
+        });
         computer::save(&temp.join(ABOUT), about.to_string().as_bytes())
             .map_err(|e| format!("Can't save {}: {e}", temp.join(ABOUT).display()))?;
         computer::rename(&temp, &target)
             .map_err(|e| format!("Can't name {}: {e}", target.display()))?;
         Ok::<_, String>(files)
     })();
+    let _ = fs::remove_file(data.join(crate::format::BUSY));
     let files = match copied {
         Ok(files) => files,
         Err(why) => {
@@ -311,9 +536,10 @@ fn make(
         }
     };
 
-    // Only after the new one is complete.
-    let (whole, _) = backups(parent, &prefix);
-    for old in whole.iter().rev().skip(KEEP) {
+    // Only after the new one is complete, and only backups that Savrion made of this data. `remove_dir_all` doesn't
+    // follow links or junctions inside.
+    let (whole, _) = backups(parent, &prefix, &id, &me);
+    for old in whole.iter().rev().skip(KEEP).filter(|old| **old != target) {
         let _ = fs::remove_dir_all(old);
     }
     Ok(Done::Made {
@@ -323,12 +549,12 @@ fn make(
     })
 }
 
-/// Only the content, and on disk before the folder gets its name.
+/// Only the content. `make` puts it on disk before the folder gets its name.
 fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut source = fs::File::open(from)?;
     let mut copy = fs::File::create_new(to)?;
     std::io::copy(&mut source, &mut copy)?;
-    copy.sync_all()
+    Ok(())
 }
 
 fn private_dir(dir: &Path) -> std::io::Result<()> {
@@ -405,15 +631,43 @@ mod tests {
         fs::create_dir_all(data.join("webview")).unwrap();
         fs::write(data.join("webview").join("cache"), "x").unwrap();
         fs::write(data.join("engine.log"), "old log\n").unwrap();
+        // Made again, or kept beside the data: spare installs, shared Git objects, the in-app browser.
+        for (folder, file) in [
+            ("ready/R1/node_modules", "big.js"),
+            ("mirrors/P1.git/objects", "pack"),
+            ("browser", "cookies"),
+        ] {
+            fs::create_dir_all(data.join(folder)).unwrap();
+            fs::write(data.join(folder).join(file), "x").unwrap();
+        }
+        // Sign-ins of the agents: a pretend one.
+        fs::create_dir_all(data.join("accounts").join("claude-work")).unwrap();
+        fs::write(
+            data.join("accounts")
+                .join("claude-work")
+                .join(".credentials.json"),
+            "pretend",
+        )
+        .unwrap();
         (dir, data)
     }
 
+    fn found(data: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let id = fs::read_to_string(data.join(ID)).unwrap_or_default();
+        backups(
+            data.parent().unwrap(),
+            "Savrion-backup-",
+            id.trim(),
+            &me().unwrap(),
+        )
+    }
+
     fn whole(data: &Path) -> Vec<PathBuf> {
-        backups(data.parent().unwrap(), "Savrion-backup-").0
+        found(data).0
     }
 
     fn partial(data: &Path) -> Vec<PathBuf> {
-        backups(data.parent().unwrap(), "Savrion-backup-").1
+        found(data).1
     }
 
     const AT: &str = "2026-12-20T15:30:00.123Z";
@@ -440,7 +694,16 @@ mod tests {
         );
         assert!(b.join("tasks/T1.json").is_file());
         assert_eq!(format::older(b, FORMAT), Some(1));
-        for out in ["copies", "webview", "engine.log"] {
+        for out in [
+            "copies",
+            "webview",
+            "engine.log",
+            "accounts",
+            "ready",
+            "mirrors",
+            "browser",
+            format::BUSY,
+        ] {
             assert!(!b.join(out).exists(), "{out} is left out");
         }
         let about: Value = serde_json::from_slice(&fs::read(b.join(ABOUT)).unwrap()).unwrap();
@@ -449,7 +712,8 @@ mod tests {
             (Some(1), Some(FORMAT))
         );
         let log = fs::read_to_string(data.join("engine.log")).unwrap();
-        assert!(log.contains("Backed up 4 files"), "{log}");
+        // The list, a chat, a task, the format marker and the backup id.
+        assert!(log.contains("Backed up 5 files"), "{log}");
 
         // A start that stopped before the change: the same data, so no second copy.
         guard(
@@ -532,6 +796,79 @@ mod tests {
     }
 
     #[test]
+    fn planted_folders_are_never_counted_replaced_or_deleted() {
+        let (_dir, data) = first_beta();
+        let parent = data.parent().unwrap().to_path_buf();
+        // Someone else's folders, named as the newest backups. The newest claims to hold this very data, and one even
+        // guesses the shape of our mark.
+        let planted = [
+            "Savrion-backup-2099-01-01-000000",
+            "Savrion-backup-2099-01-01-000001",
+            "Savrion-backup-2099-01-01-000002.partial",
+        ];
+        for p in planted {
+            fs::create_dir(parent.join(p)).unwrap();
+            fs::write(parent.join(p).join("keep.txt"), "theirs").unwrap();
+        }
+        let guessed =
+            json!({ "id": "0".repeat(32), "owner": me().unwrap(), "from": 1, "to": FORMAT });
+        fs::write(parent.join(planted[0]).join(ABOUT), guessed.to_string()).unwrap();
+        let same = json!({ "from": 1, "to": FORMAT, "state": state(&data) });
+        fs::write(parent.join(planted[1]).join(ABOUT), same.to_string()).unwrap();
+        fs::write(parent.join(planted[2]).join(ABOUT), "{}").unwrap();
+
+        for (i, at) in [
+            "2026-12-20T10:00:00.000Z",
+            "2026-12-20T11:00:00.000Z",
+            "2026-12-20T12:00:00.000Z",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            fs::write(data.join("list.jsonl"), "x".repeat(i + 1)).unwrap();
+            guard(&data, FORMAT, "candidate", at, plenty, None).unwrap();
+        }
+        // Ours: made each time, and only ours were rotated.
+        let names: Vec<_> = whole(&data)
+            .iter()
+            .map(|p| p.file_name().unwrap().to_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Savrion-backup-2026-12-20-110000",
+                "Savrion-backup-2026-12-20-120000"
+            ]
+        );
+        assert!(parent.join(names[1].clone()).join("list.jsonl").is_file());
+        for p in planted {
+            assert!(parent.join(p).join("keep.txt").is_file(), "{p} stays");
+        }
+
+        // A link (on Windows also a junction) named as a backup is never counted, even when it leads to one of ours.
+        let link = parent.join("Savrion-backup-2098-01-01-000000");
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(parent.join(&names[1]), &link).is_ok();
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_dir(parent.join(&names[1]), &link).is_ok();
+        if made {
+            assert!(!whole(&data).contains(&link));
+            fs::write(data.join("list.jsonl"), "changed").unwrap();
+            guard(
+                &data,
+                FORMAT,
+                "candidate",
+                "2026-12-20T13:00:00.000Z",
+                plenty,
+                None,
+            )
+            .unwrap();
+            assert!(fs::symlink_metadata(&link).is_ok(), "the link stays");
+            assert_eq!(whole(&data).len(), 2);
+        }
+    }
+
+    #[test]
     fn too_little_room_changes_nothing_and_says_why() {
         let (_dir, data) = first_beta();
         let marker = fs::read(data.join("format.json")).unwrap();
@@ -567,17 +904,21 @@ mod tests {
         assert!(whole(&data).is_empty() && partial(&data).is_empty());
         assert_eq!(format::older(&data, FORMAT), Some(1));
 
-        // A crash halfway leaves a partial folder: it never counts, and goes at the next start.
-        let half = data
-            .parent()
-            .unwrap()
-            .join("Savrion-backup-2026-12-20-150000.partial");
+        // A crash halfway leaves a partial folder with our mark: it never counts, and goes at the next start.
+        let parent = data.parent().unwrap();
+        let half = parent.join("Savrion-backup-2026-12-20-150000.partial");
         fs::create_dir_all(half.join("chats")).unwrap();
         fs::write(half.join("list.jsonl"), "half").unwrap();
-        fs::write(half.join(ABOUT), "{}").unwrap();
+        let id = data_id(&data).unwrap();
+        let mark = json!({ "id": id, "owner": me().unwrap(), "partial": true });
+        fs::write(half.join(ABOUT), mark.to_string()).unwrap();
+        // One without our mark isn't ours to remove.
+        let other = parent.join("Savrion-backup-2026-12-20-140000.partial");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join(ABOUT), "{}").unwrap();
         assert!(whole(&data).is_empty());
         guard(&data, FORMAT, "candidate", AT, plenty, None).unwrap();
-        assert!(!half.exists());
+        assert!(!half.exists() && other.join(ABOUT).is_file());
         assert_eq!(whole(&data).len(), 1);
     }
 
@@ -613,7 +954,35 @@ mod tests {
             let newer = dir.path().join("Savrion-0.1.1");
             fs::rename(&data, &newer).unwrap();
             fs::rename(&whole(&newer)[0], &data).unwrap();
-            fs::rename(newer.join("copies"), data.join("copies")).unwrap();
+            let guide = fs::read_to_string(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guide/what-changed.md"),
+            )
+            .unwrap();
+            let step = guide
+                .lines()
+                .find(|l| l.starts_with("4. Move the folders"))
+                .unwrap();
+            for folder in ["copies", "snaps", "mirrors", "aside", "webview", "browser"] {
+                assert!(
+                    step.contains(&format!("`{folder}`")),
+                    "the guide moves {folder} back"
+                );
+                if newer.join(folder).exists() {
+                    fs::rename(newer.join(folder), data.join(folder)).unwrap();
+                }
+            }
+            // Everything the backup leaves out and that isn't made again is moved back by the guide, except sign-ins.
+            for out in LEFT_OUT {
+                let again = ["ready", "trash", "update", "accounts"].contains(&out);
+                assert!(
+                    again
+                        || out.contains('.')
+                        || step.contains(&format!("`{out}`"))
+                        || out == "lock",
+                    "{out}"
+                );
+            }
+            assert!(guide.contains("Sign in to each of your agent accounts again"));
 
             assert_eq!(
                 format::newer(&data, 1, "0.1.0"),
@@ -625,10 +994,51 @@ mod tests {
             assert!(
                 data.join("chats/C1.jsonl").is_file() && data.join("copies/T1/big.bin").is_file()
             );
+            assert!(data.join("mirrors/P1.git/objects/pack").is_file());
+            assert!(data.join("browser/cookies").is_file());
+            assert!(
+                !data.join("accounts").exists(),
+                "a restore asks for a new sign-in"
+            );
             // The current store reads it too, and a newer version would back it up again before changing it.
             drop(store::Store::open(&data).unwrap());
             assert_eq!(format::older(&data, FORMAT), Some(1));
         }
+    }
+
+    #[test]
+    fn what_disappears_during_the_walk_is_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let names: Vec<String> = (0..40).map(|i| format!("f{i:02}.json.new")).collect();
+        for n in &names {
+            fs::write(dir.path().join(n), "x").unwrap();
+        }
+        fs::create_dir(dir.path().join("sub")).unwrap();
+        fs::write(dir.path().join("sub/a"), "x").unwrap();
+        let mut seen = 0;
+        // As the window does: the files are renamed away while the walk goes.
+        walk(dir.path(), true, &mut |path, _| {
+            if seen == 0 {
+                for n in &names {
+                    let _ = fs::remove_file(dir.path().join(n));
+                }
+                let _ = fs::remove_dir_all(dir.path().join("sub"));
+            }
+            seen += 1;
+            assert!(path.exists() || seen == 1, "{} is gone", path.display());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn the_window_knows_while_the_backup_runs() {
+        let (_dir, data) = first_beta();
+        assert!(!format::backing_up(&data));
+        fs::write(data.join(format::BUSY), AT).unwrap();
+        assert!(format::backing_up(&data));
+        guard(&data, FORMAT, "candidate", AT, plenty, None).unwrap();
+        assert!(!data.join(format::BUSY).exists() && !format::backing_up(&data));
     }
 
     #[test]

@@ -217,9 +217,12 @@ jobs:
           exit "$status"
 
   # No checkout, build tools or execution of downloaded files in this job.
+  # Only runs from main or a tag get signed provenance. A manual run from any other branch still builds and keeps the
+  # artifact, but it isn't attested, so it can't pass `gh attestation verify` as an official build.
   provenance:
     name: Verify the tested installer and record where it was built
     needs: build
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: read
       attestations: write

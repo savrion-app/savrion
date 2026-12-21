@@ -251,6 +251,20 @@ test('a plan ring and its title skip invalid and expired reset dates', async () 
   assert.match(usageTitle(plan), /^5 hours: 54% used, starts again at .+\nWeek: 32% used$/)
   assert.equal(usageTitle({ limits: [bad, old] }), '')
 })
+test('every place that shows usage reads one minute', async () => {
+  const { sMinute, usageNow, limitNow } = await load('usage.ts'), real = Date.now
+  const off = sMinute.sub(() => {})
+  try {
+    const at = usageNow(), back = new Date(at + 5 * 3.6e6).toISOString(), l = { name: '5 hours', used: 50, resets: back }
+    assert.equal(at % 60_000, 0, 'on the whole minute')
+    const before = limitNow('claude', l).line
+    // The clock turns, but the shared minute moves on only with its timer, for all at once.
+    Date.now = () => at + 61_000
+    assert.equal(usageNow(), at)
+    assert.equal(limitNow('claude', l).line, before)
+  } finally { off(); Date.now = real }
+  assert.equal(usageNow(), Math.floor(Date.now() / 60_000) * 60_000, 'without anything that shows it, each read is fresh')
+})
 test('a plan says when it runs out once the speed is known, otherwise when it starts again', async () => {
   const { pace, limitNow } = await load('usage.ts'), runsOut = (k, l, t) => pace(k, l, t).out, usageWords = (k, l) => limitNow(k, l).line, t0 = Date.parse('2026-12-15T12:00:00Z'), back = new Date(t0 + 5 * 3.6e6).toISOString()
   assert.equal(runsOut('codex', { name: '5 hours', used: 40, resets: back }, t0), null, 'the first number says nothing about the speed')
@@ -1016,6 +1030,50 @@ test('a message that couldn’t be sent is kept for a restart, and gone once sen
   again.unsent(null, again.mine[0]); assert.deepEqual(new store.Chat(t).mine, [])
 })
 
+test('after a restart in the middle of a send, the card goes when the message arrived, and says so when it didn’t', async () => {
+  if (!store.world.tasks.size) { store.use(demo()); await new Promise((r) => setTimeout(r, 400)) }
+  const t = [...store.world.tasks.values()].find((x) => x.title.startsWith('Where do we round prices')), c = new store.Chat(t)
+  assert.ok(await c.recheck(), 'read')
+  const me = c.events.findLast((e) => e.type === 'message.user'), ago = (ms) => new Date(Date.now() + ms).toISOString()
+  const unsure = (o) => ({ key: 'u' + Math.random(), text: me.data.text, files: me.data.files, at: ago(-1000), waits: false, when: 'now', ...o, failed: { why: 'Savrion’s engine was restarted', tries: 1, last: ago(-500), unsure: true, ...o.failed } })
+  // It came in before the failure did: no card at all.
+  c.unsent(unsure({ seq: me.seq - 1 })); assert.deepEqual(c.mine, [])
+  // Nothing newer in the chat, and no reading since the failure: nobody can tell yet, also after a restart of the window.
+  c.unsent(unsure({ seq: me.seq })); assert.equal(c.mine.length, 1); assert.equal(new store.Chat(t).mine[0].failed.unsure, true, 'kept as not confirmed')
+  // A reading that began after the failure doesn't have it, so it never arrived. Retry can send it once.
+  assert.ok(await c.recheck()); assert.equal(c.mine.length, 1); assert.equal(c.mine[0].failed.unsure, false); assert.match(c.mine[0].failed.why, /restarted before it got/)
+  c.unsent(null, c.mine[0])
+  // A reading that began before the failure says nothing.
+  c.unsent(unsure({ seq: me.seq, failed: { last: ago(60_000) } })); assert.ok(await c.recheck()); assert.equal(c.mine[0].failed.unsure, true)
+  c.unsent(null, c.mine[0])
+  // A copy from before the chat was read goes by time: a message from before the send is another one.
+  c.unsent(unsure({ at: new Date(Date.parse(me.at) + 10_000).toISOString() })); assert.equal(c.mine.length, 1, 'older words are another message'); c.unsent(null, c.mine[0])
+  c.unsent(unsure({ at: new Date(Date.parse(me.at) - 1000).toISOString() })); assert.deepEqual(c.mine, [], 'by time')
+  // It waits in the queue: the card goes. A message that waited already when it was sent is another one.
+  const w = [...store.world.tasks.values()].find((x) => x.queue.length && !x.queue[0].schedule), q = w.queue[0], wc = new store.Chat(w)
+  wc.unsent(unsure({ text: q.text, files: q.files, queued: [q.id] })); assert.equal(wc.mine.length, 1, 'waited already'); wc.unsent(null, wc.mine[0])
+  wc.unsent(unsure({ text: q.text, files: q.files, queued: [] })); assert.deepEqual(wc.mine, [], 'in the queue')
+})
+test('a message that couldn’t be sent isn’t taken for the same words sent later', async () => {
+  if (!store.world.tasks.size) { store.use(demo()); await new Promise((r) => setTimeout(r, 400)) }
+  const t = [...store.world.tasks.values()].find((x) => x.title.startsWith('Where do we round prices')), c = new store.Chat(t)
+  await c.load()
+  const now = new Date().toISOString()
+  c.unsent({ key: 'f1', text: 'Check the tax', files: [], at: now, waits: false, when: 'now', failed: { why: 'The disk is full', tries: 1, last: now } })
+  c.show('Check the tax', [], false)
+  const last = c.events.at(-1)
+  c.add({ ...last, seq: last.seq + 1, helper: null, type: 'message.user', data: { id: 'new', text: 'Check the tax', files: [] } })
+  assert.deepEqual(c.mine.map((m) => !!m.failed), [true], 'the card stays, the bubble goes')
+  c.unsent(null, c.mine[0])
+})
+test('a follow-up for a deleted task goes back in the box, not into a chat without one', async () => {
+  const { plan } = await load('recovery-card.tsx')
+  const c = { id: 'f', revision: 'f', text: 'Also keep the old export button', files: [], kind: 'follow', task: 'tk', at: new Date().toISOString() }
+  const p = plan(c, undefined, { id: 'tk', title: 'Export', deleted: new Date().toISOString(), state: 'ready' })
+  assert.equal(p.main.t, 'Put back in the box'); assert.match(p.why, /deleted/)
+  assert.equal(plan(c, undefined, { id: 'tk', title: 'Export', deleted: null, state: 'ready' }).main.t, 'Add to the task')
+})
+
 test('a kept first message finds only the task it started', async () => {
   const { startedBy } = await load('recovery-card.tsx'), { world } = store
   const was = new Map(world.tasks), ready = world.ready, at = Date.parse('2026-12-20T14:00:00Z')
@@ -1081,4 +1139,34 @@ test('a kept first message finds its task by the send ID first', async () => {
   } finally { world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v); world.ready = ready }
 })
 
+test('where a task stands: the branch, how far behind, and whether it merges, only as the engine says it', async () => {
+  const { branchLine, behindLine, mergeLine } = await load('stands.ts')
+  const t = (o = {}) => ({ works: 'copy', state: 'ready', github: null, solve: null, ...o })
+  const b = (o, last) => { const x = branchLine(t(o), 'main', last); return x && [x.lead ?? '', x.name, x.known] }
+  // The title: your folder as it is now, a detached folder, not known yet (also from an older engine), a copy, and GitHub first.
+  assert.deepEqual(b({ works: 'folder', head: { branch: 'fix-retry', commit: 'abc1234' } }), ['', 'fix-retry', true])
+  assert.deepEqual(b({ works: 'folder', head: { branch: null, commit: 'abc1234' } }), ['no branch', 'abc1234', true])
+  assert.deepEqual(b({ works: 'folder', head: { branch: 'main' } }), ['', 'main', true], 'a new repository without commits')
+  assert.deepEqual(b({ works: 'folder' }), ['Branch not known yet', null, false])
+  assert.deepEqual(b({ works: 'folder', head: null }, 'old'), ['Branch not known yet', null, false], 'the last commit is only a hint, never the name')
+  assert.match(branchLine(t({ works: 'folder' }), 'main', 'old').title, /At the last commit it was old/)
+  assert.deepEqual(b({}), ['copy of', 'main', true]); assert.equal(branchLine(t(), null), null, 'a copy of a folder without commits')
+  assert.equal(branchLine(t({ works: 'alone' }), 'main'), null)
+  assert.deepEqual(b({ works: 'folder', head: { branch: 'main' }, github: { branch: 'fix-retry', repo: 'a/b', merged: false } }), ['', 'fix-retry', true])
+  // Changes: how far behind.
+  const behind = (o, base = 'main') => behindLine(t(o), base)?.text ?? null
+  assert.equal(behind({ behind: 0 }), 'Up to date with main'); assert.equal(behind({ behind: 3 }), '3 behind main'); assert.equal(behind({ behind: 1200 }), '1,200 behind main')
+  assert.equal(behind({}), 'Not known yet if main has newer work'); assert.equal(behind({ behind: null }), 'Not known yet if main has newer work'); assert.equal(behind({ behind: 3 }, null), null)
+  assert.match(behindLine(t({ behind: 1 }), 'main').title, /1 commit that/)
+  // Changes: whether it merges, only as a fact. Behind without a clash found can't be told: a clean check sends nothing.
+  const merge = (o) => { const x = mergeLine(t(o), 'main', 'Claude'); return x && [x.text, x.tone ?? ''] }
+  assert.deepEqual(merge({ behind: 0, state: 'working' }), ['Merges cleanly', 'ok'], 'nothing new on main')
+  assert.deepEqual(merge({ behind: 0 }), ['Merges cleanly', 'ok'])
+  for (const o of [{ behind: 3 }, { behind: 3, state: 'working' }, {}, { behind: null }]) assert.equal(merge(o), null, `never a guess: ${JSON.stringify(o)}`)
+  assert.deepEqual(merge({ behind: 3, solve: { stage: 'found', into: 'main' } }), ['Would clash', 'warn']); assert.equal(mergeLine(t({ solve: { stage: 'left', into: 'main' } }), 'main', 'Claude').see, true)
+  assert.deepEqual(merge({ behind: 0, solve: { stage: 'solved', into: 'main' } }), ['Merges cleanly', 'ok'], 'solved, and main has nothing newer')
+  assert.equal(merge({ behind: 2, solve: { stage: 'solved', into: 'main' } }), null, 'main moved on after the solve: not checked again yet')
+  assert.equal(merge({ behind: 0, github: { pull: 412, merged: false } }), null, 'GitHub says it for a pull request')
+  assert.deepEqual(merge({ github: { pull: 412, merged: false }, solve: { stage: 'found', into: 'fix', github: true } }), ['Would clash', 'warn'])
+})
 test('the test server closes', () => vite.close())
