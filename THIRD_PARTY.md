@@ -34,7 +34,7 @@ The list covers the default Rust features and the interface lockfile. The option
 
 ### Rust
 
-**In the Windows app: 267**
+**In the Windows app: 287**
 
 | Package | Licence |
 | --- | --- |
@@ -45,6 +45,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [alloc-no-stdlib](https://github.com/dropbox/rust-alloc-no-stdlib) 3.0.0 | BSD-3-Clause |
 | [alloc-stdlib](https://github.com/dropbox/rust-alloc-no-stdlib) 0.3.0 | BSD-3-Clause |
 | [anyhow](https://github.com/dtolnay/anyhow) 1.0.105 | MIT OR Apache-2.0 |
+| [base16ct](https://github.com/RustCrypto/formats) 1.0.0 | Apache-2.0 OR MIT |
 | [base64](https://github.com/marshallpierce/rust-base64) 0.23.1 | MIT OR Apache-2.0 |
 | [bit-set](https://github.com/contain-rs/bit-vec) 0.11.1 | Apache-2.0 OR MIT |
 | [bit-vec](https://github.com/contain-rs/bit-vec) 0.10.2 | Apache-2.0 OR MIT |
@@ -65,22 +66,27 @@ The list covers the default Rust features and the interface lockfile. The option
 | [cfg-if](https://github.com/rust-lang/cfg-if) 1.0.5 | MIT OR Apache-2.0 |
 | [chacha20](https://github.com/RustCrypto/stream-ciphers) 0.10.2 | MIT OR Apache-2.0 |
 | [cipher](https://github.com/RustCrypto/traits) 0.4.4 | MIT OR Apache-2.0 |
+| [cmov](https://github.com/RustCrypto/utils) 0.5.4 | Apache-2.0 OR MIT |
 | [const-oid](https://github.com/RustCrypto/formats) 0.10.3 | Apache-2.0 OR MIT |
 | [cookie](https://github.com/SergioBenitez/cookie-rs) 0.18.4 | MIT OR Apache-2.0 |
 | [core_detect](https://github.com/thomcc/core_detect) 1.0.0 | MIT/Apache-2.0 |
+| [cpubits](https://github.com/RustCrypto/utils) 0.1.1 | MIT OR Apache-2.0 |
 | [cpufeatures](https://github.com/RustCrypto/utils) 0.2.17 | MIT OR Apache-2.0 |
 | [cpufeatures](https://github.com/RustCrypto/utils) 0.3.2 | MIT OR Apache-2.0 |
 | [crc32fast](https://github.com/srijs/rust-crc32fast) 1.5.6 | MIT OR Apache-2.0 |
 | [crossbeam-channel](https://github.com/crossbeam-rs/crossbeam) 0.5.17 | MIT OR Apache-2.0 |
 | [crossbeam-utils](https://github.com/crossbeam-rs/crossbeam) 0.8.23 | MIT OR Apache-2.0 |
+| [crypto-bigint](https://github.com/RustCrypto/crypto-bigint) 0.7.12 | Apache-2.0 OR MIT |
 | [crypto-common](https://github.com/RustCrypto/traits) 0.1.7 | MIT OR Apache-2.0 |
 | [crypto-common](https://github.com/RustCrypto/traits) 0.2.2 | MIT OR Apache-2.0 |
 | [cssparser](https://github.com/servo/rust-cssparser) 0.38.0 | MPL-2.0 |
 | [cssparser-macros](https://github.com/servo/rust-cssparser) 0.7.1 | MPL-2.0 |
 | [ctor](https://github.com/mmastrac/linktime) 1.0.14 | Apache-2.0 OR MIT |
+| [ctutils](https://github.com/RustCrypto/utils) 0.4.9 | Apache-2.0 OR MIT |
 | [darling](https://github.com/TedDriggs/darling) 0.24.1 | MIT |
 | [darling_core](https://github.com/TedDriggs/darling) 0.24.1 | MIT |
 | [darling_macro](https://github.com/TedDriggs/darling) 0.24.1 | MIT |
+| [der](https://github.com/RustCrypto/formats) 0.8.3 | Apache-2.0 OR MIT |
 | [deranged](https://github.com/jhpratt/deranged) 0.5.9 | MIT OR Apache-2.0 |
 | [derive_more](https://github.com/JelteF/derive_more) 2.1.1 | MIT |
 | [derive_more-impl](https://github.com/JelteF/derive_more) 2.1.1 | MIT |
@@ -96,6 +102,8 @@ The list covers the default Rust features and the interface lockfile. The option
 | [dunce](https://gitlab.com/kornelski/dunce) 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 |
 | [dyn-clone](https://github.com/dtolnay/dyn-clone) 1.0.20 | MIT OR Apache-2.0 |
 | [ecb](https://github.com/magic-akari/ecb) 0.1.2 | MIT |
+| [ecdsa](https://github.com/RustCrypto/signatures) 0.17.1 | Apache-2.0 OR MIT |
+| [elliptic-curve](https://github.com/RustCrypto/traits) 0.14.3 | Apache-2.0 OR MIT |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 | [equivalent](https://github.com/indexmap-rs/equivalent) 1.0.3 | Apache-2.0 OR MIT |
 | [erased-serde](https://github.com/dtolnay/erased-serde) 0.4.11 | MIT OR Apache-2.0 |
@@ -104,6 +112,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [fallible-streaming-iterator](https://github.com/sfackler/fallible-streaming-iterator) 0.1.9 | MIT/Apache-2.0 |
 | [fastrand](https://github.com/smol-rs/fastrand) 2.5.0 | Apache-2.0 OR MIT |
 | [fdeflate](https://github.com/image-rs/fdeflate) 0.3.7 | MIT OR Apache-2.0 |
+| [ff](https://github.com/zkcrypto/ff) 0.14.0 | MIT/Apache-2.0 |
 | [flate2](https://github.com/rust-lang/flate2-rs) 1.1.11 | MIT OR Apache-2.0 |
 | [fnv](https://github.com/servo/rust-fnv) 1.0.7 | Apache-2.0 / MIT |
 | [foldhash](https://github.com/orlp/foldhash) 0.2.0 | Zlib |
@@ -112,10 +121,12 @@ The list covers the default Rust features and the interface lockfile. The option
 | [getrandom](https://github.com/rust-random/getrandom) 0.3.4 | MIT OR Apache-2.0 |
 | [getrandom](https://github.com/rust-random/getrandom) 0.4.4 | MIT OR Apache-2.0 |
 | [glob](https://github.com/rust-lang/glob) 0.3.4 | MIT OR Apache-2.0 |
+| [group](https://github.com/zkcrypto/group) 0.14.0 | MIT/Apache-2.0 |
 | [hashbrown](https://github.com/rust-lang/hashbrown) 0.12.3 | MIT OR Apache-2.0 |
 | [hashbrown](https://github.com/rust-lang/hashbrown) 0.17.2 | MIT OR Apache-2.0 |
 | [hashlink](https://github.com/djc/hashlink) 0.12.3 | MIT OR Apache-2.0 |
 | [heck](https://github.com/withoutboats/heck) 0.5.0 | MIT OR Apache-2.0 |
+| [hmac](https://github.com/RustCrypto/MACs) 0.13.0 | MIT OR Apache-2.0 |
 | [html5ever](https://github.com/servo/html5ever) 0.40.1 | MIT OR Apache-2.0 |
 | [http](https://github.com/hyperium/http) 1.6.0 | MIT OR Apache-2.0 |
 | [hybrid-array](https://github.com/RustCrypto/hybrid-array) 0.4.16 | MIT OR Apache-2.0 |
@@ -160,6 +171,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [once_cell](https://github.com/matklad/once_cell) 1.21.4 | MIT OR Apache-2.0 |
 | [open](https://github.com/Byron/open-rs) 5.4.5 | MIT |
 | [option-ext](https://github.com/soc/option-ext.git) 0.2.0 | MPL-2.0 |
+| [p256](https://github.com/RustCrypto/elliptic-curves) 0.14.0 | Apache-2.0 OR MIT |
 | [parking_lot](https://github.com/Amanieu/parking_lot) 0.12.5 | MIT OR Apache-2.0 |
 | [parking_lot_core](https://github.com/Amanieu/parking_lot) 0.9.12 | MIT OR Apache-2.0 |
 | [pdf-extract](https://github.com/jrmuizel/pdf-extract) 0.12.1 | MIT |
@@ -176,6 +188,8 @@ The list covers the default Rust features and the interface lockfile. The option
 | [potential_utf](https://github.com/unicode-org/icu4x) 0.1.6 | Unicode-3.0 |
 | [powerfmt](https://github.com/jhpratt/powerfmt) 0.2.1 | MIT OR Apache-2.0 |
 | [precomputed-hash](https://github.com/emilio/precomputed-hash) 0.1.1 | MIT |
+| [primefield](https://github.com/RustCrypto/elliptic-curves) 0.14.0 | Apache-2.0 OR MIT |
+| [primeorder](https://github.com/RustCrypto/elliptic-curves) 0.14.0 | Apache-2.0 OR MIT |
 | [proc-macro2](https://github.com/dtolnay/proc-macro2) 1.0.107 | MIT OR Apache-2.0 |
 | [quick-xml](https://github.com/tafia/quick-xml) 0.42.0 | MIT |
 | [quote](https://github.com/dtolnay/quote) 1.0.47 | MIT OR Apache-2.0 |
@@ -186,6 +200,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [regex](https://github.com/rust-lang/regex) 1.13.2 | MIT OR Apache-2.0 |
 | [regex-automata](https://github.com/rust-lang/regex) 0.4.19 | MIT OR Apache-2.0 |
 | [regex-syntax](https://github.com/rust-lang/regex) 0.8.12 | MIT OR Apache-2.0 |
+| [rfc6979](https://github.com/RustCrypto/signatures) 0.6.0 | Apache-2.0 OR MIT |
 | [rfd](https://github.com/PolyMeilex/rfd) 0.18.0 | MIT |
 | [rusqlite](https://github.com/rusqlite/rusqlite) 0.41.1 | MIT |
 | [rustc-hash](https://github.com/rust-lang/rustc-hash) 2.1.4 | Apache-2.0 OR MIT |
@@ -193,6 +208,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [schemars](https://github.com/GREsau/schemars) 0.8.22 | MIT |
 | [schemars_derive](https://github.com/GREsau/schemars) 0.8.22 | MIT |
 | [scopeguard](https://github.com/bluss/scopeguard) 1.2.0 | MIT OR Apache-2.0 |
+| [sec1](https://github.com/RustCrypto/formats) 0.8.1 | Apache-2.0 OR MIT |
 | [selectors](https://github.com/servo/stylo) 0.41.0 | MPL-2.0 |
 | [semver](https://github.com/dtolnay/semver) 1.0.28 | MIT OR Apache-2.0 |
 | [serde](https://github.com/serde-rs/serde) 1.0.230 | MIT OR Apache-2.0 |
@@ -210,6 +226,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [servo_arc](https://github.com/servo/stylo) 0.5.0 | MIT OR Apache-2.0 |
 | [sha2](https://github.com/RustCrypto/hashes) 0.10.9 | MIT OR Apache-2.0 |
 | [sha2](https://github.com/RustCrypto/hashes) 0.11.3 | MIT OR Apache-2.0 |
+| [signature](https://github.com/RustCrypto/traits) 3.0.0 | Apache-2.0 OR MIT |
 | [simd-adler32](https://github.com/mcountryman/simd-adler32) 0.3.10 | MIT |
 | [simdutf8](https://github.com/rusticstuff/simdutf8) 0.1.5 | MIT OR Apache-2.0 |
 | [similar](https://github.com/mitsuhiko/similar) 2.7.0 | Apache-2.0 |
@@ -220,6 +237,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [string_cache](https://github.com/servo/string-cache) 0.11.0 | MIT OR Apache-2.0 |
 | [stringprep](https://github.com/sfackler/rust-stringprep) 0.1.5 | MIT/Apache-2.0 |
 | [strsim](https://github.com/rapidfuzz/strsim-rs) 0.11.1 | MIT |
+| [subtle](https://github.com/dalek-cryptography/subtle) 2.6.1 | BSD-3-Clause |
 | [syn](https://github.com/dtolnay/syn) 2.0.119 | MIT OR Apache-2.0 |
 | [syn](https://github.com/dtolnay/syn) 3.0.10 | MIT OR Apache-2.0 |
 | [synstructure](https://github.com/mystor/synstructure) 0.14.0 | MIT |
@@ -291,12 +309,14 @@ The list covers the default Rust features and the interface lockfile. The option
 | [windows-threading](https://github.com/microsoft/windows-rs) 0.2.1 | MIT OR Apache-2.0 |
 | [windows-version](https://github.com/microsoft/windows-rs) 0.1.7 | MIT OR Apache-2.0 |
 | [winnow](https://github.com/winnow-rs/winnow) 1.0.5 | MIT |
+| [wnaf](https://github.com/RustCrypto/elliptic-curves) 0.14.1 | Apache-2.0 OR MIT |
 | [writeable](https://github.com/unicode-org/icu4x) 0.6.4 | Unicode-3.0 |
 | [wry](https://github.com/tauri-apps/wry) 0.58.2 | Apache-2.0 OR MIT |
 | [yoke](https://github.com/unicode-org/icu4x) 0.8.4 | Unicode-3.0 |
 | [yoke-derive](https://github.com/unicode-org/icu4x) 0.8.4 | Unicode-3.0 |
 | [zerofrom](https://github.com/unicode-org/icu4x) 0.1.8 | Unicode-3.0 |
 | [zerofrom-derive](https://github.com/unicode-org/icu4x) 0.1.8 | Unicode-3.0 |
+| [zeroize](https://github.com/RustCrypto/utils) 1.9.2 | Apache-2.0 OR MIT |
 | [zerotrie](https://github.com/unicode-org/icu4x) 0.2.5 | Unicode-3.0 |
 | [zerovec](https://github.com/unicode-org/icu4x) 0.11.9 | Unicode-3.0 |
 | [zerovec-derive](https://github.com/unicode-org/icu4x) 0.11.7 | Unicode-3.0 |
@@ -540,7 +560,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [scheduler](https://www.npmjs.com/package/scheduler) 0.28.0 | MIT |
 | [temml](https://www.npmjs.com/package/temml) 0.14.1 | MIT |
 
-**Only for building and testing: 67**
+**Only for building and testing: 68**
 
 | Package | Licence |
 | --- | --- |
@@ -585,6 +605,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [@typescript/typescript-win32-arm64](https://www.npmjs.com/package/@typescript/typescript-win32-arm64) 7.0.2 | Apache-2.0 |
 | [@typescript/typescript-win32-x64](https://www.npmjs.com/package/@typescript/typescript-win32-x64) 7.0.2 | Apache-2.0 |
 | [@vitejs/plugin-react](https://www.npmjs.com/package/@vitejs/plugin-react) 6.3.1 | MIT |
+| [axe-core](https://www.npmjs.com/package/axe-core) 4.14.1 | MPL-2.0 |
 | [csstype](https://www.npmjs.com/package/csstype) 3.2.4 | MIT |
 | [detect-libc](https://www.npmjs.com/package/detect-libc) 2.1.2 | Apache-2.0 |
 | [fdir](https://www.npmjs.com/package/fdir) 6.5.0 | MIT |

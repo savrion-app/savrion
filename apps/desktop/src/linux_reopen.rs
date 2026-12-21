@@ -33,7 +33,11 @@ pub fn watch(data: &Path) -> io::Result<File> {
 
 /// If registration fails the main window stays visible and closing it quits.
 pub fn listen(app: &tauri::AppHandle, file: io::Result<File>) -> bool {
-    let Ok(events) = tauri::async_runtime::block_on(async { AsyncFd::new(file?) }) else {
+    let Ok(events) = tauri::async_runtime::block_on(async {
+        let file = file?;
+        // SAFETY: the AsyncFd owns the File, so its descriptor stays open and the same until the AsyncFd is dropped.
+        io::Result::Ok(unsafe { AsyncFd::register(file) }?)
+    }) else {
         return false;
     };
     let app = app.clone();
