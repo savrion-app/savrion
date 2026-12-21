@@ -2,7 +2,7 @@
 // OUT=<folder> TAG=before|after SAVRION_DEMO=<demo build> node test/menus-shots.mjs
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { until, withEdge, wait } from './edge.mjs'
-const out = (process.env.OUT ?? 'C:/Users/Jelte/Projects/astrion/notes/designs/claude/menus/') + (process.env.TAG ?? 'after') + '/'
+const out = (process.env.OUT ?? 'shots/menus/') + (process.env.TAG ?? 'after') + '/'
 mkdirSync(out, { recursive: true })
 const themes = (process.env.THEMES ?? 'dark,light').split(','), widths = (process.env.WIDTHS ?? '1366,900').split(',').map(Number)
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null

@@ -4,7 +4,7 @@ name: Checks
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, test/next]
   pull_request:
 
 permissions:

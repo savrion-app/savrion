@@ -1,5 +1,5 @@
 /// Example catalogue for demo mode only. The engine can't read a catalogue yet, so the real app has no such list: see
-/// notes/designs/claude/plugins/README.md for what it would need. `add` is what Add from a link gets, and that part is real.
+/// docs/GAPS.md for what it would need. `add` is what Add from a link gets, and that part is real.
 
 export type Offer = { name: string; reach: string; about: string; add: string; why?: string; group: 'fits' | 'popular' }
 export const catalog: Offer[] = [

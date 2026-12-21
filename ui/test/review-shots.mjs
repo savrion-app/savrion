@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { until, wait, withEdge } from './edge.mjs'
 
-const out = process.env.OUT ?? 'C:/Users/Jelte/Projects/astrion/notes/designs/claude/review'
+const out = process.env.OUT ?? 'shots/review'
 const themes = (process.env.THEMES ?? 'dark,light').split(','), widths = (process.env.WIDTHS ?? '1366,900').split(',').map(Number)
 const only = process.argv[2], str = JSON.stringify
 mkdirSync(out, { recursive: true })

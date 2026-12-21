@@ -5,6 +5,8 @@
 # SAVRION_BUILD_ON_TAG is 'true'; without it, the run is skipped.
 name: Windows release build
 on:
+  push:
+    branches: [test/next]
   workflow_dispatch:
     inputs:
       twice:
@@ -32,7 +34,7 @@ env:
 jobs:
   build:
     name: Build, hash and test the installer
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.SAVRION_BUILD_ON_TAG == 'true')
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && vars.SAVRION_BUILD_ON_TAG == 'true')
     runs-on: windows-2025
     # No cache, so the build only uses the commit and the pinned tools. A cold build and the tests take about an hour.
     timeout-minutes: 150

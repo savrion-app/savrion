@@ -24,7 +24,7 @@ const firstLine = (c: Copy) => c.text.split('\n').map(s => s.trim()).find(Boolea
 /// Undefined: Savrion can't tell (not loaded yet, a copy without a time, or a task from that moment with
 /// other words, such as one renamed since). The engine keeps the send ID on the task, so a copy with one is
 /// found for sure, also after a rename. Copies and tasks from before that go by words, place and time;
-/// see notes/designs/claude/recovery/REVIEW.md.
+/// see docs/PARTS.md.
 export function startedBy(c: Copy): Task | null | undefined {
   if (!world.ready) return undefined
   if (c.id) for (const t of world.tasks.values()) if (t.send === c.id) return t
