@@ -754,6 +754,15 @@ export function demo(): Link {
         ev(t, { type: 'message.agent', data: { id: i, text } }); ev(t, { type: 'turn.done', data: { ms: Date.now() - began, lines: lines(t) } }); set(t, { state: 'answered' })
         return Math.ceil(text.length / size)
       },
+      /// A turn with steps, an answer that streams in and its end. `apart`: the state of the task comes that many ms after the end of the turn.
+      settle: async (title: string, text: string, steps: number, apart: number) => {
+        const t = world.tasks.find((x) => x.title.startsWith(title))!, i = id('m'), began = Date.now(), rest = (n: number) => new Promise((r) => setTimeout(r, n))
+        me(t, 'And why?'); set(t, { state: 'working' }); await rest(300)
+        for (let n = 0; n < steps; n++) { const s = step('read', `payments/part-${n}.ts`); ev(t, { type: 'step.started', data: { step: s } }); await rest(120); ev(t, { type: 'step.done', data: { step: s, ok: true, ms: 120, output: null, full: null } }) }
+        for (let p = 0; p < text.length; p += 6) { changes({ is: 'delta', task: t.id, chat: t.chat, id: i, kind: 'text', add: text.slice(p, p + 6) }); await rest(16) }
+        ev(t, { type: 'message.agent', data: { id: i, text } }); await rest(500)
+        ev(t, { type: 'turn.done', data: { ms: Date.now() - began, lines: lines(t) } }); if (apart) await rest(apart); set(t, { state: 'answered' })
+      },
       sneak: (title: string, path: string) => {
         const t = world.tasks.find((x) => x.title.startsWith(title))!
         files.set(t.id, files.get(t.id)!.map((f) => (f.path === path ? { ...f, added: f.added + 1, diff: f.diff.replace(/\n$/, '') + '\n+// added while you looked' } : f))); sneaked.set(t.id, [...(sneaked.get(t.id) ?? []), path])
