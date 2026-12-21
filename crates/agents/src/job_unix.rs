@@ -341,8 +341,6 @@ impl Job {
         }
         if leads {
             lock(&job.0.marks).push(Mark { id, start });
-            // For the next engine, if this one crashes.
-            crate::leftovers::leads(id);
         }
         Ok(job)
     }

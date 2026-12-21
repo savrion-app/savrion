@@ -60,11 +60,30 @@ fn of_format_2(row: &Value) -> bool {
     };
     some(&item["scheduled"])
         || !task["send"].is_null()
+        || !task["subagent_model"].is_null()
+        || !extra["interrupted_chat"].is_null()
+        || !extra["pending_handoff"].is_null()
         || some(&extra["removing"])
         || scheduled(&task["queue"])
         || extra["kept"]
             .as_array()
             .is_some_and(|all| all.iter().any(|k| scheduled(&k["queue"])))
+}
+
+/// Of a line that can't be read, such as one that a crash cut off: it names something that only format 2 writes. Text of
+/// the user can't look like this, as its quotes have a backslash.
+fn names_format_2(line: &[u8]) -> bool {
+    let names: [&[u8]; 6] = [
+        b"\"scheduled\":",
+        b"\"send\":",
+        b"\"subagent_model\":",
+        b"\"removing\":",
+        b"\"interrupted_chat\":",
+        b"\"pending_handoff\":",
+    ];
+    names
+        .iter()
+        .any(|name| line.windows(name.len()).any(|part| part == *name))
 }
 
 /// The format of the data when `format.json` is damaged: from [`COPY`], checked against what the list of tasks holds.
@@ -75,11 +94,10 @@ fn inferred(data: &Path) -> Result<Value, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
         Err(e) => return Err(format!("the list of tasks can't be read: {e}")),
     };
-    // A broken line is left out: format 2 keeps it as it is, and format 1 does the same.
-    let second = list
-        .split(|b| *b == b'\n')
-        .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
-        .any(|row| of_format_2(&row));
+    let second = list.split(|b| *b == b'\n').any(|line| {
+        serde_json::from_slice::<Value>(line)
+            .map_or_else(|_| names_format_2(line), |row| of_format_2(&row))
+    });
     let from_list = if second { 2 } else { 1 };
     let how = if second {
         "the list of tasks holds what only format 2 writes"
@@ -108,10 +126,24 @@ fn inferred(data: &Path) -> Result<Value, String> {
 }
 
 fn checked(data: &Path, mine: u64, version: &str) -> Result<Option<Value>, String> {
+    let copy = marker(&data.join(COPY));
+    // A newer version writes the copy first, when it already changed the data. So a copy that this version doesn't
+    // understand counts, whatever `format.json` says and also when that one is gone.
+    if let Ok(Some(copy)) = &copy
+        && copy["format"].as_u64().is_some_and(|n| n > mine)
+    {
+        return Err(too_new(copy, version));
+    }
     let kept = match marker(&file(data)) {
         Ok(Some(kept)) => kept,
-        // The earliest versions didn't write a marker.
-        Ok(None) => return Ok(None),
+        Ok(None) => match copy {
+            // The earliest versions didn't write a marker.
+            Ok(None) => return Ok(None),
+            _ if !has_data(data) => return Ok(None),
+            // Only `format.json` got lost.
+            Ok(Some(copy)) => copy,
+            Err(_) => return Err(DAMAGED.into()),
+        },
         Err(Err(e)) => {
             return Err(format!(
                 "Savrion couldn't read the version of your saved chats. {e}"
@@ -131,12 +163,16 @@ fn checked(data: &Path, mine: u64, version: &str) -> Result<Option<Value>, Strin
         Some(n) if n <= mine => return Ok(Some(kept)),
         _ => {}
     }
+    Err(too_new(&kept, version))
+}
+
+fn too_new(kept: &Value, version: &str) -> String {
     let by = kept["by"].as_str().unwrap_or("a newer version");
-    Err(format!(
+    format!(
         "Your chats were last used by Savrion {by}, and this is the older version {version}. It doesn't understand everything \
          that the newer one keeps, so it doesn't open them. Nothing was changed.\n\nInstall the newer version again and all \
          your chats are there."
-    ))
+    )
 }
 
 /// When `format.json` is damaged but the data says clearly which format it has: writes that format again, and says
@@ -395,6 +431,11 @@ mod tests {
             task(r#","send":"s1""#, "", ""),
             task("", "", r#","scheduled":[{"id":"q","schedule":{"at":1}}]"#),
             task("", r#","removing":["q"]"#, ""),
+            task("", r#","interrupted_chat":"c1""#, ""),
+            task("", r#","pending_handoff":{"seq":3}"#, ""),
+            task(r#","subagent_model":"small""#, "", ""),
+            // Cut off by the same power cut.
+            r#"{"v":1,"task":{"task":{"id":"t9","send":"s1","que"#.to_owned(),
             task(r#","queue":[{"id":"q","schedule":{"at":1}}]"#, "", ""),
             task("", r#","kept":[{"queue":[{"id":"q","schedule":{"at":1}}]}]"#, ""),
         ];
@@ -407,6 +448,10 @@ mod tests {
             assert!(said.contains("format 2"), "{row}: {said}");
             assert!(newer(data, 1, "0.1.0").is_some(), "{row}: the first beta keeps its hands off");
         }
+        // What the user wrote isn't a name of a field, also in a line that is cut off.
+        let dir = with_list(&[r#"{"v":1,"task":{"task":{"id":"t9","title":"say \"send\": x"#]);
+        std::fs::write(file(dir.path()), "").unwrap();
+        assert_eq!(older(dir.path(), FORMAT), Some(1));
         // Empty values are what format 1 leaves out too.
         let dir = with_list(&[&task(r#","send":null"#, r#","removing":[]"#, r#","scheduled":[]"#)]);
         std::fs::write(file(dir.path()), "").unwrap();
@@ -431,6 +476,53 @@ mod tests {
         assert!(repair(data, FORMAT, "candidate").is_err());
         assert!(keep(data, FORMAT, "candidate").is_err());
         assert_eq!(std::fs::read(file(data)).unwrap(), [0u8; 4]);
+    }
+
+    /// A newer version stopped between writing the copy and `format.json`, or `format.json` got lost: the data can be of
+    /// the newer format already. This version keeps its hands off, and never writes its own number over it.
+    #[test]
+    fn a_newer_copy_counts_whatever_the_marker_says() {
+        let markers: [Option<&[u8]>; 4] = [
+            Some(br#"{"format":2,"by":"candidate"}"#),
+            Some(br#"{"format":1,"by":"0.1.0"}"#),
+            Some(b""),
+            None,
+        ];
+        for before in markers {
+            let dir = with_list(&[ROW_1]);
+            let data = dir.path();
+            let newer_copy = r#"{"format":3,"by":"future"}"#;
+            std::fs::write(data.join(COPY), newer_copy).unwrap();
+            if let Some(before) = before {
+                std::fs::write(file(data), before).unwrap();
+            }
+            assert!(newer(data, FORMAT, "candidate").unwrap().contains("future"));
+            assert_eq!(older(data, FORMAT), None, "no backup and no change");
+            assert!(repair(data, FORMAT, "candidate").is_err());
+            assert!(keep(data, FORMAT, "candidate").is_err());
+            assert_eq!(std::fs::read(file(data)).ok().as_deref(), before);
+            assert_eq!(std::fs::read_to_string(data.join(COPY)).unwrap(), newer_copy);
+        }
+    }
+
+    #[test]
+    fn a_lost_marker_is_what_the_copy_says() {
+        let dir = with_list(&[ROW_1]);
+        let data = dir.path();
+        keep(data, FORMAT, "candidate").unwrap();
+        std::fs::remove_file(file(data)).unwrap();
+        assert_eq!(newer(data, FORMAT, "candidate"), None);
+        assert_eq!(older(data, FORMAT), None, "format 2 data isn't taken for format 1");
+        assert_eq!(repair(data, FORMAT, "candidate"), Ok(None));
+        keep(data, FORMAT, "candidate").unwrap();
+        assert!(newer(data, 1, "0.1.0").is_some());
+        // With a damaged copy nobody can say.
+        std::fs::remove_file(file(data)).unwrap();
+        std::fs::write(data.join(COPY), [0u8; 8]).unwrap();
+        assert!(is_damaged(&newer(data, FORMAT, "candidate").unwrap()));
+        // Deleting both, as the message says, opens the chats after a backup.
+        std::fs::remove_file(data.join(COPY)).unwrap();
+        assert_eq!(older(data, FORMAT), Some(1));
     }
 
     #[test]

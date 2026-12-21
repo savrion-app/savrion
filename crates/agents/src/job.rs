@@ -8,8 +8,17 @@ use tokio::process::{Child, Command};
 /// The only place that makes a command. Without this flag a program without a console, such as our window,
 /// opens a terminal on the screen for every program it starts. Their children share the hidden console.
 ///
-/// On Linux and macOS it leads a process group of its own, with all it starts: that is its [`Job`].
+/// On Linux and macOS it leads a process group of its own, with all it starts: that is its [`Job`]. It also gets the mark
+/// by which the next engine finds what is left of it after a crash (`leftovers.rs`).
 pub fn command(program: impl AsRef<OsStr>) -> Command {
+    let mut c = command_apart(program);
+    crate::leftovers::mark(&mut c);
+    c
+}
+
+/// For a program that can open something of the user, such as the browser at a sign-in. It gets no [`Job`] and no mark:
+/// that browser may be the one the user goes on with, so it doesn't end with Savrion, nor after a crash.
+pub(crate) fn command_apart(program: impl AsRef<OsStr>) -> Command {
     #[allow(unused_mut)]
     let mut c = make(program.as_ref());
     #[cfg(unix)]
@@ -18,7 +27,8 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 }
 
 /// For a program that makes a session of its own, such as the shell of a terminal: `setsid` refuses a program that
-/// already leads a group.
+/// already leads a group. No mark for the next engine either: what the user starts there is theirs, and a program that
+/// outlives its terminal, such as tmux, was meant to.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn command_for_session(program: impl AsRef<OsStr>) -> Command {
     make(program.as_ref())
@@ -36,7 +46,6 @@ fn make(program: &OsStr) -> Command {
     #[cfg(windows)]
     c.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
     c.kill_on_drop(true);
-    crate::leftovers::mark(&mut c);
     c
 }
 
@@ -232,7 +241,7 @@ fn settings(off: Vec<(String, String)>) -> Vec<(String, String)> {
 }
 
 #[cfg(windows)]
-pub use windows::{Job, end_with_me, is_ours, running};
+pub use windows::{Job, is_ours, running};
 
 #[cfg(windows)]
 mod windows {
@@ -289,21 +298,6 @@ mod windows {
             CloseHandle(process);
             found
         }
-    }
-
-    /// Everything this process starts from now on, with all that starts, ends with this process, also when it crashes or
-    /// is killed: Windows closes the handle then. For the engine. A program that also gets a [`Job`] is in both. This
-    /// covers what a `Job` can't: a grandchild started before its parent was put in its `Job`, and programs that get no
-    /// `Job`, such as Git.
-    pub fn end_with_me() -> Result<()> {
-        let job = Job::empty()?;
-        // SAFETY: the pseudo handle of this process needs no closing.
-        if unsafe { AssignProcessToJobObject(job.0, GetCurrentProcess()) } == 0 {
-            return Err(Error::last_os_error());
-        }
-        // Open as long as this process lives: closing it would end this process with the rest.
-        std::mem::forget(job);
-        Ok(())
     }
 
     impl Job {

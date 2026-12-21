@@ -202,6 +202,8 @@ fn check_entries(data: &Path, user: libc::uid_t, migrate: bool) -> std::io::Resu
         "window.json",
         "windows.json",
         "format.json",
+        "format-copy.json",
+        "started.json",
         "list.jsonl",
         "closed.once",
         "outside.txt",
