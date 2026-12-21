@@ -675,6 +675,9 @@ fn checking_an_agent_needs_a_chat_before_it_is_ready() {
     }
     let login = json!({"error":{"code":-32000}});
     assert_eq!(checked_chat(&login), Ok(None));
+    // What Goose 1.64.0 really answers before a provider is chosen.
+    let goose = json!({"error":{"code":-32603,"message":"Internal error","data":"Failed to resolve provider and model: Configuration value not found: GOOSE_PROVIDER"}});
+    assert_eq!(checked_chat(&goose), Ok(None));
     let retry = json!({"result":{"sessionId":"chat-2"}});
     assert_eq!(checked_chat(&retry), Ok(Some(&retry["result"])));
 }
