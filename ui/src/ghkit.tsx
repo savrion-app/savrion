@@ -4,6 +4,8 @@ import { useOnce } from './ask'
 import { hubs, listOf, issuesOf, person, riskName, shownProjects, type Sort, type Trouble, troublesOf, useHubs } from './github'
 import { B, clock, count, cx, Icon, Mark, Menu, Ring } from './kit/kit'
 import { ovOnly } from './nav'
+import { useOnline } from './firstrun'
+import { OfflineRow } from './offline'
 import { shownText } from './shown'
 import { sAny, shell, useSignal, useWorld } from './store'
 import type { Ci, Pull } from './types'
@@ -86,12 +88,15 @@ export function Troubles({ again, at }: { again: () => void; /** When the list w
   const until = list.find((t) => t.until)?.until ?? null
   useEffect(() => { if (!until) return; const i = setTimeout(() => { tick((n) => n + 1); again() }, Math.min(2 ** 31 - 1, Math.max(1000, Date.parse(until) - Date.now() + 1000))); return () => clearTimeout(i) }, [until])
   const retry = <B k="gho" h={26} off={busy} onClick={() => once(async () => again())}>Try now</B>, kept = at ? `This is how it was at ${clock(at)}` : 'Nothing was read yet'
-  return <>{list.map((t) => {
+  // Back online: look again by itself, so the lines are right without a click.
+  const on = useOnline(), was = useRef(on)
+  useEffect(() => { if (on && !was.current) again(); was.current = on }, [on])
+  return <><OfflineRow text={kept} />{list.filter((t) => on || t.kind !== 'offline').map((t) => {
     const name = t.of.length === 1 ? shownText(w.projects.get(t.of[0])?.name ?? '') : count(t.of.length, 'project')
     const [icon, title, text, act] = ({
       missing: [<GhLogo z={14} />, 'GitHub’s own program isn’t installed', `${kept}. Savrion reaches GitHub through it`, <B k="gho" h={26} onClick={connect}>How to get it</B>],
       out: [<GhLogo z={14} />, 'You’re signed out of GitHub', kept, <B k="gho" h={26} onClick={connect}>Sign in</B>],
-      offline: [<GhIcon n="off" z={14} />, 'No internet', kept, retry],
+      offline: [<GhIcon n="off" z={14} />, 'GitHub can’t be reached', kept, retry],
       wait: [<Icon n="clock" z={14} />, 'GitHub asks for a break', `${t.until ? `Until ${clock(t.until)}. ` : ''}${kept}`, null],
       rights: [<Icon n="lock" z={14} />, `No access to ${name}`, t.text, hubs.get(t.of[0])?.url ? <B k="gho" h={26} onClick={() => visit(hubs.get(t.of[0])!.url! + '/')}>Open on GitHub</B> : retry],
       other: [<Mark s="warn" />, t.text, t.detail ?? name, retry],

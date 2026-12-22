@@ -12,6 +12,7 @@ import type { IconName } from './kit/icons'
 import { Views } from './ghkit'
 import { part, piece } from './part'
 import { asked, hold, openSearch, ovOnly, OwnIcon, useAnswers, when } from './nav'
+import { OfflineRow } from './offline'
 import { useFiles } from './panel'
 import { askedFor, brief, plainly, stepsOf, wished } from './plain'
 import { shown, shownName } from './shown'
@@ -433,7 +434,7 @@ export function Overview() {
     return () => { removeEventListener('keydown', key, true); act.answer = undefined }
   }, [])
 
-  if (![...w.tasks.values()].some((t) => !t.deleted)) return <div className="ov" ref={box} data-part="chat"><div className="ov-in"><DayOne /></div></div>
+  if (![...w.tasks.values()].some((t) => !t.deleted)) return <div className="ov" ref={box} data-part="chat"><div className="ov-in"><OfflineRow text="Agents need the internet to answer." /><DayOne /></div></div>
   const day = new Date().toDateString(), today = merged.filter((t) => new Date(t.since).toDateString() === day), list = today.length && !mem.more.merged ? today.slice(0, PAGE) : merged.slice(0, PAGE + mem.more.merged)
   const away = mem.only ? [...all.needs, ...all.prog].filter((t) => !fits(t)) : [], you = away.filter(needsYou), files = (today.length ? today : merged).reduce((n, t) => n + t.lines.files, 0)
   const rest = (k: 'needs' | 'prog' | 'scheduled' | 'done', n: number) => { const left = n - PAGE - mem.more[k]; return left > 0 && <B k="gho" h={30} className="ov-all" onClick={() => put({ more: { ...mem.more, [k]: mem.more[k] + PAGE } })}>{left > PAGE ? `Show ${PAGE} more, ${left} are left` : `Show ${left} more`}</B> }
@@ -445,6 +446,7 @@ export function Overview() {
   return (
     <div className="ov" ref={box} data-part="chat">
       <div className="ov-in" style={clockWidth}>
+        <OfflineRow text="Agents need the internet to answer." />
         {!needs.length && !asks && reviewDue ? null : needs.length || asks || mem.only ? <Head title="Needs you" n={needs.length + asks} end={needs.length + asks ? 'waiting' : undefined} k=":needs" /> : <Calm n={prog.length} />}
         {pairs.length > 0 && <Suspense fallback={null}><Pairs only={mem.only} /></Suspense>}
         <div data-part="needs">
@@ -545,7 +547,7 @@ function DayOne() {
   const rows: [boolean, string, string, ReactNode?][] = [
     ...(able.length ? able : w.agents).map((a): [boolean, string, string, ReactNode?] => {
       const ok = a.version !== null && a.signed_in !== false
-      return [ok, a.kind === 'claude' ? 'Claude Code' : agentName(a.kind), ok ? [a.version && `Version ${a.version}`, a.signed_in && 'signed in'].filter(Boolean).join(', ') || 'Ready' : a.version === null && a.found ? notThere(a) : `${notThere(a)} yet`, ok ? null : a.version !== null ? <><SignB a={a} h={26} /><SignMore a={a} /></> : a.found ? null : a.kind === 'claude' ? <GetClaude /> : a.kind === 'codex' ? <GetCodex /> : null]
+      return [ok, a.kind === 'claude' ? 'Claude Code' : agentName(a.kind), ok ? (a.signed_in ? 'Signed in' : 'Ready') : a.version === null && a.found ? notThere(a) : `${notThere(a)} yet`, ok ? null : a.version !== null ? <><SignB a={a} h={26} /><SignMore a={a} /></> : a.found ? null : a.kind === 'claude' ? <GetClaude /> : a.kind === 'codex' ? <GetCodex /> : null]
     }),
     ...list.slice(0, 5).map((x): [boolean, string, string, ReactNode?] => [true, x.name, x.folder, x === list[0] && <B k="gho" h={26} onClick={open}>Open another folder</B>]),
   ]

@@ -85,7 +85,7 @@ if (on('empty')) for (const a of agents) a.limits = a.limits.map((l) => ({ ...l,
 if (on('noagent')) for (const a of agents) Object.assign(a, { version: null, found: false, signed_in: null, models: [], limits: [] })
 // ?stuck: Codex is there, but didn't answer when Savrion asked. ?offline: Windows says there is no network.
 if (on('stuck')) Object.assign(agents.find((a) => a.kind === 'codex')!, { version: null, found: true, signed_in: null, models: [], limits: [] })
-if (on('offline')) Object.defineProperty(navigator, 'onLine', { get: () => false })
+if (on('offline')) Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
 // As with savrion --fake: the engine puts its test agent first.
 // Like the engine, it clears the real plans and gives the test agent a pretend one.
 if (on('fake')) { for (const a of agents) a.limits = []; agents.unshift({ kind: 'fake', version: '1', found: true, signed_in: true, estimates: [], limits: [{ name: '5 hours', used: 12, resets: null }, { name: 'Week', used: 30, resets: null }], models: models([['echo', 'Echo', []]]) }) }
