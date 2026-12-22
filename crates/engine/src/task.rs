@@ -3186,6 +3186,10 @@ impl Worker {
         q.until = self.moment(until, limit.as_deref())?;
         q.limit = limit;
         q.offline = self.waits_at_once(&q).then_some(true);
+        if q.offline.is_some() {
+            // Newer than what the last look said. That counts for a while, and the message would go after all.
+            self.net.online = None;
+        }
         self.prepare_masks()?;
         files::belongs(&self.e.data, &self.task.id, &q.files);
         self.task.put.archived = None;
@@ -4792,6 +4796,20 @@ mod tests {
         assert!(events.iter().any(|e| matches!(&e.body,
             Body::Unsent { text: returned, .. } if returned == text
         )));
+    }
+
+    #[tokio::test]
+    async fn a_message_waits_when_the_internet_went_just_after_a_look() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.net_said(true);
+        std::fs::write(tmp.path().join("pretend-offline"), "").unwrap();
+        w.send("later".into(), vec![], When::AfterStep, (None, None))
+            .unwrap();
+        assert_eq!(w.task.queue[0].offline, Some(true));
+        assert!(!w.can_go(&w.task.queue[0]) && w.job.is_none());
+        assert_eq!(w.task.state, TaskState::Ready);
+        assert!(orders.try_recv().is_err(), "the agent got nothing");
     }
 
     /// It was heard again and again until the job was done, and each time counted as another agent that ended.
