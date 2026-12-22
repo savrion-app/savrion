@@ -532,21 +532,34 @@ impl Plugins {
                     named,
                 } => {
                     let place = get::git_hub_place(net, &repo, rev.as_deref(), &path, None)?;
-                    self.found(net, place, &path, named.as_deref())
+                    let doubt = match (&rev, &place.at) {
+                        (Some(rev), At::GitHub { commit, .. }) => {
+                            get::doubt(net, &repo, rev, commit)
+                        }
+                        _ => None,
+                    };
+                    self.found(net, place, &path, named.as_deref(), doubt)
                 }
                 Link::File { url, host } => {
-                    self.found(net, get::file_place(net, &url, &host)?, "", None)
+                    self.found(net, get::file_place(net, &url, &host)?, "", None, None)
                 }
             },
             SkillFrom::Folder { path } => {
-                self.found(net, get::folder_place(Path::new(path))?, "", None)
+                self.found(net, get::folder_place(Path::new(path))?, "", None, None)
             }
             SkillFrom::Changed { id } => self.look_again(id),
         }
     }
 
-    /// A place that the user named, of which nobody knows yet what is there.
-    fn found(&self, net: Net, place: Place, path: &str, named: Option<&str>) -> Is<SkillPlan> {
+    /// A place that the user named, of which nobody knows yet what is there. `doubt`: why it may not be from who it seems.
+    fn found(
+        &self,
+        net: Net,
+        place: Place,
+        path: &str,
+        named: Option<&str>,
+        doubt: Option<&str>,
+    ) -> Is<SkillPlan> {
         let source = match &place.at {
             At::GitHub { repo, .. } if path.is_empty() => format!("https://github.com/{repo}"),
             At::GitHub { repo, commit } => {
@@ -562,7 +575,9 @@ impl Plugins {
         };
         match &place.at {
             At::GitHub { repo, commit } => {
-                from.maker = repo.split('/').next().map(Into::into);
+                // The name of the project says nothing about who made this version of it.
+                let maker = repo.split('/').next().filter(|_| doubt.is_none());
+                from.maker = maker.map(Into::into);
                 from.version = Some(commit.clone());
             }
             At::File { host, .. } => from.maker = Some(host.clone()),
@@ -580,6 +595,7 @@ impl Plugins {
         let (dirs, plugin) = match get::which(&place, path, named)? {
             Kind::Several(dirs) => {
                 let mut plan = empty(&from, PlugKind::Skill, &read::clean(&whole, 80));
+                plan.notes.extend(doubt.map(Into::into));
                 plan.choices = dirs
                     .iter()
                     .map(|d| SkillChoice {
@@ -606,6 +622,7 @@ impl Plugins {
             },
             &read::clean(&whole, 80),
         );
+        plan.notes.extend(doubt.map(Into::into));
         if let Some(top) = &plugin {
             let at = |f: &str| {
                 if top.is_empty() {

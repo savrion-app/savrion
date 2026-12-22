@@ -42,8 +42,14 @@ pub fn decide(setting: Setting, kind: StepKind, place: Place, clear: bool) -> Ve
 }
 
 /// For the agent, after its step was stopped because the user chose a stricter setting.
-pub fn switched(to: Setting) -> &'static str {
+/// `silent`: this agent can't ask, so it may simply do less.
+pub fn switched(to: Setting, silent: bool) -> &'static str {
     match to {
+        Setting::AskMe | Setting::Automatic if silent => {
+            "The user gave you less access, so your last step was stopped. It may be half done, so check that first, and then go \
+             on. You can only change files in this folder now. If something needs more than that, don't look for a way around it: \
+             say what it is, and leave it."
+        }
         Setting::PlanFirst => {
             "The user switched to Plan first. Stop changing things, and write a plan for what is left."
         }

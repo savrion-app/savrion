@@ -912,7 +912,11 @@ choice: ConnectChoice | null, limit: SpendLimit | null,
 /**
  * Since the first of this month, or in the period of the limit: US dollars, or credits when `credits`.
  */
-spent: number, credits: boolean, 
+spent: number, 
+/**
+ * How many requests in that time can have cost something without saying how much. They aren't in `spent`.
+ */
+unpriced: number, credits: boolean, 
 /**
  * Counted by us from the published prices: the service doesn't say it.
  */

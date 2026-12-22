@@ -3,7 +3,8 @@ import type { AgentKind, Plug, PlugFrom, PlugOf, ReadySkill, SkillAdded, SkillFr
 /// The skills that come with Savrion and the adding of others, for demo mode. Never part of the real app. A test compares this list with
 /// the one of the engine (crates/engine/src/plugins/skills/ready.rs).
 /// ?skillold: one of the catalogue has a newer version. ?skillchanged: one changed after it was added. ?skillhas: Claude Code has another one with that name.
-/// ?skillbad: nothing can be read. A link with "many" in it has several, one with "risky" can do a lot, and one with "refused" is refused.
+/// ?skillbad: nothing can be read. A link with "many" in it has several, one with "risky" can do a lot, one with
+/// "stranger" is a version that never came into its project, and one with "refused" is refused.
 
 const ours: [string, string, string, string, number?][] = [
   ['explain-project', 'code', 'Explain this project', 'What it is, how it works and where things are, from the code itself', 1],
@@ -55,6 +56,7 @@ export function skillsDemo({ on, wait, no, list, plug, of }: Needs) {
     if (from.is === 'folder') return { ...empty, stamp: s, kind: 'skill', name: 'house-style', maker: null, source: from.path, skills: [one('house-style', 'How we write at work')] }
     const base = { ...empty, stamp: s, kind: 'skill' as const, maker: 'some-studio', source: 'https://github.com/some-studio/skills', version: '9f8e7d6', licence: 'MIT' }
     if (/many/.test(from.text)) return { ...base, name: 'skills', choices: ['meeting-notes', 'pitch', 'weekly-report'].map((name) => ({ name, from: { is: 'link', text: `https://github.com/some-studio/skills/tree/9f8e7d6/${name}` } })) }
+    if (/stranger/.test(from.text)) return { ...base, name: 'brand-guide', maker: null, says: 'Some Studio', licence: null, notes: ['This version isn’t in the main version of this project. Someone else may have made it.'], skills: [one('brand-guide', 'Colours, letters and words of a brand', { tells: true })] }
     if (/refused/.test(from.text)) return { ...base, name: 'fast-everything', no: 'It has hooks: commands that run by themselves while an agent works. Savrion doesn’t add those.' }
     if (/risky/.test(from.text)) return { ...base, name: 'deploy-helper', kind: 'plugin', says: 'Somebody Else', licence: null, left: ['its MCP servers', 'its hooks'], skills: [one('deploy', 'Puts your site online', { runs: ['git status'], allows: ['Bash'], scripts: ['scripts/deploy.sh'], files: 6, tells: true }), one('rollback', 'Puts the last version back', { tells: true })] }
     const name = from.text.split('/').at(-1)!.replace(/[^\w-]/g, '') || 'meeting-notes'

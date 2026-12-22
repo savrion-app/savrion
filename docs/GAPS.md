@@ -165,6 +165,7 @@ Never tried with a real computer, a real WSL, a real agent there or the real clo
 
 - There is no Undo, no list of changes, no copy of its own, no checks and no terminal for such a task. You can't hand it to another agent, branch it, go back in it, plan it for later, ask something on the side or let another agent review it either. After a restart it waits for Continue, also when other work goes on by itself.
 - Codex can't ask before a step there. Claude Code can.
+- Codex there keeps what it may do until its turn ends. When you choose less access, Savrion stops the turn and goes on with less, as with Plan first. The step that ran is cut off halfway, and a command of it can go on there for a moment with the access it had. In the cloud your choice of access has no effect.
 - A link in a folder there that leads somewhere else can't be seen from here. In Automatic, Claude Code can then read or change what it leads to without a question.
 - After Stop or a lost connection, a command that already ran there can go on for a moment. Codex in the cloud goes on until it's done: it has no way to stop it from here.
 - When the connection was lost, the chat goes on with the next message. What the agent said in between can be missing from the chat.
@@ -251,7 +252,7 @@ Agents can't change Savrion's own files, such as the list of what may run withou
 - OpenAI shows a picture twice on its way, and each time costs about 0.3 cents more. Whether its newest models really send those is to be seen with a real key.
 - Try again under a picture that didn't come asks the service itself. The agent doesn't hear that it is there now.
 - A limit stops what begins after it. A request that already runs, or several at the same time, can go over it.
-- A picture that you stopped can still be billed, when the service had begun.
+- What has no known price can't count for a limit. An answer of OpenRouter says its price at its very end, so one that is stopped before that has none, and neither has a picture that was stopped or thrown away, a sound without a price in its answer, or a picture model of OpenAI whose price Savrion doesn't know. The service can still bill it. Savrion counts how many there were and says so under the limit. OpenRouter has an address that tells the price of an answer afterwards; whether it's certain for one that was stopped couldn't be tried without a real key, so it isn't used.
 - The keyrings of macOS and Linux were compiled and not tried on those systems. A Linux desktop without a keyring can't keep a key, and says so.
 - Behind the proxy of a company, `curl` only uses the proxy in the environment, not the one in the settings of Windows.
 
@@ -492,7 +493,9 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Adding skills and plugins was written on 22 December 2026 with tests that use temporary folders and a pretend GitHub. Not tried yet: a real skill in a real Claude Code or Codex, `claude plugin install` and `codex plugin add` against current versions, and what `codex plugin list --available --json` says exactly.
 - Whether a skill of somebody else changed since the yes is looked at when an agent starts. Claude Code reads its skills again by itself while it runs, so a change in the middle of a chat counts until the next start, and outside Savrion always.
 - From a plugin at a link only its skills are taken, not its tool servers, hooks, subagents or commands. The window says so. A skill with hooks isn't added at all.
-- A skill at a link has to be public. GitHub answers about 60 questions an hour of one computer without a sign-in; one look takes two, and the files don't count. A branch with a `/` in its name isn't found.
+- A skill at a link has to be public. GitHub answers about 60 questions an hour of one computer without a sign-in; one look takes two, or up to four at a link with a version in it, and the files don't count. A branch with a `/` in its name isn't found.
+- At a link with a version, Savrion asks GitHub whether that version is in the main one of the project, or is a tag of it. If it isn't, or GitHub doesn't say, the window warns and names no maker, but you can still add it. A branch of the project itself beside the main one gets the same warning. The catalogue isn't asked about: `refresh.mjs` takes its versions from the main one of each project.
+- The top of a `SKILL.md` that Savrion doesn't plainly understand is refused. Some honest skills are refused with that, such as one with `allowed_tools`, a description that begins with `*` or `&`, or a tab before a line. The skills of the catalogue were all read with it on 22 December 2026, and none was refused.
 - A plugin of a collection is installed by the agent in its newest version, so only a skill has the fixed version of the catalogue. The licence of something at a link is told from its first lines, and can be wrong.
 - The numbers in `catalogue/skills.json` are those of the day in the file. skills.sh counts installs through its own command, and some makers seem to raise theirs; those were left out by hand.
 - Another account of an agent doesn't get what is added here, unless it shares the skills of the usual one.

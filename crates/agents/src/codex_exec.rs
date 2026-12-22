@@ -175,13 +175,10 @@ impl Driver {
             tokio::pin!(opening);
             loop {
                 tokio::select! {
-                    run = &mut opening => break run,
+                    run = &mut opening => break Some(run),
                     what = commands.recv() => match what {
                         None | Some(In::Close) => return End::Over(None),
-                        Some(In::Stop) => {
-                            self.emit(Out::Dropped { id });
-                            return End::Next;
-                        }
+                        Some(In::Stop) => break None,
                         Some(what) => held.push(what),
                     }
                 }
@@ -193,8 +190,13 @@ impl Driver {
             }
         }
         let mut run = match run {
-            Ok(run) => run,
-            Err(problem) => {
+            Some(Ok(run)) => run,
+            // Stopped before it began. What was set in that time counts for the next one.
+            None => {
+                self.emit(Out::Dropped { id });
+                return End::Next;
+            }
+            Some(Err(problem)) => {
                 self.emit(Out::Dropped { id });
                 return End::Over(Some(problem));
             }
