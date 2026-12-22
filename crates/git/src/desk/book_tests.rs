@@ -166,6 +166,34 @@ fn two_engines_see_what_the_other_wrote_also_with_the_same_time() {
     }
 }
 
+/// The project twice in Savrion, once through a link, and an engine that reaches its own data through a link.
+#[cfg(unix)]
+#[test]
+fn one_folder_with_two_names() {
+    let p = new();
+    let link = p.data.parent().unwrap().join("link");
+    std::os::unix::fs::symlink(p.data.parent().unwrap(), &link).unwrap();
+    let (one, two) = (&p.git, &Git::new(link.join("data")).unwrap());
+    let other = Desk { key: "q".into(), top: link.join("shop") };
+    one.sit(&other, &B.to_string()).unwrap();
+    let desks = [&p.desk, &other];
+    let _awake = desks.map(|d| (one.desk_awake(d), two.desk_awake(d)));
+    for desk in desks {
+        one.desk_look(desk, None).unwrap();
+    }
+    for n in 0..16 {
+        let (git, desk) = ([one, two][n % 2], desks[n / 2 % 2]);
+        edit(git, desk, [A, B][n / 2 % 2], &name(1), &format!("text {n:04}\n"));
+        if n % 5 == 4 {
+            git.desk_look(desk, None).unwrap();
+        }
+        for desk in desks {
+            check(one, desk, &format!("{n}, the first engine"));
+            check(two, desk, &format!("{n}, the engine through a link"));
+        }
+    }
+}
+
 /// Nobody of Savrion does this. A backup that is put back, or a hand, can.
 #[test]
 fn other_bytes_with_the_same_size_and_time_are_seen() {

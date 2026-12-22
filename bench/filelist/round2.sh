@@ -23,7 +23,9 @@ if [ "$what" = speed ]; then
   grep -q '^test result: ok. 1 passed' "$out"
 elif [ "$what" = engine ]; then
   cargo build --locked -p agents --examples 2>&1 | tail -3
-  cargo test --locked -p engine --lib the_list_of_the_folder 2>&1 | tee -a "$out"
+  cargo test --locked -p engine --bins the_list_of_the_folder 2>&1 | tee -a "$out"
+  grep -q '^test result: ok. 1 passed' "$out"
+  cargo test --locked -p engine --bins task:: 2>&1 | tee -a "$out"
   cargo test --locked -p engine --test whole keeping 2>&1 | tee -a "$out"
 else
   # One bad part doesn't hide the others.
