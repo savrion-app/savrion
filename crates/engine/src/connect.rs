@@ -1,4 +1,4 @@
-//! Services that the user connects with a key of their own: OpenAI, OpenRouter and ElevenLabs. Added once, every agent here can
+//! Services that the user connects with a key of their own: OpenAI, OpenRouter and ElevenLabs. Added once, most agents here can
 //! have a picture made or a text read aloud, and some can use the models of OpenRouter.
 //!
 //! **The key** is in the store of the system (`crates/connect/src/keys.rs`). `connections.json` has all the rest: what was

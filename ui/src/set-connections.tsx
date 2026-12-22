@@ -40,7 +40,7 @@ function KeyForm({ of, place, again, put, close }: { of: ConnectService; place: 
     <div className="cn-f"><input ref={el} type="password" autoComplete="off" spellCheck={false} aria-label={`Your ${f.name} key`} placeholder={`Paste your ${f.name} key`} aria-invalid={!!err || undefined} aria-describedby={`${id}-e ${id}-w`} onChange={() => { if (err) setErr('') }} />
       <B k="pri" h={34} off={busy} onClick={() => void add()}>{busy ? 'Trying the key…' : again ? 'Replace' : 'Add'}</B><B k="gho" h={34} onClick={close}>Cancel</B></div>
     <p id={`${id}-e`} role="alert" className="cn-e" hidden={!err}>{err}</p>
-    <p id={`${id}-w`}>No key yet? <button type="button" className="a" onClick={() => void shell()?.openUrl(f.key)}>Make one at {f.name}</button>. It’s kept in {place} and only sent to {f.site}. Agents don’t get to see it.</p>
+    <p id={`${id}-w`}>No key yet? <button type="button" className="a" onClick={() => void shell()?.openUrl(f.key)}>Make one at {f.name}</button>. It’s kept in {place} and only sent to {f.site}. Savrion doesn’t give it to agents.</p>
     <input type="submit" hidden />
   </form>
 }
@@ -131,7 +131,7 @@ export function Connections() {
   if (!all) return <div className="set-in cn">{err ? <p role="alert">{err}</p> : <p className="dim" role="status">Loading…</p>}</div>
   const draw = all.list.filter((c) => c.since && c.service !== 'elevenlabs')
   return <div className="set-in cn">
-    <p className="cn-n">Add a service once with your own key, and every agent here can use it. Then ask for it in any chat: “make a picture of a red fox” or “read this aloud”.</p>
+    <p className="cn-n">Add a service once with your own key, and most agents here can use it. Then ask for it in any chat: “make a picture of a red fox” or “read this aloud”.</p>
     <Block t="Services">{all.list.map((c) => <Service key={c.service} c={c} all={all} put={setAll} />)}</Block>
     {draw.length > 1 && all.pictures && <Block t="Pictures"><Line r={{ t: 'Pictures are made with', ui: <Select label="Pictures are made with" value={facts[all.pictures].name} of={() => draw.map((c) => [facts[c.service].name, facts[c.service].name])} set={(n) => void send({ cmd: 'connect.pictures', args: { service: draw.find((c) => facts[c.service].name === n)!.service } }, setAll)} /> }} /></Block>}
     <More t="What this costs and who sees what"><p>The service bills you, not Savrion. An agent asks before each picture or speech, except with Full access. Savrion has no limit of its own: you can set one for each service. An answer or a picture that is stopped halfway gives no price, so it can’t be counted for that limit.</p>

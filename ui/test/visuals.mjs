@@ -75,7 +75,7 @@ await withEdge(async (p) => {
   })
   await part('very many numbers: the first part as a table, and Copy has all of them', async () => {
     await p.run((q) => { const v = (j) => Array.from({ length: 1500 }, (_, i) => (i + j) % 10); savrionDemo.stream('Charts in answers', 'So many:\n\n```chart\n' + JSON.stringify({ type: 'line', title: 'Everything at once', labels: v(0).map((_, i) => 'r' + i), series: Array.from({ length: 45 }, (_, j) => ({ name: 's' + j, values: v(j) })) }) + '\n```\n\nThe end.', 1e6, 1) })
-    const b = box('Everything at once'); await until(p, `${b}?.querySelector('.vz-t')`, 'the table'); await p.run(`${b}.scrollIntoView({ block: 'center' })`)
+    const b = box('Everything at once'); await until(p, `${b}?.querySelector('.vz-t')`, 'the table'); await p.run(`${b}.scrollIntoView({ block: 'center' })`); await wait(250)
     assert.deepEqual(await p.run(`[...${b}.querySelectorAll('.vz-m')].map((x) => x.innerText)`), ['Too many series to tell apart in a chart, so here are the numbers.', 'This shows the first 200 of 1,500 rows and 20 of 45 series. Copy the numbers to get all of them.'])
     assert.equal(await p.run(`${b}.querySelectorAll('td').length`), 4000); await shot('table-large')
     await p.run(`copied.length = 0`); const t = Date.now(); await click(`${b}.querySelector('[aria-label="Copy the numbers"]')`); await until(p, 'copied.length', 'copied'); console.log(`    copied after ${Date.now() - t} ms`)

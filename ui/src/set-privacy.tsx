@@ -40,7 +40,7 @@ export function Privacy() {
     </Block>
     <Block t="Secrets and sign-ins">
       <Line r={{ t: 'Values from .env files', note: 'Hidden in saved chats when Savrion recognizes them. The agent can still read them' }} />
-      {own.length > 0 && <Line r={{ t: 'Keys of your connections', note: `In ${linked!.place}. Not in Savrion’s own files, and agents don’t get them` }} />}
+      {own.length > 0 && <Line r={{ t: 'Keys of your connections', note: `In ${linked!.place}. Not in Savrion’s own files, and Savrion doesn’t give them to agents` }} />}
       <Line r={{ t: 'Passwords and sign-ins', note: 'Agents and Git keep their own. Sign-in codes you enter here, and passwords or keys in Git addresses, pass through Savrion' }} />
     </Block>
   </div>

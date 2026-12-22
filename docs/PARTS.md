@@ -1049,7 +1049,7 @@ A screen of its own (`ui/src/plugins.tsx`, view `{ at: 'plugins', item? }`), nex
 
 ### Connections: services with a key of the user
 
-The user adds OpenAI, OpenRouter or ElevenLabs once in Settings, Connections, and every agent here can use it.
+The user adds OpenAI, OpenRouter or ElevenLabs once in Settings, Connections, and most agents here can use it. Aider can't: it takes no tools. The key isn't given to an agent, but any program with the rights of the user can ask the system for it.
 
 - **The key** (`crates/connect/src/keys.rs`): in Windows Credential Manager, the macOS Keychain or the Linux Secret Service, and nowhere else. `connections.json` has the rest: what was chosen, the user's limit and what was spent each day. A key leaves the engine in one place, `web.rs`, to the fixed HTTPS address of its service. It goes to the `curl` of the system over its input, never as an argument, in a file or through a redirect.
 - **What an agent gets** (`crates/agents/src/makes.rs`): the tools `make_image` and `speak`, the same way as the page in the browser tab. Claude Code gets them over its own pipe, Codex as a tool of the chat, and an agent of the ACP from an address on this computer that is only for that chat. One that takes programs and no addresses gets `savrion-engine --tools`, which passes on to that address (`acp/bridge.rs`). No setting or file of an agent changes. Without a connection none of it is told to an agent.
@@ -1060,6 +1060,10 @@ The user adds OpenAI, OpenRouter or ElevenLabs once in Settings, Connections, an
 - **Models of OpenRouter** (`crates/agents/src/through.rs`, `crates/connect/src/gate.rs`): OpenCode, Codex and Goose can use them by their own documented settings, given only to the program that Savrion starts. They get the address of a gate on this computer and a word for that one chat. The gate puts the key in on the way out, passes only what a model needs, and counts what it cost when the request goes away (`Bill`), because an agent can hang up right after the last event. No price is told as one too, and stands under the limit. Another program or a website gets nothing without that word. A question on the side, an AI review and a commit text go the same way (`way_of`). A task on another computer or in the cloud can't: the gate is only here.
 - **To add a service**: a `Service` with its address and calls in `crates/connect`, a `ConnectService` in the protocol, and a line in `ui/src/connect-facts.tsx`.
 - **Tests** use pretend services on this computer (`crates/connect/src/pretend.rs`) and a made-up key under the name "Savrion test". With `--fake`, `SAVRION_FAKE_SERVICES` says at which port they are.
+
+### Words for users that wait for the owner's yes
+
+What a feature without a yes needs in the guide stands in a comment, so nobody sees it on the page: at the end of `docs/guide/what-changed.md` (charts and visuals) and in `README.md` under Build on Windows (speaking). `docs/GAPS.md` has one heading for each feature, so it goes with that heading.
 
 ### Small everyday things of a chat
 - **A whole chat as a file** (`chatfile.ts` makes the words, `savechat.ts` reads the chat and saves or copies it): it reads all parts from the engine itself, and says so when one can't be read, so a file never misses a piece quietly. `safe` in `chatfile.ts` takes out keys, tokens and passwords by how they look or what they're called (the engine already hides the values of `.env` files), writes the home folder as `~`, and leaves only the place in the project of a path in the task's folder or copy. The thinking of an agent and what commands printed don't go along. `save_text` in `apps/desktop/src/main.rs` opens the window of the system and writes only where the user picked. The recording has `savedTexts` for it, and `?nosave` for a user who cancels.
