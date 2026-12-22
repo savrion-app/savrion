@@ -87,7 +87,8 @@ export interface Link {
 
 export const connect = (): Promise<Link> =>
   // The recording is left out of the real app by the build, so it can never show up there.
-  import.meta.env.MODE === 'demo' ? import('./demo').then((m) => m.demo()) : import('./tauri').then((m) => m.tauri())
+  // tauri.ts needs pics.ts, so that is asked for beside it instead of after it.
+  import.meta.env.MODE === 'demo' ? import('./demo').then((m) => m.demo()) : Promise.all([import('./tauri'), import('./pics')]).then(([m]) => m.tauri())
 
 export function watchWindows(l: Link, load: () => Promise<{ hear: (event: WinSaid) => void }>) {
   // Register before asking. A later broadcast wins even while the screen is loading.
