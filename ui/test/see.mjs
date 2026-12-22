@@ -18,6 +18,8 @@ t('socket', () => new WebSocket('${OUT}'.replace('https', 'wss'))); t('beacon', 
 setTimeout(() => document.body.dataset.fetch = tries.fetch, 500)</script></body></html>`,
   'more.html': '<!doctype html><title>More</title><p>The other page</p>', 'style.css': 'body { font: 16px sans-serif; color: rgb(10, 80, 90); background: #fdfbf5; margin: 32px }', 'dot.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1d6b78"/></svg>',
   'hints.html': `<!doctype html><html><head><link rel=preconnect href="${OUT}"><link rel="pre&#99;onnect stylesheet" href="${OUT}/b.css"><link rel="dns-prefetch prefetch preload" as=image href="${OUT}/c.png"><base href="${OUT}/"><meta http-equiv=refresh content="0;url=${OUT}/gone"></head><body><p id=t>Reaches out</p><iframe src="${OUT}/frame"></iframe><iframe srcdoc="<link rel=preconnect href='${OUT}'>"></iframe><object data="${OUT}/o"></object><embed src="${OUT}/e"><video src="${OUT}/v.mp4" poster="${OUT}/p.png"></video><svg><image href="${OUT}/i.png"/><foreignObject><link xmlns="http://www.w3.org/1999/xhtml" rel="preconnect" href="${OUT}"/></foreignObject></svg><noscript><link rel=preconnect href="${OUT}"><p id=no>Without scripts</p></noscript><template><link rel=preconnect href="${OUT}"></template></body></html>`,
+  'floods.html': `<!doctype html><p>Floods</p><script>setTimeout(() => setInterval(() => { for (let i = 0; i < 5000; i++) parent.postMessage({ savrion: 'page', held: 'net' }, '*') }, 1), 300)</script>`,
+  'mutes.html': `<!doctype html><p>Mutes</p><script>const up = parent; window.parent = { postMessage() {} }; setInterval(() => { for (const m of [{ held: 'script' }, { here: true }, { here: -1 }]) up.postMessage({ savrion: 'page', ...m }, '*') }, 200)</script>`,
   'goes.html': `<!doctype html><p>Goes</p><script>setTimeout(() => { location = '${OUT}/go' }, 200)</script>`, 'plain.html': '<h1>Only words</h1>', 'empty.html': '', 'leaves.html': `<!doctype html><meta http-equiv=refresh content="0;url=${OUT}/gone"><p>Bye`, 'hangs.html': '<!doctype html><p>Hangs</p><script>setTimeout(() => { for (;;); }, 50)</script>',
 }
 const wav = () => { const n = 8000 * 6, b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let i = 0; i < n; i++) b[44 + i] = 128 + 60 * Math.sin(i / 4); return b }
@@ -80,6 +82,17 @@ await withEdge(async (p) => {
     // A password, wrong and right.
     await file('Locked.pdf'); await sees('has a password'); await p.type('nope'); await p.key('Enter'); await sees('isn’t the password'); await shot('pdf-password-dark'); await p.type('geheim 12'); await p.key('Enter'); await drawn(); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'))
     for (const [f, t] of [['Broken.pdf', 'damaged'], ['Empty.pdf', 'is empty'], ['Not.pdf', 'isn\'t a PDF']]) { await file(f); await sees(t); await own('files/' + f) }
+  })
+
+  await part('page-busy', async () => {
+    const answers = async () => { let most = 0; for (let i = 0; i < 20; i++) { const t = Date.now(); await p.run('1'); most = Math.max(most, Date.now() - t); await wait(50) } return most }
+    await kinds(); await file('floods.html'); await click('.see-l .b'); await sees('sent too much at once'); assert.ok(await answers() < 1000, 'the window answers')
+    await click('.fp .see-a .b'); await sees('Scripts are off'); await wait(500); await not('.see-over')
+  })
+
+  await part('page-mute', async () => {
+    // It sends all kinds of things, but never the answer to what it was asked.
+    await kinds(); await file('mutes.html'); await click('.see-l .b'); await sees('stopped answering')
   })
 
   await part('page', async () => {
