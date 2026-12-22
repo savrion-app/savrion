@@ -207,6 +207,13 @@ fn is_at(
     Some(whole == data || below || is_share && format!("{whole}/").contains(&last))
 }
 
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "only a path of Windows can be one of the other two"
+    )
+)]
 enum Usual {
     Path(PathBuf),
     /// On another computer.

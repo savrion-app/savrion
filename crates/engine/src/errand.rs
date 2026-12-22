@@ -394,7 +394,7 @@ fn findings(said: &str, files: &[FileChange]) -> Option<Vec<ReviewFinding>> {
             read.next()?.ok()
         })
         .filter_map(whole)
-        .last()?;
+        .next_back()?;
     all.sort_by_key(|f| match f.weight {
         FindingWeight::High => 0,
         FindingWeight::Medium => 1,

@@ -269,7 +269,7 @@ impl Worker {
             || self.task.queue.iter().any(|q| self.can_go(q))
     }
 
-    pub(super) fn to_terminal(&mut self, size: (u16, u16), to: Asker) {
+    pub(super) fn open_in_terminal(&mut self, size: (u16, u16), to: Asker) {
         if let Some(text) = self.stays_here() {
             return to.reply(Err(problem(text, None)));
         }

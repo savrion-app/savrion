@@ -3053,7 +3053,7 @@ impl Worker {
                 Ok(Reply::Done)
             }
             TaskMergeUndo { .. } => self.undo_merge(),
-            TaskTerminal { cols, rows, .. } => return self.to_terminal((cols, rows), to),
+            TaskTerminal { cols, rows, .. } => return self.open_in_terminal((cols, rows), to),
             ConnectAgain { id, .. } => self.make_again(&id),
             TaskMergeNow { .. } => self.merge_soon(),
             TaskMove {

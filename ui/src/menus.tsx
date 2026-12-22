@@ -1,6 +1,5 @@
 import { isLocal, openHere } from './browse'
 import { useEffect, useState } from 'react'
-import { finds } from './chat'
 import { putText } from './composer'
 import { Menu, type MenuItem } from './kit/kit'
 import type { Token, Tokens } from 'marked'
@@ -106,7 +105,8 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   const fork = chat?.spot ? null : r?.k === 'me' ? (main && canGoBack(chat, r) ? r.id : null) : (r?.k === 'say' || r?.k === 'foot') && main ? answerAt(chatOf(chat!).rows, i) : null
   if (r?.k === 'me') out.push([{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }, ...(putText.f && !fork ? [{ t: 'Edit as a new message', icon: 'square-pen', do: () => putText.f!(r.text, r.files) } as const] : [])])
   if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text, true) }, ...(act.quote ? [{ t: 'Ask about this answer', icon: 'message-square', do: () => { act.quote!(r.text); act.focus?.() } } as const] : [])])
-  if (r?.k === 'me' && fork) out.push([{ t: 'Edit and send again', icon: 'pencil', do: () => editMe(chat!, r, finds.chat?.open) }, { t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) }])
+  if (r?.k === 'me' && fork) out.push([{ t: 'Edit and send again', icon: 'pencil', // The chat is open here. Naming its file above would load it before the first message box.
+    do: () => void import('./chat').then((m) => editMe(chat!, r, m.finds.chat?.open)) }, { t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) }])
   if (r?.k === 'line' && r.raw) out.push([{ t: 'Copy the details', icon: 'copy', do: () => copy(r.raw!) }])
   // On a message only what is about that message. Everywhere else in the chat, also where nothing stands, what is about all of it.
   out.push(fork ? [{ t: 'New chat from here', icon: 'git-branch', do: () => void branch(chat!, fork, r?.k === 'me' ? r : undefined) }] : chat && v.at === 'chat' && at('[data-chat]') && !(r && ['me', 'say', 'plan'].includes(r.k)) ? goItems(chat) : [])
