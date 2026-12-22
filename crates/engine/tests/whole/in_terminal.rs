@@ -269,11 +269,18 @@ async fn a_chat_that_cant_come_back_doesnt_leave() {
     assert!(w.terms.is_empty());
     // It still works here, and with the file it goes.
     std::fs::write(&file, whole).unwrap();
+    let turns = |w: &Window| {
+        let began = |e: &&Event| e.task == task && matches!(e.body, Body::TurnStarted {});
+        w.events.iter().filter(began).count()
+    };
+    let before = turns(&w);
     w.ask(send_call(&task, "still here", When::WhenDone))
         .await
         .unwrap();
     let busy = w.ask(call(&task)).await.unwrap_err();
     assert!(busy.text.contains("still working"), "{}", busy.text);
+    // A reply comes before the changes, so until then this window still has the state from before the message.
+    w.until("its turn", |w| turns(w) > before).await;
     w.allow_all(&task, TaskState::Ready).await;
     let term = open(&mut w, &task).await;
     // Delete ends it too.
