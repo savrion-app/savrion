@@ -194,6 +194,11 @@ pub enum Out {
         file: Option<String>,
         what: PageDo,
     },
+    /// What the user could say next, as the agent itself guessed it after its turn. Savrion never asks for one: an agent
+    /// makes it with a request of its own, and that counts for the plan.
+    Suggests {
+        text: String,
+    },
     /// Programs that go on after this turn. It comes just before the end of the turn. Dropping one ends it.
     Kept {
         programs: Vec<Arc<Kept>>,

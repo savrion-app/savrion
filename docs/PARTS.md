@@ -875,6 +875,8 @@ It then goes on until the user stops it, the task is merged, put away, archived,
 - **After a limit** (`task.goes_on`): per task, off by default. It goes on 20 seconds after the limit starts again, also after a restart. When the moment isn't known, it says so.
 - The test agent answers "what do you know?" with every message it was told (`fake_memory.rs`). Tests: `crates/engine/tests/whole/back.rs`, `real_back.rs` and `codex_more/back.rs` (installed programs), `crates/git/tests/twin.rs`, `ui/test/back.mjs`. Screens: `?full`, `&backodd` (`demo-back.ts`).
 
+### A suggested next message, a question on the side, and going on after a restart
+- **A suggested next message** (`Out::Suggests`, `Change::Suggested`): only what an agent sent by itself after its turn. `hub.rs` keeps it in memory for new windows and drops it with the next message or turn. It never goes in the chat file. The message box shows it (`offer` in `composer.tsx`): Tab or a click puts it in the box. Claude Code sends `prompt_suggestion` only when it is started with `--prompt-suggestions`, and each one is an extra request on the plan of the user. Savrion doesn't add that, so with Claude Code nothing shows now. The test agent: a message with `suggest: ` and some words.
 ### More than one account, limits of the user, and what a project brings
 
 New drafts remember their project, account, agent and model. If a choice disappears, the user can choose another before sending. Overview routes an existing draft back to New task. The reset shortcut uses the task’s account and is hidden for a mixed selection. See `ui/test/agent-disappears.mjs`, `ui/test/accounts.mjs` and `ui/test/chats.mjs`.

@@ -732,6 +732,13 @@ impl Chat {
             "command_lifecycle" if v["state"] == "started" => self.read(text(&v["command_uuid"])),
             "rate_limit_event" => self.limit(&v["rate_limit_info"]),
             "system" => self.system(v),
+            // It comes after the turn that it's about. While something else goes on already, it's too late.
+            "prompt_suggestion" if !self.busy && self.stop.is_none() => {
+                let guess = text(&v["suggestion"]).trim();
+                if !guess.is_empty() {
+                    self.emit(Out::Suggests { text: guess.into() });
+                }
+            }
             "command_lifecycle" | "tool_progress" | "tool_use_summary" | "keep_alive"
             | "auth_status" | "prompt_suggestion" | "active_goal" | "conversation_reset" => {}
             _ => self.body(None, Body::Unknown { raw: v }),

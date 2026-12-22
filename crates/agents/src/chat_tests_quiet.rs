@@ -142,3 +142,26 @@ fn a_note_before_a_step_stays_apart_from_the_thinking() {
     assert_ne!(said[0].0, said[1].0);
     assert_eq!(said[1].1, "Found it. Now I fix it.");
 }
+
+#[test]
+fn a_guess_about_the_next_message_is_told_after_the_turn_and_never_sent() {
+    let mut t = Test::new(Setting::AskMe);
+    let guess = |words: &str| json!({ "type": "prompt_suggestion", "suggestion": words, "uuid": "u", "session_id": "s" });
+    let guesses = |t: &mut Test| -> Vec<String> {
+        let told = t.told().into_iter();
+        told.filter_map(|o| match o {
+            Out::Suggests { text } => Some(text),
+            _ => None,
+        })
+        .collect()
+    };
+    // Claude works on something: a guess from before is too late.
+    t.says(guess("run the tests"));
+    assert_eq!(guesses(&mut t), Vec::<String>::new());
+    t.says(json!({ "type": "result", "is_error": false, "terminal_reason": "completed" }));
+    t.heard();
+    t.says(guess(" run the tests "));
+    t.says(guess("  "));
+    assert_eq!(guesses(&mut t), ["run the tests"]);
+    assert_eq!(t.heard(), Vec::<Value>::new(), "nothing goes to Claude");
+}

@@ -58,6 +58,8 @@ type Props = {
   lead?: ReactNode; under?: ReactNode
   /// The part of the question that is open now. `free`: words can be its answer.
   asks?: { key: string; free: boolean } | null
+  /// What the agent thinks you say next: grey in the empty box, and yours with Tab or a click. `drop`: you typed something else.
+  offer?: { text: string; drop: () => void } | null
   /// Enter in an empty box, for the answer that is selected.
   empty?: () => void; arrows?: (d: 1 | -1) => boolean; /** What you sent before, the newest is 1. */ last?: (n: number) => string | undefined
 }
@@ -587,8 +589,11 @@ export function Composer(p: Props) {
     undid.current = false
     setTimeout(() => { if (undid.current || !el.current) return; const t = other(p.id, d.current.text, back); if (t !== null) { toEnd.current = true; put({ text: t }, 'undone') } })
   }
+  const offer = p.offer && !text && !files.length && !coming && !hold && !over && !menu ? p.offer : null
+  const take = () => { if (offer) { offer.drop(); write(offer.text) } }
   const typed = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return
+    if (offer && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); take(); return }
     const k = e.key.toLowerCase(); if (e.ctrlKey && !e.altKey && (k === 'z' || k === 'y')) { undo(k === 'z' && !e.shiftKey); return }
     if (menu && keys.current?.(e)) return
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -641,10 +646,12 @@ export function Composer(p: Props) {
       {quotes.length > 0 && <QuoteCards quotes={quotes} out={unquote} el={el} />}
       {early && <div className="box-n"><span>You began this before the question. Enter sends it after.</span>{p.asks!.free && <B k="gho" h={26} onClick={() => void send('after_step', true)}>Send it as the answer</B>}</div>}
       {hold && lists && <lists.Waits hold={hold} clear={() => { setHold(null); el.current?.focus() }} />}
-      <textarea ref={el} data-first rows={1} dir="auto" value={rest} aria-label={p.label} placeholder={over ? 'Let go to add the file' : quotes.length ? 'What do you want to know?' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
-        const t = e.target.value, by = (e.nativeEvent as InputEvent).inputType?.startsWith('history'); if (by) undid.current = true; put({ text: head + t }, by ? 'undone' : 'typed'); if (open) setOpen(null); look(t, e.target.selectionStart)
+      <textarea ref={el} data-first rows={1} dir="auto" value={rest} aria-label={p.label} aria-description={offer ? `Suggested: ${offer.text}. Tab puts it in the box` : undefined} placeholder={offer ? '' : over ? 'Let go to add the file' : quotes.length ? 'What do you want to know?' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
+        const t = e.target.value, by = (e.nativeEvent as InputEvent).inputType?.startsWith('history'); if (by) undid.current = true; if (t) p.offer?.drop(); put({ text: head + t }, by ? 'undone' : 'typed'); if (open) setOpen(null); look(t, e.target.selectionStart)
         if (p.project && Date.now() - warm.current > 300_000) { warm.current = Date.now(); void readLists().then(() => lists!.warm(p.project!, p.task ?? null), () => {}) }
       }} onSelect={(e) => { if (menu && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) look(e.currentTarget.value, e.currentTarget.selectionStart) }} onKeyDown={typed} onPaste={pasted} />
+      {/* Over the empty field, only as wide as its words: a click beside them still just goes to the box. */}
+      {offer && <button type="button" className="offer" tabIndex={-1} title={offer.text} aria-label={`Use the suggestion: ${offer.text}`} onMouseDown={(e) => e.preventDefault()} onClick={take}><span>{offer.text}</span><kbd aria-hidden>Tab</kbd></button>}
       {menu && lists && <lists.PromptMenu key={menu.kind} at={menu} host={host} keys={keys} shut={shutMenu} />}
       <div className="box-r">
         <span className={cx('drop', p.down && 'down')}>

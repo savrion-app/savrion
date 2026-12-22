@@ -337,6 +337,9 @@ function returned(e: Event) {
 /// Where dropped files go: the message box that is open.
 export const drop: { f?: (files: string[] | null, over: boolean) => void; /** One dropped folder, where a chat can work in it. True: it was taken. */ folder?: (path: string) => boolean; /** With chats next to each other: a file is held here, so that chat gets it. */ at?: (x: number, y: number) => void } = {}
 
+/// What the agent thinks you say next, by task. Only what it sent itself, and gone once something else happens in the chat.
+export const suggested = new Map<Id, string>()
+export const notSuggested = (task: Id) => { if (suggested.delete(task)) sTask(task).fire() }
 const touched = new Set<Signal>()
 let planned = false
 /// Drawn with the other changes of this frame.
@@ -364,7 +367,9 @@ function change(c: Change) {
       break
     }
     case 'task_gone': { const t = world.tasks.get(c.id); if (t) chats.delete(t.chat); world.tasks.delete(c.id); touched.add(sWorld); touched.add(sAny); touched.add(sTask(c.id)); break }
-    case 'event': written(c.event); chats.get(c.event.chat)?.add(c.event); for (const s of subChats.values()) if (s.id === c.event.chat) s.add(c.event); if (c.event.type === 'step.done') onMoment.step?.()
+    case 'suggested': suggested.set(c.task, c.text); keep.set('suggested', true); touched.add(sTask(c.task)); break
+    case 'event': if (['message.user', 'turn.started', 'chat.back'].includes(c.event.type) && suggested.delete(c.event.task)) touched.add(sTask(c.event.task))
+      written(c.event); chats.get(c.event.chat)?.add(c.event); for (const s of subChats.values()) if (s.id === c.event.chat) s.add(c.event); if (c.event.type === 'step.done') onMoment.step?.()
       if (c.event.type === 'message.unsent') returned(c.event)
       break
     case 'delta': {
@@ -402,7 +407,7 @@ export function receive(p: Push) {
   } else if (p.t === 'changes') { for (const c of p.changes) change(c); plan() }
   else if (p.t === 'snapshot') {
     // Also after the engine started again. Then every chat is read again.
-    fill(p.snapshot); world.ready = true; writing.clear()
+    fill(p.snapshot); world.ready = true; writing.clear(); suggested.clear()
     skills = p.snapshot.skills ?? []; allowed.list = p.snapshot.allowed ?? []; touched.add(sAllowed); caps.list = p.snapshot.caps ?? []; touched.add(sCaps)
     autos.clear(); for (const a of p.snapshot.autos ?? []) autos.set(a.id, a)
     touched.add(sAutos); terms.clear(); for (const t of p.snapshot.terms ?? []) terms.set(t.id, t)

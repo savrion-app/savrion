@@ -39,6 +39,7 @@ mod ready;
 mod solving;
 mod stands;
 mod subagents;
+mod suggested;
 mod tabs;
 #[allow(unused)]
 #[path = "../../src/time.rs"]

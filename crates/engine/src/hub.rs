@@ -45,6 +45,8 @@ struct State {
     caps: Vec<Cap>,
     /// Text that is being written now, for windows that connect halfway.
     live: Vec<Live>,
+    /// What the agent thinks the user says next, by task.
+    suggested: BTreeMap<Id, String>,
     windows: Vec<Arc<Window>>,
 }
 
@@ -82,6 +84,10 @@ impl Hub {
                 kind: l.kind,
                 add: l.text.clone(),
             });
+        }
+        for (task, text) in &s.suggested {
+            let (task, text) = (task.clone(), text.clone());
+            window.change(Change::Suggested { task, text });
         }
         s.windows.push(window.clone());
     }
@@ -150,6 +156,7 @@ impl Hub {
             Change::TaskGone { id } => {
                 s.tasks.remove(id);
                 s.live.retain(|l| l.task != *id);
+                s.suggested.remove(id);
                 self.1.notify_one();
             }
             Change::Auto { auto } => {
@@ -193,6 +200,12 @@ impl Hub {
                 if let Some(task) = s.tasks.get_mut(&event.task) {
                     task.seq = event.seq;
                 }
+                if matches!(
+                    event.body,
+                    Body::User { .. } | Body::TurnStarted {} | Body::Back { .. }
+                ) {
+                    s.suggested.remove(&event.task);
+                }
                 match &event.body {
                     Body::Agent { id, .. } | Body::Thinking { id, .. } => {
                         s.live.retain(|l| l.chat != event.chat || l.id != *id)
@@ -232,6 +245,9 @@ impl Hub {
                         });
                     }
                 }
+            }
+            Change::Suggested { task, text } => {
+                s.suggested.insert(task.clone(), text.clone());
             }
             // New changes that aren't kept yet. Whoever builds one puts an arm for it above.
             #[allow(unreachable_patterns)]

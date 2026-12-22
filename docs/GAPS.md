@@ -78,6 +78,9 @@ Tests cover simulated requests for information from tools and simulated provider
 - The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
 
+## Suggested messages, questions on the side and going on after a restart
+- Claude Code makes no suggestions in the way Savrion starts it. Turning them on costs an extra request after each turn, so that is a choice for later.
+
 ## Queued messages
 
 Removal, restart and timed release have simulated coverage. Real provider behavior during cancellation, sleep and changes of account needs manual verification. Older versions do not understand pending removal markers.

@@ -1102,6 +1102,9 @@ pub enum Change {
     Subagent { task: Id, subagent: Subagent },
     /// Text that is still being written. Not saved, so it's gone after a restart of the engine.
     Delta { task: Id, chat: Id, /** Of the message, thinking or step it belongs to. */ id: Id, kind: DeltaKind, add: String },
+    /// What the user could say next, as the agent guessed it after its turn. Nothing sends it by itself. Not saved, and gone
+    /// as soon as something else happens in the chat.
+    Suggested { task: Id, text: String },
     Agents { agents: Vec<AgentInfo> },
     /// The whole list, also when what is used changed.
     Caps { caps: Vec<Cap> },

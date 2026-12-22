@@ -1680,6 +1680,14 @@ impl Worker {
                     tokio::task::block_in_place(|| crate::picture::keep_all(data, task, &all));
                 self.save_body(helper, Body::Pictures { step, files, why });
             }
+            Out::Suggests { text } => {
+                // Something else already goes on or waits, so this guess is about the past.
+                if !self.turn && self.sent.is_empty() && self.task.queue.is_empty() {
+                    let (task, chat) = (self.task.id.clone(), &self.task.chat);
+                    let text = self.e.store.hidden(chat, &text);
+                    self.e.hub.change(Change::Suggested { task, text });
+                }
+            }
             Out::Kept { programs } => self.go_on_after(programs),
             Out::Page { id, file, what } => {
                 // A chat can make its first file and open it in the same turn,
@@ -1757,7 +1765,8 @@ impl Worker {
                 body,
                 Body::TurnDone { .. } | Body::TurnStopped { .. } | Body::TurnFailed { .. }
             ),
-            Out::Gone { .. } => true,
+            // The turn before it has to be over first.
+            Out::Suggests { .. } | Out::Gone { .. } => true,
             _ => false,
         }
     }
