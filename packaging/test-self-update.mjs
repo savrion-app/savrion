@@ -198,7 +198,9 @@ try {
     await page.until(`${t.find('textarea')}?.value === 'An idea that I didn’t send yet'`, 'the draft', 20_000); assert.match(readFileSync(join(top, 'shop/src/cart.js'), 'utf8'), /item\.price \* item\.quantity/); await look('5 after')
   })
   await step('and the old chat goes on', async () => {
-    const n = t.events().filter((e) => e.type === 'turn.done').length; await t.key('Enter'); await t.wait(() => t.events().filter((e) => e.type === 'turn.done').length > n, 'an answer', 60_000); assert.deepEqual(await page.wrong(), [], 'errors in the page'); await look('6 goes on')
+    const n = t.events().filter((e) => e.type === 'turn.done').length
+    // The click on the chat left the keys with its row in the sidebar.
+    await page.run(`${t.find('textarea')}.focus()`); await t.key('Enter'); await t.wait(() => t.events().filter((e) => e.type === 'turn.done').length > n, 'an answer', 60_000); assert.deepEqual(await page.wrong(), [], 'errors in the page'); await look('6 goes on')
   })
   await end(); say(`The whole update from ${OLD} to ${VERSION} went well`)
 } catch (e) {
