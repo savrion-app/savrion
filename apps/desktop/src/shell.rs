@@ -4,6 +4,7 @@
 use crate::chats::Looks;
 use crate::link::Link;
 use crate::news::{self, Notice, Outside};
+use crate::quitting::QUITTING;
 use protocol::{Call, Given, Id};
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -442,45 +443,12 @@ fn quitting_without_a_stop_confirmation_skips_update() {
     ))));
 }
 
+pub async fn wait_for_quit_decision() {
+    QUITTING.wait().await;
+}
+
 /// Ask every window to flush its drafts. A second check after the engine or a
 /// user prompt catches edits and attachments made while Savrion was waiting.
-#[cfg(target_os = "macos")]
-async fn drafts_saved(app: &AppHandle) -> bool {
-    use tauri_plugin_dialog::DialogExt;
-    let check = app.clone();
-    if tauri::async_runtime::spawn_blocking(move || crate::update::saved_for_quit(&check))
-        .await
-        .unwrap_or(false)
-    {
-        return true;
-    }
-    if crate::seam("quit blocked by draft").is_some() {
-        crate::mac_menu::QUITTING.cancel();
-        return false;
-    }
-    show(app);
-    crate::chats::all_front(app);
-    app.dialog()
-        .message("A window couldn’t confirm that it saved your draft. Check your messages and attachments, then try quitting again.")
-        .title("Savrion is still open")
-        .show(|_| crate::mac_menu::QUITTING.cancel());
-    false
-}
-
-// The same single-flight guard as Command-Q. A second tray click must not
-// replace an outstanding probe or present a second confirmation.
-#[cfg(windows)]
-#[path = "mac_menu/quit.rs"]
-pub(crate) mod windows_quit;
-
-pub async fn wait_for_quit_decision() {
-    #[cfg(windows)]
-    windows_quit::QUITTING.wait().await;
-    #[cfg(target_os = "macos")]
-    crate::mac_menu::QUITTING.wait().await;
-}
-
-#[cfg(windows)]
 async fn drafts_saved(app: &AppHandle) -> bool {
     use crate::update::QuitDrafts;
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
@@ -493,7 +461,7 @@ async fn drafts_saved(app: &AppHandle) -> bool {
         return true;
     }
     if crate::seam("quit blocked by draft").is_some() {
-        windows_quit::QUITTING.cancel();
+        QUITTING.cancel();
         return false;
     }
     if drafts == QuitDrafts::Saving {
@@ -502,7 +470,7 @@ async fn drafts_saved(app: &AppHandle) -> bool {
         app.dialog()
             .message("A message or attachment hasn’t been saved. Check your drafts and try quitting again.")
             .title("Savrion is still open")
-            .show(|_| windows_quit::QUITTING.cancel());
+            .show(|_| QUITTING.cancel());
     } else {
         // A stopped or hung page cannot answer. Keep an explicit way out,
         // without installing an update or stopping any running agents.
@@ -518,7 +486,7 @@ async fn drafts_saved(app: &AppHandle) -> bool {
                 if discard {
                     end(&done);
                 } else {
-                    windows_quit::QUITTING.cancel();
+                    QUITTING.cancel();
                 }
             });
     }
@@ -527,17 +495,11 @@ async fn drafts_saved(app: &AppHandle) -> bool {
 
 /// Ends the engine too, unless an agent works. Then the user decides if only the window ends.
 fn quit(app: &AppHandle) {
-    #[cfg(windows)]
-    if !windows_quit::QUITTING.begin() {
-        return;
-    }
-    #[cfg(target_os = "macos")]
-    if !crate::mac_menu::QUITTING.begin() {
+    if !QUITTING.begin() {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        #[cfg(any(windows, target_os = "macos"))]
         if !drafts_saved(&app).await {
             return;
         }
@@ -551,12 +513,8 @@ fn quit(app: &AppHandle) {
         {
             Some(protocol::Outcome::Err(p)) => {
                 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
-                #[cfg(any(windows, target_os = "macos"))]
                 if crate::seam("quit blocked by active work").is_some() {
-                    #[cfg(target_os = "macos")]
-                    crate::mac_menu::QUITTING.cancel();
-                    #[cfg(windows)]
-                    windows_quit::QUITTING.cancel();
+                    QUITTING.cancel();
                     return;
                 }
                 show(&app);
@@ -573,24 +531,17 @@ fn quit(app: &AppHandle) {
                     .buttons(buttons)
                     .show(move |yes| {
                         if yes {
-                            #[cfg(any(windows, target_os = "macos"))]
                             tauri::async_runtime::spawn(async move {
                                 if drafts_saved(&done).await {
                                     end(&done);
                                 }
                             });
-                            #[cfg(not(any(windows, target_os = "macos")))]
-                            end(&done);
                         } else {
-                            #[cfg(windows)]
-                            windows_quit::QUITTING.cancel();
-                            #[cfg(target_os = "macos")]
-                            crate::mac_menu::QUITTING.cancel();
+                            QUITTING.cancel();
                         }
                     });
             }
             reply => {
-                #[cfg(any(windows, target_os = "macos"))]
                 if !drafts_saved(&app).await {
                     return;
                 }

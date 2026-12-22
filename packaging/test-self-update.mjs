@@ -7,11 +7,15 @@
 // data, out of sight, and from 127.0.0.1. For a .deb that isn't enough, because the part that runs as root knows only the key inside
 // the installed program. So first root must refuse it. Then root itself puts the key of this test in that one file, in the place of
 // the real one, which nobody but root can do.
+//   node packaging/test-self-update.mjs <app|folder|deb> <the released file> <the new file> by-hand
+// The user puts the new version in the place of the old one, while the engine of the old one still works: a task waits for an answer
+// and an automation is planned. The new window uses that engine as long as it works, then its own takes over, and the automation
+// starts at its time.
 //   node packaging/test-self-update.mjs number <the released versions>    gives this checkout a higher version than all of them when it hasn't one
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -34,7 +38,7 @@ if (process.argv[2] === 'number') {
   process.exit(0)
 }
 
-const [kind, released, fresh] = process.argv.slice(2), KINDS = ['app', 'folder', 'appimage', 'deb']
+const [kind, released, fresh, how] = process.argv.slice(2), KINDS = ['app', 'folder', 'appimage', 'deb']
 assert.ok(KINDS.includes(kind) && existsSync(released) && existsSync(fresh), `use: test-self-update.mjs <${KINDS.join('|')}> <released file> <new file>`)
 const { hosted, screen } = await import('../ui/test/window/kit.mjs'), { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { openWebkit } = await import('../ui/test/window/webkit.mjs'), { readPng } = await import('../ui/test/e2e/things.mjs')
 assert.ok(hosted, 'This installs programs and opens windows, so it only runs on a machine of GitHub'); assert.equal(kind === 'app', mac, `${kind} isn't for this system`)
@@ -70,8 +74,8 @@ async function end() {
   page?.close(); page = null; child?.kill('SIGKILL'); child = null
   await until(() => { for (const name of ['savrion', 'savrion-engine']) ids(name).forEach(kill); return !ids('savrion').length && !ids('savrion-engine').length }, 'all of it is gone'); await sleep(1000)
 }
-let key, server
-const env = () => ({ ...process.env, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '20', SAVRION_UPDATES: `http://127.0.0.1:${server.address().port}/ ${key} 300`, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none') })
+let key, server; const more = {}
+const env = () => ({ ...process.env, ...more, SAVRION_DATA: data, SAVRION_POS: mac ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '20', SAVRION_UPDATES: `http://127.0.0.1:${server.address().port}/ ${key} 300`, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none') })
 async function open() {
   const got = await openWebkit({ program, top, said, env: env(), pids: () => ids('savrion') }); page = got.page; child = got.child
   await page.until(`document.querySelector('textarea')`, 'the start screen', 40_000); await page.until(() => !!window.__TAURI_INTERNALS__?.invoke, 'the way to the window')
@@ -127,7 +131,65 @@ async function restart(t) {
   await t.click('.upd-d .acts .b.pri')
 }
 
-try {
+async function install(isNew) {
+  // What an update from another version left. apt doesn't go back to an older one by itself.
+  if (kind === 'deb' && spawnSync('dpkg', ['-s', 'savrion'], { stdio: 'ignore' }).status === 0) run('sudo', 'apt-get', 'purge', '--yes', 'savrion')
+  if (kind === 'deb') run('sudo', 'apt-get', 'install', '--yes', '--no-install-recommends', resolve(released))
+  else if (kind === 'appimage') { copyFileSync(released, program); chmodSync(program, 0o755) }
+  else if (kind === 'folder') run('tar', '-xzf', released, '-C', apps)
+  // The script for it, from files that are here already.
+  else console.log(execFileSync('sh', [join(root, 'packaging/mac/install.sh')], { encoding: 'utf8', env: { ...process.env, SAVRION_FROM: dirname(resolve(released)), SAVRION_DIR: apps } }))
+  assert.ok(!isNew(), 'the release is another version')
+}
+/// Which engine works on this data: its number, and the version that it wrote next to the data when it began.
+const engine = () => { const all = ids('savrion-engine'); assert.equal(all.length, 1, 'one engine works'); return { pid: all[0], by: JSON.parse(readFileSync(join(data, 'format.json'), 'utf8')).by } }
+
+async function byHand() {
+  const isNew = () => false, file = join(top, 'clock.txt'), clock = (at) => { writeFileSync(file + '.new', `${at} 60\n`); renameSync(file + '.new', file) }
+  // A Monday in the future: how soon an automation starts is held against the real clock.
+  clock('2031-12-15T04:00:00Z'); more.SAVRION_FAKE_CLOCK = file; key = makeKey('key.pem')
+  await step('the released version is installed', () => install(isNew))
+  let t = await open(); const { version: OLD } = await state(), events = (type) => t.events().filter((e) => e.type === type), dir = shop(join(top, 'shop'))
+  await step(`the engine of ${OLD} has a task that waits for an answer, and an automation for later`, async () => {
+    await t.engine('project.add', { folder: dir }); const project = await t.wait(() => [...t.list().values()].find((x) => x.folder?.endsWith('/shop') && !x.agent)?.id, 'the project')
+    const all = { agent: 'fake', model: null, effort: null }
+    await t.engine('auto.set', { id: null, on: true, plan: { ...all, name: 'Every morning', project, text: 'fix the total', setting: 'on_its_own', starts: { on: 'time', every: { is: 'weekdays', at: 480 } }, first: null, catch_up: false, limit: { minutes: null, percent: null }, pause_after: null } })
+    await t.wait(() => existsSync(join(data, 'auto/list.json')) && readFileSync(join(data, 'auto/list.json'), 'utf8').includes('Every morning'), 'the automation')
+    await t.engine('task.start', { ...all, project, text: 'fix the total', files: [], setting: 'ask_me' }); await t.wait(() => events('question.asked').length, 'the question', 60_000)
+    assert.equal(events('message.user').length, 1, 'the automation waits for its time')
+  })
+  const old = engine(), task = events('question.asked')[0].task; assert.equal(old.by, OLD); await look('hand 1 before')
+  await step('the window is gone and the new version stands in the place of the old one', async () => {
+    page?.close(); page = null; child.kill('SIGKILL'); child = null; await until(() => { ids('savrion').forEach(kill); return !ids('savrion').length }, 'the window is gone')
+    if (kind === 'deb') run('sudo', 'apt-get', 'install', '--yes', '--no-install-recommends', resolve(fresh)); else { rmSync(target, { recursive: true }); run('tar', '-xzf', fresh, '-C', apps) }
+    assert.deepEqual(engine(), old, 'the old engine works on')
+  })
+  t = await open(); const VERSIONS = [OLD, VERSION]
+  await step(`the window of ${VERSION} works with the engine of ${OLD}, as long as that works`, async () => {
+    assert.equal((await state()).version, VERSION); await t.click(`.nav.task[data-key=${str(task)}]`, '', 30_000); await page.until(`!!document.querySelector('section.card .acts button')`, 'the question', 30_000)
+    // The pages that ask for what the old engine doesn't know, or doesn't say.
+    for (const name of ['Plugins', 'Automations', 'Overview']) { await t.click('.nav', name); await sleep(1500); await look(`hand 2 ${name}`) }
+    await t.click('.nav', 'Settings'); for (const name of ['Computers', 'Connections', 'Agents', 'Privacy']) { await t.click('.nav', name); await sleep(1500); await look(`hand 2 ${name}`) }
+    await t.key('Escape'); assert.deepEqual(await page.wrong(), [], 'errors in the page')
+    // It is asked again every minute, and says no.
+    await sleep(70_000); assert.deepEqual(engine(), old, 'it is left alone while a task waits for an answer')
+  })
+  await step('once that is done, the engine of the new version takes over', async () => {
+    await t.click(`.nav.task[data-key=${str(task)}]`, '', 30_000)
+    for (const from = Date.now(); !events('turn.done').length; await sleep(300)) { if (Date.now() - from > 90_000) throw new Error('the task never ends'); if (await page.run(`!!document.querySelector('section.card .acts button')`)) { await sleep(800); await t.click('section.card .acts button', 'Decline', 5000).catch(() => {}) } }
+    await until(() => { const all = ids('savrion-engine'); return all.length === 1 && all[0] !== old.pid && engine().by === VERSION }, 'another engine', 100_000); say(`The engine of ${VERSIONS.join(' made room for the one of ')}`)
+    await page.until(`document.querySelector('.chat')?.innerText.includes('fix the total')`, 'the chat', 30_000); await look('hand 3 the new engine')
+  })
+  await step('the chat goes on, and the automation starts at its time', async () => {
+    const n = events('turn.done').length; await t.say('fix the total'); await t.wait(async () => { if (await page.run(`!!document.querySelector('section.card .acts button')`)) { await sleep(800); await t.click('section.card .acts button', 'Decline', 5000).catch(() => {}) } return events('turn.done').length > n }, 'an answer', 90_000)
+    const sent = events('message.user').length; clock('2031-12-15T07:00:01Z'); await t.wait(() => events('message.user').length > sent, 'the automation started a task', 60_000)
+    const its = events('message.user').find((e) => e.task !== task); assert.equal(its?.data.text, 'fix the total'); await t.wait(() => events('turn.done').some((e) => e.task === its.task), 'its task is done', 60_000)
+    await sleep(2000); assert.equal(events('message.user').filter((e) => e.task !== task).length, 1, 'once'); assert.deepEqual(await page.wrong(), [], 'errors in the page'); await look('hand 4 the automation')
+  })
+  await end(); say(`Installing ${VERSION} by hand over ${OLD}, whose engine still worked, went well`)
+}
+
+async function byItself() {
   key = makeKey('key.pem'); const other = makeKey('other.pem')
   // The programs of this version, unpacked: what must stand in the place of the old ones.
   const unpacked = join(top, 'unpacked'); mkdirSync(unpacked)
@@ -144,16 +206,7 @@ try {
     run('tar', '-czf', join(top, 'bad.tar.gz'), '-C', bad, basename(target)); offer('bad', join(top, 'bad.tar.gz'), 'key.pem', key)
   }
 
-  await step('the released version is installed', async () => {
-    // What an update from another version left. apt doesn't go back to an older one by itself.
-    if (kind === 'deb' && spawnSync('dpkg', ['-s', 'savrion'], { stdio: 'ignore' }).status === 0) run('sudo', 'apt-get', 'purge', '--yes', 'savrion')
-    if (kind === 'deb') run('sudo', 'apt-get', 'install', '--yes', '--no-install-recommends', resolve(released))
-    else if (kind === 'appimage') { copyFileSync(released, program); chmodSync(program, 0o755) }
-    else if (kind === 'folder') run('tar', '-xzf', released, '-C', apps)
-    // The script for it, from files that are here already.
-    else console.log(execFileSync('sh', [join(root, 'packaging/mac/install.sh')], { encoding: 'utf8', env: { ...process.env, SAVRION_FROM: dirname(resolve(released)), SAVRION_DIR: apps } }))
-    assert.ok(!isNew(), 'the release is another version')
-  })
+  await step('the released version is installed', () => install(isNew))
   const before = sum(program)
 
   let t = await open(), one
@@ -178,7 +231,7 @@ try {
   /// Clicks, and waits until another window runs in the place of this one.
   const goes = async (measure = false) => {
     mode = 'good'; const s = await check(); assert.equal(s.ready?.version, VERSION, str(s)); assert.deepEqual(s.ready.news, NEWS)
-    const was = ids('savrion'); let looks = null; assert.equal(was.length, 1, 'one window')
+    const was = ids('savrion'), engines = ids('savrion-engine'); let looks = null; assert.equal(was.length, 1, 'one window')
     // What `open` starts on a Mac can get its surroundings from there too.
     const set = mac ? Object.entries(env()).filter(([k]) => /^(SAVRION|GIT)_/.test(k)) : []; for (const [k, v] of set) run('launchctl', 'setenv', k, v)
     try {
@@ -188,7 +241,7 @@ try {
       // Not a part of the test: a screen that can't be read doesn't make an update wrong.
       if (looks) { setTimeout(looks.stop, 60_000).unref(); say(await looks.done) }
       const kept = () => { try { return JSON.parse(readFileSync(join(data, 'update/state.json'), 'utf8')) } catch { return {} } }
-      return { now, kept, wait: (f, what) => until(() => f(kept()), what, 60_000) }
+      return { now, engines, kept, wait: (f, what) => until(() => f(kept()), what, 60_000) }
     } finally { looks?.stop(); for (const [k] of set) run('launchctl', 'unsetenv', k) }
   }
 
@@ -205,8 +258,13 @@ try {
   }
 
   await step(`${OLD} becomes ${VERSION} after a click, and opens again by itself`, async () => {
-    const { now, wait } = await goes(true); assert.ok(isNew(), 'all programs are the new ones')
-    await wait((k) => k.done?.version === VERSION && !k.tried, 'the new one says that it came'); await sleep(8000); assert.deepEqual(ids('savrion'), [now], 'it stays open'); await look('4 opened by itself')
+    const { now, engines, wait } = await goes(true); assert.ok(isNew(), 'all programs are the new ones')
+    await wait((k) => k.done?.version === VERSION && !k.tried, 'the new one says that it came'); await sleep(8000); assert.deepEqual(ids('savrion'), [now], 'it stays open')
+    // One of the old version could work on: the one from before, or one that the old window started while it closed. That window had `--fake`, and the new one
+    // opens without it, so an engine with `--fake` isn't its own. An engine also writes its version next to the data.
+    const work = ids('savrion-engine').map((pid) => ({ old: engines.includes(pid) || / --fake/.test(run('ps', '-o', 'args=', '-p', String(pid))), was: engines.includes(pid) })), by = JSON.parse(readFileSync(join(data, 'format.json'), 'utf8')).by
+    say(`The engine after the update: ${work.map((x) => (x.was ? 'the OLD one from before' : x.old ? 'an OLD one, started by the old window' : 'the new one')).join(' and ') || 'none'}. The data was last opened by ${by}`)
+    assert.deepEqual([work.map((x) => x.old), by], [[false], VERSION], 'one engine works, and it is the one of the new version'); await look('4 opened by itself')
   })
   await step('nothing is left over, and the new one is whole', async () => {
     if (kind !== 'deb') assert.deepEqual(readdirSync(apps), [basename(target)])
@@ -227,6 +285,10 @@ try {
     await page.run(`${t.find('textarea')}.focus()`); await t.key('Enter'); await t.wait(() => t.events().filter((e) => e.type === 'turn.done').length > n, 'an answer', 60_000); assert.deepEqual(await page.wrong(), [], 'errors in the page'); await look('6 goes on')
   })
   await end(); say(`The whole update from ${OLD} to ${VERSION} went well`)
+}
+
+try {
+  await (how === 'by-hand' ? byHand() : byItself())
 } catch (e) {
   await look('failed'); say(`**failed**: ${e.message.split('\n')[0]}`); console.log(e.stack)
   const tell = (what, f) => { try { console.log(`---- ${what}\n${f()}`) } catch (x) { console.log(`---- ${what}: ${x.message}`) } }
