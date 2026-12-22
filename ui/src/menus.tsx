@@ -1,5 +1,6 @@
 import { isLocal, openHere } from './browse'
 import { useEffect, useState } from 'react'
+import { finds } from './chat'
 import { putText } from './composer'
 import { Menu, type MenuItem } from './kit/kit'
 import type { Token, Tokens } from 'marked'
@@ -10,7 +11,7 @@ import { copyPicture, savePicture } from './picdo'
 import { openOf } from './subagents-open'
 import { chatOf, shell, world } from './store'
 import { branch, goItems } from './goopen'
-import { answerAt, canGoBack, goBack } from './goopen-chat'
+import { answerAt, canGoBack, editMe, goBack } from './goopen-chat'
 import { act, go, say, view } from './ui'
 
 /// The right click on everything that isn't a task or a project: text you selected, messages, code, links, files, changed lines
@@ -105,8 +106,8 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   if (r?.k === 'me') out.push([{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }])
   if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text, true) }, ...(act.quote ? [{ t: 'Ask about this answer', icon: 'message-square', do: () => { act.quote!(r.text); act.focus?.() } } as const] : [])])
   if (r?.k === 'me') out.push([
-    ...(fork ? [{ t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) } as const] : []),
-    ...(putText.f ? [{ t: 'Edit as a new message', icon: 'pencil', do: () => putText.f!(r.text, r.files) } as const] : []),
+    ...(fork ? [{ t: 'Edit and send again', icon: 'pencil', do: () => editMe(chat!, r, finds.chat?.open) } as const, { t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) } as const] : []),
+    ...(putText.f ? [{ t: 'Edit as a new message', icon: 'square-pen', do: () => putText.f!(r.text, r.files) } as const] : []),
   ])
   if (r?.k === 'line' && r.raw) out.push([{ t: 'Copy the details', icon: 'copy', do: () => copy(r.raw!) }])
   // Going on elsewhere: from this message, or with the whole chat. Also where nothing stands.

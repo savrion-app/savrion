@@ -1,4 +1,4 @@
-import { lazy, memo, type ReactNode, Suspense, useState } from 'react'
+import { lazy, memo, type ReactNode, Suspense, useState, useSyncExternalStore } from 'react'
 import { B, base, clock, count, cx, fileIcon, Icon, Mark, Pm, took } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { CopyB, Markdown } from './md'
@@ -15,7 +15,7 @@ import { canUndo, inline, PlanRow, sLately, undoAnswer } from './ask'
 import { UndoTurn } from './ask-more'
 import { putText } from './composer'
 import { branch } from './goopen'
-import { answerAt, BringPart, FromChat, MeActs } from './goopen-chat'
+import { answerAt, BringPart, editing, EditMe, FromChat, MeActs } from './goopen-chat'
 import { brought, direct, undoWork } from './works'
 import { DoneLine } from './where'
 import { Said } from './quotes'
@@ -183,9 +183,11 @@ function PutBack({ task, paths }: { task: string; paths: string[] }) {
 
 export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; last: boolean; openAt: OpenAt; /** Goes up when something is opened or folded, so that the rows look again. */ opened: number }) => {
   const [undo, setUndo] = useState(false)
+  // Only this answer matters here, so that typing in one message doesn't draw every row again.
+  const edits = useSyncExternalStore(editing.s.sub, () => r.k === 'me' && !r.unsent && !chat.helper && r.key.startsWith('m:') && editing.all.get(chat.task)?.message === r.id)
   switch (r.k) {
-    case 'me': return <div className={r.unsent ? 'me unsent' : 'me'}>
-      {!r.unsent && <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} />}<CopyB lab="Copy the message" text={() => r.text} /></div>}
+    case 'me': return edits ? <div className="me"><Suspense fallback={<div className="bubble">{r.text}</div>}><EditMe id={chat.task} openAt={openAt} /></Suspense></div> : <div className={r.unsent ? 'me unsent' : 'me'}>
+      {!r.unsent && <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} openAt={openAt} />}<CopyB lab="Copy the message" text={() => r.text} /></div>}
       <div className="bubble" dir="auto"><Chips files={r.files} all={() => allPictures(chat.rows.list, chat.task)} /><Said text={r.text} /></div>{r.unsent && <Suspense fallback={<div className="ns" />}><NotSent m={r.unsent} chat={chat} /></Suspense>}</div>
     case 'work': return <WorkRow r={r} chat={chat} openAt={openAt} />
     case 'ready': return <Suspense fallback={<div className="ready-w" />}><ReadyRow r={r} chat={chat} openAt={openAt} /></Suspense>

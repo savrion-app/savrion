@@ -194,7 +194,7 @@ await withEdge(async (p) => {
   })
 
   await part('right click', async () => {
-    await open('?full&still'); await task('Where do we'); await click('.bubble', 0, { right: true }); assert.deepEqual(await menu(), ['Copy your message', 'Go back to this message…', 'Edit as a new message', 'New chat from here', 'Hand over to another agent…']); await p.key('Escape')
+    await open('?full&still'); await task('Where do we'); await click('.bubble', 0, { right: true }); assert.deepEqual(await menu(), ['Copy your message', 'Edit and send again', 'Go back to this message…', 'Edit as a new message', 'New chat from here', 'Hand over to another agent…']); await p.key('Escape')
     await click('.md .path', 0, { right: true }); assert.equal((await menu())[0], 'Open at line 41'); await p.key('Escape'); await not('.menu'); await click('.box textarea', 0, { right: true }); await there('.menu .mi'); assert.deepEqual(await menu(), ['Paste']); await p.key('Escape')
     await p.run(() => { const g = getSelection(), r = document.createRange(); r.selectNodeContents(document.querySelector('.bubble')); g.removeAllRanges(); g.addRange(r) }); await click('.bubble', 0, { right: true }); assert.deepEqual((await menu()).slice(0, 2), ['Copy', 'Ask about this']); await choose('Ask about this'); await there('.dock .qc'); assert.match(await text('.dock .qc'), /^Where do we round prices\?/, 'a quote card above the box (bd8631f), the box keeps only your words')
     await click([900, 200], 0, { right: true }); assert.deepEqual(await menu(), ['Hand over to another agent…', 'Continue in a new chat'], 'the chat itself'); await p.key('Escape'); await not('.menu')

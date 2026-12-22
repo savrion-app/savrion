@@ -40,4 +40,22 @@ await withEdge(async (p) => {
     // Changed your mind in the window to save: nothing is said.
     await open('&nosave'); await menuOf(T); await press('Save the chat as a file', '.menu'); await wait(500); assert.equal(await p.run(`document.body.innerText.includes('Saved as') || document.body.innerText.includes('Couldn’t')`), false)
   })
+  await part('edit', async () => {
+    const field = () => p.run(`document.querySelector('.me-ed textarea')?.value`), edit = async () => { await p.run(`document.querySelector('.r-me .bubble').scrollIntoView({ block: 'center' })`); await wait(150); await click('.me [aria-label^="Edit and send again"]'); await there('.me-ed .pri:not([aria-disabled=true]):not([disabled])') }
+    await open(); await toTask(T); const was = await p.run(`document.querySelector('.r-me .bubble').innerText.trim()`); await click('.box textarea'); await p.type('A draft of my own')
+    await edit(); assert.equal((await field()).replace(/\s+/g, ' '), was.replace(/\s+/g, ' ')); assert.equal(await p.run(`document.activeElement.closest('.me-ed') !== null`), true, 'you can type at once'); await sees('You can bring that back with one click'); await sees('back to how'); await wait(300); assert.ok(await p.run(`document.querySelector('.me-ed').getBoundingClientRect().top >= document.querySelector('.chat [data-chat]').getBoundingClientRect().top`), 'all of the field is in view'); await shot('edit-dark')
+    // Esc leaves everything as it was, also while the agent works, and what you typed can come back.
+    await p.key('End', { ctrl: true }); await p.type(' And add a test.'); await p.key('Escape'); await gone('.me-ed'); assert.deepEqual([await asked('task.back'), await asked('task.stop'), await asked('task.send')], [[], [], []])
+    await sees('Your message stays as it was'); await press('Undo', '.toast-a'); await there('.me-ed'); assert.match(await field(), / And add a test\.$/)
+    // Shift Enter is a new line, Enter sends. One command goes back, one sends, and the draft in the box isn't touched.
+    await until(p, `document.querySelector('.me-ed .pri:not([aria-disabled=true]):not([disabled])')`, 'ready'); await click('.me-ed textarea'); await p.key('End', { ctrl: true }); await p.key('Enter', { shift: true }); await p.type('Thanks'); assert.match(await field(), /test\.\nThanks$/); await p.key('Enter'); await gone('.me-ed'); await sees('You went back')
+    await until(p, `window.said.some((r) => r.cmd === 'task.send')`, 'sent'); const [b] = await asked('task.back'), [s] = await asked('task.send'); assert.ok(b.files && b.seen.length); assert.match(s.text, /And add a test\.\nThanks$/); assert.equal(s.when, 'now'); assert.equal(await p.run(`document.querySelector('.box textarea').value`), 'A draft of my own')
+    await sees('Bring the newer part back')
+    // Without the files, and the window with every file keeps the new words.
+    await open(); await toTask(T); await edit(); await there('.me-ed input'); await click('.me-ed input'); await p.run(`document.querySelector('.me-ed .pri').click()`); await until(p, `window.said.some((r) => r.cmd === 'task.send')`, 'sent'); assert.equal((await asked('task.back'))[0].files, false)
+    await open(); await toTask(T); await edit(); await click('.me-ed textarea'); await p.key('End', { ctrl: true }); await p.type(' XY'); assert.match(await field(), / XY$/, 'typed in the field'); await press('Which files', '.me-ed'); await there('.goback .go-c'); assert.match(await p.run(`document.querySelector('.goback .go-q').innerText`), / XY$/)
+    // Refused after going back: the words are in the box.
+    await open('&refuseonce'); await toTask(T); await edit(); await p.run(`document.querySelector('.me-ed .pri').click()`); await until(p, `document.querySelector('.box textarea').value.length > 5`, 'the words in the box')
+    if (shots) for (const [n, size, scheme] of [['light', [1440, 900], 'light'], ['narrow', [560, 800], 'dark']]) { await open('', [1440, 900], scheme); await toTask(T); await p.size(...size); await wait(300); await edit(); await shot('edit-' + n) }
+  })
 })

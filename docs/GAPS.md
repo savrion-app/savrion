@@ -462,6 +462,7 @@ If setup falls back to an older version, that version still uses its own startup
 - The window that asks where to save a chat, and the file it writes, weren't seen on a real computer: only the stand-in of the recording and a unit test for the name.
 - Keys and passwords are found by how they look or what they're called. A password in an ordinary sentence stays in a saved chat. Read it before you share it.
 - A saved chat has no pictures, only their names, and not what commands printed.
+- Edit and send again was only tried on the recording, not with a real agent.
 
 ## Chats in their own window, and side by side
 - Layout presets are unavailable. Use “Back to the main window” or “Put beside the main chat” to return a chat.
