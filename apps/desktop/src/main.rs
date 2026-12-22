@@ -454,6 +454,10 @@ fn open(
             if crash::button(&new, url) {
                 return false;
             }
+            // The frame of a visual in an answer (ui/src/visual.ts). Mac and Linux ask here for a frame too.
+            if url.as_str() == "about:srcdoc" {
+                return true;
+            }
             let ours = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost");
             if !ours {
                 open_link(&new, url);

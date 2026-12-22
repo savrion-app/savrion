@@ -41,6 +41,13 @@ See [what changed since the Windows beta](guide/what-changed.md) for the steps t
 - On Mac, quitting from the Dock can bypass the busy-agent warning. Use Quit Savrion in the app menu to check first.
 - The automatic backup before the format change is tested on temporary folders. Not yet tried: the window waiting for a long real backup and closing after a failed one, Savrion running elevated (the owner check then also accepts the Administrators group), and on Windows a link named like a backup, because making one there needs extra rights in the test.
 
+
+## Charts and visuals in answers
+- Tested in headless Edge with the policy of the real window, not yet in the real window, and not on Mac or Linux. There a heavy drawing may share the program of the app's page, so it could slow the app down; on Edge the frame has its own.
+- No live agent was asked for a chart or a visual yet. Agents other than Claude Code and Codex only hear about it in Full access, and Codex on another computer or in the cloud never does.
+- A copied answer has a chart as its data, not as a picture or a table. **Copy the numbers** on the chart gives a table. Find in the chat finds the title of a chart or visual, not the words in it.
+- A page in an answer is as high as the agent said, or 320 pixels. It scrolls, and **Make it larger** gives it more room.
+
 ## Windows integration
 - Browser tests cover delayed chat controls, a restart during handoff and failed browser storage writes. Repeat these checks in native windows. If storage is full, copy unsaved changes somewhere safe before closing. A recovered draft may include a message that already went through. Check the conversation before sending again. The recovery card finds the task by its send ID. Copies from older versions, or tasks from an engine without send IDs, go by title and time: such a task renamed before you look, or a copy without a time, shows “Not confirmed as sent” without a task. Only tested with the pretend engine and the demo, not across a native crash.
 - Older unsent drafts lack project and account details. Check the destination before sending. A simulated file read covers switching projects and accounts mid-paste. Check slow storage and separate native windows before releasing. Verify Windows tray Quit and a waiting installer with both a full disk and an unresponsive chat.

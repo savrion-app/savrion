@@ -27,19 +27,20 @@ async function place() {
   }
 }
 
-export async function withEdge(use) {
+/// `csp`: the page comes with the policy of the real window. `apart`: a frame can get a program of its own, as in the real window.
+export async function withEdge(use, how = {}) {
   if (!exe) throw new Error('Edge is needed for this test')
   const free = await place()
   process.once('exit', free)
-  try { await drive(use) } finally { free(); process.off('exit', free) }
+  try { await drive(use, how) } finally { free(); process.off('exit', free) }
 }
-async function drive(use) {
+async function drive(use, how) {
   const slow = { files: null, held: [] }
   // Only this computer can reach it, and only while the test runs.
   const serve = (q, a) => {
     const p = join(root, normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^[\\/]$/, 'index.html'))
     if (!p.startsWith(root) || !existsSync(p)) return a.writeHead(404).end()
-    const give = () => a.writeHead(200, { 'content-type': types[extname(p)] ?? 'application/octet-stream' }).end(readFileSync(p))
+    const give = () => a.writeHead(200, { 'content-type': types[extname(p)] ?? 'application/octet-stream', ...(how.csp ? { 'content-security-policy': how.csp } : {}) }).end(readFileSync(p))
     if (slow.files?.test(p)) slow.held.push(give); else give()
   }
   // pagehide writes from an old screen can arrive after Storage.clearDataForOrigin.
@@ -51,7 +52,7 @@ async function drive(use) {
   const profile = mkdtempSync(join(tmpdir(), `savrion-ui-${process.pid}-`))
   // Edge talks through a pipe instead of a port: nothing else on this computer can reach it, and it closes by itself when this process is gone.
   // Without the skip, Edge starts itself a second time, and that one would stay behind after the test.
-  const edge = spawn(exe, ['--headless=new', '--edge-skip-compat-layer-relaunch', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=msEdgeSidebarV2,Translate', '--force-color-profile=srgb', '--renderer-process-limit=1', 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  const edge = spawn(exe, ['--headless=new', '--edge-skip-compat-layer-relaunch', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-features=msEdgeSidebarV2,Translate', '--force-color-profile=srgb', ...(how.apart ? [] : ['--renderer-process-limit=1']), 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
   let gone = false
   edge.on('exit', () => { gone = true })
   const end = () => {

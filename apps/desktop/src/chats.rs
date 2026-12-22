@@ -359,6 +359,10 @@ fn build(app: &AppHandle, label: &str, focus: bool) -> tauri::Result<WebviewWind
     let window = app.state::<crate::mac_profile::Profile>().apply(window);
     let window = window
         .on_navigation(move |url| {
+            // The frame of a visual in an answer (ui/src/visual.ts). Mac and Linux ask here for a frame too.
+            if url.as_str() == "about:srcdoc" {
+                return true;
+            }
             let ours = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost");
             if !ours {
                 crate::open_link(&one, url);

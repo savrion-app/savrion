@@ -557,6 +557,16 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
 
 `ui/src/md.tsx` draws it, `reader.ts` reads it with marked. `mathin.ts` finds formulas, `math.tsx` draws them with temml as MathML and is only loaded for the first one. `path.ts` says what is a file of the project, for an answer and for the terminal. `table.ts` copies a table. `rich.ts` puts a copied answer on the clipboard as formatted text too: made from the parsed answer with all words escaped, and the plain text stays the Markdown. While an answer arrives, `readOn` leaves out a last line of only `-` or `=`, which would make the line above it a heading. Tests: `test/words.mjs`, `test/safe.mjs` and `test/copy.mjs`. In the last paragraph it also leaves out a sign such as `**` that is the very last thing, and draws code that is still open as code.
 
+### Charts and small visuals in an answer
+
+`drawnkind.ts` says which fenced blocks are drawn (` ```chart `, ` ```visual `, ` ```visual 420 ` for its height in pixels, and ` ```svg ` without a file name) and how high they will be, from their first words. `md.tsx` keeps that place while the block is being written, and reads `drawn.tsx` with the first one. What can't be drawn is shown as code with one sentence that says why.
+
+- A chart is JSON, in one form: `{ "type": "line" | "bar" | "area" | "share", "title", "unit", "labels": [...], "series": [{ "name", "values": [...] }] }`. `title` and `unit` can stay out, one series can give `values` next to `labels`, and `null` is a value that isn't there. `chartdata.ts` reads it and makes the axis, the table, the words for a screen reader and what Copy gives; `chart.tsx` draws it. More than 8 series become a table, more than 8 parts of a whole become 7 and Other.
+- A visual is HTML or SVG in a frame that may do nothing (`FRAME` in `visual.ts`: an empty `sandbox`). **Never add `allow-scripts`:** on Windows the start script of the window is given to every frame that can run scripts, and that script holds the key to the engine. Nor `allow-same-origin`. Behind it stand a policy that fetches nothing (`RULES`) and a list of elements and attributes that may go in; links, forms, scripts and addresses aren't on it. A visual with a script in it is shown as code. Without scripts a page can't say how high it is, so an agent says it, or it is 320 pixels and scrolls.
+- A visual that picks its own colours stands on white in every theme. One that uses `currentColor` or `var(--text)`, `--muted`, `--line`, `--surface`, `--accent` goes with the theme.
+- Agents hear of it in `DRAWS` (`crates/agents/src/lib.rs`): Claude Code and Codex always, the others in Full access, where they already get a note. Claude Code on another computer hears it too; Codex there and in the cloud doesn't.
+- Tests: `test/chartdata.mjs` (no browser), `test/visuals.mjs`, and `test/visual-safe.mjs`, which plays every attack without protection first and then against each layer. In the demo: `?visuals`.
+
 ### Automations
 
 Types in `crates/protocol/src/auto.rs`, the engine in `crates/engine/src/auto/`: `when.rs` (only calculates times), `clock.rs`
