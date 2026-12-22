@@ -25,19 +25,23 @@ await withEdge(async (p) => {
     globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [T])) } static now() { return T } }
   }` })
 
-  // A time on another day has its date in front ("21 Dec, 00:11"), as near midnight.
-  for (const [query, codexShort, codexHead] of [
+  // A time on another day has its date in front ("21 Dec, 00:11"), as near midnight. The computer says how a time is written:
+  // Americans read "12:24 AM" and "Dec 21". Both are tried here, whatever this computer is set to.
+  const at = '((?:(?:\\d{1,2} \\w{3,4}|\\w{3} \\d{1,2}), )?\\d\\d:\\d\\d(?:\\s[AP]M)?)'
+  for (const locale of ['en-GB', 'en-US']) for (const [query, codexShort, codexHead] of [
     // The speed is known: Codex runs out before its reset. Everyone says when.
-    ['?full&still&forecast', /^out around ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^91% used, out around ${t}, .+ before the reset$`)],
+    ['?full&still&forecast', new RegExp(`^out around ${at}$`), (t) => new RegExp(`^91% used, out around ${t}, .+ before the reset$`)],
     // Not known yet: how much, and when it starts again. Nobody says it lasts, or that it's used up.
-    ['?full&still', /^91%, resets ((?:\d{1,2} \w{3}, )?\d\d:\d\d)$/, (t) => new RegExp(`^91% used, starts again at ${t}$`)],
+    ['?full&still', new RegExp(`^91%, resets ${at}$`), (t) => new RegExp(`^91% used, starts again at ${t}$`)],
   ]) {
+    await p.locale(locale)
     await p.open(query)
     await see('document.querySelectorAll(".nav.use").length === 2', 'two plans in the sidebar')
     const side = await p.run(() => Object.fromEntries([...document.querySelectorAll('.nav.use')].map((b) => [b.querySelector(':scope > span').innerText, b.querySelector('.use-w')?.innerText ?? ''])))
+    assert.equal(/[AP]M/.test(side.Codex), locale === 'en-US', `${locale}: ${side.Codex}`)
     assert.equal(side.Claude, '', 'a plan with room is quiet')
     const time = side.Codex.match(codexShort)?.[1]
-    assert.ok(time, `${query}: sidebar said "${side.Codex}"`)
+    assert.ok(time, `${query}, ${locale}: sidebar said "${side.Codex}"`)
     // The sidebar has the plan gauge of claude/status: still, an arc on a soft track, and the row marked when it is tight.
     assert.deepEqual(await still(), [], 'nothing turns')
     assert.ok(await p.run(() => [...document.querySelectorAll('.nav.use .gauge')].every((i) => i.querySelector('.g-track') && i.querySelector('.g-arc'))), 'an arc on a track')

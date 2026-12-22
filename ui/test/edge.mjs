@@ -4,9 +4,9 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { extname, join, normalize } from 'node:path'
+import { extname, join, normalize, resolve } from 'node:path'
 
-const root = process.env.SAVRION_DEMO ?? join(import.meta.dirname, '../node_modules/.demo')
+const root = resolve(process.env.SAVRION_DEMO ?? join(import.meta.dirname, '../node_modules/.demo'))
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' }
 const exe = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', '/usr/bin/microsoft-edge', '/usr/bin/google-chrome'].find(existsSync)
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -119,6 +119,8 @@ async function drive(use) {
       held: () => slow.held.length,
       slow: (files = null) => { slow.files = files; if (!files) for (const f of slow.held.splice(0)) f() },
       size: (width, height, dpr = 1) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false }),
+      /// How this computer writes times and dates, from the next page on. Without a name: as it is set.
+      locale: async (locale) => { await cdp('Emulation.setLocaleOverride'); if (locale) await cdp('Emulation.setLocaleOverride', { locale }) },
       media: (f) => cdp('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),
       /// Every page starts like on a new computer. `keep`: with what the last one saved.
       open: async (query, keep = false) => {

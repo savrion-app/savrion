@@ -1,5 +1,5 @@
 /* Search. The same window everywhere: what you type on top, then short groups, and one bright button. */
-.dialog.find { width: 620rem; padding: 0; border-radius: var(--rd-3); display: flex; flex-direction: column; overflow: hidden }
+.dialog.find { width: 620rem; padding: 0; border-radius: var(--rd-3); display: flex; flex-direction: column; overflow: hidden; container: find / inline-size }
 .find-h { display: flex; align-items: center; gap: 11px; flex: none; min-height: 50rem; padding: 0 var(--sp-3) 0 var(--sp-4) } .find-h > .i { color: var(--d) } .find-h input { flex: 1; min-width: 0; min-height: 28px; font-size: var(--fs-4); line-height: var(--lh-4) } .find-h input::placeholder { color: var(--d) }
 .find-l { flex: 0 1 auto; min-height: 0; overflow: hidden auto; background: var(--pop) } .find-l h3 { padding: var(--sp-3) var(--sp-4) 5px; font-size: var(--fs-1); line-height: 20rem; font-weight: var(--fw-1); color: var(--d) } .find-l [role=group]:first-child > h3 { padding-top: var(--sp-3) } .find.typed h3 { padding-top: 10px !important }
 .hit { display: grid; grid-template-columns: 16rem auto minmax(0, 1fr) auto; align-items: center; gap: 0 11px; min-height: 34rem; margin: 0 6px; padding: var(--sp-1) 10px; border-radius: var(--rd-2); cursor: pointer; color: var(--t) } .hit.on { background: var(--f) } .hit > .i { justify-self: center } .hit > .i:not([role]) { color: var(--d) } .hit.on > .i:not([role]) { color: var(--s) }
@@ -16,4 +16,7 @@
 @media (max-height: 520px) { .scrim:has(> .find) { padding-top: var(--sp-3); padding-bottom: var(--sp-3) } }
 @media (forced-colors: active) { .hit.on { outline: 1px solid Highlight; outline-offset: -1px } .hit-t mark { color: Highlight } }
 /* A sentence from a chat takes the room, and below it stands whose it is and where. */
-.hit.said { grid-template-columns: 16rem minmax(0, 1fr) auto; min-height: 50rem; padding-block: 5px } .hit.said .hit-s { grid-column: 2; grid-row: 2; line-height: 18rem; text-align: left } .hit.said > small:last-of-type { grid-column: 3; grid-row: 1 } 
+.hit.said { grid-template-columns: 16rem minmax(0, 1fr) auto; min-height: 50rem; padding-block: 5px } .hit.said .hit-s { grid-column: 2; grid-row: 2; line-height: 18rem; text-align: left } .hit.said > small:last-of-type { grid-column: 3; grid-row: 1 }
+/* Small window or large text: the name has its own line, and below it stand where it is and when. A time is never cut: American ones are long.
+   After .said, which has two lines already. */
+@container find (width < 440rem) { .hit:has(.hit-s) { grid-template-columns: 16rem minmax(0, 1fr) max-content; min-height: 50rem; padding-block: 5px } .hit:has(.hit-s) .hit-t { grid-column: 2 / -1 } .hit .hit-s { grid-column: 2; grid-row: 2; line-height: 18rem } .hit:has(.hit-s) > :is(small:last-of-type:not(.hit-s), i:last-child) { grid-column: 3; grid-row: 2; line-height: 18rem } }
