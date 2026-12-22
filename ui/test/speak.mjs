@@ -16,6 +16,11 @@ await withEdge(async (p) => {
   const named = async (within, t) => { await until(p, `[...document.querySelectorAll('${within}:not(.leaving) .b')].some((b) => b.innerText.startsWith(${JSON.stringify(t)}))`, `the button ${t}`); await p.run((w, t) => { for (const b of document.querySelectorAll('[data-hit]')) delete b.dataset.hit; [...document.querySelectorAll(`${w}:not(.leaving) .b`)].find((b) => b.innerText.startsWith(t)).dataset.hit = '' }, within, t); await press('[data-hit]') }
   // As a person does: the key is up again before the page has done anything with it. p.key waits for that first.
   const tap = () => { const k = { key: 'S', windowsVirtualKeyCode: 83, modifiers: 10 }; return Promise.all([p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...k }), p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k })]) }
+  // How much sound the page's listener was given, by its own clock, next to how much of it went to the program.
+  const ears = () => p.run(() => {
+    const Node = AudioWorkletNode; window.AudioWorkletNode = class extends Node { constructor(c, ...o) { super(c, ...o); const from = c.currentTime; window.heardFor = () => c.currentTime - from } }
+  })
+  const all = async (what) => { const [had, went] = await p.run(() => [window.spoken, window.heardBytes / 32_000]); console.log(`     ${what}: heard ${had.toFixed(2)} s, ${went.toFixed(2)} s went to the program`); assert.ok(had > 0.2 && went > had - 0.12, `${what}: ${(had - went).toFixed(2)} s of the sound is lost`) }
   const box = () => p.run(() => document.querySelector('.box textarea').value)
   const open = async (q) => {
     await p.open(q); await p.run(() => { localStorage.clear(); Storage.prototype.setItem = () => {} }); await p.open(q)
@@ -28,7 +33,7 @@ await withEdge(async (p) => {
   const shot = async (n) => { if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/speak-${n}.png`, await p.shot()) }
   const test = async (name, f) => { if (only && !name.includes(only)) return; await p.size(1440, 900); p.errors.length = 0; try { await f(); assert.deepEqual(p.errors, []); console.log('ok   ' + name) } catch (e) { failed.push(name); console.log(`NOT  ${name}: ${e.message}`) } }
   // Choosing is over once: the card starts it the first time.
-  const speaking = async (q = '') => { await open(`?full&still&speech${q}`); await ready(); await press(mic); await until(p, `document.querySelector('.dct-c')`, 'the card'); await named('.dct-c', 'Start speaking') }
+  const speaking = async (q = '') => { await open(`?full&still&speech${q}`); await ready(); await ears(); await press(mic); await until(p, `document.querySelector('.dct-c')`, 'the card'); await named('.dct-c', 'Start speaking') }
 
   await test('the first time: a download with its size, and only after the click', async () => {
     await open('?full&still'); await ready(); await press(mic); await until(p, has('Download, 486 MB'), 'the size'); await shot('first')
@@ -54,9 +59,27 @@ await withEdge(async (p) => {
     await speaking(); await until(p, `document.querySelector('.dct-w')`, 'the bars')
     await p.run(() => document.querySelector('.box textarea').focus()); await p.type('First this.  Then that.'); await p.run(() => document.querySelector('.box textarea').setSelectionRange(12, 12))
     await until(p, `[...document.querySelectorAll('.dct-w > i')].some((i) => parseFloat(i.style.scale.split(' ')[1]) > 0.3)`, 'bars that follow the voice'); await until(p, `document.querySelector('.dct-t').textContent === '0:01'`, 'the time'); await shot('listening')
-    await p.key('Enter'); await until(p, `!document.querySelector('.dct')`, 'the words')
-    assert.equal(await box(), 'First this. Make the buttons on the start page larger. Then that.'); assert.ok(await p.run(() => window.heardBytes > 16_000), 'the sound went to the program')
+    await p.run(() => { addEventListener('keydown', () => { window.spoken = window.heardFor() }, { once: true, capture: true }) }); await p.key('Enter'); await until(p, `!document.querySelector('.dct')`, 'the words')
+    assert.equal(await box(), 'First this. Make the buttons on the start page larger. Then that.'); await all('until Enter')
     await p.run(() => document.execCommand('undo')); assert.equal(await box(), 'First this.  Then that.', 'Ctrl Z takes the words back')
+  })
+  await test('the first word is heard: what takes the sound is ready when the microphone opens', async () => {
+    await open('?full&still&speech'); await ready()
+    // A slow computer: both take a while.
+    await p.run(() => {
+      const media = navigator.mediaDevices, get = media.getUserMedia, add = AudioWorklet.prototype.addModule, slow = () => new Promise((r) => setTimeout(r, 700)), Node = AudioWorkletNode
+      media.getUserMedia = async (o) => { await slow(); const s = await get.call(media, o); window.micAt = performance.now(); return s }
+      AudioWorklet.prototype.addModule = async function (u) { await slow(); return add.call(this, u) }
+      window.AudioWorkletNode = class extends Node { constructor(...o) { super(...o); window.hearsAt = performance.now() } }
+    })
+    await press(mic); await until(p, `document.querySelector('.dct-c')`, 'the card'); await named('.dct-c', 'Start speaking'); await until(p, `document.querySelector('.dct-w')`, 'the bars')
+    const gap = await p.run(() => window.hearsAt - window.micAt); console.log(`     nobody listens for ${Math.round(gap)} ms after the microphone opened`); assert.ok(gap < 400, `${Math.round(gap)} ms is lost`)
+  })
+  await test('the last word arrives, also when the page is busy when you stop', async () => {
+    await speaking(); await until(p, `document.querySelector('.dct-w')`, 'the bars'); await until(p, 'window.heardFor() > 0.5', 'some sound')
+    // Everything of this second is still on its way to the page when Stop is pressed.
+    await p.run(() => { const t = performance.now(); while (performance.now() - t < 1000); window.spoken = window.heardFor(); [...document.querySelectorAll('.dct .b')].find((b) => b.innerText.startsWith('Stop')).click() })
+    await until(p, `!document.querySelector('.dct')`, 'the words'); await all('a busy page')
   })
   await test('words that arrive leave the cursor where you type by now', async () => {
     await speaking(); await until(p, `document.querySelector('.dct-w')`, 'the bars'); await p.run(() => { const b = document.querySelector('.box textarea'); b.focus() }); await p.type('First this.  Then that.'); await p.run(() => document.querySelector('.box textarea').setSelectionRange(12, 12))
