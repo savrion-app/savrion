@@ -106,6 +106,19 @@ await withEdge(async (p) => {
     await outside('README.md', null); await p.run(() => dispatchEvent(new Event('focus'))); await sees('isn’t there anymore', '.ed-c'); await click('.ed-c .b', 'Save it again'); await not('.ed-c'); assert.ok((await inFile('README.md')).endsWith('Mine again'))
   })
 
+  // Only what changed is in view, so a folder there has more in it than you see.
+  await part('changed', async () => {
+    await open(); await files(); await p.run(() => [...document.querySelectorAll('.seg button')].find((b) => /changed$/.test(b.innerText.trim())).click()); await until(p, `document.querySelector('.tr.dir')`, 'a folder with changes')
+    const [folder, file] = await p.run(() => [document.querySelector('.tr.dir').dataset.path, document.querySelector('.tr:not(.dir, .gone)').dataset.path]), menu = () => p.run(() => [...document.querySelectorAll('.menu .mi')].map((e) => e.innerText.trim()))
+    await click(rowOf(folder), '', { right: true }); let l = await menu(); await shot('changed'); assert.ok(l.some((t) => t.startsWith('Copy path'))); assert.ok(!l.some((t) => /^(Delete|Move|Rename)/.test(t)), `a folder: ${l}`); await p.key('Escape'); await not('.menu')
+    await p.run(() => document.querySelector('.ft-r').focus()); await p.key('Delete'); await wait(200); assert.equal((await asked('task.remove')).length, 0, 'the Delete key on a folder')
+    // One file still can. Together with a folder it's only about the file.
+    await click(rowOf(file), '', { right: true }); l = await menu(); assert.ok(l.some((t) => t.startsWith('Delete')) && l.some((t) => t.startsWith('Move to a folder')), `a file: ${l}`); await p.key('Escape'); await not('.menu')
+    await click(rowOf(folder), '', { mod: 2 }); await p.run(() => document.querySelector('.ft-r').focus()); await p.key('Delete'); await until(p, `window.asked.some((r) => r.cmd === 'task.remove')`, 'the file goes'); assert.deepEqual((await asked('task.remove'))[0].paths, [file])
+    // All files in view: a folder is all of it, and can go.
+    await click('.seg button', 'All'); await until(p, `document.querySelectorAll('.tr').length > 3`, 'all files'); await row('src', { right: true }); l = await menu(); assert.ok(l.some((t) => t.startsWith('Delete')) && l.some((t) => t.startsWith('Move to a folder')), `a folder in All: ${l}`); await p.key('Escape')
+  })
+
   await part('files', async () => {
     await open(); await files()
     await click('.chip-x', 'New file or folder'); await choose('New file'); await until(p, `document.activeElement?.ariaLabel === 'Name of the new file'`, 'the name'); await p.type('nul'); await p.key('Enter'); await sees('Windows keeps this name', '.naming'); await shot('name')
