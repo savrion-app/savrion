@@ -245,7 +245,7 @@ impl Page {
         });
         if let Some(content) = self.view.user_content_manager() {
             content.remove_all_scripts();
-            content.unregister_script_message_handler_in_world(NAME, Some(NAME));
+            content.unregister_script_message_handler_in_world(NAME, NAME);
         }
         // SAFETY: nobody uses it after this. Its process ends with it.
         unsafe { self.view.destroy() };
