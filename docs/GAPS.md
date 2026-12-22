@@ -86,6 +86,7 @@ Tests cover simulated requests for information from tools and simulated provider
 - When Codex says that another program writes in the chat, or the chat is archived there, the copy can't be made. Then the whole chat goes along as text, which costs more. Whether Codex says that about a chat that Savrion itself has open still has to be seen.
 - A copy starts the tool servers of the user a second time, because taking them away would make the whole chat count at the full price. Their tools are refused, but a server that needs one fixed port can get in the way.
 - The answers on the side are gone when the window closes. Files that you added to the chat don't go along with the text of a turn that still goes on.
+- Going on after a restart needs the agent's own file of the chat, to see that it has your last message. Savrion knows those of Claude Code and Codex. Work of every other agent waits until you press Continue, also when the setting is on. So does a message with a value from an `.env` file in it, because Savrion's own chat has that value hidden and can't compare. Tested with made-up files and the test agent, not with a real crash of Claude Code or Codex.
 - After a crash on macOS the agent itself can still be running, and on Linux something it started (see "After an engine crash" in PARTS.md). With going on after a restart switched on, the two could work in the same folder for a moment.
 
 ## A review by an agent

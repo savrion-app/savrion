@@ -24,6 +24,7 @@ use tokio::sync::mpsc::unbounded_channel;
 mod crowd;
 #[path = "fake_memory.rs"]
 mod memory;
+pub(crate) use memory::told;
 #[path = "fake_page.rs"]
 mod paged;
 #[path = "fake_serves.rs"]
