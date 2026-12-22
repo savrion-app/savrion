@@ -147,6 +147,49 @@ fn what_somebody_else_wrote_is_never_lost_without_a_word() {
     assert_eq!(fs::read(&file).unwrap(), b"again\r\n");
 }
 
+/// Another program puts its own file there while the new text goes to the disk: after the look, before the swap.
+#[test]
+fn a_file_that_is_replaced_during_the_save_stays() {
+    let t = two();
+    let (file, new) = (t.top.join("src/a.txt"), t.top.join("src/new"));
+    let at = spot(&t.top, "src/a.txt").unwrap();
+    let was = read(&at).unwrap();
+    // As an editor or an agent does it, also while the old one is open here.
+    fs::write(&new, "theirs").unwrap();
+    fs::rename(&new, &file).unwrap();
+    let _ = swap(&at, b"mine", was);
+    assert_eq!(fs::read(&file).unwrap(), b"theirs");
+    // Nothing of the way there is left.
+    assert_eq!(fs::read_dir(t.top.join("src")).unwrap().count(), 2);
+}
+
+/// And then you see both, as with every other change.
+#[test]
+fn what_came_during_the_save_is_shown() {
+    let t = two();
+    let file = t.top.join("src/a.txt");
+    let at = spot(&t.top, "src/a.txt").unwrap();
+    let now = |r: Result<Reply, Problem>| match r.unwrap() {
+        Reply::Differs { now } => now.map(|f| f.text),
+        other => panic!("{other:?}"),
+    };
+    let was = read(&at).unwrap();
+    fs::write(t.top.join("new"), "theirs").unwrap();
+    fs::rename(t.top.join("new"), &file).unwrap();
+    assert_eq!(now(put(&at, b"mine", was)).as_deref(), Some("theirs"));
+    // Deleted, and made where there was nothing.
+    let was = read(&at).unwrap();
+    fs::rename(&file, t.top.join("src/b.txt")).unwrap();
+    assert_eq!(now(put(&at, b"mine", was)), None);
+    assert!(!file.exists());
+    fs::write(&file, "new").unwrap();
+    assert_eq!(now(put(&at, b"mine", None)).as_deref(), Some("new"));
+    // Nothing came in between.
+    let was = read(&at).unwrap();
+    state(put(&at, b"mine", was));
+    assert_eq!(fs::read(&file).unwrap(), b"mine");
+}
+
 /// The file went with its whole folder. It says so, and only then a save makes the folders again.
 #[test]
 fn a_file_can_be_saved_again_when_its_whole_folder_is_gone() {

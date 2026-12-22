@@ -492,8 +492,9 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
   - `task.write { task, path, text, form, state }` replies `Written { state }`, or `Differs { now }` when the file isn't what `state`
     says. Then nothing changed. To save over it, ask again with the state of `now`. In a file with mixed line ends each line keeps its own.
   - A save writes a whole new file next to the old one (`.savrion-….part`), puts it on the disk and then gives it the name in one step.
-    On Windows the old file is open meanwhile in a way that lets nobody write in it, so nothing gets lost between the look and the swap.
-    macOS and Linux have no such lock: there it's looked at right before, and a few microseconds stay.
+    Right before that step it looks once more whether the file is still what `state` says, and if not the answer is `Differs`. On
+    Windows the old file is also open meanwhile in a way that lets nobody write in it, but another program can still put a new file in
+    its place. No system can look and swap in one go, so the moment between the last look and the swap stays, on each of them.
   - When the whole folder of the file is gone, `task.text` says that the file isn't there anymore and `task.write` replies `Differs` without
     `now`. A save with `state: null` makes the missing folders again, inside the project and with the same checks as `task.make`.
   - `task.make`, `task.rename` (never in the place of something else), `task.remove { paths, forever }` and `task.remove.undo { back }`.

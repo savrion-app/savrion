@@ -409,12 +409,10 @@ pub fn write(
         );
         problem(&text, None)
     })?;
-    let written = Reply::Written {
-        state: state_of(&bytes),
-    };
     if let Some(o) = &was {
         if o.bytes == bytes {
-            return Ok(written);
+            let state = o.state.clone();
+            return Ok(Reply::Written { state });
         }
         if o.meta.permissions().readonly() {
             return Err(problem(READ_ONLY, Some(path.into())));
@@ -431,12 +429,22 @@ pub fn write(
             spot(top, path)?
         }
     };
-    swap(&at, &bytes, was).map_err(|e| told("save", &e))?;
-    Ok(written)
+    put(&at, &bytes, was)
 }
 
-/// Puts the whole new file in the place of the old one in one step.
-fn swap(at: &Spot, bytes: &[u8], was: Option<Opened>) -> Io<()> {
+/// `was`: what is there, as it was when it was looked at.
+fn put(at: &Spot, bytes: &[u8], was: Option<Opened>) -> Result<Reply, Problem> {
+    if swap(at, bytes, was).map_err(|e| told("save", &e))? {
+        let state = state_of(bytes);
+        return Ok(Reply::Written { state });
+    }
+    let now = read(at)?.as_ref().map(as_text).transpose()?;
+    Ok(Reply::Differs { now })
+}
+
+/// Puts the whole new file in the place of the old one in one step. False: another program was there in the meantime, and
+/// what that one wrote stays.
+fn swap(at: &Spot, bytes: &[u8], was: Option<Opened>) -> Io<bool> {
     let name = at.path.file_name().unwrap_or_default().to_string_lossy();
     // The same name each time: what a crash left behind goes with the next save.
     let half = at.path.with_file_name(format!(
@@ -447,27 +455,37 @@ fn swap(at: &Spot, bytes: &[u8], was: Option<Opened>) -> Io<()> {
         let _ = fs::remove_file(&half);
     }
     let done = part(&half, bytes, was.as_ref().map(|o| &o.meta)).and_then(|()| match was {
-        None => no_clobber(&half, &at.path),
+        None => match no_clobber(&half, &at.path) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(false),
+            done => done.map(|()| true),
+        },
         Some(o) => {
+            // Putting the new one on the disk takes a while. In that time another program can have put its own file
+            // here, also while the old one is guarded.
+            let same = || match patient(|| fs::read(&at.path)) {
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+                now => now.map(|now| state_of(&now) == o.state),
+            };
+            if !same()? {
+                return Ok(false);
+            }
             // Windows can do this while the old one is still guarded. Not on every kind of drive.
             if fs::rename(&half, &at.path).is_ok() {
-                return Ok(());
+                return Ok(true);
             }
-            let state = o.state;
             drop(o.guard);
-            patient(|| match fs::read(&at.path) {
-                Ok(now) if state_of(&now) == state => fs::rename(&half, &at.path),
-                Ok(_) => Err(Error::other("it changed at this very moment")),
-                Err(e) => Err(e),
+            patient(|| match same()? {
+                true => fs::rename(&half, &at.path).map(|()| true),
+                false => Ok(false),
             })
         }
     });
-    if done.is_err() {
+    if !matches!(done, Ok(true)) {
         let _ = fs::remove_file(&half);
     }
     // The name of a file is in its folder, and that has to be on the disk too.
     #[cfg(unix)]
-    if done.is_ok() {
+    if matches!(done, Ok(true)) {
         let _ = at.dir.sync_all();
     }
     let _ = &at.dir;
