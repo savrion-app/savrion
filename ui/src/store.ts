@@ -374,8 +374,8 @@ function plan() {
 
 function change(c: Change) {
   switch (c.is) {
-    case 'project': world.projects.set(c.project.id, c.project); touched.add(sWorld); break
-    case 'project_gone': world.projects.delete(c.id); touched.add(sWorld); break
+    case 'project': world.projects.set(c.project.id, c.project); touched.add(sWorld); remember(); break
+    case 'project_gone': world.projects.delete(c.id); touched.add(sWorld); remember(); break
     case 'task': {
       const was = world.tasks.get(c.task.id)
       world.tasks.set(c.task.id, c.task)
@@ -383,10 +383,10 @@ function change(c: Change) {
       if (was && was.chat !== c.task.chat) { chats.delete(was.chat); returns.delete(c.task.id); seen.all[c.task.id] = c.task.seq; keep.set('seen', seen.all); keep.set('unsent:' + c.task.id, c.task.seq) }
       if (!was || was.project !== c.task.project || was.works !== c.task.works || (was.state === 'merged') !== (c.task.state === 'merged') || was.deleted !== c.task.deleted || shelved(was) !== shelved(c.task) || was.put?.pinned !== c.task.put?.pinned) touched.add(sWorld)
       if (was && was.state !== 'ready' && c.task.state === 'ready') onMoment.ready?.()
-      touched.add(sTask(c.task.id)); touched.add(sAny)
+      touched.add(sTask(c.task.id)); touched.add(sAny); remember()
       break
     }
-    case 'task_gone': { const t = world.tasks.get(c.id); if (t) chats.delete(t.chat); world.tasks.delete(c.id); touched.add(sWorld); touched.add(sAny); touched.add(sTask(c.id)); break }
+    case 'task_gone': { const t = world.tasks.get(c.id); if (t) chats.delete(t.chat); world.tasks.delete(c.id); touched.add(sWorld); touched.add(sAny); touched.add(sTask(c.id)); remember(); break }
     case 'suggested': suggested.set(c.task, c.text); keep.set('suggested', true); touched.add(sTask(c.task)); break
     case 'event': if (['message.user', 'turn.started', 'chat.back'].includes(c.event.type) && suggested.delete(c.event.task)) touched.add(sTask(c.event.task))
       // What was used is no news. A question on the side adds it to a chat where nothing else changed.
@@ -401,7 +401,7 @@ function change(c: Change) {
       if (c.kind === 'output') for (const s of subChats.values()) if (s.id === c.chat && s.state === 'ready') { s.rows.delta(c.id, c.kind, c.add); touched.add(s.signal) }
       break
     }
-    case 'agents': agentsAre(c.agents); touched.add(sWorld); break
+    case 'agents': agentsAre(c.agents); touched.add(sWorld); remember(); break
     case 'git': world.git = c.problem; touched.add(sWorld); break
     case 'waits': world.waits = c.waits; touched.add(sWorld); break
     case 'clashes': world.clashes = c.clashes; touched.add(sWorld); break
@@ -440,10 +440,10 @@ export function receive(p: Push) {
     touched.add(sWorld); touched.add(sAny); for (const s of sTasks.values()) touched.add(s)
     plan(); remember()
   }
-  if (p.t === 'changes') remember()
 }
 
-// The last known list shows at once at the next start, before the engine has answered.
+// The last known list shows at once at the next start, before the engine has answered. Written down only after something in it
+// changed: the words of an answer aren't in it.
 let saving = 0
 function remember() {
   if (saving || mine) return
