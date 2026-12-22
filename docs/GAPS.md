@@ -249,7 +249,7 @@ Full access is the default. Choose Ask me for individual approvals or Plan first
 - OpenAI shows a picture twice on its way, and each time costs about 0.3 cents more. Whether its newest models really send those is to be seen with a real key.
 - Try again under a picture that didn't come asks the service itself. The agent doesn't hear that it is there now.
 - A limit stops what begins after it. A request that already runs, or several at the same time, can go over it.
-- A picture that you stopped can still be billed, when the service had begun.
+- What has no known price can't count for a limit. An answer of OpenRouter says its price at its very end, so one that is stopped before that has none, and neither has a picture that was stopped or thrown away, a sound without a price in its answer, or a picture model of OpenAI whose price Savrion doesn't know. The service can still bill it. Savrion counts how many there were and says so under the limit. OpenRouter has an address that tells the price of an answer afterwards; whether it's certain for one that was stopped couldn't be tried without a real key, so it isn't used.
 - The keyrings of macOS and Linux were compiled and not tried on those systems. A Linux desktop without a keyring can't keep a key, and says so.
 - Behind the proxy of a company, `curl` only uses the proxy in the environment, not the one in the settings of Windows.
 

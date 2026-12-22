@@ -58,6 +58,9 @@ struct One {
     /// By day, such as `2026-12-21`: US dollars, or credits for ElevenLabs.
     #[serde(default)]
     spent: BTreeMap<String, f64>,
+    /// By day: how many requests can have cost something, without anybody saying how much.
+    #[serde(default)]
+    unpriced: BTreeMap<String, u32>,
     #[serde(default)]
     about: bool,
 }
@@ -95,14 +98,25 @@ fn today() -> String {
 impl One {
     /// What was spent today or this month, in UTC as the services count.
     fn spent(&self, per: SpendPer) -> f64 {
+        Self::sum(&self.spent, per)
+    }
+
+    fn sum<N: Copy + std::iter::Sum>(days: &BTreeMap<String, N>, per: SpendPer) -> N {
         let day = today();
         let from = if per == SpendPer::Day {
             &day[..]
         } else {
             &day[..7]
         };
-        let all = self.spent.iter().filter(|(d, _)| d.starts_with(from));
-        all.map(|(_, n)| n).sum()
+        let all = days.iter().filter(|(d, _)| d.starts_with(from));
+        all.map(|(_, n)| *n).sum()
+    }
+
+    fn no_price(&mut self) {
+        *self.unpriced.entry(today()).or_default() += 1;
+        while self.unpriced.len() > DAYS {
+            self.unpriced.pop_first();
+        }
     }
 
     fn reached(&self, service: Service) -> Option<String> {
@@ -256,14 +270,28 @@ impl Connect {
             let one = k.services.entry(service.id().into()).or_default();
             one.trouble = None;
             one.about |= cost.about;
-            if let Some(n) = amount.filter(|n| *n > 0.0) {
-                *one.spent.entry(today()).or_default() += n;
-                while one.spent.len() > DAYS {
-                    one.spent.pop_first();
+            match amount {
+                Some(n) if n > 0.0 => {
+                    *one.spent.entry(today()).or_default() += n;
+                    while one.spent.len() > DAYS {
+                        one.spent.pop_first();
+                    }
                 }
+                Some(_) => {}
+                None => one.no_price(),
             }
         });
         let _ = kept;
+    }
+
+    /// One that went out and never said what it cost: it was stopped, or what came back was no use.
+    fn no_price(&self, service: Service) {
+        let _ = self.save(|k| {
+            k.services
+                .entry(service.id().into())
+                .or_default()
+                .no_price()
+        });
     }
 
     /// Something that stays wrong until the user does something about it.
@@ -289,6 +317,7 @@ impl Connect {
             Connection {
                 service: told(s),
                 spent: one.spent(per),
+                unpriced: One::sum(&one.unpriced, per),
                 since: one.since,
                 trouble: one.trouble,
                 left: one.left,
@@ -412,14 +441,18 @@ impl connect::Rules for Router {
     }
 
     fn spent(&self, usd: Option<f64>) {
-        if let (Some(e), Some(usd)) = (self.0.upgrade(), usd) {
-            e.connect.spend(
-                Service::OpenRouter,
+        let Some(e) = self.0.upgrade() else { return };
+        let service = Service::OpenRouter;
+        match usd {
+            Some(_) => e.connect.spend(
+                service,
                 Cost {
-                    usd: Some(usd),
+                    usd,
                     ..Cost::default()
                 },
-            );
+            ),
+            // It can have ended before there was an answer, so it says nothing about what was wrong before.
+            None => e.connect.no_price(service),
         }
     }
 }
@@ -528,6 +561,38 @@ impl Drop for Listed {
         gone.and_then(|g| g.draft)
             .iter()
             .for_each(|f| files::drop_made(f));
+    }
+}
+
+/// A request that can cost something. When it's dropped halfway, or ends in a way that says nothing, it had no price.
+struct Owed<'a> {
+    connect: &'a Connect,
+    service: Service,
+    on: bool,
+}
+
+impl<'a> Owed<'a> {
+    async fn hear<T>(
+        connect: &'a Connect,
+        service: Service,
+        work: impl Future<Output = Result<T, Trouble>>,
+    ) -> Result<T, Trouble> {
+        let mut owed = Owed {
+            connect,
+            service,
+            on: true,
+        };
+        let ended = work.await;
+        owed.on = matches!(ended, Err(Trouble::Slow | Trouble::Odd(_)));
+        ended
+    }
+}
+
+impl Drop for Owed<'_> {
+    fn drop(&mut self) {
+        if self.on {
+            self.connect.no_price(self.service);
+        }
     }
 }
 
@@ -819,7 +884,9 @@ async fn ask(
                 shape,
                 model: choice.map(|c| c.id).unwrap_or_default(),
             };
-            let made = connect::draw(&line, &how, &|draft| listed.draft(task, draft))
+            let draft = |draft| listed.draft(task, draft);
+            let work = connect::draw(&line, &how, &draft);
+            let made = Owed::hear(&e.connect, service, work)
                 .await
                 .map_err(refused)?;
             let kind = made.kind.ending();
@@ -837,7 +904,8 @@ async fn ask(
                 .await
                 .map_err(|said| (said, "ElevenLabs has no voice with that name.".to_string()))?
                 .map_err(refused)?;
-            let made = connect::speak(&line, &text, &voice.id)
+            let work = connect::speak(&line, &text, &voice.id);
+            let made = Owed::hear(&e.connect, service, work)
                 .await
                 .map_err(refused)?;
             let kind = made.kind.ending();
