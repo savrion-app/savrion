@@ -135,7 +135,12 @@ async function drive(use) {
           await new Promise((resolve, reject) => web.once('error', reject).listen(0, '127.0.0.1', resolve))
         }
         const at = `http://127.0.0.1:${sites[site].address().port}/`, go = async (url) => { const p = new Promise((r) => { loaded = r }); await cdp('Page.navigate', { url }); await p }
-        if (!keep) { await go('about:blank'); await cdp('Storage.clearDataForOrigin', { origin: at, storageTypes: 'local_storage' }) }
+        if (!keep) {
+          // A page that is left while it loads a part of itself says that the part failed. That is not a fault of the page.
+          const had = errors.length; await go('about:blank')
+          errors.push(...errors.splice(had).filter((e) => !/^TypeError: Failed to fetch dynamically imported module/.test(e)))
+          await cdp('Storage.clearDataForOrigin', { origin: at, storageTypes: 'local_storage' })
+        }
         await go(at + query); await run(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))))
       },
       key: async (key, mod = {}) => {
