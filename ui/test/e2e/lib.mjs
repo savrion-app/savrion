@@ -91,8 +91,8 @@ export function helpers(w) {
       try { for (const l of readFileSync(join(w.data, 'list.jsonl'), 'utf8').split('\n').filter(Boolean)) walk(JSON.parse(l)) } catch { /* none yet */ }
       return all
     },
-    /// The first visible element for a selector whose label or text starts with `text`.
-    find: (s, text = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && (e.ariaLabel || e.title || e.innerText || '').trim().startsWith(${str(text)}))`,
+    /// The first visible element for a selector whose label, text or title starts with `text`. A title can say more than the button does.
+    find: (s, text = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && [e.ariaLabel, e.innerText, e.title].some((x) => (x ?? '').trim().startsWith(${str(text)})))`,
     /// A real click of the mouse in the middle of it.
     click: async (s, text = '', ms) => {
       await w.main.until(`!!${t.find(s, text)}`, `${s} “${text}”`, ms)

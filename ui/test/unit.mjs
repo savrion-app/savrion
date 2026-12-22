@@ -522,7 +522,7 @@ test('your own checks are one quiet row of steps between the turns, with the wor
 const { writes, plainly, brief, stepsOf, askedFor } = await load('plain.ts'), { StepLine } = await load('rowview.tsx')
 test('how an update of an agent went', async () => {
   const { went, behind } = await load('agent-update.tsx'), r = { before: '1.0', after: '1.1', ended: null, said: ' ok\n' }
-  const cl = (version, ...names) => ({ kind: 'claude', version, old: null, models: names.map((name) => ({ name })) })
+  const cl = (version, ...names) => ({ kind: 'claude', version, old: null, models: names.map((name) => ({ id: name, name })) })
   assert.match(behind(cl('2.1.206', 'Opus 4.8', 'Sonnet 5')), /That one is 2\.1\.206/); assert.match(behind(cl('2.1.280', 'Default · Opus 5.5')), /Opus 5\.6/)
   for (const a of [cl('2.1.206', 'Default · Opus 5.6'), cl('2.1.354', 'Opus 4.8'), cl('2.2.0', 'Sonnet 5'), cl('3.0.0', 'Sonnet 5'), cl('odd', 'Opus 4.8'), cl(null, 'Opus 4.8'), cl('2.1.206')]) assert.equal(behind(a), null, a.version)
   const co = (version, ...names) => ({ ...cl(version, ...names), kind: 'codex' })
