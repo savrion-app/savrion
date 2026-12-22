@@ -42,7 +42,7 @@ await withEdge(async (p) => {
     await p.key('ArrowLeft', ctrl); await wait(100); assert.equal(await n('.tr[aria-expanded=true]'), 0, 'all folded')
     // Several at once.
     await row('package.json'); await row('tsconfig.json', { mod: 8 }); assert.equal(await n('.tr.on'), 4); await row('vite.config.ts', { mod: 2 }); assert.equal(await n('.tr.on'), 5)
-    await row('README.md', { right: true }); assert.deepEqual((await menu()), ['Copy 5 paths', 'Add 5 to message']); await choose('Add 5 to message'); assert.equal(await n('.box .chip'), 5)
+    await row('README.md', { right: true }); assert.deepEqual((await menu()), ['Copy 5 paths', 'Add 5 to message', 'Move 5 to a folder', 'Delete 5']); await choose('Add 5 to message'); assert.equal(await n('.box .chip'), 5)
   })
 
   await part('menu', async () => {
