@@ -1,9 +1,16 @@
 //! The editors for code on this computer. Their installers put them in different places, and not all of them in `PATH`.
 //! The page only knows an editor by its id, so it can never name a program.
 
+#[cfg(windows)]
 use crate::files::plain;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+#[cfg(unix)]
+#[path = "editors_unix.rs"]
+mod unix;
+#[cfg(unix)]
+pub use unix::as_text;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Editor {
@@ -18,8 +25,12 @@ pub struct Editor {
 pub struct Places {
     /// The folders of `PATH`.
     path: Vec<PathBuf>,
+    #[cfg(windows)]
     local: Option<PathBuf>,
+    #[cfg(windows)]
     shared: Vec<PathBuf>,
+    #[cfg(unix)]
+    home: Option<PathBuf>,
 }
 
 impl Places {
@@ -33,17 +44,23 @@ impl Places {
     fn of(var: impl Fn(&str) -> Option<OsString>) -> Self {
         let folder = |name: &str| var(name).map(PathBuf::from).filter(|f| f.is_absolute());
         let path = var("PATH").unwrap_or_default();
+        #[cfg(windows)]
         let mut shared: Vec<PathBuf> = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"]
             .iter()
             .filter_map(|n| folder(n))
             .collect();
+        #[cfg(windows)]
         shared.dedup();
         Self {
             path: std::env::split_paths(&path)
                 .filter(|f| f.is_absolute())
                 .collect(),
+            #[cfg(windows)]
             local: folder("LOCALAPPDATA"),
+            #[cfg(windows)]
             shared,
+            #[cfg(unix)]
+            home: folder("HOME"),
         }
     }
 }
@@ -119,6 +136,14 @@ const JETBRAINS: &[(&str, &str, &str)] = &[
 ];
 
 /// Every editor that is here. The first one is used until the user chooses.
+#[cfg(unix)]
+pub fn all(places: &Places) -> Vec<Editor> {
+    let mac = cfg!(target_os = "macos");
+    unix::all(mac, &places.path, places.home.as_deref(), Path::new("/"))
+}
+
+/// Every editor that is here. The first one is used until the user chooses.
+#[cfg(windows)]
 pub fn all(places: &Places) -> Vec<Editor> {
     let mut bases: Vec<PathBuf> = places.local.iter().map(|l| l.join("Programs")).collect();
     bases.extend(places.shared.iter().cloned());
@@ -171,9 +196,6 @@ pub fn all(places: &Places) -> Vec<Editor> {
                 .map(|f| f.join(format!("bin/{file}64.exe")))
                 .find(|p| p.is_file())
         };
-        // Linux and Mac: the Toolbox scripts or a launcher in PATH (`idea`, `pycharm`, ...).
-        #[cfg(not(windows))]
-        let installed = || installed().or_else(|| in_path(file));
         if let Some(program) = toolbox.or_else(installed) {
             out.push(Editor {
                 id,
@@ -186,6 +208,7 @@ pub fn all(places: &Places) -> Vec<Editor> {
     out
 }
 
+#[cfg(windows)]
 /// `Microsoft Visual Studio/2022/Community/Common7/IDE/devenv.exe`, the newest year first.
 fn visual_studio(shared: &[PathBuf]) -> Option<PathBuf> {
     shared
@@ -250,8 +273,14 @@ impl Editor {
         if !file.is_absolute() || (self.ide && is_project(file)) {
             return None;
         }
-        let mut c = crate::hidden::command(&self.program);
-        c.args(self.args(file, at));
+        let (program, args) = (self.program.clone(), self.args(file, at));
+        #[cfg(unix)]
+        let (program, args) = match self.program.extension().is_some_and(|e| e == "app") {
+            true => unix::opened(&self.program, args),
+            false => (program, args),
+        };
+        let mut c = crate::hidden::command(program);
+        c.args(args);
         Some(c)
     }
 

@@ -14,7 +14,7 @@ test('Command-Q in the application menu follows the same safe quit path as the t
   assert.doesNotMatch(menu, /\.exit\(|PredefinedMenuItem::quit/)
   const shell = source('shell')
   assert.match(shell, /"quit" => quit\(app\)/)
-  assert.match(shell, /fn quit\([\s\S]*if !crate::mac_menu::QUITTING.begin\(\)[\s\S]*Call::EngineStop/)
+  assert.match(shell, /fn quit\([\s\S]*if !QUITTING.begin\(\)[\s\S]*Call::EngineStop/)
   const decision = shell.slice(shell.indexOf('.show(move |yes|'), shell.indexOf('reply =>', shell.indexOf('.show(move |yes|')))
   assert.match(decision, /if yes \{[\s\S]*?end\(&done\);[\s\S]*?\} else \{[\s\S]*?QUITTING.cancel\(\)/)
   assert.match(shell, /fn end\([\s\S]*chats::keep\(app\)[\s\S]*app.exit\(0\)/)
@@ -45,7 +45,17 @@ test('Mac quit saves before stopping the engine and checks again after waiting',
   assert.match(yes, /if drafts_saved\(&done\).await \{\s+end\(&done\);/)
   assert.match(quit.slice(quit.indexOf('reply =>')), /if !drafts_saved\(&app\).await \{\s+return;[\s\S]*end\(&app\)/)
   const check = shell.slice(shell.indexOf('async fn drafts_saved('), shell.indexOf('fn quit('))
-  assert.match(check, /spawn_blocking[\s\S]*update::saved_for_quit[\s\S]*unwrap_or\(false\)/)
+  assert.match(check, /spawn_blocking[\s\S]*update::windows_drafts[\s\S]*unwrap_or\(QuitDrafts::Unknown\)/)
   assert.match(check, /QUITTING.cancel\(\)/)
-  assert.match(updates, /pub fn saved_for_quit[\s\S]*\.typed\(app\)/)
+  assert.match(updates, /pub fn windows_drafts[\s\S]*\.typed\(app\)/)
+})
+
+test('Quit in the Dock and the end of the session get an answer from Savrion', () => {
+  const main = source('main'), dock = source('mac_quit'), shell = source('shell')
+  assert.match(main, /#\[cfg\(target_os = "macos"\)\]\s+mac_quit::begin\(app\.handle\(\)\)/)
+  assert.match(dock, /sel!\(applicationShouldTerminate:\)/)
+  assert.match(dock, /Answer::No if !session => crate::shell::act\(app, "quit\|"\)/)
+  // Whatever happens to the question, macOS hears yes in time.
+  assert.match(dock, /thread::sleep\(PATIENCE\);\s+reply\(true\);/)
+  assert.match(shell, /pub fn end\(app: &AppHandle\) \{\s+#\[cfg\(target_os = "macos"\)\]\s+crate::mac_quit::ends\(\);/)
 })

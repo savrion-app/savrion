@@ -267,6 +267,9 @@ pub async fn windows(window: WebviewWindow, what: Do) -> Result<Value, String> {
                 finish(&app, &me, Some(draft));
             }
         }
+        Do::Top { .. } if *crate::WAYLAND => {
+            return Err("This desktop doesn’t let a window stay on top by itself. Try the menu of its title bar.".into());
+        }
         Do::Top { on } if me != "main" => {
             window.set_always_on_top(on).map_err(|e| e.to_string())?;
             chats(&app).with(&me, |o| o.saved.top = on);
@@ -279,6 +282,8 @@ pub async fn windows(window: WebviewWindow, what: Do) -> Result<Value, String> {
         Do::Title { text } => {
             let text: String = text.chars().take(200).collect();
             let _ = window.set_title(&text);
+            #[cfg(target_os = "macos")]
+            crate::mac_window::again(&window);
         }
         _ => {}
     }
@@ -297,7 +302,12 @@ fn open(app: &AppHandle, from: &WebviewWindow, task: String, mouse: bool) -> Res
     // As large as the last one, and a little further down, so that you see both.
     let last = chats(app).all().iter().rev().find_map(|o| o.saved.kept);
     let (width, height) = last.map_or(FIRST, |k| (k.width.max(640.0), k.height));
-    let at = match app.cursor_position().ok().filter(|_| mouse) {
+    // Wayland says that the mouse is at 0,0, and puts the window where it likes.
+    let at = match app
+        .cursor_position()
+        .ok()
+        .filter(|_| mouse && !*crate::WAYLAND)
+    {
         // The title under the pointer, where you hold it.
         Some(p) => Some((
             p.x as i32 - (120.0 * scale) as i32,
@@ -356,7 +366,8 @@ fn build(app: &AppHandle, label: &str, focus: bool) -> tauri::Result<WebviewWind
         // The same folder as the main window: then they share the programs of WebView2.
         .data_directory(place::data().join("webview"));
     #[cfg(target_os = "macos")]
-    let window = app.state::<crate::mac_profile::Profile>().apply(window);
+    let window =
+        crate::mac_window::native(app.state::<crate::mac_profile::Profile>().apply(window));
     let window = window
         .on_navigation(move |url| {
             // The frame of a visual in an answer (ui/src/visual.ts). Mac and Linux ask here for a frame too.
@@ -378,6 +389,8 @@ fn build(app: &AppHandle, label: &str, focus: bool) -> tauri::Result<WebviewWind
         .on_permission_request(|page, kind| crate::dictation::allow(&page, kind))
         .build()?;
     crate::dictation::ready(&window);
+    #[cfg(target_os = "macos")]
+    crate::mac_window::begin(&window);
     let screens: Vec<Screen> = window
         .available_monitors()?
         .iter()
@@ -628,6 +641,8 @@ fn on_event(window: &WebviewWindow, event: &WindowEvent) {
             crate::dropped(window, paths);
         }
         WindowEvent::ScaleFactorChanged { .. } => crate::icon::dress(window),
+        #[cfg(target_os = "macos")]
+        WindowEvent::ThemeChanged(_) => crate::mac_window::again(window),
         _ => {}
     }
 }
@@ -647,7 +662,7 @@ pub fn keep_on_exit(app: &AppHandle) {
 }
 
 /// Its page crashed. It's loaded again, and when that keeps happening the chat goes back to the main window.
-fn gone(window: &WebviewWindow, what: crash::Gone) {
+pub fn gone(window: &WebviewWindow, what: crash::Gone) {
     // When all of WebView2 is gone, the main window makes everything new.
     if what == crash::Gone::Everything {
         return;

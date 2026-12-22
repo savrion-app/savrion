@@ -1,4 +1,5 @@
-//! When the program of WebView2 that draws the page crashes (a graphics driver, too little memory), the window would stay empty.
+//! When the program that draws the page crashes (a graphics driver, too little memory), the window would stay empty: the one of
+//! WebView2 on Windows, of WebKit on a Mac and on Linux.
 //! So the page is loaded again, each time after a longer wait. When it keeps crashing, that stops, and a page without any
 //! program of ours (`ui/public/stopped.html`) has the way out. The engine and the agents notice nothing of all this.
 
@@ -45,9 +46,9 @@ pub struct Crash {
 /// What of WebView2 went away.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Gone {
-    #[cfg(windows)]
     Page,
-    /// All of it, so nothing can be loaded in this window anymore.
+    /// All of it, so nothing can be loaded in this window anymore. Only WebView2 has a program above that of the page.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Everything,
 }
 
@@ -75,18 +76,18 @@ pub fn gone(window: &WebviewWindow, what: Gone) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .next(Instant::now());
-    #[cfg(windows)]
     let had_stopped = crash.stopped.load(Ordering::SeqCst);
+    // Windows has its own tests for this, which read every line.
+    #[cfg(not(windows))]
+    let _ = crate::seam(&format!("the page is gone, again after {wait:?}"));
     let window = window.clone();
     match (what, wait) {
-        #[cfg(windows)]
         (Gone::Page, Some(wait)) if !had_stopped => {
             crash.back.store(true, Ordering::SeqCst);
             after(window, wait, |w| {
                 let _ = w.reload();
             });
         }
-        #[cfg(windows)]
         (Gone::Page, _) if !had_stopped => {
             crash.stopped.store(true, Ordering::SeqCst);
             after(window, Duration::ZERO, |w| {
@@ -122,7 +123,7 @@ fn replace(app: &AppHandle, times: Option<usize>) {
         .is_some_and(|w| !w.is_visible().unwrap_or(true));
     // A new process asks for the lock at once.
     *crash.lock.lock().unwrap_or_else(PoisonError::into_inner) = None;
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = crate::startup::program() {
         let quiet = crate::startup::QUIET;
         let mut c = crate::hidden::command(exe);
         c.args(std::env::args_os().skip(1).filter(|a| a != quiet))
@@ -141,7 +142,10 @@ fn ask(app: &AppHandle) {
     let buttons = MessageDialogButtons::OkCancelCustom("Try again".into(), "Quit Savrion".into());
     let done = app.clone();
     app.dialog()
-        .message("Savrion's window keeps stopping. Your chats and files are safe, and agents go on.\n\nStarting Windows again or updating the graphics driver often helps.")
+        .message(format!(
+            "Savrion's window keeps stopping. Your chats and files are safe, and agents go on.\n\nStarting {} again or updating the graphics driver often helps.",
+            if cfg!(windows) { "Windows" } else { "this computer" }
+        ))
         .title("Savrion")
         .buttons(buttons)
         .show(move |yes| match yes {
@@ -184,6 +188,10 @@ pub fn came_back(window: WebviewWindow, crash: tauri::State<'_, Crash>) -> Optio
     }
     let back = crash.back.swap(false, Ordering::SeqCst);
     let whole = crash.heir.swap(false, Ordering::SeqCst);
+    #[cfg(not(windows))]
+    if back {
+        let _ = crate::seam("the page is back");
+    }
     back.then_some(if whole { "window" } else { "page" })
 }
 

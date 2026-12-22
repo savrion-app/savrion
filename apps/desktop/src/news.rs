@@ -685,6 +685,26 @@ pub fn still_here() -> (String, String) {
     ("closed".into(), body)
 }
 
+/// The same where the system takes its parts one by one. A Mac has its icon in the menu bar.
+#[cfg(not(windows))]
+pub fn still_here_card() -> Card {
+    let place = if cfg!(target_os = "macos") {
+        "menu bar"
+    } else {
+        "tray"
+    };
+    Card {
+        tag: "closed".into(),
+        shown: "closed".into(),
+        title: "Savrion".into(),
+        body: format!(
+            "Savrion keeps running in the {place}, so agents can go on. To end it, choose Quit there."
+        ),
+        open: "open|".into(),
+        buttons: vec![],
+    }
+}
+
 pub fn tag(task: &str) -> String {
     // Windows allows 64 characters. Our ids have 26.
     task.chars().take(64).collect()
@@ -709,6 +729,7 @@ fn xml(text: &str) -> String {
 }
 
 /// A red circle with the number, in the corner of `icon` or alone. RGBA, `size` by `size`.
+#[cfg(any(not(target_os = "macos"), test))]
 pub fn badge(n: usize, size: u32, icon: Option<&[u8]>) -> Vec<u8> {
     const DIGITS: [u16; 10] = [
         0x7b6f, 0x2c97, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7bef, 0x7bcf,
