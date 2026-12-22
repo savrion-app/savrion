@@ -68,6 +68,7 @@ pub struct Engine {
     pub resets: crate::resets::Saved,
     /// OpenCode and the agents that the user added.
     pub own: crate::own_agents::OwnAgents,
+    pub computers: crate::spot::Computers,
     /// One complete refresh at a time. Within a refresh the agents still answer in parallel.
     agent_refresh: tokio::sync::Mutex<()>,
     /// The names behind `@` in the message box.
@@ -297,6 +298,7 @@ impl Engine {
             caps: crate::caps::Caps::open(data, fake),
             resets: crate::resets::Saved::open(data, fake),
             own: crate::own_agents::OwnAgents::open(data),
+            computers: crate::spot::Computers::open(data),
             agent_refresh: Default::default(),
             finder: Default::default(),
             plugins: crate::plugins::Plugins::open(data, fake),
@@ -461,6 +463,9 @@ impl Engine {
 
     pub fn call(self: &Arc<Self>, call: Call, to: Asker) {
         use Call::*;
+        if let Some(p) = crate::spot::refuses(self, &call) {
+            return to.reply(Err(p));
+        }
         match call {
             Hello { .. } => to.reply(Err(problem("This window is already connected.", None))),
             ProjectAdd { folder } => self.later(to, move |e| e.add_project(&folder)),
@@ -959,6 +964,13 @@ impl Engine {
             | AccountBack { .. }
             | AccountWipe { .. }
             | AccountUse { .. } => crate::accounts::call(self, call, to),
+            TaskStartAt { .. }
+            | ComputersRead { .. }
+            | ComputerAdd { .. }
+            | ComputerChange { .. }
+            | ComputerRemove { .. }
+            | ComputerCheck { .. }
+            | ComputerFolders { .. } => crate::spot::call(self, call, to),
             ResetLook { .. } | ResetUse { .. } | ResetBack { .. } => {
                 crate::resets::call(self, call, to)
             }
@@ -1715,6 +1727,18 @@ impl Engine {
         on: Option<TaskGitHub>,
         solve: Option<Solve>,
     ) -> Result<Reply, Problem> {
+        self.start_in(call, own, on, solve, None)
+    }
+
+    /// `spot`: it runs somewhere else than on this computer.
+    pub(crate) fn start_in(
+        self: &Arc<Self>,
+        call: Call,
+        own: Option<(Id, String)>,
+        on: Option<TaskGitHub>,
+        solve: Option<Solve>,
+        spot: Option<Spot>,
+    ) -> Result<Reply, Problem> {
         let (call, scheduled) = match call {
             Call::TaskSchedule {
                 project,
@@ -1893,6 +1917,7 @@ impl Engine {
             behind: None,
             // Only to find the task again. A send ID is short, so anything else is left out.
             send: send.filter(|s| !s.is_empty() && s.len() <= 100),
+            spot,
         };
         let extra = Extra {
             session: None,

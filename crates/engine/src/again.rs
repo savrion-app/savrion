@@ -111,8 +111,10 @@ impl Again {
 
     /// The engine ended in the middle of a turn of this task, and its message was read.
     pub fn cut_off(&self, e: &Engine, task: &Task, extra: &Extra, cut: &Cut) -> Then {
-        // An automation goes on with its own task: see auto/tick.rs.
-        if !self.is_on() || !sure(task, extra) || e.auto.works_on(&task.id) {
+        // An automation goes on with its own task: see auto/tick.rs. And what was started on another computer or in the
+        // cloud can still be at it there, so the user looks first.
+        let elsewhere = task.spot.is_some();
+        if !self.is_on() || elsewhere || !sure(task, extra) || e.auto.works_on(&task.id) {
             return Then::Waits;
         }
         let mut kept = lock(&self.kept);

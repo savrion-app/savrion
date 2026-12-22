@@ -1,0 +1,7 @@
+/* Other computers: the page in Settings, and the folders there. */
+.spot-r + .spot-r { margin-top: var(--sp-1) } .spot-s { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0 0 var(--sp-2) 26rem; color: var(--s); text-wrap: pretty } .spot-s > :first-child { flex: none } .spot-s small { color: var(--d) }
+.spot-c { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-2) 26rem } .spot-c code { overflow-wrap: anywhere; user-select: text }
+.spot-k { list-style: none; margin: 0; padding: 0 } .spot-k li { display: flex; gap: 10px; padding: 6px 0; color: var(--s) } .spot-k li > .i { flex: none; margin-top: 3px; color: var(--d) } .spot-k li > span { min-width: 0; text-wrap: pretty }
+.dialog.spot-f { width: 460rem; max-width: calc(100vw - 32px); display: flex; flex-direction: column; max-height: min(560rem, calc(100vh - 64px)) }
+.spot-at { margin: 0 0 var(--sp-2); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .spot-bad { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-2); text-wrap: pretty }
+.spot-l { flex: 1; min-height: 180rem; overflow: auto } .spot-l .nav { width: 100% } .spot-l .dim { padding: var(--sp-2) }

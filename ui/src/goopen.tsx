@@ -30,7 +30,7 @@ export const goesOn = (t: Task): GoesOn | null => t.goes_on ?? null
 export const setGoesOn = (t: Task, on: boolean) => tell({ cmd: 'task.goes_on', args: { task: t.id, on } })
 
 /// A question about a chat that doesn't disturb it. Only for an agent whose program has a temporary copy for that: see aside.rs.
-export const canAside = (t: Task) => (t.agent === 'claude' || t.agent === 'codex' || t.agent === 'fake') && t.seq > 0 && !t.deleted
+export const canAside = (t: Task) => (t.agent === 'claude' || t.agent === 'codex' || t.agent === 'fake') && t.seq > 0 && !t.deleted && !t.spot
 export function aside(t: Task, text = '') {
   const v = view(); if (!('task' in v) || v.task !== t.id || v.at !== 'chat') openTask(t)
   showAside(t.id)
@@ -40,7 +40,8 @@ export function aside(t: Task, text = '') {
 /// For the menu of a task, the three dots and the right click in a chat.
 /// `fork`: false where the menu already has a new chat from one message.
 export function goItems(t: Task, fork = true): MenuItem[] {
-  if (t.deleted || t.state === 'merging') return []
+  // None of these work for a task on another computer or in the cloud.
+  if (t.deleted || t.spot || t.state === 'merging') return []
   const said = t.seq > 0
   return [
     ...(said ? [{ t: 'Hand over to another agent…', icon: 'bot', do: () => going.set({ is: 'hand', task: t.id }) } as const] : []),

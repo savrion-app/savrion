@@ -5,6 +5,7 @@ import type { Also, Choice } from './composer'
 import { AgentLogo, B } from './kit/kit'
 import type { Hold } from './prompt'
 import { scheduledVersion } from './schedule-loader'
+import { spots } from './spots'
 import { agentName, elsewhere, keep, modelLabel, useWorld, world } from './store'
 import type { Call, Problem, Project, WorksIn } from './types'
 import { fits, go, say } from './ui'
@@ -30,6 +31,7 @@ export function TwoLine({ first, also, project, works, drop }: { first: Choice; 
 /// `here`: you're still on the page you sent it from. Otherwise both wait in the sidebar, and you stay where you went.
 export async function startTwo(args: First, also: Also & { account: string | null }, hold: Hold | null | undefined, here: () => boolean): Promise<boolean | 'unsure'> {
   if (hold || scheduledVersion() !== null) { say('A message for later starts one task. Remove the second agent in the model menu first'); return false }
+  if (spots.to) { say('Two agents at once only works on this computer. Remove the second one in the model menu, or choose this computer under the box'); return false }
   const { subagent_model: _, ...rest } = args
   // Each has a number of its own, so that a start the engine kept is found again.
   const lost: Also[] = [], start = (a: First, who: Also) => tell({ cmd: 'task.start', args: { ...a, send: a.send ?? crypto.randomUUID() } }, undefined, (p: Problem) => { if (unanswered(p)) lost.push(who); else say(p.text, { bad: true }) })

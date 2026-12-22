@@ -860,6 +860,7 @@ impl Worker {
         self.plugs = self.stamp();
         let (agent, task) = (self.task.agent, self.task.clone());
         let left = left(&self.leaving);
+        let spot = self.task.spot.clone();
         self.job = Some(tokio::spawn(async move {
             if let Err(p) = left.await.and(refused.map_or(Ok(()), Err)) {
                 return Done::Started(Err(p));
@@ -897,7 +898,15 @@ impl Worker {
                 return Done::Started(Err(p));
             }
             engine.updates.over(agent).await;
-            Done::Started(agents::start_with_subagent_model(kind, how, subagent_model).await)
+            let session = match spot {
+                // The test agent plays here, wherever the task is.
+                Some(spot) if kind != AgentKind::Fake => match crate::spot::at(&engine, &spot) {
+                    Ok(at) => agents::there::start_at(kind, how, at).await,
+                    Err(p) => Err(p),
+                },
+                _ => agents::start_with_subagent_model(kind, how, subagent_model).await,
+            };
+            Done::Started(session)
         }));
     }
 
@@ -4405,6 +4414,7 @@ mod tests {
             head: None,
             behind: None,
             send: None,
+            spot: None,
         };
         let extra = Extra {
             start: "0".repeat(40),

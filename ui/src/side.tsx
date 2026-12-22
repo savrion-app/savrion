@@ -15,6 +15,7 @@ import { fullest, limitNow, unknownWhy, usagePeek, usageTitle, useUsageNow } fro
 import { part } from './part'
 import { away, byTop, CHATS, earlierCutoff, groupOf } from './works'
 import { keyOf, listTime, onRight, useSettings } from './theme'
+import { spotName } from './spots'
 import type { Id, Project, Task, TaskClash } from './types'
 import { cols, dragEdge, DUR, go, isLight, move, narrow, openTask, set, sideWidth, unread, useLayer, useMarked, useUi, useView, view } from './ui'
 
@@ -128,7 +129,7 @@ const Item = memo(({ id, tab, sel, draft, sub, it }: { id: Id; tab: boolean; sel
   const on = 'task' in v && v.task === id, you = needsYou(t), news = !on && unread(t)
   return <button type="button" data-key={id} tabIndex={tab ? 0 : -1} className={cx('nav task', on && 'on', !on && cols().includes(id) && 'by', you && 'you', sel && 'sel', sub && 'sub')} aria-current={on || undefined} aria-selected={sel || undefined} title={t.title} onPointerDown={(e) => dragChat(e, id)} onClick={(e) => it.open(e, id)} onContextMenu={(e) => it.task(id, e)}>
     {/* The title is read first, then how it's doing; the mark still stands in front (style.css). */}
-    <span dir="auto">{t.title}</span><i className="st">{' '}<Mark s={markOf(t)} /></i>{draft && !on && <Icon n="pencil" z={13} label="Text you didn’t send yet" />}{t.subagents > 0 && <small className="subs-c" title={`${count(t.subagents, 'subagent')} working`} aria-label={`${count(t.subagents, 'subagent')} working`}><Icon n="bot" z={13} />{t.subagents}</small>}{elsewhere(id) && <Icon n="external-link" z={13} label="In its own window" />}{goesOn(t) && <small className="subs-c" title={goesOn(t)}><Icon n="globe" z={13} label={goesOn(t)} /></small>}{news && <i className="new" role="img" aria-label="New" />}{you && <small>{listTime(t.since)}</small>}</button>
+    <span dir="auto">{t.title}</span><i className="st">{' '}<Mark s={markOf(t)} /></i>{draft && !on && <Icon n="pencil" z={13} label="Text you didn’t send yet" />}{t.subagents > 0 && <small className="subs-c" title={`${count(t.subagents, 'subagent')} working`} aria-label={`${count(t.subagents, 'subagent')} working`}><Icon n="bot" z={13} />{t.subagents}</small>}{t.spot && <Icon n={t.spot.kind === 'cloud' ? 'globe' : 'monitor'} z={13} label={t.spot.kind === 'cloud' ? 'Runs in the cloud' : `Runs on ${spotName(t.spot)}`} />}{elsewhere(id) && <Icon n="external-link" z={13} label="In its own window" />}{goesOn(t) && <small className="subs-c" title={goesOn(t)}><Icon n="globe" z={13} label={goesOn(t)} /></small>}{news && <i className="new" role="img" aria-label="New" />}{you && <small>{listTime(t.since)}</small>}</button>
 })
 function Head({ l, tab, it }: { l: Line & { k: 'head' }; tab: boolean; it: Do }) {
   useSignal(sAny)

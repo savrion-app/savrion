@@ -128,6 +128,7 @@ fn task(name: &str) -> Task {
         head: None,
         behind: None,
         send: None,
+        spot: None,
     }
 }
 

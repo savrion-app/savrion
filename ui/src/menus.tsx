@@ -101,7 +101,7 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   }
   const i = row ? +row.dataset.i! : -1, main = !!chat && !chat.deleted && !openOf(chat.id).chat
   // Your own message: copy it, go back to it, or take its words along. Each says what it does, and a new chat starts from this message.
-  const fork = r?.k === 'me' ? (main && canGoBack(chat, r) ? r.id : null) : (r?.k === 'say' || r?.k === 'foot') && main ? answerAt(chatOf(chat!).rows, i) : null
+  const fork = chat?.spot ? null : r?.k === 'me' ? (main && canGoBack(chat, r) ? r.id : null) : (r?.k === 'say' || r?.k === 'foot') && main ? answerAt(chatOf(chat!).rows, i) : null
   if (r?.k === 'me') out.push([{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }])
   if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text, true) }, ...(act.quote ? [{ t: 'Ask about this answer', icon: 'message-square', do: () => { act.quote!(r.text); act.focus?.() } } as const] : [])])
   if (r?.k === 'me') out.push([

@@ -6,7 +6,7 @@ import { busy, elsewhere, keep, mine, needsYou, sAny, seen, shell, Signal, sTask
 
 /// What is on the screen: which view, and how the window is set up. Nothing here knows the engine.
 
-export type SetPage = 'general' | 'look' | 'layout' | 'keys' | 'agents' | 'models' | 'allowed' | 'rules' | 'usage' | 'resources' | 'privacy' | 'old' | 'plugins' | 'support' | 'project'
+export type SetPage = 'general' | 'look' | 'layout' | 'keys' | 'agents' | 'computers' | 'models' | 'allowed' | 'rules' | 'usage' | 'resources' | 'privacy' | 'old' | 'plugins' | 'support' | 'project'
 export type View = { at: 'new'; project?: Id } | { at: 'overview' } | { at: 'autos' } | { at: 'plugins'; /** One of them, by the key of its row. */ item?: string } | { at: 'auto'; /** None: a new one. */ id?: Id } | { at: 'chat'; task: Id } | { at: 'review'; task: Id; file?: string } | { at: 'pulls' } | { at: 'issues' } | { at: 'pull'; project: Id; number: number } | { at: 'send'; task: Id } | { at: 'settings'; page: SetPage; project?: Id }
 export const sView = new Signal()
 

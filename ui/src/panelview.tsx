@@ -7,10 +7,12 @@ import { Ghost, type Opened, useFiles } from './panel'
 import { part } from './part'
 import { ask, busy, shell, terms, sTerms, useSignal, world } from './store'
 import { keyOf, onRight } from './theme'
-import type { Task } from './types'
+import { spotName } from './spots'
+import type { Spot, Task } from './types'
 import { bigPanel, dragEdge, DUR, go, medium, move, openTab, panelWidth, set, tabs, togglePanel, type Tab, useLayer, useUi } from './ui'
 import { direct } from './works'
 
+const elsewhereWords = (x: Spot) => (x.kind === 'cloud' ? 'This task runs in the cloud. You see its files on chatgpt.com/codex, or in the pull request that you ask it for.' : `This task runs on ${spotName(x)}, so its files are there. Ask the agent what it changed.`)
 /// What a plan says itself about when it is done and which files it touches. Only from its own headings, never guessed.
 const goalOf = (t: Task) => { const p = t.question?.kind === 'plan' ? t.question.plan : null; return p && (p.done_when?.trim() || p.will_change.length) ? p : null }
 // The files and the terminals come when you first open them.
@@ -42,7 +44,7 @@ function useSite(t: Task, files: { path: string; state: string }[] | null) {
 export function Panel({ task, open, children }: { task: Task; open: Opened | null; children?: ReactNode }) {
   const { files, problem, state } = useFiles(task), el = useRef<HTMLElement>(null), over = medium()
   useUi(); useSignal(sTerms)
-  const site = useSite(task, files), web = site || (!!shell()?.browser && task.works !== 'alone' && world.projects.has(task.project)), names = web ? all : all.filter(([k]) => k !== 'web'), had = tabs.of.get(task.id), bySelf = site && agentAt.has(task.id), tab = had && (had !== 'web' || web) ? had : bySelf && !files?.length && !task.lines.files ? 'web' : 'changes', big = tabs.big && tab !== 'changes', live = [...terms.values()].filter((t) => t.task === task.id && t.alive).length
+  const site = useSite(task, files), web = site || (!!shell()?.browser && task.works !== 'alone' && world.projects.has(task.project)), names = task.spot ? all.slice(0, 1) : web ? all : all.filter(([k]) => k !== 'web'), had = tabs.of.get(task.id), bySelf = site && agentAt.has(task.id), tab = task.spot ? 'changes' : had && (had !== 'web' || web) ? had : bySelf && !files?.length && !task.lines.files ? 'web' : 'changes', big = tabs.big && tab !== 'changes', live = [...terms.values()].filter((t) => t.task === task.id && t.alive).length
   useLayer(() => set('over', null), over)
   useLayer(() => bigPanel(false), big)
   // With the sidebar on the right it stands on the left: it comes from there, and its edge grows the other way.
@@ -69,7 +71,7 @@ export function Panel({ task, open, children }: { task: Task; open: Opened | nul
         {goal ? <Suspense fallback={null}><Goal p={goal} /></Suspense> : <Suspense fallback={null}><DoneWhen task={task} files={!!files?.length} /></Suspense>}
         {task.works !== 'alone' && !!files?.length && (task.running_checks || !!task.checks?.length) && <Suspense fallback={null}><CheckSummary task={task} /></Suspense>}
         {task.works !== 'alone' && !!files?.length && <div className="sum-r"><span>{count(l.files, 'file')} changed</span><Pm a={l.added} d={l.removed} />{!ready && task.state !== 'merged' && <B k="gho" h={26} icon="eye" lab="Read the changes" onClick={() => go({ at: 'review', task: task.id })} />}</div>}
-        {files?.length === 0 && !goal && <p className="nothing">{busy(task) ? 'Files appear here as soon as they change.' : 'Nothing has changed yet.'}</p>}
+        {files?.length === 0 && !goal && <p className="nothing">{task.spot ? elsewhereWords(task.spot) : busy(task) ? 'Files appear here as soon as they change.' : 'Nothing has changed yet.'}</p>}
         {task.works === 'alone' && files && files.length > 0 ? <Suspense fallback={null}><MadeList task={task} files={files} /></Suspense> : files && files.length > 0 && <Suspense fallback={<Ghost />}>{files.map((f) => <File key={f.path} task={task} f={f} open={open?.path === f.path ? open : null} />)}</Suspense>}
       </Over></div>
       {direct(task) && l.files > 0 && <footer className="bar"><Suspense fallback={null}><DirectActs task={task} /></Suspense></footer>}

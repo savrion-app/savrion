@@ -41,6 +41,9 @@ impl Worker {
                 .map_or(true, |i| !i.is_empty())
         };
         let secret = |text: &str| e.store.hidden(&task.chat, text) != text;
+        if task.spot.is_some() {
+            return crate::spot::judge(&self.extra.copy, agent, step, place, secret);
+        }
         // Git and large files take a moment.
         tokio::task::block_in_place(|| {
             let mut j = allow::judge(

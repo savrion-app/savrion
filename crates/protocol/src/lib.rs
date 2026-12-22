@@ -62,6 +62,9 @@ pub use resets::*;
 mod settings;
 pub use settings::*;
 
+mod spot;
+pub use spot::*;
+
 mod subagents;
 pub use subagents::*;
 
@@ -211,6 +214,8 @@ pub struct Task {
     /// The window's ID of the send that started it (`send` in `task.start` and `task.schedule`). None: started without
     /// one, such as by an automation or before Savrion kept it. It stays when the task is renamed.
     #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub send: Option<String>,
+    /// It runs somewhere else than on this computer. `works` is `alone` then. None: here.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub spot: Option<Spot>,
 }
 
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
@@ -605,6 +610,26 @@ pub enum Call {
         #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
         /// The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
         #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
+    /// Starts a task somewhere else than on this computer. A separate call, so an engine that doesn't know it can't
+    /// start it here instead. `on`: a `Computer::id`, or "" for the cloud of the agent. `folder`: the whole path there,
+    /// and for the cloud a folder here that comes from GitHub, or "" for none. The reply is `Task`.
+    #[serde(rename = "task.start_at")] TaskStartAt { on: Id, folder: String, text: String, files: Vec<String>, agent: AgentKind, model: Option<String>, effort: Option<Effort>, setting: Setting,
+        /// Of this computer, so only for the cloud.
+        #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
+        #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
+    /// The user's other computers. Connects to none of them. `look`: also ask Windows which Linuxes it has, which starts a
+    /// program. The reply is `Computers`, also of the next four.
+    #[serde(rename = "computers.read")] ComputersRead { look: bool },
+    /// `kind` `ssh`: `address` is what the user types after `ssh`. `wsl`: the name of a Linux. Doesn't connect yet. One
+    /// that was removed gets its tasks back.
+    #[serde(rename = "computer.add")] ComputerAdd { kind: SpotKind, name: String, address: String },
+    #[serde(rename = "computer.change")] ComputerChange { id: Id, name: String, address: String },
+    /// Nothing changes on that computer, and its tasks stay in the list.
+    #[serde(rename = "computer.remove")] ComputerRemove { id: Id },
+    /// Connects, and looks which agents are there. That it can't is in the list and not an error.
+    #[serde(rename = "computer.check")] ComputerCheck { id: Id },
+    /// The folders in a folder there, to choose one. "": the home folder. The reply is `ComputerFolders`.
+    #[serde(rename = "computer.folders")] ComputerFolders { id: Id, folder: String },
     /// Like task.start, with the first message held until `at` (milliseconds since 1970).
     /// A separate call means an older engine cannot silently send the message immediately.
     #[serde(rename = "task.schedule")] TaskSchedule {
@@ -1113,6 +1138,8 @@ pub enum Reply {
     Known { agents: Vec<KnownAgent> },
     Checks { saved: Option<CheckList>, suggested: CheckList },
     Setup { setup: ProjectSetup },
+    Computers { computers: Computers },
+    ComputerFolders { folders: ComputerFolders },
     Tree { folder: String, entries: Vec<TreeEntry> },
     /// `fresh`: the names are as they are now. Otherwise they are read again at this moment: ask once more a little later.
     Found { hits: Vec<Hit>, fresh: bool },
