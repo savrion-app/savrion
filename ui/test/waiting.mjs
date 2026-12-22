@@ -1,6 +1,6 @@
 // A message that waits stands at the end of the chat as a bubble of yours, and becomes the sent one in place when its turn comes.
 // Writes down on every frame how many bubbles with those words there are, where they stand and what they look like.
-// node test/waiting.mjs [part]    LOG=1 shows the numbers.
+// node test/waiting.mjs [part]    LOG=1 shows the numbers, SLOW=4 is a processor that many times slower.
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { until, wait, withEdge } from './edge.mjs'
@@ -26,6 +26,7 @@ const watch = (words) => {
 }
 const failed = []
 await withEdge(async (p) => {
+  if (process.env.SLOW) await p.cdp('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW })
   const open = async (t, q, w = 1366, keep = false) => { await p.size(1366, 820); await p.open(q, keep); await until(p, `document.querySelector('.nav.task') && document.documentElement.dataset.parts !== undefined`, 'the tasks'); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await until(p, `document.querySelector('.row[data-i]') || [...document.querySelectorAll('.review .bar .b')].some((b) => /^Chat/.test(b.innerText))`, 'the task'); await wait(100); await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => /^Chat/.test(b.innerText))?.click()); await until(p, `document.querySelector('.row[data-i]')`, 'the chat'); if (w !== 1366) await p.size(w, 820); await wait(500) }
   const send = async (t, mod) => { await p.run(() => document.querySelector('.box textarea').focus()); await p.type(t); await wait(40); await p.key('Enter', mod) }
   const film = async (f, more = 700) => { await p.run(watch, WORDS); await f(); await wait(more); const all = await p.run('window.cut()'); if (process.env.LOG) { let was; for (const x of all) { const k = str([x.all, x.view]); if (k !== was) console.log(`  ${x.t - all[0].t}: ${k}`); was = k } } return all }
@@ -92,7 +93,9 @@ await withEdge(async (p) => {
     await open('Upgrade to Vite 8', '?full&still'); const [a, b] = await waits(); assert.ok(a && b)
     await cancel(0); await until(p, () => document.querySelectorAll('.waits').length === 1, 'gone'); assert.equal(await box(), a); assert.deepEqual(await waits(), [b]); assert.ok(await p.run(() => document.activeElement === document.querySelector('.box textarea')))
     await send(''); await until(p, () => document.querySelectorAll('.waits').length === 2, 'sent again'); assert.deepEqual(await waits(), [a, b])
-    await p.type('Something else'); await cancel(0); await until(p, () => [...document.querySelectorAll('.toast .b')].some((x) => x.innerText.startsWith('Undo')), 'Undo'); assert.deepEqual(await waits(), [b]); assert.equal(await box(), 'Something else')
+    await p.type('Something else'); await cancel(0); await until(p, () => [...document.querySelectorAll('.toast .b')].some((x) => x.innerText.startsWith('Undo')), 'Undo')
+    // The words at the bottom come with the answer of the engine, the chat follows with the next frame.
+    await until(p, () => document.querySelectorAll('.waits').length === 1, 'gone'); assert.deepEqual(await waits(), [b]); assert.equal(await box(), 'Something else')
     await p.run(() => [...document.querySelectorAll('.toast .b')].find((x) => x.innerText.startsWith('Undo')).click()); await until(p, () => document.querySelectorAll('.waits').length === 2, 'back'); await wait(500); assert.deepEqual(await waits(), [a, b]); assert.equal(await box(), 'Something else')
   })
   const put = async (title, ...texts) => { await p.run(() => document.querySelector('.q-more[aria-expanded=true]')?.click()); await p.run((t, l) => { window.asked = []; window.heard = (r) => { if (/^(task\.(send|answer|unqueue|continue)|queue\.)/.test(r.cmd)) window.asked.push(r) }; savrionDemo.wait(t, ...l) }, title, texts); await until(p, `document.querySelectorAll('.waits').length === ${Math.min(texts.length, texts.length > 4 ? 3 : 9)}`, 'they wait') }
