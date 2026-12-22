@@ -10,7 +10,8 @@ await withEdge(async (p) => {
   const did = (t) => console.log('ok', t), item = '.menu [role^=menuitem]'
   const snap = async (name) => { if (!shots) return; for (const scheme of ['dark', 'light']) { await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await wait(700); const { data } = await p.cdp('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(shots, `${name}-${scheme}.png`), Buffer.from(data, 'base64')) } }
   const named = async (s, t) => { await until(p, `[...document.querySelectorAll(${JSON.stringify(s)})].some((b) => b.innerText.trim().startsWith(${JSON.stringify(t)}))`, t); await p.run((s, t) => [...document.querySelectorAll(s)].find((b) => b.innerText.trim().startsWith(t)).click(), s, t); await wait(150) }
-  const menu = async () => { await p.run(() => [...document.querySelectorAll('button[aria-haspopup=menu][aria-label^="More for"]')].find((b) => !b.closest('.side')).click()); await until(p, `document.querySelector('${item}')`, 'the menu') }
+  const dots = `[...document.querySelectorAll('button[aria-haspopup=menu][aria-label^="More for"]')].find((b) => !b.closest('.side'))`
+  const menu = async () => { await until(p, dots, 'the three dots'); await p.run(`${dots}.click()`); await until(p, `document.querySelector('${item}')`, 'the menu') }
   // It stands behind Open in, with the other places this chat can open.
   const offers = async () => { await named(item, 'Open in'); return p.run((s) => [...document.querySelectorAll(s)].some((b) => /in the terminal|in its terminal/.test(b.innerText)), item) }
   const shut = async () => { await p.key('Escape'); await until(p, `!document.querySelector('${item}')`, 'the menu goes') }

@@ -98,7 +98,7 @@ await withEdge(async (p) => {
     assert.equal(await p.run(`${next}.innerText.trim()`), `${many} need you`, 'the same number as next to Overview')
     const said = await p.run(`${next}.ariaLabel`); assert.ok(said.startsWith(`${many} need you`), said)
     assert.match(said, /Next that needs you, Ctrl J$/); assert.equal(await p.run(`${next}.title`), 'Next that needs you, Ctrl J')
-    await click('.title .b', 'More for this task'); await click('.menu .mi', 'Open in editor')
+    await click('.title .b', 'More for this task'); await click('.menu .mi', 'Open in'); await click('.menu .mi', 'Editor')
     await until(p, `document.querySelector('.menu.editor-m')`, 'the menu'); await sees('Nothing changed yet', '.menu.editor-m'); await sees('Show in Explorer', '.menu.editor-m'); await wait(150)
     assert.equal(await n('.menu:not(.leaving)'), 1, 'one menu at a time'); await p.key('Escape'); await until(p, `!document.querySelector('.menu.editor-m')`, 'Esc closes')
     assert.equal(await p.run(`document.activeElement?.ariaLabel`), 'More for this task', 'focus goes back to the three dots')
@@ -107,7 +107,7 @@ await withEdge(async (p) => {
     await click('.title .b', 'More for this task'); await p.key('e', { ctrl: true, shift: true }); await until(p, `document.querySelector('.menu.editor-m')`, 'by its key again'); await wait(150); assert.equal(await n('.menu:not(.leaving)'), 1, 'the other one closed'); await p.key('Escape')
     await click('.title .next'); await until(p, `!document.querySelector('.title h1')?.innerText.startsWith('Where do we round')`, 'the next one')
     await open('donewhen', 'Upgrade to Vite'); await p.key('e', { ctrl: true, shift: true }); await sees('Changed files, in VS Code', '.menu.editor-m'); await p.key('Escape')
-    await click('.title .b', 'More for this task'); await until(p, `document.querySelector('.menu')`, 'the three dots'); assert.ok(!(await text('.menu')).includes('Open in editor'), 'not twice'); await p.key('Escape')
+    await click('.title .b', 'More for this task'); await until(p, `document.querySelector('.menu')`, 'the three dots'); assert.ok(!(await text('.menu')).includes('Open in editor'), 'not twice'); await click('.menu .mi', 'Open in'); assert.ok(!/^Editor/m.test(await text('.menu')), 'not twice, also one step further'); await p.key('Escape'); await p.key('Escape')
   })
 
   if (shots) for (const theme of ['dark', 'light']) for (const w of [1366, 900]) {
