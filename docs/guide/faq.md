@@ -9,7 +9,7 @@ Get `Savrion-0.1.1-setup.exe` from the [official 0.1.1 release](https://github.c
 ### Which systems work?
 
 - **Windows (beta):** Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. If setup reports missing WebView2, use the Microsoft page it offers to get the runtime.
-- **Mac (preview):** macOS 11 or newer, Apple Silicon or Intel. The app isn’t signed by a registered Apple developer.
+- **Mac (preview):** macOS 13.3 or newer, Apple Silicon or Intel. The app isn’t signed by a registered Apple developer.
 - **Linux (preview):** x64 with glibc 2.39 or newer and WebKitGTK 4.1, such as Ubuntu 24.04, Debian 13 or Fedora 40, or newer versions of them.
 
 Steps for each: [Install](../../README.md#install).

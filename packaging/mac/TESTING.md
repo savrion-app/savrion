@@ -15,7 +15,7 @@ Savrion for Mac is **ad-hoc signed and not notarized**. There is no Apple Develo
 - `Savrion-macos-arm64.dmg`, `Savrion-macos-x64.dmg`: the app and an Applications link, for browser downloads.
 - `macos-arm64.unsigned.json`, `macos-x64.unsigned.json`: the update list body, the same keys as `windows-x64.txt` (`what` is `savrion macos-<arch>`, `file` is the `.tar.gz`). It is unsigned. Signing it offline and reading it in the updater are not built yet.
 
-Both builds run on the Apple Silicon runner. The Intel build is cross-compiled and never started there. Both target macOS 11 or later.
+Both builds run on the Apple Silicon runner. The Intel build is cross-compiled and never started there. Both target macOS 13.3 or later: older ones have a WebKit that can't read the page. Nobody started Savrion on macOS 13 or 14 yet. GitHub only has macOS 15 and 26.
 
 How the app is signed (`packaging/mac/package.sh`): the nested `savrion-engine` and `savrion-dictation` first, then the bundle, which signs `savrion` and seals `Info.plist` and `Resources`. Each with `codesign --force --sign - --timestamp=none`, without `--options runtime`, so the hardened runtime is off. Signing does not use `--deep`; checking does. The script stops if it finds a framework, library or other nested code it does not sign. It checks the signature on the app, in the unpacked `.tar.gz` and in the mounted `.dmg`, and logs `spctl`, which should reject the app.
 

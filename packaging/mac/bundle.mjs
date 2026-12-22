@@ -42,6 +42,14 @@ function info(root, minimum) {
     LSMinimumSystemVersion: minimum,
     // macOS shows this when it asks for the microphone. Without it the app would be ended at that moment.
     NSMicrophoneUsageDescription: 'So you can speak a message instead of typing it. What you say is written down on this Mac.',
+    // macOS asks before a program that Savrion starts can read these, also for an agent. A chat without a folder works in Documents.
+    ...Object.fromEntries(Object.entries({
+      NSDocumentsFolderUsageDescription: 'So agents can work on your projects there. A chat without a folder of its own keeps its files in Documents too.',
+      NSDesktopFolderUsageDescription: 'So agents can work on a project that you keep on your desktop.',
+      NSDownloadsFolderUsageDescription: 'So agents can work with files that you downloaded.',
+      NSRemovableVolumesUsageDescription: 'So agents can work on a project that you keep on this disk.',
+      NSNetworkVolumesUsageDescription: 'So agents can work on a project that you keep on this network disk.',
+    })),
   }
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',

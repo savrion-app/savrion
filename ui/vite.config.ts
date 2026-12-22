@@ -1,7 +1,9 @@
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 import { pdfFrame } from './pdfframe.ts'
-// The app always runs in the WebView2 of an up to date Windows, so nothing is translated for old browsers.
+// Windows has an up to date WebView2. A Mac has the WebKit of its own system: Safari 16.4 is that of macOS 13.3, the oldest one that
+// mac-build.yml promises. Older ones can't read the regular expressions here. WebKitGTK of a supported Linux is newer than that.
+// The page also works around what WebKit lacks: src/idle.ts, src/growing.ts.
 // The first picture waits for the script, so that it already has your theme. Vite leaves this word out of the page it builds.
 const noFlash = { name: 'no-flash', transformIndexHtml: { order: 'post', handler: (html) => html.replace('<script type="module"', '<script type="module" blocking="render"') } }
 // What the first script itself imports (the bundler's own few helpers) is named in the page, so that it's read beside that script instead of after it.
@@ -17,9 +19,12 @@ const systemMath = {
     return local
   }
 }
+// WebKit before Safari 26.2 has no boxes that grow with their text, and forgets a style that it doesn't know. The mark tells
+// src/growing.ts which boxes should. Nothing else reads it.
+const grows = { name: 'grows', enforce: 'pre', transform(css: string, id: string) { if (/\/src\/.*\.css$/.test(id)) return css.replace(/field-sizing:\s*content/g, '$&; --grows: 1') } }
 // These came out of kit.tsx, rows.ts, files.tsx and nav.tsx, which still give them on. They only define things, so the first
 // script, which has those four, leaves them out until a screen uses them.
 const apart = { name: 'apart', transform(_: string, id: string) { if (/\/src\/(kit\/more|rows-read|pictures|answers)\.tsx?$/.test(id)) return { moduleSideEffects: false } } }
 // The version stands in one place, for the engine, the window and this.
 const version = /^version = "([^"]+)"/m.exec(readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8'))![1]
-export default { plugins: [react(), pdfFrame, noFlash, systemMath, apart, beside], base: './', define: { __VERSION__: JSON.stringify(version) }, build: { target: 'chrome140', modulePreload: false }, server: { port: 5199, strictPort: true, fs: { allow: ['..'] } } }
+export default { plugins: [react(), pdfFrame, noFlash, systemMath, grows, apart, beside], base: './', define: { __VERSION__: JSON.stringify(version) }, build: { target: ['chrome140', 'safari16.4'], modulePreload: false }, server: { port: 5199, strictPort: true, fs: { allow: ['..'] } } }
