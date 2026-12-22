@@ -5,6 +5,7 @@
 use crate::{files, problem};
 use documents::{Made, Order, Sort, State};
 use protocol::{FileKind, FileLook, LookState, Password, Problem};
+use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -12,6 +13,8 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 pub const READ: &str = "--read-file";
+/// After `READ`: the file is only looked at. Then comes what its name ends with.
+const SHOW: &str = "show";
 /// The reader stops by itself after 20 seconds and gives what it has. This is for one that hangs.
 const LIMIT: Duration = Duration::from_secs(40);
 /// The largest photo of a phone and a PDF of 200 MB stay under it.
@@ -26,6 +29,9 @@ pub fn read_one() -> ! {
         std::process::exit(1);
     }
     let mut order = String::new();
+    if std::env::args().nth(2).as_deref() == Some(SHOW) {
+        show_one();
+    }
     let made = std::io::stdin()
         .read_to_string(&mut order)
         .ok()
@@ -33,6 +39,47 @@ pub fn read_one() -> ! {
         .and_then(|o| serde_json::to_string(&documents::hand(&o)).ok());
     print!("{}", made.unwrap_or_default());
     std::process::exit(0)
+}
+
+/// The file comes as an open file in the place of the error output, so this program is never told where it is and can't be
+/// sent elsewhere. The one word on stdin says that the limits are there.
+fn show_one() -> ! {
+    let ready = std::io::stdin().read(&mut [0; 2]).is_ok_and(|n| n > 0);
+    let end = std::env::args().nth(3).unwrap_or_default();
+    #[cfg(windows)]
+    let file = std::os::windows::io::AsHandle::as_handle(&std::io::stderr())
+        .try_clone_to_owned()
+        .map(File::from);
+    #[cfg(unix)]
+    let file = std::os::fd::AsFd::as_fd(&std::io::stderr())
+        .try_clone_to_owned()
+        .map(File::from);
+    if let (true, Ok(file)) = (ready, file) {
+        let said = serde_json::to_string(&documents::show(file, &end));
+        print!("{}", said.unwrap_or_default());
+    }
+    std::process::exit(0)
+}
+
+/// A document to look at beside the chat, as `documents::Shown` in JSON. `open` was judged by `files::open_shown`.
+pub fn document(open: File, path: &str) -> Result<String, Problem> {
+    let end = Path::new(path).extension().and_then(|e| e.to_str());
+    let end = end.unwrap_or_default().to_ascii_lowercase();
+    let said = run(&[READ, SHOW, &end], Stdio::from(open), b"go", 48 << 20).unwrap_or_default();
+    // What was read goes on as it is: it can be long.
+    if let Some(shown) = said
+        .strip_prefix(r#"{"Ok":"#)
+        .and_then(|s| s.strip_suffix('}'))
+    {
+        return Ok(shown.into());
+    }
+    Err(match serde_json::from_str::<Result<(), Problem>>(&said) {
+        Ok(Err(p)) => p,
+        _ => problem(
+            "This file takes too long or too much memory to show here.",
+            None,
+        ),
+    })
 }
 
 pub fn look(data: &Path, file: &str, password: Option<Password>) -> Result<FileLook, Problem> {
@@ -165,13 +212,19 @@ impl Drop for Place {
 
 /// None: it crashed or had to be ended.
 fn read(order: &Order) -> Option<Made> {
+    let order = serde_json::to_vec(order).ok()?;
+    serde_json::from_str(&run(&[READ], Stdio::null(), &order, 1 << 20)?).ok()
+}
+
+/// Starts this program once more, says `order` to it and gives what it says, `most` bytes of it. None: as for `read`.
+fn run(args: &[&str], errors: Stdio, order: &[u8], most: u64) -> Option<String> {
     let _place = Place::wait();
     let me: PathBuf = std::env::current_exe().ok()?;
     let mut child = crate::hidden::command(me)
-        .arg(READ)
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(errors)
         .spawn()
         .ok()?;
     // It reads nothing before it has its order, so the limits are there first.
@@ -180,9 +233,7 @@ fn read(order: &Order) -> Option<Made> {
         end(&mut child);
         return None;
     };
-    let sent = serde_json::to_vec(order).ok();
-    let to = child.stdin.take();
-    let said = to.zip(sent).map(|(mut to, text)| to.write_all(&text));
+    let said = child.stdin.take().map(|mut to| to.write_all(order));
     if !matches!(said, Some(Ok(()))) {
         end(&mut child);
         return None;
@@ -190,7 +241,7 @@ fn read(order: &Order) -> Option<Made> {
     let mut from = child.stdout.take()?;
     let reads = std::thread::spawn(move || {
         let mut text = String::new();
-        let _ = (&mut from).take(1 << 20).read_to_string(&mut text);
+        let _ = (&mut from).take(most).read_to_string(&mut text);
         text
     });
     let until = Instant::now() + LIMIT;
@@ -206,7 +257,7 @@ fn read(order: &Order) -> Option<Made> {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    serde_json::from_str(&reads.join().ok()?).ok()
+    reads.join().ok()
 }
 
 fn end(child: &mut Child) {

@@ -93,7 +93,7 @@ await withEdge(async (p) => {
     await click('.fp [aria-label=Larger]'); await there('.panel.big'); await p.key('Escape'); await not('.panel.big'); await there('.fp'); await wait(400)
     await row('README.md'); await there('.fp .md table'); assert.ok(await n('.fp .md img.fp-in') === 1, 'its own picture is shown'); await click('.fp [aria-label="Show the text itself"]'); await there('.fp .dl'); await click('.fp [aria-label="Show as a page"]')
     await click('.fp .md .path, .fp .md button', await index('.fp .md .path, .fp .md button', 'the prices')); await there('.fp[aria-label="payments/docs/pricing.md"]')
-    await row('docs'); await row('start-night.png'); await there('.fp-pic img'); await sees('1600 by 534', '.fp footer'); const z = async () => parseInt(await text('.fp-z span')); const fit = await z(); assert.ok(fit < 100); await click('.fp [aria-label=Larger]', 1); await until(p, `parseInt(document.querySelector('.fp-z span').innerText) > ${fit}`, 'larger')
+    await row('docs'); await row('start-night.png'); await there('.fp-pic img'); await sees('1600 by 534', '.fp footer'); const z = async () => parseInt(await text('.fp-z span')); const fit = await z(); assert.ok(fit < 100); await click('.fp-z [aria-label^=Larger]'); await until(p, `parseInt(document.querySelector('.fp-z span').innerText) > ${fit}`, 'larger')
     await click('.fp-z .b', 2); await wait(80); assert.equal(await z(), fit); await click('.fp footer .b'); await there('.box .chip img')
     await click('.fp [aria-label="Close the file"]'); await not('.fp')
     // A file of the chat that this task didn't change opens here at its line.

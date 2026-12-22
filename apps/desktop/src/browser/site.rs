@@ -1,9 +1,7 @@
 //! Which addresses belong in the browser tab, and the files of a project as a website. Plain code without WebView2.
 
 use crate::files;
-#[cfg(any(windows, test))]
 use std::fs::File;
-#[cfg(any(windows, test))]
 use std::io::{Read, Seek, SeekFrom};
 use std::net::IpAddr;
 use std::path::Path;
@@ -13,8 +11,7 @@ use tauri::Url;
 /// listens at that address: the browser tab answers it itself, so no other program can ask for these files.
 const FILES: &str = ".files.localhost";
 /// What a video gets at once. It asks for the rest itself.
-#[cfg(any(windows, test))]
-const PIECE: u64 = 4 << 20;
+pub const PIECE: u64 = 4 << 20;
 
 /// On this computer: the only pages that may fill the tab. The name counts, never what it looks up to, because any site
 /// can let its name lead here.
@@ -53,7 +50,6 @@ pub fn is_any_file(url: &Url) -> bool {
     url.host_str().is_some_and(|h| h.ends_with(FILES))
 }
 
-#[cfg(any(windows, test))]
 #[derive(Debug, PartialEq)]
 pub struct Answer {
     pub status: i32,
@@ -64,12 +60,10 @@ pub struct Answer {
 /// What the tab answers for a file. `base` is the folder of the page that the user opened, from the top. A page can read
 /// everything on its own site and send it anywhere, so only that folder and what is below it counts, only the kinds that a web
 /// page needs, and never what begins with a dot (`.env`, `.git`), whatever other name it's asked by. A folder has no list.
-#[cfg(any(windows, test))]
 pub fn answer(top: &Path, base: &str, path: &str, range: Option<&str>) -> Answer {
     read(top, base, path, range).unwrap_or_else(nothing)
 }
 
-#[cfg(any(windows, test))]
 pub fn nothing() -> Answer {
     Answer {
         status: 404,
@@ -78,7 +72,6 @@ pub fn nothing() -> Answer {
     }
 }
 
-#[cfg(any(windows, test))]
 fn read(top: &Path, base: &str, path: &str, range: Option<&str>) -> Option<Answer> {
     let parts: Vec<String> = path.split('/').map(files::decode).collect::<Option<_>>()?;
     // A `/` that was written as %2F would count as another folder.
@@ -119,8 +112,7 @@ fn read(top: &Path, base: &str, path: &str, range: Option<&str>) -> Option<Answe
 }
 
 /// `bytes=5-` or `bytes=5-9`, as from and one past the last.
-#[cfg(any(windows, test))]
-fn wanted(range: &str, all: u64) -> Option<(u64, u64)> {
+pub fn wanted(range: &str, all: u64) -> Option<(u64, u64)> {
     let (from, to) = range.strip_prefix("bytes=")?.split_once('-')?;
     let from: u64 = from.trim().parse().ok()?;
     let to = match to.trim() {
@@ -142,14 +134,12 @@ fn secret(found: &Path, top: &Path) -> Option<bool> {
     Some(hidden)
 }
 
-#[cfg(any(windows, test))]
 fn ending(file: &Path) -> String {
     let e = file.extension().and_then(|e| e.to_str());
     e.unwrap_or_default().to_ascii_lowercase()
 }
 
 /// Nothing else is served: no source code, no notes, no keys.
-#[cfg(any(windows, test))]
 fn kind_of(file: &Path) -> Option<&'static str> {
     Some(match ending(file).as_str() {
         "html" | "htm" => "text/html; charset=utf-8",

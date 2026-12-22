@@ -11,6 +11,8 @@ export const icons = {
   "arrow-left": "<path d='m12 19-6.3-6.3a1 1 0 0 1 0-1.4L12 5M19 12H5.5'/>",
   "arrow-up": "<path d='m5 12 6.3-6.3a1 1 0 0 1 1.4 0L19 12M12 19V5.5'/>",
   "arrow-down": "<path d='m19 12-6.3 6.3a1 1 0 0 1-1.4 0L5 12M12 5v13.5'/>",
+  "volume": "<path d='M11 5 6 9H3a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3l5 4z'/><path d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'/>",
+  "volume-x": "<path d='M11 5 6 9H3a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3l5 4z'/><path d='m16 9 6 6M22 9l-6 6'/>",
   "check": "<path d='M20 6 9.7 16.3a1 1 0 0 1-1.4 0L4 12'/>",
   "gauge": "<path d='m12 14 4-4' /><path d='M3.34 19a10 10 0 1 1 17.32 0' />",
   "chevron-down": "<path d='m6 9 5.3 5.3a1 1 0 0 0 1.4 0L18 9'/>",

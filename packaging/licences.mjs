@@ -81,8 +81,8 @@ function npm() {
   const { packages } = JSON.parse(readFileSync(join(root, 'ui/package-lock.json'), 'utf8'))
   return Object.entries(packages).filter(([k]) => k).map(([k, p]) => {
     const name = k.slice(k.lastIndexOf('node_modules/') + 13), font = name.startsWith('@fontsource')
-    // The fonts are only needed to build, but they end up in the app.
-    return { name, version: p.version, licence: p.license, place: p.dev && !font ? 2 : 0, link: `https://www.npmjs.com/package/${name}`, dir: join(root, 'ui', k), font }
+    // The fonts and PDF.js are only needed to build, but they end up in the app.
+    return { name, version: p.version, licence: p.license, place: p.dev && !font && name !== 'pdfjs-dist' ? 2 : 0, link: `https://www.npmjs.com/package/${name}`, dir: join(root, 'ui', k), font }
   })
 }
 
@@ -140,6 +140,7 @@ function allTexts() {
   for (const [kind, list] of packages) for (const p of list) {
     if (p.place !== 0) continue
     const files = look(p.dir)
+    if (p.name === 'pdfjs-dist') for (const part of ['cmaps', 'iccs', 'standard_fonts', 'wasm']) files.push(...look(join(p.dir, part), part + '/').filter(([name]) => !/QUICKJS|LIBERATION/.test(name)))
     if (p.name === 'zstd-sys') files.push(...look(join(p.dir, 'zstd'), 'zstd/'))
     const supplied = (file) => readFileSync(join(import.meta.dirname, 'attribution', file + '.txt'), 'utf8').replace(/\r\n/g, '\n').trim()
     const name = `${p.name} ${p.version} ${p.licence}`

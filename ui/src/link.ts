@@ -35,6 +35,10 @@ export interface Link {
   /** `own`: in the program that belongs to the file, such as the browser for a page. */ openEditor(at: { task: string; path: string; own?: boolean; /** Counted from 1. A window from before 21 December 2026 opens only the file. */ line?: number; column?: number }): Promise<void>
   /// Where the window can load a picture from. Null: it may not. `task`: `file` is a step's file in the copy of that task.
   picture(file: string, task?: string): string | null
+  /// Files of a task that aren't text or a picture (`see.rs`). Not there: this window can't show them. `bytes` and `page` refuse with a
+  /// Problem. `play`: where a player gets sound and film. `page`: a new address for the frame of a web page, with what the user allows it.
+  /// `frame`: the page that draws a PDF. `alone`: a frame has a program of its own, so scripts in one can't hold up the window.
+  see?: { bytes(task: string, path: string): Promise<ArrayBuffer>; page(task: string, path: string, scripts: boolean, net: boolean): Promise<string>; play(task: string, path: string): string; frame: string; alone: boolean }
   /// `onFullScreen` says whether the window is really full screen (F11), at once and after each change. It gives back
   /// what ends the listening.
   window: { minimise(): void; maximise(): void; close(): void; fullScreen(): void; drag(): void; zoom(by: number): void; onFullScreen(f: (full: boolean) => void): () => void }
@@ -87,6 +91,7 @@ async function tauri(): Promise<Link> {
   void invoke<string>('data_folder').then(home).catch(() => {})
   // WebKit uses pic://localhost/. Keep the validated path segments encoded individually.
   const pictureRoot = convertFileSrc('', 'pic')
+  const docRoot = convertFileSrc('', 'doc')
   const win = getCurrentWindow(), view = getCurrentWebview()
   return {
     attach(on) { const ch = new Channel<Push>(); ch.onmessage = on; void invoke('attach', { ch }) },
@@ -97,6 +102,10 @@ async function tauri(): Promise<Link> {
     // The window keeps picked and dropped pictures in our own folder first, so they can be shown.
     pickFiles: () => invoke<string[]>('pick_files'),
     picture: (file, task) => address(file, task)?.replace('http://pic.localhost/', pictureRoot) ?? null,
+    see: {
+      bytes: (task, path) => invoke<ArrayBuffer>('see_file', { task, path }), page: (task, path, scripts, net) => invoke<string>('see_page', { task, path, scripts, net }),
+      play: (task, path) => docRoot + 'play/' + [task, ...path.split('/')].map(encodeURIComponent).join('/'), frame: docRoot + 'pdf/frame.html', alone: /^Win/i.test(navigator.platform),
+    },
     openUrl: async (url, error) => {
       try { await invoke('plugin:opener|open_url', { url }); return true }
       catch { if (error !== 'inline') say('Couldn’t open this link', { bad: true }); return false }

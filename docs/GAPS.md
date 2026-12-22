@@ -440,7 +440,7 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Full access and Automatic allow page actions without asking. These actions can affect real data. Only open trusted pages and use test accounts where possible.
 - Text visible on a page may be shared with the agent or saved in a screenshot. Avoid displaying secrets. Pictures of page actions stay with the chat.
 - The page tool has no separate off switch.
-- A local preview can use project resources and make network requests. It is not an isolated environment. Keep private data outside preview folders and review unfamiliar pages before opening them.
+- A page in the browser tab can use project resources and make network requests. It is not an isolated environment, unlike a page that you open from Files. Keep private data outside preview folders and review unfamiliar pages before opening them.
 - Also served: 3D models (`.glb`, `.gltf`).
 - Phone and tablet are only a width and a height. The page doesn't get touch, and it still says that it's a computer.
 - Pointing needs a mouse. With the keyboard alone you can't choose an element.
@@ -505,6 +505,24 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Newer versions of Codex than 0.144.4 weren't tried. The order in which rules of a company or of the user's own `deniedMcpServers` count together with ours isn't proved.
 - A switch counts from the next message. While subagents work, the agent that runs keeps what it had.
 - Seen in a headless Edge with made-up lists and with the engine in tests, not in the real window.
+
+## Files beside the chat
+- Only seen in a headless Edge, with a test server that sends the real rules in the place of the window. Still to check in the real WebView2, on GitHub's Windows runner:
+  - `http://doc.localhost` answers inside a frame: the page of a PDF, its script, fonts and WebAssembly, and a web page with its own style and pictures.
+  - `see_file` gives the bytes of a PDF, and the PDF is drawn.
+  - A frame has no `__TAURI_INTERNALS__`, and a call to `http://ipc.localhost` from a web page with scripts is refused.
+  - A web page whose script never ends leaves the window working, and is closed after about 12 seconds. This needs a frame with a process of its own (`http://run.localhost`). A PDF opened right after it still works.
+  - A film plays and jumps ahead from `http://doc.localhost/play/`, in parts.
+  - A link in a frame opens nothing by itself, and a page that sends itself elsewhere is closed.
+  - The same in a window with one chat (`chats.rs`).
+- Mac and Linux were never seen: the frames for PDF and web pages, sound and film there follow the source of wry and what WebKit documents. If a frame fails there, a sentence and the file's own program stand in its place after 25 seconds (PDF).
+- Linux plays what GStreamer has. A bare installation often misses H.264 and AAC, and then the player says that it can't play the file. A film over 150 MB doesn't play there, because WebKitGTK gets the whole file at once.
+- MKV and MOV play when what is in them is known to the web view. AVI never does. HEVC depends on the computer. A film whose picture isn't known gives only its sound, and says so.
+- A web page that is shown can't keep anything (`localStorage` forgets), can't start a download, and its forms do nothing. Files next to it count only for the kinds a web page needs, as in the browser tab.
+- With scripts and the internet both allowed, a page can send what it has to any `https:` site. With scripts alone every request is refused and it can't read other files, but no rule stops a browser from connecting to a site when a script asks for it. So a site can then learn that the page was opened, and the line above the page says so. Without scripts nothing goes out: measured in Edge with ten ways to try it (hints, refresh, frames).
+- A PDF that names Helvetica or Arial without bringing them is drawn with the letters of the computer. A Linux without such letters shows others.
+- A PDF over 150 MB and a web page over 20 MB don't show. Forms in a PDF show and can't be filled in. Its attachments and signatures aren't named.
+- Word and PowerPoint show their text, lists and tables: no pictures, charts, comments or layout. Sheets show 60,000 cells at most and no colours or merged cells. Old Office files, OpenDocument, and files with a password only get a sentence.
 
 ## Files in a message, and feedback
 - The beta skips HEIC decoding. The optional decoder has only seen test files. Real iPhone photos, live photos, bursts and HDR remain untested. Sending an unread attachment after its warning can still give the agent the original path.

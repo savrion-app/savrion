@@ -2,7 +2,8 @@ import { workDemo } from './demo-work'
 import type { Change, FileChange, Problem, Reply, Request, Task, TermInfo, TreeEntry, World } from './types'
 
 /// The files and the terminals of the recording. Like demo.ts it's never part of the real app.
-/// ?manyfiles has a folder with 100,000 files. ?noshell can't open a terminal.
+/// ?manyfiles has a folder with 100,000 files. ?noshell can't open a terminal. ?seefiles=<names> has files of other kinds in `files/`, which only the
+/// server of test/see.mjs can give. The names stand between commas.
 
 type File = FileChange & { diff: string }
 type Needs = { on: (k: string) => boolean; world: World; send: (...c: Change[]) => void; files: (t: Task) => File[]; path: (s: string) => string }
@@ -106,10 +107,12 @@ const SQL = `create table lessons (
 create index lessons_by_coach on lessons (coach, starts);
 `
 
+const SEEN = (new URLSearchParams(location.search).get('seefiles') ?? '').split(',').filter(Boolean).map((n) => 'files/' + n)
+
 export function panelDemo({ on, world, send, files, path }: Needs) {
   const own = new Map<string, string>(), extra = new Map<string, string[]>(), gone = new Map<string, Set<string>>(), watched = new Map<string, string>()
   const all = (t: Task) => {
-    const ch = files(t), l = new Set([...(t.works === 'alone' ? [] : LIST).map((x) => (on('long') ? path(x) : x)), ...ch.filter((f) => f.state !== 'removed').map((f) => f.path), ...(extra.get(t.id) ?? [])])
+    const ch = files(t), l = new Set([...SEEN, ...(t.works === 'alone' ? [] : LIST).map((x) => (on('long') ? path(x) : x)), ...ch.filter((f) => f.state !== 'removed').map((f) => f.path), ...(extra.get(t.id) ?? [])])
     for (const f of ch) if (f.state === 'removed') l.delete(f.path); else if (f.from) l.delete(f.from)
     for (const x of gone.get(t.id) ?? []) l.delete(x)
     return l
@@ -190,7 +193,7 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
     /// The agent or a command makes or deletes a file that Git doesn't count yet.
     touch: (title: string, p: string, away = false) => { const t = world.tasks.find((x) => x.title.startsWith(title))!; if (away) (gone.get(t.id) ?? gone.set(t.id, new Set()).get(t.id)!).add(p); else extra.set(t.id, [...(extra.get(t.id) ?? []), p]); look() },
     say: (data: string) => { for (const s of shells.values()) say(s, data) },
-    answer(r: Request, t?: Task): Reply | null {
+    answer(r: Request, t?: Task): Reply | Promise<Reply> | null {
       const did = work.answer(r, t)
       if (did) return did
       switch (r.cmd) {
@@ -208,6 +211,7 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
           if (gone.get(t!.id)?.has(p)) throw bad('This file isn’t there anymore.', p)
           return { is: 'text', text: text(t!, p) }
         }
+        case 'task.document': return fetch('/see/document/' + r.args.path).then(async (a) => { if (!a.ok) throw bad(await a.text()); return { is: 'text', text: await a.text() } })
         case 'term.open': {
           if (on('noshell')) throw bad('Savrion can’t open a terminal.', 'CreateProcess failed: 2')
           const info: TermInfo = { id: `sh${++n}`, task: t!.id, shell: r.args.runs ? 'Command Prompt' : 'PowerShell', cols: r.args.cols, rows: r.args.rows, alive: true, code: null, began: new Date().toISOString() }

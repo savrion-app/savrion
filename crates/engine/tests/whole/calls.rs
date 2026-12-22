@@ -867,6 +867,36 @@ async fn only_files_of_the_copy_can_be_read() {
             "{path}: {said:?}"
         );
     }
+
+    // A document to look at: read by the second program, by the same rules.
+    std::fs::write(copy.join("prices.csv"), "name,price\nSoap,13\n").unwrap();
+    std::fs::write(copy.join("broken.docx"), "not a document").unwrap();
+    std::fs::write(copy.join(".env.csv"), "KEY,sk_live_read0005").unwrap();
+    std::fs::write(outside.join("secret.csv"), "a,b").unwrap();
+    let show = |path: &str| Call::TaskDocument {
+        task: task.clone(),
+        path: path.into(),
+    };
+    let shown = text(w.ask(show("prices.csv")).await);
+    assert!(
+        shown.starts_with(r#"{"document":{"is":"sheets""#),
+        "{shown}"
+    );
+    assert!(shown.contains("Soap") && shown.ends_with(r#""more":false}"#));
+    let why = w.ask(show("broken.docx")).await.unwrap_err().text;
+    assert!(why.contains("damaged"), "{why}");
+    for path in [
+        "../outside/secret.csv",
+        "out/secret.csv",
+        ".env.csv",
+        "src",
+        "gone.docx",
+        "src/cart.js",
+        "",
+    ] {
+        let said = w.ask(show(path)).await;
+        assert!(said.is_err(), "{path}: {said:?}");
+    }
 }
 
 #[tokio::test]

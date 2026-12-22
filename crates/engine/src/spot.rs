@@ -494,6 +494,7 @@ pub fn refuses(e: &Engine, call: &Call) -> Option<Problem> {
             "The files of this task are somewhere else, so an agent here can't look at them. Ask in the chat.",
         ),
         TaskText { task, .. }
+        | TaskDocument { task, .. }
         | TaskWrite { task, .. }
         | TaskMake { task, .. }
         | TaskRename { task, .. }

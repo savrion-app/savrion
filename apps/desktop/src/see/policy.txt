@@ -1,0 +1,1 @@
+default-src 'none'; img-src {here} data: blob:{net}; media-src {here} data: blob:{net}; font-src {here} data:{net}; style-src {here} 'unsafe-inline'{net}; script-src {run}; worker-src {work}; connect-src {ask}; base-uri 'none'; form-action 'none'; webrtc 'block'; sandbox allow-scripts
