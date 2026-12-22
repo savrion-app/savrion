@@ -1,5 +1,5 @@
 import { shortcutLabel } from './command'
-import { bindings, bindingOf as keyOf, type Binding } from './theme'
+import { bindings, bindingOf as keyOf, type Binding, holds } from './theme'
 
 /// Only for the pages of Settings and the window with all shortcuts: fonts and keys.
 
@@ -28,6 +28,7 @@ const names: Record<string, string> = {
   'later': 'Put the task away until later',
   'archive': 'Archive the task',
   'last': 'Last used task',
+  'chats': 'Chat in the sidebar',
   'reopen': 'Open a closed chat again',
   'back': 'Back',
   'forward': 'Forward',
@@ -93,5 +94,8 @@ export function refused(s: Shortcut, k: string, platform = globalThis.navigator?
   if (strong || (s.where === 'box' && key === 'Enter') || (s.where === 'review' && key.length === 1)) return null
   return `Add ${shortcutLabel('Ctrl or Alt to it', platform)}`
 }
+/// What was pressed, as the keys of this shortcut. With one that is for nine numbers, any of them stands for all. Null: it had no number.
+export const asKeys = (s: Shortcut, k: string) => !s.k.includes(' to ') ? k : / [1-9]$/.test(k) ? `${k.slice(0, -1)}1 to ${k.slice(0, -1)}9` : null
 /// What else these keys do in the same place.
-export const sameKeys = (s: Shortcut) => { const k = keyOf(s.id); return k ? shortcuts.filter((o) => o !== s && keyOf(o.id) === k && (o.where === s.where || o.where === 'any' || s.where === 'any')) : [] }
+const first = (k: string) => k.split(' to ')[0]
+export const sameKeys = (s: Shortcut) => { const k = keyOf(s.id); return k ? shortcuts.filter((o) => o !== s && (holds(keyOf(o.id), first(k)) || holds(k, first(keyOf(o.id)))) && (o.where === s.where || o.where === 'any' || s.where === 'any')) : [] }

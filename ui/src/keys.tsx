@@ -3,9 +3,9 @@ import { appShortcut, toComposer } from './command'
 import { escStops } from './composer'
 import { keysOpen, undoLast } from './frame'
 import { openSearch, searchKeys } from './nav'
-import { aimed, archive, laterBox, pin } from './putaway'
-import { mine, shell } from './store'
-import { act, closeTop, type Detail, go, lastTask, layerOpen, nextTask, openTab, part, set, step, togglePanel, toggleSide, ui, view, zoom } from './ui'
+import { aimed, archive, chosen, laterBox, pin } from './putaway'
+import { mine, shell, world } from './store'
+import { act, closeTop, type Detail, go, lastTask, layerOpen, nextTask, openTab, openTask, part, set, step, togglePanel, toggleSide, ui, view, zoom } from './ui'
 
 const writing = (e: EventTarget | null) => e instanceof HTMLElement && e.matches('input,textarea') && (e as HTMLInputElement).value !== ''
 const parts = ['side', 'chat', 'box', 'panel']
@@ -47,6 +47,9 @@ function pressed(e: KeyboardEvent): boolean {
     // Where nothing can be found in the text, it finds a setting or a task.
     case 'f': { const s = document.querySelector<HTMLInputElement>('.set-find input'); if (act.find) act.find(); else if (s) { s.focus(); s.select() } else openSearch(); return true }
   }
+  // The chats in the sidebar from the top. On a French keyboard the numbers need Shift, so there the place of the key counts.
+  const n = c && !e.shiftKey && (/^Digit([1-9])$/.exec(e.code)?.[1] ?? /^[1-9]$/.exec(k)?.[0])
+  if (n) { const t = e.repeat ? undefined : world.tasks.get(chosen.order()[+n - 1]); if (t) openTask(t); return true }
   // Where this key has another sign on it, the place on the keyboard counts.
   if (c && !e.shiftKey && (k === '`' || e.code === 'Backquote') && 'task' in view()) { termKey(); return true }
   if (e.ctrlKey && e.altKey && k.toLowerCase() === 'b') { togglePanel(); return true }

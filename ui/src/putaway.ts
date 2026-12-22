@@ -45,7 +45,8 @@ export const putAway = (ts: Task[], later: LaterUntil, said: string) => each(ts,
 export const comeBack = (ts: Task[]) => each(ts.filter(shelved), (t) => (t.put.archived ? set.archive(t, false) : set.later(t, null)), 'back', before)
 
 /// What a key is about: the tasks you selected, the one that has the focus in a list, or else the one that is open.
-export const chosen = { all: (): Task[] => [] }
+/// `order`: the chats in the sidebar from the top, for Ctrl 1 to 9.
+export const chosen = { all: (): Task[] => [], order: (): Id[] => [] }
 export function aimed(): Task[] {
   const all = chosen.all(), el = document.activeElement?.closest<HTMLElement>('[data-key],[data-row]'), id = el?.dataset.key ?? el?.dataset.row, v = view()
   const t = (id && world.tasks.get(id)) || ('task' in v && v.task ? world.tasks.get(v.task) : undefined)

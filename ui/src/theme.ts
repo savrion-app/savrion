@@ -243,7 +243,7 @@ export type Binding = { id: string; k: string; where: Where; fixed?: boolean }
 const part = (name: string, where: Where, list: [id: string, k: string, fixed?: 1][]) => ({ name, list: list.map(([id, k, fixed]): Binding => ({ id, k, where: where === 'box' && !k.includes('Enter') ? 'any' : where, fixed: !!fixed })) })
 /// The one list of keys, in three columns. The names load with Settings in themeset.ts.
 export const bindings = [
-  [part('Anywhere', 'any', [['next', 'Ctrl J'], ['new', 'Ctrl N'], ['search', 'Ctrl K'], ['find', 'Ctrl F'], ['attach', 'Ctrl U'], ['undo', 'Ctrl Z', 1], ['rename', 'F2'], ['pin', 'Ctrl Shift P'], ['later', 'Ctrl Shift L'], ['archive', 'Ctrl Shift A'], ['last', 'Ctrl Tab'], ['reopen', 'Ctrl Shift T'], ['back', 'Alt ←'], ['forward', 'Alt →'], ['settings', 'Ctrl ,'], ['keys', 'Ctrl /']]),
+  [part('Anywhere', 'any', [['next', 'Ctrl J'], ['new', 'Ctrl N'], ['search', 'Ctrl K'], ['find', 'Ctrl F'], ['attach', 'Ctrl U'], ['undo', 'Ctrl Z', 1], ['rename', 'F2'], ['pin', 'Ctrl Shift P'], ['later', 'Ctrl Shift L'], ['archive', 'Ctrl Shift A'], ['last', 'Ctrl Tab'], ['chats', 'Ctrl 1 to Ctrl 9'], ['reopen', 'Ctrl Shift T'], ['back', 'Alt ←'], ['forward', 'Alt →'], ['settings', 'Ctrl ,'], ['keys', 'Ctrl /']]),
     part('When an agent asks', 'ask', [['answer', 'Alt 1 to Alt 4', 1], ['take', 'Enter', 1], ['other', '↑ or ↓', 1]])],
   [part('In a chat', 'box', [['send', 'Enter'], ['line', 'Shift Enter', 1], ['now', 'Ctrl Enter'], ['done', 'Alt Enter'], ['point', '@', 1], ['menu', '/', 1], ['stop', 'Esc', 1], ['mode', 'Alt M'], ['detail', 'Ctrl O'], ['mine', '↑', 1]]),
     part('Reviewing', 'review', [['read', 'E'], ['comment', 'C'], ['lines', 'Shift ↓', 1], ['next-file', 'J'], ['prev-file', 'K'], ['next-change', 'N'], ['prev-change', 'P'], ['next-comment', 'Shift N'], ['wrap', 'W'], ['send-back', 'S'], ['merge', 'Ctrl Shift M'], ['undo-merge', 'Z']])],
@@ -254,6 +254,8 @@ export const bindings = [
 const shortcuts = bindings.flat().flatMap((p) => p.list)
 export const bindingOf = (id: string) => settings.keys[id] ?? shortcuts.find((s) => s.id === id)!.k
 export const keyOf = (id: string) => shortcutLabel(bindingOf(id))
+/// Whether `k` is one of these keys. "Ctrl 1 to Ctrl 9" is one shortcut for nine of them, which change together.
+export const holds = (keys: string, k: string) => { const [a, b] = keys.split(' to '); return keys === k || (!!b && /\d$/.test(k) && k.slice(0, -1) === a.slice(0, -1) && k >= a && k <= b) }
 const names: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', ' ': 'Space', '-': '−', '=': '+' }
 /// What was pressed, as the words on the keys: "Ctrl Shift M". Empty while only Ctrl, Alt or Shift is down.
 export function pressedKeys(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey'>): string {
@@ -272,13 +274,13 @@ function translate(e: KeyboardEvent) {
     // In an empty box Enter takes the selected answer, and that stays so.
     || (s.where === 'box' && !!box && at.tagName === 'TEXTAREA' && ((at as HTMLTextAreaElement).value.trim() !== '' || !!box.querySelector('.chips')))
   const k = pressedKeys(e), all = k ? shortcuts.filter((s) => !s.fixed && works(s)) : []
-  const now = all.find((s) => settings.keys[s.id] === k)
-  if (!now && (!all.some((s) => s.k === k && s.id in settings.keys) || all.some((s) => s.k === k && !(s.id in settings.keys)))) return
+  const now = all.find((s) => s.id in settings.keys && holds(settings.keys[s.id], k))
+  if (!now && (!all.some((s) => holds(s.k, k) && s.id in settings.keys) || all.some((s) => holds(s.k, k) && !(s.id in settings.keys)))) return
   e.stopImmediatePropagation()
   // A freed Enter makes a new line and a freed letter types itself. The rest would reach the browser below the app.
   if (now || /^(Ctrl|Alt) |^F\d/.test(k)) e.preventDefault()
   if (now) {
-    const p = now.k.split(' '), key = p.at(-1)!, was = Object.entries(names).find(([, n]) => n === key && n !== '+')?.[0] ?? (key.length === 1 && !p.includes('Shift') ? key.toLowerCase() : key)
+    const range = now.k.includes(' to '), p = now.k.split(' to ')[0].split(' '), key = range ? k.at(-1)! : p.at(-1)!, was = Object.entries(names).find(([, n]) => n === key && n !== '+')?.[0] ?? (key.length === 1 && !p.includes('Shift') ? key.toLowerCase() : key)
     at.dispatchEvent(remapped(new KeyboardEvent('keydown', { key: was, ctrlKey: p.includes('Ctrl'), altKey: p.includes('Alt'), shiftKey: p.includes('Shift'), repeat: e.repeat, bubbles: true, cancelable: true })))
   }
 }

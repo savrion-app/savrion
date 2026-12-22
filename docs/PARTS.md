@@ -926,6 +926,7 @@ A screen of its own (`ui/src/plugins.tsx`, view `{ at: 'plugins', item? }`), nex
 
 ### Small everyday things of a chat
 - **Ctrl Shift T** (`reopenKey` in `windows.tsx`) goes through `shut` in local storage: chats that were archived, put away, or closed beside another or in their own window. Deleting has Undo, so it isn't in it.
+- **Ctrl 1 to 9**: `chosen.order` gives the chats as the sidebar has them, also when it's hidden. In `theme.ts` it's one shortcut with a range (`holds`), so all nine change together.
 
 ### Menus, small words and empty states
 `ui/src/kit/kit.tsx` (`Menu`, `groups`, `Empty`), `task-menu.tsx`, `side-project.tsx`, `menus.tsx` (right click), `frame.tsx` (`Toast`, `ToastSlot`), `ui.ts` (`say`, `unsay`, `unsayAs`), `ask.tsx` (`tell`).
