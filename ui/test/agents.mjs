@@ -37,10 +37,11 @@ await withEdge(async (p) => {
   console.log('ok where you pick it, one line says what can’t be kept safe, and a task starts with it')
 
   await open('ownagent'); await settings(); await press('[aria-label="More for Gemini"]'); await wait(100); await named('.menu .mi', 'Take it off'); await until(p, `!document.querySelector('[aria-label="Use Gemini"]')`, 'it is gone')
-  await open('noopencode&ownbad'); await settings(); assert.match(await more(), /OpenCode\s*Not on this computer\s*Get it/); assert.match(await more(), /Doesn’t work yet[\s\S]*didn’t answer\.\s*Check again/)
+  await open('noopencode&ownbad'); await settings(); assert.match(await more(), /OpenCode\s*Not on this computer\s*Get it/); assert.match(await more(), /Doesn’t work yet[\s\S]*didn’t answer\. Start it once in a terminal: there it says why\.\s*Copy command\s*Check again/)
   // Get it is the same for each: one line under it, with what to do.
   for (const [n, re] of [['OpenCode', /npm i -g opencode-ai@latest[\s\S]*its instructions[\s\S]*Copy[\s\S]*Check again/], ['Gemini CLI', /npm i -g @google\/gemini-cli[\s\S]*Copy[\s\S]*Check again/], ['Cursor CLI', /Its page says how[\s\S]*Open its page[\s\S]*Check again/]]) { await press(`[aria-label="Get ${n}"]`); await until(p, `document.querySelector('.agent-more.get')`, n); assert.match(await text('.agent-more.get'), re); await press(`[aria-label="Get ${n}"]`); await until(p, `!document.querySelector('.agent-more.get')`, n + ' closed') }
-  await press('[aria-label="Get OpenCode"]'); await snap('trouble')
+  await press('[aria-label="Get OpenCode"]')
+  await named('.agent-more.get .b', 'Check again'); await until(p, `/No change yet/.test(document.querySelector('.agent-more.get')?.innerText ?? '')`, 'what the check found'); await snap('trouble')
   for (const w of [1000, 480]) { await p.size(w, 800); await wait(300); assert.ok(await p.run(() => document.documentElement.scrollWidth <= innerWidth)); await snap(`trouble-${w}`) }
   console.log('ok one that isn’t there or doesn’t answer says how to go on')
   await p.size(1440, 900); await open('opencode&manymodels'); await menu(); await snap('many'); await p.run(() => document.querySelector('.model-f input').focus()); await p.type('model 299'); await until(p, `document.querySelectorAll('.model').length === 1`, 'one is left'); await p.key('Enter')

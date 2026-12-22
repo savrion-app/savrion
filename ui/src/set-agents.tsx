@@ -37,6 +37,8 @@ const asksText = (k: KnownAgent) => (k.asks === 'yes' ? 'Asks before each step' 
 function One({ a, check }: { a: AgentInfo; check: () => void }) {
   useSignal(agentPrefs.s)
   const [menu, setMenu] = useState<'model' | 'more' | null>(null), [wait, setWait] = useState(false), name = agentName(a.kind), { on, command, trouble } = a.acp!, own = command !== null
+  // It ran, but gave no reason that Savrion could read: often it waits for a sign-in or asks something first.
+  const mute = !!a.acp?.command && /^It (started, but|stopped right after)/.test(trouble ?? '')
   const ok = on && !trouble && isReady(a), again = async () => { setWait(true); await tell({ cmd: 'agents.check', args: {} }); setWait(false) }, cur = ok ? modelOf(a.kind, agentPrefs.model[a.kind] ?? null) ?? modelOf(a.kind, null) : undefined
   const turn = async (to: boolean) => { setWait(true); await tell({ cmd: 'agent.switch', args: { agent: a.kind, on: to } }); setWait(false) }
   const pick = (id: string) => {
@@ -55,7 +57,7 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
         {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[{ t: 'Check again', icon: 'refresh-cw', do: check }, ...(own ? [{ t: 'Copy its command', icon: 'copy' as const, do: () => copy(command) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span> : <span />}
       {a.found || own ? <Switch label={`Use ${name}`} on={on} set={(to) => void turn(to)} /> : <span />}</div>
     {wait ? null : on && a.signed_in === false ? <div className="agent-more"><span><SignHow a={a} /></span><B h={28} icon="refresh-cw" onClick={() => void again()}>Check again</B></div>
-      : on && !ok ? <div className="agent-more"><span>{trouble ?? howToSetUp(a)}</span><B h={28} icon="refresh-cw" onClick={() => void again()}>Check again</B></div>
+      : on && !ok ? <div className="agent-more way"><span>{trouble ?? howToSetUp(a)}{mute && ' Start it once in a terminal: there it says why.'}</span>{mute && <B h={28} icon="copy" title={a.acp!.command!} onClick={() => copy(a.acp!.command!)}>Copy command</B>}<B h={28} icon="refresh-cw" onClick={() => void again()}>Check again</B></div>
       : a.old && <div className="agent-more"><span>{name} {a.version} is older than what Savrion was tried with. Its own command to update is <code>{a.old}</code>.</span><UpdateIt a={a} h={28} /></div>}
   </>
 }
@@ -80,14 +82,21 @@ function Found({ k }: { k: KnownAgent }) {
   </>
 }
 
+/// Looks again, and says beside it how that went: the words at the top of the page are out of sight here.
+export function CheckB({ check }: { check: () => Promise<void> }) {
+  const [is, setIs] = useState<'' | 'on' | 'same'>(''), here = useRef(true)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
+  return <>{is === 'same' && <small role="status">No change yet</small>}<B h={28} icon="refresh-cw" off={is === 'on'} onClick={() => { setIs('on'); void check().finally(() => { if (here.current) setIs('same') }) }}>{is === 'on' ? 'Checking' : 'Check again'}</B></>
+}
+
 /// A curated agent that isn't on this computer. The same for each: Get it opens one line under it with what to do.
-function Missing({ k, check }: { k: Pick<KnownAgent, 'id' | 'name' | 'get' | 'link'>; check: () => void }) {
+function Missing({ k, check }: { k: Pick<KnownAgent, 'id' | 'name' | 'get' | 'link'>; check: () => Promise<void> }) {
   const [open, setOpen] = useState(false), page = () => shell()?.openUrl(k.link)
   return <><div className="agent ag one missing" data-known={k.id}>{k.id === 'opencode' ? <AgentLogo a="opencode" z={20} /> : <BrandLogo id={k.id} z={20} />}<span><b>{k.name}</b></span><span>Not on this computer</span>
     <B aria-expanded={open} aria-label={`Get ${k.name}`} onClick={() => setOpen(!open)}>Get it</B></div>
     {open && <div className="agent-more get">{k.get ? <><span>Paste <code>{k.get}</code> in a terminal, or follow <button type="button" className="a" onClick={page}>its instructions</button>.</span><B h={28} icon="copy" onClick={() => copy(k.get!)}>Copy</B></>
       : <><span>Its page says how to install it on this computer.</span><B h={28} icon="external-link" onClick={page}>Open its page</B></>}
-      <B h={28} icon="refresh-cw" title="When it’s installed" onClick={check}>Check again</B></div>}</>
+      <CheckB check={check} /></div>}</>
 }
 
 function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
@@ -126,7 +135,7 @@ function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
   </form></>
 }
 
-export function More({ check }: { check: () => void }) {
+export function More({ check }: { check: () => Promise<void> }) {
   const world = useWorld(), all = world.all.filter((a) => a.acp), [add, setAdd] = useState(false), [others, setOthers] = useState(false), [known, setKnown] = useState<KnownAgent[] | null>(null)
   // Looked for again whenever the list of agents changes, so also after Check again. It only looks on the disk.
   useEffect(() => { let live = true; ask({ cmd: 'agents.known', args: {} }).then((r) => { if (live && r.is === 'known') setKnown(r.agents) }, () => {}); return () => { live = false } }, [world.all])

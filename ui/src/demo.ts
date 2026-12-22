@@ -422,6 +422,8 @@ async function feed(t: Task, i: string, kind: 'text' | 'thinking' | 'output', te
 }
 const ended = Symbol('stopped')
 async function play(t: Task, text: string, f: string[], from?: Task['queue']) {
+  // ?mute: the agent takes the message and never answers.
+  if (on('mute')) { set(t, { state: 'working' }); return }
   const r: Run = { stop: false }; runs.set(t.id, r)
   const began = Date.now(), ok = () => { if (r.stop) throw ended }
   const say = async (x: string) => { const i = id('m'); await feed(t, i, 'text', x, r); ok(); ev(t, { type: 'message.agent', data: { id: i, text: x } }) }
