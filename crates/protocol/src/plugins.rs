@@ -89,7 +89,13 @@ pub struct Plug {
 
 /// A file that couldn't be read. Nothing of it is in the list.
 pub struct PlugTrouble { pub agent: AgentKind, pub file: String, pub why: String }
-pub struct PlugPage { pub plugs: Vec<Plug>, pub trouble: Vec<PlugTrouble> }
+pub struct PlugPage {
+    pub plugs: Vec<Plug>, pub trouble: Vec<PlugTrouble>,
+    /// Skills that come with Savrion, also when they were added.
+    pub ready: Vec<ReadySkill>,
+    /// What was added here of skills and plugins.
+    pub skills: Vec<SkillAdded>,
+}
 
 pub struct PlugName { pub name: String, /** This computer has a variable with this name. */ pub there: bool }
 /// Adding it with the agent's own command. `no`: why that doesn't work, and then the command is for the user.

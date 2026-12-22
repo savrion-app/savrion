@@ -48,6 +48,8 @@ pub use setup::*;
 
 mod plugins;
 pub use plugins::*;
+mod skills;
+pub use skills::*;
 
 mod prompt;
 pub use prompt::*;
@@ -989,6 +991,12 @@ pub enum Call {
     #[serde(rename = "plugins.remove")] PluginsRemove { id: String, project: Option<Id> },
     /// Brings back what `plugins.remove` took out last.
     #[serde(rename = "plugins.back")] PluginsBack { id: String, project: Option<Id> },
+    /// What would be added, before anything is. A link is read with https and only from the place it names. Nothing of it runs, and
+    /// no agent gets anything. The reply is `SkillPlan`.
+    #[serde(rename = "skills.look")] SkillsLook { from: SkillFrom },
+    /// Only after the user saw the plan with this `stamp`, or pressed Add on one of our own. `skills`: the names that were chosen.
+    /// `project`: only on in there. `plugins.remove` and `plugins.back` work for it too. The reply is `Plugins`.
+    #[serde(rename = "skills.add")] SkillsAdd { stamp: String, skills: Vec<String>, agents: Vec<AgentKind>, project: Option<Id> },
     /// What this project brings along: from its files only, nothing starts. The reply is `Brought`.
     #[serde(rename = "brought.read")] BroughtRead { project: Id },
     /// The user's answer, for these ids: yes or no. Refused when something in the project changed since `stamp`.
@@ -1078,6 +1086,7 @@ pub enum Reply {
     Plugins { page: PlugPage },
     Brings { brought: Brought },
     PluginPlan { plan: PlugPlan },
+    SkillPlan { plan: SkillPlan },
     /// How many chats and projects are new in the list.
     Brought { chats: u32, projects: u32 },
     /// `fresh`: every chat was looked through. Otherwise that still goes on: ask once more a little later.
