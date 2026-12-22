@@ -306,7 +306,7 @@ await withEdge(async (p) => {
     // A selection stays when its row is far out of view.
     const part = await p.run(() => { const n = [...document.querySelectorAll('.say p')].at(-1).firstChild, r = document.createRange(); r.selectNodeContents(n); getSelection().removeAllRanges(); getSelection().addRange(r); return getSelection().toString() })
     await wait(100); for (let i = 0; i < 12; i++) { await p.run(() => { document.querySelector('[data-chat]').scrollTop -= 1500 }); await wait(40) }
-    assert.equal(await p.run(() => getSelection().toString()), part); assert.ok(await p.run(() => [...document.querySelectorAll('.row')].some((r) => { const b = r.getBoundingClientRect(); return b.bottom > 100 && b.top < 600 })), 'the rows in view are there too')
+    assert.equal(await p.run(() => getSelection().toString()), part); await until(p, () => [...document.querySelectorAll('.row')].some((r) => { const b = r.getBoundingClientRect(); return b.bottom > 100 && b.top < 600 }), 'the rows in view are there too')
     await p.run(() => getSelection().removeAllRanges()); await wait(100); assert.ok((await p.run(() => document.querySelectorAll('.row').length)) < 60)
   })
   await test('both reading directions', async () => {

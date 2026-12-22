@@ -114,6 +114,6 @@ The GitHub steps have been tested with simulated responses. Live accounts still 
 
 The start no longer opens every chat file. On one busy Windows PC, the first start with 5,000 simulated chats and no chat index took a median of 24.7 s until the message box was ready. It now takes 4.7 s on the same PC, and 4.9 s with 5 chats. That PC was so busy that a start in 2.5 s, the goal, is not proven yet. See [Known limitations](../GAPS.md).
 
-The first start after updating from 0.1.0 takes longer, because Savrion makes a backup first. In one run on a GitHub test machine with 5,000 made-up chats, the backup took 17.8 s and the chats were listed after 20.3 s.
+The first start after updating from 0.1.0 takes longer, because Savrion makes a backup first. In two runs on GitHub test machines with 5,000 made-up chats, the backup took 18 to 29 s and the chats were listed after 20 to 31 s.
 
 [Known limitations](../GAPS.md) · [Common questions](faq.md)
