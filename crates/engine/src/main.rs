@@ -51,6 +51,7 @@ mod lost;
 mod many;
 mod moved;
 mod net;
+mod outside;
 mod own_agents;
 mod own_data;
 mod page;
@@ -66,6 +67,7 @@ mod resets;
 mod rules;
 mod schedule_clock;
 mod search;
+mod self_update;
 mod setup;
 mod spare;
 mod spot;
@@ -252,6 +254,8 @@ fn run(data: &Path) -> Result<(), String> {
         tokio::spawn(known::run(e.clone()));
         tokio::spawn(gitless::run(e.clone()));
         tokio::spawn(waits::run(e.clone()));
+        // First of all: an agent that an update left broken comes back before a task starts it.
+        self_update::start(&e);
         e.wake();
         tokio::spawn(auto::run(e.clone()));
         tokio::spawn(auto::ask(e.clone()));

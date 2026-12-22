@@ -189,6 +189,7 @@ impl Hub {
             // terminal don't come here: they go only to the windows that asked for them.
             Change::TaskFiles { task, .. } if !s.tasks.contains_key(task) => return,
             Change::TaskFiles { .. }
+            | Change::AgentsNew { .. }
             | Change::Cloning { .. }
             | Change::Tree { .. }
             | Change::FileAt { .. }

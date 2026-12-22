@@ -40,6 +40,7 @@ const More = part(() => import('./set-agents').then((m) => m.More))
 const Connections = part(() => import('./set-connections').then((m) => m.Connections))
 // A screen of its own beside your work, and here a page of the settings.
 const Plugins = part(() => import('./plugins').then((m) => m.Plugins))
+const AgentsNewRow = part(() => import('./agents-new').then((m) => m.AgentsNewRow))
 const CheckB = part(() => import('./set-agents').then((m) => m.CheckB))
 const RuleRow = part(() => import('./set-rules').then((m) => m.RuleRow))
 
@@ -201,6 +202,7 @@ function Agents() {
   return <div className="set-in">
     {good.length > 0 && <Block t="Ready to work" act={act}>
       {good.map((a) => <Mine key={a.kind} a={a} check={() => void check()} />)}
+      <AgentsNewRow />
     </Block>}
     {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} check={check} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
     <More check={check} />
@@ -219,7 +221,7 @@ type Nav = { page: Page; t: string; icon: ReactNode; gap?: boolean; finds?: [str
 const nav: Nav[] = [
   { page: 'general', t: 'General', icon: <Icon n="settings" z={18} />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Go on with work after a restart', 'continue resume crash update restart by itself again'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program'], ['Enter while an agent works', 'send message queue steer line up wait after step until done default'], ['Copies of the code', 'worktree disk space drive free storage folder size']] },
   { page: 'look', t: 'Appearance', icon: <PaletteIcon /> }, { page: 'keys', t: 'Shortcuts', icon: <Icon n="keyboard" z={18} /> },
-  { page: 'agents', t: 'Agents', icon: <Icon n="bot" z={18} />, gap: true },
+  { page: 'agents', t: 'Agents', icon: <Icon n="bot" z={18} />, gap: true, finds: [['Keep Claude Code and Codex up to date', 'automatic update upgrade newest version by itself']] },
   { page: 'computers', t: 'Computers', icon: <Icon n="monitor" z={18} />, finds: [['Other computers where tasks can run', 'ssh remote server machine host wsl linux ubuntu mac cloud add a computer key']] },
   { page: 'plugins', t: 'Plugins', icon: <Icon n="blocks" z={18} />, finds: [['Skills, MCP servers and plugins of your agents', 'mcp server skill plugin extension connector tools slash command add install switch off']] },
   { page: 'connections', t: 'Connections', icon: <Icon n="plug" />, finds: [['Pictures and voice for every agent', 'image generation make images openai openrouter elevenlabs api key speech text to speech tts service add'], ['Models of OpenRouter', 'openrouter api key models']] },
@@ -264,7 +266,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
     return () => { active = false }
   }, [searching])
   const finds = (x: Nav) => (x.finds ?? []).filter((y) => (hasSounds || y[0] !== 'Notification sounds') && [x.t, ...y].some((z) => z.toLowerCase().includes(f)))
-  const hits = (x: Nav) => (!hit ? 0 : x.page === 'look' ? hit.look.length : x.page === 'keys' ? hit.keys.length : x.page === 'agents' ? hit.agents.length : finds(x).length + (x.page === 'rules' ? hit.rules.length : 0))
+  const hits = (x: Nav) => (!hit ? 0 : x.page === 'look' ? hit.look.length : x.page === 'keys' ? hit.keys.length : x.page === 'agents' ? hit.agents.length + finds(x).length : finds(x).length + (x.page === 'rules' ? hit.rules.length : 0))
   const sum = hit ? nav.reduce((n, x) => n + hits(x), hit.projects.length) : 0
   const title = hit ? (sum ? `${count(sum, 'setting')} with “${q.trim()}”` : 'Settings') : page === 'layout' ? 'Appearance' : page === 'project' ? (p ? shownName(p.name) : 'Project') : `${nav.find((x) => x.page === page)!.t}${page === 'rules' && p ? ` for ${shownName(p.name)}` : ''}`
   const work = [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), few = every || work.length <= 6 ? work : work.filter((x, i) => i < 5 || (page === 'project' && x.id === project))

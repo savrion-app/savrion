@@ -520,6 +520,13 @@ test('your own checks are one quiet row of steps between the turns, with the wor
 })
 
 const { writes, plainly, brief, stepsOf, askedFor } = await load('plain.ts'), { StepLine } = await load('rowview.tsx')
+test('agents that were updated by themselves are said once', async () => {
+  const { news } = await load('agents-new.tsx'), at = (h) => `2026-12-22T${h}:00:00.000Z`, a = (agent, to, h) => ({ agent, updated: { from: '1.0.0', to, at: at(h) }, trouble: null })
+  const both = { on: true, agents: [a('claude', '2.1.355', '19'), a('codex', '0.179.0', '18')] }
+  assert.deepEqual(news(both, ''), { text: 'Claude Code is 2.1.355 and Codex is 0.179.0 now', at: at('19') })
+  assert.deepEqual(news(both, at('18')), { text: 'Claude Code is 2.1.355 now', at: at('19') })
+  assert.equal(news(both, at('19')), null); assert.equal(news({ on: true, agents: [{ agent: 'codex', updated: null, trouble: 'x' }] }, ''), null)
+})
 test('how an update of an agent went', async () => {
   const { went, behind } = await load('agent-update.tsx'), r = { before: '1.0', after: '1.1', ended: null, said: ' ok\n' }
   const cl = (version, ...names) => ({ kind: 'claude', version, old: null, models: names.map((name) => ({ id: name, name })) })

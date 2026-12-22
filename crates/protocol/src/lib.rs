@@ -345,8 +345,8 @@ pub struct AgentInfo {
     #[serde(default)] pub estimates: Vec<Estimate>,
     /// Claude only: there is an API key for it on this computer, which is paid per use. None: there isn't.
     #[serde(default)] #[ts(optional = nullable)] pub key: Option<AgentKey>,
-    /// This version is older than any that Savrion was tried with: the program's own command to update it. Savrion never
-    /// updates it by itself, only when the user clicks (`agent.update`). With `found` false: there is one, but so old that
+    /// This version is older than any that Savrion was tried with: the program's own command to update it. It runs
+    /// when the user clicks (`agent.update`), or by itself (`agents.new.read`). With `found` false: there is one, but so old that
     /// Savrion can't start it.
     #[serde(default)] #[ts(optional = nullable)] pub old: Option<String>,
     /// Only for an agent that speaks the Agent Client Protocol: OpenCode, and what the user added.
@@ -358,6 +358,16 @@ pub struct AgentInfo {
     /// In what a limit on use can be set for it: only what it really says.
     #[serde(default)] #[ts(as = "Option<Vec<CapUnit>>", optional)] pub counts: Vec<CapUnit>,
 }
+/// Agents that are updated by themselves. `agents`: only those with something to say.
+pub struct AgentsNew { pub on: bool, pub agents: Vec<AgentNew> }
+pub struct AgentNew {
+    pub agent: AgentKind,
+    /// The last time that worked.
+    pub updated: Option<AgentMoved>,
+    /// Why it isn't the newest now, in words for the user.
+    pub trouble: Option<String>,
+}
+pub struct AgentMoved { pub from: String, pub to: String, pub at: Time }
 /// `plan`: the user is signed in with a plan too. `used`: the key is what pays. Until the user chose (`chosen`), the plan
 /// goes first. `agent.key` chooses.
 #[derive(Copy, Eq)]
@@ -1077,10 +1087,14 @@ pub enum Call {
     /// Whether the API key on this computer pays for this agent, and not the plan. Holds for what starts from now on. The
     /// reply is `Agents`.
     #[serde(rename = "agent.key")] AgentKey { agent: AgentKind, used: bool },
-    /// Only on the user's click, after the window showed `command`: runs that, the agent's own way to update (`AgentInfo.old`).
+    /// On the user's click, after the window showed `command`: runs that, the agent's own way to update (`AgentInfo.old`).
     /// Another text than the engine knows is refused, and so is one while that agent works. A message that comes meanwhile
     /// waits. The reply is `AgentUpdated`, also when it didn't work.
     #[serde(rename = "agent.update")] AgentUpdate { agent: AgentKind, command: String },
+    /// Whether Claude Code and Codex are updated by themselves while nothing works with them, and how that went. On until the
+    /// user turns it off. The reply is `AgentsNew`. `Change::AgentsNew` follows when something of it changes.
+    #[serde(rename = "agents.new.read")] AgentsNewRead {},
+    #[serde(rename = "agents.new.set")] AgentsNewSet { on: bool },
     /// Ends that command and all it started, also halfway.
     #[serde(rename = "agent.update.stop")] AgentUpdateStop {},
     /// Only for OpenCode and what the user added: whether it can be used. Off: Savrion starts nothing of it. The reply is
@@ -1227,6 +1241,7 @@ pub enum Reply {
     Away { waits: bool },
     Awake { awake: Awake },
     Again { on: bool },
+    AgentsNew { new: AgentsNew },
     /// Tokens as in `Body::Usage`.
     Aside { text: String, #[ts(type = "number")] input: u64, #[ts(type = "number")] cached: u64, #[ts(type = "number")] output: u64 },
     Agents { agents: Vec<AgentInfo> },
@@ -1347,6 +1362,7 @@ pub enum Change {
     /// as soon as something else happens in the chat.
     Suggested { task: Id, text: String },
     Agents { agents: Vec<AgentInfo> },
+    AgentsNew { new: AgentsNew },
     /// The whole list, also when what is used changed.
     Caps { caps: Vec<Cap> },
     /// How far a `project.clone` is. `phase` is Git's own words, such as "Receiving objects". `percent`: when Git says it.
