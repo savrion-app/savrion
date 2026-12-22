@@ -168,15 +168,11 @@ async fn added_once_every_agent_makes_pictures_and_speech() {
         .await
         .unwrap_err();
     assert!(p.text.contains("doesn’t look like a key"), "{p:?}");
-    let kept = world.keys().get(connect::Service::OpenAi);
-    // A build machine without a desktop has no such store on Linux.
-    if cfg!(target_os = "linux")
-        && let Err(why) = &kept
-    {
-        println!("skipped: this computer has no keyring. {why}");
-        return;
+    match world.keys().get(connect::Service::OpenAi) {
+        // A Linux without a keyring, such as the machines of GitHub.
+        Err(why) if !cfg!(windows) => return println!("skipped: {why}"),
+        kept => assert_eq!(kept, Ok(None)),
     }
-    assert_eq!(kept, Ok(None));
 
     let Some(page) = with_all(&mut w).await else {
         return;

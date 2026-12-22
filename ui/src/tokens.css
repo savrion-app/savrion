@@ -2,7 +2,7 @@
 /* Design tokens: the one place for sizes, weights, space, corners, colours, shadow and motion.
    They come from the sidebar, which is the style anchor. A table of old values and what they map to is in
    notes/designs/claude/calm/README.md. New CSS uses these and no literal values.
-   Text is in rem (1rem is 1px at the normal text size, see scale() in ui.ts); space between things is in px. */
+   Text is in rem (1rem is 1px at the normal text size, see scale() in ui.ts; outside Windows show() in theme.ts sets it in px, for WebKit); space between things is in px. */
 /* Colours. Neutrals, from the deepest ground up:
    --bg window and sidebar ground   --p pane   --r raised fill (boxes, groups)   --h hover and selected   --f control fill
    --l hairline   --l2 strong hairline   --t text   --s secondary text   --d quiet text   --q faint text and disabled.

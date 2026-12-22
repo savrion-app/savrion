@@ -431,7 +431,8 @@ fn left(place: &Place, top: &str, file: &serde_json::Value) -> Vec<String> {
         ),
     ]
     .into_iter()
-    .filter_map(|(there, what)| there.then(|| what.to_string()))
+    .filter(|(there, _)| *there)
+    .map(|(_, what)| what.to_string())
     .collect()
 }
 

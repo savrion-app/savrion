@@ -51,23 +51,30 @@ jobs:
             ~/.cargo/registry/cache
             target
           key: rust-v2-${{ matrix.os }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
-      - name: Format
-        run: cargo fmt --all --check
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
       - run: npm --prefix ui ci --no-audit --no-fund
       - name: Build the interface before embedding it in the window
+        id: page
         run: npm --prefix ui run build
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # These run also when Lint fails, so that one round says everything. The job still ends red then.
       - name: Build the pretend programs for the tests
+        id: pretend
+        if: ${{ !cancelled() && steps.page.outcome == 'success' }}
         run: cargo build --workspace --examples --locked
       - name: Tests
+        if: ${{ !cancelled() && steps.pretend.outcome == 'success' }}
         run: cargo test --workspace --locked --no-fail-fast
       - name: The types for the interface are up to date
+        if: ${{ !cancelled() && steps.pretend.outcome == 'success' }}
         run: git ls-files --error-unmatch ui/src/protocol.ts && git diff --exit-code -- ui/src/protocol.ts
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: cargo fmt --all --check
 
   interface:
     name: Interface on ${{ matrix.os }}

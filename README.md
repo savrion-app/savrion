@@ -9,7 +9,7 @@
 Run Claude Code, Codex and about 35 other agents side by side in one calm app. Give each task its own copy of your project, then review and merge what you want to keep. Free and open source.</p>
 
 <p align="center">
-  <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.1/Savrion-0.1.1-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.1.1 beta for Windows x64"></a><br>
+  <a href="https://github.com/savrion-app/savrion/releases/download/v0.1.2/Savrion-0.1.2-setup.exe"><img src="docs/guide/download-windows.svg" width="304" height="42" alt="Download Savrion 0.1.2 beta for Windows x64"></a><br>
   <a href="#install">Mac and Linux (preview)</a> · <a href="docs/RELEASE-NOTES-0.1.1.md">Release notes</a> · <a href="docs/guide/start.md">First task guide</a> · <a href="docs/guide/faq.md">FAQ</a>
 </p>
 
@@ -67,13 +67,13 @@ Install the agents you want separately. [Setup steps per agent](docs/guide/agent
 | macOS 11 or newer, Apple Silicon or Intel | **Preview** | – |
 | Linux x64 | **Preview** | Ubuntu 24.04+ or Fedora 40+ (glibc 2.39), WebKitGTK 4.1 |
 
-Mac and Linux builds have passed automated checks on GitHub’s machines but haven’t been tried on a real Mac or Linux PC yet. Expect rough edges and please [report what you find](CONTRIBUTING.md).
+Mac and Linux builds were tested in a real window on GitHub’s Macs (Apple Silicon and Intel) and on Ubuntu, but nobody has reported on their own Mac or Linux PC yet. Expect rough edges and please [report what you find](CONTRIBUTING.md).
 
 Projects and Undo need Git 2.45 or newer. A first chat needs no folder or Git.
 
 ### Windows
 
-Download [Savrion-0.1.1-setup.exe](https://github.com/savrion-app/savrion/releases/download/v0.1.1/Savrion-0.1.1-setup.exe) and run it.
+Download [Savrion-0.1.2-setup.exe](https://github.com/savrion-app/savrion/releases/download/v0.1.2/Savrion-0.1.2-setup.exe) and run it.
 
 The installer has no Windows publisher signature yet, so SmartScreen may say **Windows protected your PC**. Choose **More info**, check the file name, then **Run anyway**. To check your copy first, see [Why does Windows say the publisher is unknown?](docs/guide/faq.md#why-does-windows-say-the-publisher-is-unknown)
 
@@ -104,7 +104,7 @@ If macOS says Savrion **is damaged**, don’t work around it. Delete the copy an
 Get one of these from the [latest release](https://github.com/savrion-app/savrion/releases/latest):
 
 - **AppImage** (`Savrion-linux-x64.AppImage`): one file, no install. Make it executable (`chmod +x`) and run it.
-- **.deb** (`savrion_0.1.1_amd64.deb`) for Ubuntu 24.04+ and Debian 13+: `sudo apt install ./savrion_0.1.1_amd64.deb`
+- **.deb** (`savrion_0.1.2_amd64.deb`) for Ubuntu 24.04+ and Debian 13+: `sudo apt install ./savrion_0.1.2_amd64.deb`
 - **.tar.gz** (`Savrion-linux-x64.tar.gz`): unpack anywhere and run `Savrion/savrion`.
 
 The AppImage and .tar.gz use the system’s WebKitGTK 4.1 and GTK 3:
