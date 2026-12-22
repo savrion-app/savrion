@@ -218,6 +218,8 @@ Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open b
 ## How much an agent may decide
 Full access is the default. Choose Ask me for individual approvals or Plan first to review a proposed plan before work begins. After approval, the task returns to its configured mode. Permissions have been tested with simulated requests and the pretend agent.
 
+Agents can't change Savrion's own files, such as the list of what may run without a question. This stops edits and commands that name those files in a recognisable way, not everything: a script that an agent made, a tool server, an agent that doesn't ask before it writes, and Codex with Full access in a Linux on this computer don't come by that check.
+
 - **Commands run with your permissions.** Automatic and saved rules use the command text and selected project files. They cannot isolate a program, determine everything it will run or prevent access to sensitive data. Use a separate environment for code you do not trust.
 - **Review permissions when a project changes.** Savrion can ask again when a recognised input changes. Related settings and dependencies may fall outside that check. Undoing removal of a rule is available until Savrion closes.
 - **Keep an independent backup.** Savrion tries to move files aside before a recognised deletion. It cannot recover every overwrite, indirect change, change by an external program, deletion outside the project or loss of Git history. Generated and ignored files have limited coverage.

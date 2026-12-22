@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::allow::{self, Judged, Offer};
+use crate::own_data;
 use crate::rules::Yes;
 
 #[derive(Default)]
@@ -68,6 +69,15 @@ impl Worker {
 
     /// Whether all of these go, are refused, or need the user. `steps` is one edit of several files, or one step.
     pub(super) fn decide(&mut self, ask: Id, helper: Option<Id>, steps: Vec<(Step, Place)>) {
+        let (agent, spot) = (self.e.plays(self.task.agent), self.task.spot.as_ref());
+        let refuses = |s: &Step| own_data::refuses(&self.e.data, &self.extra.copy, spot, agent, s);
+        // Before every setting. It follows links on this computer, and of a share it only looks up which computer that is.
+        if let Some(why) = steps.iter().find_map(|(s, _)| refuses(s)) {
+            return self.tell(In::Deny {
+                ask,
+                why: why.into(),
+            });
+        }
         let setting = self.task.setting;
         // What an automation wants to say on GitHub waits for the user, in every setting.
         if steps
