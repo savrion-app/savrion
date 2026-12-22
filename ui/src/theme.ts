@@ -161,9 +161,9 @@ const dayIon = '#6A4FE8'
 
 /// The grounds that text stands on, the same as in tokens.css, where the test compares them.
 export const grounds: Record<Skin, Record<'p' | 'bg' | 'r' | 'h' | 'qa' | 'f' | 't' | 's', string>> = {
-  dark: { p: '#131416', bg: '#0B0C0E', r: '#1C1D20', h: '#1E2023', qa: '#212327', f: '#2B2D32', t: '#EDEEF0', s: '#A8ABB2' },
+  dark: { p: '#131416', bg: '#0B0C0E', r: '#1C1D20', h: '#1E2023', qa: '#212327', f: '#2B2D32', t: '#EDEEF0', s: '#CDD0D6' },
   light: { p: '#FFFFFF', bg: '#F3F4F5', r: '#F3F4F5', h: '#E8E9EB', qa: '#F3F4F5', f: '#E6E7EA', t: '#16171A', s: '#4C5058' },
-  black: { p: '#050506', bg: '#000000', r: '#111214', h: '#151619', qa: '#17181B', f: '#222428', t: '#EDEEF0', s: '#A8ABB2' },
+  black: { p: '#050506', bg: '#000000', r: '#111214', h: '#151619', qa: '#17181B', f: '#222428', t: '#EDEEF0', s: '#CDD0D6' },
   nebula: { p: '#151122', bg: '#0C0916', r: '#211B34', h: '#241E39', qa: '#272140', f: '#31294D', t: '#EDEEF0', s: '#B1ABC4' },
   fjord: { p: '#0F1B22', bg: '#091217', r: '#182A33', h: '#1A2D37', qa: '#1C303A', f: '#243B47', t: '#EDEEF0', s: '#A9B7BF' },
   moss: { p: '#131A14', bg: '#0C110D', r: '#1E2920', h: '#202C23', qa: '#232F26', f: '#2B3A2F', t: '#EDEEF0', s: '#ABB6AD' },
