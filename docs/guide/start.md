@@ -6,7 +6,7 @@ Use a spare project without passwords, customer data or private keys. Open Savri
 
 You need Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. On Mac or Linux, follow the [install steps](../../README.md#install) instead.
 
-[Download Savrion 0.1.1 beta for Windows x64](https://github.com/savrion-app/savrion/releases/download/v0.1.1/Savrion-0.1.1-setup.exe). [Check the download](faq.md#why-does-windows-say-the-publisher-is-unknown) before opening `Savrion-0.1.1-setup.exe`. Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from **Start**.
+[Download Savrion 0.1.2 beta for Windows x64](https://github.com/savrion-app/savrion/releases/download/v0.1.2/Savrion-0.1.2-setup.exe). [Check the download](faq.md#why-does-windows-say-the-publisher-is-unknown) before opening `Savrion-0.1.2-setup.exe`. Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from **Start**.
 
 **Coming from 0.1.0?** [Read this before upgrading](what-changed.md).
 
