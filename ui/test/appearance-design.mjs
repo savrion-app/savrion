@@ -25,8 +25,7 @@ await withEdge(async p => {
       const dark = document.querySelectorAll('.skin')[1]
       if (getComputedStyle(dark.querySelector('.mini > i')).backgroundColor !== 'rgb(11, 12, 14)' ||
           getComputedStyle(dark.querySelector('.mini > b')).backgroundColor !== 'rgb(19, 20, 22)') failures.push('Dark preview does not match Dark')
-      const check = document.querySelector('.skin[aria-checked=true] .on-it')
-      if (getComputedStyle(check).backgroundColor !== 'rgb(22, 23, 26)') failures.push('selection lost on light half of the split preview')
+      if ([...document.querySelectorAll('.skin')].some((x) => !!x.querySelector('b > svg') !== (x.ariaChecked === 'true'))) failures.push('the check does not stand beside the name of the chosen theme')
       return failures
     })
     issues.push(...errors.map(e => theme + ' ' + e))

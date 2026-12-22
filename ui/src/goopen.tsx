@@ -3,7 +3,7 @@ import { giveBack } from './composer'
 import { going } from './going'
 import type { MenuItem } from './kit/kit'
 import type { Row } from './rows'
-import { busy } from './store'
+import { busy, world } from './store'
 import type { GoesOn, Task } from './types'
 import { openTask, say, speak } from './ui'
 
@@ -18,6 +18,8 @@ export async function branch(t: Task, upto: string | null, me?: Me) {
   const r = await tell({ cmd: 'task.branch', args: { task: t.id, upto } })
   if (r?.is !== 'task') return
   const n = r.task
+  // The reply can come a moment before the task itself. A task that nobody knows has no screen, so you'd land on New task.
+  world.tasks.has(n.id) || world.tasks.set(n.id, n)
   if (me) giveBack(n.id, me.text, me.files)
   openTask(n)
   speak(`This is the new chat. ${placed(n)}`)

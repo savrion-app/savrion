@@ -210,22 +210,24 @@ async fn a_double_click_and_a_second_window_use_one() {
     let _engine = start(&p, &codex.home);
     let (mut w, mut other) = (window(&p).await, window(&p).await);
     let offer = look(&mut w, "").await.0.unwrap();
-    // The same window twice, without waiting, and the other one at the same moment.
-    w.send(901, use_it(&offer)).await;
-    w.send(902, use_it(&offer)).await;
+    // Many presses at the same moment, in two windows. Whichever comes first uses it, and the others hear that.
+    let ids = 901..921;
+    for id in ids.clone() {
+        w.send(id, use_it(&offer)).await;
+    }
     let theirs = end(other.ask(use_it(&offer)).await).0;
-    w.until("both answers", |w| {
-        w.replies.contains_key(&901) && w.replies.contains_key(&902)
+    w.until("all answers", |w| {
+        ids.clone().all(|id| w.replies.contains_key(&id))
     })
     .await;
     let mut ends = vec![theirs];
-    for id in [901, 902] {
+    for id in ids {
         ends.push(end(w.replies.remove(&id).unwrap()).0);
     }
     let count = |e| ends.iter().filter(|x| **x == e).count();
     assert_eq!(
         (count(ResetEnd::Used), count(ResetEnd::Already)),
-        (1, 2),
+        (1, 20),
         "{ends:?}"
     );
     assert_eq!((codex.asked().len(), codex.left().len()), (1, 1));

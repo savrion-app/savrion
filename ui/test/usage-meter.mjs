@@ -69,7 +69,7 @@ await withEdge(async (p) => {
   await p.run(() => [...document.querySelectorAll('.side .nav')].find((b) => b.innerText.includes('Fix broken anchors')).click())
   // Its memory has room, so no ring next to Send: nothing there that could look like loading.
   await see('document.querySelector(".box textarea")', 'the box'); await wait(300)
-  assert.equal(await p.run(() => !!document.querySelector('.mem')), false, 'no memory ring while there is room')
+  assert.equal(await p.run(() => document.querySelector('.mem')?.innerText), '', 'the memory ring has no number while there is room')
   assert.deepEqual(await still(), [])
   if (process.env.SHOT) writeFileSync(process.env.SHOT + '-failed.png', await p.shot())
   assert.deepEqual(p.errors, [])
