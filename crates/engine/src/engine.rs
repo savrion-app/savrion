@@ -1417,7 +1417,12 @@ impl Engine {
                     && let Ok(line) = std::env::var("SAVRION_FAKE_OLD")
                 {
                     let new = std::fs::read_to_string(self.data.join("updated")).ok();
-                    stand_in.old = new.is_none().then_some(line);
+                    let newest = std::env::var("SAVRION_FAKE_NEWEST").ok();
+                    let still = match (&new, newest) {
+                        (Some(new), Some(newest)) => agents::update::newer(&newest, new.trim()),
+                        (new, _) => new.is_none(),
+                    };
+                    stand_in.old = still.then_some(line);
                     let new = new.map(|n| n.trim().to_owned());
                     stand_in.version = new.or(stand_in.version);
                 }

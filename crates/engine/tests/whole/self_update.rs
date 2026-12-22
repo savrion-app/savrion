@@ -29,8 +29,9 @@ const HOLLOW: &str = if cfg!(windows) {
 };
 
 struct Test {
-    p: Place,
+    // First, so that it ended before its folder goes.
     _engine: Engine,
+    p: Place,
 }
 
 impl Test {
@@ -211,7 +212,8 @@ async fn two_updates_never_run_at_once() {
         agent: AgentKind::Claude,
         command: GOOD.into(),
     };
-    assert!(w.ask(click).await.is_err());
+    let no = w.ask(click).await.unwrap_err();
+    assert!(no.text.contains("already being updated"), "{no:?}");
     // And Savrion doesn't leave in the middle of it.
     let stop = w.ask(Call::EngineStop {}).await.unwrap_err();
     assert!(stop.text.contains("is being updated"), "{stop:?}");

@@ -135,6 +135,8 @@ async fn update(e: &Arc<Engine>, agent: AgentKind, command: &str) -> Result<Repl
     let (ran, _) = change(e, agent, command, parts, false).await?;
     drop(running);
     let agents = e.check_agents().await;
+    // What Settings says about it may not be true anymore.
+    e.renews.look_now();
     let ended = ended(&ran);
     // As wide as a line can be, so nothing is folded.
     let said = terms::plain(&ran.output, (1000, 100));
@@ -174,7 +176,16 @@ pub async fn change(
 ) -> Result<(Ran, Back), Problem> {
     let _stays = job();
     let folder = copy_of(e, agent);
+    // A copy that couldn't be put back earlier can be the only one that works, so a new one never takes its place.
+    let lost = folder.exists() && settle(e, agent, true).await.is_err();
+    if lost && alone {
+        return Err(problem(
+            "The old version isn't back in its place yet.",
+            None,
+        ));
+    }
     let safe = match parts {
+        _ if lost => true,
         Some(parts) => {
             let work = move || before::keep(&folder, &parts).map_err(disk);
             match blocking(work).await {
