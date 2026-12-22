@@ -52,6 +52,8 @@ export interface Link {
   saveAs(name: string): Promise<string | null>
   /// A picture by the address it shows at, saved where the user picks. Gives the name it got. Null: they changed their mind.
   savePicture?(src: string): Promise<string | null>
+  /// A text such as a whole chat, saved where the user picks. `name`: what the window to save starts with. Gives the name it got. Null: they changed their mind.
+  saveText?(name: string, text: string): Promise<string | null>
   /// The browser tab of a task: what it should do, and what its page does. Not there: this system has no such tab.
   browser?(task: string, project: string, what: Do): Promise<unknown>
   onBrowser?(f: (h: Heard) => void): void
@@ -112,7 +114,7 @@ async function tauri(): Promise<Link> {
     newsSound: (kinds) => void invoke('news_sound', { kinds }),
     startup: () => invoke<boolean | null>('starts_with_windows'), setStartup: (on) => invoke('start_with_windows', { on }),
     appIcon: (pixels) => invoke('app_icon', pixels),
-    savePicture: (src) => invoke('save_picture', { src }),
+    savePicture: (src) => invoke('save_picture', { src }), saveText: (name, text) => invoke('save_text', { name, text }),
     saveAs: (name) => invoke<string | null>('plugin:dialog|save', { options: { defaultPath: name } }),
     // The embedded tab uses WebView2. Other systems follow the existing external-browser path.
     ...(/^Win/i.test(navigator.platform) ? {

@@ -918,6 +918,9 @@ A screen of its own (`ui/src/plugins.tsx`, view `{ at: 'plugins', item? }`), nex
 - **`/` menu:** the engine keeps the whole lists and gives the window them without what is off (`show_skills`).
 - Integration tests use isolated settings folders and simulated services. See `crates/agents/src/real_plugs.rs` and `crates/agents/tests/codex_more/plugs.rs`.
 
+### Small everyday things of a chat
+- **A whole chat as a file** (`chatfile.ts` makes the words, `savechat.ts` reads the chat and saves or copies it): it reads all parts from the engine itself, and says so when one can't be read, so a file never misses a piece quietly. `safe` in `chatfile.ts` takes out keys, tokens and passwords by how they look or what they're called (the engine already hides the values of `.env` files), writes the home folder as `~`, and leaves only the place in the project of a path in the task's folder or copy. The thinking of an agent and what commands printed don't go along. `save_text` in `apps/desktop/src/main.rs` opens the window of the system and writes only where the user picked. The recording has `savedTexts` for it, and `?nosave` for a user who cancels.
+
 ### Menus, small words and empty states
 `ui/src/kit/kit.tsx` (`Menu`, `groups`, `Empty`), `task-menu.tsx`, `side-project.tsx`, `menus.tsx` (right click), `frame.tsx` (`Toast`, `ToastSlot`), `ui.ts` (`say`, `unsay`, `unsayAs`), `ask.tsx` (`tell`).
 

@@ -308,6 +308,7 @@ function does(t: Task | undefined, words: string): Does[] {
       { id: 'does delete', names: ['delete'], t: deleteWord([t]), s: 'Delete this chat', icon: 'note' as const, do: () => remove([t]) },
       ...(t.seq > 0 && t.state !== 'merging' ? [{ id: 'does fork', names: ['fork', 'branch'], t: 'Continue in a new chat', s: 'This one stays as it is', icon: 'chat' as const, do: () => void branch(t, null) }] : []),
       ...(answer ? [{ id: 'does copy', names: ['copy'], t: 'Copy the last answer', s: 'To paste it somewhere else', icon: 'note' as const, do: () => copy(answer) }] : []),
+      ...(t.seq > 0 ? [{ id: 'does export', names: ['export'], t: 'Save the chat as a file', s: 'To read or share it anywhere', icon: 'note' as const, do: () => void import('./savechat').then((m) => m.saveChat(t)) }] : []),
       { id: 'does pin', names: ['pin'], t: allPinned([t]) ? 'Unpin' : 'Pin', s: allPinned([t]) ? 'Not on top anymore' : 'Keep this chat on top', icon: 'plus' as const, do: () => void pin([t]) },
       { id: 'does subs', names: ['agents', 'subagents', 'tasks'], t: 'Subagents', s: 'What works along in this chat', icon: 'memory' as const, do: () => { go({ at: 'chat', task: t.id }); showSubs(t.id) } },
     ] : []),

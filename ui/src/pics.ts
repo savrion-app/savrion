@@ -8,6 +8,7 @@ const windows = (p: string) => /^(?:[a-z]:[\\/]|\\\\)/i.test(p)
 const slash = (p: string) => windows(p) ? p.replace(/\\/g, '/') : p
 const root = (p: string) => slash(p).replace(/\/+$/, '')
 export const home = (folder: string) => { data ??= folder }
+export const dataFolder = () => data
 /// Use the engine's original spelling, including the leading backslashes of network shares.
 export const learn = (kept: string) => { const m = /^(.+)\/files\/[A-Za-z0-9]+\/[^/]+$/.exec(slash(kept)); if (m) data = kept.slice(0, m[1].length) }
 

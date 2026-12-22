@@ -55,6 +55,7 @@ export function taskItems(ts: Task[]): MenuItem[] {
       ...placeRow(t),
       ...(t.works === 'alone' && !t.folder ? [] : [{ t: t.works === 'folder' ? 'Show the folder in Explorer' : t.works === 'alone' ? 'Show its files in Explorer' : 'Show its copy in Explorer', icon: 'folder', do: () => void shell()?.showFolder({ task: t.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true })) } as const]),
       { t: 'Copy the title', icon: 'copy', do: () => copy(t.title) },
+      ...(t.seq > 0 ? [{ t: 'Copy the whole chat', icon: 'copy', do: () => void import('./savechat').then((m) => m.copyChat(t)) }, { t: 'Save the chat as a file…', icon: 'file-text', do: () => void import('./savechat').then((m) => m.saveChat(t)) }] as const : []),
     ],
     [{ t: deleteWord(ts), icon: 'trash', red: true, r: 'Del', do: () => remove(ts) }],
   )
