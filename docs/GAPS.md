@@ -410,6 +410,8 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - A branch of a chat without a folder gets a new folder. The old files stay where they were, and the agent is told where.
 - A branch doesn't take the pull request, the checks or running programs along.
 - Going on after a limit needs Savrion or its engine to run. With the computer asleep, it goes on when that wakes up.
+- Taking back an Undo in a copy: files that a command would have deleted outside the copy, and that the Undo brought back, stay there. An Undo that an older Savrion did in a copy has no snapshot after it, so taking that one back still goes over what changed since. When a renamed file changed in between, both names stay as they are now.
+- When an Undo in a copy can't be finished after a crash, for example because a file is open in another program, everything goes back to how it was and the chat says so. That is only tested for a crash, not for a file that is held.
 
 ## Title and panel of a chat
 These parts show only what the engine already reports. Click tests: `node test/task-frame.mjs` (demo `?full&donewhen`, `&pair`, `&clash`, `&folder`).

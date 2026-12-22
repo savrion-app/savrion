@@ -53,6 +53,7 @@ mod tabs;
 #[path = "../../src/time.rs"]
 mod time;
 mod updates;
+mod undone;
 mod window;
 
 use protocol::*;

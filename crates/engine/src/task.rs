@@ -48,6 +48,7 @@ mod shift;
 pub mod solve;
 mod subagents;
 pub use own_checks::{hide_env, hide_files};
+mod undone;
 
 /// Who answered when the user was away.
 pub(crate) const AWAY: &str = "away";
@@ -310,7 +311,15 @@ enum Done {
     /// The other chat is ready for going back, or for coming back.
     Back(Asker, Result<back::Prepared, Problem>),
     /// The files went along.
-    Followed(Option<Asker>, Result<Option<Undo>, Problem>),
+    /// With how they are after an Undo in a copy.
+    Followed(Option<Asker>, Result<Option<(Undo, String)>, Problem>),
+    /// What an Undo in a copy will do, and how the files were just before. Nothing changed yet.
+    Planned(
+        Asker,
+        String,
+        Option<Vec<String>>,
+        Result<(Undo, String), Problem>,
+    ),
     /// The code before this message of the user is given.
     Snapped(Id, Result<String, Problem>),
     /// The files of an answer that was taken back are as they were. With the paths that went back.
@@ -2412,6 +2421,7 @@ impl Worker {
                 // One can have started in the meantime.
                 self.e.terms.close_task(&self.e, &self.task.id);
             }
+            Done::Planned(to, from, files, plan) => self.planned(to, from, files, plan),
             Done::Removed(to, Ok(())) => {
                 lock(&self.e.extras).remove(&self.task.id);
                 lock(&self.e.differs).remove(&self.task.id);

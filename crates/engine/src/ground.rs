@@ -165,7 +165,7 @@ impl Ground {
                 };
                 if files.is_none() {
                     // What a command would have deleted outside the copy.
-                    let (back, left) = e.git.aside_back(&copy_desk(e, task), task, from, look)?;
+                    let (back, left) = outside(e, task, from, look)?;
                     undo.back.extend(back);
                     undo.left = left;
                 }
@@ -173,6 +173,16 @@ impl Ground {
             }
         }
     }
+}
+
+/// Brings back what a command of a task in a copy would have deleted outside that copy since `from`. `look`: only says what.
+pub fn outside(
+    e: &Engine,
+    task: &Id,
+    from: &str,
+    look: bool,
+) -> Result<(Vec<String>, Vec<LeftAlone>), Problem> {
+    e.git.aside_back(&copy_desk(e, task), task, from, look)
 }
 
 /// A copy as a place to move things away from. Nothing in the copy itself goes there: that has its snapshots.

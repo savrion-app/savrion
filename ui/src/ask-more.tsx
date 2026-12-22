@@ -1,11 +1,11 @@
 import { Menu } from './kit/kit'
 import { piece } from './part'
-import { tell } from './ask'
 import { showSubs } from './subagents-open'
 import { shownText } from './shown'
 import { Signal, sTrouble, trouble, useSignal, world } from './store'
 import type { Problem, Task } from './types'
 import { go } from './ui'
+import { undoWork } from './works'
 
 /// The parts of asking that only a chat, a question card or a stopped task need. Here, so that the first script stays small.
 
@@ -46,9 +46,9 @@ export function usePlanEdit(q: string): [PlanEdit, (f: (e: PlanEdit) => void) =>
 const Asker = piece(() => import('./subagents-planet').then((m) => m.Asker))
 /// Says which subagent asks, when it isn't the agent itself.
 export const AskedBy = ({ t }: { t: Task }) => t.asked_by ? <p className="asked-by"><Asker task={t.id} id={t.asked_by.helper} />Asked by the subagent <button type="button" className="link" onClick={() => { go({ at: 'chat', task: t.id }); showSubs(t.id, t.asked_by!.helper) }}>{shownText(t.asked_by.title || 'without a name')}</button></p> : null
-/// Asked before work is thrown away. Not for work in your own folder: that Undo looks first, and can be taken back.
+/// Asked before the files of a copy go back. It has an Undo too, and the chat keeps a line with the way back.
 export function UndoTurn({ task, commit, files, close }: { task: Task; commit: string; files: number; close: () => void }) {
   return <Menu className="confirm" label="Undo the files" close={close} head={<p>Put {files === 1 ? 'the file' : 'all files'} back as {files === 1 ? 'it was' : 'they were'} before this message? The chat stays.</p>}
-    items={[{ t: 'Put them back', icon: 'undo-2', do: () => void tell({ cmd: 'task.restore', args: { task: task.id, commit } }, 'The files are back as they were') }, { t: 'Keep them', icon: 'x' }]} />
+    items={[{ t: 'Put them back', icon: 'undo-2', do: () => undoWork(task, commit) }, { t: 'Keep them', icon: 'x' }]} />
 }
 

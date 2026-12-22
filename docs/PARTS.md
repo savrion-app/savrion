@@ -714,6 +714,12 @@ Calls and what the screen shows:
   task's part is out, later work of the user or another task in the same file stays. `undo.left` (`path`, `why`): not touched, and why.
   `undo.maybe`: files of those two that changed while a command ran that didn't name them, so it can also be what the user saved then.
   The chat gets `files.undone { undo, commit }`, and `task.undo { from: commit }` takes the Undo back. It works for a copy as well.
+- **Undo in a copy** (`task/undone.rs`, `git/src/swap.rs`): the button under an older answer, "Put the files back". The plan and `commit`,
+  a snapshot of its own (`Git::mark`), are saved in `Extra::going` before the first file changes, as for going back in a chat. So after a
+  crash the next start finishes it, also a file that was cut off, and writes the line once. Right after the line comes a `snapshot` of how the
+  files are then. Taking it back goes from that snapshot to `commit`, and only for files that are still as in the snapshot. What changed
+  since, also in a file that Git leaves out, stays and is in `undo.left`. An error halfway puts everything back to how it was. `task.restore`
+  still works for older windows, and the window doesn't use it anymore.
 - Changes panel: `task.files` and `task.diff` as before, and they show only what this task changed, not what was already there and not
   what the user or another task did. `FileChange::maybe`: it changed while a command ran that didn't name it, or while another task
   worked there, so it can also be theirs. Say so in a few words; don't hide it. A `path` can be a whole path (a file outside the folder that
