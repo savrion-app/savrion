@@ -16,7 +16,24 @@ import { waiting } from './queue'
 
 const OVER = 600
 /// Where you were in each task, also after a restart: the row at the top of the view and how far into it. None: at the end.
-const places = { all: keep.get<Record<string, [string, number]>>('places', {}), put(id: string, p: [string, number] | null) { if (JSON.stringify(this.all[id] ?? null) === JSON.stringify(p)) return; if (p) this.all[id] = p; else delete this.all[id]; keep.set('places', this.all) } }
+/// An older version of Review kept its own places under this name too. Those aren't rows, so they don't count here (`of`).
+const places = { all: keep.get<Record<string, [string, number]>>('places', {}), of(id: string) { const p = this.all[id]; return Array.isArray(p) ? p : null }, put(id: string, p: [string, number] | null) { if (JSON.stringify(this.all[id] ?? null) === JSON.stringify(p)) return; if (p) this.all[id] = p; else delete this.all[id]; keep.set('places', this.all) } }
+/// How a chat ended when you left it at its end: its last row, how high that was at the normal text size, your last
+/// message, for when that row became part of another, and the last event, because without a newer one nothing is new.
+/// Only of the newest 200, because nearly every chat is left at its end.
+type End = [last: string, high: number, mine: string | null, seq: number]
+const ends = { all: keep.get<Record<string, End>>('ends', {}), put(id: string, e: End | null) { if (JSON.stringify(this.all[id] ?? null) === JSON.stringify(e)) return; delete this.all[id]; if (e) this.all[id] = e; const l = Object.keys(this.all); if (l.length > 200) delete this.all[l[0]]; keep.set('ends', this.all) } }
+/// A message of yours can have another key after a restart, but its id stays.
+const nameOf = (r: Row) => (r.k === 'me' ? r.id : r.key)
+const lastEvent = (c: Chat) => c.events.at(-1)?.seq ?? 0
+/// The row after which something new can stand, and how much of that row you saw. None: nothing new, or it isn't read anymore.
+const newsOf = (e: End | undefined, chat: Chat): [string, number] | null => {
+  const l = chat.rows.list, last = l.at(-1); if (!e || !last || (lastEvent(chat) <= e[3] && !(last.k === 'say' && last.live))) return null
+  const r = l.findLast((x) => nameOf(x) === e[0]); if (r) return [r.key, e[1] * scale()]
+  const mine = l.findLast((x) => nameOf(x) === e[2]); return mine ? [mine.key, Infinity] : null
+}
+/// So much of what you knew already stands above what is new.
+const KNOWN = 60
 /// Chats opened since the start. Those remember their place themselves, to the pixel.
 const met = new WeakSet<Chat>()
 const guess = (r: Row): number => {
@@ -52,8 +69,8 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   // What waits stands below all of it, on your side.
   const later = waiting(task, chat), all: Row[] = later.length ? [...said, ...later] : said
   const [whole, setWhole] = useState(false), [pick, setPick] = useState<{ x: number; y: number; text: string } | null>(null)
-  const [want] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.all[here] ?? null; met.add(chat); return w })
-  const s = useRef({ want, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null, kept: null as HTMLElement | null, back: null as string | null }).current
+  const [{ want, news }] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.of(here), n = w || chat.view.top !== null ? null : newsOf(ends.all[here], chat); met.add(chat); return { want: w ?? (n && [n[0], 0] as [string, number]), news: n } })
+  const s = useRef({ want, news, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null, kept: null as HTMLElement | null, back: null as string | null }).current
   const h = chat.view.heights
 
   const sums = (from: number) => {
@@ -70,7 +87,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   }
   // Your own message always brings you to the end.
   const sent = chat.mine.at(-1)?.key
-  if (sent && sent !== s.sent && !s.stick) { s.jump = Math.max(0, end() - s.vh - s.top); s.stick = true; s.busy = false; s.want = null }
+  if (sent && sent !== s.sent && !s.stick) { s.jump = Math.max(0, end() - s.vh - s.top); s.stick = true; s.busy = false; s.want = s.news = null }
   s.sent = sent ?? s.sent
   {
     // Where does the list differ from the last time? Almost always only at its end.
@@ -102,6 +119,15 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     s.most = tall - s.vh
     if (!s.adj && Math.abs(b.scrollTop - s.top) > 1) { b.scrollTop = s.top; s.mine = b.scrollTop }
   }
+  // You left the chat at its end and more was said since: it opens where that begins, once the real heights are known.
+  // When all of it fits in the view, the chat stands at its end as usual. Gives whether it moved.
+  const land = () => {
+    if (!s.news) return false
+    const [key, saw] = s.news, i = s.keys.indexOf(key), y = Math.max(0, s.pre[i] + Math.min(saw, h.get(key) ?? 0) - KNOWN * scale())
+    if (i >= 0 && Math.abs(y - s.top) > 1) { s.top = y; s.back = key; return true }
+    s.news = null; s.stick = i < 0 || y >= end() - s.vh - 1
+    return false
+  }
   const measure = () => {
     // Back at your place it counts from the row it was kept with, until the real heights are known: with guesses another row can seem to be there.
     const was = s.back === null ? -1 : s.keys.indexOf(s.back), anchor = was >= 0 ? was : find(s.top), off = s.top - s.pre[anchor]
@@ -112,8 +138,9 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       if (r && Math.abs((h.get(r.key) ?? -1) - x) > .01) { h.set(r.key, x); if (low < 0 || i < low) low = i }
     }
     if (low >= 0) { sums(low); if (!s.stick) s.top = s.pre[anchor] + off } else s.back = null
+    const moved = low < 0 && land()
     place()
-    return range()
+    return range() || moved
   }
   const marks = () => {
     // The message that the top of the view belongs to, unless the next one is already coming into view.
@@ -163,8 +190,12 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       if (latest.current.measure()) flushSync(again); else { latest.current.glide(); latest.current.marks(); latest.current.keep() }
     })
     ro.observe(b); ro.observe(win.current!)
+    // At another text size this list goes, and by then the new size counts already.
+    const drawn = scale()
     const save = () => {
       if (s.want) return
+      const l = chat.rows.list, last = l.at(-1), mine = l.findLast((r) => r.k === 'me')
+      ends.put(here, s.stick && last ? [nameOf(last), Math.round((h.get(last.key) ?? 0) / drawn), mine ? nameOf(mine) : null, lastEvent(chat)] : null)
       let at = find(s.top)
       // The name of a message that you sent since the start isn't known anymore after a restart, so the place counts from the row above it.
       while (at > 0 && /^(p\d|q)/.test(s.keys[at])) at--
@@ -180,7 +211,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       if (Math.abs(b.scrollTop - s.mine) < 1) { s.mine = -1; return }
       // The page was shorter for a moment, so the browser moved it, not you. Anything else is you, or a screen reader.
       if (s.stick && !hand.up() && performance.now() - s.lowAt < 150 && b.scrollTop >= s.low - 1) { latest.current.place(); return }
-      s.busy = true; s.back = null
+      s.busy = true; s.back = s.news = null
       const was = s.top
       s.top = b.scrollTop + s.adj
       // Any move up lets go of the end, also a small one while text arrives.
@@ -193,7 +224,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     if (s.top < 2000) void chat.loadOlder()
     return () => { hand.off(); s.way.stop(); ro.disconnect(); for (const k of ['wheel', 'pointerdown', 'touchmove', 'keydown'] as const) b.removeEventListener(k, away); b.removeEventListener('focusin', focus); b.removeEventListener('scroll', on); b.removeEventListener('scrollend', settle); removeEventListener('pagehide', save); save(); chat.view.top = s.stick ? null : s.top }
   }, [])
-  const to = (y: number, stick = false) => { s.busy = false; s.back = null; s.jump = stick && !s.stick ? Math.max(0, end() - s.vh - s.top) : 0; s.stick = stick; s.top = Math.max(0, y); if (latest.current.range()) flushSync(again); latest.current.place(); latest.current.glide(); latest.current.marks() }
+  const to = (y: number, stick = false) => { s.busy = false; s.back = s.news = null; s.jump = stick && !s.stick ? Math.max(0, end() - s.vh - s.top) : 0; s.stick = stick; s.top = Math.max(0, y); if (latest.current.range()) flushSync(again); latest.current.place(); latest.current.glide(); latest.current.marks() }
   // Opening something keeps its first line in place, also at the end of the chat.
   const openAt = useRef((f: () => void) => { if (s.stick) { s.held = true; s.stick = false } s.opened++; f(); again() }).current
   const { on } = useCol(), active = useRef(on); active.current = on
@@ -205,7 +236,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     if (!x || x.task !== task.id || chat.helper) return
     const at = rowAt(chat, x.seq)
     if (!at) { if (chat.more) void chat.loadOlder(); else spot.it = null; return }
-    spot.it = null; s.want = null
+    spot.it = null; s.want = s.news = null
     if (at.open && !chat.open.get(at.open)) openAt(() => chat.open.set(at.open!, true))
     to(s.pre[at.row] - 60)
     const key = all[at.row]?.key

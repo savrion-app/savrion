@@ -320,14 +320,14 @@ async fn a_slow_one_can_be_stopped() {
 
 struct Two {
     line: Mutex<Result<Line, String>>,
-    spent: Mutex<Vec<f64>>,
+    spent: Mutex<Vec<Option<f64>>>,
 }
 
 impl Rules for Two {
     fn line(&self) -> Result<Line, String> {
         self.line.lock().unwrap().clone()
     }
-    fn spent(&self, usd: f64) {
+    fn spent(&self, usd: Option<f64>) {
         self.spent.lock().unwrap().push(usd);
     }
 }
@@ -388,7 +388,10 @@ async fn an_agent_uses_openrouter_without_the_key() {
         s.heard().last().unwrap().body,
         serde_json::from_str::<Value>(&body).unwrap()
     );
-    assert_eq!(*two.spent.lock().unwrap(), [0.01, 0.03, 0.02, 0.01]);
+    assert_eq!(
+        *two.spent.lock().unwrap(),
+        [0.01, 0.03, 0.02, 0.01].map(Some)
+    );
 
     // Strangers: no word, a wrong one, a website, another name for this computer, and what isn't for a model.
     let before = s.heard().len();
@@ -487,6 +490,82 @@ async fn a_request_ends_with_the_agent() {
     drop(to);
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     drop(gate);
+}
+
+/// Codex hangs up as soon as it has the last event, and the price is in that one. What it cost counts once all the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_price_counts_when_the_agent_hangs_up_at_once() {
+    let s = Services::start();
+    for late in [0, 5, 50, 300] {
+        let two = Arc::new(Two {
+            line: Mutex::new(Ok(line(&s, Service::OpenRouter))),
+            spent: Mutex::default(),
+        });
+        let gate = Gate::open(two.clone()).await.unwrap();
+        let pass = gate.pass().unwrap();
+        let model = format!("late {late}");
+        let body = json!({ "model": model, "stream": true }).to_string();
+        for _ in 0..20 {
+            let mut to = TcpStream::connect(pass.address.strip_prefix("http://").unwrap())
+                .await
+                .unwrap();
+            let path = "/api/v1/responses";
+            to.write_all(post(path, &pass.address, &pass.word, "", &body).as_bytes())
+                .await
+                .unwrap();
+            let (mut all, mut part) = (vec![], [0; 4096]);
+            while !String::from_utf8_lossy(&all).contains("\"cost\":0.02") {
+                let n = to.read(&mut part).await.unwrap();
+                assert!(n > 0, "it ended too early");
+                all.extend_from_slice(&part[..n]);
+            }
+            drop(to);
+        }
+        // Longer than the service stays open, so one that counts twice shows too.
+        tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+        assert_eq!(*two.spent.lock().unwrap(), [Some(0.02); 20], "{late} ms");
+    }
+}
+
+/// Nobody knows what these cost. That is told too, and only for what can have cost something.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_without_a_price_is_told_as_one() {
+    let s = Services::start();
+    let two = Arc::new(Two {
+        line: Mutex::new(Ok(line(&s, Service::OpenRouter))),
+        spent: Mutex::default(),
+    });
+    let gate = Gate::open(two.clone()).await.unwrap();
+    let pass = gate.pass().unwrap();
+    let ask = |model: &str| {
+        let body = json!({ "model": model, "stream": true }).to_string();
+        let path = "/api/v1/chat/completions";
+        post(path, &pass.address, &pass.word, "", &body)
+    };
+    let told = || std::mem::take(&mut *two.spent.lock().unwrap());
+    send(&pass.address, ask("no price")).await;
+    assert_eq!(told(), [None]);
+    // A no, and what only looks.
+    for model in ["busy", "down", "refused", "no credit"] {
+        send(&pass.address, ask(model)).await;
+    }
+    let models = ask("").replacen("POST /api/v1/chat/completions", "GET /api/v1/models", 1);
+    assert!(send(&pass.address, models).await.contains("glm"));
+    assert!(told().is_empty());
+    // The agent stops it halfway, and before the first word.
+    for (model, words) in [("endless", true), ("slow", false)] {
+        let mut to = TcpStream::connect(pass.address.strip_prefix("http://").unwrap())
+            .await
+            .unwrap();
+        to.write_all(ask(model).as_bytes()).await.unwrap();
+        if words {
+            assert!(to.read(&mut [0; 512]).await.unwrap() > 0);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        drop(to);
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        assert_eq!(told(), [None], "{model}");
+    }
 }
 
 /// What a program of the user can read of another one: its arguments and its environment. The key isn't in there.

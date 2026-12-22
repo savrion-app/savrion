@@ -1,15 +1,21 @@
-import { createElement, type ReactNode } from 'react'
+import { createElement, type ReactNode, useState } from 'react'
 import type { Opened } from './panel'
 import { part, piece } from './part'
 import type { Chat } from './store'
 import type { Task } from './types'
-import { medium, panelWidth, tabs } from './ui'
+import { medium, panelWidth, SOON, tabs } from './ui'
 
 /// What the first script knows of a chat: where its pieces are, not what is in them. The chat itself (chat.tsx), what reads
 /// the panel's files (panel.tsx) and the Markdown (md.tsx) come in files of their own. A chat waits for them before it is
 /// drawn (`pieces` in main.tsx). Import those three from here or with `part`, or they are back in the first script.
 
 type P = { task: Task; chat: Chat }
+/// Grey lines where the words of a chat will be, once it takes longer than a moment. First its files can be missing, then what was said:
+/// each has its own place for this, and all of them count from the press, so that it neither blinks in between nor shows in a quick chat.
+export function Ghosts({ chat }: { chat?: Chat }) {
+  const [wait] = useState(() => (chat ? SOON - (chat.asked ? performance.now() - chat.asked : 0) : 0))
+  return createElement('div', { className: 'ghosts', role: 'img', 'aria-label': 'Loading', style: { animationDelay: `${Math.round(wait)}ms` } }, [0, 1, 2].map((i) => createElement('i', { key: i })))
+}
 // What chat.tsx and its rows need is asked for with it, instead of after it is read.
 export const ChatView = part<{ id: string }>(() => { for (const f of [import('./md'), import('./panel'), import('./kit/more'), import('./rows-read'), import('./pictures'), import('./subagents-open'), import('./pics'), import('./rowview')]) f.catch(() => {}); return import('./chat').then((m) => m.ChatView) })
 export const colours = { read: () => import('./md').then((m) => m.colours.read()) }

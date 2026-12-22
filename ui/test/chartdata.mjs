@@ -36,6 +36,17 @@ test('words and a table say the same as the picture', () => {
   assert.match(c.inWords(read({ ...week, title: 'Visits' })), /^Bar chart: Visits\. From Mon to Tue\. A: highest 2 at Tue, lowest 1 at Mon\.$/)
   assert.equal(c.asMarkdown(read({ ...week, labels: ['a|b', '[x](https://evil.dev)'] })), '|  | A |\n|---|--:|\n| a\\|b | 1 |\n| \\[x\\](https://evil.dev) | 2 |')
 })
+test('a very large table shows its first part and says so, and Copy has everything', () => {
+  const big = (rows, cols, type = 'line') => read({ type, labels: Array.from({ length: rows }, (_, i) => `r${i}`), series: Array.from({ length: cols }, (_, j) => ({ name: `s${j}`, values: Array.from({ length: rows }, (_, i) => (i + j) % 10) })) })
+  const cells = (x) => { const f = c.fits(x).c; return [f.labels.length, f.series.length, ...new Set(f.series.map((s) => s.values.length))] }
+  const all = big(2000, 50); assert.deepEqual(cells(all), [200, 20, 200]); assert.equal(c.fits(all).left, 'This shows the first 200 of 2,000 rows and 20 of 50 series. Copy the numbers to get all of them.')
+  assert.equal(c.fits(big(2000, 1)).left, 'This shows the first 500 of 2,000 rows. Copy the numbers to get all of them.'); assert.equal(c.fits(big(5, 30)).left, 'This shows the first 20 of 30 series. Copy the numbers to get all of them.')
+  // A year of days, and what people make by hand, is whole.
+  for (const [r, k] of [[366, 3], [12, 20], [500, 8]]) { const x = big(r, k); assert.equal(c.fits(x).c, x); assert.equal(c.fits(x).left, '') }
+  const t = performance.now(), copied = c.asMarkdown(all).split('\n'); assert.equal(copied.length, 2002); assert.ok(copied.at(-1).startsWith('| r1999 | 9 | 0 |') && copied.at(-1).endsWith('| 8 |')); const ms = performance.now() - t; assert.ok(ms < 1500, `Copy is there at once: ${Math.round(ms)} ms`)
+  // The shares stay those of the whole.
+  const parts = read({ type: 'share', labels: Array(1000).fill('a'), values: Array(1000).fill(1) }); assert.equal(c.rows(c.fits(parts).c, false, parts)[1].at(-1), '<1%')
+})
 test('only blocks that ask for it are drawn', () => {
   assert.deepEqual(['chart', 'visual', 'visual 420', 'SVG'].map(k.kindOf), ['chart', 'visual', 'visual', 'visual'])
   assert.deepEqual(['', 'html', 'json', 'svg title="logo.svg"', 'svg:logo.svg', 'chart.js', 'visuals'].map(k.kindOf), Array(7).fill(null))

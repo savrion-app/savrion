@@ -1,8 +1,9 @@
+import { useLayoutEffect, useState } from 'react'
 import { base, dir } from './kit/kit'
 import type { Naming } from './fileacts'
 import { fold } from './nav'
 import { ask, hears, Signal, world } from './store'
-import type { FileChange, Id, Problem, TreeEntry } from './types'
+import type { Change, FileAt, FileChange, Id, Problem, TreeEntry } from './types'
 
 /// What the Files part knows of a task's copy. A folder is read when you open it, and from then on the engine says when it
 /// changes. Nothing here draws.
@@ -92,6 +93,22 @@ export class Tree {
 const trees = new Map<Id, Tree>()
 export const treeOf = (id: Id) => { for (const k of trees.keys()) if (world.ready && !world.tasks.has(k)) trees.delete(k); return trees.get(id) ?? trees.set(id, new Tree(id)).get(id)! }
 hears.add((c) => { if (!c) for (const t of trees.values()) t.again(); else if (c.is === 'tree') trees.get(c.task)?.heard(c.folder, c.entries) })
+
+/// The file that is shown: its bytes, and `n`, which grows each time something wrote it again, also at the same size and while its
+/// folder is closed. Null: the engine can't look at this one.
+export function useFileAt(task: Id, path: string): { n: number; size: number | null } | null {
+  const [s, set] = useState<{ n: number; size: number | null } | null>({ n: 0, size: null })
+  // Before the viewer asks for the file itself, so that nothing written after that goes unnoticed.
+  useLayoutEffect(() => {
+    let on = true, had: string | undefined
+    const is = (at: FileAt | null) => { const k = at ? `${at.time} ${at.size}` : '', more = had !== undefined && k !== had ? 1 : 0; had = k; if (on) set((s) => ({ n: (s?.n ?? 0) + more, size: at?.size ?? null })) }
+    const begin = () => void ask({ cmd: 'task.file.watch', args: { task, path } }).then((r) => { if (r.is === 'file_at') is(r.at) }, () => { if (on) set(null) })
+    const f = (c: Change | null) => { if (!c) begin(); else if (c.is === 'file_at' && c.task === task && c.path === path) is(c.at) }
+    hears.add(f); begin()
+    return () => { on = false; hears.delete(f); void ask({ cmd: 'task.file.close', args: { task, path } }).catch(() => {}) }
+  }, [task, path])
+  return s
+}
 
 export function rowsOf(t: Pick<Tree, 'dirs' | 'bad' | 'open'>): Row[] {
   const out: Row[] = []

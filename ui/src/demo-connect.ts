@@ -1,7 +1,8 @@
 import type { MadeOf, ConnectChoice, Connection, Connections, ConnectService, Event, Problem, Question, Reply, Request, Step, StepKind, Task } from './types'
 
 /// Connections in the recording. Without anything none is added yet, and any key works but "wrong". ?connected: all three are there,
-/// with a chat that has a picture and speech in it (with ?full). ?connecttrouble: one of them has no credit left. ?slowkey: a
+/// with a chat that has a picture and speech in it (with ?full). ?connecttrouble: one of them has no credit left. ?noprice: some requests
+/// didn't say what they cost. ?slowkey: a
 /// service that takes its time. ?making: a chat in which three pictures and a sound are being made. With ?makingends they come one
 /// after another, the first after six seconds, with ?makingfails they don't, and with ?makingcut Savrion had closed before that. ?makingfour: four pictures instead.
 type Say = {
@@ -17,7 +18,7 @@ const models: ConnectChoice[] = ['Anthropic: Claude Opus 5.6', 'OpenAI: GPT-6.1'
 
 export function connectDemo({ on, wait }: { on: (k: string) => boolean; wait: (ms: number) => Promise<void> }) {
   const no = (text: string): never => { throw { kind: 'other', text, detail: null } satisfies Problem }
-  const start = (service: ConnectService): Connection => ({ service, since: null, trouble: null, left: null, choice: null, limit: null, spent: 0, credits: service === 'elevenlabs', about: service === 'openai' })
+  const start = (service: ConnectService): Connection => ({ service, since: null, trouble: null, left: null, choice: null, limit: null, spent: 0, unpriced: 0, credits: service === 'elevenlabs', about: service === 'openai' })
   const all: Connections = { list: (['openai', 'openrouter', 'elevenlabs'] as const).map(start), pictures: null, place: 'Windows Credential Manager', agents: ['OpenCode', 'Codex'], models: [] }
   const of = (s: ConnectService) => all.list.find((c) => c.service === s)!
   const tidy = () => { const can = all.list.filter((c) => c.since && c.service !== 'elevenlabs').map((c) => c.service); if (!all.pictures || !can.includes(all.pictures)) all.pictures = can[0] ?? null }
@@ -26,7 +27,7 @@ export function connectDemo({ on, wait }: { on: (k: string) => boolean; wait: (m
     if (s === 'openrouter') all.models = models.slice(0, 8).map((m) => ({ ...m, name: `${m.name.split(': ')[1]} (OpenRouter)` }))
     tidy()
   }
-  if (on('connected') || on('connecttrouble')) { for (const c of all.list) add(c.service); of('openai').spent = 1.284; of('openrouter').spent = 3.4; of('elevenlabs').spent = 2140; of('openrouter').limit = { amount: 20, per: 'month' } }
+  if (on('connected') || on('connecttrouble')) { for (const c of all.list) add(c.service); of('openai').spent = 1.284; of('openrouter').spent = 3.4; of('elevenlabs').spent = 2140; of('openrouter').limit = { amount: 20, per: 'month' }; if (on('noprice')) of('openrouter').unpriced = 3 }
   if (on('connecttrouble')) of('openai').trouble = 'There is no credit left at OpenAI. Add some there and try again.'
   const going = new Set<string>(), drafts = new Map<string, string>(), agains = new Map<string, () => void>(), stops = new Map<string, () => void>()
   const whole = (d: Partial<MadeOf> & Pick<MadeOf, 'id' | 'kind' | 'about' | 'service'>): MadeOf => ({ file: null, trouble: null, size: null, shape: null, from: null, voice: null, cost: { usd: null, credits: null, about: false }, ...d })

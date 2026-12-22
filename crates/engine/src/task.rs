@@ -1613,7 +1613,7 @@ impl Worker {
         }
         if std::mem::take(&mut self.only_plan) {
             self.close();
-            let words = rules::switched(self.task.setting);
+            let words = rules::switched(self.task.setting, self.keeps_access());
             self.nudge = Some((words.into(), When::AfterStep));
             self.state(TaskState::Working, None);
             return self.next();
@@ -3878,7 +3878,7 @@ impl Worker {
         if old == new {
             return;
         }
-        if new != Setting::PlanFirst && !self.goes_too_far(new) {
+        if new != Setting::PlanFirst && !self.goes_too_far(old, new) {
             return self.ask_again();
         }
         if !self.turn && self.sent.is_empty() {

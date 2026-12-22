@@ -59,7 +59,6 @@ You land on the message box. If your agent needs something, one line on the box 
 - On Windows, a project command you start in a terminal tab runs in Command Prompt, so `npm test` also works where PowerShell refuses it.
 - If a folder’s path is too long for Windows, Savrion says so. Move the project to a folder with a shorter path.
 - Code in answers has a file name, line numbers, **Copy** and **Open in your editor**. Changes show added and removed lines. Long blocks fold.
-- Charts and small visuals in answers are drawn. Point at a chart for its values, show it as a table or copy the numbers. Visuals can't run scripts or reach the internet; one that needs to is shown as code.
 - Select words in an answer and choose **Ask about this** to quote them above the message box.
 - The title shows the project and branch, with **Open in editor**. The side panel shows the task’s **Done when** points, its changes and whether it clashes with your other tasks.
 
@@ -116,5 +115,12 @@ The GitHub steps have been tested with simulated responses. Live accounts still 
 The start no longer opens every chat file. On one busy Windows PC, the first start with 5,000 simulated chats and no chat index took a median of 24.7 s until the message box was ready. It now takes 4.7 s on the same PC, and 4.9 s with 5 chats. That PC was so busy that a start in 2.5 s, the goal, is not proven yet. See [Known limitations](../GAPS.md).
 
 The first start after updating from 0.1.0 takes longer, because Savrion makes a backup first. In two runs on GitHub test machines with 5,000 made-up chats, the backup took 18 to 29 s and the chats were listed after 20 to 31 s.
+
+<!-- Waits for the owner's yes, so nobody sees it on the page. After a yes: move the lines to the heading that is named and take them
+out of here. After a no: delete them, and the heading of that feature in ../GAPS.md. README.md has the same kind of note at Build on Windows.
+
+In a chat (charts and visuals):
+- Charts and small visuals in answers are drawn. Point at a chart for its values, show it as a table or copy the numbers. Visuals can't run scripts or reach the internet; one that needs to is shown as code.
+-->
 
 [Known limitations](../GAPS.md) · [Common questions](faq.md)

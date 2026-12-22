@@ -7,6 +7,8 @@ import type { SkillPlan } from './types'
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 export type Fact = { icon: IconName; t: string; list?: string[] }
+/// A version that isn't from the project it seems to be from, or of which nobody knows. The engine names no maker then, and says why.
+export const stranger = (p: SkillPlan): string | undefined => (!p.maker && /^https:/.test(p.source) ? p.notes[0] : undefined)
 /// What a careful person would want to know, the most important first.
 export function facts(p: SkillPlan, o?: Offer): Fact[] {
   const l: Fact[] = [], all = p.skills, of = (f: (s: SkillPlan['skills'][0]) => string[]) => [...new Set(all.flatMap(f))]
@@ -15,6 +17,7 @@ export function facts(p: SkillPlan, o?: Offer): Fact[] {
   if (o?.by === 'official') l.push({ icon: 'shield-check', t: `Made by ${by}${p.licence ? `. Its licence is ${shownName(p.licence)}` : ''}` })
   else if (by) l.push({ icon: 'shield-alert', t: `From ${by}, and not checked by Savrion. ${p.licence ? `Its licence is ${shownName(p.licence)}` : 'It has no licence that Savrion knows'}` })
   else if (/^([a-z]:|\/|\\)/i.test(p.source)) l.push({ icon: 'folder', t: 'From a folder on this computer. Savrion can’t see who made it' })
+  else if (stranger(p)) l.push({ icon: 'triangle-alert', t: stranger(p)!.replace(/\.$/, '') })
   if (p.says && p.says.toLowerCase() !== p.maker?.toLowerCase()) l.push({ icon: 'pencil', t: `It says that ${shownName(p.says)} made it. Nobody checked that` })
   if (runs.length) l.push({ icon: 'triangle-alert', t: `${it} ${all.length > 1 ? 'run' : 'runs'} ${count(runs.length, 'command')} without asking, each time an agent uses ${all.length > 1 ? 'them' : 'it'}`, list: runs })
   if (free) l.push({ icon: 'triangle-alert', t: `While Claude Code uses ${all.length > 1 ? 'them' : 'it'}, every command runs without asking you` })

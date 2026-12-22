@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { assert, shop, sleep, str } from './lib.mjs'
 
 /// A finished task of the pretend agent in its own copy of a git repository.
-async function ready(t) {
+export async function ready(t) {
   const dir = shop(join(t.top, 'shop'))
   await t.folder(dir, 'shop')
   await t.click('[aria-label="Works in the folder itself"]'); await t.click('[role=menuitemradio]', 'In its own copy')

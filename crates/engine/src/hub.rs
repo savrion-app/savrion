@@ -191,6 +191,7 @@ impl Hub {
             Change::TaskFiles { .. }
             | Change::Cloning { .. }
             | Change::Tree { .. }
+            | Change::FileAt { .. }
             | Change::GitHub { .. }
             | Change::GitHubSignIn { .. }
             | Change::AgentSignIn { .. }

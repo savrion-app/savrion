@@ -23,6 +23,8 @@ pub struct Connection {
     pub limit: Option<SpendLimit>,
     /// Since the first of this month, or in the period of the limit: US dollars, or credits when `credits`.
     pub spent: f64,
+    /// How many requests in that time can have cost something without saying how much. They aren't in `spent`.
+    #[serde(default)] pub unpriced: u32,
     pub credits: bool,
     /// Counted by us from the published prices: the service doesn't say it.
     pub about: bool,

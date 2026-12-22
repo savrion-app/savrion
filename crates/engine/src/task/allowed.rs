@@ -277,8 +277,11 @@ impl Worker {
         }
     }
 
-    /// A step that runs now and that the new setting would have asked about.
-    pub(super) fn goes_too_far(&self, to: Setting) -> bool {
+    /// A step that runs now and that the new setting would have asked about, or an agent that nobody can hold anymore.
+    pub(super) fn goes_too_far(&self, from: Setting, to: Setting) -> bool {
+        if self.keeps_access() && access(to) < access(from) {
+            return true;
+        }
         let asks = |g: &Going| {
             let j = self.judge(&g.step, g.place);
             self.verdict(to, &g.step, g.place, &j) != Verdict::Allow
@@ -287,6 +290,13 @@ impl Worker {
                     .is_ok_and(|o| self.e.allowed.covers(&self.task, &o).is_some())
         };
         to != Setting::OnItsOwn && self.letting.going.iter().filter(|g| !g.yes).any(asks)
+    }
+
+    /// Codex on another computer gets what it may do once, when a turn begins, and asks nothing after that. So there is no step
+    /// to judge, and only the end of the turn takes it away. In the cloud no setting counts: that is its own computer.
+    pub(super) fn keeps_access(&self) -> bool {
+        let there = |s: &Spot| s.kind != SpotKind::Cloud;
+        self.task.agent == AgentKind::Codex && self.task.spot.as_ref().is_some_and(there)
     }
 
     pub(super) fn remember_setting(&mut self, old: Setting, new: Setting) {
@@ -299,6 +309,15 @@ impl Worker {
     /// user's usual one from the window.
     pub(super) fn after_plan(&self) -> Setting {
         after_plan(&self.extra)
+    }
+}
+
+/// How much an agent may do that never asks: only look, change its own folder, or everything.
+fn access(setting: Setting) -> u8 {
+    match setting {
+        Setting::PlanFirst | Setting::AskMe => 0,
+        Setting::Automatic => 1,
+        Setting::OnItsOwn => 2,
     }
 }
 

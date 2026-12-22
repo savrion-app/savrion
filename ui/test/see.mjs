@@ -9,6 +9,7 @@ import { fromHere, makePdf } from './see-files.mjs'
 const only = process.argv[2], SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 // Where a document from outside would like to go. Whoever knocks is counted, also when it isn't let in.
 const knocks = []; const away = createServer((c) => { knocks.push(1); c.destroy() }); await new Promise((r) => away.listen(0, '127.0.0.1', r)); const OUT = `https://127.0.0.1:${away.address().port}`
+let version = ''
 const PAGES = {
   'report.html': `<!doctype html><html lang=en><meta charset=utf-8><title>Report</title><link rel=stylesheet href=style.css><link rel=stylesheet href="${OUT}/far.css"><body><h1>Tides of 2027</h1><p id=o>The page as it is, café.</p><img src=dot.svg width=60 height=60 id=near><img src="${OUT}/a.png" onerror="document.title='ran'">
 <p><a id=out href="https://example.org/tides?x=1">The source</a> <a id=low href="#end">Down</a> <a id=more href="more.html">More</a></p><div style="height:1600px"></div><p id=end>The end</p>
@@ -24,11 +25,11 @@ setTimeout(() => document.body.dataset.fetch = tries.fetch, 500)</script></body>
   'trapped.html': `<!doctype html><p>Stays</p><script>setTimeout(() => { location = 'trap.svg' }, 200)</script>`,
   'floods.html': `<!doctype html><p>Floods</p><script>setTimeout(() => setInterval(() => { for (let i = 0; i < 5000; i++) parent.postMessage({ savrion: 'page', held: 'net' }, '*') }, 1), 300)</script>`,
   'mutes.html': `<!doctype html><p>Mutes</p><script>const up = parent; window.parent = { postMessage() {} }; setInterval(() => { for (const m of [{ held: 'script' }, { here: true }, { here: -1 }]) up.postMessage({ savrion: 'page', ...m }, '*') }, 200)</script>`,
+  get 'again.html'() { return `<!doctype html><p>Tide table${version}</p>` },
   'goes.html': `<!doctype html><p>Goes</p><script>setTimeout(() => { location = '${OUT}/go' }, 200)</script>`, 'plain.html': '<h1>Only words</h1>', 'empty.html': '', 'leaves.html': `<!doctype html><meta http-equiv=refresh content="0;url=${OUT}/gone"><p>Bye`, 'hangs.html': '<!doctype html><p>Hangs</p><script>setTimeout(() => { for (;;); }, 50)</script>',
 }
 const wav = () => { const n = 8000 * 6, b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let i = 0; i < n; i++) b[44 + i] = 128 + 60 * Math.sin(i / 4); return b }
 const docs = join(import.meta.dirname, '../../crates/documents/tests/files'), KINDS = { mp4: 'video/mp4', wav: 'audio/wav', mp3: 'audio/mpeg' }
-let version = ''
 const FILES = { 'Offer.pdf': () => readFileSync(join(docs, 'offer.pdf')), 'Locked.pdf': () => readFileSync(join(docs, 'locked.pdf')), 'Long.pdf': () => makePdf(40, version), 'Broken.pdf': () => Buffer.from('%PDF-1.7\nnothing that makes sense'), 'Clip.mp4': () => readFileSync(join(import.meta.dirname, 'files/clip.mp4')), 'Sea.wav': wav, 'Bad.mp3': () => Buffer.from('this is not sound at all, only words') }
 const says = { 'Empty.pdf': 'This file is empty.', 'Not.pdf': 'This isn\'t a PDF, whatever its name says.' }
 const { answer, ranges } = fromHere({ pages: PAGES, files: FILES, kinds: KINDS, says })
@@ -91,17 +92,19 @@ await withEdge(async (p) => {
 
   await part('pdf-again', async () => {
     await kinds(); await file('Long.pdf'); await until(p, `document.querySelector('.fp .see-n')?.innerText.includes('of 40')`, '40 pages')
-    // The app hears of the sizes in a folder that is open.
-    await p.run(() => { const i = document.querySelector('.ft-f input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })) }); await until(p, `[...document.querySelectorAll('.tr .tr-n')].some((e) => e.innerText === 'files')`, 'the folder'); await p.run(() => { [...document.querySelectorAll('.tr')].find((e) => e.querySelector('.tr-n')?.innerText === 'files').dataset.hit = '' }); await click('[data-hit] .tr-n'); await until(p, `[...document.querySelectorAll('.tr .tr-n')].some((e) => e.innerText === 'Long.pdf')`, 'its files')
     await click('.fp .see-n input'); await p.type('30'); await p.key('Enter'); await until(p, `document.querySelector('.fp .see-n input').value === '30'`, 'page 30'); await click('.fp .fp-z [aria-label^=Larger]'); await wait(200)
     const place = () => inPdf(`(() => { const c = document.querySelector('#c'), e = document.querySelector('.page[data-page-number="30"]'); return e ? [c.scrollTop - e.offsetTop, e.offsetHeight].map(Math.round) : null })()`)
     await inPdf(`document.querySelector('#c').scrollTop += 150`); await wait(300); const was = await place(), large = await pct('.fp')
-    const write = (v) => { version = v; return p.run((n) => { window.sizes = { 'files/Long.pdf': n }; savrionDemo.touch('Fix double', 'files/Long.pdf') }, 9000 + (writes += 7)) }; let writes = 0
+    // Its folder is closed and its size stays the same.
+    const write = (v, f = 'Long.pdf') => { version = v; return p.run((f) => savrionDemo.touch('Fix double', 'files/' + f), f) }
     // An agent writes the file again: every version arrives, in the place where you were.
     const arrives = async (v) => { let got; for (let i = 0; i < 100; i++) { got = await inPdf(`document.querySelector('.page[data-page-number="30"] .textLayer')?.innerText ?? ''`).catch(() => ''); if (got.includes(`harbour${v}`)) break; await wait(50) } assert.ok(got.includes(`harbour${v}`), `version${v} is shown: ${JSON.stringify(got.slice(0, 80))}`); await drawn(); await wait(150); const now = await place(); assert.ok(now && Math.abs(now[0] - was[0]) < 6 && Math.abs(now[1] - was[1]) < 3, `version${v} in its place: ${was} to ${now}`); assert.equal(await pct('.fp'), large); assert.equal(await p.run(`document.querySelector('.fp .see-n input').value`), '30') }
     for (const v of [' one', ' two', ' three', ' four', ' five']) { await write(v); await arrives(v) }
     // Faster than it can be drawn: the last one stays.
     for (const v of [' six', ' seven', ' eight', ' nine']) { await write(v); await wait(40) } await arrives(' nine')
+    // A web page too, and it isn't read again when nothing wrote it.
+    version = ' first'; await file('again.html'); const page = async (v) => { let got; for (let i = 0; i < 60; i++) { got = await p.frame('/page/', 'document.body.innerText').catch(() => ''); if (got.includes(v)) return; await wait(50) } assert.fail(`${v} is shown: ${got}`) }
+    await page('table first'); await write(' second', 'again.html'); await page('table second'); const src = await p.run(`document.querySelector('.fp .see-f').src`); await write(' third', 'Long.pdf'); await wait(500); assert.equal(await p.run(`document.querySelector('.fp .see-f').src`), src)
     // Another file begins at its own start.
     await file('Offer.pdf'); await drawn(); await until(p, `!document.querySelector('.fp .see-n') || document.querySelector('.fp .see-n input').value === '1'`, 'its first page')
   })

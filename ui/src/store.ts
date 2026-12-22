@@ -163,7 +163,9 @@ export class Chat {
     for (const [id, d] of writing.get(this.id) ?? []) this.rows.delta(id, d.kind, d.text)
   }
 
-  load() { return this.state === 'new' ? this.read(300) : undefined }
+  /// When it was first asked for, usually at the click. What says that it is loading counts from there.
+  asked = 0
+  load() { this.asked ||= performance.now(); return this.state === 'new' ? this.read(300) : undefined }
   /// After the engine started again. What you see stays until the new answer is there, and so do your place and the opened steps.
   again() { if (this.state !== 'new') void this.read(Math.max(300, this.events.length)) }
   private part() { return this.helper ? { helper: this.helper } : { main: true } }
@@ -397,7 +399,7 @@ function change(c: Change) {
     case 'auto_gone': autos.delete(c.id); touched.add(sAutos); break
     case 'term': terms.set(c.term.id, c.term); touched.add(sTerms); break
     case 'term_gone': terms.delete(c.id); touched.add(sTerms); for (const f of hears) f(c); break
-    case 'tree': case 'search': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'plug_signin': case 'subagent': case 'old_left': case 'aside': for (const f of hears) f(c); break
+    case 'tree': case 'file_at': case 'search': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'plug_signin': case 'subagent': case 'old_left': case 'aside': for (const f of hears) f(c); break
     case 'cloning': cloning.set(c.id, { phase: c.phase, percent: c.percent }); touched.add(sCloning); break
     // Undo of an answer can put a file back without changing the lines or the state of the task.
     case 'task_files': pushed.set(c.task, { files: c.files, state: c.state, n: (pushed.get(c.task)?.n ?? 0) + 1 }); touched.add(sFiles); break
