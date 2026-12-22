@@ -484,6 +484,11 @@ test('your own checks are one quiet row of steps between the turns, with the wor
 })
 
 const { writes, plainly, brief, stepsOf, askedFor } = await load('plain.ts'), { StepLine } = await load('rowview.tsx')
+test('reading your terminal says so in every state, and isn’t the page', async () => {
+  const { isTerm, pageLine, wished } = await load('plain.ts'), s = { kind: 'page', title: 'Read your terminal' }
+  assert.deepEqual(['run', 'ok', 'fail', 'not', 'ask'].map((x) => pageLine(s.title, x)), ['Reading your terminal', 'Read your terminal', 'Couldn’t read your terminal', 'Didn’t read your terminal', 'Read your terminal'])
+  assert.equal(wished(s), 'Read your terminal'); assert.ok(isTerm(s)); assert.ok(!isTerm({ kind: 'page', title: 'Looked at the page' })); assert.ok(!isTerm({ kind: 'command', title: s.title }))
+})
 const here = (text, to) => `@'\n${text}\n'@ | ${to}`
 test('a command that writes files says so in plain words, and only when that is really all it does', () => {
   const page = '<!doctype html>\n<p>It’s $5</p>'

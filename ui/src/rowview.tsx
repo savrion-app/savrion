@@ -2,7 +2,7 @@ import { lazy, memo, type ReactNode, Suspense, useState } from 'react'
 import { B, base, clock, count, cx, fileIcon, Icon, Mark, Pm, took } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { CopyB, Markdown } from './md'
-import { brief, pageLine } from './plain'
+import { brief, isTerm, pageLine } from './plain'
 import { type Item, readRun, type Row, type Work } from './rows'
 import { part, piece } from './part'
 import { checkName, DiffBox, Path, Timer } from './row-tools'
@@ -60,7 +60,7 @@ export function StepLine({ it, chat, live, n, openAt }: { it: Extract<Item, { k:
   return (
     <div className={cx('step', run && 'run')}>
       <button type="button" className="line" aria-expanded={has ? open : undefined} aria-disabled={!has || undefined} title={shown(file ?? s.why ?? said)} onClick={() => { if (has) openAt(() => chat.open.set(key, !open)) }}>
-        {run ? <Mark s="work" /> : <Icon n={state === 'cut' ? 'pause' : state === 'not' ? 'x' : c ? 'list-checks' : kinds[s.kind]} z={14} />}<span className="line-t">{name}</span>{it.free && state !== 'not' && <span className="line-f" title={`You allowed this ${it.free === 'task' ? 'in this task' : 'in this project'}. It’s in Settings, Permissions`}><Icon n="shield-check" z={12} />Allowed before</span>}<span className="line-r">{info}</span>
+        {run ? <Mark s="work" /> : <Icon n={state === 'cut' ? 'pause' : state === 'not' ? 'x' : c ? 'list-checks' : isTerm(s) ? 'square-terminal' : kinds[s.kind]} z={14} />}<span className="line-t">{name}</span>{it.free && state !== 'not' && <span className="line-f" title={`You allowed this ${it.free === 'task' ? 'in this task' : 'in this project'}. It’s in Settings, Permissions`}><Icon n="shield-check" z={12} />Allowed before</span>}<span className="line-r">{info}</span>
       </button>
       {seen(it) && <Shots of={[it]} chat={chat} />}
       {open && (s.diff && (!out || state === 'not') ? <>{state === 'not' && out && <p className="step-n">{out}</p>}<DiffBox raw={s.diff} name={file ?? ''} /></> : (
@@ -107,13 +107,14 @@ function summary(list: Item[]): [IconName, string][] {
   const edits = s.filter((x) => x.step.kind === 'edit' && x.state !== 'fail'), back = new Set(edits.filter((x) => x.back).map((x) => x.step.file ?? x.step.title))
   const files = new Set(edits.filter((x) => !back.has(x.step.file ?? x.step.title)).map((x) => x.step.file ?? x.step.title)).size
   const cmds = s.filter((x) => x.step.kind === 'command').length, read = new Set(s.filter((x) => x.step.kind === 'read').map((x) => x.step.title)).size
-  const pics = s.reduce((n, x) => n + (x.pics?.files.length ?? +!!(x.step.kind === 'picture' && seen(x))), 0), page = s.filter((x) => x.step.kind === 'page').length, bad = s.filter((x) => x.state === 'fail').length, help = list.filter((x) => x.k === 'helper').length, web = s.filter((x) => x.step.kind === 'web').length
+  const pics = s.reduce((n, x) => n + (x.pics?.files.length ?? +!!(x.step.kind === 'picture' && seen(x))), 0), term = s.filter((x) => isTerm(x.step)).length, page = s.filter((x) => x.step.kind === 'page').length - term, bad = s.filter((x) => x.state === 'fail').length, help = list.filter((x) => x.k === 'helper').length, web = s.filter((x) => x.step.kind === 'web').length
   if (files) out.push(['file-diff', `${count(files, 'file')} edited`])
   if (back.size) out.push(['undo-2', `${count(back.size, 'file')} put back`])
   if (cmds) out.push(['square-terminal', count(cmds, 'command')])
   if (read && out.length < 2) out.push(['eye', `${count(read, 'file')} read`])
   if (pics) out.push(['image', count(pics, 'picture')])
   if (page) out.push(['globe', `${count(page, 'step')} in the browser`])
+  if (term) out.push(['square-terminal', 'your terminal read'])
   if (web && out.length < 2) out.push(['globe', count(web, 'website')])
   if (help) out.push(['bot', count(help, 'subagent')])
   if (bad) out.push(['triangle-alert', `${bad} failed`])

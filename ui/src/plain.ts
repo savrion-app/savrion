@@ -50,7 +50,7 @@ export function brief(cmd: string): string {
   const lines = cmd.trim().split(/\r?\n/)
   return lines.length > 1 ? `Runs ${lines.length} lines: ${lines[0].slice(0, 120)} …` : cmd
 }
-const DID: Record<string, [string, string]> = { Opened: ['Opening', 'Open'], Clicked: ['Clicking', 'Click'], Typed: ['Typing', 'Type'], Emptied: ['Emptying', 'Empty'], Looked: ['Looking', 'Look'], Took: ['Taking', 'Take'], Checked: ['Checking', 'Check'], Used: ['Using', 'Use'] }
+const DID: Record<string, [string, string]> = { Opened: ['Opening', 'Open'], Clicked: ['Clicking', 'Click'], Typed: ['Typing', 'Type'], Emptied: ['Emptying', 'Empty'], Looked: ['Looking', 'Look'], Took: ['Taking', 'Take'], Checked: ['Checking', 'Check'], Read: ['Reading', 'Read'], Used: ['Using', 'Use'] }
 /// A step with the page in the browser tab says what it did. This says it for one that runs, is asked, or didn't happen.
 export function pageLine(title: string, state: 'run' | 'ok' | 'fail' | 'cut' | 'not' | 'ask'): string {
   const at = title.indexOf(' '), of = DID[title.slice(0, at)], rest = title.slice(at)
@@ -58,6 +58,8 @@ export function pageLine(title: string, state: 'run' | 'ok' | 'fail' | 'cut' | '
   const [now, plain] = of
   return (state === 'run' ? now : state === 'ask' ? plain : state === 'cut' ? `Was ${now.toLowerCase()}` : `${state === 'fail' ? 'Couldn’t' : 'Didn’t'} ${plain.toLowerCase()}`) + rest
 }
+/// The same tool of the agent reads the terminals that you opened in the chat. Those aren't the page.
+export const isTerm = (s: Pick<Step, 'kind' | 'title'>) => s.kind === 'page' && s.title === 'Read your terminal'
 /// What a step is called in a line of text.
 export const called = (s: Step) => (s.kind === 'command' ? brief(s.title) : s.title)
 /// The same for one that still has to happen.

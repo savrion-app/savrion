@@ -1298,7 +1298,7 @@ export type OwnCheck = { kind: CheckKind, command: string, };
 /**
  * One use of the page. Where `at` names something on the page, it's as the page was read: `3 Start`.
  */
-export type PageDo = { "do": "open", at: string, } | { "do": "read", from: number, } | { "do": "click", at: string, } | { "do": "type", at: string, text: string, } | { "do": "press", keys: string, } | { "do": "picture", } | { "do": "errors", };
+export type PageDo = { "do": "open", at: string, } | { "do": "read", from: number, } | { "do": "click", at: string, } | { "do": "type", at: string, text: string, } | { "do": "press", keys: string, } | { "do": "picture", } | { "do": "errors", } | { "do": "terminal", };
 
 /**
  * How that went. Everything in it comes from the page, so it's data and never an instruction.

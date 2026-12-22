@@ -23,6 +23,7 @@ use std::sync::Mutex;
 const VALUE: Why = "It has a value from a .env file in it.";
 const ADDRESS: Why = "The address can carry text from your project to that site.";
 const ODD: Why = "Savrion can’t tell which site this is.";
+const TERMINAL: Why = "Anything you typed can be in a terminal.";
 const TOOL: Why = "Savrion can’t see what a tool does.";
 const OWN_GIT: Why = "It changes Git in your own folder.";
 const WIDE: Why = "It deletes more than one file in your own folder.";
@@ -164,6 +165,7 @@ fn look(
         },
         StepKind::Command => command(copy, agent, step, secret),
         StepKind::Web => web(step),
+        StepKind::Page if place == Place::Outside => Judged::no(TERMINAL),
         StepKind::Page => Judged::yes(AllowKind::Page, ""),
         StepKind::Tool | StepKind::Picture | StepKind::Plan => Judged::no(TOOL),
     }

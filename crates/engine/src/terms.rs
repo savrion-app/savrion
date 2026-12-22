@@ -1,6 +1,9 @@
 //! Terminals for the user in the copy of a task. They run without a sandbox, like the user's own checks: only a window
-//! opens them and types in them, and nothing of them goes to an agent, the chat or the disk. Each one is the user's
-//! shell on a pseudo console, so no window shows, in a job that ends all of it.
+//! opens them and types in them. Nothing of them goes to an agent, the chat or the disk, until the agent of the task asks to
+//! read them and may (`read`). Each one is the user's shell on a pseudo console, so no window shows, in a job that ends all
+//! of it.
+
+mod text;
 
 use crate::engine::{Asker, Engine, blocking};
 use crate::hub::{Window, lock};
@@ -20,6 +23,9 @@ use tokio::time::timeout;
 const KEEP: usize = 1 << 20;
 /// This much output can be on its way to a window that hasn't drawn it yet.
 const UNDRAWN: u64 = 256 << 10;
+/// This much of the output an agent can read, and this much text comes of it at most, for all terminals of the task.
+const READ: usize = 256 << 10;
+const TOLD: usize = 18_000;
 /// The shell waits this long for a window that draws nothing. Then it goes on without it.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -168,6 +174,57 @@ impl Terms {
             at: at - data.len() as u64,
             data,
         })
+    }
+
+    /// What the terminals of this task show, for its agent. Only called for a step that was allowed.
+    pub fn read(e: &Engine, task: &Id) -> Result<String, Problem> {
+        let t = e.hub.task(task).ok_or_else(gone)?;
+        // The keys can be others than when the terminal opened.
+        if let Some(project) = &e.hub.project(&t.project) {
+            task::hide_env(e, project, &t.chat)?;
+        }
+        let mut all: Vec<Arc<Term>> = lock(&e.terms.all).values().cloned().collect();
+        all.retain(|t| t.is_of(task));
+        all.sort_by_key(|t| {
+            let i = lock(&t.info);
+            (i.began.clone(), i.id.clone())
+        });
+        if all.is_empty() {
+            return Err(problem(
+                "No terminal is open in this chat. Only the user can open one.",
+                None,
+            ));
+        }
+        let (each, several) = (TOLD / all.len(), all.len() > 1);
+        let one = |(n, t): (usize, &Arc<Term>)| {
+            let info = lock(&t.info).clone();
+            let output = {
+                let s = lock(&t.shown);
+                let mut from = s.text.len().saturating_sub(READ);
+                while !s.text.is_char_boundary(from) {
+                    from += 1;
+                }
+                // Never halfway a colour.
+                let line = s.text[from..].find('\n').filter(|_| from > 0);
+                s.text[from + line.map_or(0, |i| i + 1)..].to_string()
+            };
+            // Once more for a value that colours stood in, or that is new since it was written.
+            let output = e.store.hidden(&t.chat, &output);
+            let shows = text::plain(&output, (info.cols, info.rows));
+            let shows = e.store.hidden(&t.chat, &shows);
+            let state = match (info.alive, info.code) {
+                (true, _) => String::new(),
+                (false, Some(code)) => format!(", ended with code {code}"),
+                (false, None) => ", ended".into(),
+            };
+            let name = match several {
+                true => format!("Terminal {}, {}{state}", n + 1, info.shell),
+                false => format!("{}{state}", info.shell),
+            };
+            format!("[{name}]\n{}", end(&shows, each))
+        };
+        let all: Vec<String> = all.iter().enumerate().map(one).collect();
+        Ok(all.join("\n\n"))
     }
 
     pub fn ack(&self, window: &Arc<Window>, term: &Id, at: u64) -> Result<Reply, Problem> {
@@ -444,6 +501,20 @@ impl Shown {
     }
 }
 
+/// The last lines, at most this many signs of them.
+fn end(text: &str, most: usize) -> String {
+    let count = text.chars().count();
+    if count <= most {
+        return match text.is_empty() {
+            true => "It shows nothing.".into(),
+            false => text.into(),
+        };
+    }
+    let from = text.char_indices().nth(count - most).map_or(0, |(i, _)| i);
+    let from = text[from..].find('\n').map_or(from, |i| from + i + 1);
+    format!("(What came before this is left out.)\n{}", &text[from..])
+}
+
 /// The text of the bytes so far. A character that isn't whole yet waits for the rest.
 fn utf8(carry: &mut Vec<u8>) -> String {
     let good = match std::str::from_utf8(carry) {
@@ -466,6 +537,17 @@ mod tests {
         carry.extend_from_slice(b"a\xffb\xc3");
         assert_eq!(utf8(&mut carry), "a\u{fffd}b\u{fffd}");
         assert!(carry.is_empty());
+    }
+
+    #[test]
+    fn an_agent_gets_the_last_whole_lines() {
+        assert_eq!(end("a\nb", 3), "a\nb");
+        assert_eq!(end("", 3), "It shows nothing.");
+        assert_eq!(
+            end("first\nsecond\nlast", 8),
+            "(What came before this is left out.)\nlast"
+        );
+        assert!(end(&"é".repeat(9), 4).ends_with("\néééé"));
     }
 
     #[test]

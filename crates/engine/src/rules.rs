@@ -25,6 +25,8 @@ pub fn decide(setting: Setting, kind: StepKind, place: Place, clear: bool) -> Ve
         // works and another setting counts from the next step on.
         (_, Setting::OnItsOwn) => Verdict::Allow,
         (Read, _) if matches!(place, Place::Inside | Place::Git) && clear => Verdict::Allow,
+        // The user's own terminals, see `agents::page`. Anything can be in there, so the user says it each time.
+        (Page, _) if place == Place::Outside => Verdict::Ask,
         // It only looks at what is there.
         (Page, Setting::PlanFirst) if place == Place::Inside => Verdict::Ask,
         (Edit | Command | Tool | Picture | Page, Setting::PlanFirst) => Verdict::Deny(
@@ -92,6 +94,11 @@ pub fn question(id: Id, step: Step, place: Place, asked: Time) -> Question {
         ),
         (Tool, _) => ("Use this tool?", "Savrion can't see what it does."),
         (Picture, _) => ("Make a picture?", "This uses your plan."),
+        (Page, Place::Outside) => (
+            "Read what is in your terminal?",
+            "The agent and its company then see the last lines of the terminals you opened in this chat. Savrion takes out the \
+             values of your .env files, and can miss other keys.",
+        ),
         (Page, _) => (
             "Use the page in the browser tab?",
             "Only pages of this computer. The agent and its company then see what is on it.",
@@ -232,6 +239,7 @@ mod tests {
             (Tool, Unknown, true, true),
             (Picture, Unknown, true, true),
             (Page, Unknown, true, false),
+            (Page, Outside, true, true),
             (Plan, Unknown, true, true),
         ] {
             let want = if asks { Verdict::Ask } else { Verdict::Allow };
@@ -240,6 +248,13 @@ mod tests {
                 want,
                 "{kind:?} {place:?} {clear}"
             );
+        }
+    }
+
+    #[test]
+    fn your_terminal_asks_each_time() {
+        for setting in [PlanFirst, AskMe, Automatic] {
+            assert_eq!(judged(setting, StepKind::Page, Outside, true), Verdict::Ask);
         }
     }
 

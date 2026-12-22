@@ -1,7 +1,8 @@
 //! The page in the browser tab, for the agent of a task. The window has that page, so every use goes there and its answer
-//! comes back here. Only the task whose agent asked can be meant: the agent never says which page.
+//! comes back here. Only the task whose agent asked can be meant: the agent never says which page. The same tool reads the
+//! terminals of the user in that task, and those are here.
 
-use crate::engine::Engine;
+use crate::engine::{Engine, blocking};
 use crate::files;
 use crate::hub::{Window, lock};
 use protocol::*;
@@ -65,6 +66,22 @@ pub fn ask(
     to: UnboundedSender<agents::In>,
 ) {
     let (e, task, project) = (e.clone(), task.id.clone(), task.project.clone());
+    if what == (PageDo::Terminal {}) {
+        tokio::spawn(async move {
+            let read = blocking(move || crate::terms::Terms::read(&e, &task)).await;
+            let said = match read {
+                Ok(text) => PageSaid {
+                    ok: true,
+                    text,
+                    ..no("The end of what it shows:")
+                },
+                Err(p) => no(&p.text),
+            };
+            let said = Box::new(said);
+            let _ = to.send(agents::In::Page { id, said });
+        });
+        return;
+    }
     let (tx, rx) = oneshot::channel();
     tokio::spawn(async move {
         let push = Push::Page {

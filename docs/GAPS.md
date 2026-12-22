@@ -276,6 +276,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Files and Terminal tabs: the engine side is done and tested (crates/engine/tests/whole/tabs.rs, with a real hidden cmd and PowerShell). Still open:
   - Not yet used from the real window, and not with PowerShell together with the user's own profile and history.
   - Masking of terminal output is incomplete. Keep credentials out of commands, screenshots and shared output.
+  - An agent can read the terminals of its own chat when you allow it. Only the values of the project's `.env` files are taken out. A key from somewhere else, one that you typed, or a value that a program shows in another form goes along, and the question says so. In Full access it isn't asked. The tool is only there where the browser tab is (Windows). Whether real agents use it at the right moment needs real accounts.
   - Programs launched outside the terminal’s process group may continue after the terminal closes. Programs you open from the terminal can display their own windows.
   - Files changed from a terminal don't mark earlier checks as old. The state of the task (Ready or Answered) does follow them, once the window asks for the changed files again.
   - In a folder with 20,000 files the marks of `.gitignore` come some 4 seconds after the names, and so does a new file there.

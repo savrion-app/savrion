@@ -14,7 +14,7 @@ import './term.css'
 import { direct } from './works'
 
 /// The Terminal part of the panel: your own terminals in the copy of this task, and a list of the commands the agent ran.
-/// A terminal runs as you, so it only opens when you ask for one. The agent can't see it.
+/// A terminal runs as you, so it only opens when you ask for one. The agent can read it when you allow that, and never type in it.
 
 type Lib = typeof import('./shellview')
 let lib: Lib | null = null
