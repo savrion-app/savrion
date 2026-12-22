@@ -3,11 +3,10 @@ import { aboutLines, system, version } from './about'
 import { openFeedback, repo } from './feedback-open'
 import { B, Icon } from './kit/kit'
 import { shell, useWorld } from './store'
-import { More } from './setkit'
 import { say } from './ui'
 import './set-support.css'
 
-/// Settings, Support: where to get help, what this copy is, and how to give something back.
+/// Settings, Support: where to get help, what this copy is, and how to help.
 /// Every link goes to the project on GitHub, in your own browser. Nothing here asks for money.
 
 const hub = (path = '') => `https://github.com/${repo}${path}`
@@ -33,17 +32,7 @@ export function Support() {
         <small>{w.act}<Icon n={w.url ? 'external-link' : 'chevron-right'} z={12} /></small></button>)}
     </Group>}
     <ThisCopy />
-    <Group t="Donations" cls="sup-gift"
-      note="Donations aren’t available yet. Coming later through GitHub Sponsors, in your own browser.">
-      <More t="What they would pay for">
-      <p>Once or every month. Savrion never sees your card, and nothing in the app changes.</p>
-      <ul className="sup-pays" aria-label="What donations would pay for">
-        <li className="ln"><span className="ln-t"><b>Signing the app</b><span>So Windows and macOS can check who published it</span></span></li>
-        <li className="ln"><span className="ln-t"><b>Test computers</b><span>Every version tried on Windows, Mac and Linux</span></span></li>
-        <li className="ln"><span className="ln-t"><b>Time</b><span>For repairs, answers and new features</span></span></li>
-      </ul></More>
-    </Group>
-    {repo && <Group t="Help without money" cls="sup-free">
+    {repo && <Group t="Help Savrion" cls="sup-free">
       <div className="ln"><span className="ln-t" title="More people find it that way"><b>Star Savrion on GitHub</b></span>
         <B data-support-repo icon="external-link" onClick={() => open(hub())}>Open GitHub</B></div>
     </Group>}

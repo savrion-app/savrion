@@ -1,5 +1,6 @@
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './picker.css'
+import { Newer, openUpdate } from './agent-update'
 import { accountName, asAccount, eachAccount, type PickAccount, type Seen } from './accounts'
 import { tell } from './ask'
 import { helperModels } from './helper-model'
@@ -202,6 +203,7 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
               <MenuResets a={a} />
               {!isReady(a) ? <Fix a={a} />
                 : <div role="listbox" aria-label={`${agentName(a.kind)} models`}>{(own ? ms : [null, ...ms]).map((m) => row(a, m))}</div>}
+              {isReady(a) && <Newer a={a} open={() => openUpdate(w.agents.find((x) => x.kind === a.kind)!)} />}
               {isReady(a) && !a.models.length && !a.acp && <p className="plan-how">It uses the model it’s set to.</p>}
               {isReady(a) && a.acp && !a.acp.asks_first && <p className="plan-how">{late}</p>}
             </div>

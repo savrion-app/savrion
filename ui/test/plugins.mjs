@@ -92,7 +92,9 @@ await withEdge(async (p) => {
   // Right click: what you can do with it, also taking it out.
   await p.run((s) => document.querySelector(s).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 500, clientY: 300 })), `${row('server:docs')} .pl-open`); await until(p, `document.querySelector('.menu')`, 'the menu')
   assert.match(await text('.menu'), /Open[\s\S]*Turn off[\s\S]*Check now[\s\S]*Copy the command[\s\S]*Remove/); await snap('menu')
-  await named('.menu .mi', 'Remove'); await until(p, `!document.querySelector('${row('server:docs')}')`, 'it is gone')
+  await p.media({ 'prefers-reduced-motion': 'no-preference' })
+  await p.run(() => { window.left = false; new MutationObserver(() => { if (document.querySelector('.pl-screen .leaving[data-key="server:docs"]')) window.left = true }).observe(document.body, { childList: true, subtree: true, attributes: true }) })
+  await named('.menu .mi', 'Remove'); await until(p, `!document.querySelector('${row('server:docs')}')`, 'it is gone'); assert.equal(await p.run(() => window.left), true, 'it goes with motion')
   await named('.toast .b, .toast button', 'Undo'); await until(p, `document.querySelector('${row('server:docs')}')`, 'it is back')
   await p.run((s) => document.querySelector(s).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 500, clientY: 300 })), `${row('server:playwright')} .pl-open`); await until(p, `document.querySelector('.menu')`, 'the menu'); assert.doesNotMatch(await text('.menu'), /Remove/); await p.key('Escape')
   console.log('ok nothing is added before the yes, and what was added can be removed and brought back')
@@ -117,7 +119,7 @@ await withEdge(async (p) => {
   await wait(300); assert.equal(await isOn('skill:release-notes'), 'false', 'a double click is one click')
   console.log('ok a failed switch says why and tries again, and a double click is one click')
 
-  await box('plugbad&manyplugs'); await plugins(); await sees(/wrong at line 14/); await named('.pl-more', 'All 63 skills'); await until(p, `document.querySelectorAll('.pl-screen .pl').length > 60 && document.querySelector('[role=tab][aria-selected=true]')?.innerText.startsWith('Skills')`, 'all of them'); await snap('many')
+  await box('plugbad&manyplugs'); await plugins(); await sees(/wrong at line 14/); await named('.pl-more', '55 more skills'); await until(p, `document.querySelectorAll('.pl-screen .pl').length > 60 && document.querySelector('[role=tab][aria-selected=true]')?.innerText.startsWith('Skills')`, 'all of them'); await snap('many')
   await box('plugfail'); await plugins(); await sees(/can’t be read now/); await named('.pl-none .b', 'Try again'); await until(p, `document.querySelector('.pl-screen .pl')`, 'the list')
   await box('noplugs'); await plugins(); await sees(/Give your agents more to work with/); assert.match(await text('.pl-empty'), /Skills[\s\S]*MCP servers[\s\S]*Plugins/); await snap('empty')
   await sees(/Recommended[\s\S]*Most used/)

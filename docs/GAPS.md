@@ -74,9 +74,10 @@ Tests cover simulated requests for information from tools and simulated provider
 ## Agent versions and billing
 
 - The integration tests cover Claude Code 2.1.206 and Codex 0.144.4 with simulated services. Support for later versions relies in part on documented interfaces. Check the version shown in Settings if behaviour differs.
-- A model marked “Hidden by Codex” may be unavailable to your account. We tested the list with simulated replies. We have not sent a live request to those models.
+- Codex keeps some of its models out of its own list. Savrion shows those with a version number last, without a remark. One of them may be unavailable to your account. We tested the list with simulated replies. We have not sent a live request to those models.
 - Live subscription usage compared with a terminal session has not been measured. Claude's choice between a plan and an API key has not been verified with a paid account. Codex manages billing through its own settings.
-- Large MCP tool lists can increase request size because descriptions are sent with each request.
+- Savrion switches Claude Code's tool search off (`ENABLE_TOOL_SEARCH=false`), so the descriptions of every tool of every MCP server go with each request. With many servers that costs tokens and makes the first word come later. Switching it on needs a test with a real agent first.
+- The first turn of Claude Code waits at most 2 seconds for MCP servers that are still starting; tools of slower servers come later in the chat. That needs Claude Code 2.1.274 or newer: older versions can wait up to 30 seconds. This follows its documentation and has not been measured with a real agent.
 - Newer Claude versions may ask for permission to read results from background commands. Project instructions on network shares may omit imported files.
 - Earlier Codex versions can begin a step when a permission request fails. Stopping the step afterwards may be too late to prevent changes. Prefer a version with hook failure handling.
 - Version warnings compare against tested versions. They do not check for the latest release online.
@@ -210,7 +211,7 @@ Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open b
 4. Open in editor: the editors are found in the usual places too (tested with made-up folders) and chosen in Settings, General. Not yet seen with a real editor. Only the known ones can be chosen, not a program of your own. Visual Studio and JetBrains don't get project files.
 5. Some settings are unavailable, including language, device management, agent version selection and theme sharing. The existing settings have these limitations.
    - Under **Settings → General → Notification sounds**, you can choose which alerts may play the Windows sound. Tests check the saved choices and notification instructions silently. Real playback, system mute and changes across open windows still need checking. That also goes for the sound of a message inside the window, which plays by itself and doesn't know about Do not disturb.
-   - **Settings → Support** offers GitHub and feedback buttons when a repository is configured. Donations are unavailable.
+   - **Settings → Support** offers GitHub and feedback buttons when a repository is configured.
    - Saved resets: Codex tells them to Savrion (its count from 0.141, each one from 0.143), so they show and can be used here. Tested with a pretend Codex only: no real reset was ever used, so what OpenAI really answers, how fast its new numbers come and which limits one reset starts again still need a real account. Someone who gets one while Savrion is open sees it after a restart, Check again, a chat that reaches its limit, or opening the question.
      Claude Code gives other programs no way to see or use a saved reset ([Anthropic's help page](https://support.claude.com/en/articles/17007452-what-is-a-limit-reset)), so for Claude there is only a button to claude.ai. Savrion can't say whether you have one there. When you come back from that page it asks Claude Code for its limits once; not tested with a real Claude account.
    - Usage: no API prices. Use outside Savrion is only in the plan's own percentage. The numbers come from the chats: before the first change of model in a chat, its model isn't known.
@@ -425,6 +426,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Deleting, renaming and pushing a branch, and a stash, aren't there. A new branch starts where your folder is now; you can't pick another place for it.
 - A choice of where the next task begins isn't kept when Savrion closes. An automation and a task from GitHub can't choose.
 - Two branches can't be opened because Git reads their names as something else: `-` and `@`. Savrion says so. A commit from the folder (`desk/commit.rs`) still asks for the short name of the branch, so with a tag of the same name it can see `heads/<name>`.
+- A name with é that two branches spell in two ways is one file on a Mac. Git is asked about it, so nothing should get lost, but it hasn't run on a Mac.
 - When the power goes while another branch opens, some files can be of the new branch and some of the old one, as with Git itself. What wasn't committed is untouched.
 
 ## Going back in a chat, and branches
@@ -494,7 +496,6 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 
 ## Settings: Support, Models and usage meters
 - Support links to GitHub Discussions, the guide in `docs/guide/start.md` and Releases of the project. Whether Discussions is switched on for the repository wasn't checked.
-- Donations through GitHub Sponsors don't exist yet. Support says so and offers no amount or link.
 - Models compares only your own decided tasks. Prices and public test results aren't there, because Savrion has no such numbers.
 - The meters were checked in the demo in headless Edge, not yet in the real window with a real plan running out.
 - The usage graph (Settings, Usage) was checked with demo numbers in headless Edge only. With real plans the hourly numbers come from the chats (`usage.read`), so use in a terminal outside Savrion only shows up as the jump to the next number Savrion sees. Which account takes over assumes the same pace on every account; a bigger plan lasts longer than drawn. No graph for a plan without a reset time, or for limits other than 5 hours and Week. A small version in the sidebar or the model menu was left out: the ring and "out around" already say it, and a few points at 16 pixels can't be read.
@@ -572,6 +573,7 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 ## Installer and updates
 
 If setup falls back to an older version, that version still uses its own startup recovery logic. The first beta cannot benefit from later startup fixes until the new binaries are in place.
+- Going back to Savrion 0.1.1: a task that began at another branch than the project's own, or that runs on another computer, isn't in its list. It isn't gone. Its chat, copy and files stay, and after an update the task is back as it was. Checked with the code of 0.1.1 itself, not with an installed copy. If the newer Savrion was cut off instead of closed, 0.1.1 can remove files and pictures that such a task got since the last start.
 - The tests cover waiting for work to finish and warning about a running website separately. Starting a website during the final shutdown check still needs a combined test.
 - If a crash leaves an incomplete setup marker, setup can refuse to continue. Keep the staging folders until the contents have been checked. The empty-folder interval at the start and end of setup is difficult to reproduce.
 - The temporary installer passed 36 checks with stand-in files. These covered missing folders, retrying an interrupted first install, preserving unrelated or changed files and retrying recovery after a locked file was released.

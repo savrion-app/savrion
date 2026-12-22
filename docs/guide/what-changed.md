@@ -47,13 +47,17 @@ You land on the message box. If your agent needs something, one line on the box 
 ## Find and switch
 
 - **Ctrl K** searches tasks, files, chats, commands and settings. **Ctrl Enter** opens a task beside the current one, or a file in your editor.
+- **Ctrl 1** to **Ctrl 9** open the chats in the sidebar, counted from the top. **Ctrl Shift T** opens the chat you closed or archived last.
 - Each project in the sidebar shows its newest tasks. The rest fold under **Older**. Questions, failures, work in progress and clashes never fold.
 - **Plugins** in the sidebar opens a screen with your MCP servers, plugins and skills. A plugin that both Claude Code and Codex have is one row, with a switch for each agent on its page.
 
 ## In a chat
 
+- Web addresses are blue, and you can open the ones in your own messages too. Savrion asks before it opens a site it doesn’t know.
+- Press the star beside a model to keep it on top of the model menu.
+- **Settings → General → Messages** sets what **Enter** does while an agent works: send after this step, or wait until it’s done. **Alt Enter** does the other.
 - Messages you send while an agent works wait at the end of the chat as bubbles. Edit, move, send now or cancel them there. Cancelled messages keep their words: they go back in an empty message box, or you choose **Undo**.
-- A chat opens where you were. The row you press in the sidebar is marked at once.
+- A chat opens where you were, or where the new part begins if you left it at its end. A chat that takes long to open says so. The row you press in the sidebar is marked at once.
 - Pictures from an agent show in the chat. Documents, sheets, sound and video it makes in a project get **Open** and **Save as**.
 - A small ring beside Send shows how full the chat’s memory is. From 70% it shows the number. Select it for details.
 - On Windows, a project command you start in a terminal tab runs in Command Prompt, so `npm test` also works where PowerShell refuses it.
@@ -95,7 +99,7 @@ To include attachments, choose **Don’t wait** and send the message yourself. R
 - Usage meters show how much of a plan is used and when it starts again, with the same words in the sidebar, **Settings → Agents** and **Usage**.
 - **Settings → Usage** draws where your plan goes at this pace, with a rough prediction from the start. If your Codex plan has a saved limit reset, you can use it there. For Claude there is a link to claude.ai. To set a limit of your own, choose **Add a limit** beside **Accounts**. Once you have one, that button stands beside **Your limits**.
 - **Settings → General → Notification sounds** lets you choose alerts for questions, completed tasks, failures, automations and the tray. The first time you turn it on, questions, completed tasks and failures are chosen.
-- **Settings → Support** has links to report a problem or read the guide, and the versions of Savrion and your agents with **Copy**. Donations aren’t available.
+- **Settings → Support** has links to report a problem or read the guide, and the versions of Savrion and your agents with **Copy**.
 
 ### Keyboard and display
 

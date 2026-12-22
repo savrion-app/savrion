@@ -58,7 +58,7 @@ export const Pick = ({ lead, children, ...p }: { lead?: ReactNode } & ButtonHTML
 const State = ({ s, label, z, spin, children }: { s: Sign; label: string; z: number; spin?: boolean; children: ReactNode }) =>
   <svg data-s={s} role="img" aria-label={label} className={cx('i', spin && 'spin')} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 14 14" fill="none">{children}</svg>
 const round = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const
-export type Sign = 'ask' | 'warn' | 'ready' | 'work' | 'fail' | 'pause' | 'merged' | 'idle' | 'wait'
+export type Sign = 'ask' | 'warn' | 'ready' | 'work' | 'fail' | 'pause' | 'merged' | 'idle' | 'done' | 'wait'
 /// The one mark that says how a task is doing, the same everywhere.
 export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
   switch (s) {
@@ -67,13 +67,16 @@ export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
     case 'ready': return <State s={s} label="Ready" z={z}><circle cx="7" cy="7" r="6" fill="var(--grn)" /><path d="M4.4 7.2l1.8 1.8 3.4-3.8" stroke="var(--on)" strokeWidth="1.5" {...round} /></State>
     case 'fail': return <State s={s} label="Failed" z={z}><circle cx="7" cy="7" r="6" fill="var(--red)" /><path d="M4.9 4.9l4.2 4.2M9.1 4.9l-4.2 4.2" stroke="var(--on)" strokeWidth="1.5" strokeLinecap="round" /></State>
     case 'work': return <State s={s} label="Working" z={z} spin>{[1, .3, .38, .46, .55, .65, .76, .88].map((o, n) => <path key={n} d="M7 1.3v2.5" transform={`rotate(${n * 45} 7 7)`} stroke="var(--blu)" strokeOpacity={o} strokeWidth="1.5" strokeLinecap="round" />)}</State>
-    case 'pause': return <Icon n="pause" z={z} className="dim" label="Stopped" s={s} />
+    // Round like the others, but quiet: nothing went wrong and nothing asks for you.
+    case 'pause': return <State s={s} label="Stopped" z={z}><circle cx="7" cy="7" r="6" fill="var(--d)" fillOpacity=".3" /><path d="M5.4 4.9v4.2M8.6 4.9v4.2" stroke="var(--t)" strokeWidth="1.5" strokeLinecap="round" /></State>
     case 'wait': return <Icon n="clock" z={z} className="dim" label="Waits for its agent" s={s} />
     case 'merged': return <Icon n="git-merge" z={z} className="vio" label="Merged" s={s} />
+    // What is done looks done, whether there is something to look over or not.
+    case 'done': return <State s={s} label="Answered" z={z}><circle cx="7" cy="7" r="6" fill="var(--grn)" /><path d="M4.4 7.2l1.8 1.8 3.4-3.8" stroke="var(--on)" strokeWidth="1.5" {...round} /></State>
     case 'idle': return <Icon n="message-square" z={z} className="dim" label="Answered" s={s} />
   }
 }
-export const signOf = (s: TaskState): Sign => ({ starting: 'work', working: 'work', question: 'ask', stopped: 'pause', failed: 'fail', ready: 'ready', answered: 'idle', done: 'idle', merging: 'work', merged: 'merged' } as const)[s]
+export const signOf = (s: TaskState): Sign => ({ starting: 'work', working: 'work', question: 'ask', stopped: 'pause', failed: 'fail', ready: 'ready', answered: 'done', done: 'done', merging: 'work', merged: 'merged' } as const)[s]
 
 /// How full something is: a plan, or the memory of a chat. A still arc in one colour on a soft disc, so it never reads as
 /// something that loads. It doesn't turn; a new number glides to its place. `children`: the number in the middle, for a large one.

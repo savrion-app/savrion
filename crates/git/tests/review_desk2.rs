@@ -315,10 +315,12 @@ fn undo_behind_a_junction() {
     let r = Room::new(w);
     r.message(A);
     r.edit(A, "in/a.txt", "agent\n");
+    r.edit(A, "in/new.txt", "made by the agent\n");
     fs::rename(r.w.user.join("in"), &away).unwrap();
     junction(&r.w.user.join("in"), &away);
     let (u, _) = r.undo(A, None);
     assert_eq!(fs::read_to_string(away.join("a.txt")).unwrap(), "agent\n", "{u:?}");
+    assert_eq!(fs::read_to_string(away.join("new.txt")).unwrap(), "made by the agent\n", "{u:?}");
     assert!(!u.left.is_empty(), "{u:?}");
 }
 

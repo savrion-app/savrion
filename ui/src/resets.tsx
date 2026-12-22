@@ -35,7 +35,8 @@ const line = (a: Seen) => a.resets?.unsure ? 'We don’t know yet if your last r
 export function SavedResets({ a }: { a: Seen }) {
   const t = line(a)
   if (t) return <div className="rs-l"><span>{t}</span><UseIt a={a} /></div>
-  if (!hasPlan(a)) return null
+  // Only when the plan gets tight: before that nobody needs one, and it would stand under every account.
+  if (!hasPlan(a) || !a.limits.some((l) => l.used >= 75)) return null
   return <div className="rs-l"><span>Got a saved reset? Use it on claude.ai</span><OnClaude a={a} /></div>
 }
 /// Under the head of an agent in the model menu, next to how full its plan is.

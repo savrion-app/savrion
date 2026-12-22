@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useState, type MouseEvent } from 'react'
 import noise from './noise.png'
 
 /// The planet: a disc with the sun just behind its edge. It is made of still layers, and only `turn` moves, as one picture.
@@ -50,14 +50,25 @@ export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light
   )
 })
 
-/// The send button: a plain round disc. Grey while the box is empty, bright once there is something to send, and a square to
-/// stop the agent when the box is empty while it works. What runs shows in the sidebar, so the button itself doesn't move.
+/// The send button. Grey while the box is empty. It fills with the bright colour once there is something to send, and the
+/// arrow flies off when you send. A square stops the agent when the box is empty while it works. What runs shows in the
+/// sidebar, so nothing here moves by itself.
 /// `quiet`: a card above has the bright button, so Stop stays grey.
+const face = { 'aria-hidden': true, width: '16rem', height: '16rem', viewBox: '0 0 16 16', fill: 'none' } as const
+const arrow = <path d="M8 13V3.5M3.8 7.6 8 3.4l4.2 4.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
 export const SendButton = ({ run, halts = run, full, quiet, onClick }: { run: boolean; halts?: boolean; full: boolean; quiet?: boolean; onClick: () => void }) => {
-  const stop = halts && !full
+  const stop = halts && !full, [sent, setSent] = useState(0)
+  const press = (e: MouseEvent<HTMLButtonElement>) => {
+    if (full) {
+      setSent(sent + 1)
+      if (!document.documentElement.dataset.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) e.currentTarget.animate({ boxShadow: ['0 0 0 0 color-mix(in srgb, var(--pri) 45%, transparent)', '0 0 0 12px transparent'] }, { duration: 480, easing: 'ease-out' })
+    }
+    onClick()
+  }
   return (
-    <button type="button" className={`send${run ? ' run' : ''}${full ? ' full' : ''}${stop ? ' stop' : ''}${quiet && stop ? ' quiet' : ''}`} aria-label={stop ? 'Stop' : 'Send'} title={stop ? 'Stop, Esc' : 'Send, Enter'} aria-disabled={(!halts && !full) || undefined} onClick={onClick}>
-      <svg aria-hidden width="16rem" height="16rem" viewBox="0 0 16 16" fill="none">{stop ? <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" /> : <path d="M8 13V3.5M3.8 7.6 8 3.4l4.2 4.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}</svg>
+    <button type="button" className={`send${run ? ' run' : ''}${full ? ' full' : ''}${stop ? ' stop' : ''}${quiet && stop ? ' quiet' : ''}`} aria-label={stop ? 'Stop' : 'Send'} title={stop ? 'Stop, Esc' : 'Send, Enter'} aria-disabled={(!halts && !full) || undefined} onClick={press}>
+      {sent > 0 && <svg key={sent} className="off" {...face}>{arrow}</svg>}
+      <svg key={stop ? 'stop' : `go${sent}`} className={stop || sent ? 'in' : undefined} {...face}>{stop ? <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" /> : arrow}</svg>
     </button>
   )
 }

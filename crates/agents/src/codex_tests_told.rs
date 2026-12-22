@@ -170,6 +170,10 @@ fn warnings_of_codex_are_shown_once() {
     a.says(json!({ "method": "warning", "params": { "threadId": "warned", "message": "Skill x is broken" } }));
     a.says(json!({ "method": "warning", "params": { "message": "Falling back from WebSockets to HTTPS transport. x" } }));
     a.says(json!({ "method": "deprecationNotice", "params": { "summary": "`old` is deprecated. Use `new` instead.", "details": null } }));
+    // About what we switch off ourselves, in the words of 0.179.0.
+    for f in ["shell_zsh_fork", "unified_exec_zsh_fork"] {
+        a.says(json!({ "method": "deprecationNotice", "params": { "summary": format!("`[features].{f}` is deprecated and ignored. The patched zsh backend has been removed."), "details": format!("Remove `{f}` from [features] in config.toml or profile configuration files.") } }));
+    }
     a.says(json!({ "method": "model/rerouted", "params": { "threadId": "warned", "turnId": "turn", "fromModel": "big", "toModel": "small", "reason": "highRiskCyberActivity" } }));
     let all = notes(&mut a);
     assert_eq!(all.len(), 4, "{all:?}");

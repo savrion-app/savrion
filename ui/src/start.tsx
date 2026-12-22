@@ -7,12 +7,15 @@ import { tell, unanswered } from './ask'
 import { type Also, type Choice, Composer, attachmentDestination, draftDestination, followStart, isReady } from './composer'
 import { Chips } from './files'
 import { afterPlan, choseMode, lastChoice } from './first'
-import { Mark } from './kit/kit'
-import { Planet } from './kit/planet'
+import { AgentLogo, B, Icon, Mark, Pick } from './kit/kit'
+import { Planet, SendButton } from './kit/planet'
+import { mic } from './mic'
+import { icons as modeIcons } from './mode'
+import { shownName } from './shown'
 import { piece } from './part'
 import { agentTells } from './paysay'
 import { own as starts } from './starts'
-import { agentName, agentPrefs, drop, elsewhere, isEarly, keep, modelOf, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
+import { agentName, agentPrefs, drop, elsewhere, isEarly, keep, modelOf, modelShort, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
 import { Timer } from './row-tools'
 import { act, another, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
 import { accountOf, asAccount, type PickAccount } from './accounts'
@@ -104,7 +107,8 @@ function draftMode(prior: Setting | undefined, next: Setting): Setting {
 const atEnd = (e: HTMLTextAreaElement | null) => e?.setSelectionRange(e.value.length, e.value.length)
 /// Already the chat it becomes: your message, the working line and a box to say more in.
 /// `kept`: what you typed there before you looked elsewhere.
-export const Starting = ({ text, files, at, kind, kept, follow }: { text: string; files: string[]; at: string; kind: AgentKind; kept?: string; follow: { write: (t: string) => void; begin: () => void; end: () => void } }) => <div className="chat" data-part="chat">
+/// `value`, `project`: the choices it goes with. The buttons of the box stay where they were meanwhile, and work again in the chat.
+export const Starting = ({ text, files, at, kind, kept, follow, value, project }: { value: Choice; project: Id; text: string; files: string[]; at: string; kind: AgentKind; kept?: string; follow: { write: (t: string) => void; begin: () => void; end: () => void } }) => <div className="chat" data-part="chat">
   <div className="chat-mid loading"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={files} />{text}</div></div></div></div>
   <div className="dock"><div className="busy"><Mark s="work" /><span>Starting {agentName(kind)}</span><small><Timer from={at} /></small></div>
     <div className="box waits"><textarea ref={atEnd} autoFocus dir="auto" defaultValue={kept} aria-label="Follow-up draft" placeholder={`Say more while ${agentName(kind)} works`}
@@ -116,7 +120,13 @@ export const Starting = ({ text, files, at, kind, kept, follow }: { text: string
         if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
         e.stopPropagation()
         if (!e.shiftKey) e.preventDefault()
-      }} /></div>
+      }} />
+      <div className="box-r" inert>
+        <span className="drop"><B k="gho" icon="plus" lab="Files, commands and more" data-plus /></span><span className="gap" />
+        <span className="drop pk"><Pick className={value.setting === 'on_its_own' ? 'full' : undefined} lead={<AgentLogo a={value.agent} />}>{modelShort(value.agent, value.model, value.effort)}<i className="perm" aria-hidden><Icon n={modeIcons[value.setting]} z={14} /></i></Pick></span>
+        {mic.can && <span className="drop mic"><B k="gho" icon="mic" lab="Speak your message" /></span>}
+        <SendButton run={false} full={false} onClick={() => {}} /></div></div>
+    <div className="box-u" inert>{world.projects.get(project) && <span title={world.projects.get(project)!.folder}><Icon n="folder" z={14} /><i>{shownName(world.projects.get(project)!.name)}</i></span>}</div>
   </div>
 </div>
 function StartForm({ reset }: { reset: () => void }) {
@@ -215,7 +225,7 @@ function StartForm({ reset }: { reset: () => void }) {
   if (hi) return <Welcome mode={mode} setting={now.setting} done={(id) => { keep.set('greeted', true); setGreet(false); if (id) setPid(id); setTimeout(() => act.focus?.()) }} />
   // Already the chat it becomes: your message where it stays, at the top, and the box and its working line where they will be.
   // So nothing moves when the task is there and the real chat takes over.
-  if (sent) return <Starting key="sent" {...sent} kind={kind} />
+  if (sent) return <Starting key="sent" {...sent} kind={kind} value={now} project={p?.id ?? ''} />
   return (<>
     <div className="start" data-part="chat">
       <div className="sky low" aria-hidden><div><Planet id="st" w={3600} h={420} top={300} R={1500} k={2} light={isLight()} /></div></div>
