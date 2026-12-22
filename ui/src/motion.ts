@@ -173,7 +173,7 @@ let fold: { b: HTMLElement; box: HTMLElement; y: number; next: [HTMLElement, num
 function pressed(e: MouseEvent) {
   const b = (e.target as Element).closest?.<HTMLElement>('button[aria-expanded]:not([aria-haspopup])'), box = b?.closest<HTMLElement>('.scroll')
   fold = null
-  if (!b || !box || !much()) return
+  if (!b || !box || !much() || b.closest('.leaving')) return
   end()
   fold = { b, box, y: top(b), next: below(b, box).map((el) => [el, top(el)]), at: performance.now() }
 }
@@ -255,8 +255,8 @@ function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
   }
   if (into.matches('.box, .box > .chips')) {
     if (el.matches('.chips, .qcs, .box-n')) { Object.assign(el.style, { position: 'absolute', left: 0, right: 0, bottom: '100%' }); return leave(el, into, { opacity: 0, transform: 'translateY(-4px)' }, OUT.ms, OUT.easing) }
-    // Its neighbours close up while it fades.
-    if (el.matches('.chip')) { leave(el, into, {}, OUT.ms, OUT.easing, next); el.style.overflow = 'hidden'; if (much() > 1) run(el, [{ width: el.offsetWidth + 'px' }, { opacity: 0, width: 0, marginRight: '-' + getComputedStyle(into).columnGap }], OUT.ms, { easing: OUT.easing, fill: 'forwards' }) }
+    // Its neighbours close up while it fades. What takes the place of "Adding a file" stands there at once.
+    if (el.matches('.chip') && !filled.has(into)) { leave(el, into, {}, OUT.ms, OUT.easing, next); el.style.overflow = 'hidden'; if (much() > 1) run(el, [{ width: el.offsetWidth + 'px' }, { opacity: 0, width: 0, marginRight: '-' + getComputedStyle(into).columnGap }], OUT.ms, { easing: OUT.easing, fill: 'forwards' }) }
     return
   }
   // The list of / and @ lies above the box, so it may go in its own time.
