@@ -16,7 +16,8 @@ import { waiting } from './queue'
 
 const OVER = 600
 /// Where you were in each task, also after a restart: the row at the top of the view and how far into it. None: at the end.
-const places = { all: keep.get<Record<string, [string, number]>>('places', {}), put(id: string, p: [string, number] | null) { if (JSON.stringify(this.all[id] ?? null) === JSON.stringify(p)) return; if (p) this.all[id] = p; else delete this.all[id]; keep.set('places', this.all) } }
+/// An older version of Review kept its own places under this name too. Those aren't rows, so they don't count here (`of`).
+const places = { all: keep.get<Record<string, [string, number]>>('places', {}), of(id: string) { const p = this.all[id]; return Array.isArray(p) ? p : null }, put(id: string, p: [string, number] | null) { if (JSON.stringify(this.all[id] ?? null) === JSON.stringify(p)) return; if (p) this.all[id] = p; else delete this.all[id]; keep.set('places', this.all) } }
 /// How a chat ended when you left it at its end: its last row, how high that was at the normal text size, your last
 /// message, for when that row became part of another, and the last event, because without a newer one nothing is new.
 /// Only of the newest 200, because nearly every chat is left at its end.
@@ -68,7 +69,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   // What waits stands below all of it, on your side.
   const later = waiting(task, chat), all: Row[] = later.length ? [...said, ...later] : said
   const [whole, setWhole] = useState(false), [pick, setPick] = useState<{ x: number; y: number; text: string } | null>(null)
-  const [{ want, news }] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.all[here] ?? null, n = w || chat.view.top !== null ? null : newsOf(ends.all[here], chat); met.add(chat); return { want: w ?? (n && [n[0], 0] as [string, number]), news: n } })
+  const [{ want, news }] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.of(here), n = w || chat.view.top !== null ? null : newsOf(ends.all[here], chat); met.add(chat); return { want: w ?? (n && [n[0], 0] as [string, number]), news: n } })
   const s = useRef({ want, news, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null, kept: null as HTMLElement | null, back: null as string | null }).current
   const h = chat.view.heights
 
