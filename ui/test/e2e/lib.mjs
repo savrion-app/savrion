@@ -75,7 +75,8 @@ export async function flow(name, body, { env = {}, seed, web, limit = 300, progr
   }
 }
 
-function helpers(w) {
+/// What a flow can do in a window. `w`: its page as `main`, its `data` and its `top` folder.
+export function helpers(w) {
   const t = {
     w, get main() { return w.main }, data: w.data, top: w.top,
     run: (...a) => w.main.run(...a),

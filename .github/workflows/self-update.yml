@@ -1,0 +1,182 @@
+# The newest released Savrion updates itself to this version, on a Mac and on Linux: the app, the folder, the AppImage and the .deb.
+# With a list on 127.0.0.1 and a key that is made there. No secrets, no release, nothing is published. See
+# packaging/test-self-update.mjs for what it proves, and what it does to the .deb.
+# A broken updater can't be repaired by an update, so this is run before every release.
+name: Self-update
+on:
+  push:
+    branches: [test/next]
+  workflow_dispatch:
+    inputs:
+      before:
+        description: The released version that updates itself, by its tag. Empty is v0.1.1
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-update-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST: 1.97.0
+  CARGO_INCREMENTAL: '0'
+  TAG: ${{ inputs.before || 'v0.1.1' }}
+  E2E_OUT: ${{ github.workspace }}/out
+
+jobs:
+  mac:
+    name: The app, ${{ matrix.arch }}
+    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, triple: aarch64-apple-darwin, os: "${{ vars.MAC_RUNNER || 'macos-26' }}" }
+          # A real Intel Mac. The downloads for Intel are built on Apple Silicon and were never started before this.
+          - { arch: x64, triple: x86_64-apple-darwin, os: "${{ vars.MAC_INTEL_RUNNER || 'macos-15-intel' }}" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      ARCH: ${{ matrix.arch }}
+      TRIPLE: ${{ matrix.triple }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: The released version, and a higher number for this one
+        run: |
+          sw_vers; uname -m
+          mkdir released
+          for name in "Savrion-macos-$ARCH.tar.gz" SHA256SUMS.txt; do
+            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          done
+          node packaging/test-self-update.mjs number "$TAG"
+      - name: Build and pack this version, as mac-build.yml does
+        run: |
+          # The same lowest macOS as the downloads.
+          MACOSX_DEPLOYMENT_TARGET=$(sed -n "s/^      MACOSX_DEPLOYMENT_TARGET: '\(.*\)'$/\1/p" .github/workflows/mac-build.yml)
+          test -n "$MACOSX_DEPLOYMENT_TARGET"; export MACOSX_DEPLOYMENT_TARGET
+          rustup toolchain install "$RUST" --profile minimal --target "$TRIPLE"
+          rustup default "$RUST"
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+          cargo build --release --locked -j 4 -p engine -p savrion --target "$TRIPLE"
+          node packaging/speech.mjs build --target "$TRIPLE"
+          work=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX"); mkdir "$work/app" "$work/new"
+          node packaging/mac/bundle.mjs build --reviewed --applications --with "target/$TRIPLE/release" --out "$work/app/Savrion.app"
+          bash packaging/mac/package.sh "$work/app/Savrion.app" "$ARCH" "$work/new"
+          echo "NEW=$work/new" >> "$GITHUB_ENV"
+      - name: The release updates itself to this version
+        timeout-minutes: 20
+        run: |
+          # Short, because a socket has a name of at most 104 letters there.
+          TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX); export TMPDIR
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit \
+            -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib" node packaging/test-self-update.mjs app \
+            "released/Savrion-macos-$ARCH.tar.gz" "$NEW/Savrion-macos-$ARCH.tar.gz"
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: self-update-mac-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  linux:
+    name: The folder, the AppImage and the .deb
+    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: The released version, and a higher number for this one
+        run: |
+          mkdir released
+          for name in Savrion-linux-x64.tar.gz Savrion-linux-x64.AppImage Savrion-linux-x64.deb SHA256SUMS.txt; do
+            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          done
+          (cd released && sha256sum --check --strict --ignore-missing SHA256SUMS.txt)
+          node packaging/test-self-update.mjs number "$TAG"
+      - name: What it needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libssl-dev libxdo-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev desktop-file-utils dpkg-dev squashfs-tools zstd fuse3 pkexec polkitd \
+            webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+      - name: Build and pack this version, as linux-build.yml does
+        run: |
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+          cargo build --release --locked -j 4 -p engine -p savrion
+          node packaging/speech.mjs build
+          work=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX"); mkdir "$work/new"
+          cargo metadata --offline --locked --format-version 1 --features dictation/speech \
+            --filter-platform x86_64-unknown-linux-gnu > "$work/metadata.json"
+          python3 -I -B -S packaging/linux/package.py target/release "$work/metadata.json" "$work/Savrion"
+          url=$(sed -n 's/^  APPIMAGE_RUNTIME_URL: //p' .github/workflows/linux-build.yml)
+          sum=$(sed -n 's/^  APPIMAGE_RUNTIME_SHA256: //p' .github/workflows/linux-build.yml)
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$work/runtime" "$url"
+          echo "$sum  $work/runtime" | sha256sum --check --strict
+          version=$(sed -n '/^\[workspace.package\]/,/^$/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) bash packaging/linux/bundle.sh "$work/Savrion" "$version" "$work/runtime" "$work/new"
+          mv "$work/new/savrion_${version}_amd64.deb" "$work/new/Savrion-linux-x64.deb"
+          echo "NEW=$work/new" >> "$GITHUB_ENV"
+      - name: Root may be asked without a password window, for this one program
+        run: |
+          # The runner lets everybody write in /opt, which no Linux of a user does. Savrion refuses to become root from there.
+          ls -ld / /opt
+          sudo chmod 755 /opt
+          sudo tee /etc/polkit-1/rules.d/49-savrion-test.rules > /dev/null <<'RULE'
+          polkit.addRule(function (action, subject) {
+            if (action.id === 'org.freedesktop.policykit.exec' && action.lookup('program') === '/opt/savrion/savrion' && subject.user === 'runner')
+              return polkit.Result.YES
+          })
+          RULE
+          sudo systemctl restart polkit
+      # Each on its own, so that one that fails doesn't hide the others.
+      - name: The release updates itself to this version
+        timeout-minutes: 45
+        run: |
+          cat > "$RUNNER_TEMP/session.sh" <<'SESSION'
+          set -u
+          openbox &
+          node packaging/test-self-update.mjs "$1" "released/$2" "$NEW/$2"
+          SESSION
+          XDG_RUNTIME_DIR=$(mktemp -d); export XDG_RUNTIME_DIR
+          failed=0
+          for one in 'folder Savrion-linux-x64.tar.gz' 'appimage Savrion-linux-x64.AppImage' 'deb Savrion-linux-x64.deb'; do
+            echo "::group::$one"
+            # shellcheck disable=SC2086 # two words
+            xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/session.sh" $one || { failed=1; echo "::error::$one"; }
+            echo '::endgroup::'
+          done
+          exit "$failed"
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: self-update-linux-${{ github.run_attempt }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7
