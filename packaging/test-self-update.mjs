@@ -170,7 +170,8 @@ async function byHand() {
     // The pages that ask for what the old engine doesn't know, or doesn't say.
     for (const name of ['Plugins', 'Automations', 'Overview']) { await t.click('.nav', name); await sleep(1500); await look(`hand 2 ${name}`) }
     await t.click('.nav', 'Settings'); for (const name of ['Computers', 'Connections', 'Agents', 'Privacy']) { await t.click('.nav', name); await sleep(1500); await look(`hand 2 ${name}`) }
-    await t.key('Escape'); assert.deepEqual(await page.wrong(), [], 'errors in the page')
+    // Back is Overview, and there the sidebar folds the tasks of a project away.
+    await t.key('Escape'); await t.click('.nav', 'New task'); assert.deepEqual(await page.wrong(), [], 'errors in the page')
     // It is asked again every minute, and says no.
     await sleep(70_000); assert.deepEqual(engine(), old, 'it is left alone while a task waits for an answer')
   })
