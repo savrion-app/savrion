@@ -5,7 +5,8 @@ Savrion is a small open-source project, mostly maintained by one person. There i
 ## Where to go
 
 - **A question about setup, agents or how something works:** read the [first task guide](docs/guide/start.md), [agent setup](docs/guide/agents.md) and the [FAQ](docs/guide/faq.md). Still stuck? Ask in [Discussions → Q&A](https://github.com/savrion-app/savrion/discussions/categories/q-a).
-- **Something is broken:** [report a bug](https://github.com/savrion-app/savrion/issues/new?template=bug.yml). The form explains how to copy your versions from **Settings → Support**.
+- **Something is broken:** [report a bug](https://github.com/savrion-app/savrion/issues/new?template=bug.yml). The form explains how to copy your versions from **Settings → Support**. On Mac or Linux, add your system and its version. Those builds are a preview, so reports help a lot.
+- **An experimental agent doesn’t work:** check the [list of agents](docs/guide/agents.md) first, then report it with the agent’s name and version.
 - **An idea:** talk it through in [Discussions → Ideas](https://github.com/savrion-app/savrion/discussions/categories/ideas) or [suggest it as an issue](https://github.com/savrion-app/savrion/issues/new?template=idea.yml).
 - **A security problem:** [report it privately](SECURITY.md). Please don't post it publicly.
 - **A problem with Claude Code, Codex CLI or another agent itself,** such as sign-in, usage limits or billing: contact the agent's maker. Savrion can't change your account.

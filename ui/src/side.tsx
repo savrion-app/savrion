@@ -16,7 +16,7 @@ import { part } from './part'
 import { away, byTop, CHATS, earlierCutoff, groupOf } from './works'
 import { keyOf, listTime, onRight, useSettings } from './theme'
 import type { Id, Project, Task, TaskClash } from './types'
-import { cols, dragEdge, DUR, go, isLight, move, narrow, openTask, set, sideWidth, unread, useLayer, useUi, useView, view } from './ui'
+import { cols, dragEdge, DUR, go, isLight, move, narrow, openTask, set, sideWidth, unread, useLayer, useMarked, useUi, useView, view } from './ui'
 
 const UpdateLine = part(() => import('./update').then((m) => m.UpdateLine))
 const PairNav = part(() => import('./clash').then((m) => m.PairNav)), ClashLine = part(() => import('./clash').then((m) => m.ClashLine))
@@ -123,7 +123,7 @@ type Do = { open: (e: Click, id: Id) => void; menu: (items: MenuItem[] | (() => 
 /// What its agent started and that still runs, such as a website.
 const goesOn = (t: Task) => { const on = t.programs?.filter((p) => p.state === 'running') ?? []; return on.length ? `Running: ${on.map((p) => p.name).join(', ')}` : '' }
 const Item = memo(({ id, tab, sel, draft, sub, it }: { id: Id; tab: boolean; sel: boolean; draft: boolean; sub?: boolean; tick: number; it: Do }) => {
-  const t = useTask(id), v = useView(); useSignal(sAny); useSignal(wins.s); useSettings()
+  const t = useTask(id), v = useMarked(); useSignal(sAny); useSignal(wins.s); useSettings()
   if (!t) return null
   const on = 'task' in v && v.task === id, you = needsYou(t), news = !on && unread(t)
   return <button type="button" data-key={id} tabIndex={tab ? 0 : -1} className={cx('nav task', on && 'on', !on && cols().includes(id) && 'by', you && 'you', sel && 'sel', sub && 'sub')} aria-current={on || undefined} aria-selected={sel || undefined} title={t.title} onPointerDown={(e) => dragChat(e, id)} onClick={(e) => it.open(e, id)} onContextMenu={(e) => it.task(id, e)}>
@@ -281,7 +281,7 @@ function Horizon() {
 }
 
 export function Sidebar() {
-  const w = useWorld(), v = useView(), over = narrow(), listed = !(v.at === 'overview' || v.at === 'pulls' || v.at === 'issues'); useUi(); useSignal(sPicks); useSignal(sFolds)
+  const w = useWorld(), v = useView(), over = narrow(), marked = useMarked().at, listed = !(v.at === 'overview' || v.at === 'pulls' || v.at === 'issues'); useUi(); useSignal(sPicks); useSignal(sFolds)
   const [menu, setMenu] = useState<{ items: MenuItem[]; label?: string; x: number; y: number } | null>(null), [gone, setGone] = useState<Project | null>(null), [cur, setCur] = useState('')
   const el = useRef<HTMLElement>(null), n = picked().length
   useSignal(sWorld)
@@ -314,15 +314,15 @@ export function Sidebar() {
       {!over && <div className="grip right" role="separator" aria-orientation="vertical" aria-label="Width of the sidebar" aria-valuenow={Math.round(sideWidth())} aria-valuemin={220} aria-valuemax={520} tabIndex={0} onPointerDown={(e) => { const w = sideWidth(), k = e.currentTarget.parentElement!.offsetWidth / w; dragEdge(e, 'sideW', (d) => Math.min(520, Math.max(220, w + (out * d) / k))) }} onDoubleClick={() => set('sideW', null)}
         onKeyDown={(e) => { const d = (e.key === 'ArrowLeft' ? -24 : e.key === 'ArrowRight' ? 24 : 0) * out; if (d) { e.preventDefault(); set('sideW', Math.min(520, Math.max(220, sideWidth() + d))) } }} />}
       <SideTop />
-      <button type="button" className={cx('nav', v.at === 'new' && 'on')} aria-current={v.at === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" z={18} /><span>New task</span><small>{keyOf('new')}</small></button>
+      <button type="button" className={cx('nav', marked === 'new' && 'on')} aria-current={marked === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" z={18} /><span>New task</span><small>{keyOf('new')}</small></button>
       <OverviewNav />{w.clashes.length > 0 && <Suspense fallback={null}><PairNav skip={listed ? nested : undefined} /></Suspense>}
-      <button type="button" className={cx('nav side-plugins', v.at === 'plugins' && 'on')} aria-current={v.at === 'plugins' || undefined} onClick={() => go({ at: 'plugins' })}><Icon n="blocks" z={18} /><span>Plugins</span></button>
+      <button type="button" className={cx('nav side-plugins', marked === 'plugins' && 'on')} aria-current={marked === 'plugins' || undefined} onClick={() => go({ at: 'plugins' })}><Icon n="blocks" z={18} /><span>Plugins</span></button>
       <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open(later((m) => m.moreItems()), e)}><Icon n="ellipsis" z={18} /><span>More</span></button>
       {listed ? <List it={it.current} cur={cur} setCur={setCur} /> : <Projects />}
       <div className="side-b">
         <Suspense fallback={null}><UpdateLine /></Suspense>
         {n > 0 && <div className="nav picks" role="status"><span>{n} selected</span><B k="gho" h={26} keys="Esc" onClick={() => pick([])}>Clear</B><B k="gho" h={26} icon="ellipsis" lab="What to do with them" aria-haspopup="menu" onClick={(e) => open(later((m) => m.taskItems(picked())), e, count(n, 'task'))} /></div>}
-        {w.agents.flatMap(eachAccount).map((a) => <Usage key={rateKey(a)} a={a} />)}<button type="button" className="nav" onClick={() => go({ at: 'settings', page: 'look' })}><Icon n="settings" z={18} /><span>Settings</span><small>{keyOf('settings')}</small></button></div>
+        {w.agents.flatMap(eachAccount).map((a) => <Usage key={rateKey(a)} a={a} />)}<button type="button" className={cx('nav', marked === 'settings' && 'on')} onClick={() => go({ at: 'settings', page: 'look' })}><Icon n="settings" z={18} /><span>Settings</span><small>{keyOf('settings')}</small></button></div>
     </aside>
     {menu && <Menu className="at" style={{ left: menu.x, top: menu.y }} label={menu.label ?? 'More'} head={menu.label && <div className="menu-h">{menu.label}</div>} items={menu.items} close={() => setMenu(null)} />}
     {gone && <Suspense fallback={null}><Gone p={gone} close={() => setGone(null)} /></Suspense>}

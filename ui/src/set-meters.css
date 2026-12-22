@@ -22,7 +22,7 @@
 .burn-g .reset { stroke: var(--d); stroke-width: 1.5; stroke-dasharray: 6 4 }
 .burn-g text { fill: var(--d); font-variant-numeric: tabular-nums } .burn-g .now-t { fill: var(--t) } .burn-g .reset-t { fill: var(--s) }
 .burn-k i.tick { width: 0; height: 12px; border-left: 1.5px dashed var(--d); border-radius: 0 } .burn-g .tag { fill: var(--t) } .burn-g .tag.soft { fill: var(--s) }
-.burn-g path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .burn-g path.ahead { stroke-dasharray: 5 5 }
+.burn-g path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .burn-g path.ahead { stroke-dasharray: 5 5 } .burn-g path.ground { fill: currentColor; stroke: none; opacity: .12 }
 .burn-g .dot { fill: currentColor; stroke: var(--p); stroke-width: 2 }
 .burn-g .cross line { stroke: var(--s); stroke-width: 1 } .burn-g .hit { fill: transparent; cursor: crosshair }
 .burn-tip { position: absolute; z-index: 2; display: grid; gap: 2px; min-width: 120rem; padding: var(--sp-2) var(--sp-3); border-radius: var(--rd-2); background: var(--pop); box-shadow: var(--sh); color: var(--s); pointer-events: none; white-space: nowrap }

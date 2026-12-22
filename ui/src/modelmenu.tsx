@@ -40,7 +40,9 @@ const late = 'It can do a step without asking first. Undo works for the files of
 /// In the same words as the sidebar: "91%, resets 13:02", or what matters more, such as "out around 12:40".
 const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a) : !u ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : u.state === 'full' ? u.line : u.state === 'fresh' ? '' : u.short || `${u.pct}%${u.back ? `, resets ${u.back}` : ''}` } }
 /// Small marks beside a name, only from what the engine says.
-const tags = (a: AgentInfo) => [a.acp?.command ? <em key="x" className="pk-tag" title="Added by its ACP command. Savrion supports these as an experiment.">Experimental</em> : null,
+/// Added agents that passed real tasks on Windows and Linux (docs/agents.md). Not on a Mac yet.
+const tried = new Set(/^Mac/i.test(navigator.platform) ? [] : ['goose', 'qwen', 'kimi', 'vibe', 'cline', 'aider'])
+const tags = (a: AgentInfo) => [a.acp?.command && !tried.has(a.acp.preset ?? '') ? <em key="x" className="pk-tag" title="Added by its ACP command. Savrion supports these as an experiment.">Experimental</em> : null,
   a.old ? <em key="o" className="pk-tag" title={`Older than any version Savrion was tried with. Update it with: ${a.old}`}>Older version</em> : null]
 /// The words that fit what you look for stand out.
 const lit = (t: string, f: string): ReactNode => { const i = f ? t.toLowerCase().indexOf(f) : -1; return i < 0 ? t : <>{t.slice(0, i)}<mark className="pk-m">{t.slice(i, i + f.length)}</mark>{t.slice(i + f.length)}</> }
@@ -164,7 +166,7 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
       <div className="pk-main">
         {searching && <label className="model-f pk-s"><Icon n="search" z={14} /><input ref={search} type="text" aria-label="Search models" placeholder={rail ? 'Search agents and models' : 'Search models'} value={q} autoComplete="off" spellCheck={false}
           onChange={(e) => { setQ(e.target.value); scroller.current?.scrollTo({ top: 0 }) }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); options()[0]?.click() } else if (e.key === 'ArrowDown') { e.preventDefault(); (scroller.current?.querySelector<HTMLElement>('[aria-selected=true]') && !f ? scroller.current.querySelector<HTMLElement>('[aria-selected=true]') : options()[0])?.focus() } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); /* Nothing typed: the first model isn't one you chose. */ if (f) options()[0]?.click(); else close() } else if (e.key === 'ArrowDown') { e.preventDefault(); (scroller.current?.querySelector<HTMLElement>('[aria-selected=true]') && !f ? scroller.current.querySelector<HTMLElement>('[aria-selected=true]') : options()[0])?.focus() } }} />
           {q && <button type="button" className="pk-x" aria-label="Clear the search" onClick={() => { setQ(''); search.current?.focus() }}><Icon n="x" z={14} /></button>}</label>}
         <div ref={scroller} className="pk-list" onScroll={spy} onWheel={() => { jumping.current = 0 }}
           onKeyDown={(e) => {
