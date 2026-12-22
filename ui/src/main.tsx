@@ -119,6 +119,8 @@ try { recall(); reopen() } catch (e) { console.warn(e) }
 afterStart(document.getElementById('root')!, () => view().at === 'new', preload,
   mine ? undefined : () => void import('./appicon').then((m) => m.follow()), warmChat)
 requestIdleCallback(() => void import('./motion').then((m) => m.beginMotion()), { timeout: 1000 })
+// Whether this computer has a microphone. That only counts them, and opens none.
+requestIdleCallback(() => void import('./dictation').then((m) => m.begin(), () => {}), { timeout: 3000 })
 /// The clock setting of this computer can change while Savrion is open.
 function followClock(l: Link) { const ask = () => void l.clockHours?.().then(toldHours, () => {}); ask(); addEventListener('focus', ask) }
 async function draw() {

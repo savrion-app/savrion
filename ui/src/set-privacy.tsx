@@ -3,14 +3,16 @@ import { B } from './kit/kit'
 import { copy } from './md'
 import { bytes, useAsk } from './setdata'
 import { Block, Line } from './setkit'
+import { mic } from './mic'
 import { onWindows } from './startup-label'
-import { agentName, useWorld } from './store'
+import { agentName, useSignal, useWorld } from './store'
 import { useUpdates } from './updates'
 import './set-privacy.css'
 
 /// Settings, Privacy: what leaves this computer and what stays on it. Only what is true of this version.
 
 export function Privacy() {
+  useSignal(mic.s)
   const u = useUpdates(), looks = !!u?.can && u.on, w = useWorld(), { data, problem, again } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), s = data?.storage, linked = useAsk({ cmd: 'connect.read', args: {} }, 'connections').data?.connections, own = linked?.list.filter((c) => c.since).map((c) => facts[c.service].name) ?? [], here = new Set(w.agents.filter((a) => a.version !== null).map((a) => a.kind))
   const size = (n: number | undefined) => <span className="val">{n === undefined ? (problem ? 'Not known' : '…') : bytes(n)}</span>
   return <div className="set-in set-privacy">
@@ -22,6 +24,7 @@ export function Privacy() {
       <Line r={{ t: 'Commands that agents run', hint: 'They can connect to anything, such as a package store', ui: <span className="val">wherever they connect to</span> }} />
       <Line r={{ t: 'Git, when you clone or push', hint: 'With your own sign-in', ui: <span className="val">to your own host</span> }} />
       {looks && <Line r={{ t: 'Looking for new versions', tag: 'Once a day', note: 'GitHub sees your IP address', ui: <span className="val">to GitHub</span> }} />}
+      {mic.can && <Line r={{ t: 'Speaking a message', note: 'Your voice becomes text on this computer. When you download the speech model, Hugging Face sees your IP address', ui: <span className="val">only the download</span> }} />}
       <Line r={{ t: 'Savrion itself', note: 'No Savrion account, no tracking, no automatic crash reports' }} />
     </Block>
     <Block t="Saved on this computer" note={`Not encrypted: anyone using your ${onWindows() ? 'Windows account' : 'account on this computer'} can read them.`}

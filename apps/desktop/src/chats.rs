@@ -373,7 +373,9 @@ fn build(app: &AppHandle, label: &str, focus: bool) -> tauri::Result<WebviewWind
             crate::open_link(&other, &url);
             NewWindowResponse::Deny
         })
+        .on_permission_request(|page, kind| crate::dictation::allow(&page, kind))
         .build()?;
+    crate::dictation::ready(&window);
     let screens: Vec<Screen> = window
         .available_monitors()?
         .iter()

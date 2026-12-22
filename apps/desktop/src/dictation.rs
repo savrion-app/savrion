@@ -1,0 +1,624 @@
+//! Speaking a message instead of typing it. The page records, a program of its own writes it down (`crates/dictation`), and this
+//! stands between them: it starts and ends that program, fetches a model when the user asks for one, and gives our own page the
+//! microphone. The sound goes through memory only. It's never written to a file and never leaves this computer.
+//!
+//! The program lives as long as one message, so its memory comes back each time and nothing of it runs at the start.
+
+#[path = "../../../crates/dictation/src/wire.rs"]
+mod wire;
+
+use crate::hidden;
+use crate::update::here::{self, Miss};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use tauri::ipc::Channel;
+use tauri::webview::{PermissionKind, PermissionResponse};
+use tauri::{AppHandle, Emitter, Manager, Webview, WebviewWindow};
+use tauri_plugin_opener::OpenerExt;
+use wire::{Heard, Why};
+
+/// What it can listen with. Fixed versions, so the sum is known before anything is fetched. docs/PARTS.md says why these two.
+struct Model {
+    id: &'static str,
+    at: &'static str,
+    file: &'static str,
+    size: u64,
+    sha256: &'static str,
+    /// It has to be told which language it hears.
+    asks: bool,
+}
+
+const MODELS: [Model; 2] = [
+    // Parakeet Ultra by Moondream, made from NVIDIA's Parakeet TDT 0.6B v3. CC BY 4.0. 25 European languages.
+    Model {
+        id: "parakeet",
+        at: "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/",
+        file: "parakeet-ultra-Q4_K_M.gguf",
+        size: 486_280_096,
+        sha256: "c69b7a5f9071a7afd8a1818ef7ae542c386c4b01ed0cac380c19a99947646bf9",
+        asks: false,
+    },
+    // Whisper small by OpenAI. Apache 2.0. For all other languages, and for who wants a smaller download.
+    Model {
+        id: "whisper",
+        at: "https://huggingface.co/handy-computer/whisper-small-gguf/resolve/4afdc7942ecf1997f359deae48a63506b062eac4/",
+        file: "whisper-small-Q5_K_M.gguf",
+        size: 193_749_056,
+        sha256: "326cd00c3e7217c751667c7c1600eaf7e0de174e186ca2c16b4bf590251c3c3b",
+        asks: true,
+    },
+];
+/// Left over on the disk after a download, for everything else on this computer.
+const SPARE: u64 = 500_000_000;
+
+/// Why a model didn't come.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Trouble {
+    /// No connection.
+    Away,
+    /// It broke off halfway.
+    Broken,
+    /// What came isn't the file it should be.
+    Wrong,
+    /// The disk is too full.
+    Room,
+    /// It can't be written or deleted.
+    Save,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+struct Getting {
+    id: &'static str,
+    /// Of 100.
+    part: u32,
+}
+
+#[derive(Serialize, Clone)]
+struct Offer {
+    id: &'static str,
+    size: u64,
+    here: bool,
+}
+
+/// What the page shows.
+#[derive(Serialize, Clone)]
+pub struct Says {
+    /// The program is there, and this processor can run it.
+    can: bool,
+    /// Whether there is a microphone. None: only the page can tell. Looking doesn't open it.
+    mic: Option<bool>,
+    /// The page of the system about microphones can be opened.
+    settings: bool,
+    models: Vec<Offer>,
+    getting: Option<Getting>,
+    trouble: Option<Trouble>,
+}
+
+#[derive(Deserialize, Debug, PartialEq)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum Do {
+    State,
+    /// The user clicked, with the size next to it.
+    Get {
+        id: String,
+    },
+    /// Not anymore.
+    Stop,
+    Remove {
+        id: String,
+    },
+    /// This window is about to ask for the microphone.
+    Mic,
+    Settings,
+    /// That was all: the last words are still to come.
+    End,
+    Cancel,
+}
+
+/// One message that is being spoken.
+struct Run {
+    n: u64,
+    window: String,
+    child: Child,
+    to: Sender<(u8, Vec<u8>)>,
+}
+
+impl Run {
+    fn end(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[derive(Default)]
+struct Inner {
+    getting: Option<Getting>,
+    trouble: Option<Trouble>,
+    run: Option<Run>,
+    runs: u64,
+    /// The windows that may open the microphone now.
+    asked: BTreeSet<String>,
+}
+
+pub struct Dictation {
+    folder: PathBuf,
+    inner: Mutex<Inner>,
+    /// The download is no longer wanted.
+    stop: AtomicBool,
+}
+
+fn fake() -> bool {
+    std::env::args().any(|a| a == "--fake")
+}
+
+fn program() -> Option<PathBuf> {
+    let name = if cfg!(windows) {
+        "savrion-dictation.exe"
+    } else {
+        "savrion-dictation"
+    };
+    let program = std::env::current_exe().ok()?.with_file_name(name);
+    program.is_file().then_some(program)
+}
+
+/// The program is made for processors of the last ten years or so. An older one would end it at once.
+#[cfg(target_arch = "x86_64")]
+fn fast_enough() -> bool {
+    std::is_x86_feature_detected!("avx2")
+        && std::is_x86_feature_detected!("fma")
+        && std::is_x86_feature_detected!("f16c")
+        && std::is_x86_feature_detected!("bmi2")
+}
+#[cfg(not(target_arch = "x86_64"))]
+fn fast_enough() -> bool {
+    true
+}
+
+#[cfg(windows)]
+fn microphone() -> Option<bool> {
+    // SAFETY: only counts the devices that can record.
+    Some(unsafe { windows_sys::Win32::Media::Audio::waveInGetNumDevs() } > 0)
+}
+#[cfg(not(windows))]
+fn microphone() -> Option<bool> {
+    None
+}
+
+fn model(id: &str) -> Option<&'static Model> {
+    MODELS.iter().find(|m| m.id == id)
+}
+
+/// Letters such as `nl`. It goes to the program as it is.
+fn language(text: &str) -> bool {
+    (2..=3).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_lowercase())
+}
+
+/// Fetches a model next to its place and moves it there once all of it is right. An error without a trouble: it was stopped.
+fn fetch(
+    folder: &Path,
+    m: &Model,
+    at: &str,
+    stop: &AtomicBool,
+    tell: impl FnMut(u32),
+) -> Result<(), Option<Trouble>> {
+    fs::create_dir_all(folder).map_err(unsaved)?;
+    let part = folder.join(format!("{}.part", m.file));
+    // Of a download that never ended, because Savrion was closed.
+    let _ = fs::remove_file(&part);
+    if here::free(folder).is_some_and(|free| free < m.size + SPARE) {
+        return Err(Some(Trouble::Room));
+    }
+    fetch_to(&part, m, at, stop, tell)
+        .and_then(|()| fs::rename(&part, folder.join(m.file)).map_err(unsaved))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&part);
+        })
+}
+
+fn unsaved(_: io::Error) -> Option<Trouble> {
+    Some(Trouble::Save)
+}
+
+fn fetch_to(
+    part: &Path,
+    m: &Model,
+    at: &str,
+    stop: &AtomicBool,
+    mut tell: impl FnMut(u32),
+) -> Result<(), Option<Trouble>> {
+    let mut to = File::create(part).map_err(unsaved)?;
+    let mut sum = here::Sum::new().ok_or(Some(Trouble::Broken))?;
+    let (mut came, mut told) = (0u64, 0);
+    let end = here::get(&format!("{at}{}", m.file), |bytes| {
+        came += bytes.len() as u64;
+        if came > m.size || stop.load(Ordering::SeqCst) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        sum.add(bytes);
+        to.write_all(bytes)?;
+        let percent = (came * 100 / m.size) as u32;
+        if percent > told {
+            told = percent;
+            tell(percent);
+        }
+        Ok(())
+    });
+    if stop.load(Ordering::SeqCst) {
+        return Err(None);
+    }
+    end.map_err(|miss| {
+        Some(match miss {
+            Miss::Away if came == 0 => Trouble::Away,
+            Miss::Kept(_) if came > m.size => Trouble::Wrong,
+            Miss::Kept(_) => Trouble::Save,
+            _ => Trouble::Broken,
+        })
+    })?;
+    to.sync_all().map_err(unsaved)?;
+    // Too short: it broke off. Whole but different: it isn't the model we chose.
+    if came != m.size {
+        return Err(Some(Trouble::Broken));
+    }
+    if sum.done().map(|s| here::hex(&s)).as_deref() != Some(m.sha256) {
+        return Err(Some(Trouble::Wrong));
+    }
+    Ok(())
+}
+
+impl Dictation {
+    pub fn new(data: &Path) -> Self {
+        Self {
+            folder: data.join("dictation"),
+            inner: Mutex::default(),
+            stop: AtomicBool::new(false),
+        }
+    }
+
+    fn now(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn here(&self, m: &Model) -> bool {
+        fake() || fs::metadata(self.folder.join(m.file)).is_ok_and(|f| f.len() == m.size)
+    }
+
+    fn says(&self) -> Says {
+        let offer = |m: &Model| Offer {
+            id: m.id,
+            size: m.size,
+            here: self.here(m),
+        };
+        let i = self.now();
+        Says {
+            can: program().is_some() && fast_enough(),
+            mic: microphone(),
+            settings: cfg!(any(windows, target_os = "macos")),
+            models: MODELS.iter().map(offer).collect(),
+            getting: i.getting.clone(),
+            trouble: i.trouble,
+        }
+    }
+
+    /// Every window hears it: a model is for all of them.
+    fn change(&self, app: &AppHandle, f: impl FnOnce(&mut Inner)) {
+        f(&mut self.now());
+        let _ = app.emit("dictation", self.says());
+    }
+
+    fn get(&self, app: &AppHandle, m: &'static Model) {
+        {
+            let mut i = self.now();
+            if i.getting.is_some() || self.here(m) {
+                return;
+            }
+            self.stop.store(false, Ordering::SeqCst);
+            i.getting = Some(Getting { id: m.id, part: 0 });
+            i.trouble = None;
+        }
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let d = app.state::<Dictation>();
+            let got = fetch(&d.folder, m, m.at, &d.stop, |part| {
+                d.change(&app, |i| i.getting = Some(Getting { id: m.id, part }));
+            });
+            d.change(&app, |i| {
+                (i.getting, i.trouble) = (None, got.err().flatten());
+            });
+        });
+    }
+
+    /// Takes the run away. `n`: only this one, because a new one can have come. `window`: only the one of this window.
+    fn take(&self, n: Option<u64>, window: Option<&str>) -> Option<Run> {
+        self.now().run.take_if(|r| {
+            n.is_none_or(|n| n == r.n) && window.is_none_or(|window| window == r.window)
+        })
+    }
+}
+
+/// Only our own page asks this, and only the microphone, right after the user pressed it. The rest is as before.
+pub fn allow<R: tauri::Runtime>(page: &Webview<R>, kind: PermissionKind) -> PermissionResponse {
+    if !matches!(kind, PermissionKind::Microphone) {
+        return PermissionResponse::Default;
+    }
+    // A test never opens the real microphone.
+    let test = std::env::var_os("SAVRION_POS").is_some();
+    match page
+        .app_handle()
+        .state::<Dictation>()
+        .now()
+        .asked
+        .contains(page.label())
+        && !test
+    {
+        true => PermissionResponse::Allow,
+        false => PermissionResponse::Deny,
+    }
+}
+
+/// WebKitGTK has no microphone for a page until it's switched on. That alone opens nothing.
+pub fn ready(_window: &WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    let _ = _window.with_webview(|v| {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+        if let Some(settings) = WebViewExt::settings(&v.inner()) {
+            settings.set_enable_media_stream(true);
+        }
+    });
+}
+
+#[tauri::command]
+pub fn dictation(what: Do, window: WebviewWindow, app: AppHandle) -> Says {
+    let d = app.state::<Dictation>();
+    match what {
+        Do::State => {}
+        Do::Get { id } => {
+            if let Some(m) = model(&id) {
+                d.get(&app, m);
+            }
+        }
+        Do::Stop => d.stop.store(true, Ordering::SeqCst),
+        Do::Remove { id } => {
+            if let Some(m) = model(&id) {
+                if let Some(run) = d.take(None, None) {
+                    run.end();
+                }
+                let gone = match fs::remove_file(d.folder.join(m.file)) {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => Some(Trouble::Save),
+                    _ => None,
+                };
+                d.change(&app, |i| i.trouble = gone);
+            }
+        }
+        Do::Mic => {
+            d.now().asked.insert(window.label().to_owned());
+        }
+        Do::Settings => {
+            let page = if cfg!(windows) {
+                "ms-settings:privacy-microphone"
+            } else {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+            };
+            if crate::seam(&format!("open {page}")).is_none() {
+                let _ = app.opener().open_url(page, None::<&str>);
+            }
+        }
+        Do::End => {
+            let i = d.now();
+            if let Some(run) = i.run.as_ref().filter(|r| r.window == window.label()) {
+                let _ = run.to.send((wire::END, vec![]));
+            }
+        }
+        Do::Cancel => {
+            d.now().asked.remove(window.label());
+            if let Some(run) = d.take(None, Some(window.label())) {
+                run.end();
+            }
+        }
+    }
+    d.says()
+}
+
+/// Starts to listen for one message. What was still being spoken somewhere else ends.
+#[tauri::command(async)]
+pub fn dictation_listen(
+    ch: Channel<Heard>,
+    id: String,
+    speaks: Option<String>,
+    window: WebviewWindow,
+    app: AppHandle,
+) -> Result<(), Why> {
+    let d = app.state::<Dictation>();
+    let m = model(&id).filter(|m| d.here(m)).ok_or(Why::Model)?;
+    if let Some(old) = d.take(None, None) {
+        old.end();
+    }
+    let mut c = hidden::command(program().ok_or(Why::Broken)?);
+    if fake() {
+        c.arg("--fake");
+    }
+    c.arg("--model").arg(d.folder.join(m.file));
+    if let Some(l) = speaks.filter(|l| m.asks && language(l)) {
+        c.args(["--language", &l]);
+    }
+    // The window and the agents go first when the processor is busy.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(
+        &mut c,
+        hidden::NO_TERMINAL | windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS,
+    );
+    c.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = c.spawn().map_err(|_| Why::Broken)?;
+    let (Some(mut pipe), Some(out)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = child.kill();
+        return Err(Why::Broken);
+    };
+    let (to, from) = channel::<(u8, Vec<u8>)>();
+    // Writing can wait for the program, and the page doesn't wait with it. The pipe closes with the run.
+    std::thread::spawn(move || {
+        while let Ok((kind, body)) = from.recv() {
+            if wire::write(&mut pipe, kind, &body).is_err() {
+                break;
+            }
+        }
+    });
+    let n = {
+        let mut i = d.now();
+        i.runs += 1;
+        let n = i.runs;
+        let window = window.label().to_owned();
+        let old = i.run.replace(Run {
+            n,
+            window,
+            child,
+            to,
+        });
+        drop(i);
+        if let Some(old) = old {
+            old.end();
+        }
+        n
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut over = false;
+        for line in BufReader::new(out).lines().map_while(Result::ok) {
+            let Ok(heard) = serde_json::from_str::<Heard>(&line) else {
+                continue;
+            };
+            over = matches!(heard, Heard::Done | Heard::Failed { .. });
+            // The page is gone: nobody waits for the words.
+            if ch.send(heard).is_err() || over {
+                break;
+            }
+        }
+        // None: it was cancelled, or another one came.
+        if let Some(run) = app.state::<Dictation>().take(Some(n), None) {
+            if !over {
+                let _ = ch.send(Heard::Failed { why: Why::Broken });
+            }
+            run.end();
+        }
+    });
+    Ok(())
+}
+
+/// The next part of the sound, as the bytes that the program wants. It isn't kept here.
+#[tauri::command]
+pub fn dictation_sound(
+    request: tauri::ipc::Request<'_>,
+    window: WebviewWindow,
+    app: AppHandle,
+) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(sound) = request.body() else {
+        return Err("Sound has to come as bytes".into());
+    };
+    let d = app.state::<Dictation>();
+    let i = d.now();
+    if let Some(run) = i.run.as_ref().filter(|r| r.window == window.label()) {
+        let _ = run.to.send((wire::SOUND, sound.clone()));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+    use std::net::TcpListener;
+
+    /// Gives this body once, and says it is `long`.
+    fn server(body: &'static [u8], long: usize) -> String {
+        let door = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}/", door.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut c, _) = door.accept().unwrap();
+            let _ = c.read(&mut [0; 2048]);
+            let head =
+                format!("HTTP/1.1 200 OK\r\nContent-Length: {long}\r\nConnection: close\r\n\r\n");
+            let _ = c
+                .write_all(head.as_bytes())
+                .and_then(|()| c.write_all(body));
+        });
+        at
+    }
+    fn small(sha256: &'static str) -> Model {
+        Model {
+            id: "small",
+            at: "",
+            file: "small.gguf",
+            size: 5,
+            sha256,
+            asks: false,
+        }
+    }
+
+    #[test]
+    fn a_whole_model_is_kept_and_nothing_else() {
+        let d = tempfile::tempdir().unwrap();
+        let (folder, no) = (d.path().join("dictation"), AtomicBool::new(false));
+        let mut told = vec![];
+        let sum: &'static str = {
+            let mut s = here::Sum::new().unwrap();
+            s.add(b"words");
+            here::hex(&s.done().unwrap()).leak()
+        };
+        let good = small(sum);
+        let got = fetch(&folder, &good, &server(b"words", 5), &no, |p| told.push(p));
+        assert_eq!(got, Ok(()));
+        assert_eq!(fs::read(folder.join("small.gguf")).unwrap(), b"words");
+        assert_eq!(told.last(), Some(&100));
+        fs::remove_file(folder.join("small.gguf")).unwrap();
+
+        // Other bytes, too few, and too many.
+        for (body, long, trouble) in [
+            (b"wards".as_slice(), 5, Trouble::Wrong),
+            (b"wor", 5, Trouble::Broken),
+            (b"words and more", 14, Trouble::Wrong),
+        ] {
+            let got = fetch(&folder, &good, &server(body, long), &no, |_| {});
+            assert_eq!(got, Err(Some(trouble)), "{body:?}");
+        }
+        let stopped = AtomicBool::new(true);
+        let got = fetch(&folder, &good, &server(b"words", 5), &stopped, |_| {});
+        assert_eq!(got, Err(None));
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "nothing is left");
+    }
+
+    #[test]
+    fn both_models_are_named_fully() {
+        for m in &MODELS {
+            assert!(m.at.starts_with("https://huggingface.co/") && m.at.ends_with('/'));
+            assert!(!m.at.contains("/main/"), "a version that can't change");
+            assert_eq!(m.sha256.len(), 64);
+            assert!(m.size > 100_000_000);
+        }
+    }
+
+    #[test]
+    fn a_language_is_a_few_letters() {
+        assert!(language("nl") && language("yue"));
+        assert!(!language("") && !language("--fake") && !language("nl-NL"));
+    }
+
+    #[test]
+    fn the_page_says_what_it_wants() {
+        let what = |json: &str| serde_json::from_str::<Do>(json).unwrap();
+        assert_eq!(what(r#"{"do":"state"}"#), Do::State);
+        let id = || "parakeet".to_owned();
+        assert_eq!(
+            what(r#"{"do":"get","id":"parakeet"}"#),
+            Do::Get { id: id() }
+        );
+        assert_eq!(what(r#"{"do":"end"}"#), Do::End);
+    }
+}

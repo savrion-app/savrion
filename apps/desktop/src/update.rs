@@ -12,10 +12,10 @@
 #[cfg(any(unix, test))]
 mod deb;
 #[cfg(windows)]
-mod here;
+pub mod here;
 #[cfg(not(windows))]
 #[path = "update/unix.rs"]
-mod here;
+pub mod here;
 #[cfg(any(windows, test))]
 mod mend;
 #[cfg(any(not(windows), test))]

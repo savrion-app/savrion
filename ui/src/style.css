@@ -303,7 +303,7 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .pic-t { display: block; flex: none; padding: 0; border-radius: var(--rd-2); overflow: hidden; background: var(--f); min-width: 24px; max-width: min(320rem, 100%) } .pic-t img { display: block; height: 96rem; width: auto; max-width: 100%; object-fit: cover } .pic-t:hover img { opacity: .92 }
 .pic-no { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 30rem; padding: 0 10px; border-radius: var(--rd-2); background: var(--f); color: var(--s); font-size: var(--fs-2) } .pic-no > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .pic-no small, .chip-m small { flex: none; color: var(--d); font-size: var(--fs-1); font-weight: var(--fw-1); white-space: nowrap } .chip-m small { margin-right: var(--sp-1) } .pic-no.big { min-height: 120rem; padding: 0 var(--sp-6) }
 .shots { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-2) var(--sp-6); min-width: 0 } .work > .shots { margin-left: 0 }
-.box-r > .drop:has(> .mem) { flex: none }
+.box-r > .drop:has(> .mem), .box-r > .mic { flex: none }
 [data-tight] .esc { display: none }
 /* One quiet line under the box: the folder, where it works, the branch. */
 .box-u { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-5); width: 100%; max-width: var(--box); min-height: calc(var(--lh-1) + var(--sp-3)); padding: var(--sp-1) var(--sp-4) 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
@@ -316,8 +316,8 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .fr-ex > i { min-height: 30rem }
 /* One left edge under the box: what is in the line, and the icons of the suggestions, start where the box's text starts. */
 .box-u > .pick:first-child { margin-left: calc(-1 * var(--sp-1)) }
-/* A long folder or branch name gets dots; the whole name is in its title. */
-.box-u > span[title] { display: inline-flex; align-items: center; gap: 6rem; min-width: 0 } .box-u > span[title] > :is(.i, .gauge) { flex: none } .box-u > span[title] > i:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal }
+/* A long folder or branch name gets dots; the whole name is in its title. Its icon keeps its place, also when no room is left for the name. */
+.box-u > span[title] { display: inline-flex; align-items: center; gap: 6rem; min-width: 14rem } .box-u > span[title] > :is(.i, .gauge) { flex: none } .box-u > span[title] > i:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal }
 /* In a chat it stays one line: a long project name gives way first, so the chat above keeps the height. */
 .chat .box-u { flex-wrap: nowrap } .chat .box-u > span:first-child { flex-shrink: 9999 } .chat .box-u > span + span { max-width: 60% }
 .box-u .where { display: contents } .box-u .where > small { color: var(--d) }

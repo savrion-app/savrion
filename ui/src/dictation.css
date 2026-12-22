@@ -1,0 +1,21 @@
+/* Speaking a message: the row in the message box, and the card for the first time. */
+.dct { gap: var(--sp-2); padding-left: var(--sp-4); min-height: calc(2 * var(--fs-4) + var(--sp-2)) }
+/* The bars fade out to the left, where the sound is oldest. */
+.dct-w { display: flex; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 0; height: 22rem; overflow: hidden; justify-content: flex-end; -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%); mask-image: linear-gradient(90deg, transparent, #000 60%) }
+.dct-w > i { flex: none; width: 3px; height: 100%; border-radius: var(--rd-round); background: var(--ion); scale: 1 .1; transition: scale 90ms linear }
+.dct-t { flex: none; font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--s) }
+.dct-s { min-width: 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--s) }
+.dct > .b { flex: none }
+.dct-bad { flex-wrap: wrap; row-gap: var(--sp-1) } .dct-bad > .i { flex: none; color: var(--red) } .dct-bad > .dct-s { flex: 1 1 200rem }
+.dct-bad > .gap { display: none }
+.menu.dct-c { width: 330rem; padding: var(--sp-4) } .menu.dct-c:has(.menu) { overflow: visible }
+.dct-c h3 { font-size: var(--fs-3); line-height: var(--lh-3); font-weight: var(--fw-2); color: var(--t) }
+.dct-c p { margin-top: var(--sp-1); color: var(--s); text-wrap: pretty } .dct-c .dct-m { margin-top: var(--sp-2); color: var(--red) }
+.dct-c small { display: block; margin-top: var(--sp-2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
+.dct-r { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2) } .dct-r > span:first-child { flex: 1; min-width: 0; color: var(--s) } .dct-r .menu { max-height: min(300rem, 50vh); min-width: 190rem }
+.dct-g { height: 4px; margin-top: var(--sp-4); border-radius: var(--rd-round); background: var(--l2); overflow: hidden } .dct-g > i { display: block; height: 100%; border-radius: inherit; background: var(--ion); transition: width var(--dur-2) var(--ease) }
+.dct-c .acts { margin-top: var(--sp-4) } .dct-c .acts .b { max-width: 100%; white-space: normal }
+@container (max-width: 420px) { .dct-w { max-width: 70rem } }
+/* What went wrong stands next to its icon, and the buttons stay together under it. */
+@container (max-width: 520px) { .dct-bad > .dct-s { flex-basis: calc(100% - 14rem - var(--sp-2)) } }
+@media (forced-colors: active) { .dct-w > i, .dct-g > i { background: Highlight } }

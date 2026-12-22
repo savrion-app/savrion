@@ -1,3 +1,6 @@
 [env]
 # Where `cargo test -p protocol` writes the TypeScript types
 TS_RS_EXPORT_DIR = { value = "ui/src", relative = true }
+# The program that writes down speech (crates/dictation) compiles C++. Left alone it's made for the processor of whoever builds
+# it, and then it ends at once on an older one. These are what apps/desktop/src/dictation.rs asks of a processor. Others ignore them.
+TRANSCRIBE_CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON"

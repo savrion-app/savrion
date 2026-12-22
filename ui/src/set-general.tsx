@@ -6,6 +6,7 @@ import { keep, shell } from './store'
 import { setStartup, useStartup } from './startup'
 import { onWindows, startupLabel } from './startup-label'
 import { StayAwake } from './stayawake'
+import { Speaking } from './set-dictation'
 import { GoesAgain } from './goesagain'
 import { change, useSettings } from './theme'
 import { UpdateHeader, UpdatePreference } from './set-updates'
@@ -27,6 +28,7 @@ export function General() {
       <UpdatePreference />
     </Block>
     <Block t="Code"><Editor /><Copies /></Block>
+    <Speaking />
     <NotificationSounds />
   </div>
 }
