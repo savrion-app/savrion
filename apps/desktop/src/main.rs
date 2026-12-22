@@ -222,7 +222,14 @@ fn main() {
     let builder = mac_menu::install(builder);
     builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        // On Windows it reaches frames as well (see `SNAP`), so what knows the way to our commands leaves them out by itself.
+        .invoke_system(include_str!(concat!(env!("OUT_DIR"), "/ipc.js")))
+        // Its script would take the click on a link of a web page before see/page.js does. The page and `on_new_window` open links.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .manage(link::Link::new())
         .manage(shell::Later::default())
         .manage(icon::Icons::new(&data))
@@ -506,7 +513,9 @@ fn open(
 
 /// Tells the window where the maximise button of the page is, and shows the mouse on it, because the window covers it
 /// to get the snap layouts of Windows. `data-snap` marks the button; without it, the middle one of the window buttons.
+/// WebView2 gives a start script to every frame too, whatever Tauri is asked for (wry 0.58). A web page in one has no say in this.
 const SNAP: &str = r#"(() => {
+  if (window !== window.top) return
   const find = () => document.querySelector('[data-snap]') ?? document.querySelector('.wins > .win:nth-child(2)')
   let last = '', queued = false
   const look = () => {

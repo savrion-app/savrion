@@ -1,7 +1,12 @@
 //! Files beside the chat that aren't text or a picture: PDF, web pages, sound and film. They can come from an agent or from the
 //! internet, so nothing in them may reach the page of the app. A PDF and a web page stand in a frame at an address of their own
 //! (`doc`), with rules that go with every answer: no place of its own (`sandbox`), nothing from the internet, and no scripts unless
-//! the user said so for this file. A frame has no key for our commands: Tauri only gives that to the page itself.
+//! the user said so for this file.
+//!
+//! A frame can't use our commands, and three things see to that, because none of them may be the only one. It has no key for them: on
+//! Windows the start scripts of a window go to its frames too, so build.rs keeps the key out of there. It has no origin, and Tauri
+//! refuses a command without one; with one it would count as our own page, because these addresses are ours. And its rules let it ask
+//! nothing of the address for commands.
 
 use crate::browser::site::{self, PIECE};
 use crate::{files, link, place};
