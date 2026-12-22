@@ -5,6 +5,7 @@ import type { Also, Choice } from './composer'
 import { AgentLogo, B } from './kit/kit'
 import type { Hold } from './prompt'
 import { scheduledVersion } from './schedule-loader'
+import { spots } from './spots'
 import { agentName, elsewhere, keep, modelLabel, useWorld, world } from './store'
 import type { Call, Project, WorksIn } from './types'
 import { fits, go, say } from './ui'
@@ -29,6 +30,7 @@ export function TwoLine({ first, also, project, works, drop }: { first: Choice; 
 /// `here`: you're still on the page you sent it from. Otherwise both wait in the sidebar, and you stay where you went.
 export async function startTwo(args: First, also: Also & { account: string | null }, hold: Hold | null | undefined, here: () => boolean): Promise<boolean> {
   if (hold || scheduledVersion() !== null) { say('A message for later starts one task. Remove the second agent in the model menu first'); return false }
+  if (spots.to) { say('Two agents at once only works on this computer. Remove the second one in the model menu, or choose this computer under the box'); return false }
   const { subagent_model: _, ...rest } = args
   const [x, y] = await Promise.all([tell({ cmd: 'task.start', args }), tell({ cmd: 'task.start', args: { ...rest, ...also } })])
   const ids = [x, y].flatMap((r) => (r?.is === 'task' ? [(world.tasks.has(r.task.id) || world.tasks.set(r.task.id, r.task), r.task.id)] : []))

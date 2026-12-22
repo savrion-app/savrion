@@ -7,6 +7,7 @@ import { stepsOf, wished } from './plain'
 import { runs, shown, shownName } from './shown'
 import { changes, whereOf } from './wants'
 import { agentName, modelLabel, settingName } from './store'
+import { spotName } from './spots'
 import type { Question, Step, Task } from './types'
 import { useLayer } from './ui'
 import { direct, landsIn } from './works'
@@ -76,8 +77,10 @@ function StepDetails({ task, q, close }: { task: Task; q: Question; close: () =>
   const reach: Row[] = s.kind === 'page' ? [['monitor', 'Where', 'Only the page in the browser tab of this task, with addresses of this computer and html files of the project.'], ['shield-check', 'Not', 'It can’t read cookies or passwords, and what a page asks you, such as the camera or a download, stays for you to answer.']]
     : file !== null && file !== undefined
     ? [['folder', 'Files', where ? <>{`Your real file, outside the project: `}<code>{shown(file)}</code>{direct(task) ? '.' : '. Not a copy.'}</> : `Only ${name}, in ${landsIn(task)}`]]
+    : (s.kind === 'edit' || s.kind === 'read') && task.spot ? [['monitor', 'Files', `On ${spotName(task.spot)}. Savrion can’t undo it there.`]]
     : s.kind === 'edit' || s.kind === 'read' ? [['folder', 'Files', 'Savrion can’t tell where this file really is, for example a network path. So it asks.']]
     : s.kind === 'web' ? [['globe', 'Internet', host ? `This address on ${host}` : 'This address']]
+    : task.spot ? [['monitor', 'Runs on', spotName(task.spot)], ['folder', 'Starts in', shownName(task.spot.folder)], ['shield-check', 'Reach', 'It runs with your rights on that computer, so it can reach all your files there and the internet.']]
     : [['folder', 'Starts in', direct(task) ? task.folder ?? 'The folder of this chat' : 'The task’s own copy of the project'], ['shield-check', 'Reach', q.parts[0]?.line?.split('\n')[0] ?? 'Savrion can’t see ahead what a command touches.']]
   if (file && s.kind !== 'page' && !where && q.parts[0]?.line && s.kind !== 'edit') reach.push(['shield-check', 'Good to know', q.parts[0].line])
   const no = { command: 'The command doesn’t run.', edit: `${name || 'The file'} stays as it is.`, web: 'The page isn’t opened.', read: `${who} doesn’t read it.`, tool: 'The tool isn’t used.', plan: 'Nothing happens.', picture: 'Nothing happens.', page: 'The page stays as it is.' }[s.kind]

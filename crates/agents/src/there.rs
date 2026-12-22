@@ -528,6 +528,13 @@ fn over_there(p: Problem, name: &str, agent: &str) -> Problem {
             ),
             p.detail,
         ),
+        // Not that kind either: then the window would offer the limits and saved resets of the account here.
+        ProblemKind::PlanLimit => other(
+            &format!(
+                "The limit of the account on {name} is reached for now. Try again when it starts again."
+            ),
+            p.detail,
+        ),
         ProblemKind::AgentCrashed => {
             let why = reach::why(p.detail.as_deref().unwrap_or_default());
             let text = match why {
@@ -640,6 +647,12 @@ mod tests {
             "Claude Code",
         );
         assert!(signed_out.kind == ProblemKind::Other && signed_out.text.contains("on Studio"));
+        let full = over_there(
+            problem(ProblemKind::PlanLimit, "x", None),
+            "Studio",
+            "Codex",
+        );
+        assert!(full.kind == ProblemKind::Other && full.text.contains("on Studio"));
         let lost = problem(
             ProblemKind::AgentCrashed,
             "x",

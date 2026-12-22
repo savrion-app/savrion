@@ -14,7 +14,7 @@ import { cols, fits, go, markUnread, openTask, readTo, say, unread, view } from 
 /// a click needs it: the sidebar reads it after the first screen.
 
 /// A chat without a folder can get one, once it is done.
-const placeRow = (t: Task): MenuItem[] => (t.works !== 'alone' || stoppable(t) ? [] : [{ t: 'Give it a folder', icon: 'folder-git-2', do: () => giveAny(t) }])
+const placeRow = (t: Task): MenuItem[] => (t.works !== 'alone' || t.spot || stoppable(t) ? [] : [{ t: 'Give it a folder', icon: 'folder-git-2', do: () => giveAny(t) }])
 
 /// Grouped by what you want: open it, get on with the work, keep it in order, its files, and last, in red, delete.
 /// What can't be done now isn't in it.

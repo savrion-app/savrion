@@ -196,7 +196,7 @@ function given(at: Typed, host: Host, end: number): Line[] {
   ]
 }
 /// The menu that is there for it, with the folders you used before. In a narrow window it isn't, and then Windows asks.
-function chooseFolder(t?: Task) { const b = [...document.querySelectorAll<HTMLElement>('[data-folder]')].find((b) => b.offsetParent); if (b) setTimeout(() => b.click()); else if (t) giveAny(t) }
+function chooseFolder(t?: Task) { const b = [...document.querySelectorAll<HTMLElement>('[data-folder]')].find((b) => b.offsetParent); if (b) setTimeout(() => b.click()); else if (t && !t.spot) giveAny(t) }
 /// Nothing to see in the first moment. A quick Enter then never sends half a name.
 export function Quiet({ keys, shut }: Pick<Part, 'keys' | 'shut'>) {
   useLayer(shut, true, true)

@@ -19,6 +19,7 @@ import { accountOf, asAccount, type PickAccount } from './accounts'
 import type { AgentInfo, AgentKind, Id, Project, Setting, WorksIn } from './types'
 import { FolderPick, WorksPick } from './where'
 import { setUsual, usually } from './works'
+import { spotCall, spots } from './spots'
 
 /// The start screen and Overview share the same draft, including its time. Undefined: no answer came, because Savrion
 /// restarted. The task may have started all the same, so the message is kept aside as after a crash.
@@ -26,7 +27,8 @@ export async function startMessage(args: Extract<Call, { cmd: 'task.start' }>['a
   let lost = false
   const own = (p: Problem) => { if (unanswered(p)) lost = true; else say(p.text, { bad: true }) }
   const r = await (async () => {
-    if (!hold && scheduledVersion() === null) return tell({ cmd: 'task.start', args }, undefined, own)
+    if (spots.to && (hold || scheduledVersion() !== null)) { say('A message for later can only start on this computer. Choose this computer under the box, or send it now', { bad: true }); return null }
+    if (!hold && scheduledVersion() === null) return tell(spotCall(args) ?? { cmd: 'task.start', args }, undefined, own)
     try {
       const call = await (await import('./schedule-review')).review(args, hold ?? null)
       if (call) return tell(call, undefined, own)
@@ -227,7 +229,7 @@ function StartForm({ reset }: { reset: () => void }) {
         </div>
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
         <Composer key="new" id="new" unavailable={!info || !!unavailable || (!!bad && !intro)} unready={!!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={also ? 'Message both' : p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} also={[also, setSecond]} down
-          lead={<FolderPick p={p} set={setPid} />} under={p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
+          lead={<FolderPick p={p} set={setPid} />} under={<WorksPick agent={kind} p={p} works={how} set={(x) => { if (p) setWorks({ ...works, [p.id]: x }); setOnce('') }} once={() => { if (p) { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) } }} />}
           send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
             // At the first start it becomes a chat at once, which goes by itself when its agent is ready (early.tsx).
