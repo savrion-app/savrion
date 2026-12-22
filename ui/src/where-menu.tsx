@@ -13,5 +13,5 @@ export function Folders({ p, set, shut }: { p?: Project; set: (id: string) => vo
 }
 
 export function Workplaces({ copy, set, shut }: { copy: boolean; set: (w: WorksIn) => void; shut: () => void }) {
-  return <Menu className="works" label="Where it works" close={shut} items={[{ t: 'In the folder itself', sub: 'Changes are there at once, and you can undo almost all of them', icon: 'folder', radio: true, on: !copy, do: () => set('folder') }, { t: 'In its own copy', sub: 'Useful when several tasks change the same files, or to look before it counts', icon: 'layers', radio: true, on: copy, do: () => set('copy') }]} />
+  return <Menu className="works" label="Where it works" close={shut} items={[{ t: 'In the folder itself', sub: 'Changes are there at once, and you can undo almost all of them', icon: 'monitor', radio: true, on: !copy, do: () => set('folder') }, { t: 'In its own copy', sub: 'Useful when several tasks change the same files, or to look before it counts', icon: 'layers', radio: true, on: copy, do: () => set('copy') }]} />
 }

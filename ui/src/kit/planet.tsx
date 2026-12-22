@@ -50,7 +50,7 @@ export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light
   )
 })
 
-/// The send button. Grey while the box is empty. The colours of the planet fill it once there is something to send, and the
+/// The send button. Grey while the box is empty. It fills with the bright colour once there is something to send, and the
 /// arrow flies off when you send. A square stops the agent when the box is empty while it works. What runs shows in the
 /// sidebar, so nothing here moves by itself.
 /// `quiet`: a card above has the bright button, so Stop stays grey.
@@ -61,7 +61,7 @@ export const SendButton = ({ run, halts = run, full, quiet, onClick }: { run: bo
   const press = (e: MouseEvent<HTMLButtonElement>) => {
     if (full) {
       setSent(sent + 1)
-      if (!document.documentElement.dataset.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) e.currentTarget.animate({ boxShadow: ['0 0 0 0 color-mix(in srgb, var(--logo-2) 60%, transparent)', '0 0 0 12px transparent'] }, { duration: 480, easing: 'ease-out' })
+      if (!document.documentElement.dataset.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) e.currentTarget.animate({ boxShadow: ['0 0 0 0 color-mix(in srgb, var(--pri) 45%, transparent)', '0 0 0 12px transparent'] }, { duration: 480, easing: 'ease-out' })
     }
     onClick()
   }
