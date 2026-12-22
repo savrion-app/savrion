@@ -231,6 +231,51 @@ pub fn read(agent: AgentKind, file: &Path, cwd: &str, keep: Keep) -> std::io::Re
     }
 }
 
+/// What came in a chat after a place in its file.
+#[derive(Default)]
+pub struct Later {
+    pub chat: Chat,
+    /// The next piece begins at this place. A turn that isn't over yet comes with that one.
+    pub upto: u64,
+    /// The user went back over there, to before the place where this piece begins.
+    pub back: bool,
+}
+
+/// `from`: a place in the file that `Later::upto` or its size gave. `whole`: also a turn that isn't over, because nobody writes
+/// in it anymore. `name`: goes in front of the number of each line.
+pub fn later(
+    agent: AgentKind,
+    file: &Path,
+    cwd: &str,
+    (from, whole): (u64, bool),
+    name: &str,
+    keep: Keep,
+) -> std::io::Result<Later> {
+    match agent {
+        AgentKind::Codex => codex::later(file, cwd, (from, whole), name, keep),
+        _ => claude::later(file, cwd, (from, whole), name, keep),
+    }
+}
+
+/// The file of a chat in the folder where its program keeps them. Someone can have made a copy: the newest counts.
+pub fn file_of(agent: AgentKind, home: &Path, session: &str) -> Option<PathBuf> {
+    if !text::is_session(session) {
+        return None;
+    }
+    let all = match agent {
+        AgentKind::Codex => codex::files(home),
+        _ => claude::files(home),
+    };
+    let its = |f: &PathBuf| {
+        let name = f.file_name().unwrap_or_default().to_string_lossy();
+        match agent {
+            AgentKind::Codex => name.ends_with(&format!("-{session}.jsonl")),
+            _ => *name == *format!("{session}.jsonl"),
+        }
+    };
+    all.into_iter().filter(its).max_by_key(|f| stamp(f).map(|s| s.1))
+}
+
 /// The size and the moment of the last change.
 pub fn stamp(file: &Path) -> Option<(u64, u64)> {
     let m = fs::metadata(file).ok().filter(|m| m.is_file())?;
