@@ -1,9 +1,14 @@
 //! Files beside the chat that aren't text or a picture: PDF, web pages, sound and film. They can come from an agent or from the
 //! internet, so nothing in them may reach the page of the app. A PDF and a web page stand in a frame at an address of their own
 //! (`doc`), with rules that go with every answer: no place of its own (`sandbox`), nothing from the internet, and no scripts unless
-//! the user said so for this file. A frame has no key for our commands: Tauri only gives that to the page itself.
+//! the user said so for this file.
+//!
+//! A frame can't use our commands, and three things see to that, because none of them may be the only one. It has no key for them: on
+//! Windows the start scripts of a window go to its frames too, so build.rs keeps the key out of there. It has no origin, and Tauri
+//! refuses a command without one; with one it would count as our own page, because these addresses are ours. And its rules let it ask
+//! nothing of the address for commands.
 
-use crate::browser::site::{self, PIECE};
+use crate::browser::site::{self, PIECE, WHOLE};
 use crate::{files, link, place};
 use protocol::{Problem, ProblemKind};
 use std::collections::VecDeque;
@@ -25,8 +30,6 @@ const RUN: &str = "http://run.localhost";
 /// A PDF goes to its frame as a whole.
 const LARGEST: u64 = 150 << 20;
 const LARGEST_PAGE: u64 = 20 << 20;
-/// What a player that doesn't ask for parts gets at once.
-const WHOLE: u64 = 64 << 20;
 
 /// A web page that may be shown, with what the user allowed it. The address holds a word that nobody can guess, so a page that
 /// goes to another address in its frame can't give itself more.
@@ -205,6 +208,11 @@ impl Pages {
             );
             said
         };
+        // Only a page may fill the frame. A drawing would come there without our script in front, and with what it brings along (a hint
+        // to connect somewhere is enough). As a part of a page this word means nothing.
+        if said.status < 300 && !said.kind().starts_with("text/html") {
+            said.add("Content-Disposition", "attachment");
+        }
         // A page has no origin of its own, so for the browser its own parts come from elsewhere. Nobody else knows the address.
         said.add("Access-Control-Allow-Origin", "*");
         said.add("X-DNS-Prefetch-Control", "off");
@@ -529,6 +537,10 @@ mod tests {
             let said = ask(other);
             assert!(header(&said, "Content-Security-Policy").contains("sandbox"));
         }
+        // A drawing is only ever a part of a page, never the page in the frame.
+        let alone = |path: &str| header(&ask(path), "Content-Disposition").to_owned();
+        assert_eq!(alone("site/draw.svg"), "attachment");
+        assert_eq!(alone("site/more.html"), "");
         for never in [
             "site/.env",
             "site/notes.txt",

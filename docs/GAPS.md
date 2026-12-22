@@ -511,11 +511,15 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Only seen in a headless Edge, with a test server that sends the real rules in the place of the window. Still to check in the real WebView2, on GitHub's Windows runner:
   - `http://doc.localhost` answers inside a frame: the page of a PDF, its script, fonts and WebAssembly, and a web page with its own style and pictures.
   - `see_file` gives the bytes of a PDF, and the PDF is drawn.
-  - A frame has no `__TAURI_INTERNALS__`, and a call to `http://ipc.localhost` from a web page with scripts is refused.
+  - Commands from a frame (a PDF and a web page with scripts). `window.__TAURI_INTERNALS__` is probably there, but has no `postMessage`, and `window.__TAURI_INTERNALS__.invoke('data_folder')` fails. The key isn't there: put your own `fetch`, `Headers` and `window.chrome.webview.postMessage` in place first, then call `invoke`, and look for `Tauri-Invoke-Key` or `__TAURI_INVOKE_KEY__` in what they get. A `POST` to `http://ipc.localhost/data_folder` and a message with `window.ipc.postMessage` get no answer and do nothing. The page itself still works: every command, and a command after its `fetch` was refused once.
+  - The start script for the maximise button does nothing in a frame: a web page with a `[data-snap]` button doesn't move the snap layouts of the window.
+  - A drawing that a frame is sent to (`location = 'drawing.svg'`) isn't shown and nothing is saved in Downloads.
+  - A link on a page of ours that opens a new window still opens in the browser: `on_new_window` does that now, not the script of the opener plugin. Also with Ctrl and with the middle button.
   - A web page whose script never ends leaves the window working, and is closed after about 12 seconds. This needs a frame with a process of its own (`http://run.localhost`). A PDF opened right after it still works.
   - A film plays and jumps ahead from `http://doc.localhost/play/`, in parts.
   - A link in a frame opens nothing by itself, and a page that sends itself elsewhere is closed.
   - The same in a window with one chat (`chats.rs`).
+- A PDF or page that is written again isn't noticed when its size stays exactly the same, or while its folder is closed in Files (after opening it from the search), unless Git counts other lines in it. The list of files has sizes and no times, and only comes for open folders.
 - Mac and Linux were never seen: the frames for PDF and web pages, sound and film there follow the source of wry and what WebKit documents. If a frame fails there, a sentence and the file's own program stand in its place after 25 seconds (PDF).
 - Linux plays what GStreamer has. A bare installation often misses H.264 and AAC, and then the player says that it can't play the file. A film over 150 MB doesn't play there, because WebKitGTK gets the whole file at once.
 - MKV and MOV play when what is in them is known to the web view. AVI never does. HEVC depends on the computer. A film whose picture isn't known gives only its sound, and says so.
