@@ -122,11 +122,27 @@ pub fn list(places: &Places) -> Listed {
         files.extend(codex::files(p).into_iter().map(|f| (AgentKind::Codex, f)));
         names = codex::names(p);
     }
+    heads(files, &names)
+}
+
+/// The chats of one program that changed after this moment, in milliseconds. `home`: the folder where it keeps them.
+pub fn since(agent: AgentKind, home: &Path, at: u64) -> Vec<Found> {
+    let all = match agent {
+        AgentKind::Codex => codex::files(home),
+        _ => claude::files(home),
+    };
+    let new = |f: &PathBuf| stamp(f).is_some_and(|s| s.1 >= at);
+    let files = all.into_iter().filter(new).map(|f| (agent, f)).collect();
+    let mut chats = heads(files, &HashMap::new()).chats;
+    chats.retain(|c| c.last >= at);
+    chats
+}
+
+fn heads(files: Vec<(AgentKind, PathBuf)>, names: &HashMap<String, String>) -> Listed {
     // Most of the time goes to opening files, and a virus scanner looks at each of them. More than one at a time helps.
     let many = std::thread::available_parallelism().map_or(4, usize::from).clamp(2, 8);
     let heads: Vec<Head> = std::thread::scope(|s| {
         let part = files.len().div_ceil(many).max(1);
-        let names = &names;
         let all: Vec<_> = files
             .chunks(part)
             .map(|files| {

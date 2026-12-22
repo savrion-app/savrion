@@ -1296,6 +1296,9 @@ pub struct TermInfo {
     pub alive: bool, pub code: Option<i32>, pub began: Time,
     /// The chat itself goes on in it, in the agent's own program, which `shell` names. It isn't one of the user.
     #[serde(default)] #[ts(as = "Option<bool>", optional)] pub agent: bool,
+    /// Whether it's still this chat, as the agent says itself. The user can open another one in it, and that one doesn't come
+    /// back. None: this agent doesn't say it, or not yet.
+    #[serde(default)] #[ts(optional)] pub same: Option<bool>,
 }
 
 pub struct World { pub projects: Vec<Project>, pub tasks: Vec<Task>, pub agents: Vec<AgentInfo>, /** The limits that the user set. */ #[serde(default)] #[ts(as = "Option<Vec<Cap>>", optional)] pub caps: Vec<Cap>, /** What agents may do without a question, the newest last. */ #[serde(default)] pub allowed: Vec<AllowRule>, #[serde(default)] pub terms: Vec<TermInfo>, #[serde(default)] pub autos: Vec<Automation>, #[serde(default)] pub skills: Vec<SkillList>,

@@ -9,6 +9,23 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 
 static ALL: LazyLock<Mutex<HashMap<String, Vec<String>>>> = LazyLock::new(Mutex::default);
 
+/// With `SAVRION_FAKE_WRITER`, a folder: this agent is the only one that writes in its chat, and it doesn't begin when there is
+/// another one. The pretend program in a terminal has the same lock.
+pub fn writer(how: &Start, session: &str) -> Result<Option<std::fs::File>, Problem> {
+    let Some(dir) = setting(how, "SAVRION_FAKE_WRITER").filter(|_| !how.aside) else {
+        return Ok(None);
+    };
+    let two = |e: String| Problem {
+        kind: ProblemKind::Other,
+        text: "This chat already has an active writer.".into(),
+        detail: Some(e),
+    };
+    let file = PathBuf::from(dir).join(format!("writer-{session}"));
+    let new = std::fs::File::create(file).map_err(|e| two(e.to_string()))?;
+    new.try_lock().map_err(|e| two(e.to_string()))?;
+    Ok(Some(new))
+}
+
 #[derive(Default)]
 pub struct Memory {
     session: String,

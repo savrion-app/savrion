@@ -556,8 +556,13 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
     keep of it. Savrion's agent of that chat is gone first, and while the terminal is open messages wait and everything that touches
     the chat or its files is refused, because two programs in one chat lose messages. The program gets the permission mode of the chat
     (`crates/agents/src/in_terminal.rs`) and asks by itself. What was said there is read from the agent's file: each turn once it's over
-    and the terminal is still, and the rest at the end (`old::later`). Nothing about it is saved. Code: `crates/engine/src/task/in_terminal.rs`,
-    `ui/src/interm-open.ts` and `interm.tsx`. Tests: `crates/engine/tests/whole/in_terminal.rs` with `pretend-terminal` as the program
+    and the terminal is still, and the rest at the end (`old::later`). Nothing about it is saved. `TermInfo::same`: whether it's still this
+    chat that is open there. Claude Code 2.1.139 and later say it with a `SessionStart` hook that starts the engine as
+    `--chat-in-terminal <file>`, at the start and after `/clear`, `/resume` and `/branch`. No word of it, or Codex: null, and then the line in
+    the window promises less. What was said in another chat gets a note at the end. On Windows and elsewhere a program that is still there
+    3 seconds after its terminal closed ends by force, and our agent only begins after that. Claude Code also gets rules against changing
+    Savrion's own settings and chats. Code: `crates/engine/src/task/in_terminal.rs`, `ui/src/interm-open.ts` (in the first script, so
+    small), `interm-go.ts` and `interm.tsx`. Tests: `crates/engine/tests/whole/in_terminal.rs` with `pretend-terminal` as the program
     (`SAVRION_FAKE_TERMINAL`, only with `--fake`), and `ui/test/interm.mjs`.
   - Code: `crates/engine/src/terms.rs`, `tree.rs` and `dir.rs` (the Files tab), `crates/agents/src/pty.rs`. Tests:
     `crates/engine/tests/whole/tabs.rs`. `SAVRION_SHELL` (`cmd`, `powershell-plain`) picks the shell in tests.

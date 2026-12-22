@@ -461,6 +461,18 @@ impl Pty {
         status.code().or_else(|| status.signal().map(|s| 128 + s))
     }
 
+    /// The user closes this terminal, and the program may still save what it has. The signal goes out by itself: the kernel
+    /// only sends it when nobody has the terminal open anymore, and whoever types in it still has.
+    pub fn leave(&self) {
+        if let Some(child) = self.child().as_ref() {
+            let id = child.id();
+            if id > 1 && observe(id, libc::WNOHANG).is_ok() {
+                // SAFETY: as in `stop_group`: our own child, which leads this group and isn't reaped while we hold the lock.
+                unsafe { libc::killpg(id as libc::pid_t, libc::SIGHUP) };
+            }
+        }
+    }
+
     pub fn hang_up(&self) {
         self.stop_io();
         self.master().take();

@@ -24,12 +24,36 @@ fn pretend() -> PathBuf {
     exe
 }
 
-fn start(p: &Place) -> Engine {
+fn start_with(p: &Place, more: &[(&str, &str)]) -> Engine {
     let mut c = p.command("50", &["--fake"]);
+    let home = home(p);
+    std::fs::create_dir_all(&home).unwrap();
     // Set here so that a test inside Claude Code doesn't pass or fail by what that left behind.
     c.env("CLAUDE_CODE_ENTRYPOINT", "cli")
         .env("CLAUDECODE", "1");
-    Engine(c.env("SAVRION_FAKE_TERMINAL", pretend()).spawn().unwrap())
+    // Whoever writes in a chat has a lock there, and nobody begins when another one has it.
+    c.env("SAVRION_FAKE_WRITER", &home);
+    c.env("SAVRION_OLD_CLAUDE", &home)
+        .env("SAVRION_OLD_CODEX", &home);
+    c.env("SAVRION_FAKE_TERMINAL", pretend())
+        .envs(more.iter().copied());
+    Engine(c.spawn().unwrap())
+}
+
+fn start(p: &Place) -> Engine {
+    start_with(p, &[])
+}
+
+/// Where the pretend programs keep their chats, and where Savrion looks for old ones.
+fn home(p: &Place) -> PathBuf {
+    p.data().join("pretend")
+}
+
+/// The number that the agent gave this chat.
+fn session(p: &Place) -> String {
+    let list = std::fs::read_to_string(p.data().join("list.jsonl")).unwrap();
+    let last = list.rsplit("\"session\":\"").next().unwrap();
+    last.split('"').next().unwrap().into()
 }
 
 /// A finished chat, and the agent's own file of it.
@@ -37,20 +61,12 @@ async fn ready(p: &Place, w: &mut Window) -> (Id, PathBuf) {
     let project = w.add_project(&p.project()).await;
     let task = w.start_task(&project, "fix it", Setting::AskMe).await;
     w.allow_all(&task, TaskState::Ready).await;
-    let list = std::fs::read_to_string(p.data().join("list.jsonl")).unwrap();
-    let session = list
-        .rsplit("\"session\":\"")
-        .next()
-        .unwrap()
-        .split('"')
-        .next()
-        .unwrap();
-    let folder = p.data().join("pretend/projects/elsewhere");
+    let folder = home(p).join("projects/elsewhere");
     std::fs::create_dir_all(&folder).unwrap();
-    let file = folder.join(format!("{session}.jsonl"));
+    let file = folder.join(format!("{}.jsonl", session(p)));
     let first = serde_json::json!({
         "type": "user", "uuid": "first", "parentUuid": null, "isSidechain": false, "timestamp": "2026-11-16T03:00:00.000Z",
-        "entrypoint": "savrion", "message": { "role": "user", "content": "fix it" }
+        "cwd": p.project(), "entrypoint": "savrion", "message": { "role": "user", "content": "fix it" }
     });
     std::fs::write(&file, format!("{first}\n")).unwrap();
     (task, file)
@@ -65,10 +81,14 @@ fn call(task: &Id) -> Call {
 }
 
 async fn open(w: &mut Window, task: &Id) -> Id {
+    open_in(w, task, "Claude Code").await
+}
+
+async fn open_in(w: &mut Window, task: &Id, name: &str) -> Id {
     match w.ask(call(task)).await {
         Ok(Reply::Term { term }) => {
             assert!(term.agent && term.alive && term.task == *task);
-            assert_eq!(term.shell, "Claude Code");
+            assert_eq!(term.shell, name);
             term.id
         }
         other => panic!("{other:?}"),
@@ -261,4 +281,275 @@ async fn a_chat_that_cant_come_back_doesnt_leave() {
         .await
         .unwrap();
     w.until("it closed", |w| !w.terms.contains_key(&term)).await;
+}
+
+fn notes(chat: &[Event]) -> Vec<String> {
+    let mut all = told(chat);
+    all.retain(|l| l.starts_with("note: ") && l != FROM);
+    all
+}
+
+/// Waits until the window knows this about the chat in the terminal.
+async fn same(w: &mut Window, term: &Id, want: Option<bool>) {
+    w.until("which chat is open", |w| {
+        w.terms.get(term).is_some_and(|t| t.same == want)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn another_chat_in_the_terminal_is_noticed_and_said() {
+    let p = Place::new();
+    let _engine = start(&p);
+    let mut w = p.window().await;
+    let (task, file) = ready(&p, &mut w).await;
+    let own = file.file_stem().unwrap().to_string_lossy().into_owned();
+    let term = open(&mut w, &task).await;
+    same(&mut w, &term, Some(true)).await;
+    type_in(&mut w, &term, "hello").await;
+    ends(&mut w, &task, &["you: hello", "agent: You said: hello"]).await;
+    assert_eq!(w.terms[&term].same, Some(true));
+
+    type_in(&mut w, &term, "/clear").await;
+    same(&mut w, &term, Some(false)).await;
+    type_in(&mut w, &term, "secret plan").await;
+    // Back in this one: from then on it comes here again.
+    type_in(&mut w, &term, &format!("/resume {own}")).await;
+    same(&mut w, &term, Some(true)).await;
+    type_in(&mut w, &term, "here again").await;
+    ends(
+        &mut w,
+        &task,
+        &["you: here again", "agent: You said: here again"],
+    )
+    .await;
+    type_in(&mut w, &term, "/branch").await;
+    same(&mut w, &term, Some(false)).await;
+    w.ask(Call::TermClose { term }).await.unwrap();
+    let note = "note: You also used another chat in The agent's own terminal. What you said in that one stayed there.";
+    ends(&mut w, &task, &[note]).await;
+    let all = told(&w.chat(&task).await);
+    assert!(!all.iter().any(|l| l.contains("secret plan")), "{all:#?}");
+    assert_eq!(all.iter().filter(|l| *l == "you: hello").count(), 1);
+
+    // Another chat in which nothing was said needs no words.
+    let term = open(&mut w, &task).await;
+    same(&mut w, &term, Some(true)).await;
+    type_in(&mut w, &term, "/clear").await;
+    same(&mut w, &term, Some(false)).await;
+    w.ask(Call::TermClose { term }).await.unwrap();
+    w.ask(send_call(&task, "go on", When::WhenDone))
+        .await
+        .unwrap();
+    has(&mut w, &task, "you: go on").await;
+    assert_eq!(notes(&w.chat(&task).await), [note]);
+    assert_eq!(
+        std::fs::read_dir(p.data().join("in-terminal"))
+            .unwrap()
+            .count(),
+        0
+    );
+}
+
+#[tokio::test]
+async fn without_a_word_of_the_agent_nothing_is_promised() {
+    let p = Place::new();
+    let _engine = start_with(&p, &[("SAVRION_PRETEND_MUTE", "1")]);
+    let mut w = p.window().await;
+    let (task, _) = ready(&p, &mut w).await;
+    let term = open(&mut w, &task).await;
+    type_in(&mut w, &term, "hello").await;
+    ends(&mut w, &task, &["you: hello", "agent: You said: hello"]).await;
+    assert_eq!(w.terms[&term].same, None);
+    type_in(&mut w, &term, "/clear").await;
+    type_in(&mut w, &term, "secret plan").await;
+    type_in(&mut w, &term, "/exit").await;
+    w.until("it closed", |w| !w.terms.contains_key(&term)).await;
+    let note = "note: The agent was used in another chat in this folder while its own terminal was open. That chat isn't shown here.";
+    ends(&mut w, &task, &[note]).await;
+}
+
+#[tokio::test]
+async fn undo_after_a_visit_takes_back_only_what_was_done_there() {
+    let p = Place::new();
+    let _engine = start(&p);
+    let mut w = p.window().await;
+    let (task, _) = ready(&p, &mut w).await;
+    let before = crate::folder::files(&mut w, &task).await;
+    assert!(!before.is_empty());
+    let term = open(&mut w, &task).await;
+    type_in(&mut w, &term, "edit new.txt words").await;
+    type_in(&mut w, &term, "edit src/cart.js broken").await;
+    type_in(&mut w, &term, "/exit").await;
+    ends(
+        &mut w,
+        &task,
+        &[
+            "you: edit src/cart.js broken",
+            "agent: Changed src/cart.js.",
+        ],
+    )
+    .await;
+    w.until("it closed", |w| !w.terms.contains_key(&term)).await;
+    let mut after = crate::folder::files(&mut w, &task).await;
+    assert!(after.contains(&"new.txt".into()), "{after:?}");
+
+    let chat = w.chat(&task).await;
+    let from = chat
+        .iter()
+        .position(|e| matches!(&e.body, Body::Note { text } if format!("note: {text}") == FROM));
+    let Body::Snapshot { commit } = &chat[from.unwrap() + 1].body else {
+        panic!("the moment before the visit isn't in the chat")
+    };
+    let undo = crate::folder::undo(&mut w, &task, Some(commit.clone()), None, false).await;
+    let mut back = undo.back.clone();
+    back.sort();
+    assert_eq!(back, ["new.txt", "src/cart.js"], "{undo:?}");
+    after = crate::folder::files(&mut w, &task).await;
+    assert_eq!(
+        after, before,
+        "what the agent did before the visit is still there"
+    );
+    let read = Call::TaskRead {
+        task: task.clone(),
+        path: "src/cart.js".into(),
+    };
+    let cart = format!("{:?}", w.ask(read).await.unwrap());
+    assert!(
+        cart.contains("quantity") && !cart.contains("broken"),
+        "{cart}"
+    );
+}
+
+#[tokio::test]
+async fn a_chat_that_was_in_the_terminal_isnt_offered_as_an_old_one() {
+    let p = Place::new();
+    let _engine = start(&p);
+    let mut w = p.window().await;
+    let (task, file) = ready(&p, &mut w).await;
+    let term = open(&mut w, &task).await;
+    type_in(&mut w, &term, "hello").await;
+    // One that isn't of Savrion: it stays in the list.
+    type_in(&mut w, &term, "/clear").await;
+    type_in(&mut w, &term, "only over there").await;
+    type_in(&mut w, &term, "/exit").await;
+    w.until("it closed", |w| !w.terms.contains_key(&term)).await;
+    has(&mut w, &task, "you: hello").await;
+    // Its last line is of the program itself now, so the file alone doesn't say that it's ours.
+    let last = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        last.lines()
+            .last()
+            .unwrap()
+            .contains("\"entrypoint\":\"cli\"")
+    );
+    let old = match w.ask(Call::OldLook {}).await {
+        Ok(Reply::Old { old }) => old,
+        other => panic!("{other:?}"),
+    };
+    let chats: u32 = old.projects.iter().map(|p| p.claude + p.codex).sum();
+    assert_eq!(chats, 1, "{old:?}");
+    let keys = old.projects.iter().map(|p| p.key.clone()).collect();
+    let bring = Call::OldBring {
+        keys,
+        setting: Setting::AskMe,
+    };
+    match w.ask(bring).await {
+        Ok(Reply::Brought { chats, .. }) => assert_eq!(chats, 1),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// If nothing that can write in this chat is left. Everyone who can has a lock on this file.
+fn nobody_writes(p: &Place, session: &str) -> bool {
+    let file = std::fs::File::create(home(p).join(format!("writer-{session}"))).unwrap();
+    file.try_lock().is_ok()
+}
+
+#[tokio::test]
+async fn codex_goes_there_and_back_and_never_has_two_writers() {
+    let p = Place::new();
+    let _engine = start(&p);
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let mut begin = start_call(&project, "fix it", Setting::AskMe);
+    if let Call::TaskStart { agent, .. } = &mut begin {
+        *agent = AgentKind::Codex;
+    }
+    let task = match w.ask(begin).await {
+        Ok(Reply::Task { task }) => task.id,
+        other => panic!("{other:?}"),
+    };
+    w.allow_all(&task, TaskState::Ready).await;
+    let session = session(&p);
+    assert!(
+        !nobody_writes(&p, &session),
+        "our agent waits for the next message"
+    );
+    let folder = home(&p).join("sessions/2026/12/22");
+    std::fs::create_dir_all(&folder).unwrap();
+    let line = |kind: &str, payload: serde_json::Value| {
+        serde_json::json!({ "timestamp": "2026-11-16T03:00:00.000Z", "type": kind, "payload": payload }).to_string()
+    };
+    let meta = serde_json::json!({ "id": session, "cwd": p.project(), "originator": "savrion", "source": "vscode" });
+    let first = serde_json::json!({ "type": "user_message", "message": "fix it" });
+    let file = folder.join(format!("rollout-2026-12-22T09-00-00-{session}.jsonl"));
+    std::fs::write(
+        &file,
+        [
+            line("session_meta", meta),
+            line("event_msg", first),
+            String::new(),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+
+    // It opens only when our agent is gone, or the pretend Codex says that there is a writer already and leaves.
+    let term = open_in(&mut w, &task, "Codex").await;
+    let from = "note: From here this chat went on in Codex's own terminal.";
+    type_in(&mut w, &term, "edit new.txt words").await;
+    ends(
+        &mut w,
+        &task,
+        &[from, "you: edit new.txt words", "agent: Changed new.txt."],
+    )
+    .await;
+    assert_eq!(
+        w.terms[&term].same, None,
+        "Codex doesn't say which chat is open"
+    );
+    assert!(
+        w.ask(send_call(&task, "from here", When::WhenDone))
+            .await
+            .is_err()
+    );
+    // Something that it started stays behind, and could write in the chat too.
+    type_in(&mut w, &term, "helper").await;
+    ends(&mut w, &task, &["you: helper", "agent: It goes on."]).await;
+    assert!(!nobody_writes(&p, &session));
+    w.ask(Call::TermClose { term }).await.unwrap();
+    w.ask(send_call(&task, "here again", When::WhenDone))
+        .await
+        .unwrap();
+    // Our agent refuses to begin when there is another writer.
+    has(&mut w, &task, "you: here again").await;
+    let state = w.task(&task).clone();
+    assert!(state.problem.is_none(), "{state:?}");
+    assert!(
+        crate::folder::files(&mut w, &task)
+            .await
+            .contains(&"new.txt".into())
+    );
+
+    // Left by itself, after a new chat: that one stays there.
+    w.allow_all(&task, TaskState::Ready).await;
+    let term = open_in(&mut w, &task, "Codex").await;
+    type_in(&mut w, &term, "/clear").await;
+    type_in(&mut w, &term, "secret plan").await;
+    type_in(&mut w, &term, "/exit").await;
+    w.until("it closed", |w| !w.terms.contains_key(&term)).await;
+    let note = "note: Codex was used in another chat in this folder while its own terminal was open. That chat isn't shown here.";
+    ends(&mut w, &task, &[note]).await;
+    assert!(nobody_writes(&p, &session));
 }

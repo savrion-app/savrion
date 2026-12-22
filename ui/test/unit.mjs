@@ -18,12 +18,16 @@ const { Rows, stopLines: stop } = await load('rows.ts'), store = await load('sto
 await mdReady
 const { rowsOf, rowsOfChanged, findIn, linkIn, secret } = await load('tree.ts'), { away, byTop } = await load('works.ts')
 
-const { canTerm, looksBusy } = await load('interm-open.ts')
+const { canTerm } = await load('interm-open.ts'), { looksBusy } = await load('interm-go.ts'), { comesBack } = await load('interm.tsx')
 test('a chat goes to its terminal only when its agent can, and nothing of it runs', () => {
   const t = { ...recorded().tasks[0], agent: 'claude', state: 'answered', model: null, spot: null, deleted: null, question: null, moving: null, subagents: 0, put: { pinned: false, archived: null, later: null, from: null } }
   assert.equal(canTerm(t), true); assert.equal(canTerm({ ...t, agent: 'codex', state: 'failed' }), true)
   for (const no of [{ agent: 'opencode' }, { agent: 'acp:gemini' }, { state: 'working' }, { state: 'question' }, { state: 'merged' }, { state: 'merging' }, { spot: { on: 'ssh:me@studio' } }, { deleted: '2026-12-01' }, { subagents: 1 }, { model: 'openrouter:x/y' }, { put: { ...t.put, from: { on: false } } }, { put: { ...t.put, archived: '2026-12-01' } }]) assert.equal(canTerm({ ...t, ...no }), false, JSON.stringify(no))
   assert.equal(canTerm({ ...t, put: { ...t.put, from: { on: true } } }), true, 'one from elsewhere that went on here')
+})
+test('the line under the terminal promises no more than the agent says', () => {
+  assert.match(comesBack(true), /^What you say here comes back/); assert.match(comesBack(false), /another chat now, and it doesn’t come back/)
+  for (const unknown of [null, undefined]) assert.match(comesBack(unknown), /but not another one/)
 })
 test('a program that keeps drawing works, and one that waits for you doesn’t', () => {
   const now = 100_000, every = (ms, n, end = 0) => Array.from({ length: n }, (_, i) => now - end - (n - 1 - i) * ms)

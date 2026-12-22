@@ -264,7 +264,9 @@ pub use acp::{
     Own, asks_first, bridge, check as check_acp, did_unasked, from_line, known, name, on_unasked,
     probe as probe_acp, saw_unasked, unasked, use_own,
 };
-pub use in_terminal::{InTerminal, has_terminal, in_terminal};
+pub use in_terminal::{
+    InTerminal, Ours, TELLS, Told, has_terminal, in_terminal, tell, told as told_there,
+};
 #[cfg(not(windows))]
 pub use job::end_all;
 pub use job::{command, git_guard, is_ours, running};

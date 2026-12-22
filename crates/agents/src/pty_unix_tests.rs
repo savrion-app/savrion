@@ -469,3 +469,25 @@ fn older_kernel_uses_only_the_pinned_leader_on_invalid_flags() {
         assert_eq!(calls, expected);
     }
 }
+
+/// Whoever types still has the terminal open, so the kernel says nothing by itself.
+#[test]
+fn the_program_of_an_agent_can_save_when_its_terminal_closes() {
+    let dir = tempfile::tempdir().unwrap();
+    let words = "trap 'echo saved > saved.txt; exit 0' HUP; echo \"$MINE$GONE.\"; while :; do sleep 0.05; done";
+    let what = crate::InTerminal {
+        program: "/bin/sh".into(),
+        args: vec!["-c".into(), words.into()],
+        env: vec![("MINE".into(), "ready".into())],
+        gone: vec!["GONE".into()],
+        name: "sh",
+        home: dir.path().into(),
+    };
+    let (pty, output, _input) = start(dir.path(), &what, (80, 24)).unwrap();
+    until(&mut BufReader::new(output), "ready.");
+    let (pty, code) = wait_after(pty, Pty::leave);
+    assert_eq!(code, Some(0));
+    assert!(pty.programs().is_empty());
+    let saved = std::fs::read_to_string(dir.path().join("saved.txt")).unwrap();
+    assert_eq!(saved, "saved\n");
+}

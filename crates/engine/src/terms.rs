@@ -196,6 +196,7 @@ impl Terms {
             code: None,
             began: time::now(),
             agent: agent.is_some(),
+            same: None,
         };
         let (typed, types) = unbounded_channel();
         let term = Arc::new(Term {
@@ -214,6 +215,17 @@ impl Terms {
         }
         term.run(e, output, input, types);
         info
+    }
+
+    /// Whether the chat of the task is still the one that is open in this terminal of an agent. None: nobody knows.
+    pub fn same(&self, e: &Engine, term: &Id, same: Option<bool>) {
+        let all = lock(&self.all);
+        let Some(t) = all.get(term) else { return };
+        let mut i = lock(&t.info);
+        if i.same != same {
+            i.same = same;
+            e.hub.change(Change::Term { term: i.clone() });
+        }
     }
 
     pub fn has(&self, term: &Id) -> bool {
@@ -446,11 +458,16 @@ impl Term {
                 }
             }
         });
-        let pty = self.pty.clone();
+        let (pty, agents) = (self.pty.clone(), self.agent.is_some());
         std::thread::spawn(move || {
             let code = pty.wait();
             // What it left running has no terminal anymore.
             pty.end();
+            // Windows says that they end before they are gone, and our agent may only begin after the last one.
+            let began = Instant::now();
+            while agents && began.elapsed() < SAVES && !pty.programs().is_empty() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
             let _ = says.blocking_send(Says::Exit(code));
             // What it wrote last still comes, and then the output ends.
             pty.hang_up();
@@ -598,7 +615,7 @@ impl Shown {
 fn leaves(pty: Arc<Pty>) {
     let closes = pty.clone();
     // Windows can wait here until the program is gone.
-    std::thread::spawn(move || closes.hang_up());
+    std::thread::spawn(move || closes.leave());
     std::thread::spawn(move || {
         let began = Instant::now();
         while began.elapsed() < SAVES && !pty.programs().is_empty() {

@@ -4,9 +4,10 @@
 #[cfg(windows)]
 use std::path::PathBuf;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-use std::{fs::File, path::Path};
-
-use crate::InTerminal;
+use {
+    crate::InTerminal,
+    std::{fs::File, path::Path},
+};
 
 /// The most columns and rows of a terminal.
 pub const MOST: u16 = 2000;
@@ -309,6 +310,13 @@ mod windows {
         }
     }
 
+    impl Pty {
+        /// The user closes this terminal, and the program may still save what it has. Windows can wait here until it's gone.
+        pub fn leave(&self) {
+            self.hang_up();
+        }
+    }
+
     impl Drop for Pty {
         fn drop(&mut self) {
             self.job.end();
@@ -360,6 +368,7 @@ impl Pty {
         None
     }
     pub fn hang_up(&self) {}
+    pub fn leave(&self) {}
 }
 
 #[cfg(all(test, windows))]

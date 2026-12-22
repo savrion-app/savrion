@@ -2738,7 +2738,12 @@ export type TermInfo = { id: string, task: string, shell: string, cols: number, 
 /**
  * The chat itself goes on in it, in the agent's own program, which `shell` names. It isn't one of the user.
  */
-agent?: boolean, };
+agent?: boolean, 
+/**
+ * Whether it's still this chat, as the agent says itself. The user can open another one in it, and that one doesn't come
+ * back. None: this agent doesn't say it, or not yet.
+ */
+same?: boolean, };
 
 export type TextCode = "utf8" | "utf16_le" | "utf16_be" | "western";
 

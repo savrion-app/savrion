@@ -107,6 +107,12 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some(agents::bridge::ARGUMENT) {
         return agents::bridge::pass_on();
     }
+    // Started by Claude Code in its own terminal, to say which chat is open there.
+    if let [_, what, file] = &std::env::args_os().collect::<Vec<_>>()[..]
+        && what == agents::TELLS
+    {
+        return agents::tell(file.as_ref());
+    }
     let data = place::data();
     let log = data.join("engine.log");
     let old = std::panic::take_hook();

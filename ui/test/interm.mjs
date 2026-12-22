@@ -36,6 +36,12 @@ await withEdge(async (p) => {
   assert.match(typed, /Also check the last page\r/)
   await snap('terminal')
   did('a chat opens in its terminal, in the place of the messages')
+  const line = (re) => until(p, `${re}.test(document.querySelector('.interm-f').innerText)`, String(re))
+  await line(/What you say here comes back in the chat/)
+  await p.type('/clear'); await p.key('Enter'); await line(/This is another chat now, and it doesn’t come back/); await snap('other')
+  assert.equal(await p.run(() => /comes back in the chat/.test(document.querySelector('.interm-f').innerText)), false)
+  await p.type('/resume'); await p.key('Enter'); await line(/What you say here comes back in the chat/)
+  did('the line says it when another chat is open there')
 
   await menu(); assert.equal(await has('Open in its terminal'), false); await named(item, 'Back to the chat')
   await until(p, `document.querySelector('.chat .box textarea') && !document.querySelector('.interm')`, 'the chat is back')
@@ -71,6 +77,10 @@ await withEdge(async (p) => {
   const b = await p.run(() => { const r = [...document.querySelectorAll('.interm-f button')].at(-1).getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight })
   assert.equal(b, true, 'the way back is on the screen'); await snap('narrow'); await p.size(1280, 820)
   did('it fits in a narrow window')
+
+  await chat('Rewrite the hosting'); await menu(); await named(item, 'Open in its terminal'); await until(p, `document.querySelector('.interm .xterm')`, 'Codex')
+  await line(/This chat comes back, but not another one that you open in it/); await wait(400); await snap('codex')
+  did('Codex doesn’t say which chat is open, so the line doesn’t promise it')
 
   await chat('Where do we round', '&nointerm'); await menu(); await named(item, 'Open in its terminal')
   await until(p, `/couldn’t come back here/.test(document.body.innerText)`, 'why not'); assert.equal(await p.run(() => !!document.querySelector('.chat .box textarea')), true)

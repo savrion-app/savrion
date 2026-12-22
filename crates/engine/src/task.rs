@@ -326,7 +326,7 @@ enum Done {
     /// The agent's own terminal is open.
     InTerminal(Asker, Result<Box<in_terminal::Opened>, Problem>),
     /// What was said there. True: the program is gone, so this is the last of it.
-    SaidThere(bool, Result<old::Later, Problem>),
+    SaidThere(bool, Result<in_terminal::Heard, Problem>),
     /// The handover for a move is written: the message, the notes, and the file with the notes.
     Handover(
         Asker,
