@@ -269,7 +269,7 @@ function Usage({ a }: { a: Seen }) {
   useUsageNow()
   const l = fullest(a), why = l ? null : unknownWhy(a), [, look] = useState(0)
   const name = a.account || a.usual ? `${agentName(a.kind)}, ${accountName(a.kind, a.account)}` : agentName(a.kind)
-  // Only what is connected. How to install one or sign in is on the New task page and in Settings, Agents.
+  // Only what is connected. How to install one or sign in is on the New task page and in Settings, Agents and models.
   if (!a.found || a.signed_in === false) return null
   if (!l && !why) return null
   if (!l) return <button type="button" onClick={() => go({ at: 'settings', page: 'usage' })} aria-label={`${name}, usage not known. ${why}. Open usage`} className="nav use unknown" title={why!}>

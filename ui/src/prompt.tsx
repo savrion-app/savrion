@@ -331,7 +331,7 @@ function does(t: Task | undefined, words: string): Does[] {
     page('theme', 'look', 'Appearance', 'Colours and text size', 'photo'),
     page('keymap keybindings', 'keys', 'Shortcuts', 'See and change them', 'edit'),
     page('import', 'old', 'Bring chats over', 'From Claude Code and Codex', 'folder'),
-    page('login logout', 'agents', 'Agents', 'Sign in or out', 'shield'),
+    page('login logout', 'agents', 'Agents and models', 'Sign in or out', 'shield'),
     ...(repo ? [{ id: 'does feedback', names: ['feedback', 'bug'], t: 'Send feedback', s: 'About Savrion', icon: 'chat' as const, do: openFeedback }] : []),
   ]
   return words ? all.filter((d) => d.names[0] === 'rename' || d.names[0] === 'btw') : all

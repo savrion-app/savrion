@@ -546,7 +546,7 @@ function DayOne() {
   const full = resume || accountOf(kind, p?.id)
   const now: Choice = missingModel ? was : { agent: kind, model: m?.id ?? null, effort: was.effort && m?.efforts.includes(was.effort) ? was.effort : startEffort(kind, m), setting: was.setting }
   const open = () => void addProject().then((x) => x && setPid(x.id))
-  // One agent is enough. With one that is ready the others are no step anymore: they are in Settings, Agents.
+  // One agent is enough. With one that is ready the others are no step anymore: they are in Settings, Agents and models.
   const able = w.agents.filter((a) => a.version !== null && a.signed_in !== false)
   const rows: [boolean, string, string, ReactNode?][] = [
     ...(able.length ? able : w.agents).map((a): [boolean, string, string, ReactNode?] => {
