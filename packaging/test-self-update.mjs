@@ -78,12 +78,8 @@ async function open() {
   assert.equal(await page.run(() => window.__TAURI_INTERNALS__.invoke('data_folder')), data, 'other data than of this test')
   const t = helpers({ main: page, data, top, outside: () => '' }), { version } = await page.run(() => window.__TAURI_INTERNALS__.invoke('updates', { what: { do: 'state' } }))
   if (first) { first = false; await look(`0 ${version} as it starts`) }
-  try { await t.sized() } catch (e) {
-    // 0.1.1 draws its page 9 times too large in WebKit. Only the page of the old version is put right here, or nothing of the update could be tried.
-    if (version === VERSION) throw e
-    say(`**${version} can't be used as it is**: ${e.message}. This test corrects that page from outside`)
-    await page.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 1px !important }'; document.head.append(s) }); await sleep(500); await t.sized()
-  }
+  // Only the page of the old version is put right, or nothing of the update could be tried.
+  if (version === VERSION) await t.sized(); else await t.fix()
   return t
 }
 const look = (name) => { const file = (end) => join(OUT, `${kind} ${process.arch} ${name}${end}`); return (async () => { try { await page?.shot(file('.png')); writeFileSync(file('.txt'), String(await page?.run('document.body.innerText'))) } catch { /* no page */ } try { screen(file('.screen.png')) } catch (e) { console.log(`     ${e.message}`) } })() }

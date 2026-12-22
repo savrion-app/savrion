@@ -36,8 +36,8 @@ export function told(name, good, seconds) {
 }
 
 /// Runs one flow in a fresh window. With `E2E_KEEP=1` a good one leaves its picture and text too, to look at. `env` adds to its surroundings, `seed({ data, top, bin })` runs before it starts, `limit` is
-/// how many seconds it may take, and `programs` is another folder to begin with.
-export async function flow(name, body, { env = {}, seed, web, limit = 300, programs } = {}) {
+/// how many seconds it may take, `programs` is another folder to begin with, and `old` says that those are a released version, whose page may have the wrong size.
+export async function flow(name, body, { env = {}, seed, web, limit = 300, programs, old = false } = {}) {
   const started = Date.now(), out = (end) => { mkdirSync(OUT, { recursive: true }); return join(OUT, fileName(name) + end) }
   /// What the window, its engine and its test seams wrote, also when there never was a page.
   const keep = (logs) => { for (const [f, from] of Object.entries(logs)) try { copyFileSync(from, out(`.${f}`)) } catch { /* it wrote nothing */ } }
@@ -54,7 +54,7 @@ export async function flow(name, body, { env = {}, seed, web, limit = 300, progr
       }
       try {
         await Promise.race([
-          (async () => { await t.sized(); await body(t); assert.deepEqual(await t.main.wrong(), [], 'errors in the page') })(),
+          (async () => { if (old) await t.fix(); else await t.sized(); await body(t); assert.deepEqual(await t.main.wrong(), [], 'errors in the page') })(),
           new Promise((_, no) => { clock = setTimeout(() => no(new Error(`It took longer than its ${limit} seconds`)), limit * 1000) }),
         ])
       } catch (e) {
@@ -134,6 +134,13 @@ export function helpers(w) {
     /// The open task, from the sidebar.
     task: () => w.main.run(`document.querySelector('.nav.task.on')?.dataset.key`),
     text: () => w.main.run('document.body.innerText'),
+    /// 0.1.1 draws its page 9 times too large in WebKit. Puts that right from outside, for a test of something else, and says so.
+    fix: async () => {
+      try { await t.sized() } catch (e) {
+        fact(`The old version can't be used as it is: ${e.message}. This test corrects that page from outside`)
+        await w.main.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 1px !important }'; document.head.append(s) }); await sleep(500); await t.sized()
+      }
+    },
     /// The page has the size it is drawn for. In WebKit it was once 9 times too large, with every word of it still there.
     sized: async () => {
       const [rem, side, wide] = await w.main.run(`(() => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;width:100rem'; document.body.append(e); const r = e.getBoundingClientRect().width; e.remove(); return [r / 100, document.querySelector('.side')?.getBoundingClientRect().width ?? 0, innerWidth] })()`)
