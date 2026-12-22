@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { test } from 'node:test'
 
 const source = name => readFileSync(new URL('../src/' + name, import.meta.url), 'utf8')
-const bridge = source('link.ts').split('export const connect')[0].replace(/^import .*$/gm, '').replaceAll('import(', 'mockImport(')
+const bridge = source('tauri.ts').replace(/^import .*$/gm, '')
 const routing = source('browse.ts').replace(/^import .*$/gm, '')
 const load = (code, args, result) => new Function(...Object.keys(args),
   stripTypeScriptTypes(code.replace(/^export /gm, '')) + '\nreturn ' + result)(...Object.values(args))
@@ -27,8 +27,8 @@ async function desktop(platform, reply = () => undefined) {
     window: { getCurrentWindow: () => ({ listen: (name, f) => events.push([name, f]) }) },
     webview: { getCurrentWebview: () => ({}) },
   }
-  const link = await load(bridge, {
-    navigator: { platform }, ...pictures, say: text => messages.push(text), mockImport: name => api[name.split('/').at(-1)],
+  const link = load(bridge, {
+    navigator: { platform }, ...pictures, say: text => messages.push(text), ...api.core, ...api.window, ...api.webview,
   }, 'tauri()')
   const routes = load(routing, {
     shell: () => link, view: () => ({ task:'t' }), openTab: tab => tabs.push(tab),
