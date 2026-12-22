@@ -29,8 +29,10 @@ export const allowed = { list: [] as AllowRule[] }, sAllowed = new Signal()
 export const allowedNow = (task: Id | null) => { const t = task ? world.tasks.get(task) : null; return t ? allowed.list.filter((r) => r.project === t.project && (!r.task || r.task === t.id)).length : 0 }
 /// The terminals of all tasks.
 export const terms = new Map<Id, TermInfo>(), sTerms = new Signal()
-/// What each agent said it knows in a project.
+/// What each agent said it knows in a project. The engine only has that of agents that ran since it started, so the last list
+/// is kept here, and `/` is complete right after a start too.
 export let skills: SkillList[] = []
+const notOf = (l: SkillList[]) => (x: SkillList) => !l.some((y) => y.project === x.project && y.agent === x.agent)
 /// What only the Files and Terminal parts understand goes to them. Null: the engine gave everything anew.
 export const hears = new Set<(c: Change | null) => void>()
 
@@ -387,7 +389,7 @@ function change(c: Change) {
     case 'clashes': world.clashes = c.clashes; touched.add(sWorld); break
     case 'allowed': allowed.list = c.allowed; touched.add(sAllowed); break
     case 'caps': caps.list = c.caps; touched.add(sCaps); break
-    case 'skills': skills = [...skills.filter((l) => l.project !== c.list.project || l.agent !== c.list.agent), c.list]; break
+    case 'skills': skills = [c.list, ...skills.filter(notOf([c.list]))]; keep.set('skills', skills.slice(0, 30)); break
     case 'auto': autos.set(c.auto.id, c.auto); touched.add(sAutos); break
     case 'auto_gone': autos.delete(c.id); touched.add(sAutos); break
     case 'term': terms.set(c.term.id, c.term); touched.add(sTerms); break
@@ -410,7 +412,7 @@ export function receive(p: Push) {
   else if (p.t === 'snapshot') {
     // Also after the engine started again. Then every chat is read again.
     fill(p.snapshot); world.ready = true; writing.clear()
-    skills = p.snapshot.skills ?? []; allowed.list = p.snapshot.allowed ?? []; touched.add(sAllowed); caps.list = p.snapshot.caps ?? []; touched.add(sCaps)
+    const said = p.snapshot.skills ?? []; skills = [...said, ...keep.get<SkillList[]>('skills', []).filter(notOf(said))]; if (said[0]) keep.set('skills', skills.slice(0, 30)); allowed.list = p.snapshot.allowed ?? []; touched.add(sAllowed); caps.list = p.snapshot.caps ?? []; touched.add(sCaps)
     autos.clear(); for (const a of p.snapshot.autos ?? []) autos.set(a.id, a)
     touched.add(sAutos); terms.clear(); for (const t of p.snapshot.terms ?? []) terms.set(t.id, t)
     touched.add(sTerms); for (const f of hears) f(null)

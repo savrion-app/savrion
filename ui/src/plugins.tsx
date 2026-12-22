@@ -9,7 +9,7 @@ import { PlugIcon } from './plugicon'
 import * as m from './plugs'
 import { Found, roam, Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
-import { ask, useWorld } from './store'
+import { ask, shell, useWorld } from './store'
 import type { AgentKind, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem } from './types'
 import { before, go, say, step, useLayer } from './ui'
 
@@ -83,6 +83,14 @@ function Row({ it, act, i }: { it: m.Item; act: Act; i: number }) {
   </div>
 }
 
+/// A connection of your Claude account is signed in on Anthropic's own page. Coming back to Savrion looks at it again.
+let looked: (() => void) | null = null
+const SignIn = ({ it, act, h, k }: { it: m.Item; act: Act; h?: number; k?: 'gho' }) => <B k={k} h={h} icon="external-link" title="Opens your connections on claude.ai in your browser" aria-label={`Sign in: ${shownName(it.name)}`} onClick={() => {
+  shell()?.openUrl('https://claude.ai/customize/connectors')
+  if (looked) removeEventListener('focus', looked)
+  looked = () => { looked = null; act.check([it]) }
+  addEventListener('focus', looked, { once: true })
+}}>Sign in</B>
 /// A connection that doesn't work or needs a sign-in, with the one step that helps.
 function Attention({ it, act }: { it: m.Item; act: Act }) {
   const is = m.issue(it)!, o = it.parts.flatMap(m.live).find((x) => x.seen?.state.is === is), s = o?.seen?.state
@@ -91,10 +99,10 @@ function Attention({ it, act }: { it: m.Item; act: Act }) {
     <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
       <PlugIcon kind={it.kind} name={it.name} runs={m.runsOf(it)} z={36} bare />
       <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span>{' '}<span className="pl-st">{busy ? <><Mark s="work" />{' '}Checking</> : <><Mark s={is === 'failed' ? 'fail' : 'warn'} />{' '}{m.words[is]}</>}</span></b>
-        {' '}<small title={(s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : `Type ${shown(s.how)} in a terminal`) : '') + (o?.seen ? ` · ${seenAt(o.seen.at)}` : '')}>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
+        {' '}<small title={(s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'With your account at Claude' : `Type ${shown(s.how)} in a terminal`) : '') + (o?.seen ? ` · ${seenAt(o.seen.at)}` : '')}>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'With your account at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
     </button>
     <span className="pl-card-r">
-      {s?.is === 'sign_in' && !o?.stuck ? <B h={28} icon="copy" onClick={() => copy(s.how)}>Copy</B> : <B h={28} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check again'}</B>}
+      {s?.is === 'sign_in' ? o?.stuck ? busy ? null : <SignIn it={it} act={act} h={28} /> : <B h={28} icon="copy" onClick={() => copy(s.how)}>Copy</B> : <B h={28} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check again'}</B>}
       <ItemSwitch it={it} act={act} />
     </span>
     <Failed f={act.failed.get(it.key)} name={shownName(it.name)} />
@@ -210,8 +218,8 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
       {primary && <span className="pl-do">{primary}</span>}
     </header>
     <Failed f={act.failed.get(it.key)} name={name} />
-    {problem && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.words[problem.s.is]}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(problem.s.why) : problem.o.stuck ? 'Sign in at Claude, in the settings of your account.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
-      {problem.s.is === 'sign_in' && !problem.o.stuck ? <B k="gho" icon="copy" onClick={() => copy((problem.s as { how: string }).how)}>Copy the command</B> : <B k="gho" icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B>}</div>}
+    {problem && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.words[problem.s.is]}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(problem.s.why) : problem.o.stuck ? 'It opens your connections on claude.ai. Come back here when you’re done.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
+      {problem.s.is === 'sign_in' && problem.o.stuck && <SignIn it={it} act={act} k="gho" />}{problem.s.is === 'sign_in' && !problem.o.stuck ? <B k="gho" icon="copy" onClick={() => copy((problem.s as { how: string }).how)}>Copy the command</B> : <B k="gho" icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B>}</div>}
 
     {canDo && <Sec t="What it can do">
       {it.kind === 'skill' && <Ln t={<>Type <code>/{shownName(it.name)}</code> in a message</>} note="Agents also use it by themselves when it fits the task." />}

@@ -221,7 +221,7 @@ li.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 
 .tab-g + .tab-r { border-top: 0 }
 @container set (width < 420rem) { .skins { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .skins { gap: var(--sp-3) var(--sp-2) }
-.taskbars { gap: var(--sp-1); border-radius: 0; overflow: visible } .taskbars i, .taskbars i + i { width: 28px; height: 28px; border-radius: var(--rd-1); background: var(--f) }
+.taskbars { gap: var(--sp-1); border-radius: 0; overflow: visible } .taskbars i { width: 28px; height: 28px; border-radius: var(--rd-1) } .taskbars i:only-child { background: var(--f) }
 /* Shortcuts: one quiet keycap, a step above the page, so a long list of keys doesn't read as a wall of buttons. */
 .set-page .keys kbd { background: var(--ctl); color: var(--s) }
 button.sc:hover kbd { background: var(--ctl-h) }

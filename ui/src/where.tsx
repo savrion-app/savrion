@@ -23,7 +23,7 @@ export function FolderPick({ p, set }: { p?: Project; set: (id: string) => void 
 export function WorksPick({ works, set, project, once }: { works: WorksIn; set: (w: WorksIn) => void; project?: string; /** Its own copy, only for this task. */ once?: () => void }) {
   useSignal(sAny); const other = works === 'folder' && project && once ? worksIn(project) : undefined
   const [on, setOn] = useState(false), copy = works === 'copy', shut = () => { setOn(false); setTimeout(() => act.focus?.()) }
-  return <div className="where"><span className="drop down"><Pick lead={<Icon n={copy ? 'layers' : 'folder'} z={14} />} aria-label={copy ? 'Works in its own copy' : 'Works in the folder itself'} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}>{copy ? 'In its own copy' : 'In the folder itself'}</Pick>
+  return <div className="where"><span className="drop down"><Pick lead={<Icon n={copy ? 'layers' : 'monitor'} z={14} />} aria-label={copy ? 'Works in its own copy' : 'Works in the folder itself'} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}>{copy ? 'In its own copy' : 'In the folder itself'}</Pick>
     {on && <Workplaces copy={copy} set={set} shut={shut} />}</span>
     {copy && <small>You look at the changes, then merge them.</small>}
     {other && <span className="where-o" role="status"><small title={other.title}><b dir="auto">{other.title}</b> works here too</small><B k="gho" h={26} onClick={() => { once!(); act.focus?.() }}>Use its own copy</B></span>}</div>

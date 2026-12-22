@@ -285,8 +285,12 @@ function commands(at: Typed, host: Host): Cmd[] {
 }
 
 const about = (s: string) => shownName(s.replace(/\s+/g, ' ').trim().slice(0, 200))
-/// What the agent said it knows in this project: skills by name, its own commands as `/name`.
-const known = (host: Host) => skills.find((l) => l.project === host.project && l.agent === host.value.agent)?.skills ?? []
+/// What the agent said it knows in this project: skills by name, its own commands as `/name`. Where it never ran yet, what it
+/// knows in every other project. With only one of those nobody can tell which skills are that project's own, so only commands.
+const known = (host: Host) => {
+  const l = skills.filter((x) => x.agent === host.value.agent), here = l.find((x) => x.project === host.project)
+  return here ? here.skills : (l[0]?.skills ?? []).filter((s) => (l[1] ? l.every((x) => x.skills.some((y) => y.name === s.name)) : s.name.startsWith('/')))
+}
 /// The agent's commands that Savrion does itself are left out: its own item does the same, and stands where you know it.
 const OWN = new Set(['compact', 'model', 'effort', 'fast', 'clear', 'new', 'reset', 'context', 'permissions', 'approvals', 'plan', 'diff', 'mention', 'status',
   // What `does` has. Not `schedule`: Claude's own starts work in the cloud, which an automation doesn't.
