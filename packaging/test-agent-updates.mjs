@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, watch, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
@@ -159,6 +159,7 @@ async function stays(e, a, name, why) {
   const told = await until(() => { if (e.one(a)?.updated) throw new Error(`${a} was updated after all`); return e.one(a)?.trouble }, `${name}: ${a} says why`, 240_000)
   assert.equal(version(a), OLD[a]); assert.match(told, why); assert(!existsSync(e.copy(a)))
   tell(`${name}: ${a} is still ${OLD[a]} and starts. “${told}”`)
+  return told
 }
 const ours = (d) => { try { return readdirSync(d).filter((f) => f.includes('.savrion-')) } catch { return [] } }
 
@@ -168,7 +169,8 @@ async function broken() {
   writeFileSync(wrap, `import { spawnSync } from 'node:child_process'
 import { appendFileSync, readdirSync, statSync, truncateSync } from 'node:fs'
 import { join } from 'node:path'
-const args = process.argv.slice(2), r = spawnSync(process.execPath, [${JSON.stringify(npmCli)}, ...args], { stdio: 'inherit', windowsHide: true })
+const args = process.argv.slice(2); appendFileSync(${JSON.stringify(log)}, 'npm ' + args.join(' ') + '\\n')
+const r = spawnSync(process.execPath, [${JSON.stringify(npmCli)}, ...args], { stdio: 'inherit', windowsHide: true })
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(join(d, f.name)) : f.isFile() ? [join(d, f.name)] : []))
 for (const p of ${JSON.stringify(Object.values(PACKAGE))}) if (r.status === 0 && args.some((a) => a === 'install' || a === 'i') && args.some((a) => a.startsWith(p))) {
   let n = 0; for (const f of walk(join(${JSON.stringify(npmRoot)}, p))) if (statSync(f).size > ${LARGE}) { truncateSync(f, 0); n++ }
@@ -178,11 +180,21 @@ process.exit(r.status ?? 1)
 `)
   if (windows) writeFileSync(join(bin, 'npm.cmd'), `@"${process.execPath}" "${wrap}" %*\r\n`)
   else { writeFileSync(join(bin, 'npm'), `#!/bin/sh\nexec "${process.execPath}" "${wrap}" "$@"\n`); chmodSync(join(bin, 'npm'), 0o755) }
-  const e = await start('npm-broken', { [pathKey]: [bin, env[pathKey]].join(delimiter) })
-  for (const a of both) await stays(e, a, 'npm, a new version that doesn’t start', /didn’t start/)
-  await e.stop()
-  const did = readFileSync(log, 'utf8')
-  for (const a of both) assert.match(did, new RegExp(`${PACKAGE[a]} [1-9]`), `the new ${a} was really broken`)
+  // Savrion sets the broken one aside under a name with this word while it puts the old one back.
+  const back = new Set(), look = (a) => { if (ours(join(npmRoot, dirname(PACKAGE[a]))).length) back.add(a) }
+  const eyes = both.map((a) => watch(join(npmRoot, dirname(PACKAGE[a])), (_, name) => { if (name?.includes('.savrion-')) back.add(a) }).on('error', () => {})), clock = setInterval(() => both.forEach(look), 20)
+  try {
+    const e = await start('npm-broken', { [pathKey]: [bin, env[pathKey]].join(delimiter) }), was = {}
+    // `claude update` ended with code 1 here on Windows and Linux, so its reason is another one than that of Codex.
+    for (const a of both) was[a] = await stays(e, a, 'npm, a new version that doesn’t start', a === 'claude' ? /stays on/ : /didn’t start/)
+    await e.stop()
+    const did = readFileSync(log, 'utf8')
+    for (const a of both) {
+      assert.match(did, new RegExp(`${PACKAGE[a]} [1-9]`), `the new ${a} was really broken`)
+      tell(`npm: the broken ${a} was replaced by the old one, ${back.has(a) || /didn’t start/.test(was[a]) ? 'by Savrion' : 'and Savrion wasn’t seen doing it'}`)
+    }
+    assert(back.has('claude'), 'who put the old claude back?')
+  } finally { clearInterval(clock); for (const w of eyes) w.close(); console.log(existsSync(log) ? readFileSync(log, 'utf8') : 'npm was never asked') }
   for (const d of [npmRoot, dirname(npmRoot), join(npmRoot, '@openai'), join(npmRoot, '@anthropic-ai')]) assert.deepEqual(ours(d), [])
 }
 
@@ -205,7 +217,15 @@ async function off() {
   await again.stop()
 }
 
-const began = Date.now(), step = async (name, f) => { const s = Date.now(); console.log(`\n== ${name}`); await f(); console.log(`ok   ${name} (${Math.round((Date.now() - s) / 1000)} s)`) }
+/// One that fails doesn't hide what the next ones say: each starts with the older ones installed again.
+const began = Date.now(), failed = [], step = async (name, f) => {
+  const s = Date.now(), took = () => `(${Math.round((Date.now() - s) / 1000)} s)`; console.log(`\n== ${name}`)
+  try { await f(); console.log(`ok   ${name} ${took()}`) } catch (e) {
+    failed.push(name); console.log(`FAIL ${name} ${took()}\n${e.stack ?? e}`); for (const p of [...alive]) await end(p)
+    for (const d of readdirSync(top)) if (existsSync(join(top, d, 'agents-new.json'))) console.log(`-- ${d}/agents-new.json\n${readFileSync(join(top, d, 'agents-new.json'), 'utf8')}`)
+    for (const a of both) { const r = spawnSync(`${a} --version`, { shell: true, encoding: 'utf8', env, windowsHide: true, timeout: 30_000 }); console.log(`-- ${a} --version: ${r.status} ${r.stdout}${r.stderr}`) }
+  }
+}
 const clock = setTimeout(() => { console.error('FAIL it took more than 16 minutes'); for (const p of alive) spawnSync(windows ? 'taskkill' : 'kill', windows ? ['/PID', String(p.pid), '/T', '/F'] : ['-9', String(p.pid)]); process.exit(1) }, 16 * 60_000)
 try {
   for (const a of both) assert(!existsSync(exeOf(a)), `${a} is here already: this machine isn’t clean`)
@@ -214,6 +234,7 @@ try {
     await step('npm: busy, then updated', () => good('npm'))
     await step('npm: the older ones again', install.npm)
     await step('npm: a broken new version', broken)
+    await step('npm: the older ones once more', install.npm)
     await step('npm: half a download', () => half('npm', both))
     await step('npm: remove', () => run(`npm uninstall -g ${Object.values(PACKAGE).join(' ')}`))
   }
@@ -226,10 +247,9 @@ try {
     await step('own: the older ones again', install.own)
     await step('own: off halfway', off)
   }
-  tell(`all of it passed in ${Math.round((Date.now() - began) / 1000)} seconds`)
+  tell(`${failed.length ? `FAILED: ${failed.join('; ')}, after` : 'all of it passed in'} ${Math.round((Date.now() - began) / 1000)} seconds`)
+  if (failed.length) process.exitCode = 1
 } catch (e) {
   console.error(`FAIL ${e.stack ?? e}`); process.exitCode = 1
-  for (const d of readdirSync(top)) for (const f of ['agents-new.json', 'engine.log']) if (existsSync(join(top, d, f))) console.error(`-- ${d}/${f}\n${readFileSync(join(top, d, f), 'utf8').slice(-4000)}`)
-  for (const a of both) { const r = spawnSync(`${a} --version`, { shell: true, encoding: 'utf8', env, windowsHide: true, timeout: 30_000 }); console.error(`-- ${a} --version: ${r.status} ${r.stdout}${r.stderr}`) }
 } finally { clearTimeout(clock); for (const p of [...alive]) await end(p) }
 process.exit(process.exitCode ?? 0)
