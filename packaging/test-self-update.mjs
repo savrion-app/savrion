@@ -207,9 +207,11 @@ try {
   await step(`${OLD} becomes ${VERSION} after a click, and opens again by itself`, async () => {
     const { now, engines, wait } = await goes(true); assert.ok(isNew(), 'all programs are the new ones')
     await wait((k) => k.done?.version === VERSION && !k.tried, 'the new one says that it came'); await sleep(8000); assert.deepEqual(ids('savrion'), [now], 'it stays open')
-    // The engine works on without a window, so one of the old version could stay. Savrion opens itself without `--fake`, and so the agents of this test are gone then.
-    const work = ids('savrion-engine').map((pid) => ({ pid, how: run('ps', '-o', 'args=', '-p', String(pid)).trim() })); say(`The engine after the update: ${work.map((x) => `${engines.includes(x.pid) ? 'the OLD one' : 'a new one'}${/ --fake/.test(x.how) ? ', of the test' : ''}`).join(' and ') || 'none'}`)
-    assert.equal(work.length, 1, 'one engine works'); assert.ok(!engines.includes(work[0].pid), 'and it is the one of the new version'); await look('4 opened by itself')
+    // One of the old version could work on: the one from before, or one that the old window started while it closed. That window had `--fake`, and the new one
+    // opens without it, so an engine with `--fake` isn't its own. An engine also writes its version next to the data.
+    const work = ids('savrion-engine').map((pid) => ({ old: engines.includes(pid) || / --fake/.test(run('ps', '-o', 'args=', '-p', String(pid))), was: engines.includes(pid) })), by = JSON.parse(readFileSync(join(data, 'format.json'), 'utf8')).by
+    say(`The engine after the update: ${work.map((x) => (x.was ? 'the OLD one from before' : x.old ? 'an OLD one, started by the old window' : 'the new one')).join(' and ') || 'none'}. The data was last opened by ${by}`)
+    assert.deepEqual([work.map((x) => x.old), by], [[false], VERSION], 'one engine works, and it is the one of the new version'); await look('4 opened by itself')
   })
   await step('nothing is left over, and the new one is whole', async () => {
     if (kind !== 'deb') assert.deepEqual(readdirSync(apps), [basename(target)])
