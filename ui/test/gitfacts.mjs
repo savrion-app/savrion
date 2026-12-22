@@ -30,6 +30,20 @@ await withEdge(async (p) => {
   const fits = async () => { await until(p, `document.querySelector('.panel .fits')`, 'the lines at the top of Changes'); return p.run(`[...document.querySelectorAll('.panel .fits li')].map((l) => l.innerText.replace(/\\s+/g, ' ').trim())`) }
   const part = async (name, f) => { await f(); assert.deepEqual(p.errors.splice(0), [], name); console.log(`ok  ${name}`) }
 
+  await part('the title: a long name gets shorter, the project and the branch are whole or not there', async () => {
+    await open('', 'Upgrade to Vite'); let whole = 0, gone = 0
+    for (const w of [1000, 1030, 1100, 1180, 1280, 1366, 1600, 1920]) {
+      await p.size(w, 820); await until(p, `document.documentElement.hasAttribute('data-tight') === ${w === 1000}`, `the window took ${w} in`); await wait(80)
+      const r = await p.run(() => {
+        const l = document.querySelector('.title-l'); l.querySelector('h1').firstChild.data = 'Charge every parent once, however often the app tries it again after a lost connection'
+        const seen = [...l.querySelectorAll(':scope > small, .branch, .branch bdi, .branch-c')].filter((e) => e.checkVisibility())
+        return { branch: seen.some((e) => e.matches('.branch')), cut: seen.filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map((e) => e.innerText), title: l.querySelector('h1').clientWidth }
+      })
+      assert.deepEqual(r.cut, [], `nothing cut at ${w}`); assert.ok(r.title >= 100, `the name keeps ${r.title} px at ${w}`); r.branch ? whole++ : gone++
+    }
+    assert.ok(whole && gone, 'both were seen')
+  })
+
   await part('the title: the branch open in your folder', async () => {
     await open('folder', 'Charge an order only once')
     assert.equal(await text('.title .branch'), 'main'); assert.equal(await p.run(`document.querySelector('.title .branch').dataset.known`), undefined)

@@ -20,6 +20,9 @@
 .branch bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis } .branch .i { flex: none } .branch-c, .branch-u { font-family: var(--sans) }
 /* With little room the words in front go first, with dots; the whole line is in the title. */
 .branch-c { min-width: 0; flex: 0 100 auto; overflow: hidden; text-overflow: ellipsis }
+/* The title gets shorter before the project and the branch do, and those go as a whole: half a letter says nothing. */
+.title-l:has(> .branch) { container: chat-bar / inline-size } .title-l:has(> .branch) > h1 { flex-shrink: 9999; } .title-l:has(> .branch) > small { flex-shrink: 1; max-width: 160rem } .title-l > .branch { flex-shrink: 1 }
+@container chat-bar (max-width: 370rem) { .title-l > .branch { display: none } } @container chat-bar (max-width: 280rem) { .title-l > :is(small, .place) { display: none } }
 [data-tight] .branch, [data-w=narrow] .branch { display: none } @media (max-width: 1040px) { .branch-c { display: none } }
 .title-r .editor-b { color: var(--s) } .title-r .editor-b:hover, .title-r .editor-b[data-opens] { color: var(--t) }
 .menu.editor-m { width: 300rem; max-width: calc(100vw - 16px) } .menu.editor-m .mi-t bdi.mono { font-family: var(--mono); font-size: var(--fs-1); font-weight: var(--fw-1) }
