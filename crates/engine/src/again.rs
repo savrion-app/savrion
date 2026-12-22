@@ -135,10 +135,18 @@ impl Again {
         Then::Goes
     }
 
-    /// The user pressed Stop in this turn. Savrion can end before the agent did.
+    /// The user pressed Stop in this turn, or before it began. Savrion can end before the agent did.
     pub fn stopped(&self, task: &Id, turn: u32) {
         let mut kept = lock(&self.kept);
         if kept.on && kept.stopped.insert(task.clone(), turn) != Some(turn) {
+            let _ = self.save(&kept);
+        }
+    }
+
+    /// Something new goes to the agent, so an earlier Stop isn't about the turn that comes.
+    pub fn begins(&self, task: &Id) {
+        let mut kept = lock(&self.kept);
+        if kept.stopped.remove(task).is_some() {
             let _ = self.save(&kept);
         }
     }
@@ -204,6 +212,18 @@ mod tests {
         let cut = Cut { turn: 9, ms, said };
         let other = Went::after(Some(&three), &"d".into(), &cut);
         assert_eq!(other.unwrap().times, 1);
+    }
+
+    #[test]
+    fn a_stop_is_forgotten_when_something_new_goes_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let again = Again::open(tmp.path());
+        again.set(true).unwrap();
+        again.stopped(&"t".into(), 3);
+        again.stopped(&"other".into(), 1);
+        again.begins(&"t".into());
+        let kept = lock(&Again::open(tmp.path()).kept).stopped.clone();
+        assert_eq!(kept.keys().collect::<Vec<_>>(), ["other"]);
     }
 
     #[test]
