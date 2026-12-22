@@ -98,12 +98,12 @@ test('settings display the active platform keys but preserve each stored binding
   const load = new Function('settings','shortcutLabel',stripTypeScriptTypes(body.replace(/^export /gm,'')) +
     '\nreturn {pressedKeys,bindingOf,keyOf,bindings,holds}')
   const prefs = source('themeset.ts').split('export type Shortcut = ')[1]
-  const table = new Function('shortcutLabel','keyOf','bindings','holds',
+  const table = new Function('shortcutLabel','keyOf','bindings','holds','settings',
     stripTypeScriptTypes('type Shortcut = '+prefs.replace(/^export /gm,''))+'\nreturn {refused,sameKeys,keyTable,shortcuts}')
   const settings = { keys: { new:'Ctrl J' } }
   for (const platform of [mac, 'Linux x86_64', 'Win32']) {
     const show = key => shortcutLabel(key,platform)
-    const t = load(settings,show), p = table(shortcutLabel,t.bindingOf,t.bindings,t.holds)
+    const t = load(settings,show), p = table(shortcutLabel,t.bindingOf,t.bindings,t.holds,settings)
     const by = id => p.shortcuts.find(s=>s.id===id)
     for (const { id, t } of p.shortcuts) assert.ok(t?.length, id)
     assert.equal(by('next').t, 'Next task that needs you')

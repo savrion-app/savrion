@@ -123,6 +123,10 @@ test('nine keys for the chats in the sidebar change together', () => {
   assert.equal(press(key('5', { code: 'Digit5', ctrlKey: true })).sent.key, 'n'); assert.deepEqual(press(key('6', { code: 'Digit6', ctrlKey: true })), { stopped: false, sent: null })
   assert.deepEqual([t.sameKeys(by('chats')).map((x) => x.id), t.sameKeys(by('new')).map((x) => x.id)], [['new'], ['chats']])
 })
+test('what Enter does while an agent works is kept, and Alt Enter is called what it then does', () => {
+  assert.equal(t.standard.enter, 'step'); assert.equal(t.clean({ enter: 'x' }).enter, 'step'); assert.equal(by('done').t, 'Send when the task is done')
+  t.begin({ read: () => ({ ...t.standard, enter: 'done' }), write() {} }); assert.equal(by('done').t, 'Send after this step')
+})
 test('your keys take the place of the standard ones, and two the same are found', () => {
   t.begin({ read: () => ({ ...t.standard, keys: { new: 'Ctrl Q', side: 'Ctrl J', panel: '' } }), write() {} })
   assert.deepEqual(t.sameKeys(by('next')).map((s) => s.id), ['side'])

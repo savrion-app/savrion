@@ -33,6 +33,8 @@ export type Settings = {
   syntax: 'theme' | 'few' | 'off'
   /// While the agent writes: word by word, or the whole answer once it is done.
   answers: 'words' | 'once'
+  /// What Enter does while an agent works: your message goes after the step it's at, or waits until it's done. Alt Enter does the other.
+  enter: 'step' | 'done'
   /// 9:52 PM or 21:52, everywhere. Auto: as this computer writes it.
   hours: Hours
   /// The time of day in the title bar.
@@ -53,7 +55,7 @@ export type Settings = {
   keys: Record<string, string>
 }
 export const sizes = [11, 12, 13, 14, 15, 16, 18, 20]
-export const standard: Settings = { v: 1, theme: 'system', accent: 'violet', text: 13, chat: '', code: '', rows: 'normal', width: 'normal', planet: 'start', motion: 'full', contrast: 'normal', corners: 'normal', times: 'ago', syntax: 'theme', answers: 'words', clock: 'full', hours: 'auto', sidebar: 'left', glass: 10, back: 'aurora', battery: true, logo: '', logoName: '', icon: 'auto', keys: {} }
+export const standard: Settings = { v: 1, theme: 'system', accent: 'violet', text: 13, chat: '', code: '', rows: 'normal', width: 'normal', planet: 'start', motion: 'full', contrast: 'normal', corners: 'normal', times: 'ago', syntax: 'theme', answers: 'words', enter: 'step', clock: 'full', hours: 'auto', sidebar: 'left', glass: 10, back: 'aurora', battery: true, logo: '', logoName: '', icon: 'auto', keys: {} }
 
 /// Takes anything, also from an older version or a file somebody changed by hand, and keeps what makes sense.
 export function clean(x: unknown): Settings {
@@ -67,7 +69,7 @@ export function clean(x: unknown): Settings {
     text: one(o.text, sizes, s.text), chat: font(o.chat), code: font(o.code),
     rows: one(o.rows, ['compact', 'normal', 'roomy'], s.rows), width: one(o.width, ['narrow', 'normal', 'full'], s.width),
     planet: o.planet === false ? 'off' : one(o.planet, ['start', 'both', 'off'], s.planet), motion: one(o.motion, ['full', 'less', 'off'], s.motion),
-    contrast: one(o.contrast, ['soft', 'normal', 'high'], s.contrast), corners: one(o.corners, ['sharp', 'normal', 'round'], s.corners), hours: one(o.hours, ['auto', '12', '24'], s.hours), times: one(o.times, ['ago', 'clock'], s.times), syntax: one(o.syntax, ['theme', 'few', 'off'], s.syntax), answers: one(o.answers, ['words', 'once'], s.answers), clock: one(o.clock, ['full', 'always', 'off'], s.clock), sidebar: one(o.sidebar, ['left', 'right'], s.sidebar),
+    contrast: one(o.contrast, ['soft', 'normal', 'high'], s.contrast), corners: one(o.corners, ['sharp', 'normal', 'round'], s.corners), hours: one(o.hours, ['auto', '12', '24'], s.hours), times: one(o.times, ['ago', 'clock'], s.times), syntax: one(o.syntax, ['theme', 'few', 'off'], s.syntax), answers: one(o.answers, ['words', 'once'], s.answers), enter: one(o.enter, ['step', 'done'], s.enter), clock: one(o.clock, ['full', 'always', 'off'], s.clock), sidebar: one(o.sidebar, ['left', 'right'], s.sidebar),
     glass: typeof o.glass === 'number' && o.glass >= 0 && o.glass <= 100 ? Math.round(o.glass) : s.glass, back: one(o.back, ['planet', 'aurora', 'dawn', 'own'], s.back), battery: o.battery !== false,
     ...(typeof o.logo === 'string' && o.logo.length < 300_000 && /^data:image\/(webp|png);base64,[\w+/=]+$/.test(o.logo) ? { logo: o.logo, logoName: typeof o.logoName === 'string' ? o.logoName.slice(0, 200) : '' } : { logo: '', logoName: '' }),
     icon: one(o.icon, ['auto', 'white', 'dark', 'none'], s.icon), keys: Object.fromEntries(keys) as Record<string, string>,
