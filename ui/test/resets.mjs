@@ -28,8 +28,8 @@ await withEdge(async (p) => {
     await usage('none')
     assert.equal(await p.run(() => [...document.querySelectorAll('.rs-l')].filter((e) => !/claude/i.test(e.innerText)).length), 0)
     assert.equal(await p.run(() => /saved reset/.test([...document.querySelectorAll('.side .use')].map((e) => e.title).join())), false)
-    // Claude Code can't tell, so there is only the way to Anthropic's page.
-    assert.match(await text('.rs-l'), /Got a saved reset\? Use it on claude\.ai Open claude\.ai/)
+    // Claude Code can't tell, so there is only the way to Anthropic's page, once the plan gets tight.
+    await usage('none&atlimit'); assert.match(await text('.rs-l'), /Got a saved reset\? Use it on claude\.ai Open claude\.ai/)
   })
 
   await part('one reset is used after one yes, and the limits are new at once', async () => {
@@ -62,7 +62,7 @@ await withEdge(async (p) => {
     await start('resets=2&atonce')
     // The page itself keeps when it began and ended, so a slow computer can't make this miss it.
     await p.run(() => {
-      const seen = window.busy = {}, look = () => { const on = !!document.querySelector('.rs-d [aria-busy]'); if (on) seen.from ??= performance.now(); else if (seen.from) seen.to ??= performance.now() }
+      const seen = window.busy = {}, look = () => { const on = [...document.querySelectorAll('.rs-d [aria-busy]')].some((e) => !e.closest('.leaving')); if (on) seen.from ??= performance.now(); else if (seen.from) seen.to ??= performance.now() }
       new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true })
     })
     await yes(); await asks('Your limits started again')

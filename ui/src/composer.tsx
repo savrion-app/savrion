@@ -10,7 +10,7 @@ import { fitted, mic } from './mic'
 import { icons, menu as modeMenu } from './mode'
 import { part } from './part'
 import type { Hold, Host, Sheet } from './prompt'
-import { agentName, draftFiles, drop, effortName, elsewhere, keep, modelLabel, onMoment, settingName, shell, useSignal, world } from './store'
+import { agentName, ask, draftFiles, drop, effortName, elsewhere, keep, modelLabel, modelShort, onMoment, settingName, shell, useSignal, world } from './store'
 import type { AgentInfo, AgentKind, Context, Effort, Setting, When, WorksIn } from './types'
 import { keyOf } from './theme'
 import { act, justClosed, layerOpen, say, useCol } from './ui'
@@ -63,7 +63,7 @@ type Props = {
   /// One quiet line under the box: `lead` is the folder to work in, `under` what else belongs there (the branch, the usage).
   lead?: ReactNode; under?: ReactNode
   /// The part of the question that is open now. `free`: words can be its answer.
-  asks?: { key: string; free: boolean } | null
+  asks?: { key: string; free: boolean; /** What you type is the answer to it. */ takes: boolean } | null
   /// What the agent thinks you say next: grey in the empty box, and yours with Tab or a click. `drop`: you typed something else.
   offer?: { text: string; drop: () => void } | null
   /// Enter in an empty box, for the answer that is selected.
@@ -302,7 +302,7 @@ export function Composer(p: Props) {
   const { quotes, head, rest } = quotesOf(text)
   const [open, setOpen] = useState<'mode' | 'model' | Sheet | null>(null), [over, setOver] = useState(false), [full, setFull] = useState(false), [coming, setComing] = useState(0)
   const el = useRef<HTMLTextAreaElement>(null), timer = useRef(0), sending = useRef(false), stopped = useRef(0), adding = useRef(new Set<Promise<unknown>>()), toEnd = useRef(true), reads = useRef(new Set<Promise<unknown>>()), gone = useRef(false)
-  const [menu, setMenu] = useState<Typed | null>(null), keys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null), plus = useRef<number | null>(null), away = useRef(-1), warm = useRef(0)
+  const [menu, setMenu] = useState<Typed | null>(null), keys = useRef<((e: React.KeyboardEvent) => boolean) | null>(null), plus = useRef<number | null>(null), away = useRef(-1), warm = useRef(0), woke = useRef(0)
   const newTask = p.id === 'new', holdKey = `draft:${p.id}:hold`
   const where = useRef<Destination | undefined>(undefined)
   // A review can outlive a change made by another window. Keep that window’s copy intact.
@@ -510,8 +510,9 @@ export function Composer(p: Props) {
       if (waits && !newTask) keep.set(holdKey, null)
     }
   }
-  /// When a message goes that you send while the agent works, as you chose in Settings. An answer to its question never waits.
-  const lined = (swap = false): When => ((!p.asks && settings.enter === 'done') !== swap ? 'when_done' : 'after_step')
+  /// When a message goes that you send while the agent works, as you chose in Settings. Only an answer to its question never
+  /// waits: not what you began before it asked.
+  const lined = (swap = false): When => ((!(p.asks?.takes && !early) && settings.enter === 'done') !== swap ? 'when_done' : 'after_step')
   const halts = p.run || !!p.halts
   const stop = () => { if (!p.stop || performance.now() - stopped.current < 600) return; stopped.current = performance.now(); p.stop() }
 
@@ -659,9 +660,9 @@ export function Composer(p: Props) {
     if ((some || (hold && !pending.has(p.id))) && !save()) say('Couldn’t save this draft. Copy it somewhere safe before closing', { bad: true })
   }, [p.id, some, helper, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, world.agents.length])
   const seen = agent && asAccount(agent, account), model = modelLabel(p.value.agent, p.value.model, p.value.effort, seen) || agentName(p.value.agent)
-  // In the box: the agent's logo, then "Opus 5.5 · High" in plain words.
-  const two = p.also?.[0], one = modelLabel(p.value.agent, p.value.model, null, seen) || agentName(p.value.agent)
-  const shown = two ? `${one} + ${modelLabel(two.agent, two.model, null) || agentName(two.agent)}` : one + (p.value.effort ? ' · ' + effortName[p.value.effort] : '')
+  // In the box: the agent's logo, then "Opus 5.5 · High" in plain words. That it's the default is something for the menu.
+  const two = p.also?.[0], one = modelShort(p.value.agent, p.value.model, null, seen)
+  const shown = two ? `${one} + ${modelShort(two.agent, two.model, null)}` : one + (p.value.effort ? ' · ' + effortName[p.value.effort] : '')
   const menuOn = open === 'model' || open === 'mode', mode = p.value.setting, who = p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)
   const box = (
     <div className={cx('box', over && 'over')} onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as Element).classList.contains('box-f')) { e.preventDefault(); el.current?.focus() } }}>
@@ -674,6 +675,8 @@ export function Composer(p: Props) {
       <textarea ref={el} data-first rows={1} dir="auto" value={rest} aria-label={p.label} aria-description={offer ? `Suggested: ${offer.text}. Tab puts it in the box` : undefined} placeholder={offer ? '' : over ? 'Let go to add the file' : quotes.length ? 'What do you want to know?' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
         const t = e.target.value, by = (e.nativeEvent as InputEvent).inputType?.startsWith('history'); if (by) undid.current = true; if (t) p.offer?.drop(); put({ text: head + t }, by ? 'undone' : 'typed'); if (open) setOpen(null); look(t, e.target.selectionStart)
         if (p.project && Date.now() - warm.current > 300_000) { warm.current = Date.now(); void readLists().then(() => lists!.warm(p.project!, p.task ?? null), () => {}) }
+        // Its agent starts while you type, so that it's ready at Send. Said again now and then, so that it doesn't close meanwhile.
+        if (p.task && !p.run && t.trim() && Date.now() - woke.current > 20_000) { woke.current = Date.now(); void ask({ cmd: 'task.warm', args: { task: p.task } }).catch(() => {}) }
       }} onSelect={(e) => { if (menu && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) look(e.currentTarget.value, e.currentTarget.selectionStart) }} onKeyDown={typed} onPaste={pasted} />
       {/* Over the empty field, only as wide as its words: a click beside them still just goes to the box. */}
       {offer && <button type="button" className="offer" tabIndex={-1} title={offer.text} aria-label={`Use the suggestion: ${offer.text}`} onMouseDown={(e) => e.preventDefault()} onClick={take}><span>{offer.text}</span><kbd aria-hidden>Tab</kbd></button>}

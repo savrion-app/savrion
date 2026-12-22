@@ -67,6 +67,7 @@ mod rules;
 mod schedule_clock;
 mod search;
 mod setup;
+mod spare;
 mod spot;
 mod stands;
 mod stop;

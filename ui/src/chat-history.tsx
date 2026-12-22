@@ -319,11 +319,11 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   const quiet = task.state === 'stopped' && !chat.helper ? stopLines(said) : said.length
   for (const [n, [from, to]] of parts.entries()) { if (n) rows.push(<div key={'between ' + n} aria-hidden style={{ height: s.pre[from] - s.pre[parts[n - 1][1]] }} />); for (let i = from; i < to; i++) {
     const r = all[i]
-    // What went wrong stands in the card below already.
-    const twice = !chat.helper && r.k === 'line' && ((r.icon === 'fail' && i === said.length - 1 && task.state === 'failed') || (i >= quiet && i < said.length && task.state === 'stopped'))
+    // What went wrong stands in the card below already, also when the agent said it itself just before.
+    const twice = !chat.helper && r.k === 'line' && ((r.icon === 'note' && task.state === 'failed' && !!task.problem?.detail && i >= said.length - 3 && r.text.includes(task.problem.detail)) || (r.icon === 'fail' && i === said.length - 1 && task.state === 'failed') || (i >= quiet && i < said.length && task.state === 'stopped'))
     // Each answer begins with the agent's logo, quietly, beside its first line.
     const turn = i > 0 && all[i - 1].k === 'me' && r.k !== 'me'
-    rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{turn && <span className="turn-a" aria-hidden><AgentLogo a={task.agent} z={16} /></span>}{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
+    rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{turn && !twice && <span className="turn-a" aria-hidden><AgentLogo a={task.agent} z={16} /></span>}{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
   } }
   return (
     <div className={cx('chat-mid', !!far && 'far')}>

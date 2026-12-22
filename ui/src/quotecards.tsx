@@ -2,6 +2,7 @@
 /// A file of its own, so that the first script stays small.
 import { type RefObject, useEffect } from 'react'
 import { B } from './kit/kit'
+import { Linked } from './linked'
 import { quotesOf } from './quotes'
 
 export function QuoteCards({ quotes, out, el }: { quotes: string[]; out: (i: number) => void; el: RefObject<HTMLTextAreaElement | null> }) {
@@ -14,5 +15,5 @@ export function QuoteCards({ quotes, out, el }: { quotes: string[]; out: (i: num
 }
 export function Said({ text }: { text: string }) {
   const q = quotesOf(text, true)
-  return q.quotes.length ? <>{q.quotes.map((x, i) => <div key={i} className="bq"><i className="qm" aria-hidden /><span>{x}</span></div>)}{q.rest}</> : text
+  return q.quotes.length ? <>{q.quotes.map((x, i) => <div key={i} className="bq"><i className="qm" aria-hidden /><span><Linked text={x} /></span></div>)}<Linked text={q.rest} /></> : <Linked text={text} />
 }

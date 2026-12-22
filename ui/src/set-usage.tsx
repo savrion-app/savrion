@@ -8,7 +8,7 @@ import { AddCap, Caps } from './caps'
 import { notThere } from './composer'
 import { agentName, modelOf, useWorld, world } from './store'
 import type { AgentKind, Limit, UsageLimit, UsageRow } from './types'
-import { openTask } from './ui'
+import { go, openTask } from './ui'
 import { limitNow, useUsageNow } from './usage'
 import { limitHead } from './usage-head'
 import { UsageGraph } from './usage-graph'
@@ -22,10 +22,12 @@ const fresh = (l: Limit) => !l.resets || Date.parse(l.resets) > Date.now()
 const Whose = ({ a }: { a: Seen }) => <span className="plan-n"><AgentLogo a={a.kind} z={20} /><span><b>{agentName(a.kind)}</b>{!!a.accounts?.length && <small title={accountName(a.kind, a.account)}>{accountName(a.kind, a.account)}</small>}</span></span>
 /// How much is used is the word you look for, so it is the bright one. The rest of the sentence is quieter.
 const Says = ({ s }: { s: string }) => { const m = /^(\d+% used)(.+)$/.exec(s); return <b>{m ? <>{m[1]}<span>{m[2]}</span></> : s}</b> }
+/// One that can't work is set up on the page of the agents.
+const Open = () => <B k="gho" h={26} onClick={() => go({ at: 'settings', page: 'agents' })}>Open Agents</B>
 function Plan({ a }: { a: Seen }) {
   useUsageNow() // ticks, so the numbers move on by themselves
   const list = a.limits.filter(fresh), main = list.find((l) => l.name === '5 hours') ?? list[0], rest = list.filter((l) => l !== main)
-  if (!main) return <div className="plan"><Whose a={a} /><span className="dim-s">{a.version === null || a.signed_in === false ? notThere(a) : 'Usage unavailable'}</span></div>
+  if (!main) return <div className="plan"><Whose a={a} /><span className="dim-s">{a.version === null || a.signed_in === false ? <>{notThere(a)} <Open /></> : 'Usage unavailable'}</span></div>
   const k = rateKey(a), m = limitNow(k, main)
   // The same parts on every row: how much, for which window, one static bar, and the other limits as words.
   return <div className="plan">
@@ -72,7 +74,7 @@ export function Usage() {
     <section aria-label="Plans"><div className="use-h"><h2 title="Reported by each agent. Savrion doesn’t buy extra usage">Accounts</h2><AddCap at={cap} setAt={setCap} /></div>
       {listed.length ? <>
         {listed.map((a) => <Fragment key={rateKey(a)}><Plan a={a} /><SavedResets a={a} /></Fragment>)}
-      </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : 'No agent is installed yet.'}</p>}
+      </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : <>No agent is installed yet. <Open /></>}</p>}
     </section>
     <Caps at={cap} setAt={setCap} />
     {/* The lines need what was seen before: until then its place is kept. */}

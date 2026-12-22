@@ -49,7 +49,8 @@ const drawings: Partial<Record<FileKind, string>> = {
 }
 const MADE = /(\.(?:do[ct][xm]|xl[st][xm]|p[po][ts][xm]|pdf))\.md$/i
 /// The name as you know it: what Savrion made of `Offer.docx` is called `Offer.docx.md`.
-export const nameOf = (f: string) => shownName(base(f.replace(/\\/g, '/')).replace(MADE, '$1'))
+/// Text you pasted has a file too, but you never gave it a name.
+export const nameOf = (f: string) => { const n = base(f.replace(/\\/g, '/')); return /^pasted-text(-\d+)?\.txt$/.test(n) ? 'Pasted text' : shownName(n.replace(MADE, '$1')) }
 const kinds: [RegExp, FileKind][] = [[/\.do[ct][xm]?$/i, 'word'], [/\.xl[st][xmb]?$/i, 'sheets'], [/\.p[po][ts][xm]?$/i, 'slides'], [/\.pdf$/i, 'pdf'], [/\.[ct]sv$/i, 'table'], [/\.hei[cf]$/i, 'photo']]
 const kindOf = (name: string) => kinds.find(([r]) => r.test(name))?.[1]
 export const FileMark = ({ name, z = 18 }: { name: string; z?: number }) => { const k = kindOf(name), d = k && drawings[k]; return k === 'photo' ? <Colour n="photo" z={z} /> : d ? <Drawn d={d} z={z} /> : <Icon n={fileIcon(name)} z={14} /> }

@@ -142,19 +142,20 @@ function Others({ close, chosen, use }: { close: () => void; chosen?: AgentKind;
   </Dialog>
 }
 
-/// Ideas for a first message, under the box. Hidden while you type.
+/// Ideas for a first message, under the box. While you type they are away: they fade first, one after the other, and come back the same way.
 /// The suggestions are quiet rows, like the sidebar's: line icons in the colour of the text.
 const plain: Partial<Record<Picture, IconName>> = { note: 'book-open', bug: 'search', checks: 'list-checks', globe: 'globe', chat: 'message-square', code: 'file-code' }
 export function Examples({ project }: { project: string | null }) {
-  const [empty, setEmpty] = useState(true), list = examplesFor(project)
+  const [empty, setEmpty] = useState(true), [there, setThere] = useState(true), list = examplesFor(project)
+  useEffect(() => { if (empty) { setThere(true); return } const t = setTimeout(() => setThere(false), 300); return () => clearTimeout(t) }, [empty])
   useEffect(() => {
     const box = () => document.querySelector<HTMLTextAreaElement>('.start .box textarea')
     const f = () => setEmpty(!box()?.value.trim())
     f(); const t = setTimeout(f, 200)
     document.addEventListener('input', f, true); return () => { clearTimeout(t); document.removeEventListener('input', f, true) }
   }, [])
-  if (!empty) return null
-  return <div className="fr-ex" role="group" aria-label="Examples for a first message">
+  if (!empty && !there) return null
+  return <div className={empty ? 'fr-ex' : 'fr-ex away'} inert={!empty} role="group" aria-label="Examples for a first message">
     {list.map((x) => <button key={x.text} type="button" title="Put this in the box" onClick={() => { if (putText.f) { putText.f(x.text, []); setEmpty(false) } act.focus?.() }}><Icon n={plain[x.pic] ?? 'square-pen'} z={18} /><span>{x.text}</span></button>)}
   </div>
 }

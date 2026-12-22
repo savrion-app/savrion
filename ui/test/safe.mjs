@@ -68,8 +68,10 @@ await withEdge(async (p) => {
   })
   await test('keys: French and Czech digits', async () => {
     await open('?full&still', 'Upgrade to Vite 8'); await focus('.box textarea'); const zoom = () => p.run(() => JSON.parse(localStorage.getItem('zoom') ?? '1'))
-    await key('-', 'Digit6', 54, { ctrl: true }); assert.equal(await zoom(), 0.9, 'French Ctrl - is on the 6'); await key('à', 'Digit0', 48, { ctrl: true }); assert.equal(await zoom(), 1)
-    await key('+', 'Digit1', 49, { ctrl: true }); assert.equal(await zoom(), 1.1, 'Czech Ctrl +'); await key('é', 'Digit0', 48, { ctrl: true }); assert.equal(await zoom(), 1)
+    // Ctrl 1 to 9 open the chats in the sidebar by the place of the key, so the - on the French 6 and the + on the Czech 1 don't zoom.
+    await key('-', 'Digit6', 54, { ctrl: true }); assert.equal(await zoom(), 1, 'French Ctrl 6 is a chat'); await key('+', 'Digit1', 49, { ctrl: true }); assert.equal(await zoom(), 1, 'Czech Ctrl 1 is a chat')
+    await key('-', 'NumpadSubtract', 109, { ctrl: true }); assert.equal(await zoom(), 0.9, 'Ctrl - beside the numbers'); await key('à', 'Digit0', 48, { ctrl: true }); assert.equal(await zoom(), 1)
+    await key('+', 'NumpadAdd', 107, { ctrl: true }); assert.equal(await zoom(), 1.1, 'Ctrl + beside the numbers'); await key('é', 'Digit0', 48, { ctrl: true }); assert.equal(await zoom(), 1)
     await task('Show canc'); await there('.card'); await wait(900); await said('')
     await key('&', 'Digit1', 49, { alt: true }); await until(p, `window.said.some((r) => r.cmd === 'task.answer')`, 'Alt & is Alt 1')
   })

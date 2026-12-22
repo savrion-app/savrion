@@ -204,12 +204,12 @@ await withEdge(async (p) => {
     await press('.box .chip-m'); await until(p, `document.querySelector('.pic img')`, 'it opens'); await p.key('Escape'); await wait(100)
     const long = Array.from({ length: 60 }, (_, i) => `line ${i}`).join('\n')
     await p.type('Look at this'); await paste({ text: long }); await until(p, has('Pasted text, 60 lines'), 'the chip'); assert.equal(await box(), 'Look at this')
-    await press('.box .chip-m', -1); assert.equal(await box(), 'Look at this\n' + long); assert.equal(await p.run(() => document.querySelectorAll('.box .chip').length), 1)
-    await paste({ text: 'short\ntext' }); assert.equal(await p.run(() => document.querySelectorAll('.box .chip').length), 1)
+    await press('.box .chip:not(.leaving) .chip-m', -1); assert.equal(await box(), 'Look at this\n' + long); assert.equal(await p.run(() => document.querySelectorAll('.box .chip:not(.leaving)').length), 1)
+    await paste({ text: 'short\ntext' }); assert.equal(await p.run(() => document.querySelectorAll('.box .chip:not(.leaving)').length), 1)
   })
   await test('pictures show small, open large, and are never broken', async () => {
     await open('?full&still&pictures', 'A picture for')
-    const pics = () => p.run(() => ({ head: [...document.querySelectorAll('.pic header > span, .pic header .pic-n')].map((e) => e.innerText.trim()).join(' ') || undefined, notes: [...document.querySelectorAll('.pic-no, .chip')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()), broken: [...document.images].filter((i) => i.complete && !i.naturalWidth).length, srcs: [...document.images].map((i) => i.src) }))
+    const pics = () => p.run(() => ({ head: [...document.querySelectorAll('.pic header > span, .pic header .pic-n')].filter((e) => !e.closest('.leaving')).map((e) => e.innerText.trim()).join(' ') || undefined, notes: [...document.querySelectorAll('.pic-no, .chip')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()), broken: [...document.images].filter((i) => i.complete && !i.naturalWidth).length, srcs: [...document.images].map((i) => i.src) }))
     await until(p, `[...document.querySelectorAll('.pic-t img')].filter((i) => i.complete && i.naturalWidth > 0).length === 4 && document.body.innerText.includes('can’t be loaded')`, 'the small pictures')
     let a = await pics()
     // Gone, outside the copy and out of it with ..: a name and a quiet note. Never a broken picture, never an address of something else.

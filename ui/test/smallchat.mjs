@@ -87,6 +87,18 @@ await withEdge(async (p) => {
     await p.key('q', { ctrl: true }); await sees('Press them with a number'); await digit(7); await gone('.ask-k'); assert.deepEqual(await p.run(`JSON.parse(localStorage.settings).keys`), { chats: 'Alt Shift 1 to Alt Shift 9' })
     await p.key('Escape'); await there('.nav.task'); await digit(2); await until(p, `document.querySelector('.side-l .nav.task.on')?.title === ${str(all[1])}`, 'your own keys')
   })
+  await part('layouts', async () => {
+    // The place of the key counts, also where its sign means larger or smaller: 1 on a Czech keyboard is +, and 6 on a French one is -.
+    await open(); const all = await tasks()
+    for (const [n, key] of [[2, 'ě'], [1, '+'], [6, '-'], [1, '&']]) { for (const type of ['keyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key, code: 'Digit' + n, modifiers: 2, windowsVirtualKeyCode: 48 + n }); await until(p, `document.querySelector('.side-l .nav.task.on')?.title === ${str(all[n - 1])}`, `chat ${n} with ${key}`); assert.equal(await p.run(`localStorage.getItem('zoom')`), null) }
+    for (const type of ['keyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: '+', code: 'BracketRight', modifiers: 2, windowsVirtualKeyCode: 187 }); await until(p, `localStorage.getItem('zoom') !== null`, 'larger')
+  })
+  await part('older', async () => {
+    // With Older open every chat stays in its own place, also the one that is open, and the numbers count the same way.
+    await open('&tasks'); await p.run(`document.querySelector('.nav.older[aria-expanded=false]').scrollIntoView({ block: 'center' })`); await click('.nav.older[aria-expanded=false]'); await wait(300); await p.run(`document.querySelector('.side-l').scrollTop = 0`); await wait(200)
+    const drawn = () => p.run(`[...document.querySelectorAll('.side-l .nav.task')].slice(0, 9).map((b) => b.dataset.key)`), on = () => p.run(`document.querySelector('.side-l .nav.task.on')?.dataset.key ?? ''`)
+    for (const n of [9, 7, 8, 9]) { const all = await drawn(); assert.equal(all.length, 9); await p.key(String(n), { ctrl: true }); await until(p, `document.querySelector('.side-l .nav.task.on')`, 'open'); await wait(200); assert.equal(await on(), all[n - 1], `chat ${n}`); await p.run(`document.querySelector('.side-l').scrollTop = 0`); await wait(150); assert.deepEqual(await drawn(), all) }
+  })
 
   await part('favourites', async () => {
     const menu = async () => { await click('[data-shot=pick]'); await there('.menu.pk .pk-o') }, favs = () => p.run(`[...document.querySelectorAll('.pk-fav .pk-o b')].map((x) => x.innerText)`)
@@ -111,5 +123,10 @@ await withEdge(async (p) => {
     await press('When it’s done', '.set-general'); await sees('It waits until the agent is done. Alt Enter sends it after this step'); await p.key('Escape'); await there('.nav.task')
     await works(); assert.equal(await say('One'), 'when_done'); assert.equal(await say('Two', { alt: true }), 'after_step'); assert.equal(await say('Three', { ctrl: true }), 'now')
     await click('.box textarea'); await p.type('Four'); const n = (await asked('task.send')).length; await click('.box .send'); await until(p, `window.said.filter((r) => r.cmd === 'task.send').length === ${n + 1}`, 'sent'); assert.equal((await asked('task.send')).at(-1).when, 'when_done')
+    // A question came while you typed: your words aren't the answer, so they wait as you chose. An answer still goes at once.
+    const q = await p.run(`(async () => { for (const b of document.querySelectorAll('.side-l .nav.task')) { b.click(); await new Promise((r) => setTimeout(r, 300)); if (document.querySelector('.chat .box textarea') && document.querySelector('.chat .send.quiet')) return [b.dataset.key, b.title] } })()`); assert.ok(q, 'a chat with a question')
+    await p.run(`[...document.querySelectorAll('.nav.task')].find((b) => b.title !== ${str(q[1])}).click()`); await wait(300); await p.run(`localStorage.setItem('draft:' + ${str(q[0])}, JSON.stringify('Also do this later'))`); await p.run(`window.said = []`)
+    await toTask(q[1]); await sees('You began this before the question'); await click('.box textarea'); await p.key('Enter'); await until(p, `window.said.some((r) => r.cmd === 'task.send')`, 'sent'); assert.equal((await asked('task.send'))[0].when, 'when_done')
+    await click('.box textarea'); await p.type('My answer'); await p.key('Enter'); await wait(500); assert.equal((await asked('task.send')).length, 1)
   })
 })

@@ -107,8 +107,9 @@ fn version(all: &[AgentInfo], agent: AgentKind) -> Option<String> {
 
 async fn update(e: &Arc<Engine>, agent: AgentKind, command: &str) -> Result<Reply, Problem> {
     let known = e.hub.agents();
-    // The words on the screen are the words that run.
-    let same = |a: &AgentInfo| a.kind == agent && a.old.as_deref() == Some(command);
+    // The words on the screen are the words that run. A version that isn't known as old can still be too old for its own
+    // settings, so the command of this agent is always good.
+    let same = |a: &AgentInfo| a.kind == agent && (!e.fake || a.old.as_deref() == Some(command));
     if !known.iter().any(same) || (!e.fake && agents::update::command(agent) != Some(command)) {
         return Err(problem(
             "Savrion doesn't know this command for it now. Check the agents again in Settings.",
@@ -161,6 +162,8 @@ async fn free(e: &Arc<Engine>, agent: AgentKind) -> Result<(), Problem> {
     if let Some(task) = e.errands.with(agent).or_else(|| e.asides.with(agent)) {
         return works(&title(&task));
     }
+    // The one for a task that the user is writing.
+    e.spare.close().await;
     let open = e.hub.tasks_where(|t| t.agent == agent);
     let open: Vec<Id> = open.into_iter().map(|t| t.id).collect();
     let open: Vec<Id> = open.into_iter().filter(|id| e.has_worker(id)).collect();

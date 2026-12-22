@@ -23,6 +23,7 @@ use tokio::sync::{Notify, mpsc::UnboundedReceiver, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+pub(crate) mod ahead;
 mod allowed;
 mod away;
 mod back;
@@ -114,6 +115,14 @@ pub struct Worker {
     leaving: watch::Sender<u32>,
     /// What the switches of plugins said when this agent started.
     plugs: u64,
+    /// The job starts an agent that no message asked for yet: the user only types. See `ahead.rs`.
+    ahead: bool,
+    /// The agent started like that, and no message was given to it yet.
+    unasked: bool,
+    /// Such an agent didn't start, or it ended by itself. The next message says what is wrong.
+    no_ahead: bool,
+    /// The setting, model and effort that the last start had. They can change while it starts.
+    as_chosen: (Setting, Option<String>, Option<Effort>),
     /// Git, or a start of the agent. While it runs, the agent has to wait.
     job: Option<JoinHandle<Done>>,
     action: Option<crate::engine::ProjectAction>,
@@ -186,6 +195,8 @@ pub struct Worker {
     solving: solve::Solving,
     /// Since when the agent has nothing to do.
     quiet: Instant,
+    /// How long it stays then.
+    sleep: Duration,
     /// The code just before a message of the user is given, so that reading it needs no Git job.
     snaps: HashMap<Id, Result<String, Problem>>,
     /// A look at the user's folder that goes on while the agent starts, and the message that it's for.
@@ -348,6 +359,10 @@ enum Done {
     ),
 }
 
+pub(crate) fn copies_env() -> Vec<(String, String)> {
+    ready::COPIES.map(|(k, v)| (k.into(), v.into())).into()
+}
+
 /// A restored message with an unreadable time waits for explicit release or removal.
 fn held_back(q: &Queued) -> bool {
     let Some(at) = q.until.as_deref() else {
@@ -409,7 +424,7 @@ pub fn sum(files: &[FileChange]) -> Lines {
 
 /// What an agent of this task starts with, apart from its chat. `outfit` does what can be slow.
 pub(crate) fn start_of(e: &Engine, task: &Task, extra: &Extra) -> Start {
-    let mut env: Vec<(String, String)> = ready::COPIES.map(|(k, v)| (k.into(), v.into())).into();
+    let mut env = copies_env();
     // A test that brings a pretend Codex steers the plan of its tasks with that.
     let plan = match task.agent == AgentKind::Codex && e.resets.pretend().is_some() {
         true => e.limits(task.agent, &task.account),
@@ -492,6 +507,10 @@ impl Worker {
         let renewed = solve::reminder(&task);
         let differs = Arc::new(Notify::new());
         lock(&e.differs).insert(task.id.clone(), differs.clone());
+        // Tests don't wait for minutes.
+        let own = std::env::var("SAVRION_FAKE_SLEEP").ok();
+        let own = own.filter(|_| e.fake).and_then(|ms| ms.parse().ok());
+        let sleep = own.map_or(SLEEP, Duration::from_millis);
         // Only a task that was made just now is still starting here. Others wait for the user.
         let new = task.state == TaskState::Starting;
         let first: Vec<Id> = task
@@ -509,6 +528,10 @@ impl Worker {
             agent: None,
             leaving: watch::Sender::new(0),
             plugs: 0,
+            ahead: false,
+            unasked: false,
+            no_ahead: false,
+            as_chosen: (task.setting, None, None),
             job: None,
             action: None,
             later: VecDeque::new(),
@@ -560,6 +583,7 @@ impl Worker {
             renewed,
             solving: Default::default(),
             quiet: Instant::now(),
+            sleep,
             looks: Arc::default(),
             differs,
             keeps: Arc::default(),
@@ -710,7 +734,7 @@ impl Worker {
             self.call(call, to);
         }
         if self.job.is_some() {
-            return;
+            return self.ahead_is_needed();
         }
         self.check_schedule();
         // Savrion stopped between the chat and its files.
@@ -873,6 +897,10 @@ impl Worker {
         if self.extra.pending_handoff.is_some() {
             return self.fail(handoff::unresolved());
         }
+        self.as_chosen = self.chosen();
+        self.no_ahead &= self.ahead;
+        let ahead = self.ahead;
+        let over = self.ground().desk().cloned().filter(|_| self.ahead);
         self.programs.forgotten();
         self.look_ahead();
         let mut how = start_of(&self.e, &self.task, &self.extra);
@@ -906,6 +934,7 @@ impl Worker {
             how.env.extend(agents::account_env(one.agent, &one.folder));
         }
         let (e, chat) = (self.e.clone(), self.task.chat.clone());
+        let id = self.task.id.clone();
         let project = self.project();
         self.plugs = self.stamp();
         let (agent, task) = (self.task.agent, self.task.clone());
@@ -930,6 +959,10 @@ impl Worker {
             };
             let engine = e.clone();
             let hide = move || {
+                // As `look_ahead` does for a message.
+                if let Some(desk) = over {
+                    e.git.desk_over(&desk, &id, true)?;
+                }
                 outfit(&e, &task, project?, account, &mut how)?;
                 how.plugs.through = through;
                 // An agent saves what it said a moment later, so after a forced end it can lack its last words.
@@ -961,6 +994,10 @@ impl Worker {
             if let Some(p) = engine.own.refuse(agent) {
                 return Done::Started(Err(p));
             }
+            // Nobody asked for it, so it doesn't wait: the update may be waiting for this chat.
+            if ahead && engine.updates.any().is_some() {
+                return Done::Started(Err(problem("This agent is being updated.", None)));
+            }
             engine.updates.over(agent).await;
             let session = match spot {
                 // The test agent plays here, wherever the task is.
@@ -968,10 +1005,24 @@ impl Worker {
                     Ok(at) => agents::there::start_at(kind, how, at).await,
                     Err(p) => Err(p),
                 },
-                _ => agents::start_with_subagent_model(kind, how, subagent_model).await,
+                spot => {
+                    // It may be there already, because the user typed on New task.
+                    if spot.is_none()
+                        && subagent_model.is_none()
+                        && let Some(session) = engine.spare.take(kind, &how)
+                    {
+                        return Done::Started(Ok(session));
+                    }
+                    agents::start_with_subagent_model(kind, how, subagent_model).await
+                }
             };
             Done::Started(session)
         }));
+    }
+
+    fn chosen(&self) -> (Setting, Option<String>, Option<Effort>) {
+        let t = &self.task;
+        (t.setting, t.model.clone(), t.effort)
     }
 
     fn can_go(&self, q: &Queued) -> bool {
@@ -1108,7 +1159,7 @@ impl Worker {
         }
         self.e.again.begins(&self.task.id);
         self.sent.insert(q.id.clone());
-        self.idle = false;
+        (self.idle, self.unasked) = (false, false);
         // What others wrote on GitHub isn't attached, because files are the user's words. It's quoted after their message.
         let (mut files, mut quoted) = (vec![], String::new());
         for f in &q.files {
@@ -1150,7 +1201,7 @@ impl Worker {
         let id = time::new_id();
         self.own.insert(id.clone());
         self.sent.insert(id.clone());
-        self.idle = false;
+        (self.idle, self.unasked) = (false, false);
         let text = match self.extra.handover.take() {
             Some((handover, _)) => {
                 let _ = self.publish();
@@ -1234,7 +1285,7 @@ impl Worker {
             .filter(|_| self.undoing.is_none() || self.job.is_none());
         let settles = self.settles.filter(|_| self.job.is_none());
         let first = stopping.or(merge).or(settles);
-        first.or(quiet.then_some(self.quiet + SLEEP))
+        first.or(quiet.then_some(self.quiet + self.sleep))
     }
 
     fn ring(&mut self) {
@@ -1934,7 +1985,11 @@ impl Worker {
                 let was_busy = self.busy();
                 self.close();
                 let lost = p.as_ref().is_some_and(|p| p.kind == ProblemKind::ChatLost);
-                if self.undoing.is_some() {
+                let unasked = std::mem::take(&mut self.unasked) && !busy(self.task.state);
+                if unasked && !was_busy && self.stopping.is_none() && self.undoing.is_none() {
+                    // It did nothing, so there is nothing to say. The next message starts one again.
+                    self.no_ahead |= p.is_some();
+                } else if self.undoing.is_some() {
                     self.reopen();
                 } else if lost
                     && (self.extra.session.is_some() || self.extra.cut.is_some())
@@ -2320,16 +2375,26 @@ impl Worker {
             Done::Sat(Ok(top)) => self.sat(top),
             Done::Started(Ok(agent)) => {
                 self.agent = Some(agent);
+                let ahead = std::mem::take(&mut self.ahead);
+                self.unasked = ahead;
                 // The switch may also have changed during launch. Close before sending anything.
                 if let Some(p) = self.e.own.refuse(self.task.agent) {
                     self.close();
                     if busy(self.task.state) {
                         self.fail(p);
                     }
+                } else if self.as_chosen != self.chosen() {
+                    // It never heard of the change, so one starts that is as the user wants it now.
+                    self.close();
+                    if ahead {
+                        self.warm();
+                    }
                 } else {
                     self.quiet = Instant::now();
                 }
             }
+            // Nobody asked for it yet. With a message it starts again, and then says what is wrong.
+            Done::Started(Err(_)) if self.ahead => (self.ahead, self.no_ahead) = (false, true),
             // Stop was pressed while it started. Continue tries it again, and then says what is wrong.
             Done::Copied(Err(_))
             | Done::Renewed(Err(_))
@@ -2671,6 +2736,7 @@ impl Worker {
                 | TaskChecksRun { .. }
                 | TaskSetupRun { .. }
                 | TaskTerminal { .. }
+                | TaskWarm { .. }
         );
         let looks = matches!(
             call,
@@ -2693,7 +2759,9 @@ impl Worker {
         let undone = self.checking
             && self.task.state != TaskState::Merging
             && matches!(call, TaskSend { .. });
-        if (waits || undone) && self.job.is_some() {
+        // An update asks if the program is gone. One that starts now for nobody has to be there first, to be closed.
+        let rests = self.ahead && matches!(call, TaskRest { .. });
+        if (waits || undone || rests) && self.job.is_some() {
             return self.later.push_back((call, to));
         }
         if !self.task.project.is_empty()
@@ -2788,6 +2856,10 @@ impl Worker {
                 limit,
                 ..
             } => self.send(text, files, when, (until, limit)),
+            TaskWarm { .. } => {
+                self.warm();
+                Ok(Reply::Done)
+            }
             TaskUnqueue { queued, .. } if self.sent.contains(&queued) => {
                 if self.extra.removing.contains(&queued) || self.edits.contains_key(&queued) {
                     return to.reply(Err(problem("This message is already being changed.", None)));

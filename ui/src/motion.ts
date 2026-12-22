@@ -51,11 +51,17 @@ function slide(el: Element | null, x: number, y: number, ms: number) {
 const settle = (q: string, x: number, y: number, ms: number) => all(q).forEach((el) => { fade(el, ms); slide(el, x, y, ms) })
 
 /// React let go of this part of the screen. It stands there a moment longer, for the eye only.
-export function leave(el: HTMLElement, into: Element, to: Keyframe | Keyframe[], ms: number) {
+/// What closes goes evenly. With the curve of what comes in, most of it would be gone within three frames, and that looks like no
+/// motion at all.
+const OUT = { ms: 170, easing: 'cubic-bezier(.4, 0, .6, 1)' }
+/// `at`: goes in front of this one, for what fades where it stood.
+export function leave(el: HTMLElement, into: Element, to: Keyframe | Keyframe[], ms: number, easing = EASE, at: Node | null = null) {
   el.inert = true; el.classList.add('leaving')
-  for (const x of [el, one('[aria-modal]', el)]) for (const k of ['data-part', 'aria-modal']) x?.removeAttribute(k)
-  into.append(el)
-  run(el, much() < 2 ? { opacity: 0 } : to, ms, { fill: 'forwards' }, () => el.remove())
+  for (const x of [el, one('[role=dialog]', el), one('.menu', el)]) for (const k of ['data-part', 'aria-modal', 'role']) x?.removeAttribute(k)
+  // No second one with the same name while the next one opens.
+  for (const x of el.querySelectorAll('[id]')) if (!x.closest('svg')) x.removeAttribute('id')
+  into.insertBefore(el, at?.parentNode === into ? at : null)
+  run(el, much() < 2 ? { opacity: 0 } : to, ms, { fill: 'forwards', easing }, () => el.remove())
 }
 
 // ---------- another page, chat or tab
@@ -167,7 +173,7 @@ let fold: { b: HTMLElement; box: HTMLElement; y: number; next: [HTMLElement, num
 function pressed(e: MouseEvent) {
   const b = (e.target as Element).closest?.<HTMLElement>('button[aria-expanded]:not([aria-haspopup])'), box = b?.closest<HTMLElement>('.scroll')
   fold = null
-  if (!b || !box || much() < 2) return
+  if (!b || !box || !much() || b.closest('.leaving')) return
   end()
   fold = { b, box, y: top(b), next: below(b, box).map((el) => [el, top(el)]), at: performance.now() }
 }
@@ -192,31 +198,98 @@ function folded(f: NonNullable<typeof fold>) {
 
 // ---------- closing
 
-const LAYER = '.menu, .scrim, .toast, .sheet, .over'
+const LAYER = '.menu, .pmt, [data-nested-dialog], .scrim, .toast, .sheet, .over'
 /// Tabs and segmented controls whose chosen ground glides (motion.css).
 const SLIDES = '.seg, .tabs, .pl-tabs'
 const out: [string, () => Keyframe][] = [
-  ['.menu', () => ({ opacity: 0, transform: 'scale(.97)' })], ['.scrim', () => ({ opacity: 0 })], ['.toast', () => ({ opacity: 0, transform: 'translateY(6px)' })], ['.sheet', () => ({ opacity: 0, transform: 'translateY(24px)' })],
+  ['.menu, .pmt', () => ({ opacity: 0, transform: 'scale(.96)' })], ['.scrim, [data-nested-dialog]', () => ({ opacity: 0 })], ['.quote, .finder, .latest, .sh-add', () => ({ opacity: 0, transform: 'translateY(4px)' })], ['.toast', () => ({ opacity: 0, transform: 'translateY(8px)' })], ['.sheet', () => ({ opacity: 0, transform: 'translateY(24px)' })],
   ['.side.over', () => ({ opacity: 0, transform: `translateX(${-40 * side()}px)` })], ['.panel.over', () => ({ opacity: 0, transform: `translateX(${40 * side()}px)` })],
 ]
-function closed(el: HTMLElement, into: HTMLElement) {
-  if (performance.now() - typed < 100) return
+/// Keeps it exactly where it stood, but outside of what is measured: a chat keeps its length and its place, and nothing makes room.
+export function stay(el: HTMLElement, into: HTMLElement, next: Node | null) {
+  into.insertBefore(el, next?.parentNode === into ? next : null)
+  const r = el.getBoundingClientRect()
+  Object.assign(el.style, { position: 'absolute', boxSizing: 'border-box', margin: 0, top: 0, left: 0, width: r.width + 'px', height: r.height + 'px' })
+  const at = el.getBoundingClientRect()
+  Object.assign(el.style, { top: r.top - at.top + 'px', left: r.left - at.left + 'px' })
+  return r
+}
+/// Rows of Settings and Plugins, and of the overview, that you add or take away one by one.
+const ROWS = '.pl, .pl-card, .held, .allow, .cap, .rule, [data-account]'
+/// Parents that got something new in the same change: then a row made way for another, such as to be edited.
+const filled = new Set<Node>()
+/// The line that folded just now, and how many parts went with it.
+let shut: HTMLElement | null = null, parts = 0
+function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
+  // What folds in an answer closes like a curtain, just ahead of the lines that come up below it.
+  if (shut && parts === 1 && into.contains(shut) && into.closest('.rows')) {
+    const h = stay(el, into, next).height
+    leave(el, into, { opacity: 0 }, OUT.ms, OUT.easing, el.nextSibling)
+    if (much() > 1) run(el, [{ clipPath: `inset(0 0 ${Math.max(0, h - 240)}px)` }, { clipPath: `inset(0 0 ${h}px)` }], DUR.base, { fill: 'forwards' })
+    return
+  }
+  if (el.matches('[data-line]')) return faded(el, into)
+  // A waiting message that is cancelled. One that is sent stays the same element, and rows that only scroll out of view aren't seen.
+  if (into.matches('.rows')) {
+    if (went > 3 || !one('.waits', el)) return
+    const v = into.closest('.scroll')!.getBoundingClientRect(), r = stay(el, into, next)
+    if (r.bottom < v.top || r.top > v.bottom) return el.remove()
+    el.removeAttribute('data-i')
+    return leave(el, into, { opacity: 0, transform: 'translateY(6px)' }, OUT.ms, OUT.easing, el.nextSibling)
+  }
+  if (el.matches(ROWS)) {
+    if (went > 3 || filled.has(into) || (el.dataset.key && one(`[data-key="${CSS.escape(el.dataset.key)}"]`))) return
+    if (el.matches('.pl-card')) { stay(el, into, next); return leave(el, into, { opacity: 0, transform: 'scale(.98)' }, OUT.ms, OUT.easing, el.nextSibling) }
+    // The rows below come up while it fades.
+    leave(el, into, {}, OUT.ms, OUT.easing, next)
+    const c = getComputedStyle(el)
+    el.style.overflow = 'hidden'
+    if (much() > 1) run(el, [{ height: c.height, paddingBlock: c.paddingBlock, marginBlock: c.marginBlock }, { opacity: 0, height: 0, minHeight: 0, paddingBlock: 0, marginBlock: 0 }], OUT.ms, { easing: OUT.easing, fill: 'forwards' })
+    return
+  }
+  if (el.dataset.row && into.closest('.ov')) {
+    // The overview lets its rows glide by itself. One that only moved to another part isn't gone.
+    if (went > 3 || one(`[data-row="${CSS.escape(el.dataset.row)}"]`)) return
+    el.removeAttribute('data-row'); stay(el, into, next)
+    return leave(el, into, { opacity: 0, transform: `translateX(${-8 * side()}px)` }, DUR.quick, OUT.easing, el.nextSibling)
+  }
+  if (into.matches('.box, .box > .chips')) {
+    if (el.matches('.chips, .qcs, .box-n')) { Object.assign(el.style, { position: 'absolute', left: 0, right: 0, bottom: '100%' }); return leave(el, into, { opacity: 0, transform: 'translateY(-4px)' }, OUT.ms, OUT.easing) }
+    // Its neighbours close up while it fades. What takes the place of "Adding a file" stands there at once.
+    if (el.matches('.chip') && !filled.has(into)) { leave(el, into, {}, OUT.ms, OUT.easing, next); el.style.overflow = 'hidden'; if (much() > 1) run(el, [{ width: el.offsetWidth + 'px' }, { opacity: 0, width: 0, marginRight: '-' + getComputedStyle(into).columnGap }], OUT.ms, { easing: OUT.easing, fill: 'forwards' }) }
+    return
+  }
+  // The list of / and @ lies above the box, so it may go in its own time.
+  if (performance.now() - typed < 100 && !el.matches('.pmt')) return
   if (into.matches('.dock')) {
     // The room for a card is gone already, so it leaves from above what took its place. A next card comes up by itself.
     if (!(el.matches('.strip') || one(':scope > .card', el)) || one(':scope > .strip, :scope > div > .card', into)) return
     const box = one(':scope > .box', into)?.getBoundingClientRect(), chat = into.parentElement!.getBoundingClientRect()
     if (!box) return
     Object.assign(el.style, { position: 'absolute', left: box.left - chat.left + 'px', width: box.width + 'px', bottom: chat.bottom - box.top + 'px' })
-    return leave(el, into, { opacity: 0, transform: 'translateY(10px)' }, DUR.quick)
+    return leave(el, into, { opacity: 0, transform: 'translateY(10px)' }, OUT.ms, OUT.easing)
   }
   const how = out.find(([q]) => el.matches(q))
-  if (!how || (el.matches('.toast') && into.children.length)) return
-  leave(el, into, how[1](), DUR.quick)
-  if (much() > 1) run(one(':scope > .dialog', el), { transform: 'scale(.97)' }, DUR.quick, { fill: 'forwards' })
+  // The next words take the place of the ones before.
+  if (!how || (said && el.matches('.toast'))) return
+  leave(el, into, how[1](), OUT.ms, OUT.easing, el.matches('.toast') ? next : null)
+  if (much() > 1) run(one(':scope > :is(.dialog, .menu)', el), { transform: 'scale(.96)' }, OUT.ms, { fill: 'forwards', easing: OUT.easing })
 }
 
 // ---------- the sidebar's new rows and a task that is done
 
+/// A line that went fades where it stood. Not when more than three go at once, such as when a project folds: the lines below glide
+/// over them. And not when it was out of view.
+let went = 0, said = false
+function faded(el: HTMLElement, into: HTMLElement) {
+  const l = list(), y = lines.get(el), like = into.querySelector<HTMLElement>('[data-line]')
+  if (!l || l !== lined || y === undefined || !like || went > 3) return
+  const top = y - l.scrollTop, from = l.offsetTop
+  if (top < from || top > from + l.clientHeight) return
+  for (const k of ['data-line', 'data-new']) el.removeAttribute(k)
+  Object.assign(el.style, { position: 'absolute', top: top + 'px', left: like.offsetLeft + 'px', width: like.offsetWidth + 'px' })
+  leave(el, into, { opacity: 0, transform: `translateX(${-8 * side()}px)` }, DUR.quick, OUT.easing)
+}
 /// New lines in the sidebar fade in where they belong (style.css), and the lines that make room for them, or move up after one
 /// went, glide to their new place instead of jumping. Where each line stood after the last change is kept for that. offsetTop
 /// doesn't change when the list scrolls, and a line that only scrolled into view has no old place.
@@ -244,7 +317,7 @@ function sideMoved() {
 /// A task is done or ready: its new mark comes up with a small pop, so you see it without reading. A failure or a question only
 /// changes its mark; the colour says enough. The signs are those of Mark in kit.tsx (data-s). When many end at once, such as
 /// after the computer woke up, only the first few that can be seen pop.
-const DONE = '.side-l, .ov', GOOD = ['ready', 'idle', 'merged']
+const DONE = '.side-l, .ov', GOOD = ['ready', 'idle', 'done', 'merged']
 let popped = 0
 function settled(mark: Element) {
   if (much() < 2 || popped >= 3 || !GOOD.includes((mark as HTMLElement).dataset?.s ?? '') || !mark.closest(DONE) || mark.closest('.leaving')) return
@@ -334,13 +407,26 @@ function changed(records: MutationRecord[]) {
   if (t) { carryOn(); if (much() > 1) toggled(t) }
   // Without motion the old places of the sidebar would get old, so they are forgotten.
   if (!much()) { lined = null; return }
+  shut = fold && performance.now() - fold.at < 1000 && fold.b.isConnected && fold.b.ariaExpanded === 'false' ? fold.b : null; parts = 0
+  if (shut) for (const r of records) if (r.target.contains(shut)) for (const n of r.removedNodes) if (el(n) && !n.isConnected && !n.matches('.leaving')) parts++
   if (fold) { if (performance.now() - fold.at > 1000 || !fold.b.isConnected) fold = null; else folded(fold) }
   let from: HTMLElement | null = null, to: HTMLElement | null = null, moved = false
   const turned = new Set<Node>(), added: [Node, Element][] = []
-  popped = 0
+  popped = went = 0; said = false; filled.clear()
+  const fresh: HTMLElement[] = []
+  for (const r of records) {
+    for (const n of r.removedNodes) if (el(n) && n.matches(`[data-line], .row, [data-row], ${ROWS}`)) went++
+    for (const n of r.addedNodes) if (el(n) && !n.matches('.leaving')) {
+      if (n.matches('.toast')) said = true
+      filled.add(r.target)
+      // Those of Plugins and the overview come in by themselves.
+      if (n.matches(ROWS) && !n.matches('.pl, .pl-card')) fresh.push(n)
+    }
+  }
+  if (fresh.length < 4) for (const x of fresh) run(x, [{ opacity: 0, transform: much() > 1 ? 'translateY(-4px)' : 'none' }, {}], DUR.base)
   // A new sun, such as on the first screen, is watched too.
   if (root.hasAttribute('data-alive') && records.some((r) => [...r.addedNodes].some((n) => n instanceof Element && (n.matches('.sun') || !!n.querySelector('.sun'))))) alive()
-  if (records.some((r) => [...r.addedNodes].some((n) => el(n) && n.matches(LAYER) && !n.matches('.leaving')))) gone()
+  if (records.some((r) => [...r.addedNodes].some((n) => el(n) && n.matches(LAYER) && !n.matches('.leaving, .toast')))) gone()
   for (const r of records) {
     const p = r.target as HTMLElement
     if (r.type === 'characterData' || r.attributeName === 'aria-valuetext') continue
@@ -349,7 +435,11 @@ function changed(records: MutationRecord[]) {
       else if (p.parentElement?.matches(SLIDES)) { if (p.getAttribute(r.attributeName!) === 'true') to = p; else from = p }
       continue
     }
-    for (const n of r.removedNodes) if (el(n) && n.matches('.start:not(.leaving)') && one('.box.waits')) sent(n, p); else if (el(n) && !n.isConnected && p.isConnected && !n.classList.contains('leaving')) closed(n, p)
+    for (const n of r.removedNodes) if (el(n) && n.matches('.start:not(.leaving)') && one('.box.waits')) sent(n, p); else if (el(n) && !n.isConnected && !n.classList.contains('leaving')) {
+      // Some windows have a root of their own, which goes before React has emptied it. So a copy of the window fades.
+      const own = p === document.body && one(':scope > .scrim', n)
+      if (own) closed(own.cloneNode(true) as HTMLElement, p, null); else if (p.isConnected) closed(n, p, r.nextSibling)
+    }
     // A chat that had to be read first comes in when it's there.
     if (late !== null) for (const n of r.addedNodes) if (el(n) && n.matches('.chat-mid:not(.loading)')) { settle('.chat-mid > .scroll', 0, late, DUR.base); late = null; break }
     if (p.closest('.side-l')) {
@@ -388,5 +478,5 @@ export function beginMotion() {
   new MutationObserver(calmed).observe(root, { attributes: true, attributeFilter: ['data-motion'] })
   // Not needed for the first picture, so it comes in a file of its own a moment later.
   requestIdleCallback(() => void import('./light').then((m) => { m.beginLight(); light = m }), { timeout: 1500 })
-  new MutationObserver(changed).observe(document.getElementById('root')!, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-checked', 'aria-valuetext', 'data-s'] })
+  new MutationObserver(changed).observe(document.body, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-selected', 'aria-checked', 'aria-valuetext', 'data-s'] })
 }
