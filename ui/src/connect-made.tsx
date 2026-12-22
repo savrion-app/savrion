@@ -10,7 +10,7 @@ import { ask, type Chat, shell } from './store'
 import { board, type Board } from './tiles'
 import type { MadeOf } from './types'
 import { say, view } from './ui'
-import './made.css'
+import './connect-made.css'
 
 /// A picture or speech that an agent had made with a connection of yours. It stands in the chat by itself, also when the steps are
 /// folded, and has its place there from the moment the request begins.

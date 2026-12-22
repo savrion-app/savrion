@@ -24,7 +24,7 @@ import { chatPictures, Chips, isShot, openInChat, picOf, Thumb } from './files'
 const NotSent = lazy(() => import('./unsent').then((m) => ({ default: m.NotSent })))
 // A line of its height stands there until it's read, the first time.
 const HelperLine = part(() => import('./subagents-line').then((m) => m.HelperLine))
-const Made = lazy(() => import('./made').then((m) => ({ default: m.Made })))
+const Made = lazy(() => import('./connect-made').then((m) => ({ default: m.Made })))
 const ReadyRow = lazy(() => import('./ready').then((m) => ({ default: m.ReadyRow })))
 
 type OpenAt = (f: () => void) => void
