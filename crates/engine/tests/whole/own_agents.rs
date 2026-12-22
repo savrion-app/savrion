@@ -572,6 +572,9 @@ async fn pictures_of_an_agent_stay_as_long_as_a_chat_that_shows_them() {
     else {
         panic!("no branch")
     };
+    // The reply goes out at once, and the task itself with the next changes.
+    w.until("the branch", |w| w.tasks.contains_key(&branch.id))
+        .await;
     assert_eq!(pictures(&w.chat(&branch.id).await), files);
     // One that nothing else shows.
     let alone = start(
