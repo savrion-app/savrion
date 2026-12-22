@@ -135,7 +135,7 @@ function Head({ l, tab, it }: { l: Line & { k: 'head' }; tab: boolean; it: Do })
   const { p, folded } = l, name = p ? shownText(p.name) : 'Chats'
   let n = 0; if (folded) for (const t of world.tasks.values()) if (groupOf(t) === l.key && !t.deleted && needsYou(t)) n++
   return <h2 onContextMenu={p ? (e) => it.project(p, e) : undefined}>
-    <button type="button" className="side-p" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!folded} title={p ? shownName(p.folder) : 'Without a folder'} onClick={() => fold(l.key)}><span dir="auto">{name}</span><Icon n="chevron-right" z={12} className="tw" /></button>
+    <button type="button" className="side-p" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!folded} title={p ? shownName(p.folder) : 'Without a folder'} onClick={() => fold(l.key)}><Icon n={!p ? 'message-square' : folded ? 'folder' : 'folder-open'} className="lead" /><span dir="auto">{name}</span><Icon n="chevron-right" z={12} className="tw" /></button>
     <B k="gho" h={26} tabIndex={-1} icon="plus" lab={p ? `New task in ${name}` : 'New chat without a folder'} onClick={() => go({ at: 'new', project: p?.id ?? '' })} />{p && <B k="gho" h={26} tabIndex={-1} icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" onClick={(e) => it.project(p, e)} />}
     {n > 0 && <small aria-label={n === 1 ? '1 needs you' : `${n} need you`}><Mark s="ask" z={13} />{n > 99 ? '99+' : n}</small>}</h2>
 }
