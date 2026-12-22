@@ -10,6 +10,7 @@ import { allPinned, archive, comeBack, laterBox, pin } from './putaway'
 import { deleteWord, remove, rename } from './tasks'
 import { giveAny } from './works'
 import { cols, fits, go, markUnread, openTask, readTo, say, unread, view } from './ui'
+import { inFolders } from './startup-label'
 
 /// The menu of a task, the same from the title, the sidebar, the overview and a right click. In a file of its own, because only
 /// a click needs it: the sidebar reads it after the first screen.
@@ -56,7 +57,7 @@ export function taskItems(ts: Task[]): MenuItem[] {
     // The task's own copy, where the agent works. Your folder is in the project menu.
     one && [
       ...placeRow(t),
-      ...(t.works === 'alone' && !t.folder ? [] : [{ t: t.works === 'folder' ? 'Show the folder in Explorer' : t.works === 'alone' ? 'Show its files in Explorer' : 'Show its copy in Explorer', icon: 'folder', do: () => void shell()?.showFolder({ task: t.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true })) } as const]),
+      ...(t.works === 'alone' && !t.folder ? [] : [{ t: `Show ${t.works === 'folder' ? 'the folder' : t.works === 'alone' ? 'its files' : 'its copy'} ${inFolders()}`, icon: 'folder', do: () => void shell()?.showFolder({ task: t.id }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the folder', { bad: true })) } as const]),
       { t: 'Copy the title', icon: 'copy', do: () => copy(t.title) },
       ...(t.seq > 0 ? [{ t: 'Copy the whole chat', icon: 'copy', do: () => void import('./savechat').then((m) => m.copyChat(t)) }, { t: 'Save the chat as a file…', icon: 'file-text', do: () => void import('./savechat').then((m) => m.saveChat(t)) }] as const : []),
     ],

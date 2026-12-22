@@ -101,7 +101,7 @@ function Shortcut({ s, q }: { s: Short; q?: string }) {
       if (now === 'Esc') return close()
       if (now === 'Backspace' || now === 'Delete') { put(s, ''); return close() }
       const keys = asKeys(s, now)
-      if (!keys) return setWhy('Press them with a number, such as Alt Shift 1')
+      if (!keys) return setWhy(`Press them with a number, such as ${/^Mac/i.test(navigator.platform) ? 'Cmd Shift 1' : 'Alt Shift 1'}`)
       const no = keys === s.k ? null : refused(s, now)
       if (no) return setWhy(no)
       put(s, keys); close()

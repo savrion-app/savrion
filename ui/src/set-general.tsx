@@ -105,7 +105,7 @@ function NotificationSounds() {
     } finally { saving.current = false }
   }
   return <Block t="Notifications">
-    <Line r={{ t: 'Notification sounds', hint: 'Which alerts can use the Windows sound. Muting keeps your choices', hintId: hint,
+    <Line r={{ t: 'Notification sounds', hint: `Which alerts can use the ${onWindows() ? 'Windows' : 'system'} sound. Muting keeps your choices`, hintId: hint,
       ui: <Switch ref={master} describedBy={hint} label="Notification sounds" on={on.enabled} set={(x) => void save('enabled', x)} /> }} />
     {on.enabled && events.map(key =>
       <Line key={key} r={{ t: soundLabels[key], sub: true, ...(key === 'tray' && { hint: 'Only the first time Savrion closes to the tray', hintId: trayHint }),

@@ -20,6 +20,8 @@ import { showSubs } from './subagents-open'
 import { agentName, ask as call, busy, keep, needsYou, sAny, shell, shelved, skills, sWorld, useSignal, useWorld, world } from './store'
 import type { Id, Problem, Project, Question, SaidLine, Task } from './types'
 import { act, fits, go, lastTask, nextTask, openTab, openTask, say, type SetPage, showFile, togglePanel, toggleSide, ui, view, waitingTasks, zoom } from './ui'
+import { systemName } from './startup-label'
+import { shortcutLabel } from './command'
 
 // ---------- finding
 
@@ -169,7 +171,7 @@ function actions(): Action[] {
     { t: 'Bring chats over', icon: 'history', also: 'import claude code codex old chats projects sessions history', do: () => go({ at: 'settings', page: 'old' }) },
     { t: world.projects.size ? 'Open another folder' : 'Open a folder', icon: 'folder', also: 'add project new repository', first: true, do: () => void addProject().then((x) => x && go({ at: 'new', project: x.id })) },
     { t: dark ? 'Make it light' : 'Make it dark', icon: dark ? 'sun' : 'moon', also: 'theme colour color look dark light mode white black', do: () => change({ theme: dark ? 'light' : 'dark' }) },
-    { t: 'Same colours as Windows', icon: 'monitor', also: 'theme color look dark light system', do: () => change({ theme: 'system' }) },
+    { t: `Same colours as ${systemName() || 'the system'}`, icon: 'monitor', also: 'theme color look dark light system', do: () => change({ theme: 'system' }) },
     { t: 'Hide or show the sidebar', icon: 'panel-left', keys: keyOf('side'), also: 'left menu', do: toggleSide },
     { t: 'Settings', icon: 'settings', keys: keyOf('settings'), also: 'options preferences look layout', do: () => go({ at: 'settings', page: 'look' }) },
     { t: 'Last used task', icon: 'history', keys: keyOf('last'), also: 'back previous', do: lastTask },
@@ -324,7 +326,7 @@ function Window({ close }: { close: () => void }) {
     none = empty && !lines.length && !heard.waits && !files.waits
     if (none) {
       const some = q.includes(' ') ? ts.find(q, 4, true).map((f) => task(f.of)) : []
-      groups.push({ title: '', hits: [{ ...start, name: `Start a task with “${q}”`, two: `Puts it in a new message${p ? ` for ${p.name}` : ''}. Nothing starts until you send it.`, end: 'Alt 1' }] })
+      groups.push({ title: '', hits: [{ ...start, name: `Start a task with “${q}”`, two: `Puts it in a new message${p ? ` for ${p.name}` : ''}. Nothing starts until you send it.`, end: shortcutLabel('Alt 1') }] })
       if (some.length) groups.push({ title: q.split(/\s+/).length > 2 ? 'Has some of the words' : 'Has one of the words', hits: some })
     } else if (empty && !lines.length) groups.push({ title: '', hits: [start] })
     else for (const [title, l] of found) {

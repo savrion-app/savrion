@@ -7,6 +7,7 @@ import { shownName } from './shown'
 import { useSignal } from './store'
 import type { Tree } from './tree'
 import { say } from './ui'
+import { shortcutLabel } from './command'
 
 /// The buttons above an open file that belong to changing it. The editor itself is large, so it's only read when you want it.
 export const Editor = piece(() => import('./editor').then((m) => m.default))
@@ -31,7 +32,7 @@ export function EditButtons({ e, path, off }: { e: EditingNow; path: string; off
   return <>
     {/* The Save button shows it, so the words are only for a screen reader and leave the room to the name. */}
     <span className={ed.dirty ? 'hidden' : 'fp-ed'} role="status">{ed.dirty ? 'Not saved' : just ? 'Saved' : ''}</span>
-    {ed.dirty && <B k="pri" h={26} off={ed.saving} title="Save, Ctrl S" onClick={() => void ed.save?.()}>Save</B>}
+    {ed.dirty && <B k="pri" h={26} off={ed.saving} title={`Save, ${shortcutLabel('Ctrl S')}`} onClick={() => void ed.save?.()}>Save</B>}
     <B k="gho" h={26} onClick={() => (ed.dirty ? setAsks(true) : e.end())}>Done</B>
     {asks && <Dialog label="Save your text?" className="ask" close={() => setAsks(false)}>
       <h2>Save your text?</h2><p>What you changed in {shownName(base(path))} isn’t in the file yet.</p>

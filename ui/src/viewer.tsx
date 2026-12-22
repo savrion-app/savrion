@@ -7,6 +7,7 @@ import { copyPicture, savePicture } from './picdo'
 import { shownName } from './shown'
 import { speak } from './ui'
 import { grab, STEP, useZoom, ZoomBar } from './zoom'
+import { shortcutLabel } from './command'
 
 /// One picture large. The arrow keys and the buttons go to the other pictures of the same chat, Esc closes it. While it's larger
 /// than its place the arrows move over it, and the buttons still go to the others.
@@ -37,7 +38,7 @@ export default function Viewer({ list, at, close, fail }: { list: Pic[]; at: num
     <header>
       <span title={shownName(p.path)}>{p.name}</span>
       {n > 1 && <small className="pic-n" aria-live="polite">{i + 1} of {n}</small>}
-      {src && <><B k="gho" icon={did === 'copy' ? 'check' : 'copy'} title="Copy this picture, Ctrl C" onClick={copy}>{did === 'copy' ? 'Copied' : 'Copy'}</B>
+      {src && <><B k="gho" icon={did === 'copy' ? 'check' : 'copy'} title={`Copy this picture, ${shortcutLabel('Ctrl C')}`} onClick={copy}>{did === 'copy' ? 'Copied' : 'Copy'}</B>
         <B k="gho" icon={did === 'save' ? 'check' : 'arrow-down'} title="Save this picture somewhere else" onClick={save}>{did === 'save' ? 'Saved' : 'Save as'}</B></>}
       <B data-first k="gho" icon="x" lab="Close, Esc" onClick={close} />
     </header>

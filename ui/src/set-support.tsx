@@ -5,6 +5,7 @@ import { B, Icon } from './kit/kit'
 import { shell, useWorld } from './store'
 import { More } from './setkit'
 import { say } from './ui'
+import { systemName } from './startup-label'
 import './set-support.css'
 
 /// Settings, Support: where to get help, what this copy is, and how to give something back.
@@ -54,13 +55,13 @@ export function Support() {
 function ThisCopy() {
   const w = useWorld(), [os, setOs] = useState(''), [copied, setCopied] = useState(false)
   useEffect(() => { let here = true; void system().then((s) => { if (here) setOs(s) }); return () => { here = false } }, [])
-  const lines = aboutLines(os || 'Windows', w.agents)
+  const lines = aboutLines(os || systemName(), w.agents)
   const copy = () => navigator.clipboard.writeText(lines.join('\n')).then(() => { setCopied(true); say('Copied the versions') }, () => say('Couldn’t copy', { bad: true }))
   useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 1800); return () => clearTimeout(t) }, [copied])
   return <Group t="This copy" cls="sup-copy" act={<B title="To paste into a question or a report" data-support-copy icon={copied ? 'check' : 'copy'} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</B>}>
     <dl>
       <div><dt>Savrion</dt><dd>{version}</dd></div>
-      <div><dt>System</dt><dd>{os || 'Windows'}</dd></div>
+      <div><dt>System</dt><dd>{os || systemName()}</dd></div>
       {lines.slice(2).map((l) => { const at = l.lastIndexOf(' '); return <div key={l}><dt>{l.slice(0, at)}</dt><dd>{l.slice(at + 1)}</dd></div> })}
     </dl>
   </Group>

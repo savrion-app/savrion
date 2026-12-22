@@ -11,6 +11,7 @@ import { spotName } from './spots'
 import type { Question, Step, Task } from './types'
 import { useLayer } from './ui'
 import { direct, landsIn } from './works'
+import { shortcutLabel } from './command'
 
 /// What an agent wants to do, in plain words: what it does, what it can reach, and what happens when you say no.
 /// The change itself is on the card already, so it isn't here again.
@@ -29,7 +30,7 @@ function AskDetails({ task, q, close }: { task: Task; q: Question; close: () => 
       {plan ? <><h3>The plan</h3>{rowList([['list-checks', 'Steps', count(plan.steps.length, 'step')], ...(files.length ? [['file-diff', 'Files', <code key="f">{files.map(shown).join(', ')}</code>] as Row] : []), ['folder', 'Where', `In ${landsIn(task)}`]])}
         <h3>If you start</h3><p>{who} works through the steps and asks again before anything outside {direct(task) ? 'the folder' : 'the task’s copy'}.</p>
         <h3>Not yet</h3><p>The plan waits here, and nothing changes. You go on with the next task that needs you.</p></>
-        : <><h3>The answers</h3>{rowList(p.answers.map((a, i): Row => ['circle-dot', `Alt ${i + 1}`, <><b>{shown(a.label)}</b>{a.main ? ` ${who} suggests this.` : ''}{a.line ? ` ${shown(a.line)}` : ''}</>]))}
+        : <><h3>The answers</h3>{rowList(p.answers.map((a, i): Row => ['circle-dot', shortcutLabel(`Alt ${i + 1}`), <><b>{shown(a.label)}</b>{a.main ? ` ${who} suggests this.` : ''}{a.line ? ` ${shown(a.line)}` : ''}</>]))}
           {p.free && <><h3>Your own answer</h3><p>Type it in the box below. {who} reads it as your answer.</p></>}</>}
       <h3>Who says this</h3><p>The {plan ? 'plan comes' : 'question and its answers come'} from {who}, word for word.</p>
       <p className="det-by">Asked by {who}, {modelLabel(task.agent, task.model, task.effort)}, in {settingName[task.setting]}</p>

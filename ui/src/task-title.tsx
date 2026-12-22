@@ -13,6 +13,7 @@ import { act, medium, nextTask, openTab, say, togglePanel, useCol, useLayer, use
 import { Place } from './where'
 import { branchLine } from './stands'
 import { editAt } from './goto'
+import { inFolders } from './startup-label'
 
 export function TaskTitle({ id }: { id: string }) {
   useWorld()
@@ -93,7 +94,7 @@ function Editor({ t }: { t: Task }) {
     ...files.slice(0, FEW).map((f) => ({ t: <bdi className="mono">{shownName(base(f.path))}</bdi>, sub: f.path.includes('/') ? shownName(f.path.slice(0, f.path.length - base(f.path).length - 1)) : undefined, icon: fileIcon(f.path), do: () => void editAt(t.id, f.path, { changed: f.state !== 'added' }) })),
     ...(files.length > FEW ? [{ t: `All ${count(files.length, 'file')}`, sub: 'In Files, next to the chat', icon: 'file-code', do: () => openTab('files', false) } as const] : []),
     ...(files.length ? [null] : []),
-    { t: 'Show in Explorer', icon: 'folder', do: () => void shell()!.showFolder({ task: t.id }).catch(fail('Couldn’t open the folder')) },
+    { t: `Show ${inFolders()}`, icon: 'folder', do: () => void shell()!.showFolder({ task: t.id }).catch(fail('Couldn’t open the folder')) },
   ]
   return <span className="drop down"><B k="gho" icon="external-link" className="editor-b" lab={medium() ? 'Open in editor' : undefined} aria-haspopup="menu" aria-expanded={!!menu} data-opens={menu ? 'on' : undefined} onClick={open}>{medium() ? undefined : 'Open in editor'}</B>
     {menu && <Menu className="end editor-m" label="Open in editor" close={() => setMenu(null)} items={items}

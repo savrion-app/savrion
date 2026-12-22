@@ -17,6 +17,7 @@ import { shown, shownName } from './shown'
 import { ask, shell, useSignal, useWorld } from './store'
 import type { AgentKind, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem, SkillFrom } from './types'
 import { before, go, say, step, useLayer } from './ui'
+import { onWindows } from './startup-label'
 
 /// Plugins: the skills, MCP servers and plugins that Claude Code and Codex have, as one list with a switch for each, and a page
 /// for each. Opening it only reads files. Names and descriptions were written by somebody else, so they're shown as plain text.
@@ -281,7 +282,7 @@ const back = () => { if (before()?.at === 'plugins') step(-1); else go({ at: 'pl
 
 // ---------- adding one
 
-const Keys = ({ plan }: { plan: PlugPlan }) => plan.names.length > 0 ? <div className="pl-keys"><p>It gets these from the environment variables of this computer. Savrion keeps only the names.</p>{plan.names.map((n) => <span key={n.name}><Mark s={n.there ? 'ready' : 'warn'} /><code>{shownName(n.name)}</code>{n.there ? 'is set' : 'isn’t set yet. Set it in Windows and start Savrion again'}</span>)}</div> : null
+const Keys = ({ plan }: { plan: PlugPlan }) => plan.names.length > 0 ? <div className="pl-keys"><p>It gets these from the environment variables of this computer. Savrion keeps only the names.</p>{plan.names.map((n) => <span key={n.name}><Mark s={n.there ? 'ready' : 'warn'} /><code>{shownName(n.name)}</code>{n.there ? 'is set' : `isn’t set yet. Set it ${onWindows() ? 'in Windows ' : ''}and start Savrion again`}</span>)}</div> : null
 const dayOf = (at: string) => new Date(`${at}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
 /// One from the catalogue: what an agent can do with it, who sees what and what comes next. The address is there to look at, and what

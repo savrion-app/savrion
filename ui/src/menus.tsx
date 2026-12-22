@@ -13,6 +13,7 @@ import { chatOf, shell, world } from './store'
 import { branch, goItems } from './goopen'
 import { answerAt, canGoBack, editMe, goBack } from './goopen-chat'
 import { act, go, say, view } from './ui'
+import { shortcutLabel } from './command'
 
 /// The right click on everything that isn't a task or a project: text you selected, messages, code, links, files, changed lines
 /// and boxes to type in. Where nothing fits, nothing opens. What is closest to the pointer stands first.
@@ -36,7 +37,7 @@ async function paste(el: Box) {
       else if (pic) d.items.add(new File([await it.getType(pic)], `picture.${pic.slice(6)}`, { type: pic }))
     }
     if (el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }))) type(el, 'insertText', d.getData('text/plain'))
-  } catch { say('Press Ctrl V to paste here') }
+  } catch { say(`Press ${shortcutLabel('Ctrl V')} to paste here`) }
 }
 /// The wrong word around the pointer: the browser selects it, or else puts the cursor in it.
 function wordAt(el: Box): [number, number] {
