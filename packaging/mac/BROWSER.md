@@ -1,8 +1,8 @@
 # Mac browser tab implementation checklist
 
-The Mac copy has no working task browser yet. Use a separate native WebKit view for each task. Keep Savrion’s Tauri interface as the only view that can call host commands. A local page can run untrusted code, load external resources and contact services on the computer. Separate storage alone cannot make it safe.
+The browser tab is written for the Mac (`apps/desktop/src/browser/mac.rs`) and switched off. It has never run on a Mac. How it's built is in `docs/PARTS.md`, and what is missing in `docs/GAPS.md`. The list below is the plan from before. Use a separate native WebKit view for each task. Keep Savrion’s Tauri interface as the only view that can call host commands. A local page can run untrusted code, load external resources and contact services on the computer. Separate storage alone cannot make it safe.
 
-This is a plan based on source and API review. No Mac build, page, native permission prompt or live agent was run.
+The plan was based on source and API review. No Mac build, page, native permission prompt or live agent was run.
 
 ## What exists
 

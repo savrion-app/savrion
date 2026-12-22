@@ -479,7 +479,11 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - The profile of a project stays on the disk after the project is removed from Savrion.
 - Html files are only looked for near the top, not in folders such as `dist`. Typing the name opens any of them.
 - Moving to a screen with other scaling follows `devicePixelRatio`. Not seen with two real screens.
-- Only Windows. `Find in the page` needs a WebView2 of 2025 or newer.
+- Only Windows has it. `Find in the page` needs a WebView2 of 2025 or newer.
+- For the Mac it's written and switched off. It has never run on a Mac. Before its switch goes on: `ui/test/e2e/browser.mjs` passes on a Mac, and the `Info.plist` of the app allows pages of this computer without https (`NSAppTransportSecurity`) and says why a page can ask for the camera (`NSCameraUsageDescription`). Linux has nothing yet.
+- What the Mac tab doesn't have: pointing at an element, finding in the page, developer tools, and choosing a file in a page.
+- On a Mac before macOS 14 a page forgets its sign-ins when Savrion closes.
+- On a Mac three things use names of WebKit that Apple doesn't document: whether a click was the user's, drawing behind other windows while the agent works, and hearing that a page hangs. Without them nothing counts as a click, so you're asked first.
 
 ## More accounts, limits of the user, and what a project brings
 - Automated account switching tests use simulated services. Signing in to a second live account remains unverified.
