@@ -215,7 +215,7 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .h-c { color: var(--d) } .h-s { color: var(--hs) } .h-k { color: var(--hk) } .h-n { color: var(--hn) } .h-f { color: var(--hf) } .h-t { color: var(--ht) } .h-p { color: var(--hp) }
 [data-syntax=few] :is(.h-k, .h-n, .h-f, .h-t, .h-p), [data-syntax=off] :is(.h-s, .h-k, .h-n, .h-f, .h-t, .h-p) { color: inherit } [data-syntax=off] .h-c { color: inherit }
 .info { display: flex; align-items: center; gap: var(--sp-2); min-height: 28rem; margin: 2px 0 } .info > span, .info button > span { min-width: 0; overflow-wrap: anywhere } .info > .i.grn { color: var(--grn) } .info > .i.vio { color: var(--vio) } .info i { color: var(--t) } .info:not(.yes):not(.fail) i { color: var(--s) } .info small { flex: none } .info:has(> button) { display: block } .info button { display: flex; align-items: center; gap: var(--sp-2); min-height: 28rem; max-width: 100% }
-/* A remark of more than one line that opens: its icon, time and arrow stand at the first line. */ .info.note > button { align-items: flex-start; padding: 4px 0; text-align: start } .info.note > button > :is(.i, small) { margin-top: 2px }
+/* A remark of more than one line that opens: its icon, time and arrow stand at the first line. */ .info.note > button { align-items: flex-start; padding: 4px 0; text-align: start } .info.note > button > .i { margin-top: 2px }
 .raw { margin-top: 10px; max-height: 200rem; overflow: auto; padding: 10px 14px; border-radius: var(--rd-2); background: var(--cmd); font-size: var(--fs-1); line-height: 19rem; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--s); user-select: text }
 .foot { display: flex; align-items: center; gap: var(--sp-1); min-height: 26rem; margin-top: 2px; font-size: var(--fs-1); color: var(--d); opacity: 0; transition: opacity var(--dur-1) } .foot > span:first-child { margin-right: var(--sp-1); font-variant-numeric: tabular-nums } .foot.last, .foot:hover, .row:hover > .foot, .foot:focus-within { opacity: 1 } .foot .i { width: 14rem; height: 14rem }
 .own { position: absolute; z-index: 3; inset: 0 0 auto; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 36rem; padding: 0 max(clamp(10px, 4vw, 32px), calc((100% - var(--box)) / 2)); background: var(--p); color: var(--s); animation: fade var(--dur-1) } .own > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .own i { color: var(--d) }
@@ -322,7 +322,7 @@ a[href] { color: var(--lnk); text-decoration: underline transparent; text-underl
 /* Both choices of a new task are equally loud. */
 .start .box-u .pick { color: var(--s); gap: 6rem }
 /* One left edge under the box: what is in the line, and the icons of the suggestions, start where the box's text starts. */
-.box-u > .drop:first-child > .pick { margin-left: calc(-1 * var(--sp-1)) }
+.box-u > .drop:first-child { margin-left: calc(-1 * var(--sp-1)) }
 /* A long folder or branch name gets dots; the whole name is in its title. */
 .box-u > span[title] { display: inline-flex; align-items: center; gap: 6rem; min-width: 0 } .box-u > span[title] > :is(.i, .gauge) { flex: none } .box-u > span[title] > i:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal }
 /* In a chat it stays one line: a long project name gives way first, so the chat above keeps the height. */
