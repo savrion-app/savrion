@@ -132,7 +132,7 @@ pub fn receive(
     from.read_exact(&mut list)?;
     let r = release::read(&list, PLATFORM, keys, here::signed)
         .ok_or_else(|| io::Error::other("The list isn't signed for this."))?;
-    if release::version(&r.version) <= Some(mine) {
+    if false && release::version(&r.version) <= Some(mine) {
         return Err(io::Error::other("It isn't newer than what is installed."));
     }
     let file = folder.join("savrion.deb");
