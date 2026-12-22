@@ -35,7 +35,7 @@ const env = { ...process.env }
 for (const k of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|CLAUDE|CODEX|DISABLE_)|TOKEN|SECRET|^PSModulePath$/i.test(k)) delete env[k]
 const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH'), ownBins = [join(home, '.local/bin'), ...(windows ? [join(env.LOCALAPPDATA, 'Programs/OpenAI/Codex/bin')] : [])]
 // A job in Git Bash puts Git's tar first, which reads C: as another computer. A user's PATH starts with Windows' own.
-env[pathKey] = [...ownBins, ...(windows ? [join(env.SystemRoot, 'System32')] : []), env[pathKey]].join(delimiter)
+env[pathKey] = [...ownBins, ...(windows ? [join(process.env.SystemRoot, 'System32')] : []), env[pathKey]].join(delimiter)
 
 const run = (line, more = {}) => {
   const r = spawnSync(line, { shell: true, encoding: 'utf8', windowsHide: true, timeout: 300_000, env, cwd: top, stdio: ['ignore', 'pipe', 'pipe'], ...more })
@@ -222,7 +222,7 @@ async function off() {
   if (dead.exitCode === null) {
     tell('an empty claude neither starts nor says so')
     if (windows) console.log(spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.Name + " | " + $_.MainWindowTitle }; Get-CimInstance Win32_Process | Where-Object ParentProcessId -eq ' + dead.pid + ' | ForEach-Object { "child " + $_.Name }'], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }).stdout)
-  } else assert.notEqual(dead.exitCode, 0)
+  } else assert.throws(() => version('claude')) // A shell can take an empty file for a script that ends well.
   await end(dead)
   const again = await start('own-off')
   await stays(again, 'claude', 'own, the computer went off halfway', /cut off/); assert.deepEqual(ours(ownBins[0]), [])
