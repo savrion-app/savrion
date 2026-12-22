@@ -59,14 +59,20 @@ jobs:
           package-manager-cache: false
       - run: npm --prefix ui ci --no-audit --no-fund
       - name: Build the interface before embedding it in the window
+        id: page
         run: npm --prefix ui run build
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # These run also when Lint fails, so that one round says everything. The job still ends red then.
       - name: Build the pretend programs for the tests
+        id: pretend
+        if: ${{ !cancelled() && steps.page.outcome == 'success' }}
         run: cargo build --workspace --examples --locked
       - name: Tests
+        if: ${{ !cancelled() && steps.pretend.outcome == 'success' }}
         run: cargo test --workspace --locked --no-fail-fast
       - name: The types for the interface are up to date
+        if: ${{ !cancelled() && steps.pretend.outcome == 'success' }}
         run: git ls-files --error-unmatch ui/src/protocol.ts && git diff --exit-code -- ui/src/protocol.ts
 
   interface:
