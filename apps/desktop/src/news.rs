@@ -729,6 +729,7 @@ fn xml(text: &str) -> String {
 }
 
 /// A red circle with the number, in the corner of `icon` or alone. RGBA, `size` by `size`.
+#[cfg(any(not(target_os = "macos"), test))]
 pub fn badge(n: usize, size: u32, icon: Option<&[u8]>) -> Vec<u8> {
     const DIGITS: [u16; 10] = [
         0x7b6f, 0x2c97, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7bef, 0x7bcf,

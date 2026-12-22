@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+#[cfg(not(target_os = "macos"))]
 use tauri::image::Image;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -40,6 +41,7 @@ struct Now {
 }
 
 /// The smallest that is at least `want`, so that Windows only ever makes one smaller.
+#[cfg(not(target_os = "macos"))]
 fn fit(want: u32) -> u32 {
     SIZES.into_iter().find(|s| *s >= want).unwrap_or(256)
 }
@@ -169,7 +171,7 @@ fn tray(app: &AppHandle) {
         return;
     };
     let n = app.state::<Icons>().now().waiting;
-    let _ = tray.set_icon_with_as_template(Some(shape.clone()), true);
+    let _ = tray.set_icon_templated(Some(shape.clone()));
     let _ = tray.set_title(Some(match n {
         0 => String::new(),
         n => n.to_string(),

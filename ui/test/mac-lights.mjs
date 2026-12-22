@@ -23,6 +23,8 @@ await withEdge(async (p) => {
   const size = (width, height, more = 200) => p.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false, screenWidth: width + more, screenHeight: height + more })
   const open = async (q, w, h) => { await size(w, h); await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts', 20_000); await wait(300) }
   const say = (settings) => p.run((s) => { localStorage.setItem('settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('settings') ?? '{}'), ...s })); dispatchEvent(new StorageEvent('storage', { key: 'settings' })) }, settings)
+  /// Cmd with a key, as on a Mac.
+  const cmd = async (key) => { const code = { ',': 188, '-': 189, '+': 187 }[key] ?? key.toUpperCase().charCodeAt(0), e = { key, modifiers: 4, windowsVirtualKeyCode: code }; await p.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...e }); await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...e }) }
   const free = async (name) => {
     await wait(350)
     const at = await p.run(draw); assert.equal(at.length, 3, `${name}: a bar keeps the corner free`)
@@ -41,14 +43,14 @@ await withEdge(async (p) => {
   await as('MacIntel')
   for (const [w, h] of [[1366, 820], [820, 700], [600, 640]]) {
     await open('?full&still', w, h); await free(`${w} start`)
-    await p.key('b', { ctrl: true }); await free(`${w} the sidebar the other way`)
-    await open('?full&still', w, h); await p.key(',', { ctrl: true }); await until(p, `document.querySelector('.set-page')`, 'settings', 10_000); await free(`${w} settings`)
+    await cmd('b'); await free(`${w} the sidebar the other way`)
+    await open('?full&still', w, h); await cmd(','); await until(p, `document.querySelector('.set-page')`, 'settings', 10_000); await free(`${w} settings`)
   }
   await open('?full&still', 1366, 820); await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Fix double charge')).click()); await free('a chat')
   await say({ text: 18 }); await free('a chat with large text'); await say({ text: 13 })
-  await p.key('b', { ctrl: true }); await free('a chat without the sidebar')
-  await p.key('b', { ctrl: true }); await say({ sidebar: 'right' }); await free('a chat with the sidebar on the right')
-  await open('?full&still', 900, 700); for (let i = 0; i < 3; i++) await p.key('-', { ctrl: true }); await free('zoomed out'); for (let i = 0; i < 6; i++) await p.key('+', { ctrl: true }); await free('zoomed in')
+  await cmd('b'); await free('a chat without the sidebar')
+  await cmd('b'); await say({ sidebar: 'right' }); await free('a chat with the sidebar on the right')
+  await open('?full&still', 900, 700); for (let i = 0; i < 3; i++) await cmd('-'); await free('zoomed out'); for (let i = 0; i < 6; i++) await cmd('+'); await free('zoomed in')
   // In full screen the Mac takes its buttons away, and the bar gets the room.
   await open('?full&still', 1366, 820); await size(1600, 900, 0); await until(p, `!document.querySelector('.lights, .lit')`, 'no free corner in full screen', 5000)
   await size(1366, 820); await until(p, `!!document.querySelector('.lights')`, 'and after it again', 5000)

@@ -1,6 +1,7 @@
 //! The editors for code on this computer. Their installers put them in different places, and not all of them in `PATH`.
 //! The page only knows an editor by its id, so it can never name a program.
 
+#[cfg(windows)]
 use crate::files::plain;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

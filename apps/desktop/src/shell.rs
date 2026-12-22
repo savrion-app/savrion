@@ -74,10 +74,9 @@ impl Real {
         let _provider = linux_tray::load()?;
         #[cfg(windows)]
         crate::toast::register(&crate::place::data());
+        // Only its shape counts in the menu bar of a Mac, which gives it the colour of the others. Elsewhere it's the plain icon.
         let tray = TrayIconBuilder::with_id("savrion")
-            .icon(app.default_window_icon()?.clone())
-            // Only its shape counts in the menu bar of a Mac, which gives it the colour of the others.
-            .icon_as_template(cfg!(target_os = "macos"))
+            .icon_templated(app.default_window_icon()?.clone())
             .tooltip("Savrion")
             .menu(&menu(app, &[]).ok()?)
             .show_menu_on_left_click(false)
