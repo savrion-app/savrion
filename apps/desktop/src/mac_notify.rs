@@ -23,7 +23,7 @@ use objc2_user_notifications::{
     UNNotificationAction, UNNotificationActionOptions, UNNotificationCategory,
     UNNotificationCategoryOptions, UNNotificationDefaultActionIdentifier,
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
-    UNNotificationSettings, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -69,7 +69,10 @@ define_class!(
             done: &block2::DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
         ) {
             done.call((
-                UNNotificationPresentationOptions::Banner | UNNotificationPresentationOptions::List,
+                UNNotificationPresentationOptions::Banner
+                    | UNNotificationPresentationOptions::List
+                    // Only what has a sound makes one.
+                    | UNNotificationPresentationOptions::Sound,
             ));
         }
 
@@ -177,7 +180,7 @@ pub fn begin(on_click: OnClick) {
                 .getNotificationSettingsWithCompletionHandler(&settings);
         });
         center.requestAuthorizationWithOptions_completionHandler(
-            UNAuthorizationOptions::Alert,
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
             &answered,
         );
         Some(State {
@@ -188,8 +191,8 @@ pub fn begin(on_click: OnClick) {
 }
 
 /// Shows the card. After a no, or before the answer, nothing shows and that is fine. False: the notification centre can't
-/// be used, so the caller falls back.
-pub fn show(card: &Card) -> bool {
+/// be used, so the caller falls back. `loud`: with the sound that macOS has for notifications.
+pub fn show(card: &Card, loud: bool) -> bool {
     let Some(Some(state)) = STATE.get() else {
         return false;
     };
@@ -197,12 +200,7 @@ pub fn show(card: &Card) -> bool {
     if asked != Asked::Yes {
         return !asked.another_way();
     }
-    let content = UNMutableNotificationContent::new();
-    content.setTitle(&NSString::from_str(&card.title));
-    content.setBody(&NSString::from_str(&card.body));
-    if !card.buttons.is_empty() {
-        content.setCategoryIdentifier(&NSString::from_str(ASK));
-    }
+    let content = content(card, loud);
     // What was said about this task before goes first, unless this one has its name and so takes its place.
     let before = state.cards().take_back(&card.tag);
     if let Some(before) = before.filter(|b| *b != card.shown) {
@@ -217,6 +215,19 @@ pub fn show(card: &Card) -> bool {
     UNUserNotificationCenter::currentNotificationCenter()
         .addNotificationRequest_withCompletionHandler(&request, None);
     true
+}
+
+fn content(card: &Card, loud: bool) -> Retained<UNMutableNotificationContent> {
+    let content = UNMutableNotificationContent::new();
+    content.setTitle(&NSString::from_str(&card.title));
+    content.setBody(&NSString::from_str(&card.body));
+    if !card.buttons.is_empty() {
+        content.setCategoryIdentifier(&NSString::from_str(ASK));
+    }
+    if loud {
+        content.setSound(Some(&UNNotificationSound::defaultSound()));
+    }
+    content
 }
 
 /// Takes back what was said about this tag, when it was answered in the window or is out of date.
@@ -244,4 +255,21 @@ pub fn close_all() {
     };
     *state.cards() = Cards::default();
     UNUserNotificationCenter::currentNotificationCenter().removeAllDeliveredNotifications();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The message at the first close, with and without a sound. Nothing is shown.
+    #[test]
+    fn a_notification_has_a_sound_only_when_it_was_chosen() {
+        let card = crate::news::still_here_card();
+        for loud in [true, false] {
+            let made = content(&card, loud);
+            assert_eq!(made.title().to_string(), "Savrion");
+            assert!(made.body().to_string().contains("menu bar"));
+            assert_eq!(made.sound().is_some(), loud);
+        }
+    }
 }

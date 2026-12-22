@@ -685,6 +685,26 @@ pub fn still_here() -> (String, String) {
     ("closed".into(), body)
 }
 
+/// The same where the system takes its parts one by one. A Mac has its icon in the menu bar.
+#[cfg(not(windows))]
+pub fn still_here_card() -> Card {
+    let place = if cfg!(target_os = "macos") {
+        "menu bar"
+    } else {
+        "tray"
+    };
+    Card {
+        tag: "closed".into(),
+        shown: "closed".into(),
+        title: "Savrion".into(),
+        body: format!(
+            "Savrion keeps running in the {place}, so agents can go on. To end it, choose Quit there."
+        ),
+        open: "open|".into(),
+        buttons: vec![],
+    }
+}
+
 pub fn tag(task: &str) -> String {
     // Windows allows 64 characters. Our ids have 26.
     task.chars().take(64).collect()

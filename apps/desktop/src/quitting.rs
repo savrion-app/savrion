@@ -1,3 +1,5 @@
+//! One decision to quit at a time, for the tray, the menu, the Dock, the last window and an update.
+
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // A second request while the first is waiting must not show a second prompt

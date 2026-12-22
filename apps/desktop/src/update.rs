@@ -301,12 +301,10 @@ impl Typing {
 
 // Explicit quit allows stored, unsent drafts. A missing reply or a write still
 // pending in even one window means we cannot yet leave safely.
-#[cfg(any(test, windows, target_os = "macos"))]
 fn saved_for_explicit_quit(drafts: Option<Drafts>) -> bool {
     drafts.is_some_and(|d| !d.saving)
 }
 
-#[cfg(any(test, windows))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum QuitDrafts {
     Saved,
@@ -315,7 +313,6 @@ pub enum QuitDrafts {
     NoWindows,
 }
 
-#[cfg(any(test, windows))]
 fn quit_drafts(no_windows: bool, result: Option<Drafts>) -> QuitDrafts {
     if no_windows {
         QuitDrafts::NoWindows
@@ -953,7 +950,7 @@ impl Updates {
     fn install(&self, app: &AppHandle, request: Restart) {
         let calm = calm(app);
         #[cfg(windows)]
-        let Some(claim) = shell::windows_quit::QUITTING.claim() else {
+        let Some(claim) = crate::quitting::QUITTING.claim() else {
             self.say(app, |i| i.quitting(request));
             return;
         };
@@ -1184,12 +1181,6 @@ fn calm(app: &AppHandle) -> Option<Calm> {
 }
 
 /// Run on a blocking worker so every webview can answer the existing draft probe.
-#[cfg(target_os = "macos")]
-pub fn saved_for_quit(app: &AppHandle) -> bool {
-    saved_for_explicit_quit(app.state::<Arc<Updates>>().typed(app))
-}
-
-#[cfg(windows)]
 pub fn windows_drafts(app: &AppHandle) -> QuitDrafts {
     let result = app.state::<Arc<Updates>>().typed(app);
     // A missing main window alone is not enough. A detached chat may still own a draft.

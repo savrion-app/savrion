@@ -1,0 +1,3 @@
+/* The top left corner on a Mac, where the system draws its red, yellow and green buttons over the page. See Lights in frame.tsx. */
+.lights { flex: none; align-self: stretch; min-height: 40rem }
+.title.lit.lit, .side-t.lit.lit { padding-left: 0 }

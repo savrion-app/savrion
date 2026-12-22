@@ -1,8 +1,5 @@
 //! The system Quit item calls terminate: directly, skipping Savrion's busy-agent check.
 
-mod quit;
-
-pub use quit::QUITTING;
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem as Native, Submenu};
 use tauri::{AppHandle, Builder, Manager, Wry};
 
