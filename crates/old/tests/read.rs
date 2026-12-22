@@ -368,6 +368,48 @@ fn turns_that_codex_took_back_are_gone() {
     assert_eq!(told(&read_all(&c)), ["user First []", "done 0", "user Right []", "stopped"]);
 }
 
+/// Only what the user said, for the question whether an agent has a message. The same as in the whole chat.
+#[test]
+fn what_the_user_said_is_read_by_itself() {
+    let home = Home::new();
+    let said = |text: &str| json!([{ "type": "text", "text": text }]);
+    let mut chat = claude_chat();
+    // Sent while it worked, what a helper was told, a summary, a stop, and a line that was cut off by a crash.
+    let queued = json!({ "type": "queued_command", "prompt": "And the text", "commandMode": "prompt" });
+    chat.push(
+        json!({ "type": "attachment", "uuid": "u9", "parentUuid": "u8", "timestamp": at(9), "attachment": queued }),
+    );
+    chat.push(with(line("user", 10, None, said("For the helper")), "isSidechain", json!(true)));
+    chat.push(with(
+        line("user", 11, Some(9), said("Summary of Make the button blue")),
+        "isCompactSummary",
+        json!(true),
+    ));
+    chat.push(line("user", 12, Some(11), said("[Request interrupted by user]")));
+    chat.push(line("user", 13, Some(12), json!("Now red")));
+    let mut bytes = text(&chat);
+    let file = home.put("claude/projects/C--work-shop/a.jsonl", &bytes);
+    let all = ["Make the button blue", "And the text", "Now red"];
+    assert_eq!(told_claude(&file).unwrap(), all);
+    bytes.extend(&text(&[line("user", 14, Some(13), json!("Never saved"))])[..60]);
+    fs::write(&file, bytes).unwrap();
+    assert_eq!(told_claude(&file).unwrap(), all);
+    assert_eq!(told_claude(&home.0.path().join("none.jsonl")), None);
+
+    let codex = home.0.path().join("codex");
+    assert_eq!(told_codex(&codex, TWO), None);
+    for events in [true, false] {
+        home.codex(TWO, &codex_chat(events));
+        assert_eq!(told_codex(&codex, TWO).unwrap(), ["Change it"]);
+    }
+    assert_eq!(told_codex(&codex, ONE), None);
+    assert_eq!(told_codex(&codex, ""), None);
+    let user = |s, t: &str| codex_line("event_msg", s, json!({ "type": "user_message", "message": t }));
+    let back = codex_line("event_msg", 3, json!({ "type": "thread_rolled_back", "num_turns": 1 }));
+    home.codex(TWO, &[meta(TWO), user(1, "First"), user(2, "Wrong"), back, user(4, "Right")]);
+    assert_eq!(told_codex(&codex, TWO).unwrap(), ["First", "Right"]);
+}
+
 #[test]
 fn what_does_not_come_along_is_counted() {
     let home = Home::new();

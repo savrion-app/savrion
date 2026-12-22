@@ -81,6 +81,12 @@ impl Memory {
     }
 }
 
+/// What it still knows of a chat after the engine ended.
+pub(crate) fn told(session: &str) -> Option<Vec<String>> {
+    let dir = PathBuf::from(std::env::var_os("SAVRION_FAKE_MEMORY")?);
+    serde_json::from_slice(&std::fs::read(dir.join(format!("{session}.json"))).ok()?).ok()
+}
+
 impl Fake {
     pub(super) fn tell_place(&self) {
         if let Some(at) = self.memory.place() {

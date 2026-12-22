@@ -379,6 +379,31 @@ fn untagged(text: &str) -> String {
     out
 }
 
+/// Every message of the user that this agent has in its own file of a chat, read from the disk. `env` says whose folder it is,
+/// see `account_env`. None: this agent has no such file that we know of, or it isn't there.
+pub fn told(kind: AgentKind, env: &[(String, String)], session: &str) -> Option<Vec<String>> {
+    match kind {
+        AgentKind::Claude => claude::told(env, session),
+        AgentKind::Codex => {
+            let own = env
+                .iter()
+                .find(|(k, _)| k == "CODEX_HOME")
+                .map(|(_, v)| PathBuf::from(v));
+            let set = || {
+                std::env::var_os("CODEX_HOME")
+                    .filter(|v| !v.is_empty())
+                    .map(PathBuf::from)
+            };
+            let folder = own
+                .or_else(set)
+                .unwrap_or_else(|| claude::home().join(".codex"));
+            old::told_codex(&folder, session)
+        }
+        AgentKind::Fake => fake::told(session),
+        _ => None,
+    }
+}
+
 /// Told with the next message to an agent that was ended before it saved what it said. Nothing if it lacks nothing.
 fn unsaved_note(said: &[String], known: impl Fn(&str) -> bool) -> Option<String> {
     let lost: Vec<&str> = said

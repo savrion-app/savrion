@@ -147,6 +147,71 @@ fn what_somebody_else_wrote_is_never_lost_without_a_word() {
     assert_eq!(fs::read(&file).unwrap(), b"again\r\n");
 }
 
+/// Another program puts its own file there while the new text goes to the disk: after the look, before the swap.
+#[test]
+fn a_file_that_is_replaced_during_the_save_stays() {
+    let t = two();
+    let (file, new) = (t.top.join("src/a.txt"), t.top.join("src/new"));
+    let at = spot(&t.top, "src/a.txt").unwrap();
+    let was = read(&at).unwrap();
+    // As an editor or an agent does it, also while the old one is open here.
+    fs::write(&new, "theirs").unwrap();
+    fs::rename(&new, &file).unwrap();
+    let _ = swap(&at, b"mine", was);
+    assert_eq!(fs::read(&file).unwrap(), b"theirs");
+    // Nothing of the way there is left.
+    assert_eq!(fs::read_dir(t.top.join("src")).unwrap().count(), 2);
+}
+
+/// And then you see both, as with every other change.
+#[test]
+fn what_came_during_the_save_is_shown() {
+    let t = two();
+    let file = t.top.join("src/a.txt");
+    let at = spot(&t.top, "src/a.txt").unwrap();
+    let now = |r: Result<Reply, Problem>| match r.unwrap() {
+        Reply::Differs { now } => now.map(|f| f.text),
+        other => panic!("{other:?}"),
+    };
+    let was = read(&at).unwrap();
+    fs::write(t.top.join("new"), "theirs").unwrap();
+    fs::rename(t.top.join("new"), &file).unwrap();
+    assert_eq!(now(put(&at, b"mine", was)).as_deref(), Some("theirs"));
+    // Deleted, and made where there was nothing.
+    let was = read(&at).unwrap();
+    fs::rename(&file, t.top.join("src/b.txt")).unwrap();
+    assert_eq!(now(put(&at, b"mine", was)), None);
+    assert!(!file.exists());
+    fs::write(&file, "new").unwrap();
+    assert_eq!(now(put(&at, b"mine", None)).as_deref(), Some("new"));
+    // Nothing came in between.
+    let was = read(&at).unwrap();
+    state(put(&at, b"mine", was));
+    assert_eq!(fs::read(&file).unwrap(), b"mine");
+}
+
+/// The file went with its whole folder. It says so, and only then a save makes the folders again.
+#[test]
+fn a_file_can_be_saved_again_when_its_whole_folder_is_gone() {
+    let t = two();
+    fs::write(t.top.join("src/deep/b.txt"), "b\n").unwrap();
+    let f = open(&t.top, "src/deep/b.txt").unwrap();
+    fs::remove_dir_all(t.top.join("src")).unwrap();
+    assert_eq!(open(&t.top, "src/deep/b.txt").unwrap_err().text, GONE);
+    let gone = write(&t.top, "src/deep/b.txt", "mine\n", f.form, Some(&f.state));
+    assert_eq!(gone.unwrap(), Reply::Differs { now: None });
+    assert!(!t.top.join("src").exists(), "not without a choice");
+    let s = state(write(&t.top, "src/deep/b.txt", "mine\n", f.form, None));
+    assert_eq!(fs::read(t.top.join("src/deep/b.txt")).unwrap(), b"mine\n");
+    assert_eq!(open(&t.top, "src/deep/b.txt").unwrap().state, s);
+    // A link in the place of the folder leads away, so nothing is made behind it.
+    fs::remove_dir_all(t.top.join("src")).unwrap();
+    computer::link_folder(&t.top.join("src"), &t.away).unwrap();
+    assert_ne!(open(&t.top, "src/deep/b.txt").unwrap_err().text, GONE);
+    assert!(write(&t.top, "src/deep/b.txt", "mine\n", f.form, None).is_err());
+    assert_eq!(all(&t.away), [("a.txt".to_string(), b"away".to_vec())]);
+}
+
 /// Each way out that we know, through every call. Afterwards both folders are exactly as they were.
 #[test]
 fn no_path_leads_out() {
@@ -172,6 +237,15 @@ fn no_path_leads_out() {
         "out",
         "out/a.txt",
         "out/new.txt",
+        "out/new/a.txt",
+        "within/new/a.txt",
+        "git/new/a",
+        ".git/new/a",
+        "../new/a.txt",
+        "../away/new/a.txt",
+        "src/../../new/a.txt",
+        "src/a.txt/new/a.txt",
+        "new/../../away/b.txt",
         "within/a.txt",
         "git/config",
         ".git",
@@ -221,6 +295,9 @@ fn no_path_leads_out() {
             "src/<a>",
             "src/\"a\"",
             "SRC/new.txt",
+            "SRC/new/a.txt",
+            "new/nul/a.txt",
+            "new./a.txt",
             "PRN/a.txt",
         ]);
     }

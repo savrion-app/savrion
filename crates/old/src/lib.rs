@@ -231,6 +231,17 @@ pub fn read(agent: AgentKind, file: &Path, cwd: &str, keep: Keep) -> std::io::Re
     }
 }
 
+/// Every message of the user in this file of Claude, in order. None: it can't be read.
+pub fn told_claude(file: &Path) -> Option<Vec<String>> {
+    claude::told(file).ok()
+}
+
+/// The same for a chat in this folder of Codex. None: also when that chat isn't there.
+pub fn told_codex(codex: &Path, session: &str) -> Option<Vec<String>> {
+    let file = text::is_session(session).then(|| codex::file_of(codex, session))??;
+    codex::told(&file).ok()
+}
+
 /// The size and the moment of the last change.
 pub fn stamp(file: &Path) -> Option<(u64, u64)> {
     let m = fs::metadata(file).ok().filter(|m| m.is_file())?;

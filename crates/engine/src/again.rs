@@ -1,7 +1,8 @@
 //! Work that a restart of Savrion cut off goes on by itself, if the user switched that on. Off until then.
 //!
-//! Two things have to hold. Nothing the user said is given to the agent twice: only a turn whose message the agent surely
-//! has goes on, with "continue where you stopped", and the rest waits as before. And work that breaks Savrion each time
+//! Two things have to hold. Nothing the user said is given to the agent twice, or lost: only a turn whose message is in the
+//! agent's own file of the chat goes on, with "continue where you stopped", and the rest waits as before. That an agent said
+//! it has the message isn't enough, because it can end before it saved it. And work that breaks Savrion each time
 //! doesn't start over forever: each time is written down on the disk before the agent starts, and work that is cut off
 //! again soon after waits for the user.
 
@@ -114,13 +115,13 @@ impl Again {
         // An automation goes on with its own task: see auto/tick.rs. And what was started on another computer or in the
         // cloud can still be at it there, so the user looks first.
         let elsewhere = task.spot.is_some();
-        if !self.is_on() || elsewhere || !sure(task, extra) || e.auto.works_on(&task.id) {
+        if !self.is_on() || elsewhere || !settled(task, extra) || e.auto.works_on(&task.id) {
+            return Then::Waits;
+        }
+        if lock(&self.kept).stopped.get(&task.id) == Some(&cut.turn) || !has_it(e, task, extra) {
             return Then::Waits;
         }
         let mut kept = lock(&self.kept);
-        if kept.stopped.get(&task.id) == Some(&cut.turn) {
-            return Then::Waits;
-        }
         let Some(went) = Went::after(kept.went.get(&task.id), &task.chat, cut) else {
             return Then::Enough;
         };
@@ -135,10 +136,18 @@ impl Again {
         Then::Goes
     }
 
-    /// The user pressed Stop in this turn. Savrion can end before the agent did.
+    /// The user pressed Stop in this turn, or before it began. Savrion can end before the agent did.
     pub fn stopped(&self, task: &Id, turn: u32) {
         let mut kept = lock(&self.kept);
         if kept.on && kept.stopped.insert(task.clone(), turn) != Some(turn) {
+            let _ = self.save(&kept);
+        }
+    }
+
+    /// Something new goes to the agent, so an earlier Stop isn't about the turn that comes.
+    pub fn begins(&self, task: &Id) {
+        let mut kept = lock(&self.kept);
+        if kept.stopped.remove(task).is_some() {
             let _ = self.save(&kept);
         }
     }
@@ -161,8 +170,42 @@ impl Again {
     }
 }
 
-/// The agent has its own chat with the message in it, and nothing about this task waits for the user.
-fn sure(task: &Task, extra: &Extra) -> bool {
+/// The newest message of the user is in the agent's own file of this chat. An agent whose file we can't read says nothing, and
+/// then the user decides.
+fn has_it(e: &Engine, task: &Task, extra: &Extra) -> bool {
+    let account = e.accounts.find(task.agent, &task.account);
+    let (Some(session), Ok(account)) = (&extra.session, account) else {
+        return false;
+    };
+    let env = account.map_or(vec![], |a| agents::account_env(a.agent, &a.folder));
+    let its = agents::told(e.plays(task.agent), &env, session);
+    let (Some(its), Ok((events, _))) = (its, e.store.read(&task.chat, None, u32::MAX)) else {
+        return false;
+    };
+    let said = events.iter().filter_map(|e| match &e.body {
+        Body::User { text, .. } => Some(text.as_str()),
+        _ => None,
+    });
+    has_newest(&said.collect::<Vec<_>>(), &its)
+}
+
+/// `said`: what is in our chat. `its`: what the agent saved. Something of ours can stand around it there, such as the user's
+/// own rules. The same words can have been said before, so the agent needs them as often as they are in our chat.
+fn has_newest(said: &[&str], its: &[String]) -> bool {
+    let plain = |t: &str| {
+        // Codex gets one after a `$`, see `input` in codex.rs.
+        let t = t.replace("\r\n", "\n").replace('\u{2060}', "");
+        format!("\n{}\n", t.trim())
+    };
+    let Some(newest) = said.last().map(|t| plain(t)).filter(|t| t.trim() != "") else {
+        return false;
+    };
+    let ours = said.iter().filter(|t| plain(t).contains(&newest)).count();
+    its.iter().filter(|t| plain(t).contains(&newest)).count() >= ours
+}
+
+/// The agent has its own chat, and nothing about this task waits for the user.
+fn settled(task: &Task, extra: &Extra) -> bool {
     extra.session.is_some()
         && !extra.is_old()
         && extra.removing.is_empty()
@@ -204,6 +247,49 @@ mod tests {
         let cut = Cut { turn: 9, ms, said };
         let other = Went::after(Some(&three), &"d".into(), &cut);
         assert_eq!(other.unwrap().times, 1);
+    }
+
+    #[test]
+    fn a_message_counts_only_when_the_agent_saved_it() {
+        let has = |said: &[&str], its: &[&str]| {
+            let its: Vec<String> = its.iter().map(|t| t.to_string()).collect();
+            has_newest(said, &its)
+        };
+        assert!(has(&["fix it"], &["fix it"]));
+        assert!(!has(&["fix it"], &[]));
+        assert!(!has(&["fix it", "and the test"], &["fix it"]));
+        assert!(has(
+            &["fix it", "and the test"],
+            &["fix it", "and the test"]
+        ));
+        // The user's rules in front, what is quoted after it, other line ends, and the sign for Codex.
+        let whole = "The user's message:\nfirst $\u{2060}HOME\nthen b\n\nquoted";
+        assert!(has(&["first $HOME\r\nthen b "], &[whole]));
+        // Only a part of a line isn't it.
+        assert!(!has(&["yes"], &["yes, but not now"]));
+        // The same words again: the agent has the first ones, and then the last ones too.
+        assert!(!has(&["go on", "stop", "go on"], &["go on", "stop"]));
+        assert!(has(
+            &["go on", "stop", "go on"],
+            &["go on", "stop", "go on"]
+        ));
+        // After a move the new agent has the old words in one message.
+        assert!(!has(&["yes", "b", "yes"], &["This was said:\nyes\n\nb"]));
+        // Only a picture, or nothing at all.
+        assert!(!has(&[" "], &["fix it"]));
+        assert!(!has(&[], &["fix it"]));
+    }
+
+    #[test]
+    fn a_stop_is_forgotten_when_something_new_goes_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let again = Again::open(tmp.path());
+        again.set(true).unwrap();
+        again.stopped(&"t".into(), 3);
+        again.stopped(&"other".into(), 1);
+        again.begins(&"t".into());
+        let kept = lock(&Again::open(tmp.path()).kept).stopped.clone();
+        assert_eq!(kept.keys().collect::<Vec<_>>(), ["other"]);
     }
 
     #[test]
