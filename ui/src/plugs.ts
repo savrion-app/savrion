@@ -65,6 +65,12 @@ export const sources = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.ma
 export const shortSources = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.map(shortFrom)))]
 /// The engine says "tool server" in a few texts; this screen says MCP server.
 export const mcp = (s: string) => s.replace(/\btool servers?\b/g, (w) => (w.endsWith('s') ? 'MCP servers' : 'MCP server'))
+/// Why it doesn't work, with the name of the program it starts with: that is what you can install. The engine can't tell a
+/// missing program from a file that the program itself misses, so this says no more than that.
+export const whyNot = (why: string, runs?: string | null) => {
+  const m = runs && !/^https?:/.test(runs) ? /^"([^"]+)"|^(\S+)/.exec(runs) : null, p = (m?.[1] ?? m?.[2])?.split(/[\\/]/).at(-1)
+  return p && /^Its program isn.t on this computer/.test(why) ? `Something it needs isn’t on this computer. Is ${p} installed?` : why
+}
 export const runsOf = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.flatMap((o) => (o.runs ? [o.runs] : []))))]
 export const namesOf = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.flatMap((o) => o.names)))]
 /// Whether it's on for one agent, and why not.

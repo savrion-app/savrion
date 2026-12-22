@@ -99,7 +99,7 @@ function Attention({ it, act }: { it: m.Item; act: Act }) {
     <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
       <PlugIcon kind={it.kind} name={it.name} runs={m.runsOf(it)} z={36} bare />
       <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span>{' '}<span className="pl-st">{busy ? <><Mark s="work" />{' '}Checking</> : <><Mark s={is === 'failed' ? 'fail' : 'warn'} />{' '}{m.words[is]}</>}</span></b>
-        {' '}<small title={(s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'With your account at Claude' : `Type ${shown(s.how)} in a terminal`) : '') + (o?.seen ? ` · ${seenAt(o.seen.at)}` : '')}>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'With your account at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
+        {' '}<small title={(s?.is === 'failed' ? shownName(m.whyNot(s.why, o?.runs)) : s?.is === 'sign_in' ? (o?.stuck ? 'With your account at Claude' : `Type ${shown(s.how)} in a terminal`) : '') + (o?.seen ? ` · ${seenAt(o.seen.at)}` : '')}>{s?.is === 'failed' ? shownName(m.whyNot(s.why, o?.runs)) : s?.is === 'sign_in' ? (o?.stuck ? 'With your account at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
     </button>
     <span className="pl-card-r">
       {s?.is === 'sign_in' ? o?.stuck ? busy ? null : <SignIn it={it} act={act} h={28} /> : <B h={28} icon="copy" onClick={() => copy(s.how)}>Copy</B> : <B h={28} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check again'}</B>}
@@ -113,7 +113,7 @@ function Group({ k, list, act, all, more, total }: { k: PlugKind; list: m.Item[]
   const sorted = [...list.filter((x) => !m.unused(x)), ...list.filter(m.unused)], few = all || act.q || sorted.length <= FEW + 2 ? sorted : sorted.slice(0, FEW)
   const servers = list.filter((x) => x.kind === 'server' && m.switchable(x).length && m.itemOn(x) && x.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')))
   return <section className="pl-g" aria-label={m.kindWord[k][1]}>
-    <div className="pl-gh"><h2 title={notes[k]}>{m.kindWord[k][1]}<small title={total > list.length ? `${total - list.length} more under Needs attention` : undefined}>{total}</small></h2>
+    <div className="pl-gh"><h2 title={notes[k]}>{m.kindWord[k][1]}<small>{total}{total > list.length && `, ${total - list.length} above`}</small></h2>
       {k === 'server' && <B k="gho" h={26} icon="refresh-cw" off={!servers.length || act.busy.size > 0} title="Starts each MCP server for a moment to see if it works" onClick={() => act.check(servers)}>{act.busy.size ? 'Checking' : 'Check all'}</B>}</div>
     <div role="list" aria-label={m.kindWord[k][1]}>{few.map((it, i) => <Row key={it.key} it={it} act={act} i={i} />)}</div>
     {few.length < sorted.length && <B k="gho" h={28} className="pl-more" icon="chevron-right" onClick={more}>{sorted.length - few.length} more {m.kindWord[k][2]}</B>}
@@ -218,7 +218,7 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
       {primary && <span className="pl-do">{primary}</span>}
     </header>
     <Failed f={act.failed.get(it.key)} name={name} />
-    {problem && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.words[problem.s.is]}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(problem.s.why) : problem.o.stuck ? 'It opens your connections on claude.ai. Come back here when you’re done.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
+    {problem && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.words[problem.s.is]}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(m.whyNot(problem.s.why, problem.o.runs)) : problem.o.stuck ? 'It opens your connections on claude.ai. Come back here when you’re done.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
       {problem.s.is === 'sign_in' && problem.o.stuck && <SignIn it={it} act={act} k="gho" />}{problem.s.is === 'sign_in' && !problem.o.stuck ? <B k="gho" icon="copy" onClick={() => copy((problem.s as { how: string }).how)}>Copy the command</B> : <B k="gho" icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B>}</div>}
 
     {canDo && <Sec t="What it can do">
