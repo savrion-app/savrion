@@ -13,9 +13,11 @@ export type Dictation = {
 /// Why a model didn't come.
 export type Missed = 'away' | 'broken' | 'wrong' | 'room' | 'save'
 export type DictationDo = { do: 'state' | 'stop' | 'mic' | 'settings' | 'end' | 'cancel' } | { do: 'get' | 'remove'; id: string }
-export type Dictated = { is: 'ready' | 'done' } | { is: 'words'; text: string } | { is: 'failed'; why: 'model' | 'memory' | 'broken' }
+export type Dictated = { is: 'ready' | 'done' } | { is: 'words'; text: string } | { is: 'failed'; why: Ended }
+/// `elsewhere`: you began to speak in another window. `removed`: the model was.
+export type Ended = 'model' | 'memory' | 'broken' | 'elsewhere' | 'removed'
 
-export type Why = 'denied' | 'none' | 'busy' | 'silent' | 'model' | 'memory' | 'broken'
+export type Why = 'denied' | 'none' | 'busy' | 'silent' | Ended
 export type Phase = { is: 'setup' | 'starting' | 'writing' } | { is: 'listening'; /** When it began. */ from: number } | { is: 'trouble'; why: Why; /** Some words did come. */ some: boolean }
 
 // ---------- languages and models
@@ -58,6 +60,8 @@ export function trouble(why: Why, some: boolean, settings: boolean): { text: str
     case 'silent': return { text: 'No words heard. Is the right microphone on?', do: 'again' }
     case 'model': return { text: 'The speech model can’t be read. Download it again.' + kept, do: 'get' }
     case 'memory': return { text: 'Too little memory is free to write this down. Close a program and try again.' + kept, do: 'again' }
+    case 'elsewhere': return { text: 'You began to speak in another window, so Savrion stopped listening here.' + kept, do: 'again' }
+    case 'removed': return { text: 'The speech model was removed, so Savrion stopped listening.' + kept, do: 'get' }
     case 'broken': return { text: 'Writing it down stopped halfway.' + kept, do: 'again' }
   }
 }
@@ -160,8 +164,10 @@ export async function start() {
   // The program reads its model while you already speak. What you say meanwhile waits here, in order.
   let way: Promise<unknown> = l.listen(modelFor(c), c.language, (h) => { if (mine === turn) heard(h) })
   way.catch((e) => { if (mine === turn) fail(e === 'model' || e === 'memory' ? e : 'broken') })
+  // Nobody takes the sound anymore. The microphone closes now; why it is may still be on its way.
+  const lost = () => { if (mine !== turn) return; shut(); setTimeout(() => { if (mine === turn) fail('broken') }, 200) }
   let parts: Int16Array[] = []
-  const send = () => { if (!parts.length) return; const p = joined(parts); parts = []; way = way.then(() => l.sound?.(p)); way.catch(() => {}) }
+  const send = () => { if (!parts.length) return; const p = joined(parts); parts = []; way = way.then(() => l.sound?.(p)); way.catch(lost) }
   const node = new AudioWorkletNode(sound, 'listen', { channelCount: 1, channelCountMode: 'explicit' })
   node.port.onmessage = ({ data }: MessageEvent<{ part: Int16Array; loud: number }>) => {
     if (mine !== turn || talk.phase.is === 'writing') return

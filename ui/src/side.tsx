@@ -61,17 +61,18 @@ function useLines(now: Id | null): Line[] {
   const at = Date.now(), cutoff = earlierCutoff(at)
   // What starts to work or asks something comes out from under Older, so that list is made again then too.
   let stamp = '', off = 0, ups = ''; const old = new Set<Id>(); for (const t of w.tasks.values()) if (t.deleted) stamp += 'x'; else if (shelved(t)) { off++; stamp += 'y' } else if (t.put.pinned) stamp += 'z'; else if (away(t, now, at, cutoff)) { old.add(t.id); stamp += t.id + ' ' } else if (up(t)) ups += t.id + ' '
-  const groups = useMemo(() => {
-    const all = new Map<Id, Task[]>([...w.projects.keys(), CHATS, EARLIER, PINS].map((id) => [id, []]))
-    for (const t of w.tasks.values()) if (!t.deleted && !shelved(t)) all.get(t.put.pinned ? PINS : old.has(t.id) ? EARLIER : groupOf(t))?.push(t)
-    for (const l of all.values()) l.sort(byTop)
-    return all
-  }, [w.projects, w.tasks, sWorld.v, w.tasks.size, stamp])
+  const groups = useMemo(() => groupsOf(w, old), [w.projects, w.tasks, sWorld.v, w.tasks.size, stamp])
   // Switching between expanded groups only changes the highlight. Keep the rows and their height offsets.
   const active = now ? w.tasks.get(now) : null
   const mine = active && !active.put.pinned && !old.has(active.id) ? groups.get(groupOf(active)) : undefined, deep = !!mine && mine.length >= MOST + FEWEST && !folds.all.has(OLDER + groupOf(active!)) && mine.indexOf(active!) >= MOST
   const reveal = active && !active.put.pinned && (deep || folds.all.has(old.has(active.id) ? EARLIER : groupOf(active))) ? active.id : null
   return useMemo(() => sidebarLines(w, groups, off, reveal), [groups, off, reveal, sFolds.v, ups])
+}
+function groupsOf(w: typeof world, old: Set<Id>) {
+  const all = new Map<Id, Task[]>([...w.projects.keys(), CHATS, EARLIER, PINS].map((id) => [id, []]))
+  for (const t of w.tasks.values()) if (!t.deleted && !shelved(t)) all.get(t.put.pinned ? PINS : old.has(t.id) ? EARLIER : groupOf(t))?.push(t)
+  for (const l of all.values()) l.sort(byTop)
+  return all
 }
 function sidebarLines(w: typeof world, groups: Map<Id, Task[]>, off: number, now: Id | null): Line[] {
   // A project with only tasks from earlier isn't empty, it's calm. Then it says nothing.
@@ -121,6 +122,13 @@ function sidebarLines(w: typeof world, groups: Map<Id, Task[]>, off: number, now
 const nested = (c: TaskClash) => !folds.all.has(c.project) && c.tasks.filter((id) => { const t = world.tasks.get(id); return t && !t.deleted && !shelved(t) && !t.put.pinned && groupOf(t) === c.project }).length > 1
 
 type Do = { open: (e: Click, id: Id) => void; menu: (items: MenuItem[] | (() => Promise<MenuItem[]>), e: Click, label?: string) => void; task: (id: Id, e: Click) => void; project: (p: Project, e: Click) => void }
+/// The chats in the order of the list, also when the sidebar is hidden or shows the projects, so it's made when a key asks for it.
+chosen.order = () => {
+  const v = view(), now = 'task' in v ? v.task : null, at = Date.now(), cutoff = earlierCutoff(at), old = new Set<Id>()
+  for (const t of world.tasks.values()) if (!t.deleted && !shelved(t) && !t.put.pinned && away(t, now, at, cutoff)) old.add(t.id)
+  return sidebarLines(world, groupsOf(world, old), 0, now).flatMap((l) => (l.k === 'task' ? [l.t] : []))
+}
+
 /// What its agent started and that still runs, such as a website.
 const goesOn = (t: Task) => { const on = t.programs?.filter((p) => p.state === 'running') ?? []; return on.length ? `Running: ${on.map((p) => p.name).join(', ')}` : '' }
 const Item = memo(({ id, tab, sel, draft, sub, it }: { id: Id; tab: boolean; sel: boolean; draft: boolean; sub?: boolean; tick: number; it: Do }) => {

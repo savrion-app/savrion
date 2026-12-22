@@ -60,14 +60,16 @@ jobs:
           umask 077
           stage=$(mktemp -d)
           cargo build --release --locked -j 4 -p engine -p savrion
-          cargo metadata --offline --locked --format-version 1 \
+          node packaging/speech.mjs build
+          cargo metadata --offline --locked --format-version 1 --features dictation/speech \
             --filter-platform x86_64-unknown-linux-gnu > "$stage/metadata.json"
           python3 -I -B -S packaging/linux/package.py target/release "$stage/metadata.json" "$stage/Savrion"
           desktop-file-validate "$stage/Savrion/dev.savrion.desktop"
-          for bin in savrion savrion-engine; do
+          for bin in savrion savrion-engine savrion-dictation; do
             test -x "$stage/Savrion/$bin"
             cmp "target/release/$bin" "$stage/Savrion/$bin"
           done
+          node packaging/speech.mjs check "$stage/Savrion/savrion-dictation"
           echo "LINUX_APP=$stage/Savrion" >> "$GITHUB_ENV"
       # A virtual X screen on the disposable runner, so nothing shows anywhere.
       - name: Start the packaged desktop on a virtual screen with a pretend agent

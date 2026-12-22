@@ -119,14 +119,17 @@ export function NameBox({ t, r, style }: { t: Tree; r: Row; style: React.CSSProp
 
 // ---------- the menu, dragging and questions
 
-/// `l`: the rows it's about, without what is deleted already.
-export function workItems(t: Tree, task: Task, r: Row, l: Row[]): MenuItem[] {
-  if (!canWork(task) || r.gone || r.link || !l.length) return []
-  const paths = l.filter((x) => !x.gone && !x.link).map((x) => x.path), one = l.length === 1
-  return [null, ...(one && r.folder && !t.changed ? [{ t: 'New file', icon: 'plus', do: () => beginNew(t, r.path, 'file') }, { t: 'New folder', icon: 'folder', do: () => beginNew(t, r.path, 'folder') }] as const : []),
-    ...(one && !secret(r.path) && !t.changed ? [{ t: 'Rename', icon: 'pencil', r: 'F2', do: () => beginRename(t, r.path) } as const] : []),
-    { t: one ? 'Move to a folder' : `Move ${l.length} to a folder`, icon: 'arrow-right', do: () => { void t.index(); asking(t.task, { is: 'move', paths }) } },
-    { t: one ? 'Delete' : `Delete ${l.length}`, icon: 'trash', r: 'Del', red: true, do: () => void removeFiles(t, paths) }]
+/// What of these can be moved or deleted. `changed`: only what changed is in view. A folder has more in it than you see
+/// there, so it stays.
+export const loose = (l: Row[], changed: boolean) => l.filter((x) => !x.gone && !x.link && !(changed && x.folder)).map((x) => x.path)
+/// `l`: the rows it's about.
+export function workItems(t: Tree, task: Task, r: Row, l: Row[], changed: boolean): MenuItem[] {
+  const paths = loose(l, changed), one = l.length === 1
+  if (!canWork(task) || r.gone || r.link || !paths.length) return []
+  return [null, ...(one && r.folder ? [{ t: 'New file', icon: 'plus', do: () => beginNew(t, r.path, 'file') }, { t: 'New folder', icon: 'folder', do: () => beginNew(t, r.path, 'folder') }] as const : []),
+    ...(one && !secret(r.path) && !changed ? [{ t: 'Rename', icon: 'pencil', r: 'F2', do: () => beginRename(t, r.path) } as const] : []),
+    { t: one ? 'Move to a folder' : `Move ${paths.length} to a folder`, icon: 'arrow-right', do: () => { void t.index(); asking(t.task, { is: 'move', paths }) } },
+    { t: one ? 'Delete' : `Delete ${paths.length}`, icon: 'trash', r: 'Del', red: true, do: () => void removeFiles(t, paths) }]
 }
 export const newItems = (t: Tree, folder: string): MenuItem[] => [{ t: 'New file', icon: 'plus', do: () => beginNew(t, folder, 'file') }, { t: 'New folder', icon: 'folder', do: () => beginNew(t, folder, 'folder') }]
 

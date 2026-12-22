@@ -58,6 +58,14 @@ await withEdge(async (p) => {
     assert.equal(await box(), 'First this. Make the buttons on the start page larger. Then that.'); assert.ok(await p.run(() => window.heardBytes > 16_000), 'the sound went to the program')
     await p.run(() => document.execCommand('undo')); assert.equal(await box(), 'First this.  Then that.', 'Ctrl Z takes the words back')
   })
+  await test('words that arrive leave the cursor where you type by now', async () => {
+    await speaking(); await until(p, `document.querySelector('.dct-w')`, 'the bars'); await p.run(() => { const b = document.querySelector('.box textarea'); b.focus() }); await p.type('First this.  Then that.'); await p.run(() => document.querySelector('.box textarea').setSelectionRange(12, 12))
+    await p.key('Enter'); await p.run(() => { const i = document.createElement('input'); i.id = 'other'; i.style.cssText = 'position:fixed;top:0;left:0;z-index:99'; i.onblur = () => { window.left = true }; document.body.append(i); i.focus() }); await p.type('ab')
+    await until(p, `document.querySelector('.box textarea').value.includes('Make the buttons')`, 'the words'); await until(p, `!document.querySelector('.dct')`, 'the bar gone'); await wait(100); await p.type('cd')
+    assert.deepEqual(await p.run(() => [document.activeElement.id, document.querySelector('#other').value, !!window.left]), ['other', 'abcd', false]); assert.equal(await box(), 'First this. Make the buttons on the start page larger. Then that.')
+    // The next words go behind them, and Ctrl Z still takes them back.
+    assert.equal(await p.run(() => document.querySelector('.box textarea').selectionEnd), 54); await p.run(() => document.querySelector('.box textarea').focus()); await p.key('z', { ctrl: true }); await wait(100); assert.equal(await box(), 'First this.  Then that.')
+  })
   await test('Esc is Cancel, and the key starts and stops', async () => {
     await speaking(); await until(p, `document.querySelector('.dct-w')`, 'the bars'); await p.key('Escape'); await ready(); await wait(600); assert.equal(await box(), '')
     
@@ -66,7 +74,8 @@ await withEdge(async (p) => {
     await tap(); await until(p, `document.querySelector('.dct-w')`, 'the bars again'); await wait(300); assert.ok(await p.run(() => !!document.querySelector('.dct-w')), 'still listening'); await tap(); await until(p, `document.querySelector('.box textarea').value.startsWith('Make the buttons')`, 'the words')
   })
   for (const [state, text] of [['denied', 'may not use the microphone'], ['none', 'No microphone found'], ['busy', 'Another program may be using it']]) await test(`a microphone that stays closed says why: ${state}`, async () => {
-    await speaking(`&dct=${state}`); await until(p, has(text), text); await shot(state)
+    // The words for a screen reader come first, and Escape is for the bar.
+    await speaking(`&dct=${state}`); await until(p, `document.querySelector('.dct-bad')?.innerText.includes(${JSON.stringify(text)})`, text); await shot(state)
     if (state === 'denied') { await named('.dct', 'Open settings'); assert.deepEqual(await p.run(() => window.opened), ['microphone']) }
     await p.key('Escape'); await ready()
   })

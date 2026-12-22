@@ -225,7 +225,14 @@ fn main() {
     let builder = mac_menu::install(builder);
     builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        // On Windows it reaches frames as well (see `SNAP`), so what knows the way to our commands leaves them out by itself.
+        .invoke_system(include_str!(concat!(env!("OUT_DIR"), "/ipc.js")))
+        // Its script would take the click on a link of a web page before see/page.js does. The page and `on_new_window` open links.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .manage(link::Link::new())
         .manage(shell::Later::default())
         .manage(icon::Icons::new(&data))
@@ -251,6 +258,7 @@ fn main() {
             save_picture,
             see::see_file,
             see::see_page,
+            save_text,
             data_folder,
             clock::clock_hours,
             starts_with_windows,
@@ -526,7 +534,9 @@ fn open(
 
 /// Tells the window where the maximise button of the page is, and shows the mouse on it, because the window covers it
 /// to get the snap layouts of Windows. `data-snap` marks the button; without it, the middle one of the window buttons.
+/// WebView2 gives a start script to every frame too, whatever Tauri is asked for (wry 0.58). A web page in one has no say in this.
 const SNAP: &str = r#"(() => {
+  if (window !== window.top) return
   const find = () => document.querySelector('[data-snap]') ?? document.querySelector('.wins > .win:nth-child(2)')
   let last = '', queued = false
   const look = () => {
@@ -639,6 +649,45 @@ async fn save_picture(
     tauri::async_runtime::spawn_blocking(save)
         .await
         .unwrap_or_else(|e| Err(no("The picture couldn't be saved.", Some(e.to_string()))))
+}
+
+/// Save as for a text that the page made, such as a whole chat. Where it goes is only what the user picks in the dialog of the
+/// system, which also asks before it replaces a file. `name`: what the dialog starts with. Gives the name it got; null when
+/// they cancel.
+#[tauri::command]
+async fn save_text(
+    name: String,
+    text: String,
+    window: WebviewWindow,
+) -> Result<Option<String>, protocol::Problem> {
+    use tauri_plugin_dialog::DialogExt;
+    let no = |text: &str, detail: Option<String>| protocol::Problem {
+        kind: protocol::ProblemKind::Other,
+        text: text.into(),
+        detail,
+    };
+    let save = move || {
+        // Only a name: a path here would open the dialog in a folder that the page chose.
+        let name = files::only_name(&name);
+        if let Some(seen) = seam(&format!("save {name}")) {
+            return seen.map(|()| Some(name));
+        }
+        let dialog = window.app_handle().dialog().file().set_parent(&window);
+        let to = dialog
+            .add_filter("Markdown", &["md"])
+            .set_file_name(&name)
+            .blocking_save_file()
+            .and_then(|p| p.into_path().ok());
+        let Some(to) = to else { return Ok(None) };
+        files::put(text.as_bytes(), &to).map_err(|e| {
+            let text = "Savrion can't save it there. Is the file open in another program?";
+            no(text, Some(e.to_string()))
+        })?;
+        Ok(to.file_name().map(|n| n.to_string_lossy().into_owned()))
+    };
+    tauri::async_runtime::spawn_blocking(save)
+        .await
+        .unwrap_or_else(|e| Err(no("The file couldn't be saved.", Some(e.to_string()))))
 }
 
 #[tauri::command]

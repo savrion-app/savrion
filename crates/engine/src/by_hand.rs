@@ -188,6 +188,33 @@ fn spot(top: &Path, path: &str) -> Result<Spot, Problem> {
     Ok(Spot { dir, path })
 }
 
+/// A folder on the way to this place isn't there. One that is there and may not be used, such as a link, doesn't count.
+fn no_folder(top: &Path, path: &str) -> Result<bool, Problem> {
+    if let Some(why) = path.split('/').find_map(bad_name) {
+        return Err(problem(why, Some(path.into())));
+    }
+    for (i, _) in path.match_indices('/') {
+        if dir::open(top, &path[..i]).is_none() {
+            let at = spot(top, &path[..i])?;
+            let gone = |e: Error| e.kind() == ErrorKind::NotFound;
+            return Ok(fs::symlink_metadata(&at.path).is_err_and(gone));
+        }
+    }
+    Ok(false)
+}
+
+/// Makes the folders on the way to this place that aren't there.
+fn folders(top: &Path, path: &str) -> Result<(), Problem> {
+    for (i, _) in path.match_indices('/') {
+        if dir::open(top, &path[..i]).is_none() {
+            // The one around it stays open until this one is there.
+            let at = spot(top, &path[..i])?;
+            fs::create_dir(&at.path).map_err(|e| told("make", &e))?;
+        }
+    }
+    Ok(())
+}
+
 fn no_secrets(path: &str) -> Result<(), Problem> {
     match path.split('/').any(git::is_env) {
         true => Err(problem(SECRET, Some(path.into()))),
@@ -348,7 +375,11 @@ const READ_ONLY: &str = "This file is read-only, so it can't be changed here.";
 
 pub fn open(top: &Path, path: &str) -> Result<TextFile, Problem> {
     no_secrets(path)?;
-    let o = read(&spot(top, path)?)?.ok_or_else(|| problem(GONE, Some(path.into())))?;
+    let gone = || problem(GONE, Some(path.into()));
+    if no_folder(top, path)? {
+        return Err(gone());
+    }
+    let o = read(&spot(top, path)?)?.ok_or_else(gone)?;
     if o.meta.permissions().readonly() {
         return Err(problem(READ_ONLY, Some(path.into())));
     }
@@ -363,8 +394,13 @@ pub fn write(
     state: Option<&str>,
 ) -> Result<Reply, Problem> {
     no_secrets(path)?;
-    let at = spot(top, path)?;
-    let was = read(&at)?;
+    let at = match no_folder(top, path)? {
+        // The file went with its whole folder. Only who knows that it's gone puts it there again.
+        true if state.is_some() => return Ok(Reply::Differs { now: None }),
+        true => None,
+        false => Some(spot(top, path)?),
+    };
+    let was = at.as_ref().map(read).transpose()?.flatten();
     let old = was.as_ref().and_then(|o| text::read(&o.bytes));
     let new = text::with_ends(new, old.as_ref().map_or("", |o| &o.0), form.ends);
     let bytes = text::bytes_of(&new, form).map_err(|c| {
@@ -373,12 +409,10 @@ pub fn write(
         );
         problem(&text, None)
     })?;
-    let written = Reply::Written {
-        state: state_of(&bytes),
-    };
     if let Some(o) = &was {
         if o.bytes == bytes {
-            return Ok(written);
+            let state = o.state.clone();
+            return Ok(Reply::Written { state });
         }
         if o.meta.permissions().readonly() {
             return Err(problem(READ_ONLY, Some(path.into())));
@@ -388,12 +422,29 @@ pub fn write(
         let now = was.as_ref().map(as_text).transpose()?;
         return Ok(Reply::Differs { now });
     }
-    swap(&at, &bytes, was).map_err(|e| told("save", &e))?;
-    Ok(written)
+    let at = match at {
+        Some(at) => at,
+        None => {
+            folders(top, path)?;
+            spot(top, path)?
+        }
+    };
+    put(&at, &bytes, was)
 }
 
-/// Puts the whole new file in the place of the old one in one step.
-fn swap(at: &Spot, bytes: &[u8], was: Option<Opened>) -> Io<()> {
+/// `was`: what is there, as it was when it was looked at.
+fn put(at: &Spot, bytes: &[u8], was: Option<Opened>) -> Result<Reply, Problem> {
+    if swap(at, bytes, was).map_err(|e| told("save", &e))? {
+        let state = state_of(bytes);
+        return Ok(Reply::Written { state });
+    }
+    let now = read(at)?.as_ref().map(as_text).transpose()?;
+    Ok(Reply::Differs { now })
+}
+
+/// Puts the whole new file in the place of the old one in one step. False: another program was there in the meantime, and
+/// what that one wrote stays.
+fn swap(at: &Spot, bytes: &[u8], was: Option<Opened>) -> Io<bool> {
     let name = at.path.file_name().unwrap_or_default().to_string_lossy();
     // The same name each time: what a crash left behind goes with the next save.
     let half = at.path.with_file_name(format!(
@@ -404,27 +455,37 @@ fn swap(at: &Spot, bytes: &[u8], was: Option<Opened>) -> Io<()> {
         let _ = fs::remove_file(&half);
     }
     let done = part(&half, bytes, was.as_ref().map(|o| &o.meta)).and_then(|()| match was {
-        None => no_clobber(&half, &at.path),
+        None => match no_clobber(&half, &at.path) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(false),
+            done => done.map(|()| true),
+        },
         Some(o) => {
+            // Putting the new one on the disk takes a while. In that time another program can have put its own file
+            // here, also while the old one is guarded.
+            let same = || match patient(|| fs::read(&at.path)) {
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+                now => now.map(|now| state_of(&now) == o.state),
+            };
+            if !same()? {
+                return Ok(false);
+            }
             // Windows can do this while the old one is still guarded. Not on every kind of drive.
             if fs::rename(&half, &at.path).is_ok() {
-                return Ok(());
+                return Ok(true);
             }
-            let state = o.state;
             drop(o.guard);
-            patient(|| match fs::read(&at.path) {
-                Ok(now) if state_of(&now) == state => fs::rename(&half, &at.path),
-                Ok(_) => Err(Error::other("it changed at this very moment")),
-                Err(e) => Err(e),
+            patient(|| match same()? {
+                true => fs::rename(&half, &at.path).map(|()| true),
+                false => Ok(false),
             })
         }
     });
-    if done.is_err() {
+    if !matches!(done, Ok(true)) {
         let _ = fs::remove_file(&half);
     }
     // The name of a file is in its folder, and that has to be on the disk too.
     #[cfg(unix)]
-    if done.is_ok() {
+    if matches!(done, Ok(true)) {
         let _ = at.dir.sync_all();
     }
     let _ = &at.dir;
@@ -522,11 +583,7 @@ pub fn make(top: &Path, path: &str, folder: bool) -> Result<(), Problem> {
             "Savrion doesn't make files for secrets. You can make this one in your own editor.";
         return Err(problem(text, None));
     }
-    for (i, _) in path.match_indices('/') {
-        if dir::open(top, &path[..i]).is_none() {
-            fs::create_dir(spot(top, &path[..i])?.path).map_err(|e| told("make", &e))?;
-        }
-    }
+    folders(top, path)?;
     let at = spot(top, path)?;
     let done = match folder {
         true => fs::create_dir(&at.path),

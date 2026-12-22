@@ -89,7 +89,7 @@ class Guard(unittest.TestCase):
         self.temp.assert_not_called()
 
     def test_each_required_executable_must_be_present(self):
-        for missing in ('savrion', 'savrion-engine', 'sway', 'swaymsg'):
+        for missing in ('savrion', 'savrion-engine', 'savrion-dictation', 'sway', 'swaymsg'):
             with patch.object(app, 'check_package'), patch.object(Path, 'is_file', return_value=True), \
                     patch.object(os, 'access', side_effect=lambda path, mode: path.name != missing), \
                     self.assertRaises(app.Stop):

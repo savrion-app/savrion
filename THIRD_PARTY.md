@@ -39,7 +39,7 @@ The list covers the default Rust features and the interface lockfile. The option
 
 ### Rust
 
-**In the Windows app: 271**
+**In the Windows app: 274**
 
 | Package | Licence |
 | --- | --- |
@@ -257,6 +257,9 @@ The list covers the default Rust features and the interface lockfile. The option
 | [toml_datetime](https://github.com/toml-rs/toml) 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | [toml_parser](https://github.com/toml-rs/toml) 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
 | [toml_writer](https://github.com/toml-rs/toml) 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 |
+| [transcribe-cpp](https://github.com/handy-computer/transcribe.cpp) 0.6.0 | MIT |
+| [transcribe-cpp-sys](https://github.com/handy-computer/transcribe.cpp) 0.6.0 | MIT |
+| [transcribe-cpp-types](https://github.com/handy-computer/transcribe.cpp) 0.6.0 | MIT |
 | [tray-icon](https://github.com/tauri-apps/tray-icon) 0.27.0 | MIT OR Apache-2.0 |
 | [ts-rs](https://github.com/Aleph-Alpha/ts-rs) 12.0.1 | MIT |
 | [ts-rs-macros](https://github.com/Aleph-Alpha/ts-rs) 12.0.1 | MIT |
@@ -444,7 +447,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [zvariant_derive](https://github.com/z-galaxy/zbus/) 5.15.1 | MIT |
 | [zvariant_utils](https://github.com/z-galaxy/zbus/) 4.2.0 | MIT |
 
-**Only for building and testing: 95**
+**Only for building and testing: 96**
 
 | Package | Licence |
 | --- | --- |
@@ -454,6 +457,7 @@ The list covers the default Rust features and the interface lockfile. The option
 | [cc](https://github.com/rust-lang/cc-rs) 1.14.0 | MIT OR Apache-2.0 |
 | [cesu8](https://github.com/emk/cesu8-rs) 1.1.0 | Apache-2.0/MIT |
 | [cfg-expr](https://github.com/EmbarkStudios/cfg-expr) 0.20.11 | MIT OR Apache-2.0 |
+| [cmake](https://github.com/rust-lang/cmake-rs) 0.1.58 | MIT OR Apache-2.0 |
 | [combine](https://github.com/Marwes/combine) 4.6.10 | MIT |
 | [embed-resource](https://github.com/nabijaczleweli/rust-embed-resource) 3.0.12 | MIT |
 | [find-msvc-tools](https://github.com/rust-lang/cc-rs) 0.1.18 | MIT OR Apache-2.0 |

@@ -1,4 +1,4 @@
-// A whole update with the real programs: node packaging/test-update.mjs [folder with savrion.exe and savrion-engine.exe]
+// A whole update with the real programs: node packaging/test-update.mjs [folder with the three programs]
 // Everything happens in one temporary folder: the program, its data, a key that is made for this test, and a small server on this
 // computer. The window stays out of sight, the agent is the fake one, and it ends only what it started. SHOTS=<folder> keeps pictures.
 import assert from 'node:assert/strict'
@@ -88,20 +88,21 @@ const sandbox = join(top, 'sandbox')
 const git = (...a) => execFileSync('git', a, { cwd: project, windowsHide: true, stdio: 'ignore', env: fixtureEnv(process.env, sandbox) })
 const py = (what, ...a) => execFileSync('python', ['-I', join(root, 'ui/test/window/look.py'), what, ...a], { windowsHide: true, encoding: 'utf8' })
 
+const programs = ['savrion.exe', 'savrion-engine.exe', 'savrion-dictation.exe']
 // ---- two versions of the same programs: the number in the window, and a mark behind the engine
 const version = (v) => {
   const d = join(top, 'v' + v), [a, b, c] = v.split('.').map(Number); mkdirSync(d)
   const exe = readFileSync(join(from, 'savrion.exe')), at = exe.indexOf(Buffer.from('bd04effe00000100', 'hex')); assert(at > 0)
   for (const o of [8, 16]) { exe.writeUInt16LE(b, at + o); exe.writeUInt16LE(a, at + o + 2); exe.writeUInt16LE(0, at + o + 4); exe.writeUInt16LE(c, at + o + 6) }
-  writeFileSync(join(d, 'savrion.exe'), exe); copyFileSync(join(from, 'savrion-engine.exe'), join(d, 'savrion-engine.exe')); appendFileSync(join(d, 'savrion-engine.exe'), v)
+  writeFileSync(join(d, 'savrion.exe'), exe); copyFileSync(join(from, 'savrion-engine.exe'), join(d, 'savrion-engine.exe')); appendFileSync(join(d, 'savrion-engine.exe'), v); copyFileSync(join(from, 'savrion-dictation.exe'), join(d, 'savrion-dictation.exe')); appendFileSync(join(d, 'savrion-dictation.exe'), v)
   node('build.mjs', '--with', d, '--try', data, '--version', v); copyFileSync(join(root, `target/packaging/Savrion-${v}-setup-try.exe`), join(d, 'setup.exe')); rmSync(join(root, `target/packaging/Savrion-${v}-setup-try.exe`))
   return d
 }
-const which = () => ['0.1.0', '0.2.0'].filter((v) => ['savrion.exe', 'savrion-engine.exe'].every((f) => readFileSync(join(top, 'v' + v, f)).equals(readFileSync(join(dir, f))))).join()
+const which = () => ['0.1.0', '0.2.0'].filter((v) => programs.every((f) => readFileSync(join(top, 'v' + v, f)).equals(readFileSync(join(dir, f))))).join()
 // Setup may be between renames or still holding a file when the old window exits.
 const newInPlace = () => {
   try { return which() === '0.2.0' } catch (e) {
-    if ([join(dir, 'savrion.exe'), join(dir, 'savrion-engine.exe')].includes(e.path) && ['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(e.code)) return false
+    if (programs.some((f) => join(dir, f) === e.path) && ['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(e.code)) return false
     throw e
   }
 }
@@ -147,7 +148,7 @@ const see = async (tray) => {
 }
 const open = async (...args) => { rmSync(portFile, { force: true }); p = spawn(join(dir, 'savrion.exe'), ['--fake', ...args], { stdio: 'ignore', windowsHide: true, env: env() }); if (!args.length) await see() }
 /// The window starts its engine again when that is gone, so this goes on until nothing holds the files.
-const shut = async () => { page?.close(); page = null; await until(() => { py('end', data); try { for (const f of ['savrion.exe', 'savrion-engine.exe']) if (existsSync(join(dir, f))) closeSync(openSync(join(dir, f), 'r+'));  rmSync(portFile, { force: true }); return true } catch { return false } }, 'all of it is gone'); await sleep(600) }
+const shut = async () => { page?.close(); page = null; await until(() => { py('end', data); try { for (const f of programs) if (existsSync(join(dir, f))) closeSync(openSync(join(dir, f), 'r+'));  rmSync(portFile, { force: true }); return true } catch { return false } }, 'all of it is gone'); await sleep(600) }
 const call = (what) => page.run((w) => window.__TAURI_INTERNALS__.invoke('updates', { what: w }), what), say = () => call({ do: 'state' })
 const look = async () => { await until(async () => !(await say()).doing, 'it is free'); await call({ do: 'look' }); await until(async () => !(await say()).doing, 'it looked'); return say() }
 const setup = (d, ...how) => spawn(join(d, 'setup.exe'), ['/S', ...how, `/D=${dir}`], { windowsHide: true, windowsVerbatimArguments: true, argv0: `"${join(d, 'setup.exe')}"`, stdio: 'ignore', env: env() })
@@ -158,7 +159,7 @@ const ended = (c) => new Promise((resolve, reject) => {
 }), kept = () => readdirSync(join(data, 'update')).sort()
 const shot = async (n) => { if (SHOTS) writeFileSync(join(SHOTS, n + '.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')) }
 /// Back to the old version, as it was before any update. Windows itself sometimes looks at a program for a moment.
-const back = async () => { for (const f of ['savrion.exe', 'savrion-engine.exe']) await until(() => { try { copyFileSync(join(top, 'v0.1.0', f), join(dir, f)); return true } catch { return false } }, 'nobody looks at the file'); rmSync(join(data, 'update'), { recursive: true, force: true }) }
+const back = async () => { for (const f of programs) await until(() => { try { copyFileSync(join(top, 'v0.1.0', f), join(dir, f)); return true } catch { return false } }, 'nobody looks at the file'); rmSync(join(data, 'update'), { recursive: true, force: true }) }
 const click = async (s, t = '') => { await page.until(`[...document.querySelectorAll(${JSON.stringify(s)})].find((b) => b.innerText.includes(${JSON.stringify(t)}))`, `${s} ${t}`); await page.run(`[...document.querySelectorAll(${JSON.stringify(s)})].find((b) => b.innerText.includes(${JSON.stringify(t)})).click()`) }
 
 // A test that stops in the middle leaves nothing that runs.
@@ -180,7 +181,7 @@ try {
   { const { createHash, createPrivateKey, sign } = await import('node:crypto'); mkdirSync(join(web, 'huge')); const r = Buffer.from(JSON.stringify({ what: 'savrion windows-x64', version: '0.2.0', file: 'Savrion-0.2.0-setup.exe', size: 1e14, sha256: createHash('sha256').digest('hex'), news: ['x'] })); writeFileSync(join(web, 'huge/windows-x64.txt'), Buffer.concat([Buffer.from(sign('sha256', r, { key: createPrivateKey({ key: readFileSync(join(top, 'key.pem')), passphrase: 'only for this test' }), dsaEncoding: 'ieee-p1363' }).toString('hex') + '\n'), r])) }
 
   await step('the installer puts the real programs in their folder', async () => {
-    assert.equal(await ended(setup(old)), 0); assert.equal(which(), '0.1.0'); assert.deepEqual(readdirSync(dir).sort(), ['LICENSE.txt', 'savrion-engine.exe', 'savrion.exe', 'third-party.txt', 'uninstall.exe'])
+    assert.equal(await ended(setup(old)), 0); assert.equal(which(), '0.1.0'); assert.deepEqual(readdirSync(dir).sort(), ['LICENSE.txt', ...programs, 'third-party.txt', 'uninstall.exe'].sort())
     const size = readdirSync(dir).map((f) => [f, statSync(join(dir, f)).size]); console.log(`    on the disk: ${(size.reduce((n, [, s]) => n + s, 0) / 1e6).toFixed(1)} MB: ${size.map(([f, s]) => `${f} ${(s / 1e6).toFixed(2)}`).join(', ')}`)
   })
   await step('startup refuses a mixed version until it can recover', async () => {

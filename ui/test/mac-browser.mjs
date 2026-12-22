@@ -119,16 +119,23 @@ for (const [platform, root] of [['Linux x86_64', 'pic://localhost/'], ['MacIntel
   })
 }
 
-test('the desktop allows the two picture origins for images and sound only', () => {
+test('the desktop allows our own addresses for pictures, sound, film and frames only', () => {
   const config = JSON.parse(readFileSync(new URL('../../apps/desktop/tauri.conf.json', import.meta.url), 'utf8'))
   const policy = config.app.security.csp.split(';').map(d => d.trim().split(/\s+/))
-  const origins = ['pic://localhost', 'http://pic.localhost']
-  const images = policy.find(parts => parts[0] === 'img-src')
-  for (const origin of origins) assert.ok(images.includes(origin), origin)
-  assert.ok(!images.some(p => ['*', 'pic:', 'http:', 'file:'].includes(p)))
-  const sound = policy.find(parts => parts[0] === 'media-src')
-  assert.deepEqual(sound.slice(1).sort(), [...origins].sort())
-  for (const rule of policy) if (rule !== images && rule !== sound) assert.ok(!rule.some(p => origins.includes(p)))
+  // A browser only reads the first of two rules with one name.
+  assert.equal(new Set(policy.map(parts => parts[0])).size, policy.length)
+  const pictures = ['pic://localhost', 'http://pic.localhost'], files = ['doc://localhost', 'http://doc.localhost'], scripts = 'http://run.localhost'
+  const rule = name => policy.find(parts => parts[0] === name)
+  for (const origin of pictures) assert.ok(rule('img-src').includes(origin), origin)
+  assert.ok(!rule('img-src').some(p => ['*', 'pic:', 'http:', 'file:'].includes(p)))
+  assert.deepEqual(rule('media-src').slice(1).sort(), [...pictures, ...files, 'blob:'].sort())
+  // A page with scripts has an address of its own, so it can't reach the files at the other one.
+  assert.deepEqual(rule('frame-src').slice(1).sort(), [...files, scripts].sort())
+  for (const parts of policy) {
+    if (!['img-src', 'media-src'].includes(parts[0])) assert.ok(!parts.some(p => pictures.includes(p)), parts[0])
+    if (!['media-src', 'frame-src'].includes(parts[0])) assert.ok(!parts.some(p => files.includes(p)), parts[0])
+    if (parts[0] !== 'frame-src') assert.ok(!parts.includes(scripts), parts[0])
+  }
 })
 
 for (const platform of ['Linux x86_64', 'MacIntel']) {

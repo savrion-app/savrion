@@ -69,11 +69,14 @@ function fixture(t) {
   writeFileSync(join(root, 'packaging/notices.txt'), 'Synthetic notices')
   writeFileSync(join(bin, 'savrion'), thin())
   writeFileSync(join(bin, 'savrion-engine'), thin(arm, 0x0c0102))
+  const speech = thin(arm, 0x0b0000)
+  speech.write('speech', 80)
+  writeFileSync(join(bin, 'savrion-dictation'), speech)
   writeFileSync(join(bin, 'not-requested'), 'unrelated')
   return { root, bin, out, file }
 }
 
-test('assembles a Finder bundle with its engine beside the desktop and no unrelated files', t => {
+test('assembles a Finder bundle with its engine and speech program beside the desktop and no unrelated files', t => {
   const f = fixture(t)
   mac.build(f)
   assert.deepEqual(mac.check(f).architectures, ['arm64'])
@@ -83,9 +86,10 @@ test('assembles a Finder bundle with its engine beside the desktop and no unrela
     CFBundleIdentifier: 'dev.savrion.desktop', CFBundleShortVersionString: '0.12.3',
     CFBundleVersion: '0.12.3', LSMinimumSystemVersion: '12.1.2', CFBundleIconFile: 'Savrion.icns',
   })) assert.ok(plist.includes('<key>' + k + '</key><string>' + v + '</string>'), k)
+  assert.match(plist, /<key>NSMicrophoneUsageDescription<\/key><string>[^<]+<\/string>/)
   assert.ok(!plist.includes(f.root))
-  assert.deepEqual(readdirSync(f.file('MacOS')).sort(), ['savrion', 'savrion-engine'])
-  for (const program of ['savrion', 'savrion-engine']) {
+  assert.deepEqual(readdirSync(f.file('MacOS')).sort(), ['savrion', 'savrion-dictation', 'savrion-engine'])
+  for (const program of ['savrion', 'savrion-engine', 'savrion-dictation']) {
     const path = f.file('MacOS/' + program)
     assert.deepEqual(readFileSync(path), readFileSync(join(f.bin, program)))
     if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o7777, 0o755)
@@ -125,7 +129,7 @@ test('check refuses writable bundle directories without repairing them', { skip:
 
 test('prepared Mac notices accompany the project notices in a universal build', t => {
   const f = fixture(t)
-  for (const name of ['savrion', 'savrion-engine']) writeFileSync(join(f.bin, name), fat(name))
+  for (const name of ['savrion', 'savrion-engine', 'savrion-dictation']) writeFileSync(join(f.bin, name), fat(name))
   const notices = join(f.root, 'mac-extra.txt')
   writeFileSync(notices, 'Additional Mac licences')
   mac.build({ ...f, notices })
@@ -141,8 +145,8 @@ test('accepts a legacy Intel deployment target from LC_VERSION_MIN_MACOSX', t =>
   b.writeUInt32LE(16, 36)
   b.writeUInt32LE(0x0a0f00, 40)
   b.copy(b, 48, 56, 80)
-  for (const name of ['savrion', 'savrion-engine']) {
-    b.write(name, 80)
+  for (const name of ['savrion', 'savrion-engine', 'savrion-dictation']) {
+    b.fill(0, 80).write(name.slice(0, 16).replace('savrion-', ''), 80)
     writeFileSync(join(f.bin, name), b)
   }
   assert.deepEqual(mac.build(f).architectures, ['x86_64'])
@@ -163,6 +167,7 @@ test('rejects an Intel universal entry whose subtype differs from its slice', t 
   const engine = fat('savrion-engine')
   engine.writeUInt32BE(8, 12) // x86_64h in the table, generic x86_64 in the slice.
   writeFileSync(join(f.bin, 'savrion'), fat())
+  writeFileSync(join(f.bin, 'savrion-dictation'), fat('savrion-dictation'))
   writeFileSync(join(f.bin, 'savrion-engine'), engine)
   assert.throws(() => mac.build(f), /CPU subtype/)
   assert.equal(existsSync(f.out), false)
@@ -172,6 +177,7 @@ test('Intel capability bits do not change the CPU subtype', t => {
   const f = fixture(t)
   const engine = fat('savrion-engine')
   engine.writeUInt32LE(0x80000003, 4096 + 8)
+  writeFileSync(join(f.bin, 'savrion-dictation'), fat('savrion-dictation'))
   writeFileSync(join(f.bin, 'savrion'), fat())
   writeFileSync(join(f.bin, 'savrion-engine'), engine)
   assert.deepEqual(mac.build(f).architectures, ['arm64', 'x86_64'])
@@ -187,6 +193,7 @@ test('rejects a second copy of the desktop in place of its engine', t => {
 test('rejects a universal bundle even when only the Intel slice is duplicated', t => {
   const f = fixture(t), desktop = fat(), engine = fat('savrion-engine')
   desktop.copy(engine, 4096, 4096, 4096 + 96)
+  writeFileSync(join(f.bin, 'savrion-dictation'), fat('savrion-dictation'))
   writeFileSync(join(f.bin, 'savrion'), desktop)
   writeFileSync(join(f.bin, 'savrion-engine'), engine)
   assert.throws(() => mac.build(f), /identical.*x86_64/)
@@ -196,8 +203,10 @@ test('rejects a universal bundle even when only the Intel slice is duplicated', 
 for (const [label, change] of [
   ['missing engine', f => {
     renameSync(join(f.bin, 'savrion-engine'), join(f.bin, 'old-engine'))
-    assert.deepEqual(readdirSync(f.bin).sort(), ['not-requested', 'old-engine', 'savrion'])
+    assert.deepEqual(readdirSync(f.bin).sort(), ['not-requested', 'old-engine', 'savrion', 'savrion-dictation'])
   }],
+  ['missing speech program', f => renameSync(join(f.bin, 'savrion-dictation'), join(f.bin, 'old-speech'))],
+  ['engine in place of the speech program', f => copyFileSync(join(f.bin, 'savrion-engine'), join(f.bin, 'savrion-dictation'))],
   ['empty notices', f => writeFileSync(join(f.root, 'packaging/notices.txt'), '  ')],
   ['missing licence', f => rmSync(join(f.root, 'LICENSE'))],
   ['invalid version', f => writeFileSync(join(f.root, 'Cargo.toml'), '[workspace.package]\nversion = "1.0&"')],
@@ -208,7 +217,7 @@ for (const [label, change] of [
   ['dynamic library', f => { const b = thin(); b.writeUInt32LE(6, 12); writeFileSync(join(f.bin, 'savrion'), b) }],
   ['truncated load commands', f => writeFileSync(join(f.bin, 'savrion'), thin().subarray(0, 60))],
   ['overlapping slices', f => {
-    for (const name of ['savrion', 'savrion-engine']) {
+    for (const name of ['savrion', 'savrion-engine', 'savrion-dictation']) {
       const b = fat(name)
       b.writeUInt32BE(4096, 36)
       writeFileSync(join(f.bin, name), b)
@@ -273,7 +282,7 @@ test('an existing app and its contents stay untouched', t => {
 test('check detects a changed executable, missing notice, modified plist and unexpected files', t => {
   const f = fixture(t)
   mac.build(f)
-  for (const path of ['Info.plist', 'MacOS/savrion-engine', 'Resources/third-party.txt']) {
+  for (const path of ['Info.plist', 'MacOS/savrion-engine', 'MacOS/savrion-dictation', 'Resources/third-party.txt']) {
     const old = readFileSync(f.file(path))
     writeFileSync(f.file(path), 'changed')
     assert.throws(() => mac.check(f))
@@ -349,7 +358,7 @@ test('Applications accepts a shared app root while keeping private and staging r
   drag(f.out, install)
   const installed = { ...shared, out: install }
   mac.check(installed)
-  for (const program of ['savrion', 'savrion-engine']) {
+  for (const program of ['savrion', 'savrion-engine', 'savrion-dictation']) {
     const path = join(install, 'Contents/MacOS', program)
     assert.deepEqual(readFileSync(path), readFileSync(join(f.bin, program)))
     if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o7777, 0o755)

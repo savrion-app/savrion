@@ -14,7 +14,7 @@ import tempfile
 import time
 
 
-FILES = ('savrion', 'savrion-engine', 'LICENSE.txt', 'third-party.txt', 'THIRD_PARTY.md',
+FILES = ('savrion', 'savrion-engine', 'savrion-dictation', 'LICENSE.txt', 'third-party.txt', 'THIRD_PARTY.md',
          'savrion.png', 'dev.savrion.desktop')
 
 
@@ -178,7 +178,7 @@ def trial(args, run, tools):
     check_vm()
     folder = Path(args[1])
     check_package(folder)
-    for binary in [folder / 'savrion', folder / 'savrion-engine',
+    for binary in [folder / 'savrion', folder / 'savrion-engine', folder / 'savrion-dictation',
                    *(Path('/usr/bin') / tool for tool in tools)]:
         require(binary.is_file() and os.access(binary, os.X_OK), 'Check executables in the VM.')
     previous = os.umask(0o077)

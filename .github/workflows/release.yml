@@ -82,8 +82,8 @@ jobs:
           set -euo pipefail
           node packaging/build-info.mjs | tee "$RUNNER_TEMP/build-info.txt"
           { echo '### Tools'; echo '```'; cat "$RUNNER_TEMP/build-info.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      # The same command as on the owner's computer. It runs npm ci, builds the interface, then cargo --release --locked,
-      # the licence texts and makensis, and stops above 40 MB or when a local path is inside a program.
+      # The same command as on the owner's computer. It runs npm ci, builds the interface, then cargo --release --locked, the
+      # program for speech with CMake, the licence texts and makensis, and stops above 40 MB or when a local path is inside a program.
       - name: Build it
         run: node packaging/build.mjs
       - name: Hash the files before testing
@@ -94,9 +94,9 @@ jobs:
           set -euo pipefail
           mkdir -p keep/programs
           cp "target/packaging/Savrion-$VERSION-setup.exe" keep/
-          cp target/packaging/app/savrion.exe target/packaging/app/savrion-engine.exe keep/programs/
+          cp target/packaging/app/{savrion,savrion-engine,savrion-dictation}.exe keep/programs/
           cp "$RUNNER_TEMP/build-info.txt" keep/
-          (cd keep && sha256sum "Savrion-$VERSION-setup.exe" programs/savrion.exe programs/savrion-engine.exe > SHA256SUMS.txt)
+          (cd keep && sha256sum "Savrion-$VERSION-setup.exe" programs/{savrion,savrion-engine,savrion-dictation}.exe > SHA256SUMS.txt)
           cat keep/SHA256SUMS.txt
           echo "sha256=$(sha256sum "keep/Savrion-$VERSION-setup.exe" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           { echo '### SHA-256, not signed'; echo '```'; cat keep/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -173,9 +173,9 @@ jobs:
           set -euo pipefail
           mkdir -p keep/programs
           cp "target/packaging/Savrion-$VERSION-setup.exe" keep/
-          cp target/packaging/app/savrion.exe target/packaging/app/savrion-engine.exe keep/programs/
+          cp target/packaging/app/{savrion,savrion-engine,savrion-dictation}.exe keep/programs/
           cp "$RUNNER_TEMP/build-info.txt" keep/
-          (cd keep && sha256sum "Savrion-$VERSION-setup.exe" programs/savrion.exe programs/savrion-engine.exe > SHA256SUMS.txt)
+          (cd keep && sha256sum "Savrion-$VERSION-setup.exe" programs/{savrion,savrion-engine,savrion-dictation}.exe > SHA256SUMS.txt)
           cat keep/SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

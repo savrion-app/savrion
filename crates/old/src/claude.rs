@@ -319,11 +319,8 @@ fn tell(file: &Path, lines: &[(u64, usize)], begin: u64, cwd: &str, t: &mut Tell
             "system" if v["subtype"] == "compact_boundary" => t.add(Body::Compacted {}),
             "system" if v["subtype"] == "turn_duration" => t.over(v["durationMs"].as_u64()),
             // Sent while it worked.
-            "attachment" if v["attachment"]["type"] == "queued_command" => {
-                let a = &v["attachment"];
-                if matches!(str(a, "commandMode"), "" | "prompt")
-                    && let Some(text) = a["prompt"].as_str().and_then(typed)
-                {
+            "attachment" => {
+                if let Some(text) = queued(&v) {
                     t.user(text, vec![]);
                 }
             }
@@ -331,6 +328,30 @@ fn tell(file: &Path, lines: &[(u64, usize)], begin: u64, cwd: &str, t: &mut Tell
         }
     }
     Ok(())
+}
+
+/// What the user said while it worked.
+fn queued(v: &Value) -> Option<String> {
+    let a = &v["attachment"];
+    let own = a["type"] == "queued_command" && matches!(str(a, "commandMode"), "" | "prompt");
+    a["prompt"].as_str().filter(|_| own).and_then(typed)
+}
+
+/// Every message of the user in this file, in order. The rest of the chat isn't looked at, so it's quick.
+pub fn told(file: &Path) -> std::io::Result<Vec<String>> {
+    let mut all = vec![];
+    text::lines(file, |_, line| {
+        if text::has_word(line, "\"user\"") || text::has_word(line, "\"queued_command\"") {
+            let v = text::json(line).filter(|v| v["isSidechain"] != true).unwrap_or_default();
+            all.extend(match str(&v, "type") {
+                "user" => Some(said(&v).0).filter(|t| !t.is_empty()),
+                "attachment" => queued(&v),
+                _ => None,
+            });
+        }
+        true
+    })?;
+    Ok(all)
 }
 
 fn assistant(t: &mut Teller, v: &Value, cwd: &str, steps: &mut Steps, tasks: &mut Tasks) {

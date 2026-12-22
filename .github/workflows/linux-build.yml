@@ -1,7 +1,8 @@
 # Builds the Linux downloads (AppImage, .deb, .tar.gz) and keeps them as workflow artifacts.
 # Manual, plus pushes to the test/next test branch, and a pushed v1.2.3 tag when the repository variable
 # SAVRION_BUILD_ON_TAG is 'true' (as release.yml). Never makes a release, never publishes, uses no secrets.
-# The default GITHUB_TOKEN can only read. Nothing built here is started. See packaging/linux/TESTING.md.
+# The default GITHUB_TOKEN can only read. Only the program for speech is started, without a model or
+# microphone. See packaging/linux/TESTING.md.
 name: Linux downloads (test build)
 on:
   workflow_dispatch:
@@ -135,17 +136,22 @@ jobs:
           npm --prefix ui ci --no-audit --no-fund
           npm --prefix ui run build
           test -s ui/dist/index.html
-      - name: Build both programs
+      - name: Build the engine and the window
         run: cargo build --release --locked -j 4 -p engine -p savrion
+      - name: Build the program for speech
+        run: |
+          cmake --version
+          c++ --version
+          node packaging/speech.mjs build
       - name: Assemble the folder with its notices
         run: |
           set -euo pipefail
           work=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX")
           mkdir "$work/out"
-          cargo metadata --offline --locked --format-version 1 \
+          cargo metadata --offline --locked --format-version 1 --features dictation/speech \
             --filter-platform x86_64-unknown-linux-gnu > "$work/metadata.json"
           python3 -I -B -S packaging/linux/package.py target/release "$work/metadata.json" "$work/Savrion"
-          for bin in savrion savrion-engine; do
+          for bin in savrion savrion-engine savrion-dictation; do
             cmp "target/release/$bin" "$work/Savrion/$bin"
           done
           version=$(node --input-type=module -e "import { workspaceVersion } from './packaging/mac/manifest.mjs'; import { readFileSync } from 'node:fs'; console.log(workspaceVersion(readFileSync('Cargo.toml', 'utf8')))")
@@ -162,7 +168,7 @@ jobs:
           echo "$APPIMAGE_RUNTIME_SHA256  $WORK/runtime" | sha256sum --check --strict
       - name: Pack
         run: bash packaging/linux/bundle.sh "$WORK/Savrion" "$VERSION" "$WORK/runtime" "$OUT"
-      - name: Check the packages without starting them
+      - name: Check the packages without starting the window or the engine
         run: |
           set -euo pipefail
           cd "$OUT"
@@ -174,6 +180,12 @@ jobs:
           sudo apt-get install --yes --no-install-recommends "./savrion_${VERSION}_amd64.deb"
           test "$(readlink -f /usr/bin/savrion)" = /opt/savrion/savrion
           test -x /opt/savrion/savrion-engine
+          # Its own C++ library comes with the system. Nothing else may be asked of it.
+          readelf --dynamic --wide /opt/savrion/savrion-dictation | grep NEEDED
+          if readelf --dynamic --wide /opt/savrion/savrion-dictation | grep NEEDED | grep -Ev '\[(libstdc\+\+\.so\.6|libgcc_s\.so\.1|libm\.so\.6|libc\.so\.6|libdl\.so\.2|libpthread\.so\.0|ld-linux-x86-64\.so\.2)\]'; then
+            echo '::error::The program for speech needs a library that not every system has'; exit 1
+          fi
+          node "$GITHUB_WORKSPACE/packaging/speech.mjs" check /opt/savrion/savrion-dictation
           cmp /opt/savrion/savrion "$WORK/Savrion/savrion"
           desktop-file-validate /usr/share/applications/dev.savrion.desktop
           sudo apt-get remove --yes savrion

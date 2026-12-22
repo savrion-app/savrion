@@ -78,6 +78,36 @@ async fn off_it_waits_and_on_it_goes_on_once_with_what_the_agent_already_has() {
     );
 }
 
+/// The agent said that it has the message and ended before it saved it. It would go on without knowing what it's about.
+#[tokio::test]
+async fn work_waits_when_the_agent_did_not_save_the_message() {
+    let p = Place::new();
+    let engine = start(&p, "50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    switch(&mut w, true).await;
+    let task = w.start_task(&project, "fix it", Setting::AskMe).await;
+    w.state(&task, TaskState::Question).await;
+    drop((engine, w));
+    let mut lost = 0;
+    for file in std::fs::read_dir(p.data().join("memory")).unwrap() {
+        std::fs::write(file.unwrap().path(), "[]").unwrap();
+        lost += 1;
+    }
+    assert_eq!(lost, 1);
+
+    let _engine = start(&p, "50");
+    let mut w = p.window().await;
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    let chat = w.chat(&task).await;
+    assert_eq!(w.task(&task).state, TaskState::Stopped);
+    assert_eq!((count(&chat, BEGAN), count(&chat, NOTED)), (1, 0));
+    // The user decides.
+    let call = Call::TaskContinue { task: task.clone() };
+    w.ask(call).await.unwrap();
+    w.allow_all(&task, TaskState::Answered).await;
+}
+
 #[tokio::test]
 async fn work_that_is_cut_off_again_right_away_waits_for_the_user() {
     let p = Place::new();

@@ -183,6 +183,8 @@ Var Refused     ; why this update changes nothing, one word for Savrion
     StrCpy $Why ""
     !insertmacro InUse "savrion.exe" "window"
     !insertmacro InUse "savrion-engine.exe" "engine"
+    ; It writes down what is said in the window, and ends with it.
+    !insertmacro InUse "savrion-dictation.exe" "window"
     !insertmacro TryLock "window.lock" $LockWindow "window"
     !insertmacro TryLock "engine.lock" $LockEngine "engine"
     ${If} $Why != ""
@@ -452,6 +454,7 @@ FunctionEnd
   !insertmacro ${how} "uninstall.exe"
   !insertmacro ${how} "LICENSE.txt"
   !insertmacro ${how} "third-party.txt"
+  !insertmacro ${how} "savrion-dictation.exe"
   !insertmacro ${how} "savrion.exe"
 !macroend
 
@@ -647,6 +650,7 @@ Function Unpack
     ClearErrors
   !endif
   File "${FILES}\savrion-engine.exe"
+  File "${FILES}\savrion-dictation.exe"
   File "${FILES}\LICENSE.txt"
   File "${FILES}\third-party.txt"
   WriteUninstaller "$OUTDIR\uninstall.exe"
@@ -1146,6 +1150,11 @@ Section Uninstall
   ; A new version that was fetched and not installed yet.
   ${If} ${FileExists} "${DATA}\update\*.*"
     nsExec::Exec '"$SYSDIR\cmd.exe" /d /c rd /s /q "\\?\${DATA}\update"'
+    Pop $0
+  ${EndIf}
+  ; What was fetched to write down speech, hundreds of megabytes. It's nobody's own work, and Savrion can fetch it again.
+  ${If} ${FileExists} "${DATA}\dictation\*.*"
+    nsExec::Exec '"$SYSDIR\cmd.exe" /d /c rd /s /q "\\?\${DATA}\dictation"'
     Pop $0
   ${EndIf}
   SetOutPath "$TEMP"

@@ -349,6 +349,11 @@ fn chat_file(config: &Path, session: &str) -> Option<PathBuf> {
     files.filter(|f| f.is_file()).max_by_key(time)
 }
 
+/// What the user said, as Claude saved it.
+pub(crate) fn told(env: &[(String, String)], session: &str) -> Option<Vec<String>> {
+    old::told_claude(&chat_file(&config_folder(env), session)?)
+}
+
 /// Claude keeps a chat with the folder where it began, and only finds it there by its number. A chat that goes on in another
 /// folder is found by its file, and stays in that one file. None: its number is enough.
 fn chat_elsewhere(config: &Path, session: &str, cwd: &Path) -> Option<PathBuf> {
@@ -458,7 +463,7 @@ pub(crate) fn config_folder(env: &[(String, String)]) -> PathBuf {
         .unwrap_or_else(|| home().join(".claude"))
 }
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)
         .unwrap_or_default()

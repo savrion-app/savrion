@@ -46,6 +46,9 @@ await withEdge(async (p) => {
   })
 
   await part('menu', async () => {
+    // What Savrion shows itself opens here, and otherwise in its own program: an editor has nothing to change in it.
+    await open('?full&still&seefiles=plan.pdf'); await task('Fix double'); await click('[data-tab=files]'); await row('files'); await row('plan.pdf', { right: true })
+    assert.deepEqual((await menu()).slice(0, 3), ['Open', 'Open in its own program', 'Show in folder']); await p.key('Escape')
     await open('?full&still'); await task('Fix double'); await click('[data-tab=files]'); await row('retry.ts', { right: true })
     assert.deepEqual(await menu(), ['Open', 'Show changes', 'Open in Review', 'Open in editor', 'Show in folder', 'Copy path', 'Add to message', 'Rename', 'Move to a folder', 'Delete'])
     await choose('Open in editor'); assert.equal(await p.run('window.edited.at(-1).path'), 'payments/retry.ts'); await row('retry.ts', { right: true }); await choose('Show in folder'); assert.equal(await p.run('window.shown.at(-1).path'), 'payments/retry.ts')
@@ -93,7 +96,7 @@ await withEdge(async (p) => {
     await click('.fp [aria-label=Larger]'); await there('.panel.big'); await p.key('Escape'); await not('.panel.big'); await there('.fp'); await wait(400)
     await row('README.md'); await there('.fp .md table'); assert.ok(await n('.fp .md img.fp-in') === 1, 'its own picture is shown'); await click('.fp [aria-label="Show the text itself"]'); await there('.fp .dl'); await click('.fp [aria-label="Show as a page"]')
     await click('.fp .md .path, .fp .md button', await index('.fp .md .path, .fp .md button', 'the prices')); await there('.fp[aria-label="payments/docs/pricing.md"]')
-    await row('docs'); await row('start-night.png'); await there('.fp-pic img'); await sees('1600 by 534', '.fp footer'); const z = async () => parseInt(await text('.fp-z span')); const fit = await z(); assert.ok(fit < 100); await click('.fp-z [aria-label^=Larger]'); await until(p, `parseInt(document.querySelector('.fp-z span').innerText) > ${fit}`, 'larger')
+    await row('docs'); await row('start-night.png'); await there('.fp-pic img'); await sees('1536 by 1024', '.fp footer'); const z = async () => parseInt(await text('.fp-z span')); const fit = await z(); assert.ok(fit < 100); await click('.fp-z [aria-label^=Larger]'); await until(p, `parseInt(document.querySelector('.fp-z span').innerText) > ${fit}`, 'larger')
     await click('.fp-z .b', 2); await wait(80); assert.equal(await z(), fit); await click('.fp footer .b'); await there('.box .chip img')
     await click('.fp [aria-label="Close the file"]'); await not('.fp')
     // A file of the chat that this task didn't change opens here at its line.

@@ -857,6 +857,8 @@ export function demo(): Link {
     newsSound: (kinds) => { ((window as { newsSounds?: string[][] }).newsSounds ??= []).push(kinds) },
     notificationSounds: on('nosounds') ? async () => null : demoSounds(),
     window: { minimise: none, maximise: none, close: none, fullScreen: none, drag: none, zoom: (z) => { document.documentElement.style.zoom = String(z) }, onFullScreen: (f) => { const t = () => f(innerWidth >= screen.width && innerHeight >= screen.height); t(); addEventListener('resize', t); return () => removeEventListener('resize', t) } }, onDrop: (f) => { dropped = f }, startup: async () => boot, setStartup: async (x) => { boot = x }, saveAs: async (name) => `C:\\Users\\sam\\Desktop\\${name}`, savePicture: async (src) => { ((window as { savedPictures?: string[] }).savedPictures ??= []).push(src); return on('nosave') ? null : 'Tides.png' },
+    // Stands in for the window of Windows that asks where: `savedTexts` has what would be in the file.
+    saveText: async (name, text) => { if (on('nosave')) return null; ((window as { savedTexts?: { name: string; text: string }[] }).savedTexts ??= []).push({ name, text }); return name },
   }
 }
 /// The other windows aren't there. What the desktop window would say about them is, and `asked` has what it was asked.

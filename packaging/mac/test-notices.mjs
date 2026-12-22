@@ -14,7 +14,7 @@ function fixture(t) {
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value))
   }
-  const rust = ['objc2-web-kit', 'shared', 'intel-only', 'objc2', 'webkit2gtk', 'alloc-stdlib']
+  const rust = ['objc2-web-kit', 'shared', 'intel-only', 'objc2', 'webkit2gtk', 'alloc-stdlib', 'transcribe-cpp-sys']
   const rows = rust.map(n => [n, '1.0.0', 'MIT'])
   rows[3][1] = '0.6.5'
   rows[5] = ['alloc-stdlib', '0.3.0', 'BSD-3-Clause']
@@ -32,7 +32,7 @@ function fixture(t) {
     put('ui/' + location + '/LICENSE', 'fixture ' + name)
   }
   put('ui/package-lock.json', { packages })
-  const ids = ['engine', 'savrion']
+  const ids = ['engine', 'savrion', 'dictation']
   const calls = []
   const edge = (pkg, kind = null) => ({ pkg, dep_kinds: [{ kind }] })
   function graph(target) {
@@ -43,11 +43,15 @@ function fixture(t) {
     const nodes = packages.map(({id}) => ({ id, deps: [] }))
     nodes[0].deps.push(edge('shared'), edge('test-only', 'dev'), edge('build-only', 'build'))
     nodes[1].deps.push(edge('objc2-web-kit'))
-    if (target === 'x86_64-apple-darwin') nodes[2].deps.push(edge('intel-only'))
+    nodes[2].deps.push(edge('transcribe-cpp-sys'))
+    if (target === 'x86_64-apple-darwin') nodes[3].deps.push(edge('intel-only'))
     return { packages, workspace_members: ids, resolve: { nodes } }
   }
   for (const n of rust) put(n + '/Cargo.toml', '[package]')
   for (const n of rust.slice(0, 3)) put(n + '/LICENSE', 'fixture ' + n)
+  for (const inside of ['', 'ggml/', 'src/third_party/miniz/', 'src/third_party/silero_vad/'])
+    put('transcribe-cpp-sys/' + inside + 'LICENSE', 'fixture speech ' + inside)
+  put('packaging/attribution/transcribe-cpp.txt', 'fixture speech credits')
   return { root, put, graph, calls, edge }
 }
 
@@ -63,6 +67,17 @@ test('union uses the exact Darwin targets, shared dependencies once and embedded
   assert.match(all, /fixture @fontsource-variable\/geist/)
   assert.match(all, /https:\/\/crates.io\/crates\/objc2-web-kit\/1\.0\.0/)
   assert.match(all, /https:\/\/www.npmjs.com\/package\/react\/v\/2\.0\.0/)
+})
+
+test('the recogniser comes with the licences of what it brings along, and can\'t be left out', t => {
+  const f = fixture(t), text = macNotices(f.root, ['arm64'], f.graph)
+  for (const part of ['ggml/', 'src/third_party/miniz/', 'src/third_party/silero_vad/', 'credits'])
+    assert.ok(text.includes('fixture speech ' + part), part)
+  const g = f.graph('arm')
+  g.resolve.nodes[2].deps = []
+  assert.throws(() => macNotices(f.root, ['arm64'], () => g), /recogniser/)
+  rmSync(join(f.root, 'transcribe-cpp-sys/ggml'), { recursive: true })
+  assert.throws(() => macNotices(f.root, ['arm64'], f.graph))
 })
 
 test('missing objc2 attribution blocks the package even when the Rust source says copying.rs', t => {
@@ -91,7 +106,7 @@ test('wrong graph, missing dependency, changed licence and changed UI stop gener
     assert.throws(() => run(g), /metadata|dependency/)
   }
   const g = f.graph('arm')
-  g.packages[2].license = 'ISC'
+  g.packages[3].license = 'ISC'
   assert.throws(() => run(g), /Unreviewed/)
   f.put('ui/node_modules/react/package.json', { name: 'react', version: '2.0.1' })
   assert.throws(() => run(f.graph('arm')), /Wrong UI/)

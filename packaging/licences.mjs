@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { credits, nested } from './mac/licences.mjs'
 
 const root = join(import.meta.dirname, '..')
 // MPL-2.0 §3.2 requires directions to the source even for unchanged code. See allTexts below.
@@ -30,7 +31,7 @@ const places = ['Windows app', 'Mac and Linux app', 'building and testing']
 
 function rust() {
   const read = (...more) => {
-    const r = spawnSync('cargo', ['metadata', '--format-version', '1', '--locked', ...more], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true })
+    const r = spawnSync('cargo', ['metadata', '--format-version', '1', '--locked', '--features', 'dictation/speech', ...more], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true })
     if (r.status !== 0) throw new Error(`cargo metadata failed:\n${r.stderr}`)
     return JSON.parse(r.stdout)
   }
@@ -73,6 +74,7 @@ function rust() {
   walk('aarch64-apple-darwin', 1)
   walk('x86_64-unknown-linux-gnu', 1)
   const all = read()
+  if (![...used].some(([id, place]) => place === 0 && id.includes('transcribe-cpp-sys'))) throw new Error('The recogniser of the program for speech is not in the list.')
   if (!all.packages.some((p) => p.name === 'tauri')) console.warn('Note: the window (apps/desktop) is not in the workspace, so its packages are missing.')
   return all.packages.filter((p) => p.source).map((p) => ({ name: p.name, version: p.version, licence: p.license, place: used.get(p.id) ?? 2, link: p.repository ?? `https://crates.io/crates/${p.name}`, dir: dirname(p.manifest_path) }))
 }
@@ -141,7 +143,11 @@ function allTexts() {
     if (p.place !== 0) continue
     const files = look(p.dir)
     if (p.name === 'pdfjs-dist') for (const part of ['cmaps', 'iccs', 'standard_fonts', 'wasm']) files.push(...look(join(p.dir, part), part + '/').filter(([name]) => !/QUICKJS|LIBERATION/.test(name)))
-    if (p.name === 'zstd-sys') files.push(...look(join(p.dir, 'zstd'), 'zstd/'))
+    for (const inside of nested.get(p.name) ?? []) {
+      const more = look(join(p.dir, inside), inside + '/')
+      if (!more.length) without.push(`${p.name} ${p.version}: ${inside}`)
+      files.push(...more)
+    }
     const supplied = (file) => readFileSync(join(import.meta.dirname, 'attribution', file + '.txt'), 'utf8').replace(/\r\n/g, '\n').trim()
     const name = `${p.name} ${p.version} ${p.licence}`
     const needsText = !files.some(([, text]) => text)
@@ -157,8 +163,7 @@ function allTexts() {
       sources.push(`${name}  ${source}`)
     }
     // The source files credit earlier work that the top-level MIT licences don't mention.
-    if (p.name === 'temml') files.push(['temml', supplied('temml')])
-    if (p.name === '@xterm/xterm') files.push(['xterm', supplied('xterm')])
+    if (credits.has(p.name)) files.push([credits.get(p.name), supplied(credits.get(p.name))])
     for (const [, text] of files) {
       if (!text) continue
       const key = text.replace(/\s+/g, ' ')

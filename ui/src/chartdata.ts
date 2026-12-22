@@ -21,7 +21,7 @@ export function read(text: string): Chart | Why {
   let x: Record<string, unknown>
   try { x = JSON.parse(text) } catch { return NOT('its data isn’t complete or has a mistake in it') }
   if (!x || typeof x !== 'object' || isList(x)) return NOT('its data isn’t complete or has a mistake in it')
-  const type = String(x.type).toLowerCase() as Type
+  const type = (typeof x.type === 'string' ? x.type.toLowerCase() : '') as Type
   if (!['line', 'bar', 'area', 'share'].includes(type)) return NOT('Savrion doesn’t know this kind of chart')
   const given = isList(x.series) ? x.series : isList(x.values) ? [{ values: x.values }] : []
   if (!isList(x.labels) || !x.labels.length || !given.length) return NOT('there are no numbers in it')

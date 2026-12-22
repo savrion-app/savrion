@@ -1078,6 +1078,7 @@ impl Worker {
         if q.schedule.is_some() && !self.confirm_handoff(&q) {
             return false;
         }
+        self.e.again.begins(&self.task.id);
         self.sent.insert(q.id.clone());
         self.idle = false;
         // What others wrote on GitHub isn't attached, because files are the user's words. It's quoted after their message.
@@ -1117,6 +1118,7 @@ impl Worker {
     }
 
     fn give_own(&mut self, text: String, when: When) {
+        self.e.again.begins(&self.task.id);
         let id = time::new_id();
         self.own.insert(id.clone());
         self.sent.insert(id.clone());
@@ -3272,7 +3274,9 @@ impl Worker {
             // A program it started may still run, also after the turn.
             return self.close();
         }
-        self.e.again.stopped(&self.task.id, self.extra.turn);
+        // The agent can still begin with a message that it got just now. That turn has the next number.
+        let turn = self.extra.turn + u32::from(!self.turn);
+        self.e.again.stopped(&self.task.id, turn);
         self.only_plan = false;
         self.cap_passed(false);
         self.held = if self.turn {
@@ -5462,6 +5466,46 @@ mod tests {
     }
 
     // A remove request may still race an agent reading the message.
+    /// Stop while the agent hasn't said yet that it has the message. It can still begin, and Savrion can end right then.
+    #[tokio::test]
+    async fn a_stop_before_the_turn_began_is_about_that_turn() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, _says) = worker(tmp.path());
+        w.e.again.set(true).unwrap();
+        let stopped = || {
+            let kept = std::fs::read(tmp.path().join("again.json")).unwrap();
+            let kept: serde_json::Value = serde_json::from_slice(&kept).unwrap();
+            kept["stopped"]["t"].as_u64()
+        };
+        let send = |w: &mut Worker, text: &str| {
+            let q = message(text.into(), vec![], When::WhenDone).unwrap();
+            let id = q.id.clone();
+            w.snaps.insert(id.clone(), Ok("0".repeat(40)));
+            w.stopping = None;
+            w.publish_with(Some(q.clone())).unwrap();
+            assert!(w.give(q));
+            w.state(TaskState::Working, None);
+            id
+        };
+        let id = send(&mut w, "one");
+        assert!(!w.turn && w.extra.turn == 1);
+        w.stop();
+        assert_eq!(stopped(), Some(2), "the turn that comes");
+        w.hear(Out::Read { id });
+        assert!(w.turn);
+        let (events, _) = w.e.store.read(&w.task.chat, None, 10).unwrap();
+        assert_eq!(events.last().unwrap().turn, 2, "as the restart sees it");
+        w.cut_turn();
+
+        // A new message, and a Stop in the middle of its turn.
+        let id = send(&mut w, "two");
+        assert_eq!(stopped(), None, "the Stop before it isn't about this one");
+        w.hear(Out::Read { id });
+        assert!(w.turn && w.extra.turn == 3);
+        w.stop();
+        assert_eq!(stopped(), Some(3));
+    }
+
     #[tokio::test]
     async fn unqueue_waits_for_the_agent_before_allowing_another_send() {
         for outcome in ["read", "dropped", "closed"] {

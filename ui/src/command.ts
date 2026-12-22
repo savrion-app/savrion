@@ -113,6 +113,7 @@ export function shortcutLabel(key: string, platform = system()) {
   if (!mac(platform) || key === 'Ctrl Tab' || key === 'Ctrl `') return key
   if (key === 'Alt M') return 'Cmd Shift D'
   if (key === 'Shift Alt C') return 'Cmd C'
+  if (/^Ctrl .* to /.test(key)) return key.replaceAll('Ctrl ', 'Cmd ').replaceAll('Alt ', 'Option ')
   if (/^Alt [1-9]/.test(key)) return key.replaceAll('Alt ', 'Cmd Option ')
   if (!/^(Ctrl|Shift|Alt) /.test(key)) return key
   return key.replace(/^Ctrl /, 'Cmd ').replace(/\bAlt /g, 'Option ')

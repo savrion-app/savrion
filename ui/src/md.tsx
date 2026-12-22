@@ -105,7 +105,7 @@ function Fence({ t }: { t: Token }) {
   const live = useContext(Live), text = (t as Tokens.Code).text, info = (t as Tokens.Code).lang ?? '', kind = kindOf(info)
   if (live && unsure(t.raw, info)) return null
   if (!kind) return <Code text={text} info={info} />
-  return <Suspense fallback={<div data-drawn style={{ width: '100%', height: room(kind, text, info), containerType: 'inline-size' }} />}><Drawn kind={kind} text={text} info={info} open={live && !closed(t.raw)} /></Suspense>
+  return <Suspense fallback={<div data-drawn style={{ height: room(kind, text, info), containerType: 'inline-size' }} />}><Drawn kind={kind} text={text} info={info} open={live && !closed(t.raw)} /></Suspense>
 }
 /// Once it works, the error is gone.
 const noCopy = { as: 'copy', bad: true }

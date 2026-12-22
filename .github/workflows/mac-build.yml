@@ -102,8 +102,12 @@ jobs:
           npm --prefix ui ci --no-audit --no-fund
           npm --prefix ui run build
           test -s ui/dist/index.html
-      - name: Build both programs for ${{ matrix.triple }}
+      - name: Build the engine and the window for ${{ matrix.triple }}
         run: cargo build --release --locked -j 4 -p engine -p savrion --target "$TRIPLE"
+      - name: Build the program for speech for ${{ matrix.triple }}
+        run: |
+          cmake --version
+          node packaging/speech.mjs build --target "$TRIPLE"
       - name: Assemble Savrion.app and check it against its inputs
         run: |
           set -euo pipefail
@@ -114,13 +118,17 @@ jobs:
           # The exact-content check runs before signing, which changes the programs.
           node packaging/mac/bundle.mjs check --reviewed --applications --with "target/$TRIPLE/release" --out "$app"
           plutil -lint "$app/Contents/Info.plist"
-          for name in savrion savrion-engine; do
+          for name in savrion savrion-engine savrion-dictation; do
             xcrun otool -L "$app/Contents/MacOS/$name"
           done
           echo "APP=$app" >> "$GITHUB_ENV"
           echo "OUT=$work/out" >> "$GITHUB_ENV"
       - name: Sign ad-hoc, verify, and pack the .dmg and .tar.gz
         run: bash packaging/mac/package.sh "$APP" "$ARCH" "$OUT"
+      # The one for Intel can't run on this computer.
+      - name: The signed program for speech starts and answers, without a model or microphone
+        if: matrix.arch == 'arm64'
+        run: node packaging/speech.mjs check "$APP/Contents/MacOS/savrion-dictation"
       - name: Verify the signature once more and log Gatekeeper's verdict
         run: |
           set -uo pipefail
