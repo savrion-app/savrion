@@ -1,6 +1,5 @@
 import { isLocal, openHere } from './browse'
 import { useEffect, useState } from 'react'
-import { finds } from './chat'
 import { putText } from './composer'
 import { Menu, type MenuItem } from './kit/kit'
 import type { Token, Tokens } from 'marked'
@@ -106,7 +105,8 @@ function itemsFor(e: MouseEvent): MenuItem[] {
   if (r?.k === 'me') out.push([{ t: 'Copy your message', icon: 'copy', do: () => copy(r.text) }])
   if (r?.k === 'say' || r?.k === 'plan') out.push([{ t: r.k === 'plan' ? 'Copy the plan' : 'Copy this answer', icon: 'copy', do: () => copy(r.text, true) }, ...(act.quote ? [{ t: 'Ask about this answer', icon: 'message-square', do: () => { act.quote!(r.text); act.focus?.() } } as const] : [])])
   if (r?.k === 'me') out.push([
-    ...(fork ? [{ t: 'Edit and send again', icon: 'pencil', do: () => editMe(chat!, r, finds.chat?.open) } as const, { t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) } as const] : []),
+    ...(fork ? [{ t: 'Edit and send again', icon: 'pencil', // The chat is open here. Naming its file above would load it before the first message box.
+      do: () => void import('./chat').then((m) => editMe(chat!, r, m.finds.chat?.open)) } as const, { t: 'Go back to this message…', icon: 'undo-2', do: () => goBack(chat!, r) } as const] : []),
     ...(putText.f ? [{ t: 'Edit as a new message', icon: 'square-pen', do: () => putText.f!(r.text, r.files) } as const] : []),
   ])
   if (r?.k === 'line' && r.raw) out.push([{ t: 'Copy the details', icon: 'copy', do: () => copy(r.raw!) }])
