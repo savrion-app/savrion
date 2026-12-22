@@ -10,6 +10,9 @@
 //! `page: {"do":"read"}` in a message uses the page in the browser tab, see `fake_page.rs`.
 //! `SAVRION_FAKE_USE`: so many tokens go before every step.
 //! `SAVRION_FAKE_LOST`: it doesn't know any chat that it should go on with.
+//! `SAVRION_FAKE_START`: so many milliseconds it needs before it hears anything, as a real one that loads its tool servers.
+//! `SAVRION_FAKE_STARTS`: a file that gets a line for every start and every end. `<that file>.broken`: while it's there, one
+//! that goes on with a chat ends at once.
 //! `SAVRION_FAKE_MEMORY`: a folder where it keeps what it was told, see `fake_memory.rs`.
 //! `SAVRION_FAKE_FULL` (from the engine's pretend plan) makes every turn end as a used-up plan until a time.
 
@@ -178,10 +181,35 @@ pub fn start(how: Start, subagent_model: Option<String>) -> Session {
         used: 0,
     };
     tokio::spawn(async move {
-        let problem = fake.live().await;
+        let starts = setting(&fake.how, "SAVRION_FAKE_STARTS");
+        note(&starts, "start");
+        let slow = setting(&fake.how, "SAVRION_FAKE_START").and_then(|s| s.parse().ok());
+        tokio::time::sleep(std::time::Duration::from_millis(slow.unwrap_or(0))).await;
+        let broken = |file: &String| PathBuf::from(format!("{file}.broken")).exists();
+        let problem = match starts.as_ref().is_some_and(broken) && fake.how.resume.is_some() {
+            true => Some(problem(
+                ProblemKind::AgentCrashed,
+                "The test agent is broken.",
+                None,
+            )),
+            false => fake.live().await,
+        };
+        note(&starts, "end");
         fake.send(Out::Gone { problem });
     });
     Session { tx, rx: out_rx }
+}
+
+fn note(file: &Option<String>, what: &str) {
+    let open = |f| {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(f)
+    };
+    if let Some(mut f) = file.as_ref().and_then(|f| open(f).ok()) {
+        let _ = std::io::Write::write_all(&mut f, format!("{what}\n").as_bytes());
+    }
 }
 
 fn setting(how: &Start, name: &str) -> Option<String> {

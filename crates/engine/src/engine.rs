@@ -76,6 +76,8 @@ pub struct Engine {
     /// Keeps the computer awake, when the user wants that.
     pub awake: crate::awake::Keeper,
     pub serving: task::programs::Serving,
+    /// An agent for the task that the user is writing now.
+    pub spare: crate::spare::Spare,
     /// The plan of the test agent with `--fake`, as `SAVRION_FAKE_LIMITS` says.
     pub pretend: Vec<Limit>,
 }
@@ -293,6 +295,7 @@ impl Engine {
             plugins: crate::plugins::Plugins::open(data, fake),
             terms: Terms::default(),
             serving: Default::default(),
+            spare: Default::default(),
             turns: crate::turns::Turns::open(data),
             auto: crate::auto::Auto::open(data, fake),
             pulls: crate::pulls::Pulls::open(data, fake),
@@ -840,6 +843,15 @@ impl Engine {
                 }
                 Some(text) => to.reply(Err(problem(&text, None))),
             },
+            AgentWarm { .. } => {
+                crate::spare::warm(self, call, to.window.clone());
+                to.reply(Ok(Reply::Done));
+            }
+            // Only a wish: when it can't be, nothing is wrong and nothing changes.
+            TaskWarm { ref task } => match crate::task::ahead::may(self, task) {
+                true => self.to_worker(call, to),
+                false => to.reply(Ok(Reply::Done)),
+            },
             TaskPull { ref task, .. }
             | TaskPush { ref task, .. }
             | PullMerged { ref task, .. }
@@ -1101,6 +1113,7 @@ impl Engine {
         self.hub.remove_window(window);
         self.trees.window_gone(window);
         self.terms.window_gone(window);
+        self.spare.window_gone(window);
         for task in self.hub.merges_nobody_sees() {
             self.call(Call::TaskMergeUndo { task }, nobody());
         }

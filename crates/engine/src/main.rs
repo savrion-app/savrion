@@ -57,6 +57,7 @@ mod resets;
 mod rules;
 mod schedule_clock;
 mod setup;
+mod spare;
 mod stands;
 mod stop;
 mod subagents;

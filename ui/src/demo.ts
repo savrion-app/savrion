@@ -577,6 +577,7 @@ async function answer(r: Request): Promise<Reply> {
       const n = task(p, words || 'New task', r.args.agent, { model: r.args.model, effort: r.args.effort, account: r.args.account ?? '', setting: r.args.setting as Setting, queue, state: queue.length ? 'answered' : 'starting', subagent_model: r.args.subagent_model, ...(r.args.send && { send: r.args.send }), ...folderOf.begins(r.args.project, r.args.works) }); if (r.args.after_plan) afters.set(n.id, r.args.after_plan); if (!queue.length) void setupOf.begins(n, r.args.text, r.args.files, () => void play(n, r.args.text, r.args.files))
       return { is: 'task', task: copyTask(n) }
     }
+    case 'task.warm': case 'agent.warm': return done
     case 'queue.promote': case 'task.send': {
       const run = runs.get(t!.id), busy = t!.state === 'working' || t!.state === 'starting' || t!.state === 'question'
       const message = r.cmd === 'task.send' ? r.args : t!.queue.find(x => x.id === r.args.queued) ?? no('other', 'This message has already been read')

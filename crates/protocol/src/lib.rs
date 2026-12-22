@@ -590,6 +590,10 @@ pub enum Call {
     /// Keeps the list the user confirmed, exactly as it was shown. New tasks use it from now on. The reply is `Setup`.
     #[serde(rename = "project.setup.set")] ProjectSetupSet { project: Id, setup: SetupList },
 
+    /// The user types on New task with these choices. One agent for that starts now, and `task.start` with the same choices
+    /// takes it. Any other choice, or 2 minutes without this call, ends it. Only for `works: folder`. The reply is `Done`.
+    #[serde(rename = "agent.warm")] AgentWarm { project: Id, agent: AgentKind, account: Id, model: Option<String>, effort: Option<Effort>, setting: Setting, works: WorksIn },
+
     /// `works`: None for what the project had last. `project` "" starts a chat without one, whatever `works` says.
     #[serde(rename = "task.start")] TaskStart { project: Id, text: String, files: Vec<String>, agent: AgentKind, model: Option<String>, effort: Option<Effort>, setting: Setting, #[serde(default)] #[ts(optional = nullable)] works: Option<WorksIn>,
         /// Requires an explicit account and an adapter with verified fallback behavior.
@@ -638,6 +642,9 @@ pub enum Call {
     #[serde(rename = "held.delete")] HeldDelete { id: Id },
     /// `until` and `limit` hold it back, as `queue.hold` does: also when the agent has nothing to do.
     #[serde(rename = "task.send")] TaskSend { task: Id, text: String, files: Vec<String>, when: When, #[serde(default)] #[ts(optional = nullable)] until: Option<Time>, #[serde(default)] #[ts(optional = nullable)] limit: Option<String> },
+    /// The user types in this chat. When its agent isn't there it starts now, so that it's ready at `task.send`. No message
+    /// goes and nothing of a plan is used, and nothing shows it. When that can't be, nothing happens. The reply is `Done`.
+    #[serde(rename = "task.warm")] TaskWarm { task: Id },
     #[serde(rename = "task.unqueue")] TaskUnqueue { task: Id, queued: Id },
     /// Confirm the exact scheduled draft and current destination after reviewing them.
     #[serde(rename = "queue.approve")] QueueApprove { task: Id, queued: Id, revision: String },

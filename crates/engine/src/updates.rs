@@ -159,6 +159,8 @@ async fn free(e: &Arc<Engine>, agent: AgentKind) -> Result<(), Problem> {
     if let Some(title) = e.hub.works_with(agent) {
         return works(&title);
     }
+    // The one for a task that the user is writing.
+    e.spare.close().await;
     let open = e.hub.tasks_where(|t| t.agent == agent);
     let open: Vec<Id> = open.into_iter().map(|t| t.id).collect();
     let open: Vec<Id> = open.into_iter().filter(|id| e.has_worker(id)).collect();
