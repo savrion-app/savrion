@@ -8,8 +8,9 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { endWebkit, startWebkit } from './webkit.mjs'
+import { endWebkit, hold, idsOf, screen, startWebkit } from './webkit.mjs'
 
+export { screen }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const windows = process.platform === 'win32', exe = windows ? '.exe' : ''
 /// A machine of GitHub that is thrown away afterwards, where a window may be seen.
@@ -106,9 +107,9 @@ export async function withWindow(web, use, env = {}, seed, { programs = from, lo
     let body = ''; q.on('data', (d) => (body += d)); q.on('end', () => { const r = web(url, q, a, body); if (r !== undefined) a.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(r) })
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  const said = join(top, 'window.txt'), all = { ...childEnv, SAVRION_DATA: data, SAVRION_POS: windows ? '-6000,60' : '20,20', SAVRION_FAKE_SPEED: '20', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(process.platform === 'darwin' && { SAVRION_DRIVE_STORE: randomUUID() }), ...env }
+  const said = join(top, 'window.txt'), all = { ...childEnv, SAVRION_DATA: data, SAVRION_POS: windows ? '-6000,60' : process.platform === 'darwin' ? '0,40' : '20,20', SAVRION_FAKE_SPEED: '20', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(process.platform === 'darwin' && { SAVRION_DRIVE_STORE: randomUUID() }), ...env }
   const logs = { 'window.txt': said, 'engine.log': join(data, 'engine.log'), 'outside.txt': join(data, 'outside.txt') }
-  let p = null
+  let p = null, own = null // `own`: the window itself. On Linux `p` is the program that drives it.
   const start = () => { const fd = openSync(said, 'a'); try { return spawn(join(bin, names[0]), ['--fake'], { stdio: ['ignore', 'ignore', fd], windowsHide: true, env: all }) } finally { closeSync(fd) } }
   const end = () => { if (!windows) return endWebkit(bin, p); try { p?.kill() } catch { /* gone */ } try { py('end', data) } catch { /* nothing left */ } }
   process.once('exit', end)
@@ -123,8 +124,8 @@ export async function withWindow(web, use, env = {}, seed, { programs = from, lo
   const port = async (folder) => { const f = join(data, folder, 'EBWebView/DevToolsActivePort'); let text; for (const t = Date.now(); !(text = read(f)); await sleep(30)) if (Date.now() - t > 40_000) throw new Error(`no port in ${folder}: ${why(folder)}`); return +text.split('\n')[0] }
   /// Starts the window and gives its page.
   const begin = async (ok) => {
-    if (!windows) { const got = await startWebkit({ bin, top, said, env: all }); p = got.child; return got.page }
-    p = start(); const main = await cdp(await port('webview'), ok); await main.send('Emulation.setFocusEmulationEnabled', { enabled: true }); return main
+    if (!windows) { const got = await startWebkit({ bin, top, said, env: all }); p = got.child; own = got.pid; return got.page }
+    p = start(); own = p.pid; const main = await cdp(await port('webview'), ok); await main.send('Emulation.setFocusEmulationEnabled', { enabled: true }); return main
   }
   const ready = (main) => main.until(`document.querySelector('textarea')`, 'the start screen', 40_000).catch(async (e) => { throw new Error(e.message + ': ' + (await main.run('location.href + " " + document.body.innerText.slice(0, 900)')) + (await main.wrong()).join()) })
   const forget = async () => { const f = join(data, 'webview/EBWebView/DevToolsActivePort'); for (const t = Date.now(); Date.now() - t < 10_000 && existsSync(f); await sleep(100)) try { rmSync(f) } catch { /* still in use */ } }
@@ -138,22 +139,24 @@ export async function withWindow(web, use, env = {}, seed, { programs = from, lo
         await sleep(8000); w.main.close()
         // The window starts its engine again, so this goes on until nothing holds the files.
         for (const t = Date.now(); ; await sleep(200)) { end(); try { put(folder); break } catch (e) { if (Date.now() - t > 40_000) throw e } }
-        await forget(); await sleep(1500); w.main = await begin(); w.pid = p.pid; await ready(w.main); return w.main
+        await forget(); await sleep(1500); w.main = await begin(); w.pid = own; await ready(w.main); return w.main
       },
       /// Ends the window as when the power goes, and starts it again with what it kept. The engine goes on.
       again: async () => {
         w.main.close(); p.kill(); await forget()
-        await sleep(1500); w.main = await begin((t) => !t.url.includes('?chat=')); w.pid = p.pid; return w.main
+        await sleep(1500); w.main = await begin((t) => !t.url.includes('?chat=')); w.pid = own; return w.main
       },
-      main, data, top, heard, pid: p.pid, at: `http://127.0.0.1:${server.address().port}`, // The port is another one each time that the browser begins again.
+      main, data, top, heard, pid: own, at: `http://127.0.0.1:${server.address().port}`, // The port is another one each time that the browser begins again.
       page: (ok) => cdp(() => port('browser/pages'), ok),
       pages: async () => (await (await fetch(`http://127.0.0.1:${await port('browser/pages')}/json`)).json()).filter((t) => t.type === 'page').length,
       /// What Windows draws of the whole window, with the page in it.
       shot: (file) => (windows ? py('shot', p.pid, file) : w.main.shot(file)),
+      /// The whole screen of the runner on Mac and Linux, with what stands outside the page. Not on Windows: there the window is never on a screen.
+      screen: (file) => { if (!windows) screen(file) },
       /// Ids of the engines that this test started (from its own copy of the program).
-      engines: () => JSON.parse(py('engines', data)),
+      engines: () => (windows ? JSON.parse(py('engines', data)) : idsOf(bin, names[1])),
       /// Pauses (`suspend`) or goes on with (`resume`) a process of this test, by its id.
-      pause: (pid, how = 'suspend') => py(how, data, pid),
+      pause: (pid, how = 'suspend') => (windows ? py(how, data, pid) : hold(bin, pid, how)),
       /// Bytes of the processes of one of the two browsers.
       memory: (folder) => JSON.parse(py('memory', join(data, folder))),
       outside: () => { try { return readFileSync(join(data, 'outside.txt'), 'utf8') } catch { return '' } },

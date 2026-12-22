@@ -1,6 +1,9 @@
-# The features of the first update in the real window of each system: WebView2 on Windows, WKWebView on a Mac, WebKitGTK on
+# The real page in the real window of each system: WebView2 on Windows, WKWebView on a Mac, WebKitGTK on
 # Linux. With a pretend agent, made-up files and pretend services on 127.0.0.1. No secrets, no release, no accounts.
-# What each flow proves stands in ui/test/e2e/README.md.
+# What each flow proves stands in ui/test/e2e/README.md. Every flow leaves a picture and the text of its window, also when it is good:
+# the files real-window-<part>-<system>-<attempt> of the run.
+# Machines with a Mac are scarce. When none comes, start only the failed jobs again, or name another one in the repository
+# variable MAC_RUNNER (such as macos-15).
 name: Real window
 on:
   push:
@@ -8,7 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       before:
-        description: The version that is updated from, a tag or a commit. Empty is v0.1.1
+        description: The released version that is updated from, by its tag. Empty is v0.1.1
+        required: false
+        default: ''
+      mac:
+        description: Which Mac of GitHub. Empty is macos-26
         required: false
         default: ''
 
@@ -29,16 +36,20 @@ env:
 
 jobs:
   build:
-    name: Build ${{ matrix.version }}, ${{ matrix.os }}
+    name: Build ${{ matrix.version }}, ${{ matrix.system }}
     if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
     strategy:
       fail-fast: false
       matrix:
         # Not windows-2025: the web view there never opens its debugging port (actions/runner-images#14738).
-        os: [windows-2022, macos-26, ubuntu-24.04]
-        version: [this, before]
+        # The version before is only built for Windows, where the release is a setup program. The others take the released files.
+        include:
+          - { system: windows, version: this, os: windows-2022 }
+          - { system: windows, version: before, os: windows-2022 }
+          - { system: linux, version: this, os: ubuntu-24.04 }
+          - { system: mac, version: this, os: "${{ inputs.mac || vars.MAC_RUNNER || 'macos-26' }}" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: This version
         if: matrix.version == 'this'
@@ -46,20 +57,11 @@ jobs:
         with:
           persist-credentials: false
       - name: The version before
-        id: before
         if: matrix.version == 'before'
-        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.before || 'v0.1.1' }}
-      # As long as 0.1.1 has no tag. Never in the place of a version that was asked for.
-      - name: The version before, by its commit
-        if: matrix.version == 'before' && steps.before.outcome == 'failure' && !inputs.before
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: 6bc2f5f63e5956f8ace71f8eb8415b674ac44107
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -79,9 +81,11 @@ jobs:
           npm --prefix ui run build
       - name: Build the window and the engine
         run: cargo build --release --locked -j 4 -p engine -p savrion --bins
-      - name: Build the pretend services and the pretend recogniser
+      - name: Build the pretend services, recogniser and agent
         if: matrix.version == 'this'
-        run: cargo build --release --locked -j 4 -p connect -p dictation --example pretend-services --example pretend-dictation
+        run: |
+          cargo build --release --locked -j 4 -p connect -p dictation --example pretend-services --example pretend-dictation
+          cargo build --release --locked -j 4 -p agents --example pretend-acp
       - name: Put the programs together
         env:
           VERSION: ${{ matrix.version }}
@@ -91,37 +95,44 @@ jobs:
           mkdir programs
           cp "target/release/savrion$end" "target/release/savrion-engine$end" programs/
           if [ "$VERSION" = this ]; then
-            cp "target/release/examples/pretend-services$end" "target/release/examples/pretend-dictation$end" programs/
+            for name in pretend-services pretend-dictation pretend-acp; do cp "target/release/examples/$name$end" programs/; done
           fi
           ls -l programs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: real-window-${{ matrix.version }}-${{ matrix.os }}
+          name: real-window-${{ matrix.version }}-${{ matrix.system }}
           path: programs
           if-no-files-found: error
           retention-days: 3
           overwrite: true
 
   flows:
-    name: ${{ matrix.part }}, ${{ matrix.os }}
+    name: ${{ matrix.part }}, ${{ matrix.system }}
     needs: build
     # One build that fails only stops the flows that need it: those don't find their programs.
     if: ${{ !cancelled() && needs.build.result != 'skipped' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-26, ubuntu-24.04]
-        part: [files, chat, services, update]
+        # The first part is the daily work, which checks.yml does on Windows. The second is what only Mac and Linux have.
         include:
-          - { part: files, flows: files }
-          - { part: chat, flows: 'visuals,frames,edits' }
-          - { part: services, flows: 'paid,speak' }
-          - { part: update, flows: update }
+          - { system: linux, part: core, os: ubuntu-24.04 }
+          - { system: linux, part: systems, os: ubuntu-24.04 }
+          - { system: linux, part: features, os: ubuntu-24.04 }
+          - { system: windows, part: features, os: windows-2022 }
+          - { system: mac, part: core, os: "${{ inputs.mac || vars.MAC_RUNNER || 'macos-26' }}" }
+          - { system: mac, part: systems, os: "${{ inputs.mac || vars.MAC_RUNNER || 'macos-26' }}" }
+          - { system: mac, part: features, os: "${{ inputs.mac || vars.MAC_RUNNER || 'macos-26' }}" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 65
     env:
       E2E_OUT: ${{ github.workspace }}/out
-      FLOWS: ${{ matrix.flows }}
+      E2E_KEEP: '1'
+      PART: ${{ matrix.part }}
+      FLOWS: >-
+        ${{ matrix.part == 'core' && 'basics,asks,review,recovery,autos'
+        || matrix.part == 'systems' && 'mac-linux-page,mac-linux-desktop,mac-linux-engine,browser'
+        || 'files,visuals,frames,edits,paid,speak,update' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,13 +143,31 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: real-window-this-${{ matrix.os }}
+          name: real-window-this-${{ matrix.system }}
           path: programs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: matrix.part == 'update'
+        if: matrix.part == 'features' && matrix.system == 'windows'
         with:
-          name: real-window-before-${{ matrix.os }}
+          name: real-window-before-windows
           path: before
+      - name: The released version before
+        if: matrix.part == 'features' && matrix.system != 'windows'
+        env:
+          TAG: ${{ inputs.before || 'v0.1.1' }}
+          FILE: ${{ matrix.system == 'mac' && 'Savrion-macos-arm64.tar.gz' || 'Savrion-linux-x64.tar.gz' }}
+        run: |
+          mkdir released before
+          for name in "$FILE" SHA256SUMS.txt; do
+            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          done
+          (cd released && grep -E " [ *]?$FILE\$" SHA256SUMS.txt | shasum -a 256 --check)
+          tar -xzf "released/$FILE" -C released
+          from=released/Savrion
+          if [ "$RUNNER_OS" = macOS ]; then from=released/Savrion.app/Contents/MacOS; fi
+          cp "$from/savrion" "$from/savrion-engine" before/
+          # Out of its app the signature of the program names files that aren't there.
+          if [ "$RUNNER_OS" = macOS ]; then codesign --force --sign - before/savrion before/savrion-engine; fi
+          ls -l before
 
       - name: Prepare Windows
         if: runner.os == 'Windows'
@@ -150,6 +179,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           chmod +x programs/* before/* 2>/dev/null || true
+          sw_vers; system_profiler SPDisplaysDataType | grep -i resolution || true
           # Short, because a socket has a name of at most 104 letters there.
           echo "TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX)" >> "$GITHUB_ENV"
           clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit \
@@ -166,34 +196,39 @@ jobs:
         run: |
           chmod +x programs/* before/* 2>/dev/null || true
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends webkit2gtk-driver xvfb xauth openbox dbus gnome-keyring \
+          sudo apt-get install --yes --no-install-recommends webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus gnome-keyring \
+            libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core \
             libsecret-1-0 libsecret-tools libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 librsvg2-common \
             pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             gstreamer1.0-plugins-bad gstreamer1.0-libav
+          command -v WebKitWebDriver; dpkg-query --show webkit2gtk-driver libwebkit2gtk-4.1-0
 
       - name: The flows
         if: runner.os != 'Linux'
-        timeout-minutes: 20
+        timeout-minutes: 55
         env:
-          SAVRION_OLD: ${{ matrix.part == 'update' && format('{0}/before', github.workspace) || '' }}
+          SAVRION_OLD: ${{ matrix.part == 'features' && format('{0}/before', github.workspace) || '' }}
         run: node ui/test/e2e/run.mjs programs --only "$FLOWS"
       # On a screen that only exists in memory, with a keyring and a microphone that only exist in this session.
       - name: The flows, on a virtual screen
         if: runner.os == 'Linux'
-        timeout-minutes: 20
+        timeout-minutes: 55
         env:
-          SAVRION_OLD: ${{ matrix.part == 'update' && format('{0}/before', github.workspace) || '' }}
+          SAVRION_OLD: ${{ matrix.part == 'features' && format('{0}/before', github.workspace) || '' }}
           SAVRION_FAKE_MICROPHONE: pretend
         run: |
           cat > "$RUNNER_TEMP/session.sh" <<'SESSION'
           set -eu
-          printf made-up | gnome-keyring-daemon --unlock --components=secrets > /dev/null
-          printf made-up | secret-tool store --label=Check entry 'Savrion test check'
-          secret-tool clear entry 'Savrion test check'
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=pretend
-          pactl load-module module-remap-source master=pretend.monitor source_name=pretend_microphone
-          pactl set-default-source pretend_microphone
+          # Only the features need these, so a fault in them can't stop the rest.
+          if [ "$PART" = features ]; then
+            printf made-up | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            printf made-up | secret-tool store --label=Check entry 'Savrion test check'
+            secret-tool clear entry 'Savrion test check'
+            pulseaudio --start --exit-idle-time=-1
+            pactl load-module module-null-sink sink_name=pretend
+            pactl load-module module-remap-source master=pretend.monitor source_name=pretend_microphone
+            pactl set-default-source pretend_microphone
+          fi
           openbox &
           node ui/test/e2e/run.mjs programs --only "$FLOWS"
           SESSION
@@ -204,11 +239,11 @@ jobs:
       - name: Take the keychain of the test away
         if: always() && runner.os == 'macOS'
         run: security delete-keychain tests.keychain
-      - name: Keep the pictures and the logs of what failed
-        if: ${{ !success() }}
+      - name: Keep a picture and the text of every flow, and the logs of what failed
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: real-window-failed-${{ matrix.part }}-${{ matrix.os }}-${{ github.run_attempt }}
+          name: real-window-${{ matrix.part }}-${{ matrix.system }}-${{ github.run_attempt }}
           path: out
           if-no-files-found: ignore
           retention-days: 7

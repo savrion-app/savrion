@@ -11,7 +11,7 @@ import { join } from 'node:path'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), str = JSON.stringify
 const ELEMENT = 'element-6066-11e4-a52e-4f735466cecf'
 /// A key as WebDriver writes it.
-const NAMED = { Enter: '\uE007', Escape: '\uE00C', Tab: '\uE004', Backspace: '\uE003', PageUp: '\uE00E', PageDown: '\uE00F', End: '\uE010', Home: '\uE011', ArrowLeft: '\uE012', ArrowUp: '\uE013', ArrowRight: '\uE014', ArrowDown: '\uE015' }
+const NAMED = { Enter: '\uE006', Escape: '\uE00C', Tab: '\uE004', Backspace: '\uE003', PageUp: '\uE00E', PageDown: '\uE00F', End: '\uE010', Home: '\uE011', ArrowLeft: '\uE012', ArrowUp: '\uE013', ArrowRight: '\uE014', ArrowDown: '\uE015' }
 
 /// What gives the value of `f` as text. A part of the page counts as yes: it can't leave the page.
 export const code = (f, args) => `const v = await (${typeof f === 'string' ? `\n${f}\n` : `(${f})(${args.map(str).join(',')})`}); return JSON.stringify(v instanceof Node ? true : v === undefined ? null : v)`
@@ -70,7 +70,11 @@ async function onLinux({ bin, said, env }) {
   const driver = spawn('WebKitWebDriver', [`--port=${port}`, '--host=127.0.0.1'], { stdio: ['ignore', fd, fd], env: { ...env, TAURI_WEBVIEW_AUTOMATION: 'true' } }); closeSync(fd)
   let gone = null; driver.once('error', (e) => { gone = e })
   for (const t = Date.now(); ; await sleep(100)) { if (gone) throw new Error(`WebKitWebDriver didn't start: ${gone.message}`); try { if ((await ask(at, 'GET', '/status')).ready) break } catch { /* not yet */ } if (Date.now() - t > 20_000) throw new Error('WebKitWebDriver gave no answer') }
-  return { child: driver, page: await driven(at, join(bin, 'savrion')) }
+  const page = await driven(at, join(bin, 'savrion')), [pid] = idsOf(bin, 'savrion'); if (!pid) throw new Error('the window has no process')
+  // The test asks for a window that leaves the focus alone. A user has it, and WebKit gives some events only then.
+  const front = spawnSync('xdotool', ['search', '--all', '--onlyvisible', '--pid', String(pid), '--name', '^Savrion$', 'windowactivate'], { encoding: 'utf8', timeout: 5000 })
+  if (front.status !== 0) console.log(`     The window didn't get the focus: ${front.error?.message ?? (front.stderr.trim() || 'xdotool found no window')}`)
+  return { child: driver, pid, page }
 }
 
 // ---------- Mac
@@ -95,7 +99,7 @@ export function passed(socket) {
   socket.setEncoding('utf8'); socket.on('error', all); socket.on('close', () => all(new Error('the window closed')))
   socket.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); for (const l of lines) { const m = JSON.parse(l), w = wait.get(m.id); wait.delete(m.id); if (m.wrong) w?.no(new Error(m.wrong)); else w?.ok(m.value) } })
   const tell = (m) => new Promise((ok, no) => { const id = ++n, t = setTimeout(() => { wait.delete(id); no(new Error(`No answer to ${str(m).slice(0, 120)}`)) }, 30_000); wait.set(id, { ok: (v) => { clearTimeout(t); ok(v) }, no: (e) => { clearTimeout(t); no(e) } }); socket.write(str({ id, ...m }) + '\n') })
-  const page = pageOf({ tell: (words, body) => tell({ do: 'run', code: body, ...(words !== null && { frame: words }) }), shot: (file) => tell({ do: 'shot', file }), mouse: (x, y, type = 'click') => page.run(PRESS, x, y, type !== 'click'), key: (key, m = {}) => page.run(STRIKE, key, m), close: () => socket.end() })
+  const page = pageOf({ tell: (words, body) => tell({ do: 'run', code: body, ...(words !== null && { frame: words }) }), shot: (file) => tell({ do: 'shot', file }), front: () => tell({ do: 'front' }), mouse: (x, y, type = 'click') => page.run(PRESS, x, y, type !== 'click'), key: (key, m = {}) => page.run(STRIKE, key, m), close: () => socket.end() })
   return page
 }
 async function onMac({ bin, top, said, env }) {
@@ -106,7 +110,7 @@ async function onMac({ bin, top, said, env }) {
   for (const t = Date.now(); ; await sleep(100)) {
     if (gone) throw new Error(`the window ${gone}`)
     const socket = await new Promise((r) => { const s = connect(way); s.once('connect', () => { s.removeAllListeners('error'); r(s) }); s.once('error', () => r(null)) })
-    if (socket) return { child, page: passed(socket) }
+    if (socket) return { child, pid: child.pid, page: passed(socket) }
     if (Date.now() - t > 40_000) throw new Error('the window made no page')
   }
 }
@@ -115,17 +119,31 @@ export async function startWebkit(how) {
   const got = await (process.platform === 'darwin' ? onMac(how) : onLinux(how))
   // The first page can still be on its way, and then it takes the listener along.
   await got.page.until(`document.readyState === 'complete' && !!document.querySelector('#root')`, 'the page', 40_000); await got.page.listen()
+  if (got.page.front) { const how = await got.page.front(); if (how !== 'real') console.log(`     The Mac gave the window no focus, so the test told the page that it has it (${how})`) }
   const { child } = got, kill = child.kill.bind(child)
   child.kill = () => { kill('SIGKILL'); return endOf(how.bin, ['savrion']) }
   return got
 }
-/// Ends the programs of this test, by the whole path in its own temporary folder.
+/// The ids of this program of this test, by the whole path in its own temporary folder. One that ended but wasn't asked for its
+/// result has no path any more, so it doesn't count.
+export function idsOf(bin, name) {
+  const path = join(bin, name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), found = spawnSync('pgrep', ['-f', `^${path}( |$)`], { encoding: 'utf8' })
+  if (found.error) throw found.error
+  return found.stdout.split('\n').filter(Boolean).map(Number)
+}
+/// Holds a program of this test, or lets it go on. Never another one.
+export function hold(bin, pid, how) {
+  if (!['savrion', 'savrion-engine'].some((n) => idsOf(bin, n).includes(pid))) throw new Error(`${pid} is no program of this test`)
+  process.kill(pid, how === 'suspend' ? 'SIGSTOP' : 'SIGCONT')
+}
 function endOf(bin, names) {
-  for (const name of names) {
-    const path = join(bin, name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), found = spawnSync('pgrep', ['-f', `^${path}( |$)`], { encoding: 'utf8' }).stdout ?? ''
-    for (const pid of found.split('\n').filter(Boolean).map(Number)) try { process.kill(pid, 'SIGKILL') } catch { /* gone */ }
-  }
+  for (const name of names) for (const pid of idsOf(bin, name)) try { process.kill(pid, 'SIGKILL') } catch { /* gone */ }
   return true
+}
+/// The whole screen, with what stands outside the page: the border of the window, menus of the system and dialogs. As well as it goes.
+export function screen(file) {
+  const [program, ...args] = process.platform === 'darwin' ? ['screencapture', '-x', file] : ['import', '-window', 'root', file], r = spawnSync(program, args, { encoding: 'utf8', timeout: 15_000 })
+  if (r.status !== 0) throw new Error(`no picture of the screen: ${r.error?.message ?? r.stderr.trim()}`)
 }
 /// The window first, because it starts its engine again.
 export function endWebkit(bin, child) { try { child?.kill() } catch { /* gone */ } endOf(bin, ['savrion', 'savrion-engine']) }
