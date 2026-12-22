@@ -38,6 +38,7 @@ You land on the message box. If your agent needs something, one line on the box 
 
 ## Look
 
+- **Settings** is calmer: one line per row and clear section names. Point at a row to see more, where there is more to say.
 - Icons are bolder and rounder, and project names stand out from their chats.
 - **Settings → Appearance** has a clearer theme picker and a redesigned light theme.
 - **Settings → Appearance → Text and layout → Clock** switches between 12 and 24 hours. **Automatic** follows your computer. The box for a time works in every language.
@@ -55,6 +56,8 @@ You land on the message box. If your agent needs something, one line on the box 
 - A chat opens where you were. The row you press in the sidebar is marked at once.
 - Pictures from an agent show in the chat. Documents, sheets, sound and video it makes in a project get **Open** and **Save as**.
 - A small ring beside Send shows how full the chat’s memory is. From 70% it shows the number. Select it for details.
+- On Windows, a project command you start in a terminal tab runs in Command Prompt, so `npm test` also works where PowerShell refuses it.
+- If a folder’s path is too long for Windows, Savrion says so. Move the project to a folder with a shorter path.
 - Code in answers has a file name, line numbers, **Copy** and **Open in your editor**. Changes show added and removed lines. Long blocks fold.
 - Select words in an answer and choose **Ask about this** to quote them above the message box.
 - The title shows the project and branch, with **Open in editor**. The side panel shows the task’s **Done when** points, its changes and whether it clashes with your other tasks.
@@ -90,7 +93,7 @@ To include attachments, choose **Don’t wait** and send the message yourself. R
 - **Changes** shows reported checks above the files. Select the result to open **Review**. An earlier check ran before the latest edit.
 - **Automations** shows the agent, what it’s allowed to do and the project for each automation. Each run has its own shape, so a failure doesn’t rely on colour.
 - Usage meters show how much of a plan is used and when it starts again, with the same words in the sidebar, **Settings → Agents** and **Usage**.
-- **Settings → Usage** draws where your plan goes at this pace, with a rough prediction from the start. If your Codex plan has a saved limit reset, you can use it there. For Claude there is a link to claude.ai.
+- **Settings → Usage** draws where your plan goes at this pace, with a rough prediction from the start. If your Codex plan has a saved limit reset, you can use it there. For Claude there is a link to claude.ai. To set a limit of your own, choose **Add a limit** beside **Accounts**. Once you have one, that button stands beside **Your limits**.
 - **Settings → General → Notification sounds** lets you choose alerts for questions, completed tasks, failures, automations and the tray. The first time you turn it on, questions, completed tasks and failures are chosen.
 - **Settings → Support** has links to report a problem or read the guide, and the versions of Savrion and your agents with **Copy**. Donations aren’t available.
 

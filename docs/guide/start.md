@@ -17,6 +17,7 @@ If Savrion finds older chats, choose **Start empty** to skip importing.
 You land on the message box. If your agent needs something, one line on the box says what, with one button:
 
 - **It isn’t installed.** Choose **Get Claude Code** or **Get Codex** and follow the instructions for your system. A desktop chat app alone may lack the command-line agent. When you come back to Savrion, it checks again by itself.
+- **It needs an update.** Your Claude Code is too old for Savrion. Choose **Get Claude Code** and update it with that guide.
 - **It isn’t signed in.** Choose the sign-in button. Your browser opens for it.
 - **It doesn’t answer.** Choose **Check again**. The first start of an agent can be slow.
 

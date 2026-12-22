@@ -23,7 +23,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 **A calmer look.** The whole app was redesigned to be quieter and easier to read.
 - **The message box** is simpler: model, effort and permission sit in one button.
 - **Agent logos.** The agent’s brand logo shows next to the model and on its replies.
-- **Settings** is one column, and side panels are calmer.
+- **Settings** is one column with one line per row and clear section names. Point at a row to see more, where there is more to say. Side panels are calmer too.
 - **New icons.** Bolder and rounder, the same everywhere. Projects have a folder that opens and closes.
 - **Themes.** The picker in **Settings → Appearance** is clearer, and the light theme is redesigned. Light and dark still follow your system by default (**Match Windows** on Windows).
 - **12 or 24 hours.** Times follow your computer. To choose **12-hour** or **24-hour**, open **Settings → Appearance → Text and layout → Clock**.
@@ -67,6 +67,9 @@ Notification sounds are now off until you turn them on in **Settings → General
 - The box for a time writes 21:05 or 9:05 PM, also when your computer uses another language or other digits, so changing one digit no longer empties it.
 - The chat or page you press in the sidebar is marked at once, also while a slow computer still opens it.
 - A chat opens where you were.
+- On Windows, a project command you start in a terminal tab runs in Command Prompt. So `npm test` also works where PowerShell refuses it.
+- If your Claude Code is too old for Savrion, it says **needs an update** instead of “isn’t installed”.
+- If a folder’s path is too long for Windows, Savrion says so and tells you to move the project.
 
 **Steadier engine.**
 - In a long test run, open chat files stay bounded, and stopping the engine now takes under a second (it took about 40 s after 150 deleted tasks).
@@ -87,7 +90,7 @@ These builds passed automated checks on GitHub’s Mac and Linux machines. **The
 - **Mac:** macOS 11 or newer. Ad-hoc signed and not notarized by Apple, so the first open needs **Open Anyway** in **System Settings → Privacy & Security**, or use the install script. The Intel build was never started. Quitting from the Dock can skip the busy-agent warning: use **Quit Savrion** in the app menu.
 - **Linux:** x64 with glibc 2.39 or newer (Ubuntu 24.04+, Fedora 40+, Debian 13+) and the system’s WebKitGTK 4.1. Ubuntu 22.04 and older can’t start it. No `.rpm` yet.
 - **Not yet on Mac and Linux:** the built-in browser tab and notification sounds.
-- **Notifications** have **Allow** and **Decline** for short commands, as on Windows, where your desktop supports buttons. A Mac asks once whether Savrion may notify, and may refuse because the app isn’t signed by a registered developer. Then you get a plain notification without buttons.
+- **Notifications** have **Allow** and **Decline** for short commands, as on Windows, where your desktop supports buttons. A Mac asks once whether Savrion may notify, and may refuse because the app isn’t signed by a registered developer. Then you get a plain notification without buttons. If you choose **Don’t Allow**, you get none.
 - Self-updating on Mac and Linux has only been tested with temporary folders on Windows. The `.deb` update has never run on a real Linux desktop.
 
 Install steps: [README](https://github.com/savrion-app/savrion/blob/main/README.md#install).
