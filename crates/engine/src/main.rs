@@ -26,6 +26,7 @@ mod caps;
 mod checks;
 mod clashes;
 mod commands;
+mod connect;
 mod dir;
 mod engine;
 mod errand;
@@ -100,6 +101,10 @@ fn main() {
     // Started by ourselves, for one file. First of all, so that nothing of it can end up in the log.
     if std::env::args().nth(1).as_deref() == Some(look::READ) {
         look::read_one();
+    }
+    // Started by an agent, as the tool server that passes on to the engine that works. It has a secret, so nothing is logged.
+    if std::env::args().nth(1).as_deref() == Some(agents::bridge::ARGUMENT) {
+        return agents::bridge::pass_on();
     }
     let data = place::data();
     let log = data.join("engine.log");

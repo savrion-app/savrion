@@ -3,6 +3,7 @@ import { CODES } from './demo-code'
 import { lookAt } from './demo-files'
 import { allowedDemo, awayCalls, awayDemo } from './demo-allowed'
 import { computerDemo } from './demo-computer'
+import { connectDemo, scene, sound } from './demo-connect'
 import { clashDemo } from './demo-clash'
 import { standsDemo } from './demo-stands'
 import { branchesDemo } from './demo-branches'
@@ -310,6 +311,7 @@ function full() {
     says(pt, 'I made four. Night fits the dark blue you already use, so that one is on the page now.'); done(pt, 52_000); set(pt, { state: 'answered' })
   }
 
+  connectOf.chat({ task: (title) => task(docs, title, 'claude', { setting: 'ask_me', state: 'answered' }), me, did, step, ev, says, done, asks })
   // `&agentpage`: the agent used the page in the browser tab, and one step asks.
   if (on('agentpage')) {
     const at = 'localhost:5173', used = (title: string, n: string | null, o: string, ok = true) => did(ag, step('page', title, { file: n && `${DATA}\\files\\K1\\${n}.png` }), 700, o, ok), ag = task(tide, 'Look at the cart yourself', 'claude', { setting: 'ask_me' })
@@ -519,7 +521,7 @@ async function answer(r: Request): Promise<Reply> {
   // ?refuseonce: only the first message that is sent is refused.
   if (on('refuseonce') && !restarted && r.cmd === 'task.send') { restarted = true; await wait(300); no('other', 'The disk is full, so this couldn’t be saved') }
   if (on('refuse') && (r.cmd === 'task.send' || r.cmd === 'queue.promote' || r.cmd === 'task.set' || r.cmd === 'task.start' || r.cmd === 'task.schedule' || r.cmd === 'queue.approve')) { await wait(600); no('other', 'The disk is full, so this couldn’t be saved') }
-  const auto = await computerOf(r) ?? await spotsOf.answer(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? standsOf.answer(r, t) ?? await branchesOf.answer(r) ?? runsOf.answer(r, t) ?? await asideOf.answer(r) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
+  const auto = await connectOf.answer(r) ?? await computerOf(r) ?? await spotsOf.answer(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? standsOf.answer(r, t) ?? await branchesOf.answer(r) ?? runsOf.answer(r, t) ?? await asideOf.answer(r) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
   switch (r.cmd) {
     case 'hello': case 'engine.stop': return done
     case 'agents.check': return { is: 'agents', agents }
@@ -760,6 +762,7 @@ const standsOf = standsDemo({ on, world, set, wait, no: (kind, text) => { throw 
 const spotsOf = spotsDemo({ on, wait, no: (text) => { throw problem('other', text, null) }, make: (words, agent, o) => { const n = task(null, words, agent, o); if (o.state === 'starting') setTimeout(() => void play(n, words, []), 1200); return copyTask(n) } })
 const branchesOf = branchesDemo({ on, world, set, wait, no: (kind, text) => { throw problem(kind, text, null) } })
 const accountsOf = accountsDemo({ on, wait, long, changes, world, agents, id, set, no: (text) => { throw problem('other', text, null) } }); world.caps = accountsOf.caps()
+const connectOf = connectDemo({ on, wait })
 const plugsOf = plugsDemo({ brought: accountsOf.brought, on, wait, long, changes, world, no: (text) => { throw problem('other', text, null) } })
 const backOf = backDemo({ on, events, files, tasks: () => world.tasks, wait, id, ev: (t, b) => void ev(t, b), set, put, add: (t) => { world.tasks.push(t); changes({ is: 'task', task: copyTask(t) }) }, stop: (t) => { const run = runs.get(t.id); if (run) run.stop = true } })
 const runsOf = runsDemo({ on, set, wait, long, tasks: () => world.tasks, no: (text) => { throw problem('other', text, null) } })
@@ -840,7 +843,7 @@ export function demo(): Link {
     send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void answer(r).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
     ...windowsOf(), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
-    pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (on('realpics') ? a : drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
+    pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (on('realpics') ? a : a.endsWith('.mp3') ? sound() : scene(a) ?? drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
     newsSound: (kinds) => { ((window as { newsSounds?: string[][] }).newsSounds ??= []).push(kinds) },
     notificationSounds: on('nosounds') ? async () => null : demoSounds(),
     window: { minimise: none, maximise: none, close: none, fullScreen: none, drag: none, zoom: (z) => { document.documentElement.style.zoom = String(z) }, onFullScreen: (f) => { const t = () => f(innerWidth >= screen.width && innerHeight >= screen.height); t(); addEventListener('resize', t); return () => removeEventListener('resize', t) } }, onDrop: (f) => { dropped = f }, startup: async () => boot, setStartup: async (x) => { boot = x }, saveAs: async (name) => `C:\\Users\\sam\\Desktop\\${name}`, savePicture: async (src) => { ((window as { savedPictures?: string[] }).savedPictures ??= []).push(src); return on('nosave') ? null : 'Tides.png' },

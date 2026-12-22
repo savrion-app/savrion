@@ -266,7 +266,7 @@ impl Chat {
             keep: None,
             setting: how.setting,
             aside: how.aside,
-            page: Page::new(how.plugs.page.clone()),
+            page: Page::new(&how.plugs),
             page_yes: HashMap::new(),
             ready: false,
             busy: false,
@@ -414,6 +414,12 @@ impl Chat {
                         &request,
                         json!({ "mcp_response": page::answer(&call, words) }),
                     );
+                }
+            }
+            In::Made { id, said } => {
+                if let Some((Waits::Claude(request, call), words)) = self.page.made(&id, &said) {
+                    let answer = page::answer(&call, words);
+                    self.reply(&request, json!({ "mcp_response": answer }));
                 }
             }
             In::Stop => self.stop(false),
@@ -1377,11 +1383,11 @@ impl Chat {
             return;
         };
         // Looked at again, because a file or a link can change while somebody thinks about the answer.
-        let (step, place) = match (&self.there, self.page.is_on() && page::is_it(name)) {
+        let (step, place) = match (&self.there, self.page.has(name)) {
             (Some(folder), _) => {
                 crate::there::step(open.id.clone(), name, input, folder, &open.cwd)
             }
-            (None, true) => self.page.step(open.id.clone(), input),
+            (None, true) => self.page.step(open.id.clone(), name, input),
             (None, false) => translate(open.id.clone(), name, input, &self.root, &open.cwd),
         };
         let before = open.step.replace(step.clone());
@@ -1433,7 +1439,11 @@ impl Chat {
             return;
         };
         open.begun = Some(Instant::now());
-        if open.step.as_ref().is_some_and(|s| s.kind == StepKind::Page) {
+        if open
+            .step
+            .as_ref()
+            .is_some_and(|s| matches!(s.kind, StepKind::Page | StepKind::Make))
+        {
             self.page_yes.insert(tool.into(), input.clone());
         }
         let started = open.step.clone().map(|step| (open.helper.clone(), step));
@@ -1450,7 +1460,7 @@ impl Chat {
     fn page_said(&mut self, request: &str, message: &Value) {
         if message["method"] != "tools/call" {
             let nothing = json!({ "jsonrpc": "2.0", "result": {} });
-            let answer = page::serve(message).unwrap_or(nothing);
+            let answer = page::serve(message, &self.page.list()).unwrap_or(nothing);
             return self.reply(request, json!({ "mcp_response": answer }));
         }
         let (call, p) = (&message["id"], &message["params"]);
@@ -1462,7 +1472,12 @@ impl Chat {
             .filter(|o| !o.closed && o.begun.is_some());
         let what = match (input, step.and_then(|o| o.step.clone())) {
             _ if self.halted || self.stop.is_some() => Err("The user pressed Stop."),
-            (Some(input), Some(step)) => page::read(&input).map(|what| (step, what)),
+            (Some(input), Some(step)) => match self.page.read(text(&p["name"]), &input) {
+                // The yes was for another tool of ours.
+                Ok(page::Do::Page(_)) if step.kind != StepKind::Page => Err("This wasn't allowed."),
+                Ok(page::Do::Make(_)) if step.kind != StepKind::Make => Err("This wasn't allowed."),
+                what => what.map(|what| (step, what)),
+            },
             _ => Err("This wasn't allowed."),
         };
         match what {

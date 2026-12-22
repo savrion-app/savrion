@@ -3,7 +3,7 @@
 use super::*;
 use std::path::Path;
 
-fn exe() -> PathBuf {
+pub(super) fn exe() -> PathBuf {
     let me = std::env::current_exe().unwrap();
     let exe = me
         .parent()

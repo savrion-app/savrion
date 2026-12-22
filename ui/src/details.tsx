@@ -63,7 +63,7 @@ function StepDetails({ task, q, close }: { task: Task; q: Question; close: () =>
   const all = useMemo(() => (s.diff ? changes(s.diff, file ?? s.title) : []), [s.diff]), added = all.filter((c) => c.sign === '+').length, removed = all.filter((c) => c.sign === '-').length
   const fresh = !!s.diff && /^--- \/dev\/null$/m.test(s.diff)
   useLayer(close)
-  const verb = { command: 'run', edit: 'change', web: 'open', read: 'read', tool: 'use', plan: 'do', picture: 'look at', page: term ? 'read' : 'do in the browser tab' }[s.kind]
+  const verb = { command: 'run', edit: 'change', web: 'open', read: 'read', tool: 'use', plan: 'do', picture: 'look at', page: term ? 'read' : 'do in the browser tab', make: 'make' }[s.kind]
   const host = s.kind === 'web' ? (() => { try { return new URL(s.title).host } catch { return '' } })() : ''
   const does: Row[] = [
     s.kind === 'command' ? ['square-terminal', 'Runs', <code key="c">{runs(shown(s.title))}</code>]
@@ -72,11 +72,13 @@ function StepDetails({ task, q, close }: { task: Task; q: Question; close: () =>
       : s.kind === 'read' ? ['eye', 'Reads', name || shown(s.title)]
       : term ? ['square-terminal', 'Reads', 'The last lines of the terminals that you opened in this chat']
       : s.kind === 'page' ? ['globe', 'Does', shown(wished(s))]
+      : s.kind === 'make' ? ['image', 'Does', shown(wished(s))]
       : ['component', 'Uses', shown(s.title)],
     ...s.more.map((m): Row => ['zap', 'Also', shownName(m)]),
   ]
   const reach: Row[] = term ? [['eye', 'Sees', `${who} and its company see those lines, with what you typed there. They come in the chat too, so you can read what it got.`], ['shield-check', 'Not', 'Savrion takes out the values of the .env files of your project. It can miss other keys and passwords. It can’t type in your terminal with this.']]
     : s.kind === 'page' ? [['monitor', 'Where', 'Only the page in the browser tab of this task, with addresses of this computer and html files of the project.'], ['shield-check', 'Not', 'It can’t read cookies or passwords, and what a page asks you, such as the camera or a download, stays for you to answer.']]
+    : s.kind === 'make' ? [['globe', 'Internet', 'Your words go to this service, and also the picture when one is changed.'], ['folder', 'Files', 'The result is saved with this chat.']]
     : file !== null && file !== undefined
     ? [['folder', 'Files', where ? <>{`Your real file, outside the project: `}<code>{shown(file)}</code>{direct(task) ? '.' : '. Not a copy.'}</> : `Only ${name}, in ${landsIn(task)}`]]
     : (s.kind === 'edit' || s.kind === 'read') && task.spot ? [['monitor', 'Files', `On ${spotName(task.spot)}. Savrion can’t undo it there.`]]
@@ -85,7 +87,7 @@ function StepDetails({ task, q, close }: { task: Task; q: Question; close: () =>
     : task.spot ? [['monitor', 'Runs on', spotName(task.spot)], ['folder', 'Starts in', shownName(task.spot.folder)], ['shield-check', 'Reach', 'It runs with your rights on that computer, so it can reach all your files there and the internet.']]
     : [['folder', 'Starts in', direct(task) ? task.folder ?? 'The folder of this chat' : 'The task’s own copy of the project'], ['shield-check', 'Reach', q.parts[0]?.line?.split('\n')[0] ?? 'Savrion can’t see ahead what a command touches.']]
   if (file && s.kind !== 'page' && !where && q.parts[0]?.line && s.kind !== 'edit') reach.push(['shield-check', 'Good to know', q.parts[0].line])
-  const no = { command: 'The command doesn’t run.', edit: `${name || 'The file'} stays as it is.`, web: 'The page isn’t opened.', read: `${who} doesn’t read it.`, tool: 'The tool isn’t used.', plan: 'Nothing happens.', picture: 'Nothing happens.', page: term ? `${who} doesn’t see your terminal.` : 'The page stays as it is.' }[s.kind]
+  const no = { command: 'The command doesn’t run.', edit: `${name || 'The file'} stays as it is.`, web: 'The page isn’t opened.', read: `${who} doesn’t read it.`, tool: 'The tool isn’t used.', make: 'Nothing is made, and it costs nothing.', plan: 'Nothing happens.', picture: 'Nothing happens.', page: term ? `${who} doesn’t see your terminal.` : 'The page stays as it is.' }[s.kind]
   const list = rowList, mid = q.parts[0]?.answers.slice(1, -1) ?? [], said = q.parts[0]?.line?.split('\n').slice(1) ?? []
   // Whether it can also be allowed for later, and what that covers. Savrion says this, never the agent.
   const later = (mid.length > 0 || said.length > 0) && <>{said.map((l) => <p key={l}>{shown(l)}</p>)}{mid.length > 0 && rowList(mid.map((a): Row => ['shield-check', shownName(a.label), a.line]))}{mid.length > 0 && s.kind === 'command' && <p>It asks again when a file that says what it does has changed, such as package.json. You find it in Settings, Permissions, and can remove it there.</p>}</>

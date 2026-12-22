@@ -29,7 +29,7 @@ pub fn decide(setting: Setting, kind: StepKind, place: Place, clear: bool) -> Ve
         (Page, _) if place == Place::Outside => Verdict::Ask,
         // It only looks at what is there.
         (Page, Setting::PlanFirst) if place == Place::Inside => Verdict::Ask,
-        (Edit | Command | Tool | Picture | Page, Setting::PlanFirst) => Verdict::Deny(
+        (Edit | Command | Tool | Picture | Page | Make, Setting::PlanFirst) => Verdict::Deny(
             "The user chose Plan first: only read files, change nothing and run no commands. Write a plan and ask to start with it.",
         ),
         // Changes in `.git` always ask here: a program can be hidden there.
@@ -98,6 +98,10 @@ pub fn question(id: Id, step: Step, place: Place, asked: Time) -> Question {
             "Read what is in your terminal?",
             "The agent and its company then see the last lines of the terminals you opened in this chat. Savrion takes out the \
              values of your .env files, and can miss other keys.",
+        ),
+        (Make, _) => (
+            "Make this?",
+            "It costs money at the service where you have your own key.",
         ),
         (Page, _) => (
             "Use the page in the browser tab?",
@@ -240,6 +244,7 @@ mod tests {
             (Picture, Unknown, true, true),
             (Page, Unknown, true, false),
             (Page, Outside, true, true),
+            (Make, Unknown, true, true),
             (Plan, Unknown, true, true),
         ] {
             let want = if asks { Verdict::Ask } else { Verdict::Allow };
@@ -287,9 +292,9 @@ mod tests {
         assert_eq!(verdict(AskMe, StepKind::Tool, Unknown), Verdict::Ask);
     }
 
-    const ALL: [StepKind; 8] = {
+    const ALL: [StepKind; 9] = {
         use StepKind::*;
-        [Read, Edit, Command, Web, Tool, Plan, Picture, Page]
+        [Read, Edit, Command, Web, Tool, Plan, Picture, Page, Make]
     };
 
     // ---------- section 8, "What counts as risky"

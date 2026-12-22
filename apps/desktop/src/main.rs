@@ -34,6 +34,7 @@ mod news;
 mod place;
 mod screen;
 mod shell;
+mod sound;
 mod sounds;
 #[cfg(windows)]
 mod spelling;
@@ -259,12 +260,18 @@ fn main() {
             let (data, path) = (pictures.clone(), request.uri().path().to_owned());
             let get = request.method() == tauri::http::Method::GET;
             let app = at.app_handle().clone();
+            let range = request.headers().get("range");
+            let range = range.and_then(|r| r.to_str().ok()).map(String::from);
             std::thread::spawn(move || {
                 let found = files::picture(&data, &path, |task| {
                     app.try_state::<link::Link>()?.task_folder(&data, task)
                 })
                 .filter(|_| get);
                 let response = match found {
+                    // A player asks for a part when the user goes to another moment.
+                    Some((bytes, kind @ "audio/mpeg")) => {
+                        sound::answer(bytes, kind, range.as_deref())
+                    }
                     Some((bytes, kind)) => {
                         let r = tauri::http::Response::builder()
                             .header("Content-Type", kind)

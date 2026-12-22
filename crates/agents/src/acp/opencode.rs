@@ -52,7 +52,8 @@ fn shell() -> Option<PathBuf> {
     cfg!(windows).then(crate::acp::term::powershell).flatten()
 }
 
-pub(super) fn env() -> Vec<(String, String)> {
+/// `through`: the way to a model of OpenRouter, and which one.
+pub(super) fn env(through: Option<&(Through, String)>) -> Vec<(String, String)> {
     let mut config = json!({
         "permission": rules(false),
         "agent": { "build": { "permission": rules(false) }, "plan": { "permission": rules(true) } },
@@ -60,6 +61,9 @@ pub(super) fn env() -> Vec<(String, String)> {
         // After a no the turn ends. Then we tell the model why, which OpenCode can't.
         "experimental": { "continue_loop_on_deny": false },
     });
+    if let Some((way, model)) = through {
+        config["provider"] = way.opencode(model);
+    }
     if let Some(shell) = shell() {
         config["shell"] = shell.to_string_lossy().into();
     }
@@ -81,7 +85,9 @@ pub(super) const OWN_CHOICE: &str = "default";
 pub(super) async fn check(info: &mut AgentInfo, program: &Program) {
     let ask = |args: &'static [&'static str]| {
         let mut c = crate::job::command(&program.exe);
-        c.args(args).envs(env()).current_dir(std::env::temp_dir());
+        c.args(args)
+            .envs(env(None))
+            .current_dir(std::env::temp_dir());
         super::output(c)
     };
     let (version, models) = tokio::join!(ask(&["--version"]), ask(&["models", "--verbose"]));

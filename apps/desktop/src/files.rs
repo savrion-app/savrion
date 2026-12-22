@@ -27,7 +27,10 @@ pub fn picture(
         [kind, id, rest @ ..] if kind == "copies" && is_id(id) => (works_in(id)?, rest),
         _ => return None,
     };
-    let kind = shown_as(rest.last()?)?;
+    // Speech that Savrion had made is only among its own files.
+    let sound =
+        || (top.starts_with(data.join("files")) && is_sound(rest.last()?)).then_some("audio/mpeg");
+    let kind = shown_as(rest.last()?).or_else(sound)?;
     let file = inside(&top, rest)?;
     // Asked before the file is opened: a link can lead to another computer, and only opening it tells that computer.
     if through_a_link(&top, rest) {
@@ -351,6 +354,10 @@ fn is_device(name: &str) -> bool {
 /// Ids of tasks and of pasted files are letters and digits.
 fn is_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn is_sound(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".mp3")
 }
 
 /// What the page may draw. An SVG can hold a program, but not one that runs: the page only draws it in an `<img>`, where a

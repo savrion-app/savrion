@@ -1,0 +1,33 @@
+/* A picture or speech that an agent had made. No frame: the picture itself, and one quiet line under it. */
+.mk-pic { margin: var(--sp-2) 0 var(--sp-3); max-width: 100% }
+/* Its size is known before the picture is there. */
+.mk-place { position: relative; width: min(100%, 420rem, 420rem * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); border-radius: var(--rd-2); overflow: hidden }
+.mk-place > img, .mk-img { position: absolute; inset: 0; width: 100%; height: 100% } .mk-place img { object-fit: cover }
+.mk-img { display: block; padding: 0; border-radius: inherit; overflow: hidden }
+.mk-img img { display: block; width: 100%; height: 100% }
+.mk-place { background: var(--r) } .mk-place[data-came] { background: var(--f) } .mk-place[data-came] .mk-img:hover img { opacity: .94 }
+/* While it's made: tiles that light runs through, drawn on one canvas (tiles.ts) in the colour of the text. The picture comes out of them. */
+.mk-tiles { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--t); pointer-events: none; animation: mk-in .4s var(--ease) backwards } @keyframes mk-in { from { opacity: 0 } } .mk-tiles canvas { display: block; width: 100%; height: 100% }
+.mk-tiles.over { background: color-mix(in srgb, var(--bg) 34%, transparent) }
+.mk-place:not([data-came]) .mk-img { opacity: 0 } .mk-under { animation: mk-in .9s var(--ease) backwards }
+[data-motion] :is(.mk-tiles, .mk-under, .mk-say.new *) { animation: none !important }
+@media (prefers-reduced-motion: reduce) { :is(.mk-tiles, .mk-under, .mk-say.new *) { animation: none !important } }
+.mk-pic figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); margin-top: var(--sp-1); min-height: 28rem }
+.mk-by { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--d); font-size: var(--fs-1); line-height: var(--lh-1); font-variant-numeric: tabular-nums }
+.mk-by .cn-logo { flex: none; opacity: .8 }
+.mk-acts { display: inline-flex; flex-wrap: wrap; margin-left: calc(var(--sp-2) * -1) } .mk-acts .b { padding: 0 var(--sp-2); color: var(--s); font-weight: var(--fw-1) } .mk-acts .b:hover { color: var(--t) }
+.mk-no { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; color: var(--d); font-size: var(--fs-1); overflow-wrap: anywhere }
+
+/* The place of the player while the sound is made: one line of the same tiles where its line comes. */
+.mk-play.off { background: color-mix(in srgb, var(--t) 9%, transparent) } .mk-play.off:hover { opacity: 1 }
+.mk-line { position: relative; display: block; height: 24px }
+.mk-say.new .mk-play { animation: mk-pop .5s cubic-bezier(.22, .61, .2, 1) } @keyframes mk-pop { from { opacity: 0; transform: scale(.7) } } .mk-say.new .mk-bar { animation: mk-in .6s var(--ease) }
+.mk-say { display: flex; align-items: flex-start; gap: var(--sp-3); max-width: 460rem; margin: var(--sp-2) 0 var(--sp-3) }
+.mk-play { display: grid; place-items: center; flex: none; width: 36rem; height: 36rem; margin-top: 2px; border-radius: var(--rd-round); background: var(--t); color: var(--p); transition: opacity var(--dur-1) var(--ease) } .mk-play:hover { opacity: .86 }
+.mk-in { flex: 1; min-width: 0 }
+.mk-in > p { margin: 0; color: var(--t); font-size: var(--fs-2); line-height: var(--lh-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
+.mk-f { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); color: var(--d); font-size: var(--fs-1) } .mk-f .b { margin-left: auto; margin-right: calc(var(--sp-2) * -1); padding: 0 var(--sp-2); color: var(--s); font-weight: var(--fw-1) } .mk-f .b:hover { color: var(--t) }
+.mk-bar { appearance: none; display: block; width: 100%; height: 24px; margin: 0; background: none; cursor: pointer } .mk-bar:disabled { cursor: default }
+.mk-bar::-webkit-slider-runnable-track { height: 4px; border-radius: var(--rd-round); background: linear-gradient(to right, var(--t) var(--at), color-mix(in srgb, var(--t) 18%, transparent) var(--at)) }
+.mk-bar::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: var(--rd-round); background: var(--t); opacity: 0 }
+.mk-bar:is(:hover, :focus-visible):not(:disabled)::-webkit-slider-thumb { opacity: 1 }

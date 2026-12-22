@@ -230,6 +230,21 @@ Full access is the default. Choose Ask me for individual approvals or Plan first
 - Sign-in tests simulate the agent's login flow. Opening a browser, entering a code and completing login with a live account are unverified.
 - Use the agent’s own tools to sign out and manage credentials.
 
+## Connections
+
+- Nothing here was tried with a real key. The shapes of the answers come from the official descriptions of 21 December 2026.
+- On Windows every program that runs as you can ask Credential Manager for a key. That is how Windows works. Only a separate Windows account shuts them out.
+- An agent with Full access can read your files, but it finds no key in them. It could still ask Credential Manager as any program can.
+- A chat with Codex from before the first connection doesn't get the tools: Codex takes them only when a chat begins. Start a new chat.
+- Models of OpenRouter work in OpenCode, Codex and Goose. In Qwen Code a model in your own settings can win over them, and OpenRouter only vouches for Claude Code with the models of Anthropic, so Savrion doesn't offer them there. Codex still wants its own sign-in first.
+- The price of a picture of OpenAI is counted by Savrion from its published prices: OpenAI doesn't say it. ElevenLabs says credits, not money.
+- OpenAI shows a picture twice on its way, and each time costs about 0.3 cents more. Whether its newest models really send those is to be seen with a real key.
+- Try again under a picture that didn't come asks the service itself. The agent doesn't hear that it is there now.
+- A limit stops what begins after it. A request that already runs, or several at the same time, can go over it.
+- A picture that you stopped can still be billed, when the service had begun.
+- The keyrings of macOS and Linux were compiled and not tried on those systems. A Linux desktop without a keyring can't keep a key, and says so.
+- Behind the proxy of a company, `curl` only uses the proxy in the environment, not the one in the settings of Windows.
+
 ## Agents through ACP
 - A malformed reply can leave the outcome of an action unknown. Check the working folder before retrying. The automated checks use simulated agent responses.
 - The [setup guide](guide/agents.md) lists 35 agents that Savrion finds on disk and turns on with one click, next to OpenCode. OpenCode, Goose, Qwen Code, Kimi Code, Mistral Vibe, Cline and Aider had real turns through Savrion's own code on GitHub's Windows and Linux machines on 21 December 2026, with a small local model in Ollama: a file written, a file read, a step refused, a long answer stopped and one more turn. For the other 29 the commands, and mostly also whether they ask first, come from the makers' documents; some had real turns on Linux only, none passed on both. For all of them real sign-in, paid models, model choices and chats resumed after a restart still need verification. On a Mac no agent finished these turns. The window still marks added agents as Experimental, also the supported ones. The LM Studio route through OpenCode also needs a real test.

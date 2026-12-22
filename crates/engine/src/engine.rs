@@ -79,6 +79,8 @@ pub struct Engine {
     pub finder: crate::find::Finder,
     /// Skills, tool servers and plugins of the agents, and which of them are off.
     pub plugins: crate::plugins::Plugins,
+    /// Services with a key of the user, for every agent.
+    pub connect: crate::connect::Connect,
     pub terms: Terms,
     /// Keeps the computer awake, when the user wants that.
     pub awake: crate::awake::Keeper,
@@ -308,6 +310,7 @@ impl Engine {
             agent_refresh: Default::default(),
             finder: Default::default(),
             plugins: crate::plugins::Plugins::open(data, fake),
+            connect: crate::connect::Connect::open(data, fake),
             terms: Terms::default(),
             serving: Default::default(),
             turns: crate::turns::Turns::open(data),
@@ -328,6 +331,7 @@ impl Engine {
         }
         e.load_tasks(|t| t.works == WorksIn::Alone || e.hub.has_project(&t.project))?;
         crate::plugins::show_skills(&e, None);
+        e.connect.show(&e);
         crate::key::load(data);
         crate::allow::show(&e);
         e.clashes.show(&e);
@@ -958,6 +962,7 @@ impl Engine {
             | TaskDiff { ref task, .. }
             | TaskMerge { ref task, .. }
             | TaskMergeUndo { ref task }
+            | ConnectAgain { ref task, .. }
             | TaskSolve { ref task, .. }
             | TaskSolveBack { ref task }
             | TaskClashes { ref task, .. }
@@ -1031,6 +1036,17 @@ impl Engine {
             | SkillsAdd { .. }
             | BroughtRead { .. }
             | BroughtAnswer { .. } => crate::plugins::call(self, call, to),
+            ConnectRead {}
+            | ConnectAdd { .. }
+            | ConnectCheck { .. }
+            | ConnectRemove { .. }
+            | ConnectChoices { .. }
+            | ConnectChoose { .. }
+            | ConnectModels { .. }
+            | ConnectLimit { .. }
+            | ConnectPictures { .. }
+            | ConnectMaking { .. }
+            | ConnectStop { .. } => crate::connect::call(self, call, to),
             TaskBranch { task, upto } => {
                 self.later(to, move |e| crate::branch::branch(e, &task, upto))
             }

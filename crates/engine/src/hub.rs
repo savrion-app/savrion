@@ -35,6 +35,8 @@ struct State {
     projects: BTreeMap<Id, Project>,
     tasks: BTreeMap<Id, Task>,
     agents: Vec<AgentInfo>,
+    /// The models of OpenRouter that the user can choose, in the menu of each agent that can use them.
+    more: Vec<Model>,
     terms: BTreeMap<Id, TermInfo>,
     skills: Vec<SkillList>,
     git: Option<Problem>,
@@ -141,7 +143,10 @@ impl Hub {
         );
     }
 
-    fn change_locked(&self, s: &mut State, change: Change) {
+    fn change_locked(&self, s: &mut State, mut change: Change) {
+        if let Change::Agents { agents } = &mut change {
+            crate::connect::add_models(agents, &s.more);
+        }
         match &change {
             Change::Project { project } => {
                 s.projects.insert(project.id.clone(), project.clone());
@@ -466,12 +471,22 @@ impl Hub {
         for agent in checked.iter_mut() {
             crate::known::reconcile_limits(agent, before, &s.agents);
         }
+        crate::connect::add_models(checked, &s.more);
         self.change_locked(
             &mut s,
             Change::Agents {
                 agents: checked.to_vec(),
             },
         );
+    }
+
+    pub fn more_models(&self, models: Vec<Model>) {
+        let mut s = lock(&self.0);
+        if s.more != models {
+            s.more = models;
+            let agents = s.agents.clone();
+            self.change_locked(&mut s, Change::Agents { agents });
+        }
     }
 
     /// No window looks and nothing works, so the engine can go.

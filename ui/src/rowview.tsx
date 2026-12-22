@@ -28,13 +28,14 @@ const NotSent = lazy(() => import('./unsent').then((m) => ({ default: m.NotSent 
 const HelperLine = part(() => import('./subagents-line').then((m) => m.HelperLine))
 // Files to use that were made in a project, under the last answer.
 const MadeCards = lazy(() => import('./made').then((m) => ({ default: m.MadeCards })))
+const Made = lazy(() => import('./connect-made').then((m) => ({ default: m.Made })))
 const ReadyRow = lazy(() => import('./ready').then((m) => ({ default: m.ReadyRow })))
 
 // Pictures come when there is one.
 const Shots = piece(() => import('./shots').then((m) => m.Shots))
 
 type OpenAt = (f: () => void) => void
-const kinds: Record<StepKind, IconName> = { read: 'eye', edit: 'file-diff', command: 'square-terminal', web: 'globe', tool: 'component', plan: 'list-checks', picture: 'image', page: 'globe' }
+const kinds: Record<StepKind, IconName> = { read: 'eye', edit: 'file-diff', command: 'square-terminal', web: 'globe', tool: 'component', plan: 'list-checks', picture: 'image', page: 'globe', make: 'image' }
 const lines = (diff: string | null): [number, number] => {
   let a = 0, d = 0
   for (const l of diff?.split('\n') ?? []) if (l[0] === '+' && !l.startsWith('+++')) a++; else if (l[0] === '-' && !l.startsWith('---')) d++
@@ -49,7 +50,7 @@ export function StepLine({ it, chat, live, n, openAt }: { it: Extract<Item, { k:
   const [a, d] = file ? lines(s.diff) : [0, 0]
   const c = it.check, name: ReactNode = c ? <>{checkName[c.kind]} <code>{shown(s.title)}</code></> : file ? <>{run ? 'Writing ' : state === 'cut' ? 'Was writing ' : state === 'fail' ? 'Couldn’t change ' : state === 'not' ? 'Didn’t change ' : 'Changed '}<code>{shownName(file)}</code></>
     : s.kind === 'read' ? <>{run ? 'Reading ' : state === 'not' ? 'Didn’t read ' : 'Read '}<code>{shownName(s.title)}</code></>
-    : s.kind === 'page' ? shownName(pageLine(s.title, state))
+    : s.kind === 'page' || s.kind === 'make' ? shownName(pageLine(s.title, state))
     : s.why ?? (said !== s.title ? shownName(said) : <code>{shownName(s.title)}</code>)
   const info = run ? <span className="nums">{n > 1 && !c && <i>Step {n}</i>}<Timer from={it.from} /></span> : state === 'cut' ? 'cut off here' : state === 'not' ? 'not done' : c ? <span className={cx(state === 'fail' && 'bad')}><Mark s={state === 'fail' ? 'fail' : 'ready'} z={12} />{c.ended ? c.ended.replace(/\.$/, '') : state === 'fail' ? 'failed' : 'passed'}, {took(it.ms)}</span> : state === 'fail' ? <span className="bad"><Mark s="fail" z={12} />failed</span> : it.back ? 'put back' : file ? <Pm a={a} d={d} /> : it.ms >= 1000 ? took(it.ms) : null
   const all = async () => {
@@ -205,6 +206,7 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
     case 'pics': return <div className="work"><Shots of={[r]} chat={chat} /></div>
     case 'plan': return <WithPictures chat={chat} of={r.key}><PlanRow title={r.title} text={r.text} chat={chat} /></WithPictures>
     case 'line': {
+      if (r.made) return <Suspense fallback={null}><Made m={r.made} at={r.at} chat={chat} /></Suspense>
       const open = chat.open.get(r.key) ?? false, back = brought.has(r.after), redo = r.undone && !back && <span><Redo chat={chat} id={r.key} one={/^1 /.test(r.text)} /></span>, inner = <>{r.icon === 'fail' ? <Mark s="fail" /> : <Icon n={lineIcon[r.icon]} z={16} className={cx('wide', r.icon === 'yes' && 'grn', r.icon === 'merge' && 'vio')} />}<span><i>{back ? 'Brought back' : r.soft} </i><bdi>{r.code ? inline(r.text) : shown(r.text)}</bdi></span><small>{clock(r.at)}</small></>
       return r.raw || r.left ? <div className={cx('info', r.icon)}><button type="button" aria-expanded={open} onClick={() => openAt(() => chat.open.set(r.key, !open))}>{inner}<Icon n="chevron-right" z={14} className="tw" /></button>{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}{open && (r.left ? <ul className="why-l">{r.left.map((x) => <li key={x.path}>{x.path && <Icon n={fileIcon(x.path)} z={14} />}<span>{x.path && <Path p={x.path} />}{x.why && <small>{shown(x.why)}</small>}</span></li>)}</ul> : <pre className="raw" tabIndex={0}>{r.raw}</pre>)}</div>
         : <div className={cx('info', r.icon)}>{inner}{r.q && <span className="take"><TakeBack q={r.q} chose={r.chose} alone={r.alone} /></span>}{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.from && <FromChat id={r.from} task={chat.task} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}</div>

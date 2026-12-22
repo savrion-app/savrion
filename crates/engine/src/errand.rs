@@ -536,6 +536,8 @@ async fn ask(
     if let Some(one) = &one {
         how.env.extend(agents::account_env(one.agent, &one.folder));
     }
+    // Until the agent is done.
+    let (through, _pass) = crate::connect::way_of(e, a.agent, how.model.as_deref()).await?;
     let (engine, project) = (e.clone(), task.project.clone());
     let how = blocking(move || {
         how.real = how.real && engine.git.programs_allowed(&how.cwd);
@@ -544,6 +546,7 @@ async fn ask(
             engine
                 .plugins
                 .for_start(a.agent, &project, &how.cwd, other.as_ref(), &mut how.env)?;
+        how.plugs.through = through;
         Ok(how)
     })
     .await?;

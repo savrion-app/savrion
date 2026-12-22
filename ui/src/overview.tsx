@@ -61,7 +61,7 @@ function lineOf(t: Task): [string, ReactNode] {
   if (!s) return [h, h]
   if (stepsOf(t.question!).length > 1) { const w = `Change ${shownName(askedFor(t.question!))}`; return [w, w] }
   if (s.kind === 'command') { const said = plainly(s.title), c = shownName(s.title); if (said) return [shownName(said), shownName(said)]; return [c, <code key="c" className="ov-cmdl">{c}</code>] }
-  const w = s.kind === 'page' ? shownName(wished(s)) : s.why ? shownName(s.why) : s.file ? `${{ edit: 'Change', read: 'Read', web: 'Open', tool: 'Use', plan: 'Do', picture: 'Look at', command: 'Run', page: 'Use' }[s.kind]} ${shownName(base(s.file))}` : h
+  const w = s.kind === 'page' ? shownName(wished(s)) : s.why ? shownName(s.why) : s.file ? `${{ edit: 'Change', read: 'Read', web: 'Open', tool: 'Use', plan: 'Do', picture: 'Look at', command: 'Run', page: 'Use', make: 'Make' }[s.kind]} ${shownName(base(s.file))}` : h
   return [w, w]
 }
 

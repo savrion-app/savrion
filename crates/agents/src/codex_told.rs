@@ -68,7 +68,10 @@ impl Chat {
         let mut say = self.opening.say.clone();
         // A chat that goes on has kept it. One from before this tool doesn't get it.
         if method == "thread/start" && self.page.is_on() {
-            say["dynamicTools"] = json!([page::for_codex()]);
+            say["dynamicTools"] = self.page.for_codex().into();
+        }
+        if self.how.plugs.through.is_some() {
+            say["modelProvider"] = crate::Through::codex_name().into();
         }
         self.request(Wait::Thread, method, say);
     }

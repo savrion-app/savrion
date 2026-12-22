@@ -266,6 +266,32 @@ pub fn keep_for(data: &Path, task: &Id, name: &str, text: &str) -> Result<PathBu
     Ok(file)
 }
 
+/// What a service made for a task: a picture or speech, looked at already. Its agent may read it, and it goes with the task.
+pub fn keep_made(data: &Path, task: &Id, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    let file = keep_bytes(data, name, bytes)?;
+    belongs(data, task, &[file.to_string_lossy().into_owned()]);
+    Ok(file)
+}
+
+/// Such a file that nobody needs anymore. Only that one, and the folder that was made for it.
+pub fn drop_made(file: &Path) {
+    let _ = fs::remove_file(file);
+    if let Some(dir) = file.parent()
+        && fs::remove_dir(dir).is_ok()
+    {
+        let _ = fs::remove_file(dir.with_extension("task"));
+    }
+}
+
+/// The folder and the name of such a file of this task, for the user to save it somewhere else.
+pub fn made(data: &Path, task: &Id, file: &str) -> Option<(PathBuf, String)> {
+    let (dir, name) = (
+        own_folder(data, Path::new(file))?,
+        Path::new(file).file_name()?,
+    );
+    is_given(data, task, file).then(|| (dir, name.to_string_lossy().into_owned()))
+}
+
 /// What the page in the browser tab looked like after a step of the agent. `file` is where the step says that it is, and it
 /// only counts in a folder of its own among our files.
 pub fn keep_page(data: &Path, task: &Id, file: &str, base64: &str) -> std::io::Result<()> {

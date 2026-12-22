@@ -25,6 +25,7 @@ const ADDRESS: Why = "The address can carry text from your project to that site.
 const ODD: Why = "Savrion can’t tell which site this is.";
 const TERMINAL: Why = "Anything you typed can be in a terminal.";
 const TOOL: Why = "Savrion can’t see what a tool does.";
+const PAID: Why = "It costs money with your key.";
 const OWN_GIT: Why = "It changes Git in your own folder.";
 const WIDE: Why = "It deletes more than one file in your own folder.";
 const LOST: Why = "Git leaves this file out, so Undo can’t bring it back.";
@@ -172,6 +173,7 @@ fn look(
         StepKind::Web => web(step),
         StepKind::Page if place == Place::Outside => Judged::no(TERMINAL),
         StepKind::Page => Judged::yes(AllowKind::Page, ""),
+        StepKind::Make => Judged::no(PAID),
         StepKind::Tool | StepKind::Picture | StepKind::Plan => Judged::no(TOOL),
     }
 }

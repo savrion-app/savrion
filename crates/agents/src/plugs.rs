@@ -28,6 +28,10 @@ pub struct Plugs {
     pub on: Vec<String>,
     /// It can use the page in the browser tab of its task. The pictures of that go in a folder of their own in here.
     pub page: Option<PathBuf>,
+    /// What it can have made with a connection of the user.
+    pub makes: Makes,
+    /// `Start::model` is one of OpenRouter, and this is the way there: see `through.rs`.
+    pub through: Option<Through>,
 }
 
 /// A tool server that the user added in Savrion. Secrets are only ever named: their values stay in the environment.

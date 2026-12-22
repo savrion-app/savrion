@@ -101,6 +101,9 @@ pub use files::*;
 mod calm;
 pub use calm::*;
 
+mod connect;
+pub use connect::*;
+
 // ---------- what exists
 
 types! {
@@ -420,7 +423,7 @@ pub struct Given { pub answers: Vec<String>, pub text: Option<String> }
 
 types! {
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
-pub enum StepKind { Read, Edit, Command, Web, Tool, Plan, Picture, /** The page in the browser tab. `file` is its picture. */ Page }
+pub enum StepKind { Read, Edit, Command, Web, Tool, Plan, Picture, /** The page in the browser tab. `file` is its picture. */ Page, /** A picture or speech with a connection of the user. It costs money. */ Make }
 
 pub struct Step {
     pub id: Id, pub kind: StepKind,
@@ -560,6 +563,13 @@ pub enum Body {
     #[serde(rename = "goes.on")] WentOn {},
     /// After `task.commit`.
     #[serde(rename = "commit.done")] Committed { commit: String, branch: String, message: String, lines: Lines },
+
+    /// A picture or speech, made with a connection of the user. It comes when the request begins, and once more with the same
+    /// `id` when the thing is there or didn't come, also after its turn. The newest one counts.
+    /// `about`: the words that it is made from. `file`: a whole path among our own files. None with a `trouble`: it didn't
+    /// come. None without one: it's on its way, as long as `connect.making` says so.
+    /// `size`: width and height, as asked and then as it is. `from`: the picture that it changes.
+    #[serde(rename = "made")] Made { id: Id, kind: MadeKind, about: String, service: ConnectService, file: Option<String>, trouble: Option<String>, size: Option<[u32; 2]>, shape: Option<String>, from: Option<String>, voice: Option<String>, cost: MadeCost },
 
     /// Our own words about this task, such as what its copy can't hold. Never the agent's.
     #[serde(rename = "note")] Note { text: String },
@@ -1123,6 +1133,29 @@ pub enum Call {
     #[serde(rename = "brought.read")] BroughtRead { project: Id },
     /// The user's answer, for these ids: yes or no. Refused when something in the project changed since `stamp`.
     #[serde(rename = "brought.answer")] BroughtAnswer { project: Id, stamp: String, yes: Vec<String>, no: Vec<String> },
+    /// The services the user connected. The reply is `Connections`, as for all of these but the choices.
+    #[serde(rename = "connect.read")] ConnectRead {},
+    /// Tries the key without spending anything, and keeps it in the store of the system. Takes the place of an older one.
+    #[serde(rename = "connect.add")] ConnectAdd { service: ConnectService, #[ts(type = "string")] key: ConnectKey },
+    #[serde(rename = "connect.check")] ConnectCheck { service: ConnectService },
+    /// Takes the key out of the store of the system.
+    #[serde(rename = "connect.remove")] ConnectRemove { service: ConnectService },
+    /// What can be chosen there. The reply is `ConnectChoices`.
+    #[serde(rename = "connect.choices")] ConnectChoices { service: ConnectService, what: ConnectWhat },
+    /// The voice, or the model for pictures.
+    #[serde(rename = "connect.choose")] ConnectChoose { service: ConnectService, choice: ConnectChoice },
+    /// The models of OpenRouter that stand in the menu of the agents that can use them.
+    #[serde(rename = "connect.models")] ConnectModels { ids: Vec<String> },
+    /// None: without one.
+    #[serde(rename = "connect.limit")] ConnectLimit { service: ConnectService, limit: Option<SpendLimit> },
+    /// Which service makes pictures, when more can.
+    #[serde(rename = "connect.pictures")] ConnectPictures { service: ConnectService },
+    /// Whether this one, the `id` of a `made`, is still on its way. The reply is `Making`, as for `connect.stop`.
+    #[serde(rename = "connect.making")] ConnectMaking { id: Id },
+    /// Stops only this one.
+    #[serde(rename = "connect.stop")] ConnectStop { id: Id },
+    /// The user wants one that didn't come once more. It takes the place of the old one in the chat.
+    #[serde(rename = "connect.again")] ConnectAgain { task: Id, id: Id },
     /// Ends the engine at once, for Quit and for an update. An error when a task works or is being merged, and then the
     /// engine goes on. Open windows don't count.
     #[serde(rename = "engine.stop")] EngineStop {},
@@ -1226,6 +1259,10 @@ pub enum Reply {
     Brings { brought: Brought },
     PluginPlan { plan: PlugPlan },
     SkillPlan { plan: SkillPlan },
+    Connections { connections: Connections },
+    ConnectChoices { choices: Vec<ConnectChoice> },
+    /// `draft`: how it looks so far, a file among our own that goes when the picture is there. Only some services send one.
+    Making { going: bool, draft: Option<String> },
     /// How many chats and projects are new in the list.
     Brought { chats: u32, projects: u32 },
     /// `fresh`: every chat was looked through. Otherwise that still goes on: ask once more a little later.
