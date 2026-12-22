@@ -86,8 +86,8 @@ await withEdge(async (p) => {
     assert.equal(await p.run(`document.querySelector('.box textarea').value`), 'Make the buttons bigger', 'your words are back in the box')
     await press('.dialog .b', 'Find the folder'); await sees('works in D:\\Work\\tidepool now'); await not('Was it moved'); assert.equal((await cmds('project.move'))[0].folder, 'C:\\Projects\\tidepool')
     await p.run(`document.querySelector('.box textarea').focus()`); await p.key('Enter'); await until(p, `document.querySelector('.chat [data-chat]')`, 'the chat')
-    // Also from the menu of the project.
-    await p.run(`document.querySelector('.side-l .side-p').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 300 }))`); await wait(150); await cmds(''); await press('.menu .mi', 'Find the folder'); await wait(300)
+    // Also from the page of the project.
+    await p.run(`document.querySelector('.side-l .side-p').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 300 }))`); await wait(150); await cmds(''); await press('.menu .mi', 'Project settings'); await press('.pro-page .b', 'More for the folder'); await press('.menu .mi', 'Find the folder'); await wait(300)
     assert.equal((await cmds('project.move')).length, 1)
   })
 

@@ -53,12 +53,13 @@ export type Host = {
 
 export type Line = { key: string; icon?: IconName; /** Instead of `icon`. */ lead?: ReactNode; tint?: string; body: ReactNode; r?: ReactNode; title?: string; /** Said when the list opens. The row itself is named by what it shows, also when the window is narrow (a11y.mjs). */ says: string; take: () => void; tab?: () => void }
 
-export function List({ lines, label, keys, shut, host, children, waits }: { lines: Line[]; label: string; keys: Keys; shut: () => void; host: Host; children?: ReactNode; /** Enter comes as soon as the answer is there. */ waits?: boolean }) {
+/// `up`: this list came out of another one, and its first line and Esc go back there.
+export function List({ lines, label, keys, shut, host, children, waits, up }: { lines: Line[]; label: string; keys: Keys; shut: () => void; host: Host; children?: ReactNode; /** Enter comes as soon as the answer is there. */ waits?: boolean; up?: () => void }) {
   const box = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), [at, setAt] = useState(0), taking = useRef(false), [side, setSide] = useState({ below: !!host.down, max: 440, more: false })
   const first = lines[0]?.key, now = Math.min(at, Math.max(0, lines.length - 1)), id = `pmt-${lines[now]?.key ?? ''}`
-  useLayer(shut, true, true); useUi()
+  useLayer(up ?? shut, true, true); useUi()
   // Another answer begins at its best line again.
-  const was = useRef(first); if (was.current !== first) { was.current = first; if (at) setAt(0) }
+  const was = useRef(first); if (was.current !== first) { was.current = first; const start = up && lines.length > 1 ? 1 : 0; if (at !== start) setAt(start) }
   // On the side with room, and never over the edge of the window.
   useLayoutEffect(() => {
     const el = box.current!, l = list.current!, r = (el.offsetParent ?? el).getBoundingClientRect(), e = host.el.current!, up = r.top - Math.max(0, el.closest('.start-in')?.getBoundingClientRect().top ?? 0) - 16, down = innerHeight - r.bottom - 16
@@ -88,6 +89,8 @@ export function List({ lines, label, keys, shut, host, children, waits }: { line
       if (e.key !== 'Enter' && e.key !== 'Tab') return false
       if (waits) { e.preventDefault(); taking.current = true; return true }
       const l = lines[now]; if (!l) return false
+      // Enter that is still down since it opened this list chooses nothing in it.
+      if (up && e.repeat) { e.preventDefault(); return true }
       e.preventDefault(); if (e.key === 'Tab' && l.tab) l.tab(); else l.take()
       return true
     }
@@ -234,7 +237,7 @@ export function SavedPrompts({ close }: { close: () => void }) {
 
 // ---------- / and the plus
 
-type Cmd = { id: string; t: string; s: string; icon: Picture; /** Other words people type for it. */ also?: string; r?: ReactNode; do: () => void }
+type Cmd = { id: string; t: string; s: string; icon: Picture; /** Other words people type for it. */ also?: string; r?: ReactNode; /** It can't work here: it only says why. */ no?: boolean; do: () => void }
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 /// How well it fits what was typed, and which letters of the name that is. Null: not at all.
 function fits(c: Cmd, q: string): { score: number; at: number[] } | null {
@@ -280,7 +283,7 @@ function commands(at: Typed, host: Host): Cmd[] {
     // A command of the agent itself stands at the start of the message, where the agent looks for it.
     ...agentCommands(host).map((s): Cmd => {
       const note = noteOf(v.agent, s.name.slice(1))
-      return { id: 'cmd ' + s.name, t: shownName(s.name), s: note ?? (about(s.about) || `A command of ${agentName(v.agent)}`), icon: 'terminal', do: note ? then(() => say(note)) : () => { if (before.trim()) { host.swap(at.from, end, ''); host.swap(0, 0, s.name + ' ') } else put(s.name + ' ') } }
+      return { id: 'cmd ' + s.name, t: shownName(s.name), s: note ?? (about(s.about) || `A command of ${agentName(v.agent)}`), icon: 'terminal', no: !!note, do: note ? then(() => say(note)) : () => { if (before.trim()) { host.swap(at.from, end, ''); host.swap(0, 0, s.name + ' ') } else put(s.name + ' ') } }
     }),
   ]
 }
@@ -353,10 +356,14 @@ export function noteOf(agent: string, name: string): string | null {
   if (n === 'goal') return agent === 'claude' ? 'Goals need Claude Code’s hooks, which Savrion turns off so that it asks you before each step' : agent === 'codex' ? 'Codex goals are off in Savrion. Say in your message when the work is done' : null
   return agent !== 'codex' ? null : Object.hasOwn(CODEX_ELSE, n) ? CODEX_ELSE[n] : CODEX_ONLY.has(n) ? `/${n} works only in Codex’s own apps` : null
 }
+/// The plus opens with only what you add to a message: the rest has a place of its own on the screen. A letter searches all of it, and
+/// `/` opens the whole list.
+const ADDS = new Set(['files', 'project', 'chat-files', 'plan', 'hold']), SAYS = /^(own |skill |cmd |save$|prompts$)/
 /// What you use most moves up a little, so the list stays the one you know.
 const uses = () => keep.get<Record<string, number>>('menu-uses', {})
 
 function Commands({ at, host, keys, shut }: Part) {
+  const [inside, setInside] = useState(false)
   const used = useMemo(uses, []), q = fold(at.q.trim()), [word, ...more] = q.split(/\s+/), first = at.from === 0 && !at.bare, words = more.length ? at.q.trim().replace(/^\S+\s+/, '') : ''
   // With words behind the cursor it is a message too: whoever mends a word in "/delete the old files" doesn't delete the chat.
   const last = !host.text.slice(endOf(at)).trim(), yours = new Set(agentCommands(host).map((s) => fold(s.name.slice(1))).filter((n) => YOURS.has(n)))
@@ -373,11 +380,22 @@ function Commands({ at, host, keys, shut }: Part) {
   ].filter((x) => x.f).sort((a, b) => b.f!.score - a.f!.score || a.i - b.i)
   // Nothing fits, so it isn't a command: Enter sends it like any other message.
   if (!found.length) return null
-  return <List label="What you can do" keys={keys} shut={shut} host={host} lines={found.map(({ c, f }) => ({
+  const line = (c: Cmd, marks: number[] = []): Line => ({
     key: keyed(c.id), lead: <Pic n={c.icon} z={18} />, title: c.s.length > 60 ? c.s : undefined, says: `${c.t}, ${c.s}`, r: c.r,
-    body: <><b title={c.t}>{marked(c.t, new Set(f!.at))}</b>{' '}<small title={c.s} className={/^(does |note$)/.test(c.id) ? 'why' : undefined}>{c.s}</small></>,
+    body: <><b title={c.t}>{marked(c.t, new Set(marks))}</b>{' '}<small title={c.s} className={/^(does |note$)/.test(c.id) ? 'why' : undefined}>{c.s}</small></>,
     take: () => { keep.set('menu-uses', { ...uses(), [c.id]: (uses()[c.id] ?? 0) + 1 }); c.do() },
-  }))} />
+  })
+  if (at.bare && !q) {
+    const says = all.filter((c) => SAYS.test(c.id) && !c.no), knows = says.some((c) => /^(skill|cmd) /.test(c.id)), name = knows ? 'Prompts and skills' : 'Your prompts', many = knows || says.some((c) => c.id.startsWith('own '))
+    if (inside && many) return <List label={name} keys={keys} shut={shut} host={host} up={() => setInside(false)} lines={[
+      { key: 'back', icon: 'arrow-left', says: `Back from ${name}`, body: <b>{name}</b>, take: () => setInside(false) },
+      ...says.map((c) => line(c.id === 'prompts' ? { ...c, t: prompts().length ? 'Change your prompts' : 'Make a prompt', s: 'Text you use often, behind a name' } : c)),
+    ]} />
+    const adds = all.filter((c) => ADDS.has(c.id)).map((c) => line(c))
+    return <List label="What you can add" keys={keys} shut={shut} host={host} lines={[...adds, ...(many ? [{
+      ...line({ id: 'says', t: name, s: knows ? `Yours, and what ${agentName(host.value.agent)} knows here` : 'Text you use often, behind a name', icon: 'edit', r: <Icon n="chevron-right" z={14} />, do: () => {} }), take: () => setInside(true) }] : says.map((c) => line(c)))]} />
+  }
+  return <List label="What you can do" keys={keys} shut={shut} host={host} lines={found.map(({ c, f }) => line(c, f!.at))} />
 }
 
 export const PromptMenu = (p: Part) => (p.at.kind === '/' ? <Commands {...p} /> : p.at.kind === '#' ? <Numbers {...p} /> : <Files {...p} />)

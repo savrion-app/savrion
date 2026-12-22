@@ -49,18 +49,19 @@ await withEdge(async (p) => {
     await start('full&copies&newscript'); await until(p, has('has changed. Run it?'), 'asks again'); assert.match(await text(), /scripts\/setup\.sh[\s\S]*pnpm db migrate --env test[\s\S]*node scripts\/make-types\.js/)
     await start('full&copies&theirs'); await until(p, has('pull request #218 of someone else'), 'asks'); const t = await text(); assert.ok(!t.includes('Yes, for every new copy') && !t.includes('Never for this project'))
   })
-  await test('the list: from the project menu, changed with the keyboard, and only saved on Save', async () => {
+  await test('the list: from the page of the project, changed with the keyboard, and only saved on Save', async () => {
     await p.open('?full&copies')
     const projectMenu = '.side h2 [aria-label="More for tidepool"][aria-haspopup=menu]'
     await until(p, "document.querySelector(" + JSON.stringify(projectMenu) + ")", 'the tidepool project menu')
     await p.run(s => document.querySelector(s).click(), projectMenu)
     await until(p, () => document.querySelector('.menu .mi'), 'the project actions')
-    if (!await p.run(() => [...document.querySelectorAll('.mi')].some((b) => b.innerText.startsWith('Getting copies ready')))) throw new Error('not in this menu: ' + await p.run(() => [...document.querySelectorAll('.mi')].map((b) => b.innerText).join('|')))
-    await by('.mi', 'Getting copies ready'); await until(p, `document.querySelectorAll('.setup-c input').length === 2`, 'the list'); const t = await text()
+    await by('.mi', 'Project settings'); const line = `[...document.querySelectorAll('.pro-page *')].filter((x) => x.innerText?.startsWith('Getting copies ready') && x.querySelector('.b')).at(-1)?.querySelector('.b')`; await until(p, line, 'its line on the page')
+    await p.run(`${line}.click()`); await until(p, `document.querySelectorAll('.setup-c input').length === 2`, 'the list'); const t = await text()
     assert.match(t, /Git leaves these out/); assert.match(t, /The agent can read everything in these files/); assert.match(t, /uv isn’t on this computer/); assert.match(t, /Show 2 other files/)
     // The second command goes up with the arrow.
     await p.run(() => document.querySelectorAll('.setup-c .grab')[1].focus()); await p.key('ArrowUp'); await wait(100); assert.deepEqual(await p.run(() => [...document.querySelectorAll('.setup-c input')].map((i) => i.value)), ['cargo fetch', 'npm ci'])
     await by('.setup .check', 'packages/'); await by('.setup .acts .b', 'Allow for new copies'); await until(p, `!document.querySelector('.setup-d')`, 'closed')
+    await p.key('n', { ctrl: true }); await until(p, `document.querySelector('.start .box textarea') && document.querySelector('[aria-label="Folder: tidepool"]')`, 'a new task in this project')
     await p.run(() => document.querySelector('.box textarea').focus()); await p.type('Build it'); await p.key('Enter'); await until(p, has('Copied .env'), 'it runs without asking'); assert.ok(!(await steps()).includes('.env.local'))
     await until(p, has('cargo fetch'), 'in your order')
   })

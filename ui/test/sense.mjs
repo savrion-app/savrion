@@ -37,6 +37,11 @@ await withEdge(async (p) => {
     await box('empty'); await settings('General'); await says('.set-general', /Open files in/); assert.doesNotMatch(await text('.set-general'), /Copies of the code/)
     await box('full'); await settings('General'); await says('.set-general', /Copies of the code\s+[\d.,]+ [KMGT]?B/)
   })
+  await part('project: what you set once is found by its name', async () => {
+    for (const [words, name, is] of [['checks', 'Checks for tidepool', '.own-set'], ['copies ready', 'Getting copies ready for tidepool', '.setup-d']]) {
+      await box('full&justone&infolder'); await by('.side-l .nav.task', ''); await wait(300); await p.key('k', { ctrl: true }); await there('.find-w input, [role=dialog] input'); await wait(200); await p.type(words); await by('.find-l [role=option]', name); await there(is)
+    }
+  })
   await part('project: about copies only when tasks work in one', async () => {
     await box('full&justone&infolder'); await settings('tidepool'); await there('.pro-page [role=radio]'); assert.doesNotMatch(await text('.pro-page'), /Copies go to|Getting copies ready/)
     await by('.pro-page [role=radio]', 'In a copy'); await until(p, `/Copies go to[\\s\\S]*Getting copies ready/.test(document.querySelector('.pro-page').innerText)`, 'both lines')

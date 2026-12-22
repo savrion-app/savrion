@@ -565,14 +565,15 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText === 'Chat').click()); await until(p, `document.querySelector('.own-checks')`, 'in the chat')
     assert.match(await p.run(() => document.querySelector('.own-checks').innerText), /1 of 2 checks failed[\s\S]*run by you[\s\S]*Tests pnpm test --run[\s\S]*passed[\s\S]*Lint pnpm lint[\s\S]*failed/)
   })
-  await test('Stop ends your checks, the rest doesn’t run, and the list is in the project menu too', async () => {
+  await test('Stop ends your checks, the rest doesn’t run, and the list is on the page of the project too', async () => {
     await open('?full&slowchecks', 'Fix double'); await until(p, `document.querySelector('.review-l .checks > .nav')`, 'the checks'); await click('.review-l .checks > .nav'); await until(p, `document.querySelector('.review-l .own-acts .b')`, 'Run checks')
     await click('.review-l .own-acts .b'); await until(p, `document.querySelector('.review-l .checks.running')`, 'running')
     await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText === 'Stop checks').click()); await until(p, `!document.querySelector('.review-l .checks.running')`, 'stopped')
     await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText === 'Chat').click()); await until(p, `document.querySelector('.own-checks')`, 'in the chat')
     const c = await p.run(() => document.querySelector('.own-checks').innerText); assert.match(c, /You stopped your checks[\s\S]*You stopped it/); assert.ok(!c.includes('typecheck'), 'the rest didn’t run')
-    await p.run(() => document.querySelector('.side h2 [aria-label^="More for"]').click()); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.startsWith('Checks')).click())
-    await until(p, `document.querySelector('.own-set input[data-line]')`, 'from the menu'); assert.equal((await p.run(() => document.querySelectorAll('.own-set input[data-line]').length)), 3); await p.key('Escape')
+    await p.run(() => document.querySelector('.side h2 [aria-label^="More for"]').click()); await p.run(() => [...document.querySelectorAll('.mi')].find((x) => x.innerText.startsWith('Project settings')).click())
+    const line = `[...document.querySelectorAll('.pro-page *')].filter((x) => x.innerText?.startsWith('Checks before merging') && x.querySelector('.b')).at(-1)?.querySelector('.b')`; await until(p, line, 'its line on the page'); await p.run(`${line}.click()`)
+    await until(p, `document.querySelector('.own-set input[data-line]')`, 'from the page of the project'); assert.equal((await p.run(() => document.querySelectorAll('.own-set input[data-line]').length)), 3); await p.key('Escape')
   })
   await test('the effort says how long a turn usually takes, only when it is known', async () => {
     await open('?full&still', 'Fix broken'); await click('[aria-label^=Model]'); await until(p, `document.querySelector('.effort')`, 'the effort')

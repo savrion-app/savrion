@@ -1,7 +1,9 @@
 import './palette.css'
 import { openFeedback, repo } from './feedback-open'
+import { openSetup } from './setup-open'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { tell } from './ask'
+import { openChecks } from './checks-open'
 import { fromSearch } from './composer'
 import { keysOpen } from './frame'
 import { B, clock, count, cx, Dialog, Icon, Mark, signOf } from './kit/kit'
@@ -147,6 +149,12 @@ function actions(): Action[] {
   const v = view(), t = 'task' in v && v.task ? world.tasks.get(v.task) : undefined, p = here(), dark = document.documentElement.dataset.theme !== 'light'
   return [
     ...(p ? [{ t: `New task in ${p.name}`, icon: 'square-pen', keys: keyOf('new'), also: 'start create chat', first: true, do: () => go({ at: 'new', project: p.id }) } as const] : []),
+    // What you set once isn't in the menu of the project. It is on its page, and here by the name it had there.
+    ...(p ? [
+      { t: `Checks for ${p.name}`, icon: 'list-checks', also: 'tests commands before merging own', do: () => openChecks(p.id) } as const,
+      { t: `Getting copies ready for ${p.name}`, icon: 'package', also: 'setup set up install copy worktree env files first', do: () => openSetup(p.id) } as const,
+      { t: `Find the folder of ${p.name}`, icon: 'search', also: 'moved renamed project missing path', do: () => void import('./computer').then((m) => m.findFolder(p)) } as const,
+    ] : []),
     { t: 'New chat without a folder', icon: 'message-square', keys: p ? undefined : keyOf('new'), also: 'start task ask question', first: !p, do: () => go({ at: 'new', project: '' }) },
     ...(waitingTasks().length ? [{ t: 'Next that needs you', icon: 'arrow-down', keys: keyOf('next'), also: 'question waiting answer', first: true, do: nextTask } as const] : []),
     { t: 'Overview', icon: 'overview', also: 'all tasks home list', first: (v.at as string) !== 'overview', do: toOverview },

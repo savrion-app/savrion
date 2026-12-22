@@ -68,7 +68,7 @@ await withEdge(async (p) => {
   })
   await test('without a folder, an @ that fits nothing is just a sign', async () => {
     await open('?full&still&copies', '', false); await type('mail jan @cal'); await wait(200); assert.equal(await p.run(() => document.querySelector('.pmt')?.innerText ?? null), null)
-    await type(' '); await press('[data-plus]'); await shows(4); assert.ok(!(await list()).some((x) => x.startsWith('Project files')))
+    await type(' '); await press('[data-plus]'); await shows(2); assert.ok(!(await list()).some((x) => x.startsWith('Project files')))
   })
   await test('a folder opens with Tab, and a name with a space or an odd sign stays one name', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('@docs'); await shows()
@@ -99,16 +99,29 @@ await withEdge(async (p) => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('ask @zzqqxx'); await until(p, has('No file or folder with “zzqqxx”'), 'the words'); await p.key('Enter'); await until(p, `document.querySelector('.box textarea').value === ''`, 'sent')
     await open('?full&still&copies&refuse', 'Upgrade to Vite 8'); await type('@c'); await until(p, has('can’t read the names'), 'the problem')
   })
-  await test('the plus opens everything, and leaves your message as it was', async () => {
-    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('Hello there'); await press('[data-plus]'); await shows(8)
-    assert.equal(await box(), 'Hello there'); assert.ok(await inBox()); const all = await list()
-    for (const t of ['Photos and files', 'Project files', 'Plan first', 'Model and effort', 'What it may do', 'Send later', 'Compact', 'Memory of this chat', 'Read the changes', 'New task', 'Keep this as a prompt', 'release-notes']) assert.ok(all.some((x) => x.startsWith(t)), `${t} in ${all}`)
+  await test('/ opens everything', async () => {
+    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/'); await shows(12); const all = await list()
+    for (const t of ['Photos and files', 'Project files', 'Plan first', 'Model and effort', 'What it may do', 'Send later', 'Compact', 'Memory of this chat', 'Read the changes', 'New task', 'Your prompts', 'release-notes']) assert.ok(all.some((x) => x.startsWith(t)), `${t} in ${all}`)
+    assert.ok(!all.some((x) => x.startsWith('Prompts and skills')), `${all}`)
+  })
+  await test('the plus opens what you add, and leaves your message as it was', async () => {
+    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('Hello there'); await press('[data-plus]'); await shows(5)
+    assert.equal(await box(), 'Hello there'); assert.ok(await inBox()); const short = ['Photos and files', 'Project files', 'Plan first', 'Send later', 'Prompts and skills']
+    const first = await list(); assert.equal(first.length, 5, `${first}`); short.forEach((t, i) => assert.ok(first[i].startsWith(t), `${t} in ${first}`))
+    // The last line has a list of its own, and Esc, its first line and the line itself bring you back.
+    const inIt = async () => { await until(p, `document.querySelector('.pmt [role=option], .pmt-i')?.innerText.trim().startsWith('Prompts and skills')`, 'the prompts and skills'); const l = await list(); for (const t of ['Keep this as a prompt', 'release-notes']) assert.ok(l.some((x) => x.startsWith(t)), `${t} in ${l}`); assert.ok(!l.some((x) => x.startsWith('/goal')), 'what cannot work here'); return l }
+    await p.key('ArrowUp'); assert.match(await on(), /^Prompts and skills/); await p.key('Enter'); await inIt(); assert.doesNotMatch(await on(), /^Prompts and skills/); assert.ok(await inBox())
+    await p.key('Escape'); await until(p, `document.querySelectorAll('.pmt-i').length === 5`, 'back with Esc')
+    await p.run(() => [...document.querySelectorAll('.pmt-i')].at(-1).click()); await inIt(); await p.run(() => document.querySelector('.pmt-i').click()); await until(p, `document.querySelectorAll('.pmt-i').length === 5`, 'back with its first line'); assert.ok(await inBox())
+    // A letter searches everything, also from in there.
+    await p.run(() => [...document.querySelectorAll('.pmt-i')].at(-1).click()); await inIt(); await type('memo'); await until(p, `document.querySelector('.pmt-i')?.innerText.trim().startsWith('Memory of this chat')`, 'everything is searched')
+    await p.key('Escape'); await gone(); assert.equal(await box(), 'Hello there'); await press('[data-plus]'); await shows(5)
     await press('[data-plus]'); await gone(); assert.equal(await box(), 'Hello there')
     await press('[data-plus]'); await shows(); await type('plan'); assert.match(await on(), /^Plan first/); await p.key('Escape'); await gone(); assert.equal(await box(), 'Hello there')
     await press('[data-plus]'); await shows(); await p.key('Escape'); await gone(); assert.equal(await box(), 'Hello there')
     // What fits nothing are words of your message, and those stay.
     await press('[data-plus]'); await shows(); await type(' zebra'); await gone(); await press('[data-plus]'); await shows(); await p.key('Escape'); await gone(); assert.equal(await box(), 'Hello there zebra')
-    await p.run(() => document.querySelector('.box textarea').select()); await type('/'); await shows(); await press('[data-plus]'); await gone(); await press('[data-plus]'); await shows(8); await press('[data-plus]'); await gone(); assert.equal(await box(), '/', 'never a second slash')
+    await p.run(() => document.querySelector('.box textarea').select()); await type('/'); await shows(); await press('[data-plus]'); await gone(); await press('[data-plus]'); await shows(5); await press('[data-plus]'); await gone(); assert.equal(await box(), '/', 'never a second slash')
     await p.run(() => document.querySelector('.box textarea').select()); await type('Hello there')
     await press('[data-plus]'); await shows(); await type('proj'); await p.key('Enter'); await until(p, `document.querySelector('.pmt-p')`, 'the files'); assert.equal(await box(), 'Hello there @')
     await p.key('Escape'); await press('[data-plus]'); await shows(); await press('.panel'); await gone(); assert.equal(await box(), 'Hello there @')

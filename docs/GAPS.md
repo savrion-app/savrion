@@ -199,7 +199,7 @@ Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open b
 
 ## Project setup, checks and settings
 1. From GitHub, Start from nothing, held messages, Move and the plan parts are in the window and tested with the fake agent; not yet seen with a real GitHub clone or a real Claude plan.
-2. Review, checks: what the agent ran itself comes as `task.checks`, and the engine runs the user's own checks in the copy on their click (`project.checks`, `project.checks.set`, `task.checks.run`, `task.checks.stop`, tested with the fake agent). The window has the list (Set up checks in Review, Checks in the project menu), Run checks and Stop in Review and next to Merge, and the checks as quiet steps in the chat; tested in Edge with the demo (test/chat.mjs, test/sizes.mjs). Still waiting: a run with the real engine in the real window.
+2. Review, checks: what the agent ran itself comes as `task.checks`, and the engine runs the user's own checks in the copy on their click (`project.checks`, `project.checks.set`, `task.checks.run`, `task.checks.stop`, tested with the fake agent). The window has the list (Set up checks in Review, Checks before merging on the page of the project), Run checks and Stop in Review and next to Merge, and the checks as quiet steps in the chat; tested in Edge with the demo (test/chat.mjs, test/sizes.mjs). Still waiting: a run with the real engine in the real window.
    Getting a new copy ready: built, tested with real small projects and the fake agent, not with a real agent. Open:
    - Commands run without a sandbox, with the user's rights. There is no trial run before the first task.
    - Secret detection is incomplete. Keep credentials out of the copy where possible and review all changes before sharing.
