@@ -50,6 +50,9 @@ export const walks = {
     await open(); await click('=No folder'); await wait(300); await click('=dsfgdsfg', -1); await wait(400); await shot('folder-chosen'); await box('make the snake blue\nand put my name on top\nand it has to work on my phone too'); await shot('three-lines'); await p.key('Enter'); await wait(700); await shot('sent'); await wait(5000); await shot('answer')
     await click('.box [aria-label^=Model]'); await wait(200); await click('=Full access').catch(() => click('=Automatic')); await shot('shield-menu'); await p.key('Escape'); await p.key('Escape')
   },
+  async title({ open, shot, chat, p }) {
+    await open(); await chat('can you see my screen or not because i want that you look at it and tell me whats wrong with my wifi'); await shot('long-title'); await p.size(1000, 700, 1.25); await shot('narrow')
+  },
   async day({ open, shot, click, chat, wait }) {
     await open(); await shot('start'); await chat('make a snake game'); await wait(400); await chat('make a snake game'); await shot('chat'); await chat('make it faster'); await shot('failed'); await click('=Overview'); await shot('overview'); await click('=Automations'); await shot('automations'); await click('=Settings'); await shot('settings')
   },
