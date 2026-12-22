@@ -29,7 +29,7 @@ const isSvg = (p: string) => /\.svg$/i.test(p)
 /// What isn't text has a viewer of its own. Each comes the first time it's needed.
 const Wait = () => <div className="fp-g"><Ghost n={8} /></div>
 const Picture = piece(() => import('./picview').then((m) => m.default), Wait)
-const views: Partial<Record<Kind, ReturnType<typeof piece<Seen>>>> = {  }
+const views: Partial<Record<Kind, ReturnType<typeof piece<Seen>>>> = { pdf: piece(() => import('./pdfview').then((m) => m.default), Wait) }
 
 type Props = { t: Tree; task: Task; open: { path: string; line?: number; n: number }; change?: FileChange; back: boolean; add: () => void }
 export function Preview({ t, task, open, change, back, add }: Props) {

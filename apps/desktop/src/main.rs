@@ -32,6 +32,7 @@ mod news;
 #[path = "../../../crates/engine/src/place.rs"]
 mod place;
 mod screen;
+mod see;
 mod shell;
 mod sounds;
 #[cfg(windows)]
@@ -244,6 +245,8 @@ fn main() {
             editors::editors,
             pick_files,
             save_picture,
+            see::see_file,
+            see::see_page,
             data_folder,
             starts_with_windows,
             start_with_windows,
@@ -282,6 +285,16 @@ fn main() {
                     responder.respond(response);
                 }
             });
+        })
+        // PDF and web pages in a frame, sound and film. See see.rs.
+        .manage(see::Pages::default())
+        .register_asynchronous_uri_scheme_protocol("doc", |at, request, responder| {
+            let app = at.app_handle().clone();
+            std::thread::spawn(move || responder.respond(see::answer(&app, &request, false)));
+        })
+        .register_asynchronous_uri_scheme_protocol("run", |at, request, responder| {
+            let app = at.app_handle().clone();
+            std::thread::spawn(move || responder.respond(see::answer(&app, &request, true)));
         })
         .setup(move |app| {
             #[cfg(target_os = "macos")]
@@ -445,7 +458,9 @@ fn open(
             if crash::button(&new, url) {
                 return false;
             }
-            let ours = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost");
+            let ours = url.scheme() == "tauri"
+                || url.host_str() == Some("tauri.localhost")
+                || see::is_frame(url);
             if !ours {
                 open_link(&new, url);
             }

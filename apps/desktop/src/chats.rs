@@ -359,7 +359,9 @@ fn build(app: &AppHandle, label: &str, focus: bool) -> tauri::Result<WebviewWind
     let window = app.state::<crate::mac_profile::Profile>().apply(window);
     let window = window
         .on_navigation(move |url| {
-            let ours = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost");
+            let ours = url.scheme() == "tauri"
+                || url.host_str() == Some("tauri.localhost")
+                || crate::see::is_frame(url);
             if !ours {
                 crate::open_link(&one, url);
             }

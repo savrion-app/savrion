@@ -16,6 +16,7 @@ The Windows app uses unchanged [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/)
 | Git logo in `ui/src/computer.tsx` | [Jason Long](https://git-scm.com/community/logos) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), adapted to inline SVG |
 | Marks of services on the Plugins screen, `ui/src/brands.ts` | [Simple Icons](https://simpleicons.org) 16.41.0 | [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). Each mark stays a trademark of its owner, see below |
 | Marks with colours of their own on the Plugins screen, `ui/src/marks.ts`, each from its maker, December 2026 | Gmail, Google Drive, Calendar, Docs, Sheets and Slides: the 2026 marks on [workspace.google.com](https://workspace.google.com/products/gmail/) (`gstatic.com/images/branding/productlogos/gmail_2026` and so on). Google Chrome and Google Maps: `fonts.gstatic.com/s/i/productlogos`. Playwright: [playwright.dev/img/playwright-logo.svg](https://playwright.dev/img/playwright-logo.svg). Figma: [its app icon](https://static.figma.com/app/icon/2/favicon.svg). Supabase: [supabase.com/favicon/favicon.svg](https://supabase.com/favicon/favicon.svg). Slack: the mark in the header of [slack.com](https://slack.com). GitLab: [press kit](https://about.gitlab.com/press/press-kit/). Hugging Face: [huggingface.co/brand](https://huggingface.co/brand). Shopify: [brand assets](https://www.shopify.com/brand-assets). Firebase: [brand guidelines](https://firebase.google.com/brand-guidelines). PostHog: [posthog.com/brand/posthog-logomark.svg](https://posthog.com/brand/posthog-logomark.svg). Obsidian: [obsidian.md/images/obsidian-logo-gradient.svg](https://obsidian.md/images/obsidian-logo-gradient.svg). Cloudflare: [cloudflare.com/logo.svg](https://www.cloudflare.com/logo.svg). Jira, Confluence and Trello: [atlassian.design](https://atlassian.design/foundations/logos). Context7: [its repository](https://github.com/upstash/context7/tree/master/public). Airtable: the Simple Icons drawing in the colours of [airtable.com/favicon.ico](https://www.airtable.com/favicon.ico) | No licence stated for most; Context7 MIT. For the drawing only; each mark stays a trademark of its owner, see below. Numbers rounded and spare parts left out |
+| Inside `pdfjs-dist`, for PDFs: fonts from Foxit, character maps from Adobe, OpenJPEG, the JBIG2 decoder of PDFium, qcms and a small colour profile | [PDF.js](https://github.com/mozilla/pdf.js), which has them in `standard_fonts`, `cmaps`, `wasm` and `iccs` | Foxit, Adobe and PDFium BSD-3-Clause, OpenJPEG BSD-2-Clause, qcms MIT, the profile CC0. Its Liberation fonts (GPL with exceptions) and QuickJS are left out. The texts go along in `pdf/licences` and `third-party.txt` |
 | SQLite, inside `libsqlite3-sys` | [SQLite](https://sqlite.org/copyright.html) | Public domain |
 | Zstandard, inside `zstd-sys` | [Meta](https://github.com/facebook/zstd) | BSD-3-Clause |
 | WebView2 loader, inside `webview2-com-sys` | [Microsoft](https://www.nuget.org/packages/Microsoft.Web.WebView2) | BSD-3-Clause |
@@ -542,7 +543,7 @@ The list covers the default Rust features and the interface lockfile. The option
 
 ### Interface
 
-**In the Windows app: 14**
+**In the Windows app: 15**
 
 | Package | Licence |
 | --- | --- |
@@ -556,15 +557,28 @@ The list covers the default Rust features and the interface lockfile. The option
 | [@xterm/addon-webgl](https://www.npmjs.com/package/@xterm/addon-webgl) 0.19.0 | MIT |
 | [@xterm/xterm](https://www.npmjs.com/package/@xterm/xterm) 6.0.0 | MIT |
 | [marked](https://www.npmjs.com/package/marked) 18.4.1 | MIT |
+| [pdfjs-dist](https://www.npmjs.com/package/pdfjs-dist) 6.5.438 | Apache-2.0 |
 | [react](https://www.npmjs.com/package/react) 19.3.1 | MIT |
 | [react-dom](https://www.npmjs.com/package/react-dom) 19.3.1 | MIT |
 | [scheduler](https://www.npmjs.com/package/scheduler) 0.28.0 | MIT |
 | [temml](https://www.npmjs.com/package/temml) 0.14.1 | MIT |
 
-**Only for building and testing: 68**
+**Only for building and testing: 80**
 
 | Package | Licence |
 | --- | --- |
+| [@napi-rs/canvas](https://www.npmjs.com/package/@napi-rs/canvas) 1.2.1 | MIT |
+| [@napi-rs/canvas-android-arm64](https://www.npmjs.com/package/@napi-rs/canvas-android-arm64) 1.2.1 | MIT |
+| [@napi-rs/canvas-darwin-arm64](https://www.npmjs.com/package/@napi-rs/canvas-darwin-arm64) 1.2.1 | MIT |
+| [@napi-rs/canvas-darwin-x64](https://www.npmjs.com/package/@napi-rs/canvas-darwin-x64) 1.2.1 | MIT |
+| [@napi-rs/canvas-linux-arm-gnueabihf](https://www.npmjs.com/package/@napi-rs/canvas-linux-arm-gnueabihf) 1.2.1 | MIT |
+| [@napi-rs/canvas-linux-arm64-gnu](https://www.npmjs.com/package/@napi-rs/canvas-linux-arm64-gnu) 1.2.1 | MIT |
+| [@napi-rs/canvas-linux-arm64-musl](https://www.npmjs.com/package/@napi-rs/canvas-linux-arm64-musl) 1.2.1 | MIT |
+| [@napi-rs/canvas-linux-riscv64-gnu](https://www.npmjs.com/package/@napi-rs/canvas-linux-riscv64-gnu) 1.2.1 | MIT |
+| [@napi-rs/canvas-linux-x64-gnu](https://www.npmjs.com/package/@napi-rs/canvas-linux-x64-gnu) 1.2.1 | MIT |
+| [@napi-rs/canvas-linux-x64-musl](https://www.npmjs.com/package/@napi-rs/canvas-linux-x64-musl) 1.2.1 | MIT |
+| [@napi-rs/canvas-win32-arm64-msvc](https://www.npmjs.com/package/@napi-rs/canvas-win32-arm64-msvc) 1.2.1 | MIT |
+| [@napi-rs/canvas-win32-x64-msvc](https://www.npmjs.com/package/@napi-rs/canvas-win32-x64-msvc) 1.2.1 | MIT |
 | [@oxc-project/types](https://www.npmjs.com/package/@oxc-project/types) 0.161.0 | MIT |
 | [@rolldown/binding-android-arm-eabi](https://www.npmjs.com/package/@rolldown/binding-android-arm-eabi) 1.4.0 | MIT |
 | [@rolldown/binding-android-arm64](https://www.npmjs.com/package/@rolldown/binding-android-arm64) 1.4.0 | MIT |

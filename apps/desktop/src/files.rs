@@ -28,20 +28,27 @@ pub fn picture(
         _ => return None,
     };
     let kind = shown_as(rest.last()?)?;
-    let file = inside(&top, rest)?;
-    // Asked before the file is opened: a link can lead to another computer, and only opening it tells that computer.
-    if through_a_link(&top, rest) {
-        return None;
-    }
-    let open = File::open(&file).ok()?;
-    let meta = open.metadata().ok()?;
+    let (open, size) = opened(&top, rest)?;
     // The size first: a huge file would fill the memory before anything is shown.
-    if !really_inside(&open, &file, &top) || !meta.is_file() || meta.len() > LARGEST_PICTURE {
+    if size > LARGEST_PICTURE {
         return None;
     }
     let mut bytes = vec![];
     (&open).take(LARGEST_PICTURE).read_to_end(&mut bytes).ok()?;
     Some((bytes, kind))
+}
+
+/// A file under `top` that the page may look at, opened, and how large it is. None: it isn't really there, or it's reached
+/// through a link.
+pub fn opened(top: &Path, parts: &[String]) -> Option<(File, u64)> {
+    let file = inside(top, parts)?;
+    // Asked before the file is opened: a link can lead to another computer, and only opening it tells that computer.
+    if through_a_link(top, parts) {
+        return None;
+    }
+    let open = File::open(&file).ok()?;
+    let meta = open.metadata().ok()?;
+    (really_inside(&open, &file, top) && meta.is_file()).then_some((open, meta.len()))
 }
 
 /// Whether a part of the path under `top` is a link or a junction. What stands above `top` is the user's own choice.
@@ -176,12 +183,15 @@ fn is_program(path: &Path) -> bool {
     let mut start = [0; 4];
     let read = File::open(path).and_then(|mut f| f.read(&mut start));
     // What can't be read isn't trusted either.
-    read.is_err()
-        || start.starts_with(b"MZ")
+    read.is_err() || starts_program(&start)
+}
+
+pub fn starts_program(start: &[u8; 4]) -> bool {
+    start.starts_with(b"MZ")
         || start.starts_with(b"#!")
-        || start == *b"\x7fELF"
+        || start == b"\x7fELF"
         || matches!(
-            u32::from_be_bytes(start),
+            u32::from_be_bytes(*start),
             0xfeed_face | 0xfeed_facf | 0xcefa_edfe | 0xcffa_edfe | 0xcafe_babe
         )
 }
