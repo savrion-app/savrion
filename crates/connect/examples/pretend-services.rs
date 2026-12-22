@@ -2,6 +2,8 @@
 //! (`ui/test/e2e/paid.mjs`). Its first line is the port and the made-up key. After that each request is a line. It ends with
 //! its input.
 
+// The tests use more of it.
+#[allow(unused)]
 #[path = "../src/pretend.rs"]
 mod pretend;
 

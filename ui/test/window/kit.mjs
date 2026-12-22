@@ -5,6 +5,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { endWebkit, startWebkit } from './webkit.mjs'
@@ -90,7 +91,7 @@ export async function cdp(port, ok = () => true) {
 export async function withWindow(web, use, env = {}, seed, { programs = from, lost } = {}) {
   if (!windows && !hosted) throw new Error('On Mac and Linux this only runs on a machine of GitHub, because the window is seen there')
   const top = mkdtempSync(join(tmpdir(), 'savrion-window-')), data = join(top, 'data'), bin = join(top, 'bin')
-  mkdirSync(data); mkdirSync(bin)
+  mkdirSync(data, { mode: 0o700 }); mkdirSync(bin)
   if (seed) env = { ...env, ...(await seed({ data, top, bin })) }
   // Never inherit a caller's WebView2 data. The launcher regression uses only our temporary main profile.
   const childEnv = { ...process.env }
@@ -105,7 +106,7 @@ export async function withWindow(web, use, env = {}, seed, { programs = from, lo
     let body = ''; q.on('data', (d) => (body += d)); q.on('end', () => { const r = web(url, q, a, body); if (r !== undefined) a.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(r) })
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  const said = join(top, 'window.txt'), all = { ...childEnv, SAVRION_DATA: data, SAVRION_POS: windows ? '-6000,60' : '20,20', SAVRION_FAKE_SPEED: '20', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...env }
+  const said = join(top, 'window.txt'), all = { ...childEnv, SAVRION_DATA: data, SAVRION_POS: windows ? '-6000,60' : '20,20', SAVRION_FAKE_SPEED: '20', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(top, 'none'), ...(process.platform === 'darwin' && { SAVRION_DRIVE_STORE: randomUUID() }), ...env }
   const logs = { 'window.txt': said, 'engine.log': join(data, 'engine.log'), 'outside.txt': join(data, 'outside.txt') }
   let p = null
   const start = () => { const fd = openSync(said, 'a'); try { return spawn(join(bin, names[0]), ['--fake'], { stdio: ['ignore', 'ignore', fd], windowsHide: true, env: all }) } finally { closeSync(fd) } }

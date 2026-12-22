@@ -132,6 +132,10 @@ static id begun(id view, SEL name, CGRect box, WKWebViewConfiguration *how) {
                                                                   injectionTime:WKUserScriptInjectionTimeAtDocumentStart
                                                                forMainFrameOnly:NO
                                                                  inContentWorld:own]];
+  // On a Mac what a page keeps doesn't stand in the data folder of the app, so without this every test would see the drafts of
+  // the one before.
+  const char *store = getenv("SAVRION_DRIVE_STORE");
+  if (store != NULL) how.websiteDataStore = [WKWebsiteDataStore dataStoreForIdentifier:[[NSUUID alloc] initWithUUIDString:@(store)]];
   // A microphone of WebKit itself, made for tests. The real one is never asked for.
   SEL pretend = NSSelectorFromString(@"_setMockCaptureDevicesEnabled:");
   if (getenv("SAVRION_DRIVE_MICROPHONE") != NULL && [how.preferences respondsToSelector:pretend]) {

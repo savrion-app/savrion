@@ -83,11 +83,12 @@ export function makeWord(heading, line) {
 
 // ---------- in the window
 
-/// Counts everyone who connects, also when it says nothing or doesn't get further.
+/// Counts everyone who connects, also when it says nothing or doesn't get further. `asked`: what was asked in plain HTTP.
 export async function listener() {
-  const all = [], server = createServer((c) => { all.push(new Date().toISOString()); c.on('error', () => {}); c.destroy() })
+  const asked = []; let n = 0
+  const server = createServer((c) => { n++; c.on('error', () => {}); c.setTimeout(3000, () => c.destroy()); c.once('data', (d) => { const line = d.toString('latin1').split('\r\n')[0]; if (/^[A-Z]+ \S+ HTTP\//.test(line)) asked.push(line); c.destroy() }) })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  return { port: server.address().port, count: () => all.length, close: () => server.close() }
+  return { port: server.address().port, count: () => n, asked: () => asked, close: () => server.close() }
 }
 /// The shop with these files in it, as the folder of a chat that is open.
 export async function chat(t, files = {}, { say = 'say: Ready.', until = /Ready\./ } = {}) {
