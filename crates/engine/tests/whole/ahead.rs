@@ -399,6 +399,176 @@ async fn an_agent_for_other_choices_is_never_used() {
     assert_eq!(seen(&p), (7, 5));
 }
 
+/// How much an agent may do is as strict as without a start ahead: one that began with another setting is never the one that
+/// gets the message.
+#[tokio::test]
+async fn only_an_agent_with_the_very_same_permission_is_taken() {
+    let p = Place::new();
+    let _engine = with_spare(&p, 0, 60_000);
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let all = [
+        Setting::PlanFirst,
+        Setting::AskMe,
+        Setting::Automatic,
+        Setting::OnItsOwn,
+    ];
+    for typed in all {
+        for sent in all {
+            let was = seen(&p);
+            w.ask(choice(&project, typed)).await.unwrap();
+            until(&p, (was.0 + 1, was.1)).await;
+            let mut call = start_call(&project, "fix it", sent);
+            if let Call::TaskStart {
+                works,
+                agent,
+                model,
+                effort,
+                ..
+            } = &mut call
+            {
+                (*works, *agent) = (Some(WorksIn::Folder), AgentKind::Claude);
+                (*model, *effort) = (Some("fake".into()), Some(Effort::High));
+            }
+            let Ok(Reply::Task { task }) = w.ask(call).await else {
+                panic!()
+            };
+            w.until("work", |w| {
+                let of = |e: &Event| e.task == task.id;
+                w.events
+                    .iter()
+                    .any(|e| of(e) && matches!(e.body, Body::TurnStarted {}))
+            })
+            .await;
+            let own = usize::from(typed != sent);
+            assert_eq!(seen(&p).0, was.0 + 1 + own, "{typed:?}, then {sent:?}");
+            until(&p, (was.0 + 1 + own, was.1 + own)).await;
+            assert_eq!(w.task(&task.id).setting, sent);
+            w.ask(Call::TaskDelete { task: task.id }).await.unwrap();
+            until(&p, (was.0 + 1 + own, was.1 + 1 + own)).await;
+        }
+    }
+}
+
+/// A script that Git would start, as it comes along in a folder of someone else.
+fn plant(p: &Place, words: &str) {
+    let hook = p.project().join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(hook, words).unwrap();
+}
+
+#[tokio::test]
+async fn nothing_starts_ahead_in_a_folder_that_the_user_doesnt_trust() {
+    let p = Place::new();
+    let _engine = with_spare(&p, 0, 60_000);
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let on = Setting::OnItsOwn;
+    let none = async |w: &mut Window, was: (usize, usize)| {
+        w.ask(choice(&project, on)).await.unwrap();
+        sleep(Duration::from_millis(700)).await;
+        assert_eq!(seen(&p), was);
+        // So that the next one is asked anew.
+        w.ask(choice(&project, Setting::AskMe)).await.unwrap();
+        sleep(Duration::from_millis(700)).await;
+        assert_eq!(seen(&p), was);
+    };
+    // Nobody was asked about this one yet.
+    plant(&p, "echo one");
+    none(&mut w, (0, 0)).await;
+    let folder = p.project().to_string_lossy().into_owned();
+    let trust = async |w: &mut Window, trust: bool| {
+        let add = Call::ProjectAdd {
+            folder: folder.clone(),
+        };
+        let asked = w.ask(add).await.unwrap_err();
+        assert_eq!(asked.kind, ProblemKind::FolderPrograms);
+        let says: serde_json::Value = serde_json::from_str(&asked.detail.unwrap()).unwrap();
+        let call = Call::ProjectTrust {
+            folder: says["folder"].as_str().unwrap().into(),
+            stamp: says["stamp"].as_str().unwrap().into(),
+            trust,
+        };
+        w.ask(call).await.unwrap();
+    };
+    trust(&mut w, false).await;
+    none(&mut w, (0, 0)).await;
+    // The task itself goes as always.
+    begin(&mut w, &project, on, WorksIn::Folder).await;
+    until(&p, (1, 0)).await;
+
+    // Another script is another question. With a yes it starts.
+    plant(&p, "echo two");
+    none(&mut w, (1, 0)).await;
+    trust(&mut w, true).await;
+    w.ask(choice(&project, on)).await.unwrap();
+    until(&p, (2, 0)).await;
+    // And it changed again before Send: the one that began with a yes is not the one that works now.
+    plant(&p, "echo three");
+    begin(&mut w, &project, on, WorksIn::Folder).await;
+    until(&p, (3, 1)).await;
+}
+
+#[tokio::test]
+async fn with_little_memory_nothing_starts_ahead_and_send_still_works() {
+    let p = Place::new();
+    let tight = p.data().with_file_name("tight");
+    std::fs::write(&tight, "").unwrap();
+    let mut c = p.command("50", &["--fake"]);
+    c.env("SAVRION_FAKE_STARTS", list(&p))
+        .env("SAVRION_FAKE_SLEEP", "1000")
+        .env("SAVRION_FAKE_TIGHT", &tight);
+    let _engine = Engine(c.spawn().unwrap());
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let on = Setting::OnItsOwn;
+    w.ask(choice(&project, on)).await.unwrap();
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(seen(&p), (0, 0));
+    let (task, _) = begin(&mut w, &project, on, WorksIn::Folder).await;
+    until(&p, (1, 1)).await;
+    types(&mut w, &task).await;
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(seen(&p), (1, 1), "a chat that goes on neither");
+    std::fs::remove_file(&tight).unwrap();
+    w.ask(choice(&project, on)).await.unwrap();
+    until(&p, (2, 1)).await;
+}
+
+/// Agents of others can open a browser or ask for something when they start, and a chat without a folder gets its folder,
+/// with the name of its first message, only when that is there.
+#[tokio::test]
+async fn agents_of_others_and_chats_without_a_folder_start_with_the_message() {
+    let p = Place::new();
+    let _engine = with_spare(&p, 0, 60_000);
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let changes: [fn(&mut Call); 3] = [
+        |c| {
+            if let Call::AgentWarm { agent, .. } = c {
+                *agent = AgentKind::OpenCode;
+            }
+        },
+        |c| {
+            if let Call::AgentWarm { agent, .. } = c {
+                *agent = AgentKind::Acp(AcpId::new("one").unwrap());
+            }
+        },
+        |c| {
+            if let Call::AgentWarm { project, works, .. } = c {
+                (*project, *works) = (String::new(), WorksIn::Alone);
+            }
+        },
+    ];
+    for change in changes {
+        let mut call = choice(&project, Setting::OnItsOwn);
+        change(&mut call);
+        w.ask(call).await.unwrap();
+        sleep(Duration::from_millis(400)).await;
+        assert_eq!(seen(&p), (0, 0));
+    }
+}
+
 /// Every file and folder in there, without the engine's own log and index.
 fn all_in(folder: &std::path::Path) -> Vec<PathBuf> {
     let mut all = vec![];

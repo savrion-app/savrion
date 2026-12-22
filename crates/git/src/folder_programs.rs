@@ -1,6 +1,6 @@
 //! Decisions belong to this folder and this set of local Git programs.
 //! Neither the commands nor any credentials in their arguments go to the window or disk.
-use crate::{Git, other, plain_path, problem};
+use crate::{Git, other, plain_path, problem, wait};
 use protocol::{Problem, ProblemKind};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -81,7 +81,15 @@ impl Git {
         let file = self.data.join("folder-programs").join(format!("{id}.json"));
         let mut names = BTreeSet::new();
         let git = || self.git.user(&folder);
-        let dir = git().args(["rev-parse", "--path-format=absolute", "--git-common-dir"]).run()?;
+        // Both at once: starting Git takes longer than what it does here, and an agent waits for the answer.
+        let work = wait::now();
+        let ask = ["config", "--show-scope", "--includes", "-z", "--get-regexp", computer::GIT_PROGRAMS];
+        let (dir, cfg) = std::thread::scope(|s| {
+            let cfg = s.spawn(|| wait::during(work, || git().args(ask).run()));
+            let dir = git().args(["rev-parse", "--path-format=absolute", "--git-common-dir"]).run();
+            (dir, cfg.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+        });
+        let dir = dir?;
         if dir.code != 0 {
             if dir.err.contains("not a git repository") {
                 return Ok(Programs { folder, file, names, stamp: id });
@@ -89,8 +97,7 @@ impl Git {
             return Err(crate::run::failed(" rev-parse", &dir));
         }
         let common = PathBuf::from(String::from_utf8_lossy(&dir.out).trim_end());
-        let cfg =
-            git().args(["config", "--show-scope", "--includes", "-z", "--get-regexp", computer::GIT_PROGRAMS]).run()?;
+        let cfg = cfg?;
         if !matches!(cfg.code, 0 | 1) {
             return Err(problem(ProblemKind::Git, "Git couldn't check the programs in this folder.", None));
         }

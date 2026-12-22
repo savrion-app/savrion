@@ -2,7 +2,9 @@
 //! The only file here that knows about Windows.
 
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 use tokio::process::{Child, Command};
 
 /// The only place that makes a command. Without this flag a program without a console, such as our window,
@@ -100,9 +102,7 @@ pub async fn git_guard(top: &Path, real: bool) -> Vec<(String, String)> {
         off.push(("log.showSignature".into(), "false".into()));
         // `git diff` saves the list of files again when only a time changed. See `GIT_OPTIONAL_LOCKS` below.
         off.push(("diff.autoRefreshIndex".into(), "false".into()));
-        let drivers =
-            r"^(filter\..*\.(clean|smudge|process)|diff\..*\.(command|textconv)|diff\.external)$";
-        if let Some(said) = named(top, drivers).await {
+        if let Some(said) = said_of(top).await.and_then(|said| drivers(&said)) {
             off.extend(planted(&said));
         }
         let mut all = settings(off);
@@ -110,7 +110,8 @@ pub async fn git_guard(top: &Path, real: bool) -> Vec<(String, String)> {
         all.push(("GIT_OPTIONAL_LOCKS".into(), "0".into()));
         return all;
     }
-    let Some(said) = named(top, computer::GIT_PROGRAMS).await else {
+    let said = said_of(top).await;
+    let Some(said) = said.and_then(|said| String::from_utf8(said).ok()) else {
         // The dynamic names are unknown. Git rejects a nonnumeric count before it
         // can run a helper. Other commands in the terminal can still work.
         return vec![("GIT_CONFIG_COUNT".into(), "unreadable".into())];
@@ -145,8 +146,79 @@ pub async fn git_guard(top: &Path, real: bool) -> Vec<(String, String)> {
     env
 }
 
-/// What [`planted`] finds in this folder. Reading settings runs nothing.
-async fn named(top: &Path, drivers: &str) -> Option<String> {
+/// Of the answer of [`named`], only what Git starts by itself at any look at the folder.
+fn drivers(said: &[u8]) -> Option<String> {
+    let is = |key: &[u8]| {
+        let Some(dot) = key.iter().position(|b| *b == b'.') else {
+            return false;
+        };
+        let (section, rest) = (&key[..dot], &key[dot + 1..]);
+        let last = rest
+            .iter()
+            .rposition(|b| *b == b'.')
+            .map(|i| &rest[i + 1..]);
+        match (section, last) {
+            (b"filter", Some(last)) => matches!(last, b"clean" | b"smudge" | b"process"),
+            (b"diff", Some(last)) => matches!(last, b"command" | b"textconv"),
+            (b"diff", None) => rest == b"external",
+            _ => false,
+        }
+    };
+    let mut parts = said.split(|b| *b == 0);
+    let mut all = vec![];
+    while let (Some(scope), Some(line)) = (parts.next(), parts.next()) {
+        if is(line.split(|b| *b == b'\n').next().unwrap_or(line)) {
+            for part in [scope, line] {
+                all.extend_from_slice(part);
+                all.push(0);
+            }
+        }
+    }
+    String::from_utf8(all).ok()
+}
+
+/// A question to Git that goes on, for the folder where an agent starts in a moment.
+struct Asked {
+    top: PathBuf,
+    at: Instant,
+    said: tokio::task::JoinHandle<Option<Vec<u8>>>,
+}
+
+static ASKED: Mutex<Vec<Asked>> = Mutex::new(vec![]);
+/// Older than this, the settings can have changed since, so they're read again.
+const FRESH: Duration = Duration::from_secs(2);
+
+/// Asks now what [`git_guard`] has to know of this folder, for an agent that starts there in a moment: starting Git takes
+/// longer than all the rest. One agent uses the answer, and only a fresh one. Without it everything is asked as always.
+/// Call it when nothing of an earlier agent of the same task runs there anymore. Needs a Tokio runtime.
+pub fn ask_early(top: &Path) {
+    let Ok(top) = std::path::absolute(top) else {
+        return;
+    };
+    let at = Instant::now();
+    let said = tokio::spawn(named(top.clone()));
+    let mut all = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    all.retain(|a| a.at.elapsed() < FRESH);
+    all.push(Asked { top, at, said });
+}
+
+async fn said_of(top: &Path) -> Option<Vec<u8>> {
+    let early = {
+        let mut all = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|a| a.at.elapsed() < FRESH);
+        let i = all.iter().position(|a| a.top == top);
+        i.map(|i| all.swap_remove(i))
+    };
+    if let Some(asked) = early
+        && let Ok(Some(said)) = asked.said.await
+    {
+        return Some(said);
+    }
+    named(top.into()).await
+}
+
+/// The settings that start a program in this folder. Reading settings runs nothing.
+async fn named(top: PathBuf) -> Option<Vec<u8>> {
     let ask = command(computer::git()?)
         .args([
             "config",
@@ -154,15 +226,15 @@ async fn named(top: &Path, drivers: &str) -> Option<String> {
             "--includes",
             "-z",
             "--get-regexp",
-            drivers,
+            computer::GIT_PROGRAMS,
         ])
         .current_dir(top)
         .stdin(std::process::Stdio::null())
         .output();
-    match tokio::time::timeout(std::time::Duration::from_secs(5), ask).await {
-        Ok(Ok(out)) if out.status.success() => String::from_utf8(out.stdout).ok(),
+    match tokio::time::timeout(Duration::from_secs(5), ask).await {
+        Ok(Ok(out)) if out.status.success() => Some(out.stdout),
         // No matches, including an ordinary folder without a repository.
-        Ok(Ok(out)) if out.status.code() == Some(1) && out.stderr.is_empty() => Some(String::new()),
+        Ok(Ok(out)) if out.status.code() == Some(1) && out.stderr.is_empty() => Some(vec![]),
         _ => None,
     }
 }
@@ -601,6 +673,70 @@ mod tests {
         let trusted = super::git_guard(top, true).await;
         assert!(git(&["local-test"], &trusted).await.status.success());
         assert!(top.join("marker").exists());
+    }
+
+    #[test]
+    fn a_trusted_folder_looks_only_at_what_git_starts_by_itself() {
+        let said = "local\0filter.a.b.clean\nx\0local\0filter.clean\nx\0local\0alias.go\n!x\0local\0diff.external\ny\0\
+            global\0diff.p.textconv\nz\nz\0local\0diff.p.binary\ntrue\0local\0core.hookspath\nh\0local\0filter.q.smudge\0";
+        let kept = "local\0filter.a.b.clean\nx\0local\0diff.external\ny\0global\0diff.p.textconv\nz\nz\0\
+            local\0filter.q.smudge\0";
+        assert_eq!(super::drivers(said.as_bytes()).as_deref(), Some(kept));
+        assert_eq!(super::drivers(b"").as_deref(), Some(""));
+        // A name elsewhere that no text can hold is no reason to forget the rest.
+        let odd = b"local\0alias.\xff\n!x\0local\0filter.a.clean\nx\0";
+        assert_eq!(
+            super::drivers(odd).as_deref(),
+            Some("local\0filter.a.clean\nx\0")
+        );
+    }
+
+    /// Asked early, the guard is the same one. An answer is for one agent, and an old one is never used.
+    #[tokio::test]
+    async fn a_question_asked_early_changes_nothing_of_the_guard() {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path();
+        let set = async |key: &str, value: &str| {
+            let mut c = super::command(computer::git().unwrap());
+            let done = c.current_dir(top).args(["config", key, value]).output();
+            assert!(done.await.unwrap().status.success());
+        };
+        let mut c = super::command(computer::git().unwrap());
+        assert!(
+            c.current_dir(top)
+                .args(["init", "-q"])
+                .output()
+                .await
+                .unwrap()
+                .status
+                .success()
+        );
+        set("alias.go", "!one").await;
+        set("filter.mine.clean", "one").await;
+        let waits = |top: &Path| {
+            super::ASKED
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|a| a.top == top)
+                .count()
+        };
+        for real in [false, true] {
+            let plain = super::git_guard(top, real).await;
+            super::ask_early(top);
+            assert_eq!(waits(top), 1);
+            assert_eq!(super::git_guard(top, real).await, plain, "{real}");
+            assert_eq!(waits(top), 0, "used once");
+        }
+        // Another folder, and one that comes too late, ask for themselves.
+        super::ask_early(top);
+        super::git_guard(&top.join(".git"), false).await;
+        assert_eq!(waits(top), 1);
+        tokio::time::sleep(super::FRESH).await;
+        set("alias.later", "!two").await;
+        let now = super::git_guard(top, false).await;
+        assert!(now.iter().any(|(_, v)| v == "alias.later"));
+        assert_eq!(waits(top), 0);
     }
 
     /// The user's own folder, with programs in the settings of the repository, as they come along in a folder of someone else.

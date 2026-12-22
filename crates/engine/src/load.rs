@@ -184,6 +184,59 @@ fn is_link(_: &std::fs::Metadata) -> bool {
     false
 }
 
+/// With less than this free, an agent that nobody asked for yet would push other programs out of the memory.
+const LITTLE: u64 = 1 << 30;
+
+/// Whether little memory is free. False where the computer doesn't tell.
+pub fn tight() -> bool {
+    is_little(free())
+}
+
+fn is_little(free: Option<u64>) -> bool {
+    free.is_some_and(|n| n < LITTLE)
+}
+
+/// What a new program can get without pushing out another one.
+#[cfg(windows)]
+fn free() -> Option<u64> {
+    let (all, free) = sys::room();
+    (all > 0).then_some(free)
+}
+#[cfg(target_os = "linux")]
+fn free() -> Option<u64> {
+    available(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+#[cfg(target_os = "macos")]
+#[allow(deprecated)]
+fn free() -> Option<u64> {
+    // SAFETY: the count says how large the place is that it writes to.
+    unsafe {
+        let mut v: libc::vm_statistics64 = std::mem::zeroed();
+        let mut n = libc::HOST_VM_INFO64_COUNT;
+        let to = (&raw mut v).cast::<libc::integer_t>();
+        if libc::host_statistics64(libc::mach_host_self(), libc::HOST_VM_INFO64, to, &mut n) != 0 {
+            return None;
+        }
+        let size = u64::try_from(libc::sysconf(libc::_SC_PAGESIZE)).ok()?;
+        // What isn't used lately is given away at once, as Activity Monitor counts it.
+        let pages =
+            u64::from(v.free_count) + u64::from(v.inactive_count) + u64::from(v.purgeable_count);
+        Some(pages * size)
+    }
+}
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+fn free() -> Option<u64> {
+    None
+}
+
+/// Of `/proc/meminfo`, in bytes: what Linux itself says that a new program can get.
+#[cfg(any(target_os = "linux", test))]
+fn available(said: &str) -> Option<u64> {
+    let line = said.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    let kb: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    Some(kb * 1024)
+}
+
 #[cfg(windows)]
 mod sys {
     use std::mem::{size_of, zeroed};
@@ -344,6 +397,18 @@ mod sys {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn little_memory_is_known_only_when_the_computer_tells() {
+        assert!(is_little(Some(LITTLE - 1)));
+        assert!(!is_little(Some(LITTLE)) && !is_little(None));
+        let said = "MemTotal:       16000000 kB\nMemFree:  9 kB\nMemAvailable:    2048 kB\nBuffers: 1 kB\n";
+        assert_eq!(available(said), Some(2 << 20));
+        assert_eq!(available("MemFree: 9 kB\n"), None);
+        assert_eq!(available("MemAvailable: much kB\n"), None);
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        assert!(free().is_some_and(|n| n > 0));
+    }
 
     #[test]
     fn a_folder_is_as_large_as_its_files() {

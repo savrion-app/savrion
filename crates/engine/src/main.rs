@@ -28,6 +28,7 @@ mod clashes;
 mod commands;
 mod connect;
 mod dir;
+mod early;
 mod engine;
 mod errand;
 mod files;

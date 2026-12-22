@@ -367,7 +367,23 @@ export function Composer(p: Props) {
     reads.current.add(x)
   }
   const readAll = (l: string[]) => { for (const f of l) if (!d.current.texts[f]) read(f) }
-  const add = (more: string[]) => { if (!more.length) return; put({ files: [...new Set([...d.current.files, ...more])] }); readAll(more) }
+  const add = (more: string[]) => { if (!more.length) return; put({ files: [...new Set([...d.current.files, ...more])] }); readAll(more); wake() }
+  // The agent starts while you type or add a file, so that it's ready at Send. Said again now and then, so that it doesn't close meanwhile.
+  // For a new task it's one for exactly the choices on screen, only in the project's folder. Once it was asked for, another choice asks
+  // again: that ends the one before, also when nothing can start for the new choice.
+  const its = p.accounts?.of(p.value.agent) ?? '', fits = newTask && !!p.project && p.draftWorks === 'folder' && !p.also?.[0] && !helper && !hold && !p.unavailable && !p.unready
+  const wakeNew = () => {
+    if (!fits && !woke.current) return
+    woke.current = fits ? Date.now() : 0
+    const { agent, model, effort, setting } = p.value
+    void ask({ cmd: 'agent.warm', args: { project: p.project ?? '', agent, account: its, model, effort, setting, works: fits ? 'folder' : 'alone' } }).catch(() => {})
+  }
+  const wake = () => {
+    if (Date.now() - woke.current <= 20_000) return
+    if (newTask) wakeNew()
+    else if (p.task && !p.run) { woke.current = Date.now(); void ask({ cmd: 'task.warm', args: { task: p.task } }).catch(() => {}) }
+  }
+  useEffect(() => { if (newTask && woke.current) wakeNew() }, [fits, p.value.agent, p.value.model, p.value.effort, p.value.setting, its, p.project])
   // Picking up the same draft after navigation also means waiting for its unfinished pastes.
   useLayoutEffect(() => {
     for (const [file, id] of savingFiles) if (id === p.id) {
@@ -462,7 +478,7 @@ export function Composer(p: Props) {
     if (newTask && readSchedule()?.hold?.until !== waits?.until) { sending.current = false; say('The time changed in another window. Check your draft', { bad: true }); return }
     if (!save()) { sending.current = false; say('Savrion couldn’t save this draft. Copy it somewhere safe before closing', { bad: true }); return }
     // The box is empty at once. If the engine says no, your words come back.
-    put({ text: '', files: [], texts: {}, damaged: undefined }); sent(p.id); setFull(false); setOpen(null); setMenu(null); if (waits) putHold(null)
+    put({ text: '', files: [], texts: {}, damaged: undefined }); if (newTask) woke.current = 0; sent(p.id); setFull(false); setOpen(null); setMenu(null); if (waits) putHold(null)
     // Overview and New task share this draft, even while the first send is pending.
     const request: Pending = { first: was, next: d.current, scheduled: saved.version ?? undefined,
       starting: newTask && saved.version === null, origin: newTask ? where.current : undefined, at: new Date().toISOString(), send: newTask ? crypto.randomUUID() : undefined }
@@ -675,8 +691,7 @@ export function Composer(p: Props) {
       <textarea ref={el} data-first rows={1} dir="auto" value={rest} aria-label={p.label} aria-description={offer ? `Suggested: ${offer.text}. Tab puts it in the box` : undefined} placeholder={offer ? '' : over ? 'Let go to add the file' : quotes.length ? 'What do you want to know?' : p.hint} spellCheck={text.length < 5000} onChange={(e) => {
         const t = e.target.value, by = (e.nativeEvent as InputEvent).inputType?.startsWith('history'); if (by) undid.current = true; if (t) p.offer?.drop(); put({ text: head + t }, by ? 'undone' : 'typed'); if (open) setOpen(null); look(t, e.target.selectionStart)
         if (p.project && Date.now() - warm.current > 300_000) { warm.current = Date.now(); void readLists().then(() => lists!.warm(p.project!, p.task ?? null), () => {}) }
-        // Its agent starts while you type, so that it's ready at Send. Said again now and then, so that it doesn't close meanwhile.
-        if (p.task && !p.run && t.trim() && Date.now() - woke.current > 20_000) { woke.current = Date.now(); void ask({ cmd: 'task.warm', args: { task: p.task } }).catch(() => {}) }
+        if (t.trim()) wake()
       }} onSelect={(e) => { if (menu && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) look(e.currentTarget.value, e.currentTarget.selectionStart) }} onKeyDown={typed} onPaste={pasted} />
       {/* Over the empty field, only as wide as its words: a click beside them still just goes to the box. */}
       {offer && <button type="button" className="offer" tabIndex={-1} title={offer.text} aria-label={`Use the suggestion: ${offer.text}`} onMouseDown={(e) => e.preventDefault()} onClick={take}><span>{offer.text}</span><kbd aria-hidden>Tab</kbd></button>}

@@ -473,11 +473,34 @@ impl Room<'_> {
             _ => None,
         });
         let lines: Vec<String> = lines.collect();
+        if lines.is_empty() {
+            return Ok(NOTHING.into());
+        }
         let tree = self.tree();
         let git = || tree.run().env("GIT_INDEX_FILE", &list);
         git().args(["update-index", "--add", "--replace", "-z", "--index-info"]).names(&lines).ok()?;
         git().args(["write-tree"]).text()
     }
+}
+
+/// The tree without files, which every Git knows by itself. A task that changed nothing is asked about at every start and
+/// end of a turn, and Git would run four times for it, while a message that has to go waits for the folder.
+const NOTHING: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+#[test]
+fn nothing_is_the_tree_that_git_makes_of_no_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        let out = crate::sys::command(Path::new("git")).current_dir(&dir).args(args).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    git(&["init", "-q", "--object-format=sha1"]);
+    // Nothing made it here, and it's still there to compare with and to read.
+    assert_eq!(git(&["diff-tree", "-r", NOTHING, NOTHING]), "");
+    assert_eq!(git(&["ls-tree", "-r", NOTHING]), "");
+    git(&["read-tree", "--empty"]);
+    assert_eq!(git(&["write-tree"]), NOTHING);
 }
 
 /// More files than this that nobody has a copy of are one line for their folder.

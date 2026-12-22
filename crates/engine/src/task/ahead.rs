@@ -5,6 +5,7 @@ use super::Worker;
 use crate::engine::Engine;
 use crate::hub::lock;
 use protocol::*;
+use std::path::Path;
 use tokio::time::Instant;
 
 /// Whether an agent may start in this chat before there is a message. Only one that would simply go on: everything that
@@ -44,7 +45,20 @@ pub(crate) fn ready(e: &Engine, agent: AgentKind, account: &Id) -> bool {
         agent,
         AgentKind::Claude | AgentKind::Codex | AgentKind::Fake
     );
-    known && e.updates.any().is_none() && !e.caps.in_money(agent) && signed_in(e, agent, account)
+    known
+        && e.updates.any().is_none()
+        && !e.caps.in_money(agent)
+        && signed_in(e, agent, account)
+        && !tight(e)
+}
+
+/// `SAVRION_FAKE_TIGHT`: a file that says little memory is free, as long as it's there. Other tests don't look at the memory
+/// of the computer that they run on.
+fn tight(e: &Engine) -> bool {
+    match e.fake {
+        true => std::env::var_os("SAVRION_FAKE_TIGHT").is_some_and(|f| Path::new(&f).exists()),
+        false => crate::load::tight(),
+    }
 }
 
 /// False: it's known that this account isn't signed in, or that the agent isn't there.

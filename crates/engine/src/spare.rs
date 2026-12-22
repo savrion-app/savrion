@@ -186,8 +186,12 @@ fn how(e: &Engine, call: Call) -> Result<Start, Problem> {
     };
     let cwd = PathBuf::from(e.hub.project(&project).ok_or_else(gone)?.folder);
     computer::keep_out(&cwd);
+    // The user hasn't said yes to the programs of this folder. An agent there begins with their message, as always.
+    if !e.git.programs_allowed(&cwd) {
+        return Err(crate::problem("This folder isn't trusted.", None));
+    }
     let mut how = Start {
-        real: e.git.programs_allowed(&cwd),
+        real: true,
         cwd,
         setting,
         model,
@@ -220,6 +224,11 @@ impl Spare {
         if kept.window.as_ref().is_some_and(|w| Arc::ptr_eq(w, window)) {
             kept.end(&self.moving);
         }
+    }
+
+    /// What it was started for may not be so anymore.
+    pub fn stop(&self) {
+        lock(&self.kept).end(&self.moving);
     }
 
     /// Ends it and waits until nothing of it runs. An update needs that: Windows can't replace a program that runs.

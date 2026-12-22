@@ -91,6 +91,7 @@ pub struct Engine {
     pub serving: task::programs::Serving,
     /// An agent for the task that the user is writing now.
     pub spare: crate::spare::Spare,
+    pub early: crate::early::Early,
     /// The plan of the test agent with `--fake`, as `SAVRION_FAKE_LIMITS` says.
     pub pretend: Vec<Limit>,
 }
@@ -316,6 +317,7 @@ impl Engine {
             terms: Terms::default(),
             serving: Default::default(),
             spare: Default::default(),
+            early: Default::default(),
             turns: crate::turns::Turns::open(data),
             auto: crate::auto::Auto::open(data, fake),
             pulls: crate::pulls::Pulls::open(data, fake),
@@ -489,6 +491,8 @@ impl Engine {
                 trust,
             } => self.later(to, move |e| {
                 e.git.allow_programs(Path::new(&folder), &stamp, trust)?;
+                e.early.forget();
+                e.spare.stop();
                 Ok(Reply::Done)
             }),
             ProjectMove { project, folder } => {
@@ -1784,13 +1788,22 @@ impl Engine {
         }
     }
 
-    /// The project of a new task. `picked`: where the user wants it to work.
+    /// The project of a new task. `picked`: where the user wants it to work. `later`: a first commit that it got since it was
+    /// added is for after the start, see [`Engine::find_base`].
     fn ready_for_task(
         &self,
         project: &Project,
         picked: Option<WorksIn>,
+        later: bool,
     ) -> Result<Project, Problem> {
-        let found = if project.base.is_none() {
+        let found = if later {
+            self.git.ready()?;
+            if !Path::new(&project.folder).is_dir() {
+                let folder = Some(project.folder.clone());
+                return Err(problem("This folder doesn't exist.", folder));
+            }
+            None
+        } else if project.base.is_none() {
             // Maybe it got its first commit since it was added.
             self.git.look(Path::new(&project.folder))?.base
         } else {
@@ -1808,6 +1821,19 @@ impl Engine {
             }
             Ok(current)
         })
+    }
+
+    /// A project without a branch can have got its first commit since it was added. Only a copy needs to know that, so a task
+    /// in the folder itself doesn't wait for it: Git has to start several times.
+    fn find_base(self: &Arc<Self>, project: Id) {
+        if tokio::runtime::Handle::try_current().is_err() {
+            return;
+        }
+        let e = self.clone();
+        tokio::spawn(blocking(move || {
+            let project = e.hub.project(&project).ok_or_else(project_gone)?;
+            e.ready_for_task(&project, None, false).map(drop)
+        }));
     }
 
     /// `own`: the id and title of a task that an automation starts.
@@ -1929,7 +1955,13 @@ impl Engine {
                 // What the user picks counts for the next task too. An automation or a pull request picks for itself.
                 let picked = wanted.filter(|_| own.is_none() && on.is_none());
                 let project = self.hub.project(&project).ok_or_else(project_gone)?;
-                let project = self.ready_for_task(&project, picked)?;
+                let here = wanted.or(project.works).unwrap_or(WorksIn::Folder) == WorksIn::Folder;
+                let later = here && project.base.is_none();
+                if here && scheduled.is_none() && spot.is_none() {
+                    let real = self.plays(agent) != AgentKind::Fake;
+                    self.early.ask(self, Path::new(&project.folder), real);
+                }
+                let project = self.ready_for_task(&project, picked, later)?;
                 let works = wanted.or(project.works).unwrap_or(WorksIn::Folder);
                 (Some(project), works)
             }
@@ -2053,11 +2085,16 @@ impl Engine {
             task::schedule::prepare(self, &mut task, &extra, at)?;
         }
         self.register_task(&task, extra, folder)?;
+        // Its message is safe on the disk now, so it can go. The rest doesn't have to come first.
         self.worker(&task.id);
+        self.count_tasks(&task.project);
+        if let Some(p) = project.filter(|p| p.base.is_none() && works == WorksIn::Folder) {
+            self.find_base(p.id);
+        }
         Ok(Reply::Task { task })
     }
 
-    /// Preparing the folder or branch can take time. Recheck before claiming any attachments.
+    /// Preparing the folder or branch can take time. Recheck before claiming any attachments. `count_tasks` is for after it.
     pub(crate) fn register_task(
         &self,
         task: &Task,
@@ -2076,7 +2113,6 @@ impl Engine {
         lock(&self.extras).insert(task.id.clone(), extra);
         self.hub.change(Change::Task { task: task.clone() });
         drop(guard);
-        self.count_tasks(&task.project);
         Ok(())
     }
 }
@@ -2309,7 +2345,7 @@ mod tests {
         // The task has read the project, then another window moves it.
         crate::moved::go(&e, &old.id, &to.path().to_string_lossy()).unwrap();
         let moved = e.hub.project(&old.id).unwrap();
-        let result = e.ready_for_task(&old, Some(WorksIn::Copy));
+        let result = e.ready_for_task(&old, Some(WorksIn::Copy), false);
         assert_eq!(e.hub.project(&moved.id).unwrap(), moved);
         assert_eq!(e.store.projects().unwrap(), [moved]);
         assert!(result.is_err());

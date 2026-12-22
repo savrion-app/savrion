@@ -269,7 +269,7 @@ pub use in_terminal::{
 };
 #[cfg(not(windows))]
 pub use job::end_all;
-pub use job::{command, git_guard, is_ours, running};
+pub use job::{ask_early, command, git_guard, is_ours, running};
 pub use kept::{Kept, PATIENCE, Paused, Run, Serves, addresses, cannot, listens, start_again};
 pub use key::use_key;
 pub use makes::{MadeSaid, Make, Makes};

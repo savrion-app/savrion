@@ -115,7 +115,9 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
             .folder
             .as_deref()
             .or_else(|| project.as_ref().map(|p| p.folder.as_str()));
-        e.register_task(&new, extra, folder)
+        e.register_task(&new, extra, folder)?;
+        e.count_tasks(&new.project);
+        Ok(())
     });
     if made.is_err() {
         let _ = e.store.drop_chat(&new.chat);

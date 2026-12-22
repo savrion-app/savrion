@@ -459,6 +459,17 @@ pub(crate) fn outfit(
     how: &mut Start,
 ) -> Result<(), Problem> {
     how.real = how.real && e.git.programs_allowed(&how.cwd);
+    tools(e, task, project, account, how)
+}
+
+/// All of [`outfit`] besides `Start::real`.
+fn tools(
+    e: &Engine,
+    task: &Task,
+    project: Option<Project>,
+    account: Option<crate::accounts::One>,
+    how: &mut Start,
+) -> Result<(), Problem> {
     // The agent could print these values, with a command the user allowed.
     if let Some(project) = project {
         hide_env(e, &project, &task.chat)?;
@@ -958,12 +969,23 @@ impl Worker {
                 Err(p) => return Done::Started(Err(p)),
             };
             let engine = e.clone();
+            // Git answers while the files are read. An earlier agent of this task is gone, so it can't change the answer.
+            let real = kind != AgentKind::Fake && spot.is_none();
+            let allowed = match how.real {
+                true => Some(e.early.allowed(&e, &how.cwd, real)),
+                false => {
+                    if real {
+                        agents::ask_early(&how.cwd);
+                    }
+                    None
+                }
+            };
             let hide = move || {
                 // As `look_ahead` does for a message.
                 if let Some(desk) = over {
                     e.git.desk_over(&desk, &id, true)?;
                 }
-                outfit(&e, &task, project?, account, &mut how)?;
+                tools(&e, &task, project?, account, &mut how)?;
                 how.plugs.through = through;
                 // An agent saves what it said a moment later, so after a forced end it can lack its last words.
                 let Some((events, _)) = how
@@ -986,9 +1008,13 @@ impl Worker {
                 }
                 Ok(how)
             };
-            let how = match blocking(hide).await {
+            let mut how = match blocking(hide).await {
                 Ok(how) => how,
                 Err(p) => return Done::Started(Err(p)),
+            };
+            how.real = match allowed {
+                Some(allowed) => allowed.await,
+                None => false,
             };
             // Closing the previous session and preparing the folder can both take time.
             if let Some(p) = engine.own.refuse(agent) {
