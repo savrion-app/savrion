@@ -306,9 +306,7 @@ impl Agent {
     /// The first tool server as a program: what it says to these lines.
     fn program(&self, program: &str, lines: &[Value]) -> String {
         use std::io::Read;
-        let mut c = std::process::Command::new(program);
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+        let mut c = agents::command(program).into_std();
         let texts = |v: &Value| v.as_str().unwrap_or_default().to_string();
         c.args(
             self.servers[0]["args"]
