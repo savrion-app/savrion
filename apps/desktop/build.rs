@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{env, fs, path::Path};
 
 fn main() {
     // Tauri puts these files into the program, so without them nothing compiles. `npm run build` in `ui` makes the real ones.
@@ -14,4 +14,39 @@ fn main() {
     {
         panic!("{e:#}");
     }
+    way_in();
+}
+
+/// Tauri's own script that sends commands, and that holds the key for them, but only for the page itself. WebView2 gives the start
+/// scripts of a window to its frames too, and there it would hand that key to a web page or a PDF. Made from the files of the Tauri
+/// that is built with, so it's never one of another version.
+fn way_in() {
+    const FROM: &str = "DEP_TAURI_GLOBAL_API_SCRIPT_PATH";
+    println!("cargo:rerun-if-env-changed={FROM}");
+    let near = env::var(FROM).expect("Tauri says where its scripts are");
+    let read = |name| {
+        let file = Path::new(&near).with_file_name(name);
+        fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+    };
+    let system = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let text = read("ipc-protocol.js")
+        .replace(
+            "__RAW_process_ipc_message_fn__",
+            &read("process-ipc-message-fn.js"),
+        )
+        .replace("__TEMPLATE_os_name__", &format!("\"{system}\""))
+        .replace(
+            "__TEMPLATE_fetch_channel_data_command__",
+            "\"plugin:__TAURI_CHANNEL__|fetch\"",
+        )
+        .replace("__TEMPLATE_invoke_key__", "__INVOKE_KEY__");
+    // Another version of Tauri can write it another way. Then it stops here, not in somebody's window.
+    assert!(
+        text.matches("__INVOKE_KEY__").count() == 1
+            && !text.contains("__TEMPLATE_")
+            && !text.contains("__RAW_"),
+        "Tauri's ipc-protocol.js isn't what build.rs knows"
+    );
+    let to = Path::new(&env::var("OUT_DIR").expect("OUT_DIR")).join("ipc.js");
+    fs::write(to, format!("if (window === window.top) {{\n{text}\n}}\n")).expect("ipc.js");
 }

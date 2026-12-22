@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { B, Icon } from './kit/kit'
 import { Ghost } from './panel'
 import { Foot, nameOf, No, Of, openOwn, saysOf, type Seen, sizeOf, useLinks } from './see'
@@ -11,23 +12,34 @@ import { bigPanel, showFile, tabs } from './ui'
 /// in see.rs: what is said here only decides what is asked for.
 type FromPage = { savrion?: 'page'; held?: 'script' | 'net'; link?: string; esc?: boolean; here?: boolean | number; ready?: boolean; failed?: boolean }
 
+/// More messages than this in a second, or more milliseconds of it to read them, and the page is only there to hold the app up.
+const MOST = 200, BUSY = 300
+
 export default function Page({ path, size, stamp, add }: Seen) {
   const task = useContext(Of), see = shell()?.see, el = useRef<HTMLIFrameElement>(null), [visit, ask] = useLinks()
   const [allow, setAllow] = useState({ scripts: false, net: false }), [held, setHeld] = useState({ script: false, net: false }), [src, setSrc] = useState<string | null>(null), [no, setNo] = useState<string | null>(see ? null : 'A web page can’t be shown in this window.'), [there, setThere] = useState(false)
-  const heard = useRef(0), loads = useRef(0), later = useRef(0)
+  const heard = useRef(0), loads = useRef(0), later = useRef(0), asked = useRef({ last: 0, open: new Set<number>() }), sent = useRef({ from: 0, n: 0, ms: 0 })
+  // Each question has a number. Only an answer to one that is still open counts: whatever else a page sends says nothing about how it is.
+  const question = () => { const q = asked.current; q.open.add(++q.last); el.current?.contentWindow?.postMessage({ there: q.last }, '*') }
   useEffect(() => {
     if (!see) return
     let on = true
     setHeld({ script: false, net: false }); setNo(null); setThere(false)
-    see.page(task, path, allow.scripts, allow.net).then((a) => { if (on) { clearTimeout(later.current); loads.current = 0; setSrc(a) } }, (e) => { if (on) setNo(saysOf(e, 'This page can’t be shown here.')) })
+    see.page(task, path, allow.scripts, allow.net).then((a) => { if (on) { clearTimeout(later.current); loads.current = 0; sent.current = { from: 0, n: 0, ms: 0 }; setSrc(a) } }, (e) => { if (on) setNo(saysOf(e, 'This page can’t be shown here.')) })
     return () => { on = false; clearTimeout(later.current) }
   }, [task, path, stamp, allow.scripts, allow.net])
   useEffect(() => {
     const f = (e: MessageEvent<FromPage>) => {
-      if (!el.current || e.source !== el.current.contentWindow || e.data?.savrion !== 'page') return
+      if (!el.current || e.source !== el.current.contentWindow) return
+      // Counted before anything in it is read. The frame goes at once: what still waits behind this one would come first otherwise.
+      const now = performance.now(), s = sent.current
+      if (now - s.from > 1000) sent.current = { from: now, n: 1, ms: 0 }
+      else if (++s.n > MOST || s.ms > BUSY) { clearTimeout(later.current); return flushSync(() => { setSrc(null); setNo('This page sent too much at once, so it was closed.') }) }
       const m = e.data
-      heard.current = performance.now()
-      if (m.here) { if (m.here === loads.current) clearTimeout(later.current); if (m.here === true || (m.ready && m.here === loads.current)) setThere(true) }
+      sent.current.ms += performance.now() - now
+      if (m?.savrion !== 'page') return
+      if (m.here === true) setThere(true)
+      else if (typeof m.here === 'number') { if (!asked.current.open.delete(m.here)) return; heard.current = now; clearTimeout(later.current); if (m.ready) setThere(true) }
       else if (m.failed) { clearTimeout(later.current); setSrc(null); setNo('This page can’t be shown here.') }
       else if (m.held === 'script' || m.held === 'net') { const k = m.held; setHeld((h) => (h[k] ? h : { ...h, [k]: true })) }
       else if (m.esc) { if (tabs.big) bigPanel(false); el.current.blur() }
@@ -44,7 +56,7 @@ export default function Page({ path, size, stamp, add }: Seen) {
   useEffect(() => {
     if (!allow.scripts || !src || no) return
     heard.current = performance.now()
-    const i = setInterval(() => { if (document.hidden) { heard.current = performance.now(); return } el.current?.contentWindow?.postMessage({ there: loads.current || -1 }, '*'); if (performance.now() - heard.current > 12_000) { clearTimeout(later.current); setSrc(null); setNo('This page stopped answering, so it was closed.') } }, 3000)
+    const i = setInterval(() => { if (document.hidden) { heard.current = performance.now(); return } question(); if (performance.now() - heard.current > 12_000) { clearTimeout(later.current); setSrc(null); setNo('This page stopped answering, so it was closed.') } }, 3000)
     return () => clearInterval(i)
   }, [allow.scripts, src, no])
   // Every page of ours answers when it's asked. What the frame went to without that is a place it may not go to. With scripts the page
@@ -53,7 +65,8 @@ export default function Page({ path, size, stamp, add }: Seen) {
     const n = ++loads.current, gone = () => { setSrc(null); setNo('This page wanted to go to another address, so it was closed.') }
     if (n > 1) setThere(false)
     clearTimeout(later.current); if (!allow.scripts || n > 1) later.current = window.setTimeout(gone, 3000)
-    el.current?.contentWindow?.postMessage({ there: n }, '*')
+    // What was asked before was asked to the page that stood here then.
+    asked.current.open.clear(); question()
   }
   useEffect(() => () => clearTimeout(later.current), [])
   // Rules can stop what a script asks for, but no browser stops it from connecting to a site at all.

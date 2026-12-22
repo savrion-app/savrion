@@ -18,11 +18,18 @@ t('socket', () => new WebSocket('${OUT}'.replace('https', 'wss'))); t('beacon', 
 setTimeout(() => document.body.dataset.fetch = tries.fetch, 500)</script></body></html>`,
   'more.html': '<!doctype html><title>More</title><p>The other page</p>', 'style.css': 'body { font: 16px sans-serif; color: rgb(10, 80, 90); background: #fdfbf5; margin: 32px }', 'dot.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1d6b78"/></svg>',
   'hints.html': `<!doctype html><html><head><link rel=preconnect href="${OUT}"><link rel="pre&#99;onnect stylesheet" href="${OUT}/b.css"><link rel="dns-prefetch prefetch preload" as=image href="${OUT}/c.png"><base href="${OUT}/"><meta http-equiv=refresh content="0;url=${OUT}/gone"></head><body><p id=t>Reaches out</p><iframe src="${OUT}/frame"></iframe><iframe srcdoc="<link rel=preconnect href='${OUT}'>"></iframe><object data="${OUT}/o"></object><embed src="${OUT}/e"><video src="${OUT}/v.mp4" poster="${OUT}/p.png"></video><svg><image href="${OUT}/i.png"/><foreignObject><link xmlns="http://www.w3.org/1999/xhtml" rel="preconnect" href="${OUT}"/></foreignObject></svg><noscript><link rel=preconnect href="${OUT}"><p id=no>Without scripts</p></noscript><template><link rel=preconnect href="${OUT}"></template></body></html>`,
+  // A link of a drawing that only gets its address while it's drawn, one that leads down this page the same way, and one without any.
+  'drawing.html': `<!doctype html><title>Drawing</title><body style="margin:0"><svg width="400" height="300" style="display:block"><a><set attributeName="href" to="trap.svg"/><rect width="400" height="100" fill="teal"/></a><a><set attributeName="href" to="#low"/><rect y="100" width="400" height="100" fill="tan"/></a><a><rect y="200" width="400" height="100" fill="navy"/></a></svg><div style="height:3000px"></div><p id="low">Low</p>`,
+  'trap.svg': `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="9" height="9"><link xmlns="http://www.w3.org/1999/xhtml" rel="preconnect" href="${OUT}"/></foreignObject></svg>`,
+  'trapped.html': `<!doctype html><p>Stays</p><script>setTimeout(() => { location = 'trap.svg' }, 200)</script>`,
+  'floods.html': `<!doctype html><p>Floods</p><script>setTimeout(() => setInterval(() => { for (let i = 0; i < 5000; i++) parent.postMessage({ savrion: 'page', held: 'net' }, '*') }, 1), 300)</script>`,
+  'mutes.html': `<!doctype html><p>Mutes</p><script>const up = parent; window.parent = { postMessage() {} }; setInterval(() => { for (const m of [{ held: 'script' }, { here: true }, { here: -1 }]) up.postMessage({ savrion: 'page', ...m }, '*') }, 200)</script>`,
   'goes.html': `<!doctype html><p>Goes</p><script>setTimeout(() => { location = '${OUT}/go' }, 200)</script>`, 'plain.html': '<h1>Only words</h1>', 'empty.html': '', 'leaves.html': `<!doctype html><meta http-equiv=refresh content="0;url=${OUT}/gone"><p>Bye`, 'hangs.html': '<!doctype html><p>Hangs</p><script>setTimeout(() => { for (;;); }, 50)</script>',
 }
 const wav = () => { const n = 8000 * 6, b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let i = 0; i < n; i++) b[44 + i] = 128 + 60 * Math.sin(i / 4); return b }
 const docs = join(import.meta.dirname, '../../crates/documents/tests/files'), KINDS = { mp4: 'video/mp4', wav: 'audio/wav', mp3: 'audio/mpeg' }
-const FILES = { 'Offer.pdf': () => readFileSync(join(docs, 'offer.pdf')), 'Locked.pdf': () => readFileSync(join(docs, 'locked.pdf')), 'Long.pdf': () => makePdf(40), 'Broken.pdf': () => Buffer.from('%PDF-1.7\nnothing that makes sense'), 'Clip.mp4': () => readFileSync(join(import.meta.dirname, 'files/clip.mp4')), 'Sea.wav': wav, 'Bad.mp3': () => Buffer.from('this is not sound at all, only words') }
+let version = ''
+const FILES = { 'Offer.pdf': () => readFileSync(join(docs, 'offer.pdf')), 'Locked.pdf': () => readFileSync(join(docs, 'locked.pdf')), 'Long.pdf': () => makePdf(40, version), 'Broken.pdf': () => Buffer.from('%PDF-1.7\nnothing that makes sense'), 'Clip.mp4': () => readFileSync(join(import.meta.dirname, 'files/clip.mp4')), 'Sea.wav': wav, 'Bad.mp3': () => Buffer.from('this is not sound at all, only words') }
 const says = { 'Empty.pdf': 'This file is empty.', 'Not.pdf': 'This isn\'t a PDF, whatever its name says.' }
 const { answer, ranges } = fromHere({ pages: PAGES, files: FILES, kinds: KINDS, says })
 
@@ -80,6 +87,46 @@ await withEdge(async (p) => {
     // A password, wrong and right.
     await file('Locked.pdf'); await sees('has a password'); await p.type('nope'); await p.key('Enter'); await sees('isn’t the password'); await shot('pdf-password-dark'); await p.type('geheim 12'); await p.key('Enter'); await drawn(); assert.ok(!(await p.run(`JSON.stringify({ ...localStorage })`)).includes('geheim'))
     for (const [f, t] of [['Broken.pdf', 'damaged'], ['Empty.pdf', 'is empty'], ['Not.pdf', 'isn\'t a PDF']]) { await file(f); await sees(t); await own('files/' + f) }
+  })
+
+  await part('pdf-again', async () => {
+    await kinds(); await file('Long.pdf'); await until(p, `document.querySelector('.fp .see-n')?.innerText.includes('of 40')`, '40 pages')
+    // The app hears of the sizes in a folder that is open.
+    await p.run(() => { const i = document.querySelector('.ft-f input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })) }); await until(p, `[...document.querySelectorAll('.tr .tr-n')].some((e) => e.innerText === 'files')`, 'the folder'); await p.run(() => { [...document.querySelectorAll('.tr')].find((e) => e.querySelector('.tr-n')?.innerText === 'files').dataset.hit = '' }); await click('[data-hit] .tr-n'); await until(p, `[...document.querySelectorAll('.tr .tr-n')].some((e) => e.innerText === 'Long.pdf')`, 'its files')
+    await click('.fp .see-n input'); await p.type('30'); await p.key('Enter'); await until(p, `document.querySelector('.fp .see-n input').value === '30'`, 'page 30'); await click('.fp .fp-z [aria-label^=Larger]'); await wait(200)
+    const place = () => inPdf(`(() => { const c = document.querySelector('#c'), e = document.querySelector('.page[data-page-number="30"]'); return e ? [c.scrollTop - e.offsetTop, e.offsetHeight].map(Math.round) : null })()`)
+    await inPdf(`document.querySelector('#c').scrollTop += 150`); await wait(300); const was = await place(), large = await pct('.fp')
+    const write = (v) => { version = v; return p.run((n) => { window.sizes = { 'files/Long.pdf': n }; savrionDemo.touch('Fix double', 'files/Long.pdf') }, 9000 + (writes += 7)) }; let writes = 0
+    // An agent writes the file again: every version arrives, in the place where you were.
+    const arrives = async (v) => { let got; for (let i = 0; i < 100; i++) { got = await inPdf(`document.querySelector('.page[data-page-number="30"] .textLayer')?.innerText ?? ''`).catch(() => ''); if (got.includes(`harbour${v}`)) break; await wait(50) } assert.ok(got.includes(`harbour${v}`), `version${v} is shown: ${JSON.stringify(got.slice(0, 80))}`); await drawn(); await wait(150); const now = await place(); assert.ok(now && Math.abs(now[0] - was[0]) < 6 && Math.abs(now[1] - was[1]) < 3, `version${v} in its place: ${was} to ${now}`); assert.equal(await pct('.fp'), large); assert.equal(await p.run(`document.querySelector('.fp .see-n input').value`), '30') }
+    for (const v of [' one', ' two', ' three', ' four', ' five']) { await write(v); await arrives(v) }
+    // Faster than it can be drawn: the last one stays.
+    for (const v of [' six', ' seven', ' eight', ' nine']) { await write(v); await wait(40) } await arrives(' nine')
+    // Another file begins at its own start.
+    await file('Offer.pdf'); await drawn(); await until(p, `!document.querySelector('.fp .see-n') || document.querySelector('.fp .see-n input').value === '1'`, 'its first page')
+  })
+
+  await part('page-links', async () => {
+    const look = (js) => p.frame('/page/', js), press = async (y, o = {}) => { const [l, t] = await spot('.fp .see-f'), b = { button: 'left', clickCount: 1, ...o }; await send('mouseMoved', l + 60, t + y, { button: 'none' }); await send('mousePressed', l + 60, t + y, b); await send('mouseReleased', l + 60, t + y, b) }
+    const opened = async () => { knocks.length = 0; await kinds(); await file('drawing.html'); await until(p, `document.querySelector('.fp .see-f') && !document.querySelector('.fp .see-over')`, 'the drawing'); await wait(300); assert.equal(await look(`document.querySelector('a').href.animVal`), 'trap.svg', 'the link has its address by now') }
+    const still = async (what) => { await wait(1500); assert.equal(knocks.length, 0, `${what}: nobody hears of it`); await assert.rejects(p.frame('trap.svg', '1'), /no frame/, `${what}: the drawing isn’t a page`) }
+    await opened(); await press(250); await still('a link without an address'); assert.equal(await look(`document.title`), 'Drawing', 'and the page stays')
+    await press(150); await still('a link down this page'); assert.ok(await look('scrollY > 2000'), 'it goes there')
+    await opened(); await press(50); await still('a link that gets its address later'); assert.equal(await p.run(`document.querySelector('.fp')?.dataset.path`), 'files/trap.svg', 'it opens like any file')
+    await opened(); await press(50, { button: 'middle' }); await still('the middle button')
+    // Also when a script sends the frame there.
+    knocks.length = 0; await file('trapped.html'); await click('.see-l .b'); await still('a script that goes to it'); assert.equal(await look(`document.body.innerText.trim()`), 'Stays')
+  })
+
+  await part('page-busy', async () => {
+    const answers = async () => { let most = 0; for (let i = 0; i < 20; i++) { const t = Date.now(); await p.run('1'); most = Math.max(most, Date.now() - t); await wait(50) } return most }
+    await kinds(); await file('floods.html'); await click('.see-l .b'); await sees('sent too much at once'); assert.ok(await answers() < 1000, 'the window answers')
+    await click('.fp .see-a .b'); await sees('Scripts are off'); await wait(500); await not('.see-over')
+  })
+
+  await part('page-mute', async () => {
+    // It sends all kinds of things, but never the answer to what it was asked.
+    await kinds(); await file('mutes.html'); await click('.see-l .b'); await sees('stopped answering')
   })
 
   await part('page', async () => {
