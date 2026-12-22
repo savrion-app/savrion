@@ -169,7 +169,7 @@ async function byHand() {
     assert.equal((await state()).version, VERSION); await t.click(`.nav.task[data-key=${str(task)}]`, '', 30_000); await page.until(`!!document.querySelector('section.card .acts button')`, 'the question', 30_000)
     // The pages that ask for what the old engine doesn't know, or doesn't say.
     for (const name of ['Plugins', 'Automations', 'Overview']) { await t.click('.nav', name); await sleep(1500); await look(`hand 2 ${name}`) }
-    await t.click('.nav', 'Settings'); for (const name of ['Computers', 'Connections', 'Agents', 'Privacy']) { await t.click('.nav', name); await sleep(1500); await look(`hand 2 ${name}`) }
+    await t.click('.nav', 'Settings'); for (const [name, where] of [['Agents', '.side-l .nav'], ['Other computers', '[data-into]'], ['Privacy', '.side-l .nav']]) { await t.click(where, name); await sleep(1500); await look(`hand 2 ${name}`) }
     // Back is Overview, and there the sidebar folds the tasks of a project away.
     await t.key('Escape'); await t.click('.nav', 'New task'); assert.deepEqual(await page.wrong(), [], 'errors in the page')
     // It is asked again every minute, and says no.
