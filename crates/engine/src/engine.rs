@@ -844,7 +844,7 @@ impl Engine {
                 Some(text) => to.reply(Err(problem(&text, None))),
             },
             AgentWarm { .. } => {
-                crate::spare::warm(self, call);
+                crate::spare::warm(self, call, to.window.clone());
                 to.reply(Ok(Reply::Done));
             }
             // Only a wish: when it can't be, nothing is wrong and nothing changes.
@@ -1113,6 +1113,7 @@ impl Engine {
         self.hub.remove_window(window);
         self.trees.window_gone(window);
         self.terms.window_gone(window);
+        self.spare.window_gone(window);
         for task in self.hub.merges_nobody_sees() {
             self.call(Call::TaskMergeUndo { task }, nobody());
         }

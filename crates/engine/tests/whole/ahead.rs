@@ -401,6 +401,92 @@ async fn an_agent_for_other_choices_is_never_used() {
     assert_eq!(seen(&p), (7, 5));
 }
 
+/// Every file and folder in there, without the engine's own log and index.
+fn all_in(folder: &std::path::Path) -> Vec<PathBuf> {
+    let mut all = vec![];
+    for f in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let at = f.path();
+        if at.is_dir() {
+            all.extend(all_in(&at));
+        }
+        all.push(at);
+    }
+    all.sort();
+    all
+}
+
+#[tokio::test]
+async fn typing_a_new_task_makes_nothing_and_ends_with_its_window() {
+    let p = Place::new();
+    let _engine = with_spare(&p, 0, 60_000);
+    let (mut w, mut other) = (p.window().await, p.window().await);
+    let project = w.add_project(&p.project()).await;
+    sleep(Duration::from_millis(500)).await;
+    let git = |p: &Place| {
+        let ask = [
+            &["branch", "--all"][..],
+            &["worktree", "list"],
+            &["stash", "list"],
+            &["status", "--porcelain", "--ignored"],
+        ];
+        ask.map(|args| p.git(args))
+    };
+    let before = (all_in(&p.project()), all_in(&p.data()), git(&p));
+    w.ask(choice(&project, Setting::OnItsOwn)).await.unwrap();
+    until(&p, (1, 0)).await;
+    sleep(Duration::from_millis(300)).await;
+    let after = (all_in(&p.project()), all_in(&p.data()), git(&p));
+    assert_eq!(before, after, "no folder, file or branch");
+    assert!(w.tasks.is_empty() && w.events.is_empty());
+
+    // Another window stays open, and it's still gone.
+    drop(w);
+    until(&p, (1, 1)).await;
+    assert!(matches!(
+        other.ask(choice(&project, Setting::OnItsOwn)).await,
+        Ok(Reply::Done)
+    ));
+    until(&p, (2, 1)).await;
+    drop(other);
+    until(&p, (2, 2)).await;
+}
+
+#[tokio::test]
+async fn an_update_ends_what_started_ahead_and_nothing_starts_meanwhile() {
+    let line = match cfg!(windows) {
+        true => "ping -n 3 127.0.0.1 >nul & echo 9.9.9>updated",
+        false => "sleep 2; echo 9.9.9>updated",
+    };
+    let p = Place::new();
+    let mut c = p.command("50", &["--fake"]);
+    c.env("SAVRION_FAKE_STARTS", list(&p))
+        .env("SAVRION_FAKE_OLD", line);
+    let _engine = Engine(c.spawn().unwrap());
+    let (mut w, mut other) = (p.window().await, p.window().await);
+    let project = w.add_project(&p.project()).await;
+    let on = Setting::OnItsOwn;
+    let task = begin(&mut w, &project, on, WorksIn::Folder).await.0;
+    w.ask(Call::TaskStop { task: task.clone() }).await.unwrap();
+    until(&p, (1, 1)).await;
+    types(&mut w, &task).await;
+    w.ask(choice(&project, on)).await.unwrap();
+    until(&p, (3, 1)).await;
+    let update = Call::AgentUpdate {
+        agent: AgentKind::Claude,
+        command: line.into(),
+    };
+    let (done, ()) = tokio::join!(other.ask(update), async {
+        until(&p, (3, 3)).await;
+        types(&mut w, &task).await;
+        w.ask(choice(&project, on)).await.unwrap();
+        sleep(Duration::from_millis(500)).await;
+        assert_eq!(seen(&p), (3, 3));
+    });
+    assert!(matches!(done, Ok(Reply::AgentUpdated { ended: None, .. })));
+    types(&mut w, &task).await;
+    until(&p, (4, 3)).await;
+}
+
 /// The start isn't done yet when the task begins: it has one agent, and nothing stays behind.
 #[tokio::test]
 async fn a_task_right_after_the_first_letter_has_one_agent() {
