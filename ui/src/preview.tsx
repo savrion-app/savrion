@@ -12,7 +12,7 @@ import { shownName } from './shown'
 import { agentName, ask, busy, useSignal } from './store'
 import { piece } from './part'
 import { hasText, type Kind, kindOf, Of, OwnButton, type Seen } from './see'
-import { linkIn, secret, type Tree, up } from './tree'
+import { linkIn, secret, type Tree, up, useFileAt } from './tree'
 import type { FileChange, Problem, Task } from './types'
 import { act, bigPanel, medium, scale, showFile, tabs } from './ui'
 import { editAt } from './goto'
@@ -37,11 +37,11 @@ const views: Record<Kind, ReturnType<typeof piece<Seen>>> = { pdf: piece(() => i
 type Props = { t: Tree; task: Task; open: { path: string; line?: number; n: number }; change?: FileChange; back: boolean; add: () => void }
 export function Preview({ t, task, open, change, back, add }: Props) {
   const { path, line, n } = open, kind = kindOf(path), turns = isMd(path) || isSvg(path) || hasText(kind), p = pic(path, task.id), own = useRef<{ find?: () => void }>({}).current, el = useRef<HTMLElement>(null)
-  const [source, setSource] = useState(t.source.has(path) || !!line), picture = fileIcon(path) === 'image' && shows(p) && !(isSvg(path) && source), now = isNow(writingOf(task), path), entry = t.dirs.get(up(path))?.find((e) => e.name === base(path)), size = entry?.size ?? null
+  const [source, setSource] = useState(t.source.has(path) || !!line), picture = fileIcon(path) === 'image' && shows(p) && !(isSvg(path) && source), now = isNow(writingOf(task), path), entry = t.dirs.get(up(path))?.find((e) => e.name === base(path)), at = useFileAt(task.id, path), size = at?.size ?? entry?.size ?? null
   // Text can be changed here, also of a web page or a table. `off`: this file or this task can't.
   const text = !picture && (!kind || hasText(kind)), e = useEditing(t, path, text && canWork(task)), off = !text || !canWork(task) || secret(path)
   useSignal(t.sig)
-  const View = kind && !(source && turns) ? views[kind] : null, stamp = `${change?.added} ${change?.removed} ${size}`
+  const View = kind && !(source && turns) ? views[kind] : null, stamp = at ? `v${at.n}` : `${change?.added} ${change?.removed} ${size}`
   const close = () => { showFile(task.id, null); requestAnimationFrame(() => document.querySelector<HTMLElement>('.ft-r')?.focus({ preventScroll: true })) }
   useEffect(() => { if (line) setSource(true) }, [n])
   // Enter in the folders goes to the file as soon as it's there.
@@ -62,17 +62,15 @@ export function Preview({ t, task, open, change, back, add }: Props) {
       {!back && <B k="gho" h={26} icon="x" lab="Close the file" onClick={close} />}</header>
     {e.on ? <Editor t={t} task={task} path={path} line={line} ed={e.ed} own={own} done={e.end} />
       : View ? <View path={path} size={size} stamp={stamp} add={add} /> : picture ? <Picture src={p.src!} path={path} size={size} stamp={stamp} add={add} />
-      : <Text t={t} task={task} open={open} change={change} size={size} page={isMd(path) && !source} own={own} edit={edit} there={focus} />}
+      : <Text t={t} task={task} open={open} change={change} stamp={stamp} page={isMd(path) && !source} own={own} edit={edit} there={focus} />}
   </section></Of>
 }
 
-type TextProps = { t: Tree; task: Task; open: Props['open']; change?: FileChange; size: number | null; page: boolean; own: { find?: () => void }; edit: () => void; there: () => void }
-function Text({ t, task, open: { path, line, n }, change, size, page, own, edit, there }: TextProps) {
+type TextProps = { t: Tree; task: Task; open: Props['open']; change?: FileChange; stamp: string; page: boolean; own: { find?: () => void }; edit: () => void; there: () => void }
+function Text({ t, task, open: { path, line, n }, change, stamp, page, own, edit, there }: TextProps) {
   const [r, setR] = useState<{ text: string; d: Diff } | { problem: Problem } | null>(null), [bars, setBars] = useState<Set<number>>(), box = useRef<HTMLDivElement>(null), [look, setLook] = useState(0)
   const was = useRef<string | null>(null), old = useRef(false), place = useRef(t.seen.get(path)).current
   useEffect(() => { const f = () => setLook((x) => x + 1); addEventListener('focus', f); return () => removeEventListener('focus', f) }, [])
-  // Another program can write in it without a change in its folder, and then nobody tells. So a small file is looked at again while it is in view.
-  useEffect(() => { if ((size ?? 0) > 1 << 18) return; const i = setInterval(() => { if (!document.hidden) setLook((x) => x + 1) }, 3000); return () => clearInterval(i) }, [size])
   useEffect(() => {
     let on = true
     const i = setTimeout(() => void ask({ cmd: 'task.read', args: { task: task.id, path } }).then((a) => {
@@ -80,8 +78,7 @@ function Text({ t, task, open: { path, line, n }, change, size, page, own, edit,
       if (on && a.is === 'text' && a.text !== was.current) { was.current = a.text; setR({ text: a.text, d: Diff.of(a.text, path) }) }
     }, (problem: Problem) => { old.current = true; if (on) { was.current = null; setR({ problem }) } }), old.current ? 200 : 0)
     return () => { on = false; clearTimeout(i) }
-    // A step of the agent can change a file without another length. A large file waits until its length changes.
-  }, [task.id, path, change?.added, change?.removed, size, look, (size ?? 0) < 1 << 20 ? task.seq : 0])
+  }, [task.id, path, stamp, look])
   useEffect(() => {
     if (!change || noDiff(change)) { setBars(undefined); return }
     let on = true

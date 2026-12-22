@@ -37,7 +37,7 @@ export function read(text: string): Chart | Why {
   return { type, title: words(x.title, 300), unit: words(x.unit, 24), labels, series }
 }
 
-const full = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }), exact = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 }), short = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+const full = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }), exact = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 }), short = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }), bare = new Intl.NumberFormat(undefined, { useGrouping: false, maximumFractionDigits: 12 })
 const unitOn = (s: string, unit: string) => !unit ? s : /^[$€£¥₹]$/.test(unit) ? (/^[-−]/.test(s) ? s[0] + unit + s.slice(1) : unit + s) : unit === '%' ? s + '%' : `${s} ${unit}`
 export const said = (v: number | null, unit = '') => (v === null ? 'No value' : unitOn(v && Math.abs(v) < 0.1 ? exact.format(v) : full.format(v), unit))
 /// On the axis: short from 10,000, all in one style. A long unit would take the room of the chart.
@@ -64,14 +64,22 @@ export function parts(c: Chart): Part[] {
 }
 export const percent = (x: number) => (x > 0 && x < 0.01 ? '<1%' : x < 1 && x > 0.99 ? '>99%' : `${Math.round(x * 100)}%`)
 
+/// How much of it a table in an answer shows. More takes seconds to draw and nobody reads it there; Copy has all of it.
+const WIDE = 20, LONG = 500, CELLS = 4000
+export function fits(c: Chart): { c: Chart; left: string } {
+  const k = Math.min(c.series.length, WIDE), n = Math.min(c.labels.length, LONG, Math.floor(CELLS / k)), num = (x: number) => x.toLocaleString('en')
+  const rows = n < c.labels.length ? `${num(n)} of ${num(c.labels.length)} rows` : '', wide = k < c.series.length ? `${k} of ${c.series.length} series` : ''
+  if (!rows && !wide) return { c, left: '' }
+  return { c: { ...c, labels: c.labels.slice(0, n), series: c.series.slice(0, k).map((s) => ({ ...s, values: s.values.slice(0, n) })) }, left: `This shows the first ${[rows, wide].filter(Boolean).join(' and ')}. Copy the numbers to get all of them.` }
+}
 /// The same as rows, the first with the names. A unit that is a word stands above the table once, not in every cell.
-export function rows(c: Chart, plain = false): string[][] {
-  const n = (v: number | null) => (plain ? (v === null ? '' : v.toLocaleString(undefined, { useGrouping: false, maximumFractionDigits: 12 })) : v === null ? '–' : said(v, c.unit.length > 1 ? '' : c.unit))
-  const sum = c.type === 'share' ? c.series[0].values.reduce<number>((a, v) => a + (v ?? 0), 0) : 0
+export function rows(c: Chart, plain = false, whole = c): string[][] {
+  const n = (v: number | null) => (plain ? (v === null ? '' : bare.format(v)) : v === null ? '–' : said(v, c.unit.length > 1 ? '' : c.unit))
+  const sum = c.type === 'share' ? whole.series[0].values.reduce<number>((a, v) => a + (v ?? 0), 0) : 0
   return [['', ...c.series.map((s) => s.name || (c.unit.length > 1 ? c.unit : 'Value')), ...(sum ? ['Share'] : [])], ...c.labels.map((l, i) => [l, ...c.series.map((s) => n(s.values[i])), ...(sum ? [percent((c.series[0].values[i] ?? 0) / sum)] : [])])]
 }
 /// As a Markdown table: then Copy gives a real table in Word, Excel and mail, the way a copied answer does.
-export const asMarkdown = (c: Chart) => { const cell = (s: string) => s.replace(/[\\`*_[\]<>|~$&]/g, '\\$&'), [head, ...all] = rows(c, true).map((r) => `| ${r.map(cell).join(' | ')} |`); return [head, `|${rows(c)[0].map((_, i) => (i ? '--:' : '---')).join('|')}|`, ...all].join('\n') }
+export const asMarkdown = (c: Chart) => { const cell = (s: string) => s.replace(/[\\`*_[\]<>|~$&]/g, '\\$&'), [head, ...all] = rows(c, true).map((r) => `| ${r.map(cell).join(' | ')} |`); return [head, `|${rows({ ...c, labels: [] })[0].map((_, i) => (i ? '--:' : '---')).join('|')}|`, ...all].join('\n') }
 
 /// The chart in words, for who can't see it.
 const kinds: Record<Type, string> = { line: 'Line chart', bar: 'Bar chart', area: 'Area chart', share: 'Shares of a whole' }

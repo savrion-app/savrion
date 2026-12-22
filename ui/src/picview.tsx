@@ -9,8 +9,8 @@ import './answerpic.css'
 /// A picture of the task beside the chat. `stamp` changes when the file did.
 export default function Picture({ src, path, size, stamp, add }: { src: string; path: string; size: number | null; stamp: string; add: () => void }) {
   const [wh, setWh] = useState<[number, number] | null>(null), [lost, setLost] = useState(false), [room, setRoom] = useState<[number, number]>([0, 0]), box = useRef<HTMLDivElement>(null), v = useRef({ stamp, n: 0 })
-  // The file changed, so it needs another address, or else the old picture stays.
-  if (v.current.stamp !== stamp) v.current = { stamp, n: v.current.n + 1 }
+  // The file changed, so it needs another address, or else the old picture stays. One that was only half written can be whole now.
+  if (v.current.stamp !== stamp) { v.current = { stamp, n: v.current.n + 1 }; if (lost) setLost(false) }
   useLayoutEffect(() => { const f = () => { if (box.current) setRoom([box.current.clientWidth - 48, box.current.clientHeight - 48]) }, ro = new ResizeObserver(f); ro.observe(box.current!); f(); return () => ro.disconnect() }, [])
   // As large as fits, but never larger than it is.
   const z = useZoom(box, wh ? Math.min(1, Math.max(0.01, Math.min(room[0] / wh[0], room[1] / wh[1]))) : 1), { k } = z

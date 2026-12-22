@@ -1,5 +1,5 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { type Chart, COLOURS, inWords, onAxis, parts, percent, rows, said, steps } from './chartdata'
+import { type Chart, COLOURS, fits, inWords, onAxis, parts, percent, rows, said, steps } from './chartdata'
 
 /// Draws the data of a chart in an answer (chartdata.ts), without a library. Text keeps the text colours; a mark next to it says
 /// which series it is. The mouse, a finger or the arrow keys give the values of one place, and the table has all of them.
@@ -114,8 +114,8 @@ function Share({ c }: { c: Chart }) {
 }
 
 export function Table({ c }: { c: Chart }) {
-  const [head, ...all] = useMemo(() => rows(c), [c])
-  return <div className="vz-t" tabIndex={0} role="group" aria-label={`${c.title || 'The chart'}, as a table`}><table><thead><tr>{head.map((h, i) => <th key={i} scope="col">{h || <span className="hidden">Name</span>}</th>)}</tr></thead>
-    <tbody>{all.map((r, n) => <tr key={n}>{r.map((x, i) => i ? <td key={i}>{x}</td> : <th key={i} scope="row">{x}</th>)}</tr>)}</tbody></table></div>
+  const { left, head, all } = useMemo(() => { const f = fits(c), [head, ...all] = rows(f.c, false, c); return { left: f.left, head, all } }, [c])
+  return <>{left && <p className="vz-m">{left}</p>}<div className="vz-t" tabIndex={0} role="group" aria-label={`${c.title || 'The chart'}, as a table`}><table><thead><tr>{head.map((h, i) => <th key={i} scope="col">{h || <span className="hidden">Name</span>}</th>)}</tr></thead>
+    <tbody>{all.map((r, n) => <tr key={n}>{r.map((x, i) => i ? <td key={i}>{x}</td> : <th key={i} scope="row">{x}</th>)}</tr>)}</tbody></table></div></>
 }
 export const tooMany = (c: Chart) => c.series.length > COLOURS

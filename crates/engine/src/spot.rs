@@ -495,6 +495,7 @@ pub fn refuses(e: &Engine, call: &Call) -> Option<Problem> {
         ),
         TaskText { task, .. }
         | TaskDocument { task, .. }
+        | TaskFileWatch { task, .. }
         | TaskWrite { task, .. }
         | TaskMake { task, .. }
         | TaskRename { task, .. }

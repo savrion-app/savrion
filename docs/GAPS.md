@@ -292,7 +292,7 @@ Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
 - `savrion-dictation` is in every installer, but only the Windows one was built, on one computer (22 December 2026): 4.6 MB, and it makes the installer 1.4 MB larger. The builds for Mac and Linux, the signature on a Mac, and an install, update and uninstall with the third program haven't run yet. The workflows do that, all but the start of the Intel program on a Mac.
 - On a Mac nobody has seen yet whether the system asks for the microphone, and whether it asks again after an update: the app has no Apple certificate, so each version is a new app to macOS.
 - Going back to a version from before speech leaves `savrion-dictation.exe` in the program folder. The old uninstaller doesn't know it.
-- To check in a real window: WebView2 asks for the microphone at every press, also after a restart (`SavesInProfile` is false), and pressing it in a second window closes the microphone of the first: the sign of Windows in the taskbar goes.
+- To check in a real window: WebView2 asks for the microphone at every press, also after a restart (`SavesInProfile` is false), and pressing it in a second window closes the microphone of the first: the sign of Windows in the taskbar goes. While you speak, close the window, press F5, end its page in Task Manager, and quit Savrion: `savrion-dictation.exe` is gone from Task Manager each time.
 - Not yet run with a real model, a real voice or a real microphone on any system. The numbers for speed and mistakes are those of the makers.
 - A download that broke off starts again from the beginning.
 - The words come when you stop, not while you speak. Text of a long message is already being written down meanwhile.
@@ -527,7 +527,6 @@ Local previews filter known sensitive filenames. Keep private data outside the p
   - A film plays and jumps ahead from `http://doc.localhost/play/`, in parts.
   - A link in a frame opens nothing by itself, and a page that sends itself elsewhere is closed.
   - The same in a window with one chat (`chats.rs`). No flow does this yet.
-- A PDF or page that is written again isn't noticed when its size stays exactly the same, or while its folder is closed in Files (after opening it from the search), unless Git counts other lines in it. The list of files has sizes and no times, and only comes for open folders.
 - Mac and Linux were never seen: the frames for PDF and web pages, sound and film there follow the source of wry and what WebKit documents. If a frame fails there, a sentence and the file's own program stand in its place after 25 seconds (PDF).
 - Linux plays what GStreamer has. A bare installation often misses H.264 and AAC, and then the player says that it can't play the file. A film over 150 MB doesn't play there, because WebKitGTK gets the whole file at once.
 - MKV and MOV play when what is in them is known to the web view. AVI never does. HEVC depends on the computer. A film whose picture isn't known gives only its sound, and says so.
