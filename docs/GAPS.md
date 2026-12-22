@@ -58,7 +58,8 @@ See [what changed since the Windows beta](guide/what-changed.md) for the steps t
 
 ## Waiting for Codex
 1. Tests with Codex 0.144.4 and a simulated model cover a delayed answer after more than ten minutes and a cancelled question. Whether a live model waits for a long-running script is unverified. The integration uses experimental calls that can change between versions.
-2. Away from Windows nothing looks whether a hook still runs, so there a question that Codex gave up stays until the end of the turn.
+2. Codex searches the web only with Automatic (saved pages) and Full access (live), because nobody can be asked about a search. “Searching the web” under Settings, Permissions, Runs without asking doesn't turn it on for Codex in Ask me. Tested with made-up messages: a real search, what the plan counts for it, and whether every account has it need a real account.
+3. Away from Windows nothing looks whether a hook still runs, so there a question that Codex gave up stays until the end of the turn.
 
 ## Questions of tools (MCP), busy servers and no credit
 Tests cover simulated requests for information from tools and simulated provider errors. Live MCP servers, overload and exhausted credit remain unverified. Codex does not report a retry time.
