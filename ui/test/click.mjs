@@ -54,7 +54,7 @@ await withEdge(async (p) => {
     // A small window needs a few pages.
     for (let i = 0; i < 4 && (await card()).more; i++) {
       const before = await p.run(() => { const b = document.querySelector('.unseen'); const n = b?.innerText; b?.click(); return n })
-      if (before) await until(p, `document.querySelector('.unseen')?.innerText !== ${JSON.stringify(before)}`, 'the next page of the command', 3000)
+      if (before) await until(p, `document.querySelector('.unseen')?.innerText !== ${JSON.stringify(before)}`, 'the next page of the command')
     }
     assert.equal((await card()).more, undefined); assert.equal((await card()).off, false)
     await wait(600); await p.key('1', { alt: true }); await until(p, `!document.querySelector('.cmd')`, 'allowed after all')
