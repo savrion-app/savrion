@@ -184,12 +184,6 @@ fn is_link(_: &std::fs::Metadata) -> bool {
     false
 }
 
-/// A quarter of the memory is free. False where the computer doesn't tell.
-pub fn roomy() -> bool {
-    let (all, free) = sys::room();
-    all > 0 && free >= all / 4
-}
-
 #[cfg(windows)]
 mod sys {
     use std::mem::{size_of, zeroed};
