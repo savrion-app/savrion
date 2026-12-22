@@ -355,7 +355,7 @@ await withEdge(async (p) => {
     await until(p, () => document.querySelector('[data-part="scheduled"] .ov-s'), 'scheduled')
     const status = () => p.run(() => {
       const row = document.querySelector('[data-part="scheduled"]')
-      return [row.querySelector('.ov-s').innerText, row.querySelector('.ov-mark [aria-label]')?.getAttribute('aria-label'), !!document.querySelector('.ov-calm')]
+      return [row.querySelector('.ov-s').innerText, row.querySelector('.ov-mark [aria-label]')?.getAttribute('aria-label'), !!document.querySelector('.ov-calm:not(.leaving)')]
     })
     const before = await status()
     assert.match(before[0], auto ? /^Goes at/ : /^Review at/)
@@ -494,7 +494,7 @@ await withEdge(async (p) => {
     })
     await until(p, `document.querySelector('[data-q="check-7"]')`, 'restored queue')
     // Many of them fold, so that what the agent says stays in view.
-    assert.equal(await p.run(() => document.querySelectorAll('.q[data-q]').length), 3); await click('.q-more'); await until(p, `document.querySelectorAll('.q[data-q]').length === 8`, 'all of them')
+    assert.equal(await p.run(() => [...document.querySelectorAll('.q[data-q]')].filter((q) => !q.closest('.leaving')).length), 3); await click('.q-more'); await until(p, `document.querySelectorAll('.q[data-q]').length === 8`, 'all of them')
     const labels = await p.run(() => [...document.querySelectorAll('.q[data-q]')].map(q => q.querySelector('.q-when')?.innerText))
     assert.deepEqual(labels.slice(0, 5), Array(5).fill('Held · Invalid time'))
     for (const label of labels.slice(5)) assert.match(label, /^Goes at /)
