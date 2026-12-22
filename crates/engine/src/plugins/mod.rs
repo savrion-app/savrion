@@ -214,7 +214,9 @@ impl Plugins {
     fn kept_now(&self, agent: AgentKind) -> Kept {
         let mut kept = lock(&self.kept).clone();
         for id in self.added.waiting(agent) {
-            kept.projects.values_mut().for_each(|p| drop(p.remove(&id)));
+            kept.projects.values_mut().for_each(|p| {
+                p.remove(&id);
+            });
             kept.off.insert(id);
         }
         kept

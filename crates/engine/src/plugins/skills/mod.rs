@@ -972,7 +972,9 @@ impl Plugins {
             for id in ids {
                 k.off.remove(id);
                 k.on.remove(id);
-                k.projects.values_mut().for_each(|p| drop(p.remove(id)));
+                k.projects.values_mut().for_each(|p| {
+                    p.remove(id);
+                });
                 let codex = id.starts_with(CODEX_PLUGIN);
                 match only {
                     Some(p) => {
@@ -1116,7 +1118,9 @@ impl Plugins {
                 .filter_map(|(p, l)| Some((p.clone(), *l.get(id)?)))
                 .collect();
             k.on.remove(id);
-            k.projects.values_mut().for_each(|p| drop(p.remove(id)));
+            k.projects.values_mut().for_each(|p| {
+                p.remove(id);
+            });
             k.projects.retain(|_, p| !p.is_empty());
         })?;
         *lock(&self.added.gone) = Some(gone);
