@@ -24,9 +24,10 @@ export function brandOf(name: string, runs: string[] = []): string | undefined {
 }
 const light = (hex: string) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return 0.2126 * r + 0.7152 * g + 0.0722 * b }
 
-/// `bare`: the name is already next to it, so a screen reader doesn't hear it twice.
-export function PlugIcon({ name, kind, runs, z = 32, className, bare }: { name: string; kind: PlugKind; runs?: string[]; z?: number; className?: string; bare?: boolean }) {
-  const id = useId().replace(/[^\w-]/g, ''), b = brandOf(name, runs), m = b && marks[b], style = { '--z': z } as CSSProperties
+/// `bare`: the name is already next to it, so a screen reader doesn't hear it twice. `plain`: never a logo, for something that is only
+/// offered: a mark of a maker next to it could look like they had a part in it.
+export function PlugIcon({ name, kind, runs, z = 32, className, bare, plain }: { name: string; kind: PlugKind; runs?: string[]; z?: number; className?: string; bare?: boolean; plain?: boolean }) {
+  const id = useId().replace(/[^\w-]/g, ''), b = plain ? undefined : brandOf(name, runs), m = b && marks[b], style = { '--z': z } as CSSProperties
   if (m) return <span className={cx('pi', 'pi-own', m.full && 'pi-full', className)} style={style}><svg role="img" aria-label={brands[b][0]} aria-hidden={bare || undefined} viewBox={m.v} fill="none" dangerouslySetInnerHTML={{ __html: m.d.replaceAll('$', id) }} /></span>
   if (b) {
     // Near-black marks take the text colour. Deep blues and the like are lifted a little on dark, still in their own hue,

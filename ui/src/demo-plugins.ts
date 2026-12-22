@@ -36,7 +36,7 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
   const here = new Map<Id, Map<string, boolean>>(); let gone: Plug | null = null, fails = on('plugfail'), stuck = on('plugswitchfail')
   const page = (project: Id | null): Reply => ({ is: 'plugins', page: {
     plugs: [...list, ...(project && list.length ? mine(project) : [])].map((p) => ({ ...p, here: here.get(project ?? '')?.get(p.id) ?? null })),
-    trouble: on('plugbad') ? [{ agent: 'codex', file: 'C:\\Users\\sam\\.codex\\config.toml', why: 'It can’t be read. Something is wrong at line 14.' }] : [],
+    trouble: on('plugbad') ? [{ agent: 'codex', file: 'C:\\Users\\sam\\.codex\\config.toml', why: 'It can’t be read. Something is wrong at line 14.' }] : [], ready: [], skills: [],
   } })
   /// What is off leaves the / menu.
   const menu = () => { for (const p of world.projects) for (const l of skillsOf(p.id)) changes({ is: 'skills', list: { ...l, skills: l.skills.filter((s) => { const x = list.find((x) => x.id === `skill:${s.name}`); return !x || (here.get(p.id)?.get(x.id) ?? x.everywhere) }) } }) }
