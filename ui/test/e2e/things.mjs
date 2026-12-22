@@ -7,13 +7,13 @@ import { shop, sleep, str, windows } from './lib.mjs'
 
 // ---------- pictures
 
-/// A PNG of a screen, as `at(x, y)` → [red, green, blue]. Only what a screen gives: no palette, no interlacing.
+/// A PNG of a screen, as `at(x, y)` → [red, green, blue]. Every kind but the interlaced: ImageMagick on Linux makes a screen with few colours smaller, with a palette or in black and white.
 export function readPng(data) {
-  let size = null; const parts = []
-  for (let i = 8; i < data.length;) { const n = data.readUInt32BE(i), is = data.toString('latin1', i + 4, i + 8), d = data.subarray(i + 8, i + 8 + n); if (is === 'IHDR') size = d; else if (is === 'IDAT') parts.push(d); i += n + 12 }
-  const w = size.readUInt32BE(0), h = size.readUInt32BE(4), [deep, kind, , , laced] = size.subarray(8), each = { 2: 3, 6: 4 }[kind]
-  if (!each || laced || (deep !== 8 && deep !== 16)) throw new Error(`a PNG of another kind: ${[...size.subarray(8)]}`)
-  const step = each * deep / 8, line = w * step, raw = inflateSync(Buffer.concat(parts)), px = Buffer.alloc(line * h)
+  let size = null, colours = null; const parts = []
+  for (let i = 8; i < data.length;) { const n = data.readUInt32BE(i), is = data.toString('latin1', i + 4, i + 8), d = data.subarray(i + 8, i + 8 + n); if (is === 'IHDR') size = d; else if (is === 'PLTE') colours = d; else if (is === 'IDAT') parts.push(d); i += n + 12 }
+  const w = size.readUInt32BE(0), h = size.readUInt32BE(4), [deep, kind, , , laced] = size.subarray(8), each = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[kind]
+  if (!each || laced) throw new Error(`a PNG of another kind: ${[...size.subarray(8)]}`)
+  const step = Math.max(1, each * deep / 8), line = Math.ceil(w * each * deep / 8), raw = inflateSync(Buffer.concat(parts)), px = Buffer.alloc(line * h)
   for (let y = 0; y < h; y++) {
     const how = raw[y * (line + 1)], from = y * (line + 1) + 1, to = y * line
     for (let i = 0; i < line; i++) {
@@ -22,7 +22,9 @@ export function readPng(data) {
       px[to + i] = raw[from + i] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][how]
     }
   }
-  return { w, h, at: (x, y) => { const i = y * line + x * step, k = deep / 8; return [px[i], px[i + k], px[i + 2 * k]] } }
+  /// Part `k` of a point, 0 to 255. Of 16 bits only the high half, and a number in the palette as it is.
+  const part = (x, y, k) => { if (deep >= 8) return px[y * line + x * step + k * deep / 8]; const v = (px[y * line + (x * deep >> 3)] >> (8 - deep - x * deep % 8)) & ((1 << deep) - 1); return kind === 3 ? v : v * 255 / ((1 << deep) - 1) }
+  return { w, h, at: (x, y) => { const v = part(x, y, 0); return kind === 3 ? [...colours.subarray(v * 3, v * 3 + 3)] : kind === 0 || kind === 4 ? [v, v, v] : [v, part(x, y, 1), part(x, y, 2)] } }
 }
 /// A PNG in one colour.
 export function makePng(w, h, [r, g, b]) {
