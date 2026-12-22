@@ -19,6 +19,11 @@ pub async fn version(kind: AgentKind) -> Option<String> {
     crate::check_one(kind, &[]).await.version
 }
 
+/// The word that starts it, also for the name of a folder. `agents::name` is for people.
+pub fn word(kind: AgentKind) -> Option<&'static str> {
+    command(kind)?.split(' ').next()
+}
+
 /// The package that says which version is the newest, also for who has it from its own installer.
 pub fn package(kind: AgentKind) -> Option<&'static str> {
     match kind {
@@ -81,6 +86,8 @@ mod tests {
     fn it_runs_what_the_window_shows() {
         assert_eq!(command(AgentKind::Codex), Some("codex update"));
         assert_eq!(command(AgentKind::Fake), None);
+        assert_eq!(word(AgentKind::Claude), Some("claude"));
+        assert_eq!(word(AgentKind::Codex), Some("codex"));
         for (kind, _, line) in crate::OLDEST {
             assert_eq!(crate::old(kind, "0.0.1").as_deref(), Some(line));
             assert_eq!(command(kind), Some(line));

@@ -13,12 +13,13 @@ struct Seen {
 }
 
 pub fn runs(agent: AgentKind, fake: bool) -> bool {
-    let name = match (agent, fake) {
-        // A test starts a harmless program with such a name. The real ones on the computer of the test say nothing.
-        (_, true) => format!("savrion-pretend-{}", agents::name(agent).to_lowercase()),
-        (AgentKind::Claude, _) => "claude".into(),
-        (AgentKind::Codex, _) => "codex".into(),
-        _ => return false,
+    let Some(word) = agents::update::word(agent) else {
+        return false;
+    };
+    // A test starts a harmless program with such a name. The real ones on the computer of the test say nothing.
+    let name = match fake {
+        true => format!("savrion-pretend-{word}"),
+        false => word.to_owned(),
     };
     list(&name).iter().any(|s| is(&name, s))
 }

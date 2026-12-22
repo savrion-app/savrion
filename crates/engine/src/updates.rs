@@ -220,7 +220,7 @@ pub async fn change(
 
 /// Where the agent is kept during an update.
 pub fn copy_of(e: &Engine, agent: AgentKind) -> PathBuf {
-    let name = agents::name(agent).to_lowercase();
+    let name = agents::update::word(agent).unwrap_or("agent");
     e.data.join("before-update").join(name)
 }
 

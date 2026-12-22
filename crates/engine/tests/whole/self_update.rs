@@ -181,6 +181,7 @@ async fn an_agent_outside_savrion_is_busy_too() {
     let mut w = t.p.window().await;
     sleep(Duration::from_secs(3)).await;
     let ran = t.times();
+    assert!(other.try_wait().unwrap().is_none(), "it ended by itself");
     other.kill().unwrap();
     other.wait().unwrap();
     assert_eq!(ran, 0, "it ran while the user worked with it");

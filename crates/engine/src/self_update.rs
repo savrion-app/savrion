@@ -166,7 +166,7 @@ pub fn start(e: &Arc<Engine>) {
                 Ok(false) => continue,
                 Ok(true) => format!(
                     "The last update of {} was cut off, so Savrion put the old version back.",
-                    who(agent)
+                    agents::name(agent)
                 ),
                 Err(why) => lost(agent, &why),
             };
@@ -252,7 +252,7 @@ async fn one(e: &Arc<Engine>, agent: AgentKind, version: &str) -> bool {
     if known.tried.as_ref().is_some_and(lately) {
         return false;
     }
-    let who = who(agent);
+    let who = agents::name(agent);
     let parts = match e.fake {
         true => pretend_parts(e),
         false => blocking(move || Ok(before::parts(agent)))
@@ -315,7 +315,7 @@ async fn update(
     command: &str,
     parts: Parts,
 ) {
-    let who = who(agent);
+    let who = agents::name(agent);
     let (ran, back) = match updates::change(e, agent, command, Some(parts), true).await {
         Ok(done) => done,
         Err(p) => {
@@ -355,17 +355,10 @@ async fn update(
     trouble(e, agent, Some(why));
 }
 
-fn who(agent: AgentKind) -> &'static str {
-    match agent {
-        AgentKind::Claude => "Claude Code",
-        _ => "Codex",
-    }
-}
-
 fn lost(agent: AgentKind, why: &str) -> String {
     format!(
         "{} may not work now: its update failed, and Savrion couldn’t put the old version back. It tries again when Savrion starts. If that doesn’t help, install it again. ({why})",
-        who(agent)
+        agents::name(agent)
     )
 }
 
