@@ -14,6 +14,8 @@
 mod aside;
 mod blend;
 pub(crate) mod book;
+#[cfg(test)]
+mod book_speed;
 mod cleans;
 mod commit;
 mod homes;
