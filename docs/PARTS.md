@@ -923,6 +923,7 @@ A screen of its own (`ui/src/plugins.tsx`, view `{ at: 'plugins', item? }`), nex
 - **Edit and send again** (`editme.tsx`): `task.back` and then `task.send`. The files go back too unless you take the check mark away. When the second one is refused, the words are in the box. What you type stands in `editing` (`goopen-chat.tsx`), because a row that scrolls out of view isn't drawn.
 - **Ctrl Shift T** (`reopenKey` in `windows.tsx`) goes through `shut` in local storage: chats that were archived, put away, or closed beside another or in their own window. Deleting has Undo, so it isn't in it.
 - **Ctrl 1 to 9**: `chosen.order` gives the chats as the sidebar has them, also when it's hidden. In `theme.ts` it's one shortcut with a range (`holds`), so all nine change together.
+- **Enter while an agent works**: `enter` in the settings, read by `lined` in `composer.tsx`. Alt Enter does the other one. An answer to a question doesn't look at it.
 - **Favourite models**: `agentPrefs.fav`, as `agent:model`. The star in the model menu, or `*` on a model.
 
 ### Menus, small words and empty states

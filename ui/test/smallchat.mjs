@@ -103,4 +103,13 @@ await withEdge(async (p) => {
     await click('.pk-fav .pk-star', 0); assert.deepEqual(await favs(), [names.at(-1)])
   })
 
+  await part('enter', async () => {
+    const works = async () => { for (const t of await tasks()) { await p.run(`[...document.querySelectorAll('.nav.task')].find((b) => b.title === ${str(t)}).click()`); await wait(250); if (await p.run(`!!document.querySelector('.chat .send.run:not(.quiet)')`) && !(await p.run(`!!document.querySelector('.chat .ask, .chat .card.q')`))) return } throw new Error('No chat works') }
+    const say = async (t, mod) => { const n = (await asked('task.send')).length; await click('.box textarea'); await p.type(t); await p.key('Enter', mod); await until(p, `window.said.filter((r) => r.cmd === 'task.send').length === ${n + 1}`, 'sent'); return (await asked('task.send')).at(-1).when }
+    await open(); await works(); assert.equal(await say('One'), 'after_step'); assert.equal(await say('Two', { alt: true }), 'when_done'); assert.equal(await say('Three', { ctrl: true }), 'now')
+    await open(); await p.key(',', { ctrl: true }); await there('.set-in'); await p.run(`[...document.querySelectorAll('nav button, .side button')].find((b) => b.innerText.trim() === 'General').click()`); await there('.set-general'); await shot('enter-dark')
+    await press('When it’s done', '.set-general'); await sees('It waits until the agent is done. Alt Enter sends it after this step'); await p.key('Escape'); await there('.nav.task')
+    await works(); assert.equal(await say('One'), 'when_done'); assert.equal(await say('Two', { alt: true }), 'after_step'); assert.equal(await say('Three', { ctrl: true }), 'now')
+    await click('.box textarea'); await p.type('Four'); const n = (await asked('task.send')).length; await click('.box .send'); await until(p, `window.said.filter((r) => r.cmd === 'task.send').length === ${n + 1}`, 'sent'); assert.equal((await asked('task.send')).at(-1).when, 'when_done')
+  })
 })

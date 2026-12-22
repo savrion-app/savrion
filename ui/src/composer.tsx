@@ -13,6 +13,7 @@ import { agentName, draftFiles, drop, effortName, elsewhere, keep, modelLabel, o
 import type { AgentInfo, AgentKind, Context, Effort, Setting, When, WorksIn } from './types'
 import { act, justClosed, layerOpen, say, useCol } from './ui'
 import { asAccount, type PickAccount } from './accounts'
+import { settings } from './theme'
 import { other, sent, settle, wrote } from './undo'
 import { QuoteCards, quoted, quotesOf } from './quotes'
 
@@ -500,6 +501,8 @@ export function Composer(p: Props) {
       if (waits && !newTask) keep.set(holdKey, null)
     }
   }
+  /// When a message goes that you send while the agent works, as you chose in Settings. An answer to its question never waits.
+  const lined = (swap = false): When => ((!p.asks && settings.enter === 'done') !== swap ? 'when_done' : 'after_step')
   const halts = p.run || !!p.halts
   const stop = () => { if (!p.stop || performance.now() - stopped.current < 600) return; stopped.current = performance.now(); p.stop() }
 
@@ -594,7 +597,7 @@ export function Composer(p: Props) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       if (!hasInput()) { if (!e.ctrlKey && !e.altKey && !e.repeat) p.empty?.(); return }
-      void send(!p.run && !p.asks ? 'now' : e.ctrlKey ? 'now' : e.altKey ? 'when_done' : 'after_step')
+      void send(!p.run && !p.asks ? 'now' : e.ctrlKey ? 'now' : lined(e.altKey))
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.ctrlKey && !e.shiftKey) {
       const d = e.key === 'ArrowUp' ? 1 : -1, { value: v, selectionStart: at } = e.currentTarget
       if (text !== past.text) past.n = 0
@@ -665,7 +668,7 @@ export function Composer(p: Props) {
         </span>
         {/* The memory of the chat shows here only once it matters. Before that it is one step away: / or +, Memory of this chat. */}
         {p.context && (fullOf(p.context) >= 70 || open === 'memory') && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
-        <SendButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? 'after_step' : 'now'); else if (halts) stop(); else el.current?.focus() }} />
+        <SendButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? lined() : 'now'); else if (halts) stop(); else el.current?.focus() }} />
       </div>
       </div>
     </div>

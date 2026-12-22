@@ -1,5 +1,5 @@
 import { shortcutLabel } from './command'
-import { bindings, bindingOf as keyOf, type Binding, holds } from './theme'
+import { bindings, bindingOf as keyOf, type Binding, holds, settings } from './theme'
 
 /// Only for the pages of Settings and the window with all shortcuts: fonts and keys.
 
@@ -80,7 +80,7 @@ const names: Record<string, string> = {
   'ov-filter': 'Choose which project you see',
   'ov-undo': 'Undo the merge',
 }
-export const keyList = bindings.map(c => c.map(p => ({ ...p, list: p.list.map(s => ({ ...s, t: names[s.id] })) })))
+export const keyList = bindings.map(c => c.map(p => ({ ...p, list: p.list.map((s): Shortcut => ({ ...s, get t() { return s.id === 'done' && settings.enter === 'done' ? 'Send after this step' : names[s.id] } })) })))
 export const shortcuts = keyList.flat().flatMap(p => p.list)
 
 /// For the window with all shortcuts: names with the keys they have now.
