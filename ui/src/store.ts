@@ -163,7 +163,9 @@ export class Chat {
     for (const [id, d] of writing.get(this.id) ?? []) this.rows.delta(id, d.kind, d.text)
   }
 
-  load() { return this.state === 'new' ? this.read(300) : undefined }
+  /// When it was first asked for, usually at the click. What says that it is loading counts from there.
+  asked = 0
+  load() { this.asked ||= performance.now(); return this.state === 'new' ? this.read(300) : undefined }
   /// After the engine started again. What you see stays until the new answer is there, and so do your place and the opened steps.
   again() { if (this.state !== 'new') void this.read(Math.max(300, this.events.length)) }
   private part() { return this.helper ? { helper: this.helper } : { main: true } }

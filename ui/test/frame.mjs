@@ -53,6 +53,25 @@ await withEdge(async (p) => {
     await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier })
   })
 
+  // One task has a place in its chat and one in Review. Neither may take the other's away.
+  await part('both places', async () => {
+    await open('?full&still'); await p.size(900, 480); await task('Fix double charge'); await there('.review .sect')
+    const chat = () => p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => /^Chat/.test(b.innerText.trim())).click())
+    const inReview = () => p.run(() => { const v = document.querySelector('.review-r').getBoundingClientRect().top, x = [...document.querySelectorAll('.review .dl')].find((e) => e.getBoundingClientRect().top > v + 40); return [x.closest('.sect').dataset.path, x.dataset.l, Math.round(x.getBoundingClientRect().top - v)] })
+    const inChat = () => p.run(() => { const v = document.querySelector('[data-chat]').getBoundingClientRect().top, r = [...document.querySelectorAll('.row[data-i]')].find((x) => x.getBoundingClientRect().bottom > v + 5); return [r.dataset.i, Math.round(r.getBoundingClientRect().top - v)] })
+    await p.run(() => { document.querySelector('.review-r').scrollTop = 600 }); await wait(400); const review = await inReview()
+    await chat(); await there('.row[data-i]'); await wait(200); await p.run(() => { const b = document.querySelector('[data-chat]'); b.scrollTop = Math.round((b.scrollHeight - b.clientHeight) / 2) }); await wait(400); const row = await inChat()
+    await task('Where do we').catch(() => {}); await wait(300)
+    const saved = await p.run(() => { const id = Object.keys(JSON.parse(localStorage['review-places'] ?? '{}'))[0]; return [Array.isArray(JSON.parse(localStorage.places ?? '{}')[id]), !!id] }); assert.deepEqual(saved, [true, true], 'both are kept')
+    const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'Storage.prototype.clear = () => {}' })
+    await p.open('?full&still', true); await there('.title h1'); await p.size(900, 480); await task('Fix double charge')
+    await until(p, () => document.querySelector('.review .sect, .row[data-i]'), 'the task'); await wait(500)
+    const near = (a, b, what) => assert.ok(a.slice(0, -1).join() === b.slice(0, -1).join() && Math.abs(a.at(-1) - b.at(-1)) <= 8, `${what}: ${a} then ${b}`)
+    if (await p.run(() => !!document.querySelector('.review'))) { near(review, await inReview(), 'Review'); await chat(); await there('.row[data-i]'); await wait(400); near(row, await inChat(), 'the chat') }
+    else { near(row, await inChat(), 'the chat'); await p.run(() => [...document.querySelectorAll('main button')].find((b) => /^Review/.test(b.innerText.trim())).click()); await there('.review .sect'); await wait(500); near(review, await inReview(), 'Review') }
+    await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); await p.size(1440, 900)
+  })
+
   await part('file', async () => {
     await open('?full&still'); await task('Where do we'); await click('.md .path'); await there('.fp .dl.cur')
     const at = await p.run(() => { const l = document.querySelector('.fp .dl.cur'), r = l?.getBoundingClientRect(), b = l?.closest('.fp-s').getBoundingClientRect(); return !!l && r.top >= b.top && r.bottom <= b.bottom })

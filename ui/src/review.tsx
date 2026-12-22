@@ -42,7 +42,8 @@ const linesOf = (c: Comment) => (c.to ? `Lines ${c.line} to ${c.to.line}` : `Lin
 /// is read, another width, a comment. It's also how you find your place again. Without a line: the top of the file.
 type Place = { file: string; at: At | null; off: number }
 const places = new WeakMap<View, Place>()
-const kept = () => keep.get<Record<string, Place>>('places', {})
+/// Its own name: the chat keeps the row you were at as `places`. Both once used that one, so a place from then is still found there.
+const kept = () => keep.get<Record<string, Place> | null>('review-places', null) ?? Object.fromEntries(Object.entries(keep.get<Record<string, Place>>('places', {})).filter(([, p]) => p?.file))
 
 export function Review({ id, file }: { id: string; file?: string }) {
   const task = useTask(id); useSignal(sHub)
@@ -117,7 +118,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
     bring(to)
   }, [files])
   useEffect(() => {
-    const off = () => { const p = place.current; if (!p) return; places.set(me, p); keep.set('places', { ...Object.fromEntries(Object.entries(kept()).filter(([id]) => world.tasks.has(id))), [task.id]: p }) }
+    const off = () => { const p = place.current; if (!p) return; places.set(me, p); keep.set('review-places', { ...Object.fromEntries(Object.entries(kept()).filter(([id]) => world.tasks.has(id))), [task.id]: p }) }
     addEventListener('pagehide', off); return () => { removeEventListener('pagehide', off); off() }
   }, [])
   useEffect(() => {
