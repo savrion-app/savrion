@@ -13,12 +13,18 @@ await withEdge(async (p) => {
   const chatAt = () => p.run(() => document.querySelector('[data-chat]')?.scrollTop)
 
   await p.size(1100, 800); await open(); const native = await heights()
+  const places = () => p.run(() => [...document.querySelectorAll('.side, .side .nav, .title h1, .box, .box button')].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.height].map(Math.round).join() })), nativePlaces = await places()
   await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{ const had = CSS.supports.bind(CSS); CSS.supports = (...a) => (a[0] === 'field-sizing' ? false : had(...a)); addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = 'textarea { field-sizing: fixed !important }'; document.head.append(s) }) }` })
   await p.cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)', platform: 'MacIntel' })
   await test('a box grows and shrinks with its text, as high as where the browser does it', async () => {
     await open(); await until(p, `getComputedStyle(document.querySelector('${BOX}')).fieldSizing === 'fixed'`, 'a browser that can’t'); const own = await heights()
     assert.equal(new Set(native.map(([h]) => h)).size > 3, true, 'the texts have several heights')
     own.forEach(([h, w], i) => { assert.equal(w, native[i][1]); assert.ok(Math.abs(h - native[i][0]) <= 1, `“${TEXTS[i].slice(0, 20)}” is ${h} high, and ${native[i][0]} where the browser does it`) })
+  })
+  await test('a length is as large as where the browser takes a small size in %', async () => {
+    // WebKit draws no size in % under 9 px, so there it has to be px.
+    assert.equal(await p.run(() => document.documentElement.style.fontSize), '1px')
+    assert.deepEqual(await places(), nativePlaces)
   })
   await test('the chat above it stays where it was', async () => {
     await p.run(() => { const c = document.querySelector('[data-chat]'); c.scrollTop = Math.round((c.scrollHeight - c.clientHeight) / 2) }); await wait(200); const at = await chatAt()

@@ -54,7 +54,7 @@ export async function flow(name, body, { env = {}, seed, web, limit = 300, progr
       }
       try {
         await Promise.race([
-          (async () => { await body(t); assert.deepEqual(await t.main.wrong(), [], 'errors in the page') })(),
+          (async () => { await t.sized(); await body(t); assert.deepEqual(await t.main.wrong(), [], 'errors in the page') })(),
           new Promise((_, no) => { clock = setTimeout(() => no(new Error(`It took longer than its ${limit} seconds`)), limit * 1000) }),
         ])
       } catch (e) {
@@ -132,6 +132,11 @@ export function helpers(w) {
     /// The open task, from the sidebar.
     task: () => w.main.run(`document.querySelector('.nav.task.on')?.dataset.key`),
     text: () => w.main.run('document.body.innerText'),
+    /// The page has the size it is drawn for. In WebKit it was once 9 times too large, with every word of it still there.
+    sized: async () => {
+      const [rem, side, wide] = await w.main.run(`(() => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;width:100rem'; document.body.append(e); const r = e.getBoundingClientRect().width; e.remove(); return [r / 100, document.querySelector('.side')?.getBoundingClientRect().width ?? 0, innerWidth] })()`)
+      assert.ok(rem > 0.8 && rem < 1.6 && side < wide * 0.7, `the page has the wrong size: 1rem is ${rem} px, and the sidebar ${side} of ${wide} px`)
+    },
     shot: async (name) => { mkdirSync(OUT, { recursive: true }); await w.shot(join(OUT, fileName(name) + '.png')) },
   }
   return t
