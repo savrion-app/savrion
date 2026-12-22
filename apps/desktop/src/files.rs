@@ -484,7 +484,22 @@ fn real_path(open: &File, path: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
-#[cfg(all(unix, not(target_os = "linux")))]
+/// Mac: the same, by the name that the system has for the open file.
+#[cfg(target_os = "macos")]
+fn real_path(open: &File, _: &Path) -> std::io::Result<PathBuf> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::ffi::OsStringExt;
+    let mut name = vec![0u8; libc::PATH_MAX as usize];
+    // SAFETY: the file is open, and macOS writes at most PATH_MAX bytes with a 0 at the end.
+    if unsafe { libc::fcntl(open.as_raw_fd(), libc::F_GETPATH, name.as_mut_ptr()) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    name.truncate(name.iter().position(|b| *b == 0).unwrap_or_default());
+    // A removed file still has its last name, and another one can stand there now.
+    PathBuf::from(std::ffi::OsString::from_vec(name)).canonicalize()
+}
+
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 fn real_path(_: &File, path: &Path) -> std::io::Result<PathBuf> {
     path.canonicalize()
 }
@@ -513,6 +528,27 @@ mod tests {
         ] {
             assert_eq!(only_name(given), name);
         }
+    }
+
+    /// The path is swapped for a link between the opening and the check: what counts is the file that is open.
+    #[test]
+    #[cfg(unix)]
+    fn a_link_that_is_swapped_in_after_opening_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (top, out) = (dir.path().join("project"), dir.path().join("out"));
+        for d in [&top, &out] {
+            fs::create_dir(d).unwrap();
+            fs::write(d.join("a.txt"), "x").unwrap();
+        }
+        let file = top.join("a.txt");
+        // Opened outside through a link, and then a harmless file stands there.
+        fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(out.join("a.txt"), &file).unwrap();
+        let open = File::open(&file).unwrap();
+        fs::remove_file(&file).unwrap();
+        fs::write(&file, "x").unwrap();
+        assert!(!really_inside(&open, &file, &top));
+        assert!(really_inside(&File::open(&file).unwrap(), &file, &top));
     }
 
     /// Review 5: Git's folder by any of its other names is still Git's.

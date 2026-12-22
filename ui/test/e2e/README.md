@@ -55,6 +55,11 @@ These run with `--only`. On Mac and Linux they refuse to run anywhere else, beca
 | | a paid request asks first | The made-up key goes to the real key store and nowhere else, the pretend service hears nothing before the yes or after a no, and the key is gone at the end. |
 | `speak.mjs` | no button to speak without its program | |
 | | speak a message | From a made-up microphone to words in the box, with a pretend recogniser. On Windows the test tells the page that there is a microphone, because the runner has none. |
+| `mac-linux-desktop.mjs` | the buttons of a Mac, 1100 and 620 wide | Three native buttons in the middle of our bar, nothing of the page under them, also with the sidebar away, zoomed and in a chat. Keeps pictures of the whole screen. |
+| | a page that crashes comes back with its draft | The program of WebKit is ended: the page is back with the text. The fourth time within two minutes the plain page says so. |
+| | quitting at once keeps the draft | Mac: what Quit in the Dock sends. Linux: an ordinary start, where closing the last window without a tray quits. |
+| | Quit in the Dock asks when an agent works | Mac only. The window stays, and quits when the agent is done. |
+| | a data folder that others can write in says why | |
 | `update.mjs` | an update keeps chats, settings and drafts | The programs of 0.1.1 make them, and those of this version find them. `SAVRION_OLD` names the folder with the old ones. |
 
 | `mac-linux-page.mjs` | the page in WebKit | Mac and Linux only. The box grows with ten lines and becomes small again; buttons can't be selected and an answer can; no text says Ctrl on a Mac or Explorer anywhere; a right click in a chat opens our menu, once. |

@@ -5,6 +5,7 @@ use crate::chats::Looks;
 use crate::link::Link;
 use crate::news::{self, Notice, Outside};
 use crate::quitting::QUITTING;
+use crate::sounds::Key;
 use protocol::{Call, Given, Id};
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -35,7 +36,7 @@ impl Outside for Seam {
     fn tell(&self, notice: &Notice, first: bool) {
         let xml = news::toast(notice).map(|(_, xml)| xml).unwrap_or_default();
         let Some(data) = self.0.parent() else { return };
-        let Some(key) = crate::sounds::Key::for_notice(notice) else {
+        let Some(key) = Key::for_notice(notice) else {
             return;
         };
         let xml = crate::sounds::apply(data, key, xml, first);
@@ -52,7 +53,7 @@ impl Outside for Seam {
         #[cfg(windows)]
         if let Some(data) = self.0.parent() {
             let (_, xml) = news::still_here();
-            let xml = crate::sounds::apply(data, crate::sounds::Key::Tray, xml, true);
+            let xml = crate::sounds::apply(data, Key::Tray, xml, true);
             self.write(format!("tray {xml}"));
         }
     }
@@ -73,8 +74,9 @@ impl Real {
         let _provider = linux_tray::load()?;
         #[cfg(windows)]
         crate::toast::register(&crate::place::data());
+        // Only its shape counts in the menu bar of a Mac, which gives it the colour of the others. Elsewhere it's the plain icon.
         let tray = TrayIconBuilder::with_id("savrion")
-            .icon(app.default_window_icon()?.clone())
+            .icon_templated(app.default_window_icon()?.clone())
             .tooltip("Savrion")
             .menu(&menu(app, &[]).ok()?)
             .show_menu_on_left_click(false)
@@ -116,7 +118,7 @@ impl Outside for Real {
         }
         if let Some((tag, xml)) = news::toast(notice) {
             let app = self.app.clone();
-            let Some(key) = crate::sounds::Key::for_notice(notice) else {
+            let Some(key) = Key::for_notice(notice) else {
                 return;
             };
             let xml = crate::sounds::apply(&crate::place::data(), key, xml, first);
@@ -162,12 +164,13 @@ impl Outside for Real {
     }
 
     fn still_here(&self) {
+        #[cfg(not(windows))]
+        send(&self.app, news::still_here_card(), Key::Tray, true);
         #[cfg(windows)]
         {
             let (tag, xml) = news::still_here();
             let app = self.app.clone();
-            let xml =
-                crate::sounds::apply(&crate::place::data(), crate::sounds::Key::Tray, xml, true);
+            let xml = crate::sounds::apply(&crate::place::data(), Key::Tray, xml, true);
             let _ = crate::toast::show(&tag, &xml, Arc::new(move |args| act(&app, &args)));
         }
     }
@@ -187,7 +190,7 @@ fn in_window(app: &AppHandle, task: &str, notice: &Notice, first: bool) -> bool 
 
 /// `kind`: also which sound belongs to it. `first`: false for what was told before, which makes no sound.
 fn inside(notice: &Notice, first: bool) -> Option<serde_json::Value> {
-    let kind = crate::sounds::Key::for_notice(notice)?;
+    let kind = Key::for_notice(notice)?;
     let (Notice::Asked { task, title, .. }
     | Notice::Done { task, title, .. }
     | Notice::Failed { task, title, .. }) = notice
@@ -209,8 +212,12 @@ impl Outside for Notify {
     fn take_back(&self, task: &Id) {
         unnotify(&self.0, task);
     }
-    fn waiting(&self, _: &[(Id, String)]) {}
-    fn still_here(&self) {}
+    fn waiting(&self, tasks: &[(Id, String)]) {
+        crate::icon::waiting(&self.0, tasks.len());
+    }
+    fn still_here(&self) {
+        send(&self.0, news::still_here_card(), Key::Tray, true);
+    }
 }
 
 /// osascript takes every word up to the first that isn't an option as one: a title such as `-eproperty p : (do shell
@@ -257,23 +264,35 @@ fn notify(app: &AppHandle, notice: &Notice, first: bool) {
     if in_window(app, task, notice, first) {
         return;
     }
-    let Some(card) = news::card(notice) else {
-        return;
-    };
+    if let (Some(card), Some(key)) = (news::card(notice), Key::for_notice(notice)) {
+        send(app, card, key, first);
+    }
+}
+
+/// `first`: false for what was told before, which makes no sound.
+#[cfg(not(windows))]
+fn send(app: &AppHandle, card: news::Card, key: Key, first: bool) {
+    let loud = first && crate::sounds::wanted(&crate::place::data(), key);
     #[cfg(target_os = "linux")]
-    shown(app).show(card);
+    shown(app).show(card, loud);
     #[cfg(target_os = "macos")]
-    if !crate::mac_notify::show(&card) {
-        plainly(card);
+    {
+        let _ = app;
+        if !crate::mac_notify::show(&card, loud) {
+            plainly(card, loud);
+        }
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    plainly(card);
+    {
+        let _ = app;
+        plainly(card, loud);
+    }
 }
 
 /// A plain notification: `notify-send` (libnotify) on Linux, `osascript` on macOS. It has no buttons and a click doesn't
 /// open the task. Nothing appears when the program isn't there.
 #[cfg(not(windows))]
-fn plainly(card: news::Card) {
+fn plainly(card: news::Card, loud: bool) {
     let card = card.without_buttons();
     // The title can be that of an issue or pull request on GitHub, written by anybody.
     let (title, text) = (not_an_option(&card.title), not_an_option(&card.body));
@@ -295,6 +314,12 @@ fn plainly(card: news::Card) {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     if let Ok(mut child) = c.spawn() {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if loud {
+            crate::sounds::play();
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let _ = loud;
         // Collected when it ends, so that it doesn't stay behind as a zombie.
         std::thread::spawn(move || child.wait());
     }
@@ -417,6 +442,36 @@ pub fn act(app: &AppHandle, what: &str) {
 /// It started in the tray, and was large the last time. So it gets large when it shows for the first time.
 #[derive(Default)]
 pub struct Later(pub std::sync::atomic::AtomicBool);
+
+/// Without a place for an icon a hidden window can't be found again, so there the last window quits, after the same questions as
+/// Quit. Asked at the moment it closes.
+#[cfg(target_os = "linux")]
+pub fn hide_or_quit(app: &AppHandle, hide: impl FnOnce() + Send + 'static) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if linux_tray::shown() {
+            let _ = app.run_on_main_thread(hide);
+        } else {
+            quit(&app);
+        }
+    });
+}
+
+/// Savrion started without a window, at sign-in. The panel may still be on its way. When none comes, the window shows after all.
+#[cfg(target_os = "linux")]
+pub fn show_without_a_tray(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for _ in 0..15 {
+            if linux_tray::shown() {
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        let target = app.clone();
+        let _ = app.run_on_main_thread(move || show(&target));
+    });
+}
 
 pub fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -555,6 +610,8 @@ fn quit(app: &AppHandle) {
 }
 
 pub fn end(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    crate::mac_quit::ends();
     crate::chats::keep(app);
     #[cfg(windows)]
     if crate::test_place().is_none() {

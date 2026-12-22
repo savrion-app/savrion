@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+#[cfg(not(target_os = "macos"))]
 use tauri::image::Image;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -40,6 +41,7 @@ struct Now {
 }
 
 /// The smallest that is at least `want`, so that Windows only ever makes one smaller.
+#[cfg(any(not(target_os = "macos"), test))]
 fn fit(want: u32) -> u32 {
     SIZES.into_iter().find(|s| *s >= want).unwrap_or(256)
 }
@@ -125,7 +127,8 @@ pub fn dress(w: &WebviewWindow) {
     let _ = w.run_on_main_thread(move || window(&one));
 }
 
-/// How many tasks wait, on its icon in the taskbar.
+/// How many tasks wait, on its icon in the taskbar. The Dock of a Mac and those of Linux have one number for all windows, see
+/// `waiting`.
 pub fn count(w: &WebviewWindow, n: usize) {
     #[cfg(windows)]
     let _ = w.set_overlay_icon(
@@ -149,12 +152,33 @@ pub fn forget(app: &AppHandle, label: &str) {
     let _ = (app, label);
 }
 
-/// How many tasks wait, which stands on the icon in the tray.
+/// How many tasks wait, which stands on the icon in the tray, and on the one in the Dock.
 pub fn waiting(app: &AppHandle, n: usize) {
     app.state::<Icons>().now().waiting = n;
+    #[cfg(target_os = "macos")]
+    if let Some(w) = app.webview_windows().values().next() {
+        let _ = w.set_badge_label((n > 0).then(|| n.to_string()));
+    }
+    #[cfg(target_os = "linux")]
+    crate::linux_desktop::count(n);
     tray(app);
 }
 
+/// The menu bar of a Mac has icons in one colour, and room for the number beside it.
+#[cfg(target_os = "macos")]
+fn tray(app: &AppHandle) {
+    let (Some(tray), Some(shape)) = (app.tray_by_id("savrion"), app.default_window_icon()) else {
+        return;
+    };
+    let n = app.state::<Icons>().now().waiting;
+    let _ = tray.set_icon_templated(Some(shape.clone()));
+    let _ = tray.set_title(Some(match n {
+        0 => String::new(),
+        n => n.to_string(),
+    }));
+}
+
+#[cfg(not(target_os = "macos"))]
 fn tray(app: &AppHandle) {
     let Some(tray) = app.tray_by_id("savrion") else {
         return;
@@ -236,7 +260,19 @@ fn window(w: &WebviewWindow) {
         unsafe { DestroyIcon(icon as _) };
     }
 }
-#[cfg(not(windows))]
+/// A Mac has one icon for all windows, in the Dock.
+#[cfg(target_os = "macos")]
+fn window(w: &WebviewWindow) {
+    if w.label() != "main" {
+        return;
+    }
+    let icons = w.state::<Icons>();
+    let now = icons.now();
+    if let Some(p) = pixels(&now.pixels, now.light, 256) {
+        crate::mac_window::dock_icon(p, 256);
+    }
+}
+#[cfg(not(any(windows, target_os = "macos")))]
 fn window(w: &WebviewWindow) {
     let icons = w.state::<Icons>();
     let now = icons.now();
