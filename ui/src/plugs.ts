@@ -1,4 +1,4 @@
-import type { AgentKind, Plug, PlugKind, PlugOf } from './types'
+import type { AgentKind, Plug, PlugKind, PlugOf, PlugSeen } from './types'
 import { shownName } from './shown'
 
 /// What the Plugins screen makes of the engine's list, without drawing anything. Names and texts come from files of others.
@@ -16,7 +16,7 @@ export const isOn = (p: Plug) => p.here ?? p.everywhere
 export const fromOf = (o: PlugOf) => ({ you: 'Yours', project: 'From this project', plugin: `From the plugin ${o.from.is === 'plugin' ? shownName(o.from.name) : ''}`, account: 'From your Claude account', savrion: 'Added in Savrion', written: `Added here, kept in ${nameOf(o.agent)}` })[o.from.is]
 /// The same, short, for a row.
 export const shortFrom = (o: PlugOf) => ({ you: 'Yours', project: 'This project', plugin: o.from.is === 'plugin' ? shownName(o.from.name) : '', account: 'Claude account', savrion: 'Added in Savrion', written: 'Added in Savrion' })[o.from.is]
-export const words = { works: 'Works', sign_in: 'Needs a sign-in', failed: 'Doesn’t work' }
+export const words = { works: 'Works', sign_in: 'Not connected', failed: 'Doesn’t work' }
 /// The worst of what its agents said. Works in one and not in the other is not "Works".
 const worst = (l: PlugOf[]) => { const s = l.flatMap((o) => (o.seen ? [o.seen.state] : [])); return s.find((x) => x.is === 'failed') ?? s.find((x) => x.is === 'sign_in') ?? s[0] }
 export const seenOf = (p: Plug) => worst(live(p))
@@ -78,15 +78,41 @@ export function forAgent(it: Item, a: AgentKind): { on: boolean; why: string; pa
 /// The few words on the right of a row. Empty when there is nothing to say beyond the switch.
 export function stateOf(it: Item): { t: string; sign?: 'ready' | 'fail' | 'warn' } {
   const is = issue(it)
-  if (is) return { t: words[is], sign: is === 'failed' ? 'fail' : 'warn' }
+  if (is) return { t: issueWord(it, is), sign: is === 'failed' ? 'fail' : 'warn' }
   if (!switchable(it).length) return { t: noSwitch(it.parts[0]) }
   if (!itemOn(it)) return { t: 'Off' }
   const ag = agentsOf(it), on = ag.filter((a) => forAgent(it, a).on)
   if (ag.length > 1 && on.length < ag.length) return { t: `Only in ${both(on)}` }
   const s = seen(it)
-  if (s) return { t: words[s.is], sign: s.is === 'works' ? 'ready' : s.is === 'failed' ? 'fail' : 'warn' }
+  if (s) return { t: s.is === 'works' && signedIn(it).length ? 'Connected' : words[s.is], sign: s.is === 'works' ? 'ready' : s.is === 'failed' ? 'fail' : 'warn' }
   return it.kind === 'server' ? { t: 'Not checked yet' } : { t: '' }
 }
+
+// ---------- signing in
+
+const onlineOf = (o: PlugOf) => /^https?:/.test(o.runs ?? '')
+/// The agents that Savrion can sign in to this one. Not for what comes from the Claude account or a project: that isn't ours to start.
+export const signable = (it: Item) => (it.kind === 'server' ? it.parts.flatMap((p) => live(p).filter((o) => onlineOf(o) && o.from.is !== 'account' && o.from.is !== 'project').map((o) => ({ id: p.id, agent: o.agent, o }))) : [])
+export const toSign = (it: Item) => signable(it).filter((x) => x.o.seen?.state.is === 'sign_in')
+export const signedIn = (it: Item) => signable(it).filter((x) => x.o.seen?.state.is === 'works' && x.o.seen.sign === 'in')
+/// The state of one agent there, in two words.
+export const seenWord = (s: PlugSeen) => (s.state.is === 'works' ? (s.sign === 'in' ? 'Connected' : words.works) : s.state.is === 'failed' ? words.failed : s.sign === 'expired' ? 'Sign-in expired' : s.sign === 'refused' ? 'Access refused' : words.sign_in)
+/// The same for the whole row: what you have to do something about counts most.
+export function issueWord(it: Item, is: 'failed' | 'sign_in') {
+  if (is === 'failed') return words.failed
+  const l = it.parts.flatMap(live).flatMap((o) => (o.seen?.state.is === 'sign_in' ? [o.seen] : []))
+  return seenWord(l.find((s) => s.sign === 'refused') ?? l.find((s) => s.sign === 'expired') ?? l[0])
+}
+/// What helps, and what the button says.
+export const signHelp: Record<string, { t: string; do: string }> = {
+  'Not connected': { t: 'You sign in once, in your own browser', do: 'Connect' },
+  'Sign-in expired': { t: 'It wants you to sign in again', do: 'Sign in again' },
+  'Access refused': { t: 'It ended with a no in the browser. Nothing is connected', do: 'Try again' },
+}
+/// A service of the catalogue, for the window that adds it.
+export type Known = { name: string; maker: string; by: string; about: string; licence: string | null; source: string; docs?: string; checked?: string; changes?: boolean; sees?: string; signin?: 'browser' | 'none' | 'key'; agents?: AgentKind[]; needs?: string; add: { text: string; names?: string[] } }
+/// The name an agent knows it by: "Cal.com" is cal-com.
+export const nameFor = (k: Known) => k.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 // ---------- finding
 

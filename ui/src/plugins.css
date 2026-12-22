@@ -160,3 +160,10 @@
 /* The chosen ground is a piece of its own, so that it glides from tab to tab (motion.ts). */
 .pl-tabs { isolation: isolate } .pl-tabs [aria-selected=true], [data-theme=light] .pl-tabs [aria-selected=true] { background: none }
 .pl-tabs [aria-selected=true]::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--f); transform-origin: 0 0 } [data-theme=light] .pl-tabs [aria-selected=true]::before { background: var(--p) }
+
+/* Adding one from the catalogue, and signing in */
+.pl-facts { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; color: var(--s) } .pl-facts li { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: var(--sp-3); overflow-wrap: anywhere } .pl-facts li > :first-child { margin-top: 2rem; color: var(--d) }
+.pl-only { display: inline-flex; align-items: center; gap: 6px }
+.pl-from { display: grid; gap: 2px; min-width: 0 } .pl-from code { color: var(--s) } .pl-from small { color: var(--d); font-size: var(--fs-1); line-height: var(--lh-1) }
+.pl-host { font-weight: var(--fw-2); color: var(--t); overflow-wrap: anywhere }
+.pl-prob .pl-host { font-size: inherit; line-height: inherit }

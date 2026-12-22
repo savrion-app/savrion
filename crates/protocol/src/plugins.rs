@@ -31,8 +31,15 @@ pub enum PlugState {
     SignIn { how: String },
     Failed { why: String },
 }
-/// What was heard the last time: in a chat, or because the user pressed Check.
-pub struct PlugSeen { pub state: PlugState, pub at: Time }
+/// What Savrion knows of the sign-in of an agent at an online server. The sign-in itself is kept by the agent.
+#[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
+pub enum PlugSign { /** Signed in from here. */ In, /** It worked before, and now it asks for a sign-in. */ Expired, /** The last try ended with no. */ Refused }
+
+/// What was heard the last time: in a chat, or because the user pressed Check or signed in.
+pub struct PlugSeen {
+    pub state: PlugState, pub at: Time,
+    #[serde(default)] #[ts(optional = nullable)] pub sign: Option<PlugSign>,
+}
 
 /// One agent that has it.
 pub struct PlugOf {

@@ -39,7 +39,7 @@ await withEdge(async (p) => {
   assert.match(await text(row('plugin:frontend-design')), /Only in Claude Code/)
   assert.equal(await p.run(() => document.querySelectorAll('[data-key="server:playwright"] .pl-ag').length), 2)
   assert.ok(await p.run(() => !!(document.querySelector('[data-key="server:postgres"] .pi svg[aria-label=PostgreSQL]') && document.querySelector('[data-key="server:claude.ai gmail"] .pi svg[aria-label=Gmail]') && document.querySelector('[data-key="server:playwright"] .pi-own svg[aria-label=Playwright]') && document.querySelector('[data-key="plugin:frontend-design"] .pi-none .i') && document.querySelectorAll('[data-key="server:claude.ai gmail"] .pi stop').length > 4)), 'their own marks in full colour, the icon of a plugin when there is none')
-  assert.match(await text('[aria-label="Needs attention"]'), /postgres[\s\S]*Doesn’t work[\s\S]*sentry[\s\S]*Needs a sign-in/)
+  assert.match(await text('[aria-label="Needs attention"]'), /postgres[\s\S]*Doesn’t work[\s\S]*sentry[\s\S]*Not connected/)
   assert.equal(await isOn('server:claude.ai gmail'), null); assert.match(await text(row('server:claude.ai gmail')), /Always on/)
   assert.match(await text(row('plugin:commit-commands')), /Off in Claude Code/); assert.equal(await isOn('skill:frontend-design:design'), null)
   console.log('ok a screen of its own, one row for what both agents have, with its own mark')
