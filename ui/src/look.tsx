@@ -7,7 +7,6 @@ import { Block, roam, Select, Switch } from './setkit'
 import { useSignal } from './store'
 import { type AccentName, accentNames, change, grounds, LIME, ofLch, palette, type Settings, settings, standard, useSettings } from './theme'
 import { DUR, move, say, themes, type Skin, type Theme } from './ui'
-import './look.css'
 
 /// Settings, Appearance, Look.
 
@@ -15,12 +14,15 @@ const platform = globalThis.navigator?.platform ?? ''
 const system = /^Win/i.test(platform) ? 'Match Windows' : /^Mac/i.test(platform) ? 'Match macOS' : 'Match system'
 export const skinNames: Record<Theme, string> = { system, dark: 'Dark', light: 'Light', black: 'Black', nebula: 'Nebula', fjord: 'Fjord', moss: 'Moss', paper: 'Paper' }
 const lines: Record<Skin, string> = { dark: '#33363B', light: '#CDD0D5', black: '#2A2C30', nebula: '#3B3257', fjord: '#2C434F', moss: '#35463A', paper: '#CFC8BA' }
+/// The light behind the little window: a theme with a colour of its own shows that one, the others show yours.
+const glow: Partial<Record<Skin, string>> = { nebula: '#8A4FD8', fjord: '#2C93B8', moss: '#4E9A62', paper: '#E0A36A' }
+/// Savrion in this theme, small: a corner of its window, with the sidebar, a message, an answer and the box.
 const Mini = ({ of, half }: { of: Skin; half?: boolean }) => {
-  const { bg: side, p: page, r: box, t: text } = grounds[of], line = lines[of]
+  const { bg: side, p: page, f: box, t: text } = grounds[of], line = lines[of], light = of === 'light' || of === 'paper'
   const bar = (width: string, background: string, i: number) => <i key={i} style={{ width, background }} />
-  return <span className={cx('mini', half && 'half')}><i style={{ background: side }}>{['70%', '90%', '60%', '80%'].map((w, i) => bar(w, i === 1 ? text : line, i))}</i><b style={{ background: page }}>{bar('34%', text, 0)}<i className="mini-b" style={{ background: box }}><i style={{ background: text }} /></i>{['78%', '62%'].map((w, i) => bar(w, line, i + 2))}</b></span>
+  return <span className={cx('mini-g', half && 'half')} style={{ background: `radial-gradient(120% 120% at 12% 0, color-mix(in srgb, ${glow[of] ?? 'var(--ion)'} ${light ? 38 : of === 'black' ? 30 : 55}%, ${page}), ${side} 75%)` }}>
+    <span className="mini"><i style={{ background: side }}>{['92%', '78%', '58%'].map((w, i) => bar(w, i ? line : text, i))}</i><b style={{ background: page }}><i className="mini-m" style={{ background: box }} />{['84%', '58%'].map((w, i) => bar(w, line, i))}<i className="mini-b" style={{ background: box }}><i /></i></b></span></span>
 }
-const Check = ({ z }: { z: number }) => <span className="on-it"><Icon n="check" z={z} /></span>
 /// A flat disc of the colour, as switches and focus show it. The chosen one gets a ring.
 const Orb = ({ a }: { a: AccentName | number }) => <i aria-hidden style={{ '--c': palette(a).ion } as CSSProperties} />
 const nameOf = (a: AccentName | number) => (typeof a === 'number' ? 'Your own' : a[0].toUpperCase() + a.slice(1))
@@ -110,7 +112,7 @@ export function Look() {
   return <div className="set-in">
     <Block t="Theme">
       <div className="skins" role="radiogroup" aria-label="Theme" onKeyDown={roam}>{themes.map((k) => <button key={k} type="button" className="skin" role="radio" aria-checked={s.theme === k} tabIndex={s.theme === k ? 0 : -1} onClick={() => change({ theme: k })}>
-        <span aria-hidden><Mini of={k === 'system' ? 'dark' : k} />{k === 'system' && <Mini half of="light" />}{s.theme === k && <Check z={12} />}</span><b>{skinNames[k]}</b></button>)}</div>
+        <span aria-hidden><Mini of={k === 'system' ? 'dark' : k} />{k === 'system' && <Mini half of="light" />}</span><b>{skinNames[k]}{s.theme === k && <Icon n="check" z={14} />}</b></button>)}</div>
     </Block>
     <Block t="Colour and logo">
       <Item t="Colour" note="For the logo, the planet and what is chosen. Agents and statuses keep theirs."><Accents /></Item>
