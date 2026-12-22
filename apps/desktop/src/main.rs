@@ -564,7 +564,8 @@ const SNAP: &str = r#"(() => {
   const scale = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { soon(); scale() }, { once: true })
   scale()
   addEventListener('DOMContentLoaded', () => {
-    new MutationObserver(soon).observe(document.body, { childList: true, subtree: true })
+    // What an agent writes in a chat doesn't move the button, and looking costs the page a frame and a layout.
+    new MutationObserver((all) => { if (all.some((r) => !r.target.closest?.('[data-chat]'))) soon() }).observe(document.body, { childList: true, subtree: true })
     const style = document.createElement('style')
     style.textContent = '[data-snap-state=hover], [data-snap-state=press] { background: var(--h); color: var(--t) }'
     document.head.append(style)
