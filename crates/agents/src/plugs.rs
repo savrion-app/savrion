@@ -438,6 +438,7 @@ pub async fn own_says(
             None,
         )
     };
+    crate::ready().await;
     let exe = crate::installed::find(agent).ok_or_else(missing)?;
     // Adding a server can open the browser for its sign-in.
     let mut c = crate::job::command_apart(exe);

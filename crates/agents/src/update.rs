@@ -17,6 +17,7 @@ pub fn command(kind: AgentKind) -> Option<&'static str> {
 /// Runs `line` in `folder` until it's done or `stop`. It has no end of its own: how long it takes depends on the internet.
 pub async fn run(folder: &Path, line: &str, stop: &Notify) -> Ran {
     computer::refresh();
+    crate::ready().await;
     // Also where installers put their commands without telling PATH, because Savrion finds an agent there too.
     let mut path = computer::folders();
     for f in installed::folders() {

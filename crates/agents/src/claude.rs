@@ -136,6 +136,7 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
         let text = crate::or_too_long("Claude Code can't be started.", at);
         problem(ProblemKind::Other, &text, Some(e.to_string()))
     };
+    crate::ready().await;
     let exe = crate::installed::find(AgentKind::Claude).ok_or_else(|| {
         problem(
             ProblemKind::AgentMissing,

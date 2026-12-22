@@ -45,16 +45,20 @@ impl Gh {
             return exe.is_file().then(|| exe.clone());
         }
         let name = if cfg!(windows) { "gh.exe" } else { "gh" };
-        let mut places: Vec<PathBuf> = std::env::var_os("PATH").map_or(vec![], |p| std::env::split_paths(&p).collect());
         // Right after installing it, a program that already runs doesn't have the new PATH yet.
-        places.extend(
-            [r"C:\Program Files\GitHub CLI", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"].map(PathBuf::from),
-        );
+        let mut places: Vec<PathBuf> =
+            [r"C:\Program Files\GitHub CLI", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"].map(PathBuf::from).into();
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             places.push(Path::new(&local).join(r"Microsoft\WinGet\Links"));
             places.push(Path::new(&local).join(r"Programs\GitHub CLI"));
         }
-        places.into_iter().filter(|p| p.is_absolute()).map(|p| p.join(name)).find(|p| p.is_file())
+        places.retain(|p| p.is_absolute());
+        computer::refresh();
+        computer::find(name, places.clone()).or_else(|| {
+            // Asking GitHub blocks anyway, so it can wait until the user's shell said where programs are.
+            computer::settle();
+            computer::find(name, places)
+        })
     }
 
     fn command(&self) -> Result<Command, Problem> {

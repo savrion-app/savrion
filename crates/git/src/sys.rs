@@ -164,6 +164,8 @@ mod launch;
 pub fn command(exe: &Path) -> Command {
     let mut c = Command::new(exe);
     quiet(&mut c);
+    // For the programs that the user's Git starts itself, such as Git LFS or one that keeps a sign-in.
+    computer::equip(&mut c);
     // Unit tests bypass the integration tests' process-wide fixture. A test may
     // still provide its own settings on this command before starting it.
     #[cfg(test)]

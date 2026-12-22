@@ -102,6 +102,9 @@ pub struct Program {
 
 pub(super) fn program(kind: AgentKind) -> Result<Program, Problem> {
     let missing = |text: &str| problem(ProblemKind::AgentMissing, text, None);
+    // Only called where nobody waits for this thread.
+    computer::refresh();
+    computer::settle();
     match kind {
         AgentKind::OpenCode => crate::installed::find(kind)
             .map(|exe| Program {
@@ -171,7 +174,7 @@ pub(super) fn find(name: &str) -> Option<Program> {
 pub(super) fn find_now(name: &str) -> Option<Program> {
     let plain = |exe: PathBuf| Program { exe, args: vec![] };
     let path = Path::new(name);
-    let there = |p: &Path| p.is_file() && computer::allowed(p);
+    let there = |p: &Path| computer::runs(p) && computer::allowed(p);
     if !cfg!(windows) {
         let whole = path
             .is_absolute()

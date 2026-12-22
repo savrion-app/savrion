@@ -36,6 +36,7 @@ pub async fn sign_in(
         );
         return Err(no(ProblemKind::Other, &words));
     }
+    crate::ready().await;
     let find = tokio::task::spawn_blocking(move || crate::installed::find(kind)).await;
     let Some(exe) = find.ok().flatten() else {
         return Err(no(

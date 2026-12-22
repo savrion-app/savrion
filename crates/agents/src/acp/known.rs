@@ -467,6 +467,7 @@ pub fn of(command: &str) -> Option<&'static Known> {
 pub fn look(really: bool) -> Vec<KnownAgent> {
     if really {
         computer::refresh();
+        computer::settle();
     }
     look_with(|exe| really && find_now(exe).is_some())
 }

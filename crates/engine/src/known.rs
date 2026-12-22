@@ -109,10 +109,17 @@ const FIRST: Duration = Duration::from_secs(5);
 const MOST: Duration = Duration::from_secs(300);
 
 pub async fn run(e: Arc<Engine>) {
+    let mut turn = computer::turn();
     e.check_agents().await;
     let mut pause = FIRST;
     loop {
         tokio::time::sleep(pause).await;
+        // The shell of the user said only now where programs are, or its settings changed.
+        if turn != computer::turn() {
+            turn = computer::turn();
+            e.check_agents().await;
+            continue;
+        }
         // Nobody looks: then it can wait until somebody does.
         if !e.hub.agents().iter().any(silent) || !e.hub.watched() {
             pause = FIRST;
