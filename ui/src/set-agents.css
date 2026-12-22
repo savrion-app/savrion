@@ -12,3 +12,5 @@
 .agent-presets > small { color: var(--d); font-size: var(--fs-1) }
 .agent-how summary { cursor: pointer; color: var(--s); font-size: var(--fs-1); list-style: none } .agent-how summary::-webkit-details-marker { display: none } .agent-how summary:hover { color: var(--t) } .agent-how summary::after { content: ' ›'; color: var(--d) } .agent-how[open] summary::after { content: ' ⌄' }
 .agent-how p { margin-top: var(--sp-1) }
+/* Under a row without a logo. */
+.agent-more[data-trouble] { padding-left: 0 }
