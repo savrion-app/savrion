@@ -13,7 +13,7 @@ import { MenuResets } from './resets'
 import { GetCodex, SignB } from './signs'
 import { agentName, agentPrefs, effortName, modelOf, settingName, useWorld } from './store'
 import type { AgentInfo, Effort, Model } from './types'
-import { go } from './ui'
+import { go, scale } from './ui'
 import { planNow, usageTitle, useUsageNow } from './usage'
 
 const hints: Record<Effort, string> = { low: 'Quick, for small things', medium: 'Everyday work', high: 'Thinks before it edits', extra: 'Hard bugs, big changes', max: 'For the hardest work' }
@@ -113,10 +113,10 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
   }
   const groups = () => [...(scroller.current?.querySelectorAll<HTMLElement>('.pk-g') ?? [])]
   const options = () => [...(scroller.current?.querySelectorAll<HTMLElement>('[role=option]') ?? [])]
-  // As tall as there is room on its side of the box, so it never lies over the box it belongs to.
+  // As tall as there is room on its side of the box. With hardly any it lies over the box instead, so that several models still show, also with large text.
   const [room, setRoom] = useState<number | null>(null)
   useLayoutEffect(() => {
-    const fit = () => { const el = box.current, at = (el?.closest('.box') ?? el?.parentElement)?.getBoundingClientRect(); if (!el || !at) return; const down = el.parentElement!.classList.contains('down'); setRoom(Math.max(240, Math.floor(down ? innerHeight - at.bottom - 16 : at.top - 16))) }
+    const fit = () => { const el = box.current, at = (el?.closest('.box') ?? el?.parentElement)?.getBoundingClientRect(); if (!el || !at) return; const down = el.parentElement!.classList.contains('down'); const side = Math.floor(down ? innerHeight - at.bottom - 16 : at.top - 16); setRoom(Math.max(Math.min(240 * scale(), innerHeight - 16), side)) }
     fit(); addEventListener('resize', fit); return () => removeEventListener('resize', fit)
   }, [])
   // The chosen one is in view when it opens, and typing goes to the search at once.
