@@ -1004,7 +1004,8 @@ test('recovered drafts retain a revision written at the instant an older entry i
     const reopened = await load('start-recovery.tsx?revision=after')
     assert.deepEqual(reopened.recoveryList().map(c => c.text), ['Newer words'])
     reopened.removeCopy(reopened.recoveryList()[0])
-    assert.equal(data.size, 0)
+    // Only the drafts: a timer of the store can write the last known list of chats in the meantime.
+    assert.deepEqual([...data.keys()].filter(k => k.startsWith('draft:')), [])
   } finally { globalThis.localStorage = saved }
 })
 
