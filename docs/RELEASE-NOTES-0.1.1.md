@@ -27,7 +27,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 - **New icons.** Bolder and rounder, the same everywhere. Projects have a folder that opens and closes.
 - **Themes.** The picker in **Settings → Appearance** is clearer, and the light theme is redesigned. Light and dark still follow your system by default (**Match Windows** on Windows).
 - **12 or 24 hours.** Times follow your computer. To choose **12-hour** or **24-hour**, open **Settings → Appearance → Text and layout → Clock**.
-- **Smoother motion.** Menus, panels and the first send move more evenly. Your system’s reduced-motion setting stops it.
+- **Smoother motion.** Menus, panels and the first send move more evenly, and what closes fades away instead of being gone at once. Your system’s reduced-motion setting stops it.
 
 **A first start without a setup screen.** You land on the message box. If your agent isn’t installed or signed in yet, one line on the box says so, with one button, and **Other agents** lists the rest. A message you send before the agent is ready shows as a chat straight away, with **Edit message**, and goes by itself once the agent is ready.
 
@@ -79,6 +79,12 @@ Notification sounds are now off until you turn them on in **Settings → General
 - If Codex can’t read its settings file, Savrion names the line that is wrong. That often means that a newer Codex wrote it.
 - The model menu shows the exact version of Claude’s models, as far as your Claude Code tells it.
 - **Automations** opens where you make one, with ready-made examples.
+- **Ready when you press Send.** In a chat you go on with, Claude Code or Codex starts while you type. No message goes before you send it. A new task still starts its agent at Send.
+- With Claude Code 2.1.274 or newer, the first answer waits at most 2 seconds for MCP servers that start slowly. Their tools come later in the chat.
+- If an agent says nothing for 3 minutes, the chat says so, and that you can wait or stop it.
+- When a chat fails, the whole reason is shown, with the way out beside it.
+- **More agents:** every agent has the same row, **Get it** shows how, and trying one always ends with a result.
+- Small text is as light with **Glass** off as with it on.
 - Connections of your Claude account that need a sign-in have a **Sign in** button. It opens your connections on claude.ai.
 - The buttons of the message box stay where they are while a new chat starts.
 - If a folder’s path is too long for Windows, Savrion says so and tells you to move the project.
