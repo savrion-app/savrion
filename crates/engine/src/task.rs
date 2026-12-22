@@ -882,9 +882,7 @@ impl Worker {
                 return Done::Started(Err(p));
             }
             if router && spot.is_some() {
-                let text = "This task works on another computer, and the models of OpenRouter only work here. Choose \
-                            another model.";
-                return Done::Started(Err(problem(text, None)));
+                return Done::Started(Err(problem(crate::spot::NOT_THERE, None)));
             }
             let through = match crate::connect::way_of(&e, agent, how.model.as_deref()).await {
                 Ok((through, its)) => {

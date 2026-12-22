@@ -797,6 +797,7 @@ mod tests {
             subagents: 0,
             subagent_model: None,
             asked_by: None,
+            spot: None,
             put: Default::default(),
             solve: None,
             programs: vec![],
