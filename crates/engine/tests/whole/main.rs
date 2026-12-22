@@ -47,6 +47,7 @@ mod programs;
 mod pulls;
 mod ready;
 mod resets;
+mod self_update;
 mod solving;
 mod stands;
 mod subagents;

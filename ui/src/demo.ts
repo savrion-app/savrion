@@ -107,6 +107,7 @@ if (on('key') || on('keyonly')) agents.find((a) => a.kind === 'claude')!.key = {
 if (on('oldmodels')) { const c = agents.find((a) => a.kind === 'claude')!; Object.assign(c, { version: '2.1.206', models: c.models.map((m, i) => ({ ...m, name: ['Opus 4.8', 'Sonnet 5', 'Haiku 4.5'][i] ?? m.name })) }); const x = agents.find((a) => a.kind === 'codex')!; Object.assign(x, { version: '0.144.4', models: x.models.map((m) => ({ ...m, name: 'GPT-5.6 Sol' })) }) }
 if (on('oldagent')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: '2.1.100', old: 'claude update' })
 let stopUpdate = false
+const agentsNew = { on: true, agents: on('agentnew') || on('agentstays') ? [{ agent: 'claude' as const, updated: on('agentnew') ? { from: '2.1.354', to: '2.1.355', at: '2026-12-22T19:00:00.000Z' } : null, trouble: on('agentstays') ? 'Claude Code stays on 2.1.354. There was no good connection. Savrion tries again tomorrow.' : null }] : [] }
 if (on('codexout')) agents.find((a) => a.kind === 'codex')!.signed_in = false
 // Someone with ChatGPT and no Claude: `noclaude` (Claude Code not installed), `claudeout` (installed, signed out).
 // `onlyother`: neither Claude Code nor Codex, only one other agent (Gemini CLI) that is ready.
@@ -542,6 +543,9 @@ async function answer(r: Request): Promise<Reply> {
   switch (r.cmd) {
     case 'hello': case 'engine.stop': return done
     case 'agents.check': return { is: 'agents', agents }
+    // `?agentnew`: Claude Code was updated by itself. `?agentstays`: that didn't work.
+    case 'agents.new.read': return { is: 'agents_new', new: agentsNew }
+    case 'agents.new.set': agentsNew.on = r.args.on; return { is: 'agents_new', new: { ...agentsNew } }
     case 'agents.known': return { is: 'known', agents: known }
     // `?updates`: nothing works with it now. `?badupdate`: the command fails.
     case 'agent.update': {

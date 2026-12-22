@@ -48,6 +48,8 @@ pub struct Engine {
     /// Questions to an agent beside a task, such as a look at its changes.
     pub errands: crate::errand::Errands,
     pub updates: crate::updates::Updates,
+    /// Agents that are updated by themselves.
+    pub renews: crate::self_update::Renews,
     /// Clones that run now, by the window's id, with their Stop.
     clones: Mutex<HashMap<Id, Arc<AtomicBool>>>,
     /// A sign-in of an agent that waits for the browser: its Stop, and where a code goes.
@@ -293,6 +295,7 @@ impl Engine {
             differs: Mutex::default(),
             errands: Default::default(),
             updates: Default::default(),
+            renews: crate::self_update::Renews::open(data),
             clones: Mutex::default(),
             signing: Mutex::default(),
             trees: Default::default(),
@@ -595,6 +598,10 @@ impl Engine {
                 on: self.again.is_on(),
             })),
             AgainSet { on } => self.later(to, move |e| e.again.set(on)),
+            AgentsNewRead {} => to.reply(Ok(Reply::AgentsNew {
+                new: self.renews.shown(),
+            })),
+            AgentsNewSet { on } => self.later(to, move |e| crate::self_update::set(e, on)),
             AwakeSet { on, battery } => self.later(to, move |e| e.awake.set(e, on, battery)),
             TaskTree { task, folder } => {
                 let window = to.window.clone();
@@ -1271,6 +1278,8 @@ impl Engine {
         self.pages.closed(window);
         if !self.hub.watched() {
             self.pulls.nobody_sees(self);
+            // A good moment: nobody waits for an agent now.
+            self.renews.look_now();
         }
     }
 

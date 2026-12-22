@@ -273,6 +273,26 @@ fn refusal(line: &Line, status: u16, body: &[u8]) -> Trouble {
     }
 }
 
+/// The version of a package that npm calls the latest. Anybody may ask that, and nothing of the user goes along.
+pub async fn latest(package: &str) -> Option<String> {
+    let ask = web::Ask {
+        url: format!(
+            "https://registry.npmjs.org/-/package/{}/dist-tags",
+            package.replace('/', "%2f")
+        ),
+        key: None,
+        accept: "application/json",
+        body: None,
+        patience: Some(QUICK),
+    };
+    let answer = web::open(ask).await.ok()?;
+    if answer.status != 200 {
+        return None;
+    }
+    let told: Value = serde_json::from_slice(&answer.all(WORDS).await.ok()?).ok()?;
+    Some(told["latest"].as_str()?.to_owned())
+}
+
 /// The largest answer without a file in it.
 const WORDS: usize = 32 << 20;
 const QUICK: Duration = Duration::from_secs(30);
@@ -285,7 +305,7 @@ impl Line {
         };
         web::Ask {
             url: self.site.url(self.service, path),
-            key: (name, before, &self.key),
+            key: Some((name, before, &self.key)),
             accept: "application/json",
             body: None,
             patience: Some(QUICK),

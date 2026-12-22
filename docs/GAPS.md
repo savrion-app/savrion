@@ -103,7 +103,9 @@ The tests use the test agent only: whether Claude, Codex and OpenCode keep to th
 Write it for me in the Commit window asks the agent of the task. Whether a real one keeps to the length and leaves out everything around the message needs a real account. The text for a pull request and for a merge is still only made from the chat.
 
 ## Updating an agent
-`claude update`, `codex update` and `opencode upgrade` were never run by a test: that changes real programs. To see by hand, for each way to install (own installer, npm, WinGet, Scoop): whether it needs an answer or more rights (it gets no input, and then ends or waits until you stop it), whether it waits for its own program to close, and what WinGet installs say. The button only shows for a version older than what Savrion was tried with, because Savrion doesn't ask anywhere whether there is a newer one. A program of the agent that you started outside Savrion isn't seen, and can be in the way. Agents that you added yourself have no known command.
+`claude update`, `codex update` and `opencode upgrade` were never run by a test: that changes real programs. To see by hand, for each way to install (own installer, npm, WinGet, Scoop): whether it needs an answer or more rights (it gets no input, and then ends or waits until you stop it), whether it waits for its own program to close, and what WinGet installs say. The button only shows for a version older than what Savrion was tried with. After a click, a program of the agent that you started outside Savrion isn't looked for, and can be in the way. Agents that you added yourself have no known command.
+
+Agents that update themselves were tried with a pretend agent only. Untested with real ones: the folders of each installer on Mac and Linux, and an update from npm while a virus scanner holds the new program. After Quit, or when Savrion stays closed for days, nothing is updated until Savrion is open again. WinGet, Homebrew, Scoop, pnpm, Yarn, Bun and Volta are only reported. An old Claude Code that runs in Node isn't seen as busy on a Mac.
 
 ## Queued messages
 

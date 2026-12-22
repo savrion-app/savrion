@@ -184,6 +184,13 @@ fn is_link(_: &std::fs::Metadata) -> bool {
     false
 }
 
+/// The number and the name of every program that runs.
+#[cfg(windows)]
+pub fn names() -> Vec<(u32, String)> {
+    let all = sys::programs().into_iter();
+    all.map(|p| (p.id, p.name)).collect()
+}
+
 #[cfg(windows)]
 mod sys {
     use std::mem::{size_of, zeroed};
