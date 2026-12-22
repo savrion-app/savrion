@@ -66,7 +66,7 @@ export function ServiceRow({ c, q, open, add, put }: { c: Connection; q: string;
       <span className="pl-n"><b><span><Found t={f.name} q={q} /></span>{bad && <>{' '}<span className="pl-st"><Mark s={c.trouble ? 'fail' : 'warn'} />{' '}{c.trouble ? 'Doesn’t work' : 'Your limit is reached'}</span></>}</b>{' '}<small>{line}</small></span>
       {on && !bad && <><span className="pl-st"><Mark s="ready" />Ready</span><Icon n="chevron-right" z={14} className="pl-go" /></>}
     </button>
-    {!on ? <B lab={`Add ${f.name}`} onClick={add}>Add</B> : !bad ? <span className="pl-no" /> : <span className="pl-card-r">{c.trouble ? <B icon="refresh-cw" off={busy} aria-label={`Check ${f.name} again`} onClick={() => void check()}>{busy ? 'Checking' : 'Check again'}</B> : <B aria-label={`Change the limit of ${f.name}`} onClick={open}>Change it</B>}</span>}
+    {!on ? <B lab={`Add ${f.name}`} onClick={add}>Add</B> : !bad ? <span className="pl-no" /> : <span className="pl-card-r">{c.trouble ? <B icon="refresh-cw" off={busy} aria-label={`${busy ? 'Checking' : 'Check again'}: ${f.name}`} onClick={() => void check()}>{busy ? 'Checking' : 'Check again'}</B> : <B aria-label={`Change it: the limit of ${f.name}`} onClick={open}>Change it</B>}</span>}
   </div>
 }
 
