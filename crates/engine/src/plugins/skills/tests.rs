@@ -10,6 +10,15 @@ const BOTH: [AgentKind; 2] = [AgentKind::Claude, AgentKind::Codex];
 
 /// GitHub, with these files in one project. Says no to every other address.
 fn hub(files: &[(&str, &str)]) -> impl Fn(&[Ask]) -> Is<Vec<Got>> + use<> {
+    hub_says(files, 200, r#"{ "status": "behind" }"#)
+}
+/// The same, with this answer to how the version stands to the main one. 0: it can't be reached for that. The tag `v1` is there.
+fn hub_says(
+    files: &[(&str, &str)],
+    status: u16,
+    compare: &str,
+) -> impl Fn(&[Ask]) -> Is<Vec<Got>> + use<> {
+    let compare = compare.to_string();
     let all: BTreeMap<String, String> = files
         .iter()
         .map(|(n, t)| (n.to_string(), t.to_string()))
@@ -21,10 +30,20 @@ fn hub(files: &[(&str, &str)]) -> impl Fn(&[Ask]) -> Is<Vec<Got>> + use<> {
                 status: 200,
                 body: body.into_bytes(),
             };
-            if a.url == "https://api.github.com/repos/some/skills/commits/HEAD"
-                || a.url == "https://api.github.com/repos/some/skills/commits/main"
-            {
+            let known = ["HEAD", "main", "v1", "refs/tags/v1", &COMMIT[..7], COMMIT];
+            let rev = a
+                .url
+                .strip_prefix("https://api.github.com/repos/some/skills/commits/");
+            if rev.is_some_and(|r| known.contains(&r)) {
                 return fine(COMMIT.into());
+            }
+            let start = "https://api.github.com/repos/some/skills/compare/";
+            if let Some(two) = a.url.strip_prefix(start) {
+                assert!(two.starts_with(&format!("HEAD...{COMMIT}?")), "{two}");
+                return Got {
+                    status,
+                    body: compare.clone().into_bytes(),
+                };
             }
             if a.url
                 == format!(
@@ -48,6 +67,9 @@ fn hub(files: &[(&str, &str)]) -> impl Fn(&[Ask]) -> Is<Vec<Got>> + use<> {
                 },
             }
         };
+        if status == 0 && asks.iter().any(|a| a.url.contains("/compare/")) {
+            return Err(problem("It couldn’t be read.", None));
+        }
         Ok(asks.iter().map(one).collect())
     }
 }
@@ -329,6 +351,74 @@ fn a_skill_of_github_is_told_whole_before_the_yes() {
         "print(1)"
     );
     assert_eq!(p.page(None).skills[0].maker.as_deref(), Some("some"));
+}
+
+/// GitHub gives a version from anybody's pull request under the name of the project.
+#[test]
+fn a_version_that_never_came_into_the_project_says_so() {
+    let place = Homes::new();
+    let p = place.plugins();
+    let one = text("one", "");
+    let single = [("skills/one/SKILL.md", one.as_str())];
+    let several = [single[0], ("skills/two/SKILL.md", one.as_str())];
+    let is = |s: &str| format!(r#"{{ "status": "{s}" }}"#);
+    let (other, unsure) = (
+        "This version isn’t in the main version of this project. Someone else may have made it.",
+        "GitHub didn’t say whether this version is in the main version of this project",
+    );
+    let look = |rev: &str, status: u16, says: &str| {
+        let link = format!("https://github.com/some/skills/tree/{rev}/skills/one");
+        p.look(&from_link(&link), &hub_says(&single, status, says))
+            .unwrap()
+    };
+    let warns = |plan: &SkillPlan, with: &str| {
+        plan.notes.iter().any(|n| n.starts_with(with)) && plan.maker.is_none()
+    };
+    for rev in [COMMIT, &COMMIT[..7], "main"] {
+        for fine in ["behind", "identical"] {
+            let plan = look(rev, 200, &is(fine));
+            assert!(plan.notes.is_empty(), "{rev} {fine}: {:?}", plan.notes);
+            assert_eq!(plan.maker.as_deref(), Some("some"));
+        }
+        for bad in ["ahead", "diverged"] {
+            assert!(warns(&look(rev, 200, &is(bad)), other), "{rev} {bad}");
+        }
+        // No common beginning at all.
+        assert!(warns(&look(rev, 404, "{}"), other), "{rev}");
+        for (status, says) in [
+            (0, ""),
+            (403, "{}"),
+            (429, "{}"),
+            (500, ""),
+            (200, "no"),
+            (200, "{}"),
+            (200, r#"{ "status": "new" }"#),
+        ] {
+            let plan = look(rev, status, says);
+            assert!(warns(&plan, unsure), "{rev} {status} {says}");
+        }
+    }
+    // A tag is made by the project itself, also beside its main version.
+    assert!(look("v1", 200, &is("diverged")).notes.is_empty());
+    assert!(look("v1", 403, "{}").notes.is_empty());
+
+    // Its main version needs no such question, and a list to choose from says it too.
+    let main = hub_says(&single, 500, "");
+    assert!(
+        p.look(&from_link("some/skills"), &main)
+            .unwrap()
+            .notes
+            .is_empty()
+    );
+    let link = from_link(&format!("https://github.com/some/skills/tree/{COMMIT}"));
+    let plan = p
+        .look(&link, &hub_says(&several, 200, &is("diverged")))
+        .unwrap();
+    assert!(plan.choices.len() == 2 && warns(&plan, other));
+
+    // What stands on the page after the yes doesn't name the project as its maker either.
+    add(&p, &look(COMMIT, 200, &is("diverged")), &BOTH).unwrap();
+    assert_eq!(p.page(None).skills[0].maker, None);
 }
 
 #[test]
