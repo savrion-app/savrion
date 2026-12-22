@@ -1,6 +1,7 @@
 import { askedFor, called } from './plain'
 import type { LeftAlone, CheckKind, Event, Question, SetupEnd, SetupWhat, Step, TodoItem } from './protocol'
 import type { Mine } from './store'
+import type { MadeOf } from './types'
 
 /// What an agent did between two texts, shown as one line each inside the folded work.
 export type Item =
@@ -44,7 +45,7 @@ export type Row =
   | { k: 'me'; key: string; id: string; text: string; files: string[]; at: string; commit: string | null; /** It couldn't be sent: it stands here until it is. */ unsent?: Mine }
   | Work
   | { k: 'say'; key: string; text: string; live: boolean }
-  | { k: 'line'; key: string; /** A part that can come back: the id in `task.kept`. */ kept?: string; /** The chat that this one came from. */ from?: string; icon: 'place' | 'commit' | 'yes' | 'no' | 'fold' | 'set' | 'merge' | 'undo' | 'fail' | 'what' | 'note'; soft: string; text: string; at: string; raw?: string; /** What an Undo left or a move didn't bring, opened under the line. */ left?: LeftAlone[]; /** An Undo of files, which can be taken back, and the moment of the Undo before it. */ undone?: boolean; after?: string; /** What was moved away before a command deleted it. */ away?: string[]; /** The question it answers, and what you chose. */ q?: string; chose?: string; /** The agent decided it, because you weren’t there. */ alone?: boolean; /** Words about a plan: `code` in them is shown as code. */ code?: boolean }
+  | { k: 'line'; key: string; /** A picture or speech, instead of words. */ made?: MadeOf; /** A part that can come back: the id in `task.kept`. */ kept?: string; /** The chat that this one came from. */ from?: string; icon: 'place' | 'commit' | 'yes' | 'no' | 'fold' | 'set' | 'merge' | 'undo' | 'fail' | 'what' | 'note'; soft: string; text: string; at: string; raw?: string; /** What an Undo left or a move didn't bring, opened under the line. */ left?: LeftAlone[]; /** An Undo of files, which can be taken back, and the moment of the Undo before it. */ undone?: boolean; after?: string; /** What was moved away before a command deleted it. */ away?: string[]; /** The question it answers, and what you chose. */ q?: string; chose?: string; /** The agent decided it, because you weren’t there. */ alone?: boolean; /** Words about a plan: `code` in them is shown as code. */ code?: boolean }
   | { k: 'plan'; key: string; title: string; text: string }
   | { k: 'foot'; key: string; at: string; ms: number; commit: string | null; files: number }
 
@@ -261,6 +262,8 @@ export class Rows {
       }
       // Savrion's own words about the task, such as what its copy can't hold. Never the agent's.
       case 'note': this.line(e, 'note', '', e.data.text); break
+      // It stands where it began, and what came of it takes its place there.
+      case 'made': { let i = this.list.findLastIndex((r) => r.k === 'line' && r.made?.id === e.data.id); if (i < 0) { this.line(e, 'note', 'Made', e.data.about); i = this.list.length - 1 } this.list[i] = { ...this.list[i] as Extract<Row, { k: 'line' }>, made: e.data, at: e.at }; break }
       case 'context.compacted': this.line(e, 'fold', 'Older messages were summed up, to make room'); break
       case 'setting.changed': this.line(e, 'set', 'You switched to', this.names(e.data.setting, e.data.model, e.data.effort)); break
       // A move to another agent: a quiet line that opens to what the new agent is told, and the notes that go with it.

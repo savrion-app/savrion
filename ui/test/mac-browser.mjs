@@ -110,14 +110,16 @@ for (const [platform, root] of [['Linux x86_64', 'pic://localhost/'], ['MacIntel
   })
 }
 
-test('the desktop allows the two picture origins for images only', () => {
+test('the desktop allows the two picture origins for images and sound only', () => {
   const config = JSON.parse(readFileSync(new URL('../../apps/desktop/tauri.conf.json', import.meta.url), 'utf8'))
   const policy = config.app.security.csp.split(';').map(d => d.trim().split(/\s+/))
   const origins = ['pic://localhost', 'http://pic.localhost']
   const images = policy.find(parts => parts[0] === 'img-src')
   for (const origin of origins) assert.ok(images.includes(origin), origin)
   assert.ok(!images.some(p => ['*', 'pic:', 'http:', 'file:'].includes(p)))
-  for (const rule of policy) if (rule !== images) assert.ok(!rule.some(p => origins.includes(p)))
+  const sound = policy.find(parts => parts[0] === 'media-src')
+  assert.deepEqual(sound.slice(1).sort(), [...origins].sort())
+  for (const rule of policy) if (rule !== images && rule !== sound) assert.ok(!rule.some(p => origins.includes(p)))
 })
 
 for (const platform of ['Linux x86_64', 'MacIntel']) {

@@ -62,6 +62,7 @@ export function chatPictures(rows: Row[], task: string): Pic[] {
   const out: Pic[] = []
   for (const r of rows) {
     if (r.k === 'me') for (const f of r.files) { if (isPicture(f)) out.push(pic(f)) }
+    else if (r.k === 'line') { if (r.made?.kind === 'picture' && r.made.file) out.push(pic(r.made.file)) }
     else if (r.k === 'work') for (const it of r.items) if (it.k === 'step' && isShot(it) && it.step.file) out.push(picOf(it.step, task))
   }
   return out.filter(shows)
