@@ -829,6 +829,10 @@ pub enum Call {
     #[serde(rename = "task.tree")] TaskTree { task: Id, folder: String },
     /// The window doesn't show this folder anymore, nor any inside it.
     #[serde(rename = "task.tree.close")] TaskTreeClose { task: Id, folder: String },
+    /// The window shows this file. The same rules as `task.read`. The reply is `FileAt`. Then this window gets `Change::FileAt` when
+    /// something writes it again, also with the same size, or takes it away, until `task.file.close`.
+    #[serde(rename = "task.file.watch")] TaskFileWatch { task: Id, path: String },
+    #[serde(rename = "task.file.close")] TaskFileClose { task: Id, path: String },
     /// A text file, to change it. Unlike `task.read` never through a link. The reply is `TextFile`. An error says why this one
     /// can't be changed here: it has secrets, isn't text, is read-only, or has signs that a save would lose.
     #[serde(rename = "task.text")] TaskText { task: Id, path: String },
@@ -1223,6 +1227,8 @@ pub enum Reply {
     Computers { computers: Computers },
     ComputerFolders { folders: ComputerFolders },
     Tree { folder: String, entries: Vec<TreeEntry> },
+    /// None: it isn't there.
+    FileAt { at: Option<FileAt> },
     TextFile { file: TextFile },
     Written { state: String },
     /// Something else changed the file. `now` None: it's gone.
@@ -1272,6 +1278,12 @@ pub enum Reply {
     Said { said: Vec<SaidLine>, fresh: bool },
     /// The page of what was posted, and the number of a new issue.
     Posted { url: Option<String>, number: Option<u32> },
+}
+
+/// The last time a file was written, and its bytes. `time` is only there to compare.
+pub struct FileAt {
+    pub time: String,
+    #[ts(type = "number")] pub size: u64,
 }
 
 /// One name in a folder of a copy. Folders first, then files, each by name without case.
@@ -1326,6 +1338,8 @@ pub enum Change {
     TaskFiles { task: Id, files: Vec<FileChange>, state: String },
     /// What is in a folder that the window asked for with `task.tree`, after it changed.
     Tree { task: Id, folder: String, entries: Vec<TreeEntry> },
+    /// A file that the window asked for with `task.file.watch` was written again. None: it's gone.
+    FileAt { task: Id, path: String, at: Option<FileAt> },
     /// What `task.search` found since the last one, sorted by path.
     Search { id: Id, files: Vec<SearchFile>, end: Option<SearchEnd> },
     Term { term: TermInfo }, TermGone { id: Id },

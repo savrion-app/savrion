@@ -603,6 +603,19 @@ impl Engine {
                 self.trees.close(&to.window, &task, &folder);
                 to.reply(Ok(Reply::Done));
             }
+            TaskFileWatch { task, path } => {
+                let window = to.window.clone();
+                // Right now, so that a close that comes after it also counts after it.
+                self.trees.hold(&window, &task, &path);
+                self.later(to, move |e| {
+                    let at = Trees::watch(e, &window, &task, &path)?;
+                    Ok(Reply::FileAt { at })
+                })
+            }
+            TaskFileClose { task, path } => {
+                self.trees.let_go(&to.window, &task, &path);
+                to.reply(Ok(Reply::Done));
+            }
             TaskText { .. }
             | TaskWrite { .. }
             | TaskMake { .. }

@@ -50,6 +50,58 @@ fn junction(to: &Path, at: &Path) {
     assert!(out.unwrap().status.success());
 }
 
+async fn watch(w: &mut Window, task: &Id, path: &str) -> Result<Option<FileAt>, Problem> {
+    let (task, path) = (task.clone(), path.to_string());
+    match w.ask(Call::TaskFileWatch { task, path }).await? {
+        Reply::FileAt { at } => Ok(at),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The file that is open is written again by a program that Savrion doesn't know of, and its folder was never opened.
+#[tokio::test]
+async fn an_open_file_says_when_it_was_written_again() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let (mut w, mut other) = (p.window().await, p.window().await);
+    let (task, copy) = ready(&p, &mut w).await;
+    fs::create_dir_all(copy.join("docs")).unwrap();
+    let file = copy.join("docs/report.pdf");
+    fs::write(&file, "one").unwrap();
+    let path = "docs/report.pdf";
+    let key = (task.clone(), path.to_string());
+    let came = |w: &Window| w.files_at.get(&key).cloned().unwrap_or_default();
+
+    let was = watch(&mut w, &task, path).await.unwrap().unwrap();
+    assert_eq!(was.size, 3);
+    assert_eq!(
+        watch(&mut other, &task, path).await.unwrap(),
+        Some(was.clone())
+    );
+    fs::write(&file, "two").unwrap();
+    w.until("the new version", |w| came(w).len() == 1).await;
+    other.until("the new version", |w| came(w).len() == 1).await;
+    let now = came(&w)[0].clone().unwrap();
+    assert!(now.size == 3 && now.time != was.time);
+
+    // One window closes it. The other one still hears of it, also when it goes.
+    let close = Call::TaskFileClose {
+        task: task.clone(),
+        path: path.into(),
+    };
+    w.ask(close).await.unwrap();
+    fs::remove_file(&file).unwrap();
+    other
+        .until("it went", |w| came(w).last() == Some(&None))
+        .await;
+    assert_eq!(came(&w).len(), 1);
+    // What may not be read can't be watched either.
+    fs::write(copy.join(".env"), "A=1").unwrap();
+    for no in [".env", "../x", ".git"] {
+        assert!(watch(&mut w, &task, no).await.is_err(), "{no}");
+    }
+}
+
 #[tokio::test]
 async fn the_files_tab_shows_a_folder_at_a_time_and_what_changes() {
     let p = Place::new();

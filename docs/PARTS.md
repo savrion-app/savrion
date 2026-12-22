@@ -59,6 +59,7 @@ The desktop asks Tauri for the local picture origin. Windows uses http://pic.loc
 - **Web pages begin without scripts and without the internet.** Our own small script (`see/page.js`) goes first and tells what was held back, and the line above the page offers exactly that. Nothing it says is trusted: with scripts on, a link always asks first. Scripts only run where a frame has a program of its own (WebView2). WebKit runs it together with the app, so there the button opens the browser.
 - **Only a page fills the frame.** `see/page.js` stops every link, also one whose address it can't read, and everything that isn't HTML comes with `Content-Disposition: attachment`: as a part of a page that means nothing, as a page of its own it isn't shown. A web page with scripts that sends more than 200 messages in a second is closed, and only the answer to a question of ours shows that it still works.
 - **Another version of a PDF gets a new frame**, at the place where you were (`Place` in `pdf/said.ts`).
+- **When something writes the open file again**, the engine says so (`task.file.watch`, `useFileAt` in `tree.ts`), and every viewer reads it anew. A file that isn't open is watched by nobody.
 - **`frame-src`, `media-src` and the rules of `doc` belong together.** `ui/test/see.mjs` reads the real rules from these files and tries to get out in Edge.
 - The frame of a PDF is built apart (`ui/pdfframe.ts`), because a page without an origin can't load modules.
 
@@ -497,6 +498,10 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
   the user folds it; that also closes every folder inside it. When the window goes away, its folders close by
   themselves. After a new connection, ask again for what is open. An error means that the folder isn't there anymore, or
   that it isn't a real folder of the copy. Open a file with `task.read`.
+- The file that is shown. `task.file.watch { task, path }` replies `FileAt { at }`, and then this window gets `Change::FileAt` when
+  something wrote it again, also at the same size and with its folder closed, or took it away (`at` null), until
+  `task.file.close`. The engine looks at its time and size after each step and every two seconds, in the same round as the folders
+  (`tree.rs`). It reads nothing of it. A file that is put in the place of another counts as gone only when it's missing twice.
 - Text in all files. `task.search { task, id, text, exact, word }` replies `Done` at once, and then this window gets `Change::Search
   { id, files, end }`: what was found, sorted by path, while the rest is still read. The last one has `end`. `id` comes from the
   window. A new search ends the last one of the same window, and so does `task.search.stop`. The names come from `Git::names`, as for
