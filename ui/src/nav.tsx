@@ -4,7 +4,7 @@ import { cx, Icon, lineOf, Mark } from './kit/kit'
 import { autos, keep, mine, sAny, sAutos, shell, Signal, useSignal, useWorld, world } from './store'
 import { keyOf } from './theme'
 import type { Id } from './types'
-import { go, layerOpen, sView, useView, view, waitingTasks } from './ui'
+import { go, layerOpen, sView, useMarked, view, waitingTasks } from './ui'
 
 // The small parts of Overview, Search and Review that the rest of the window needs at once. Those screens themselves
 // come in files of their own, read when they are first needed, so that the window starts sooner.
@@ -31,7 +31,7 @@ export const ovOnly = { id: null as string | null, s: new Signal(), set(id: stri
 
 export function OverviewNav() {
   useSignal(sAny); useWorld()
-  const at = useView().at, on = at === 'overview' || at === 'pulls' || at === 'issues' || at === 'pull', n = waitingTasks().length + world.clashes.filter((c) => !c.first).length
+  const at = useMarked().at, on = at === 'overview' || at === 'pulls' || at === 'issues' || at === 'pull', n = waitingTasks().length + world.clashes.filter((c) => !c.first).length
   return <>
     <button type="button" className="nav" onClick={openSearch}><Icon n="search" z={18} /><span>Search</span><small>{keyOf('search')}</small></button>
     <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={toOverview}><OwnIcon n="overview" z={18} /><span title="Overview">Overview</span>{n > 0 && <small className="ov-count" title={n > 99 ? `${n.toLocaleString('en')} need you` : undefined} aria-label={n === 1 ? '1 needs you' : `${n.toLocaleString('en')} need you`}>{n > 99 ? '99+' : n}</small>}</button>
@@ -42,7 +42,7 @@ export function OverviewNav() {
 /// One that failed, or that Savrion switched off after failures, stands next to the name.
 function AutosNav() {
   useSignal(sAutos)
-  const on = useView().at.startsWith('auto'), n = [...autos.values()].filter((a) => a.paused || (a.on && a.fails > 0)).length
+  const on = useMarked().at.startsWith('auto'), n = [...autos.values()].filter((a) => a.paused || (a.on && a.fails > 0)).length
   return <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={() => go({ at: 'autos' })}><Icon n="zap" z={18} /><span title="Automations">Automations</span>{n > 0 && <small className="ov-count au-bad"><Mark s="fail" z={13} />{n} failed</small>}</button>
 }
 

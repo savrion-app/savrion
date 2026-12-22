@@ -1,5 +1,5 @@
 import { type InputHTMLAttributes, useState } from 'react'
-import { hoursNow, readTime, timeAt } from './times'
+import { readTime, timeInBox } from './times'
 import { useSettings } from './theme'
 
 const two = (n: number) => String(n).padStart(2, '0')
@@ -7,9 +7,9 @@ const two = (n: number) => String(n).padStart(2, '0')
 /// `value` and `set` are always as 21:05. Empty: nothing yet, or no time.
 export function TimeInput({ value, set, ...p }: { value: string; set: (v: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
   useSettings()
-  const [typed, setTyped] = useState<string | null>(null), at = readTime(value), shown = at === null ? '' : timeAt(at)
+  const [typed, setTyped] = useState<string | null>(null), at = readTime(value), shown = at === null ? '' : timeInBox(at)
   const put = (n: number | null) => set(n === null ? '' : `${two(Math.floor(n / 60))}:${two(n % 60)}`)
-  return <input {...p} type="text" size={8} autoComplete="off" spellCheck={false} data-time="" placeholder={hoursNow() === '12' ? '9:00 AM' : '09:00'} value={typed ?? shown}
+  return <input {...p} type="text" size={8} autoComplete="off" spellCheck={false} data-time="" placeholder={timeInBox(540)} value={typed ?? shown}
     aria-invalid={(typed !== null && !!typed.trim() && readTime(typed) === null) || undefined}
     onChange={(e) => { setTyped(e.target.value); put(readTime(e.target.value)) }} onBlur={(e) => { setTyped(null); p.onBlur?.(e) }}
     onKeyDown={(e) => {

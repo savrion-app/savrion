@@ -237,9 +237,9 @@ function StartForm({ reset }: { reset: () => void }) {
             }
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
             if (also) {
-              const args = { ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
+              const args = { ...(helper && { subagent_model: helper }), ...(send && { send }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
               const ok = await (await import('./two')).startTwo(args, { ...also, account: accounts.of(also.agent) ?? null }, hold, () => view() === v && v.at === 'new' && request === navigationRequest())
-              if (ok) { if (p) setUsual(p.id, once === p.id ? 'folder' : null); setSecond(null) }
+              if (ok === true) { if (p) setUsual(p.id, once === p.id ? 'folder' : null); setSecond(null) }
               return ok
             }
             const follow = !hold && scheduledVersion() === null ? followStart() : null
