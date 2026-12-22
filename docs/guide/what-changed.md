@@ -23,7 +23,8 @@ A large backup can take a while. A screen shows how far it is, and Savrion opens
 3. Rename the newest `Savrion-backup-…` folder to `Savrion`.
 4. Move the folders `copies`, `snaps`, `mirrors`, `aside`, `webview` and `browser` from `Savrion-0.1.1` into `Savrion`, if they’re there. Copies of your projects need `mirrors` to work.
 5. Install 0.1.0. Setup asks before it installs an older version.
-6. The backup has no sign-ins. Sign in to each of your agent accounts again in Savrion.
+6. Open Savrion and turn off **Settings → General → Look for new versions** right away. Otherwise 0.1.0 updates itself to 0.1.1 again.
+7. The backup has no sign-ins. Sign in to each of your agent accounts again in Savrion.
 
 Chats and messages from after the backup are only in `Savrion-0.1.1`. Keep that folder: to use them again, quit Savrion, rename the folders back and install 0.1.1. Don’t edit `format.json` to make 0.1.0 open newer data. It can lose scheduled messages that way.
 
