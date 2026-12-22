@@ -116,6 +116,8 @@ pub struct Worker {
     plugs: u64,
     /// The job starts an agent that no message asked for yet: the user only types. See `ahead.rs`.
     ahead: bool,
+    /// The agent started like that, and no message was given to it yet.
+    unasked: bool,
     /// Such an agent didn't start, or it ended by itself. The next message says what is wrong.
     no_ahead: bool,
     /// The setting, model and effort that the last start had. They can change while it starts.
@@ -445,6 +447,7 @@ impl Worker {
             leaving: watch::Sender::new(0),
             plugs: 0,
             ahead: false,
+            unasked: false,
             no_ahead: false,
             as_chosen: (task.setting, None, None),
             job: None,
@@ -1032,7 +1035,7 @@ impl Worker {
             return false;
         }
         self.sent.insert(q.id.clone());
-        self.idle = false;
+        (self.idle, self.unasked) = (false, false);
         // What others wrote on GitHub isn't attached, because files are the user's words. It's quoted after their message.
         let (mut files, mut quoted) = (vec![], String::new());
         for f in &q.files {
@@ -1073,7 +1076,7 @@ impl Worker {
         let id = time::new_id();
         self.own.insert(id.clone());
         self.sent.insert(id.clone());
-        self.idle = false;
+        (self.idle, self.unasked) = (false, false);
         let text = match self.extra.handover.take() {
             Some((handover, _)) => {
                 let _ = self.publish();
@@ -1790,8 +1793,8 @@ impl Worker {
                 let was_busy = self.busy();
                 self.close();
                 let lost = p.as_ref().is_some_and(|p| p.kind == ProblemKind::ChatLost);
-                let rests = !was_busy && !busy(self.task.state);
-                if rests && self.stopping.is_none() && self.undoing.is_none() {
+                let unasked = std::mem::take(&mut self.unasked) && !busy(self.task.state);
+                if unasked && !was_busy && self.stopping.is_none() && self.undoing.is_none() {
                     // It did nothing, so there is nothing to say. The next message starts one again.
                     self.no_ahead |= p.is_some();
                 } else if self.undoing.is_some() {
@@ -2180,6 +2183,7 @@ impl Worker {
             Done::Started(Ok(agent)) => {
                 self.agent = Some(agent);
                 let ahead = std::mem::take(&mut self.ahead);
+                self.unasked = ahead;
                 // The switch may also have changed during launch. Close before sending anything.
                 if let Some(p) = self.e.own.refuse(self.task.agent) {
                     self.close();
