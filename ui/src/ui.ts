@@ -2,7 +2,7 @@ import { createContext, type PointerEvent as Press, useContext, useLayoutEffect,
 import type { IconName } from './kit/icons'
 import type { Sign } from './kit/kit'
 import type { Id, Task } from './types'
-import { busy, elsewhere, keep, mine, needsYou, sAny, seen, shell, Signal, sTask, sWorld, useSignal, wins, world } from './store'
+import { busy, chatOf, elsewhere, isEarly, keep, mine, needsYou, sAny, seen, shell, Signal, sTask, sWorld, useSignal, wins, world } from './store'
 
 /// What is on the screen: which view, and how the window is set up. Nothing here knows the engine.
 
@@ -42,6 +42,8 @@ const stay = () => { if (coming) { asked++; comes(null) } }
 // Starting a task must not take over a later navigation that is still loading.
 export const navigationRequest = () => asked
 const later = (v: View, f: () => void) => {
+  // What was said is asked for at the click, beside the files of the screen, so that a chat is mostly drawn once and whole.
+  if (v.at === 'chat' && !isEarly(v.task)) { const t = world.tasks.get(v.task); if (t) void chatOf(t).load() }
   const n = ++asked, w = anyway ? null : screens.wait?.(v)
   comes(w ? v : null)
   if (!w) return false
