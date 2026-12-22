@@ -12,6 +12,12 @@ await withEdge(async (p) => {
   const asked = () => p.run(`(window.said ??= []).splice(0)`)
   const open = async (q, w = 1440, h = 900) => { await p.size(w, h); await p.open(q); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts', 20000); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) }); await there('.nav.task'); await click('.nav.task', 'Fix double charge'); await there('.review .sect'); await there('.ai-r .b') }
 
+  // Every agent can be chosen, also when few files changed: then the button stands high in a list that scrolls.
+  await open('?full&still'); await p.run(() => { for (let e = document.querySelector('.ai-r'); !e.matches('.scroll'); e = e.parentElement) for (let up = e.previousElementSibling; up; up = up.previousElementSibling) up.style.display = 'none' }); await wait(100)
+  await click('.ai-r .b', 'Get a second opinion'); await there('.ai-who'); await wait(300)
+  assert.deepEqual(await p.run(() => [...document.querySelectorAll('.ai-who .mi')].filter((e) => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }).map((e) => e.innerText)), [], 'an agent is out of sight')
+  await p.key('Escape'); await until(p, `!document.querySelector('.ai-who')`, 'the menu is gone')
+
   await open('?full&still')
   await click('.ai-r .b', 'Get a second opinion'); await there('.ai-who')
   assert.match(await text('.ai-who'), /Codex[\s\S]*Claude\s*It made these changes[\s\S]*uses that agent’s plan/)

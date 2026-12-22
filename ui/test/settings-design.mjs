@@ -26,7 +26,7 @@ await withEdge(async p => {
       await p.run(`[...document.querySelectorAll('.side-l .nav')].find(x => x.innerText.trim() === '${page}').click()`)
       await until(p, `document.querySelector('.set-t h1')?.innerText === '${page}' && document.querySelector('.set-page .set-in')`, page)
       // The loading placeholder shares .set-in. Wait for the controls before measuring them.
-      if (page === 'General') await until(p, () => document.querySelector('.set-general [aria-label="Notification sounds"]'), 'General notification options')
+      if (page === 'General') await until(p, () => document.querySelector('.set-general [aria-label="Notification sounds"]') && document.querySelector('.set-general [aria-label="Speaking a message"]'), 'General notification and speaking options')
       if (page === 'Agents and models') await until(p, () => document.querySelector('.set-page [aria-label="Ready to work"]'), 'Agents options')
       for (const width of [1440, 480]) {
         await resizeSettings(p, width)

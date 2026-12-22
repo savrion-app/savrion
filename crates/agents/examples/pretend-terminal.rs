@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::fs::File;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn say(text: &str) {
@@ -150,7 +150,7 @@ fn hooks(settings: &Value, chat: &Chat, source: &str) {
         .flatten()
     {
         let args = hook["args"].as_array().unwrap().iter();
-        let mut c = Command::new(hook["command"].as_str().unwrap());
+        let mut c = agents::command(hook["command"].as_str().unwrap()).into_std();
         c.args(args.map(|a| a.as_str().unwrap()));
         let mut c = c
             .stdin(Stdio::piped())
@@ -306,8 +306,14 @@ fn main() {
                 std::process::exit(rest.parse().unwrap_or(1));
             }
             "helper" => {
-                let mut c = Command::new(std::env::current_exe().unwrap());
+                let mut c = agents::command(std::env::current_exe().unwrap()).into_std();
                 c.arg("--hold").arg(&writer);
+                // It stays with this terminal, as what a real agent starts: it ends when that closes.
+                #[cfg(unix)]
+                // SAFETY: only asks for the number of our own group.
+                std::os::unix::process::CommandExt::process_group(&mut c, unsafe {
+                    libc::getpgrp()
+                });
                 c.stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .spawn()

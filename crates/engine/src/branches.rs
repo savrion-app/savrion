@@ -18,11 +18,17 @@ pub fn list(e: &Engine, id: &Id) -> Result<Reply, Problem> {
     Ok(Reply::Branches { branches })
 }
 
-/// One of both folders is in the other, or they're the same. A project can be a part of a larger repository.
+/// One of both folders is in the other, or they're the same. A project can be a part of a larger repository. Where they
+/// really are counts: Git gives the long name of a folder that was added with a short one of Windows, or behind a link.
 fn same_place(a: &str, b: &str) -> bool {
-    let clean = |p: &str| match cfg!(any(windows, target_os = "macos")) {
-        true => p.to_lowercase().replace('\\', "/"),
-        false => p.to_string(),
+    let clean = |p: &str| {
+        let real = std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
+        let real = real.to_string_lossy();
+        let real = real.strip_prefix(r"\\?\").unwrap_or(&real);
+        match cfg!(any(windows, target_os = "macos")) {
+            true => real.to_lowercase().replace('\\', "/"),
+            false => real.to_string(),
+        }
     };
     let (a, b) = (clean(a), clean(b));
     Path::new(&a).starts_with(&b) || Path::new(&b).starts_with(&a)
