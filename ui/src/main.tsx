@@ -5,7 +5,7 @@ import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
 import { Said } from './quotes'
-import { Busy, ChatView, colours, History, Panel, Queue, Todo } from './chat-parts'
+import { Busy, ChatView, colours, History, Panel, Todo } from './chat-parts'
 import { hearPages } from './browse'
 import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
@@ -49,7 +49,7 @@ const LaterBox = part(() => import('./later').then((m) => m.default))
 function Shelf() { useSignal(laterBox.s); return laterBox.of ? <Suspense fallback={null}><LaterBox key={laterBox.of.join()} /></Suspense> : null }
 const FindInChat = ({ id }: { id: string }) => <Suspense fallback={null}><FindLater id={id} /></Suspense>, RightClick = () => <Suspense fallback={null}><MenusLater /></Suspense>, Shortcuts = () => <Suspense fallback={null}><KeysLater /></Suspense>
 // Pieces of a chat that not every chat shows. They are read with the rest, and a chat that opens before that waits for them.
-const pieces = [ChatView, TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Queue, Todo, Busy]
+const pieces = [ChatView, TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Todo, Busy]
 // A chat is what people open first, so its files come before the other screens.
 const warmChat = () => { for (const p of [{ wait: History.read }, ...pieces]) p.wait()?.catch(() => {}) }
 // `data-parts` tells the tests that every screen can be drawn at once.

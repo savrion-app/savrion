@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
-import { Busy, History, Moving, Panel, Queue, Sheet, Todo, Under } from './chat-parts'
-export { Busy, editing, editingQueue, History, Queue, Todo, Under } from './chat-parts'
+import { Busy, History, Moving, Panel, Sheet, Todo, Under } from './chat-parts'
+export { Busy, editing, editingQueue, History, Todo, Under } from './chat-parts'
 import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon } from './kit/kit'
 import { Details, useOpened } from './panel'
@@ -43,7 +43,7 @@ function List(props: { chat: Chat; task: Task }) {
 }
 /// The message a new task begins with, while its copy is being made ready.
 const Brings = lazy(() => import('./brought').then((m) => ({ default: m.BroughtLine })))
-export const firstOf = (t: Task, c: Chat) => (t.setup && c.state === 'ready' && (t.setup.running || t.setup.ask) && !c.rows.list.some((r) => r.k === 'me') ? t.queue[0] ?? null : null)
+export const firstOf = (t: Task, c: Chat) => (c.state === 'ready' && (t.setup?.running || t.setup?.ask || (t.state === 'starting' && t.queue[0]?.until == null && !t.queue[0]?.schedule)) && !c.rows.list.some((r) => r.k === 'me') ? t.queue[0] ?? null : null)
 /// Between two steps nothing else moves, so this says that the agent is busy.
 /// The list the agent made for itself. One line, and all of it after a click.
 
@@ -111,7 +111,7 @@ function Open({ task }: { task: Task }) {
           {asks && q ? <Suspense fallback={null}><SetupCard key={q.id} task={task} ask={asks} /></Suspense> : q && <QuestionCard key={q.id} task={task} q={q} api={api} details={() => setSheet(!sheet)} />}
           {halted && !moving.has(task.id) && chat.state === 'ready' && <HaltCard key={task.since} task={task} undo={last?.k === 'me' ? last.commit : null} doing={doing} why={chat.rows.stopped} said={task.state === 'stopped' ? list.slice(stopLines(list)).flatMap((r) => (r.k === 'line' && r.soft !== 'You stopped it' ? [[r.soft, r.text].filter(Boolean).join(' ')] : [])) : []} />}
           {!task.deleted && <Checking task={task.id} />}
-          {task.deleted ? <div className="strip"><Icon n="trash" z={15} /><span>You deleted this task. It stays for 30 days.</span><span className="gap" /><B off={backing} onClick={() => once(() => tell({ cmd: 'task.bring_back', args: { task: task.id } }))}>Bring it back</B></div> : <Composer key={task.id} id={task.id} project={task.project} task={task.id} label={`Message ${who}`} hint={hint} run={run} halts={stoppable(task)} fixed context={task.context} accounts={{ of: (k) => (k === task.agent ? task.account ?? '' : ''), set: (_, account) => going.set({ is: 'hand', task: task.id, account }) }} above={<>{task.project && !task.deleted && !q && <Suspense fallback={null}><Brings project={task.project} task={task.id} /></Suspense>}{!run && (task.put.later || task.put.archived || (task.put.from && !task.put.from.on)) && <Suspense fallback={null}><PutLine task={task} /></Suspense>}<Moving task={task} /><Queue task={task} chat={chat} /></>}
+          {task.deleted ? <div className="strip"><Icon n="trash" z={15} /><span>You deleted this task. It stays for 30 days.</span><span className="gap" /><B off={backing} onClick={() => once(() => tell({ cmd: 'task.bring_back', args: { task: task.id } }))}>Bring it back</B></div> : <Composer key={task.id} id={task.id} project={task.project} task={task.id} label={`Message ${who}`} hint={hint} run={run} halts={stoppable(task)} fixed context={task.context} accounts={{ of: (k) => (k === task.agent ? task.account ?? '' : ''), set: (_, account) => going.set({ is: 'hand', task: task.id, account }) }} above={<>{task.project && !task.deleted && !q && <Suspense fallback={null}><Brings project={task.project} task={task.id} /></Suspense>}{!run && (task.put.later || task.put.archived || (task.put.from && !task.put.from.on)) && <Suspense fallback={null}><PutLine task={task} /></Suspense>}<Moving task={task} /></>}
             value={{ agent: task.agent, model: task.model, effort: task.effort, setting: task.setting, ...want }} asks={q && !asks ? { key: `${q.id} ${partOf(q)}`, free: q.kind !== 'permission' && !!q.parts[partOf(q)]?.free } : null}
             set={(c) => {
               const n = ++turn.current; setWant((w) => ({ ...w, ...c }))
@@ -122,7 +122,7 @@ function Open({ task }: { task: Task }) {
               if (q && api.current && !late && (q.kind !== 'choice' || q.parts[partOf(q)]?.free)) return api.current.words([text, ...f].filter(Boolean).join('\n'))
               // A message that couldn't be saved stays in the chat, with Retry and Copy, and the box is free. Not one with a time.
               let why: Problem | null = null
-              const waits = !!hold || (when !== 'now' && (run || !!q)), off = chat.show(text, f, waits), shown = chat.mine.at(-1)!, r = await tell({ cmd: 'task.send', args: { task: task.id, text, files: f, when, until: hold?.until ?? null, limit: hold?.limit ?? null } }, undefined, hold ? undefined : (p) => { why = p })
+              const waits = !!hold || (when !== 'now' && (run || !!q)), off = chat.show(text, f, waits, when), shown = chat.mine.at(-1)!, r = await tell({ cmd: 'task.send', args: { task: task.id, text, files: f, when, until: hold?.until ?? null, limit: hold?.limit ?? null } }, undefined, hold ? undefined : (p) => { why = p })
               if (r) setTimeout(off, waits ? 400 : 5000)
               else if (why) {
                 // After a restart nobody can tell yet whether it arrived. The card says so, and looks before a Retry.

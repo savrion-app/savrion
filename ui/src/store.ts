@@ -126,7 +126,8 @@ export const seen = {
 /// couldn't be saved, why, and how often it was tried. It stays in the chat until you send it again, edit it or remove it.
 /// `seq`: the last event of the chat when it was sent, and `queued` the messages that waited then, so that only a newer one
 /// counts as this one. `failed.unsure`: no answer came, because Savrion restarted. It may have arrived all the same.
-export type Mine = { key: string; text: string; files: string[]; at: string; waits: boolean; when?: When; seq?: number; queued?: string[]; failed?: { why: string; tries: number; last: string; unsure?: boolean } }
+/// `id`: the name it got in the queue.
+export type Mine = { key: string; id?: string; text: string; files: string[]; at: string; waits: boolean; when?: When; seq?: number; queued?: string[]; failed?: { why: string; tries: number; last: string; unsure?: boolean } }
 export class Chat {
   id: Id
   task: Id
@@ -140,6 +141,8 @@ export class Chat {
   view: { heights: Map<string, number>; top: number | null } = { heights: new Map(), top: null }
   open = new Map<string, boolean>()
   mine: Mine[] = []
+  /// What a message of yours is called in the list, by its id: from the moment you send it until long after it was read (queue.tsx).
+  keys = new Map<string, string>()
   private early: Event[] = []
 
   /// `helper`: only what this subagent did, read-only. The chat itself leaves out what subagents did: there can be many of them.
@@ -149,7 +152,9 @@ export class Chat {
   }
   private blank() {
     const agent = () => world.tasks.get(this.task)?.agent ?? 'claude'
-    return new Rows((s, m, e) => `${settingName[s as Setting] ?? s}${m ? ` with ${modelLabel(agent(), m, e as Effort | null)}` : ''}`, this.helper, (id) => world.projects.get(id)?.name)
+    const rows = new Rows((s, m, e) => `${settingName[s as Setting] ?? s}${m ? ` with ${modelLabel(agent(), m, e as Effort | null)}` : ''}`, this.helper, (id) => world.projects.get(id)?.name)
+    rows.keys = this.keys
+    return rows
   }
   private rebuild() {
     this.rows = this.blank()
@@ -213,8 +218,8 @@ export class Chat {
     for (const e of this.events) if (e.type === 'message.unsent') returned(e)
   }
   /// Shows your message before the engine has it. Gives what takes it away again.
-  show(text: string, files: string[], waits: boolean) {
-    const m: Mine = { key: 'p' + ++shownNow, text, files, at: new Date().toISOString(), waits, seq: this.state === 'ready' ? this.events.at(-1)?.seq ?? -1 : undefined, queued: world.tasks.get(this.task)?.queue.map((q) => q.id) }
+  show(text: string, files: string[], waits: boolean, when?: When) {
+    const m: Mine = { key: 'p' + ++shownNow, text, files, at: new Date().toISOString(), waits, when, seq: this.state === 'ready' ? this.events.at(-1)?.seq ?? -1 : undefined, queued: world.tasks.get(this.task)?.queue.map((q) => q.id) }
     this.mine = [...this.mine, m]; this.signal.fire()
     return () => { if (this.mine.includes(m)) { this.mine = this.mine.filter((x) => x !== m); this.signal.fire() } }
   }
@@ -243,9 +248,9 @@ export class Chat {
     if (this.state !== 'ready' || e.seq <= (this.events.at(-1)?.seq ?? -1)) return
     if (e.type === 'message.user') {
       // A message that couldn't be sent stays until you send it again: the same words sent later are another message.
-      const m = this.mine.find((x) => !x.failed && x.text === e.data.text)
-      // The same height, so that nothing moves when the real one takes its place.
-      if (m) { this.mine = this.mine.filter((x) => x !== m); const h = this.view.heights.get(m.key); if (h) this.view.heights.set('m:' + e.seq, h) }
+      const m = this.mine.find((x) => x.id === e.data.id) ?? this.mine.find((x) => !x.failed && !x.id && x.text === e.data.text)
+      // It keeps its name in the list, so the bubble you see stays the same one and nothing moves.
+      if (m) { this.mine = this.mine.filter((x) => x !== m); this.keys.set(e.data.id, m.key) }
     }
     this.events.push(e); this.rows.add(e); touched.add(this.signal)
     if (e.type === 'message.user' || e.type === 'message.unsent') this.settle()

@@ -217,7 +217,7 @@ function task(p: Project | null, title: string, agent: AgentKind = 'claude', o: 
   changes({ is: 'task', task: copyTask(t) })
   return t
 }
-const me = (t: Task, text: string, f: string[] = []) => { const at = id('commit'); folderOf.snap(t, at); ev(t, { type: 'snapshot', data: { commit: at } }); ev(t, { type: 'message.user', data: { id: id('m'), text, files: f } }); ev(t, { type: 'turn.started', data: {} }) }
+const me = (t: Task, text: string, f: string[] = [], as = id('m')) => { const at = id('commit'); folderOf.snap(t, at); ev(t, { type: 'snapshot', data: { commit: at } }); ev(t, { type: 'message.user', data: { id: as, text, files: f } }); ev(t, { type: 'turn.started', data: {} }) }
 const says = (t: Task, text: string) => ev(t, { type: 'message.agent', data: { id: id('m'), text } })
 const did = (t: Task, s: Step, ms: number, output: string | null = null, ok = true, full: string | null = null) => { ev(t, { type: 'step.started', data: { step: s } }); pass(ms / 1000); ev(t, { type: 'step.done', data: { step: s, ok, ms, output, full } }) }
 const done = (t: Task, ms: number) => ev(t, { type: 'turn.done', data: { ms, lines: lines(t) } })
@@ -412,7 +412,7 @@ async function feed(t: Task, i: string, kind: 'text' | 'thinking' | 'output', te
   for (let p = 0; p < text.length && !r?.stop; p += 7) { changes({ is: 'delta', task: t.id, chat: t.chat, id: i, kind, add: text.slice(p, p + 7) }); await wait(18) }
 }
 const ended = Symbol('stopped')
-async function play(t: Task, text: string, f: string[]) {
+async function play(t: Task, text: string, f: string[], from?: Task['queue']) {
   const r: Run = { stop: false }; runs.set(t.id, r)
   const began = Date.now(), ok = () => { if (r.stop) throw ended }
   const say = async (x: string) => { const i = id('m'); await feed(t, i, 'text', x, r); ok(); ev(t, { type: 'message.agent', data: { id: i, text: x } }) }
@@ -422,7 +422,7 @@ async function play(t: Task, text: string, f: string[]) {
     ok(); ev(t, { type: 'step.done', data: { step: s, ok: good, ms, output, full: null } })
     // Messages that wait are read after a step.
     const soon = t.queue.filter((x) => !x.schedule && x.until == null && x.when === 'after_step')
-    if (soon.length) { set(t, { queue: t.queue.filter((x) => !soon.includes(x)) }); for (const x of soon) me(t, x.text, x.files) }
+    for (const x of soon) { me(t, x.text, x.files, x.id); set(t, { queue: t.queue.filter((y) => y !== x) }) }
   }
   const question = async (x: Question) => {
     if (x.kind === 'permission' && x.step) {
@@ -442,7 +442,8 @@ async function play(t: Task, text: string, f: string[]) {
   try {
     // Merged: it goes on from the newest code, so nothing has changed yet.
     const next = t.state === 'merged', short = /\?/.test(text); if (next) put(t, [])
-    me(t, text, f); set(t, { state: 'starting' }); await wait(700); ok(); set(t, { state: 'working' })
+    if (from?.length) for (const x of from) { me(t, x.text, x.files, x.id); set(t, { queue: t.queue.filter((y) => y.id !== x.id) }) } else me(t, text, f)
+    set(t, { state: 'starting' }); await wait(700); ok(); set(t, { state: 'working' })
     // The Stop scenario needs work in progress, even if the driver is slow.
     if (on('holdfollowup') && t.lines.files && text === 'Why is that?') {
       await new Promise<void>(resolve => { r.release = resolve })
@@ -470,7 +471,7 @@ async function play(t: Task, text: string, f: string[]) {
       await say(ANSWER)
     }
     ev(t, { type: 'turn.done', data: { ms: Date.now() - began, lines: lines(t) } }); set(t, { state: folderOf.ends(t) })
-    const late = t.queue.filter(x => !x.schedule && x.until == null); if (late.length) { set(t, { queue: t.queue.filter(x => !late.includes(x)) }); void play(t, late.map((x) => x.text).join('\n'), late.flatMap((x) => x.files)) }
+    const late = t.queue.filter(x => !x.schedule && x.until == null); if (late.length) void play(t, late.map((x) => x.text).join('\n'), late.flatMap((x) => x.files), late)
   } catch (e) {
     if (e !== ended) throw e
     // What it never read leaves the queue when something new was sent.
@@ -555,13 +556,13 @@ async function answer(r: Request): Promise<Reply> {
       const message = r.cmd === 'task.send' ? r.args : t!.queue.find(x => x.id === r.args.queued) ?? no('other', 'This message has already been read')
       if (r.cmd === 'queue.promote') {
         if (message.until != null || ('schedule' in message && message.schedule)) no('other', 'This message is now held')
-        set(t!, { queue: t!.queue.filter(x => x !== message) })
+        // It stays in the queue until the agent reads it.
       } else {
         const until = r.args.until ?? (r.args.limit ? agents.find((a) => a.kind === t!.agent)?.limits.find((l) => l.name === r.args.limit)?.resets : null)
         if (until || (busy && r.args.when !== 'now')) { set(t!, { queue: [...t!.queue, { id: id('u'), text: r.args.text, files: r.args.files, when: r.args.when, ...(until ? { until, limit: r.args.limit } : {}) }] }); return done }
       }
       if (busy && run) run.stop = true
-      setTimeout(() => void play(t!, message.text, message.files), busy ? 120 : 0)
+      setTimeout(() => void play(t!, message.text, message.files, r.cmd === 'queue.promote' ? [message as Task['queue'][number]] : undefined), busy ? 120 : 0)
       // ?slowreply: the message is in the chat before the answer comes.
       if (on('slowreply')) await wait(800)
       return done
@@ -644,7 +645,7 @@ async function answer(r: Request): Promise<Reply> {
     case 'task.move.cancel': if (!t!.moving) no('other', 'No move waits for this task.'); set(t!, { moving: null }); return { is: 'task', task: t! }
     case 'task.move': { if (r.args.agent === t!.agent && (r.args.account ?? '') === (t!.account ?? '')) no('other', 'This task already works with this agent.'); if (r.args.until || r.args.limit) { set(t!, { moving: { agent: r.args.agent, model: r.args.model, at: r.args.until ?? null, limit: r.args.limit ?? null } }); return { is: 'task', task: t! } } const from = t!.agent, called = (k: string, i: string) => ({ id: i, name: accountName(k as 'claude', i) }); ev(t!, { type: 'agent.moved', data: { from, to: r.args.agent, account: t!.account || r.args.account ? { from: called(from, t!.account ?? ''), to: called(r.args.agent, r.args.account ?? '') } : null, model: r.args.model, handover: r.args.handover ?? 'Savrion moved this task to you. What the user asked, in their own words: …', notes: '# Handover notes\n\nThe changed files and the last message of the other agent.' } }); set(t!, { agent: r.args.agent, model: r.args.model, account: r.args.account ?? '' }); return { is: 'task', task: t! } }
     case 'task.stop': { const run = runs.get(t!.id); if (run && !run.stop) { run.stop = true; run.release?.() } else { if (t!.question) ev(t!, { type: 'question.expired', data: { question: t!.question.id } }); ev(t!, { type: 'turn.stopped', data: { ms: 4000, text: null } }); set(t!, { state: 'stopped', question: null }) } return done }
-    case 'task.continue': { const w = t!.queue; set(t!, { queue: [], problem: null }); void play(t!, w.map((x) => x.text).join('\n') || 'Go on', []); return done }
+    case 'task.continue': { const w = t!.queue.filter((x) => !x.schedule && x.until == null); set(t!, { problem: null }); void play(t!, w.map((x) => x.text).join('\n') || 'Go on', [], w); return done }
     case 'task.set': { const { title, setting, model, effort } = r.args; if (setting || model || effort) ev(t!, { type: 'setting.changed', data: { setting: setting ?? t!.setting, model: model ?? t!.model, effort: effort ?? t!.effort } }); set(t!, { title: title ?? t!.title, setting: setting ?? t!.setting, model: model ?? t!.model, effort: effort ?? t!.effort }); return done }
     case 'task.restore': put(t!, []); set(t!, { state: 'answered' }); return done
     case 'git.name': if (r.args.email.includes('@')) nameless = false; return folderOf.answer(r, t!)!
@@ -765,6 +766,16 @@ export function demo(): Link {
         for (let p = 0; p < text.length; p += size) { changes({ is: 'delta', task: t.id, chat: t.chat, id: i, kind: 'text', add: text.slice(p, p + size) }); await new Promise((r) => setTimeout(r, ms)) }
         ev(t, { type: 'message.agent', data: { id: i, text } }); ev(t, { type: 'turn.done', data: { ms: Date.now() - began, lines: lines(t) } }); set(t, { state: 'answered' })
         return Math.ceil(text.length / size)
+      },
+      /// The agent reads the next message that waits, as the engine tells it: first the message, and `apart` ms later that it left the queue.
+      /// Then it writes about it. `end`: the turn ends first.
+      reads: async (title: string, apart = 0, end = false) => {
+        const t = world.tasks.find((x) => x.title.startsWith(title))!, x = t.queue[0], i = id('m'), text = 'Good, I take that along. First I look at what is there now, then I change it and run the build again to see that it works.', rest = (n: number) => new Promise((r) => setTimeout(r, n))
+        if (end) { ev(t, { type: 'turn.done', data: { ms: 9000, lines: lines(t) } }); await rest(apart) }
+        me(t, x.text, x.files, x.id); if (apart) await rest(apart); set(t, { queue: t.queue.filter((y) => y !== x), state: 'working' })
+        await rest(400)
+        for (let p = 0; p < text.length; p += 6) { changes({ is: 'delta', task: t.id, chat: t.chat, id: i, kind: 'text', add: text.slice(p, p + 6) }); await rest(16) }
+        ev(t, { type: 'message.agent', data: { id: i, text } })
       },
       /// A turn with steps, an answer that streams in and its end. `apart`: the state of the task comes that many ms after the end of the turn.
       settle: async (title: string, text: string, steps: number, apart: number) => {

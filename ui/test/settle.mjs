@@ -31,7 +31,7 @@ await withEdge(async (p) => {
   /// `early`: what it said stood above its steps, and only becomes the answer, under them, at the end.
   const film = async (name, begin, last, early = false) => {
     await begin(); await p.run(watch); await last(); await wait(900)
-    const all = await p.run(`window.cut()`), end = all.findLastIndex((x, i) => i && x[9] > all[i - 1][9]), part = all.slice(Math.max(0, end - 4), end + 45), say = hops(part.slice(early ? 4 : 3).map((x) => x[1])), me = hops(part.slice(3).map((x) => x[5]).filter((x) => x !== null))
+    const all = await p.run(`window.cut()`), end = all.findLastIndex((x, i) => i && x[9] > all[i - 1][9]), part = all.slice(Math.max(0, end - 4), end + 45), say = hops(part.slice(early ? 4 : 3).map((x) => x[1])), me = hops(part.slice(early ? 4 : 3).map((x) => x[5]).filter((x) => x !== null))
     if (process.env.LOG || say > 2 || me > 2) { let was; console.log(name + '\n' + part.filter((x) => { const k = x.slice(1).join(); if (k === was) return false; was = k; return true }).map((x) => `  ${x[0] - part[0][0]}: say ${x[1]} work ${x[2]}+${x[3]} foot ${x[4]} me ${x[5]} busy ${x[6]} view ${x[7]} top ${x[8]}`).join('\n')) }
     console.log(`${end < 1 ? 'BAD  no end' : say > 2 || me > 2 ? 'BAD ' : 'good'} ${name}: the answer goes back ${say} px, your message ${me} px`); if (end < 1 || say > 2 || me > 2) bad.push(name)
   }
