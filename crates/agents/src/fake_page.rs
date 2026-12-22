@@ -7,7 +7,7 @@ use crate::page::{self, Page, Waits};
 
 impl Fake {
     pub(super) async fn pages(&mut self, all: &str) -> Result<(), Halt> {
-        let mut page = std::mem::replace(&mut self.page, Page::default());
+        let mut page = std::mem::take(&mut self.page);
         let done = self.use_pages(&mut page, all).await;
         page.stop();
         self.page = page;

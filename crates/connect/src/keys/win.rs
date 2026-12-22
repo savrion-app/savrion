@@ -16,7 +16,7 @@ fn failed() -> String {
 pub fn put(name: &str, key: &[u8]) -> Result<(), String> {
     let (mut target, mut user) = (wide(name), wide("Savrion"));
     let mut blob = key.to_vec();
-    let mut c = CREDENTIALW {
+    let c = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
         TargetName: target.as_mut_ptr(),
         CredentialBlobSize: blob.len() as u32,
@@ -27,7 +27,7 @@ pub fn put(name: &str, key: &[u8]) -> Result<(), String> {
         ..unsafe { std::mem::zeroed() }
     };
     // SAFETY: all texts end with a 0 and live until after the call, and the length is that of the key.
-    let ok = unsafe { CredWriteW(&mut c, 0) } != 0;
+    let ok = unsafe { CredWriteW(&c, 0) } != 0;
     let why = if ok { Ok(()) } else { Err(failed()) };
     blob.fill(0);
     why

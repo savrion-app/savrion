@@ -307,7 +307,7 @@ async fn a_paid_request_asks_first_and_a_limit_counts() {
     }
     let fox = r#"make: {"prompt":"a red fox"}"#;
     for setting in [Setting::AskMe, Setting::Automatic] {
-        let before = (world.calls("images"), made(&w).len());
+        let before = (world.calls("images"), made(&w).len(), steps(&w).len());
         let task = w.start_task(&project, fox, setting).await;
         w.state(&task, TaskState::Question).await;
         assert_eq!(world.calls("images"), before.0, "nothing before the yes");
@@ -321,7 +321,11 @@ async fn a_paid_request_asks_first_and_a_limit_counts() {
         assert_eq!(labels, ["allow", "deny"]);
         assert!(q.step.unwrap().more[0].contains("OpenAI"));
         w.answer(&task, &q.id, "allow").await.unwrap().unwrap();
-        w.until("the picture", |w| made(w).len() > before.1).await;
+        // The step ends just after its picture is there.
+        w.until("the picture", |w| {
+            made(w).len() > before.1 && steps(w).len() > before.2
+        })
+        .await;
     }
     let before = (world.calls("images"), steps(&w).len());
     w.start_task(&project, fox, Setting::PlanFirst).await;
