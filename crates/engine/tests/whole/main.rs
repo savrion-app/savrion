@@ -4,6 +4,7 @@
 mod accounts;
 mod again;
 mod allowed;
+mod aside;
 mod autohub;
 mod autos;
 mod awake;
@@ -18,6 +19,7 @@ mod folder;
 #[allow(unused)]
 #[path = "../../src/frame.rs"]
 mod frame;
+mod goes_again;
 mod held;
 #[allow(unused)]
 #[path = "../../src/hidden.rs"]
@@ -40,6 +42,7 @@ mod resets;
 mod solving;
 mod stands;
 mod subagents;
+mod suggested;
 mod tabs;
 #[allow(unused)]
 #[path = "../../src/time.rs"]

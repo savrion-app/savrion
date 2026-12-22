@@ -6,6 +6,8 @@ import { keep, shell } from './store'
 import { setStartup, useStartup } from './startup'
 import { onWindows, startupLabel } from './startup-label'
 import { StayAwake } from './stayawake'
+import { GoesAgain } from './goesagain'
+import { change, useSettings } from './theme'
 import { UpdateHeader, UpdatePreference } from './set-updates'
 import { go, say } from './ui'
 import './set-general.css'
@@ -20,11 +22,21 @@ export function General() {
       <Line r={{ t: startupLabel(), note: on === null ? 'Unavailable on this computer' : on === undefined ? 'Checking availability…' : undefined, hint: on === null || on === undefined ? undefined : 'Quietly in the tray, so automations can run on time',
         ui: on === null || on === undefined ? null : <Switch label={startupLabel()} on={on} set={(x) => void setStartup(x)} /> }} />
       <StayAwake />
+      <GoesAgain />
+      <Suggest />
       <UpdatePreference />
     </Block>
     <Block t="Code"><Editor /><Copies /></Block>
     <NotificationSounds />
   </div>
+}
+
+/// Agents only make a suggestion when they're set up for it, so this is here once one came.
+function Suggest() {
+  const on = useSettings().suggest
+  if (on && !keep.get('suggested', false)) return null
+  return <Line r={{ t: 'Show a suggested next message', note: 'Grey in the empty message box. Tab or a click puts it in the box, and nothing is sent by itself',
+    ui: <Switch label="Show a suggested next message" on={on} set={(suggest) => change({ suggest })} /> }} />
 }
 
 /// Each task works in a copy of the code. How much room they take, and how much is left on the drive.

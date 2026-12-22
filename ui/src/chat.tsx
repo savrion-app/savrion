@@ -8,14 +8,14 @@ import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon } from './kit/kit'
 import { Details, useOpened } from './panel'
 import { type Row, stopLines } from './rows'
-import { agentName, busy, type Chat, chatOf, isEarly, stoppable, drop, useTask } from './store'
+import { agentName, busy, type Chat, chatOf, isEarly, notSuggested, stoppable, drop, suggested, useTask } from './store'
 import { intoOf } from './tasks'
 import { useSettings } from './theme'
 import { Beside } from './where'
 import { giveDropped, moving } from './works'
 import { Runs } from './runs-open'
 import { part, piece, useThere } from './part'
-import { hideSubs, openOf } from './subagents-open'
+import { hideSubs, openOf, showAside } from './subagents-open'
 import type { Problem, Question, Task } from './types'
 import { going } from './going'
 import { Checking } from './start-recovery'
@@ -24,6 +24,7 @@ import { looked, medium, readTo, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
 const Clash = part(() => import('./clash').then((m) => m.ClashCard))
+const Aside = part(() => import('./aside').then((m) => m.Aside))
 const PutLine = part(() => import('./later').then((m) => m.PutLine)), SubLine = part(() => import('./subagents-line').then((m) => m.SubLine)), Subs = part(() => import('./subagents-panel').then((m) => m.SubsPanel)), SubView = part(() => import('./subagents-panel').then((m) => m.SubView))
 
 /// Set by the list of the open chat for Find: goes to a row, opens what is folded without moving your place, and says how far down a row is.
@@ -94,8 +95,9 @@ function Open({ task }: { task: Task }) {
   })
   useEffect(() => () => clearTimeout(hold.current), [])
   const hint = asks ? `Say more, ${who} reads it when it starts` : q ? (q.kind === 'plan' ? 'Or say what should be different' : q.kind === 'choice' && q.parts[partOf(q)]?.free ? (q.parts[partOf(q)].answers.some((a) => a.id !== 'decline' && a.id !== 'skip') ? 'Or type your own answer' : 'Type your answer') : 'Or say something else') : run ? `Say more while ${who} works` : task.state === 'merging' ? 'Go on as soon as it’s merged' : task.state === 'merged' ? `What’s next? ${who} goes on from the newest ${intoOf(task)}` : `Message ${who}, @ for a file, / for a command`
+  const s = useSettings(), guess = s.suggest && !run && !q && task.state !== 'merging' ? suggested.get(task.id) : undefined
   // With the sidebar on the right the changes stand on the left, also in the page, so that Tab goes the way you see.
-  const right = useSettings().sidebar === 'right', side = panel && <Panel task={task} open={file}>{sheet && q ? <Sheet><Details task={task} q={q} close={() => setSheet(false)} /></Sheet> : openOf(task.id).list && <Sheet key="subs"><Suspense fallback={null}><Subs task={task} close={() => hideSubs(task.id)} /></Suspense></Sheet>}</Panel>
+  const right = s.sidebar === 'right', side = panel && <Panel task={task} open={file}>{sheet && q ? <Sheet><Details task={task} q={q} close={() => setSheet(false)} /></Sheet> : openOf(task.id).aside ? <Sheet key="aside"><Suspense fallback={null}><Aside task={task} close={() => showAside(task.id, false)} /></Suspense></Sheet> : openOf(task.id).list && <Sheet key="subs"><Suspense fallback={null}><Subs task={task} close={() => hideSubs(task.id)} /></Suspense></Sheet>}</Panel>
   const sub = openOf(task.id).chat
   return (
     <>
@@ -137,6 +139,7 @@ function Open({ task }: { task: Task }) {
               return !!r
             }}
             stop={() => void tell({ cmd: 'task.stop', args: { task: task.id } })}
+            offer={guess ? { text: guess, drop: () => notSuggested(task.id) } : null}
             under={!task.deleted && <Under task={task} />}
             empty={() => api.current?.enter()} arrows={(d) => api.current?.arrows(d) ?? false}
             last={(n) => lastOf(chat, n)} />}

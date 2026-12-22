@@ -116,6 +116,7 @@ fn before_the_skills_its_commands_wait() {
         real: false,
         resume: None,
         fork: false,
+        aside: false,
         at: None,
         plugs: Default::default(),
         money: false,

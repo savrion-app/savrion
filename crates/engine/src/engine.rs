@@ -74,6 +74,10 @@ pub struct Engine {
     pub terms: Terms,
     /// Keeps the computer awake, when the user wants that.
     pub awake: crate::awake::Keeper,
+    /// Questions on the side that are being answered.
+    pub asides: crate::aside::Asides,
+    /// Work that a restart cut off and that goes on by itself, when the user wants that.
+    pub again: crate::again::Again,
     pub serving: task::programs::Serving,
     /// The plan of the test agent with `--fake`, as `SAVRION_FAKE_LIMITS` says.
     pub pretend: Vec<Limit>,
@@ -281,6 +285,8 @@ impl Engine {
             pages: Default::default(),
             allowed: crate::allow::Allowed::open(data),
             awake: crate::awake::Keeper::open(data),
+            again: crate::again::Again::open(data),
+            asides: Default::default(),
             house: crate::house::House::open(data),
             accounts: crate::accounts::Accounts::open(data),
             caps: crate::caps::Caps::open(data, fake),
@@ -341,6 +347,9 @@ impl Engine {
             .collect::<Vec<_>>();
         for id in self.hub.waiting().into_iter().chain(half) {
             self.worker(&id);
+        }
+        for task in self.again.take() {
+            self.call(Call::TaskGoesAgain { task }, nobody());
         }
     }
 
@@ -540,6 +549,28 @@ impl Engine {
             AwakeRead {} => to.reply(Ok(Reply::Awake {
                 awake: self.awake.show(),
             })),
+            AsideAsk {
+                id,
+                task,
+                text,
+                before,
+            } => {
+                let q = crate::aside::Question {
+                    id,
+                    task,
+                    text,
+                    before,
+                };
+                tokio::spawn(crate::aside::ask(self.clone(), q, to));
+            }
+            AsideStop { id } => {
+                self.asides.stop(&id);
+                to.reply(Ok(Reply::Done));
+            }
+            AgainRead {} => to.reply(Ok(Reply::Again {
+                on: self.again.is_on(),
+            })),
+            AgainSet { on } => self.later(to, move |e| e.again.set(on)),
             AwakeSet { on, battery } => self.later(to, move |e| e.awake.set(e, on, battery)),
             TaskTree { task, folder } => {
                 let window = to.window.clone();
@@ -885,6 +916,8 @@ impl Engine {
             | TaskSolveBack { ref task }
             | TaskClashes { ref task, .. }
             | TaskLifted { ref task, .. }
+            | TaskGoesAgain { ref task }
+            | TaskAsideUsed { ref task, .. }
             | TaskProgramStart { ref task, .. }
             | TaskProgramStop { ref task, .. }
             | TaskProgramForget { ref task, .. }
@@ -1075,6 +1108,7 @@ impl Engine {
         // Only the ids: this runs at the start, and must not read thousands of chats.
         let tasks: Vec<Id> = self.store.listed().into_iter().map(|(t, _)| t.id).collect();
         self.house.clean(&tasks);
+        self.again.clean(&tasks);
         crate::setup::spare::clean(&self.data);
         let e = self.clone();
         // Also after it: it can take a while, and nobody waits for it.
@@ -1872,7 +1906,9 @@ fn task_of(call: &Call) -> Option<Id> {
     // These never leave the engine, so they can't be written down.
     if let Call::PullMerged { task, .. }
     | Call::TaskClashes { task, .. }
-    | Call::TaskLifted { task, .. } = call
+    | Call::TaskLifted { task, .. }
+    | Call::TaskGoesAgain { task }
+    | Call::TaskAsideUsed { task, .. } = call
     {
         return Some(task.clone());
     }

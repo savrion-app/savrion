@@ -35,6 +35,7 @@ async fn main() {
         real: false,
         resume: None,
         fork: false,
+        aside: false,
         at: None,
         plugs: Default::default(),
         money: false,

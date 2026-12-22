@@ -245,6 +245,12 @@ impl Fake {
                 }
             }
             let begun = Instant::now();
+            // `suggest: ` and some words: it guesses after its turn that these come next.
+            let guess = self
+                .queue
+                .front()
+                .and_then(|(_, text, _)| text.split_once("suggest: "));
+            let guess = guess.map(|(_, words)| words.to_string());
             self.body(Body::TurnStarted {});
             // A message that was sent with `Now` goes on in the same turn.
             let end = loop {
@@ -319,10 +325,13 @@ impl Fake {
             }
             let ms = begun.elapsed().as_millis() as u64;
             match end {
-                Ok(()) => self.body(Body::TurnDone {
-                    ms,
-                    lines: Lines::default(),
-                }),
+                Ok(()) => {
+                    let lines = Lines::default();
+                    self.body(Body::TurnDone { ms, lines });
+                    if let Some(text) = guess {
+                        self.send(Out::Suggests { text });
+                    }
+                }
                 Err(End::Failed(problem)) => self.body(Body::TurnFailed { problem }),
                 Err(End::Gone(problem)) => return Some(problem),
                 Err(End::Halt(Halt::Close)) => return None,

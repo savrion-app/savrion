@@ -200,6 +200,15 @@ impl Auto {
         }
     }
 
+    /// A run that goes on has this task.
+    pub fn works_on(&self, task: &Id) -> bool {
+        let its = |k: &Kept| {
+            let run = k.a.running.as_ref();
+            run.is_some_and(|r| r.task.as_ref() == Some(task))
+        };
+        lock(&self.s).all.iter().any(its)
+    }
+
     /// An automation started this task.
     pub fn started(&self, task: &Id) -> bool {
         lock(&self.s).own.contains_key(task)

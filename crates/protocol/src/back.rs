@@ -45,6 +45,10 @@ pub struct BackLook {
     pub busy: bool,
 }
 
+/// A question on the side that was answered.
+#[derive(Eq)]
+pub struct AsideSaid { pub question: String, pub answer: String }
+
 /// It goes on by itself when the limit that stopped it starts again.
 #[derive(Default)]
 pub struct GoesOn {

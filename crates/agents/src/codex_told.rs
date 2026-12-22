@@ -112,6 +112,12 @@ impl Chat {
                 self.over = Some(problem(ProblemKind::ChatLost, text, detail));
                 return;
             }
+            // The chat of the user stays as it is: not closed, not back in the list. All of it goes along as text instead.
+            if self.how.aside && has(&["active writer", "is archived"]) {
+                let text = "Codex can't make a copy of this chat now.";
+                self.over = Some(problem(ProblemKind::ChatLost, text, detail));
+                return;
+            }
             if has(&["active writer"]) {
                 self.opening.tries += 1;
                 if self.opening.tries < TRIES {

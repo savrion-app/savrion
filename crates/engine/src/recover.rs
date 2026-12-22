@@ -1,5 +1,6 @@
 //! What happens to a task whose worker or engine ended while it was busy.
 
+use crate::again::{Cut, Then};
 use crate::engine::{Engine, disk};
 use crate::ground::Ground;
 use crate::hub::lock;
@@ -204,10 +205,20 @@ pub fn after_restart(e: &Engine, task: &mut Task, extra: &mut Extra) -> Result<(
                     .iter()
                     .rev()
                     .find(|e| matches!(e.body, TurnStarted {}));
+                let ms = at(events.last()).saturating_sub(at(began));
                 add(TurnStopped {
-                    ms: at(events.last()).saturating_sub(at(began)),
+                    ms,
                     text: Some(interrupted(&events)),
                 })?;
+                let said = events.iter().rev().find_map(|e| match &e.body {
+                    User { id, .. } => Some(id),
+                    _ => None,
+                });
+                let cut = Cut { turn, ms, said };
+                if e.again.cut_off(e, task, extra, &cut) == Then::Enough {
+                    let text = "It had gone on by itself after an earlier restart and was cut off again, so now it waits for you.";
+                    add(Note { text: text.into() })?;
+                }
                 // That line in the chat says it, once. No problem as well, or the window shows it twice.
                 (TaskState::Stopped, None)
             }
