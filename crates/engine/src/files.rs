@@ -463,12 +463,31 @@ fn given(data: &Path) -> impl Iterator<Item = (PathBuf, Vec<String>)> {
         // A missing list means a draft. An unreadable or unfinished one does not prove
         // ownership, nor is it evidence that the file can be deleted.
         let tasks = match fs::read_to_string(dir.with_extension("task")) {
-            Ok(s) if s.ends_with('\n') && s.lines().all(|line| !line.is_empty()) => s,
+            // An empty line is from `hold`.
+            Ok(s) if s.ends_with('\n') && !s.trim().is_empty() => s,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
             _ => return None,
         };
-        Some((dir, tasks.lines().map(Into::into).collect()))
+        let owners = tasks.lines().filter(|line| !line.is_empty());
+        Some((dir, owners.map(Into::into).collect()))
     })
+}
+
+/// Savrion 0.1.1 doesn't have these tasks in its list, and removes the files of tasks that aren't. It leaves files alone
+/// whose list of tasks has an empty line, so these get one.
+pub fn hold(data: &Path, tasks: &[Id]) {
+    if tasks.is_empty() {
+        return;
+    }
+    for (dir, owners) in given(data) {
+        let list = dir.with_extension("task");
+        if owners.iter().any(|o| tasks.contains(o))
+            && fs::read_to_string(&list).is_ok_and(|s| !s.contains("\n\n"))
+            && let Ok(mut f) = File::options().append(true).open(&list)
+        {
+            let _ = f.write_all(b"\n");
+        }
+    }
 }
 
 /// Removes what belongs to this task alone, once it's gone. The rest is for `clean`.
@@ -523,6 +542,29 @@ mod tests {
             clean(data, &["task-partial".into()], old);
             assert_eq!(fs::read(&file).unwrap(), b"hi");
         }
+    }
+
+    /// Savrion 0.1.1 leaves files alone when their list has an empty line. Here they're still of the task.
+    #[test]
+    fn files_that_an_older_savrion_has_to_leave_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path();
+        let now = SystemTime::now();
+        let text = |p: &PathBuf| p.to_string_lossy().into_owned();
+        let owners = |p: &Path| fs::read_to_string(p.parent().unwrap().with_extension("task"));
+        let a = keep_for(data, &"placed".into(), "a.txt", "a").unwrap();
+        let b = keep_for(data, &"usual".into(), "b.txt", "b").unwrap();
+        for _ in 0..2 {
+            hold(data, &["placed".into()]);
+        }
+        assert_eq!(owners(&a).unwrap(), "placed\n\n");
+        assert_eq!(owners(&b).unwrap(), "usual\n");
+        assert!(is_given(data, &"placed".into(), &text(&a)));
+        belongs(data, &"branch".into(), &[text(&a)]);
+        clean(data, &["branch".into()], now);
+        assert!(a.is_file() && !b.exists());
+        clean(data, &[], now);
+        assert!(!a.exists() && owners(&a).is_err());
     }
 
     #[test]

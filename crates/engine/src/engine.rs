@@ -1239,6 +1239,7 @@ impl Engine {
         self.house.clean(&tasks);
         self.again.clean(&tasks);
         crate::setup::spare::clean(&self.data);
+        self.hold_files();
         let e = self.clone();
         // Also after it: it can take a while, and nobody waits for it.
         std::thread::spawn(move || e.git.desks_tidy());
@@ -1247,6 +1248,14 @@ impl Engine {
             &tasks,
             SystemTime::now() - Duration::from_millis(task::KEEP),
         );
+    }
+
+    /// The files of tasks that Savrion 0.1.1 doesn't see stay when someone goes back to it. Also at the end, because after
+    /// that an older Savrion can start.
+    pub fn hold_files(&self) {
+        let tasks = self.store.listed().into_iter().map(|(t, _)| t);
+        let tasks: Vec<Id> = tasks.filter(store::placed).map(|t| t.id).collect();
+        files::hold(&self.data, &tasks);
     }
 
     /// If the app ends in the 10 seconds before a merge, nothing merges.

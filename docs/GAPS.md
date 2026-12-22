@@ -426,6 +426,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Deleting, renaming and pushing a branch, and a stash, aren't there. A new branch starts where your folder is now; you can't pick another place for it.
 - A choice of where the next task begins isn't kept when Savrion closes. An automation and a task from GitHub can't choose.
 - Two branches can't be opened because Git reads their names as something else: `-` and `@`. Savrion says so. A commit from the folder (`desk/commit.rs`) still asks for the short name of the branch, so with a tag of the same name it can see `heads/<name>`.
+- A name with é that two branches spell in two ways is one file on a Mac. Git is asked about it, so nothing should get lost, but it hasn't run on a Mac.
 - When the power goes while another branch opens, some files can be of the new branch and some of the old one, as with Git itself. What wasn't committed is untouched.
 
 ## Going back in a chat, and branches
@@ -572,6 +573,7 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 ## Installer and updates
 
 If setup falls back to an older version, that version still uses its own startup recovery logic. The first beta cannot benefit from later startup fixes until the new binaries are in place.
+- Going back to Savrion 0.1.1: a task that began at another branch than the project's own, or that runs on another computer, isn't in its list. It isn't gone. Its chat, copy and files stay, and after an update the task is back as it was. Checked with the code of 0.1.1 itself, not with an installed copy. If the newer Savrion was cut off instead of closed, 0.1.1 can remove files and pictures that such a task got since the last start.
 - The tests cover waiting for work to finish and warning about a running website separately. Starting a website during the final shutdown check still needs a combined test.
 - If a crash leaves an incomplete setup marker, setup can refuse to continue. Keep the staging folders until the contents have been checked. The empty-folder interval at the start and end of setup is difficult to reproduce.
 - The temporary installer passed 36 checks with stand-in files. These covered missing folders, retrying an interrupted first install, preserving unrelated or changed files and retrying recovery after a locked file was released.

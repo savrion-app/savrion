@@ -192,6 +192,22 @@ enum Item {
     },
     DropProject(Id),
     DropTask(Id),
+    /// A task that `placed` is about. Savrion 0.1.1 would drop what makes it one and then merge into the wrong branch. It
+    /// doesn't know this row, so it keeps it as it is and doesn't show the task.
+    Placed {
+        task: Task,
+        extra: Extra,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        scheduled: Vec<protocol::Queued>,
+    },
+    /// Only for such a row, and `DropTask` only for the other kind. Savrion 0.1.1 writes the rows that it doesn't know
+    /// first, so an old one needs its own end or it would come back.
+    DropPlaced(Id),
+}
+
+/// It runs on another computer, or it began at another branch than usual. Savrion 0.1.1 doesn't have these in its list.
+pub fn placed(task: &Task) -> bool {
+    task.spot.is_some() || task.from.is_some()
 }
 
 #[derive(Serialize, Deserialize)]
@@ -209,6 +225,8 @@ struct List {
     strange: Vec<u8>,
     projects: Vec<Project>,
     tasks: Vec<(Task, Extra)>,
+    /// Tasks for `Item::Placed` whose last row is still an ordinary one, from before that kind was there.
+    before: Vec<Id>,
 }
 
 #[derive(Default)]
@@ -724,7 +742,7 @@ impl Store {
             }
             read = old.queue.iter().any(|q| !task.queue.iter().any(|n| n.id == q.id));
         }
-        list.put(Item::task(task, x.clone()))?;
+        list.put_tasks(vec![(task, x.clone())])?;
         if read {
             // The task itself is safe already. If this fails, the next message tries it again.
             let _ = list.write_again();
@@ -735,13 +753,14 @@ impl Store {
     /// Many tasks at once, with one flush for all of them.
     pub fn put_tasks(&self, tasks: &[(Task, Extra)]) -> Result<()> {
         let mut list = held(&self.list);
-        let rows = tasks.iter().map(|(task, extra)| Item::task(shown_only(task), extra.clone()));
-        list.put_all(rows.collect())
+        list.put_tasks(tasks.iter().map(|(task, extra)| (shown_only(task), extra.clone())).collect())
     }
 
     /// Only takes it out of the list. The chat stays on disk, so a deleted task can come back.
     pub fn drop_task(&self, id: &Id) -> Result<()> {
-        held(&self.list).put(Item::DropTask(id.clone()))
+        let mut list = held(&self.list);
+        let drop = if list.has_placed(id) == Some(true) { Item::DropPlaced } else { Item::DropTask };
+        list.put(drop(id.clone()))
     }
 
     /// The chat and its output, for good.
@@ -884,7 +903,7 @@ impl Store {
 impl Item {
     fn task(mut task: Task, extra: Extra) -> Self {
         let scheduled = task.queue.extract_if(.., |q| q.schedule.is_some()).collect();
-        Self::Task { task, extra, scheduled }
+        if placed(&task) { Self::Placed { task, extra, scheduled } } else { Self::Task { task, extra, scheduled } }
     }
 }
 
@@ -894,8 +913,14 @@ impl List {
         // Apply each row as it arrives. Keeping old versions until the end of
         // the scan costs memory, and searching the list per row is quadratic.
         let mut positions = HashMap::new();
-        let mut list =
-            List { path: path.into(), lines: None, strange: Vec::new(), projects: Vec::new(), tasks: Vec::new() };
+        let mut list = List {
+            path: path.into(),
+            lines: None,
+            strange: Vec::new(),
+            projects: Vec::new(),
+            tasks: Vec::new(),
+            before: Vec::new(),
+        };
         let (mut all, mut strange) = (0, 0);
         lines.scan(0, |_, line| {
             all += 1;
@@ -914,7 +939,7 @@ impl List {
         // Most lines are old states by now. Without success we simply go on with the long file. Counted in lines: writing
         // all tasks only to measure them took longer than reading them.
         let fresh = list.projects.len() + list.tasks.len() + strange;
-        if len > 1 << 20 && all > 4 * fresh {
+        if !list.before.is_empty() || (len > 1 << 20 && all > 4 * fresh) {
             let _ = list.write_again();
         }
         Ok(list)
@@ -941,12 +966,35 @@ impl List {
         drop(f);
         // Windows doesn't replace a file that is open.
         self.lines = None;
-        computer::rename(&new, &self.path).context("can't write the list of tasks again")
+        computer::rename(&new, &self.path).context("can't write the list of tasks again")?;
+        self.before.clear();
+        Ok(())
     }
 
     /// Flushed every time: there are few of these, and they hold queued messages and the number to go on with.
     fn put(&mut self, item: Item) -> Result<()> {
         self.put_all(vec![item])
+    }
+
+    fn put_tasks(&mut self, tasks: Vec<(Task, Extra)>) -> Result<()> {
+        let mut items = vec![];
+        for (task, extra) in tasks {
+            // The old row of the other kind ends after the new one is there, so a crash in between loses nothing.
+            let (id, was, is) = (task.id.clone(), self.has_placed(&task.id), placed(&task));
+            items.push(Item::task(task, extra));
+            match (was, is) {
+                (Some(false), true) => items.push(Item::DropTask(id)),
+                (Some(true), false) => items.push(Item::DropPlaced(id)),
+                _ => {}
+            }
+        }
+        self.put_all(items)
+    }
+
+    /// Whether the last row of this task is an `Item::Placed`. None: there is no such task.
+    fn has_placed(&self, id: &Id) -> Option<bool> {
+        let (task, _) = self.tasks.iter().find(|(t, _)| t.id == *id)?;
+        Some(placed(task) && !self.before.contains(id))
     }
 
     fn put_all(&mut self, items: Vec<Item>) -> Result<()> {
@@ -965,12 +1013,17 @@ impl List {
     }
 
     fn take(&mut self, item: Item, positions: Option<&mut HashMap<Id, usize>>) {
+        let own_row = matches!(item, Item::Placed { .. } | Item::DropPlaced(_));
         match item {
             Item::Project(p) => match self.projects.iter_mut().find(|o| o.id == p.id) {
                 Some(old) => *old = p,
                 None => self.projects.push(p),
             },
-            Item::Task { mut task, extra, scheduled } => {
+            Item::Task { mut task, extra, scheduled } | Item::Placed { mut task, extra, scheduled } => {
+                self.before.retain(|id| *id != task.id);
+                if !own_row && placed(&task) {
+                    self.before.push(task.id.clone());
+                }
                 if !scheduled.is_empty() {
                     task.queue.splice(..0, scheduled);
                 }
@@ -988,8 +1041,12 @@ impl List {
                 }
             }
             Item::DropProject(id) => self.projects.retain(|p| p.id != id),
-            Item::DropTask(id) => {
+            Item::DropTask(id) | Item::DropPlaced(id) => {
+                if self.has_placed(&id) != Some(own_row) {
+                    return;
+                }
                 self.tasks.retain(|(t, _)| t.id != id);
+                self.before.retain(|b| *b != id);
                 if let Some(by_id) = positions
                     && let Some(removed) = by_id.remove(&id)
                 {
