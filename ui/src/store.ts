@@ -11,6 +11,8 @@ export class Signal {
   private on = new Set<() => void>()
   sub = (f: () => void) => { this.on.add(f); return () => { this.on.delete(f) } }
   get = () => this.v
+  /// Whether anything on the screen listens.
+  get heard() { return this.on.size > 0 }
   fire() { this.v++; for (const f of [...this.on]) f() }
 }
 export const useSignal = (s: Signal) => useSyncExternalStore(s.sub, s.get)
@@ -364,6 +366,9 @@ function plan() {
   if (planned) return
   planned = true
   const flush = () => { planned = false; const s = [...touched]; touched.clear(); for (const x of s) x.fire() }
+  // Words for a chat that isn't on the screen: nothing to draw, so no frame is asked for either. Asking for one costs the whole
+  // window a frame, with a few agents 60 times a second.
+  if (![...touched].some((s) => s.heard)) return flush()
   if (document.hidden) setTimeout(flush, 300); else requestAnimationFrame(flush)
 }
 
