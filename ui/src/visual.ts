@@ -22,13 +22,19 @@ const NAMES = /^(class|id|style|title|lang|dir|role|aria-[a-z]+|data-[a-z\d-]+|a
 /// What an SVG element can have, besides `on…` and what goes somewhere.
 const NOT_SVG = /^on|^(target|ping|download|action|formaction|srcset|srcdoc|nonce|autofocus|xml:base)$/i
 const PICTURE = /^data:image\/(png|jpe?g|gif|webp|avif);base64,[a-z\d+/=\s]*$/i
+export const isPicture = (v: string) => PICTURE.test(v)
+export const answersMouse = (css: string) => /:(hover|checked|focus|active)\b/.test(css)
+/// Whether it goes with the colours of the app: it names one of them, or none at all. A pattern with two runs of spaces next to each
+/// other tries every way to part them, so in these a quote stands between them or there is one run (test/visual-hostile.mjs).
+export const ownColours = (t: string, svg: boolean) => /currentcolor|light-dark\(|prefers-color-scheme/i.test(t) || (/var\(--(text|muted|line|surface|accent)\)/.test(t) && !/--(text|muted|line|surface|accent)\s*:/.test(t)) ||
+  (!svg && !/#[\da-f]{3,8}\b|\b(rgb|hsl|oklch|oklab|lab|lch)a?\(|\b(color|background|fill|stroke)(-color)?\s*[:=]\s*(["']\s*)?[a-z]/i.test(t))
 const SVG_NS = 'http://www.w3.org/2000/svg', HTML_NS = 'http://www.w3.org/1999/xhtml'
 
 const known = (e: Element) => (e.namespaceURI === SVG_NS ? SVG : e.namespaceURI === HTML_NS ? HTML : null)?.has(e.localName) ?? false
 function fits(e: Element, a: Attr): boolean {
   const n = a.name.toLowerCase(), v = a.value.trim()
-  if (n === 'href' || n === 'xlink:href') return e.namespaceURI === SVG_NS && (v.startsWith('#') || (e.localName === 'image' && PICTURE.test(v)))
-  if (n === 'src') return e.localName === 'img' && PICTURE.test(v)
+  if (n === 'href' || n === 'xlink:href') return e.namespaceURI === SVG_NS && (v.startsWith('#') || (e.localName === 'image' && isPicture(v)))
+  if (n === 'src') return e.localName === 'img' && isPicture(v)
   if (n === 'type' && e.localName === 'input') return /^(checkbox|radio|range)$/i.test(v)
   return e.namespaceURI === SVG_NS ? !NOT_SVG.test(n) && !/^\s*(javascript|https?):/i.test(v) : NAMES.test(n)
 }
@@ -92,9 +98,9 @@ export function ready(text: string): Ready | { why: string } {
   if (!again.body.textContent!.trim() && !again.querySelector('svg :not(defs, title, desc), img, meter, progress, hr') && !css) return NOT('there is nothing in it')
   const written = css + body, svg = isSvg(body) && again.body.children.length === 1
   return {
-    body, css, title, svg, moves: /:(hover|checked|focus|active)\b/.test(css) || !!again.querySelector('details, input, [title], svg title') || !svg,
+    body, css, title, svg, moves: answersMouse(css) || !!again.querySelector('details, input, [title], svg title') || !svg,
     // Colours that were picked without looking at the app are picked for paper. Those stand on white, or dark words would be gone in the dark.
-    own: /currentcolor|light-dark\(|prefers-color-scheme/i.test(written) || (/var\(--(text|muted|line|surface|accent)\)/.test(written) && !/--(text|muted|line|surface|accent)\s*:/.test(written)) || (!svg && !/#[\da-f]{3,8}\b|\b(rgb|hsl|oklch|oklab|lab|lch)a?\(|\b(color|background|fill|stroke)(-color)?\s*[:=]\s*["']?\s*[a-z]/i.test(written)),
+    own: ownColours(written, svg),
   }
 }
 
