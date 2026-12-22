@@ -655,6 +655,12 @@ mod tests {
         );
         let before = alive();
         let ended = end_old(&runs, &here, None);
+        // It was asked to end by now, as `ended` says. Linux takes its environment away a moment before the program itself,
+        // so it can still be seen here.
+        let until = Instant::now() + Duration::from_secs(5);
+        while one(ids[1]).is_some() && Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         let after = alive();
         for id in ids {
             // Only those that are still the ones of this test, by the mark of this very run.

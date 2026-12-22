@@ -300,7 +300,7 @@ function Window({ close }: { close: () => void }) {
     return mine ? { key: 'file ' + path, lead, name, sub, go: 'Open', do: () => { openTab('files'); showFile(mine.id, path) }, alt: { t: 'Open in editor', do: () => void shell()?.openEditor({ task: mine.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file', { bad: true })) } }
       : { key: ':put file ' + path, lead, name, sub, go: 'Ask about it', do: put(`@${path} `) }
   }
-  const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={16} />, name: x.t, sub: x.where === 'Plugins' ? x.t === 'Plugins' ? undefined : 'Plugins' : x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go(x.plug ? { at: 'plugins', item: x.plug } : { at: 'settings', page: x.page }) })
+  const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={16} />, name: x.t, sub: x.where === 'Plugins' ? x.t === 'Plugins' ? undefined : 'Plugins' : x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go(x.page === 'plugins' ? { at: 'plugins', ...(x.plug && { item: x.plug }) } : { at: 'settings', page: x.page }) })
   const start: Hit = { key: ':start', lead: <Icon n="square-pen" z={16} />, name: `Start a task about ${q}`, go: 'Start a task', do: put(q) }
 
   const line = (s: SaidLine): Hit[] => {

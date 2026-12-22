@@ -178,6 +178,11 @@ impl Worker {
             && net::needs(&self.e, &self.task).is_some_and(|n| net::surely_none(&self.e, &n))
     }
 
+    /// Newer than what the last look said. That counts for a while, and the message would go after all.
+    pub(super) fn net_is_gone(&mut self) {
+        self.net.online = None;
+    }
+
     /// The agent had no internet either. What waits for that goes on waiting, and so do the messages that were sent
     /// meanwhile and that the agent didn't get. They don't come back to the box.
     pub(super) fn keeps_waiting(&mut self, p: &Problem) -> Vec<Id> {

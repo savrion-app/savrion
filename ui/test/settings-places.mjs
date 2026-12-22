@@ -44,7 +44,7 @@ await withEdge(async (p) => {
   for (const [word, line] of [['connections', 'Pictures with OpenAI'], ['mcp servers', 'Apps, skills and plugins of your agents']]) {
     if (!(await p.run(() => !!document.querySelector('.side .set-find input')))) { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await there('.side .set-find input') }
     await p.run(() => { const e = document.querySelector('.side .set-find input'); e.focus(); e.select() }); await p.type(word)
-    const f = `[...document.querySelectorAll('.set-page .ln.to')].find((b) => b.innerText.trim() === ${J(line)})`; await until(p, f, `“${word}” finds ${line}`); await p.run(`${f}.click()`); await until(p, `!document.querySelector('.set-page') && document.querySelector('.pl-in')`, 'Plugins')
+    const f = `[...document.querySelectorAll('.set-page .ln.to')].find((b) => b.innerText.trim() === ${J(line)})`; await until(p, f, `“${word}” finds ${line}`); await p.run(`${f}.click()`); await until(p, `!document.querySelector('.set-page') && document.querySelector('.pl-screen')`, 'Plugins'); assert.ok(await p.run(() => !!document.querySelector('aside[aria-label=Settings] .set-find input') && document.querySelector('.set-find input').value === ''), 'Settings stays, and the search is empty again')
   }
   console.log('ok the search finds every page by its old and its new name')
 

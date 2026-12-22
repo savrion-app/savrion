@@ -78,7 +78,7 @@ fn plain(text: &str) -> String {
 
 /// The part that is there with its links followed, and then the rest. None: something is there that can't be followed, such
 /// as a link to a file that doesn't exist yet.
-fn real(path: &Path) -> Option<PathBuf> {
+pub(crate) fn real(path: &Path) -> Option<PathBuf> {
     let (mut at, mut rest) = (path, vec![]);
     loop {
         if let Ok(found) = std::fs::canonicalize(at) {
@@ -89,6 +89,15 @@ fn real(path: &Path) -> Option<PathBuf> {
         }
         rest.push(at.file_name()?);
         at = at.parent()?;
+    }
+}
+
+/// The path that [`real`] gives, as people write it: without what Windows puts before it.
+pub(crate) fn written(real: &Path) -> String {
+    let text = real.to_string_lossy();
+    match text.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_string(),
     }
 }
 
@@ -437,11 +446,17 @@ fn names_it(data: &Path, text: &str) -> bool {
 
 /// Behind a link, or with a short name of Windows in it (`SOMEUS~1`), the folder has two names. Both count.
 fn says_it(data: &Path, text: &str) -> bool {
-    let text = plain(text);
-    let real = std::fs::canonicalize(data).unwrap_or_else(|_| data.into());
-    let real = real.to_string_lossy();
-    let real = plain(real.strip_prefix(r"\\?\").unwrap_or(&real));
-    says(&plain(&data.to_string_lossy()), &text) || says(&real, &text)
+    let (text, given) = (plain(text), plain(&data.to_string_lossy()));
+    let other = match real(data) {
+        Some(real) => plain(&written(&real)),
+        // Its other name can't be found out. Then every folder with the same last two names could be it.
+        None => {
+            let mut last = given.rsplitn(3, '/');
+            let (name, above) = (last.next(), last.next());
+            format!("{}/{}", above.unwrap_or_default(), name.unwrap_or_default())
+        }
+    };
+    says(&given, &text) || says(&other, &text)
 }
 
 fn says(whole: &str, text: &str) -> bool {
@@ -769,14 +784,26 @@ mod tests {
     #[test]
     fn a_command_can_name_the_folder_behind_a_link() {
         let tmp = tempfile::tempdir().unwrap();
-        let (real, link) = (tmp.path().join("kept"), tmp.path().join("Savrion"));
+        let top = std::fs::canonicalize(tmp.path()).unwrap();
+        let (real, link) = (top.join("kept"), top.join("Savrion"));
         std::fs::create_dir(&real).unwrap();
         std::os::unix::fs::symlink(&real, &link).unwrap();
         for folder in [&real, &link] {
             let line = format!("echo x > {}/allowed.json", folder.display());
             assert!(names_it(&link, &line), "{line}");
         }
-        assert!(!names_it(&link, &format!("ls {}", tmp.path().display())));
+        assert!(!names_it(&link, &format!("ls {}", top.display())));
+        // Before it's made it has a place too. When nobody can say where it is, the last two names are enough.
+        let new = link.join("new");
+        assert!(names_it(
+            &new,
+            &format!("echo x > {}/kept/new/rules.json", top.display())
+        ));
+        std::fs::remove_dir(&real).unwrap();
+        let above = top.file_name().unwrap().to_string_lossy();
+        let line = |name: &str| format!("echo x > /elsewhere/{above}/{name}/allowed.json");
+        assert!(names_it(&link, &line("Savrion")));
+        assert!(!names_it(&link, &line("other")));
     }
 
     #[cfg(windows)]
