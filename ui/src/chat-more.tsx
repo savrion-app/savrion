@@ -46,6 +46,9 @@ export function Busy({ task, chat }: { task: Task; chat: Chat }) {
   if (chat.rows.sums) return <div className="busy"><Mark s="work" /><span>{who} sums up older messages, to make room</span><small><Timer from={task.since} /></small></div>
   // The agent waits for its subagents, or has answered while they go on: the line about them says it.
   if (task.subagents > 0 && (l?.k === 'foot' || it?.k === 'helper')) return null
+  // The turn has ended, and the task says so a moment later: this line goes together with the steps, so the chat moves once.
+  // Not when a message of yours goes next: then the work goes on, and that message stays where it is.
+  if (l?.k === 'foot' && !chat.rows.turnFrom && task.state === 'working' && !task.queue.some((q) => !q.schedule && q.until == null)) return null
   const shown = (l?.k === 'say' && l.live) || (it && ((it.k === 'step' || it.k === 'helper') ? it.state === 'run' : it.k === 'think' && it.live))
   // What it last said it does. A step that runs has its own mark and its own time, so then it's only the words. It stays while the steps of it run, and goes when the turn ends. All of it is in the folded work.
   const said = task.agent === 'claude' ? noteOf(chat.rows.list) : null

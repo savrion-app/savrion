@@ -70,13 +70,13 @@ await withEdge(async (p) => {
 
   await part('the same words sent again stand in the queue, and the card stays', async () => {
     await chat('&refuseonce', 'Upgrade to Vite 8')
-    await until(p, () => document.querySelector('.q-all')?.innerText.includes('2 waiting'), 'two waiting')
+    await until(p, () => document.querySelectorAll('.waits').length === 2, 'two waiting')
     await send('Use pnpm, not npm')
     await until(p, () => document.querySelector('.ns')?.innerText.includes('The disk is full'), 'the card')
     await send('Use pnpm, not npm')
     await until(p, () => window.starts.length === 2, 'sent again')
     await wait(800)
-    assert.match(await p.run(() => document.querySelector('.queue')?.innerText ?? ''), /3 waiting/)
+    assert.equal(await p.run(() => document.querySelectorAll('.waits').length), 3)
     assert.ok(await p.run(() => !!document.querySelector('.ns')), 'the card stays')
   })
 

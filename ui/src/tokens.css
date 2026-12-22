@@ -6,6 +6,8 @@
 /* Colours. Neutrals, from the deepest ground up:
    --bg window and sidebar ground   --p pane   --r raised fill (boxes, groups)   --h hover and selected   --f control fill
    --l hairline   --l2 strong hairline   --t text   --s secondary text   --d quiet text   --q faint text and disabled.
+   --ic icons of a place or an action: as bright as the text, so a row starts with a clear sign. Icons in a list of facts are --s,
+   and an arrow that only says that something opens is --d.
    One violet accent: --ion for fills, rings and focus, --vio for accent text (the same hue, tuned to be read).
    --amf amber for warnings (Full access), --red for errors and stop-worthy things, --grn for done and added lines.
    --blu is kept only for the working mark and the terminal, which the sidebar shows; it is not a second accent.
@@ -13,7 +15,7 @@
 :root {
   color-scheme: dark; font-size: 6.25%;
   --bg: #0B0C0E; --p: #131416; --r: #1C1D20; --h: #1E2023; --f: #2B2D32; --me: #1A1B1E; --qa: #212327; --pop: #1E2023; --cmd: #0B0C0E; --boxc: #1C1D20; --boxs: none;
-  --l: #212327; --l2: #33363B; --t: #EDEEF0; --s: #A8ABB2; --d: #868A92; --q: #565A62;
+  --l: #212327; --l2: #33363B; --t: #EDEEF0; --s: #A8ABB2; --d: #868A92; --q: #565A62; --ic: var(--t);
   --blu: #6AA6FF; --grn: #4CC38A; --amf: #F0B429; --ama: #17130A; --red: #FF7B72; --vio: #B79CFF; --add: #192622; --del: #2B1E1F;
   --pri: #EDEEF0; --onp: #111214; --on: #0B0C0E; --scrim: rgba(4, 5, 6, .6); --sh: 0 8px 24px rgba(0, 0, 0, .32), 0 0 0 1px rgba(255, 255, 255, .04); --ion: #A996FF; --bar: #3A3D43; --barh: #5F636B; --chk: #62666E;
   --msh: var(--sh); --sans: Geist, 'Segoe UI', system-ui, sans-serif; --mono: 'Geist Mono', Consolas, monospace; --ease: cubic-bezier(.2, .8, .2, 1); --rad: 1;

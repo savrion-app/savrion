@@ -95,11 +95,14 @@ function draftMode(prior: Setting | undefined, next: Setting): Setting {
   if (prior === 'automatic' || next === 'automatic') return 'automatic'
   return next
 }
+/// You go on typing after what stood there.
+const atEnd = (e: HTMLTextAreaElement | null) => e?.setSelectionRange(e.value.length, e.value.length)
 /// Already the chat it becomes: your message, the working line and a box to say more in.
-export const Starting = ({ text, files, at, kind, follow }: { text: string; files: string[]; at: string; kind: AgentKind; follow: { write: (t: string) => void; begin: () => void; end: () => void } }) => <div className="chat" data-part="chat">
+/// `kept`: what you typed there before you looked elsewhere.
+export const Starting = ({ text, files, at, kind, kept, follow }: { text: string; files: string[]; at: string; kind: AgentKind; kept?: string; follow: { write: (t: string) => void; begin: () => void; end: () => void } }) => <div className="chat" data-part="chat">
   <div className="chat-mid loading"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={files} />{text}</div></div></div></div>
   <div className="dock"><div className="busy"><Mark s="work" /><span>Starting {agentName(kind)}</span><small><Timer from={at} /></small></div>
-    <div className="box waits"><textarea autoFocus dir="auto" aria-label="Follow-up draft" placeholder={`Say more while ${agentName(kind)} works`}
+    <div className="box waits"><textarea ref={atEnd} autoFocus dir="auto" defaultValue={kept} aria-label="Follow-up draft" placeholder={`Say more while ${agentName(kind)} works`}
       onChange={e => follow.write(e.currentTarget.value)}
       onCompositionStart={() => follow.begin()}
       onCompositionEnd={e => { follow.write(e.currentTarget.value); follow.end() }}
@@ -234,9 +237,9 @@ function StartForm({ reset }: { reset: () => void }) {
             }
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
             if (also) {
-              const args = { ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
+              const args = { ...(helper && { subagent_model: helper }), ...(send && { send }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
               const ok = await (await import('./two')).startTwo(args, { ...also, account: accounts.of(also.agent) ?? null }, hold, () => view() === v && v.at === 'new' && request === navigationRequest())
-              if (ok) { if (p) setUsual(p.id, once === p.id ? 'folder' : null); setSecond(null) }
+              if (ok === true) { if (p) setUsual(p.id, once === p.id ? 'folder' : null); setSecond(null) }
               return ok
             }
             const follow = !hold && scheduledVersion() === null ? followStart() : null

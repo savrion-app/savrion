@@ -9,6 +9,8 @@ await withEdge(async (p) => {
   const box = async (q) => { await p.open(`?${q}&still`); await until(p, 'document.documentElement.dataset.parts !== undefined', 'every screen read', 15000) }
   const by = async (s, t) => { const b = `[...document.querySelectorAll(${str(s)})].find((x) => x.innerText.trim().startsWith(${str(t)}))`; await until(p, b, `${s} "${t}"`); await p.run(`${b}.click()`) }
   const text = (s) => p.run((s) => [...document.querySelectorAll(s)].map((x) => x.innerText).join('\n'), s), there = (s) => until(p, `document.querySelector(${str(s)})`, s), has = (s) => p.run((s) => !!document.querySelector(s), s)
+  /// What is read after the page itself is drawn comes a moment later, and a busy computer makes that moment long.
+  const says = (s, re) => until(p, `${re}.test([...document.querySelectorAll(${str(s)})].map((x) => x.innerText).join('\\n'))`, `${s} says ${re}`)
   const top = (t) => by('.side > .nav', t), view = async (t) => { await top('Overview'); await by('.views button', t) }
   const settings = async (t) => { await by('.side-b .nav', 'Settings'); await by('.side-l .nav', t); await until(p, `document.querySelector('.set-page h1')?.innerText.trim() === ${str(t)}`, t); await until(p, `document.querySelector('.set-page .set-in')?.innerText.trim().length > 40`, t + ', with its words'); await wait(400) }
   const part = async (name, f) => { if (only && !name.includes(only)) return; await f(); console.log('ok ', name) }
@@ -24,37 +26,38 @@ await withEdge(async (p) => {
   })
   await part('issues: nothing open is one calm page', async () => {
     await box('empty'); await view('Issues'); await until(p, `/No open issues/.test(document.querySelector('main')?.innerText)`, 'nothing open'); assert.ok(!(await has('.iss'))); assert.doesNotMatch(await text('main'), /Newest first|New issue/, 'no project to write one in')
-    await box('full'); await view('Issues'); await there('.iss .gh-find'); assert.match(await text('.iss'), /Newest first/)
+    await box('full'); await view('Issues'); await there('.iss .gh-find'); await says('.iss', /Newest first/)
   })
   await part('models: only agents that are here, once one is ready', async () => {
     await box('full&justclaude'); await settings('Models'); await there('.mod-a'); assert.deepEqual(await p.run(() => [...document.querySelectorAll('.mod-a')].map((x) => x.getAttribute('aria-label'))), ['Claude Code'])
-    await box('full&codexout'); await settings('Models'); assert.match(await text('.mod-agents'), /Codex[\s\S]*Signed out/, 'signed out is here')
-    await box('empty&noagent'); await settings('Models'); assert.match(await text('.mod-agents'), /Install Codex/, 'with none ready both say how')
+    await box('full&codexout'); await settings('Models'); await says('.mod-agents', /Codex[\s\S]*Signed out/)
+    await box('empty&noagent'); await settings('Models'); await says('.mod-agents', /Install Codex/)
   })
   await part('general: copies only when there are any', async () => {
-    await box('empty'); await settings('General'); assert.match(await text('.set-general'), /Open files in/); assert.doesNotMatch(await text('.set-general'), /Copies of the code/)
-    await box('full'); await settings('General'); assert.match(await text('.set-general'), /Copies of the code\s+\d+ cop/)
+    await box('empty'); await settings('General'); await says('.set-general', /Open files in/); assert.doesNotMatch(await text('.set-general'), /Copies of the code/)
+    await box('full'); await settings('General'); await says('.set-general', /Copies of the code\s+\d+ cop/)
   })
   await part('project: about copies only when tasks work in one', async () => {
-    await box('full&justone&infolder'); await settings('tidepool'); assert.doesNotMatch(await text('.pro-page'), /Copies go to|Getting copies ready/)
+    await box('full&justone&infolder'); await settings('tidepool'); await there('.pro-page [role=radio]'); assert.doesNotMatch(await text('.pro-page'), /Copies go to|Getting copies ready/)
     await by('.pro-page [role=radio]', 'In a copy'); await until(p, `/Copies go to[\\s\\S]*Getting copies ready/.test(document.querySelector('.pro-page').innerText)`, 'both lines')
   })
   await part('review: a pull request only for a project on GitHub', async () => {
     for (const [q, on] of [['full', true], ['full&ghnone', false]]) {
-      await box(q); await view('Pull requests'); await wait(600); await top('New task'); await by('.nav.task', 'Fix double'); await there('.review footer, .review .bar'); await wait(300)
+      await box(q); await view('Pull requests'); if (on) await there('.title .gh-find'); else await says('.ov', /None of your projects is on GitHub/); await top('New task'); await by('.nav.task', 'Fix double'); await there('.review footer, .review .bar'); await wait(300)
       assert.equal(await p.run(() => [...document.querySelectorAll('.review .b')].some((b) => /^Pull request/.test(b.innerText.trim()))), on, q)
     }
   })
   await part('overview, limit: a plan that runs out only when your work leans on it', async () => {
-    await box('full&justone'); await top('Overview'); await there('.ov-need'); assert.doesNotMatch(await text('.ov'), /Codex is almost used up/); assert.match(await text('.side-b'), /Codex\s*91%/, 'the sidebar says it either way')
+    await box('full&justone'); await top('Overview'); await there('.ov-need'); await says('.side-b', /Codex\s*91%/); assert.doesNotMatch(await text('.ov'), /Codex is almost used up/, 'only the sidebar says it')
     await box('full'); await top('Overview'); await until(p, `/Codex is almost used up/.test(document.querySelector('.ov')?.innerText)`, 'a task uses Codex')
   })
   await part('more: Later only when something is put away', async () => {
     await box('full&justone'); await top('More'); await there('.menu .mi'); assert.doesNotMatch(await text('.menu'), /Later/)
-    await box('full&later'); await top('More'); await there('.menu .mi'); assert.match(await text('.menu'), /Later/)
+    await box('full&later'); await top('More'); await says('.menu', /Later/)
   })
   await part('usage: grouping and days come with the first use', async () => {
-    await box('empty'); await settings('Usage'); await until(p, `/What used it/.test(document.querySelector('.set-page').innerText)`, 'the list'); assert.ok(!(await has('[aria-label="Grouped by"]'))); assert.match(await text('[aria-label="What used it"]'), /Nothing yet/)
+    // While it's still adding up, the choices keep their place.
+    await box('empty'); await settings('Usage'); await says('[aria-label="What used it"]', /Nothing yet/); assert.ok(!(await has('[aria-label="Grouped by"]')))
     await box('full'); await settings('Usage'); await there('[aria-label="Grouped by"]')
   })
   await part('overview, first start: the buttons end in one line', async () => {

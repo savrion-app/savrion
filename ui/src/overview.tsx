@@ -7,7 +7,7 @@ import { type Choice, Composer, draftDestination, followStart, notThere } from '
 import { afterPlan, choseMode, lastChoice } from './first'
 import { TitleBar } from './frame'
 import { Planet } from './kit/planet'
-import { AgentLogo, ago, B, base, clock, count, cx, fileIcon, Icon, longestClock, Mark, Menu, type MenuItem, Meter, Pm, Ring, signOf } from './kit/kit'
+import { AgentLogo, ago, B, base, clock, count, cx, fileIcon, Icon, Mark, Menu, type MenuItem, Meter, Pm, Ring, signOf } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { Views } from './ghkit'
 import { part, piece } from './part'
@@ -25,7 +25,9 @@ import { LaterFold } from './later'
 import { agentName, agentPrefs, ask, autos, busy, keep, modelOf, needsYou, sAny, sAutos, shelved, Signal, useSignal, useWorld, world, startEffort } from './store'
 import { clashing, intoOf, markOf, mergeNow } from './tasks'
 import { taskItems } from './task-menu'
-import { keyOf, listTime } from './theme'
+import { keyOf, listTime, useSettings } from './theme'
+import { TimeInput } from './timeinput'
+import { longestClock } from './times'
 import { FromNowOn, MoreLines, useSeen, Wants } from './wants'
 import type { AgentKind, Id, Limit, Problem, Project, Question, Task, WorksIn } from './types'
 import { FolderPick, WorksPick } from './where'
@@ -141,8 +143,8 @@ function Answered({ t, keys, dots }: Inside) {
 type Open = (t: Task, x: number, y: number) => void
 const Name = ({ t, p }: { t: Task; p?: string }) => <><span className="ov-t" dir="auto" title={t.title}>{t.title}</span>{p && <small className="ov-p" title={p}>{p}</small>}</>
 /// See .ov-time::after: the column of times fits how this computer writes them.
-const clockWidth = { '--tm-a': JSON.stringify(longestClock[0]), '--tm-b': JSON.stringify(longestClock[1]) } as CSSProperties
-const Time = ({ at }: { at: string }) => <span className="ov-time" title={clock(at)}>{listTime(at)}</span>
+const clockWidth = () => { const [a, b] = longestClock().map((x) => JSON.stringify(x)); return { '--tm-a': a, '--tm-b': b } as CSSProperties }
+const Time = ({ at }: { at: string }) => useSettings() && <span className="ov-time" title={clock(at)}>{listTime(at)}</span>
 const right = (t: Task, menu: Open) => (e: React.MouseEvent) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); menu(t, e.clientX || r.left + 40, e.clientY || r.bottom) }
 /// Whose work it is and how much it changed, at the same place in every row, so that the eye can run down the list.
 const Meta = ({ t }: { t: Task }) => <span className="ov-meta"><AgentLogo a={t.agent} /><Pm a={t.lines.added} d={t.lines.removed} /></span>
@@ -282,7 +284,7 @@ function LimitActs({ a, l, acc }: { a: AgentKind; l: Limit; acc: Id }) {
         ...(back ? [{ t: `When the ${l.name.toLowerCase()} limit starts again`, r: clock(back), icon: 'refresh-cw' as const, do: () => put(null, l.name) }] : []),
         { t: 'In an hour', r: clock(new Date(Date.now() + 3.6e6).toISOString()), icon: 'clock' as const, do: () => put(new Date(Date.now() + 3.6e6).toISOString(), null) },
         { t: 'Tomorrow morning', r: clock(nextAt('09:00')), icon: 'sun' as const, do: () => put(nextAt('09:00'), null) },
-      ]} foot={<form className="ov-hold-at" onSubmit={(e) => { e.preventDefault(); if (at) put(nextAt(at), null) }}><label>At<input type="time" value={at} onChange={(e) => setAt(e.target.value)} /></label><B k="gho" h={26} off={!at} onClick={() => put(nextAt(at), null)}>Wait</B></form>} />}</span>}
+      ]} foot={<form className="ov-hold-at" onSubmit={(e) => { e.preventDefault(); if (at) put(nextAt(at), null) }}><label>At<TimeInput value={at} set={setAt} /></label><B k="gho" h={26} off={!at} onClick={() => put(nextAt(at), null)}>Wait</B></form>} />}</span>}
   </span>
 }
 /// The line of a plan that runs out. It follows every task, so a move that waits shows at once.
@@ -445,7 +447,7 @@ export function Overview() {
   </Fragment>
   return (
     <div className="ov" ref={box} data-part="chat">
-      <div className="ov-in" style={clockWidth}>
+      <div className="ov-in" style={clockWidth()}>
         <OfflineRow text="Agents need the internet to answer." />
         {!needs.length && !asks && reviewDue ? null : needs.length || asks || mem.only ? <Head title="Needs you" n={needs.length + asks} end={needs.length + asks ? 'waiting' : undefined} k=":needs" /> : <Calm n={prog.length} />}
         {pairs.length > 0 && <Suspense fallback={null}><Pairs only={mem.only} /></Suspense>}
@@ -514,7 +516,7 @@ export function OverviewBar() {
     <TitleBar right={<>
       {small && <><B k="gho" icon="square-pen" lab={`New task, ${keyOf('new')}`} onClick={() => go({ at: 'new' })} /><B k="gho" icon="search" lab={`Search, ${keyOf('search')}`} onClick={openSearch} /></>}
       {some && <span className="drop down ov-filter"><B k="gho" className="only" lab="Filter, F" aria-haspopup="menu" aria-expanded={open} data-opens={open ? 'on' : undefined} onClick={() => setOpen(!open)}><OwnIcon n="filter" /></B>
-        {open && <Menu className="end projects" label="Filter" close={() => setOpen(false)} items={[{ t: chats ? 'Everything' : 'All projects', icon: 'layers', radio: true, on: !mem.only, r: live(), do: () => put({ only: null }) }, null, ...byUse(w.projects).map((x): MenuItem => ({ t: x.name, icon: 'folder-git-2', radio: true, on: x === p, r: live(x.id) || '', do: () => put({ only: x.id }) })), ...(chats ? [{ t: 'Chats', icon: 'message-square', radio: true, on: mem.only === CHATS, r: live(CHATS) || '', do: () => put({ only: CHATS }) } as const] : [])]} />}</span>}
+        {open && <Menu className="end projects" label="Filter" close={() => setOpen(false)} items={[{ t: chats ? 'Everything' : 'All projects', icon: 'layers', radio: true, on: !mem.only, r: live(), do: () => put({ only: null }) }, null, ...byUse(w.projects).map((x): MenuItem => ({ t: x.name, icon: 'folder', radio: true, on: x === p, r: live(x.id) || '', do: () => put({ only: x.id }) })), ...(chats ? [{ t: 'Chats', icon: 'message-square', radio: true, on: mem.only === CHATS, r: live(CHATS) || '', do: () => put({ only: CHATS }) } as const] : [])]} />}</span>}
       {on.length > 0 ? Each({ icon: 'pause', lab: on.length === 1 ? 'Stop all: the task that works now' : `Stop all: ${on.length} tasks that work now`, text: 'Stop all', do: () => { put({ stopped: new Set(on.map((t) => t.id)) }); each(on, 'task.stop') } })
         : halted.length > 0 && Each({ icon: 'play', lab: `Continue all: the ${count(halted.length, 'task')} you stopped here`, text: 'Continue all', do: () => { put({ stopped: new Set() }); each(halted, 'task.continue') } })}
     </>}>

@@ -30,19 +30,11 @@ await withEdge(async (p) => {
 
   for (const [theme, w] of looks) {
     const o = { theme, w }
-    await part(`${look || theme} the waiting messages fold into one row`, async () => {
-      await open('', 'Upgrade to Vite 8', o)
-      await until(p, `document.querySelector('.q-all')`, 'one row')
-      const row = await p.run(() => { const q = document.querySelector('.queue'); return { text: q.innerText.replace(/\s+/g, ' ').trim(), h: q.getBoundingClientRect().height, rows: q.querySelectorAll('[data-q]').length } })
-      assert.match(row.text, /^2 waiting Use port 8080/); assert.ok(row.h <= 40, `${row.h} px high`); assert.equal(row.rows, 0)
-      await shot('queue-folded')
-      await click('.q-all', '2 waiting'); await until(p, `document.querySelectorAll('.queue [data-q]').length === 2`, 'both open'); await until(p, `!document.querySelector('.q-pop')?.getAnimations().some((a) => a.playState === 'running')`, 'the list stands still')
-      assert.match(await p.run(() => document.querySelector('.queue').innerText), /After this step[\s\S]*When it’s done/)
-      await shot('queue-open')
-      // Folding again, and it stays as you left it when the chat comes back.
-      await click('.q-fold', 'Fold'); await until(p, `document.querySelector('.q-all[aria-expanded=false]') && !document.querySelector('.queue [data-q]')`, 'folded again')
-      await p.run(() => document.querySelector('.q-all').focus()); await p.key('Enter'); await until(p, `document.querySelectorAll('.queue [data-q]').length === 2`, 'by keyboard'); await until(p, `!document.querySelector('.q-pop')?.getAnimations().some((a) => a.playState === 'running')`, 'the list stands still')
-      await click('.q-fold', 'Fold'); await until(p, `document.querySelector('.q-all[aria-expanded=false]') && !document.querySelector('.queue [data-q]')`, 'folded')
+    await part(`${look || theme} waiting messages stand on your side, at the end of the chat`, async () => {
+      await open('', 'Upgrade to Vite 8', o); await until(p, `document.querySelectorAll('[data-chat] .waits').length === 2`, 'both')
+      assert.deepEqual(await p.run(() => [...document.querySelectorAll('.waits')].map((q) => [q.querySelector('.q-when').innerText.trim(), q.querySelector('.bubble').innerText.slice(0, 13), !!q.querySelector('[aria-label=Cancel]')])), [['After this step', 'Use port 8080', true], ['When it’s done', 'Then check ev', true]])
+      assert.equal(await p.run(() => document.querySelector('.latest')), null, 'no line while they are in view')
+      await shot('queue')
     })
     await part(`${look} Latest stands in a strip above the box`, async () => {
       // A long chat, read halfway up while Claude works on another task.

@@ -73,6 +73,8 @@ export function openReset(agent: AgentKind, account: Id) {
   root.render(<Ask agent={agent} account={account} close={close} />)
 }
 
+/// Codex can answer at once. This long you see that it's being used, so that you notice that your press did it.
+const SEEN = 700
 type Now = { is: 'looks' } | { is: 'none'; used: boolean } | { is: 'asks'; offer: ResetOffer } | { is: 'uses'; offer: ResetOffer }
   | { is: 'over'; end: ResetEnd; limits: Limit[]; left: number | null; tasks: number } | { is: 'wrong'; p: Problem }
 
@@ -104,11 +106,11 @@ function Ask({ agent, account, close }: { agent: AgentKind; account: Id; close: 
   const use = (offer: ResetOffer) => {
     if (once.current || performance.now() - since.current < GUARD) return
     once.current = true; set({ is: 'uses', offer })
-    const over = (n: Extract<Now, { is: 'over' | 'wrong' }>) => {
+    const began = performance.now(), over = (n: Extract<Now, { is: 'over' | 'wrong' }>) => void setTimeout(() => {
       once.current = false; show(n)
       const t = n.is === 'wrong' ? n.p.text : ends[n.end][0]
       if (there.current) speak(t); else say(`${name}: ${t}`)
-    }
+    }, SEEN - (performance.now() - began))
     ask({ cmd: 'reset.use', args: { agent, account, key: offer.key } }).then((r) => { if (r.is === 'reset_used') over({ ...r, is: 'over' }) },
       // The engine went away with the question. What it had asked for is kept, so trying again asks for the same one.
       (p: Problem) => over(unanswered(p) ? { is: 'over', end: 'unsure', limits: [], left: null, tasks: 0 } : { is: 'wrong', p }))
@@ -135,6 +137,6 @@ function Ask({ agent, account, close }: { agent: AgentKind; account: Id; close: 
     {offer.again ? <p>We don’t know yet if this reset was used. Trying again asks for the same one, so it can’t use a second one.</p>
       : <p>{offer.reset.about ? `${offer.reset.about.replace(/[.\s]*$/, '')}. ` : ''}Your {who} limits start again now. {offer.count > 1 ? `You have ${offer.count} saved resets, and ${by ? `this uses the one to use by ${by}` : 'this uses one'}. After this, ${left} ${left === 1 ? 'is' : 'are'} left.` : `This is your only saved reset${by ? `, to use by ${by}` : ''}. After this, none is left.`}</p>}
     {!offer.again && most < 50 && <p className="rs-n"><Icon n="clock" z={16} /><span>{most < 1 ? 'Nothing is used yet' : `Your fullest limit is at ${Math.round(most)}%`}. If you wait, you keep this reset for when you need it.</span></p>}
-    <p><b>This can’t be undone.</b></p></>,
+    {uses ? <p role="status" className="rs-s"><Mark s="work" />Using your reset</p> : <p><b>This can’t be undone.</b></p>}</>,
   <><B data-first h={32} onClick={close}>{uses ? 'Close' : 'Cancel'}</B><B k="pri" h={32} off={uses} aria-busy={uses || undefined} onClick={() => use(offer)}>{uses ? 'Using it' : offer.again ? 'Try again' : 'Use the reset'}</B></>)
 }

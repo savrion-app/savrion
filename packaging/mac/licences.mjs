@@ -56,6 +56,7 @@ const objc2 = new Map([
   ['objc2-io-surface 0.3.2 Zlib OR Apache-2.0 OR MIT', '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b'],
   ['objc2-quartz-core 0.3.2 Zlib OR Apache-2.0 OR MIT', '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b'],
   ['objc2-uniform-type-identifiers 0.3.2 Zlib OR Apache-2.0 OR MIT', '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b'],
+  ['objc2-user-notifications 0.3.2 Zlib OR Apache-2.0 OR MIT', '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b'],
   ['objc2-web-kit 0.3.2 Zlib OR Apache-2.0 OR MIT', '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b'],
 ])
 

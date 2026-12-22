@@ -279,22 +279,22 @@ function Window({ close }: { close: () => void }) {
   const put = (text: string) => () => { const problem = write(text); if (problem) warn(problem); else close() }
   const beside = (t: Task) => v.at === 'chat' && open && open.id !== t.id && !t.deleted && fits() >= 2 ? { t: 'Open beside', do: () => void import('./beside').then((m) => m.place(t.id)) } : undefined
   const task = (t: Task, end?: string): Hit => t.deleted ? {
-    key: t.id, lead: <span className="dim"><Icon n="trash" z={15} /></span>, name: t.title, sub: `${placeName(t)}, ${says(t)}`, end, go: 'Bring back',
+    key: t.id, lead: <span className="dim"><Icon n="trash" z={16} /></span>, name: t.title, sub: `${placeName(t)}, ${says(t)}`, end, go: 'Bring back',
     do: () => void bringBack([t]).then((ok) => { const now = world.tasks.get(t.id); if (ok && now) { say(`“${short(t.title)}” is back`); go({ at: 'chat', task: t.id }) } }),
   } : ({ key: t.id, lead: <Mark s={signOf(t.state)} />, name: t.title, sub: `${placeName(t)}, ${says(t)}`, end, go: 'Open', do: () => openTask(t), alt: beside(t), ask: t.question ? { t, q: t.question } : undefined })
-  const action = (a: Action): Hit => ({ key: a.t, lead: a.icon === 'overview' ? <OwnIcon n="overview" z={15} /> : <Icon n={a.icon} z={15} />, name: a.t, end: a.keys, go: 'Do it', do: a.do })
-  const command = (c: Cmd): Hit => ({ key: (c.writes ? ':put ' : 'cmd ') + c.t, lead: <Icon n={c.icon} z={15} />, name: c.t, sub: c.sub, go: c.writes ? 'Put in a new task' : 'Do it', do: c.writes ? put(c.writes) : c.do ?? (() => {}) })
+  const action = (a: Action): Hit => ({ key: a.t, lead: a.icon === 'overview' ? <OwnIcon n="overview" z={16} /> : <Icon n={a.icon} z={16} />, name: a.t, end: a.keys, go: 'Do it', do: a.do })
+  const command = (c: Cmd): Hit => ({ key: (c.writes ? ':put ' : 'cmd ') + c.t, lead: <Icon n={c.icon} z={16} />, name: c.t, sub: c.sub, go: c.writes ? 'Put in a new task' : 'Do it', do: c.writes ? put(c.writes) : c.do ?? (() => {}) })
   const file = (path: string): Hit => {
-    const i = path.lastIndexOf('/'), name = path.slice(i + 1), sub = i > 0 ? path.slice(0, i) : p!.name, lead = <Icon n={/\.(md|txt)$/i.test(name) ? 'file-text' : 'file-code'} z={15} />
+    const i = path.lastIndexOf('/'), name = path.slice(i + 1), sub = i > 0 ? path.slice(0, i) : p!.name, lead = <Icon n={/\.(md|txt)$/i.test(name) ? 'file-text' : 'file-code'} z={16} />
     return mine ? { key: 'file ' + path, lead, name, sub, go: 'Open', do: () => { openTab('files'); showFile(mine.id, path) }, alt: { t: 'Open in editor', do: () => void shell()?.openEditor({ task: mine.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file', { bad: true })) } }
       : { key: ':put file ' + path, lead, name, sub, go: 'Ask about it', do: put(`@${path} `) }
   }
-  const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={15} />, name: x.t, sub: x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go({ at: 'settings', page: x.page }) })
-  const start: Hit = { key: ':start', lead: <Icon n="square-pen" z={15} />, name: `Start a task about ${q}`, go: 'Start a task', do: put(q) }
+  const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={16} />, name: x.t, sub: x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go({ at: 'settings', page: x.page }) })
+  const start: Hit = { key: ':start', lead: <Icon n="square-pen" z={16} />, name: `Start a task about ${q}`, go: 'Start a task', do: put(q) }
 
   const line = (s: SaidLine): Hit[] => {
     const t = world.tasks.get(s.task)
-    return !t || t.deleted ? [] : [{ key: `${s.chat} ${s.seq}`, lead: <span className="dim"><Icon n="message-square" z={15} /></span>, said: true, name: near(s.text, q), sub: `${s.mine ? 'You' : agentName(t.agent)} in ${t.title}`, end: clock(s.at), go: 'Open there', do: () => { spot.go(t.id, s.seq); go({ at: 'chat', task: t.id }) }, alt: beside(t) && { t: 'Open beside', do: () => { spot.go(t.id, s.seq); beside(t)!.do() } } }]
+    return !t || t.deleted ? [] : [{ key: `${s.chat} ${s.seq}`, lead: <span className="dim"><Icon n="message-square" z={16} /></span>, said: true, name: near(s.text, q), sub: `${s.mine ? 'You' : agentName(t.agent)} in ${t.title}`, end: clock(s.at), go: 'Open there', do: () => { spot.go(t.id, s.seq); go({ at: 'chat', task: t.id }) }, alt: beside(t) && { t: 'Open beside', do: () => { spot.go(t.id, s.seq); beside(t)!.do() } } }]
   }
   const groups: Group[] = []
   let none = false
@@ -308,7 +308,7 @@ function Window({ close }: { close: () => void }) {
     const ps = new Finder<Project>(); ps.list = [...world.projects.values()].map((x) => ps.entry(x, x.name, x.folder, x.used))
     const as = new Finder<Action>(); as.list = actions().map((a) => as.entry(a, a.t, a.also ?? ''))
     const cs = new Finder<Cmd>(); cs.list = commands(p, mine).map((c) => cs.entry(c, c.t, `${c.sub} ${c.also}`))
-    const project = (x: Project): Hit => ({ key: x.id, lead: <Icon n="folder-git-2" z={15} />, name: x.name, sub: `${count(x.tasks, 'task')}, ${x.folder}`, go: 'New task here', do: () => go({ at: 'new', project: x.id }) })
+    const project = (x: Project): Hit => ({ key: x.id, lead: <Icon n="folder" z={16} />, name: x.name, sub: `${count(x.tasks, 'task')}, ${x.folder}`, go: 'New task here', do: () => go({ at: 'new', project: x.id }) })
     const ts = taskFinder(), most = every === q ? 60 : 6, lines = heard.said.flatMap(line), real = heard.waits || lines.length > 0 || files.paths.length > 0
     // A file whose path has all the words comes right after the tasks. One the engine only found by a few letters here and there
     // comes after the settings, so that “theme” finds the setting Theme first.

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { AgentLogo } from './kit/kit'
+import { longestClock, shortDay } from './times'
 import type { Seen } from './accounts'
 import { at, panelsOf, story, type Line, type Panel } from './burn'
 import { Seg } from './setkit'
@@ -11,7 +12,6 @@ import { useUsageNow } from './usage'
 /// Hover or the arrow keys give the numbers of a moment; the table has all of them.
 
 const HOUR = 3_600_000
-const dayOnly = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
 const colour = (l: Line) => (l.slot < 5 ? `var(--u${l.slot + 1})` : 'var(--s)')
 const all = (l: Line) => [...l.seen, ...l.ahead.slice(1)]
 const pct = (v: number) => `${Math.round(v)}%`
@@ -58,9 +58,9 @@ export function UsageGraph({ plans, history }: { plans: Seen[]; history: UsageLi
       if (!p.lines.length) return <p className="burn-no lone" key={p.kind}><AgentLogo a={p.kind} z={16} />{blind}</p>
       // What one account says stands in its row above. Here only what the graph adds: that it is too early (only when no way ahead is
       // drawn), or how several accounts go on after each other.
-      const said = early && dashed ? '' : p.lines.length > 1 || early ? story(p) : ''
+      const rough = p.lines.some((l) => l.rough), said = early && dashed ? '' : p.lines.length > 1 || early || rough ? story(p) : ''
       return <div className="burn-p" key={p.kind}>
-        <div className={p.lines.length > 1 ? 'burn-h many' : 'burn-h'}><p><AgentLogo a={p.kind} z={16} /><b>{agentName(p.kind)}</b>{said && <span title={p.end.is === 'unknown' ? 'Savrion tells the pace after 10 minutes and a few percent of use in this window' : undefined}>{said}</span>}</p>
+        <div className={p.lines.length > 1 ? 'burn-h many' : 'burn-h'}><p><AgentLogo a={p.kind} z={16} /><b>{agentName(p.kind)}</b>{said && <span title={rough ? 'From the average of this window. It gets better after 10 minutes of use' : p.end.is === 'unknown' ? 'Savrion tells the pace after 10 minutes and a few percent of use in this window' : undefined}>{said}</span>}</p>
           {view === 'graph' && (i === 0 || p.lines.length > 1) && <div className="burn-k" aria-hidden>
             {p.lines.length > 1 && p.lines.map((l) => <span key={l.key}><i style={{ background: colour(l) }} />{l.who}</span>)}
             {i === 0 && <>{panels.some((x) => x.lines.some((l) => l.ahead.length)) && <span><i className="dash" />At this pace</span>}<span><i className="tick" />Starts again</span></>}</div>}</div>
@@ -105,13 +105,13 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
   const rows = Math.max(1, taken.filter((r) => r.length).length), plotH = small ? 108 : 128, top = lane * rows + 8, base = top + plotH, h = base + lane + 6
   const y = (v: number) => top + plotH * (1 - Math.min(100, Math.max(0, v)) / 100)
   // Under the plot: Now, then the time each window starts again (under its dashed line), then whole hours where they fit.
-  const hourPx = (w - padL - padR) / ((to - from) / HOUR), every = [1, 2, 3, 4, 6].find((n) => n * hourPx >= widthOf('00:00', font, px) + 18) ?? 6
+  const hourPx = (w - padL - padR) / ((to - from) / HOUR), every = [1, 2, 3, 4, 6].find((n) => n * hourPx >= widthOf(longestClock()[0], font, px) + 18) ?? 6
   // Labels are measured where they are drawn, pulled in from the edges, so two never touch.
   const spot = (t: number, text: string) => { const half = widthOf(text, font, px) / 2; return Math.max(half, Math.min(x(t), w - half)) }
   const under: { t: number; text: string; is: 'now' | 'reset' | 'hour' }[] = [], free = (t: number, text: string) => { const half = widthOf(text, font, px) / 2 + 18; return under.every((u) => Math.abs(spot(u.t, u.text) - spot(t, text)) >= half + widthOf(u.text, font, px) / 2) }
   under.push({ t: now, text: 'Now', is: 'now' })
   for (const r of [...new Set(p.lines.map((l) => l.reset))].filter((t) => t <= to).sort((a, b) => a - b)) if (free(r, at(r))) under.push({ t: r, text: at(r), is: 'reset' })
-  if (to - from > 48 * HOUR) { for (const d = new Date(new Date(from).setHours(24, 0, 0, 0)); +d <= to; d.setDate(d.getDate() + 1)) if (free(+d, dayOnly.format(d))) under.push({ t: +d, text: dayOnly.format(d), is: 'hour' }) }
+  if (to - from > 48 * HOUR) { for (const d = new Date(new Date(from).setHours(24, 0, 0, 0)); +d <= to; d.setDate(d.getDate() + 1)) if (free(+d, shortDay(d))) under.push({ t: +d, text: shortDay(d), is: 'hour' }) }
   else for (let t = Math.ceil(from / HOUR) * HOUR; t <= to; t += HOUR) if (new Date(t).getHours() % every === 0 && free(t, at(t))) under.push({ t, text: at(t), is: 'hour' })
   const near = (e: PointerEvent<SVGRectElement>) => {
     const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left + padL
@@ -139,6 +139,8 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
       <line className="now" x1={x(now)} x2={x(now)} y1={top} y2={base} />
       {p.lines.filter((l) => l.reset <= to).map((l) => { return <line key={l.key} className="reset" x1={x(l.reset)} x2={x(l.reset)} y1={top} y2={base} /> })}
       {p.lines.map((l) => <g key={l.key} style={{ color: colour(l) }}>
+        {/* The way ahead has a soft ground, so it stands out. With more accounts the grounds would cover each other. */}
+        {one && l.ahead.length > 1 && <path className="ground" d={`${path(l.ahead)} L${x(l.ahead.at(-1)!.t).toFixed(1)} ${base} L${x(now).toFixed(1)} ${base} Z`} />}
         <path className="seen" d={path(l.seen)} />
         {l.ahead.length > 1 && <path className="ahead" d={path(l.ahead)} />}
         <circle className="dot" cx={x(now)} cy={y(l.used)} r={4} />

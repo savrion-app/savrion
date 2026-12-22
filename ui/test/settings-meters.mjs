@@ -5,6 +5,8 @@ import { withEdge, until, wait } from './edge.mjs'
 
 await withEdge(async p => {
   const see = q => until(p, q, q)
+  // American times are the longest ("12:24 AM"), so what fits with them fits everywhere.
+  await p.locale('en-US')
   await p.size(1440, 900)
   await p.open('?full&still&forecast')
   await see('document.querySelector(".side-b .nav")')

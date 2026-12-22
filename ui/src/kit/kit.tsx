@@ -8,9 +8,12 @@ export { Card, Over, Ring } from './more'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 
+/// How thick the lines of an icon are, on its grid of 24. On the screen they look the same at every size: 1.5 px at 18, 1.35 at 14.
+/// A tiny arrow only says that something opens, so it stays thinner.
+export const lineOf = (z: number, n = '') => (z < 15 && /^(chevron|arrow)/.test(n) ? 2 : Math.round((19.8 / z + 0.9) * 100) / 100)
 export const Icon = ({ n, z = 16, className, label, s }: { n: IconName; z?: number; className?: string; label?: string; s?: Sign }) => (
   <svg data-s={s} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className={cx('i', className)} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: icons[n] }} />
+    strokeWidth={lineOf(z, n)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: icons[n] }} />
 )
 let brands: typeof import('../agent-brands').brands | null = null, loading = false
 const sBrands = new Signal()
@@ -138,12 +141,7 @@ export function Dialog({ close, label, children, className }: { close: () => voi
   return <div className="scrim"><div ref={box} className={cx('dialog', className)} role="dialog" aria-modal aria-label={label} tabIndex={-1}>{children}</div></div>
 }
 
-const hm = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
-const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
-/// The longest time and day this computer writes, such as 02:59 AM and 30 Sept. For a column that has to fit every one of them.
-export const longestClock = [[0, 12].map((h) => hm.format(new Date(2000, 0, 1, h, 59))), [...Array(12).keys()].map((m) => day.format(new Date(2000, m, 28)))]
-  .map((l) => l.reduce((a, b) => (b.length > a.length ? b : a)))
-export const clock = (at: string) => { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? hm.format(d) : `${day.format(d)}, ${hm.format(d)}` }
+export { clock } from '../times'
 export function took(ms: number) {
   const s = Math.max(1, Math.round(ms / 1000)), m = Math.floor(s / 60)
   return s < 60 ? `${s}s` : m < 60 ? `${m}m${s % 60 ? ` ${s % 60}s` : ''}` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`

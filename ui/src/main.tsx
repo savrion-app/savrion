@@ -5,7 +5,7 @@ import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HaltCard, NextStep, PlanRow, QuestionCard } from './ask'
 import { Said } from './quotes'
-import { Busy, ChatView, colours, History, Panel, Queue, Todo } from './chat-parts'
+import { Busy, ChatView, colours, History, Panel, Todo } from './chat-parts'
 import { hearPages } from './browse'
 import { ChecksHost } from './checks-open'
 import { SetupHost } from './setup-open'
@@ -17,7 +17,7 @@ import './codebox.css'
 import { readLists } from './composer'
 import { Speak, TaskTitle, TitleBar, Toast } from './frame'
 import { useKeys } from './keys'
-import { connect, watchWindows } from './link'
+import { connect, type Link, watchWindows } from './link'
 // Its styles are needed for the first picture; the movement itself comes a moment later, in a file of its own.
 import './where.css'
 import './motion.css'
@@ -32,7 +32,7 @@ import { Safe } from './safe'
 import { ProjectFilter, projectMenu, Sidebar } from './side'
 import { keep, mine, recall, Signal, sTrouble, sWorld, trouble, use, useSignal, world } from './store'
 import type { BackingUp } from './backing-up'
-import { begin, useSettings } from './theme'
+import { begin, toldHours, useSettings } from './theme'
 import { cols, go, leave, narrow, reopen, row, say, screens, ui, useUi, useView, view } from './ui'
 
 // Only what the first screen needs is in the first file. The other screens come in files of their own, read as soon as the window is idle,
@@ -49,7 +49,7 @@ const LaterBox = part(() => import('./later').then((m) => m.default))
 function Shelf() { useSignal(laterBox.s); return laterBox.of ? <Suspense fallback={null}><LaterBox key={laterBox.of.join()} /></Suspense> : null }
 const FindInChat = ({ id }: { id: string }) => <Suspense fallback={null}><FindLater id={id} /></Suspense>, RightClick = () => <Suspense fallback={null}><MenusLater /></Suspense>, Shortcuts = () => <Suspense fallback={null}><KeysLater /></Suspense>
 // Pieces of a chat that not every chat shows. They are read with the rest, and a chat that opens before that waits for them.
-const pieces = [ChatView, TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Queue, Todo, Busy]
+const pieces = [ChatView, TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Todo, Busy]
 // A chat is what people open first, so its files come before the other screens.
 const warmChat = () => { for (const p of [{ wait: History.read }, ...pieces]) p.wait()?.catch(() => {}) }
 // `data-parts` tells the tests that every screen can be drawn at once.
@@ -117,6 +117,8 @@ try { recall(); reopen() } catch (e) { console.warn(e) }
 afterStart(document.getElementById('root')!, () => view().at === 'new', preload,
   mine ? undefined : () => void import('./appicon').then((m) => m.follow()), warmChat)
 requestIdleCallback(() => void import('./motion').then((m) => m.beginMotion()), { timeout: 1000 })
+/// The clock setting of this computer can change while Savrion is open.
+function followClock(l: Link) { const ask = () => void l.clockHours?.().then(toldHours, () => {}); ask(); addEventListener('focus', ask) }
 async function draw() {
   // Messages that wait for their agent go on waiting.
   if (!mine && keep.get('early', null)) await import('./early').catch(() => {})
@@ -131,4 +133,4 @@ const first = view().at === 'chat' ? Promise.all([screens.wait?.(view()), Histor
 // md.tsx needs its reader the moment it is there, so that an answer isn't shown as plain paragraphs first.
 void import('./reader').catch(() => {})
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
-void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })
+void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); followClock(l); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })

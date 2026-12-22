@@ -121,7 +121,7 @@ const kindsTaught: [PlugKind, 'book-open' | 'plug' | 'package', string][] = [
 ]
 function Empty({ act }: { act: Act }) {
   return <div className="pl-empty">
-    <div className="pl-orb" aria-hidden><Icon n="component" z={26} /></div>
+    <div className="pl-orb" aria-hidden><Icon n="blocks" z={26} /></div>
     <h2>Give your agents more to work with</h2>
     <p>Claude Code and Codex have no skills, MCP servers or plugins on this computer yet. Whatever they get shows up here, with a switch for each.</p>
     <div className="pl-teach">{kindsTaught.map(([k, icon, t]) => <div key={k}><span className="pl-ti"><Icon n={icon} z={18} /></span><b>{m.kindWord[k][1]}</b><p>{t}</p></div>)}</div>
@@ -404,7 +404,7 @@ export function Plugins({ item }: { item?: string }) {
       { t: 'Copy the name', icon: 'copy', do: () => copy(x.name) },
       ...(x.added ? [null, { t: 'Remove', icon: 'trash', red: true, do: () => act.remove(x) } as const] : [])]
   }
-  const scopeButton = <span className="drop down"><B k="gho" aria-label={`Where the switches count: ${project ? where : 'Everywhere'}`} aria-haspopup="menu" aria-expanded={scope} data-opens={scope ? 'on' : undefined} icon={project ? 'folder-git-2' : 'layers'} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setScope(!scope)}><span className="pl-w" title={where}>{project ? where : 'Everywhere'}</span></B>
+  const scopeButton = <span className="drop down"><B k="gho" aria-label={`Where the switches count: ${project ? where : 'Everywhere'}`} aria-haspopup="menu" aria-expanded={scope} data-opens={scope ? 'on' : undefined} icon={project ? 'folder' : 'layers'} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setScope(!scope)}><span className="pl-w" title={where}>{project ? where : 'Everywhere'}</span></B>
     {scope && <Menu className="end" label="Where the switches count" close={() => setScope(false)} items={[{ t: 'Everywhere', sub: 'Every project that says nothing else', radio: true, on: !project, do: () => setAt(null) }, null, ...projects.map((p) => ({ t: shownName(p.name), radio: true, on: p.id === project, do: () => setAt(p.id) }))]} />}</span>
   const title = item ? <nav className="pl-crumb" aria-label="Where you are"><button type="button" title="Plugins" onClick={back}>Plugins</button><Icon n="chevron-right" z={14} className="dim" /><h1 title={it ? shownName(it.name) : ''}>{it ? shownName(it.name) : ''}</h1></nav> : <h1 title="Plugins">Plugins</h1>
 

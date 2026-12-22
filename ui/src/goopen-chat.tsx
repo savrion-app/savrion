@@ -11,7 +11,7 @@ import { branch, going, placed, setGoesOn } from './goopen'
 
 type Me = Extract<Row, { k: 'me' }>
 /// A message that the agent has. One that waits, or that was sent this moment, can simply be changed.
-export const canGoBack = (t: Task | undefined, r: Me) => !!t && !t.deleted && t.state !== 'merging' && r.key.startsWith('m:')
+export const canGoBack = (t: Task | undefined, r: Me) => !!t && !t.deleted && t.state !== 'merging' && r.seq !== undefined
 export const goBack = (t: Task, r: Me) => going.set({ is: 'back', task: t.id, message: r.id, text: r.text, files: r.files })
 
 /// Puts a part back that you went back from.

@@ -4,19 +4,27 @@
 
 The beta installer lacks a Windows publisher signature. Windows can’t verify who made it. Leave Windows protections on and cancel if you’re unsure.
 
-Get `Savrion-0.1.0-setup.exe` from the [official 0.1.0 release](https://github.com/savrion-app/savrion/releases/tag/v0.1.0). To check your copy, compare its SHA-256 with the `sha256` value in [windows-x64.txt](https://github.com/savrion-app/savrion/releases/download/v0.1.0/windows-x64.txt). If they differ, don’t run it. Savrion’s automatic update checks don’t cover the first installer you download yourself.
+Get `Savrion-0.1.1-setup.exe` from the [official 0.1.1 release](https://github.com/savrion-app/savrion/releases/tag/v0.1.1). To check your copy, open PowerShell in your download folder and run `Get-FileHash .\Savrion-0.1.1-setup.exe`. Compare the result with the `sha256` value in [windows-x64.txt](https://github.com/savrion-app/savrion/releases/download/v0.1.1/windows-x64.txt). If they differ, don’t run it. Savrion’s automatic update checks don’t cover the first installer you download yourself.
 
 ### Which systems work?
 
-This beta needs Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. If setup reports missing WebView2, use the Microsoft page it offers to get the runtime. Mac and Linux are in preview: see [Install](../../README.md#install).
+- **Windows (beta):** Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. If setup reports missing WebView2, use the Microsoft page it offers to get the runtime.
+- **Mac (preview):** macOS 11 or newer, Apple Silicon or Intel. The app isn’t signed by a registered Apple developer.
+- **Linux (preview):** x64 with glibc 2.39 or newer and WebKitGTK 4.1, such as Ubuntu 24.04, Debian 13 or Fedora 40, or newer versions of them.
+
+Steps for each: [Install](../../README.md#install).
+
+### Which agents work?
+
+Claude Code and Codex CLI are built in. OpenCode, Goose, Qwen Code, Kimi Code, Mistral Vibe, Cline and Aider are supported on Windows and Linux. 29 more connect too, but they’re experimental. See [Set up a coding agent](agents.md).
 
 ### Does Savrion include an AI subscription?
 
-No. Sign in to Claude Code or Codex CLI with your provider. Your plan, usage limits and any charges apply. See [Set up a coding agent](agents.md) for installation, sign-in and experimental agents.
+No. Sign in to Claude Code or Codex CLI with your provider. Your plan, usage limits and any charges apply. See [Set up a coding agent](agents.md) for installation and sign-in.
 
 ### Can I use a model on my own computer?
 
-You can try [Ollama or LM Studio through OpenCode](agents.md#local-models-with-ollama-or-lm-studio). This setup is experimental. Check which provider and model are selected before sending code.
+Yes, with [Ollama or LM Studio through OpenCode](agents.md#local-models-with-ollama-or-lm-studio). We tested OpenCode with Ollama, not with LM Studio. A small model makes more mistakes. Check which provider and model are selected before sending code.
 
 ### Why can’t I open a project?
 
@@ -32,7 +40,7 @@ Yes. **Full access** is selected at first start. Use **Ask me** and read each re
 
 ### Who can read my chats?
 
-Savrion saves chats, attachments and drafts on your computer without encryption. Anyone using your Windows account could read them. Even an unsent draft can contain a password you pasted. Keep secrets out of the message box.
+Savrion saves chats, attachments and drafts on your computer without encryption. Anyone using your account on this computer could read them. Even an unsent draft can contain a password you pasted. Keep secrets out of the message box.
 
 ### What can leave my computer?
 
@@ -44,11 +52,23 @@ Sign-in codes you type in Savrion, and passwords inside Git addresses, pass thro
 
 ### How do updates work?
 
-When a new version is ready, the bottom of the sidebar says **Restart to update**. Choose it to see what’s new and restart, or keep working. If agents are still busy, Savrion waits for them before it restarts. **Settings → General** shows the version, **Check now** and what went wrong if an update failed, with one step to fix it.
+When a new version is ready, the bottom of the sidebar says **Restart to update**. Choose it to see what’s new and restart, or keep working. If agents are still busy, Savrion waits for them before it restarts. **Settings → General** shows the version, **Check now** and what went wrong if an update failed, with one step to fix it. On Linux, a .deb copy asks for your computer’s password first.
 
 ### What if Savrion closes while I send a message?
 
 If Savrion can’t confirm that a message arrived, it keeps a copy under the message box when you open it again. The card says whether the message started a task. It offers one next step, such as **Open task** or **Put back in the box**. Check the chat before sending it again.
+
+### Can I change a message that waits?
+
+Yes. A message you send while an agent works stands at the end of the chat. Point at it to edit it, move it or send it now, or choose **Cancel**.
+
+### Can I use a saved limit reset?
+
+For Codex, yes: in **Settings → Usage**, if your plan has one. We tested this with a pretend Codex only. Claude doesn’t let other apps use a reset, so Savrion links to your usage page on claude.ai.
+
+### Can I see times as 12 or 24 hours?
+
+Times follow your computer. To change that, open **Settings → Appearance → Text and layout → Clock**.
 
 ### How do I find a task, file or setting?
 
@@ -60,10 +80,10 @@ Yes. Tab and the arrow keys move through lists, menus and dialogs, and a violet 
 
 ### Why won’t my iPhone photo open?
 
-HEIC support is off for the beta. Export a copy as JPEG or PNG.
+Savrion can’t open HEIC photos yet. Export a copy as JPEG or PNG.
 
 ### Does closing the window stop a task?
 
-Savrion may stay in the Windows tray. Stop active tasks in the app first. To exit, right-click its tray icon and choose **Quit Savrion**.
+Not always. Savrion may stay in the tray and keep working. Stop active tasks in the app first. To exit on Windows, right-click its tray icon and choose **Quit Savrion**. On a Mac, use **Quit Savrion** in the app menu.
 
-[First task guide](start.md) · [Get help](../../CONTRIBUTING.md) · [Back to Savrion](../../README.md)
+[First task guide](start.md) · [Get help](../../SUPPORT.md) · [Back to Savrion](../../README.md)
