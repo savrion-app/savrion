@@ -4,6 +4,7 @@ import { Diff, flowOf, Lines } from './diff'
 import { Ghost, type Opened } from './panel'
 import { count, cx, fileIcon, Icon, Mark, Pm } from './kit/kit'
 import { checkName, Path } from './row-tools'
+import { Linked } from './linked'
 import { shown, shownName } from './shown'
 import { agentName, ask, chatOf, useSignal, useWorld, world } from './store'
 import { part } from './part'
@@ -85,7 +86,7 @@ function toLine(lines: HTMLElement, y: number) { const b = lines.closest('.scrol
 
 const doneLines = (s: string | null) => (s ?? '').split('\n').map((x) => x.replace(/^\s*(?:[-*+]|\d+[.)])?\s*(?:\[[ xX]\]\s*)?/, '').trim()).filter(Boolean)
 /// `code` as code and **bold** as bold, like the plan's own steps. Nothing else of Markdown.
-const inline = (t: string) => t.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((x, i) => x.startsWith('`') && x.length > 2 && x.endsWith('`') ? <code key={i}>{shown(x.slice(1, -1))}</code> : x.startsWith('**') && x.endsWith('**') && x.length > 4 ? <b key={i}>{shown(x.slice(2, -2))}</b> : shown(x))
+const inline = (t: string) => t.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((x, i) => x.startsWith('`') && x.length > 2 && x.endsWith('`') ? <code key={i}>{shown(x.slice(1, -1))}</code> : x.startsWith('**') && x.endsWith('**') && x.length > 4 ? <b key={i}>{shown(x.slice(2, -2))}</b> : <Linked key={i} text={shown(x)} />)
 export function Goal({ p }: { p: PlanParts }) {
   const done = doneLines(p.done_when), n = p.will_change.length
   return <div className="goal">

@@ -5,6 +5,7 @@ import { accountName, asAccount, type Seen } from './accounts'
 import { GUARD, unanswered } from './ask'
 import { limited } from './goopen'
 import { AgentLogo, B, clock, count, cx, Dialog, Icon, Mark } from './kit/kit'
+import { Linked } from './linked'
 import { agentName, ask, shell, useWorld, world } from './store'
 import type { AgentKind, Id, Limit, Problem, ResetEnd, ResetOffer, Task } from './types'
 import { say, speak } from './ui'
@@ -120,7 +121,7 @@ function Ask({ agent, account, close }: { agent: AgentKind; account: Id; close: 
   const shuts = <B data-first h={32} onClick={close}>Close</B>
 
   if (now.is === 'looks') return frame('Saved resets', <p role="status" className="rs-s"><Mark s="work" />Asking {who} what you have</p>, <B data-first h={32} onClick={close}>Cancel</B>)
-  if (now.is === 'wrong') return frame(a?.resets?.unsure ? 'Savrion couldn’t find out' : 'No reset was used', <><p role="alert">{now.p.text}</p>{now.p.detail && <details className="rs-r"><summary>What {who} said</summary><pre className="raw" tabIndex={0}>{now.p.detail}</pre></details>}</>, <><B h={32} onClick={close}>Close</B><B data-first k="pri" h={32} onClick={look}>Look again</B></>)
+  if (now.is === 'wrong') return frame(a?.resets?.unsure ? 'Savrion couldn’t find out' : 'No reset was used', <><p role="alert">{now.p.text}</p>{now.p.detail && <details className="rs-r"><summary>What {who} said</summary><pre className="raw" tabIndex={0}><Linked text={now.p.detail} /></pre></details>}</>, <><B h={32} onClick={close}>Close</B><B data-first k="pri" h={32} onClick={look}>Look again</B></>)
   if (now.is === 'none') return frame(now.used ? 'Your last reset was used' : 'There is no saved reset', <p>{now.used ? `${who} didn’t answer at the time, but your limits did start again.` : `${who} says this account has none to use now.`}</p>, shuts)
   if (now.is === 'over') {
     const [title, more] = ends[now.end], good = now.end === 'used' || now.end === 'already', wait = good ? stays(agent, account) : 0

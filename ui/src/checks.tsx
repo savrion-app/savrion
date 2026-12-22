@@ -6,6 +6,7 @@ import { B, count, cx, Dialog, Icon, Mark, took } from './kit/kit'
 import { readNumber } from './number'
 import type { Item } from './rows'
 import { checkName, Timer } from './row-tools'
+import { Linked } from './linked'
 import { shown } from './shown'
 import { agentName, ask, busy, chatOf, Signal, useSignal, world } from './store'
 import type { Check, CheckKind, CheckList, Id, Problem, Task } from './types'
@@ -143,7 +144,7 @@ function Out({ s, chat }: { s: StepItem; chat: Id }) {
   const [full, setFull] = useState<string | null>(null), [wait, setWait] = useState(false)
   const all = async () => { if (!s.full) return; setWait(true); const r = await ask({ cmd: 'chat.output', args: { chat, full: s.full } }).catch(() => null); setWait(false); if (r?.is === 'text') setFull(r.text) }
   return <div className={cx('out own-out', s.state === 'run' && 'live')}>
-    {(full ?? s.output) && <pre>{full ?? s.output}</pre>}
+    {(full ?? s.output) && <pre><Linked text={full ?? s.output} /></pre>}
     {s.check?.ended && <div className="out-e"><Mark s="fail" z={12} />{s.check.ended}</div>}
     {s.full && !full && <button type="button" className="more" disabled={wait} onClick={() => void all()}>Show all of it</button>}
   </div>

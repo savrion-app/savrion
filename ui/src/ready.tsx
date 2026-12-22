@@ -5,6 +5,7 @@ import { B, cx, Icon, Mark, took } from './kit/kit'
 import type { Ready, ReadyItem } from './rows'
 import { Timer } from './row-tools'
 import { openSetup } from './setup-open'
+import { Linked } from './linked'
 import { shown, shownName } from './shown'
 import { agentName, ask, busy, type Chat, useTask } from './store'
 import type { SetupEnd, SetupWhat } from './types'
@@ -60,7 +61,7 @@ function Line({ x, state, task, chat, openAt }: { x: ReadyItem; state: ReadyItem
     <div className="ready-r"><button type="button" className="line" aria-expanded={has ? open : undefined} aria-disabled={!has || undefined} title={shown(x.title)} onClick={() => { if (has) openAt(() => chat.open.set(key, !open)) }}>
       <Mark s={run ? 'work' : state === 'done' ? 'ready' : state === 'failed' ? 'fail' : state === 'changed' ? 'ask' : 'pause'} /><span className="line-t"><b>{didWhat(x.what, x.title, state)}</b><small>{note}</small></span><span className="line-r">{right}</span></button>
       {run && !files && <B k="gho" h={24} off={stopping} title="Only this step. The task goes on" onClick={stop}>Stop</B>}</div>
-    {open && <div className={cx('out', run && 'live')}>{x.title.length > 60 && !files && <div className="out-c"><i>$ </i>{shown(x.title)}</div>}{(full ?? x.output) && <pre>{shown(full ?? x.output)}{run && <i className="cursor" />}</pre>}
+    {open && <div className={cx('out', run && 'live')}>{x.title.length > 60 && !files && <div className="out-c"><i>$ </i>{shown(x.title)}</div>}{(full ?? x.output) && <pre><Linked text={shown(full ?? x.output)} />{run && <i className="cursor" />}</pre>}
       {x.full && !full && <button type="button" className="more" disabled={busy} onClick={() => void all()}>Show all of it</button>}</div>}
   </div>
 }

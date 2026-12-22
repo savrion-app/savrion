@@ -5,6 +5,7 @@ import { outOf, UndoTurn } from './ask-more'
 import { B, Card, count, Icon, Mark } from './kit/kit'
 import { SignB, SignHow, SignMore } from './signin'
 import { limited } from './goopen'
+import { Linked } from './linked'
 import { LimitActs, LimitResetWords, limitWords } from './goopen-chat'
 import { agentName, world } from './store'
 import type { Task } from './types'
@@ -43,9 +44,9 @@ export function HaltCard({ task, undo, doing, why, said = [] }: { task: Task; un
   return (
     <div ref={el} className="strip halt-r" role="group" aria-label={title}>
       {fail ? <Mark s="fail" z={15} /> : <Icon n="pause" z={15} />}
-      <span className="halt-t"><b title={title}>{title}</b><small>{limited(task) && <LimitResetWords task={task} />}{words}</small></span>
+      <span className="halt-t"><b title={title}><Linked text={title} /></b><small>{limited(task) && <LimitResetWords task={task} />}{words}</small></span>
       <span className="halt-a">{acts}</span>
-      {raw && <pre className="raw" tabIndex={0}>{p?.detail}</pre>}
+      {raw && <pre className="raw" tabIndex={0}><Linked text={p?.detail ?? ''} /></pre>}
     </div>
   )
 }
