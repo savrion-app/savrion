@@ -4,6 +4,7 @@
 // On GitHub it needs windows-2022: on windows-2025 WebView2 never opens its debugging port (actions/runner-images#14738).
 // Everything happens in one temporary folder: the program, its data, a key that is made for this test, and a small server on this
 // computer. The window stays out of sight, the agent is the fake one, and it ends only what it started. SHOTS=<folder> keeps pictures.
+// ONLY=<words> does only the step with these words in its name, after the first install. Not every step can do without the others.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -88,7 +89,7 @@ const { cdp, sleep } = await import('../ui/test/window/kit.mjs')
 const SHOTS = process.env.SHOTS; if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const top = mkdtempSync(join(tmpdir(), 'savrion-update-')), dir = join(top, 'program é & b'), data = join(top, 'data'), web = join(top, 'web'), project = join(top, 'shop')
 const until = async (f, what, ms = 40_000) => { for (const t = Date.now(); ; await sleep(50)) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error('Waited too long for: ' + what) } }
-const step = async (name, f) => { const t = Date.now(); await f(); console.log(`ok  ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`) }
+const step = async (name, f) => { if (process.env.ONLY && !name.startsWith('the installer puts') && !name.includes(process.env.ONLY)) return; const t = Date.now(); await f(); console.log(`ok  ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`) }
 const node = (file, ...args) => execFileSync(process.execPath, [join(here, file), ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, SAVRION_KEY_PASSWORD: 'only for this test' } })
 const sandbox = join(top, 'sandbox')
 const git = (...a) => execFileSync('git', a, { cwd: project, windowsHide: true, stdio: 'ignore', env: fixtureEnv(process.env, sandbox) })
@@ -229,13 +230,15 @@ try {
   })
   await step('a missing installer waits quietly and explains a manual check', async () => {
     await shut()
-    const f = join(data, 'update/state.json')
-    writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), looked: null }))
+    const f = join(data, 'update/state.json'), state = () => JSON.parse(readFileSync(f, 'utf8')), { seen } = state(); assert.ok(seen)
+    writeFileSync(f, JSON.stringify({ ...state(), looked: null }))
     mode = 'missing-installer'; asked.length = 0; await open()
     await until(async () => asked.length >= 2 && !(await say()).doing, 'the missing installer')
     await sleep(2000)
     const u = await say()
-    assert.equal(u.ready, null); assert.equal(u.problem, null); assert.equal(u.looked, null)
+    assert.equal(u.ready, null); assert.equal(u.problem, null)
+    // It doesn't count as a check: Settings keeps the time of the last one, and Savrion asks again sooner than tomorrow.
+    assert.equal(u.looked, seen); assert.equal(state().looked, null)
     assert.deepEqual(asked, ['/' + LIST, '/Savrion-0.2.0-setup.exe'])
     assert.deepEqual(kept(), ['state.json'])
     await refuses('missing-installer', /installer isn’t available/)
