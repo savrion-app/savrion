@@ -1,0 +1,20 @@
+[package]
+name = "dictation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "savrion-dictation"
+path = "src/main.rs"
+
+[features]
+default = ["speech"]
+# The real recogniser. It compiles C++, which needs CMake. Without it only the pretend one is there: enough for the tests.
+speech = ["dep:transcribe-cpp"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# Only the processor: no graphics card, and nothing to install next to it.
+transcribe-cpp = { version = "0.6.0", default-features = false, optional = true }

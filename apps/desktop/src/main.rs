@@ -6,6 +6,7 @@
 mod browser;
 mod chats;
 mod crash;
+mod dictation;
 mod editors;
 mod files;
 #[path = "../../../crates/engine/src/format.rs"]
@@ -228,6 +229,7 @@ fn main() {
         .manage(crash::new(Some(one)))
         .manage(chats::Chats::new(&data))
         .manage(update::Updates::new(&data))
+        .manage(dictation::Dictation::new(&data))
         .manage(Remembered {
             file,
             kept: Mutex::new(kept),
@@ -250,7 +252,10 @@ fn main() {
             icon::app_icon,
             browser::browser,
             chats::windows,
-            update::updates
+            update::updates,
+            dictation::dictation,
+            dictation::dictation_listen,
+            dictation::dictation_sound
         ])
         // Pictures for the page, from what was pasted and from where the tasks work. Read only.
         .register_asynchronous_uri_scheme_protocol("pic", move |at, request, responder| {
@@ -455,7 +460,9 @@ fn open(
             open_link(&other, &url);
             NewWindowResponse::Deny
         })
+        .on_permission_request(|page, kind| dictation::allow(&page, kind))
         .build()?;
+    dictation::ready(&window);
 
     let screens: Vec<Screen> = window.available_monitors()?.iter().map(to_screen).collect();
     let main = window
