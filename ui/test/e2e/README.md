@@ -51,6 +51,9 @@ These run with `--only`, and only in the workflow **Real window** (`.github/work
 | | a paid request asks first | The made-up key goes to the real key store and nowhere else, the pretend service hears nothing before the yes or after a no, and the key is gone at the end. |
 | `speak.mjs` | no button to speak without its program | |
 | | speak a message | From a made-up microphone to words in the box, with a pretend recogniser. On Windows the test tells the page that there is a microphone, because the runner has none. |
+| `mac-linux-engine.mjs` | programs of the user's own shell are found | Mac and Linux. Savrion starts with the short PATH of the Dock, and a home folder whose shell settings add a folder. The agent's command stands only there. |
+| | a shell that never ends doesn't hold up the window | The same with settings that hang. |
+| | awake while an agent works | A Mac: `pmset` lists it during the turn and not after. Linux: a pretend `systemd-inhibit` writes it down. |
 | `update.mjs` | an update keeps chats, settings and drafts | The programs of 0.1.1 make them, and those of this version find them. `SAVRION_OLD` names the folder with the old ones. |
 
 They need `pretend-services` and `pretend-dictation` next to `savrion`. How the page is driven: WebView2's debugging port on Windows, `WebKitWebDriver` on Linux, and on a Mac a small library that is loaded into our own copy of the program (`ui/test/window/mac-drive.m`), because WKWebView has nothing for it. So on a Mac clicks and keys are events in the page and not those of the system, and what a page keeps stands in a store of its own for each flow. `things.test.mjs` tries the drivers and the tools without a window.
