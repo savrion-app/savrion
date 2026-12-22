@@ -9,6 +9,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 const script = join(import.meta.dirname, 'release.mjs')
+// How the names of the lists end that this checkout makes.
+const LIST = /const LIST: &str = "([.\w]+)";/.exec(readFileSync(join(import.meta.dirname, '../apps/desktop/src/update/source.rs'), 'utf8'))[1]
 const version = /^\[workspace\.package\]\n([^[]*)/m.exec(readFileSync(join(import.meta.dirname, '../Cargo.toml'), 'utf8').replaceAll('\r', ''))[1].match(/version\s*=\s*"([^"]+)"/)[1]
 const top = mkdtempSync(join(tmpdir(), 'savrion-sign-all-'))
 const env = { ...process.env, SAVRION_KEY_PASSWORD: 'a test password only' }
@@ -50,7 +52,7 @@ test('every platform gets its file and a list signed with the same key', () => {
   const lists = { 'windows-x64': `Savrion-${version}-setup.exe`, 'macos-arm64': 'Savrion-macos-arm64.tar.gz', 'macos-x64': 'Savrion-macos-x64.tar.gz', 'linux-x64': 'Savrion-linux-x64.tar.gz', 'linux-x64-appimage': 'Savrion-linux-x64.AppImage', 'linux-x64-deb': 'Savrion-linux-x64.deb' }
   assert.equal(readdirSync(out).length, 12)
   for (const [platform, file] of Object.entries(lists)) {
-    const text = readFileSync(join(out, `${platform}.txt`))
+    const text = readFileSync(join(out, platform + LIST))
     // As update/release.rs reads it: 128 hex characters, a newline, and the signed JSON.
     assert.equal(text[128], 10)
     const rest = text.subarray(129), body = JSON.parse(rest)

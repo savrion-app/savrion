@@ -9,6 +9,9 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+// The list that the copies of this checkout read.
+const LIST = 'windows-x64' + /const LIST: &str = "([.\w]+)";/.exec(readFileSync(join(import.meta.dirname, '../apps/desktop/src/update/source.rs'), 'utf8'))[1]
+
 // Allow only Windows executable lookup and runtime paths. Inherited Git settings
 // can redirect even a local commit into a different repository.
 function cleanWindowEnv(source) {
@@ -111,7 +114,7 @@ const newInPlace = () => {
 let mode = 'good'; const asked = [], heads = []
 const server = createServer((q, a) => {
   asked.push(q.url); heads.push(q.headers)
-  if (!['/windows-x64.txt', '/Savrion-0.2.0-setup.exe'].includes(q.url)) return a.writeHead(404).end()
+  if (!['/' + LIST, '/Savrion-0.2.0-setup.exe'].includes(q.url)) return a.writeHead(404).end()
   if (mode === 'away') return q.socket.destroy()
   if (mode === 'empty') return a.writeHead(200).end()
   if (mode === 'missing-list' || (mode === 'missing-installer' && q.url.endsWith('.exe'))) return a.writeHead(404).end('not found')
@@ -176,9 +179,9 @@ try {
   // Signed well, and then the program was changed on the server, but not its size.
   make(next, 'changed'); { const f = join(web, 'changed/Savrion-0.2.0-setup.exe'), b = readFileSync(f); b[b.length - 9] ^= 1; writeFileSync(f, b) }
   // A list that somebody changed: the signature is of another one.
-  make(next, 'forged'); { const f = join(web, 'forged/windows-x64.txt'); writeFileSync(f, readFileSync(f, 'latin1').replace('"0.2.0"', '"9.9.9"'), 'latin1') }
+  make(next, 'forged'); { const f = join(web, 'forged', LIST); writeFileSync(f, readFileSync(f, 'latin1').replace('"0.2.0"', '"9.9.9"'), 'latin1') }
   // So large that it doesn't fit on any disk here.
-  { const { createHash, createPrivateKey, sign } = await import('node:crypto'); mkdirSync(join(web, 'huge')); const r = Buffer.from(JSON.stringify({ what: 'savrion windows-x64', version: '0.2.0', file: 'Savrion-0.2.0-setup.exe', size: 1e14, sha256: createHash('sha256').digest('hex'), news: ['x'] })); writeFileSync(join(web, 'huge/windows-x64.txt'), Buffer.concat([Buffer.from(sign('sha256', r, { key: createPrivateKey({ key: readFileSync(join(top, 'key.pem')), passphrase: 'only for this test' }), dsaEncoding: 'ieee-p1363' }).toString('hex') + '\n'), r])) }
+  { const { createHash, createPrivateKey, sign } = await import('node:crypto'); mkdirSync(join(web, 'huge')); const r = Buffer.from(JSON.stringify({ what: 'savrion windows-x64', version: '0.2.0', file: 'Savrion-0.2.0-setup.exe', size: 1e14, sha256: createHash('sha256').digest('hex'), news: ['x'] })); writeFileSync(join(web, 'huge', LIST), Buffer.concat([Buffer.from(sign('sha256', r, { key: createPrivateKey({ key: readFileSync(join(top, 'key.pem')), passphrase: 'only for this test' }), dsaEncoding: 'ieee-p1363' }).toString('hex') + '\n'), r])) }
 
   await step('the installer puts the real programs in their folder', async () => {
     assert.equal(await ended(setup(old)), 0); assert.equal(which(), '0.1.0'); assert.deepEqual(readdirSync(dir).sort(), ['LICENSE.txt', ...programs, 'third-party.txt', 'uninstall.exe'].sort())
@@ -207,7 +210,7 @@ try {
   assert.equal(which(), '0.1.0')
   assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith('.')), [])
   await step('it looks by itself once, at a calm moment, and only asks for the list', async () => {
-    await until(() => asked.length, 'it looks'); await sleep(3000); assert.deepEqual(asked, ['/windows-x64.txt'], 'once a day')
+    await until(() => asked.length, 'it looks'); await sleep(3000); assert.deepEqual(asked, ['/' + LIST], 'once a day')
     assert.deepEqual(Object.keys(heads[0]).sort(), ['connection', 'host', 'user-agent']); assert.equal(heads[0]['user-agent'], 'Savrion')
     const u = await say(); assert.equal(u.version, '0.1.0'); assert.equal(u.ready, null); assert.equal(u.problem, null); assert.ok(u.looked > Date.now() - 60_000)
   })
@@ -218,7 +221,7 @@ try {
   await step('a missing list means there is no update, and a check by hand says it couldn’t check', async () => {
     mode = 'missing-list'; asked.length = 0
     const u = await look()
-    assert.equal(u.ready, null); assert.match(u.problem ?? '', /couldn’t check for updates right now/); assert.deepEqual(asked, ['/windows-x64.txt'])
+    assert.equal(u.ready, null); assert.match(u.problem ?? '', /couldn’t check for updates right now/); assert.deepEqual(asked, ['/' + LIST])
     assert.deepEqual(kept(), ['state.json'])
   })
   await step('a missing installer waits quietly and explains a manual check', async () => {
@@ -230,11 +233,11 @@ try {
     await sleep(2000)
     const u = await say()
     assert.equal(u.ready, null); assert.equal(u.problem, null); assert.equal(u.looked, null)
-    assert.deepEqual(asked, ['/windows-x64.txt', '/Savrion-0.2.0-setup.exe'])
+    assert.deepEqual(asked, ['/' + LIST, '/Savrion-0.2.0-setup.exe'])
     assert.deepEqual(kept(), ['state.json'])
     await refuses('missing-installer', /installer isn’t available/)
   })
-  await step('the same or an older version is no update', async () => { mode = 'same'; asked.length = 0; const u = await look(); assert.equal(u.ready, null); assert.equal(u.problem, null); assert.deepEqual(asked, ['/windows-x64.txt']) })
+  await step('the same or an older version is no update', async () => { mode = 'same'; asked.length = 0; const u = await look(); assert.equal(u.ready, null); assert.equal(u.problem, null); assert.deepEqual(asked, ['/' + LIST]) })
   await step('switched off, it never looks by itself', async () => {
     await call({ do: 'on', on: false }); await shut(); const f = join(data, 'update/state.json'); writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), looked: null }))
     asked.length = 0; await open(); await sleep(4000); assert.deepEqual(asked, []); assert.equal((await say()).on, false); await call({ do: 'on', on: true }); await until(() => asked.length, 'it looks again')

@@ -2,22 +2,23 @@
 //   node packaging/owner.mjs new-key          what NEW-KEY.cmd runs: makes a new key in a folder of choice
 //   node packaging/owner.mjs ready <folder>   puts SIGN.cmd in a release folder, which holds sign-in/ and news.txt
 //   node packaging/owner.mjs sign <folder>    what that SIGN.cmd runs: makes signed/ in the release folder
-// SAVRION_PICK is what a test chose, instead of the window. The password goes from the keyboard to release.mjs and nowhere else.
+// SAVRION_PICK is what a test chose, instead of the windows, with | between them. The password goes from the keyboard to release.mjs and nowhere else.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const here = import.meta.dirname, release = join(here, 'release.mjs'), system = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
-const [what, folder] = process.argv.slice(2), test = process.env.SAVRION_PICK
+const [what, folder] = process.argv.slice(2), test = process.env.SAVRION_PICK?.split('|')
 /// The last line: did it work or not.
 const end = (good, line) => { console.log(`\n${good ? '' : 'NOT '}${what === 'new-key' ? 'MADE' : 'SIGNED'}. ${line}`); process.exit(good ? 0 : 1) }
 function pick(kind, title) {
-  if (test !== undefined) return test
+  if (test !== undefined) return test.shift() ?? ''
   return execFileSync(join(system, 'WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'pick.ps1'), '-What', kind, '-Title', title], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim()
 }
 /// With this keyboard and screen, for the password.
 const run = (...args) => spawnSync(process.execPath, [release, ...args], { stdio: 'inherit' }).status === 0
-const which = () => execFileSync(process.execPath, [release, 'which'], { encoding: 'utf8', windowsHide: true }).trim().split(/ (.*)/)
+/// The version, and the names of the keys that sign it.
+const which = () => { const [, version, keys] = /^(\S+) (.*)/.exec(execFileSync(process.execPath, [release, 'which'], { encoding: 'utf8', windowsHide: true })); return [version, ...keys.split(', ')] }
 const names = (dir) => existsSync(dir) ? readdirSync(dir) : []
 
 function newKey() {
@@ -35,28 +36,32 @@ function newKey() {
 function ready() {
   const dir = resolve(folder)
   for (const f of ['sign-in', 'news.txt']) if (!existsSync(join(dir, f))) end(false, `${dir} has no ${f}.`)
-  const [version, key] = which(), quote = (s) => `"${s.replaceAll('%', '%%')}"`
+  const [version, ...keys] = which(), quote = (s) => `"${s.replaceAll('%', '%%')}"`
   writeFileSync(join(dir, 'SIGN.cmd'), ['@echo off', 'chcp 65001 >nul', `title SIGN Savrion ${version}`, `${quote(process.execPath)} ${quote(import.meta.filename)} sign "%~dp0."`, 'if errorlevel 2 echo NOT SIGNED. The program for signing did not start.', 'echo.', 'pause', ''].join('\r\n'))
-  console.log(`${join(dir, 'SIGN.cmd')} signs Savrion ${version} with the ${key}.`)
+  console.log(`${join(dir, 'SIGN.cmd')} signs Savrion ${version} with the ${keys.join(' and the ')}.`)
 }
 function sign() {
-  const dir = resolve(folder), [version, key] = which(), signed = join(dir, 'signed')
+  const dir = resolve(folder), [version, ...keys] = which(), signed = join(dir, 'signed'), both = keys.length > 1
   if (names(signed).length) end(false, 'The folder “signed” already has files in it, from an earlier time. Nothing was changed.')
-  console.log(`This signs Savrion ${version}. It needs your ${key}.\n\n1. A window opens. Choose the file of your ${key}.\n2. Type the password of that key here. You see nothing while you type.\n`)
-  const file = pick('file', `SAVRION ${version}: choose the file of your ${key}`)
-  if (!file) end(false, 'No file was chosen.')
+  console.log(`This signs Savrion ${version}. It needs ${both ? 'both of your keys, one after the other: first the OLD key, then the NEW key' : 'your key'}.\nFor each key a window opens where you choose its file. Then type the password of that key here. You see nothing while you type.`)
   // Only a release that is signed as a whole gets the name `signed`.
-  const work = mkdtempSync(join(dir, 'signing-'))
-  if (!run('sign-all', join(dir, 'sign-in'), file, join(dir, 'news.txt'), '--out', work)) {
+  const work = mkdtempSync(join(dir, 'signing-')), stop = (line) => {
     // Not rmSync with recursive: in Node 24.11 that leaves a folder with a letter such as é in its path, without a word.
     for (const f of names(work)) unlinkSync(join(work, f))
     rmdirSync(work)
-    end(false, 'The line above says why. Double-click again to try again.')
+    end(false, line)
   }
+  for (const [i, key] of keys.entries()) {
+    console.log(both ? `\n--- ${i + 1} of ${keys.length}: your ${key} ---\n` : '')
+    const file = pick('file', `SAVRION ${version}: choose the file of your ${key}`)
+    if (!file) stop(`No file was chosen for your ${key}.`)
+    if (!run('sign-all', join(dir, 'sign-in'), file, join(dir, 'news.txt'), '--out', work, ...both ? ['--key', key.split(' ')[0]] : [])) stop('The line above says why. Double-click again to start again.')
+  }
+  const lists = names(work).filter((f) => f.endsWith('.txt')).length, files = names(work).length - lists
+  if (!files || lists !== files * keys.length) stop('Not every file got its list.')
   if (existsSync(signed)) rmdirSync(signed)
   renameSync(work, signed)
-  const count = names(signed).filter((f) => f.endsWith('.txt')).length
-  end(true, `Savrion ${version} is signed for ${count} of 6 systems. Take out the USB stick and tell Claude.`)
+  end(true, `Savrion ${version} is signed for ${files} of 6 systems${both ? ', with both keys' : ''}. Take out the USB stick and tell Claude.`)
 }
 
 const all = { 'new-key': newKey, ready, sign }

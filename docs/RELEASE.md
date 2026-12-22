@@ -151,7 +151,7 @@ Check the signature verification succeeded, the reported version is 0.1.1 and th
 
 ## Sign every platform at once
 
-macOS and Linux copies update themselves with the same trust model as Windows: one signed list per platform, signed offline with the **same** update key, checked by the app before anything is downloaded, and a SHA-256 checked before anything is installed. The key never goes to GitHub or CI. Only the public half is in `apps/desktop/src/update/source.rs`.
+macOS and Linux copies update themselves with the same trust model as Windows: one signed list per platform (two while [the key changes](#change-the-update-key)), signed offline with the **same** update key, checked by the app before anything is downloaded, and a SHA-256 checked before anything is installed. The key never goes to GitHub or CI. Only the public half is in `apps/desktop/src/update/source.rs`.
 
 | List | `what` in the list | File it names | Who reads it |
 | --- | --- | --- | --- |
@@ -203,7 +203,7 @@ A .deb is installed by root, so updating it needs the user's approval every time
 Draft a **regular release** at the tested commit with tag `v0.1.1`. Include the upgrade warning in the release notes. Attach every file from `target/packaging/release-0.1.1` unchanged.
 
 - `Savrion-0.1.1-setup.exe` is the Windows installer.
-- `windows-x64.txt` contains the signed version, filename, size, SHA-256 and release notes.
+- `windows-x64.txt` contains the signed version, filename, size, SHA-256 and release notes. After [a change of the key](#change-the-update-key) there is also `windows-x64.2.txt`, and so on for every platform.
 - With [Sign every platform at once](#sign-every-platform-at-once): the Mac and Linux files and their lists too. A list may only be attached together with the file it names.
 
 Leave **Set as a pre-release** unchecked and choose **Set as the latest release**. [GitHub excludes drafts and pre-releases from Latest](https://docs.github.com/en/rest/releases/releases). There is one public update channel. Everyone following it can receive this beta. Keep internal test builds off that channel.
@@ -218,24 +218,22 @@ Withdraw a faulty release and verify what Latest serves. This does not undo inst
 
 ### Change the update key
 
-A list has one signature, and a copy reads the list of the latest release only. So the change takes two releases. Here 0.1.3 is the first version with the new key; use the real number.
+Copies up to 0.1.2 know only the first key and read `<platform>.txt`. From the version with the new key on (here called 0.1.3; use the real number) a copy knows only the new key and reads `<platform>.2.txt`. Each release has both lists for every file, with the same text and another signature, so nobody is left behind.
 
 1. The key holder double-clicks `packaging/NEW-KEY.cmd` in a checkout and passes on the public half: one line of 128 letters and digits.
-2. **Before the build of 0.1.3**, put both in `KEYS` in `apps/desktop/src/update/source.rs`: the new key with `None`, the old one with `Some("0.1.3")`. Run `cargo test -p savrion update::source`; it fails on nearly every typing mistake in a key. `node packaging/release.mjs which` must say `0.1.3 OLD key`. Compare the new line with `savrion-new-update-key-public.txt` of the key holder: a wrong key here leaves every updated copy without updates.
-3. Sign 0.1.3 with the **old** key. Copies up to 0.1.2 know no other.
-4. Sign everything after 0.1.3 with the **new** key. `release.mjs` refuses the wrong one of the two. The old line can then go from `KEYS`, or stay: it gives nothing away.
+2. **Before the build of 0.1.3**, run `node packaging/release.mjs trust <public half>` and commit. It puts the new key and the new list name in `apps/desktop/src/update/source.rs`, and takes the first key out. Compare the key with `savrion-new-update-key-public.txt` of the key holder: with a wrong key here, no copy that has 0.1.3 can ever update itself. `node packaging/release.mjs which` must now say `OLD key, NEW key`.
+3. Sign 0.1.3 and every release after it with both keys, and attach **both** kinds of list to the release. `node packaging/owner.mjs ready <folder>` makes the double-click file for it, see below.
+4. Once hardly anyone has 0.1.2 or older, empty `OLD` in `packaging/release.mjs`. Only the new key signs then.
 
-What each copy accepts:
+| Copy | `<platform>.txt`, old key | `<platform>.2.txt`, new key | Its list is missing |
+| --- | --- | --- | --- |
+| 0.1.2 and older | Any newer version | Doesn't read it, and refuses it | No update; a check by hand says it couldn't check |
+| 0.1.3 and newer | Doesn't read it, and refuses it | Any newer version | The same |
 
-| Copy | List signed with the old key | List signed with the new key |
-| --- | --- | --- |
-| 0.1.2 and older | Any newer version, for good | Nothing |
-| 0.1.3 and newer, with both keys | Read, but only up to 0.1.3 and never newer than the copy itself, so nothing is installed | Any newer version |
+- Somebody with the old key can still make updates for copies that never went past 0.1.2, if they can also change what those copies fetch from the GitHub release. They can do nothing to a copy that has 0.1.3.
+- A release without the `.2.txt` lists stops all updates for new copies without a message, until the next good release. Check both names after publishing.
+- Keep the new key in two places. Without it no copy with 0.1.3 or newer can update itself.
 
-- **Who still runs 0.1.2 or older when 0.1.4 comes out can't update by itself.** Savrion then says that what came in wasn't signed by its makers. They install the new version by hand. So leave 0.1.3 the latest release as long as you can, and say this in the notes of 0.1.4.
-- Somebody with the old key can still sign for copies up to 0.1.2, but must also be able to change what those copies fetch from the GitHub release.
-- There is no way back to the old key for a copy that has the new one. Keep the new key in two places.
-
-`node packaging/owner.mjs ready <folder>` puts a `SIGN.cmd` in a release folder that holds `sign-in/` (the files of [Sign every platform at once](#sign-every-platform-at-once)) and `news.txt`. The key holder double-clicks it, chooses the key and types the password; the result is in `signed/`. `node packaging/test-owner.mjs` checks both double-click files with keys made in the test.
+`node packaging/owner.mjs ready <folder>` puts a `SIGN.cmd` in a release folder that holds `sign-in/` (the files of [Sign every platform at once](#sign-every-platform-at-once)) and `news.txt`. The key holder double-clicks it, and for each key chooses its file and types its password; the result is in `signed/`, or nothing is. `node packaging/test-owner.mjs` checks both double-click files with keys made in the test.
 
 If the private key is compromised, suspend distribution, warn users, replace the key and arrange a trusted manual installation. Existing installations may still trust the compromised key.

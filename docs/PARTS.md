@@ -1183,7 +1183,7 @@ Windows setup checks the destination even on a first install when both the progr
 An inaccessible lock stops setup. Failed restores keep the backup for another attempt. The window checks both recovery folders before cleanup and refuses to start the engine if restoring failed. Uninstall leaves recovery folders alone.
 
 - **`node packaging/build.mjs`** makes `target/packaging/Savrion-<version>-setup.exe` (NSIS, for one user, no administrator). `--try <data folder>` makes one for tests without registry and start menu, `--version` gives that another number, `--sign` signs all four files.
-- **The list** (`windows-x64.txt`, next to the setup programs): line 1 is the signature, the rest is JSON, signed as a whole. Nothing of it is read before the signature fits. `what` keeps a list for another system out.
+- **The list** (`windows-x64.txt`, next to the setup programs; `windows-x64.2.txt` for copies with the second key, see [Change the update key](RELEASE.md#change-the-update-key)): line 1 is the signature, the rest is JSON, signed as a whole. Nothing of it is read before the signature fits. `what` keeps a list for another system out.
 - **Its own version** comes from the file version of `savrion.exe` (`here::version_of`), the same number that setup compares.
 - **Installed copies.** The updater checks for the uninstaller beside the application. Standalone development builds do not update themselves.
 - **Automatic checks** start a minute or two after launch, while agents are idle, then run daily. A failed check retries after an hour. The switch takes effect immediately. If saving it in `update/state.json` fails, Savrion offers Retry. The old setting may return on the next launch.
