@@ -209,7 +209,8 @@ const boxes = new Map<string, {
   where: { current?: Destination }
   destination: { current: number }
   failedFiles: { current: number }
-  give: (text: string, files: string[], durable?: boolean) => boolean
+  give: (text: string, files: string[], durable?: boolean, message?: boolean) => boolean
+  clear: () => void
   finish: (back?: Draft, waits?: Hold | null) => void
   attach: (path: string, asText?: string) => void
   flush: () => void
@@ -263,15 +264,16 @@ async function flushBeforeMove(id: string) {
     if (saved.some((r) => r.status === 'rejected' || r.value === false)) return false
   }
 }
-/// Puts text in the box of any task, also when another chat is open.
-export function giveBack(id: string, text: string, files: string[], durable = false) {
-  const b = boxes.get(id); if (b) return b.give(text, files, durable)
-  const d = draft(id); return store(id, { ...d, text: joined(d.text, text), files: [...new Set([...d.files, ...files])] }, undefined, durable)
+/// Puts text in the box of any task, also when another chat is open. `message`: it was a message, so it's never the answer to the
+/// question that is open now.
+export function giveBack(id: string, text: string, files: string[], durable = false, message = false) {
+  const b = boxes.get(id); if (b) return b.give(text, files, durable, message)
+  const d = draft(id); return store(id, { ...d, text: joined(d.text, text), files: [...new Set([...d.files, ...files])], born: message ? null : d.born }, undefined, durable)
 }
 // Every window hears it, and only the one with the chat puts it back.
 onMoment.unsent = (task, text, files) => {
   if (elsewhere(task)) return false
-  const saved = giveBack(task, text, files, true)
+  const saved = giveBack(task, text, files, true, true)
   say(saved ? 'Your message wasn’t read. It’s back in the box' : 'Your message wasn’t read. Savrion couldn’t save it in the box', { bad: true })
   return saved
 }
@@ -526,10 +528,10 @@ export function Composer(p: Props) {
   const host: Host = { newTask, project: p.project ?? null, task: p.task ?? null, value: p.value, run: p.run || !!p.asks, context: p.context, down: p.down, big: full, el, text: rest, files, add, swap: (a, b, t) => { plus.current = null; setMenu(null); el.current?.focus({ preventScroll: true }); swap(a, b, t) }, set: p.set, open: setOpen, pick, hold, setHold, later, tell: (t) => void p.send(t, [], p.run || p.asks ? 'when_done' : 'now', true) }
   useLayoutEffect(() => {
     // Kept at once: going back in the chat puts another box here, which reads what is kept.
-    const give = (t: string, f: string[], durable = false) => {
+    const give = (t: string, f: string[], durable = false, message = false) => {
       const text = joined(d.current.text, t)
-      if (durable && !store(p.id, { ...d.current, text, files: [...new Set([...d.current.files, ...f])] }, undefined, true, where.current)) return false
-      add(f); write(text); return durable || save()
+      if (durable && !store(p.id, { ...d.current, ...(message && { born: null }), text, files: [...new Set([...d.current.files, ...f])] }, undefined, true, where.current)) return false
+      add(f); write(text); if (message) put({ born: null }); return durable || save()
     }
     const finish = (back?: Draft, waits?: Hold | null) => {
       if (back) { toEnd.current = true; put(together(back, d.current)) }
@@ -539,7 +541,7 @@ export function Composer(p: Props) {
       } else if (waits && !hold) setHold(back ? waits : null)
       save()
     }
-    const box = { current: () => d.current, where, destination, failedFiles, give, finish, attach, flush: () => { if (timer.current || unsaved.has(p.id)) save() } }
+    const box = { current: () => d.current, where, destination, failedFiles, give, clear: () => { put({ text: '', files: [], born: null }); save() }, finish, attach, flush: () => { if (timer.current || unsaved.has(p.id)) save() } }
     boxes.set(p.id, box); return () => { if (boxes.get(p.id) === box) boxes.delete(p.id) }
   })
   useLayoutEffect(() => {
@@ -602,7 +604,7 @@ export function Composer(p: Props) {
       if (text && (!past.n || at % v.length)) return
       const n = past.n + d, l = n > 0 ? p.last?.(n) : ''
       if (!past.n && p.arrows?.(d < 0 ? 1 : -1)) e.preventDefault()
-      else if (n >= 0 && l !== undefined) { e.preventDefault(); past.n = n; write(past.text = l) }
+      else if (n >= 0 && l !== undefined) { e.preventDefault(); past.n = n; write(past.text = l); if (l) put({ born: null }) }
     }
   }
   const pasted = (e: React.ClipboardEvent) => {
