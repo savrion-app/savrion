@@ -119,7 +119,7 @@ impl Kept for Agent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::startup::{follow, on, set};
+    use crate::startup::{on, set};
 
     const EXE: &str = "/Applications/Savrion & <co>.app/Contents/MacOS/savrion";
 
@@ -161,6 +161,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn it_follows_a_program_that_moved() {
+        use crate::startup::follow;
         let home = tempfile::tempdir().unwrap();
         let k = Agent::of(home.path());
         let first = home.path().join("first");
