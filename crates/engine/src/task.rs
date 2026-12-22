@@ -2657,6 +2657,7 @@ impl Worker {
             }
             SubagentStop { helper, .. } => self.stop_subagent(helper),
             TaskContinue { .. } => self.go_on(),
+            TaskGoesAgain { .. } => self.goes_again(),
             TaskAsideUsed { agent, body, .. } => {
                 self.add(None, body.clone());
                 self.e.caps.used_aside(&self.e, &self.task.id, agent, &body);
@@ -3042,6 +3043,7 @@ impl Worker {
             // A program it started may still run, also after the turn.
             return self.close();
         }
+        self.e.again.stopped(&self.task.id, self.extra.turn);
         self.only_plan = false;
         self.cap_passed(false);
         self.held = if self.turn {

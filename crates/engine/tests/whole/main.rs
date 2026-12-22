@@ -19,6 +19,7 @@ mod folder;
 #[allow(unused)]
 #[path = "../../src/frame.rs"]
 mod frame;
+mod goes_again;
 mod held;
 #[allow(unused)]
 #[path = "../../src/hidden.rs"]

@@ -85,6 +85,7 @@ Tests cover simulated requests for information from tools and simulated provider
 - When Codex says that another program writes in the chat, or the chat is archived there, the copy can't be made. Then the whole chat goes along as text, which costs more. Whether Codex says that about a chat that Savrion itself has open still has to be seen.
 - A copy starts the tool servers of the user a second time, because taking them away would make the whole chat count at the full price. Their tools are refused, but a server that needs one fixed port can get in the way.
 - The answers on the side are gone when the window closes. Files that you added to the chat don't go along with the text of a turn that still goes on.
+- After a crash on Linux and macOS a program of the agent can still be running (see "Off on Linux and macOS" in PARTS.md). With going on after a restart switched on, the two could work in the same folder for a moment.
 
 ## Queued messages
 

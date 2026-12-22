@@ -56,6 +56,9 @@ await withEdge(async (p) => {
   await part('the two switches', async () => {
   const settings = async () => { await click('.side-b .nav', 'Settings'); await click('.side-l .nav', 'General'); await until(p, `document.querySelector('[role=switch][aria-label="Stay awake while an agent works"]')`, 'General'); await wait(300) }
   await settings(); assert.equal(await n('[role=switch][aria-label="Show a suggested next message"]'), 0)
+  const goes = '[role=switch][aria-label="Go on with work after a restart"]', state = (s) => p.run(`document.querySelector(${str(s)}).ariaChecked`)
+  assert.equal(await state(goes), 'false', 'off until you want it'); await click(goes); await until(p, `document.querySelector(${str(goes)}).ariaChecked === 'true'`, 'on')
+  assert.ok(await p.run(`window.asked.some((r) => r.cmd === 'again.set' && r.args.on)`)); await shot('restart-setting-light')
   await open('&guess'); await until(p, `document.querySelector('.offer')`, 'one more'); await settings()
   await click('[role=switch][aria-label="Show a suggested next message"]'); await wait(200); await key('Escape', 27); await until(p, `document.querySelector('.dock .box textarea')`, 'back in the chat'); assert.equal(await n('.offer'), 0, 'switched off')
   })

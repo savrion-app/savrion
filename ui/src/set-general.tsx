@@ -6,6 +6,7 @@ import { keep, shell } from './store'
 import { setStartup, useStartup } from './startup'
 import { startupLabel } from './startup-label'
 import { StayAwake } from './stayawake'
+import { GoesAgain } from './goesagain'
 import { change, useSettings } from './theme'
 import { UpdateHeader, UpdatePreference } from './set-updates'
 import { go, say } from './ui'
@@ -21,6 +22,7 @@ export function General() {
       <Line r={{ t: startupLabel(), note: on === null ? 'Unavailable on this computer' : on === undefined ? 'Checking availability…' : 'Quietly in the tray, so automations can run on time',
         ui: on === null || on === undefined ? null : <Switch label={startupLabel()} on={on} set={(x) => void setStartup(x)} /> }} />
       <StayAwake />
+      <GoesAgain />
       <Suggest />
       <UpdatePreference />
     </Block>

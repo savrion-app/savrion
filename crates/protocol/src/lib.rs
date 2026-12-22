@@ -812,6 +812,10 @@ pub enum Call {
     /// Keeping the computer awake while an agent works, or an automation starts soon. The reply is `Awake`.
     #[serde(rename = "awake.read")] AwakeRead {},
     #[serde(rename = "awake.set")] AwakeSet { on: bool, battery: bool },
+    /// Whether work that a restart of Savrion cut off goes on by itself. Off until the user wants it. Work that is cut off
+    /// again soon after waits for the user all the same. The reply is `Again`.
+    #[serde(rename = "again.read")] AgainRead {},
+    #[serde(rename = "again.set")] AgainSet { on: bool },
 
     /// What Savrion knows of a project on GitHub, after asking GitHub as `age` says. Ask only for a screen that someone
     /// looks at. `pages`: how many times 100 issues (0 is 1). The reply is `GitHub`, also when GitHub can't be reached:
@@ -864,6 +868,8 @@ pub enum Call {
     #[serde(skip)] #[ts(skip)] TaskClashes { task: Id, found: Option<Solve> },
     /// What a question on the side used. A window can't send it.
     #[serde(skip)] #[ts(skip)] TaskAsideUsed { task: Id, agent: AgentKind, body: Body },
+    /// A restart cut this task off, and it goes on by itself. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskGoesAgain { task: Id },
     /// The engine looked where the task stands: `Task::head` and `Task::behind`. A window can't send it.
     #[serde(skip)] #[ts(skip)] TaskStands { task: Id, head: Option<Head>, behind: Option<u32> },
     /// The window came to the front, or opened `task`: look again at the branch in the user's folders and how far copies
@@ -1031,6 +1037,7 @@ pub enum Reply {
     Held { held: Vec<Held> },
     Away { waits: bool },
     Awake { awake: Awake },
+    Again { on: bool },
     /// Tokens as in `Body::Usage`.
     Aside { text: String, #[ts(type = "number")] input: u64, #[ts(type = "number")] cached: u64, #[ts(type = "number")] output: u64 },
     Agents { agents: Vec<AgentInfo> },
