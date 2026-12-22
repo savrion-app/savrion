@@ -527,12 +527,13 @@ async function answer(r: Request): Promise<Reply> {
     case 'agent.key': { const a = agents.find((x) => x.kind === r.args.agent)!; a.key = { ...a.key!, used: r.args.used, chosen: true }; changes({ is: 'agents', agents: [...agents] }); return { is: 'agents', agents } }
     // No browser here: with ?signedout it works after a moment, with ?signedno it never does, and with ?signcode it waits for the code "good".
     case 'agent.switch': case 'agent.add': case 'agent.remove': {
-      await wait(250)
+      // `?tries`: an agent that takes its time, and with `?triesbad` never answers.
+      await wait(on('tries') ? 40_000 : 250)
       if (r.cmd === 'agent.remove') agents.splice(agents.findIndex((x) => x.kind === r.args.agent), 1)
       else if (r.cmd === 'agent.add') {
         const { name, command } = r.args
         if (command.startsWith('missing')) no('other', '“missing” isn’t on this computer. Write the whole path of the program, or install it first.')
-        agents.push(acp(`acp:${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, command, { version: "1.0" }, { on: true }))
+        agents.push(acp(`acp:${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, command, on('triesbad') ? {} : { version: "1.0" }, { on: true, trouble: on('triesbad') ? 'It started, but it didn’t answer.' : null }))
       } else { const i = agents.findIndex((x) => x.kind === r.args.agent), a = agents[i]; agents[i] = { ...a, ...(r.args.on ? a.kind === 'opencode' ? openOn : { version: '0.42.0' } : { version: null, models: [] }), acp: { ...a.acp!, on: r.args.on } } }
       changes({ is: 'agents', agents: [...agents] }); return { is: 'agents', agents: [...agents] }
     }

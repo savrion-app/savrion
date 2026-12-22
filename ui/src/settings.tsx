@@ -170,12 +170,12 @@ function Ready({ a, q, check, account }: { a: AgentInfo; q?: string; check: () =
       {menu === 'more' && <Menu className="end" label={`More for ${name}`} close={() => setMenu(null)} items={[...(account && !a.accounts?.length ? [{ t: 'Add an account', icon: 'plus' as const, do: account }] : []), { t: 'Check again', icon: 'refresh-cw', do: check }, { t: 'Copy the version', icon: 'copy', do: () => copy(`${name} ${a.version ?? ''}`.trim()) }]} />}</span>
     <span className="ag-sw" title="Off: not offered for new tasks. Stop ends work in progress"><Switch label={`Use ${name} for new tasks`} on={!off} set={turn} /></span></div>
 }
-const Agent = ({ a, q }: { a: AgentInfo; q?: string }) => {
+const Agent = ({ a, q, check }: { a: AgentInfo; q?: string; check?: () => void }) => {
   const m = a.models.map((x) => x.name)
   return <div className="agent"><AgentLogo a={a.kind} z={20} /><span><b><Found t={fullName(a)} q={q} /></b>{a.version && <i>{a.version}</i>}</span>
     {ready(a) ? <span>{a.signed_in ? 'Signed in' : 'Sign-in shows with the first task'}</span> : <span className="not"><Mark s="warn" z={12} />{notThere(a)}</span>}
     {ready(a) ? <span title={m.join(', ')}>{m.length > 3 ? `${m.slice(0, 2).join(', ')} and ${m.length - 2} more` : m.join(', ')}</span>
-      : <span>{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : a.kind === 'claude' && !a.found ? <>{a.old ? 'Install or update' : 'Install'} Claude Code, then check again. <GetClaude /></> : howToSetUp(a) : <><SignHow a={a} /><SignB a={a} h={28} /><SignMore a={a} /></>}</span>}</div>
+      : <span>{a.version === null ? a.kind === 'codex' && !a.found ? <>Install Codex CLI, then check again. <GetCodex /></> : a.kind === 'claude' && !a.found ? <>{a.old ? 'Install or update' : 'Install'} Claude Code, then check again. <GetClaude /></> : <>{howToSetUp(a)} {check && a.found && <B h={28} icon="refresh-cw" onClick={check}>Check again</B>}</> : <><SignHow a={a} /><SignB a={a} h={28} /><SignMore a={a} /></>}</span>}</div>
 }
 /// Claude Code or Codex: its row, what it costs when a key pays, and its accounts. Add an account is in its menu.
 function Mine({ a, check }: { a: AgentInfo; check: () => void }) {
@@ -197,7 +197,7 @@ function Agents() {
     {good.length > 0 && <Block t="Ready to work" act={act}>
       {good.map((a) => <Mine key={a.kind} a={a} check={() => void check()} />)}
     </Block>}
-    {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
+    {(bad.length > 0 || !good.length) && <Block t="Not ready yet" act={!good.length && act}>{bad.length ? bad.map((a) => <Agent key={a.kind} a={a} check={() => void check()} />) : <p className="nothing-s">No agent was found on this computer. Install Claude Code or Codex, then check again.</p>}</Block>}
     <More check={() => void check()} />
     <button type="button" className="ln to agent-needs" onClick={() => setCompare(true)}><span className="ln-t" title="How to install it, how you sign in and what you pay through"><b>What each agent needs</b></span><Icon n="chevron-right" z={12} className="dim" /></button>
     {compare && <Compare close={() => setCompare(false)} />}

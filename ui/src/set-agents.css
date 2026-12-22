@@ -5,6 +5,8 @@
 .agent-others > .ln-t b { color: var(--s) }
 .agent-needs { border-top: 1px solid var(--l) }
 .ag.missing > span:nth-child(2) b { color: var(--s) }
+/* What Get it opens: one line, and its buttons go under the words where it is narrow. */
+.agent-more.get { flex-wrap: wrap; row-gap: var(--sp-2) } .agent-more.get > span { flex-basis: 260rem } .agent-more.get .a { color: var(--s); font: inherit; text-decoration: underline; text-underline-offset: 3px } .agent-more.get .a:hover { color: var(--t) }
 .agent-add-h { margin-top: var(--sp-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4) } .agent-add-h > p { flex: 1 1 260rem; margin: 0; font-size: var(--fs-1); color: var(--d) }
 .agent-q { flex: 0 1 220rem; min-width: 0; height: 30rem; padding: 0 var(--sp-3); border: 0; border-radius: var(--rd-1); background: var(--f); color: var(--t); font: inherit; font-size: var(--fs-2); outline: 0 } .agent-q::placeholder { color: var(--d) } .agent-q:focus-visible { box-shadow: 0 0 0 2px var(--ion) }
 .agent-presets > small { color: var(--d); font-size: var(--fs-1) }
