@@ -1,0 +1,141 @@
+# Only on test branches: chosen parts of one branch.
+name: "Part: ml-desktop-3"
+on:
+  push:
+    branches: ['test/part-**']
+permissions:
+  contents: read
+concurrency:
+  group: part-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  p0:
+    name: "linux / desktop"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-ubuntu-24.04-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-ubuntu-24.04-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "desktop"
+        run: |
+          sudo apt-get install --yes --no-install-recommends webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus gnome-keyring libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core libsecret-1-0 libsecret-tools libayatana-appindicator3-1 libxdo3 librsvg2-common
+          cargo build --release --locked -j 4 -p engine -p savrion --bins
+          mkdir -p programs out; cp target/release/savrion target/release/savrion-engine programs/
+          export E2E_OUT="$PWD/out" E2E_KEEP=1
+          export XDG_RUNTIME_DIR=$(mktemp -d) SAVRION_FAKE_MICROPHONE=pretend
+          printf "openbox &\nnode ui/test/e2e/run.mjs programs --only mac-linux-desktop\n" > "$RUNNER_TEMP/s.sh"
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" dbus-run-session -- bash "$RUNNER_TEMP/s.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-0-linux, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p1:
+    name: "intel / desktop"
+    runs-on: macos-15-intel
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-15-intel-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-15-intel-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "desktop"
+        run: |
+          cargo build --release --locked -j 4 -p engine -p savrion --bins
+          mkdir -p programs out; cp target/release/savrion target/release/savrion-engine programs/
+          export E2E_OUT="$PWD/out" E2E_KEEP=1
+          export TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX)
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          export SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib"
+          node ui/test/e2e/run.mjs programs --only mac-linux-desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-1-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p2:
+    name: "windows / window and clippy"
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-windows-2025-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-windows-2025-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window and clippy"
+        run: |
+          f=0
+          cargo test --locked -p savrion --no-fail-fast || f=1
+          cargo clippy --locked -p savrion --all-targets -- -D warnings || f=1
+          exit $f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-2-windows, path: out, if-no-files-found: ignore, retention-days: 7 }
+  p3:
+    name: "intel / window and clippy"
+    runs-on: macos-15-intel
+    timeout-minutes: 80
+    env: { CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: always }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-v2-macos-15-intel-1.97.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-v2-macos-15-intel-1.97.0-
+      - run: npm --prefix ui ci --no-audit --no-fund
+      - run: npm --prefix ui run build
+      - name: "window and clippy"
+        run: |
+          f=0
+          cargo test --locked -p savrion --no-fail-fast || f=1
+          cargo clippy --locked -p savrion --all-targets -- -D warnings || f=1
+          exit $f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: out-3-intel, path: out, if-no-files-found: ignore, retention-days: 7 }
