@@ -184,6 +184,7 @@ async fn work_goes_on_first_and_then_the_message_that_waits_for_the_internet() {
     assert!(waits(&w), "still no internet");
     std::fs::remove_file(&gone).unwrap();
     w.until("it goes", |w| w.task(&task).queue.is_empty()).await;
-    w.allow_all(&task, TaskState::Answered).await;
+    // It changed a file, so there is something to review.
+    w.allow_all(&task, TaskState::Ready).await;
     assert_eq!(count(&w.chat(&task).await, SAID), 2);
 }

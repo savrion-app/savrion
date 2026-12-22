@@ -522,9 +522,11 @@ test('your own checks are one quiet row of steps between the turns, with the wor
 const { writes, plainly, brief, stepsOf, askedFor } = await load('plain.ts'), { StepLine } = await load('rowview.tsx')
 test('how an update of an agent went', async () => {
   const { went, behind } = await load('agent-update.tsx'), r = { before: '1.0', after: '1.1', ended: null, said: ' ok\n' }
-  const cl = (version, ...names) => ({ kind: 'claude', version, old: null, models: names.map((name) => ({ name })) })
+  const cl = (version, ...names) => ({ kind: 'claude', version, old: null, models: names.map((name) => ({ id: name, name })) })
   assert.match(behind(cl('2.1.206', 'Opus 4.8', 'Sonnet 5')), /That one is 2\.1\.206/); assert.match(behind(cl('2.1.280', 'Default · Opus 5.5')), /Opus 5\.6/)
   for (const a of [cl('2.1.206', 'Default · Opus 5.6'), cl('2.1.354', 'Opus 4.8'), cl('2.2.0', 'Sonnet 5'), cl('3.0.0', 'Sonnet 5'), cl('odd', 'Opus 4.8'), cl(null, 'Opus 4.8'), cl('2.1.206')]) assert.equal(behind(a), null, a.version)
+  // A newer model through OpenRouter doesn't make the program itself new.
+  const old = cl('2.1.206', 'Opus 4.8'); assert.match(behind({ ...old, models: [...old.models, { id: 'openrouter:a/b', name: 'Claude Opus 5.6 (OpenRouter)' }] }), /2\.1\.206/)
   const co = (version, ...names) => ({ ...cl(version, ...names), kind: 'codex' })
   assert.match(behind(co('0.144.4', 'GPT-5.6-Sol')), /Codex of your terminal\. That one is 0\.144\.4, from before GPT-6\.3 Astra/); assert.match(behind(co('0.177.2', 'GPT-6.2 Sol')), /0\.177\.2/)
   for (const a of [co('0.144.4', 'GPT-6.3-Astra'), co('0.177.3', 'GPT-6.2 Sol'), co('0.180.0-alpha.27', 'GPT-6.2 Sol'), co('1.0.0', 'GPT-5'), { ...cl('0.1.0', 'Gemini 3'), kind: 'opencode' }]) assert.equal(behind(a), null, a.version)

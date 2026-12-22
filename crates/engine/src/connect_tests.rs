@@ -149,7 +149,9 @@ fn without_a_connection_no_agent_starts_differently() {
 #[test]
 fn another_computer_is_never_asked_for_a_picture() {
     let folder = Path::new(if cfg!(windows) { "C:\\work" } else { "/work" });
-    for path in ["\\\\server\\share\\a.png", "//server/share/a.png"] {
+    // Only Windows reads the first one as another computer. Elsewhere it's a plain name in the folder.
+    let first = cfg!(windows).then_some("\\\\server\\share\\a.png");
+    for path in first.into_iter().chain(["//server/share/a.png"]) {
         assert!(source(folder, path).is_err(), "{path}");
     }
     assert_eq!(source(folder, "a.png").unwrap(), folder.join("a.png"));

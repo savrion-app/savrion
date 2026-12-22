@@ -44,6 +44,18 @@ await withEdge(async (p) => {
   assert.match(await text(row('plugin:commit-commands')), /Off in Claude Code/); assert.equal(await isOn('skill:frontend-design:design'), null)
   console.log('ok a screen of its own, one row for what both agents have, with its own mark')
 
+  // From the list in Settings it stays in Settings, also for the page of one of them, and Back goes to the work.
+  const inSet = () => p.run(() => !!document.querySelector('aside[aria-label=Settings]') && document.querySelector('aside[aria-label=Settings] .nav.on')?.innerText.trim() === 'Plugins' && !document.querySelector('aside[aria-label=Tasks]'))
+  await box('x=1'); await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await until(p, `document.querySelector('aside[aria-label=Settings]')`, 'the settings'); await named('aside[aria-label=Settings] .nav', 'Plugins')
+  await until(p, `document.querySelector('.pl-screen .pl')`, 'the plugins'); assert.ok(await inSet(), 'the list of the settings stays'); await snap('settings')
+  await press(`${row('plugin:frontend-design')} .pl-open`); await until(p, `document.querySelector('.pl-det')`, 'its page'); assert.ok(await inSet(), 'also for one of them'); await snap('settings-one')
+  await p.key('Escape'); await until(p, `!document.querySelector('.pl-det') && document.querySelector('.pl-screen .pl')`, 'back in the list'); assert.ok(await inSet())
+  await press(`${row('plugin:frontend-design')} .pl-open`); await until(p, `document.querySelector('.pl-det')`, 'its page'); await press('.pl-crumb > button'); await until(p, `!document.querySelector('.pl-det')`, 'back with its title'); assert.ok(await inSet())
+  await named('aside[aria-label=Settings] .nav', 'Models'); await until(p, `document.querySelector('.set-page h1')?.innerText === 'Models'`, 'another page'); await named('aside[aria-label=Settings] .nav', 'Plugins'); await until(p, `document.querySelector('.pl-screen .pl')`, 'the plugins again')
+  await p.run(() => document.querySelector('aside[aria-label=Settings] input').focus()); await p.type('font'); await until(p, `/with “font”/.test(document.querySelector('.set-page h1')?.innerText ?? '')`, 'what a search found'); await p.key('Escape'); await until(p, `document.querySelector('.pl-screen .pl')`, 'and then Plugins again')
+  await named('aside[aria-label=Settings] .nav', 'Back'); await until(p, `document.querySelector('.box textarea') && document.querySelector('aside[aria-label=Tasks]')`, 'the work'); console.log('ok from Settings it stays in Settings')
+  await box('x=1'); await plugins()
+
   // Its page: a switch for each agent where the engine has one for each.
   // Savrion starts Claude with its hooks off, so the page of a plugin with one says so.
   await press(`${row('plugin:commit-commands')} .pl-open`); await until(p, `document.querySelector('.pl-det')`, 'its page')
