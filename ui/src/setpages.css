@@ -14,29 +14,32 @@
 /* The column is 660 wide. Its side padding is where ghost buttons and hovers reach past the text, so nothing overflows. */
 .set-page { flex: 1; min-width: 0; container: set / inline-size; padding: var(--sp-8) var(--sp-5) var(--sp-12); background: var(--p) }
 .set-in, .set-h { max-width: calc(660rem + var(--sp-6)); margin-inline: auto; padding-inline: var(--sp-3) }
-[data-w=narrow] .set-page { padding: var(--sp-5) var(--sp-1) var(--sp-8) }
+[data-w=narrow] .set-page { padding: var(--sp-5) var(--sp-1) var(--sp-8) } [data-w=narrow] .set-h { margin-bottom: var(--sp-3) }
+/* A very low window: the first group, such as the Full access warning, is there without scrolling. */
+@media (max-height: 520px) { .set-page, [data-w=narrow] .set-page { padding-top: var(--sp-2) } .set-h, [data-w=narrow] .set-h { margin-bottom: var(--sp-2) } }
 .set-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-6) }
 .set-t { flex: 1 1 200rem; display: flex; align-items: center; min-width: 0 } .set-t h1 { min-width: 0; font-size: var(--fs-5); line-height: var(--lh-5); font-weight: var(--fw-2); color: var(--t); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.set-h > .b.gho { margin-right: calc(var(--sp-3) * -1) } .set-tabs { flex: 1 0 100% }
-.set-in > * + :is(section, .block) { margin-top: var(--sp-8) }
+.set-tabs { flex: 1 0 100% }
+.set-in > * + :is(section, .block) { margin-top: var(--sp-12) }
 
-/* Section names: grey, quiet, with an action on the right when the section has one. */
-.set-page h2, .set-page h3 { font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); color: var(--d) }
-.block-h, .use-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: 28rem; margin-bottom: var(--sp-1) }
+/* Section names: larger and heavier than anything in the rows, with a lot of room above, so the page falls into parts at a glance. */
+.set-page h2 { font-size: var(--fs-4); line-height: var(--lh-4); font-weight: 600; color: var(--t); overflow-wrap: anywhere } .set-page h3 { font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); color: var(--d) }
+.block-h, .use-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: 32rem; margin-bottom: var(--sp-1) }
 .block-h h2, .use-h h2 { flex: 1 1 auto; min-width: 0; margin: 0 }
-.block-h > .b.gho:last-child, .use-h > .b.gho:last-child, .block-h > .set-acts:last-child, .use-h > .drop:last-child { margin-right: calc(var(--sp-3) * -1) }
 .use-h > span:not(.seg, .drop) { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
 .block-n { max-width: 72ch; margin-bottom: var(--sp-2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
 .set-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) }
 
 /* ---------- one row ---------- */
-.ln { display: flex; align-items: center; gap: var(--sp-2) var(--sp-6); min-height: calc(48rem + var(--more, 0px)); padding: var(--sp-2) 0 }
-.ln-t { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere }
+/* The name on the left, the control on the right. A row with a second line is as high as one without. */
+.ln { display: flex; align-items: center; gap: var(--sp-2) var(--sp-6); min-height: calc(56rem + var(--more, 0px)); padding: var(--sp-2) 0 }
+.ln-t { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere }
 .ln-t > b { font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); color: var(--t) }
+/* A fact that comes back on more rows: small, beside the name. */
+.ln-t:has(> .ln-g) { flex-flow: row wrap; align-items: baseline; gap: 0 var(--sp-2) } .ln-t:has(> .ln-g) > b { min-width: 0 } .ln-t:has(> .ln-g) > span:not(.hidden) { flex: 1 0 100% } .ln-g { min-width: 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
 .ln-t > span { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
 .ln > :not(.ln-t) { flex: none; max-width: 62%; min-width: 0; margin-left: auto }
-.ln > :is(.drop, .b.gho, .own-c):last-child, .ln > .end-b { margin-right: calc(var(--sp-3) * -1) }
-.ln.sub { min-height: calc(40rem + var(--more, 0px)); padding-left: var(--sp-6) }
+.ln.sub { min-height: calc(44rem + var(--more, 0px)); padding-left: var(--sp-6) }
 .ln .val { color: var(--s); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere } .ln .val code { color: var(--t) }
 /* A row that is a link to somewhere else in the settings. */
 /* A row that opens something: the hover reaches a little past the column on both sides, drawn by shadows so nothing overflows. */
@@ -44,13 +47,18 @@
 /* The hairline: between the rows of one section, not above the first, not above what belongs to the row before it. */
 .block-b > * + :not(.agent-more, .acc, .agent-add, .agent-add-h, .ln.sub, .set-foot, .block-n, .acc-d, p, form, .rule-e, .first-m, .old-a, .allow-g, .set-more),
 .ln + .ln:not(.sub), .ln.sub + .ln:not(.sub), .sc + .sc, .allow + .allow, .cap + .cap, li.held + li.held, .tab-r + .tab-r, .plan + .plan:not(.plan-columns), .acc-r + .acc-r { border-top: 1px solid var(--l) }
-.block-b > .ln.to + .ln.to { border-top: 0 }
-@container set (width < 480rem) { .ln:not(:has(> .tog)) { flex-wrap: wrap } .ln:not(:has(> .tog)) > :not(.ln-t) { max-width: 100% } .ln > :is(.drop, .b.gho, .own-c):last-child { margin-left: calc(var(--sp-3) * -1); margin-right: 0 } }
+.set-in .ln.to:hover, .set-in .ln.to:hover + .ln { border-top-color: transparent }
+@container set (width < 480rem) { .ln:not(:has(> .tog)) { flex-wrap: wrap } .ln:not(:has(> .tog)) > :not(.ln-t) { max-width: 100% } .ln:not(:has(> .tog)) > :is(.drop, .b, .own-c, .cmds, .pics, .gen-copies):last-child { margin-left: 0 } }
 
-/* ---------- controls, the settings way: ghost buttons, text that opens a menu, neutral meters ---------- */
-.set-in .b.def { background: none; color: var(--t) } .set-in .b.def:hover, .set-in .b.def[aria-expanded=true] { background: var(--h); filter: none } .set-in .b.def[aria-disabled] { color: var(--q) }
-.set-in .dialog .b.def { background: var(--f) }
-.set-in .drop > .b.gho { color: var(--s) } .set-in .drop > .b.gho:hover, .set-in .drop > .b.gho[aria-expanded=true] { color: var(--t) }
+/* ---------- controls, the settings way: whatever you can press has one soft fill, and ends on the edge of the column ---------- */
+/* A layer of the text colour, so it is the same step on every theme and on glass. An icon alone keeps no fill, and its picture ends on the edge. */
+:is(.set-page, .pl-screen) { --ctl: color-mix(in srgb, var(--t) 8%, transparent); --ctl-h: color-mix(in srgb, var(--t) 14%, transparent) }
+:is(.set-h, .set-in, .pl-in) .b:is(.def, .gho):where(:not(.only, .more-b, .upd-link, .rul-all, .pl-more, .red)) { --h: 32; background: var(--ctl); color: var(--t); font-weight: var(--fw-1) }
+:is(.set-h, .set-in, .pl-in) .b:is(.def, .gho):where(:not(.only, .more-b, .upd-link, .rul-all, .pl-more, .red)):is(:hover, [aria-expanded=true]) { background: var(--ctl-h); filter: none }
+:is(.set-h, .set-in, .pl-in) .b:is(.def, .gho)[aria-disabled]:where(:not(.only, .more-b, .upd-link)) { background: color-mix(in srgb, var(--t) 4%, transparent); color: var(--q) }
+:is(.set-h, .set-in, .pl-in) .b.only { background: none } :is(.set-h, .set-in, .pl-in) .b.only:is(:hover, [aria-expanded=true]) { background: var(--ctl-h) }
+:is(.ln, .agent, .allow, .acc-r, .agent-more) > :is(.b.only, .drop:has(> .b.only)):last-child { margin-right: -6px }
+.set-page .seg.big button { min-height: max(24px, 28rem) }
 .set-page .meter { --ma: var(--s); --mb: var(--s); --md: 0% } .set-page .meter.soon { --ma: var(--amf); --mb: var(--amf) } .set-page .meter.full { --ma: var(--red); --mb: var(--red) } .set-page .meter > b { font-weight: var(--fw-2) }
 .set-page .menu { max-height: min(420rem, calc(100vh - 16px)); min-width: 190rem }
 .set-page mark { background: var(--sel); color: var(--t); border-radius: var(--rd-1); padding: 1px 0 }
@@ -70,7 +78,7 @@
 .skin > b { display: flex; align-items: center; gap: 6px; min-height: 24px; margin-top: var(--sp-1); font-size: var(--fs-2); font-weight: var(--fw-1); color: var(--s) } .skin[aria-checked=true] > b { font-weight: var(--fw-2); color: var(--t) } .skin > b > .i { color: var(--ion) }
 .mini-g { position: absolute; inset: 0 } .mini-g.half { clip-path: inset(0 0 0 50%) } .mini { position: absolute; inset: 12% 0 0 10%; display: flex; overflow: hidden; border-radius: var(--rd-2) 0 0 0; box-shadow: 0 6px 18px rgba(0, 0, 0, .3) } .mini i { display: block; height: 4px; flex: none; border-radius: var(--rd-round) } .mini > i { width: 32%; height: auto; border-radius: 0; padding: var(--sp-3) var(--sp-2); display: grid; gap: 7px; align-content: start } .mini > b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px } .mini .mini-m { width: 48%; height: 10px; margin-left: auto } .mini .mini-b { height: 18px; margin-top: auto; border-radius: 7px; display: flex; align-items: center; justify-content: flex-end; padding: 0 var(--sp-1) } .mini .mini-b i { width: 10px; height: 10px; background: var(--ion) }
 div.pics:not(.answers) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2) var(--sp-2); min-width: 0 } .own-logo { object-fit: contain } .pic-n { max-width: 160rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--s) }
-.ln > div.pics:last-child { margin-right: calc(var(--sp-3) * -1) } .pics > svg:first-child, .pics > .taskbars, .pics > .back-p { margin-right: var(--sp-1) }
+.pics > svg:first-child, .pics > .taskbars, .pics > .back-p { margin-right: var(--sp-1) }
 .taskbars { display: flex; flex: none; border-radius: var(--rd-1); overflow: hidden } .taskbars i { display: grid; place-items: center; width: 32px; height: 28px; background: #1C2233 } .taskbars i + i { background: #E6EBF5 } .taskbars canvas { width: 20px; height: 20px }
 .back-p { width: 52px; height: 30px; flex: none; border-radius: var(--rd-1); object-fit: cover; background: var(--bg) }
 /* The colours: flat discs, the chosen one in a ring. */
@@ -84,24 +92,26 @@ div.pics:not(.answers) { display: flex; flex-wrap: wrap; align-items: center; ju
 .ln:has(.glass-r) { flex-wrap: wrap } .ln:has(.glass-r) > small { flex: 1 0 100%; font-size: var(--fs-1); color: var(--d) }
 
 /* ---------- Shortcuts: one list, the keys on the right ---------- */
-.keys-t { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-6) } .keys-t .set-find { flex: 1 1 220rem; min-height: 32rem; margin: 0; padding: 0 var(--sp-1) 0 var(--sp-3) } .keys-t > .b { margin-right: calc(var(--sp-3) * -1) }
-.keys-c section + section { margin-top: var(--sp-8) } .keys-c h2 { display: flex; align-items: center; min-height: 28rem; margin-bottom: var(--sp-1) }
-.sc { display: flex; align-items: center; gap: var(--sp-1) var(--sp-3); width: 100%; min-height: calc(40rem + var(--more, 0px)); padding: var(--sp-1) 0; text-align: left; line-height: var(--lh-2); transition: color var(--dur-1) var(--ease) }
+.keys-t { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-6) } .keys-t .set-find { flex: 1 1 220rem; min-height: 32rem; margin: 0; padding: 0 var(--sp-1) 0 var(--sp-3) } 
+.keys-c section + section { margin-top: var(--sp-12) } .keys-c h2 { display: flex; align-items: center; min-height: 32rem; margin-bottom: var(--sp-1) }
+.sc { display: flex; align-items: center; gap: var(--sp-1) var(--sp-3); width: 100%; min-height: calc(48rem + var(--more, 0px)); padding: var(--sp-1) 0; text-align: left; line-height: var(--lh-2); transition: color var(--dur-1) var(--ease) }
 .sc > span:first-child { flex: 1; min-width: 0; color: var(--t) } .sc small { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .sc .keys { max-width: 64%; flex-wrap: wrap; justify-content: flex-end } .sc .unset { color: var(--d); font-size: var(--fs-1) }
 button.sc:hover > span:first-child { color: var(--s) } button.sc:hover kbd { color: var(--t) }
 .sc.ask-k { flex-wrap: wrap; width: calc(100% + var(--sp-6)); margin: 0 calc(var(--sp-3) * -1); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); border-radius: var(--rd-2); border-color: transparent; background: var(--r) } .ask-k > span:first-child { flex: 1 1 150rem } .ask-k + .sc { border-color: transparent }
 
 /* ---------- Agents: the logo, the name with its state under it, the controls on the right ---------- */
-.agent { display: grid; grid-template-columns: 20rem minmax(0, 1fr) auto; grid-template-areas: 'logo name go' 'logo state go'; column-gap: var(--sp-3); align-items: center; min-height: calc(52rem + var(--more, 0px)); padding: var(--sp-2) 0 }
+.agent { display: grid; grid-template-columns: 20rem minmax(0, 1fr) auto; grid-template-areas: 'logo name go' 'logo state go'; column-gap: var(--sp-3); align-items: center; min-height: calc(56rem + var(--more, 0px)); padding: var(--sp-2) 0 }
 .agent > :first-child { grid-area: logo; align-self: start; margin-top: 2px } .agent > span:nth-child(2) { grid-area: name; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-width: 0; color: var(--t) } .agent b { font-weight: var(--fw-2) } .agent > span:nth-child(2) i { font-style: normal; font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums }
 .agent > span:nth-child(3) { grid-area: state; min-width: 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); overflow-wrap: anywhere } .agent > :nth-child(n + 4) { grid-row: 1 / span 2 } .agent > span:nth-child(4):not(.drop, .ag-sw) { grid-area: go; min-width: 0; max-width: 260rem; font-size: var(--fs-1); color: var(--d); text-align: right; overflow-wrap: anywhere }
 .agent .not { display: flex; align-items: center; gap: var(--sp-2); color: var(--s) }
 /* The controls take as many columns as there are, so the last one always ends on the right edge. */
 .ag { grid-template-columns: 20rem minmax(0, 1fr); grid-auto-columns: auto; grid-template-areas: 'logo name' 'logo state' } .ag > .use { display: flex; align-items: center; gap: var(--sp-2) }
-.ag > .drop:nth-child(4) > .b { max-width: 200rem } .ag > .drop:nth-child(5) { margin-left: var(--sp-1) } .ag > .tog, .ag > .ag-sw { margin-left: var(--sp-2) } .ag-sw { display: flex } .ag > .b:last-child { margin-right: calc(var(--sp-3) * -1) }
+.ag > .drop:nth-child(4) > .b { max-width: 200rem } .ag > .drop:nth-child(5) { margin-left: var(--sp-1) } .ag > .tog, .ag > .ag-sw { margin-left: var(--sp-2) } .ag-sw { display: flex }
+/* Not on, or not here: that is one word beside the name, not a line of its own. */
+.agent.one:not(:has(> .not)) { grid-template-columns: 20rem auto minmax(0, 1fr); grid-template-areas: 'logo name state' } .agent.one:not(:has(> .not)) > :first-child { align-self: center; margin-top: 0 } .agent.one:not(:has(> .not)) > :nth-child(n + 4) { grid-row: 1 }
 .ag.found > span:nth-child(2) i { font-family: var(--mono); font-size: var(--fs-1) }
-.agent-more { display: flex; align-items: center; gap: var(--sp-1) var(--sp-4); padding: 0 0 var(--sp-3) 32rem; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .agent-more > span { flex: 1 1 200rem; min-width: 0; overflow-wrap: anywhere } .agent-more small { display: block; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .agent-more code { color: var(--s) } .agent-more > .b:last-child { margin-right: calc(var(--sp-3) * -1) }
-@container set (width < 520rem) { .ag > .drop:nth-child(4):has(+ .drop) { grid-row: 3; grid-column: 2; justify-self: start; margin-left: calc(var(--sp-3) * -1) } .agent > span:nth-child(4):not(.drop, .ag-sw) { grid-area: auto; grid-column: 2 / -1; grid-row: auto; text-align: left; max-width: none } .agent-more { padding-left: 0 } }
+.agent-more { display: flex; align-items: center; gap: var(--sp-1) var(--sp-4); padding: 0 0 var(--sp-3) 32rem; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .agent-more > span { flex: 1 1 200rem; min-width: 0; overflow-wrap: anywhere } .agent-more small { display: block; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .agent-more code { color: var(--s) }
+@container set (width < 520rem) { .ag > .drop:nth-child(4):has(+ .drop) { grid-row: 3; grid-column: 2; justify-self: start } .agent > span:nth-child(4):not(.drop, .ag-sw) { grid-area: auto; grid-column: 2 / -1; grid-row: auto; text-align: left; max-width: none } .agent-more { padding-left: 0 } }
 /* A form that opens in place: adding an agent, an account or a limit. The one filled thing on the page. */
 .agent-add { display: grid; gap: var(--sp-3); margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-4); border-radius: var(--rd-2); background: var(--r) } .agent-add label { display: grid; grid-template-columns: 90rem minmax(0, 1fr); align-items: center; gap: var(--sp-1) var(--sp-3) } .agent-add label > span { font-weight: var(--fw-2) }
 .agent-add input[type=text] { height: 32rem; min-height: 24px; min-width: 0; padding: 0 var(--sp-3); border-radius: var(--rd-1); background: var(--p); color: var(--t); user-select: text } .agent-add input[type=text]:focus-visible { outline: 2px solid var(--ion); outline-offset: -1px } .agent-add .mono { font: var(--fw-1) var(--fs-1) var(--mono) }
@@ -138,28 +148,28 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 .res-bar { flex: 1 1 160rem; display: flex; gap: 0; height: 6px; border-radius: var(--rd-round); overflow: hidden; background: var(--f) } .res-bar > * { min-width: 2px; transition: width var(--dur-3) var(--ease) } .res-bar i, .res-k i { background: var(--ion) } .res-bar u, .res-k u { background: var(--bar) }
 .res-bar > u { margin-left: 2px }
 .res-k { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); margin: var(--sp-2) 0 var(--sp-4); font-size: var(--fs-1); color: var(--d) } .res-k :is(i, u, s) { width: 8px; height: 8px; border-radius: var(--rd-round) } .res-k :is(u, s) { margin-left: var(--sp-3) } .res-k s { background: var(--f) } .res-k span { margin-left: auto }
-.res .tab-r:not(:has(.much)) > span:first-child b { font-weight: var(--fw-1); color: var(--s) } .res-g { padding-left: 24rem } .res-g b { font-weight: var(--fw-1) } .res-g .b { margin-left: calc(var(--sp-3) * -1) }
+.res .tab-r:not(:has(.much)) > span:first-child b { font-weight: var(--fw-1); color: var(--s) } .res-g { padding-left: 24rem } .res-g b { font-weight: var(--fw-1) } .res-g .b { margin-left: 0 }
 .res .res-details p { margin: 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .res .res-d { margin-top: var(--sp-2) } .res .set-foot span { min-width: 0; overflow-wrap: anywhere }
 
 /* ---------- Kept after a delete ---------- */
 .helds h2 { outline: none } .helds-p { max-width: 72ch; margin-bottom: var(--sp-2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .helds ul { margin: 0; padding: 0; list-style: none }
-li.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: calc(52rem + var(--more, 0px)); padding: var(--sp-2) 0; content-visibility: auto; contain-intrinsic-size: auto 52rem; transition: opacity var(--dur-1) } li.held.busy { opacity: .55 } li.held > .i { flex: none; color: var(--s) }
+li.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: calc(56rem + var(--more, 0px)); padding: var(--sp-2) 0; content-visibility: auto; contain-intrinsic-size: auto 52rem; transition: opacity var(--dur-1) } li.held.busy { opacity: .55 } li.held > .i { flex: none; color: var(--s) }
 .held-w { flex: 1 1 260rem; min-width: 0 } .held-w > small, .held-w p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } li.held .held-f { display: flex; align-items: center; gap: 0 var(--sp-1); height: 18rem; overflow: visible } .held-f i { flex: none; font-style: normal } .held-f > :not(i) { min-width: 0; overflow: hidden; text-overflow: ellipsis } .held-f > :not(i) + i { margin-left: var(--sp-2) }
 .held-w p { display: flex; align-items: baseline; gap: 0 var(--sp-2) } .held-w b { flex: 0 1 auto; min-width: 0; font-weight: var(--fw-2) } .held-w p small { flex: 0 100 auto; min-width: 40rem } li.held small { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } li.held small .a { color: inherit; font: inherit; line-height: max(24px, 18rem) } li.held small .a:hover { color: var(--t); text-decoration: underline; text-underline-offset: 3px }
-.held-z { min-width: 56rem; text-align: right; color: var(--s); font-variant-numeric: tabular-nums } .held-b { display: flex; gap: 2px; margin-right: calc(var(--sp-2) * -1) }
+.held-z { min-width: 56rem; text-align: right; color: var(--s); font-variant-numeric: tabular-nums } .held-b { display: flex; align-items: center; gap: var(--sp-1); margin-right: -6px }
 .held-n { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); flex: 1 1 100%; margin: 2px 0 var(--sp-1); padding: var(--sp-3); border-radius: var(--rd-2); background: var(--r) } .held-n label { flex: 1 1 100%; color: var(--s); overflow-wrap: anywhere } .held-n input { flex: 1 1 220rem; min-width: 0; height: max(24px, 28rem); padding: 0 var(--sp-2); border-radius: var(--rd-1); background: var(--p); color: var(--t); user-select: text } .held-n p { flex: 1 1 100%; color: var(--red) }
 .dialog .held-q { display: block }
 
 /* ---------- Permissions: what runs without asking ---------- */
 .allow-g + .allow-g { margin-top: var(--sp-6) } .allow-g h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-height: 28rem; margin-bottom: 0; color: var(--d); font-weight: var(--fw-1) } .allow-g h3 b, .allow-g h3 .a { font-weight: var(--fw-2); color: var(--s); overflow-wrap: anywhere; text-align: left } .allow-g h3 .a { display: inline-flex; align-items: center; min-height: 24px; text-align: start } .allow-g h3 .a:hover { color: var(--t); text-decoration: underline; text-underline-offset: 3px } .allow-g h3 small { font-size: var(--fs-1); color: var(--d) } .allow-g h3 > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere }
-.allow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px var(--sp-4); min-height: calc(48rem + var(--more, 0px)); padding: var(--sp-2) 0 } .allow > svg:first-child { display: none } .allow > span { min-width: 0 } .allow code { display: block; font: var(--fw-1) var(--fs-1)/var(--lh-1) var(--mono); color: var(--t); overflow-wrap: anywhere; white-space: pre-wrap } .allow b { font-weight: var(--fw-2) }
-.allow small { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .allow > span small { display: block; overflow-wrap: anywhere } .allow .allow-u { color: var(--d); text-align: right } .allow > .b { margin-right: calc(var(--sp-3) * -1) }
+.allow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px var(--sp-4); min-height: calc(56rem + var(--more, 0px)); padding: var(--sp-2) 0 } .allow > svg:first-child { display: none } .allow > span { min-width: 0 } .allow code { display: block; font: var(--fw-1) var(--fs-1)/var(--lh-1) var(--mono); color: var(--t); overflow-wrap: anywhere; white-space: pre-wrap } .allow b { font-weight: var(--fw-2) }
+.allow small { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .allow > span small { display: block; overflow-wrap: anywhere } .allow .allow-u { color: var(--d); text-align: right }
 @container set (width < 560rem) { .allow { grid-template-columns: minmax(0, 1fr) auto } .allow-u { grid-column: 1; text-align: left !important } .allow > .b { grid-column: 2; grid-row: 1 / span 2 } }
 .set-in .seg { flex-wrap: wrap; max-width: 100% } .ln:has(.seg) > * { min-width: 0 }
 
 /* ---------- a project page ---------- */
-.cmds { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-1); min-width: 0 } .cmds code { max-width: 200rem; padding: 2px var(--sp-2); border-radius: var(--rd-1); background: var(--r); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .ln > .cmds:last-child { margin-right: calc(var(--sp-3) * -1) }
-.own-c { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-1); min-width: 0 } .own-c .b:not(.mine) { color: var(--s) } .own-c .b.mine { color: var(--t) }
+.cmds { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-1); min-width: 0 } .cmds code { max-width: 200rem; padding: 2px var(--sp-2); border-radius: var(--rd-1); background: var(--r); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.own-c { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-1); min-width: 0 }
 
 @container set (width < 620rem) {
   .tab-h { display: none } .tab-r { grid-template-columns: repeat(4, auto) 1fr; gap: 2px var(--sp-3); padding: var(--sp-2) 0 } .tab-r > :first-child { grid-column: 1 / -1 } .tab-r > span:empty { display: none } .use-t .tab-r > :nth-child(2) { grid-column: 1 / -1 } .mod-t .tab-r { grid-template-columns: 1fr 1fr auto auto } .mod-t .tab-r > :nth-child(2)::before { content: 'Merged'; color: var(--d) } .mod-t .tab-r > :nth-child(3)::before { content: 'Checks'; color: var(--d) }
@@ -184,10 +194,10 @@ li.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 
 .res-top { margin-bottom: var(--sp-2) } .res-top > h2 { margin: 0 } .res-cpu { font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums } .res-h { margin-bottom: var(--sp-4) }
 
 /* ---------- round 3: one segmented control, a column that doesn't move ---------- */
-/* The track is the row's own grey; the chosen part is one step above it, never a bright chip. Light themes: a white part on a grey track. */
+/* The track has the fill of every other control; the chosen part is one step above it, never a bright chip. Light themes: a white part on a grey track. */
 .set-page.scroll { scrollbar-gutter: stable }
-.set-page .seg { --seg-t: var(--r); --seg-s: var(--f); background: var(--seg-t); box-shadow: none }
-:root[data-theme=light] .set-page .seg { --seg-t: var(--h); --seg-s: var(--p) }
+.set-page .seg { --seg-t: var(--ctl); --seg-s: color-mix(in srgb, var(--t) 12%, transparent); background: var(--seg-t); box-shadow: none }
+:root[data-theme=light] .set-page .seg { --seg-s: var(--p) }
 .set-page .seg button, .set-page .seg.big button { font-weight: var(--fw-1); color: var(--s); border: 0; box-shadow: none }
 .set-page .seg button:hover { color: var(--t) }
 .set-page .seg :is([aria-checked=true], [aria-selected=true]), .set-page .seg.big :is([aria-checked=true], [aria-selected=true]) { background: none; color: var(--t); font-weight: var(--fw-1) }
@@ -213,8 +223,8 @@ li.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 
 .skins { gap: var(--sp-3) var(--sp-2) }
 .taskbars { gap: var(--sp-1); border-radius: 0; overflow: visible } .taskbars i, .taskbars i + i { width: 28px; height: 28px; border-radius: var(--rd-1); background: var(--f) }
 /* Shortcuts: one quiet keycap, a step above the page, so a long list of keys doesn't read as a wall of buttons. */
-.set-page .keys kbd { background: var(--r); color: var(--s) } :root[data-theme=light] .set-page .keys kbd { background: var(--h) }
-button.sc:hover kbd { background: var(--f) }
+.set-page .keys kbd { background: var(--ctl); color: var(--s) }
+button.sc:hover kbd { background: var(--ctl-h) }
 /* Glass keeps its slider on the row, like every other control; only a very narrow page puts it under the words. */
 .set-page .ln:has(.glass-r) { flex-wrap: nowrap } .set-page .ln:has(.glass-r):has(> small[role=status]) { flex-wrap: wrap } @container set (width < 640rem) { .set-page .glass-r { width: 160rem } } @container set (width < 420rem) { .set-page .ln:has(.glass-r) { flex-wrap: wrap } }
 /* Usage: a fixed lane above the bars for their numbers, so 100% never meets the row above or the name. */

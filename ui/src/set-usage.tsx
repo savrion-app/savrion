@@ -4,7 +4,7 @@ import { fullDay } from './times'
 import { byAgent, dateOf, dayOf, projectName, sums, tokens, useAsk } from './setdata'
 import { More, Seg, Select } from './setkit'
 import { eachAccount, accountName, rateKey, type Seen } from './accounts'
-import { Caps } from './caps'
+import { AddCap, Caps } from './caps'
 import { notThere } from './composer'
 import { agentName, modelOf, useWorld, world } from './store'
 import type { AgentKind, Limit, UsageLimit, UsageRow } from './types'
@@ -60,7 +60,7 @@ const spansOf = [['1', 'Today'], ['7', '7 days'], ['30', '30 days']] as [string,
 const modelName = (r: UsageRow) => (r.model ? modelOf(r.agent, r.model)?.name ?? r.model : `${agentName(r.agent)}, model not known`)
 export function Usage() {
   const w = useWorld(), { data, problem, again } = useAsk({ cmd: 'usage.read', args: { days: 30 } }, 'usage', 30_000)
-  const [by, setBy] = useState<'task' | 'model' | 'project'>('task'), [span, setSpan] = useState('7'), [more, setMore] = useState(false)
+  const [by, setBy] = useState<'task' | 'model' | 'project'>('task'), [span, setSpan] = useState('7'), [more, setMore] = useState(false), [cap, setCap] = useState<string | null>(null)
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => dayOf(r.hour * HOUR) > dayOf(Date.now()) - Number(span)), [data, span])
   const list = sums(rows, (r) => (by === 'task' ? r.task : by === 'model' ? `${r.agent} ${modelName(r)}` : r.project), (r) => r.input + r.output), sum = list.reduce((n, g) => n + g.n, 0), shown = more ? list : list.slice(0, 8)
   const turn = <T,>(f: (v: T) => void) => (v: T) => { f(v); setMore(false) }
@@ -69,12 +69,12 @@ export function Usage() {
   const graphed = new Set([...(data?.limits ?? []), ...(data?.rows ?? [])].map((x) => x.agent))
   const listed = [...plans, ...w.agents.filter((a) => graphed.has(a.kind) && !plans.some((p) => p.kind === a.kind))]
   return <div className="set-in use-p">
-    <section aria-label="Plans"><div className="use-h"><h2 title="Reported by each agent. Savrion doesn’t buy extra usage">Accounts</h2></div>
+    <section aria-label="Plans"><div className="use-h"><h2 title="Reported by each agent. Savrion doesn’t buy extra usage">Accounts</h2><AddCap at={cap} setAt={setCap} /></div>
       {listed.length ? <>
         {listed.map((a) => <Fragment key={rateKey(a)}><Plan a={a} /><SavedResets a={a} /></Fragment>)}
       </> : <p className="nothing-s">{w.agents.some(a => a.version !== null) ? 'No agent has reported a plan.' : 'No agent is installed yet.'}</p>}
     </section>
-    <Caps />
+    <Caps at={cap} setAt={setCap} />
     {/* The lines need what was seen before: until then its place is kept. */}
     {data || problem ? <UsageGraph plans={plans} history={data?.limits ?? []} /> : plans.some((a) => a.limits.some((l) => fresh(l) && l.used > 0)) && <section aria-label="This window"><div className="use-h"><h2>{plans.every((a) => !a.limits.length || a.limits.some((l) => l.name === '5 hours')) ? 'This 5-hour window' : 'This window'}</h2></div><div className="wait-s burn-w" /></section>}
     {data && <Chart key={data.limits.some((l) => l.name === '5 hours') ? 'plan' : 'no'} rows={data.rows} limits={data.limits} />}

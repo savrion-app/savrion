@@ -45,14 +45,12 @@
 .dialog .upd-n { margin: 18px 0 0; color: var(--s); font-size: var(--fs-2); line-height: var(--lh-2); overflow-wrap: anywhere } .upd-d .upd-bar { max-width: none; margin-top: 18px } .upd-d .upd-bar + .upd-n { margin-top: 10px }
 
 /* Settings, General: which version, and how it goes. The first row of the page: the mark, the version, the next step on the right. */
-/* It reaches into the column's side room, so its ghost buttons line up with the rows below; the line under it stays in the column. */
-.set-version { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0 calc(var(--sp-3) * -1) var(--sp-2) 0; padding: 0 var(--sp-3) var(--sp-4) 0; background: linear-gradient(var(--l), var(--l)) left bottom / calc(100% - var(--sp-3)) 1px no-repeat; container-type: inline-size }
+.set-version { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0 0 var(--sp-1); container-type: inline-size }
 .set-version > .upd-orb { align-self: flex-start } .set-version > .upd-orb::before { display: none }
 .set-version .ln-t { display: flex; flex: 1 1 260rem; min-width: 0; flex-direction: column; overflow-wrap: anywhere }
 .set-version .ln-t > b { font-size: var(--fs-3); line-height: var(--lh-3); font-weight: var(--fw-2); color: var(--t) } .set-version .ln-t > [role=status] { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--s) }
 .set-version .upd-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px var(--sp-3); margin-top: 2px; color: var(--d); font-size: var(--fs-1); font-variant-numeric: tabular-nums } .set-version .upd-meta > span + .upd-link { margin-left: 0 }
 .set-version .upd-bar { align-self: stretch; height: 4px; background: var(--f) } .set-version .upd-bar > i { background: var(--ion) } .set-version .upd-unsaved { margin-top: var(--sp-1); color: var(--t) }
 .set-version .upd-why { flex: 1 0 100%; margin-top: var(--sp-1); border-radius: var(--rd-2); background: var(--r) } .set-version .upd-why b { font-weight: var(--fw-2) }
-.version-actions { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; margin-left: auto; margin-right: calc(var(--sp-3) * -1); align-self: center }
-.version-actions > .b.pri:last-child { margin-right: var(--sp-3) }
+.version-actions { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; margin-left: auto; align-self: center }
 @container (max-width: 520px) { .set-version .version-actions { margin-left: 44rem } .set-version .version-actions:empty { display: none } .set-version .upd-why { grid-template-columns: auto minmax(0, 1fr) } .set-version .upd-why > .b { grid-column: 2; justify-self: start; margin-top: var(--sp-1) } }

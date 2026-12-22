@@ -1,7 +1,7 @@
 import { type KeyboardEvent as Key, type ReactElement, type ReactNode, type Ref, useState } from 'react'
 import type { Picture } from './colour'
 import type { IconName } from './kit/icons'
-import { B, Icon, lineOf, Menu } from './kit/kit'
+import { B, cx, Icon, lineOf, Menu } from './kit/kit'
 import { change, type Settings as Chosen, settings, useSettings } from './theme'
 
 /// What every page of the settings is made of.
@@ -40,11 +40,19 @@ export const Found = ({ t, q }: { t: string; q?: string }) => {
   const i = q ? t.toLowerCase().indexOf(q.toLowerCase()) : -1
   return i < 0 ? <>{t}</> : <>{t.slice(0, i)}<mark>{t.slice(i, i + q!.length)}</mark>{t.slice(i + q!.length)}</>
 }
-/// A group: a grey name, an action on its right, a short line under it when one is needed, then its rows. The same on every page.
+/// A group: its name, an action on its right, a short line under it when one is needed, then its rows. The same on every page.
 export const Block = ({ t, note, act, children }: { t: string; note?: ReactNode; act?: ReactNode; children: ReactNode }) => <section className="block" aria-label={t}><div className="block-h"><h2>{t}</h2>{act}</div>{note && <p className="block-n">{note}</p>}<div className="block-b">{children}</div></section>
-/// One setting: its name, what it does in grey under it, its control on the right. `sub` hangs it under the row above.
+/// One setting: its name on the left, its control on the right, in one line. `sub` hangs it under the row above.
+/// `tag`: a fact that comes back on more rows, small beside the name. `note`: a grey line under the name, only for what it costs,
+/// what can't be undone, what leaves this computer, or how it is now. `hint`: everything else worth knowing. It shows when you
+/// point at the name, a screen reader reads it, and a search that finds it shows it.
 /// No picture in front of the row: the name says it. `icon` stays for the search index of older pages.
-export const Line = ({ r, q }: { r: { t: string; note?: ReactNode; icon?: Picture | ReactElement; ui?: ReactNode; sub?: boolean }; q?: string }) => <div className={r.sub ? 'ln sub' : 'ln'}><span className="ln-t"><b><Found t={r.t} q={q} /></b>{r.note && <span>{typeof r.note === 'string' ? <Found t={r.note} q={q} /> : r.note}</span>}</span>{r.ui}</div>
+export type Said = { t: string; tag?: ReactNode; note?: ReactNode; hint?: string; hintId?: string; icon?: Picture | ReactElement; ui?: ReactNode; sub?: boolean }
+export function Line({ r, q, className }: { r: Said; q?: string; className?: string }) {
+  const found = !!q && !!r.hint?.toLowerCase().includes(q.toLowerCase()), note = r.note || (found ? r.hint : undefined)
+  return <div className={cx('ln', r.sub && 'sub', className)}><span className="ln-t" title={r.hint}><b><Found t={r.t} q={q} /></b>{r.tag && <small className="ln-g">{r.tag}</small>}
+    {note && <span>{typeof note === 'string' ? <Found t={note} q={q} /> : note}</span>}{r.hint && note !== r.hint && <span className="hidden" id={r.hintId}>{r.hint}</span>}</span>{r.ui}</div>
+}
 /// What not everyone needs to read, one click away: a grey line that opens to the words under it. The same on every page.
 export const More = ({ t, children, className }: { t: string; children: ReactNode; className?: string }) =>
   <details className={className ? `set-more ${className}` : 'set-more'}><summary><span>{t}</span><Icon n="chevron-right" z={12} className="tw" /></summary><div className="set-more-b">{children}</div></details>

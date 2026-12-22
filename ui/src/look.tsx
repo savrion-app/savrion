@@ -3,7 +3,7 @@ import { battery } from './battery'
 import { B, cx, Icon } from './kit/kit'
 import { Logo } from './logo'
 import { background as toBack, logo as toLogo, picture } from './picture'
-import { Block, roam, Select, Switch } from './setkit'
+import { Block, Line, roam, Select, type Said, Switch } from './setkit'
 import { useSignal } from './store'
 import { type AccentName, accentNames, change, grounds, LIME, ofLch, palette, type Settings, settings, standard, useSettings } from './theme'
 import { DUR, move, say, themes, type Skin, type Theme } from './ui'
@@ -106,7 +106,15 @@ export function Glass() {
     {forced && <small id={id} role="status" style={{ flexBasis: '100%' }}>High contrast turns Glass off. Your setting is saved.</small>}
   </>
 }
-const Item = ({ t, note, children }: { t: string; note?: string; children: ReactNode }) => <div className="ln look"><span className="ln-t"><b>{t}</b>{note && <span>{note}</span>}</span>{children}</div>
+const Item = ({ children, ...r }: Omit<Said, 'ui'> & { children: ReactNode }) => <Line className="look" r={{ ...r, ui: children }} />
+/// Your own pictures never leave. A small word beside the name, instead of the same sentence on every row.
+export const HERE = 'This computer only'
+/// What there is to know about each, also for the search.
+export const hints = {
+  colour: 'For the logo, the planet and what is chosen. Agents and statuses keep theirs', logo: 'Your own image in the sidebar and on the start screen. It stays on this computer',
+  icon: 'In the taskbar and the tray. Automatic fits a dark or light taskbar', back: 'A built-in one or your own image. It shows through the glass, and stays on this computer',
+  planet: 'On the start screen, or beside your tasks too', glass: 'How much of the background shows through. Code stays on a plain background',
+}
 export function Look() {
   const s = useSettings(); useSignal(battery.s)
   return <div className="set-in">
@@ -115,15 +123,15 @@ export function Look() {
         <span aria-hidden><Mini of={k === 'system' ? 'dark' : k} />{k === 'system' && <Mini half of="light" />}</span><b>{skinNames[k]}{s.theme === k && <Icon n="check" z={14} />}</b></button>)}</div>
     </Block>
     <Block t="Colour and logo">
-      <Item t="Colour" note="For the logo, the planet and what is chosen. Agents and statuses keep theirs."><Accents /></Item>
-      <Item t="Logo" note="Your own image in the sidebar and on the start screen. Stays on this computer."><LogoPick /></Item>
-      <Item t="App icon" note="In the taskbar and the tray. Automatic fits a dark or light taskbar."><IconPick /></Item>
+      <Item t="Colour" hint={hints.colour}><Accents /></Item>
+      <Item t="Logo" tag={HERE} hint={hints.logo}><LogoPick /></Item>
+      <Item t="App icon" hint={hints.icon}><IconPick /></Item>
     </Block>
     <Block t="Background and glass">
-      <Item t="Background" note={s.glass ? 'A built-in one, or your own image. Images stay on this computer.' : 'Shows through once glass is on. Images stay on this computer.'}><BackPick /></Item>
-      <Item t="Planet" note="On the start screen, or beside your tasks too."><PlanetPick /></Item>
-      <Item t="Glass" note="How much of the background shows through. Code stays on a plain background."><Glass /></Item>
-      <Item t="Turn glass off on battery" note={s.glass && s.battery && battery.on ? 'This computer runs on its battery now, so glass is off.' : undefined}><Switch label="Turn glass off on battery" on={s.battery} set={(battery) => change({ battery })} /></Item>
+      <Item t="Background" tag={HERE} hint={hints.back} note={s.glass ? undefined : 'Shows once glass is on. Choosing one turns it on'}><BackPick /></Item>
+      <Item t="Planet" hint={hints.planet}><PlanetPick /></Item>
+      <Item t="Glass" hint={hints.glass}><Glass /></Item>
+      <Item t="Turn glass off on battery" note={s.glass && s.battery && battery.on ? 'This computer runs on its battery now, so glass is off' : undefined}><Switch label="Turn glass off on battery" on={s.battery} set={(battery) => change({ battery })} /></Item>
     </Block>
   </div>
 }

@@ -19,7 +19,8 @@ await withEdge(async p => {
       await p.size(width, 900)
       await wait(240)
       if (process.env.METER_PICS) writeFileSync(join(process.env.METER_PICS, name + width + '.png'), await p.shot())
-      assert(await p.run(() => { const el = document.querySelector('.set-page'); return el.scrollWidth <= el.clientWidth + 1 }), name + width)
+      // The graph measures itself again after the page did, a moment later on a busy computer.
+      await until(p, () => { const el = document.querySelector('.set-page'); return el.scrollWidth <= el.clientWidth + 1 }, name + ' fits at ' + width)
       if (name === 'Usage') {
         assert.match(await p.run(() => document.querySelector('.days').previousElementSibling.innerText), /last 2 weeks/i)
         if (width === 1440) {

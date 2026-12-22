@@ -19,7 +19,7 @@ const ways = (): Way[] => [
   { t: 'Read the guide', note: 'Your first task, step by step, and common questions', act: 'Guide', url: hub('/blob/main/docs/guide/start.md'), data: 'docs' },
   { t: 'What’s new', note: 'Every version, and what changed in it', act: 'Releases', url: hub('/releases'), data: 'releases' },
 ]
-/// A group in the grammar of every settings page: a grey name, its action on the right, a short line, then rows.
+/// A group in the grammar of every settings page: its name, its action on the right, a short line, then rows.
 const Group = ({ t, cls, act, note, children }: { t: string; cls: string; act?: ReactNode; note?: ReactNode; children?: ReactNode }) =>
   <section className={`block ${cls}`} aria-label={t}><div className="block-h"><h2>{t}</h2>{act}</div>{note && <p className="block-n">{note}</p>}{children && <div className="block-b">{children}</div>}</section>
 
@@ -29,7 +29,7 @@ export function Support() {
     {repo && <Group t="Get help" cls="sup-ways">
       {ways().map((w) => <button key={w.data} type="button" className="ln to sup-way" data-support={w.data} {...(w.data === 'report' && { 'data-support-report': '' })}
         aria-label={`${w.t}. ${w.note}`} onClick={() => (w.url ? open(w.url) : openFeedback())}>
-        <span className="ln-t"><b>{w.t}</b><span>{w.note}</span></span>
+        <span className="ln-t" title={w.note}><b>{w.t}</b>{w.data === 'report' && <span>{w.note}</span>}</span>
         <small>{w.act}<Icon n={w.url ? 'external-link' : 'chevron-right'} z={12} /></small></button>)}
     </Group>}
     <ThisCopy />
@@ -44,8 +44,8 @@ export function Support() {
       </ul></More>
     </Group>
     {repo && <Group t="Help without money" cls="sup-free">
-      <div className="ln"><span className="ln-t"><b>Star Savrion on GitHub</b><span>More people find it that way</span></span>
-        <B k="gho" data-support-repo icon="external-link" onClick={() => open(hub())}>Open GitHub</B></div>
+      <div className="ln"><span className="ln-t" title="More people find it that way"><b>Star Savrion on GitHub</b></span>
+        <B data-support-repo icon="external-link" onClick={() => open(hub())}>Open GitHub</B></div>
     </Group>}
   </div>
 }
@@ -57,7 +57,7 @@ function ThisCopy() {
   const lines = aboutLines(os || 'Windows', w.agents)
   const copy = () => navigator.clipboard.writeText(lines.join('\n')).then(() => { setCopied(true); say('Copied the versions') }, () => say('Couldn’t copy', { bad: true }))
   useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 1800); return () => clearTimeout(t) }, [copied])
-  return <Group t="This copy" cls="sup-copy" note="Paste it into a question or a report." act={<B k="gho" data-support-copy icon={copied ? 'check' : 'copy'} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</B>}>
+  return <Group t="This copy" cls="sup-copy" act={<B title="To paste into a question or a report" data-support-copy icon={copied ? 'check' : 'copy'} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</B>}>
     <dl>
       <div><dt>Savrion</dt><dd>{version}</dd></div>
       <div><dt>System</dt><dd>{os || 'Windows'}</dd></div>
