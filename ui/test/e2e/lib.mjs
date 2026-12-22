@@ -1,12 +1,12 @@
 // What every end-to-end flow shares: the real window and engine off screen, each flow with a fresh SAVRION_DATA.
-// See README.md. A flow is `flow(name, async (t) => { ... }, options)`; a failure keeps a picture of the window.
+// See README.md. A flow is `flow(name, async (t) => { ... }, options)`; a failure keeps a picture of the window and its logs.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import { sleep, withWindow } from '../window/kit.mjs'
+import { exe, hosted, screen, sleep, windows, withWindow } from '../window/kit.mjs'
 
-export { assert, sleep }
+export { assert, exe, hosted, sleep, windows }
 export const root = join(import.meta.dirname, '../../..')
 export const str = JSON.stringify
 const OUT = process.env.E2E_OUT ?? join(import.meta.dirname, 'out')
@@ -22,30 +22,61 @@ export function shop(where, { git = true } = {}) {
   return where
 }
 
-/// Runs one flow in a fresh window. `options.env` adds to its surroundings, `options.seed({ data, top, bin })` runs before it starts.
-export async function flow(name, body, { env = {}, seed, web } = {}) {
-  const started = Date.now()
+/// A name that Windows takes for a file.
+const fileName = (name) => name.replace(/[\\/:*?"<>|]/g, '-')
+/// What a run found out without being right or wrong, also on the page of the run at GitHub.
+export function fact(text) {
+  console.log(`     ${text}`)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${process.platform}: ${text}\n`)
+}
+
+/// How a flow ended, on the page of the run at GitHub.
+export function told(name, good, seconds) {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${good ? 'ok' : '**failed**'} on ${process.platform}: ${name} (${seconds} s)\n`)
+}
+
+/// Runs one flow in a fresh window. With `E2E_KEEP=1` a good one leaves its picture and text too, to look at. `env` adds to its surroundings, `seed({ data, top, bin })` runs before it starts, `limit` is
+/// how many seconds it may take, and `programs` is another folder to begin with.
+export async function flow(name, body, { env = {}, seed, web, limit = 300, programs } = {}) {
+  const started = Date.now(), out = (end) => { mkdirSync(OUT, { recursive: true }); return join(OUT, fileName(name) + end) }
+  /// What the window, its engine and its test seams wrote, also when there never was a page.
+  const keep = (logs) => { for (const [f, from] of Object.entries(logs)) try { copyFileSync(from, out(`.${f}`)) } catch { /* it wrote nothing */ } }
   try {
     await withWindow(web ?? (() => '<!doctype html><h1>Nothing here</h1>'), async (w) => {
-      const t = helpers(w)
-      try { await body(t) } catch (e) {
-        mkdirSync(OUT, { recursive: true }); const file = join(OUT, `${name}.png`)
-        try { w.shot(file); e.message += `\n  picture of the window: ${file}` } catch (x) { e.message += `\n  (no picture: ${x.message.split('\n')[0]})` }
-        try { writeFileSync(join(OUT, `${name}.txt`), await t.main.run('document.body.innerText')) } catch { /* the page is gone */ }
-        throw e
+      const t = helpers(w); let clock
+      /// The window as it is now: the page, its text, and on Mac and Linux the whole screen. Gives what couldn't be made.
+      const look = async () => {
+        const missed = [], tries = async (f) => { try { await f() } catch (e) { missed.push(e.message.split('\n')[0]) } }
+        await tries(() => w.shot(out('.png')))
+        await tries(async () => writeFileSync(out('.txt'), `${await t.main.run('document.body.innerText')}\n\nErrors in the page:\n${(await t.main.wrong()).join('\n') || 'none'}`))
+        await tries(() => w.screen(out('.screen.png')))
+        return missed
       }
-      assert.deepEqual(t.main.errors, [], 'errors in the page')
-    }, { SAVRION_FAKE_SPEED: '20', ...env }, seed)
-    console.log(`ok   ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`)
+      try {
+        await Promise.race([
+          (async () => { await t.sized(); await body(t); assert.deepEqual(await t.main.wrong(), [], 'errors in the page') })(),
+          new Promise((_, no) => { clock = setTimeout(() => no(new Error(`It took longer than its ${limit} seconds`)), limit * 1000) }),
+        ])
+      } catch (e) {
+        const missed = await look()
+        e.message += `\n  picture of the window: ${out('.png')}${missed.length ? `\n  (missing: ${missed.join('; ')})` : ''}`
+        keep(w.logs)
+        throw e
+      } finally { clearTimeout(clock) }
+      if (process.env.E2E_KEEP === '1') for (const m of await look()) console.log(`     Not kept: ${m}`)
+    }, { SAVRION_FAKE_SPEED: '20', ...env }, seed, { programs, lost: (logs) => { keep(logs); if (!windows) try { mkdirSync(OUT, { recursive: true }); screen(out('.screen.png')) } catch { /* then only the words */ } } })
+    const took = ((Date.now() - started) / 1000).toFixed(1)
+    console.log(`ok   ${name} (${took} s)`); told(name, true, took)
     return true
   } catch (e) {
-    console.log(`FAIL ${name}: ${e.stack ?? e}`)
-    process.exitCode = 1
+    console.log(`FAIL ${name}: ${e.stack?.includes(e.message) ? e.stack : `${e.message}\n${e.stack}`}`)
+    told(name, false, ((Date.now() - started) / 1000).toFixed(1)); process.exitCode = 1
     return false
   }
 }
 
-function helpers(w) {
+/// What a flow can do in a window. `w`: its page as `main`, its `data` and its `top` folder.
+export function helpers(w) {
   const t = {
     w, get main() { return w.main }, data: w.data, top: w.top,
     run: (...a) => w.main.run(...a),
@@ -72,15 +103,11 @@ function helpers(w) {
       if (!at) throw new Error(`${s} “${text}” doesn't stay in one place, or something covers it`)
       await w.main.mouse(...at)
     },
-    key: async (key, m = {}) => {
-      const modifiers = (m.alt ? 1 : 0) + (m.ctrl ? 2 : 0) + (m.shift ? 8 : 0), code = { Enter: 13, Escape: 27 }[key] ?? key.toUpperCase().charCodeAt(0)
-      const k = { key, modifiers, windowsVirtualKeyCode: code, code: key.length === 1 ? (/\d/.test(key) ? 'Digit' + key : 'Key' + key.toUpperCase()) : key }
-      await w.main.send('Input.dispatchKeyEvent', { type: 'keyDown', ...k, text: key === 'Enter' && !modifiers ? '\r' : undefined }); await w.main.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k })
-    },
+    key: (key, m) => w.main.key(key, m),
     /// Types into the visible box (the start or the chat) and sends it with Enter.
     say: async (text, { send = true } = {}) => {
       await w.main.until(`!!${t.find('textarea')}`, 'the box'); await w.main.run(`${t.find('textarea')}.focus()`)
-      await w.main.send('Input.insertText', { text }); if (send) await t.key('Enter')
+      await w.main.type(text); if (send) await t.key('Enter')
     },
     /// A command straight to the engine, over the same bridge that the page uses (for what only a native dialog does).
     engine: (cmd, args) => w.main.run(`window.__TAURI_INTERNALS__.invoke('send', { m: JSON.stringify({ id: ${900_000 + Math.floor(Math.random() * 90_000)}, cmd: ${str(cmd)}, args: ${str(args)} }) })`),
@@ -105,7 +132,12 @@ function helpers(w) {
     /// The open task, from the sidebar.
     task: () => w.main.run(`document.querySelector('.nav.task.on')?.dataset.key`),
     text: () => w.main.run('document.body.innerText'),
-    shot: (name) => { mkdirSync(OUT, { recursive: true }); w.shot(join(OUT, name + '.png')) },
+    /// The page has the size it is drawn for. In WebKit it was once 9 times too large, with every word of it still there.
+    sized: async () => {
+      const [rem, side, wide] = await w.main.run(`(() => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;width:100rem'; document.body.append(e); const r = e.getBoundingClientRect().width; e.remove(); return [r / 100, document.querySelector('.side')?.getBoundingClientRect().width ?? 0, innerWidth] })()`)
+      assert.ok(rem > 0.8 && rem < 1.6 && side < wide * 0.7, `the page has the wrong size: 1rem is ${rem} px, and the sidebar ${side} of ${wide} px`)
+    },
+    shot: async (name) => { mkdirSync(OUT, { recursive: true }); await w.shot(join(OUT, fileName(name) + '.png')) },
   }
   return t
 }

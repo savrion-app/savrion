@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { assert, shop, sleep, str } from './lib.mjs'
 
 /// A finished task of the pretend agent in its own copy of a git repository.
-async function ready(t) {
+export async function ready(t) {
   const dir = shop(join(t.top, 'shop'))
   await t.folder(dir, 'shop')
   await t.click('[aria-label="Works in the folder itself"]'); await t.click('[role=menuitemradio]', 'In its own copy')
@@ -31,7 +31,7 @@ export default [
     await t.click(`${sect} .dl.add button.num`)
     await t.until(`!!document.querySelector('.review .comment textarea')`, 'a box for the comment')
     await t.run(`document.querySelector('.review .comment textarea').focus()`)
-    await t.w.main.send('Input.insertText', { text: 'Keep it, and append src/cart.js please' }); await t.key('Enter')
+    await t.main.type('Keep it, and append src/cart.js please'); await t.key('Enter')
     await t.until(`!!document.querySelector('.tray')`, 'the comment waits to be sent')
     await t.click('.review .bar .b.pri', 'Send back')
     const sent = await t.wait(() => t.events().find((e) => e.task === id && e.type === 'message.user' && e.data.text.includes('Keep it, and append')), 'the comment reached the agent')

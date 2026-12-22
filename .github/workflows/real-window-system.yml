@@ -1,0 +1,203 @@
+# One system of real-window.yml, which starts this three times.
+name: Real window of one system
+on:
+  workflow_call:
+    inputs:
+      system: { type: string, required: true, description: 'linux, mac or windows' }
+      os: { type: string, required: true, description: The machine of GitHub }
+      parts: { type: string, required: true, description: 'A JSON list of core, systems and features' }
+      before: { type: string, required: true, description: 'The released version that is updated from, by its tag' }
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST: 1.97.0
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  build:
+    name: Build ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The version before is only built for Windows, where the release is a setup program. The others take the released files.
+        version: ${{ fromJSON(inputs.system == 'windows' && '["this","before"]' || '["this"]') }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.version == 'before' && inputs.before || '' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: What Linux needs to build a window
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libssl-dev libxdo-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
+            librsvg2-dev libayatana-appindicator3-dev
+      - name: Build the interface
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+          git log -1 --format=%H
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+      - name: Build the window and the engine
+        run: cargo build --release --locked -j 4 -p engine -p savrion --bins
+      - name: Put the programs together
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          end=''
+          if [ "$RUNNER_OS" = Windows ]; then end=.exe; fi
+          mkdir programs
+          cp "target/release/savrion$end" "target/release/savrion-engine$end" programs/
+          ls -l programs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-window-${{ matrix.version }}-${{ inputs.system }}
+          path: programs
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  flows:
+    name: ${{ matrix.part }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts) }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 65
+    env:
+      E2E_OUT: ${{ github.workspace }}/out
+      E2E_KEEP: '1'
+      PART: ${{ matrix.part }}
+      FLOWS: >-
+        ${{ matrix.part == 'core' && 'basics,asks,review,recovery,autos'
+        || matrix.part == 'systems' && 'mac-linux-page,mac-linux-desktop,mac-linux-engine,browser'
+        || 'files,visuals,frames,edits,paid,speak,update' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: real-window-this-${{ inputs.system }}
+          path: programs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.part == 'features' && inputs.system == 'windows'
+        with:
+          name: real-window-before-windows
+          path: before
+      - name: The released version before
+        if: matrix.part == 'features' && inputs.system != 'windows'
+        env:
+          TAG: ${{ inputs.before }}
+          FILE: ${{ inputs.system == 'mac' && 'Savrion-macos-arm64.tar.gz' || 'Savrion-linux-x64.tar.gz' }}
+        run: |
+          mkdir released before
+          for name in "$FILE" SHA256SUMS.txt; do
+            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          done
+          (cd released && grep -E " [ *]?$FILE\$" SHA256SUMS.txt | shasum -a 256 --check)
+          tar -xzf "released/$FILE" -C released
+          from=released/Savrion
+          if [ "$RUNNER_OS" = macOS ]; then from=released/Savrion.app/Contents/MacOS; fi
+          cp "$from/savrion" "$from/savrion-engine" before/
+          # Out of its app the signature of the program names files that aren't there.
+          if [ "$RUNNER_OS" = macOS ]; then codesign --force --sign - before/savrion before/savrion-engine; fi
+          ls -l before
+
+      - name: Prepare Windows
+        if: runner.os == 'Windows'
+        run: |
+          python -m pip install --disable-pip-version-check --quiet psutil Pillow
+          # The screen of the runner is smaller than a normal window of Savrion. When this doesn't work the tests make do.
+          powershell -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' || true
+      - name: Prepare the Mac
+        if: runner.os == 'macOS'
+        run: |
+          chmod +x programs/* before/* 2>/dev/null || true
+          sw_vers; system_profiler SPDisplaysDataType | grep -i resolution || true
+          # Short, because a socket has a name of at most 104 letters there.
+          echo "TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX)" >> "$GITHUB_ENV"
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit \
+            -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          echo "SAVRION_DRIVE_LIBRARY=$RUNNER_TEMP/drive.dylib" >> "$GITHUB_ENV"
+          # A keychain of its own for the made-up key. Its password is no secret: it only exists on this machine.
+          security create-keychain -p made-up tests.keychain
+          security set-keychain-settings tests.keychain
+          security unlock-keychain -p made-up tests.keychain
+          security list-keychains -d user -s tests.keychain
+          security default-keychain -d user -s tests.keychain
+      - name: Prepare Linux
+        if: runner.os == 'Linux'
+        run: |
+          chmod +x programs/* before/* 2>/dev/null || true
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus gnome-keyring \
+            libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core \
+            libsecret-1-0 libsecret-tools libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 librsvg2-common \
+            pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav
+          command -v WebKitWebDriver; dpkg-query --show webkit2gtk-driver libwebkit2gtk-4.1-0
+
+      - name: The flows
+        if: runner.os != 'Linux'
+        timeout-minutes: 55
+        env:
+          SAVRION_OLD: ${{ matrix.part == 'features' && format('{0}/before', github.workspace) || '' }}
+        run: node ui/test/e2e/run.mjs programs --only "$FLOWS"
+      # On a screen that only exists in memory, with a keyring and a microphone that only exist in this session.
+      - name: The flows, on a virtual screen
+        if: runner.os == 'Linux'
+        timeout-minutes: 55
+        env:
+          SAVRION_OLD: ${{ matrix.part == 'features' && format('{0}/before', github.workspace) || '' }}
+          SAVRION_FAKE_MICROPHONE: pretend
+        run: |
+          cat > "$RUNNER_TEMP/session.sh" <<'SESSION'
+          set -eu
+          # Only the features need these, so a fault in them can't stop the rest.
+          if [ "$PART" = features ]; then
+            printf made-up | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            printf made-up | secret-tool store --label=Check entry 'Savrion test check'
+            secret-tool clear entry 'Savrion test check'
+            pulseaudio --start --exit-idle-time=-1
+            pactl load-module module-null-sink sink_name=pretend
+            pactl load-module module-remap-source master=pretend.monitor source_name=pretend_microphone
+            pactl set-default-source pretend_microphone
+          fi
+          openbox &
+          node ui/test/e2e/run.mjs programs --only "$FLOWS"
+          SESSION
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR
+          xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/session.sh"
+
+      - name: Take the keychain of the test away
+        if: always() && runner.os == 'macOS'
+        run: security delete-keychain tests.keychain
+      - name: Keep a picture and the text of every flow, and the logs of what failed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-window-${{ matrix.part }}-${{ inputs.system }}-${{ github.run_attempt }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7

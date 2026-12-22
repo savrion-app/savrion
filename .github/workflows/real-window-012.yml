@@ -1,0 +1,16 @@
+# Only on the test branch of 0.1.2: the daily work in the real window of Linux and of both Macs.
+name: Real window of 0.1.2
+on:
+  push:
+    branches: [test/v012]
+permissions:
+  contents: read
+jobs:
+  linux:
+    name: Linux
+    uses: ./.github/workflows/real-window-system.yml
+    with: { system: linux, os: ubuntu-24.04, parts: '["core"]', before: v0.1.1 }
+  mac:
+    name: Mac
+    uses: ./.github/workflows/real-window-system.yml
+    with: { system: mac, os: macos-15, parts: '["core"]', before: v0.1.1 }
