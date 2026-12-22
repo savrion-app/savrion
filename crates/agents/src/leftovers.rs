@@ -546,7 +546,9 @@ mod mac {
         let size = size_of::<libc::proc_bsdinfo>() as i32;
         // SAFETY: the system fills at most `size` bytes of `it`, and all of it is numbers, so zeros are fine too.
         let it = unsafe {
-            if libc::proc_pidinfo(id, libc::PROC_PIDTBSDINFO, 0, it.as_mut_ptr().cast(), size) != size {
+            if libc::proc_pidinfo(id, libc::PROC_PIDTBSDINFO, 0, it.as_mut_ptr().cast(), size)
+                != size
+            {
                 return None;
             }
             it.assume_init()
@@ -912,7 +914,10 @@ mod tests {
         }
         let all = roles.map(|role| -> (i32, Option<u64>) {
             let said = std::fs::read_to_string(data.path().join(role));
-            let id = said.unwrap_or_else(|e| panic!("{role}: {e}")).parse().unwrap();
+            let id = said
+                .unwrap_or_else(|e| panic!("{role}: {e}"))
+                .parse()
+                .unwrap();
             (id, began(id))
         });
         let alive = || all.map(|(id, start)| start.is_some() && began(id) == start);
@@ -923,7 +928,12 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         let after = alive();
-        for (id, _) in all.iter().zip(after).filter(|(_, runs)| *runs).map(|(a, _)| a) {
+        for (id, _) in all
+            .iter()
+            .zip(after)
+            .filter(|(_, runs)| *runs)
+            .map(|(a, _)| a)
+        {
             // SAFETY: a plain call without pointers. It's still the one of this test.
             unsafe { libc::kill(*id, libc::SIGKILL) };
         }
@@ -939,7 +949,10 @@ mod tests {
         let start = began(me).unwrap();
         assert_eq!(heard(&b""[..]), Some(vec![]));
         assert_eq!(heard(format!("{me} {start}\nend\n").as_bytes()), None);
-        assert_eq!(heard(format!("{me} {start}\n").as_bytes()), Some(vec![(me, start)]));
+        assert_eq!(
+            heard(format!("{me} {start}\n").as_bytes()),
+            Some(vec![(me, start)])
+        );
         // Another program with this number, a line without sense, and the first program of all.
         let text = format!("{me} {}\nnonsense\n1 1\n{me} {start}\n", start - 1);
         assert_eq!(heard(text.as_bytes()), Some(vec![(me, start)]));

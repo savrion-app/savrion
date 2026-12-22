@@ -47,7 +47,9 @@ impl Gh {
         let name = if cfg!(windows) { "gh.exe" } else { "gh" };
         // Right after installing it, a program that already runs doesn't have the new PATH yet.
         let mut places: Vec<PathBuf> =
-            [r"C:\Program Files\GitHub CLI", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"].map(PathBuf::from).into();
+            [r"C:\Program Files\GitHub CLI", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"]
+                .map(PathBuf::from)
+                .into();
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             places.push(Path::new(&local).join(r"Microsoft\WinGet\Links"));
             places.push(Path::new(&local).join(r"Programs\GitHub CLI"));

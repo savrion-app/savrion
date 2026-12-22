@@ -375,7 +375,10 @@ mod sys {
     /// What it holds for itself. Parts that several programs share would count more than once.
     pub fn memory(id: u32) -> u64 {
         let said = std::fs::read_to_string(format!("/proc/{id}/statm")).unwrap_or_default();
-        let mut pages = said.split(' ').skip(1).map(|n| n.trim().parse().unwrap_or(0));
+        let mut pages = said
+            .split(' ')
+            .skip(1)
+            .map(|n| n.trim().parse().unwrap_or(0));
         let (resident, shared): (u64, u64) = (pages.next().unwrap_or(0), pages.next().unwrap_or(0));
         // SAFETY: a plain call without pointers.
         let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
@@ -469,7 +472,10 @@ mod sys {
             ids
         };
         // Those of another user say nothing, and are none of ours.
-        ids.into_iter().filter(|id| *id > 0).filter_map(one).collect()
+        ids.into_iter()
+            .filter(|id| *id > 0)
+            .filter_map(one)
+            .collect()
     }
 
     fn one(id: i32) -> Option<Program> {
@@ -481,18 +487,28 @@ mod sys {
             (libc::proc_pidinfo(id, libc::PROC_PIDTBSDINFO, 0, at, size) == size).then_some(it)?
         };
         let text = |all: &[libc::c_char]| {
-            let bytes: Vec<u8> = all.iter().take_while(|c| **c != 0).map(|c| *c as u8).collect();
+            let bytes: Vec<u8> = all
+                .iter()
+                .take_while(|c| **c != 0)
+                .map(|c| *c as u8)
+                .collect();
             String::from_utf8_lossy(&bytes).into_owned()
         };
         let long = text(&it.pbi_name);
         let parent = match it.pbi_ppid {
-            1 => asked_by(id).and_then(|p| u32::try_from(p).ok()).unwrap_or(1),
+            1 => asked_by(id)
+                .and_then(|p| u32::try_from(p).ok())
+                .unwrap_or(1),
             other => other,
         };
         Some(Program {
             id: id as u32,
             parent,
-            name: if long.is_empty() { text(&it.pbi_comm) } else { long },
+            name: if long.is_empty() {
+                text(&it.pbi_comm)
+            } else {
+                long
+            },
         })
     }
 
@@ -553,7 +569,13 @@ mod sys {
         unsafe {
             let (mut whole, mut size) = (0u64, size_of::<u64>());
             let at = (&raw mut whole).cast();
-            libc::sysctlbyname(c"hw.memsize".as_ptr(), at, &mut size, std::ptr::null_mut(), 0);
+            libc::sysctlbyname(
+                c"hw.memsize".as_ptr(),
+                at,
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            );
             let mut it: libc::vm_statistics64 = zeroed();
             let mut count = (size_of::<libc::vm_statistics64>() / size_of::<i32>()) as u32;
             let at = (&raw mut it).cast();
@@ -597,12 +619,18 @@ mod tests {
             return;
         }
         let mut c = crate::hidden::command(std::env::current_exe().unwrap());
-        c.args(["load::tests::a_child_that_takes_memory_and_time_is_seen", "--exact", "--nocapture"])
-            .env(TAKES, "1")
-            .stdout(std::process::Stdio::piped());
+        c.args([
+            "load::tests::a_child_that_takes_memory_and_time_is_seen",
+            "--exact",
+            "--nocapture",
+        ])
+        .env(TAKES, "1")
+        .stdout(std::process::Stdio::piped());
         let mut child = c.spawn().unwrap();
         let out = std::io::BufReader::new(child.stdout.take().unwrap());
-        let ready = std::io::BufRead::lines(out).map_while(Result::ok).any(|l| l.contains("ready"));
+        let ready = std::io::BufRead::lines(out)
+            .map_while(Result::ok)
+            .any(|l| l.contains("ready"));
         let (before, whole) = (sys::time(child.id()), sys::whole());
         std::thread::sleep(Duration::from_secs(1));
         let (after, then) = (sys::time(child.id()), sys::whole());
@@ -612,8 +640,14 @@ mod tests {
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(ready);
-        assert!(memory >= SIZE as u64 && memory < 4 * SIZE as u64, "{memory}");
-        assert!(all.iter().any(|p| p.id == child.id() && p.parent == std::process::id()));
+        assert!(
+            memory >= SIZE as u64 && memory < 4 * SIZE as u64,
+            "{memory}"
+        );
+        assert!(
+            all.iter()
+                .any(|p| p.id == child.id() && p.parent == std::process::id())
+        );
         assert!(ids.contains(&child.id()));
         // One processor was busy with it, of all there are. A computer with much else to do gives it less.
         let part = (after - before) as f64 / (then.1 - whole.1) as f64;

@@ -6,7 +6,7 @@
 //! [`settle`], and that not for long. It gets no keyboard, no screen and no terminal, it runs in the home folder, and after
 //! [`LIMIT`] it's ended with all it started. Only what is between our two marks is read, and nothing it says is kept or logged.
 
-use crate::programs::{allowed, runs};
+use crate::programs::{allowed, kept_out, runs};
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::os::fd::AsRawFd;
@@ -107,12 +107,26 @@ pub fn folders(ours: &[PathBuf]) -> Option<Vec<PathBuf>> {
     if !l.begun {
         return None;
     }
-    let shells = l.folders.clone().unwrap_or_default();
+    let (shells, turn) = (l.folders.clone().unwrap_or_default(), l.turn);
     drop(l);
+    // Dozens of programs are looked for in a row, and each would look at every folder again.
+    type Last = (Instant, u32, usize, Vec<PathBuf>, Vec<PathBuf>);
+    static LAST: Mutex<Option<Last>> = Mutex::new(None);
+    let outs = kept_out();
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((when, t, o, own, all)) = &*last
+        && (*t, *o) == (turn, outs)
+        && own == ours
+        && when.elapsed() < Duration::from_secs(1)
+    {
+        return Some(all.clone());
+    }
     let term = std::env::var("TERM").unwrap_or_default();
     let terminal = !matches!(term.as_str(), "" | "dumb" | "linux" | "unknown");
     let usual = home().map_or(vec![], |home| usual(&home));
-    Some(merged(ours, &shells, usual, terminal))
+    let all = merged(ours, &shells, usual, terminal);
+    *last = Some((Instant::now(), turn, outs, ours.to_vec(), all.clone()));
+    Some(all)
 }
 
 /// Started in a terminal, the PATH of that terminal comes first: it can have more than the settings say, such as a Python
@@ -141,7 +155,8 @@ fn merged(ours: &[PathBuf], shells: &[PathBuf], usual: Vec<PathBuf>, terminal: b
 
 /// Where programs are when the shell doesn't say it: its settings are broken, or too slow. Only what is there.
 fn usual(home: &Path) -> Vec<PathBuf> {
-    let brew: &[&str] = if cfg!(target_os = "macos") { &["/opt/homebrew/bin", "/usr/local/bin"] } else { &["/usr/local/bin"] };
+    let brew: &[&str] =
+        if cfg!(target_os = "macos") { &["/opt/homebrew/bin", "/usr/local/bin"] } else { &["/usr/local/bin"] };
     let own = [".local/bin", ".cargo/bin", ".bun/bin"].map(|f| home.join(f));
     let mut all: Vec<PathBuf> = brew.iter().map(PathBuf::from).chain(own).chain(managed(home)).collect();
     all.retain(|f| f.is_dir());
@@ -306,13 +321,7 @@ fn lasting(folder: PathBuf) -> PathBuf {
     real.unwrap_or(folder)
 }
 
-fn ask_once(
-    shell: &Path,
-    args: &[&str],
-    home: &Path,
-    until: Instant,
-    env: &[(&str, &OsStr)],
-) -> Option<OsString> {
+fn ask_once(shell: &Path, args: &[&str], home: &Path, until: Instant, env: &[(&str, &OsStr)]) -> Option<OsString> {
     let mut c = Command::new(shell);
     c.args(args).arg(ASK).current_dir(home).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     // For settings that want to skip something slow. The others keep Oh My Zsh from asking for its update or opening tmux.
@@ -393,7 +402,11 @@ mod tests {
         /// As from the Dock: a short PATH, and this home folder.
         fn ask(&self, shell: &str, limit: u64) -> Option<Vec<PathBuf>> {
             let home = self.path();
-            let env = [("HOME", home.as_os_str()), ("PATH", OsStr::new("/usr/bin:/bin:/usr/sbin:/sbin")), ("ZDOTDIR", home.as_os_str())];
+            let env = [
+                ("HOME", home.as_os_str()),
+                ("PATH", OsStr::new("/usr/bin:/bin:/usr/sbin:/sbin")),
+                ("ZDOTDIR", home.as_os_str()),
+            ];
             ask(Path::new(shell), &home, Duration::from_secs(limit), &env)
         }
     }
@@ -405,10 +418,9 @@ mod tests {
 
     #[test]
     fn each_file_of_zsh_and_bash_adds_its_folder() {
-        for (shell, files) in [
-            ("/bin/zsh", &[".zshenv", ".zprofile", ".zshrc"][..]),
-            ("/bin/bash", &[".bash_profile", ".bashrc"][..]),
-        ] {
+        for (shell, files) in
+            [("/bin/zsh", &[".zshenv", ".zprofile", ".zshrc"][..]), ("/bin/bash", &[".bash_profile", ".bashrc"][..])]
+        {
             if shells(&[shell]).is_empty() {
                 continue;
             }
@@ -465,7 +477,10 @@ mod tests {
             for pid in all.lines().map(|l| l.trim().parse::<i32>().unwrap()) {
                 // One that ended can wait a moment for whoever takes it over.
                 let gone = || unsafe { libc::kill(pid, 0) } != 0 || is_zombie(pid);
-                assert!((0..100).any(|_| gone() || (std::thread::sleep(Duration::from_millis(50)), false).1), "{shell} {pid}");
+                assert!(
+                    (0..100).any(|_| gone() || (std::thread::sleep(Duration::from_millis(50)), false).1),
+                    "{shell} {pid}"
+                );
             }
         }
     }
@@ -496,7 +511,8 @@ mod tests {
         assert_eq!(merged(&ours, &shells, vec![], false), p(&["/me/node/bin", "/usr/bin", "/bin", "/venv/bin"]));
         assert_eq!(merged(&ours, &shells, vec![], true), p(&["/usr/bin", "/venv/bin", "/me/node/bin", "/bin"]));
         // Without an answer, what is usual comes behind ours, with one Node.
-        let usual = p(&["/opt/homebrew/bin", "/me/.nvm/versions/node/v22.1.0/bin", "/me/.nvm/versions/node/v20.1.0/bin"]);
+        let usual =
+            p(&["/opt/homebrew/bin", "/me/.nvm/versions/node/v22.1.0/bin", "/me/.nvm/versions/node/v20.1.0/bin"]);
         assert_eq!(
             merged(&ours, &[], usual.clone(), false),
             p(&["/usr/bin", "/venv/bin", "/opt/homebrew/bin", "/me/.nvm/versions/node/v22.1.0/bin"])
@@ -540,7 +556,13 @@ mod tests {
     #[test]
     fn only_a_shell_that_this_computer_lists() {
         let list = "# comment\n/bin/zsh\n  /opt/homebrew/bin/fish\n#/bin/other\n";
-        for (shell, is) in [("/bin/zsh", true), ("/opt/homebrew/bin/fish", true), ("/bin/other", false), ("zsh", false), ("/tmp/zsh", false)] {
+        for (shell, is) in [
+            ("/bin/zsh", true),
+            ("/opt/homebrew/bin/fish", true),
+            ("/bin/other", false),
+            ("zsh", false),
+            ("/tmp/zsh", false),
+        ] {
             assert_eq!(is_listed(list, Path::new(shell)), is, "{shell}");
         }
         let mine = shell().expect("every computer has a shell");
@@ -555,7 +577,8 @@ mod tests {
         assert!(began.elapsed() < Duration::from_secs(1));
         settle();
         assert!(began.elapsed() < PATIENCE + Duration::from_secs(2));
-        let ours: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap()).filter(|f| f.is_absolute()).collect();
+        let ours: Vec<PathBuf> =
+            std::env::split_paths(&std::env::var_os("PATH").unwrap()).filter(|f| f.is_absolute()).collect();
         let all = folders(&ours).unwrap();
         assert!(ours.iter().all(|f| all.contains(f)), "{ours:?} in {all:?}");
     }

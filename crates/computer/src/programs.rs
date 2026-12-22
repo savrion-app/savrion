@@ -76,6 +76,12 @@ pub fn keep_out(folder: &Path) {
     out.push(new);
 }
 
+/// How many folders are kept out. Goes up with each new one.
+#[cfg(unix)]
+pub(crate) fn kept_out() -> usize {
+    OUT.lock().unwrap_or_else(PoisonError::into_inner).len()
+}
+
 /// If a program here may be started: the whole path is known, and it's in no folder of a project or a copy.
 pub fn allowed(program: &Path) -> bool {
     if !program.is_absolute() {
@@ -112,6 +118,22 @@ fn plain(path: &Path) -> PathBuf {
         None => text.strip_prefix(r"\\?\").map_or(path.into(), PathBuf::from),
     };
     std::path::absolute(&path).unwrap_or(path)
+}
+
+/// If the disk of this folder takes `Name` and `name` for the same file. Windows does, most Macs do, and Linux doesn't.
+pub fn ignores_case(folder: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let Ok(name) = std::ffi::CString::new(folder.as_os_str().as_bytes()) else { return false };
+        // SAFETY: the name ends with a zero. It says 1 where capitals count, and -1 when it can't say.
+        unsafe { libc::pathconf(name.as_ptr(), libc::_PC_CASE_SENSITIVE) == 0 }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = folder;
+        cfg!(windows)
+    }
 }
 
 fn inside(path: &Path, folder: &Path) -> bool {
@@ -523,6 +545,7 @@ mod tests {
         assert!(allowed(&home.join("some tool")));
         // A disk that takes other capitals for the same name: that of Windows, and most of a Mac.
         let other = dir.path().join("PROJECT").join("TOOL-X.exe");
+        assert_eq!(ignores_case(dir.path()), other.is_file());
         assert_eq!(allowed(&other), !other.is_file());
         assert!(!cfg!(windows) || other.is_file());
     }

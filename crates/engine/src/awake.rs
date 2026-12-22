@@ -348,10 +348,15 @@ mod sys {
         if mains.contains(&true) {
             return Some(false);
         }
-        if batteries.iter().any(|b| b == "Discharging") || !mains.is_empty() && !batteries.is_empty() {
+        if batteries.iter().any(|b| b == "Discharging")
+            || !mains.is_empty() && !batteries.is_empty()
+        {
             return Some(true);
         }
-        batteries.iter().any(|b| b == "Charging" || b == "Full").then_some(false)
+        batteries
+            .iter()
+            .any(|b| b == "Charging" || b == "Full")
+            .then_some(false)
     }
 }
 
@@ -360,14 +365,20 @@ mod sys {
 #[test]
 fn macos_knows_the_request() {
     let held = || {
-        let said = crate::hidden::command("/usr/bin/pmset").args(["-g", "assertions"]).output();
+        let said = crate::hidden::command("/usr/bin/pmset")
+            .args(["-g", "assertions"])
+            .output();
         let said = String::from_utf8_lossy(&said.unwrap().stdout).into_owned();
         let me = format!("pid {}(", std::process::id());
-        said.lines()
-            .any(|l| l.contains(&me) && l.contains("PreventUserIdleSystemSleep") && l.contains("Savrion: a test"))
+        said.lines().any(|l| {
+            l.contains(&me)
+                && l.contains("PreventUserIdleSystemSleep")
+                && l.contains("Savrion: a test")
+        })
     };
     assert!(!held());
-    let request = sys::Request::new("Savrion: a test").expect("macOS gives it without admin rights");
+    let request =
+        sys::Request::new("Savrion: a test").expect("macOS gives it without admin rights");
     assert!(held());
     drop(request);
     assert!(!held());
@@ -388,7 +399,9 @@ mod linux_tests {
         }
         let why = format!("Savrion: a test of {}", std::process::id());
         let held = || {
-            let said = crate::hidden::command("systemd-inhibit").args(["--list", "--no-pager"]).output();
+            let said = crate::hidden::command("systemd-inhibit")
+                .args(["--list", "--no-pager"])
+                .output();
             String::from_utf8_lossy(&said.unwrap().stdout).contains("Savrion")
         };
         let Some(request) = Request::new(&why) else {
@@ -408,18 +421,38 @@ mod linux_tests {
                 std::fs::write(top.join(name).join(file), format!("{text}\n")).unwrap();
             }
         };
-        let mouse: &[_] = &[("type", "Battery"), ("scope", "Device"), ("status", "Discharging")];
+        let mouse: &[_] = &[
+            ("type", "Battery"),
+            ("scope", "Device"),
+            ("status", "Discharging"),
+        ];
         let cases: [(&[(&str, &str)], &str, Option<bool>); 5] = [
-            (&[("type", "Mains"), ("online", "1")], "Discharging", Some(false)),
-            (&[("type", "Mains"), ("online", "0")], "Not charging", Some(true)),
-            (&[("type", "USB"), ("online", "0")], "Discharging", Some(true)),
+            (
+                &[("type", "Mains"), ("online", "1")],
+                "Discharging",
+                Some(false),
+            ),
+            (
+                &[("type", "Mains"), ("online", "0")],
+                "Not charging",
+                Some(true),
+            ),
+            (
+                &[("type", "USB"), ("online", "0")],
+                "Discharging",
+                Some(true),
+            ),
             (mouse, "Discharging", Some(true)),
             (mouse, "Full", Some(false)),
         ];
         for (first, battery, is) in cases {
             let top = tempfile::tempdir().unwrap();
             one(top.path(), "A", first);
-            one(top.path(), "BAT0", &[("type", "Battery"), ("status", battery)]);
+            one(
+                top.path(),
+                "BAT0",
+                &[("type", "Battery"), ("status", battery)],
+            );
             assert_eq!(of_supplies(top.path()), is, "{first:?} {battery}");
         }
         // A computer without a battery, but with such a mouse.

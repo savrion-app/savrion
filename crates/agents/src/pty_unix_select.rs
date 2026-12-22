@@ -81,10 +81,7 @@ pub fn open<T>(
         Host::Linux => &["-i"],
     };
     // Once an attachment is attempted it cannot safely be retried with another shell.
-    pty.attach(Shell {
-        program,
-        arguments,
-    })
+    pty.attach(Shell { program, arguments })
 }
 
 #[cfg(test)]

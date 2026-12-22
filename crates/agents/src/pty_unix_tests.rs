@@ -504,8 +504,14 @@ fn the_shell_reads_the_settings_of_the_user() {
     let home = tempfile::tempdir().unwrap();
     std::fs::write(home.path().join(file), "export WORD=café\n").unwrap();
     let env = [
-        ("HOME".to_string(), home.path().to_string_lossy().into_owned()),
-        ("ZDOTDIR".to_string(), home.path().to_string_lossy().into_owned()),
+        (
+            "HOME".to_string(),
+            home.path().to_string_lossy().into_owned(),
+        ),
+        (
+            "ZDOTDIR".to_string(),
+            home.path().to_string_lossy().into_owned(),
+        ),
     ];
     let terminal = Terminal {
         cwd: home.path(),
