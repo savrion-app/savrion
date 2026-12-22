@@ -1,7 +1,7 @@
 import './agent-update.css'
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { B, Dialog, Mark } from './kit/kit'
+import { B, Dialog, Icon, Mark } from './kit/kit'
 import { copy } from './md'
 import { shown } from './shown'
 import { agentName, ask, Signal, useSignal } from './store'
@@ -31,7 +31,7 @@ export function behind(a: Pick<AgentInfo, 'kind' | 'version' | 'models' | 'old'>
   const at = n.version.findIndex((x, i) => x !== v[i])
   if (at < 0 || v[at] > n.version[at]) return null
   if (a.models.some((m) => Number(n.is.exec(m.name)?.[1] ?? 0) >= n.than)) return null
-  return `Savrion uses the ${name(a.kind)} of your terminal, which is ${a.version}. Update it for newer models, such as ${n.model}.`
+  return `Savrion uses the ${name(a.kind)} of your terminal. That one is ${a.version}, from before ${n.model}.`
 }
 let shut: (() => void) | null = null
 /// The same question from a menu, which stays open under it. One at a time.
@@ -68,6 +68,13 @@ async function update(a: AgentInfo, then?: () => void) {
   } catch (p) { bad = { why: (p as Problem).text, said: '' } }
   put(a.kind, bad)
   if (bad && !seen.has(a.kind)) say(`${who} wasn’t updated. ${bad.why}`, { bad: true })
+}
+
+/// Under the models of an agent that is behind: one row, like a model. Why is in its tooltip and in the question.
+export function Newer({ a, open }: { a: Pick<AgentInfo, 'kind' | 'version' | 'models' | 'old'>; open: () => void }) {
+  useSignal(sNow)
+  const why = behind(a), runs = now.get(a.kind) === 'runs'
+  return why ? <button type="button" className="model pk-more pk-new" aria-haspopup="dialog" title={`${why} ${others(a.kind)}`} onClick={open}>{runs ? <Mark s="work" /> : <Icon n="arrow-up" z={14} />}<b>{runs ? 'Getting newer models' : 'Get newer models'}</b></button> : null
 }
 
 /// The button, and the question behind it. `h`: as high as what stands beside it. `then`: what goes on once it's new.

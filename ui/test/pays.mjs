@@ -27,7 +27,7 @@ await withEdge(async (p) => {
   await agents(); await until(p, `document.querySelector('.agent-more')`, 'the row'); assert.match(await text('.agent-more'), /claude update/)
   console.log('ok an old version: how to update it, and it stays in Settings')
 
-  const inIt = () => text('.up-a'), go = (t) => p.run((t) => [...document.querySelectorAll('.up-a .b')].find((b) => b.innerText === t).click(), t), row = () => p.run(() => [...document.querySelectorAll('.agent-more .b')].find((b) => /^Updat/.test(b.innerText)).click())
+  const inIt = () => text('.up-a'), go = async (t) => { await until(p, `[...document.querySelectorAll('.up-a .b')].some((b) => !b.closest('.leaving') && b.innerText === '${t}')`, t); await p.run((t) => [...document.querySelectorAll('.up-a .b')].find((b) => !b.closest('.leaving') && b.innerText === t).click(), t) }, row = () => p.run(() => [...document.querySelectorAll('.agent-more .b')].find((b) => /^Updat/.test(b.innerText)).click())
   const asks = async () => { await row(); await until(p, `document.querySelector('.up-a')`, 'the question') }, calls = () => p.run(() => (window.said ?? []).filter((r) => r.cmd === 'agent.update'))
   const hears = () => p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) })
   await hears(); await asks(); assert.match(await inIt(), /runs this command[\s\S]*claude update[\s\S]*doesn’t use your plan/); assert.deepEqual(await calls(), [], 'nothing runs before the click')
