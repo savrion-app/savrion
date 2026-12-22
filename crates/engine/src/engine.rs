@@ -1998,6 +1998,13 @@ impl Engine {
             kept: vec![],
             going: None,
         };
+        // It waits from the first moment that it's saved, so nothing of it starts first.
+        if scheduled.is_none()
+            && crate::net::needs(self, &task).is_some_and(|n| crate::net::surely_none(self, &n))
+        {
+            task.queue[0].offline = Some(true);
+            task.state = TaskState::Answered;
+        }
         if let Some(at) = scheduled {
             task::schedule::prepare(self, &mut task, &extra, at)?;
         }

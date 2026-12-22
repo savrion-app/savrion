@@ -13,7 +13,7 @@ export function newsOf(t: Task, was: TaskState | undefined) {
     case 'failed': return `${t.title} failed`
     case 'question': return `${who} asks you something in ${t.title}`
     // Only after work: a chat from another program comes in answered, and undoing changes can turn done into answered.
-    case 'done': case 'answered': return was === 'working' || was === 'starting' || was === 'question' ? (s === 'done' ? `${who} finished ${t.title}` : `${who} answered in ${t.title}`) : null
+    case 'done': case 'answered': return t.queue.some((q) => q.offline) ? null : was === 'working' || was === 'starting' || was === 'question' ? (s === 'done' ? `${who} finished ${t.title}` : `${who} answered in ${t.title}`) : null
     default: return null
   }
 }

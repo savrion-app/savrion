@@ -4,7 +4,7 @@
 
 use protocol::{
     AgentInfo, AgentKind, AutoState, Automation, Change, Id, Lines, Push, Question, QuestionKind,
-    StepKind, Task, TaskState,
+    Queued, StepKind, Task, TaskState,
 };
 use std::collections::HashMap;
 mod history;
@@ -316,7 +316,13 @@ fn after_turn(before: Option<&Task>, t: &Task, end: Option<u64>) -> Vec<Notice> 
     let was = |state| before.is_some_and(|b| b.state == state);
     // Reconnect may skip Working. A cancelled schedule or a settings edit can
     // change the queue or sequence, but neither starts a new state interval.
-    let scheduled = |task: &Task| task.queue.first().is_some_and(|q| q.schedule.is_some());
+    // One that waits for the internet is the same.
+    let scheduled = |task: &Task| {
+        let waits = |q: &Queued| q.offline == Some(true) && task.since == task.created;
+        task.queue
+            .first()
+            .is_some_and(|q| q.schedule.is_some() || waits(q))
+    };
     let first_answer = t.state == TaskState::Answered
         && before.is_some_and(|b| {
             b.state == TaskState::Answered
@@ -919,6 +925,7 @@ mod tests {
             when: When::WhenDone,
             until: None,
             limit: None,
+            offline: None,
             schedule: Some(Schedule {
                 at: 1_800_000_000_000,
                 revision: "approved".into(),
@@ -927,6 +934,30 @@ mod tests {
             }),
         });
         t
+    }
+
+    #[test]
+    fn a_first_message_that_waits_for_the_internet_is_no_answer() {
+        let mut n = News::default();
+        assert!(n.announcements(&world(vec![])).is_empty());
+        let mut t = scheduled();
+        (t.queue[0].schedule, t.queue[0].offline) = (None, Some(true));
+        t.since = t.created.clone();
+        // It was about to start, and then there was no internet.
+        let mut starting = t.clone();
+        (starting.state, starting.queue[0].offline) = (TaskState::Starting, None);
+        assert!(n.announcements(&change(starting)).is_empty());
+        assert!(n.announcements(&change(t.clone())).is_empty());
+
+        // The real answer is news, also when this window missed the work.
+        t.queue.clear();
+        t.seq += 5;
+        t.since = "2026-12-15T00:00:09.000Z".into();
+        let said = n.announcements(&world(vec![t]));
+        assert!(
+            matches!(said.as_slice(), [(Notice::Done { .. }, true)]),
+            "{said:?}"
+        );
     }
 
     #[test]

@@ -2,7 +2,7 @@ import { lazy, type Dispatch, type SetStateAction, Suspense, useEffect, useLayou
 import { tell, useOnce } from './ask'
 import { editing, editingQueue, firstOf } from './chat'
 import { draftState, giveBack } from './composer'
-import { B, Icon } from './kit/kit'
+import { B, cx, Icon } from './kit/kit'
 import { Gauge } from './kit/gauge'
 import { heldWords, planNow, usageTitle } from './usage'
 import { asAccount } from './accounts'
@@ -29,9 +29,11 @@ export function waiting(task: Task, chat: Chat): Mine[] {
   if (chat.helper || task.deleted || (!task.queue.length && !chat.mine.length)) return []
   // The message you just sent, now that it has a name. From here on it is one bubble, whatever happens to its words.
   for (const m of chat.mine) {
+    // Sent without internet: it stood there as sent, and now it waits.
+    if (m.id && task.queue.some((q) => q.id === m.id && q.offline)) m.waits = true
     if (m.id || m.failed) continue
     const q = task.queue.find((q) => !m.queued?.includes(q.id) && !chat.mine.some((x) => x.id === q.id) && q.text === m.text && q.files.join('\n') === m.files.join('\n'))
-    if (q) { m.id = q.id; chat.keys.set(q.id, m.key) }
+    if (q) { m.id = q.id; chat.keys.set(q.id, m.key); if (q.offline) m.waits = true }
   }
   // A message that already stands in the chat isn't waiting anymore. One that couldn't be sent is another message.
   const first = firstOf(task, chat), order = orders.get(chat), run = busy(task) || task.state === 'question'
@@ -56,6 +58,8 @@ export function waiting(task: Task, chat: Chat): Mine[] {
   })
 }
 
+/// It waits for the internet. Once that is back the task starts, and then it's on its way.
+export const offline = (t: Task, q: Queued) => q.offline === true && t.state !== 'starting'
 const Scheduled = lazy(() => import('./schedule-row'))
 /// Beside the bubble of a message that waits, at the middle of it: when it goes, what you can do with it, and Cancel right next to the bubble.
 export function Waiting({ w, chat, edit, setEdit }: { w: Wait; chat: Chat; edit: string | null; setEdit: Dispatch<SetStateAction<string | null>> }) {
@@ -133,11 +137,11 @@ export function Waiting({ w, chat, edit, setEdit }: { w: Wait; chat: Chat; edit:
     if (d) { e.preventDefault(); e.stopPropagation(); if (to >= 0 && to < among.length) { if (to > 1 && task.queue.length > 4) chat.open.set(MORE, true); send(put(to)); speak(`Now number ${to + 1} of ${among.length}`) } }
   }
   // A held message says when it goes. Send now lets it go as it was sent.
-  const held = heldWords(q)
+  const net = offline(task, q), held = net ? 'Goes when you’re online' : heldWords(q)
   return <div className="me-a" ref={pen}>
-    <span className="q-acts">
+    <span className={cx('q-acts', net && 'q-own')}>
       {among.length > 1 && <button type="button" className="b gho only grab" aria-label="Move, with the arrow up and down" title="Drag to move" onPointerDown={drag} onKeyDown={keys}><svg aria-hidden className="i" width="14rem" height="14rem" viewBox="0 0 14 14" fill="currentColor">{[3.5, 7, 10.5].map((y) => [5, 9].map((x) => <circle key={x + ' ' + y} cx={x} cy={y} r="1" />))}</svg></button>}
-      {q.schedule ? null : held ? <B k="gho" h={24} icon="arrow-up" lab={!run ? 'Send now' : q.when === 'when_done' ? 'Send when done' : 'Send after this step'} off={off} onClick={() => once(() => tell({ cmd: 'queue.hold', args: { task: task.id, queued: q.id, until: null, limit: null } }))} />
+      {q.schedule ? null : net ? <B k="gho" h={24} title="Without waiting for the internet" off={off} onClick={() => once(() => tell({ cmd: 'queue.hold', args: { task: task.id, queued: q.id, until: null, limit: null } }))}>Send anyway</B> : held ? <B k="gho" h={24} icon="arrow-up" lab={!run ? 'Send now' : q.when === 'when_done' ? 'Send when done' : 'Send after this step'} off={off} onClick={() => once(() => tell({ cmd: 'queue.hold', args: { task: task.id, queued: q.id, until: null, limit: null } }))} />
         : <B k="gho" h={24} icon="arrow-up" lab={busy(task) ? 'Interrupt and send' : 'Send only this'} off={off} onClick={() => once(() => tell({ cmd: 'queue.promote', args: { task: task.id, queued: q.id } }))} />}
       <B k="gho" h={24} icon="pencil" lab="Edit" data-pen off={off} onClick={() => setEdit(q.text)} />
     </span>

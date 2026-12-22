@@ -378,9 +378,11 @@ impl Hub {
         t.deleted.is_none()
             && (t.moving.is_some()
                 || t.goes_on.as_ref().is_some_and(|g| g.at.is_some())
-                || t.queue
-                    .iter()
-                    .any(|q| q.until.is_some() || q.schedule.as_ref().is_some_and(|s| !s.review)))
+                || t.queue.iter().any(|q| {
+                    q.until.is_some()
+                        || q.offline == Some(true)
+                        || q.schedule.as_ref().is_some_and(|s| !s.review)
+                }))
     }
 
     /// Tasks with something to do at a time of their own. See `Engine::wake`.

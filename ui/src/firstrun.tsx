@@ -23,6 +23,8 @@ import { act, narrow, say, speak, useUi } from './ui'
 /// With another account than the usual one, its name too: "Claude Code, Work".
 const nameOf = (a: Seen) => fullName(a.kind, agentName(a.kind)) + (a.account ? `, ${accountName(a.kind, a.account)}` : '')
 
+/// The engine keeps a message that is sent without internet.
+export const WAITS = 'What you send now waits, and goes by itself when you’re back.'
 /// Online, and told again when Windows says it changed.
 export function useOnline() {
   const [on, setOn] = useState(online)
@@ -80,7 +82,7 @@ export function AgentsAtStart({ chosen, account, waiting, use }: { chosen: Agent
   const said = !list.length ? 'Looking for agents' : !ready ? 'No agent is ready yet' : ready === 1 ? `${nameOf(list[stands.indexOf('ready')])} is ready` : `${ready} agents are ready`
   const show = !!a && (s !== 'ready' || lit)
   if (!on) return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready}>
-    <div className="fr-a fr-off" role="status"><span className="fr-l"><Icon n="globe" z={18} /></span><span className="fr-t"><b>You’re offline</b><small>{waiting ? 'Your message goes once you’re back online and the agent is ready.' : 'Agents need the internet to answer. Write now and send it when you’re back.'}</small></span>{s !== 'ready' && <span className="fr-x"><OtherAgents chosen={a?.kind ?? chosen} use={use} /></span>}</div>
+    <div className="fr-a fr-off" role="status"><span className="fr-l"><Icon n="globe" z={18} /></span><span className="fr-t"><b>You’re offline</b><small>{waiting ? 'Your message goes once you’re back online and the agent is ready.' : WAITS}</small></span>{s !== 'ready' && <span className="fr-x"><OtherAgents chosen={a?.kind ?? chosen} use={use} /></span>}</div>
   </section>
   if (!show) return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready} hidden />
   const name = nameOf(a)

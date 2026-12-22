@@ -420,6 +420,11 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
 - Plan. `Question::plan: PlanParts | null` with `done_when: string | null` and `will_change: string[]`. Only from the
   plan's own headings ("Done when", "Verification", "Files to modify" and the like); null when it has none.
 - Queued messages. `queue.back` takes back `task.unqueue` by ID: place, time and whether it goes by itself. `queue.promote` changes the saved message by ID so an earlier edit cannot replace its latest text. An invalid saved time keeps a message on hold. Bulk release follows the selected project, account and usage limit.
+- Without internet. `Queued::offline`: true waits until there is internet and then goes by itself, also after a restart; `queue.hold` with both null
+  sends it anyway (false). `net.rs` says which tasks need the internet and whether there is any, `task/offline.rs` holds the messages and looks
+  every 3 seconds. Only a message that would start an agent waits; one for an agent at work goes to it as always. The mark is gone, and that is
+  saved, before the agent gets the message. After a crash in between, the message is there once: with the agent, or for the user to send again.
+  In tests, the file `pretend-offline` in the data folder of an engine with `--fake` takes the internet away.
 - Removing a message already handed to an agent saves its ID in `Extra.removing` before requesting cancellation. A read or timeout reports uncertainty. Pending messages stay out of automatic delivery across restarts. A failed removal save restores the message in its original position.
 - Overview usage. `Queued::until` and `Queued::limit`: a message held back until a time, or until that limit of the
   task's agent starts again, also when the agent has nothing to do. Set them with `task.send` (same two fields) or

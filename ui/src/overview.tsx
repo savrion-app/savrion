@@ -226,7 +226,7 @@ type RunProps = { t: Task; p?: string; tick: number; menu: Open }
 const Run = memo(({ t, p, menu }: RunProps) => {
   const w = t.queue.length, on = busy(t), long = ago(t.since)
   // Cut off at a small width, so the whole of it is behind the pointer.
-  const says = t.state === 'starting' ? 'Starting' : on ? (t.now ? shown(brief(t.now)) : long === 'now' ? 'Just started working' : `Working for ${long}`) : `Stopped at ${clock(t.since)}`
+  const says = t.state === 'starting' ? 'Starting' : on ? (t.now ? shown(brief(t.now)) : long === 'now' ? 'Just started working' : `Working for ${long}`) : unanswered(t) && t.queue.some((q) => q.offline) ? 'Goes when you’re online' : `Stopped at ${clock(t.since)}`
   return (
     <div className="ov-run ov-task" data-row={t.id} onContextMenu={right(t, menu)}>
       <button type="button" className="ov-n" data-n aria-description={t.state !== 'merging' && t.subagents > 0 ? count(t.subagents, 'subagent') : undefined} onClick={() => openTask(t)}><Name t={t} p={p} /></button>
@@ -379,7 +379,8 @@ const parts = () => {
     // Done in your own folder, or just answered: nothing waits for you there, but this is where you find it back.
     done: all.filter((t) => (t.state === 'done' || t.state === 'answered') && firstTime(t) == null && !unanswered(t) && !needsYou(t) && (t.put.pinned || !away(t, null))).sort((a, b) => b.since.localeCompare(a.since)),
     merged: all.filter((t) => t.state === 'merged').sort((a, b) => b.since.localeCompare(a.since)),
-    prog: all.filter((t) => busy(t) || t.state === 'merging' || t.state === 'stopped').sort((a, b) => rank(a) - rank(b) || b.created.localeCompare(a.created)),
+    // A first message that waits for the internet has no answer yet.
+    prog: all.filter((t) => busy(t) || (unanswered(t) && t.queue.some((q) => q.offline)) || t.state === 'merging' || t.state === 'stopped').sort((a, b) => rank(a) - rank(b) || b.created.localeCompare(a.created)),
   }
 }
 

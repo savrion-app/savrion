@@ -34,6 +34,7 @@ mod leaks;
 mod loose_chat;
 mod meets;
 mod missing;
+mod offline;
 mod own_agents;
 mod page;
 #[allow(unused)]
@@ -52,8 +53,8 @@ mod tabs;
 #[allow(unused)]
 #[path = "../../src/time.rs"]
 mod time;
-mod updates;
 mod undone;
+mod updates;
 mod window;
 
 use protocol::*;

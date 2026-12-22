@@ -163,6 +163,7 @@ fn queued(r: &mut Rng) -> Queued {
         when: *r.pick(&[When::Now, When::AfterStep, When::WhenDone]),
         until: None,
         limit: None,
+        offline: r.chance(20).then(|| r.chance(50)),
     }
 }
 
