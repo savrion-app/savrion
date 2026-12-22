@@ -6,6 +6,7 @@
 //!   packaging/mac/install.sh.
 //! - Linux AppImage: the file, which keeps its mode and so `+x`.
 //! - Linux .tar.gz: the whole folder. It must hold `savrion`, `savrion-engine`, `LICENSE.txt` and `third-party.txt`.
+//!   `packaging/linux` sees to it that `savrion-dictation` is there too.
 //! - The .deb: after Savrion is gone and with the user's password, root checks and installs it (update/deb.rs).
 //! - Another system package, or a place this user can't write: Savrion only says where the new version is.
 //!
@@ -23,7 +24,8 @@ pub const FINISH: &str = "--finish-update";
 /// The bundle in the macOS archive.
 const APP: &str = "Savrion.app";
 const ID: &str = "dev.savrion.desktop";
-/// What a Linux folder holds next to `savrion`. A build of its own lacks the last two.
+/// What a Linux folder holds next to `savrion`. A build of its own lacks the last two. `savrion-dictation` isn't asked for: without
+/// it only the microphone is gone, and a later version that brings it in another way must still be able to come.
 const MARKS: [&str; 3] = ["savrion-engine", "LICENSE.txt", "third-party.txt"];
 
 /// How this copy was installed.
