@@ -136,7 +136,7 @@ addEventListener('storage', (e) => {
   else if (e.key === 'seen') { const was = seen.all; seen.all = keep.get('seen', was); for (const id in seen.all) if (was[id] !== seen.all[id]) sTask(id).fire(); sAny.fire() }
   else if (e.key === 'zoom') { ui.zoom = keep.get('zoom', 1); shell()?.window.zoom(ui.zoom); sUi.fire() }
   else if (e.key === 'detail') { ui.detail = keep.get('detail', ui.detail); sUi.fire() }
-  else if (e.key === 'agents-off' || e.key === 'agent-models' || e.key === 'agent-efforts') { agentPrefs.off = keep.get('agents-off', []); agentPrefs.model = keep.get('agent-models', {}); agentPrefs.effort = keep.get('agent-efforts', {}); agentPrefs.s.fire() }
+  else if (e.key === 'agents-off' || e.key === 'agent-models' || e.key === 'agent-efforts' || e.key === 'agent-favourites') { agentPrefs.off = keep.get('agents-off', []); agentPrefs.model = keep.get('agent-models', {}); agentPrefs.effort = keep.get('agent-efforts', {}); agentPrefs.fav = keep.get('agent-favourites', []); agentPrefs.s.fire() }
 })
 // The last used chat is the one whose window you came to last.
 addEventListener('focus', () => { const v = view(); if ('task' in v && world.tasks.has(v.task)) keep.set('recent', [{ id: v.task, at: new Date().toISOString() }, ...keep.get<{ id: Id; at: string }[]>('recent', []).filter((x) => x.id !== v.task)].slice(0, 8)) })
