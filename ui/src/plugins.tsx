@@ -16,10 +16,10 @@ import { Found, roam, Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { ask, shell, useSignal, useWorld } from './store'
 import type { AgentKind, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem, SkillFrom } from './types'
-import { before, go, say, step, useLayer } from './ui'
+import { before, go, say, step, useLayer, view, type View } from './ui'
 
 /// Plugins: the skills, MCP servers and plugins that Claude Code and Codex have, as one list with a switch for each, and a page
-/// for each. Opening it only reads files. Names and descriptions were written by somebody else, so they're shown as plain text.
+/// for each. Beside your work, or as a page of Settings with the list of its pages beside it. Opening it only reads files. Names and descriptions were written by somebody else, so they're shown as plain text.
 
 type Tab = 'all' | PlugKind
 /// What stays when you open one and come back, or leave the screen and return.
@@ -284,8 +284,11 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
     </footer>
   </div>
 }
+/// Opened from Settings it stays there, also for the page of one of them.
+const inSettings = (v = view()) => v.at === 'settings' && v.page === 'plugins'
+const show = (item?: string) => { const to: View = inSettings() ? { at: 'settings', page: 'plugins' } : { at: 'plugins' }; go(item ? { ...to, item } : to) }
 /// Back where you came from on this screen, else to the list.
-const back = () => { if (before()?.at === 'plugins') step(-1); else go({ at: 'plugins' }) }
+const back = () => { const b = before(); if (b && (inSettings() ? inSettings(b) : b.at === 'plugins')) step(-1); else show() }
 
 // ---------- adding one
 
@@ -459,7 +462,7 @@ export function Plugins({ item }: { item?: string }) {
     setBusy((b) => new Set([...b].filter((k) => k !== x.key)))
     if (ok) say(`${m.nameOf(a)} is signed out of ${shownName(x.name)}`)
   }
-  const open = (x: m.Item) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = x.key } go({ at: 'plugins', item: x.key }) }
+  const open = (x: m.Item) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = x.key } show(x.key) }
   const act: Act = {
     project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => void remove(x), look: () => setLook(true), add: setAdding, known: setKnown, skill: (from, o) => { setAdding(null); setSkill({ from, o }) }, open,
     sign: (x) => void sign(x), signOut: (x, a) => void signOut(x, a),
