@@ -217,7 +217,7 @@ async fn look(e: &Arc<Engine>, pretend: Option<&str>) -> bool {
         let mut answered = false;
         for (agent, _) in &here {
             let newest = match pretend {
-                Some(v) => Some(v.to_owned()).filter(|_| *agent == AgentKind::Claude),
+                Some(v) => (*agent == AgentKind::Claude).then(|| v.to_owned()),
                 None => match agents::update::package(*agent) {
                     Some(package) => connect::latest(package).await,
                     None => None,
