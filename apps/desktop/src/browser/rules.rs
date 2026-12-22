@@ -359,8 +359,13 @@ mod tests {
     /// Without this in Info.plist macOS itself refuses `http` addresses in the packed app, and the flows can't see that: they
     /// start the program without its bundle.
     #[test]
-    fn the_mac_switch_waits_for_the_bundle() {
+    fn the_mac_app_may_show_pages_of_this_computer() {
         let bundle = include_str!("../../../../packaging/mac/bundle.mjs");
-        assert!(!computer::browser_tab_on("macos") || bundle.contains("NSAppTransportSecurity"));
+        for key in [
+            "NSAllowsArbitraryLoadsInWebContent",
+            "NSCameraUsageDescription",
+        ] {
+            assert!(bundle.contains(key), "{key}");
+        }
     }
 }

@@ -40,7 +40,8 @@ function info(root, minimum) {
     CFBundleExecutable: programs[0], CFBundlePackageType: 'APPL', CFBundleInfoDictionaryVersion: '6.0',
     CFBundleIconFile: 'Savrion.icns', CFBundleShortVersionString: version, CFBundleVersion: version,
     LSMinimumSystemVersion: minimum,
-    // macOS shows this when it asks for the microphone. Without it the app would be ended at that moment.
+    // macOS shows this when it asks for the camera or the microphone. Without it the app would be ended at that moment.
+    NSCameraUsageDescription: 'A page that you open in the browser tab asked for your camera. You choose in Savrion whether it gets it.',
     NSMicrophoneUsageDescription: 'So you can speak a message instead of typing it. What you say is written down on this Mac.',
   }
   const xml = [
@@ -48,7 +49,11 @@ function info(root, minimum) {
     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
     '<plist version="1.0"><dict>',
     ...Object.entries(values).map(([k, v]) => '  <key>' + k + '</key><string>' + v + '</string>'),
-    '  <key>NSHighResolutionCapable</key><true/>', '</dict></plist>', '',
+    '  <key>NSHighResolutionCapable</key><true/>',
+    // The browser tab shows websites that run on this computer, and those have no https. It's only about pages in a web view:
+    // what Savrion itself sends and loads still needs https.
+    '  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>',
+    '</dict></plist>', '',
   ]
   return Buffer.from(xml.join('\n'))
 }

@@ -20,4 +20,4 @@ pub const GIT_PROGRAMS: &str = concat!(
 pub use files::{load, rename, rename_for, save};
 pub use link::{leads_to, link_folder, unlink_folder};
 pub use programs::{allowed, find, folders, git, keep_out, refresh, var};
-pub use tab::{browser_tab, browser_tab_on};
+pub use tab::browser_tab;

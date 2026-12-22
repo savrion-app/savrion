@@ -87,6 +87,10 @@ test('assembles a Finder bundle with its engine and speech program beside the de
     CFBundleVersion: '0.12.3', LSMinimumSystemVersion: '12.1.2', CFBundleIconFile: 'Savrion.icns',
   })) assert.ok(plist.includes('<key>' + k + '</key><string>' + v + '</string>'), k)
   assert.match(plist, /<key>NSMicrophoneUsageDescription<\/key><string>[^<]+<\/string>/)
+  assert.match(plist, /<key>NSCameraUsageDescription<\/key><string>[^<]+<\/string>/)
+  // Pages of this computer without https, and nothing wider than that.
+  assert.ok(plist.includes('<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>'))
+  assert.ok(!plist.includes('NSAllowsArbitraryLoads<'))
   assert.ok(!plist.includes(f.root))
   assert.deepEqual(readdirSync(f.file('MacOS')).sort(), ['savrion', 'savrion-dictation', 'savrion-engine'])
   for (const program of ['savrion', 'savrion-engine', 'savrion-dictation']) {

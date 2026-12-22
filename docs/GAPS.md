@@ -480,7 +480,7 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Html files are only looked for near the top, not in folders such as `dist`. Typing the name opens any of them.
 - Moving to a screen with other scaling follows `devicePixelRatio`. Not seen with two real screens.
 - Only Windows has it. `Find in the page` needs a WebView2 of 2025 or newer.
-- For the Mac it's written and switched off. It has never run on a Mac. Before its switch goes on: `ui/test/e2e/browser.mjs` passes on a Mac, and the `Info.plist` of the app allows pages of this computer without https (`NSAppTransportSecurity`) and says why a page can ask for the camera (`NSCameraUsageDescription`). The same goes for Linux: written, switched off, never run there.
+- For the Mac it's written and switched off. It has never run on a Mac. Before its switch goes on, `ui/test/e2e/browser.mjs` has to pass on a Mac. The same goes for Linux: written, switched off, never run there.
 - What the Mac and Linux tabs don't have: pointing at an element, finding in the page, developer tools, and choosing a file in a page. On Linux a page also can't be light or dark on its own.
 - On Linux WebKit's own sandbox is off, as it is for Savrion's window: Ubuntu 24.04 refuses it for programs that have no rule for it. A page that breaks WebKit itself is then not held by a second wall.
 - On a Mac before macOS 14 a page forgets its sign-ins when Savrion closes.

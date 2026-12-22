@@ -15,7 +15,7 @@ pub fn browser_tab() -> bool {
 }
 
 /// What the switch of a system says (`std::env::consts::OS`).
-pub fn browser_tab_on(system: &str) -> bool {
+fn browser_tab_on(system: &str) -> bool {
     match system {
         "windows" => true,
         "macos" => MAC,

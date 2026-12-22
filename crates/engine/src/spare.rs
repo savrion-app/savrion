@@ -209,7 +209,7 @@ fn how(e: &Engine, call: Call) -> Result<Start, Problem> {
     how.plugs = e
         .plugins
         .for_start(agent, &project, &how.cwd, other.as_ref(), &mut how.env)?;
-    how.plugs.page = (cfg!(windows) || e.fake).then(|| files::pages(&e.data));
+    how.plugs.page = (computer::browser_tab() || e.fake).then(|| files::pages(&e.data));
     how.plugs.makes = e.connect.makes();
     Ok(how)
 }
