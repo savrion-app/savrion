@@ -32,12 +32,21 @@ const same = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b)
 export const screens: { wait?: (v: View) => Promise<unknown> | null } = {}
 // A file that couldn't be read is switched to anyway: its screen then says so.
 let asked = 0, anyway = false
+/// The screen that is asked for and not read yet. The sidebar marks its row at once, so that a slow computer shows that it heard you.
+let coming: View | null = null
+const sComing = new Signal()
+const comes = (v: View | null) => { if (v !== coming) { coming = v; sComing.fire() } }
+export const useMarked = () => { useSignal(sComing); const v = useView(); return coming ?? v }
+/// You stay where you are after all.
+const stay = () => { if (coming) { asked++; comes(null) } }
 // Starting a task must not take over a later navigation that is still loading.
 export const navigationRequest = () => asked
 const later = (v: View, f: () => void) => {
   const n = ++asked, w = anyway ? null : screens.wait?.(v)
+  comes(w ? v : null)
   if (!w) return false
-  void w.then(() => { if (n === asked) f() }, () => { if (n === asked) { anyway = true; f(); anyway = false } })
+  const there = () => { comes(null); f() }
+  void w.then(() => { if (n === asked) there() }, () => { if (n === asked) { anyway = true; there(); anyway = false } })
   return true
 }
 /// What another window shows is opened there. A window with one chat has nothing else.
@@ -49,7 +58,8 @@ const away = (v: View) => {
 export function go(v: View) {
   // Plugins was a page of the settings. It's a screen of its own now, next to the sidebar with your work.
   if (v.at === 'settings' && v.page === 'plugins') v = { at: 'plugins' }
-  if (same(v, view()) || away(v)) return
+  if (same(v, view())) return stay()
+  if (away(v)) return
   if (v.at === 'chat' && cols().includes(v.task)) return turnTo(v.task)
   if (later(v, () => go(v))) return
   note()
@@ -76,7 +86,7 @@ export function step(by: -1 | 1) {
 /// in Review, unless you saw it become ready, and something new that it asks or that went wrong stands in the chat.
 export function openTask(t: Task) {
   const v = view()
-  if ('task' in v && v.task === t.id) return
+  if ('task' in v && v.task === t.id) return stay()
   const was = keep.get<Record<Id, Left>>('left', {})[t.id], first = t.state === 'ready' && !t.solve && keep.get<Record<Id, string>>('looked', {})[t.id] !== t.since
   const news = (t.state === 'question' || t.state === 'failed') && was?.since !== t.since
   if (first) looked(t)
@@ -118,7 +128,7 @@ export function cols(): Id[] {
 /// A chat that wasn't there takes the place of the one you worked in.
 function seat() { const v = view(); if (v.at !== 'chat') return; if (row.ids.length > 1 && !row.ids.includes(v.task)) { const i = Math.max(0, row.ids.indexOf(row.on!)); row.ids = row.ids.map((x, j) => (j === i ? v.task : x)); keep.set('row', row.ids) } row.on = v.task; queueMicrotask(shape) }
 /// Goes on in another one of them. That is no step that Back goes through.
-export function turnTo(id: Id) { if (id === row.on && same(view(), { at: 'chat', task: id })) return; note(); past[at] = { at: 'chat', task: id }; ui.over = null; seat(); note(); sView.fire(); sUi.fire() }
+export function turnTo(id: Id) { stay(); if (id === row.on && same(view(), { at: 'chat', task: id })) return; note(); past[at] = { at: 'chat', task: id }; ui.over = null; seat(); note(); sView.fire(); sUi.fire() }
 /// A waiting chat became a real task: every place that showed it shows that task, also behind Back.
 export function became(from: Id, to: Id) { past = past.map((v) => ('task' in v && v.task === from ? { ...v, task: to } : v)); row.ids = row.ids.map((x) => (x === from ? to : x)); keep.set('row', row.ids.length > 1 ? row.ids : null); seat(); note(); sView.fire(); sUi.fire() }
 /// This chat went to another window: back to what you saw before it.

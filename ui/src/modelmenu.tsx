@@ -164,7 +164,7 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
       <div className="pk-main">
         {searching && <label className="model-f pk-s"><Icon n="search" z={14} /><input ref={search} type="text" aria-label="Search models" placeholder={rail ? 'Search agents and models' : 'Search models'} value={q} autoComplete="off" spellCheck={false}
           onChange={(e) => { setQ(e.target.value); scroller.current?.scrollTo({ top: 0 }) }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); options()[0]?.click() } else if (e.key === 'ArrowDown') { e.preventDefault(); (scroller.current?.querySelector<HTMLElement>('[aria-selected=true]') && !f ? scroller.current.querySelector<HTMLElement>('[aria-selected=true]') : options()[0])?.focus() } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); /* Nothing typed: the first model isn't one you chose. */ if (f) options()[0]?.click(); else close() } else if (e.key === 'ArrowDown') { e.preventDefault(); (scroller.current?.querySelector<HTMLElement>('[aria-selected=true]') && !f ? scroller.current.querySelector<HTMLElement>('[aria-selected=true]') : options()[0])?.focus() } }} />
           {q && <button type="button" className="pk-x" aria-label="Clear the search" onClick={() => { setQ(''); search.current?.focus() }}><Icon n="x" z={14} /></button>}</label>}
         <div ref={scroller} className="pk-list" onScroll={spy} onWheel={() => { jumping.current = 0 }}
           onKeyDown={(e) => {
