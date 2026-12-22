@@ -203,7 +203,7 @@ function Agents() {
 // ---------- the whole
 
 // Local line icons for the settings sidebar. Models, usage and resources are from Lucide.
-const lines = { heart: '<path d="M12 21C9 18 2 14 2 8.5a5 5 0 0 1 10-1 5 5 0 0 1 10 1C22 14 15 18 12 21Z"/>', models: '<path d="m12 14 4-4"/><path d="M3.340 19a10 10 0 1 1 17.320 0"/>', usage: '<path d="M5 21v-6M12 21V3M19 21V9"/>', resources: '<rect width="16" height="16" x="4" y="4" rx="3"/><rect width="6" height="6" x="9" y="9" rx="2"/><path d="M9 1.500V4M15 1.500V4M9 20v2.500M15 20v2.500M1.500 9H4M1.500 15H4M20 9h2.500M20 15h2.500"/>' }
+const lines = { heart: '<path d="M12 21C9 18 2 14 2 8.5a5 5 0 0 1 10-1 5 5 0 0 1 10 1C22 14 15 18 12 21Z"/>', models: '<path d="m12 14 4-4"/><path d="M3.340 19a10 10 0 1 1 17.320 0"/>', usage: '<path d="M5 21v-6M12 21V3M19 21V9"/>', resources: '<rect width="16" height="16" x="4" y="4" rx="4"/><rect width="6" height="6" x="9" y="9" rx="2"/><path d="M9 1.500V4M15 1.500V4M9 20v2.500M15 20v2.500M1.500 9H4M1.500 15H4M20 9h2.500M20 15h2.500"/>' }
 const Line18 = ({ n }: { n: keyof typeof lines }) => <svg aria-hidden className="i" width="18rem" height="18rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={lineOf(18)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: lines[n] }} />
 /// A line between groups, as in the design. `finds`: what a page has, for the search, with other names for it.
 type Nav = { page: Page; t: string; icon: ReactNode; gap?: boolean; finds?: [string, string][] }

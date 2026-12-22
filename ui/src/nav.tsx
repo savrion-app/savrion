@@ -11,7 +11,7 @@ import { go, layerOpen, sView, useView, view, waitingTasks } from './ui'
 
 // Three line icons that the kit doesn't have yet, from Lucide too.
 const own = {
-  overview: "<rect width='7' height='7' x='3' y='3' rx='2'/><rect width='7' height='7' x='3' y='14' rx='2'/><path d='M14 4h7M14 9h7M14 15h7M14 20h7'/>",
+  overview: "<rect width='7' height='7' x='3' y='3' rx='2.5'/><rect width='7' height='7' x='3' y='14' rx='2.5'/><path d='M14 4h7M14 9h7M14 15h7M14 20h7'/>",
   filter: "<path d='M3 6h18M7 12h10M10 18h4'/>",
   hidden: "<path d='M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49'/><path d='M14.084 14.158a3 3 0 0 1-4.242-4.242'/><path d='M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20'/>",
 }
