@@ -90,9 +90,9 @@ export async function listener() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   return { port: server.address().port, count: () => n, asked: () => asked, close: () => server.close() }
 }
-/// Waits until the box stands still: from the start screen it moves down to the chat, and gets smaller.
+/// Waits until the box stands still: from the start screen it moves down to the chat, and gets smaller. The start screen fades with a box of its own, so that has to be gone first.
 export const still = async (t) => {
-  const where = () => t.run((s) => { const r = [...document.querySelectorAll(s)].find((e) => e.checkVisibility())?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map(Math.round).join() : '' }, '.box textarea')
+  const where = () => t.run((s) => { const r = !document.querySelector('.leaving') && [...document.querySelectorAll(s)].find((e) => e.checkVisibility())?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map(Math.round).join() : '' }, '.box textarea')
   for (let last = '', same = 0, n = 0; n < 60; n++, await sleep(150)) { const now = await where(); same = now && now === last ? same + 1 : 0; last = now; if (same >= 5) return }
   throw new Error('the box keeps moving')
 }
