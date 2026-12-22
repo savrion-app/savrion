@@ -66,7 +66,7 @@ Tests cover simulated requests for information from tools and simulated provider
 ## Agent versions and billing
 
 - The integration tests cover Claude Code 2.1.206 and Codex 0.144.4 with simulated services. Support for later versions relies in part on documented interfaces. Check the version shown in Settings if behaviour differs.
-- A model marked “Hidden by Codex” may be unavailable to your account. We tested the list with simulated replies. We have not sent a live request to those models.
+- Codex keeps some of its models out of its own list. Savrion shows those with a version number last, without a remark. One of them may be unavailable to your account. We tested the list with simulated replies. We have not sent a live request to those models.
 - Live subscription usage compared with a terminal session has not been measured. Claude's choice between a plan and an API key has not been verified with a paid account. Codex manages billing through its own settings.
 - Large MCP tool lists can increase request size because descriptions are sent with each request.
 - Newer Claude versions may ask for permission to read results from background commands. Project instructions on network shares may omit imported files.

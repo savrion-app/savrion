@@ -882,7 +882,7 @@ New drafts remember their project, account, agent and model. If a choice disappe
 
 Live usage updates change only the reporting account. A partial report can update one meter while leaving another current reading in place. Sign-out clears the readings. Missing or invalid usage percentages cannot supply a budget check.
 
-Codex discovery requests `includeHidden` on each page and stops at a repeated cursor. If the first request fails, it retries the ordinary list. Models marked “Hidden by Codex” come last, keep their original IDs and effort choices, and cannot replace the default. A regular entry wins if the same ID occurs in both groups.
+Codex discovery requests `includeHidden` on each page and stops at a repeated cursor. If the first request fails, it retries the ordinary list. Hidden models with a version number (`gpt-5…`) come last without a remark, the others are left out. They keep their original IDs and effort choices, and cannot replace the default. A regular entry wins if the same ID occurs in both groups.
 
 Claude plan readings can arrive as named limits or as rows with percentages. A missing reading is shown as unavailable. When an account check finishes, a changed reading received during the check takes priority for that account unless it signed out or became unavailable.
 
