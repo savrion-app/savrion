@@ -547,6 +547,8 @@ fn open(
         .focused(test.is_none())
         .skip_taskbar(test.is_some())
         .data_directory(data.join("webview"));
+    #[cfg(unix)]
+    let window = window.initialization_script(crash::PLAIN);
     #[cfg(target_os = "macos")]
     let window = mac_window::native(app.state::<mac_profile::Profile>().apply(window));
     let window = window
