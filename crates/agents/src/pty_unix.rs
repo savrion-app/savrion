@@ -44,10 +44,40 @@ impl select::EmbeddedPty<(Pty, Reader, Writer)> for Terminal<'_> {
     }
 
     fn attach(&mut self, shell: select::Shell) -> Result<(Pty, Reader, Writer)> {
-        let mut command = crate::job::command_for_session(shell.program);
-        command.args(shell.arguments).env("SHELL", shell.program);
         let label = shell.program.rsplit('/').next().unwrap_or(shell.program);
+        self.shell(Path::new(shell.program), shell.arguments, label)
+    }
+}
+
+impl Terminal<'_> {
+    fn shell(
+        &self,
+        program: &Path,
+        arguments: &[&str],
+        label: &'static str,
+    ) -> Result<(Pty, Reader, Writer)> {
+        let mut command = crate::job::command_for_session(program);
+        command.args(arguments).env("SHELL", program);
         attach(command.as_std_mut(), label, self.cwd, self.env, self.size)
+    }
+
+    /// The shell that the user chose for every terminal, such as fish. This computer lists it in `/etc/shells`, which only
+    /// its owner can change, so it can also lie outside the folders of the system.
+    fn chosen(&self, program: &Path) -> Result<(Pty, Reader, Writer)> {
+        const NAMES: [&str; 9] = [
+            "zsh", "bash", "fish", "sh", "nu", "ksh", "dash", "csh", "tcsh",
+        ];
+        let label = NAMES
+            .into_iter()
+            .find(|n| program.file_name().is_some_and(|f| f == *n));
+        let label = label.unwrap_or("shell");
+        let arguments: &[&str] = match (cfg!(target_os = "macos"), label) {
+            // These take it only alone.
+            (true, "csh" | "tcsh") => &["-l"],
+            (true, _) => &["-l", "-i"],
+            _ => &["-i"],
+        };
+        self.shell(program, arguments, label)
     }
 }
 
@@ -64,6 +94,11 @@ pub fn open(
     };
     let login = std::env::var("SHELL").ok();
     let mut terminal = Terminal { cwd, env, size };
+    if wanted.is_empty()
+        && let Some(chosen) = computer::shell()
+    {
+        return terminal.chosen(&chosen);
+    }
     select::open(host, wanted, login.as_deref(), Some(&mut terminal))
 }
 
