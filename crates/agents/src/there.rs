@@ -411,11 +411,7 @@ pub(crate) fn step(id: Id, name: &str, input: &Value, folder: &str, cwd: &Path) 
     let nowhere = Path::new("");
     let (mut step, _) = crate::step::translate(id, name, input, nowhere, nowhere);
     let cwd = cwd.to_string_lossy();
-    let cwd = if cwd.starts_with('/') {
-        cwd.as_ref()
-    } else {
-        folder
-    };
+    let cwd = if cwd.starts_with('/') { &*cwd } else { folder };
     let text = |key: &str| input[key].as_str().unwrap_or_default();
     let leads = |t: &str| t.starts_with(['/', '~']) || t.split('/').any(|p| p == "..");
     let found = match name {

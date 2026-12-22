@@ -133,6 +133,22 @@ What Undo in your own folder can't do:
 - A first scan or backup of a large folder can delay a message or the first command that writes files. Subsequent commands can still wait for a scan.
 - Finished tasks move to Earlier after a change of day and at least eight hours. The interval is fixed.
 
+## Work on another computer and in the cloud
+
+Never tried with a real computer, a real WSL, a real agent there or the real cloud of Codex.
+
+- There is no Undo, no list of changes, no copy of its own, no checks and no terminal for such a task. You can't hand it to another agent, branch it, go back in it or plan it for later either.
+- Codex can't ask before a step there. Claude Code can.
+- A link in a folder there that leads somewhere else can't be seen from here. In Automatic, Claude Code can then read or change what it leads to without a question.
+- After Stop or a lost connection, a command that already ran there can go on for a moment. Codex in the cloud goes on until it's done: it has no way to stop it from here.
+- When the connection was lost, the chat goes on with the next message. What the agent said in between can be missing from the chat.
+- A computer needs Linux or a Mac and a plain `sh`. Windows works only through WSL. A key with a password has to be in ssh-agent.
+- The agent and its models are chosen from what is on this computer. An agent that is only on the other one can't be chosen, and a model that the other one doesn't have gives an error of the agent.
+- What Codex or Claude uses there counts in the usage of Savrion, but the limits of an account there aren't shown.
+- Files you add go along only as text of at most 200 KB, and pictures only with Claude Code there and with the cloud.
+- A question of Codex in the cloud can only be answered on chatgpt.com/codex. Savrion says so.
+- `codex exec --cloud` is in the release notes and the source of Codex, but not on its documentation pages yet, so it can change.
+
 ## Missing tools and unavailable drives
 Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open by a test, and the demo. Still open:
 - Missing Git, inaccessible drives and antivirus interference have only been simulated.

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 const tests = [
   'agentpage', 'chat', 'follow', 'box', 'safe', 'frame',
-  'click', 'panel', 'subagents', 'merge', 'clash', 'runs',
+  'click', 'spots-click', 'panel', 'subagents', 'merge', 'clash', 'runs',
   'web', 'folder', 'computer', 'autos', 'pulls', 'settings-click',
   'ready', 'pays', 'agents', 'plugins', 'accounts', 'chats',
   'windows', 'files', 'made', 'feedback', 'updates', 'allowed', 'pending',

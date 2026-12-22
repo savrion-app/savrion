@@ -479,6 +479,8 @@ impl Said {
             }
             "turn.completed" => {
                 self.over = true;
+                // An error that it got over by itself.
+                self.problem = None;
                 let number = |key: &str| v["usage"][key].as_u64().unwrap_or(0);
                 let mut all = self.shut();
                 // `input` of Savrion is without what was cached.

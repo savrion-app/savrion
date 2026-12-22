@@ -731,6 +731,19 @@ How it's built:
 New words to handle in lists: `TaskState` `done`; `Body` `task.placed`, `files.undone`, `commit.done`; `Reply` `undo`, `commit_draft`,
 `lost`, `held`.
 
+### Work that runs somewhere else
+
+A task can run on another computer of the user over SSH, in a Linux of WSL 2, or in the cloud of its agent: `Task::spot` (`crates/protocol/src/spot.rs`), with `works: "alone"` and no project. `task.start_at` is a call of its own, so an engine that doesn't know it can't start the task here instead.
+
+- **Getting there** (`crates/computer/src/reach.rs`). The `ssh` of this computer does it, with the user's own settings and keys. Savrion reads neither. `BatchMode` and `StrictHostKeyChecking=yes` always win: a computer that ssh doesn't know, or one with another key, is refused, and nothing asks for a password. Only plain names go to `ssh`, after `--`. The shell of the sign-in there reads one fixed line (`OPEN`), and everything else goes in through the pipe as one line in which each word is quoted, for a plain `sh`. What that shell prints before our own `SAVRION go` is skipped. WSL is the same without ssh.
+- **The agents** (`crates/agents/src/there.rs`). Claude Code talks as it does here (`claude_there.rs`), so its questions and Stop work. Codex uses `codex exec --json` (`codex_exec.rs`), one process for each message. That can't ask before a step, so Ask me is refused for it. Its other drivers ask through a door on this computer, which nothing there can reach. Skills, tool servers and accounts of here don't go along.
+- **Files there never mean files here.** A step has no `file`, a path is judged by its name (`there::place`), and nothing is rescued, kept or undone. What needs the files (Undo, Commit, merge, checks, a terminal, moving, going back) is refused in words: `spot::refuses` in `crates/engine/src/spot.rs`. A new call that touches files belongs in that list.
+- **The cloud** is `codex exec --cloud`, from Codex 0.175. It works from the repository on GitHub that the folder here comes from. Stop only ends our watching. Claude Code has a cloud too, but no program can start work there or follow it, so it isn't offered.
+- **The list** is `computers.json`: `computers.read`, `computer.add`, `.change`, `.remove`, `.check` and `.folders`. Only `computer.check`, `computer.folders` and a task connect.
+- **The window**: `spots.ts` (what is chosen, small), `spot-menu.tsx` (the menus and folders there), `set-computers.tsx` (the page in Settings), `demo-spots.ts`.
+
+Tests: `cargo build -p agents --example pretend-ssh`, then `crates/agents/tests/there.rs`. That made-up `ssh` has a made-up computer behind it. A test never gives the name of a real agent to a real `sh`: the PATH of the computer that runs the tests counts too, and then the real one starts.
+
 ### Where a task stands: the branch in the folder, and how far a copy is behind
 For the title and the panel of a chat. `crates/git/src/stand.rs` (only reads, never waits for a hold), `crates/engine/src/stands.rs`.
 - `Task::head: Head | null`, only for `works: "folder"`: what is open in the user's folder. `Head { branch, commit }`: `branch` is
