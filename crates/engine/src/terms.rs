@@ -104,8 +104,10 @@ impl Terms {
             if let Some(project) = &project {
                 task::hide_env(&hider, project, &chat)?;
             }
-            pty::open(&copy, &env, (cols, rows), &wanted)
-                .map_err(|e| problem("Savrion can't start a terminal.", Some(e.to_string())))
+            pty::open(&copy, &env, (cols, rows), &wanted).map_err(|e| {
+                let text = agents::or_too_long("Savrion can't start a terminal.", &copy);
+                problem(&text, Some(e.to_string()))
+            })
         })
         .await?;
         let info = TermInfo {

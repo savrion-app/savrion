@@ -74,12 +74,10 @@ pub async fn start(how: Start) -> Result<Session, Problem> {
 
 /// Also gives the number of the process. Tests need it, to crash it.
 pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
+    let at = &how.cwd.clone();
     let cannot = |e: Error| {
-        problem(
-            ProblemKind::Other,
-            "Claude Code can't be started.",
-            Some(e.to_string()),
-        )
+        let text = crate::or_too_long("Claude Code can't be started.", at);
+        problem(ProblemKind::Other, &text, Some(e.to_string()))
     };
     let exe = crate::installed::find(AgentKind::Claude).ok_or_else(|| {
         problem(

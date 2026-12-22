@@ -26,6 +26,7 @@ pub mod run;
 mod signin;
 mod step;
 mod subagent_model;
+mod too_long;
 
 use protocol::*;
 use std::collections::HashSet;
@@ -241,6 +242,7 @@ pub use picture::Picture;
 pub use plugs::{Plugs, Runs, Server, line, off, run_own, try_servers};
 pub use signin::{Waits, sign_in};
 pub use step::{POWERSHELL, is_device};
+pub use too_long::or_too_long;
 
 /// Which agents there are. Never starts a conversation. Without the fake one: that isn't installed, only replayed.
 pub async fn check() -> Vec<AgentInfo> {
