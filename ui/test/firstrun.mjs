@@ -344,7 +344,7 @@ await withEdge(async (p) => {
 
   await test('offline says what still works', async () => {
     await open('empty&stuck&offline')
-    assert.match(await line(), /You’re offline[\s\S]*send it when you’re back/)
+    assert.match(await line(), /You’re offline[\s\S]*goes by itself when you’re back/)
   })
 
   await test('an agent that fails its check can be checked again from Other agents', async () => {

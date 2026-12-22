@@ -150,6 +150,12 @@ impl Worker {
         self.net.next.filter(|_| still && self.net.asking.is_none())
     }
 
+    /// That moment is there. Checks, a Git job or an open terminal can hold `next` up for minutes, and a moment that stayed in
+    /// the past would come again and again until then.
+    pub(super) fn net_looks(&mut self) {
+        self.net.next = None;
+    }
+
     /// The user doesn't want to wait. It goes as it was sent.
     pub(super) fn send_anyway(&mut self, id: &Id) {
         if let Some(q) = self

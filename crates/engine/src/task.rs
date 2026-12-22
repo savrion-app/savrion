@@ -612,8 +612,8 @@ impl Worker {
                 _ = until(alarm) => self.ring(),
                 // A message that was held back may go now: `next` sends it.
                 _ = until(hold) => {}
-                // And one that waits for the internet: `next` looks whether it's back.
-                _ = until(net) => {}
+                // And one that waits for the internet: `next` looks whether it's back, once nothing else is in the way.
+                _ = until(net) => self.net_looks(),
                 online = offline::hear(&mut self.net) => self.net_said(online),
                 _ = clock.changed() => {}
                 // An agent or program that was closed is gone now.
