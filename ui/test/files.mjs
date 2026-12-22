@@ -46,5 +46,12 @@ await withEdge(async (p) => {
   await open(); await drop('slow locked.pdf'); await chip('Reading'); await p.type('What does it say?'); await p.key('Enter'); await chip('slow locked.pdf Locked'); await until(p, `document.activeElement.matches('.chip-p input')`, 'the password is next')
   assert.equal(await sent(), null); assert.equal(await p.run(`document.querySelector('.box textarea').value`), 'What does it say?')
   assert.deepEqual(p.errors, [])
+
+  // A small window with large text: a file in your message is never wider than the message, also when it can't be loaded.
+  await p.size(1440, 900); await p.open('?full&still&pictures'); await until(p, `[...document.querySelectorAll('.nav.task')].some((b) => b.innerText.trim().startsWith('A picture for'))`, 'the task')
+  await p.run(`[...document.querySelectorAll('.nav.task')].find((b) => b.innerText.trim().startsWith('A picture for')).click()`); await until(p, `!!document.querySelector('[data-chat] .me .chip small')`, 'the picture that is gone')
+  await p.size(480, 400); await p.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 12.5% !important }'; document.head.append(s); dispatchEvent(new Event('resize')) }); await wait(500)
+  await p.run(`document.querySelector('.scroll').scrollTop = 0`); await until(p, `document.querySelectorAll('[data-chat] .me .chip').length === 3`, 'the message in view')
+  assert.deepEqual(await p.run(() => { const end = document.querySelector('[data-chat] .me .bubble').getBoundingClientRect().right; return [...document.querySelectorAll('[data-chat] .me :is(.chip, .chip small)')].filter((e) => e.getBoundingClientRect().right > end).map((e) => e.innerText) }), [], 'inside your message')
 })
 console.log('Files are right')
