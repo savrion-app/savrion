@@ -2,13 +2,15 @@ import { B } from './kit/kit'
 import { copy } from './md'
 import { bytes, useAsk } from './setdata'
 import { Block, Line } from './setkit'
-import { agentName, useWorld } from './store'
+import { mic } from './mic'
+import { agentName, useSignal, useWorld } from './store'
 import { useUpdates } from './updates'
 import './set-privacy.css'
 
 /// Settings, Privacy: what leaves this computer and what stays on it. Only what is true of this version.
 
 export function Privacy() {
+  useSignal(mic.s)
   const u = useUpdates(), looks = !!u?.can && u.on, w = useWorld(), { data, problem, again } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), s = data?.storage, here = new Set(w.agents.filter((a) => a.version !== null).map((a) => a.kind))
   const size = (n: number | undefined) => <span className="val">{n === undefined ? (problem ? 'Not known' : '…') : bytes(n)}</span>
   return <div className="set-in set-privacy">
@@ -19,6 +21,7 @@ export function Privacy() {
       <Line r={{ t: 'Commands', note: 'Can connect to anything, such as a package store', ui: <span className="val">wherever it goes</span> }} />
       <Line r={{ t: 'Git', note: 'With your own sign-in, when you clone or push', ui: <span className="val">to your own host</span> }} />
       {looks && <Line r={{ t: 'New versions', note: 'Looks for and downloads updates. GitHub sees your IP address.', ui: <span className="val">to GitHub</span> }} />}
+      {mic.can && <Line r={{ t: 'Speaking a message', note: 'Your voice becomes text on this computer and isn’t saved or sent. When you download the speech model, Hugging Face sees your IP address.', ui: <span className="val">only the download</span> }} />}
       <Line r={{ t: 'Savrion', note: 'No Savrion account, no tracking, no automatic crash reports' }} />
     </Block>
     <Block t="Saved on this computer" note="Not encrypted: anyone using your Windows account can read them."

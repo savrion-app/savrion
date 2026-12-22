@@ -6,6 +6,7 @@ import { keep, shell } from './store'
 import { setStartup, useStartup } from './startup'
 import { startupLabel } from './startup-label'
 import { StayAwake } from './stayawake'
+import { Speaking } from './set-dictation'
 import { UpdateHeader, UpdatePreference } from './set-updates'
 import { go, say } from './ui'
 import './set-general.css'
@@ -23,6 +24,7 @@ export function General() {
       <UpdatePreference />
     </Block>
     <Block t="Opens in"><Editor /><Copies /></Block>
+    <Speaking />
     <NotificationSounds />
   </div>
 }
