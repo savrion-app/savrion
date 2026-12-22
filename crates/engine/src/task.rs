@@ -61,6 +61,8 @@ pub const KEEP: u64 = 30 * 86_400_000;
 const STOP: Duration = Duration::from_secs(2);
 /// An agent with nothing to do is closed after this. The next message starts it again in the same chat.
 const SLEEP: Duration = Duration::from_secs(300);
+/// With a lot of memory free it may stay this long: starting it again can take a minute with many tool servers.
+const STAYS: Duration = Duration::from_secs(30 * 60);
 /// How long we wait until an agent that was closed is really gone.
 const LEAVE: Duration = Duration::from_secs(10);
 const GETTING_READY: &str =
@@ -190,7 +192,8 @@ pub struct Worker {
     solving: solve::Solving,
     /// Since when the agent has nothing to do.
     quiet: Instant,
-    /// How long it stays then.
+    /// Since when it was left there again, because there is room, and how long until the next look at that.
+    left_there: Instant,
     sleep: Duration,
     /// The code just before a message of the user is given, so that reading it needs no Git job.
     snaps: HashMap<Id, Result<String, Problem>>,
@@ -494,6 +497,7 @@ impl Worker {
             renewed,
             solving: Default::default(),
             quiet: Instant::now(),
+            left_there: Instant::now(),
             sleep,
             looks: Arc::default(),
             differs,
@@ -1153,7 +1157,7 @@ impl Worker {
             .filter(|_| self.undoing.is_none() || self.job.is_none());
         let settles = self.settles.filter(|_| self.job.is_none());
         let first = stopping.or(merge).or(settles);
-        first.or(quiet.then_some(self.quiet + self.sleep))
+        first.or(quiet.then_some(self.quiet.max(self.left_there) + self.sleep))
     }
 
     fn ring(&mut self) {
@@ -1168,6 +1172,8 @@ impl Worker {
             self.merge_now();
         } else if self.settles.is_some() {
             self.settle();
+        } else if self.quiet.elapsed() < STAYS && !self.e.fake && crate::load::roomy() {
+            self.left_there = Instant::now();
         } else {
             self.close();
         }
