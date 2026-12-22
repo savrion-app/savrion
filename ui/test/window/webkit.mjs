@@ -99,10 +99,10 @@ const STRIKE = (key, m) => {
 }
 /// Talks to mac-drive.m: a line of JSON for each question and each answer.
 export function passed(socket) {
-  let n = 0, rest = ''; const wait = new Map(), all = (e) => { for (const w of wait.values()) w.no(e); wait.clear() }
+  let n = 0, rest = '', over = null; const wait = new Map(), all = (e) => { over = e; for (const w of wait.values()) w.no(e); wait.clear() }
   socket.setEncoding('utf8'); socket.on('error', all); socket.on('close', () => all(new Error('the window closed')))
   socket.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); for (const l of lines) { const m = JSON.parse(l), w = wait.get(m.id); wait.delete(m.id); if (m.wrong) w?.no(new Error(m.wrong)); else w?.ok(m.value) } })
-  const tell = (m) => new Promise((ok, no) => { const id = ++n, t = setTimeout(() => { wait.delete(id); no(new Error(`No answer to ${str(m).slice(0, 120)}`)) }, 30_000); wait.set(id, { ok: (v) => { clearTimeout(t); ok(v) }, no: (e) => { clearTimeout(t); no(e) } }); socket.write(str({ id, ...m }) + '\n') })
+  const tell = (m) => new Promise((ok, no) => { if (over) return no(over); const id = ++n, t = setTimeout(() => { wait.delete(id); no(new Error(`No answer to ${str(m).slice(0, 120)}`)) }, 30_000); wait.set(id, { ok: (v) => { clearTimeout(t); ok(v) }, no: (e) => { clearTimeout(t); no(e) } }); socket.write(str({ id, ...m }) + '\n') })
   const page = pageOf({ tell: (words, body) => tell({ do: 'run', code: body, ...(words !== null && { frame: words }) }), shot: (file) => tell({ do: 'shot', file }), front: () => tell({ do: 'front' }), mouse: (x, y, type = 'click') => page.run(PRESS, x, y, type !== 'click'), right: (x, y) => page.run(RIGHT, x, y), key: (key, m = {}) => page.run(STRIKE, key, m), close: () => socket.end() })
   return page
 }

@@ -92,5 +92,6 @@ test('Mac: questions and answers over a socket, also in pieces', async () => {
   assert.deepEqual(await Promise.all([p.run('document.title'), p.run((x) => ({ x }), 'é')]), ['Made up', { x: 'é' }])
   await assert.rejects(p.run(() => { throw new Error('went wrong') }), /went wrong/); await assert.rejects(p.frame('/pdf/', '1'), /no frame/)
   await p.type('Hello'); assert.equal(main.window.typed, 'Hello'); await p.shot('/tmp/a.png'); assert.deepEqual({ ...asked.at(-1), id: 0 }, { id: 0, do: 'shot', file: '/tmp/a.png' })
-  p.close(); server.close()
+  // A window that is gone says so at once, and not after the 30 seconds of a slow answer.
+  const gone = new Promise((r) => socket.once('close', r)); p.close(); await gone; server.close(); const from = Date.now(); await assert.rejects(p.run('1'), /the window closed/); assert.ok(Date.now() - from < 2000)
 })
