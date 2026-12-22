@@ -57,6 +57,12 @@ async fn beside_a_task_somewhere_else_no_agent_starts_here() {
             task: task.clone(),
             leave: vec![],
         },
+        // The window doesn't show these there, and a file made here would never reach that computer.
+        Call::TaskMake {
+            task: task.clone(),
+            path: "notes.txt".into(),
+            folder: false,
+        },
     ];
     for call in calls {
         let no = w.ask(call).await.unwrap_err();
@@ -110,4 +116,76 @@ async fn an_agent_isnt_updated_while_it_answers_on_the_side() {
         matches!(&done, Ok(Reply::AgentUpdated { ended: None, after: Some(v), .. }) if v == "9.9.9"),
         "{done:?}"
     );
+}
+
+/// A model of OpenRouter is only reached through this computer, with a connection of the user. Nothing is connected here, so
+/// whatever starts an agent with it has to say that, and never start it as if the model were its own.
+#[tokio::test]
+async fn a_model_of_openrouter_goes_its_own_way_beside_a_chat_too() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let mut call = start_call(&project, "fix it", Setting::OnItsOwn);
+    if let Call::TaskStart { works, .. } = &mut call {
+        *works = Some(WorksIn::Folder);
+    }
+    let task = match w.ask(call).await {
+        Ok(Reply::Task { task }) => task.id,
+        other => panic!("{other:?}"),
+    };
+    w.state(&task, TaskState::Done).await;
+    let far = "openrouter:some/model".to_string();
+    w.ask(Call::TaskSet {
+        task: task.clone(),
+        title: None,
+        setting: None,
+        model: Some(far.clone()),
+        effort: None,
+    })
+    .await
+    .unwrap();
+    for call in [
+        Call::AsideAsk {
+            id: "one".into(),
+            task: task.clone(),
+            text: "what do you know?".into(),
+            before: vec![],
+        },
+        Call::TaskCommitWrite {
+            task: task.clone(),
+            leave: vec![],
+        },
+    ] {
+        let no = w.ask(call).await.unwrap_err();
+        assert!(no.text.contains("OpenRouter isn’t connected"), "{no:?}");
+    }
+
+    let add = Call::ComputerAdd {
+        kind: SpotKind::Ssh,
+        name: "Studio".into(),
+        address: "me@studio.invalid".into(),
+    };
+    let Ok(Reply::Computers { computers }) = w.ask(add).await else {
+        panic!("no list")
+    };
+    let start = Call::TaskStartAt {
+        on: computers.all[0].id.clone(),
+        folder: "/home/me/work".into(),
+        text: "what do you know?".into(),
+        files: vec![],
+        agent: AgentKind::Codex,
+        model: Some(far),
+        effort: None,
+        setting: Setting::AskMe,
+        account: None,
+        send: None,
+    };
+    let _ = w.ask(start).await;
+    w.until("the reason", |w| {
+        let says =
+            |e: &Event| format!("{:?}", e.body).contains("the models of OpenRouter only work here");
+        w.events.iter().any(says)
+    })
+    .await;
 }

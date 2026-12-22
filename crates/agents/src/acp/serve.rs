@@ -325,9 +325,15 @@ impl Talk {
                 self.told_file(&request, read);
             }
             Asked::Run { request, wish } => self.run(request, *wish, tool),
-            Asked::Page { input, answer } => {
+            Asked::Page {
+                name,
+                input,
+                answer,
+                began,
+            } => {
+                began.notify_one();
                 if let Some(step) = ask.steps.first() {
-                    self.use_page(tool, &step.step, &input, answer);
+                    self.use_page(tool, &step.step, &name, &input, answer);
                 }
             }
             Asked::Plan(_) | Asked::Form(..) => {}
@@ -735,7 +741,7 @@ impl Talk {
 
     pub fn heard(&mut self, heard: Heard) {
         match heard {
-            Heard::Page(input, answer) => self.page_call(input, answer),
+            Heard::Page(name, input, answer, began) => self.page_call(name, input, answer, began),
             Heard::Text(id, bytes) => {
                 let Some(term) = self.terms.get_mut(&id) else {
                     return;

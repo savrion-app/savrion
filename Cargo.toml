@@ -16,6 +16,7 @@ git = { path = "crates/git" }
 github = { path = "crates/github" }
 computer = { path = "crates/computer" }
 documents = { path = "crates/documents" }
+connect = { path = "crates/connect" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = "1"

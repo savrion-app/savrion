@@ -107,7 +107,8 @@ estimates: Array<Estimate>,
 key?: AgentKey | null, 
 /**
  * This version is older than any that Savrion was tried with: the program's own command to update it. Savrion never
- * updates it by itself, only when the user clicks (`agent.update`). With `found` false: there is one, but so old that Savrion can't start it.
+ * updates it by itself, only when the user clicks (`agent.update`). With `found` false: there is one, but so old that
+ * Savrion can't start it.
  */
 old?: string | null, 
 /**
@@ -443,6 +444,15 @@ agent: AgentKind,
  */
 busy: boolean, };
 
+/**
+ * Something in the Recycle Bin, or gone for good.
+ */
+export type Binned = { path: string, 
+/**
+ * For `task.remove.undo`, as long as the engine runs. None: it can't come back with it.
+ */
+back: string | null, };
+
 export type Body = { "type": "turn.started", "data": Record<symbol, never> } | { "type": "turn.done", "data": { ms: number, lines: Lines, } } | { "type": "turn.stopped", "data": { ms: number, text: string | null, } } | { "type": "turn.failed", "data": { problem: Problem, } } | { "type": "message.user", "data": { id: string, text: string, files: Array<string>, } } | { "type": "message.unsent", "data": { id: string, text: string, files: Array<string>, } } | { "type": "message.agent", "data": { id: string, text: string, } } | { "type": "thinking", "data": { id: string, text: string, ms: number, } } | { "type": "step.started", "data": { step: Step, } } | { "type": "step.allowed", "data": { step: string, rule: string, 
 /**
  * Only in this task. 
@@ -471,7 +481,7 @@ account?: MovedAccount | null, } } | { "type": "setting.changed", "data": { sett
 /**
  * None: without one. 
  */
-project: string | null, folder: string | null, brought: Array<string>, stayed: Array<LeftAlone>, } } | { "type": "files.undone", "data": { undo: Undo, commit: string, } } | { "type": "chat.point", "data": { agent: AgentKind, account: string, model: string | null, effort: Effort | null, session: string | null, at: string | null, whole: boolean, } } | { "type": "chat.back", "data": { kept: string | null, messages: number, undo: Undo | null, forgets: Forgets, brought: boolean, problem?: Problem | null, } } | { "type": "chat.branched", "data": { task: string, title: string, } } | { "type": "goes.on", "data": Record<symbol, never> } | { "type": "commit.done", "data": { commit: string, branch: string, message: string, lines: Lines, } } | { "type": "note", "data": { text: string, } } | { "type": "unknown", "data": { raw: unknown, } };
+project: string | null, folder: string | null, brought: Array<string>, stayed: Array<LeftAlone>, } } | { "type": "files.undone", "data": { undo: Undo, commit: string, } } | { "type": "chat.point", "data": { agent: AgentKind, account: string, model: string | null, effort: Effort | null, session: string | null, at: string | null, whole: boolean, } } | { "type": "chat.back", "data": { kept: string | null, messages: number, undo: Undo | null, forgets: Forgets, brought: boolean, problem?: Problem | null, } } | { "type": "chat.branched", "data": { task: string, title: string, } } | { "type": "goes.on", "data": Record<symbol, never> } | { "type": "commit.done", "data": { commit: string, branch: string, message: string, lines: Lines, } } | { "type": "made", "data": { id: string, kind: MadeKind, about: string, service: ConnectService, file: string | null, trouble: string | null, size: [number, number] | null, shape: string | null, from: string | null, voice: string | null, cost: MadeCost, } } | { "type": "note", "data": { text: string, } } | { "type": "unknown", "data": { raw: unknown, } };
 
 export type BranchInfo = { name: string, 
 /**
@@ -583,7 +593,7 @@ leave: Array<string>, } } | { "cmd": "task.back.undo", "args": { task: string, k
 /**
  * What their agents may do when they go on here. 
  */
-setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: number, } } | { "cmd": "chat.read", "args": { chat: string, before: number | null, limit: number, helper?: string | null, main?: boolean, } } | { "cmd": "subagents.read", "args": { task: string, } } | { "cmd": "subagent.stop", "args": { task: string, helper: string, } } | { "cmd": "chat.output", "args": { chat: string, full: string, } } | { "cmd": "task.files", "args": { task: string, from: string | null, } } | { "cmd": "task.read", "args": { task: string, path: string, } } | { "cmd": "task.tree", "args": { task: string, folder: string, } } | { "cmd": "task.tree.close", "args": { task: string, folder: string, } } | { "cmd": "term.open", "args": { task: string, cols: number, rows: number, runs: boolean, } } | { "cmd": "term.attach", "args": { term: string, } } | { "cmd": "term.input", "args": { term: string, data: string, } } | { "cmd": "term.ack", "args": { term: string, at: number, } } | { "cmd": "term.resize", "args": { term: string, cols: number, rows: number, } } | { "cmd": "term.close", "args": { term: string, } } | { "cmd": "task.diff", "args": { task: string, file: string, from: string | null, } } | { "cmd": "task.review", "args": { task: string, agent: AgentKind, model: string | null, } } | { "cmd": "task.review.read", "args": { task: string, wait: boolean, } } | { "cmd": "task.aside.stop", "args": { task: string, } } | { "cmd": "task.merge", "args": { task: string, seen: string, message: string | null, } } | { "cmd": "task.merge.undo", "args": { task: string, } } | { "cmd": "task.merge.now", "args": { task: string, } } | { "cmd": "auto.set", "args": { id: string | null, plan: AutoPlan, on: boolean, } } | { "cmd": "auto.on", "args": { id: string, on: boolean, } } | { "cmd": "auto.run", "args": { id: string, } } | { "cmd": "auto.stop", "args": { id: string, } } | { "cmd": "auto.copy", "args": { id: string, } } | { "cmd": "auto.delete", "args": { id: string, } } | { "cmd": "auto.bring_back", "args": { id: string, } } | { "cmd": "auto.runs", "args": { id: string | null, before: string | null, limit: number, } } | { "cmd": "auto.week", "args": { project: string, starts: Starts, } } | { "cmd": "auto.look", "args": { project: string, command: string, } } | { "cmd": "auto.look.stop", "args": Record<symbol, never> } | { "cmd": "auto.post", "args": { id: string, run: string, at: number, text: string, } } | { "cmd": "auto.post.drop", "args": { id: string, run: string, at: number, back: boolean, } } | { "cmd": "awake.read", "args": Record<symbol, never> } | { "cmd": "awake.set", "args": { on: boolean, battery: boolean, } } | { "cmd": "again.read", "args": Record<symbol, never> } | { "cmd": "again.set", "args": { on: boolean, } } | { "cmd": "github.read", "args": { project: string, what: GitHubWhat, age: GitHubAge, pages: number, } } | { "cmd": "github.pull", "args": { project: string, number: number, age: GitHubAge, } } | { "cmd": "github.issue", "args": { project: string, number: number, } } | { "cmd": "github.why", "args": { project: string, check: string, } } | { "cmd": "github.log", "args": { project: string, check: string, } } | { "cmd": "github.seen", "args": { project: string, number: number, head: string, file: string, read: boolean, } } | { "cmd": "github.post", "args": { project: string, repo: string, post: Post, } } | { "cmd": "github.merge", "args": { project: string, repo: string, number: number, head: string, into: string, way: MergeWay, when_passed: boolean, } } | { "cmd": "github.merge.undo", "args": { project: string, number: number, } } | { "cmd": "github.quote", "args": { project: string, part: GitHubPart, } } | { "cmd": "github.task", "args": { project: string, number: number, pull: boolean, title: string, quote: string | null, text: string, files: Array<string>, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, after_plan?: Setting | null, 
+setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: number, } } | { "cmd": "chat.read", "args": { chat: string, before: number | null, limit: number, helper?: string | null, main?: boolean, } } | { "cmd": "subagents.read", "args": { task: string, } } | { "cmd": "subagent.stop", "args": { task: string, helper: string, } } | { "cmd": "chat.output", "args": { chat: string, full: string, } } | { "cmd": "task.files", "args": { task: string, from: string | null, } } | { "cmd": "task.read", "args": { task: string, path: string, } } | { "cmd": "task.tree", "args": { task: string, folder: string, } } | { "cmd": "task.tree.close", "args": { task: string, folder: string, } } | { "cmd": "task.text", "args": { task: string, path: string, } } | { "cmd": "task.write", "args": { task: string, path: string, text: string, form: TextForm, state: string | null, } } | { "cmd": "task.make", "args": { task: string, path: string, folder: boolean, } } | { "cmd": "task.rename", "args": { task: string, from: string, to: string, } } | { "cmd": "task.remove", "args": { task: string, paths: Array<string>, forever: boolean, } } | { "cmd": "task.remove.undo", "args": { task: string, back: Array<string>, } } | { "cmd": "task.search", "args": { task: string, id: string, text: string, exact: boolean, word: boolean, } } | { "cmd": "task.search.stop", "args": Record<symbol, never> } | { "cmd": "term.open", "args": { task: string, cols: number, rows: number, runs: boolean, } } | { "cmd": "term.attach", "args": { term: string, } } | { "cmd": "term.input", "args": { term: string, data: string, } } | { "cmd": "term.ack", "args": { term: string, at: number, } } | { "cmd": "term.resize", "args": { term: string, cols: number, rows: number, } } | { "cmd": "term.close", "args": { term: string, } } | { "cmd": "task.diff", "args": { task: string, file: string, from: string | null, } } | { "cmd": "task.review", "args": { task: string, agent: AgentKind, model: string | null, } } | { "cmd": "task.review.read", "args": { task: string, wait: boolean, } } | { "cmd": "task.aside.stop", "args": { task: string, } } | { "cmd": "task.merge", "args": { task: string, seen: string, message: string | null, } } | { "cmd": "task.merge.undo", "args": { task: string, } } | { "cmd": "task.merge.now", "args": { task: string, } } | { "cmd": "auto.set", "args": { id: string | null, plan: AutoPlan, on: boolean, } } | { "cmd": "auto.on", "args": { id: string, on: boolean, } } | { "cmd": "auto.run", "args": { id: string, } } | { "cmd": "auto.stop", "args": { id: string, } } | { "cmd": "auto.copy", "args": { id: string, } } | { "cmd": "auto.delete", "args": { id: string, } } | { "cmd": "auto.bring_back", "args": { id: string, } } | { "cmd": "auto.runs", "args": { id: string | null, before: string | null, limit: number, } } | { "cmd": "auto.week", "args": { project: string, starts: Starts, } } | { "cmd": "auto.look", "args": { project: string, command: string, } } | { "cmd": "auto.look.stop", "args": Record<symbol, never> } | { "cmd": "auto.post", "args": { id: string, run: string, at: number, text: string, } } | { "cmd": "auto.post.drop", "args": { id: string, run: string, at: number, back: boolean, } } | { "cmd": "awake.read", "args": Record<symbol, never> } | { "cmd": "awake.set", "args": { on: boolean, battery: boolean, } } | { "cmd": "again.read", "args": Record<symbol, never> } | { "cmd": "again.set", "args": { on: boolean, } } | { "cmd": "github.read", "args": { project: string, what: GitHubWhat, age: GitHubAge, pages: number, } } | { "cmd": "github.pull", "args": { project: string, number: number, age: GitHubAge, } } | { "cmd": "github.issue", "args": { project: string, number: number, } } | { "cmd": "github.why", "args": { project: string, check: string, } } | { "cmd": "github.log", "args": { project: string, check: string, } } | { "cmd": "github.seen", "args": { project: string, number: number, head: string, file: string, read: boolean, } } | { "cmd": "github.post", "args": { project: string, repo: string, post: Post, } } | { "cmd": "github.merge", "args": { project: string, repo: string, number: number, head: string, into: string, way: MergeWay, when_passed: boolean, } } | { "cmd": "github.merge.undo", "args": { project: string, number: number, } } | { "cmd": "github.quote", "args": { project: string, part: GitHubPart, } } | { "cmd": "github.task", "args": { project: string, number: number, pull: boolean, title: string, quote: string | null, text: string, files: Array<string>, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, after_plan?: Setting | null, 
 /**
  * It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. 
  */
@@ -595,7 +605,7 @@ password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said
 /**
  * "": the usual one. 
  */
-account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.update", "args": { agent: AgentKind, command: string, } } | { "cmd": "agent.update.stop", "args": Record<symbol, never> } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "reset.look", "args": { agent: AgentKind, account: string, } } | { "cmd": "reset.use", "args": { agent: AgentKind, account: string, key: string, } } | { "cmd": "reset.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.signin", "args": { id: string, agent: AgentKind, project: string | null, } } | { "cmd": "plugins.signin.stop", "args": Record<symbol, never> } | { "cmd": "plugins.signout", "args": { id: string, agent: AgentKind, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "skills.look", "args": { from: SkillFrom, } } | { "cmd": "skills.add", "args": { stamp: string, skills: Array<string>, agents: Array<AgentKind>, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> };
+account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.update", "args": { agent: AgentKind, command: string, } } | { "cmd": "agent.update.stop", "args": Record<symbol, never> } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "reset.look", "args": { agent: AgentKind, account: string, } } | { "cmd": "reset.use", "args": { agent: AgentKind, account: string, key: string, } } | { "cmd": "reset.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.signin", "args": { id: string, agent: AgentKind, project: string | null, } } | { "cmd": "plugins.signin.stop", "args": Record<symbol, never> } | { "cmd": "plugins.signout", "args": { id: string, agent: AgentKind, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "skills.look", "args": { from: SkillFrom, } } | { "cmd": "skills.add", "args": { stamp: string, skills: Array<string>, agents: Array<AgentKind>, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "connect.read", "args": Record<symbol, never> } | { "cmd": "connect.add", "args": { service: ConnectService, key: string, } } | { "cmd": "connect.check", "args": { service: ConnectService, } } | { "cmd": "connect.remove", "args": { service: ConnectService, } } | { "cmd": "connect.choices", "args": { service: ConnectService, what: ConnectWhat, } } | { "cmd": "connect.choose", "args": { service: ConnectService, choice: ConnectChoice, } } | { "cmd": "connect.models", "args": { ids: Array<string>, } } | { "cmd": "connect.limit", "args": { service: ConnectService, limit: SpendLimit | null, } } | { "cmd": "connect.pictures", "args": { service: ConnectService, } } | { "cmd": "connect.making", "args": { id: string, } } | { "cmd": "connect.stop", "args": { id: string, } } | { "cmd": "connect.again", "args": { task: string, id: string, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> };
 
 /**
  * All empty and not `soon`: nobody would notice.
@@ -656,7 +666,7 @@ export type Change = { "is": "project", project: Project, } | { "is": "project_g
 /**
  * Of the message, thinking or step it belongs to. 
  */
-id: string, kind: DeltaKind, add: string, } | { "is": "aside", id: string, add: string, doing: string | null, } | { "is": "suggested", task: string, text: string, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "caps", caps: Array<Cap>, } | { "is": "cloning", id: string, phase: string, percent: number | null, } | { "is": "task_files", task: string, files: Array<FileChange>, state: string, } | { "is": "tree", task: string, folder: string, entries: Array<TreeEntry>, } | { "is": "term", term: TermInfo, } | { "is": "term_gone", id: string, } | { "is": "skills", list: SkillList, } | { "is": "git", problem: Problem | null, } | { "is": "waits", waits: Array<Wait>, } | { "is": "clashes", clashes: Array<TaskClash>, } | { "is": "allowed", allowed: Array<AllowRule>, } | { "is": "old_left", left: number, } | { "is": "auto", auto: Automation, } | { "is": "auto_gone", id: string, } | { "is": "term_output", term: string, at: number, data: string, } | { "is": "github", github: GitHub, } | { "is": "github_signin", code: string | null, url: string | null, done: boolean, problem: Problem | null, } | { "is": "agent_signin", agent: AgentKind, account?: string, url: string | null, code: boolean, wrong: boolean, } | { "is": "plug_signin", id: string, agent: AgentKind, url: string, };
+id: string, kind: DeltaKind, add: string, } | { "is": "aside", id: string, add: string, doing: string | null, } | { "is": "suggested", task: string, text: string, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "caps", caps: Array<Cap>, } | { "is": "cloning", id: string, phase: string, percent: number | null, } | { "is": "task_files", task: string, files: Array<FileChange>, state: string, } | { "is": "tree", task: string, folder: string, entries: Array<TreeEntry>, } | { "is": "search", id: string, files: Array<SearchFile>, end: SearchEnd | null, } | { "is": "term", term: TermInfo, } | { "is": "term_gone", id: string, } | { "is": "skills", list: SkillList, } | { "is": "git", problem: Problem | null, } | { "is": "waits", waits: Array<Wait>, } | { "is": "clashes", clashes: Array<TaskClash>, } | { "is": "allowed", allowed: Array<AllowRule>, } | { "is": "old_left", left: number, } | { "is": "auto", auto: Automation, } | { "is": "auto_gone", id: string, } | { "is": "term_output", term: string, at: number, data: string, } | { "is": "github", github: GitHub, } | { "is": "github_signin", code: string | null, url: string | null, done: boolean, problem: Problem | null, } | { "is": "agent_signin", agent: AgentKind, account?: string, url: string | null, code: boolean, wrong: boolean, } | { "is": "plug_signin", id: string, agent: AgentKind, url: string, };
 
 /**
  * The last run of a check of this kind. One command of the agent can be several kinds, with one result.
@@ -866,6 +876,62 @@ ssh: boolean,
  */
 cloud: Array<AgentKind>, };
 
+/**
+ * A voice or a model.
+ */
+export type ConnectChoice = { id: string, name: string, 
+/**
+ * A few words about it. 
+ */
+about: string, };
+
+export type ConnectService = "openai" | "openrouter" | "elevenlabs";
+
+export type ConnectWhat = "voices" | "pictures" | "models";
+
+/**
+ * One service, also when it isn't connected.
+ */
+export type Connection = { service: ConnectService, 
+/**
+ * None: it isn't connected.
+ */
+since: string | null, 
+/**
+ * In our words, why it can't be used now. None: nothing is known to be wrong.
+ */
+trouble: string | null, 
+/**
+ * What the service said is left there, when it was last asked.
+ */
+left: string | null, 
+/**
+ * The voice, or the model for pictures. None: the usual one.
+ */
+choice: ConnectChoice | null, limit: SpendLimit | null, 
+/**
+ * Since the first of this month, or in the period of the limit: US dollars, or credits when `credits`.
+ */
+spent: number, credits: boolean, 
+/**
+ * Counted by us from the published prices: the service doesn't say it.
+ */
+about: boolean, };
+
+export type Connections = { list: Array<Connection>, 
+/**
+ * Which one makes pictures now.
+ */
+pictures: ConnectService | null, 
+/**
+ * Where the keys are, as the user knows it: "Windows Credential Manager".
+ */
+place: string, 
+/**
+ * The agents here that can use the models of OpenRouter, and which models stand in their menu.
+ */
+agents: Array<string>, models: Array<ConnectChoice>, };
+
 export type Context = { used: number, max: number, };
 
 export type CopySize = { task: string, size: number, };
@@ -923,7 +989,7 @@ account?: MovedAccount | null, } } | { "type": "setting.changed", "data": { sett
 /**
  * None: without one. 
  */
-project: string | null, folder: string | null, brought: Array<string>, stayed: Array<LeftAlone>, } } | { "type": "files.undone", "data": { undo: Undo, commit: string, } } | { "type": "chat.point", "data": { agent: AgentKind, account: string, model: string | null, effort: Effort | null, session: string | null, at: string | null, whole: boolean, } } | { "type": "chat.back", "data": { kept: string | null, messages: number, undo: Undo | null, forgets: Forgets, brought: boolean, problem?: Problem | null, } } | { "type": "chat.branched", "data": { task: string, title: string, } } | { "type": "goes.on", "data": Record<symbol, never> } | { "type": "commit.done", "data": { commit: string, branch: string, message: string, lines: Lines, } } | { "type": "note", "data": { text: string, } } | { "type": "unknown", "data": { raw: unknown, } });
+project: string | null, folder: string | null, brought: Array<string>, stayed: Array<LeftAlone>, } } | { "type": "files.undone", "data": { undo: Undo, commit: string, } } | { "type": "chat.point", "data": { agent: AgentKind, account: string, model: string | null, effort: Effort | null, session: string | null, at: string | null, whole: boolean, } } | { "type": "chat.back", "data": { kept: string | null, messages: number, undo: Undo | null, forgets: Forgets, brought: boolean, problem?: Problem | null, } } | { "type": "chat.branched", "data": { task: string, title: string, } } | { "type": "goes.on", "data": Record<symbol, never> } | { "type": "commit.done", "data": { commit: string, branch: string, message: string, lines: Lines, } } | { "type": "made", "data": { id: string, kind: MadeKind, about: string, service: ConnectService, file: string | null, trouble: string | null, size: [number, number] | null, shape: string | null, from: string | null, voice: string | null, cost: MadeCost, } } | { "type": "note", "data": { text: string, } } | { "type": "unknown", "data": { raw: unknown, } });
 
 /**
  * `at` is in minutes after midnight, on the clock of this computer, also after that changed its time zone. A time that
@@ -1272,6 +1338,8 @@ export type LineComment = { file: string, line: number,
  */
 old: boolean, text: string, };
 
+export type LineEnds = "lf" | "crlf" | "cr";
+
 export type Lines = { files: number, added: number, removed: number, };
 
 /**
@@ -1309,6 +1377,21 @@ files: Array<LeftAlone>,
  * All of them together, also those that aren't in `files`.
  */
 count: number, bytes: number, };
+
+/**
+ * What the service said that it cost. Both None: it didn't.
+ */
+export type MadeCost = { 
+/**
+ * US dollars.
+ */
+usd: number | null, credits: number | null, 
+/**
+ * Counted by us from the published prices.
+ */
+about: boolean, };
+
+export type MadeKind = "picture" | "speech";
 
 export type MergeWait = { 
 /**
@@ -1824,15 +1907,28 @@ until?: string | null,
  */
 limit?: string | null, };
 
+/**
+ * One that comes with Savrion. No agent has it until the user adds it.
+ */
+export type ReadySkill = { 
+/**
+ * Also the name of its folder, and what you type after `/`.
+ */
+id: string, title: string, about: string, 
+/**
+ * `code`, `writing` and so on, as in the catalogue.
+ */
+group: string, recommended?: number | null, };
+
 export type Reply = { "is": "done" } | { "is": "project", project: Project, } | { "is": "task", task: Task, } | { "is": "events", events: Array<Event>, 
 /**
  * There are older ones. 
  */
-more: boolean, } | { "is": "text", text: string, } | { "is": "look", look: FileLook, } | { "is": "files", files: Array<FileChange>, state: string, } | { "is": "ai_review", agent: AgentKind | null, review: AiReview | null, } | { "is": "agent_updated", agents: Array<AgentInfo>, before: string | null, after: string | null, ended: string | null, said: string, } | { "is": "undo", undo: Undo, } | { "is": "calm", calm: Calm, } | { "is": "back", look: BackLook, } | { "is": "commit_draft", draft: CommitDraft, } | { "is": "lost", lost: Lost, } | { "is": "held", held: Array<Held>, } | { "is": "away", waits: boolean, } | { "is": "awake", awake: Awake, } | { "is": "again", on: boolean, } | { "is": "aside", text: string, input: number, cached: number, output: number, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "reset_offer", offer: ResetOffer | null, used: boolean, } | { "is": "reset_used", end: ResetEnd, limits: Array<Limit>, left: number | null, tasks: number, } | { "is": "known", agents: Array<KnownAgent>, } | { "is": "checks", saved: CheckList | null, suggested: CheckList, } | { "is": "setup", setup: ProjectSetup, } | { "is": "computers", computers: Computers, } | { "is": "computer_folders", folders: ComputerFolders, } | { "is": "tree", folder: string, entries: Array<TreeEntry>, } | { "is": "found", hits: Array<Hit>, fresh: boolean, } | { "is": "term", term: TermInfo, } | { "is": "auto", auto: Automation, } | { "is": "auto_runs", runs: Array<AutoRun>, 
+more: boolean, } | { "is": "text", text: string, } | { "is": "look", look: FileLook, } | { "is": "files", files: Array<FileChange>, state: string, } | { "is": "ai_review", agent: AgentKind | null, review: AiReview | null, } | { "is": "agent_updated", agents: Array<AgentInfo>, before: string | null, after: string | null, ended: string | null, said: string, } | { "is": "undo", undo: Undo, } | { "is": "calm", calm: Calm, } | { "is": "back", look: BackLook, } | { "is": "commit_draft", draft: CommitDraft, } | { "is": "lost", lost: Lost, } | { "is": "held", held: Array<Held>, } | { "is": "away", waits: boolean, } | { "is": "awake", awake: Awake, } | { "is": "again", on: boolean, } | { "is": "aside", text: string, input: number, cached: number, output: number, } | { "is": "agents", agents: Array<AgentInfo>, } | { "is": "reset_offer", offer: ResetOffer | null, used: boolean, } | { "is": "reset_used", end: ResetEnd, limits: Array<Limit>, left: number | null, tasks: number, } | { "is": "known", agents: Array<KnownAgent>, } | { "is": "checks", saved: CheckList | null, suggested: CheckList, } | { "is": "setup", setup: ProjectSetup, } | { "is": "computers", computers: Computers, } | { "is": "computer_folders", folders: ComputerFolders, } | { "is": "tree", folder: string, entries: Array<TreeEntry>, } | { "is": "text_file", file: TextFile, } | { "is": "written", state: string, } | { "is": "differs", now: TextFile | null, } | { "is": "removed", gone: Array<Binned>, no_bin: Array<string>, left: Array<LeftAlone>, } | { "is": "found", hits: Array<Hit>, fresh: boolean, } | { "is": "term", term: TermInfo, } | { "is": "auto", auto: Automation, } | { "is": "auto_runs", runs: Array<AutoRun>, 
 /**
  * There are older ones. 
  */
-more: boolean, } | { "is": "auto_week", next: string | null, week: Array<AutoMoment>, note: string | null, } | { "is": "auto_look", ok: boolean, output: string, ms: number, } | { "is": "term_text", at: number, data: string, } | { "is": "github", github: GitHub, } | { "is": "pull", page: PullPage, } | { "is": "issue", page: IssuePage, } | { "is": "why", why: CiWhy, } | { "is": "quote", path: string, text: string, } | { "is": "pull_draft", draft: PullDraft, } | { "is": "pulled", commits: number, files: number, from: string, } | { "is": "branches", branches: Branches, } | { "is": "branch_opened", opened: BranchOpened, } | { "is": "theirs", theirs: Theirs, } | { "is": "rules", rules: Array<HouseRule>, } | { "is": "usage", rows: Array<UsageRow>, limits: Array<UsageLimit>, } | { "is": "resources", resources: Resources, } | { "is": "storage", storage: Storage, } | { "is": "subagents", subagents: Array<Subagent>, } | { "is": "extras", extras: Extras, } | { "is": "old", old: OldChats, } | { "is": "plugins", page: PlugPage, } | { "is": "brings", brought: Brought, } | { "is": "plugin_plan", plan: PlugPlan, } | { "is": "skill_plan", plan: SkillPlan, } | { "is": "brought", chats: number, projects: number, } | { "is": "said", said: Array<SaidLine>, fresh: boolean, } | { "is": "posted", url: string | null, number: number | null, };
+more: boolean, } | { "is": "auto_week", next: string | null, week: Array<AutoMoment>, note: string | null, } | { "is": "auto_look", ok: boolean, output: string, ms: number, } | { "is": "term_text", at: number, data: string, } | { "is": "github", github: GitHub, } | { "is": "pull", page: PullPage, } | { "is": "issue", page: IssuePage, } | { "is": "why", why: CiWhy, } | { "is": "quote", path: string, text: string, } | { "is": "pull_draft", draft: PullDraft, } | { "is": "pulled", commits: number, files: number, from: string, } | { "is": "branches", branches: Branches, } | { "is": "branch_opened", opened: BranchOpened, } | { "is": "theirs", theirs: Theirs, } | { "is": "rules", rules: Array<HouseRule>, } | { "is": "usage", rows: Array<UsageRow>, limits: Array<UsageLimit>, } | { "is": "resources", resources: Resources, } | { "is": "storage", storage: Storage, } | { "is": "subagents", subagents: Array<Subagent>, } | { "is": "extras", extras: Extras, } | { "is": "old", old: OldChats, } | { "is": "plugins", page: PlugPage, } | { "is": "brings", brought: Brought, } | { "is": "plugin_plan", plan: PlugPlan, } | { "is": "skill_plan", plan: SkillPlan, } | { "is": "connections", connections: Connections, } | { "is": "connect_choices", choices: Array<ConnectChoice>, } | { "is": "making", going: boolean, draft: string | null, } | { "is": "brought", chats: number, projects: number, } | { "is": "said", said: Array<SaidLine>, fresh: boolean, } | { "is": "posted", url: string | null, number: number | null, };
 
 /**
  * What the window sends. Every request gets exactly one `Reply` with the same id.
@@ -1878,7 +1974,7 @@ leave: Array<string>, } } | { "cmd": "task.back.undo", "args": { task: string, k
 /**
  * What their agents may do when they go on here. 
  */
-setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: number, } } | { "cmd": "chat.read", "args": { chat: string, before: number | null, limit: number, helper?: string | null, main?: boolean, } } | { "cmd": "subagents.read", "args": { task: string, } } | { "cmd": "subagent.stop", "args": { task: string, helper: string, } } | { "cmd": "chat.output", "args": { chat: string, full: string, } } | { "cmd": "task.files", "args": { task: string, from: string | null, } } | { "cmd": "task.read", "args": { task: string, path: string, } } | { "cmd": "task.tree", "args": { task: string, folder: string, } } | { "cmd": "task.tree.close", "args": { task: string, folder: string, } } | { "cmd": "term.open", "args": { task: string, cols: number, rows: number, runs: boolean, } } | { "cmd": "term.attach", "args": { term: string, } } | { "cmd": "term.input", "args": { term: string, data: string, } } | { "cmd": "term.ack", "args": { term: string, at: number, } } | { "cmd": "term.resize", "args": { term: string, cols: number, rows: number, } } | { "cmd": "term.close", "args": { term: string, } } | { "cmd": "task.diff", "args": { task: string, file: string, from: string | null, } } | { "cmd": "task.review", "args": { task: string, agent: AgentKind, model: string | null, } } | { "cmd": "task.review.read", "args": { task: string, wait: boolean, } } | { "cmd": "task.aside.stop", "args": { task: string, } } | { "cmd": "task.merge", "args": { task: string, seen: string, message: string | null, } } | { "cmd": "task.merge.undo", "args": { task: string, } } | { "cmd": "task.merge.now", "args": { task: string, } } | { "cmd": "auto.set", "args": { id: string | null, plan: AutoPlan, on: boolean, } } | { "cmd": "auto.on", "args": { id: string, on: boolean, } } | { "cmd": "auto.run", "args": { id: string, } } | { "cmd": "auto.stop", "args": { id: string, } } | { "cmd": "auto.copy", "args": { id: string, } } | { "cmd": "auto.delete", "args": { id: string, } } | { "cmd": "auto.bring_back", "args": { id: string, } } | { "cmd": "auto.runs", "args": { id: string | null, before: string | null, limit: number, } } | { "cmd": "auto.week", "args": { project: string, starts: Starts, } } | { "cmd": "auto.look", "args": { project: string, command: string, } } | { "cmd": "auto.look.stop", "args": Record<symbol, never> } | { "cmd": "auto.post", "args": { id: string, run: string, at: number, text: string, } } | { "cmd": "auto.post.drop", "args": { id: string, run: string, at: number, back: boolean, } } | { "cmd": "awake.read", "args": Record<symbol, never> } | { "cmd": "awake.set", "args": { on: boolean, battery: boolean, } } | { "cmd": "again.read", "args": Record<symbol, never> } | { "cmd": "again.set", "args": { on: boolean, } } | { "cmd": "github.read", "args": { project: string, what: GitHubWhat, age: GitHubAge, pages: number, } } | { "cmd": "github.pull", "args": { project: string, number: number, age: GitHubAge, } } | { "cmd": "github.issue", "args": { project: string, number: number, } } | { "cmd": "github.why", "args": { project: string, check: string, } } | { "cmd": "github.log", "args": { project: string, check: string, } } | { "cmd": "github.seen", "args": { project: string, number: number, head: string, file: string, read: boolean, } } | { "cmd": "github.post", "args": { project: string, repo: string, post: Post, } } | { "cmd": "github.merge", "args": { project: string, repo: string, number: number, head: string, into: string, way: MergeWay, when_passed: boolean, } } | { "cmd": "github.merge.undo", "args": { project: string, number: number, } } | { "cmd": "github.quote", "args": { project: string, part: GitHubPart, } } | { "cmd": "github.task", "args": { project: string, number: number, pull: boolean, title: string, quote: string | null, text: string, files: Array<string>, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, after_plan?: Setting | null, 
+setting: Setting, } } | { "cmd": "said.find", "args": { text: string, limit: number, } } | { "cmd": "chat.read", "args": { chat: string, before: number | null, limit: number, helper?: string | null, main?: boolean, } } | { "cmd": "subagents.read", "args": { task: string, } } | { "cmd": "subagent.stop", "args": { task: string, helper: string, } } | { "cmd": "chat.output", "args": { chat: string, full: string, } } | { "cmd": "task.files", "args": { task: string, from: string | null, } } | { "cmd": "task.read", "args": { task: string, path: string, } } | { "cmd": "task.tree", "args": { task: string, folder: string, } } | { "cmd": "task.tree.close", "args": { task: string, folder: string, } } | { "cmd": "task.text", "args": { task: string, path: string, } } | { "cmd": "task.write", "args": { task: string, path: string, text: string, form: TextForm, state: string | null, } } | { "cmd": "task.make", "args": { task: string, path: string, folder: boolean, } } | { "cmd": "task.rename", "args": { task: string, from: string, to: string, } } | { "cmd": "task.remove", "args": { task: string, paths: Array<string>, forever: boolean, } } | { "cmd": "task.remove.undo", "args": { task: string, back: Array<string>, } } | { "cmd": "task.search", "args": { task: string, id: string, text: string, exact: boolean, word: boolean, } } | { "cmd": "task.search.stop", "args": Record<symbol, never> } | { "cmd": "term.open", "args": { task: string, cols: number, rows: number, runs: boolean, } } | { "cmd": "term.attach", "args": { term: string, } } | { "cmd": "term.input", "args": { term: string, data: string, } } | { "cmd": "term.ack", "args": { term: string, at: number, } } | { "cmd": "term.resize", "args": { term: string, cols: number, rows: number, } } | { "cmd": "term.close", "args": { term: string, } } | { "cmd": "task.diff", "args": { task: string, file: string, from: string | null, } } | { "cmd": "task.review", "args": { task: string, agent: AgentKind, model: string | null, } } | { "cmd": "task.review.read", "args": { task: string, wait: boolean, } } | { "cmd": "task.aside.stop", "args": { task: string, } } | { "cmd": "task.merge", "args": { task: string, seen: string, message: string | null, } } | { "cmd": "task.merge.undo", "args": { task: string, } } | { "cmd": "task.merge.now", "args": { task: string, } } | { "cmd": "auto.set", "args": { id: string | null, plan: AutoPlan, on: boolean, } } | { "cmd": "auto.on", "args": { id: string, on: boolean, } } | { "cmd": "auto.run", "args": { id: string, } } | { "cmd": "auto.stop", "args": { id: string, } } | { "cmd": "auto.copy", "args": { id: string, } } | { "cmd": "auto.delete", "args": { id: string, } } | { "cmd": "auto.bring_back", "args": { id: string, } } | { "cmd": "auto.runs", "args": { id: string | null, before: string | null, limit: number, } } | { "cmd": "auto.week", "args": { project: string, starts: Starts, } } | { "cmd": "auto.look", "args": { project: string, command: string, } } | { "cmd": "auto.look.stop", "args": Record<symbol, never> } | { "cmd": "auto.post", "args": { id: string, run: string, at: number, text: string, } } | { "cmd": "auto.post.drop", "args": { id: string, run: string, at: number, back: boolean, } } | { "cmd": "awake.read", "args": Record<symbol, never> } | { "cmd": "awake.set", "args": { on: boolean, battery: boolean, } } | { "cmd": "again.read", "args": Record<symbol, never> } | { "cmd": "again.set", "args": { on: boolean, } } | { "cmd": "github.read", "args": { project: string, what: GitHubWhat, age: GitHubAge, pages: number, } } | { "cmd": "github.pull", "args": { project: string, number: number, age: GitHubAge, } } | { "cmd": "github.issue", "args": { project: string, number: number, } } | { "cmd": "github.why", "args": { project: string, check: string, } } | { "cmd": "github.log", "args": { project: string, check: string, } } | { "cmd": "github.seen", "args": { project: string, number: number, head: string, file: string, read: boolean, } } | { "cmd": "github.post", "args": { project: string, repo: string, post: Post, } } | { "cmd": "github.merge", "args": { project: string, repo: string, number: number, head: string, into: string, way: MergeWay, when_passed: boolean, } } | { "cmd": "github.merge.undo", "args": { project: string, number: number, } } | { "cmd": "github.quote", "args": { project: string, part: GitHubPart, } } | { "cmd": "github.task", "args": { project: string, number: number, pull: boolean, title: string, quote: string | null, text: string, files: Array<string>, agent: AgentKind, model: string | null, effort: Effort | null, setting: Setting, after_plan?: Setting | null, 
 /**
  * It clashes with the branch it goes into: the agent puts them together first, as `task.solve` does. 
  */
@@ -1890,7 +1986,7 @@ password?: string | null, } } | { "cmd": "page.done", "args": { id: string, said
 /**
  * "": the usual one. 
  */
-account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.update", "args": { agent: AgentKind, command: string, } } | { "cmd": "agent.update.stop", "args": Record<symbol, never> } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "reset.look", "args": { agent: AgentKind, account: string, } } | { "cmd": "reset.use", "args": { agent: AgentKind, account: string, key: string, } } | { "cmd": "reset.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.signin", "args": { id: string, agent: AgentKind, project: string | null, } } | { "cmd": "plugins.signin.stop", "args": Record<symbol, never> } | { "cmd": "plugins.signout", "args": { id: string, agent: AgentKind, project: string | null, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "skills.look", "args": { from: SkillFrom, } } | { "cmd": "skills.add", "args": { stamp: string, skills: Array<string>, agents: Array<AgentKind>, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> });
+account?: string, } } | { "cmd": "agent.signin.code", "args": { code: string, } } | { "cmd": "agent.signin.stop", "args": Record<symbol, never> } | { "cmd": "agent.key", "args": { agent: AgentKind, used: boolean, } } | { "cmd": "agent.update", "args": { agent: AgentKind, command: string, } } | { "cmd": "agent.update.stop", "args": Record<symbol, never> } | { "cmd": "agent.switch", "args": { agent: AgentKind, on: boolean, } } | { "cmd": "agent.add", "args": { name: string, command: string, } } | { "cmd": "agent.remove", "args": { agent: AgentKind, } } | { "cmd": "account.add", "args": { agent: AgentKind, name: string, folder: string | null, same: boolean, } } | { "cmd": "account.set", "args": { agent: AgentKind, account: string, name: string | null, same: boolean | null, } } | { "cmd": "account.remove", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.wipe", "args": { agent: AgentKind, account: string, } } | { "cmd": "account.use", "args": { project: string, agent: AgentKind, account: string, } } | { "cmd": "reset.look", "args": { agent: AgentKind, account: string, } } | { "cmd": "reset.use", "args": { agent: AgentKind, account: string, key: string, } } | { "cmd": "reset.back", "args": { agent: AgentKind, account: string, } } | { "cmd": "cap.set", "args": { cap: Cap, } } | { "cmd": "cap.remove", "args": { id: string, } } | { "cmd": "plugins.read", "args": { project: string | null, } } | { "cmd": "plugins.switch", "args": { id: string, project: string | null, on: boolean | null, } } | { "cmd": "plugins.check", "args": { ids: Array<string>, project: string | null, } } | { "cmd": "plugins.signin", "args": { id: string, agent: AgentKind, project: string | null, } } | { "cmd": "plugins.signin.stop", "args": Record<symbol, never> } | { "cmd": "plugins.signout", "args": { id: string, agent: AgentKind, project: string | null, } } | { "cmd": "connect.read", "args": Record<symbol, never> } | { "cmd": "connect.add", "args": { service: ConnectService, key: string, } } | { "cmd": "connect.check", "args": { service: ConnectService, } } | { "cmd": "connect.remove", "args": { service: ConnectService, } } | { "cmd": "connect.choices", "args": { service: ConnectService, what: ConnectWhat, } } | { "cmd": "connect.choose", "args": { service: ConnectService, choice: ConnectChoice, } } | { "cmd": "connect.models", "args": { ids: Array<string>, } } | { "cmd": "connect.limit", "args": { service: ConnectService, limit: SpendLimit | null, } } | { "cmd": "connect.pictures", "args": { service: ConnectService, } } | { "cmd": "connect.making", "args": { id: string, } } | { "cmd": "connect.stop", "args": { id: string, } } | { "cmd": "connect.again", "args": { task: string, id: string, } } | { "cmd": "plugins.look", "args": { text: string, name: string | null, } } | { "cmd": "plugins.add", "args": { text: string, name: string, runs: string, agents: Array<AgentKind>, write: boolean, project: string | null, } } | { "cmd": "plugins.remove", "args": { id: string, project: string | null, } } | { "cmd": "plugins.back", "args": { id: string, project: string | null, } } | { "cmd": "skills.look", "args": { from: SkillFrom, } } | { "cmd": "skills.add", "args": { stamp: string, skills: Array<string>, agents: Array<AgentKind>, project: string | null, } } | { "cmd": "brought.read", "args": { project: string, } } | { "cmd": "brought.answer", "args": { project: string, stamp: string, yes: Array<string>, no: Array<string>, } } | { "cmd": "engine.stop", "args": Record<symbol, never> } | { "cmd": "engine.stopForUpdate", "args": Record<symbol, never> } | { "cmd": "engine.calm", "args": Record<symbol, never> });
 
 export type ResetEnd = "used" | "already" | "nothing" | "gone" | "unsure";
 
@@ -1954,19 +2050,6 @@ export type ReviewKind = "comment" | "approved" | "changes_asked" | "dismissed";
 export type Risk = "low" | "some" | "high";
 
 /**
- * One that comes with Savrion. No agent has it until the user adds it.
- */
-export type ReadySkill = { 
-/**
- * Also the name of its folder, and what you type after `/`.
- */
-id: string, title: string, about: string, 
-/**
- * `code`, `writing` and so on, as in the catalogue.
- */
-group: string, recommended?: number | null, };
-
-/**
  * One comment, or a review.
  */
 export type Said = { id: string, author: string, at: string, 
@@ -2006,6 +2089,46 @@ export type Schedule = { at: number, review: boolean, revision: string,
  * What an approved plan will actually run with. Only set for Plan first.
  */
 after_plan?: Setting | null, };
+
+/**
+ * How a search ended by itself. A search that was stopped has no end.
+ */
+export type SearchEnd = { 
+/**
+ * How many files were read.
+ */
+looked: number, 
+/**
+ * Files with text that are too large to open here, so they weren't read.
+ */
+large: number, 
+/**
+ * There is more than was sent.
+ */
+more: boolean, problem: Problem | null, };
+
+export type SearchFile = { 
+/**
+ * From the top of the folder, with `/`.
+ */
+path: string, lines: Array<SearchLine>, };
+
+/**
+ * One line with the text that was looked for.
+ */
+export type SearchLine = { 
+/**
+ * From 1, as an editor counts.
+ */
+line: number, 
+/**
+ * The line without the spaces in front of it, or the part around the first place when it's long.
+ */
+text: string, 
+/**
+ * Where it stands in `text`: from and to, counted as JavaScript counts.
+ */
+at: Array<[number, number]>, };
 
 /**
  * How much the agent decides.
@@ -2148,6 +2271,12 @@ export type SkillChoice = { name: string, from: SkillFrom, };
 export type SkillFrom = { "is": "ready", id: string, } | { "is": "listed", id: string, } | { "is": "link", text: string, } | { "is": "folder", path: string, } | { "is": "changed", id: string, };
 
 /**
+ * What an agent said it knows in a project, the last time it started there. Names and words come from files of the
+ * project or of the user: show them as text.
+ */
+export type SkillList = { project: string, agent: AgentKind, skills: Array<Skill>, };
+
+/**
  * One skill, with everything that an agent would get of it. Nothing of it ran.
  */
 export type SkillLook = { name: string, about: string, 
@@ -2218,12 +2347,6 @@ commands: Array<PlugCommand>, notes: Array<string>,
 no: string | null, };
 
 /**
- * What an agent said it knows in a project, the last time it started there. Names and words come from files of the
- * project or of the user: show them as text.
- */
-export type SkillList = { project: string, agent: AgentKind, skills: Array<Skill>, };
-
-/**
  * A clash of this task with the code it has to go into.
  */
 export type Solve = { stage: SolveStage, 
@@ -2275,6 +2398,13 @@ folder: string, };
 
 export type SpotKind = "ssh" | "wsl" | "cloud";
 
+/**
+ * A limit that the user set. At that amount nothing new begins.
+ */
+export type SpendLimit = { amount: number, per: SpendPer, };
+
+export type SpendPer = "day" | "month";
+
 export type Starts = { "on": "hand", } | { "on": "time", every: Every, } | { "on": "files", only: string | null, quiet: number, } | { "on": "task", merged: boolean, } | { "on": "github", event: GitHubEvent, anyone: boolean, };
 
 export type Step = { id: string, kind: StepKind, 
@@ -2300,7 +2430,7 @@ diff: string | null,
  */
 more: Array<string>, };
 
-export type StepKind = "read" | "edit" | "command" | "web" | "tool" | "plan" | "picture" | "page";
+export type StepKind = "read" | "edit" | "command" | "web" | "tool" | "plan" | "picture" | "page" | "make";
 
 /**
  * Bytes on this computer in Savrion's own folder.
@@ -2605,6 +2735,30 @@ export type TaskState = "starting" | "working" | "question" | "stopped" | "faile
  * stays in the list until `term.close`.
  */
 export type TermInfo = { id: string, task: string, shell: string, cols: number, rows: number, alive: boolean, code: number | null, began: string, };
+
+export type TextCode = "utf8" | "utf16_le" | "utf16_be" | "western";
+
+/**
+ * A file to change. Every line ends with `\n` here, whatever the file has.
+ */
+export type TextFile = { text: string, 
+/**
+ * Names exactly what is in the file now. Give it to `task.write`.
+ */
+state: string, form: TextForm, };
+
+/**
+ * How the text lies in the file. A save keeps it.
+ */
+export type TextForm = { code: TextCode, 
+/**
+ * The file begins with the mark of its code.
+ */
+mark: boolean, 
+/**
+ * How most lines end. A line that ends in another way keeps that.
+ */
+ends: LineEnds, };
 
 export type TheirCommit = { commit: string, by: string, at: string, title: string, files: Array<string>, };
 

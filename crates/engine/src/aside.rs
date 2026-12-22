@@ -321,13 +321,14 @@ struct One<'a> {
 
 impl One<'_> {
     async fn run(&self, from: &Origin, stop: &Notify) -> Result<Reply, Problem> {
-        let mut agent = self.start(from).await?;
+        let (mut agent, pass) = self.start(from).await?;
         let mut use_ = Used::default();
         let done = self
             .listen(&mut agent, message(from, self.q), stop, &mut use_)
             .await;
         // Dropping it ends the agent with everything it started.
         drop(agent);
+        drop(pass);
         self.count(&use_);
         done.map(|text| Reply::Aside {
             text,
@@ -337,7 +338,7 @@ impl One<'_> {
         })
     }
 
-    async fn start(&self, from: &Origin) -> Result<Session, Problem> {
+    async fn start(&self, from: &Origin) -> Result<(Session, Option<::connect::Pass>), Problem> {
         let mut how = task::start_of(self.e, self.task, self.extra);
         how.aside = true;
         // The agent asks about each step with every setting, and here only `allows` answers. So it keeps the one of the
@@ -357,6 +358,9 @@ impl One<'_> {
         if let Some(one) = &account {
             how.env.extend(agents::account_env(one.agent, &one.folder));
         }
+        let model = how.model.clone();
+        let (through, pass) =
+            crate::connect::way_of(self.e, self.task.agent, model.as_deref()).await?;
         let (e, task) = (self.e.clone(), self.task.clone());
         let how = blocking(move || {
             let mut how = how;
@@ -369,10 +373,13 @@ impl One<'_> {
                 ),
             };
             task::outfit(&e, &task, project, account, &mut how)?;
+            how.plugs.through = through;
             Ok(how)
         })
         .await?;
-        agents::start_with_subagent_model(kind, how, self.task.subagent_model.clone()).await
+        let subagents = self.task.subagent_model.clone();
+        let agent = agents::start_with_subagent_model(kind, how, subagents).await?;
+        Ok((agent, pass))
     }
 
     /// Until it answered. Ok: what it said, all of it.

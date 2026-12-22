@@ -216,6 +216,10 @@ pub struct Worker {
     /// The last subagent is done, and the agent can still go on by itself. At this moment the task is done.
     settles: Option<Instant>,
     programs: programs::Programs,
+    /// Pictures and speech on their way.
+    making: crate::connect::Making,
+    /// The way to OpenRouter for the agent that runs, when its model is there.
+    pass: Arc<std::sync::Mutex<Option<::connect::Pass>>>,
 }
 
 /// The last lists of changed files and their changes, for one task.
@@ -432,6 +436,7 @@ pub(crate) fn outfit(
     )?;
     // The real browser tab is Windows-only. The pretend browser saves test images on every platform.
     how.plugs.page = (cfg!(windows) || e.fake).then(|| files::pages(&e.data));
+    how.plugs.makes = e.connect.makes();
     Ok(())
 }
 
@@ -546,6 +551,8 @@ impl Worker {
             subagents: None,
             settles: None,
             programs,
+            making: Default::default(),
+            pass: Default::default(),
             snaps: HashMap::new(),
             away: away::Away::default(),
             looking: None,
@@ -606,6 +613,7 @@ impl Worker {
                 said = ready::hear(&mut self.getter) => self.setup_said(said),
                 _ = self.keeps.changed.notified() => self.show_keeping(),
                 news = self.programs.hear() => self.program_news(news),
+                made = self.making.hear() => self.made(made),
                 _ = self.differs.notified() => {
                     let done = matches!(self.task.state, TaskState::Ready | TaskState::Answered | TaskState::Done);
                     if (done && !self.turn || self.direct()) && self.job.is_none() {
@@ -645,6 +653,7 @@ impl Worker {
             && self.merge.is_none()
             && self.extra.going.is_none()
             && self.programs.live().is_empty()
+            && self.making.is_empty()
             // A new worker starts from what was published. Only the number of the last event can be newer there.
             && self.e.hub.task(&self.task.id).is_some_and(|t| Task { seq: self.task.seq, ..t } == self.task)
             && lock(&self.e.extras).get(&self.task.id) == Some(&self.extra)
@@ -816,7 +825,12 @@ impl Worker {
 
     fn stamp(&self) -> u64 {
         let with = self.e.accounts.stamp(self.task.agent, &self.task.account);
-        self.e.plugins.stamp(&self.task.project).wrapping_add(with)
+        let made = self.e.connect.stamp(self.task.model.as_deref());
+        self.e
+            .plugins
+            .stamp(&self.task.project)
+            .wrapping_add(with)
+            .wrapping_add(made)
     }
 
     fn start_agent(&mut self) {
@@ -861,13 +875,28 @@ impl Worker {
         let (agent, task) = (self.task.agent, self.task.clone());
         let left = left(&self.leaving);
         let spot = self.task.spot.clone();
+        let router = how.model.as_deref().is_some_and(crate::connect::through);
+        let pass = self.pass.clone();
         self.job = Some(tokio::spawn(async move {
             if let Err(p) = left.await.and(refused.map_or(Ok(()), Err)) {
                 return Done::Started(Err(p));
             }
+            if router && spot.is_some() {
+                let text = "This task works on another computer, and the models of OpenRouter only work here. Choose \
+                            another model.";
+                return Done::Started(Err(problem(text, None)));
+            }
+            let through = match crate::connect::way_of(&e, agent, how.model.as_deref()).await {
+                Ok((through, its)) => {
+                    *lock(&pass) = its;
+                    through
+                }
+                Err(p) => return Done::Started(Err(p)),
+            };
             let engine = e.clone();
             let hide = move || {
                 outfit(&e, &task, project?, account, &mut how)?;
+                how.plugs.through = through;
                 // An agent saves what it said a moment later, so after a forced end it can lack its last words.
                 let Some((events, _)) = how
                     .resume
@@ -1201,6 +1230,7 @@ impl Worker {
     fn close(&mut self) {
         self.changed();
         self.keeps.stop();
+        *lock(&self.pass) = None;
         if let Some(mut agent) = self.agent.take() {
             let _ = agent.tx.send(In::Close);
             let leaving = self.leaving.clone();
@@ -1401,6 +1431,34 @@ impl Worker {
                 false
             }
         }
+    }
+
+    /// A picture or speech is there, or not. It can be after the turn: some agents don't wait that long.
+    fn made(&mut self, made: crate::connect::Made) {
+        if made.body.is_some_and(|body| !self.add(None, body)) {
+            return;
+        }
+        if let Some((id, said)) = made.said {
+            let said = Box::new(said);
+            self.tell(In::Made { id, said });
+        }
+    }
+
+    /// The user wants one that didn't come once more. The press is the yes, and no agent hears of it.
+    fn make_again(&mut self, id: &Id) -> Result<Reply, Problem> {
+        if self.making.has(id) {
+            return Ok(Reply::Done);
+        }
+        let read = self.e.store.read(&self.task.chat, None, u32::MAX);
+        let (events, _) = read.map_err(disk)?;
+        let mut all = events.iter().rev().map(|e| &e.body);
+        let last = all.find(|b| matches!(b, Body::Made { id: i, .. } if i == id));
+        let what = last.and_then(crate::connect::once_more);
+        let what = what.ok_or_else(|| problem("There is nothing to make again.", None))?;
+        let copy = self.extra.copy.clone();
+        self.making
+            .make(&self.e, &self.task.id, &copy, (None, id.clone()), what);
+        Ok(Reply::Done)
     }
 
     /// Nothing can be saved, so the agent may not go on.
@@ -1780,6 +1838,13 @@ impl Worker {
                     crate::page::ask(&self.e, &self.task, id, file, what, agent.tx.clone());
                 }
             }
+            Out::Make { id, step, what } if self.stopping.is_none() => {
+                let copy = self.extra.copy.clone();
+                self.making
+                    .make(&self.e, &self.task.id, &copy, (Some(id), step), what);
+            }
+            // The agent answers its own tool when it stops.
+            Out::Make { .. } => {}
             Out::Step {
                 ask,
                 helper,
@@ -2838,6 +2903,7 @@ impl Worker {
                 Ok(Reply::Done)
             }
             TaskMergeUndo { .. } => self.undo_merge(),
+            ConnectAgain { id, .. } => self.make_again(&id),
             TaskMergeNow { .. } => self.merge_soon(),
             TaskMove {
                 agent,
@@ -3152,6 +3218,9 @@ impl Worker {
             return;
         }
         self.drop_setup();
+        for body in self.making.stop() {
+            self.add(None, body);
+        }
         if !matches!(
             self.task.state,
             TaskState::Starting | TaskState::Working | TaskState::Question
@@ -3773,7 +3842,12 @@ impl Worker {
         if self.task.agent == AgentKind::Codex && model.is_some() && self.task.model != model {
             self.task.effort = None;
         }
-        self.task.model = model.clone().or(self.task.model.take());
+        // To or from OpenRouter needs a new start of the agent, before the next message: see `stamp`.
+        let through = |m: &Option<String>| m.as_deref().is_some_and(crate::connect::through);
+        let told = model
+            .clone()
+            .filter(|_| !through(&model) && !through(&self.task.model));
+        self.task.model = model.or(self.task.model.take());
         self.task.effort = effort.or(self.task.effort);
         let change = Body::SettingChanged {
             setting: new,
@@ -3783,7 +3857,7 @@ impl Worker {
         self.add(None, change);
         self.tell(In::Set {
             setting,
-            model,
+            model: told,
             effort,
         });
         if old == new {

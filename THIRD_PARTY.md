@@ -16,6 +16,7 @@ The Windows app uses unchanged [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/)
 | Logos of the agents in `ui/src/agent-brands.ts` | [Lobe Icons](https://github.com/lobehub/lobe-icons) `@lobehub/icons-static-svg` 1.107.0; Hermes Agent, Snowflake (for Cortex Code), Poolside, CodeBuddy and MiniMax from the Lobe Icons repository, December 2026; GitLab from [Simple Icons](https://simpleicons.org) 16.41.0; Gemini is `gemini-color` from `@lobehub/icons-static-svg` 1.107.0, the mark Google uses since 2025, with the path drawn once and reused | MIT; GitLab CC0. For the drawing only. Poolside without the fade of its outer ring. See below |
 | More logos in the same file, each from its maker, December 2026 | Auggie: [ACP registry `auggie/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/auggie/icon.svg). Factory Droid: [ACP registry `factory-droid/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/factory-droid/icon.svg). crow-cli: [ACP registry `crow-cli/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/crow-cli/icon.svg). Corust Agent: [ACP registry `corust-agent/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/corust-agent/icon.svg). Stakpak: [ACP registry `stakpak/icon.svg`](https://github.com/agentclientprotocol/registry/blob/main/stakpak/icon.svg), in the teal of [its GitHub picture](https://github.com/stakpak). IBM Bob: [bob.ibm.com/icon.svg](https://bob.ibm.com/icon.svg). Kimchi: the mark of [`.github/assets/kimchi-logo.svg`](https://github.com/getkimchi/kimchi/blob/main/.github/assets/kimchi-logo.svg). VT Code: [`resources/icons/vtcode-mark.svg`](https://github.com/vinhnx/VTCode/blob/main/resources/icons/vtcode-mark.svg). Autohand: [`assets/autohand-mark.svg`](https://github.com/autohandai/code-cli/blob/main/assets/autohand-mark.svg). Harn: [`website/src/components/Logo.tsx`](https://github.com/burin-labs/harn/blob/main/website/src/components/Logo.tsx). Aider: traced from [`aider/website/assets/icons/apple-touch-icon.png`](https://github.com/Aider-AI/aider/blob/main/aider/website/assets/icons/apple-touch-icon.png). Open Interpreter: [openinterpreter.com/icon.svg](https://www.openinterpreter.com/icon.svg), a plain circle | ACP registry: Apache-2.0. Kimchi, VT Code, Autohand, Harn and Aider: Apache-2.0, the licence of their repository. Bob and Open Interpreter: no licence stated. For the drawing only; each mark stays a trademark of its owner, see below. Scaled to a 24 box. Autohand's rings are drawn a little thicker so they show at 14 px. Bob's visor fade is simplified to one colour |
 | Git logo in `ui/src/computer.tsx` | [Jason Long](https://git-scm.com/community/logos) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), adapted to inline SVG |
+| Marks of OpenAI and ElevenLabs in `ui/src/connect-facts.tsx` | [Simple Icons](https://simpleicons.org) | CC0 1.0. The mark of OpenRouter there is from [openrouter.ai](https://openrouter.ai/brand), December 2026. Each mark stays a trademark of its owner, see below |
 | Marks of services on the Plugins screen, `ui/src/brands.ts` | [Simple Icons](https://simpleicons.org) 16.41.0 | [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). Each mark stays a trademark of its owner, see below |
 | Marks with colours of their own on the Plugins screen, `ui/src/marks.ts`, each from its maker, December 2026 | Gmail, Google Drive, Calendar, Docs, Sheets and Slides: the 2026 marks on [workspace.google.com](https://workspace.google.com/products/gmail/) (`gstatic.com/images/branding/productlogos/gmail_2026` and so on). Google Chrome and Google Maps: `fonts.gstatic.com/s/i/productlogos`. Playwright: [playwright.dev/img/playwright-logo.svg](https://playwright.dev/img/playwright-logo.svg). Figma: [its app icon](https://static.figma.com/app/icon/2/favicon.svg). Supabase: [supabase.com/favicon/favicon.svg](https://supabase.com/favicon/favicon.svg). Slack: the mark in the header of [slack.com](https://slack.com). GitLab: [press kit](https://about.gitlab.com/press/press-kit/). Hugging Face: [huggingface.co/brand](https://huggingface.co/brand). Shopify: [brand assets](https://www.shopify.com/brand-assets). Firebase: [brand guidelines](https://firebase.google.com/brand-guidelines). PostHog: [posthog.com/brand/posthog-logomark.svg](https://posthog.com/brand/posthog-logomark.svg). Obsidian: [obsidian.md/images/obsidian-logo-gradient.svg](https://obsidian.md/images/obsidian-logo-gradient.svg). Cloudflare: [cloudflare.com/logo.svg](https://www.cloudflare.com/logo.svg). Jira, Confluence and Trello: [atlassian.design](https://atlassian.design/foundations/logos). Context7: [its repository](https://github.com/upstash/context7/tree/master/public). Airtable: the Simple Icons drawing in the colours of [airtable.com/favicon.ico](https://www.airtable.com/favicon.ico) | No licence stated for most; Context7 MIT. For the drawing only; each mark stays a trademark of its owner, see below. Numbers rounded and spare parts left out |
 | SQLite, inside `libsqlite3-sys` | [SQLite](https://sqlite.org/copyright.html) | Public domain |
@@ -544,12 +545,21 @@ The list covers the default Rust features and the interface lockfile. The option
 
 ### Interface
 
-**In the Windows app: 14**
+**In the Windows app: 26**
 
 | Package | Licence |
 | --- | --- |
+| [@codemirror/commands](https://www.npmjs.com/package/@codemirror/commands) 6.11.2 | MIT |
+| [@codemirror/language](https://www.npmjs.com/package/@codemirror/language) 6.13.1 | MIT |
+| [@codemirror/state](https://www.npmjs.com/package/@codemirror/state) 6.7.6 | MIT |
+| [@codemirror/streamparser](https://www.npmjs.com/package/@codemirror/streamparser) 6.0.0 | MIT |
+| [@codemirror/view](https://www.npmjs.com/package/@codemirror/view) 6.44.3 | MIT |
 | [@fontsource-variable/geist](https://www.npmjs.com/package/@fontsource-variable/geist) 5.3.1 | OFL-1.1 |
 | [@fontsource-variable/geist-mono](https://www.npmjs.com/package/@fontsource-variable/geist-mono) 5.3.1 | OFL-1.1 |
+| [@lezer/common](https://www.npmjs.com/package/@lezer/common) 1.5.7 | MIT |
+| [@lezer/highlight](https://www.npmjs.com/package/@lezer/highlight) 1.2.5 | MIT |
+| [@lezer/lr](https://www.npmjs.com/package/@lezer/lr) 1.4.14 | MIT |
+| [@marijn/find-cluster-break](https://www.npmjs.com/package/@marijn/find-cluster-break) 1.0.4 | MIT |
 | [@tauri-apps/api](https://www.npmjs.com/package/@tauri-apps/api) 2.13.0 | Apache-2.0 OR MIT |
 | [@xterm/addon-fit](https://www.npmjs.com/package/@xterm/addon-fit) 0.11.0 | MIT |
 | [@xterm/addon-search](https://www.npmjs.com/package/@xterm/addon-search) 0.16.0 | MIT |
@@ -557,11 +567,14 @@ The list covers the default Rust features and the interface lockfile. The option
 | [@xterm/addon-web-links](https://www.npmjs.com/package/@xterm/addon-web-links) 0.12.0 | MIT |
 | [@xterm/addon-webgl](https://www.npmjs.com/package/@xterm/addon-webgl) 0.19.0 | MIT |
 | [@xterm/xterm](https://www.npmjs.com/package/@xterm/xterm) 6.0.0 | MIT |
+| [crelt](https://www.npmjs.com/package/crelt) 1.0.7 | MIT |
 | [marked](https://www.npmjs.com/package/marked) 18.4.1 | MIT |
 | [react](https://www.npmjs.com/package/react) 19.3.1 | MIT |
 | [react-dom](https://www.npmjs.com/package/react-dom) 19.3.1 | MIT |
 | [scheduler](https://www.npmjs.com/package/scheduler) 0.28.0 | MIT |
+| [style-mod](https://www.npmjs.com/package/style-mod) 4.1.5 | MIT |
 | [temml](https://www.npmjs.com/package/temml) 0.14.1 | MIT |
+| [w3c-keyname](https://www.npmjs.com/package/w3c-keyname) 2.2.8 | MIT |
 
 **Only for building and testing: 68**
 

@@ -6,6 +6,7 @@
 //! Claude Code and Codex have their own connection, which can do more.
 
 mod aider;
+pub mod bridge;
 mod harmless;
 pub mod known;
 mod opencode;
@@ -235,6 +236,7 @@ fn spawn(mut c: Command) -> Result<Ran, Error> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = c.spawn()?;
+    crate::leftovers::agent(&child);
     let job = Job::new(&child)?;
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let (Some(mut stdin), Some(stdout), Some(mut stderr)) = pipes else {
@@ -277,7 +279,7 @@ fn command_of(kind: AgentKind, program: &Program) -> Command {
     let mut c = command(&program.exe);
     c.args(&program.args);
     if kind == AgentKind::OpenCode {
-        c.envs(opencode::env());
+        c.envs(opencode::env(None));
     }
     if let Some(known) = own::known_of(kind) {
         c.envs(known.env().iter().copied());
@@ -306,8 +308,14 @@ async fn launch(
     let mut c = command_of(kind, &program);
     // Those of Savrion and of the task first, so that they win nowhere over what keeps the files safe.
     c.envs(how.env.iter().map(|(k, v)| (k, v)));
+    let through = how.plugs.through.take().zip(how.model.clone());
     if kind == AgentKind::OpenCode {
-        c.envs(opencode::env());
+        c.envs(opencode::env(through.as_ref()));
+    }
+    if let Some((way, model)) = &through {
+        // Not in `how.env`: the terminals of the agent get that too.
+        c.envs(way.env(kind, model));
+        how.model = crate::Through::model(kind, model);
     }
     c.envs(guard.iter().map(|(k, v)| (k, v)))
         .current_dir(&how.cwd);

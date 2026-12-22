@@ -42,12 +42,12 @@ await withEdge(async (p) => {
     await p.key('ArrowLeft', ctrl); await wait(100); assert.equal(await n('.tr[aria-expanded=true]'), 0, 'all folded')
     // Several at once.
     await row('package.json'); await row('tsconfig.json', { mod: 8 }); assert.equal(await n('.tr.on'), 4); await row('vite.config.ts', { mod: 2 }); assert.equal(await n('.tr.on'), 5)
-    await row('README.md', { right: true }); assert.deepEqual((await menu()), ['Copy 5 paths', 'Add 5 to message']); await choose('Add 5 to message'); assert.equal(await n('.box .chip'), 5)
+    await row('README.md', { right: true }); assert.deepEqual((await menu()), ['Copy 5 paths', 'Add 5 to message', 'Move 5 to a folder', 'Delete 5']); await choose('Add 5 to message'); assert.equal(await n('.box .chip'), 5)
   })
 
   await part('menu', async () => {
     await open('?full&still'); await task('Fix double'); await click('[data-tab=files]'); await row('retry.ts', { right: true })
-    assert.deepEqual(await menu(), ['Open', 'Show changes', 'Open in Review', 'Open in editor', 'Show in folder', 'Copy path', 'Add to message'])
+    assert.deepEqual(await menu(), ['Open', 'Show changes', 'Open in Review', 'Open in editor', 'Show in folder', 'Copy path', 'Add to message', 'Rename', 'Move to a folder', 'Delete'])
     await choose('Open in editor'); assert.equal(await p.run('window.edited.at(-1).path'), 'payments/retry.ts'); await row('retry.ts', { right: true }); await choose('Show in folder'); assert.equal(await p.run('window.shown.at(-1).path'), 'payments/retry.ts')
     await row('retry.ts', { right: true }); await choose('Show changes'); await there('.file-d .dl.cur, .file-d .dl'); assert.equal(await p.run(`document.querySelector('[data-tab=changes]').ariaSelected`), 'true')
     await click('[data-tab=files]'); await row('.env', { right: true }); await choose('Add to message'); await sees('A file with secrets can’t go with a message'); assert.equal(await n('.box .chip'), 0)

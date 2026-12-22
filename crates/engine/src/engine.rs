@@ -54,6 +54,10 @@ pub struct Engine {
     signing: Mutex<Option<(Arc<Notify>, UnboundedSender<String>)>>,
     /// The folders that windows show.
     pub trees: crate::tree::Trees,
+    /// The search in files that each window has going.
+    pub searches: crate::search::Searches,
+    /// What the user put in the Recycle Bin.
+    pub binnings: crate::by_hand::Binnings,
     /// What agents do now with the page in the browser tab.
     pub pages: crate::page::Pages,
     /// What agents may do without a question, because the user said so.
@@ -75,6 +79,8 @@ pub struct Engine {
     pub finder: crate::find::Finder,
     /// Skills, tool servers and plugins of the agents, and which of them are off.
     pub plugins: crate::plugins::Plugins,
+    /// Services with a key of the user, for every agent.
+    pub connect: crate::connect::Connect,
     pub terms: Terms,
     /// Keeps the computer awake, when the user wants that.
     pub awake: crate::awake::Keeper,
@@ -288,6 +294,8 @@ impl Engine {
             clones: Mutex::default(),
             signing: Mutex::default(),
             trees: Default::default(),
+            searches: Default::default(),
+            binnings: Default::default(),
             pages: Default::default(),
             allowed: crate::allow::Allowed::open(data),
             awake: crate::awake::Keeper::open(data),
@@ -302,6 +310,7 @@ impl Engine {
             agent_refresh: Default::default(),
             finder: Default::default(),
             plugins: crate::plugins::Plugins::open(data, fake),
+            connect: crate::connect::Connect::open(data, fake),
             terms: Terms::default(),
             serving: Default::default(),
             turns: crate::turns::Turns::open(data),
@@ -322,6 +331,7 @@ impl Engine {
         }
         e.load_tasks(|t| t.works == WorksIn::Alone || e.hub.has_project(&t.project))?;
         crate::plugins::show_skills(&e, None);
+        e.connect.show(&e);
         crate::key::load(data);
         crate::allow::show(&e);
         e.clashes.show(&e);
@@ -591,6 +601,27 @@ impl Engine {
             }
             TaskTreeClose { task, folder } => {
                 self.trees.close(&to.window, &task, &folder);
+                to.reply(Ok(Reply::Done));
+            }
+            TaskText { .. }
+            | TaskWrite { .. }
+            | TaskMake { .. }
+            | TaskRename { .. }
+            | TaskRemove { .. }
+            | TaskRemoveUndo { .. } => crate::by_hand::answer(self, call, to),
+            TaskSearch {
+                task,
+                id,
+                text,
+                exact,
+                word,
+            } => {
+                let want = crate::search::Want { text, exact, word };
+                let began = crate::search::start(self, &to.window, task, id, want);
+                to.reply(began);
+            }
+            TaskSearchStop {} => {
+                self.searches.stop(&to.window);
                 to.reply(Ok(Reply::Done));
             }
             TermOpen {
@@ -931,6 +962,7 @@ impl Engine {
             | TaskDiff { ref task, .. }
             | TaskMerge { ref task, .. }
             | TaskMergeUndo { ref task }
+            | ConnectAgain { ref task, .. }
             | TaskSolve { ref task, .. }
             | TaskSolveBack { ref task }
             | TaskClashes { ref task, .. }
@@ -1004,6 +1036,17 @@ impl Engine {
             | SkillsAdd { .. }
             | BroughtRead { .. }
             | BroughtAnswer { .. } => crate::plugins::call(self, call, to),
+            ConnectRead {}
+            | ConnectAdd { .. }
+            | ConnectCheck { .. }
+            | ConnectRemove { .. }
+            | ConnectChoices { .. }
+            | ConnectChoose { .. }
+            | ConnectModels { .. }
+            | ConnectLimit { .. }
+            | ConnectPictures { .. }
+            | ConnectMaking { .. }
+            | ConnectStop { .. } => crate::connect::call(self, call, to),
             TaskBranch { task, upto } => {
                 self.later(to, move |e| crate::branch::branch(e, &task, upto))
             }
@@ -1036,10 +1079,6 @@ impl Engine {
             }
         }
         // Dropping the message still sends a reply.
-    }
-
-    pub(crate) fn has_worker(&self, task: &Id) -> bool {
-        lock(&self.workers).contains_key(task)
     }
 
     /// The worker of a task ends by itself when it has nothing left to do. Only while nobody can send it anything, and
@@ -1179,6 +1218,7 @@ impl Engine {
     pub fn window_gone(self: &Arc<Self>, window: &Arc<Window>) {
         self.hub.remove_window(window);
         self.trees.window_gone(window);
+        self.searches.stop(window);
         self.terms.window_gone(window);
         for task in self.hub.merges_nobody_sees() {
             self.call(Call::TaskMergeUndo { task }, nobody());
@@ -1616,6 +1656,12 @@ impl Engine {
             },
         );
         Ok(ProjectAction(self.clone(), task.clone()))
+    }
+
+    /// An Undo or something like it changes files of this task now.
+    pub fn files_change(&self, task: &Id) -> bool {
+        let all = lock(&self.project_changes);
+        matches!(all.get(task), Some(Action::Editing))
     }
 
     fn remove_project(&self, id: &Id) -> Result<Reply, Problem> {

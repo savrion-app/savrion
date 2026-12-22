@@ -397,7 +397,7 @@ function change(c: Change) {
     case 'auto_gone': autos.delete(c.id); touched.add(sAutos); break
     case 'term': terms.set(c.term.id, c.term); touched.add(sTerms); break
     case 'term_gone': terms.delete(c.id); touched.add(sTerms); for (const f of hears) f(c); break
-    case 'tree': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'plug_signin': case 'subagent': case 'old_left': case 'aside': for (const f of hears) f(c); break
+    case 'tree': case 'search': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'plug_signin': case 'subagent': case 'old_left': case 'aside': for (const f of hears) f(c); break
     case 'cloning': cloning.set(c.id, { phase: c.phase, percent: c.percent }); touched.add(sCloning); break
     // Undo of an answer can put a file back without changing the lines or the state of the task.
     case 'task_files': pushed.set(c.task, { files: c.files, state: c.state, n: (pushed.get(c.task)?.n ?? 0) + 1 }); touched.add(sFiles); break

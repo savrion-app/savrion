@@ -179,13 +179,15 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
             to?.focus(); if (!search.current && to) close() }}>
           {shown.map((a) => {
             const ms = isReady(a) ? a.models.filter((m) => fits(a, m.name) || agentName(a.kind).toLowerCase().includes(f)) : []
+            // One without models of its own keeps its own choice, also next to those of OpenRouter.
+            const own = a.models.some((m) => !m.id.startsWith('openrouter:'))
             // Each agent: its head, then a list of only its models, so a reader hears a clean list.
             return <div key={a.kind} className="pk-g" role="group" aria-label={agentName(a.kind)} data-agent={a.kind}>
               {accounts && a.accounts?.length ? <><Head a={a} /><AccountLines a={w.agents.find((x) => x.kind === a.kind)!} p={accounts} fixed={fixed} /></> : <Head a={a} />}
               <MenuResets a={a} />
               {!isReady(a) ? <Fix a={a} />
-                : <div role="listbox" aria-label={`${agentName(a.kind)} models`}>{(a.models.length ? ms : [null]).map((m) => {
-                  const on = a.kind === value.agent && (m ? m.id === now?.id : !a.models.length), second = isTwo(a, m), name = m?.name ?? (a.acp ? `Set in ${agentName(a.kind)}` : 'Agent decides')
+                : <div role="listbox" aria-label={`${agentName(a.kind)} models`}>{(own ? ms : [null, ...ms]).map((m) => {
+                  const on = a.kind === value.agent && (m ? m.id === now?.id : !now), second = isTwo(a, m), name = m?.name ?? (a.acp ? `Set in ${agentName(a.kind)}` : 'Agent decides')
                   const row = <button key="o" type="button" role="option" aria-selected={on} aria-keyshortcuts={setTwo && !on ? '+' : undefined} className={cx('model pk-o', on && 'on', second && 'two')} title={m?.default && a.models.length > 1 ? `${name}, the default` : undefined} onClick={() => pick(a, m)}>
                     <b>{m ? lit(name, f) : name}</b>{second && <em className="pk-tag">Also</em>}{on && <Icon n="check" z={16} />}</button>
                   // With a plus beside it you ask this one too: a second task with the same message.

@@ -64,6 +64,6 @@ await withEdge(async (p) => {
   assert.ok(await p.run(() => document.querySelectorAll('.side-l .nav.task').length < 80))
   // A busy computer can take a moment to lay out the new size.
   await p.size(900, 820)
-  await until(p, () => document.querySelector('aside.side').getBoundingClientRect().width <= 250, 'narrower at 900', 5000)
+  await until(p, () => document.querySelector('aside.side').getBoundingClientRect().width <= 250, 'narrower at 900')
   assert.deepEqual(p.errors, [])
 })

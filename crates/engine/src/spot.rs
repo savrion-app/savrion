@@ -249,8 +249,8 @@ async fn show(e: &Engine, look: bool) -> protocol::Computers {
         all.iter()
             .any(|c| c.kind == SpotKind::Wsl && c.address == *name)
     };
-    // A test never asks the real WSL.
-    let linuxes = if e.fake {
+    // It starts a program, so only for the page that shows them. A test never asks the real WSL.
+    let linuxes = if e.fake || !look {
         vec![]
     } else {
         there::linuxes(None).await
@@ -485,6 +485,16 @@ pub fn refuses(e: &Engine, call: &Call) -> Option<Problem> {
         TaskReview { task, .. } | TaskCommitWrite { task, .. } => (
             task,
             "The files of this task are somewhere else, so an agent here can't look at them. Ask in the chat.",
+        ),
+        TaskText { task, .. }
+        | TaskWrite { task, .. }
+        | TaskMake { task, .. }
+        | TaskRename { task, .. }
+        | TaskRemove { task, .. }
+        | TaskRemoveUndo { task, .. }
+        | TaskSearch { task, .. } => (
+            task,
+            "The files of this task are somewhere else, so you can't open or change them here. Ask the agent.",
         ),
         TermOpen { task, .. } => (
             task,

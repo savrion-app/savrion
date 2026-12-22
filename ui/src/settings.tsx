@@ -37,6 +37,7 @@ const Computers = part(() => import('./set-computers').then((m) => m.Computers))
 const Accounts = part(() => import('./set-accounts').then((m) => m.Accounts))
 const PayRow = part(() => import('./pays').then((m) => m.PayRow))
 const More = part(() => import('./set-agents').then((m) => m.More))
+const Connections = part(() => import('./set-connections').then((m) => m.Connections))
 const RuleRow = part(() => import('./set-rules').then((m) => m.RuleRow))
 
 // ---------- what can be set
@@ -216,6 +217,7 @@ const nav: Nav[] = [
   { page: 'agents', t: 'Agents', icon: <Icon n="bot" z={18} />, gap: true },
   { page: 'computers', t: 'Computers', icon: <Icon n="monitor" z={18} />, finds: [['Other computers where tasks can run', 'ssh remote server machine host wsl linux ubuntu mac cloud add a computer key']] },
   { page: 'plugins', t: 'Plugins', icon: <Icon n="blocks" z={18} />, finds: [['Skills, MCP servers and plugins of your agents', 'mcp server skill plugin extension connector tools slash command add install switch off']] },
+  { page: 'connections', t: 'Connections', icon: <Icon n="plug" />, finds: [['Pictures and voice for every agent', 'image generation make images openai openrouter elevenlabs api key speech text to speech tts service add'], ['Models of OpenRouter', 'openrouter api key models']] },
   { page: 'models', t: 'Models', icon: <Line18 n="models" />, finds: [['What new tasks start with', 'default model effort new tasks start opus gpt sonnet low medium high max subagent'], ['How each model does in your projects', 'models compare best winner opus gpt sonnet merged checks quality score']] },
   { page: 'allowed', t: 'Permissions', icon: <Icon n="shield-check" z={18} />, finds: [['How much an agent may decide', 'full access automatic ask me plan first mode setting approvals yolo default new tasks'], ['What runs without asking', 'always allow allowed commands permission remove sites edits']] },
   { page: 'rules', t: 'Rules', icon: <Icon n="list-checks" z={18} />, finds: [['Rules for every agent', 'instructions custom prompt always never language memory'], ['CLAUDE.md and AGENTS.md of your projects', 'claude.md agents.md project files instructions read']] },
@@ -295,7 +297,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
           {nav.filter((x) => finds(x).length).map((x) => <Block key={x.page} t={x.t}>{finds(x).map(([t]) => <button key={t} type="button" className="ln to" onClick={() => to(x.page)}><span className="ln-t"><b><Found t={t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
           {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
           {!sum && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="Try another word, such as “dark” or “font”." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
-        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'computers' ? <Computers /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
+        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'computers' ? <Computers /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'connections' ? <Connections /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
       </section></div>
     </main>
     {s.sidebar === 'right' && side}

@@ -22,7 +22,7 @@ pub use desk::{Committed, Desk, Did, Draft, Put};
 pub use desk::{Held, Rescued, held_delete_in, held_in, matching};
 pub use push::{Branch, Net, Push, Pushed, branch_name};
 pub use ready::Loose;
-pub use scan::is_env;
+pub use scan::{can_save, is_env};
 pub use shift::only_online;
 pub use solve::{Fitted, Judged, Onto, SIDES, made_again_with};
 pub use start::{progress, source};

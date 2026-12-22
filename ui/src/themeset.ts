@@ -61,6 +61,7 @@ const names: Record<string, string> = {
   'side': 'Hide or show the sidebar',
   'panel': 'Hide or show the changes',
   'files': 'Find a file of the task',
+  'text': 'Find text in all files of the task',
   'term': 'Terminal',
   'own': 'The chat in its own window, or back',
   'close': 'Close the side panel or this chat',

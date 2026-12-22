@@ -1,42 +1,43 @@
-//! What agents started, after the engine itself is gone without ending it: a crash or a kill. [`start`] runs once when
+//! An agent that still runs after the engine itself is gone without ending it: a crash or a kill. [`start`] runs once when
 //! the engine starts, before it starts anything.
 //!
 //! **Windows** needs nothing here: every agent runs in a [`crate::job::Job`], and Windows ends what is in it when the
 //! engine's last handle closes, however the engine ends. The engine itself isn't in such a job on purpose: a sign-in
 //! opens the user's browser and Git can too, and those must not end with Savrion.
 //!
-//! **Linux and macOS** have nothing like it without cgroups, so the next engine of the same data folder cleans up:
-//! - Every program that [`crate::job::command`] makes gets `SAVRION_RUN` in its environment, and passes it on to what it
-//!   starts, also to programs that leave our process groups (`setsid`, a double fork). It holds a random id of this run
-//!   of the engine and which data folder it has (the disk and number of the folder itself).
-//! - `started.json` in the data folder lists the runs that didn't end cleanly.
-//! - The next engine holds `engine.lock`, so the old one is gone. It ends the programs with the mark of a listed run and
-//!   of this very folder, and what is in a process group that such a program leads.
+//! **Linux** has nothing like it without cgroups, so the next engine of the same data folder ends the agents that are
+//! left. Only the programs that Savrion started itself as an agent, never what those started: that can be the user's
+//! browser, editor or tmux by now, with work in it, and nothing in a program tells those apart. An agent gets SIGTERM
+//! first, so it can end its own commands as it does at any other end.
 //!
-//! **The proof is in the program, never in the file.** The file only says which runs may be cleaned up. No process ids
-//! are kept, so one that came back for another program means nothing. A file that is damaged, made up or copied from
-//! another Savrion's folder can't point at anything: a mark of another folder never fits. On Linux the check and the
-//! signal go through a pidfd, so the id can't change in between either.
+//! A program is only ended when all of this fits, and it's looked at through a pidfd, so the signal can't reach another:
+//! - `started.json` in the data folder has its number and the moment it began, written right after Savrion started it,
+//!   and this is still the same start of the computer. Two programs never share those three.
+//! - Its own environment has the mark of that run: `SAVRION_RUN`, a random id of the run and which data folder it has (the
+//!   disk and number of the folder itself). So a list that is damaged, made up or copied from another Savrion points at
+//!   nothing. What an agent started has the mark too, and that alone is not enough.
+//! - It leads its own process group, as every agent does, and it's a program of this user.
 //!
-//! Not marked, and so never ended: sign-ins, which open the user's browser ([`crate::job::command_apart`]), and what the
-//! user starts in a terminal of Savrion, which can go on by the user's wish (tmux).
+//! Not reached: what an agent started and didn't end itself, an agent that began in the moment before it was written down,
+//! and everything on a Linux before 5.3, which has no pidfd. `PR_SET_PDEATHSIG` isn't used: it fires when the starting
+//! *thread* ends, and Tokio ends its blocking threads.
 //!
-//! Not covered: a program that removed `SAVRION_RUN` from its environment *and* leads or shares no group with one that
-//! has it. A program whose environment macOS doesn't show. A program of another user. What the engine started without
-//! `job::command` (its own short Git calls). A process that a service started for us. `PR_SET_PDEATHSIG` isn't used: it
-//! fires when the starting *thread* ends, and Tokio ends its blocking threads.
+//! **macOS: off.** It has no pidfd. A look and a signal are two steps there, and in between the program can end and its
+//! number can go to another one. Its own programs also hide their environment, so the mark can't always be read. What would
+//! be safe is a small program of Savrion between the engine and each agent, which ends its own child when the engine is
+//! gone: the number of a child stays taken until its parent collects it.
 
 use std::path::Path;
 
 /// In the data folder.
 pub const FILE: &str = "started.json";
 
-/// Once, when the engine holds its lock and before it starts anything. Ends what an engine before this one left
-/// running, and gets ready to clean up after this one. What it says goes in the log.
+/// Once, when the engine holds its lock and before it starts anything. Ends the agents that an engine before this one
+/// left running, and gets ready to clean up after this one. What it says goes in the log.
 pub fn start(data: &Path) -> Option<String> {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    return unix::start(data);
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    return linux::start(data);
+    #[cfg(not(target_os = "linux"))]
     {
         let _ = data;
         None
@@ -45,20 +46,30 @@ pub fn start(data: &Path) -> Option<String> {
 
 /// When the engine ends normally, after it ended everything: nothing to clean up the next time.
 pub fn finish() {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    unix::finish();
+    #[cfg(target_os = "linux")]
+    linux::finish();
 }
 
 /// For every program that `job::command` makes.
 pub(crate) fn mark(c: &mut tokio::process::Command) {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    unix::mark(c);
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    linux::mark(c);
+    #[cfg(not(target_os = "linux"))]
     let _ = c;
 }
 
+/// Right after an agent was started. Only for agents: a check or a command can be the user's own editor.
+pub(crate) fn agent(child: &tokio::process::Child) {
+    #[cfg(target_os = "linux")]
+    if let Some(id) = child.id() {
+        linux::agent(id);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = child;
+}
+
 /// What decides which programs end, apart from the system, so that its tests run everywhere.
-#[cfg(any(target_os = "linux", target_os = "macos", test))]
+#[cfg(any(target_os = "linux", test))]
 mod choice {
     use serde::{Deserialize, Serialize};
 
@@ -67,10 +78,21 @@ mod choice {
         pub runs: Vec<Run>,
     }
 
-    /// One run of an engine that may have left programs.
+    /// One run of an engine that may have left agents.
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     pub struct Run {
         pub id: String,
+        /// Which start of the computer this was in. The moments of its agents count from there.
+        pub boot: String,
+        pub agents: Vec<Agent>,
+    }
+
+    /// A program that Savrion started itself.
+    #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+    pub struct Agent {
+        pub id: u32,
+        /// Clock ticks since the computer started.
+        pub start: u64,
     }
 
     /// The value of `SAVRION_RUN`. `place`: the disk and number of the data folder.
@@ -78,54 +100,58 @@ mod choice {
         format!("{run}.{place}")
     }
 
-    /// A program of this user as the system lists it now. Ended programs that nobody collected yet aren't listed.
+    /// A program of this user as the system knows it now. One that ended and that nobody collected yet isn't there.
     #[derive(Debug, Clone, PartialEq)]
     pub struct Seen {
         pub id: u32,
         pub group: u32,
-        /// Linux: clock ticks since the boot. macOS: microseconds since 1970.
         pub start: u64,
         /// Its `SAVRION_RUN`.
         pub mark: Option<String>,
     }
 
-    /// What ends: programs with the mark of an old run of this folder, and the members of a group that one of them leads.
-    /// Only a program itself, or the one that started it, puts it in a group, and only within its session.
-    ///
-    /// `mine`: the mark this engine was started with. If it's an old run's, Savrion itself was opened from something that
-    /// the old engine started, such as a command of an agent. Its window and all else here then has that mark too, so
-    /// nothing ends.
-    pub fn chosen(
-        runs: &[Run],
-        place: &str,
-        now: &[Seen],
-        me: u32,
-        mine: Option<&str>,
-    ) -> Vec<Seen> {
-        let marks: Vec<String> = runs.iter().map(|r| mark_of(&r.id, place)).collect();
-        let old = |mark: Option<&str>| mark.is_some_and(|m| marks.iter().any(|o| o == m));
-        if old(mine) {
+    /// Where and what this engine is.
+    pub struct Here<'a> {
+        pub place: &'a str,
+        pub boot: &'a str,
+        pub me: u32,
+        /// The mark this engine was started with. If it's an old run's, Savrion itself was opened from something that the
+        /// old engine started, such as a command of an agent. That agent may still work with it, so nothing ends.
+        pub mine: Option<&'a str>,
+    }
+
+    /// The agents of these runs that still are what Savrion started. `look`: the program with this number now.
+    pub fn chosen(runs: &[Run], here: &Here, look: impl Fn(u32) -> Option<Seen>) -> Vec<Seen> {
+        if runs
+            .iter()
+            .any(|r| here.mine == Some(&mark_of(&r.id, here.place)))
+        {
             return vec![];
         }
-        let leads: Vec<&Seen> = now
+        let mut all = vec![];
+        for run in runs
             .iter()
-            .filter(|p| p.id == p.group && old(p.mark.as_deref()))
-            .collect();
-        now.iter()
-            .filter(|p| p.id > 1 && p.id != me)
-            .filter(|p| {
-                old(p.mark.as_deref())
-                    || leads.iter().any(|l| p.group == l.id && p.start >= l.start)
-            })
-            .cloned()
-            .collect()
+            .filter(|r| !here.boot.is_empty() && r.boot == here.boot)
+        {
+            let mark = mark_of(&run.id, here.place);
+            for agent in run.agents.iter().filter(|a| a.id > 1 && a.id != here.me) {
+                let same = |p: &Seen| {
+                    p.id == agent.id
+                        && p.start == agent.start
+                        && p.group == p.id
+                        && p.mark.as_deref() == Some(&mark)
+                };
+                all.extend(look(agent.id).filter(same));
+            }
+        }
+        all
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-mod unix {
+#[cfg(target_os = "linux")]
+mod linux {
     use super::FILE;
-    use super::choice::{List, Run, Seen, chosen, mark_of};
+    use super::choice::{Agent, Here, List, Run, Seen, chosen, mark_of};
     use std::path::{Path, PathBuf};
     use std::sync::{Mutex, OnceLock};
     use std::time::{Duration, Instant};
@@ -143,7 +169,7 @@ mod unix {
     /// Around every change of the file.
     static WRITE: Mutex<()> = Mutex::new(());
 
-    fn read(data: &Path) -> Result<List, String> {
+    pub fn read(data: &Path) -> Result<List, String> {
         match std::fs::read(data.join(FILE)) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(List::default()),
@@ -170,12 +196,18 @@ mod unix {
         Ok(format!("{:x}.{:x}", it.dev(), it.ino()))
     }
 
+    /// Another one after every start of the computer. Empty when the system doesn't say, and then nothing ends.
+    fn boot() -> String {
+        let said = std::fs::read_to_string("/proc/sys/kernel/random/boot_id");
+        said.unwrap_or_default().trim().into()
+    }
+
     pub fn start(data: &Path) -> Option<String> {
         let place = match place(data) {
             Ok(place) => place,
             Err(e) => {
                 return Some(format!(
-                    "The data folder couldn't be looked at, so nothing of an earlier engine was ended: {e}"
+                    "The data folder couldn't be looked at, so no agent of an earlier engine was ended: {e}"
                 ));
             }
         };
@@ -192,7 +224,11 @@ mod unix {
         });
         // Old runs stay listed until they're cleaned up: a crash in between leaves them for the next start.
         let old = list.runs.clone();
-        list.runs.push(Run { id: run.clone() });
+        list.runs.push(Run {
+            id: run.clone(),
+            boot: boot(),
+            agents: vec![],
+        });
         let saved = write(data, &list);
         let ended = end_old(&old, &place, std::env::var(VAR).ok().as_deref());
         list.runs.retain(|r| r.id == run);
@@ -200,38 +236,47 @@ mod unix {
         let mut said = vec![];
         if let Some(e) = unread {
             said.push(format!(
-                "{FILE} couldn't be read, so nothing of an earlier engine was ended: {e}"
+                "{FILE} couldn't be read, so no agent of an earlier engine was ended: {e}"
             ));
         }
         if ended > 0 {
             said.push(format!(
-                "Ended {ended} programs that an earlier engine started and left running."
+                "Ended {ended} agents that an earlier engine started and left running."
             ));
         }
         if let Err(e) = saved.and(cleaned) {
             said.push(format!(
-                "{FILE} couldn't be saved. After a crash, programs that this engine started may go on: {e}"
+                "{FILE} couldn't be saved. After a crash, an agent that this engine started may go on: {e}"
             ));
         }
         (!said.is_empty()).then(|| said.join(" "))
     }
 
-    /// Ends what these runs left, and returns how many programs got the signal.
+    /// Ends the agents these runs left, and returns how many got the signal.
     pub fn end_old(runs: &[Run], place: &str, mine: Option<&str>) -> usize {
-        if runs.is_empty() {
-            return 0;
-        }
-        end(chosen(runs, place, &all(), std::process::id(), mine))
+        let here = Here {
+            place,
+            boot: &boot(),
+            me: std::process::id(),
+            mine,
+        };
+        end(chosen(runs, &here, one))
     }
 
-    pub fn finish() {
+    /// Changes what is listed of this run.
+    fn change(how: impl FnOnce(&mut List, &str)) {
         if let Some(now) = NOW.get() {
             let _one = WRITE.lock().unwrap_or_else(|e| e.into_inner());
             if let Ok(mut list) = read(&now.data) {
-                list.runs.retain(|r| r.id != now.run);
+                how(&mut list, &now.run);
+                // Without it an agent goes on after a crash, as it did before. No reason to stop one that works.
                 let _ = write(&now.data, &list);
             }
         }
+    }
+
+    pub fn finish() {
+        change(|list, run| list.runs.retain(|r| r.id != run));
     }
 
     pub fn mark(c: &mut tokio::process::Command) {
@@ -240,14 +285,26 @@ mod unix {
         }
     }
 
+    /// Its number can't have gone to another program yet: the caller still has the child, which nobody collected.
+    pub fn agent(id: u32) {
+        let Some(new) = one(id) else {
+            return;
+        };
+        change(|list, run| {
+            if let Some(run) = list.runs.iter_mut().find(|r| r.id == run) {
+                run.agents
+                    .retain(|a| one(a.id).is_some_and(|p| p.start == a.start));
+                run.agents.push(Agent {
+                    id,
+                    start: new.start,
+                });
+            }
+        });
+    }
+
     /// How long a program gets after SIGTERM, and then after SIGKILL. As in `job_unix.rs`.
     const GRACE: Duration = Duration::from_millis(400);
     const GONE: Duration = Duration::from_millis(500);
-
-    fn uid() -> u32 {
-        // SAFETY: a plain call without pointers.
-        unsafe { libc::getuid() }
-    }
 
     /// Asks them to end, waits a moment, and then ends them. How many got the first signal.
     fn end(chosen: Vec<Seen>) -> usize {
@@ -274,20 +331,19 @@ mod unix {
         }
     }
 
-    /// The same program still runs under this id.
+    /// The same program still runs under this number, and it's still what it was when it was chosen.
     fn same(p: &Seen) -> bool {
-        one(p.id).is_some_and(|now| now.start == p.start)
+        one(p.id).as_ref() == Some(p)
     }
 
     /// The signal goes only to the program that was looked at.
-    #[cfg(target_os = "linux")]
     fn signal(p: &Seen, signal: libc::c_int) -> bool {
         // SAFETY: plain system calls. The pidfd is closed below.
         unsafe {
             let fd = libc::syscall(libc::SYS_pidfd_open, p.id as libc::pid_t, 0) as libc::c_int;
             if fd < 0 {
-                // Before Linux 5.3: look, and send right away.
-                return same(p) && libc::kill(p.id as libc::pid_t, signal) == 0;
+                // It's gone, or this is a Linux before 5.3. Without a pidfd nothing is certain, so nothing ends.
+                return false;
             }
             // The pidfd holds on to the program it was opened for. If that's still the one we looked at, the signal
             // reaches it and no other, even if it ends in between.
@@ -304,17 +360,11 @@ mod unix {
         }
     }
 
-    #[cfg(not(target_os = "linux"))]
-    fn signal(p: &Seen, signal: libc::c_int) -> bool {
-        // SAFETY: a plain call without pointers. Looked at just before; macOS has no pidfd.
-        same(p) && unsafe { libc::kill(p.id as libc::pid_t, signal) } == 0
-    }
-
-    #[cfg(target_os = "linux")]
     pub fn one(id: u32) -> Option<Seen> {
         use std::os::unix::fs::MetadataExt;
         let folder = format!("/proc/{id}");
-        if std::fs::metadata(&folder).ok()?.uid() != uid() {
+        // SAFETY: a plain call without pointers.
+        if std::fs::metadata(&folder).ok()?.uid() != unsafe { libc::getuid() } {
             return None;
         }
         let stat = std::fs::read_to_string(format!("{folder}/stat")).ok()?;
@@ -324,148 +374,31 @@ mod unix {
         if matches!(fields.first(), Some(&"Z" | &"X" | &"x")) {
             return None;
         }
-        let group = fields.get(2)?.parse().ok()?;
-        let start = fields.get(19)?.parse().ok()?;
+        let prefix = format!("{VAR}=");
         let mark = std::fs::read(format!("{folder}/environ"))
             .ok()
-            .and_then(|env| run_in(env.split(|b| *b == 0)));
+            .and_then(|env| {
+                let its = env
+                    .split(|b| *b == 0)
+                    .find_map(|e| e.strip_prefix(prefix.as_bytes()));
+                its.map(|v| String::from_utf8_lossy(v).into_owned())
+            });
         Some(Seen {
             id,
-            group,
-            start,
+            group: fields.get(2)?.parse().ok()?,
+            start: fields.get(19)?.parse().ok()?,
             mark,
         })
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn all() -> Vec<Seen> {
-        let Ok(dir) = std::fs::read_dir("/proc") else {
-            return vec![];
-        };
-        dir.filter_map(|entry| one(entry.ok()?.file_name().to_str()?.parse().ok()?))
-            .collect()
-    }
-
-    /// The value of `SAVRION_RUN` among these `NAME=value` entries.
-    fn run_in<'a>(mut env: impl Iterator<Item = &'a [u8]>) -> Option<String> {
-        let prefix = format!("{VAR}=");
-        env.find_map(|e| e.strip_prefix(prefix.as_bytes()))
-            .map(|v| String::from_utf8_lossy(v).into_owned())
-    }
-
-    #[cfg(target_os = "macos")]
-    pub fn one(id: u32) -> Option<Seen> {
-        use std::mem::zeroed;
-        // SAFETY: the buffers are as large as said, and read only after a complete fill.
-        unsafe {
-            let mut info: libc::proc_bsdinfo = zeroed();
-            let size = size_of::<libc::proc_bsdinfo>() as libc::c_int;
-            let got = libc::proc_pidinfo(
-                id as libc::c_int,
-                libc::PROC_PIDTBSDINFO,
-                0,
-                (&raw mut info).cast(),
-                size,
-            );
-            // 5: SZOMB, ended and not collected yet.
-            if got != size || info.pbi_uid != uid() || info.pbi_status == 5 {
-                return None;
-            }
-            Some(Seen {
-                id,
-                group: info.pbi_pgid,
-                start: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec,
-                mark: environment(id).and_then(|env| run_in(env.iter().map(Vec::as_slice))),
-            })
-        }
-    }
-
-    /// The environment that the program started with, from `KERN_PROCARGS2`: the number of arguments, the path of the
-    /// program, zeros, the arguments, then the environment, each ended by a zero.
-    #[cfg(target_os = "macos")]
-    fn environment(id: u32) -> Option<Vec<Vec<u8>>> {
-        use std::ptr::null_mut;
-        // SAFETY: the buffers are as large as said, and only the part that was filled is read.
-        let all = unsafe {
-            let mut most: libc::c_int = 0;
-            let mut size = size_of::<libc::c_int>();
-            let mut ask = [libc::CTL_KERN, libc::KERN_ARGMAX];
-            if libc::sysctl(
-                ask.as_mut_ptr(),
-                2,
-                (&raw mut most).cast(),
-                &mut size,
-                null_mut(),
-                0,
-            ) != 0
-            {
-                return None;
-            }
-            let mut all = vec![0u8; most.max(0) as usize];
-            let mut size = all.len();
-            let mut ask = [libc::CTL_KERN, libc::KERN_PROCARGS2, id as libc::c_int];
-            if libc::sysctl(
-                ask.as_mut_ptr(),
-                3,
-                all.as_mut_ptr().cast(),
-                &mut size,
-                null_mut(),
-                0,
-            ) != 0
-            {
-                return None;
-            }
-            all.truncate(size);
-            all
-        };
-        let count = i32::from_ne_bytes(all.get(..4)?.try_into().ok()?).max(0) as usize;
-        let rest = &all[4..];
-        // The path of the program, then zeros up to the arguments.
-        let path = rest.iter().position(|b| *b == 0)?;
-        let mut at = path;
-        while rest.get(at) == Some(&0) {
-            at += 1;
-        }
-        let mut parts = rest[at..].split(|b| *b == 0);
-        for _ in 0..count {
-            parts.next()?;
-        }
-        Some(
-            parts
-                .take_while(|p| !p.is_empty())
-                .map(<[u8]>::to_vec)
-                .collect(),
-        )
-    }
-
-    #[cfg(target_os = "macos")]
-    pub fn all() -> Vec<Seen> {
-        // SAFETY: the buffer is as large as said, and only the part that was filled is read.
-        let ids = unsafe {
-            let count = libc::proc_listallpids(std::ptr::null_mut(), 0);
-            if count <= 0 {
-                return vec![];
-            }
-            // Room for programs that start meanwhile.
-            let mut ids = vec![0 as libc::pid_t; count as usize + 64];
-            let bytes = (ids.len() * size_of::<libc::pid_t>()) as libc::c_int;
-            let got = libc::proc_listallpids(ids.as_mut_ptr().cast(), bytes);
-            ids.truncate(got.max(0) as usize);
-            ids
-        };
-        ids.into_iter()
-            .filter(|id| *id > 0)
-            .filter_map(|id| one(id as u32))
-            .collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::choice::{List, Run, Seen, chosen, mark_of};
+    use super::choice::{Agent, Here, List, Run, Seen, chosen, mark_of};
 
     /// The data folder of this test: a disk and the number of a folder.
     const HERE: &str = "10.2a";
+    const BOOT: &str = "this-boot";
 
     fn seen(id: u32, group: u32, start: u64, mark: Option<&str>) -> Seen {
         Seen {
@@ -476,60 +409,94 @@ mod tests {
         }
     }
 
-    fn runs(ids: &[&str]) -> Vec<Run> {
-        ids.iter().map(|id| Run { id: (*id).into() }).collect()
+    fn run(id: &str, agents: &[(u32, u64)]) -> Run {
+        let agents = agents.iter().map(|(id, start)| Agent {
+            id: *id,
+            start: *start,
+        });
+        Run {
+            id: id.into(),
+            boot: BOOT.into(),
+            agents: agents.collect(),
+        }
+    }
+
+    fn here(mine: Option<&str>) -> Here<'_> {
+        Here {
+            place: HERE,
+            boot: BOOT,
+            me: 50,
+            mine,
+        }
+    }
+
+    fn ends_at(runs: &[Run], here: &Here, now: &[Seen]) -> Vec<u32> {
+        let look = |id| now.iter().find(|p| p.id == id).cloned();
+        let all = chosen(runs, here, look);
+        all.iter().map(|p| p.id).collect()
     }
 
     fn ends(runs: &[Run], now: &[Seen]) -> Vec<u32> {
-        chosen(runs, HERE, now, 50, None)
-            .iter()
-            .map(|p| p.id)
-            .collect()
+        ends_at(runs, &here(None), now)
     }
 
+    /// What an agent opened has its mark, and can be the user's own work by now.
     #[test]
-    fn only_programs_of_an_old_run_are_chosen() {
+    fn only_the_agent_itself_ends_and_never_what_it_opened() {
         let (old, new) = (mark_of("old", HERE), mark_of("new", HERE));
         let now = [
-            // The old agent, its child that lost the mark, and one that left the group with `setsid`.
             seen(100, 100, 1000, Some(&old)),
-            seen(101, 100, 1001, None),
+            // An editor in the group of the agent, a browser with `setsid`, and one that lost the mark.
+            seen(101, 100, 1001, Some(&old)),
             seen(200, 200, 1002, Some(&old)),
-            // This engine and what it started now.
+            seen(102, 100, 1003, None),
+            // This engine and the agent it started now.
             seen(50, 50, 5000, Some(&old)),
             seen(300, 300, 5001, Some(&new)),
             // The user's own Claude, and init.
             seen(400, 400, 10, None),
             seen(1, 1, 0, Some(&old)),
         ];
-        assert_eq!(ends(&runs(&["old"]), &now), [100, 101, 200]);
+        assert_eq!(ends(&[run("old", &[(100, 1000)])], &now), [100]);
+        // Also when a list names all of them: each has to fit by itself.
+        let all = [
+            (101, 1001),
+            (102, 1003),
+            (50, 5000),
+            (300, 5001),
+            (400, 10),
+            (1, 0),
+        ];
+        assert_eq!(ends(&[run("old", &all)], &now), Vec::<u32>::new());
+        assert_eq!(ends(&[run("old", &[])], &now), Vec::<u32>::new());
         assert_eq!(ends(&[], &now), Vec::<u32>::new());
     }
 
-    /// The ids of the old programs came back for others: nothing of a program but its own mark counts.
+    /// The number of the old agent went to another program, or the computer was started again since.
     #[test]
-    fn a_reused_id_is_left_alone() {
-        let now = [
-            seen(100, 100, 9000, None),
-            seen(101, 100, 9001, None),
-            seen(200, 200, 2000, Some("x")),
-        ];
-        assert_eq!(ends(&runs(&["old"]), &now), Vec::<u32>::new());
-    }
-
-    /// Marked, but only a member of a group that somebody else leads, as after `exec` into the user's own shell job.
-    #[test]
-    fn a_group_of_somebody_else_is_left_alone() {
+    fn a_reused_number_is_left_alone() {
         let old = mark_of("old", HERE);
-        let now = [
+        let runs = [run("old", &[(100, 1000)])];
+        for now in [
+            seen(100, 100, 9000, None),
             seen(100, 100, 1000, None),
-            seen(101, 100, 1001, Some(&old)),
-            seen(102, 100, 1002, None),
-        ];
-        assert_eq!(ends(&runs(&["old"]), &now), [101]);
-        // And nothing older than the one that leads.
-        let now = [seen(100, 100, 1000, Some(&old)), seen(90, 100, 999, None)];
-        assert_eq!(ends(&runs(&["old"]), &now), [100]);
+            // A browser that an agent of the same run opened.
+            seen(100, 100, 9000, Some(&old)),
+        ] {
+            assert_eq!(ends(&runs, &[now]), Vec::<u32>::new());
+        }
+        let same = [seen(100, 100, 1000, Some(&old))];
+        assert_eq!(ends(&runs, &same), [100]);
+        for boot in ["another-boot", ""] {
+            let mut runs = runs.clone();
+            runs[0].boot = boot.into();
+            assert_eq!(ends(&runs, &same), Vec::<u32>::new());
+            // Nor when the system doesn't say which start this is.
+            let here = Here { boot, ..here(None) };
+            if boot.is_empty() {
+                assert_eq!(ends_at(&runs, &here, &same), Vec::<u32>::new());
+            }
+        }
     }
 
     /// A second Savrion with another data folder runs. Its `started.json` was copied here with the rest of its folder,
@@ -537,35 +504,41 @@ mod tests {
     #[test]
     fn a_list_from_another_savrion_ends_nothing_of_it() {
         let other = mark_of("theirs", "10.2b");
-        let now = [
-            seen(100, 100, 1000, Some(&other)),
-            seen(101, 100, 1001, None),
-        ];
+        let now = [seen(100, 100, 1000, Some(&other))];
         for made_up in ["theirs", "theirs.10.2b", "", ".", "theirs.10"] {
-            assert_eq!(
-                ends(&runs(&[made_up]), &now),
-                Vec::<u32>::new(),
-                "{made_up}"
-            );
+            let runs = [run(made_up, &[(100, 1000)])];
+            assert_eq!(ends(&runs, &now), Vec::<u32>::new(), "{made_up}");
         }
-        assert_eq!(chosen(&runs(&["theirs"]), "10.2b", &now, 50, None).len(), 2);
+        let there = Here {
+            place: "10.2b",
+            ..here(None)
+        };
+        assert_eq!(
+            ends_at(&[run("theirs", &[(100, 1000)])], &there, &now),
+            [100]
+        );
     }
 
-    /// Savrion was opened again by a command of an agent, so its own window has the old mark.
+    /// Savrion was opened again by a command of an agent, which still works.
     #[test]
-    fn a_savrion_opened_by_an_old_program_does_not_end_itself() {
+    fn a_savrion_opened_by_an_old_agent_does_not_end_it() {
         let old = mark_of("old", HERE);
         let now = [seen(40, 40, 900, Some(&old)), seen(50, 50, 901, Some(&old))];
-        let runs = runs(&["old"]);
-        assert_eq!(chosen(&runs, HERE, &now, 50, Some(&old)), []);
-        assert_eq!(chosen(&runs, HERE, &now, 50, Some("another")).len(), 1);
+        let runs = [run("old", &[(40, 900)])];
+        assert_eq!(ends_at(&runs, &here(Some(&old)), &now), Vec::<u32>::new());
+        assert_eq!(ends_at(&runs, &here(Some("another")), &now), [40]);
     }
 
     #[test]
     fn the_list_reads_what_it_wrote_and_refuses_the_rest() {
-        let list = List { runs: runs(&["a"]) };
+        let list = List {
+            runs: vec![run("a", &[(7, 8)])],
+        };
         let text = serde_json::to_string(&list).unwrap();
-        assert_eq!(text, r#"{"runs":[{"id":"a"}]}"#);
+        assert_eq!(
+            text,
+            r#"{"runs":[{"id":"a","boot":"this-boot","agents":[{"id":7,"start":8}]}]}"#
+        );
         assert_eq!(serde_json::from_str::<List>(&text).unwrap(), list);
         for damaged in [
             "",
@@ -573,6 +546,7 @@ mod tests {
             r#"{"runs":[{"id":"#,
             "{}",
             r#"{"runs":[7]}"#,
+            r#"{"runs":[{"id":"a"}]}"#,
             "[]x",
         ] {
             assert!(
@@ -582,92 +556,126 @@ mod tests {
         }
     }
 
-    /// What an agent leaves after a crash, with real programs: this test, started again in other roles. Not `sh` and
-    /// `sleep`: macOS doesn't show the environment of its own programs.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    #[test]
+    /// A whole crash with real programs, all of them this test, started again in other roles: an engine starts an agent,
+    /// the agent opens an editor in its own group and a browser with `setsid`, and the engine is killed. The next engine
+    /// ends the agent and nothing else.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
     #[allow(
         clippy::zombie_processes,
         reason = "what is left on purpose is the test"
     )]
-    fn programs_of_a_crashed_engine_end_at_the_next_start() {
-        use super::unix::{VAR, all, end_old, one, place};
-        use std::process::{Child, Stdio};
+    async fn the_agent_of_a_crashed_engine_ends_at_the_next_start_and_the_users_programs_do_not() {
+        use super::linux::{VAR, end_old, one, place, read};
+        use std::process::Stdio;
         use std::time::{Duration, Instant};
         const ROLE: &str = "SAVRION_TEST_LEFTOVER_ROLE";
-        const NAME: &str = "leftovers::tests::programs_of_a_crashed_engine_end_at_the_next_start";
-        let again = |role: &str, mark: Option<&str>| -> Child {
-            let mut c = crate::job::command(std::env::current_exe().unwrap());
-            let c = c.as_std_mut();
+        const DATA: &str = "SAVRION_TEST_LEFTOVER_DATA";
+        const NAME: &str = "leftovers::tests::the_agent_of_a_crashed_engine_ends_at_the_next_start_and_the_users_programs_do_not";
+        let again = |mut c: tokio::process::Command, role: &str, data: &std::path::Path| {
             c.args([NAME, "--exact", "--nocapture", "--test-threads=1"])
                 .env(ROLE, role)
+                .env(DATA, data)
+                .kill_on_drop(false)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
-            if role != "agent" && role != "other" {
-                // In the group of the one that starts it, as what an agent starts.
-                std::os::unix::process::CommandExt::process_group(c, unsafe { libc::getpgrp() });
-            }
-            match mark {
-                Some(mark) => c.env(VAR, mark),
-                None => c.env_remove(VAR),
-            };
-            c.spawn().unwrap()
+            c
         };
-        let long = Duration::from_secs(60);
+        let me = std::env::current_exe().unwrap();
+        // As an agent starts a program: it knows nothing of Savrion, and passes on what it has.
+        let plain = || tokio::process::Command::new(&me);
+        let says = |data: &std::path::Path, role: &str| {
+            let new = data.join(format!("{role}.new"));
+            std::fs::write(&new, std::process::id().to_string()).unwrap();
+            std::fs::rename(new, data.join(role)).unwrap();
+        };
+        // None of them outlives the test for long, also when it fails.
+        let long = Duration::from_secs(40);
         if let Ok(role) = std::env::var(ROLE) {
-            let mine = std::env::var(VAR).ok();
+            let data = std::path::PathBuf::from(std::env::var_os(DATA).unwrap());
             match role.as_str() {
+                "engine" => {
+                    assert_eq!(super::start(&data), None);
+                    let child = again(crate::job::command(&me), "agent", &data)
+                        .spawn()
+                        .unwrap();
+                    super::agent(&child);
+                    // A check of the user is marked too, and isn't an agent.
+                    let _check = again(crate::job::command(&me), "check", &data)
+                        .spawn()
+                        .unwrap();
+                    says(&data, &role);
+                    std::thread::sleep(long);
+                }
                 "agent" => {
-                    again("sleeper", mine.as_deref());
-                    // It lost the mark, and is still in the group.
-                    again("sleeper", None);
-                    again("apart", mine.as_deref());
+                    let _editor = again(plain(), "editor", &data).spawn().unwrap();
+                    let _browser = again(plain(), "browser", &data).spawn().unwrap();
+                    says(&data, &role);
+                    std::thread::sleep(long);
                 }
-                "apart" => {
-                    // SAFETY: a plain call without pointers.
-                    assert!(unsafe { libc::setsid() } > 0);
-                    again("sleeper", mine.as_deref());
+                _ => {
+                    if role == "browser" {
+                        // SAFETY: a plain call without pointers.
+                        assert!(unsafe { libc::setsid() } > 0);
+                    }
+                    says(&data, &role);
+                    std::thread::sleep(long);
                 }
-                _ => {}
             }
-            std::thread::sleep(long);
             return;
         }
-        let (here, copy) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let (here, copy) = (place(here.path()).unwrap(), place(copy.path()).unwrap());
-        assert_ne!(here, copy);
-        let run = format!("test{:016x}", crate::random());
-        let mark = mark_of(&run, &here);
-        let mut agent = again("agent", Some(&mark));
-        // Not ours to end: a program without the mark, and one of a Savrion with another folder.
-        let mut other = again("other", None);
-        let theirs = mark_of(&run, &copy);
-        let mut second = again("other", Some(&theirs));
-        let group = agent.id();
-        let left = || {
-            let ours = |p: &Seen| p.mark.as_deref() == Some(mark.as_str()) || p.group == group;
-            all().into_iter().filter(ours).count()
-        };
+        let (data, copy) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut first = plain();
+        first.env_remove(VAR);
+        let mut engine = again(first, "engine", data.path()).spawn().unwrap();
+        let roles = ["engine", "agent", "check", "editor", "browser"];
         let until = Instant::now() + Duration::from_secs(20);
-        while left() < 5 && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(20));
+        while !roles.iter().all(|r| data.path().join(r).exists()) && Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        let before = left();
-        let runs = runs(&[&run]);
-        // Started from one of them: nothing ends.
-        let spared = end_old(&runs, &here, Some(&mark));
+        let id = |role: &str| -> u32 {
+            let said = std::fs::read_to_string(data.path().join(role));
+            said.unwrap_or_else(|e| panic!("{role}: {e}"))
+                .parse()
+                .unwrap()
+        };
+        let ids = roles.map(id);
+        let marked = ids.map(|id| one(id).and_then(|p| p.mark).is_some());
+        // As a crash: nothing of the engine runs after this.
+        engine.kill().await.unwrap();
+        let runs = read(data.path()).unwrap().runs;
+        let (here, there) = (place(data.path()).unwrap(), place(copy.path()).unwrap());
+        let mark = mark_of(&runs[0].id, &here);
+        let alive = || ids.map(|id| one(id).is_some());
+        // The same list in a copy of the folder, and an engine that the agent itself started.
+        let (copied, inside) = (
+            end_old(&runs, &there, None),
+            end_old(&runs, &here, Some(&mark)),
+        );
+        let before = alive();
         let ended = end_old(&runs, &here, None);
-        let _ = agent.wait();
-        let after = left();
-        let alive = [one(other.id()).is_some(), one(second.id()).is_some()];
-        for child in [&mut other, &mut second] {
-            let _ = child.kill();
-            let _ = child.wait();
+        let after = alive();
+        for id in ids {
+            // Only those that are still the ones of this test, by the mark of this very run.
+            if one(id).is_some_and(|p| p.mark.as_deref() == Some(&mark)) {
+                // SAFETY: a plain call without pointers.
+                unsafe { libc::kill(id as libc::pid_t, libc::SIGKILL) };
+            }
         }
-        assert_eq!(before, 5, "the agent, its two, the one apart and its own");
-        assert_eq!((spared, ended, after), (0, 5, 0));
-        assert_eq!(alive, [true, true]);
+        assert_eq!(runs.len(), 1);
+        assert_eq!(
+            runs[0].agents.iter().map(|a| a.id).collect::<Vec<_>>(),
+            [ids[1]]
+        );
+        assert_eq!(
+            marked,
+            [false, true, true, true, true],
+            "all have the mark, also the browser"
+        );
+        assert_eq!((copied, inside, ended), (0, 0, 1));
+        assert_eq!(before, [false, true, true, true, true]);
+        assert_eq!(after, [false, false, true, true, true]);
     }
 
     /// Windows: what an agent started ends when the engine is killed, by the job of the agent. What has no job goes on,

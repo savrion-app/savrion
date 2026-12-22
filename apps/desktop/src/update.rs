@@ -47,7 +47,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 const DAY: u64 = 86_400_000;
@@ -55,6 +55,41 @@ const DAY: u64 = 86_400_000;
 const HOUR: u64 = 3_600_000;
 /// How often it looks whether the window is away, before it goes on by itself. See `Source::every`.
 const AWAY: u32 = 10;
+/// In `update/`: one word from Windows setup, when it changed nothing.
+const REFUSED: &str = "refused.txt";
+/// How long after its start setup can refuse at once, such as for a folder it doesn't know. As long as Savrion looks that
+/// long, it needs no restart to say so.
+const EARLY: Duration = Duration::from_secs(if cfg!(windows) { 2 } else { 0 });
+
+/// The words of packaging/setup.nsi (`Tell` and `$Refused`), for behind "because".
+fn because(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "older" => "this computer has a newer version already",
+        "windows" => "it needs Windows 10 version 1809 or newer",
+        "busy" => "Savrion was still working",
+        "locked" => "another program was using Savrion’s files",
+        "files" => {
+            "the new files couldn’t be written. The disk may be full, or a virus scanner was using them"
+        }
+        "folder" => {
+            "Savrion’s folder has something in it that setup doesn’t know or that another program is using"
+        }
+        _ => return None,
+    })
+}
+
+/// Setup ended before Savrion did, so it changed nothing. Looks until `until`, and at least once.
+fn gave_up(mut ended: impl FnMut() -> bool, until: Instant) -> bool {
+    loop {
+        if ended() {
+            return true;
+        }
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct New {
@@ -386,10 +421,12 @@ impl Inner {
         }
     }
 
-    /// The version tried at the last start isn't the one that runs.
-    fn not_installed(&mut self, version: &str) {
+    /// The version tried at the last start isn't the one that runs. `why`: from [`because`], when setup said it.
+    fn not_installed(&mut self, version: &str, why: Option<&str>) {
+        // ui/src/updates.ts reads the reason between these words.
+        let why = why.map(|w| format!(", because {w}")).unwrap_or_default();
         let text = format!(
-            "Savrion {version} couldn’t be installed. You still have {}, and nothing changed.",
+            "Savrion {version} couldn’t be installed{why}. You still have {}, and nothing changed.",
             self.says.version
         );
         self.says.problem.fail(Kind::Install, text);
@@ -664,6 +701,7 @@ impl Updates {
     /// After a start: did the last one work, and is there one that was fetched before?
     fn first(&self, app: &AppHandle) {
         let found = self.source.as_ref().and_then(|s| self.on_disk(s));
+        let why = self.why_refused();
         self.say(app, |i| {
             let me = mine();
             if let Some(t) = i.kept.tried.clone() {
@@ -671,7 +709,7 @@ impl Updates {
                     (i.kept.done, i.kept.tried) = (Some(t.new), None);
                     self.save(i);
                 } else {
-                    i.not_installed(&t.new.version);
+                    i.not_installed(&t.new.version, why);
                 }
             }
             i.says.done = i.kept.done.clone();
@@ -689,6 +727,14 @@ impl Updates {
                 }
             }
         });
+    }
+
+    /// What setup left, once.
+    fn why_refused(&self) -> Option<&'static str> {
+        let file = self.folder.join(REFUSED);
+        let word = fs::read_to_string(&file).ok();
+        let _ = fs::remove_file(file);
+        because(word?.trim())
     }
 
     /// Everything but `state.json` can go.
@@ -932,6 +978,7 @@ impl Updates {
                 return;
             }
         };
+        let early = Instant::now() + EARLY;
         // Setup waits until this window is gone. The engine has the last word: something may have begun just now.
         let stop = ask(app, request.stop_call());
         if let Err(calm) = stopped(stop) {
@@ -940,6 +987,18 @@ impl Updates {
             self.say(app, |i| {
                 i.refused(request, calm);
                 self.save(i);
+            });
+            return;
+        }
+        // Setup already refused, so nobody would open Savrion again. This one goes on.
+        if gave_up(|| matches!(setup.try_wait(), Ok(Some(_))), early) {
+            let why = self.why_refused();
+            self.say(app, |i| {
+                (i.says.doing, i.says.calm) = (None, None);
+                // It stays the one that was tried, so Savrion doesn't try it again by itself today.
+                if let Some(t) = i.kept.tried.clone() {
+                    i.not_installed(&t.new.version, why);
+                }
             });
             return;
         }
@@ -1014,6 +1073,8 @@ impl Updates {
             },
         });
         self.save(&mut i);
+        // Of an earlier try.
+        let _ = fs::remove_file(self.folder.join(REFUSED));
         let started = start(&file, &folder, how);
         drop(held);
         started.map_err(|e| {
@@ -1695,7 +1756,7 @@ mod tests {
         assert_eq!(kind_of(&i), Some(Kind::Engine));
         let mut i = Inner::default();
         i.says.version = "0.1.0".into();
-        i.not_installed("0.2.0");
+        i.not_installed("0.2.0", None);
         assert_eq!(kind_of(&i), Some(Kind::Install));
         assert!(
             i.says
@@ -1704,6 +1765,64 @@ mod tests {
                 .unwrap()
                 .starts_with("Savrion 0.2.0 couldn’t be installed")
         );
+    }
+
+    #[test]
+    fn the_reason_of_setup_is_told_once() {
+        let data = tempfile::tempdir().unwrap();
+        let u = Updates::new(data.path());
+        assert_eq!(u.why_refused(), None);
+        fs::create_dir_all(&u.folder).unwrap();
+        let file = u.folder.join(REFUSED);
+        let told = |word: &str| {
+            fs::write(&file, word).unwrap();
+            let why = u.why_refused();
+            assert!(!file.exists());
+            assert_eq!(u.why_refused(), None);
+            why
+        };
+        // A word of a later setup, or anything else, is never shown.
+        assert_eq!(told("<b>hello</b>"), None);
+        let setup = include_str!("../../../packaging/setup.nsi");
+        let words = |before: &str| -> BTreeSet<&str> {
+            let after = setup.split(before).skip(1);
+            after.filter_map(|s| s.split('"').next()).collect()
+        };
+        let mut all = words("!insertmacro Tell \"");
+        all.extend(
+            words("StrCpy $Refused \"")
+                .iter()
+                .filter(|w| !w.contains('$')),
+        );
+        assert_eq!(all.len(), 6, "{all:?}");
+        for word in all {
+            let why = told(word).unwrap_or_else(|| panic!("setup says {word}"));
+            let mut i = Inner::default();
+            i.says.version = "0.1.1".into();
+            i.not_installed("0.2.0", Some(why));
+            assert_eq!(kind_of(&i), Some(Kind::Install));
+            assert_eq!(
+                i.says.problem.text().unwrap(),
+                format!(
+                    "Savrion 0.2.0 couldn’t be installed, because {why}. You still have 0.1.1, and nothing changed."
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_setup_that_ends_before_savrion_gave_up() {
+        let now = Instant::now();
+        let mut looks = 0;
+        let third = || {
+            looks += 1;
+            looks == 3
+        };
+        assert!(gave_up(third, now + Duration::from_secs(20)));
+        assert!(!gave_up(|| false, now + Duration::from_millis(120)));
+        assert!(now.elapsed() >= Duration::from_millis(120));
+        // Without time to wait it still looks once.
+        assert!(gave_up(|| true, now));
     }
 
     #[test]
@@ -1718,6 +1837,8 @@ mod tests {
         assert_eq!(kind(here.clone()), Some(Kind::Gone));
         let file = data.path().join("setup.exe");
         fs::write(&file, b"not a program").unwrap();
+        fs::create_dir_all(&u.folder).unwrap();
+        fs::write(u.folder.join(REFUSED), "busy").unwrap();
         let sum = here::sum_of(&mut File::open(&file).unwrap()).unwrap();
         let list = serde_json::json!({ "what": release::WHAT, "version": "9.0.0", "file": "setup.exe", "size": 13, "sha256": sum });
         let r: Release = serde_json::from_value(list).unwrap();
@@ -1729,6 +1850,7 @@ mod tests {
             let i = u.inner();
             assert!(i.ready.is_some() && i.kept.tried.is_none());
         }
+        assert_eq!(u.why_refused(), None, "of an earlier try");
         fs::write(&file, b"changed by someone").unwrap();
         assert_eq!(kind(here), Some(Kind::Changed));
         assert!(u.inner().ready.is_none());

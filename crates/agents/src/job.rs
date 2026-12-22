@@ -9,7 +9,7 @@ use tokio::process::{Child, Command};
 /// opens a terminal on the screen for every program it starts. Their children share the hidden console.
 ///
 /// On Linux and macOS it leads a process group of its own, with all it starts: that is its [`Job`]. It also gets the mark
-/// by which the next engine finds what is left of it after a crash (`leftovers.rs`).
+/// by which the next engine knows an agent that is left after a crash (`leftovers.rs`).
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     let mut c = command_apart(program);
     crate::leftovers::mark(&mut c);

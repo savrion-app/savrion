@@ -42,11 +42,17 @@ pub use ai_review::*;
 mod branches;
 pub use branches::*;
 
+mod by_hand;
+pub use by_hand::*;
+
 mod folder;
 pub use folder::*;
 
 mod github;
 pub use github::*;
+
+mod search;
+pub use search::*;
 
 mod setup;
 pub use setup::*;
@@ -94,6 +100,9 @@ pub use files::*;
 
 mod calm;
 pub use calm::*;
+
+mod connect;
+pub use connect::*;
 
 // ---------- what exists
 
@@ -414,7 +423,7 @@ pub struct Given { pub answers: Vec<String>, pub text: Option<String> }
 
 types! {
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
-pub enum StepKind { Read, Edit, Command, Web, Tool, Plan, Picture, /** The page in the browser tab. `file` is its picture. */ Page }
+pub enum StepKind { Read, Edit, Command, Web, Tool, Plan, Picture, /** The page in the browser tab. `file` is its picture. */ Page, /** A picture or speech with a connection of the user. It costs money. */ Make }
 
 pub struct Step {
     pub id: Id, pub kind: StepKind,
@@ -554,6 +563,13 @@ pub enum Body {
     #[serde(rename = "goes.on")] WentOn {},
     /// After `task.commit`.
     #[serde(rename = "commit.done")] Committed { commit: String, branch: String, message: String, lines: Lines },
+
+    /// A picture or speech, made with a connection of the user. It comes when the request begins, and once more with the same
+    /// `id` when the thing is there or didn't come, also after its turn. The newest one counts.
+    /// `about`: the words that it is made from. `file`: a whole path among our own files. None with a `trouble`: it didn't
+    /// come. None without one: it's on its way, as long as `connect.making` says so.
+    /// `size`: width and height, as asked and then as it is. `from`: the picture that it changes.
+    #[serde(rename = "made")] Made { id: Id, kind: MadeKind, about: String, service: ConnectService, file: Option<String>, trouble: Option<String>, size: Option<[u32; 2]>, shape: Option<String>, from: Option<String>, voice: Option<String>, cost: MadeCost },
 
     /// Our own words about this task, such as what its copy can't hold. Never the agent's.
     #[serde(rename = "note")] Note { text: String },
@@ -810,6 +826,29 @@ pub enum Call {
     #[serde(rename = "task.tree")] TaskTree { task: Id, folder: String },
     /// The window doesn't show this folder anymore, nor any inside it.
     #[serde(rename = "task.tree.close")] TaskTreeClose { task: Id, folder: String },
+    /// A text file, to change it. Unlike `task.read` never through a link. The reply is `TextFile`. An error says why this one
+    /// can't be changed here: it has secrets, isn't text, is read-only, or has signs that a save would lose.
+    #[serde(rename = "task.text")] TaskText { task: Id, path: String },
+    /// Saves a text file in one step: a crash leaves the old one or the new one. `state`: what the window knows is in the file;
+    /// None: it knows that there is no file. The reply is `Written`, or `Differs` when that isn't so anymore, and then nothing
+    /// changed. To save over it all the same, ask again with the state in that reply.
+    #[serde(rename = "task.write")] TaskWrite { task: Id, path: String, text: String, form: TextForm, state: Option<String> },
+    /// Makes an empty file or a folder, with the folders around it that aren't there yet. An error when something has that name.
+    #[serde(rename = "task.make")] TaskMake { task: Id, path: String, folder: bool },
+    /// Gives a file or folder another name or place, never in the place of something else.
+    #[serde(rename = "task.rename")] TaskRename { task: Id, from: String, to: String },
+    /// Puts files and folders in the Recycle Bin. `forever`: deletes them at once instead, only after a clear question. The
+    /// reply is `Removed`.
+    #[serde(rename = "task.remove")] TaskRemove { task: Id, paths: Vec<String>, #[serde(default)] forever: bool },
+    /// Takes them out of the Recycle Bin again, by `Binned::back`. The reply is `Removed` with what is back in `gone`.
+    #[serde(rename = "task.remove.undo")] TaskRemoveUndo { task: Id, back: Vec<Id> },
+    /// Looks for text in all files where the task works, without what Git ignores, files that aren't text and files with
+    /// secrets. The reply is `Done` at once. What is found comes to this window as `Change::Search` with this `id`, which
+    /// the window makes up, and the last one has `end`. A window has one search: a new one ends the last.
+    /// `exact`: capitals count. `word`: only whole words.
+    #[serde(rename = "task.search")] TaskSearch { task: Id, id: Id, text: String, #[serde(default)] exact: bool, #[serde(default)] word: bool },
+    /// Ends the search of this window. Its last `Change::Search` never comes.
+    #[serde(rename = "task.search.stop")] TaskSearchStop {},
 
     /// A terminal for the user in the task's copy, with the user's own shell (PowerShell, else cmd). It runs without a
     /// sandbox, like checks: only the user types in it, and the agent never sees it. It ends with the task. The reply
@@ -1094,6 +1133,29 @@ pub enum Call {
     #[serde(rename = "brought.read")] BroughtRead { project: Id },
     /// The user's answer, for these ids: yes or no. Refused when something in the project changed since `stamp`.
     #[serde(rename = "brought.answer")] BroughtAnswer { project: Id, stamp: String, yes: Vec<String>, no: Vec<String> },
+    /// The services the user connected. The reply is `Connections`, as for all of these but the choices.
+    #[serde(rename = "connect.read")] ConnectRead {},
+    /// Tries the key without spending anything, and keeps it in the store of the system. Takes the place of an older one.
+    #[serde(rename = "connect.add")] ConnectAdd { service: ConnectService, #[ts(type = "string")] key: ConnectKey },
+    #[serde(rename = "connect.check")] ConnectCheck { service: ConnectService },
+    /// Takes the key out of the store of the system.
+    #[serde(rename = "connect.remove")] ConnectRemove { service: ConnectService },
+    /// What can be chosen there. The reply is `ConnectChoices`.
+    #[serde(rename = "connect.choices")] ConnectChoices { service: ConnectService, what: ConnectWhat },
+    /// The voice, or the model for pictures.
+    #[serde(rename = "connect.choose")] ConnectChoose { service: ConnectService, choice: ConnectChoice },
+    /// The models of OpenRouter that stand in the menu of the agents that can use them.
+    #[serde(rename = "connect.models")] ConnectModels { ids: Vec<String> },
+    /// None: without one.
+    #[serde(rename = "connect.limit")] ConnectLimit { service: ConnectService, limit: Option<SpendLimit> },
+    /// Which service makes pictures, when more can.
+    #[serde(rename = "connect.pictures")] ConnectPictures { service: ConnectService },
+    /// Whether this one, the `id` of a `made`, is still on its way. The reply is `Making`, as for `connect.stop`.
+    #[serde(rename = "connect.making")] ConnectMaking { id: Id },
+    /// Stops only this one.
+    #[serde(rename = "connect.stop")] ConnectStop { id: Id },
+    /// The user wants one that didn't come once more. It takes the place of the old one in the chat.
+    #[serde(rename = "connect.again")] ConnectAgain { task: Id, id: Id },
     /// Ends the engine at once, for Quit and for an update. An error when a task works or is being merged, and then the
     /// engine goes on. Open windows don't count.
     #[serde(rename = "engine.stop")] EngineStop {},
@@ -1158,6 +1220,12 @@ pub enum Reply {
     Computers { computers: Computers },
     ComputerFolders { folders: ComputerFolders },
     Tree { folder: String, entries: Vec<TreeEntry> },
+    TextFile { file: TextFile },
+    Written { state: String },
+    /// Something else changed the file. `now` None: it's gone.
+    Differs { now: Option<TextFile> },
+    /// `no_bin`: nothing happened to these, because this place has no Recycle Bin or they don't fit in it.
+    Removed { gone: Vec<Binned>, no_bin: Vec<String>, left: Vec<LeftAlone> },
     /// `fresh`: the names are as they are now. Otherwise they are read again at this moment: ask once more a little later.
     Found { hits: Vec<Hit>, fresh: bool },
     Term { term: TermInfo },
@@ -1191,6 +1259,10 @@ pub enum Reply {
     Brings { brought: Brought },
     PluginPlan { plan: PlugPlan },
     SkillPlan { plan: SkillPlan },
+    Connections { connections: Connections },
+    ConnectChoices { choices: Vec<ConnectChoice> },
+    /// `draft`: how it looks so far, a file among our own that goes when the picture is there. Only some services send one.
+    Making { going: bool, draft: Option<String> },
     /// How many chats and projects are new in the list.
     Brought { chats: u32, projects: u32 },
     /// `fresh`: every chat was looked through. Otherwise that still goes on: ask once more a little later.
@@ -1251,6 +1323,8 @@ pub enum Change {
     TaskFiles { task: Id, files: Vec<FileChange>, state: String },
     /// What is in a folder that the window asked for with `task.tree`, after it changed.
     Tree { task: Id, folder: String, entries: Vec<TreeEntry> },
+    /// What `task.search` found since the last one, sorted by path.
+    Search { id: Id, files: Vec<SearchFile>, end: Option<SearchEnd> },
     Term { term: TermInfo }, TermGone { id: Id },
     Skills { list: SkillList },
     /// Git came, went or is too old. None: it's fine.

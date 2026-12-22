@@ -13,5 +13,6 @@
 .ai-f.done > p, .ai-f.done .ai-h b { color: var(--d) }
 .ai-text { margin: 0 0 var(--sp-2); padding: var(--sp-2) 10px; border-radius: var(--rd-1); background: var(--r); max-height: 40vh; overflow: auto; user-select: text; overflow-wrap: anywhere }
 .ai-who { min-width: 240rem; max-width: 320rem }
-.checks-s > .ai-r { flex: 1 0 100%; margin: 0; max-height: 34vh; overflow: auto }
+/* A small window: only the list scrolls. Something that scrolls around the button would cut off its menu. */
+.ai-s { flex: none; padding: 0 var(--sp-3) } .ai-s > .ai-r { margin: 0 } .ai-s .ai-l { max-height: 28vh; overflow: auto }
 @media (forced-colors: active) { .ai-f { outline: 1px solid CanvasText } }

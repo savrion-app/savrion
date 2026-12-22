@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 /// More than this isn't text that anyone reads here, and it would only make the window slow.
-const LARGEST: u64 = 10 * 1024 * 1024;
+pub const LARGEST: u64 = 10 * 1024 * 1024;
 
 /// The text of a file in the copy. Never of anything else, and never a file with secrets.
 pub fn read_text(copy: &Path, path: &str) -> Result<String, Problem> {
@@ -264,6 +264,32 @@ pub fn keep_for(data: &Path, task: &Id, name: &str, text: &str) -> Result<PathBu
         .map_err(|e| problem("Savrion can't save a file.", Some(e.to_string())))?;
     belongs(data, task, &[file.to_string_lossy().into_owned()]);
     Ok(file)
+}
+
+/// What a service made for a task: a picture or speech, looked at already. Its agent may read it, and it goes with the task.
+pub fn keep_made(data: &Path, task: &Id, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    let file = keep_bytes(data, name, bytes)?;
+    belongs(data, task, &[file.to_string_lossy().into_owned()]);
+    Ok(file)
+}
+
+/// Such a file that nobody needs anymore. Only that one, and the folder that was made for it.
+pub fn drop_made(file: &Path) {
+    let _ = fs::remove_file(file);
+    if let Some(dir) = file.parent()
+        && fs::remove_dir(dir).is_ok()
+    {
+        let _ = fs::remove_file(dir.with_extension("task"));
+    }
+}
+
+/// The folder and the name of such a file of this task, for the user to save it somewhere else.
+pub fn made(data: &Path, task: &Id, file: &str) -> Option<(PathBuf, String)> {
+    let (dir, name) = (
+        own_folder(data, Path::new(file))?,
+        Path::new(file).file_name()?,
+    );
+    is_given(data, task, file).then(|| (dir, name.to_string_lossy().into_owned()))
 }
 
 /// What the page in the browser tab looked like after a step of the agent. `file` is where the step says that it is, and it

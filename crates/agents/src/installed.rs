@@ -25,10 +25,16 @@ pub fn only_script() -> bool {
 
 fn old_script(places: &Places) -> bool {
     let its = "@anthropic-ai/claude-code/cli.js";
+    let there = |script: &Path| computer::allowed(script) && script.is_file();
     let npm = places.folders.iter().map(|f| f.join("node_modules"));
     npm.chain(places.packages.iter().cloned())
-        .map(|p| p.join(its))
-        .any(|script| computer::allowed(&script) && script.is_file())
+        .any(|p| there(&p.join(its)))
+        // pnpm and Yarn can keep their packages anywhere, but the `.cmd` says where.
+        || cfg!(windows)
+            && places.folders.iter().any(|f| {
+                let script = |f: &Path| (f.ends_with(its) && there(f)).then(|| f.to_path_buf());
+                named(&f.join("claude.cmd"), 0, &script).is_some()
+            })
 }
 
 /// Where installers put their commands, besides what a terminal has in PATH.
@@ -65,7 +71,11 @@ fn places(path: Vec<PathBuf>, var: impl Fn(&str) -> Option<PathBuf>) -> Places {
         ],
     );
     add("folders", &var("ProgramFiles"), &["WinGet/Links"]);
-    add("folders", &var("PNPM_HOME"), &["", "bin"]);
+    // pnpm: commands in its home up to version 10, and in `bin` in there since 11. https://pnpm.io/settings/other
+    let data = var("XDG_DATA_HOME");
+    let mut pnpm = vec![var("PNPM_HOME"), data.as_ref().map(|d| d.join("pnpm"))];
+    add("folders", &pnpm[0], &["", "bin"]);
+    add("folders", &pnpm[1], &["", "bin"]);
     add("folders", &var("BUN_INSTALL"), &["bin"]);
     add("folders", &var("SCOOP"), &["shims"]);
     if !cfg!(windows) {
@@ -74,8 +84,37 @@ fn places(path: Vec<PathBuf>, var: impl Fn(&str) -> Option<PathBuf>) -> Places {
         add(
             "folders",
             &home,
-            &["Library/pnpm", ".local/share/pnpm", ".volta/bin"],
+            &[
+                "Library/pnpm",
+                "Library/pnpm/bin",
+                ".local/share/pnpm",
+                ".local/share/pnpm/bin",
+                ".volta/bin",
+            ],
         );
+    }
+    if cfg!(windows) {
+        pnpm.push(local.as_ref().map(|l| l.join("pnpm")));
+    } else {
+        let at = |rest| home.as_ref().map(|h: &PathBuf| h.join(rest));
+        pnpm.extend([at("Library/pnpm"), at(".local/share/pnpm")]);
+    }
+    // Yarn 1: commands in `bin` of its prefix, which can be any folder. Its packages are always here, each with its command
+    // in `.bin`. https://classic.yarnpkg.com/en/docs/cli/global
+    add("folders", &var("PREFIX"), &["bin"]);
+    let yarn = if cfg!(windows) {
+        vec![local.as_ref().map(|l| l.join("Yarn/Data/global"))]
+    } else {
+        vec![
+            data.as_ref().map(|d| d.join("yarn/global")),
+            home.as_ref().map(|h| h.join(".config/yarn/global")),
+            // Of root, after `sudo yarn global add`.
+            Some("/usr/local/share/.config/yarn/global".into()),
+        ]
+    };
+    for global in &yarn {
+        add("folders", global, &["node_modules/.bin"]);
+        add("packages", global, &["node_modules"]);
     }
     // npm with a folder of its own (`npm config set prefix`) only shows in PATH, and so does nvm.
     let volta = var("VOLTA_HOME").or_else(|| local.as_ref().map(|l| l.join("Volta")));
@@ -89,14 +128,36 @@ fn places(path: Vec<PathBuf>, var: impl Fn(&str) -> Option<PathBuf>) -> Places {
         );
         add("packages", &volta, &[&windows, &others]);
     }
-    add("packages", &local, &["Yarn/Data/global/node_modules"]);
     add("packages", &home, &[".bun/install/global/node_modules"]);
     add(
         "packages",
         &var("BUN_INSTALL"),
         &["install/global/node_modules"],
     );
+    packages.extend(pnpm.iter().flatten().flat_map(|p| pnpm_packages(p)));
     Places { folders, packages }
+}
+
+/// The `node_modules` of pnpm for the whole computer, those of its newest version first: `global/5/node_modules` up to
+/// version 10, and `global/v11/<one for each installed group>/node_modules` since 11.
+fn pnpm_packages(home: &Path) -> Vec<PathBuf> {
+    let inside = |folder: &Path| -> Vec<PathBuf> {
+        let all = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        all.map(|f| f.path()).collect()
+    };
+    let version = |f: &Path| -> Option<u32> {
+        let name = f.file_name()?.to_str()?;
+        name.strip_prefix('v').unwrap_or(name).parse().ok()
+    };
+    let mut all: Vec<(u32, PathBuf)> = inside(&home.join("global"))
+        .into_iter()
+        .filter_map(|f| Some((version(&f)?, f)))
+        .collect();
+    all.sort_by_key(|(version, _)| std::cmp::Reverse(*version));
+    all.into_iter()
+        .flat_map(|(version, f)| if version < 11 { vec![f] } else { inside(&f) })
+        .map(|f| f.join("node_modules"))
+        .collect()
 }
 
 fn look(places: &Places, kind: AgentKind) -> Option<PathBuf> {
@@ -116,7 +177,7 @@ fn look(places: &Places, kind: AgentKind) -> Option<PathBuf> {
             return Some(direct);
         }
         if cfg!(windows)
-            && let Some(real) = behind(&folder.join(format!("{name}.cmd")), &exe, package, 0)
+            && let Some(real) = behind(&folder.join(format!("{name}.cmd")), &exe, package)
         {
             return Some(real);
         }
@@ -129,9 +190,26 @@ fn look(places: &Places, kind: AgentKind) -> Option<PathBuf> {
     })
 }
 
-/// What a `.cmd` of an installer starts. They differ, but each names the file between quotes, from the folder of the
-/// `.cmd` itself: `"%~dp0\global\5\node_modules\@openai\codex\bin\codex.js" %*`.
-fn behind(cmd: &Path, exe: &str, package: &str, deep: u8) -> Option<PathBuf> {
+/// The program that a `.cmd` of an installer starts.
+fn behind(cmd: &Path, exe: &str, package: &str) -> Option<PathBuf> {
+    named(cmd, 0, &|f| {
+        // From the package itself, because `bin` can hold a text that only says how to install it.
+        let its = Path::new(package);
+        let top = f.ancestors().find(|a| a.ends_with(its));
+        match top {
+            Some(top) => in_package(top, exe),
+            None => {
+                let name = f.file_name()?.to_string_lossy().to_lowercase();
+                (name == *exe && is_program(f)).then(|| f.to_path_buf())
+            }
+        }
+    })
+}
+
+/// The first of the files that a `.cmd` of an installer names of which `take` makes something. They differ, but each names
+/// the file between quotes, from the folder of the `.cmd` itself:
+/// `"%~dp0\global\5\node_modules\@openai\codex\bin\codex.js" %*`. Only read, nothing in it runs.
+fn named(cmd: &Path, deep: u8, take: &dyn Fn(&Path) -> Option<PathBuf>) -> Option<PathBuf> {
     if deep > 3 || !computer::allowed(cmd) || std::fs::metadata(cmd).ok()?.len() > 64 << 10 {
         return None;
     }
@@ -149,18 +227,12 @@ fn behind(cmd: &Path, exe: &str, package: &str, deep: u8) -> Option<PathBuf> {
         whole.then(|| std::path::absolute(path).ok()).flatten()
     };
     // Every second part is between quotes.
-    let named = text.lines().flat_map(|l| l.split('"').skip(1).step_by(2));
-    named.filter_map(file).find_map(|f| {
+    let quoted = text.lines().flat_map(|l| l.split('"').skip(1).step_by(2));
+    quoted.filter_map(file).find_map(|f| {
         let name = f.file_name()?.to_string_lossy().to_lowercase();
-        if name.ends_with(".cmd") && f != cmd {
-            return behind(&f, exe, package, deep + 1);
-        }
-        // From the package itself, because `bin` can hold a text that only says how to install it.
-        let its = Path::new(package);
-        let top = f.ancestors().find(|a| a.ends_with(its));
-        match top {
-            Some(top) => in_package(top, exe),
-            None => (name == *exe && is_program(&f)).then_some(f),
+        match name.ends_with(".cmd") && f != cmd {
+            true => named(&f, deep + 1, take),
+            false => take(&f),
         }
     })
 }
@@ -282,27 +354,40 @@ mod tests {
             to
         }
 
+        /// One that may be started, also where a file needs permission for that.
+        fn program(&self, file: &str) -> PathBuf {
+            let to = self.put(file, "MZ");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            to
+        }
+
         /// As on a computer where only this folder is in PATH.
-        fn find(&self, kind: AgentKind, path: &[&str]) -> Option<PathBuf> {
+        fn places(&self, path: &[&str]) -> Places {
             let top = self.0.path();
             let var = |name: &str| match name {
                 "USERPROFILE" | "HOME" => Some(top.to_path_buf()),
                 "APPDATA" => Some(top.join("roaming")),
                 "LOCALAPPDATA" => Some(top.join("local")),
                 "ProgramFiles" => Some(top.join("programs")),
+                "XDG_DATA_HOME" => Some(top.join("data")),
+                "PREFIX" => Some(top.join("prefix")),
                 _ => None,
             };
-            let path = path.iter().map(|p| top.join(p)).collect();
-            let found = look(&places(path, var), kind)?;
+            places(path.iter().map(|p| top.join(p)).collect(), var)
+        }
+
+        fn find(&self, kind: AgentKind, path: &[&str]) -> Option<PathBuf> {
+            let found = look(&self.places(path), kind)?;
             Some(std::fs::canonicalize(found).unwrap())
         }
 
         #[cfg(windows)]
         fn old_script(&self) -> bool {
-            let top = self.0.path();
-            old_script(&places(vec![], |name| {
-                (name == "APPDATA").then(|| top.join("roaming"))
-            }))
+            old_script(&self.places(&[]))
         }
 
         #[cfg(windows)]
@@ -350,6 +435,95 @@ mod tests {
         );
         assert_eq!(h.find(Claude, &[]), None);
         assert!(h.old_script());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_old_claude_from_pnpm_or_yarn_is_told_apart_from_none() {
+        let its = "node_modules/@anthropic-ai/claude-code/cli.js";
+        for (shim, top) in [
+            // pnpm up to 10, one with `global-dir` elsewhere, and 11.
+            ("local/pnpm/claude.cmd", "local/pnpm/global/5"),
+            ("local/pnpm/claude.cmd", "elsewhere/5"),
+            ("local/pnpm/bin/claude.cmd", "local/pnpm/global/v11/1a2b"),
+            ("data/pnpm/claude.cmd", "data/pnpm/global/5"),
+            ("local/Yarn/bin/claude.cmd", "local/Yarn/Data/global"),
+            ("prefix/bin/claude.cmd", "local/Yarn/Data/global"),
+        ] {
+            let h = home();
+            assert!(!h.old_script());
+            let script = h.put(&format!("{top}/{its}"), "#!/usr/bin/env node");
+            let up = "..\\".repeat(shim.matches('/').count());
+            let named = format!("{top}/{its}").replace('/', "\\");
+            h.put(shim, &format!("@node \"%~dp0\\{up}{named}\" %*\r\n"));
+            assert_eq!(h.find(Claude, &[]), None, "{shim}");
+            assert!(h.old_script(), "{shim} to {top}");
+            // A launcher of something that is gone is no installation.
+            std::fs::remove_file(script).unwrap();
+            assert!(!h.old_script(), "{shim} to nothing");
+        }
+    }
+
+    /// Where the documentation of pnpm and Yarn 1 says that commands go, on this system.
+    #[test]
+    fn the_folders_of_pnpm_and_yarn() {
+        let (pnpm, name) = if cfg!(windows) {
+            ("local/pnpm", "claude.exe")
+        } else if cfg!(target_os = "macos") {
+            ("Library/pnpm", "claude")
+        } else {
+            (".local/share/pnpm", "claude")
+        };
+        let yarn = if cfg!(windows) {
+            "local/Yarn/Data"
+        } else {
+            ".config/yarn"
+        };
+        for place in [
+            pnpm,
+            &format!("{pnpm}/bin"),
+            "data/pnpm",
+            "data/pnpm/bin",
+            ".yarn/bin",
+            &format!("{yarn}/global/node_modules/.bin"),
+        ] {
+            let h = home();
+            let exe = h.program(&format!("{place}/{name}"));
+            let real = std::fs::canonicalize(exe).unwrap();
+            assert_eq!(h.find(Claude, &[]), Some(real), "{place}");
+        }
+    }
+
+    /// With another folder for commands (`global-bin-dir`, `yarn config set prefix`) only the package itself is found.
+    #[test]
+    fn the_packages_of_pnpm_and_yarn_without_their_commands() {
+        let name = if cfg!(windows) {
+            "claude.exe"
+        } else {
+            "claude"
+        };
+        let its = format!("node_modules/@anthropic-ai/claude-code/bin/{name}");
+        let h = home();
+        // Each next one comes before those that are there already.
+        for top in [
+            "data/pnpm/global/4",
+            "data/pnpm/global/5",
+            "data/pnpm/global/10",
+            "data/pnpm/global/v11/1a2b",
+        ] {
+            let exe = h.program(&format!("{top}/{its}"));
+            let real = std::fs::canonicalize(exe).unwrap();
+            assert_eq!(h.find(Claude, &[]), Some(real), "{top}");
+        }
+        let yarn = if cfg!(windows) {
+            "local/Yarn/Data/global"
+        } else {
+            "data/yarn/global"
+        };
+        let h = home();
+        let exe = h.program(&format!("{yarn}/{its}"));
+        let real = std::fs::canonicalize(exe).unwrap();
+        assert_eq!(h.find(Claude, &[]), Some(real));
     }
 
     #[cfg(windows)]

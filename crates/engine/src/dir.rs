@@ -20,17 +20,29 @@ pub struct Entry {
 /// A real folder of the copy, open. `folder` from the top with `/`, exactly as the names are on disk. None for anything
 /// else: outside, through a link (also one that stays inside), in `.git`, a short name, a file, or gone.
 pub fn open(copy: &Path, folder: &str) -> Option<File> {
+    opened(copy, folder, false)
+}
+
+/// The same, and on Windows nobody can rename or delete it, or a folder around it, as long as it's open. So a path that
+/// begins with it leads there.
+pub fn hold(copy: &Path, folder: &str) -> Option<File> {
+    opened(copy, folder, true)
+}
+
+fn opened(copy: &Path, folder: &str, hold: bool) -> Option<File> {
     let path = match folder {
         "" => copy.to_path_buf(),
         f if agents::place(copy, f) == Place::Inside => copy.join(f),
         _ => return None,
     };
     #[cfg(windows)]
-    let dir = open_folder(&path).ok()?;
+    let dir = open_folder(&path, hold).ok()?;
     #[cfg(windows)]
     if !dir.metadata().ok()?.is_dir() {
         return None;
     }
+    #[cfg(unix)]
+    let _ = hold;
     #[cfg(unix)]
     let dir = open_folder(&path, folder.is_empty()).ok()?;
     let (real, top) = (real_path(&dir, &path).ok()?, copy.canonicalize().ok()?);
@@ -49,13 +61,14 @@ pub fn changed(dir: &File) -> Option<SystemTime> {
 }
 
 #[cfg(windows)]
-fn open_folder(path: &Path) -> Result<File> {
+fn open_folder(path: &Path, hold: bool) -> Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Storage::FileSystem::*;
+    // The agent can still rename and delete it, unless it's held.
+    let goes = if hold { 0 } else { FILE_SHARE_DELETE };
     File::options()
         .access_mode(FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE)
-        // The agent can still rename and delete it.
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | goes)
         // The second one: a link is opened itself, and never what it leads to.
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
         .open(path)

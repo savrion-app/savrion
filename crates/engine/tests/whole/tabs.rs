@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use tokio::time::sleep;
 
 /// A finished task, and its copy.
-async fn ready(p: &Place, w: &mut Window) -> (Id, PathBuf) {
+pub async fn ready(p: &Place, w: &mut Window) -> (Id, PathBuf) {
     let project = w.add_project(&p.project()).await;
     let task = w.start_task(&project, "fix it", Setting::AskMe).await;
     w.allow_all(&task, TaskState::Ready).await;

@@ -20,10 +20,13 @@ pub enum Heard {
     Text(String, Vec<u8>),
     /// With the exit code, when there is one.
     Ended(String, Option<i32>),
-    /// Not of a terminal: the agent uses the page in the browser tab.
+    /// Not of a terminal: the agent uses a tool of ours, with its name and what it gets.
     Page(
+        String,
         serde_json::Value,
         tokio::sync::oneshot::Sender<serde_json::Value>,
+        /// Told when it was allowed and begins.
+        std::sync::Arc<tokio::sync::Notify>,
     ),
 }
 

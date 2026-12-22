@@ -1,0 +1,13 @@
+/* A file that you change. It looks like the same file when you only read it (`.lines`). */
+.ed { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column }
+.ed-t { flex: 1; min-height: 0; min-width: 0; display: flex } .ed-t[hidden] { display: none }
+.ed .cm-editor { flex: 1; min-width: 0; height: 100%; background: none; color: inherit; outline: none }
+.ed .cm-scroller { font: var(--fw-1) var(--fs-1)/var(--row) var(--mono); overflow: auto; padding-bottom: var(--sp-6) }
+.ed .cm-content { padding: 0; caret-color: var(--t) } .ed .cm-line { padding: 0 var(--sp-5) 0 4rem; direction: ltr; unicode-bidi: isolate-override }
+.ed .cm-gutters { background: var(--bg); color: var(--d); border: 0 } .ed .cm-lineNumbers .cm-gutterElement { min-width: 54rem; padding: 0 10rem 0 0; text-align: right; font-variant-numeric: tabular-nums }
+.ed .cm-activeLine { background: color-mix(in srgb, var(--h) 45%, transparent) } .ed .cm-activeLineGutter { background: none; color: var(--t) }
+.ed .cm-cursor { border-left: 1.5px solid var(--t) } .ed .cm-editor .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .ed .cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--sel) } .ed .cm-specialChar { color: var(--red) }
+.ed-c { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; flex: none; margin: 0 10px var(--sp-2); padding: 10px 12px; border-radius: var(--rd-2); background: var(--qa); font-size: var(--fs-2) } .ed-c > .i { flex: none; color: var(--amf) } .ed-c p { flex: 1 1 200rem; min-width: 0; color: var(--s) } .ed-c b { color: var(--t); font-weight: var(--fw-2) } .ed-a { display: flex; flex-wrap: wrap; gap: 6px }
+.ed-w { flex: none; padding: 0 var(--sp-4) var(--sp-2); font-size: var(--fs-1); color: var(--s) } .ed-l { padding: 0 var(--sp-4) var(--sp-2); font-size: var(--fs-1); color: var(--s) }
+.ed > .finder { top: 6rem }
+@media (forced-colors: active) { .ed-c { outline: 1px solid CanvasText } .ed .cm-selectionBackground { background: Highlight !important } }

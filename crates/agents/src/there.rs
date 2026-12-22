@@ -148,6 +148,7 @@ fn dial(way: &Way, name: &str, program: Option<&Path>) -> Result<Line, (Why, Pro
         )
     };
     let mut child = c.spawn().map_err(failed)?;
+    crate::leftovers::agent(&child);
     let job = Arc::new(Job::new(&child).map_err(failed)?);
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let (Some(stdin), Some(stdout), Some(mut stderr)) = pipes else {

@@ -14,16 +14,19 @@ mod auto;
 mod awake;
 mod back;
 mod backup;
+mod bin;
 mod branch;
 mod branches;
 mod bring;
 #[cfg(test)]
 mod busy;
+mod by_hand;
 mod calm;
 mod caps;
 mod checks;
 mod clashes;
 mod commands;
+mod connect;
 mod dir;
 mod engine;
 mod errand;
@@ -60,6 +63,7 @@ mod recover;
 mod resets;
 mod rules;
 mod schedule_clock;
+mod search;
 mod setup;
 mod spot;
 mod stands;
@@ -67,6 +71,7 @@ mod stop;
 mod subagents;
 mod task;
 mod terms;
+mod text;
 mod time;
 mod tree;
 mod turns;
@@ -96,6 +101,10 @@ fn main() {
     // Started by ourselves, for one file. First of all, so that nothing of it can end up in the log.
     if std::env::args().nth(1).as_deref() == Some(look::READ) {
         look::read_one();
+    }
+    // Started by an agent, as the tool server that passes on to the engine that works. It has a secret, so nothing is logged.
+    if std::env::args().nth(1).as_deref() == Some(agents::bridge::ARGUMENT) {
+        return agents::bridge::pass_on();
     }
     let data = place::data();
     let log = data.join("engine.log");
@@ -202,8 +211,10 @@ fn run(data: &Path) -> Result<(), String> {
         eprintln!("The engine is already running.");
         return Ok(());
     }
-    // `agents::leftovers::start` isn't called yet. On Linux a browser or editor that an agent opened carries the mark too,
-    // so after a crash it would end with unsaved work in it. First it has to know those apart.
+    // An agent of an engine that crashed can still write in a project. Only with the lock: then that engine is gone.
+    if let Some(said) = agents::leftovers::start(data) {
+        note(data, &said);
+    }
     // A marker that a power cut damaged, when the data says clearly which format it has. Before the backup copies it.
     if let Some(said) = format::repair(data, format::FORMAT, env!("CARGO_PKG_VERSION"))? {
         note(data, &said);
