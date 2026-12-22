@@ -1,6 +1,7 @@
 import { askedFor } from './plain'
 import type { LeftAlone, CheckKind, Event, Question, SetupEnd, SetupWhat, Step, TodoItem } from './protocol'
 import type { Mine } from './store'
+import type { Wait } from './queue'
 export { asText, noteOf, readRun } from './rows-read'
 
 /// Pictures from an agent or a tool, as whole paths among Savrion's own files. `why`: that some aren't shown.
@@ -19,7 +20,7 @@ export type ReadyItem = { id: string; what: SetupWhat; title: string; state: 'ru
 export type Ready = { k: 'ready'; key: string; items: ReadyItem[]; at: string }
 export type Row =
   | Ready
-  | { k: 'me'; key: string; id: string; text: string; files: string[]; at: string; commit: string | null; /** It couldn't be sent: it stands here until it is. */ unsent?: Mine }
+  | { k: 'me'; key: string; id: string; text: string; files: string[]; at: string; commit: string | null; /** Its event. Only what the agent has read has one. */ seq?: number; /** It couldn't be sent: it stands here until it is. */ unsent?: Mine; /** The agent hasn't read it yet (queue.tsx). */ waits?: Wait }
   | Work
   | { k: 'say'; key: string; text: string; live: boolean }
   | { k: 'line'; key: string; /** A part that can come back: the id in `task.kept`. */ kept?: string; /** The chat that this one came from. */ from?: string; icon: 'place' | 'commit' | 'yes' | 'no' | 'fold' | 'set' | 'merge' | 'undo' | 'fail' | 'what' | 'note'; soft: string; text: string; at: string; raw?: string; /** What an Undo left or a move didn't bring, opened under the line. */ left?: LeftAlone[]; /** An Undo of files, which can be taken back, and the moment of the Undo before it. */ undone?: boolean; after?: string; /** What was moved away before a command deleted it. */ away?: string[]; /** The question it answers, and what you chose. */ q?: string; chose?: string; /** The agent decided it, because you weren’t there. */ alone?: boolean; /** Words about a plan: `code` in them is shown as code. */ code?: boolean }
@@ -42,6 +43,9 @@ export class Rows {
   /// Why the last turn stopped, in the engine's words. Null when you pressed Stop.
   stopped: string | null = null
   wait: { attempt: number; next: string | null } | null = null
+  /// Your messages that the agent has read, and the names of the ones that stood in the chat before that, so that a bubble stays the same one.
+  got = new Set<string>()
+  keys?: Map<string, string>
   /// It sums up the older messages now, which can take minutes.
   sums = false
   /// When the turn that goes on now began. Empty once it ended.
@@ -145,7 +149,8 @@ export class Rows {
         break
       case 'message.user': {
         this.close(e.at, 'done')
-        const me: Row = { k: 'me', key: 'm' + key, id: e.data.id, text: e.data.text, files: e.data.files, at: e.at, commit: this.commit }
+        this.got.add(e.data.id)
+        const me: Row = { k: 'me', key: this.keys?.get(e.data.id) ?? 'm' + key, seq: e.seq, id: e.data.id, text: e.data.text, files: e.data.files, at: e.at, commit: this.commit }
         // The first one is only read once the copy is ready, but that was all for this message, so it stands above it.
         const first = this.list.some((r) => r.k === 'me') ? -1 : this.list.findIndex((r) => r.k === 'ready')
         if (first < 0) this.list.push(me); else this.list.splice(first, 0, me)
@@ -338,7 +343,7 @@ export class Rows {
   private own(e: Event) {
     if (e.type === 'helper.started') {
       this.close(e.at, 'done'); this.turnFrom = e.at
-      if (e.data.asked) { this.list.push({ k: 'me', key: 'm:' + e.seq, id: e.data.id, text: e.data.asked, files: [], at: e.at, commit: null }); this.segAt = this.list.length }
+      if (e.data.asked) { this.list.push({ k: 'me', key: 'm:' + e.seq, seq: e.seq, id: e.data.id, text: e.data.asked, files: [], at: e.at, commit: null }); this.segAt = this.list.length }
     } else if (e.type === 'helper.done') {
       const end = e.data.end ?? (e.data.ok ? 'done' : 'stopped')
       this.close(e.at, end)

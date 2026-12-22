@@ -14,7 +14,7 @@ export function rowAt(chat: Chat, seq: number): { row: number; open: string | nu
     if (e.type !== 'message.user' && !id) continue
     for (let i = list.length - 1; i >= 0; i--) {
       const r = list[i]
-      if (r.key === (id ?? 'm:' + e.seq)) return { row: i, open: null, note: null }
+      if (id ? r.key === id : r.k === 'me' && r.seq === e.seq) return { row: i, open: null, note: null }
       if (id && r.k === 'work' && r.items.some((x) => x.k === 'note' && x.id === id)) return { row: i, open: r.run ? r.key + 'e' : r.key, note: id }
     }
   }
