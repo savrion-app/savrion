@@ -153,6 +153,8 @@
   .ov:not(.gh) .ov-in { --meta: 36rem } .ov:not(.gh) .ov-task .ov-meta .pm { display: none }
   .ov:not(.gh) .ov-task > .ov-more .b > .i { display: block } .ov:not(.gh) .ov-task > .ov-more .ov-al { display: none } .ov:not(.gh) .ov-task > .ov-more .b.has { width: 28px; padding: 0; justify-content: center }
 }
+/* In a very narrow window too, where the words would push the row wider than the window. */
+@container ov (max-width: 430rem) { .ov:not(.gh) .ov-task > .ov-more .b > .i { display: block } .ov:not(.gh) .ov-task > .ov-more .ov-al { display: none } .ov:not(.gh) .ov-task > .ov-more .b.has { width: 28px; padding: 0; justify-content: center } }
 /* The row's buttons come in from the right, one after the other, quickly: you see where they came from, nothing waits. */
 .ov-task > .ov-more > .b { transition: opacity var(--dur-1) var(--ease), translate var(--dur-2) var(--ease), background-color var(--dur-1), color var(--dur-1) }
 .ov-task:not(:hover, :has(:focus-visible)) > .ov-more:not(:focus-within, :has([aria-expanded=true]), .stay) > .b { opacity: 0; translate: 6px 0 }

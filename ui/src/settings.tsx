@@ -293,7 +293,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
         <Find label="Search settings" hint="Search settings" q={q} set={setQ} done={() => { if (f) set('over', null) }} />
         <nav className="side-l" aria-label="Pages">{listed.map((x) => {
           const on = !hit && (x.page === page || x.page === up || (x.page === 'look' && look)), n = family(x).reduce((k, y) => k + hits(y), 0)
-          return <button key={x.page} type="button" className={cx('nav', x.gap && 'gap-t', on && 'on', hit && (n ? 'hits' : 'none-of'))} aria-current={on ? (x.page === up ? 'true' : 'page') : undefined} onClick={() => to(x.page)}>{x.icon}<span>{x.t}</span>{n > 0 && <small>{n}</small>}</button>
+          return <button key={x.page} type="button" title={x.t} className={cx('nav', x.gap && 'gap-t', on && 'on', hit && (n ? 'hits' : 'none-of'))} aria-current={on ? (x.page === up ? 'true' : 'page') : undefined} onClick={() => to(x.page)}>{x.icon}<span>{x.t}</span>{n > 0 && <small>{n}</small>}</button>
         })}
           <div className="nav-h">Projects</div>
           {!work.length && <button type="button" className="nav quiet" title="A folder with files you want to work on" onClick={() => void addProject().then((x) => x && to('project', x.id))}><Icon n="folder" z={18} /><span>Open a folder</span></button>}
