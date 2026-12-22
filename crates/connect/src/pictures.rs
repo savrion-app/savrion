@@ -134,7 +134,7 @@ pub async fn draw(
     };
     if !is_model(model) {
         return Err(Trouble::Here(
-            "Choose another model for pictures in Settings, Connections.".into(),
+            "Choose another model for pictures under Plugins.".into(),
         ));
     }
     let from = match &how.from {
@@ -197,7 +197,10 @@ async fn open_router(
 ) -> Result<Value, Trouble> {
     let all = known(line).await?;
     let gone = || {
-        Trouble::Here("OpenRouter doesn’t have this picture model anymore. Choose another one in Settings, Connections.".into())
+        Trouble::Here(
+            "OpenRouter doesn’t have this picture model anymore. Choose another one under Plugins."
+                .into(),
+        )
     };
     let m = all.iter().find(|m| m["id"] == model).ok_or_else(gone)?;
     let p = &m["supported_parameters"];
@@ -223,7 +226,8 @@ async fn open_router(
     }
     if let Some(url) = from {
         if references(p).1 == 0 {
-            let text = "This picture model can only make new pictures. Choose another one in Settings, Connections.";
+            let text =
+                "This picture model can only make new pictures. Choose another one under Plugins.";
             return Err(Trouble::Here(text.into()));
         }
         body["input_references"] = json!([{ "type": "image_url", "image_url": { "url": url } }]);

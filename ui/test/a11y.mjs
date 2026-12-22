@@ -26,6 +26,7 @@ const rclick = async (p, q, text = '') => {
   await there(p, '[role=menu]', 'menu')
 }
 const menu = () => '[role=menu], [role=listbox], [role=dialog]'
+const appOf = async (p, name) => { await must(p, '.side-plugins', ''); await there(p, '.sv'); await must(p, `[data-service=${name}] .pl-open`, ''); await there(p, '.pl-det') }
 const settingsPage = async (p, name) => { await must(p, '.side-b .nav', 'Settings'); await there(p, '.set-page'); if (name) { await must(p, '.side-l .nav', name); await wait(500) } }
 const side = async (p, name, sel) => { await must(p, '.side > .nav, .side-b .nav', name); await there(p, sel, name); await wait(300) }
 const recovered = async (p) => {
@@ -116,9 +117,10 @@ const screens = [
   ['Toast undo', '?full&still', async (p) => { await rclick(p, '.nav.task', 'Faster photo'); await must(p, '[role=menu] .mi', 'Archive'); await there(p, '.toast, [role=status] .b, .toasts *', 'toast'); await wait(300) }],
   ['Toast refused', '?full&still&refuse', async (p) => { await task(p, 'Where do we round'); await p.run(() => document.querySelector('.box textarea')?.focus()); await p.type('Round down instead'); await p.key('Enter'); await wait(1200) }],
   // Settings, the agents list
-  ['Settings, Connections', '?full&still', (p) => settingsPage(p, 'Connections')],
-  ['Settings, Connections, a key', '?full&still', async (p) => { await settingsPage(p, 'Connections'); await there(p, '.cn-r'); await must(p, '.cn-r .b', 'Add'); await there(p, '.cn-k input') }],
-  ['Settings, Connections, open', '?full&still&connected', async (p) => { await settingsPage(p, 'Connections'); await there(p, '.cn-r'); await must(p, '[data-service=openrouter] .cn-l'); await there(p, '.cn-o'); await must(p, '.cn-o .drop > .b', '8 models'); await there(p, '.cn-pl .mi') }],
+  ['Plugins, an app with a key', '?full&still&connected&noprice', async (p) => { await appOf(p, 'openrouter') }],
+  ['Plugins, a key', '?full&still', async (p) => { await must(p, '.side-plugins', ''); await there(p, '.sv'); await must(p, '.sv > .b', 'Add'); await there(p, '.cn-k input') }],
+  ['Plugins, models of an app', '?full&still&connected', async (p) => { await appOf(p, 'openrouter'); await must(p, '.pl-det .drop > .b', '8 models'); await there(p, '.cn-pl .mi') }],
+  ['Plugins, an app in trouble', '?full&still&connecttrouble', async (p) => { await must(p, '.side-plugins', ''); await there(p, '.sv') }],
   ['Settings agents, 35 presets', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await until(p, () => [...document.querySelectorAll('.set-page button')].some((b) => b.offsetParent && b.innerText.trim().startsWith('Add an agent')), 'the Add an agent button'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await wait(300) }],
   ['Settings agents, picked a preset', '?full&still', async (p) => { await settingsPage(p, 'Agents'); await until(p, () => [...document.querySelectorAll('.set-page button')].some((b) => b.offsetParent && b.innerText.trim().startsWith('Add an agent')), 'the Add an agent button'); await must(p, '.set-page button', 'Add an agent'); await there(p, '.agent-presets'); await must(p, '.agent-presets .b', 'Gemini'); await wait(300) }],
   ['Settings agents, trouble', '?full&still&noopencode&ownbad', (p) => settingsPage(p, 'Agents')],

@@ -24,7 +24,7 @@ import { asKeys, fonts, keyList, refused, sameKeys, type Shortcut as Short, shor
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
 import { planNow, usageTitle, useUsageNow } from './usage'
-import { isLight, narrow, say, type SetPage as Page, set, themes, useLayer, useUi } from './ui'
+import { go as goTo, isLight, narrow, say, type SetPage as Page, set, themes, useLayer, useUi } from './ui'
 
 // The other pages come in files of their own, read as soon as the settings open.
 const Models = part(() => import('./set-models').then((m) => m.Models)), Rules = part(() => import('./set-rules').then((m) => m.Rules)), Usage = part(() => import('./set-usage').then((m) => m.Usage))
@@ -37,7 +37,6 @@ const Computers = part(() => import('./set-computers').then((m) => m.Computers))
 const Accounts = part(() => import('./set-accounts').then((m) => m.Accounts))
 const PayRow = part(() => import('./pays').then((m) => m.PayRow))
 const More = part(() => import('./set-agents').then((m) => m.More))
-const Connections = part(() => import('./set-connections').then((m) => m.Connections))
 const RuleRow = part(() => import('./set-rules').then((m) => m.RuleRow))
 
 // ---------- what can be set
@@ -211,15 +210,15 @@ function Agents() {
 // Local line icons for the settings sidebar. Models, usage and resources are from Lucide.
 const lines = { heart: '<path d="M12 21C9 18 2 14 2 8.5a5 5 0 0 1 10-1 5 5 0 0 1 10 1C22 14 15 18 12 21Z"/>', models: '<path d="m12 14 4-4"/><path d="M3.340 19a10 10 0 1 1 17.320 0"/>', usage: '<path d="M5 21v-6M12 21V3M19 21V9"/>', resources: '<rect width="16" height="16" x="4" y="4" rx="4"/><rect width="6" height="6" x="9" y="9" rx="2"/><path d="M9 1.500V4M15 1.500V4M9 20v2.500M15 20v2.500M1.500 9H4M1.500 15H4M20 9h2.500M20 15h2.500"/>' }
 const Line18 = ({ n }: { n: keyof typeof lines }) => <svg aria-hidden className="i" width="18rem" height="18rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={lineOf(18)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: lines[n] }} />
-/// A line between groups, as in the design. `finds`: what a page has, for the search, with other names for it.
-type Nav = { page: Page; t: string; icon: ReactNode; gap?: boolean; finds?: [string, string][] }
+/// A line between groups, as in the design. `finds`: what a page has, for the search, with other names for it, and which of the plugins it is.
+type Nav = { page: Page; t: string; icon: ReactNode; gap?: boolean; finds?: [string, string, string?][] }
 const nav: Nav[] = [
   { page: 'general', t: 'General', icon: <Icon n="settings" z={18} />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Go on with work after a restart', 'continue resume crash update restart by itself again'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program'], ['Enter while an agent works', 'send message queue steer line up wait after step until done default'], ['Copies of the code', 'worktree disk space drive free storage folder size']] },
   { page: 'look', t: 'Appearance', icon: <PaletteIcon /> }, { page: 'keys', t: 'Shortcuts', icon: <Icon n="keyboard" z={18} /> },
   { page: 'agents', t: 'Agents', icon: <Icon n="bot" z={18} />, gap: true },
   { page: 'computers', t: 'Computers', icon: <Icon n="monitor" z={18} />, finds: [['Other computers where tasks can run', 'ssh remote server machine host wsl linux ubuntu mac cloud add a computer key']] },
-  { page: 'plugins', t: 'Plugins', icon: <Icon n="blocks" z={18} />, finds: [['Skills, MCP servers and plugins of your agents', 'mcp server skill plugin extension connector tools slash command add install switch off']] },
-  { page: 'connections', t: 'Connections', icon: <Icon n="plug" />, finds: [['Pictures and voice for every agent', 'image generation make images openai openrouter elevenlabs api key speech text to speech tts service add'], ['Models of OpenRouter', 'openrouter api key models']] },
+  { page: 'plugins', t: 'Plugins', icon: <Icon n="blocks" z={18} />, finds: [['Apps, skills and plugins of your agents', 'mcp servers server skill plugin extension connector connections tools slash command add install switch off'],
+    ['Pictures with OpenAI', 'connections image generation make images openai api key service add limit', 'service:openai'], ['Pictures and models of OpenRouter', 'connections image generation make images openrouter api key models service add limit', 'service:openrouter'], ['Reading aloud with ElevenLabs', 'connections voice elevenlabs api key speech text to speech tts service add limit', 'service:elevenlabs']] },
   { page: 'models', t: 'Models', icon: <Line18 n="models" />, finds: [['What new tasks start with', 'default model effort new tasks start opus gpt sonnet low medium high max subagent'], ['How each model does in your projects', 'models compare best winner opus gpt sonnet merged checks quality score']] },
   { page: 'allowed', t: 'Permissions', icon: <Icon n="shield-check" z={18} />, finds: [['How much an agent may decide', 'full access automatic ask me plan first mode setting approvals yolo default new tasks'], ['What runs without asking', 'always allow allowed commands permission remove sites edits']] },
   { page: 'rules', t: 'Rules', icon: <Icon n="list-checks" z={18} />, finds: [['Rules for every agent', 'instructions custom prompt always never language memory'], ['CLAUDE.md and AGENTS.md of your projects', 'claude.md agents.md project files instructions read']] },
@@ -227,12 +226,15 @@ const nav: Nav[] = [
   { page: 'resources', t: 'Resources', icon: <Line18 n="resources" />, finds: [['What each task takes of this computer', 'memory ram cpu processor disk space slow sleep performance'], ['Kept after a delete', 'deleted files put back restore recover bin trash kept rescued full']] },
   { page: 'privacy', t: 'Privacy', icon: <Icon n="lock" z={18} />, finds: [['What leaves this computer', 'privacy data sent tracking telemetry anthropic openai crash'], ['What is kept here', 'chats storage size folder delete history files export'], ['What is kept out of chats', 'env secrets passwords keys tokens hidden']] },
   { page: 'old', t: 'Bring chats over', icon: <Icon n="history" z={18} />, finds: [['Projects and chats of Claude Code and Codex', 'import old chats sessions history migrate t3 code move other app']] },
-  { page: 'support', t: 'Support', icon: <Line18 n="heart" />, finds: [['Support Savrion', 'donate donation sponsor github help contribute'], ['Report a problem', 'bug issue crash feedback broken'], ['Ask a question', 'discussions community forum help'], ['Read the guide', 'docs documentation faq manual how'], ['Copy the versions', 'version about system info diagnostics build']] },
+  { page: 'support', t: 'Support', icon: <Line18 n="heart" />,
+    finds: [['Report a problem', 'bug issue crash feedback broken'], ['Ask a question', 'discussions community forum help'],
+      ['Support Savrion', 'donate donation sponsor github help contribute'],
+      ['Read the guide', 'docs documentation faq manual how'], ['Copy the versions', 'version about system info diagnostics build']] },
 ]
 /// For Search: every page and what it has, with other words for it.
-export const settingsIndex = (): { page: Page; t: string; where: string; words: string }[] => [
-  ...nav.map((x) => ({ page: x.page, t: x.t, where: x.t, words: (x.finds ?? []).map((y) => y.join(' ')).join(' ') })),
-  ...nav.flatMap((x) => (x.finds ?? []).map(([t, words]) => ({ page: x.page, t, where: x.t, words }))),
+export const settingsIndex = (): { page: Page; t: string; where: string; words: string; plug?: string }[] => [
+  ...nav.map((x) => ({ page: x.page, t: x.t, where: x.t, words: (x.finds ?? []).map((y) => y.slice(0, 2).join(' ')).join(' ') })),
+  ...nav.flatMap((x) => (x.finds ?? []).map(([t, words, plug]) => ({ page: x.page, t, where: x.t, words, plug }))),
   ...rows(settings).map((r) => ({ page: r.page, t: r.t, where: r.page === 'look' ? 'Appearance' : 'Text and layout', words: `${r.group} ${r.hint ?? ''} ${r.words}` })),
 ]
 type Open = (p: Page, project?: Id) => void
@@ -260,7 +262,7 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
       () => { if (active) setHasSounds(false) })
     return () => { active = false }
   }, [searching])
-  const finds = (x: Nav) => (x.finds ?? []).filter((y) => (hasSounds || y[0] !== 'Notification sounds') && [x.t, ...y].some((z) => z.toLowerCase().includes(f)))
+  const finds = (x: Nav) => (x.finds ?? []).filter((y) => (hasSounds || y[0] !== 'Notification sounds') && [x.t, y[0], y[1]].some((z) => z.toLowerCase().includes(f)))
   const hits = (x: Nav) => (!hit ? 0 : x.page === 'look' ? hit.look.length : x.page === 'keys' ? hit.keys.length : x.page === 'agents' ? hit.agents.length : finds(x).length + (x.page === 'rules' ? hit.rules.length : 0))
   const sum = hit ? nav.reduce((n, x) => n + hits(x), hit.projects.length) : 0
   const title = hit ? (sum ? `${count(sum, 'setting')} with “${q.trim()}”` : 'Settings') : page === 'layout' ? 'Appearance' : page === 'project' ? (p ? shownName(p.name) : 'Project') : `${nav.find((x) => x.page === page)!.t}${page === 'rules' && p ? ` for ${shownName(p.name)}` : ''}`
@@ -296,10 +298,10 @@ export function Settings({ page, project, open, leave }: { page: Page; project?:
           {hit.keys.length > 0 && <Block t="Shortcuts" act={go('keys')}>{hit.keys.map((x) => <Shortcut key={x.id} s={x} q={q.trim()} />)}</Block>}
           {hit.agents.length > 0 && <Block t="Agents" act={go('agents')}>{hit.agents.map((a) => <Agent key={a.kind} a={a} q={q.trim()} />)}</Block>}
           {hit.rules.length > 0 && <Block t="Rules" act={go('rules')}><Suspense fallback={null}>{hit.rules.map((r) => <RuleRow key={r.id} r={r} q={q.trim()} />)}</Suspense></Block>}
-          {nav.filter((x) => finds(x).length).map((x) => <Block key={x.page} t={x.t}>{finds(x).map(([t]) => <button key={t} type="button" className="ln to" onClick={() => to(x.page)}><span className="ln-t"><b><Found t={t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
+          {nav.filter((x) => finds(x).length).map((x) => <Block key={x.page} t={x.t}>{finds(x).map(([t, , plug]) => <button key={t} type="button" className="ln to" onClick={() => (plug ? goTo({ at: 'plugins', item: plug }) : to(x.page))}><span className="ln-t"><b><Found t={t} q={q.trim()} /></b></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>)}
           {hit.projects.length > 0 && <Block t="Projects">{hit.projects.map((x) => <button key={x.id} type="button" className="ln to" onClick={() => to('project', x.id)}><span className="ln-t"><b><Found t={shownName(x.name)} q={q.trim()} /></b><span><Found t={shownName(x.folder)} q={q.trim()} /></span></span><Icon n="chevron-right" z={14} className="dim" /></button>)}</Block>}
           {!sum && <Empty k="low" live t={`Nothing found for “${q.trim()}”`} help="Try another word, such as “dark” or “font”." act={<B h={30} icon="x" onClick={() => setQ('')}>Clear the search</B>} />}
-        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'computers' ? <Computers /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'connections' ? <Connections /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
+        </div> : page === 'look' ? <Look /> : page === 'layout' ? <Layout /> : page === 'keys' ? <Keys /> : <Suspense fallback={<div className="set-in"><p className="dim" role="status">Loading settings…</p></div>}>{page === 'agents' ? <Agents /> : page === 'computers' ? <Computers /> : page === 'general' ? <General /> : page === 'models' ? <Models /> : page === 'allowed' ? <Allowed /> : page === 'rules' ? <Rules key={project} project={project} /> : page === 'usage' ? <Usage /> : page === 'resources' ? <Resources /> : page === 'privacy' ? <Privacy /> : page === 'old' ? <OldPage /> : page === 'support' ? <Support /> : <Project key={project} id={project ?? ''} rules={() => to('rules', project)} leave={() => to('look')} />}</Suspense>}
       </section></div>
     </main>
     {s.sidebar === 'right' && side}

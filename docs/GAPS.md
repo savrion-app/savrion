@@ -241,7 +241,7 @@ Agents can't change Savrion's own files, such as the list of what may run withou
 - Sign-in tests simulate the agent's login flow. Opening a browser, entering a code and completing login with a live account are unverified.
 - Use the agent’s own tools to sign out and manage credentials.
 
-## Connections
+## Connections (apps with a key of your own)
 
 - Nothing here was tried with a real key. The shapes of the answers come from the official descriptions of 21 December 2026.
 - On Windows every program that runs as you can ask Credential Manager for a key. That is how Windows works. Only a separate Windows account shuts them out.

@@ -7,10 +7,10 @@ import { ask, sTask, useSignal, world } from './store'
 import type { Brought, BroughtItem, Id, Problem } from './types'
 import { act, say } from './ui'
 
-/// The skills and tool servers that a project brings along. Nothing of them runs until you say yes, and one that changes asks again.
+/// The skills and apps (MCP servers) that a project brings along. Nothing of them runs until you say yes, and one that changes asks again.
 
 const open = (b: Brought) => b.items.filter((i) => i.state === 'asks' || i.state === 'changed')
-const kinds = (l: BroughtItem[]) => { const v = l.filter((i) => i.kind === 'server').length, s = l.length - v; return [s && count(s, 'skill'), v && count(v, 'tool server')].filter(Boolean).join(' and ') }
+const kinds = (l: BroughtItem[]) => { const v = l.filter((i) => i.kind === 'server').length, s = l.length - v; return [s && count(s, 'skill'), v && count(v, 'app')].filter(Boolean).join(' and ') }
 const read = (project: Id) => ask({ cmd: 'brought.read', args: { project } }).then((r) => (r.is === 'brings' ? r.brought : null))
 
 /// `all`: also what was answered before, for the page of the plugins.
@@ -29,10 +29,10 @@ export function BroughtWindow({ project, all, close }: { project: Id; all?: bool
   }
   const title = `What ${name} brings along`, turn = (id: string) => setOut((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
   return <Dialog label={title} close={() => close(false)} className="fold-d bro"><h2>{title}</h2>
-    <p>Whoever made this project made these too. A skill tells an agent what to do, and a tool server is a program that runs on this computer with your rights. Nothing of them is used until you say yes. When one changes, you’re asked about that one again.{list.some((i) => i.kind === 'server' && !/^https?:/.test(i.runs[0] ?? '')) && ' Of a tool server that covers how it starts and the files named there, not other files that those load.'}</p>
+    <p>Whoever made this project made these too. A skill tells an agent what to do, and an app is a program that runs on this computer with your rights. Nothing of them is used until you say yes. When one changes, you’re asked about that one again.{list.some((i) => i.kind === 'server' && !/^https?:/.test(i.runs[0] ?? '')) && ' Of an app that covers how it starts and the files named there, not other files that those load.'}</p>
     {b && !list.length && <p>There is nothing to answer now.</p>}
     <ul className="bro-l">{list.map((i) => <li key={i.id}><label><input type="checkbox" checked={!i.no && !out.has(i.id)} disabled={!!i.no} onChange={() => turn(i.id)} />
-      <span><b dir="auto">{shownName(i.name)}</b><em>{i.kind === 'server' ? 'Tool server' : 'Skill'}{i.state === 'changed' && ', changed since your yes'}</em>{i.about && <small dir="auto">{shownName(i.about)}</small>}</span>{i.agents.map((a) => <AgentLogo key={a} a={a} z={16} />)}</label>
+      <span><b dir="auto">{shownName(i.name)}</b><em>{i.kind === 'server' ? 'App' : 'Skill'}{i.state === 'changed' && ', changed since your yes'}</em>{i.about && <small dir="auto">{shownName(i.about)}</small>}</span>{i.agents.map((a) => <AgentLogo key={a} a={a} z={16} />)}</label>
       {i.runs.length > 0 && <><p>{i.kind === 'server' ? 'Starts with the agent:' : 'Runs this by itself when it’s used:'}</p><pre tabIndex={0} dir="ltr">{i.runs.map((r) => shown(r)).join('\n')}</pre></>}
       {i.files.length > 0 && <p>Comes with {i.files.slice(0, 12).map(shownName).join(', ')}{i.files.length > 12 && ` and ${i.files.length - 12} more`}</p>}
       {i.no && <p>{i.no}</p>}</li>)}</ul>

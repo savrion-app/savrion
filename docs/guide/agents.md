@@ -133,10 +133,12 @@ For a manual entry, use one line. If the program name is ambiguous, put the full
 - **Usage.** Savrion’s token and spending limits don’t cover these agents. Check usage with your provider. Multiple accounts in Savrion are available for Claude Code and Codex only.
 - **Messages.** A follow-up normally waits for the current turn to finish. If an agent fails to respond, stop the task and check the agent’s own setup before retrying.
 
-## MCP servers, plugins and skills
+## Apps, plugins and skills
 
-Open **Plugins** in the sidebar to see what Claude Code and Codex can use, in one list with tabs for **MCP servers**, **Plugins** and **Skills**. Each row shows which agents have it and a switch. Select a row for its page, with the connection, the last check and a switch for each agent where the agent supports it. Items that need a sign-in or fail to start appear first, with the step that helps.
+Open **Plugins** in the sidebar to see everything your agents can use, in one list with tabs for **Apps**, **Plugins** and **Skills**. An app is a program or a website that gives an agent more tools. Most are MCP servers, and searching for “MCP” finds them. Each row shows which agents have it and a switch. Select a row for its page, with the connection, the last check and a switch for each agent where the agent supports it. Items that need a sign-in or fail to start appear first, with the step that helps.
 
-To add an MCP server, choose **Add from a link** and paste its address or command. Savrion shows what it will add before anything runs. Choose **Yes, add it** only if you trust it.
+To add an app, choose **Add from a link** and paste its address or command. Savrion shows what it will add before anything runs. Choose **Yes, add it** only if you trust it.
+
+**OpenAI**, **OpenRouter** and **ElevenLabs** are apps with a key of your own, for pictures, more models and reading aloud. Choose **Add** and paste your key. The service bills you, not Savrion. The page of each one shows what you used, and lets you set a limit.
 
 [First task](start.md) · [Common questions](faq.md) · [Known limitations](../GAPS.md#agents-through-acp)

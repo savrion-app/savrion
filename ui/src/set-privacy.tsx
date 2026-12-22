@@ -20,7 +20,7 @@ export function Privacy() {
       {here.has('claude') && <Line r={{ t: 'Claude', ui: <span className="val">to Anthropic</span> }} />}
       {here.has('codex') && <Line r={{ t: 'Codex', ui: <span className="val">to OpenAI</span> }} />}
       {w.agents.filter((a) => a.acp && a.version !== null).map((a) => <Line key={a.kind} r={{ t: agentName(a.kind), ui: <span className="val">to the company of its model</span> }} />)}
-      {own.length > 0 && <Line r={{ t: 'Connections', note: 'What you have a picture or speech made from, and chats with a model of OpenRouter', ui: <span className="val">to {own.join(', ')}</span> }} />}
+      {own.length > 0 && <Line r={{ t: 'Apps with your own key', note: 'What you have a picture or speech made from, and chats with a model of OpenRouter', ui: <span className="val">to {own.join(', ')}</span> }} />}
       <Line r={{ t: 'Commands that agents run', hint: 'They can connect to anything, such as a package store', ui: <span className="val">wherever they connect to</span> }} />
       <Line r={{ t: 'Git, when you clone or push', hint: 'With your own sign-in', ui: <span className="val">to your own host</span> }} />
       {looks && <Line r={{ t: 'Looking for new versions', tag: 'Once a day', note: 'GitHub sees your IP address', ui: <span className="val">to GitHub</span> }} />}
@@ -40,7 +40,7 @@ export function Privacy() {
     </Block>
     <Block t="Secrets and sign-ins">
       <Line r={{ t: 'Values from .env files', note: 'Hidden in saved chats when Savrion recognizes them. The agent can still read them' }} />
-      {own.length > 0 && <Line r={{ t: 'Keys of your connections', note: `In ${linked!.place}. Not in Savrion’s own files, and Savrion doesn’t give them to agents` }} />}
+      {own.length > 0 && <Line r={{ t: 'Keys of these apps', note: `In ${linked!.place}. Not in Savrion’s own files, and Savrion doesn’t give them to agents` }} />}
       <Line r={{ t: 'Passwords and sign-ins', note: 'Agents and Git keep their own. Sign-in codes you enter here, and passwords or keys in Git addresses, pass through Savrion' }} />
     </Block>
   </div>
