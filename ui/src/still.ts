@@ -7,10 +7,11 @@ export function drawBeside(job: { glass: GlassJob }): Promise<GlassDone>
 export function drawBeside(job: { icons: Icons }): Promise<Uint8Array<ArrayBuffer>>
 export function drawBeside(job: { glass: GlassJob } | { icons: Icons }): Promise<unknown> {
   const here = () => import('./still-draw').then((m) => ('glass' in job ? m.glass(job.glass) : m.icons(...job.icons)))
-  if (typeof Worker !== 'function') return here()
+  let w: Worker
+  // A system can also refuse one right here.
+  try { w = new Worker(new URL('./draw-worker.ts', import.meta.url), { type: 'module' }) } catch { return here() }
   // Your own picture is copied, not given away: when the worker fails it's still needed here.
   return new Promise((yes, no) => {
-    const w = new Worker(new URL('./draw-worker.ts', import.meta.url), { type: 'module' })
     w.onmessage = (e) => { w.terminate(); yes(e.data) }
     w.onerror = (e) => { e.preventDefault(); w.terminate(); here().then(yes, no) }
     w.postMessage(job)

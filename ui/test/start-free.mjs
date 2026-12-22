@@ -15,11 +15,15 @@ await withEdge(async (p) => {
   assert.ok(await p.run('window.workers') >= 1, 'a worker drew it'); const beside = await back()
   assert.ok(new Set(beside).size > 8, 'there is a picture in it')
 
-  // Without workers the page draws it itself, and it looks the same.
-  await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier })
-  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.Worker' })
-  await start(); const here = await back()
-  assert.ok(Math.max(...here.map((v, i) => Math.abs(v - beside[i]))) <= 2, 'both ways give the same picture')
+  // Without workers, with one that is refused, and with one that breaks: the page draws it itself, and it looks the same.
+  let last = identifier
+  for (const [what, source] of [['no workers', 'delete window.Worker'], ['a worker is refused', `window.Worker = class { constructor() { throw new DOMException('no', 'SecurityError') } }`],
+    ['a worker breaks', `window.Worker = class { postMessage() { setTimeout(() => this.onerror({ preventDefault() {} })) } terminate() {} }`]]) {
+    await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: last })
+    last = (await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source })).identifier
+    await start(); const here = await back(), off = Math.max(...here.map((v, i) => Math.abs(v - beside[i])))
+    assert.ok(off <= 2, `${what}: the picture differs by ${off}`)
+  }
   assert.deepEqual(p.errors, [])
   console.log('the start leaves the page free, and the glass is the same')
 })
