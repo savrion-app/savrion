@@ -24,9 +24,12 @@ await withEdge(async (p) => {
   const open = async () => { await p.run(`document.querySelector('.start [aria-label^=Model]').click()`); await until(p, menu, 'the search'); await p.run(`${menu}.focus()`) }
   // Start with an agent that isn't the first one in the list, so a wrong pick shows.
   await p.open('?full&still&opencode&ownagent'); await until(p, `document.querySelector('.start [aria-label^=Model]')`, 'New task')
-  await open(); await p.run(`[...document.querySelectorAll('.models .pk-g')].at(-1).querySelector('[role=option]').click()`); await until(p, `!document.querySelector('.models')`, 'the menu closes'); const was = await label()
-  await open(); await p.key('Enter'); await until(p, `!document.querySelector('.models')`, 'Enter closes the menu'); assert.equal(await label(), was, 'nothing changed')
-  await open(); await p.type('sonnet'); await wait(60); await p.key('Enter'); await until(p, `!document.querySelector('.models')`, 'a search picks'); assert.match(await label(), /sonnet/i)
+  // A pick leaves the menu open, for its effort.
+  const shut = async () => { await p.run(`document.querySelector('.models') && document.querySelector('.start [aria-label^=Model]').click()`); await until(p, `!document.querySelector('.models')`, 'the menu closes') }
+  const usual = await label()
+  await open(); await p.run(`[...document.querySelectorAll('.models .pk-g')].filter((g) => g.querySelector('[role=option]')).at(-1).querySelector('[role=option]').click()`); await wait(100); await shut(); const was = await label(); assert.notEqual(was, usual, 'another agent')
+  await open(); await p.key('Enter'); await wait(150); assert.equal(await label(), was, 'nothing changed'); assert.equal(await p.run(`!!document.querySelector('.models')`), false, 'and the menu closes')
+  await open(); await p.type('sonnet'); await wait(60); await p.key('Enter'); await wait(100); await shut(); assert.match(await label(), /sonnet/i, 'a search still picks')
   assert.deepEqual(p.errors, [])
   console.log('ok the row you press is marked at once, and Enter in an empty search changes nothing')
 })
