@@ -71,6 +71,10 @@ await withEdge(async (p) => {
     await p.run(`document.querySelector('.commit textarea').focus()`); await p.key('Enter', { ctrl: true }); await sees('Committed 3 files on main'); const [c] = await cmds('task.commit'); assert.equal(c.leave.length, 1); assert.ok(c.seen)
     assert.ok(!(await p.run(`!!${one('.done-l .b', 'Commit')}`)), 'it isn’t offered again')
     // Git doesn't know who you are: two empty fields, only for this project unless you say so, and then it commits by itself.
+    // The agent writes a text after a click, and yours comes back.
+    await open('?full&folder&speed=8', 'Charge an order'); await press('.done-l .b', 'Commit'); await there('.commit textarea'); await wait(150); await sees('uses its plan')
+    const mine = await p.run(`document.querySelector('.commit textarea').value`); await press('.com-g .b', 'Write it for me'); await until(p, `document.querySelector('.commit textarea').value.startsWith('Charge each order once')`, 'the text of the agent')
+    await press('.com-g .b', 'Put my text back'); assert.equal(await p.run(`document.querySelector('.commit textarea').value`), mine); await p.key('Escape')
     await open('?full&folder&speed=8&noname', 'Charge an order'); await press('.done-l .b', 'Commit'); await there('.commit textarea'); await wait(150); await p.key('Enter', { ctrl: true }); await there('.com-w')
     assert.deepEqual(await p.run(`[...document.querySelectorAll('.com-i')].map((x) => x.value)`), ['', '']); assert.equal(await p.run(`document.querySelector('.com-a input').checked`), false); await until(p, `document.activeElement?.classList.contains('com-i')`, 'the name first'); await wait(450)
     await p.type('Sam de Vries'); await p.key('Enter'); await until(p, `document.activeElement?.type === 'email'`, 'then the address'); assert.equal((await cmds('git.name')).length, 0)

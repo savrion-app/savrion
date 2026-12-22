@@ -8,7 +8,7 @@ import { B, clock, count, cx, Dialog, Icon, Mark, signOf } from './kit/kit'
 import { change, keyOf } from './theme'
 import type { IconName } from './kit/icons'
 import { asked, fold, hold, OwnIcon, type Recent, search, sSearch, toggle, toOverview, useAnswers, when } from './nav'
-import { askedFor, stepsOf } from './plain'
+import { askedFor, isTerm, stepsOf } from './plain'
 import { shown, shownText } from './shown'
 import { addProject } from './start'
 import { goItems } from './goopen'
@@ -121,7 +121,7 @@ const says = (t: Task) => {
   if (t.deleted) return `deleted, stays until ${goneOn(t)}`
   if (t.put?.archived) return 'in the archive'
   const q = t.question
-  if (q) return q.kind === 'plan' ? 'has a plan for you' : q.kind === 'choice' ? 'asks you something' : q.step?.kind === 'command' ? 'wants to run a command' : q.step?.kind === 'edit' ? stepsOf(q).length > 1 ? `wants to change ${stepsOf(q).length} files` : 'wants to change a file' : q.step?.kind === 'page' ? 'wants to use the page' : 'asks if it may go on'
+  if (q) return q.kind === 'plan' ? 'has a plan for you' : q.kind === 'choice' ? 'asks you something' : q.step?.kind === 'command' ? 'wants to run a command' : q.step?.kind === 'edit' ? stepsOf(q).length > 1 ? `wants to change ${stepsOf(q).length} files` : 'wants to change a file' : q.step?.kind === 'page' ? (isTerm(q.step) ? 'wants to read your terminal' : 'wants to use the page') : 'asks if it may go on'
   return { starting: 'is starting', working: 'is working', question: 'asks you something', stopped: 'stopped', failed: 'failed', ready: 'ready to review', answered: 'answered', done: 'done', merging: 'is merging', merged: `merged ${clock(t.since)}` }[t.state]
 }
 const tasks = new Finder<Task>(), known = new WeakMap<Task, { name: string; e: Entry<Task> }>()

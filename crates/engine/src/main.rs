@@ -25,6 +25,7 @@ mod clashes;
 mod commands;
 mod dir;
 mod engine;
+mod errand;
 mod files;
 mod find;
 mod format;
@@ -67,6 +68,7 @@ mod terms;
 mod time;
 mod tree;
 mod turns;
+mod updates;
 mod used;
 mod waits;
 

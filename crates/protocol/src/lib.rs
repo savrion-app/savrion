@@ -36,6 +36,8 @@ mod allow;
 pub use allow::*;
 mod auto;
 pub use auto::*;
+mod ai_review;
+pub use ai_review::*;
 
 mod folder;
 pub use folder::*;
@@ -322,7 +324,8 @@ pub struct AgentInfo {
     /// Claude only: there is an API key for it on this computer, which is paid per use. None: there isn't.
     #[serde(default)] #[ts(optional = nullable)] pub key: Option<AgentKey>,
     /// This version is older than any that Savrion was tried with: the program's own command to update it. Savrion never
-    /// updates it by itself. With `found` false: there is one, but so old that Savrion can't start it.
+    /// updates it by itself, only when the user clicks (`agent.update`). With `found` false: there is one, but so old that
+    /// Savrion can't start it.
     #[serde(default)] #[ts(optional = nullable)] pub old: Option<String>,
     /// Only for an agent that speaks the Agent Client Protocol: OpenCode, and what the user added.
     #[serde(default)] #[ts(optional = nullable)] pub acp: Option<AcpInfo>,
@@ -625,6 +628,9 @@ pub enum Call {
     /// Commits what this task changed on the open branch, with the user's own Git. Their other changes, and what they
     /// staged, stay as they are. `seen`: the draft's `state`. `leave`: files that stay out. The reply is `Task`.
     #[serde(rename = "task.commit")] TaskCommit { task: Id, seen: String, message: String, leave: Vec<String> },
+    /// The agent of the task writes the text of that commit, without the files in `leave`. It uses the user's plan. Nothing is
+    /// committed. The reply is `Text`.
+    #[serde(rename = "task.commit.write")] TaskCommitWrite { task: Id, leave: Vec<String> },
     /// Saves a file of the task somewhere else. `to` is a whole path. `over`: the user agreed to replace what is there.
     #[serde(rename = "task.save")] TaskSave { task: Id, path: String, to: String, over: bool },
     /// What nobody could bring back if these files and folders went away now. Before something is deleted, not after. Without
@@ -789,6 +795,18 @@ pub enum Call {
     /// Ends it with everything that it started, and takes it away.
     #[serde(rename = "term.close")] TermClose { term: Id },
     #[serde(rename = "task.diff")] TaskDiff { task: Id, file: String, #[serde(default)] from: Option<String> },
+    /// This agent looks at everything the task changed. It can only read, and uses the user's plan. The reply is `AiReview`, once
+    /// it's done.
+    #[serde(rename = "task.review")] TaskReview { task: Id, agent: AgentKind, model: Option<String> },
+    /// The last one since the engine started, and which agent looks now. `wait`: only once nobody looks anymore. The reply is
+    /// `AiReview`.
+    #[serde(rename = "task.review.read")] TaskReviewRead { task: Id, wait: bool },
+    /// Stops what `task.review` or `task.commit.write` started for this task. The reply is `Done`.
+    #[serde(rename = "task.aside.stop")] TaskAsideStop { task: Id },
+    /// It's over: what it used, and a line for the chat. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskAside { task: Id, agent: AgentKind, account: Id, used: Vec<Body>, note: Option<String> },
+    /// Its agent has to close when it has nothing to do, because its program is about to be replaced. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskRest { task: Id },
     /// Starts the 10 seconds. Does one commit on the base branch of the user's own folder afterwards. `seen` is the `state`
     /// of the `Files` that the user looked at. An error when the copy is different by now, also after the 10 seconds.
     #[serde(rename = "task.merge")] TaskMerge { task: Id, seen: String, message: Option<String> },
@@ -958,6 +976,12 @@ pub enum Call {
     /// Whether the API key on this computer pays for this agent, and not the plan. Holds for what starts from now on. The
     /// reply is `Agents`.
     #[serde(rename = "agent.key")] AgentKey { agent: AgentKind, used: bool },
+    /// Only on the user's click, after the window showed `command`: runs that, the agent's own way to update (`AgentInfo.old`).
+    /// Another text than the engine knows is refused, and so is one while that agent works. A message that comes meanwhile
+    /// waits. The reply is `AgentUpdated`, also when it didn't work.
+    #[serde(rename = "agent.update")] AgentUpdate { agent: AgentKind, command: String },
+    /// Ends that command and all it started, also halfway.
+    #[serde(rename = "agent.update.stop")] AgentUpdateStop {},
     /// Only for OpenCode and what the user added: whether it can be used. Off: Savrion starts nothing of it. The reply is
     /// `Agents`.
     #[serde(rename = "agent.switch")] AgentSwitch { agent: AgentKind, on: bool },
@@ -1066,6 +1090,10 @@ pub enum Reply {
     Look { look: FileLook },
     /// `state` names exactly what is in the copy now. Give it to `task.merge`.
     Files { files: Vec<FileChange>, state: String },
+    AiReview { agent: Option<AgentKind>, review: Option<AiReview> },
+    /// `ended`: why it isn't done, in our words. None: the command says that it worked. `said`: the end of what it wrote.
+    /// Whether there is a new version, `before` and `after` tell.
+    AgentUpdated { agents: Vec<AgentInfo>, before: Option<String>, after: Option<String>, ended: Option<String>, said: String },
     Undo { undo: Undo },
     Calm { calm: Calm },
     Back { look: BackLook },

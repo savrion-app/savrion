@@ -58,7 +58,8 @@ See [what changed since the Windows beta](guide/what-changed.md) for the steps t
 
 ## Waiting for Codex
 1. Tests with Codex 0.144.4 and a simulated model cover a delayed answer after more than ten minutes and a cancelled question. Whether a live model waits for a long-running script is unverified. The integration uses experimental calls that can change between versions.
-2. Away from Windows nothing looks whether a hook still runs, so there a question that Codex gave up stays until the end of the turn.
+2. Codex searches the web only with Automatic (saved pages) and Full access (live), because nobody can be asked about a search. “Searching the web” under Settings, Permissions, Runs without asking doesn't turn it on for Codex in Ask me. Tested with made-up messages: a real search, what the plan counts for it, and whether every account has it need a real account.
+3. Away from Windows nothing looks whether a hook still runs, so there a question that Codex gave up stays until the end of the turn.
 
 ## Questions of tools (MCP), busy servers and no credit
 Tests cover simulated requests for information from tools and simulated provider errors. Live MCP servers, overload and exhausted credit remain unverified. Codex does not report a retry time.
@@ -86,6 +87,14 @@ Tests cover simulated requests for information from tools and simulated provider
 - A copy starts the tool servers of the user a second time, because taking them away would make the whole chat count at the full price. Their tools are refused, but a server that needs one fixed port can get in the way.
 - The answers on the side are gone when the window closes. Files that you added to the chat don't go along with the text of a turn that still goes on.
 - After a crash on Linux and macOS a program of the agent can still be running (see "Off on Linux and macOS" in PARTS.md). With going on after a restart switched on, the two could work in the same folder for a moment.
+
+## A review by an agent
+The tests use the test agent only: whether Claude, Codex and OpenCode keep to the list, how good their findings are, and what a look costs of a plan need real accounts. Settings, Usage counts a look by another agent or account than the task's only in your own limits, and after a restart not there either: the line about use in a chat doesn't say whose it is. The last review of a task is gone from the engine after a restart, and stays in the window that asked for it.
+
+Write it for me in the Commit window asks the agent of the task. Whether a real one keeps to the length and leaves out everything around the message needs a real account. The text for a pull request and for a merge is still only made from the chat.
+
+## Updating an agent
+`claude update`, `codex update` and `opencode upgrade` were never run by a test: that changes real programs. To see by hand, for each way to install (own installer, npm, WinGet, Scoop): whether it needs an answer or more rights (it gets no input, and then ends or waits until you stop it), whether it waits for its own program to close, and what WinGet installs say. The button only shows for a version older than what Savrion was tried with, because Savrion doesn't ask anywhere whether there is a newer one. A program of the agent that you started outside Savrion isn't seen, and can be in the way. Agents that you added yourself have no known command.
 
 ## Queued messages
 
@@ -279,6 +288,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Files and Terminal tabs: the engine side is done and tested (crates/engine/tests/whole/tabs.rs, with a real hidden cmd and PowerShell). Still open:
   - Not yet used from the real window, and not with PowerShell together with the user's own profile and history.
   - Masking of terminal output is incomplete. Keep credentials out of commands, screenshots and shared output.
+  - An agent can read the terminals of its own chat when you allow it. Only the values of the project's `.env` files are taken out. A key from somewhere else, one that you typed, or a value that a program shows in another form goes along, and the question says so. In Full access it isn't asked. The tool is only there where the browser tab is (Windows). Whether real agents use it at the right moment needs real accounts.
   - Programs launched outside the terminal’s process group may continue after the terminal closes. Programs you open from the terminal can display their own windows.
   - Files changed from a terminal don't mark earlier checks as old. The state of the task (Ready or Answered) does follow them, once the window asks for the changed files again.
   - In a folder with 20,000 files the marks of `.gitignore` come some 4 seconds after the names, and so does a new file there.

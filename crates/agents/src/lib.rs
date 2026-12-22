@@ -28,6 +28,7 @@ mod signin;
 mod step;
 mod subagent_model;
 mod too_long;
+pub mod update;
 
 use protocol::*;
 use std::collections::HashSet;
@@ -314,6 +315,10 @@ pub(crate) const ALONE: &str = "The user gave you full access and can be away fo
     answer. Decide yourself where you can, take what is easiest to change later, and name such choices at the end of your \
     answer. What only the user can do, such as signing in, giving a password or paying, you never make up: work around it, \
     and name it at the end under the heading Left for you. ";
+/// How the engine asks an agent to look at the changes of a task. The test agent knows it by this.
+pub const REVIEW: &str = "Look at these changes as a careful reviewer.";
+/// The same for the text of a commit.
+pub const COMMIT: &str = "Write a commit message for these changes.";
 /// What an agent hears when the user said no and nothing more.
 pub const DECLINED: &str = "The user declined this step.";
 /// The answer "Don't answer" to a question of a tool's own server. Only such a question has it.

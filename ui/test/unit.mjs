@@ -503,6 +503,19 @@ test('your own checks are one quiet row of steps between the turns, with the wor
 })
 
 const { writes, plainly, brief, stepsOf, askedFor } = await load('plain.ts'), { StepLine } = await load('rowview.tsx')
+test('how an update of an agent went', async () => {
+  const { went } = await load('agent-update.tsx'), r = { before: '1.0', after: '1.1', ended: null, said: ' ok\n' }
+  assert.equal(went('Codex', r), null)
+  assert.deepEqual(went('Codex', { ...r, after: '1.0' }), { why: 'The command ran, but nothing changed. Codex is still 1.0.', said: 'ok' })
+  assert.equal(went('Codex', { ...r, after: '1.0', ended: 'You stopped it.' }).why, 'You stopped it. Codex is still 1.0.')
+  assert.equal(went('Codex', { ...r, ended: 'It ended with code 1.' }).why, 'It ended with code 1. Codex is 1.1 now.')
+  assert.match(went('Codex', { ...r, after: null }).why, /doesn’t answer now/)
+})
+test('reading your terminal says so in every state, and isn’t the page', async () => {
+  const { isTerm, pageLine, wished } = await load('plain.ts'), s = { kind: 'page', title: 'Read your terminal' }
+  assert.deepEqual(['run', 'ok', 'fail', 'not', 'ask'].map((x) => pageLine(s.title, x)), ['Reading your terminal', 'Read your terminal', 'Couldn’t read your terminal', 'Didn’t read your terminal', 'Read your terminal'])
+  assert.equal(wished(s), 'Read your terminal'); assert.ok(isTerm(s)); assert.ok(!isTerm({ kind: 'page', title: 'Looked at the page' })); assert.ok(!isTerm({ kind: 'command', title: s.title }))
+})
 const here = (text, to) => `@'\n${text}\n'@ | ${to}`
 test('a command that writes files says so in plain words, and only when that is really all it does', () => {
   const page = '<!doctype html>\n<p>It’s $5</p>'

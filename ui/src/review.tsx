@@ -12,18 +12,19 @@ import { Path } from './row-tools'
 import { shown, shown as plain, shownName } from './shown'
 import { agentName, busy, chatOf, keep, useSignal, useTask, world } from './store'
 import { clashing, intoOf, remove, short } from './tasks'
-import { part } from './part'
+import { part, piece } from './part'
 import { CopyB } from './md'
 import { hubs, sHub } from './github'
 import { direct } from './works'
 import { keyOf, useSettings } from './theme'
-import type { FileChange, Problem, Task } from './types'
+import type { FileChange, Problem, ReviewFinding, Task } from './types'
 import { Runs } from './runs-open'
 import { editAt } from './goto'
 import { canRun, oneRun, RunIt, runIt } from './review-run'
 import { Checks, notNow, runChecks, stopChecks, useChecks } from './checks'
 import { act, go, layerOpen, looked, medium, nextTask, readTo, say, scale, speak, tight, useUi, type View, view, waitingTasks } from './ui'
 
+const AiReviewPart = piece(() => import('./ai-review-list').then((m) => m.AiReviewPart))
 /// A line as you see it: its number, and whether it was taken away. The number stays right when the diff around it changes.
 type At = { line: number; sign: string }
 type Comment = At & { id: number; file: string; /** The last line, when there are more. */ to?: At; code: string; text: string; fix: boolean; open: boolean }
@@ -215,6 +216,15 @@ function Open({ task, file }: { task: Task; file?: string }) {
     if (other.includes(f) && main.length) setRest(true)
     lastJ.current = n.id; const a = Math.max(0, indexOf(d, n)); toLine(n.file, a, d, n.to ? Math.max(a, indexOf(d, n.to)) : a)
   }
+  /// A line that an agent named. A number that isn't in the change brings you to the nearest one after it, or to the top of the file.
+  const toFound = (n: ReviewFinding) => {
+    const f = files?.find((x) => x.path === n.file)
+    return f ? () => void diffOf(f).then((d) => {
+      if (other.includes(f) && main.length) setRest(true)
+      const i = d && n.line ? d.num.findIndex((x, k) => x >= n.line! && d.sign[k] !== '-' && d.sign[k] !== '@') : -1
+      if (d && i >= 0) toLine(f.path, i, d); else { setCur(null); show(f.path) }
+    }) : null
+  }
   const nextComment = () => { const c = mine.comments; void toComment(c[(c.findIndex((x) => x.id === lastJ.current) + 1) % c.length]) }
   /// To the top of the next or the previous file. At the ends it stays where it is.
   const fileStep = (by: 1 | -1) => {
@@ -297,6 +307,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
   // What is left is in the heading and the circles; the bar only says when the agent still works.
   const says = waits ? `${who} is still busy with this` : '', notRead = ready && left ? `${count(left, 'file')} not read yet` : undefined
   const sinceText = since && <p className="since" data-since><span>Only since “{short(asks.find((m) => m.commit === since)?.text ?? 'an earlier message', 40)}”</span><button type="button" className="more" onClick={() => see(null)}>Show everything</button></p>
+  const ai = !!files?.length && !since && !!state && !task.deleted && task.state !== 'merged' && task.state !== 'merging' && <AiReviewPart task={task} state={state} jump={toFound} />
   // Beside the sidebar: on the right it stands right of the code, also in the page, so that Tab goes the way you see.
   const tray = <Tray list={unsent} who={who} later={busy(task)} going={sending} fold={small} go={(c) => void toComment(c)} drop={(c) => change(null, c)} />
   // Nothing changed: no column of files, the middle says it and shows the way on.
@@ -307,6 +318,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
             {other.length > 0 && main.length > 0 && <button type="button" className="nav quiet" aria-expanded={rest} onClick={() => setRest(!rest)}><Icon n="chevron-right" className="tw" /><span>{count(other.length, 'other file')}</span></button>}
             {rest && main.length > 0 && other.map((f) => <FileCard key={f.path} f={f} on={at === f.path} read={isRead(f)} n={0} show={() => show(f.path)} mark={() => read(f)} />)}
             {(files?.length !== 0 || !!task.checks?.length) && <Checks task={task} />}
+            {ai}
             {/* One website is the Run it line below. Several programs, or one without an address, stand here. */}
             {goes && !(runs && oneRun(task)) && <div className="runs-s"><Suspense fallback={null}><Runs task={task} /></Suspense></div>}
           </div>
@@ -320,7 +332,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
           {small && <header className="review-top"><span className="drop"><button type="button" className="rtitle" aria-haspopup="menu" aria-expanded={list} data-opens={list ? 'on' : undefined} onClick={() => setList(!list)}><h2>{heading}</h2><Icon n="chevron-down" z={14} /></button>
             {list && <Menu className="see" label="Changed files" items={fileItems} close={() => setList(false)} />}</span><span className="gap" />{more}</header>}
           {small && sinceText}
-          {small && <div className="checks-s"><Checks task={task} />{goes && <Suspense fallback={null}><Runs task={task} /></Suspense>}</div>}
+          {small && <div className="checks-s"><Checks task={task} />{goes && <Suspense fallback={null}><Runs task={task} /></Suspense>}{ai}</div>}
           <div className="review-d scroll bare" ref={box} tabIndex={-1} data-part="chat">
             <Over>{problem && <div className="empty"><p>{problem.text}</p></div>}
             {!files && !problem && <Ghost n={9} />}

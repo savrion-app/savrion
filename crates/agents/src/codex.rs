@@ -78,20 +78,24 @@ To look at files, run one plain Get-Content, Get-ChildItem, Select-String or rg 
 The user then isn't asked each time.\n\
 The user is asked before most other steps, and can be away for hours. Such a step just takes longer: nothing is broken. \
 When a script still runs, call `wait` for it again, as often as needed. Never end it, do the same in another way or make \
-it simpler because it takes long. If the user says no, you hear that.\n\n"
+it simpler because it takes long. If the user says no, you hear that.\n\
+Without a tool to search the web, the user chose a setting in which every step asks, and Codex can't ask about a search. \
+When you need one, say so, and that Automatic or Full access for this chat turns it on.\n\n"
 } else {
     "Commands start at the top of the project. Leave out `workdir`.\n\
 To look at files, run one plain cat, ls, grep or rg per command, without variables. \
 The user then isn't asked each time.\n\
 The user is asked before most other steps, and can be away for hours. Such a step just takes longer: nothing is broken. \
 When a script still runs, call `wait` for it again, as often as needed. Never end it, do the same in another way or make \
-it simpler because it takes long. If the user says no, you hear that.\n\n"
+it simpler because it takes long. If the user says no, you hear that.\n\
+Without a tool to search the web, the user chose a setting in which every step asks, and Codex can't ask about a search. \
+When you need one, say so, and that Automatic or Full access for this chat turns it on.\n\n"
 };
 
 /// The line in there that isn't true in Full access.
 const ASKED: &str = "The user is asked before most other steps, and can be away for hours. ";
 
-/// Switched off: what the hook can't hold because OpenAI's own computers do it (searching the web, pictures), what
+/// Switched off: what the hook can't hold because OpenAI's own computers do it (pictures; searching the web: `search`), what
 /// starts or goes on by itself, commands that can be typed into later, other ways to get a permission, and tools of
 /// the user's servers that could have the same name as one of Codex.
 const OFF: [&str; 23] = [
@@ -195,7 +199,7 @@ impl Codex {
         for (key, value) in [
             ("hooks.PreToolUse", hook.as_str()),
             ("projects", &trusted),
-            ("web_search", "\"disabled\""),
+            ("web_search", &quoted(search::level(how.setting))),
             ("notify", "[]"),
             // Newer ones don't start with "untrusted" in the user's own settings. What counts is said with each message.
             ("approval_policy", "\"on-request\""),
@@ -711,6 +715,8 @@ struct Chat {
     how: Start,
     page: Page,
     fresh: Fresh,
+    /// How this process searches the web.
+    search: &'static str,
     /// The programs, and which one is Codex. None in tests without a real one.
     job: Option<(Arc<Job>, u32)>,
     /// Programs that ran before the first step was allowed, such as the user's own tool servers. Stop leaves them alone.
@@ -959,6 +965,7 @@ impl Chat {
             out,
             to: None,
             page: Page::new(how.plugs.page.clone()),
+            search: search::level(how.setting),
             how,
             fresh,
             job: None,
@@ -1004,6 +1011,7 @@ impl Chat {
     fn connect(&mut self, codex: &mut Codex) {
         self.to = codex.to.take();
         self.job = Some((codex.job.clone(), codex.child.id().unwrap_or(0)));
+        self.search = search::level(self.how.setting);
         if self.told {
             self.how.resume = self.main.take().or(self.how.resume.take());
         }
@@ -1126,6 +1134,7 @@ impl Chat {
                         self.shut_locks();
                         self.sweep_soon = true;
                     }
+                    self.search_changed();
                 }
             }
             In::Page { id, said } => {
@@ -1237,7 +1246,14 @@ impl Chat {
         if let Some(w) = self.queue.pop_front_if(|w| is_compact(w)) {
             return self.compact(thread, w.id.unwrap_or_default());
         }
-        if self.queue.is_empty() || !self.skills_known() {
+        if self.queue.is_empty() {
+            return;
+        }
+        if !self.searches_right() {
+            self.restart = true;
+            return;
+        }
+        if !self.skills_known() {
             return;
         }
         let Some(w) = self.queue.pop_front() else {
@@ -1891,11 +1907,9 @@ impl Chat {
                 }
             }
             ("commandExecution" | "fileChange", true) => self.finished(item, i),
+            ("webSearch", done) => self.searched(thread, item, i, done),
             // Here Codex has no question of its own, so it runs from this moment.
-            (
-                "imageView" | "mcpToolCall" | "dynamicToolCall" | "webSearch" | "imageGeneration",
-                done,
-            ) => {
+            ("imageView" | "mcpToolCall" | "dynamicToolCall" | "imageGeneration", done) => {
                 let open = self.steps.get(item).filter(|o| o.allowed);
                 if open.is_none()
                     || self.ended.contains(turn) && open.is_some_and(|o| o.begun.is_none())
@@ -3382,6 +3396,8 @@ use helpers::stopped_helper;
 mod paged;
 #[path = "codex_resets.rs"]
 pub mod resets;
+#[path = "codex_search.rs"]
+mod search;
 #[path = "codex_told.rs"]
 mod told;
 use told::{Opening, crashed, is_compact, known_problem, signed_out};

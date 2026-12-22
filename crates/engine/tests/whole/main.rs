@@ -13,6 +13,7 @@ mod back;
 mod calls;
 mod caps;
 mod chats;
+mod errand;
 mod files;
 mod find;
 mod folder;
@@ -47,6 +48,7 @@ mod tabs;
 #[allow(unused)]
 #[path = "../../src/time.rs"]
 mod time;
+mod updates;
 mod window;
 
 use protocol::*;

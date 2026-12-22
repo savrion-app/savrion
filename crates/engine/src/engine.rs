@@ -45,6 +45,9 @@ pub struct Engine {
     pub clashes: crate::clashes::Clashes,
     /// Chats of Claude Code and Codex.
     pub bring: crate::bring::Bring,
+    /// Questions to an agent beside a task, such as a look at its changes.
+    pub errands: crate::errand::Errands,
+    pub updates: crate::updates::Updates,
     /// Clones that run now, by the window's id, with their Stop.
     clones: Mutex<HashMap<Id, Arc<AtomicBool>>>,
     /// A sign-in of an agent that waits for the browser: its Stop, and where a code goes.
@@ -279,6 +282,8 @@ impl Engine {
             project_changes: Mutex::default(),
             count_saved: Condvar::new(),
             differs: Mutex::default(),
+            errands: Default::default(),
+            updates: Default::default(),
             clones: Mutex::default(),
             signing: Mutex::default(),
             trees: Default::default(),
@@ -918,6 +923,8 @@ impl Engine {
             | TaskLifted { ref task, .. }
             | TaskGoesAgain { ref task }
             | TaskAsideUsed { ref task, .. }
+            | TaskAside { ref task, .. }
+            | TaskRest { ref task }
             | TaskProgramStart { ref task, .. }
             | TaskProgramStop { ref task, .. }
             | TaskProgramForget { ref task, .. }
@@ -955,6 +962,11 @@ impl Engine {
             ResetLook { .. } | ResetUse { .. } | ResetBack { .. } => {
                 crate::resets::call(self, call, to)
             }
+            TaskReview { .. }
+            | TaskReviewRead { .. }
+            | TaskCommitWrite { .. }
+            | TaskAsideStop { .. } => crate::errand::call(self, call, to),
+            AgentUpdate { .. } | AgentUpdateStop {} => crate::updates::call(self, call, to),
             CapSet { cap } => self.later(to, move |e| e.caps.set(e, cap)),
             CapRemove { id } => self.later(to, move |e| e.caps.remove(e, &id)),
             PluginsRead { .. }
@@ -1003,6 +1015,10 @@ impl Engine {
             }
         }
         // Dropping the message still sends a reply.
+    }
+
+    pub(crate) fn has_worker(&self, task: &Id) -> bool {
+        lock(&self.workers).contains_key(task)
     }
 
     /// The worker of a task ends by itself when it has nothing left to do. Only while nobody can send it anything, and
@@ -1078,6 +1094,19 @@ impl Engine {
         if let Some(title) = self.hub.working() {
             return Some(format!(
                 "“{title}” is still working. Stop it first, or wait until it's done."
+            ));
+        }
+        if let Some((task, agent)) = self.errands.any() {
+            let title = self.hub.task(&task).map(|t| t.title).unwrap_or_default();
+            return Some(format!(
+                "{} still looks at “{title}”. Stop it first, or wait until it's done.",
+                agents::name(agent)
+            ));
+        }
+        if let Some(agent) = self.updates.any() {
+            return Some(format!(
+                "{} is being updated. Wait until that's done.",
+                agents::name(agent)
             ));
         }
         let task = self.hub.task(&self.terms.working()?)?;
@@ -1268,6 +1297,15 @@ impl Engine {
                 stand_in.kind = kind;
                 stand_in.version = Some("pretend".into());
                 stand_in.limits.clear();
+                // For a test: its Claude is old until this command wrote the new version in the file `updated`.
+                if kind == AgentKind::Claude
+                    && let Ok(line) = std::env::var("SAVRION_FAKE_OLD")
+                {
+                    let new = std::fs::read_to_string(self.data.join("updated")).ok();
+                    stand_in.old = new.is_none().then_some(line);
+                    let new = new.map(|n| n.trim().to_owned());
+                    stand_in.version = new.or(stand_in.version);
+                }
                 agents.push(stand_in);
             }
             // The plan of a pretend Codex, when a test brings one.
@@ -1913,7 +1951,9 @@ fn task_of(call: &Call) -> Option<Id> {
     | Call::TaskClashes { task, .. }
     | Call::TaskLifted { task, .. }
     | Call::TaskGoesAgain { task }
-    | Call::TaskAsideUsed { task, .. } = call
+    | Call::TaskAsideUsed { task, .. }
+    | Call::TaskAside { task, .. }
+    | Call::TaskRest { task } = call
     {
         return Some(task.clone());
     }

@@ -35,15 +35,28 @@ const RULES: &str = "The user asks you something on the side. You are a temporar
 const NO: &str = "This is only a question on the side: you can read files of the project and nothing else. Answer with \
     what you know.";
 
-/// The questions that are being answered now, each with a way to stop it.
+/// The questions that are being answered now.
 #[derive(Default)]
-pub struct Asides(Mutex<HashMap<Id, Arc<Notify>>>);
+pub struct Asides(Mutex<HashMap<Id, Now>>);
+
+struct Now {
+    task: Id,
+    agent: AgentKind,
+    stop: Arc<Notify>,
+}
 
 impl Asides {
     pub fn stop(&self, id: &Id) {
-        if let Some(stop) = lock(&self.0).get(id) {
-            stop.notify_one();
+        if let Some(now) = lock(&self.0).get(id) {
+            now.stop.notify_one();
         }
+    }
+
+    /// The task of one that this agent answers now: its program can't be replaced then.
+    pub fn with(&self, agent: AgentKind) -> Option<Id> {
+        let all = lock(&self.0);
+        let one = all.values().find(|n| n.agent == agent);
+        one.map(|n| n.task.clone())
     }
 }
 
@@ -109,8 +122,19 @@ async fn answer(e: &Arc<Engine>, q: Question, window: &Arc<Window>) -> Result<Re
         return Err(problem(text, None));
     }
     let stop = Arc::new(Notify::new());
-    lock(&e.asides.0).insert(q.id.clone(), stop.clone());
+    let now = Now {
+        task: task.id.clone(),
+        agent: task.agent,
+        stop: stop.clone(),
+    };
+    lock(&e.asides.0).insert(q.id.clone(), now);
     let _listed = Listed(&e.asides, q.id.clone());
+    // After it's in the list, so that an update that begins just now sees it.
+    if e.updates.any() == Some(task.agent) {
+        let name = agents::name(task.agent);
+        let text = format!("{name} is being updated. Ask it again when that's done.");
+        return Err(problem(&text, None));
+    }
 
     let (reads, t, x) = (e.clone(), task.clone(), extra.clone());
     let mut from = blocking(move || {

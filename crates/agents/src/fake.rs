@@ -144,6 +144,8 @@ enum Next {
     Page(String),
     /// What it was told in this chat.
     Knows,
+    /// It's asked to look at these changes.
+    Looks(String),
     /// Both versions are in the copy, and this is what was asked.
     Solve(String),
 }
@@ -269,6 +271,11 @@ impl Fake {
                     }));
                 }
                 let next = match first {
+                    true if text.starts_with(COMMIT) => Next::Tells(
+                        None,
+                        "```\nCount every item\n\nThe total missed the quantity.\n```".into(),
+                    ),
+                    true if text.starts_with(REVIEW) => Next::Looks(text.clone()),
                     _ if text.ends_with("what do you know?") => Next::Knows,
                     _ if self.solves(&text) => Next::Solve(text.clone()),
                     _ if text.contains("page: ") => {
@@ -294,6 +301,7 @@ impl Fake {
                     Next::Run(command) => self.run(command).await.map_err(End::Halt),
                     Next::Tells(first, said) => self.tells(first, &said).await.map_err(End::Halt),
                     Next::Serve(text) => self.serve(&text).await.map_err(End::Halt),
+                    Next::Looks(text) => self.looks(&text).await.map_err(End::Halt),
                     Next::Page(all) => self.pages(&all).await.map_err(End::Halt),
                     Next::Solve(text) => self.solve(&text).await.map_err(End::Halt),
                 };
@@ -616,6 +624,50 @@ impl Fake {
             self.run(command).await?;
         }
         self.say(said).await
+    }
+
+    /// A list with one thing in every changed file. `no list` in the message: only words. `nothing wrong`: an empty list.
+    /// `changes it too`: it first tries to change a file, which nobody allowed.
+    async fn looks(&mut self, text: &str) -> Result<(), Halt> {
+        if text.contains("changes it too") {
+            let refused = !self
+                .step(Recorded {
+                    kind: StepKind::Edit,
+                    title: "src/cart.js".into(),
+                    why: None,
+                    file: Some("src/cart.js".into()),
+                    ms: 10,
+                    ok: true,
+                    code: None,
+                    output: None,
+                    old: None,
+                    new: Some("changed by the reviewer\n".into()),
+                    also: vec![],
+                    powershell: false,
+                })
+                .await?;
+            self.say(if refused {
+                "I may not change it."
+            } else {
+                "I changed it."
+            })
+            .await?;
+        }
+        if text.contains("no list") {
+            return self
+                .say("I read it all. The total can still be wrong.")
+                .await;
+        }
+        let names = text.lines().filter_map(|l| l.strip_prefix("+++ b/"));
+        let all: Vec<_> = names
+            .filter(|_| !text.contains("nothing wrong"))
+            .zip(["low", "high", "medium"].into_iter().cycle())
+            .map(|(file, weight)| {
+                serde_json::json!({ "file": file, "line": 2, "weight": weight, "text": "An empty cart gives a wrong total." })
+            })
+            .collect();
+        let list = serde_json::json!({ "findings": all });
+        self.say(&format!("```json\n{list}\n```")).await
     }
 
     async fn say(&mut self, text: &str) -> Result<(), Halt> {
