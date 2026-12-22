@@ -31,69 +31,34 @@ env:
   E2E_OUT: ${{ github.workspace }}/out
 
 jobs:
-  mac:
-    name: The app, ${{ matrix.arch }}
+  which:
+    name: Which Mac
     if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, triple: aarch64-apple-darwin, os: "${{ vars.MAC_RUNNER || 'macos-26' }}" }
-          # A real Intel Mac. The downloads for Intel are built on Apple Silicon and were never started before this.
-          - { arch: x64, triple: x86_64-apple-darwin, os: "${{ vars.MAC_INTEL_RUNNER || 'macos-15-intel' }}" }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      ARCH: ${{ matrix.arch }}
-      TRIPLE: ${{ matrix.triple }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: The released version, and a higher number for this one
-        run: |
-          sw_vers; uname -m
-          mkdir released
-          for name in "Savrion-macos-$ARCH.tar.gz" SHA256SUMS.txt; do
-            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
-          done
-          node packaging/test-self-update.mjs number "$TAG"
-      - name: Build and pack this version, as mac-build.yml does
-        run: |
-          # The same lowest macOS as the downloads.
-          MACOSX_DEPLOYMENT_TARGET=$(sed -n "s/^      MACOSX_DEPLOYMENT_TARGET: '\(.*\)'$/\1/p" .github/workflows/mac-build.yml)
-          test -n "$MACOSX_DEPLOYMENT_TARGET"; export MACOSX_DEPLOYMENT_TARGET
-          rustup toolchain install "$RUST" --profile minimal --target "$TRIPLE"
-          rustup default "$RUST"
-          npm --prefix ui ci --no-audit --no-fund
-          npm --prefix ui run build
-          cargo build --release --locked -j 4 -p engine -p savrion --target "$TRIPLE"
-          node packaging/speech.mjs build --target "$TRIPLE"
-          work=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX"); mkdir "$work/app" "$work/new"
-          node packaging/mac/bundle.mjs build --reviewed --applications --with "target/$TRIPLE/release" --out "$work/app/Savrion.app"
-          bash packaging/mac/package.sh "$work/app/Savrion.app" "$ARCH" "$work/new"
-          echo "NEW=$work/new" >> "$GITHUB_ENV"
-      - name: The release updates itself to this version
-        timeout-minutes: 20
-        run: |
-          # Short, because a socket has a name of at most 104 letters there.
-          TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX); export TMPDIR
-          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit \
-            -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
-          SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib" node packaging/test-self-update.mjs app \
-            "released/Savrion-macos-$ARCH.tar.gz" "$NEW/Savrion-macos-$ARCH.tar.gz"
-      - name: Keep the pictures
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: self-update-mac-${{ matrix.arch }}-${{ github.run_attempt }}
-          path: out
-          if-no-files-found: ignore
-          retention-days: 7
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/mac-runner.yml
+    with:
+      fixed: ${{ vars.MAC_RUNNER || '' }}
+  apple:
+    name: Apple Silicon
+    needs: which
+    uses: ./.github/workflows/self-update-mac.yml
+    with:
+      arch: arm64
+      triple: aarch64-apple-darwin
+      os: ${{ needs.which.outputs.label }}
+      before: ${{ inputs.before || 'v0.1.1' }}
+  # A real Intel Mac. The downloads for Intel are built on Apple Silicon and were never started before this. GitHub has one kind.
+  intel:
+    name: Intel
+    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
+    uses: ./.github/workflows/self-update-mac.yml
+    with:
+      arch: x64
+      triple: x86_64-apple-darwin
+      os: ${{ vars.MAC_INTEL_RUNNER || 'macos-15-intel' }}
+      before: ${{ inputs.before || 'v0.1.1' }}
 
   linux:
     name: The folder, the AppImage and the .deb

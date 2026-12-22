@@ -90,6 +90,12 @@ await withEdge(async (p) => {
     for (const [f, t] of [['Broken.pdf', 'damaged'], ['Empty.pdf', 'is empty'], ['Not.pdf', 'isn\'t a PDF']]) { await file(f); await sees(t); await own('files/' + f) }
   })
 
+  await part('pdf-no-worker', async () => {
+    // A browser that lets a frame without an origin start no worker. It says so at once, not after 25 seconds.
+    const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.pathname.includes('pdf/')) window.Worker = class { constructor() { throw new DOMException('refused', 'SecurityError') } }` })
+    try { await kinds(); await file('Offer.pdf'); await until(p, `document.querySelector('.fp').innerText.includes('can’t be shown here')`, 'that it can’t be shown', 8000); await own('files/Offer.pdf') } finally { await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }) }
+  })
+
   await part('pdf-again', async () => {
     await kinds(); await file('Long.pdf'); await until(p, `document.querySelector('.fp .see-n')?.innerText.includes('of 40')`, '40 pages')
     await click('.fp .see-n input'); await p.type('30'); await p.key('Enter'); await until(p, `document.querySelector('.fp .see-n input').value === '30'`, 'page 30'); await click('.fp .fp-z [aria-label^=Larger]'); await wait(200)

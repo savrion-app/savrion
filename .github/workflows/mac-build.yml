@@ -32,6 +32,16 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  which:
+    name: Which Mac
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/mac-runner.yml
+    with:
+      fixed: ${{ vars.MAC_RUNNER || '' }}
+
   scripts:
     name: Check the shell scripts and the list maker
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')
@@ -54,12 +64,12 @@ jobs:
           shellcheck --shell=bash packaging/mac/package.sh
           dash -n packaging/mac/install.sh
       - name: Update list tests
-        run: node --test packaging/mac/test-manifest.mjs
+        run: node --test packaging/mac/test-manifest.mjs packaging/mac/test-runner.mjs
 
   mac:
     name: Build, sign ad-hoc and pack (${{ matrix.arch }})
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')
-    needs: scripts
+    needs: [scripts, which]
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +79,7 @@ jobs:
           # Built on the same Apple Silicon runner for Intel Macs. Not started here.
           - arch: x64
             triple: x86_64-apple-darwin
-    runs-on: macos-26
+    runs-on: ${{ needs.which.outputs.label }}
     timeout-minutes: 90
     env:
       ARCH: ${{ matrix.arch }}

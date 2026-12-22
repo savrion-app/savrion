@@ -1,0 +1,61 @@
+# Says which kind of Mac of GitHub has a machine free. A job can only ask for one kind, and then waits for hours or fails when none
+# comes. So a small job asks for each kind, and the ones that do the work take what answered. The first kind of the list gets some
+# minutes before another one is taken. No secrets: it only reads the jobs of its own run.
+# A machine that is free now can be gone a minute later, so this makes waiting less likely and doesn't end it. A kind that never
+# answers can keep the run open, while the other jobs are done long before.
+name: A free Mac
+on:
+  workflow_call:
+    inputs:
+      labels:
+        description: The kinds, as JSON, the best one first
+        type: string
+        default: '["macos-26","macos-15"]'
+      fixed:
+        description: Take this one and ask nobody
+        type: string
+        default: ''
+      patience:
+        description: How many minutes only the first kind counts
+        type: string
+        default: '5'
+    outputs:
+      label:
+        value: ${{ jobs.choose.outputs.label }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  try:
+    name: Free (${{ matrix.label }})
+    if: inputs.fixed == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        label: ${{ fromJSON(inputs.labels) }}
+    runs-on: ${{ matrix.label }}
+    # One that gets no machine isn't a fault.
+    continue-on-error: true
+    timeout-minutes: 5
+    steps:
+      - run: sw_vers
+  choose:
+    name: Choose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      label: ${{ steps.choose.outputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/mac
+      - id: choose
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELS: ${{ inputs.labels }}
+          FIXED: ${{ inputs.fixed }}
+          PATIENCE: ${{ inputs.patience }}
+        run: node packaging/mac/runner.mjs

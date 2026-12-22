@@ -2,8 +2,8 @@
 # Linux. With a pretend agent, made-up files and pretend services on 127.0.0.1. No secrets, no release, no accounts.
 # What each flow proves stands in ui/test/e2e/README.md. Every flow leaves a picture and the text of its window, also when it is good:
 # the files real-window-<part>-<system>-<attempt> of the run.
-# Machines with a Mac are scarce. When none comes, start only the failed jobs again, or name another one in the repository
-# variable MAC_RUNNER (such as macos-15).
+# Machines with a Mac are scarce, so mac-runner.yml takes a kind that has one free. When none comes, start only the failed jobs
+# again, or name another kind in the repository variable MAC_RUNNER.
 name: Real window
 on:
   push:
@@ -25,7 +25,7 @@ on:
         required: false
         default: ''
       mac:
-        description: Which Mac of GitHub. Empty is macos-26
+        description: Which Mac of GitHub, such as macos-15. Empty takes one that is free
         required: false
         default: ''
 
@@ -58,12 +58,22 @@ jobs:
       os: windows-2022
       parts: '["features"]'
       before: ${{ inputs.before || 'v0.1.1' }}
+  which:
+    name: Which Mac
+    if: ((github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next') && contains(fromJSON('["all","mac"]'), inputs.system || 'all')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/mac-runner.yml
+    with:
+      fixed: ${{ inputs.mac || vars.MAC_RUNNER || '' }}
   mac:
     name: Mac
+    needs: which
     if: ((github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next') && contains(fromJSON('["all","mac"]'), inputs.system || 'all')
     uses: ./.github/workflows/real-window-system.yml
     with:
       system: mac
-      os: ${{ inputs.mac || vars.MAC_RUNNER || 'macos-26' }}
+      os: ${{ needs.which.outputs.label }}
       parts: ${{ (inputs.part || 'all') == 'all' && '["core","systems","features"]' || format('["{0}"]', inputs.part) }}
       before: ${{ inputs.before || 'v0.1.1' }}
