@@ -63,7 +63,7 @@ async function drive(use) {
   process.once('exit', end); process.once('SIGINT', stop); process.once('SIGTERM', stop)
   try {
     const open = new Map(), errors = [], hooks = new Map(), out = edge.stdio[3], on = edge.stdio[4]
-    let n = 0, crashed, loaded = () => {}, session, rest = ''
+    let n = 0, crashed, loaded = () => {}, session, rest = '', left = -1
     const cdp = (method, params = {}) => new Promise((ok, no) => {
       if (gone) return no(new Error('Edge closed by itself'))
       open.set(++n, { ok, no }); out.write(JSON.stringify({ id: n, method, params, ...(session && !method.startsWith('Target.') ? { sessionId: session } : {}) }) + '\0')
@@ -76,6 +76,9 @@ async function drive(use) {
         if (m.id) { const w = open.get(m.id); open.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result) }
         else if (m.method === 'Inspector.targetCrashed' && m.sessionId === session) crashed?.()
         else if (m.method === 'Page.loadEventFired') loaded()
+        // A page that is left while it loads a part of itself says that the part failed. That is not a fault: only what the old
+        // page says between the order to leave and its end is dropped. The new page starts after this event.
+        else if (m.method === 'Runtime.executionContextsCleared') { if (left >= 0) { errors.push(...errors.splice(left).filter((e) => !/^TypeError: Failed to fetch dynamically imported module/.test(e))); left = -1 } }
         else if (hooks.has(m.method)) hooks.get(m.method)(m.params)
         else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
         else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((x) => x.value ?? x.description).join(' ').slice(0, 600))
@@ -134,7 +137,7 @@ async function drive(use) {
           web.keepAliveTimeout = 0
           await new Promise((resolve, reject) => web.once('error', reject).listen(0, '127.0.0.1', resolve))
         }
-        const at = `http://127.0.0.1:${sites[site].address().port}/`, go = async (url) => { const p = new Promise((r) => { loaded = r }); await cdp('Page.navigate', { url }); await p }
+        const at = `http://127.0.0.1:${sites[site].address().port}/`, go = async (url) => { const p = new Promise((r) => { loaded = r }); left = errors.length; await cdp('Page.navigate', { url }); await p }
         if (!keep) { await go('about:blank'); await cdp('Storage.clearDataForOrigin', { origin: at, storageTypes: 'local_storage' }) }
         await go(at + query); await run(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))))
       },
