@@ -31,7 +31,7 @@ await withEdge(async (p) => {
     console.log(`ok  ${name}: ${r.first}, ${r.seen.length} frames, ${r.ms} ms`); return r
   }
   const there = (q) => until(p, `document.querySelector(${str(q)})`, q), esc = `() => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`
-  const open = async (q = '?full&still&motion') => { await p.size(1366, 820); await p.open(q); await there('.nav.task'); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts'); await wait(1600) }
+  const open = async (q = '?full&still&motion') => { await p.size(1366, 820); await p.media({ 'prefers-reduced-motion': 'no-preference' }); await p.open(q); await there('.nav.task'); await until(p, `document.documentElement.dataset.parts !== undefined`, 'the parts'); await wait(1600) }
   const task = async (t) => { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await there('.dock .box textarea'); await wait(500) }
   const right = (t) => p.run((t) => { const b = [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)), r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 40, clientY: r.y + 8 })) }, t)
   const shot = async (n) => { if (shots) writeFileSync(join(shots, `goes-${n}.png`), await p.shot()) }
