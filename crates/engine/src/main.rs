@@ -55,6 +55,7 @@ mod pulls;
 mod recover;
 mod rules;
 mod schedule_clock;
+mod search;
 mod setup;
 mod stands;
 mod stop;

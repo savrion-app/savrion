@@ -25,7 +25,8 @@ export class Tree {
   top = 0; at: string | null = null; picked = new Set<string>(); from: string | null = null
   /// Only what changed, and which of those folders are folded.
   changed = false; shut = new Set<string>()
-  q = ''; began = false
+  /// `inside`: the box above looks for text in the files, and not for their names.
+  q = ''; inside = false; began = false
   /// How many windows show it now.
   on = 0
   sig = new Signal()

@@ -1,3 +1,4 @@
+import { workDemo } from './demo-work'
 import type { Change, FileChange, Problem, Reply, Request, Task, TermInfo, TreeEntry, World } from './types'
 
 /// The files and the terminals of the recording. Like demo.ts it's never part of the real app.
@@ -133,6 +134,7 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
     }
     return base.join('\n')
   }
+  const work = workDemo({ on, send, all, text, quiet })
   const look = () => { for (const [k, was] of watched) { const [id, folder] = [k.slice(0, k.indexOf(' ')), k.slice(k.indexOf(' ') + 1)], t = world.tasks.find((x) => x.id === id); if (!t) continue; const e = entries(t, folder), now = e === many ? 'many' : JSON.stringify(e); if (now !== was) { watched.set(k, now); send({ is: 'tree', task: id, folder, entries: e }) } } }
 
   // ---------- a pretend shell
@@ -185,6 +187,8 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
     touch: (title: string, p: string, away = false) => { const t = world.tasks.find((x) => x.title.startsWith(title))!; if (away) (gone.get(t.id) ?? gone.set(t.id, new Set()).get(t.id)!).add(p); else extra.set(t.id, [...(extra.get(t.id) ?? []), p]); look() },
     say: (data: string) => { for (const s of shells.values()) say(s, data) },
     answer(r: Request, t?: Task): Reply | null {
+      const did = work.answer(r, t)
+      if (did) return did
       switch (r.cmd) {
         case 'task.tree': {
           const { folder } = r.args, e = entries(t!, folder)

@@ -192,6 +192,8 @@ pub struct Window {
     pub signing_in: Vec<(Option<String>, bool, Option<Problem>)>,
     /// What each open folder holds now, and how many lists came for it without asking.
     pub folders: BTreeMap<(Id, String), (Vec<TreeEntry>, usize)>,
+    /// What searches found, as it came.
+    pub found: Vec<(Id, Vec<SearchFile>, Option<SearchEnd>)>,
     pub terms: BTreeMap<Id, TermInfo>,
     pub autos: BTreeMap<Id, Automation>,
     pub skills: Vec<SkillList>,
@@ -226,6 +228,7 @@ impl Window {
             github: BTreeMap::new(),
             signing_in: vec![],
             folders: BTreeMap::new(),
+            found: vec![],
             terms: BTreeMap::new(),
             autos: BTreeMap::new(),
             skills: vec![],
@@ -332,6 +335,7 @@ impl Window {
                 let seen = self.folders.entry((task, folder)).or_default();
                 *seen = (entries, seen.1 + 1);
             }
+            Change::Search { id, files, end } => self.found.push((id, files, end)),
             Change::Term { term } => {
                 self.terms.insert(term.id.clone(), term);
             }

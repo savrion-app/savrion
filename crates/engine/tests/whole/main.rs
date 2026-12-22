@@ -9,6 +9,7 @@ mod autos;
 mod awake;
 mod away;
 mod back;
+mod by_hand;
 mod calls;
 mod caps;
 mod chats;

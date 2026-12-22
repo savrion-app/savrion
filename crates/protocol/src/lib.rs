@@ -43,6 +43,9 @@ pub use folder::*;
 mod github;
 pub use github::*;
 
+mod search;
+pub use search::*;
+
 mod setup;
 pub use setup::*;
 
@@ -753,6 +756,13 @@ pub enum Call {
     #[serde(rename = "task.tree")] TaskTree { task: Id, folder: String },
     /// The window doesn't show this folder anymore, nor any inside it.
     #[serde(rename = "task.tree.close")] TaskTreeClose { task: Id, folder: String },
+    /// Looks for text in all files where the task works, without what Git ignores, files that aren't text and files with
+    /// secrets. The reply is `Done` at once. What is found comes to this window as `Change::Search` with this `id`, which
+    /// the window makes up, and the last one has `end`. A window has one search: a new one ends the last.
+    /// `exact`: capitals count. `word`: only whole words.
+    #[serde(rename = "task.search")] TaskSearch { task: Id, id: Id, text: String, #[serde(default)] exact: bool, #[serde(default)] word: bool },
+    /// Ends the search of this window. Its last `Change::Search` never comes.
+    #[serde(rename = "task.search.stop")] TaskSearchStop {},
 
     /// A terminal for the user in the task's copy, with the user's own shell (PowerShell, else cmd). It runs without a
     /// sandbox, like checks: only the user types in it, and the agent never sees it. It ends with the task. The reply
@@ -1112,6 +1122,8 @@ pub enum Change {
     TaskFiles { task: Id, files: Vec<FileChange>, state: String },
     /// What is in a folder that the window asked for with `task.tree`, after it changed.
     Tree { task: Id, folder: String, entries: Vec<TreeEntry> },
+    /// What `task.search` found since the last one, sorted by path.
+    Search { id: Id, files: Vec<SearchFile>, end: Option<SearchEnd> },
     Term { term: TermInfo }, TermGone { id: Id },
     Skills { list: SkillList },
     /// Git came, went or is too old. None: it's fine.

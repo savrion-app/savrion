@@ -1065,6 +1065,7 @@ dependencies = [
  "git",
  "github",
  "libc",
+ "memchr",
  "old",
  "protocol",
  "serde",

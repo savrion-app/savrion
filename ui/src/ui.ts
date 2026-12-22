@@ -201,7 +201,7 @@ export function togglePanel() {
 /// The panel has three parts, and a fourth for a website of the project. Which one each task shows; not there: its changes, and only when there are any.
 /// `focus`: what should have the keyboard as soon as it's drawn.
 export type Tab = 'changes' | 'files' | 'term' | 'web'
-export const tabs = { of: new Map<Id, Tab>(), focus: null as Tab | 'file' | null, file: new Map<Id, { path: string; line?: number; n: number }>(), big: false }
+export const tabs = { of: new Map<Id, Tab>(), focus: null as Tab | 'file' | 'text' | null, file: new Map<Id, { path: string; line?: number; n: number }>(), big: false }
 /// The open file, and whether the panel covers the chat.
 export function showFile(task: Id, path: string | null, line?: number) { if (path === null) { tabs.file.delete(task); tabs.big = false } else tabs.file.set(task, { path, line, n: performance.now() }); sUi.fire() }
 export function bigPanel(on: boolean) { tabs.big = on; sUi.fire() }

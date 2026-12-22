@@ -273,7 +273,9 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
   - In a folder with 20,000 files the marks of `.gitignore` come some 4 seconds after the names, and so does a new file there.
   - Hidden cmd and PowerShell tests passed, including Ctrl+C during heavy output. Console performance can vary under load.
   - macOS and Linux have an embedded terminal backend. Shell selection passed fixture checks. Opening, resizing, job control and cleanup need native checks. Detached jobs may survive hangup. See [the Linux checks](../packaging/linux/NATIVE.md) for startup and package verification.
-  - Not there, because the engine has no call for it: making, renaming and deleting a file or folder, and searching the text in files. "Find a file" reads the project folder by folder the first time, which is slow with thousands of folders; what `.gitignore` leaves out isn't found.
+  - Not there: changing, making, renaming and deleting a file or folder.
+  - Text search reads files again each time, without an index. Files that aren't UTF-8 or UTF-16 are read as Windows-1252, so words in other old codes aren't found.
+  - "Find a file" reads the project folder by folder the first time, which is slow with thousands of folders; what `.gitignore` leaves out isn't found.
   - Closing a terminal does not ask for confirmation when a program is running. Save your work first.
   - An open file above 256 KB that another program changes shows the change only after a step of the agent, output of a terminal, or coming back to the window.
   - PowerShell: after the window gets smaller and then exactly as wide as before, the first line you type can show lower on the screen than its prompt. The console of Windows and our screen agree on the row. It looks like PowerShell's own line editor remembers the old row. The next prompt is right again.

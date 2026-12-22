@@ -51,6 +51,8 @@ pub struct Engine {
     signing: Mutex<Option<(Arc<Notify>, UnboundedSender<String>)>>,
     /// The folders that windows show.
     pub trees: crate::tree::Trees,
+    /// The search in files that each window has going.
+    pub searches: crate::search::Searches,
     /// What agents do now with the page in the browser tab.
     pub pages: crate::page::Pages,
     /// What agents may do without a question, because the user said so.
@@ -276,6 +278,7 @@ impl Engine {
             clones: Mutex::default(),
             signing: Mutex::default(),
             trees: Default::default(),
+            searches: Default::default(),
             pages: Default::default(),
             allowed: crate::allow::Allowed::open(data),
             awake: crate::awake::Keeper::open(data),
@@ -547,6 +550,21 @@ impl Engine {
             }
             TaskTreeClose { task, folder } => {
                 self.trees.close(&to.window, &task, &folder);
+                to.reply(Ok(Reply::Done));
+            }
+            TaskSearch {
+                task,
+                id,
+                text,
+                exact,
+                word,
+            } => {
+                let want = crate::search::Want { text, exact, word };
+                let began = crate::search::start(self, &to.window, task, id, want);
+                to.reply(began);
+            }
+            TaskSearchStop {} => {
+                self.searches.stop(&to.window);
                 to.reply(Ok(Reply::Done));
             }
             TermOpen { task, cols, rows } => {
@@ -1075,6 +1093,7 @@ impl Engine {
     pub fn window_gone(self: &Arc<Self>, window: &Arc<Window>) {
         self.hub.remove_window(window);
         self.trees.window_gone(window);
+        self.searches.stop(window);
         self.terms.window_gone(window);
         for task in self.hub.merges_nobody_sees() {
             self.call(Call::TaskMergeUndo { task }, nobody());
