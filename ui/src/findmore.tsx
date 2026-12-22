@@ -20,7 +20,7 @@ function Offered({ o, q, have, wait, add }: { o: Offer; q: string; have: Have; w
   return <div className="pl-offer fm" role="listitem" ref={row} data-offer={o.id}>
     <PlugIcon kind={o.kind} name={o.name} z={36} plain bare />
     <span className="pl-n"><b><span><Found t={o.name} q={q} /></span><small className={cx('fm-by', o.by)} title={runsWord[o.runs]}>{o.by !== 'community' && <Icon n="shield-check" z={12} />}{o.by === 'savrion' ? byWord.savrion : `${byWord[o.by]}, ${o.maker}`}</small></b>
-      <small><Found t={o.about} q={q} /></small></span>
+      <small title={o.about}><Found t={o.about} q={q} /></small></span>
     <span className="fm-n" title={n?.full}>{n?.t}</span>
     {have === 'yours' ? <span className="pl-yours" tabIndex={-1}><Icon n="check" z={14} />Added</span> : <B k="gho" h={30} icon={have ? 'refresh-cw' : 'plus'} lab={wait ? `Adding ${o.name}` : `${have ? 'Update' : 'Add'} ${o.name}`} off={wait} onClick={() => { pressed.current = true; add(o) }} />}
   </div>
