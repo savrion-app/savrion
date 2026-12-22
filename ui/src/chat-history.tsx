@@ -321,7 +321,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     const twice = !chat.helper && r.k === 'line' && ((r.icon === 'fail' && i === said.length - 1 && task.state === 'failed') || (i >= quiet && i < said.length && task.state === 'stopped'))
     // Each answer begins with the agent's logo, quietly, beside its first line.
     const turn = i > 0 && all[i - 1].k === 'me' && r.k !== 'me'
-    rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{turn && <span className="turn-a" aria-hidden><AgentLogo a={task.agent} z={16} /></span>}{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
+    rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{turn && !twice && <span className="turn-a" aria-hidden><AgentLogo a={task.agent} z={16} /></span>}{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
   } }
   return (
     <div className={cx('chat-mid', !!far && 'far')}>
