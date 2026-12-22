@@ -421,10 +421,13 @@ mod mac {
     /// The number of an agent, and when it began in microseconds.
     type Agent = (i32, u64);
 
+    /// The program, its arguments and what is added to its surroundings.
+    type How = (PathBuf, Vec<OsString>, Vec<(OsString, OsString)>);
+
     #[derive(Default)]
     struct Watch {
         /// How the guard starts. None: no guard, as in tests.
-        how: Option<(PathBuf, Vec<OsString>, Vec<(OsString, OsString)>)>,
+        how: Option<How>,
         runs: Option<(Child, ChildStdin)>,
         agents: Vec<Agent>,
     }

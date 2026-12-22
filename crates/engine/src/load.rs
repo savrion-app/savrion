@@ -345,7 +345,7 @@ fn room_on_disk(folder: &Path) -> (u64, u64) {
 /// All of it is in `/proc`: https://docs.kernel.org/filesystems/proc.html
 #[cfg(all(unix, not(target_os = "macos")))]
 mod sys {
-    pub use super::room_on_disk as disk;
+    pub(super) use super::room_on_disk as disk;
 
     pub struct Program {
         pub id: u32,
@@ -422,7 +422,7 @@ mod sys {
 
 #[cfg(target_os = "macos")]
 mod sys {
-    pub use super::room_on_disk as disk;
+    pub(super) use super::room_on_disk as disk;
     use std::mem::{size_of, zeroed};
     use std::sync::OnceLock;
 
