@@ -27,7 +27,7 @@
 @keyframes pl-grow { from { scale: .2 1; opacity: 0 } }
 .pl-i { margin: 10px 0 0; font-size: var(--fs-1); color: var(--d); text-wrap: pretty; overflow-wrap: anywhere }
 .pl-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 14px; padding: 10px 14px; border-radius: var(--rd-2); background: var(--r) } .pl-ask > span { flex: 1 1 200rem; min-width: 0; overflow-wrap: anywhere }
-.pl-bad { margin-top: 14px; display: grid; gap: 6px; padding: 10px 14px; border-radius: var(--rd-2); background: var(--r) } .pl-bad p { display: flex; gap: 9px; margin: 0; color: var(--s); overflow-wrap: anywhere } .pl-bad p > :first-child { margin-top: 3rem; flex: none } .pl-bad span { min-width: 0 }
+.pl-bad { margin-top: 14px; display: grid; gap: 6px; padding: 10px 14px; border-radius: var(--rd-2); background: var(--r) } .pl-bad p { display: flex; gap: 9px; margin: 0; color: var(--s); overflow-wrap: anywhere } .pl-bad p > :first-child { margin-top: 3rem; flex: none } .pl-bad span { min-width: 0; flex: 1 } .pl-bad p > .b { flex: none; align-self: center }
 .pl-bad code, .pl-det code, .pl-add code, .pl-card code { font: var(--fw-1) var(--fs-1)/var(--lh-1) var(--mono); color: var(--t); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text }
 
 /* Groups and rows */
