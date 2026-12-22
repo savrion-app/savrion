@@ -265,6 +265,10 @@ impl Fake {
                     }));
                 }
                 let next = match first {
+                    true if text.starts_with(COMMIT) => Next::Tells(
+                        None,
+                        "```\nCount every item\n\nThe total missed the quantity.\n```".into(),
+                    ),
                     true if text.starts_with(REVIEW) => Next::Looks(text.clone()),
                     _ if text.ends_with("what do you know?") => Next::Knows,
                     _ if self.solves(&text) => Next::Solve(text.clone()),

@@ -1,4 +1,4 @@
-//! An agent that looks at the changes of a task, because the user asked for it.
+//! An agent that looks at the changes of a task or writes the text of its commit, because the user asked for it.
 
 use super::*;
 
@@ -72,6 +72,45 @@ async fn a_review_is_a_list_and_changes_nothing() {
     };
     let again = w.ask(read).await;
     assert!(matches!(again, Ok(Reply::AiReview { agent: None, review: Some(x) }) if x == r));
+}
+
+#[tokio::test]
+async fn the_agent_writes_the_text_of_a_commit_and_commits_nothing() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let mut call = start_call(&project, "fix it", Setting::OnItsOwn);
+    if let Call::TaskStart { works, .. } = &mut call {
+        *works = Some(WorksIn::Folder);
+    }
+    let Ok(Reply::Task { task }) = w.ask(call).await else {
+        panic!()
+    };
+    w.state(&task.id, TaskState::Done).await;
+    let write = |leave: Vec<String>| Call::TaskCommitWrite {
+        task: task.id.clone(),
+        leave,
+    };
+    let said = w.ask(write(vec![])).await;
+    assert!(
+        matches!(&said, Ok(Reply::Text { text }) if text == "Count every item\n\nThe total missed the quantity."),
+        "{said:?}"
+    );
+    assert_eq!(p.git(&["log", "--format=%s"]), "Start");
+    let Ok(Reply::CommitDraft { draft }) = w
+        .ask(Call::TaskCommitDraft {
+            task: task.id.clone(),
+        })
+        .await
+    else {
+        panic!()
+    };
+    let all = draft.files.into_iter().map(|f| f.path).collect();
+    assert!(
+        w.ask(write(all)).await.is_err(),
+        "nothing is left to write about"
+    );
 }
 
 #[tokio::test]

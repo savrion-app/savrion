@@ -918,9 +918,10 @@ impl Engine {
             ResetLook { .. } | ResetUse { .. } | ResetBack { .. } => {
                 crate::resets::call(self, call, to)
             }
-            TaskReview { .. } | TaskReviewRead { .. } | TaskAsideStop { .. } => {
-                crate::aside::call(self, call, to)
-            }
+            TaskReview { .. }
+            | TaskReviewRead { .. }
+            | TaskCommitWrite { .. }
+            | TaskAsideStop { .. } => crate::aside::call(self, call, to),
             CapSet { cap } => self.later(to, move |e| e.caps.set(e, cap)),
             CapRemove { id } => self.later(to, move |e| e.caps.remove(e, &id)),
             PluginsRead { .. }

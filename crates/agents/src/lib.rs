@@ -300,6 +300,8 @@ pub(crate) const ALONE: &str = "The user gave you full access and can be away fo
     and name it at the end under the heading Left for you. ";
 /// How the engine asks an agent to look at the changes of a task. The test agent knows it by this.
 pub const REVIEW: &str = "Look at these changes as a careful reviewer.";
+/// The same for the text of a commit.
+pub const COMMIT: &str = "Write a commit message for these changes.";
 /// What an agent hears when the user said no and nothing more.
 pub const DECLINED: &str = "The user declined this step.";
 /// The answer "Don't answer" to a question of a tool's own server. Only such a question has it.

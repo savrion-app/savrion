@@ -652,7 +652,7 @@ async function answer(r: Request): Promise<Reply> {
     case 'task.restore': put(t!, []); set(t!, { state: 'answered' }); return done
     case 'git.name': if (r.args.email.includes('@')) nameless = false; return folderOf.answer(r, t!)!
     case 'task.place': case 'task.undo': case 'task.commit.draft': case 'task.commit': case 'task.save': return folderOf.answer(r, t!)!
-    case 'task.review': case 'task.review.read': case 'task.aside.stop': return (await reviewOf(r, t!))!
+    case 'task.commit.write': case 'task.review': case 'task.review.read': case 'task.aside.stop': return (await reviewOf(r, t!))!
     case 'task.delete': if (runs.get(t!.id)) runs.get(t!.id)!.stop = true; set(t!, { deleted: new Date().toISOString() }); return done
     case 'chat.read': { const l = subsOf.part(events.get(r.args.chat) ?? [], r.args.helper, r.args.main), e = r.args.before === null ? l : l.filter((x) => x.seq < r.args.before!); return { is: 'events', events: e.slice(-r.args.limit), more: e.length > r.args.limit } }
     case 'chat.output': return { is: 'text', text: outputs.get(r.args.full) ?? '' }

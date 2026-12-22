@@ -80,7 +80,9 @@ Tests cover simulated requests for information from tools and simulated provider
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
 
 ## A review by an agent
-Tested with the test agent only: whether Claude, Codex and OpenCode keep to the list, how good their findings are, and what a look costs of a plan need real accounts. Settings, Usage counts a look by another agent or account than the task's only in your own limits, and after a restart not there either: the line about use in a chat doesn't say whose it is. The last review of a task is gone from the engine after a restart, and stays in the window that asked for it.
+The tests use the test agent only: whether Claude, Codex and OpenCode keep to the list, how good their findings are, and what a look costs of a plan need real accounts. Settings, Usage counts a look by another agent or account than the task's only in your own limits, and after a restart not there either: the line about use in a chat doesn't say whose it is. The last review of a task is gone from the engine after a restart, and stays in the window that asked for it.
+
+Write it for me in the Commit window asks the agent of the task. Whether a real one keeps to the length and leaves out everything around the message needs a real account. The text for a pull request and for a merge is still only made from the chat.
 
 ## Queued messages
 

@@ -20,6 +20,13 @@ export function reviewDemo(n: Needs) {
         last.set(t.id, { id: n.id('look'), agent: r.args.agent, at: new Date().toISOString(), state: n.state(t), findings, text: n.on('nolist') ? 'I read all of it. **The total** can still be wrong when a cart is empty.' : null, left_out: [] })
         return of(t)
       }
+      case 'task.commit.write': {
+        const run = { agent: t.agent, stop: false }; now.set(t.id, run)
+        for (let ms = n.on('slowlook') ? 60_000 : 900; ms > 0 && !run.stop; ms -= 100) await n.wait(100)
+        now.delete(t.id)
+        if (run.stop) throw { kind: 'other', text: 'Stopped. What it did until then may still count for your plan.', detail: null } satisfies Problem
+        return { is: 'text', text: 'Charge each order once\n\nA retry now uses the key of the first try, so the bank sees one payment.' }
+      }
       case 'task.review.read': while (r.args.wait && now.has(t.id)) await n.wait(100); return of(t)
       case 'task.aside.stop': { const run = now.get(t.id); if (run) run.stop = true; return { is: 'done' } }
     }

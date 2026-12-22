@@ -625,6 +625,9 @@ pub enum Call {
     /// Commits what this task changed on the open branch, with the user's own Git. Their other changes, and what they
     /// staged, stay as they are. `seen`: the draft's `state`. `leave`: files that stay out. The reply is `Task`.
     #[serde(rename = "task.commit")] TaskCommit { task: Id, seen: String, message: String, leave: Vec<String> },
+    /// The agent of the task writes the text of that commit, without the files in `leave`. It uses the user's plan. Nothing is
+    /// committed. The reply is `Text`.
+    #[serde(rename = "task.commit.write")] TaskCommitWrite { task: Id, leave: Vec<String> },
     /// Saves a file of the task somewhere else. `to` is a whole path. `over`: the user agreed to replace what is there.
     #[serde(rename = "task.save")] TaskSave { task: Id, path: String, to: String, over: bool },
     /// What nobody could bring back if these files and folders went away now. Before something is deleted, not after. Without
@@ -783,7 +786,7 @@ pub enum Call {
     /// The last one since the engine started, and which agent looks now. `wait`: only once nobody looks anymore. The reply is
     /// `AiReview`.
     #[serde(rename = "task.review.read")] TaskReviewRead { task: Id, wait: bool },
-    /// Stops what `task.review` started for this task. The reply is `Done`.
+    /// Stops what `task.review` or `task.commit.write` started for this task. The reply is `Done`.
     #[serde(rename = "task.aside.stop")] TaskAsideStop { task: Id },
     /// It's over: what it used, and a line for the chat. A window can't send it.
     #[serde(skip)] #[ts(skip)] TaskAside { task: Id, agent: AgentKind, account: Id, used: Vec<Body>, note: Option<String> },
