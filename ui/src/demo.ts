@@ -286,7 +286,10 @@ function full() {
   ev(stop, { type: 'step.started', data: { step: edit(guide) } }); pass(48); ev(stop, { type: 'turn.stopped', data: { ms: 132_000, text: null } })
   set(stop, { state: 'stopped', queue: [{ id: id('u'), text: 'Use port 8080 in the examples, 3000 is often taken', files: [], when: 'after_step' }, { id: id('u'), text: 'Then check every link in the docs folder', files: [], when: 'when_done' }] })
 
-  const broke = task(docs, 'Fix broken anchors'); me(broke, 'Fix the broken anchors in the docs.'); did(broke, step('read', 'docs/index.md'), 200); ev(broke, { type: 'turn.failed', data: { problem: problem('offline', 'Claude couldn’t reach its servers', 'connect ETIMEDOUT 160.79.104.10:443\n    at TCPConnectWrap.afterConnect') } }); set(broke, { state: 'failed', problem: problem('offline', 'Claude couldn’t reach its servers', 'connect ETIMEDOUT 160.79.104.10:443\n    at TCPConnectWrap.afterConnect') })
+  // `?bad=agent_crashed` and so on: another way to fail, in the words of the engine.
+  const bads: Record<string, [string, string?]> = { agent_missing: ['Claude Code isn’t installed on this computer, or it’s too old.'], agent_old: ['This version of Claude Code is too old for Savrion. Update Claude Code.'], signed_out: ['You are signed out of Claude Code. Sign in again to go on.'], agent_crashed: ['Claude Code stopped unexpectedly.', 'thread main panicked at C:\\Users\\sam\\AppData\\Roaming\\npm\\node_modules\\cli.js:1:204511\nexit code 3221225477'], folder_gone: ['The folder of this project isn’t there anymore.', 'D:\\Old laptop\\Documents\\websites (copy) 2024\\docs-site'], git_missing: ['Git isn’t installed on this computer.'], other: ['Codex doesn’t accept the line approval_policy = "untrusted" in its settings anymore. Remove it from config.toml in the folder .codex, and try again.'] }
+  const kind = (bads[q.get('bad') ?? ''] ? q.get('bad') : 'offline') as Parameters<typeof problem>[0], said = bads[kind] ?? ['Claude couldn’t reach its servers', 'connect ETIMEDOUT 160.79.104.10:443\n    at TCPConnectWrap.afterConnect'], bad = problem(kind, said[0], said[1])
+  const broke = task(docs, 'Fix broken anchors'); me(broke, 'Fix the broken anchors in the docs.'); did(broke, step('read', 'docs/index.md'), 200); ev(broke, { type: 'turn.failed', data: { problem: bad } }); set(broke, { state: 'failed', problem: bad })
   const lost = task(docs, 'Old price table'); me(lost, 'Remove the old price table.'); const gone = two(); ev(lost, { type: 'question.asked', data: { question: gone } }); ev(lost, { type: 'question.expired', data: { question: gone.id } }); ev(lost, { type: 'turn.stopped', data: { ms: 4000, text: null } }); set(lost, { state: 'stopped' })
 
   // After a crash: once the engine says why in the chat, once only as the task's problem, because no turn had begun.
@@ -527,12 +530,13 @@ async function answer(r: Request): Promise<Reply> {
     case 'agent.key': { const a = agents.find((x) => x.kind === r.args.agent)!; a.key = { ...a.key!, used: r.args.used, chosen: true }; changes({ is: 'agents', agents: [...agents] }); return { is: 'agents', agents } }
     // No browser here: with ?signedout it works after a moment, with ?signedno it never does, and with ?signcode it waits for the code "good".
     case 'agent.switch': case 'agent.add': case 'agent.remove': {
-      await wait(250)
+      // `?tries`: an agent that takes its time, and with `?triesbad` never answers.
+      await wait(on('tries') ? 40_000 : 250)
       if (r.cmd === 'agent.remove') agents.splice(agents.findIndex((x) => x.kind === r.args.agent), 1)
       else if (r.cmd === 'agent.add') {
         const { name, command } = r.args
         if (command.startsWith('missing')) no('other', '“missing” isn’t on this computer. Write the whole path of the program, or install it first.')
-        agents.push(acp(`acp:${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, command, { version: "1.0" }, { on: true }))
+        agents.push(acp(`acp:${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, command, on('triesbad') ? {} : { version: "1.0" }, { on: true, trouble: on('triesbad') ? 'It started, but it didn’t answer.' : null }))
       } else { const i = agents.findIndex((x) => x.kind === r.args.agent), a = agents[i]; agents[i] = { ...a, ...(r.args.on ? a.kind === 'opencode' ? openOn : { version: '0.42.0' } : { version: null, models: [] }), acp: { ...a.acp!, on: r.args.on } } }
       changes({ is: 'agents', agents: [...agents] }); return { is: 'agents', agents: [...agents] }
     }

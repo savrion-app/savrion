@@ -116,7 +116,7 @@ function Group({ k, list, act, all, more, total }: { k: PlugKind; list: m.Item[]
     <div className="pl-gh"><h2 title={notes[k]}>{m.kindWord[k][1]}<small title={total > list.length ? `${total - list.length} more under Needs attention` : undefined}>{total}</small></h2>
       {k === 'server' && <B k="gho" h={26} icon="refresh-cw" off={!servers.length || act.busy.size > 0} title="Starts each MCP server for a moment to see if it works" onClick={() => act.check(servers)}>{act.busy.size ? 'Checking' : 'Check all'}</B>}</div>
     <div role="list" aria-label={m.kindWord[k][1]}>{few.map((it, i) => <Row key={it.key} it={it} act={act} i={i} />)}</div>
-    {few.length < sorted.length && <B k="gho" h={28} className="pl-more" icon="chevron-right" onClick={more}>All {sorted.length} {m.kindWord[k][2]}</B>}
+    {few.length < sorted.length && <B k="gho" h={28} className="pl-more" icon="chevron-right" onClick={more}>{sorted.length - few.length} more {m.kindWord[k][2]}</B>}
   </section>
 }
 
@@ -428,7 +428,7 @@ export function Plugins({ item }: { item?: string }) {
       </div>}
       {project && items.length > 0 && !(f && !ofTab(tab).length) && <p className="pl-i">What you switch here counts only in {where}.</p>}
       {project && items.some((x) => m.asks(x) && m.asks(x) !== 'no') && <div className="pl-ask" role="note"><Mark s="ask" /><span>{where} brings its own skills or MCP servers, and they wait for your yes.</span><B aria-haspopup="dialog" onClick={() => setLook(true)}>Look at them</B></div>}
-      {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>The settings file of {m.nameOf(t.agent)} has a problem. {t.why} <code>{shownName(t.file)}</code></span></p>)}</div>}
+      {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>The settings file of {m.nameOf(t.agent)} has a problem. {t.why} <code>{shownName(t.file)}</code></span><B h={26} icon="copy" title="To open it in an editor" onClick={() => copy(t.file)}>Copy path</B></p>)}</div>}
       {!items.length && !page.trouble.length ? <Empty act={act} />
         : f && !ofTab(tab).length ? <NoHits q={q.trim()} tab={tab} act={act} clear={() => { setQ(''); find.current?.focus() }} everything={() => setTab('all')} />
           : <div key={`${tab} ${project}`} className="pl-list">

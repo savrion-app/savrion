@@ -117,7 +117,7 @@ await withEdge(async (p) => {
   await wait(300); assert.equal(await isOn('skill:release-notes'), 'false', 'a double click is one click')
   console.log('ok a failed switch says why and tries again, and a double click is one click')
 
-  await box('plugbad&manyplugs'); await plugins(); await sees(/wrong at line 14/); await named('.pl-more', 'All 63 skills'); await until(p, `document.querySelectorAll('.pl-screen .pl').length > 60 && document.querySelector('[role=tab][aria-selected=true]')?.innerText.startsWith('Skills')`, 'all of them'); await snap('many')
+  await box('plugbad&manyplugs'); await plugins(); await sees(/wrong at line 14/); await named('.pl-more', '55 more skills'); await until(p, `document.querySelectorAll('.pl-screen .pl').length > 60 && document.querySelector('[role=tab][aria-selected=true]')?.innerText.startsWith('Skills')`, 'all of them'); await snap('many')
   await box('plugfail'); await plugins(); await sees(/can’t be read now/); await named('.pl-none .b', 'Try again'); await until(p, `document.querySelector('.pl-screen .pl')`, 'the list')
   await box('noplugs'); await plugins(); await sees(/Give your agents more to work with/); assert.match(await text('.pl-empty'), /Skills[\s\S]*MCP servers[\s\S]*Plugins/); await snap('empty')
   await named('.pl-try button', 'https://mcp.sentry.dev/mcp'); await sees(/Connect your agents to this/); await p.key('Escape')
