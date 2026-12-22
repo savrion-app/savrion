@@ -66,7 +66,12 @@ Notification sounds are now off until you turn them on in **Settings → General
 - A number with a comma is read as you mean it: 2,50 is two and a half, not 250. A limit shows what it understood before you set it.
 - The box for a time writes 21:05 or 9:05 PM, also when your computer uses another language or other digits, so changing one digit no longer empties it.
 - The chat or page you press in the sidebar is marked at once, also while a slow computer still opens it.
-- A chat opens where you were.
+- A chat opens where you were. If you left it at its end, it opens where the new part begins.
+- **Favourite models.** Press the star beside a model, and it stands on top of the model menu.
+- **Ctrl 1** to **Ctrl 9** open the chats in the sidebar, counted from the top. **Ctrl Shift T** opens the chat you closed or archived last.
+- **Enter while an agent works.** Choose in **Settings → General → Messages** whether your message goes after this step or waits until the agent is done.
+- A chat that takes long to open says so.
+- With **Motion** off, what already moves stops at once.
 - On Windows, a project command you start in a terminal tab runs in Command Prompt. So `npm test` also works where PowerShell refuses it.
 - If your Claude Code is too old for Savrion, it says **needs an update** instead of “isn’t installed”.
 - If a folder’s path is too long for Windows, Savrion says so and tells you to move the project.

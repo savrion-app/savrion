@@ -47,13 +47,16 @@ You land on the message box. If your agent needs something, one line on the box 
 ## Find and switch
 
 - **Ctrl K** searches tasks, files, chats, commands and settings. **Ctrl Enter** opens a task beside the current one, or a file in your editor.
+- **Ctrl 1** to **Ctrl 9** open the chats in the sidebar, counted from the top. **Ctrl Shift T** opens the chat you closed or archived last.
 - Each project in the sidebar shows its newest tasks. The rest fold under **Older**. Questions, failures, work in progress and clashes never fold.
 - **Plugins** in the sidebar opens a screen with your MCP servers, plugins and skills. A plugin that both Claude Code and Codex have is one row, with a switch for each agent on its page.
 
 ## In a chat
 
+- Press the star beside a model to keep it on top of the model menu.
+- **Settings → General → Messages** sets what **Enter** does while an agent works: send after this step, or wait until it’s done. **Alt Enter** does the other.
 - Messages you send while an agent works wait at the end of the chat as bubbles. Edit, move, send now or cancel them there. Cancelled messages keep their words: they go back in an empty message box, or you choose **Undo**.
-- A chat opens where you were. The row you press in the sidebar is marked at once.
+- A chat opens where you were, or where the new part begins if you left it at its end. A chat that takes long to open says so. The row you press in the sidebar is marked at once.
 - Pictures from an agent show in the chat. Documents, sheets, sound and video it makes in a project get **Open** and **Save as**.
 - A small ring beside Send shows how full the chat’s memory is. From 70% it shows the number. Select it for details.
 - On Windows, a project command you start in a terminal tab runs in Command Prompt, so `npm test` also works where PowerShell refuses it.
