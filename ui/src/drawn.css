@@ -1,9 +1,10 @@
 /* A chart or a small visual in an answer (drawn.tsx). It stands on the page like the text around it: no frame, no box.
+   No width: at the start of an answer it leaves room for the logo of the agent, and 100% would stick out.
    Eight colours in an order that people with colour blindness can tell apart, in every theme (dataviz validator: dark against
    #131416, light against #FFFFFF, neighbours 8.6 or more apart). A chart never gives one of them out twice. */
 .drawn {
   --c1: #9887EF; --c2: #E76624; --c3: #00A888; --c4: #D28E05; --c5: #E24D8B; --c6: #0AAC23; --c7: #338CED; --c8: #EB6263;
-  position: relative; display: flex; flex-direction: column; width: 100%; margin: 0; container-type: inline-size; font-size: var(--fs-1); line-height: var(--lh-1)
+  position: relative; display: flex; flex-direction: column; margin: 0; container-type: inline-size; font-size: var(--fs-1); line-height: var(--lh-1)
 }
 :root[data-theme=light] .drawn { --c1: #6A4FE8; --c2: #E8622A; --c3: #008F72; --c4: #C08400; --c5: #D6457F; --c6: #008A17; --c7: #257DE0; --c8: #EC4647 }
 .md > * + .drawn, .md > .drawn + * { margin-top: var(--sp-4) }
@@ -36,6 +37,5 @@
 .md .vz-t thead th { position: sticky; top: 0; background: var(--p); color: var(--d); border-color: var(--l2) }
 
 .vz-visual iframe { display: block; border: 0; background: transparent } .vz-visual iframe.vz-paper { border-radius: var(--rd-2); background: #FFFFFF } .vz-visual iframe.vz-flat { pointer-events: none }
-.vz-no { width: 100% }
 @media (forced-colors: active) { .vz-p g, .vz-k i, .vz-w i, .vz-tip i { forced-color-adjust: none } .vz-visual iframe { border: 1px solid CanvasText } }
 @media (prefers-reduced-motion: reduce) { .vz-whole i { transition: none } }
