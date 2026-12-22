@@ -90,12 +90,18 @@ export async function listener() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   return { port: server.address().port, count: () => n, asked: () => asked, close: () => server.close() }
 }
+/// Waits until the box stands still: from the start screen it moves down to the chat, and gets smaller.
+export const still = async (t) => {
+  const where = () => t.run((s) => { const r = [...document.querySelectorAll(s)].find((e) => e.checkVisibility())?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map(Math.round).join() : '' }, '.box textarea')
+  for (let last = '', same = 0, n = 0; n < 60; n++, await sleep(150)) { const now = await where(); same = now && now === last ? same + 1 : 0; last = now; if (same >= 5) return }
+  throw new Error('the box keeps moving')
+}
 /// The shop with these files in it, as the folder of a chat that is open.
 export async function chat(t, files = {}, { say = 'say: Ready.', until = /Ready\./ } = {}) {
   // The files stand beside the chat only in a wide window, and the screen of a Windows runner can be small.
   if (windows && (await t.run('innerWidth')) < 1200) await t.main.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 0, mobile: false })
   const dir = shop(join(t.top, 'shop')); for (const [name, data] of Object.entries(files)) writeFileSync(join(dir, name), data)
-  await t.folder(dir, 'shop'); await t.say(say); await answered(t, until, 1); return dir
+  await t.folder(dir, 'shop'); await t.say(say); await answered(t, until, 1); await still(t); return dir
 }
 /// Waits for the end of turn `n`, with an answer that says this.
 export async function answered(t, words, n) {

@@ -1,6 +1,7 @@
 // What the page does in the WebKit of a Mac and of Linux: boxes that grow, what can be selected, its words and keys, and its menus.
 import { spawnSync } from 'node:child_process'
 import { assert, fact, sleep, str, windows } from './lib.mjs'
+import { still } from './things.mjs'
 
 const mac = process.platform === 'darwin', BOX = '.box textarea'
 const middle = (t, s) => t.run((s) => { const r = [...document.querySelectorAll(s)].find((e) => e.checkVisibility()).getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + Math.min(12, r.height / 2)] }, s)
@@ -10,12 +11,6 @@ const strange = (t) => t.run((mac) => {
   for (const e of document.querySelectorAll('button, kbd, .kbd, .menu *, [title], [aria-label], .set-page *')) if (e.checkVisibility()) for (const x of [e.children.length ? '' : e.textContent, e.title, e.ariaLabel, e.placeholder]) if (x && wrong.test(x)) all.push(x.trim().slice(0, 120))
   return [...new Set(all)]
 }, mac)
-/// Waits until the box stands still: from the start screen it moves down to the chat, and gets smaller.
-const still = async (t) => {
-  const where = () => t.run((s) => { const r = [...document.querySelectorAll(s)].find((e) => e.checkVisibility())?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map(Math.round).join() : '' }, BOX)
-  for (let last = '', same = 0, n = 0; n < 60; n++, await sleep(150)) { const now = await where(); same = now && now === last ? same + 1 : 0; last = now; if (same >= 5) return }
-  throw new Error('the box keeps moving')
-}
 const answered = async (t) => { await t.say('hello there'); await t.wait(() => t.events().some((e) => e.type === 'turn.done'), 'the answer', 40_000); await t.until(`!!document.querySelector('.title h1') && !!document.querySelector('.md')`, 'the chat is open'); await still(t) }
 
 export default windows ? [] : [
