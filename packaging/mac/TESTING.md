@@ -17,7 +17,7 @@ Savrion for Mac is **ad-hoc signed and not notarized**. There is no Apple Develo
 
 Both builds run on the Apple Silicon runner. The Intel build is cross-compiled and never started there. Both target macOS 11 or later.
 
-How the app is signed (`packaging/mac/package.sh`): the nested `savrion-engine` first, then the bundle, which signs `savrion` and seals `Info.plist` and `Resources`. Each with `codesign --force --sign - --timestamp=none`, without `--options runtime`, so the hardened runtime is off. Signing does not use `--deep`; checking does. The script stops if it finds a framework, library or other nested code it does not sign. It checks the signature on the app, in the unpacked `.tar.gz` and in the mounted `.dmg`, and logs `spctl`, which should reject the app.
+How the app is signed (`packaging/mac/package.sh`): the nested `savrion-engine` and `savrion-dictation` first, then the bundle, which signs `savrion` and seals `Info.plist` and `Resources`. Each with `codesign --force --sign - --timestamp=none`, without `--options runtime`, so the hardened runtime is off. Signing does not use `--deep`; checking does. The script stops if it finds a framework, library or other nested code it does not sign. It checks the signature on the app, in the unpacked `.tar.gz` and in the mounted `.dmg`, and logs `spctl`, which should reject the app.
 
 ## Before you start
 
@@ -46,10 +46,11 @@ mkdir -p ../unpacked && tar -xzf Savrion-macos-$ARCH.tar.gz -C ../unpacked
 codesign --verify --deep --strict --verbose=2 ../unpacked/Savrion.app    # expect "valid on disk" and "satisfies its Designated Requirement"
 codesign --display --verbose=4 ../unpacked/Savrion.app 2>&1 | grep -E '^(Signature|CodeDirectory|Identifier)'
 codesign --display --verbose=4 ../unpacked/Savrion.app/Contents/MacOS/savrion-engine 2>&1 | grep -E '^(Signature|CodeDirectory|Identifier)'
+codesign --display --verbose=4 ../unpacked/Savrion.app/Contents/MacOS/savrion-dictation 2>&1 | grep -E '^(Signature|CodeDirectory|Identifier)'
 spctl -a -vv ../unpacked/Savrion.app                                       # expect "rejected"
 ```
 
-Expect `Signature=adhoc` for both, and `flags=0x2(adhoc)` without `runtime` or `linker-signed`. Write down the exact `spctl` output.
+Expect `Signature=adhoc` for all three, and `flags=0x2(adhoc)` without `runtime` or `linker-signed`. Write down the exact `spctl` output.
 
 ## 2. The DMG, as a browser user
 

@@ -58,7 +58,7 @@ Then check that nothing is missing:
 
 ```sh
 mkdir -p ../tar && tar -xzf Savrion-linux-x64.tar.gz -C ../tar
-ldd ../tar/Savrion/savrion ../tar/Savrion/savrion-engine | grep 'not found'    # expect no output
+ldd ../tar/Savrion/savrion ../tar/Savrion/savrion-engine ../tar/Savrion/savrion-dictation | grep 'not found'    # expect no output
 ```
 
 Write down any `not found` line and the package that fixed it.
@@ -67,7 +67,7 @@ Write down any `not found` line and the package that fixed it.
 
 ```sh
 cd ~/savrion-test/tar/Savrion
-ls -l                      # savrion and savrion-engine are executable (rwx)
+ls -l                      # savrion, savrion-engine and savrion-dictation are executable (rwx)
 ./savrion
 ```
 

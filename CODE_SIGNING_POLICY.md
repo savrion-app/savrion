@@ -9,7 +9,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 Only Savrion's own Windows files:
 
 - `Savrion-<version>-setup.exe`, the installer
-- `savrion.exe` and `savrion-engine.exe`, the programs it installs
+- `savrion.exe`, `savrion-engine.exe` and `savrion-dictation.exe`, the programs it installs
 - `uninstall.exe`, the uninstaller
 
 They are built by GitHub Actions from the public source at [github.com/savrion-app/savrion](https://github.com/savrion-app/savrion), by the workflow [`.github/workflows/release.yml`](.github/workflows/release.yml), from a version tag. Files built on a personal computer are not signed with this certificate.

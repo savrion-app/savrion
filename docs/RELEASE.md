@@ -37,8 +37,8 @@ The release installer can be built by **Actions → Windows release build** (`.g
 - uses Rust from `rust-toolchain.toml`, Node.js from `.node-version`, `npm ci` from `ui/package-lock.json`, `cargo --locked`, NSIS 3.13 from a hash-checked zip and actions pinned by commit ID;
 - uses no cache, no secrets and read-only repository access. Only the provenance job can write an attestation;
 - runs `node packaging/build.mjs`, the same command as on a personal computer, then the installer tests from the Checks workflow;
-- keeps the installer, both programs, `SHA256SUMS.txt` and `build-info.txt` (the tool versions) as a workflow artifact for 30 days. It makes no GitHub release and uploads no release files;
-- attests the tested installer and both programs with GitHub build provenance, but only for a run from `main` or a tag. A run started by hand on another branch builds the same artifact without an attestation, so its installer fails the check below;
+- keeps the installer, the three programs, `SHA256SUMS.txt` and `build-info.txt` (the tool versions) as a workflow artifact for 30 days. It makes no GitHub release and uploads no release files;
+- attests the tested installer and the three programs with GitHub build provenance, but only for a run from `main` or a tag. A run started by hand on another branch builds the same artifact without an attestation, so its installer fails the check below;
 - has a switched-off placeholder job for publisher signing. See [Publisher signing later](#publisher-signing-later).
 
 Tick **Build a second time in another folder** to build twice and fail when any file differs. See [Compare two builds](#compare-two-builds).
@@ -54,6 +54,8 @@ What the workflow does, next to the steps on a personal computer:
 | `node packaging/build.mjs` | The same. On GitHub `CI` is set, so it always runs `npm ci` |
 | – `npm --prefix ui ci`, then `run build` | same |
 | – `cargo build --release --locked -j 4 -p engine -p savrion` with static C runtime, path remapping and `/Brepro` | same |
+| – the same for the program for speech, `-p dictation --features dictation/speech`, with CMake | same. CMake of the runner; its version is in `build-info.txt` |
+| – the program for speech has to start and answer, without a model or microphone | same |
 | – checks: no Visual C++ files needed, no local path inside, licence texts, `makensis`, at most 40 MB | same |
 | SHA-256 printed by `build.mjs` | `SHA256SUMS.txt` and the job summary, written before the tests |
 | `test.mjs` in an isolated Windows environment | `test.mjs --real` and `test.mjs` on the runner, then a check that the files didn't change |
@@ -96,12 +98,12 @@ $env:SOURCE_DATE_EPOCH = git log -1 --format=%ct
 $env:MAKENSIS = '<folder>\makensis.exe'          # NSIS 3.13 from the same zip as the workflow
 node packaging/build-info.mjs > build-info.local.txt
 node packaging/build.mjs
-Get-FileHash target\packaging\Savrion-0.1.1-setup.exe, target\packaging\app\savrion.exe, target\packaging\app\savrion-engine.exe
+Get-FileHash target\packaging\Savrion-0.1.1-setup.exe, target\packaging\app\savrion.exe, target\packaging\app\savrion-engine.exe, target\packaging\app\savrion-dictation.exe
 ```
 
 Compare the hashes with `SHA256SUMS.txt` and the tool list with `build-info.txt` from the artifact. What can still differ:
 
-- **Visual C++ tools and Windows SDK.** The runner image has its own versions, and they change over time. Parts written in C and the static C runtime then differ, so both programs and the installer differ. `build-info.txt` shows both versions. On 20 December 2026 a developer computer had tools 14.44.35207 and SDK 10.0.26100.0.
+- **Visual C++ tools and Windows SDK.** The runner image has its own versions, and they change over time. Parts written in C and the static C runtime then differ, so the programs and the installer differ. `savrion-dictation.exe` is nearly all C++, so it differs first. `build-info.txt` shows both versions. On 20 December 2026 a developer computer had tools 14.44.35207 and SDK 10.0.26100.0.
 - **NSIS.** Tauri's copy on a personal computer can be older (3.11 on 20 December 2026). Use 3.13 for a comparison.
 - **Folders.** The folder names are in the compiler flags. Cargo may let those flags change internal names, which changes bytes even after remapping. The second build of the workflow uses another folder and shows whether that happens.
 - **Packages.** Without `CI` or a fresh `npm ci`, an older `ui/node_modules` can be used.
@@ -180,7 +182,7 @@ What each system does with a list:
 
 - **macOS**: downloads the `.tar.gz`, checks the sum, unpacks it next to the installed `Savrion.app`, checks the bundle identifier and the ad-hoc code signature (`codesign --verify --deep --strict`), and removes the quarantine flag from this copy only, as `install.sh` does. After Savrion quits, a helper swaps the two bundles in one step and opens Savrion again. A copy on a read-only disk or in App Translocation only says that a new version is out.
 - **Linux AppImage**: copies the new AppImage next to the old one, checks the copy's sum, gives it the old file's mode (so it stays executable) and renames it over the old one after Savrion quits.
-- **Linux .tar.gz folder**: unpacks next to the installed folder and swaps the folders after Savrion quits. The archive holds `savrion`, `savrion-engine`, `LICENSE.txt` and `third-party.txt`, either at the top or in one folder. A folder without the last two counts as a build of its own and doesn't update. Files you added to that folder are not kept.
+- **Linux .tar.gz folder**: unpacks next to the installed folder and swaps the folders after Savrion quits. The archive holds `savrion`, `savrion-engine`, `savrion-dictation`, `LICENSE.txt` and `third-party.txt`, either at the top or in one folder. A folder without the last two counts as a build of its own and doesn't update. Files you added to that folder are not kept.
 - **Linux .deb** (dpkg lists the running program as a file of the package `savrion`): downloads `Savrion-linux-x64.deb` and checks it like every other download: the list's signature first, then the size and SHA-256. Nothing installs by itself. After the user clicks **Restart now**, Savrion closes and a helper runs `pkexec /opt/savrion/savrion --install-deb`. The desktop's own password window asks first. That part, as root, checks the signed list and the file itself and gives apt-get its own copy (see below). Then Savrion opens again, new or old. A dismissed password window or a failed install leaves the old version, and Savrion says so at its next start. The same goes when pkexec can't ask, because this session has no password window: Settings then has a button to the release. Without `/usr/bin/pkexec` or `/usr/bin/apt-get`, or when somebody other than root can change `/opt/savrion/savrion`, Settings only says that the new version is out, with a button to the release, as before.
 - **Another copy under `/usr` or `/opt`**, or one this user can't write: Settings says that the new version is out, with a button to the release. Download the new version and install it.
 - Downloads use the system's `curl` (https only, also after a redirect, without the user's `.curlrc` and without cookies). Without `curl` Savrion says there is no connection.
