@@ -37,7 +37,7 @@ export function goItems(t: Task, fork = true): MenuItem[] {
     ...(said ? [{ t: 'Hand over to another agent…', icon: 'bot', do: () => going.set({ is: 'hand', task: t.id }) } as const] : []),
     ...(said && fork ? [{ t: 'Continue in a new chat', icon: 'git-branch', do: () => void branch(t, null) } as const] : []),
     ...(t.kept?.length ? [{ t: 'Earlier versions of this chat', icon: 'history', r: t.kept.length, do: () => going.set({ is: 'kept', task: t.id }) } as const] : []),
-    ...(busy(t) || t.state === 'question' || t.state === 'stopped' || limited(t) ? [{ t: 'Go on by itself after a limit', icon: t.goes_on ? 'check' : 'clock', on: !!t.goes_on, do: () => void setGoesOn(t, !t.goes_on).then((r) => r && say(t.goes_on ? 'After a limit it waits for you' : 'When a limit starts again, it goes on by itself')) } as const] : []),
+    ...(busy(t) || t.state === 'question' || t.state === 'stopped' || limited(t) ? [{ t: 'Continue after a usage limit', icon: t.goes_on ? 'check' : 'clock', on: !!t.goes_on, do: () => void setGoesOn(t, !t.goes_on).then((r) => r && say(t.goes_on ? 'After a limit it waits for you' : 'When a limit starts again, it goes on by itself')) } as const] : []),
   ]
 }
 
