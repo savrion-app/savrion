@@ -11,12 +11,13 @@
    One violet accent: --ion for fills, rings and focus, --vio for accent text (the same hue, tuned to be read).
    --amf amber for warnings (Full access), --red for errors and stop-worthy things, --grn for done and added lines.
    --blu is kept only for the working mark and the terminal, which the sidebar shows; it is not a second accent.
+   --lnk is only for web addresses you can open (style.css), the same with every colour you choose. It can be read on every ground.
    One soft shadow, --sh, for popovers, menus and dialogs. --boxs (the message box) is none. */
 :root {
   color-scheme: dark; font-size: 6.25%;
   --bg: #0B0C0E; --p: #131416; --r: #1C1D20; --h: #1E2023; --f: #2B2D32; --me: #1A1B1E; --qa: #212327; --pop: #1E2023; --cmd: #0B0C0E; --boxc: #1C1D20; --boxs: none;
   --l: #212327; --l2: #33363B; --t: #EDEEF0; --s: #A8ABB2; --d: #868A92; --q: #565A62; --ic: var(--t);
-  --blu: #6AA6FF; --grn: #4CC38A; --amf: #F0B429; --ama: #17130A; --red: #FF7B72; --vio: #B79CFF; --add: #192622; --del: #2B1E1F;
+  --blu: #6AA6FF; --lnk: #7DB2FF; --grn: #4CC38A; --amf: #F0B429; --ama: #17130A; --red: #FF7B72; --vio: #B79CFF; --add: #192622; --del: #2B1E1F;
   --pri: #EDEEF0; --onp: #111214; --on: #0B0C0E; --scrim: rgba(4, 5, 6, .6); --sh: 0 8px 24px rgba(0, 0, 0, .32), 0 0 0 1px rgba(255, 255, 255, .04); --ion: #A996FF; --bar: #3A3D43; --barh: #5F636B; --chk: #62666E;
   --msh: var(--sh); --sans: Geist, 'Segoe UI', system-ui, sans-serif; --mono: 'Geist Mono', Consolas, monospace; --ease: cubic-bezier(.2, .8, .2, 1); --rad: 1;
 }
@@ -25,7 +26,7 @@
   color-scheme: light;
   --bg: #F3F4F5; --p: #FFFFFF; --r: #F3F4F5; --h: #E8E9EB; --f: #E6E7EA; --me: #F3F4F5; --qa: #F3F4F5; --pop: #FFFFFF; --cmd: #FFFFFF; --boxc: #FFFFFF; --boxs: none;
   --l: #E8E9EB; --l2: #CDD0D5; --t: #16171A; --s: #4C5058; --d: #62666E; --q: #9A9EA6;
-  --blu: #1D5FCC; --grn: #13774A; --amf: #DB9A00; --ama: #2A1C00; --red: #BE2F29; --vio: #6A45C9; --add: #EDF8F3; --del: #FDF1F0;
+  --blu: #1D5FCC; --lnk: #1556C0; --grn: #13774A; --amf: #DB9A00; --ama: #2A1C00; --red: #BE2F29; --vio: #6A45C9; --add: #EDF8F3; --del: #FDF1F0;
   --pri: #16171A; --onp: #FFFFFF; --on: #FFFFFF; --scrim: rgba(20, 22, 26, .25); --sh: 0 8px 24px rgba(20, 22, 26, .12), 0 0 0 1px rgba(20, 22, 26, .06); --ion: #6A4FE8; --bar: #CDD0D5; --barh: #A5A9B1; --chk: #868A92;
 }
 
@@ -54,8 +55,8 @@
 :root[data-contrast=high] { --s: #C4C7CD; --d: #A8ABB2; --q: #7A7E86; --l2: #4A4E55; --chk: #8A8E96; --bar: #50545B }
 :root[data-theme=light][data-contrast=high] { --s: #2F3238; --d: #4C5058; --q: #6E727A; --l2: #A9ADB5; --chk: #62666E; --bar: #A9ADB5 }
 /* Glass: what lies behind can be a little brighter than a plain ground, so the greys are too. glass.ts keeps it inside what they can stand. */
-:root[data-glass] { --s: #CDD0D6; --d: #B9BCC3; --q: #7A7E86; --blu: #82B4FF; --red: #FF958D; --vio: #C3ADFF; --grn: #55CB92 }
-:root[data-theme=light][data-glass] { --s: #33363C; --d: #3F434A; --q: #6E727A; --grn: #0B5A36; --red: #9C1F1A; --blu: #174A9E; --vio: #52329F }
+:root[data-glass] { --s: #CDD0D6; --d: #B9BCC3; --q: #7A7E86; --blu: #82B4FF; --lnk: #8AB8FF; --red: #FF958D; --vio: #C3ADFF; --grn: #55CB92 }
+:root[data-theme=light][data-glass] { --s: #33363C; --d: #3F434A; --q: #6E727A; --grn: #0B5A36; --red: #9C1F1A; --blu: #174A9E; --lnk: #15479A; --vio: #52329F }
 :root[data-contrast=soft] { --t: #D3D5D9 } :root[data-theme=light][data-contrast=soft] { --t: #2E3035 }
 /* Corners: every rounded corner follows this. */
 :root[data-corners=sharp] { --rad: .4 } :root[data-corners=round] { --rad: 1.6 }

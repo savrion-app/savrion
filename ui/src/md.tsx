@@ -42,12 +42,12 @@ export const sameAsText = (href: string, text: string) => { const bare = (x: str
 /// Asks before a website opens that you never went to from here.
 const AskLater = lazy(() => import('./mdmore').then((m) => ({ default: m.AskSite })))
 export const AskSite = (p: { href: string; close: () => void }) => <Suspense fallback={null}><AskLater {...p} /></Suspense>
-function Link({ href, text, children }: { href: string; text: string; children: ReactNode }) {
+export function Link({ href, text, children }: { href: string; text: string; children: ReactNode }) {
   const [ask, setAsk] = useState(false), file = useContext(InFile)
   if (!safe(href)) href = file?.at(href) ?? href
   if (!safe(href)) return <Named of={decoded(href).replace(/^(file:\/\/)?\/(?=[A-Za-z]:[\\/])/, '')} no={<>{children}</>}>{children}</Named>
   const host = hostOf(href)
-  return <><a href={href} title={shownName(href)} onClick={(e) => { e.preventDefault(); if (openHere(href)) return; if (asksFirst(href)) setAsk(true); else shell()?.openUrl(href) }}>{children}{!sameAsText(href, text) && host && <small className="host"> {shownName(host)}</small>}</a>
+  return <><a href={href} title={shownName(href)} onClick={(e) => { e.preventDefault(); /* Words of it were selected. */ if ((e.detail && !getSelection()!.isCollapsed) || openHere(href)) return; if (asksFirst(href)) setAsk(true); else shell()?.openUrl(href) }}>{children}{!sameAsText(href, text) && host && <small className="host"> {shownName(host)}</small>}</a>
     {ask && <AskSite href={href} close={() => setAsk(false)} />}</>
 }
 
