@@ -7,13 +7,13 @@ import { shop, sleep, str, windows } from './lib.mjs'
 
 // ---------- pictures
 
-/// A PNG of a screen, as `at(x, y)` → [red, green, blue]. Only what a screen gives: no palette, no interlacing.
+/// A PNG of a screen, as `at(x, y)` → [red, green, blue]. Every kind but the interlaced: ImageMagick on Linux makes a screen with few colours smaller, with a palette or in black and white.
 export function readPng(data) {
-  let size = null; const parts = []
-  for (let i = 8; i < data.length;) { const n = data.readUInt32BE(i), is = data.toString('latin1', i + 4, i + 8), d = data.subarray(i + 8, i + 8 + n); if (is === 'IHDR') size = d; else if (is === 'IDAT') parts.push(d); i += n + 12 }
-  const w = size.readUInt32BE(0), h = size.readUInt32BE(4), [deep, kind, , , laced] = size.subarray(8), each = { 2: 3, 6: 4 }[kind]
-  if (!each || laced || (deep !== 8 && deep !== 16)) throw new Error(`a PNG of another kind: ${[...size.subarray(8)]}`)
-  const step = each * deep / 8, line = w * step, raw = inflateSync(Buffer.concat(parts)), px = Buffer.alloc(line * h)
+  let size = null, colours = null; const parts = []
+  for (let i = 8; i < data.length;) { const n = data.readUInt32BE(i), is = data.toString('latin1', i + 4, i + 8), d = data.subarray(i + 8, i + 8 + n); if (is === 'IHDR') size = d; else if (is === 'PLTE') colours = d; else if (is === 'IDAT') parts.push(d); i += n + 12 }
+  const w = size.readUInt32BE(0), h = size.readUInt32BE(4), [deep, kind, , , laced] = size.subarray(8), each = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[kind]
+  if (!each || laced) throw new Error(`a PNG of another kind: ${[...size.subarray(8)]}`)
+  const step = Math.max(1, each * deep / 8), line = Math.ceil(w * each * deep / 8), raw = inflateSync(Buffer.concat(parts)), px = Buffer.alloc(line * h)
   for (let y = 0; y < h; y++) {
     const how = raw[y * (line + 1)], from = y * (line + 1) + 1, to = y * line
     for (let i = 0; i < line; i++) {
@@ -22,7 +22,9 @@ export function readPng(data) {
       px[to + i] = raw[from + i] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][how]
     }
   }
-  return { w, h, at: (x, y) => { const i = y * line + x * step, k = deep / 8; return [px[i], px[i + k], px[i + 2 * k]] } }
+  /// Part `k` of a point, 0 to 255. Of 16 bits only the high half, and a number in the palette as it is.
+  const part = (x, y, k) => { if (deep >= 8) return px[y * line + x * step + k * deep / 8]; const v = (px[y * line + (x * deep >> 3)] >> (8 - deep - x * deep % 8)) & ((1 << deep) - 1); return kind === 3 ? v : v * 255 / ((1 << deep) - 1) }
+  return { w, h, at: (x, y) => { const v = part(x, y, 0); return kind === 3 ? [...colours.subarray(v * 3, v * 3 + 3)] : kind === 0 || kind === 4 ? [v, v, v] : [v, part(x, y, 1), part(x, y, 2)] } }
 }
 /// A PNG in one colour.
 export function makePng(w, h, [r, g, b]) {
@@ -90,12 +92,18 @@ export async function listener() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   return { port: server.address().port, count: () => n, asked: () => asked, close: () => server.close() }
 }
+/// Waits until the box stands still: from the start screen it moves down to the chat, and gets smaller. The start screen fades with a box of its own, so that has to be gone first.
+export const still = async (t) => {
+  const where = () => t.run((s) => { const r = !document.querySelector('.leaving') && [...document.querySelectorAll(s)].find((e) => e.checkVisibility())?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].map(Math.round).join() : '' }, '.box textarea')
+  for (let last = '', same = 0, n = 0; n < 60; n++, await sleep(150)) { const now = await where(); same = now && now === last ? same + 1 : 0; last = now; if (same >= 5) return }
+  throw new Error('the box keeps moving')
+}
 /// The shop with these files in it, as the folder of a chat that is open.
 export async function chat(t, files = {}, { say = 'say: Ready.', until = /Ready\./ } = {}) {
   // The files stand beside the chat only in a wide window, and the screen of a Windows runner can be small.
   if (windows && (await t.run('innerWidth')) < 1200) await t.main.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 0, mobile: false })
   const dir = shop(join(t.top, 'shop')); for (const [name, data] of Object.entries(files)) writeFileSync(join(dir, name), data)
-  await t.folder(dir, 'shop'); await t.say(say); await answered(t, until, 1); return dir
+  await t.folder(dir, 'shop'); await t.say(say); await answered(t, until, 1); await still(t); return dir
 }
 /// Waits for the end of turn `n`, with an answer that says this.
 export async function answered(t, words, n) {

@@ -72,7 +72,7 @@ export default [
     all['the page of the app'] = await t.run(HAS); assert.ok(all['the page of the app'].sends, 'the app itself can give commands')
     await t.until(`!!document.querySelector('[data-chat] .vz-visual iframe, [data-chat] .drawn iframe')`, 'the visual'); all['a visual in an answer'] = await looks('about:srcdoc'); if (all['a visual in an answer'] ? await reach('a visual in an answer', 'about:srcdoc') : fact('a visual in an answer runs no scripts, and nothing can be asked there')) leaks.push('a visual')
     // Looking into a frame can leave the keys there.
-    await t.run(`window.focus(); ${t.find('textarea')}.focus()`)
+    await t.run(`(window.focus(), ${t.find('textarea')}.focus())`)
     await open(t, 'Tides.pdf'); try { await t.until(`!!document.querySelector('.fp .fp-z')`, 'the PDF', 30_000) } catch (e) { if (windows) throw e; fact('The PDF isn’t drawn here. Its frame is there all the same') } all['a PDF'] = await t.main.frame('/pdf/', HAS); if (await reach('a PDF', '/pdf/')) leaks.push('a PDF')
     await open(t, 'attack.html'); await t.until(`!!document.querySelector('.see-l') && !document.querySelector('.fp .see-over')`, 'the page', 20_000); all['a web page with everything off'] = await t.main.frame('/page/', HAS); if (await reach('a web page with everything off', '/page/')) leaks.push('a web page with everything off')
     assert.equal(await t.main.frame('/page/', `document.querySelector('#o').textContent`), 'Not yet', 'its script didn\'t run')
