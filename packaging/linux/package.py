@@ -86,12 +86,17 @@ def inventory(markdown):
     return result
 
 
+# The fonts and PDF.js are only needed to build, but they end up in the app. The same as in ../licences.mjs.
+def in_app(name, record):
+    return not record.get('dev') or name.startswith('@fontsource') or name == 'pdfjs-dist'
+
+
 def check_ui(root, reviewed):
     packages = json.loads(text(root / 'ui/package-lock.json'))['packages']
     locked = {}
     for location, record in packages.items():
         name = location.rsplit('node_modules/', 1)[-1]
-        if location and (not record.get('dev') or name.startswith('@fontsource')):
+        if location and in_app(name, record):
             locked[name, record['version']] = record.get('license')
     if reviewed != locked:
         raise ValueError('UI lock file and inventory disagree')
@@ -178,7 +183,10 @@ def linux_texts(packaging, label):
 INSIDE = {
     'zstd-sys': ('zstd',),
     'transcribe-cpp-sys': ('ggml', 'src/third_party/miniz', 'src/third_party/silero_vad'),
+    'pdfjs-dist': ('cmaps', 'iccs', 'standard_fonts', 'wasm'),
 }
+# These parts of PDF.js stay out of the app, see ui/pdfframe.ts.
+LEFT_OUT = {'pdfjs-dist': 'QUICKJS|LIBERATION'}
 ALSO = {'temml': 'temml.txt', '@xterm/xterm': 'xterm.txt', 'transcribe-cpp-sys': 'transcribe-cpp.txt'}
 
 
@@ -198,7 +206,8 @@ def notices(root, graph, reviewed):
         label = f'{name} {version} {license_id}'
         folders = [folder, *(folder / inside for inside in INSIDE.get(name, ()))]
         found = [[p for p in sorted(d.iterdir())
-                  if re.match('^(?:un)?licen[cs]e|^copying|^copyright|^notice', p.name, re.I) and not p.is_dir()]
+                  if re.match('^(?:un)?licen[cs]e|^copying|^copyright|^notice', p.name, re.I) and not p.is_dir()
+                  and not (name in LEFT_OUT and re.search(LEFT_OUT[name], p.name))]
                  for d in folders]
         if not all(found[1:]):
             raise ValueError(f'Missing licence text inside {label}')

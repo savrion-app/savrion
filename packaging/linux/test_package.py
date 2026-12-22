@@ -6,9 +6,17 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from package import dependencies, linux_texts, package
+from package import check_ui, dependencies, inventory, linux_texts, package
 
 CRATES_IO = 'registry+https://github.com/rust-lang/crates.io-index'
+
+
+class ThisRepository(unittest.TestCase):
+    def test_the_interface_list_is_that_of_the_lock_file(self):
+        root = Path(__file__).resolve().parents[2]
+        reviewed = inventory((root / 'THIRD_PARTY.md').read_text(encoding='utf8'))
+        check_ui(root, reviewed['Interface'])
+        self.assertIn('pdfjs-dist', [name for name, _ in reviewed['Interface']])
 
 
 class LinuxNotices(unittest.TestCase):

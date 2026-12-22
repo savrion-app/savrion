@@ -129,7 +129,8 @@ export function macNotices(root, architectures, readGraph = metadata) {
   for (const [location, p] of Object.entries(lock.packages)) {
     if (!location) continue
     const name = location.split('node_modules/').at(-1)
-    if (p.dev && !name.startsWith('@fontsource')) continue
+    // The fonts and PDF.js are only needed to build, but they end up in the app. The same as in ../licences.mjs.
+    if (p.dev && !name.startsWith('@fontsource') && name !== 'pdfjs-dist') continue
     if (!/^node_modules\/(?:@[\w.-]+\/)?[\w-][\w.-]*$/.test(location))
       throw Error('Review nested UI package before bundling.')
     const folder = join(root, 'ui', location)
@@ -145,10 +146,11 @@ export function macNotices(root, architectures, readGraph = metadata) {
   for (const url of [...entries.keys()].sort()) {
     const {kind, name, folder, label} = entries.get(url)
     const docs = dir => readdirSync(dir, {withFileTypes: true})
-      .filter(f => f.isFile() && /^(?:unlicen[cs]e|licen[cs]e|copying|copyright|notice)(?:$|[-_.])/i.test(f.name))
+      // Those two parts of PDF.js stay out of the app, see ui/pdfframe.ts.
+      .filter(f => f.isFile() && !(name === 'pdfjs-dist' && /QUICKJS|LIBERATION/.test(f.name)) && /^(?:unlicen[cs]e|licen[cs]e|copying|copyright|notice)(?:$|[-_.])/i.test(f.name))
       .map(f => f.name).sort().map(file => text(join(dir, file)))
     const files = docs(folder)
-    if (kind === 'Rust') for (const inside of nested.get(name) ?? []) {
+    for (const inside of (kind === 'Rust' ? nested.get(name) : name === 'pdfjs-dist' && ['cmaps', 'iccs', 'standard_fonts', 'wasm']) || []) {
       const more = docs(join(folder, inside))
       if (!more.length) missing.push(label + ' (' + inside + ')')
       files.push(...more)

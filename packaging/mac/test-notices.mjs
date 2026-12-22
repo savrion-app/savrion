@@ -18,7 +18,7 @@ function fixture(t) {
   const rows = rust.map(n => [n, '1.0.0', 'MIT'])
   rows[3][1] = '0.6.5'
   rows[5] = ['alloc-stdlib', '0.3.0', 'BSD-3-Clause']
-  const ui = [['react', '2.0.0', 'MIT'], ['@fontsource-variable/geist', '3.0.0', 'OFL-1.1']]
+  const ui = [['react', '2.0.0', 'MIT'], ['@fontsource-variable/geist', '3.0.0', 'OFL-1.1'], ['pdfjs-dist', '6.0.0', 'Apache-2.0']]
   function section(title, rows) {
     return ['### ' + title, '**In the Windows app: ' + rows.length + '**',
       ...rows.map(([n,v,l]) => '| [' + n + '](example) ' + v + ' | ' + l + ' |')].join('\n')
@@ -27,10 +27,14 @@ function fixture(t) {
   const packages = {}
   for (const [name, version, license] of ui) {
     const location = 'node_modules/' + name
-    packages[location] = { version, license, dev: name.startsWith('@fontsource') }
+    packages[location] = { version, license, dev: name !== 'react' }
     put('ui/' + location + '/package.json', { name, version })
     put('ui/' + location + '/LICENSE', 'fixture ' + name)
   }
+  // A tool that is only needed to build stays out.
+  packages['node_modules/vite'] = { version: '1.0.0', license: 'MIT', dev: true }
+  for (const file of ['cmaps/LICENSE', 'iccs/LICENSE', 'standard_fonts/LICENSE_FOXIT', 'standard_fonts/LICENSE_LIBERATION', 'wasm/LICENSE_QCMS', 'wasm/LICENSE_QUICKJS'])
+    put('ui/node_modules/pdfjs-dist/' + file, 'fixture pdf ' + file)
   put('ui/package-lock.json', { packages })
   const ids = ['engine', 'savrion', 'dictation']
   const calls = []
@@ -65,6 +69,8 @@ test('union uses the exact Darwin targets, shared dependencies once and embedded
   assert.match(all, /intel-only 1\.0\.0 MIT/)
   assert.equal(all.split('fixture shared').length, 2)
   assert.match(all, /fixture @fontsource-variable\/geist/)
+  for (const part of ['cmaps/LICENSE', 'iccs/LICENSE', 'standard_fonts/LICENSE_FOXIT', 'wasm/LICENSE_QCMS']) assert.ok(all.includes('fixture pdf ' + part), part)
+  assert.doesNotMatch(all, /LIBERATION|QUICKJS|vite/)
   assert.match(all, /https:\/\/crates.io\/crates\/objc2-web-kit\/1\.0\.0/)
   assert.match(all, /https:\/\/www.npmjs.com\/package\/react\/v\/2\.0\.0/)
 })
