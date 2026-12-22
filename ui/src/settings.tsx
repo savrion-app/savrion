@@ -223,7 +223,7 @@ const nav: Nav[] = [
   { page: 'resources', t: 'Resources', icon: <Line18 n="resources" />, finds: [['What each task takes of this computer', 'memory ram cpu processor disk space slow sleep performance'], ['Kept after a delete', 'deleted files put back restore recover bin trash kept rescued full']] },
   { page: 'privacy', t: 'Privacy', icon: <Icon n="lock" z={18} />, finds: [['What leaves this computer', 'privacy data sent tracking telemetry anthropic openai crash'], ['What is kept here', 'chats storage size folder delete history files export'], ['What is kept out of chats', 'env secrets passwords keys tokens hidden']] },
   { page: 'old', t: 'Bring chats over', icon: <Icon n="history" z={18} />, finds: [['Projects and chats of Claude Code and Codex', 'import old chats sessions history migrate t3 code move other app']] },
-  { page: 'support', t: 'Support', icon: <Line18 n="heart" />, finds: [['Support Savrion', 'donate donation sponsor github help contribute'], ['Report a problem', 'bug issue crash feedback broken'], ['Ask a question', 'discussions community forum help'], ['Read the guide', 'docs documentation faq manual how'], ['Copy the versions', 'version about system info diagnostics build']] },
+  { page: 'support', t: 'Support', icon: <Line18 n="heart" />, finds: [['Support Savrion', 'star github help contribute'], ['Report a problem', 'bug issue crash feedback broken'], ['Ask a question', 'discussions community forum help'], ['Read the guide', 'docs documentation faq manual how'], ['Copy the versions', 'version about system info diagnostics build']] },
 ]
 /// For Search: every page and what it has, with other words for it.
 export const settingsIndex = (): { page: Page; t: string; where: string; words: string }[] => [

@@ -95,7 +95,7 @@ To include attachments, choose **Don’t wait** and send the message yourself. R
 - Usage meters show how much of a plan is used and when it starts again, with the same words in the sidebar, **Settings → Agents** and **Usage**.
 - **Settings → Usage** draws where your plan goes at this pace, with a rough prediction from the start. If your Codex plan has a saved limit reset, you can use it there. For Claude there is a link to claude.ai. To set a limit of your own, choose **Add a limit** beside **Accounts**. Once you have one, that button stands beside **Your limits**.
 - **Settings → General → Notification sounds** lets you choose alerts for questions, completed tasks, failures, automations and the tray. The first time you turn it on, questions, completed tasks and failures are chosen.
-- **Settings → Support** has links to report a problem or read the guide, and the versions of Savrion and your agents with **Copy**. Donations aren’t available.
+- **Settings → Support** has links to report a problem or read the guide, and the versions of Savrion and your agents with **Copy**.
 
 ### Keyboard and display
 
