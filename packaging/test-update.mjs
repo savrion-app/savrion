@@ -1,6 +1,7 @@
 // A whole update with the real programs: node packaging/test-update.mjs [folder with the three programs] [the same, with a new key]
 // The second folder is for a change of the update key: a build of this checkout after `release.mjs trust`, which reads the other
 // list. An old copy then goes to it, and that one to the next. Put source.rs back before this test starts.
+// On GitHub it needs windows-2022: on windows-2025 WebView2 never opens its debugging port (actions/runner-images#14738).
 // Everything happens in one temporary folder: the program, its data, a key that is made for this test, and a small server on this
 // computer. The window stays out of sight, the agent is the fake one, and it ends only what it started. SHOTS=<folder> keeps pictures.
 import assert from 'node:assert/strict'
