@@ -924,6 +924,9 @@ A screen of its own (`ui/src/plugins.tsx`, view `{ at: 'plugins', item? }`), nex
 - **`/` menu:** the engine keeps the whole lists and gives the window them without what is off (`show_skills`).
 - Integration tests use isolated settings folders and simulated services. See `crates/agents/src/real_plugs.rs` and `crates/agents/tests/codex_more/plugs.rs`.
 
+### Small everyday things of a chat
+- **Ctrl Shift T** (`reopenKey` in `windows.tsx`) goes through `shut` in local storage: chats that were archived, put away, or closed beside another or in their own window. Deleting has Undo, so it isn't in it.
+
 ### Menus, small words and empty states
 `ui/src/kit/kit.tsx` (`Menu`, `groups`, `Empty`), `task-menu.tsx`, `side-project.tsx`, `menus.tsx` (right click), `frame.tsx` (`Toast`, `ToastSlot`), `ui.ts` (`say`, `unsay`, `unsayAs`), `ask.tsx` (`tell`).
 

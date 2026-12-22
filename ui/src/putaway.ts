@@ -1,6 +1,6 @@
 import { tell } from './ask'
 import { count } from './kit/kit'
-import { shelved, Signal, world } from './store'
+import { keep, shelved, Signal, world } from './store'
 import type { Id, LaterUntil, Put, Task } from './types'
 import { say, view } from './ui'
 
@@ -14,10 +14,17 @@ export function shelf(): Task[] {
   return [...world.tasks.values()].filter((t) => !t.deleted && shelved(t)).sort((a, b) => up(at(a), at(b)) || up(b.put.archived ?? b.put.later?.at ?? '', a.put.archived ?? a.put.later?.at ?? ''))
 }
 
+/// The chats you closed or put away, the newest last, for the key that opens the last one again (`reopenKey` in windows.tsx). Kept for
+/// every window together, also after a restart. `at`: where it stood beside the others.
+export type Shut = { id: Id; how: 'away' | 'beside' | 'window'; at?: number }
+export const shutList = () => keep.get<Shut[]>('shut', [])
+export const noteShut = (more: Shut[]) => { if (more.length) keep.set('shut', [...shutList().filter((x) => !more.some((y) => y.id === x.id)), ...more].slice(-20)) }
+
 const quote = (ts: Task[]) => { const [t] = ts; return ts.length > 1 ? `${count(ts.length, 'task')} are` : `“${t.title.length > 60 ? t.title.slice(0, 59).trimEnd() + '…' : t.title}” is` }
 /// What is asked for, for each task. Undo puts each back where it was.
-async function each(ts: Task[], call: (t: Task) => Promise<unknown>, said: string, back: (t: Task, was: Put) => Promise<unknown>) {
+async function each(ts: Task[], call: (t: Task) => Promise<unknown>, said: string, back: (t: Task, was: Put) => Promise<unknown>, away = false) {
   const was = new Map(ts.map((t) => [t.id, t.put])), r = await Promise.all(ts.map(call)), ok = ts.filter((_, i) => r[i])
+  if (away) noteShut(ok.map((t) => ({ id: t.id, how: 'away' })))
   if (ok.length) say(`${quote(ok)} ${said}`, { undo: () => ok.forEach((t) => void back(t, was.get(t.id)!)) })
   return ok.length === ts.length
 }
@@ -33,8 +40,8 @@ const before = (t: Task, was: Put) => {
 /// All of them pinned: then they come off. Else all of them go on top.
 export const allPinned = (ts: Task[]) => ts.every((t) => t.put.pinned)
 export const pin = (ts: Task[]) => { const on = !allPinned(ts), list = ts.filter((t) => t.put.pinned !== on); return each(list, (t) => set.pin(t, on), on ? 'pinned' : 'not pinned anymore', (t) => set.pin(t, !on)) }
-export const archive = (ts: Task[]) => each(ts.filter((t) => !t.put.archived), (t) => set.archive(t, true), 'in the archive', before)
-export const putAway = (ts: Task[], later: LaterUntil, said: string) => each(ts, (t) => set.later(t, later), `put away ${said}`, before)
+export const archive = (ts: Task[]) => each(ts.filter((t) => !t.put.archived), (t) => set.archive(t, true), 'in the archive', before, true)
+export const putAway = (ts: Task[], later: LaterUntil, said: string) => each(ts, (t) => set.later(t, later), `put away ${said}`, before, true)
 export const comeBack = (ts: Task[]) => each(ts.filter(shelved), (t) => (t.put.archived ? set.archive(t, false) : set.later(t, null)), 'back', before)
 
 /// What a key is about: the tasks you selected, the one that has the focus in a list, or else the one that is open.
