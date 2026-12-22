@@ -9,7 +9,7 @@ import { checkName, DiffBox, Path, Timer } from './row-tools'
 import { shown, shownName } from './shown'
 import { ask, type Chat, useSignal, world } from './store'
 import type { StepKind } from './types'
-import { settings } from './theme'
+import { settings, useSettings } from './theme'
 import { ui } from './ui'
 import { canUndo, inline, PlanRow, sLately, undoAnswer } from './ask'
 import { UndoTurn } from './ask-more'
@@ -182,6 +182,8 @@ function PutBack({ task, paths }: { task: string; paths: string[] }) {
 }
 
 export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; last: boolean; openAt: OpenAt; /** Goes up when something is opened or folded, so that the rows look again. */ opened: number }) => {
+  // Its times change with the clock setting.
+  useSettings()
   const [undo, setUndo] = useState(false)
   switch (r.k) {
     case 'me': return <div className={r.unsent ? 'me unsent' : 'me'}>

@@ -10,6 +10,7 @@ import { Find, GhIcon, GhLogo, Nothing, Open, Troubles, useGate, Views, visit, W
 import { Quoted, startTask, useChoice, useQuote } from './ghstart'
 import { hubs, issuesOf, person, post, read, readable, shownProjects, taskOf, useFresh, useIssue } from './github'
 import { AgentLogo, ago, B, clock, count, cx, Dialog, Icon, Mark, Menu, type MenuItem, Pick, signOf } from './kit/kit'
+import { longDay } from './times'
 import { Markdown } from './md'
 import { ovOnly } from './nav'
 import { Gate } from './pulls'
@@ -28,7 +29,6 @@ type Line = { g: GitHub; i: Issue; t?: Task }
 const key = (l: Line) => `${l.g.project} ${l.i.number}`, PAGE = 100, finder: { f?: () => void } = {}
 export const showIssue = (project: Id, number: number) => { put({ at: `${project} ${number}` }); go({ at: 'issues' }) }
 const stateName = { starting: 'Working', working: 'Working', question: 'Asks you', stopped: 'Paused', failed: 'Failed', ready: 'Ready', answered: 'Answered', done: 'Answered', merging: 'Merging', merged: 'Merged' } as const
-const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long' })
 const long = (at: string) => { const a = ago(at); return a === 'now' ? 'just now' : /d$/.test(a) ? count(parseInt(a), 'day') : a }
 
 function lists(): { mine: Line[]; free: Line[]; busy: Line[]; others: Line[]; labels: string[] } {
@@ -147,7 +147,7 @@ function Read({ l, back }: { l: Line; back?: () => void }) {
     <div className="scroll is-x" tabIndex={-1}>
       {problem && !page && <div className="ov-none" role="alert"><Mark s="warn" /><span>{problem.text}</span><B k="gho" h={26} onClick={() => void again()}>Try now</B></div>}
       {!page && !problem && <div className="gh-load" role="status" aria-label="Asking GitHub"><i style={{ width: '70%' }} /><i style={{ width: '55%' }} /></div>}
-      {said.map((x) => <article key={x.id} className="gh-said"><Who who={x.author} z={20} /><div><h3><b>{x.author === g.me ? 'You' : person(x.author)}</b><small title={clock(x.at)}>{day.format(new Date(x.at))}</small></h3>{readable(x.text) ? <Markdown text={readable(x.text)} /> : <p className="dim">Wrote nothing with it.</p>}</div></article>)}
+      {said.map((x) => <article key={x.id} className="gh-said"><Who who={x.author} z={20} /><div><h3><b>{x.author === g.me ? 'You' : person(x.author)}</b><small title={clock(x.at)}>{longDay(new Date(x.at))}</small></h3>{readable(x.text) ? <Markdown text={readable(x.text)} /> : <p className="dim">Wrote nothing with it.</p>}</div></article>)}
       {page?.more && <p className="is-more"><span>There are more comments on GitHub.</span><B k="gho" h={26} onClick={() => visit(i.url)}>Read them there</B></p>}
     </div>
     {t && t.state !== 'merged' ? <div className="is-c has"><Mark s={signOf(t.state)} /><span><b dir="auto">{t.title}</b><small>{agentName(t.agent)} has a task on this. {stateName[t.state]}</small></span><B k="pri" h={30} icon="message-square" onClick={() => openTask(t)}>Go to its task</B></div>

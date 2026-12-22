@@ -8,16 +8,16 @@ import { Block, Line, More, roam, Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { allowed, sAllowed, settingName, useSignal, useWorld } from './store'
 import type { AllowRule, Id } from './types'
+import { longDay, timeOf } from './times'
 import { go, say } from './ui'
 import './permissions.css'
 
 /// Settings, Permissions: what new tasks begin with, and everything that runs without a question because you said so once.
 
-const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' }), time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 /// "today at 14:16", "yesterday at 09:02", "12 December".
 export function when(at: string, now = new Date()) {
   const d = new Date(at), far = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
-  return far <= 0 ? `today at ${time.format(d)}` : far === 1 ? `yesterday at ${time.format(d)}` : day.format(d)
+  return far <= 0 ? `today at ${timeOf(d)}` : far === 1 ? `yesterday at ${timeOf(d)}` : longDay(d)
 }
 const kinds = { edits: 'All edits', search: 'Searching the web', page: 'Using the page in the browser tab', site: '', command: '' }
 const name = (r: AllowRule) => kinds[r.kind] || shown(r.text)

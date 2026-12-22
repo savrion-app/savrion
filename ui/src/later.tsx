@@ -11,19 +11,20 @@ import type { LaterUntil, Task } from './types'
 import { fullest } from './usage'
 import { openTask } from './ui'
 import { placeName } from './works'
+import { TimeInput } from './timeinput'
+import { longDay, timeOf } from './times'
 
 /// Put away until, and Later: the one quiet list of everything that is out of the way.
 
 const FEW = 50
-const hm = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
 const weekday = new Intl.DateTimeFormat('en', { weekday: 'long' }), month = new Intl.DateTimeFormat('en', { month: 'long' })
 const days = (a: Date, b: Date) => Math.round((new Date(a).setHours(0, 0, 0, 0) - new Date(b).setHours(0, 0, 0, 0)) / 864e5)
 /// A day the way you say it: today, tomorrow, Friday, or 21 December.
 export function dayOf(at: Date, now = new Date()) {
   const n = days(at, now), year = at.getFullYear() === now.getFullYear() ? '' : ` ${at.getFullYear()}`
-  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 1 && n < 7 ? weekday.format(at) : `${at.getDate()} ${month.format(at)}${year}`
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 1 && n < 7 ? weekday.format(at) : longDay(at) + year
 }
-const moment = (at: string) => { const d = new Date(at); return `${dayOf(d)} at ${hm.format(d)}` }
+const moment = (at: string) => { const d = new Date(at); return `${dayOf(d)} at ${timeOf(d)}` }
 const big = (s: string) => s[0].toUpperCase() + s.slice(1)
 /// When it comes back, or since when it is in the archive.
 export function backWhen(t: Task): string {
@@ -47,7 +48,7 @@ function ways(ts: Task[], pickDay: () => void, put: (l: LaterUntil, said: string
   return [
     ...(one && t.github?.pull && !t.github.merged ? [{ t: 'Until CI is done', says: `of pull request #${t.github.pull}`, icon: 'list-checks', do: () => put({ ci: true }, 'until CI is done') } as const] : []),
     ...(a && l && resets ? [{ t: `Until ${agentName(a.kind)} starts again`, says: moment(resets), icon: 'refresh-cw', do: () => put({ limit: l.name }, `until ${agentName(a.kind)} starts again`) } as const] : []),
-    { t: 'Until tomorrow', says: `${weekday.format(tomorrow)} at ${hm.format(tomorrow)}`, icon: 'moon', do: () => put({ until: tomorrow.toISOString() }, 'until tomorrow') },
+    { t: 'Until tomorrow', says: `${weekday.format(tomorrow)} at ${timeOf(tomorrow)}`, icon: 'moon', do: () => put({ until: tomorrow.toISOString() }, 'until tomorrow') },
     { t: 'Until a day you pick', says: 'opens a calendar', icon: 'clock', do: pickDay },
     { t: 'Until you bring it back', says: 'no date', icon: 'hand', do: () => put({}, 'until you bring it back') },
     { t: runs ? 'Stop and archive' : 'Archive', says: runs ? 'it stops working now. Its chat and code stay' : 'its chat and code stay', icon: 'archive', do: () => { void archive(ts); done() } },
@@ -76,7 +77,7 @@ export function Calendar({ take, back }: { take: (at: Date) => void; back: () =>
       const d = new Date(at.getFullYear(), at.getMonth(), i + 1), on = i + 1 === at.getDate()
       return <button key={i} type="button" role="option" aria-selected={on} aria-label={`${weekday.format(d)} ${i + 1} ${month.format(d)}`} className={days(d, now) ? undefined : 'now'} tabIndex={on ? 0 : -1} disabled={days(d, now) < 0} style={i ? undefined : { gridColumnStart: lead + 1 }} onClick={() => to(d)} onDoubleClick={() => { if (!past) take(when) }}>{i + 1}</button>
     })}</div>
-    <div className="cal-f"><label>At<input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} /></label><B k="gho" h={32} onClick={back}>Back</B><B k="pri" h={32} off={past} onClick={() => take(when)}>{past ? 'That has passed' : `Until ${dayOf(when)}`}</B></div>
+    <div className="cal-f"><label>At<TimeInput aria-label="Time" value={time} set={setTime} /></label><B k="gho" h={32} onClick={back}>Back</B><B k="pri" h={32} off={past} onClick={() => take(when)}>{past ? 'That has passed' : `Until ${dayOf(when)}`}</B></div>
   </form>
 }
 

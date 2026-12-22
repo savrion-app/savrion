@@ -288,6 +288,8 @@ const found = new Map()
 let n = 0
 const began = Date.now()
 await withEdge(async (p) => {
+  // American times are the longest ("Dec 21, 10:52 PM"), and this way every computer finds the same.
+  await p.locale('en-US')
   for (const [screen, [query, ...todo]] of selected) {
     if (total > 1) console.log(screen)
     if (only && !only.split('|').some((o) => screen.includes(o))) continue

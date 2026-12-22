@@ -113,8 +113,10 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     let i = find(s.top + 70)
     while (i >= 0 && all[i]?.k !== 'me') i--
     const r = i >= 0 && s.top > s.pre[i + 1] - 20 ? all[i] : null
-    // With hardly any chat in view it would only be in the way.
-    setOwn(s.vh > 130 ? r?.key ?? null : null); setFar(s.vh > 130 && !s.stick && end() - s.top - s.vh > 400)
+    // With hardly any chat in view it would only be in the way. The room is that of the chat with the strip of Latest (40, style.css):
+    // that strip makes `vh` lower, so by `vh` it would come and go without end, and the screen broke.
+    const room = box.current!.parentElement!.clientHeight
+    setOwn(room > 130 ? r?.key ?? null : null); setFar(room > 130 + 40 * scale() && !s.stick && end() - s.top - s.vh > 400)
   }
   // Steps that fold away or appear would make the chat jump, so it glides to its new place.
   // What you fold yourself is moved by motion.ts, which keeps the line you pressed under your mouse. Both together would move it twice.

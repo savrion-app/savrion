@@ -497,7 +497,7 @@ await withEdge(async (p) => {
     const time = await p.run((hour) => {
       const end = new Date(2026, 11, 16, hour + 1, 7)
       const day = hour === 23 ? end.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' : ''
-      return day + end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+      return day + end.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
     }, hour)
     await until(p, `[...document.querySelectorAll('.ov-hold .b')].some((x) => x.innerText === ${JSON.stringify('Move at ' + time)})`, 'Move at a time'); const before = await strip()
     await p.run(() => [...document.querySelectorAll('.ov-hold .b')].find((x) => x.innerText.startsWith('Move at')).click())

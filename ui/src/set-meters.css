@@ -2,6 +2,8 @@
 .use-p .use-h .drop:last-child { margin-right: calc(var(--sp-3) * -1) }
 .use-p .use-h > .seg + .drop { margin-left: var(--sp-1) }
 .use-p section[aria-label="Your limits"] .nothing-s { padding: 0 0 var(--sp-1); font-size: var(--fs-1); color: var(--d) }
+/* A step closer than on other pages: the graph of the last 2 weeks and its dates then end in a window of 900 high. */
+.set-in.use-p > * + section { margin-top: var(--sp-6) }
 .res .res-details { margin-top: var(--sp-8) }
 
 /* The graph of this window (usage-graph.tsx). One colour per account, in the order of the plan rows, checked for colour blindness

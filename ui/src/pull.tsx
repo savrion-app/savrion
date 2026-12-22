@@ -7,6 +7,7 @@ import { CiMark, GhIcon, Nothing, Open, Risk, visit, Who } from './ghkit'
 import { agentNow, begin, BeginHost, solvePull } from './ghstart'
 import { bad, hubs, canMerge, canWait, listOf, merge, names, person, post, pullScope, readable, runsNow, shownProjects, taskOf, undoPull, unread, useHubs, usePull, wayName, wayOf } from './github'
 import { B, base, clock, count, cx, Dialog, dir, Icon, Mark, Menu, Over, Pm, took } from './kit/kit'
+import { longDay } from './times'
 import { Markdown } from './md'
 import { type ChangePull, PullChange, reviewTarget } from './pull-change'
 import { exactPull } from './pull-guard'
@@ -29,8 +30,7 @@ const find = (d: Diff, line: number, old: boolean) => d.num.findIndex((n, i) => 
 const diffs = new WeakMap<PullFile, Diff>()
 const diffOf = (f: PullFile) => { if (f.diff === null) return null; let d = diffs.get(f); if (!d) diffs.set(f, (d = new Diff(f.diff, f.change.path))); return d }
 const lost = (page: PullPage, c: Own) => { const f = page.files.find((x) => x.change.path === c.file), d = f && diffOf(f), i = d ? find(d, c.line, c.old) : -1; return i < 0 || d!.text[i] !== c.code }
-const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'long' })
-const when = (at: string) => (new Date(at).toDateString() === new Date().toDateString() ? clock(at) : day.format(new Date(at)))
+const when = (at: string) => (new Date(at).toDateString() === new Date().toDateString() ? clock(at) : longDay(new Date(at)))
 const ranFor = (c: Ci) => (c.state === 'running' ? 'runs' : c.state === 'waiting' ? 'waits' : c.state === 'skipped' ? 'skipped' : c.began && c.ended ? took(Date.parse(c.ended) - Date.parse(c.began)) : '')
 const short = (t: string, n = 44) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t)
 

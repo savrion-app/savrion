@@ -89,7 +89,7 @@ test('glass starts at ten percent and keeps saved choices', () => {
 })
 test('whatever was saved, the app starts', () => {
   for (const x of [null, 1, 'x', [], { keys: 5 }, { accent: 'red', text: 900, chat: "a';}", rows: {}, glass: 900, back: 'x', icon: 'red', logo: 'javascript:alert(1)', keys: { none: 'Ctrl Q', stop: 'Q', new: 7 } }]) assert.deepEqual(t.clean(x), t.standard)
-  const good = { ...t.standard, accent: 200, text: 16, chat: 'Segoe UI', theme: 'paper', planet: 'both', glass: 35, back: 'own', battery: false, logo: 'data:image/webp;base64,AAAA', logoName: 'mine.svg', icon: 'none', contrast: 'high', corners: 'round', times: 'clock', syntax: 'few', keys: { new: 'Ctrl Q', side: '' } }
+  const good = { ...t.standard, accent: 200, text: 16, chat: 'Segoe UI', theme: 'paper', planet: 'both', glass: 35, back: 'own', battery: false, logo: 'data:image/webp;base64,AAAA', logoName: 'mine.svg', icon: 'none', contrast: 'high', corners: 'round', times: 'clock', hours: '12', syntax: 'few', keys: { new: 'Ctrl Q', side: '' } }
   assert.deepEqual(t.clean(JSON.parse(JSON.stringify(good))), good)
   // From before the planet had three places.
   assert.deepEqual([true, false].map((planet) => t.clean({ planet }).planet), ['start', 'off'])
@@ -97,6 +97,14 @@ test('whatever was saved, the app starts', () => {
 const key = (k, o = {}) => ({ key: k, code: '', ctrlKey: false, altKey: false, shiftKey: false, ...o }), by = (id) => t.shortcuts.find((s) => s.id === id)
 test('keys get the name that is on them', () => {
   for (const [e, name] of [[key('m', { ctrlKey: true, shiftKey: true }), 'Ctrl Shift M'], [key('-', { ctrlKey: true }), 'Ctrl −'], [key('ArrowLeft', { altKey: true }), 'Alt ←'], [key('?', { shiftKey: true }), '?'], [key('!', { code: 'Digit1', ctrlKey: true, shiftKey: true }), 'Ctrl Shift 1'], [key('F7', { shiftKey: true }), 'Shift F7'], [key('Control', { ctrlKey: true }), '']]) assert.equal(t.pressedKeys(e), name)
+})
+test('the clock changes at once, and automatic follows this computer', async () => {
+  const { timeAt } = await vite.ssrLoadModule('/src/times.ts'), nine = 21 * 60
+  t.begin({ read: () => t.standard, write() {} }); let drawn = 0; const off = t.sSettings.sub(() => drawn++)
+  t.toldHours('24'); assert.equal(timeAt(nine), '21:00'); assert.equal(drawn, 1)
+  t.toldHours('24'); assert.equal(drawn, 1, 'the same answer draws nothing')
+  t.change({ hours: '12' }); assert.match(timeAt(nine), /9:00/); t.toldHours('12'); t.change({ hours: '24' }); assert.equal(timeAt(nine), '21:00')
+  t.change({ hours: 'auto' }); assert.match(timeAt(nine), /(^|\D)9:00/); t.toldHours(null); off()
 })
 test('keys that cannot work are refused, and the standard ones are not', () => {
   assert.match(t.refused(by('new'), 'Ctrl C'), /Windows/); assert.equal(t.refused(by('new'), 'Ctrl C', 'Linux x86_64'), 'Reserved shortcut (Ctrl C)'); assert.equal(t.refused(by('new'), 'Ctrl C', 'MacIntel'), 'Reserved shortcut (Cmd C)'); assert.match(t.refused(by('new'), 'Esc'), /fixed/); assert.match(t.refused(by('new'), 'Q'), /Ctrl or Alt/)

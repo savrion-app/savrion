@@ -13,7 +13,7 @@ import { useGlide } from './overview'
 import { exactPull } from './pull-guard'
 import { shownText } from './shown'
 import { agentName, sAny, Signal, useSignal, useWorld, world } from './store'
-import { keyOf, listTime } from './theme'
+import { keyOf, listTime, useSettings } from './theme'
 import type { AgentKind, Ci, GitHub, Pull } from './types'
 import { go, layerOpen, narrow, openTask, useUi } from './ui'
 
@@ -50,7 +50,7 @@ const right = (r: Row, menu: Show) => (e: React.MouseEvent) => { e.preventDefaul
 const Dots = ({ r, menu }: { r: Row; menu: Show }) => <B k="gho" h={26} icon="ellipsis" className="ov-dots" lab={`More for ${shownText(r.p.title)}`} aria-haspopup="menu" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); menu(r, b.left, b.bottom + 4) }} />
 /// The project you used last goes by its number only. The others say their name too.
 const Name = ({ r, home }: { r: Row; home: boolean }) => { const t = shownText(r.p.title), p = shownText(world.projects.get(r.g.project)?.name ?? ''); return <><span className="ov-t" dir="auto" title={t}>{t}</span><small className="ov-p gh-no" title={`${p} #${r.p.number}`}>{home ? `#${r.p.number}` : `${p} #${r.p.number}`}</small></> }
-const Time = ({ at }: { at: string }) => <span className="ov-time" title={clock(at)}>{listTime(at)}</span>
+const Time = ({ at }: { at: string }) => useSettings() && <span className="ov-time" title={clock(at)}>{listTime(at)}</span>
 
 type Keys = { current: (() => void)[] }
 /// The buttons of the open row, the first one bright. They have the numbers 1 to 3.

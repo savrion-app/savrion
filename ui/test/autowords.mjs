@@ -5,6 +5,8 @@ import { createServer } from 'vite'
 
 const web = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' })
 const { day, far, fromHm, hm, limitWords, listed, nameOf, leftWords, readStarts, soon, starts, state, whole, whyWords } = await web.ssrLoadModule('/src/autowords.ts')
+// The words hold for both clocks (times.mjs); here it is the 24-hour one. A date has the order of the language of this computer.
+const { fullDay, setHours, shortDay } = await web.ssrLoadModule('/src/times.ts'); setHours('24', null)
 after(() => web.close())
 
 const time = (every) => ({ on: 'time', every }), hub = (event) => ({ on: 'github', event, anyone: false })
@@ -50,7 +52,7 @@ test('a name comes from the instruction', () => {
 test('a day is said the way people do', () => {
   const now = new Date(2026, 11, 14, 22, 0), at = (...d) => new Date(...d).toISOString()
   assert.equal(day(at(2026, 11, 15, 1), now), 'tomorrow'); assert.equal(far(at(2026, 11, 15, 1), now), 'in 3 hours'); assert.equal(day(at(2026, 11, 18, 8), now), 'Friday')
-  assert.equal(day(at(2026, 11, 21, 8), now), 'Monday 21 December'); assert.equal(far(at(2026, 11, 21, 8), now), 'in 7 days'); assert.equal(listed(at(2026, 11, 13, 8), now), 'Yesterday 08:00'); assert.equal(soon(at(2026, 11, 21, 8), now), '21 Dec')
+  assert.equal(day(at(2026, 11, 21, 8), now), fullDay(new Date(at(2026, 11, 21, 8)))); assert.equal(far(at(2026, 11, 21, 8), now), 'in 7 days'); assert.equal(listed(at(2026, 11, 13, 8), now), 'Yesterday 08:00'); assert.equal(soon(at(2026, 11, 21, 8), now), shortDay(new Date(at(2026, 11, 21, 8))))
 })
 test('the list says what goes on now, and otherwise how it went', () => {
   const run = (s, text = 'x') => ({ id: s, state: s, text, began: '2026-12-14T07:00:00Z', ended: '2026-12-14T07:01:00Z' }), a = { on: true, fails: 0, paused: null, running: null, runs: [] }

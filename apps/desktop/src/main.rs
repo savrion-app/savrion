@@ -5,6 +5,7 @@
 
 mod browser;
 mod chats;
+mod clock;
 mod crash;
 mod editors;
 mod files;
@@ -245,6 +246,7 @@ fn main() {
             pick_files,
             save_picture,
             data_folder,
+            clock::clock_hours,
             starts_with_windows,
             start_with_windows,
             icon::app_icon,

@@ -6,6 +6,7 @@ import type { Choice } from './composer'
 import { Pic, type Picture } from './colour'
 import type { IconName } from './kit/icons'
 import { B, base, clock, count, cx, dir, Dialog, fileIcon, Icon, Menu, type MenuItem, usePop } from './kit/kit'
+import { TimeInput } from './timeinput'
 import { endOf, inside, mention, plain, type Typed } from './mention'
 import { Numbers } from './numbers'
 import { shownName } from './shown'
@@ -391,7 +392,7 @@ export function HoldMenu({ host, close }: { host: Host; close: () => void }) {
     ...(morning ? [{ t: morning.getDate() === new Date().getDate() ? 'This morning' : 'Tomorrow morning', r: localTime(morning), icon: 'sun' as const, do: () => put(morning) }] : []),
     ...(host.hold ? [null, { t: 'Don’t wait', icon: 'x' as const, do: () => host.setHold(null) }] : []),
   ]
-  return <Menu className="pmt-hold" label="Send later" close={close} items={items} foot={<form className="pmt-at" onSubmit={(e) => { e.preventDefault(); if (own) put(nextLocal(own)) }}><label>At<input type="time" value={own} onChange={(e) => setOwn(e.target.value)} /></label><B k="gho" h={26} off={!own} onClick={() => put(nextLocal(own))}>Wait</B></form>} />
+  return <Menu className="pmt-hold" label="Send later" close={close} items={items} foot={<form className="pmt-at" onSubmit={(e) => { e.preventDefault(); if (own) put(nextLocal(own)) }}><label>At<TimeInput value={own} set={setOwn} /></label><B k="gho" h={26} off={!own} onClick={() => put(nextLocal(own))}>Wait</B></form>} />
 }
 /// Above your message: it doesn't go now.
 export function Waits({ hold, clear }: { hold: Hold; clear: () => void }) {

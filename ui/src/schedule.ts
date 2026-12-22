@@ -1,4 +1,6 @@
 import type { Hold } from './prompt'
+// With .ts: the test reads this file without the bundler.
+import { hourOptions } from './times.ts'
 import type { AgentInfo, Queued, Task } from './types'
 
 // Date picks the first occurrence of a repeated hour. Look for its other offset too.
@@ -33,7 +35,7 @@ export function localTime(d: Date, date?: 'medium' | 'full') {
   return d.toLocaleString(undefined, {
     weekday: date === 'full' ? 'long' : undefined, year: date ? 'numeric' : undefined,
     month: showDay ? 'short' : undefined, day: showDay ? 'numeric' : undefined,
-    hour: '2-digit', minute: '2-digit', timeZoneName: offset,
+    ...hourOptions(), timeZoneName: offset,
   })
 }
 export function holdLabel(hold: Hold) {

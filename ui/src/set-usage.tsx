@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import { AgentLogo, B, count } from './kit/kit'
+import { fullDay } from './times'
 import { byAgent, dateOf, dayOf, projectName, sums, tokens, useAsk } from './setdata'
 import { More, Seg, Select } from './setkit'
 import { eachAccount, accountName, rateKey, type Seen } from './accounts'
@@ -36,12 +37,11 @@ function Plan({ a }: { a: Seen }) {
 }
 
 /// One bar for each day. What the bars say is also in words, for who can't see them.
-const full = new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long' })
 function Days({ kind, days, top, of, say, last }: { kind: AgentKind; days: number[]; top: number; of: Map<number, number>; say: (n: number) => string; last: boolean }) {
   const w = [...of].filter(([d]) => days.includes(d)), most = w.reduce((m, x) => (x[1] > m[1] ? x : m), [0, 0]), today = days.at(-1)!
-  return <div className="days" role="img" aria-label={`${agentName(kind)}: ${w.length ? `the most was ${say(most[1])}, on ${full.format(dateOf(most[0]))}. Today ${say(of.get(today) ?? 0)}` : 'nothing in these days'}`}>
+  return <div className="days" role="img" aria-label={`${agentName(kind)}: ${w.length ? `the most was ${say(most[1])}, on ${fullDay(dateOf(most[0]))}. Today ${say(of.get(today) ?? 0)}` : 'nothing in these days'}`}>
     <b title={agentName(kind)}><AgentLogo a={kind} z={15} /><span>{agentName(kind)}</span></b>
-    <div className="bars">{days.map((d) => { const n = of.get(d) ?? 0; return <span key={d} className={d === today ? 'now' : undefined} title={`${full.format(dateOf(d))}: ${n ? say(n) : 'nothing'}`}>{(d === most[0] || d === today) && n > 0 && <em style={{ bottom: `calc(${Math.min(100, (n / top) * 100)}% + 3px)` }}>{say(n)}</em>}<i style={{ height: `${Math.min(100, (n / top) * 100)}%` }} className={n ? undefined : 'zero'} /></span> })}</div>
+    <div className="bars">{days.map((d) => { const n = of.get(d) ?? 0; return <span key={d} className={d === today ? 'now' : undefined} title={`${fullDay(dateOf(d))}: ${n ? say(n) : 'nothing'}`}>{(d === most[0] || d === today) && n > 0 && <em style={{ bottom: `calc(${Math.min(100, (n / top) * 100)}% + 3px)` }}>{say(n)}</em>}<i style={{ height: `${Math.min(100, (n / top) * 100)}%` }} className={n ? undefined : 'zero'} /></span> })}</div>
     {last && <div className="names" aria-hidden>{days.map((d) => <span key={d} className={d === today ? 'now' : undefined}>{d === today ? 'Today' : dateOf(d).getDate()}</span>)}</div>}</div>
 }
 const fill = <K,>(m: Map<K, number>, k: K, n: number, add: boolean) => m.set(k, add ? (m.get(k) ?? 0) + n : Math.max(m.get(k) ?? 0, n))
