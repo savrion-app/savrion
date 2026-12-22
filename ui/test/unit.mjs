@@ -292,6 +292,17 @@ test('words for a chat that is not on the screen ask for no frame, and the saved
     await new Promise((r) => setTimeout(r, 2200)); assert.ok(keep.get('world').includes('Another name'), 'a task is')
   } finally { document.hidden = true; globalThis.requestAnimationFrame = raf }
 })
+test('lines that flow are one movement with the same way as each on its own, on whole pixels', async () => {
+  const { flowing } = await load('follow.ts'), y = (k) => parseFloat(k.translate.split(' ')[1]), at = (keys, ms) => y(keys.findLast((k) => k.offset <= ms / 200 + 1e-9))
+  const one = flowing([{ d: 28, t: 0 }], 1)
+  assert.equal(y(one[0]), 28); assert.equal(y(one.at(-1)), 0); assert.equal(one.at(-1).offset, 1)
+  assert.ok(one.every((k, i) => Number.isInteger(y(k)) && (!i || (y(k) <= y(one[i - 1]) && k.offset > one[i - 1].offset))), 'only down, a pixel or more at a time')
+  assert.ok(Math.abs(at(one, 40) - 28 * (1 - 0.6)) <= 4, 'the easing of all movement: most of the way is done early')
+  // A second line 60 ms later: both together, and it goes on from where the first one was.
+  const two = flowing([{ d: 28, t: 60 }, { d: 28, t: 0 }], 1)
+  for (const ms of [0, 20, 60, 100, 138]) assert.ok(Math.abs(at(two, ms) - at(one, ms) - at(one, ms + 60)) <= 1, `${ms} ms`)
+  assert.ok(flowing([{ d: 28, t: 0 }], 1.5).every((k) => Math.abs(y(k) * 1.5 - Math.round(y(k) * 1.5)) < 1e-6), 'whole pixels of a screen at 150%')
+})
 test('a chat that is opened halfway shows the text so far', async () => {
   const t = [...store.world.tasks.values()].find((x) => x.state === 'working')
   store.receive({ t: 'changes', changes: [{ is: 'delta', task: t.id, chat: t.chat, id: 'zz', kind: 'text', add: 'Half a sen' }] })

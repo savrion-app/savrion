@@ -19,11 +19,29 @@ export function hands(b: HTMLElement) {
   return { up: () => held || roll || performance.now() < until, off: () => { removeEventListener('pointerup', lift); removeEventListener('pointercancel', lift); removeEventListener('blur', lift); removeEventListener('keydown', key, true) } }
 }
 
+const [X1, Y1, X2, Y2] = EASE.match(/[\d.]+/g)!.map(Number)
+const curve = (t: number, a: number, b: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t * t * b + t ** 3
+/// EASE as a number: how much of a movement is done at the part `x` of its time.
+const eased = (x: number) => { if (x >= 1) return 1; let a = 0, b = 1; for (let i = 0; i < 24; i++) { const t = (a + b) / 2; if (curve(t, X1, X2) < x) a = t; else b = t } return curve(a, Y1, Y2) }
+/// A line that came `t` ms ago and began `d` pixels under its place.
+export type Line = { d: number; t: number }
+/// The way of several lines that are still moving, as one movement: at each moment how far they are from their place together, in whole
+/// pixels of the screen. Letters stand on whole pixels, so between two of them there is nothing else to see.
+export function flowing(lines: Line[], dpr: number): Keyframe[] {
+  const keys: Keyframe[] = []; let last = NaN
+  for (let ms = 0; ms < MS; ms += 2) {
+    const y = Math.round(lines.reduce((n, l) => n + l.d * (1 - eased((ms + l.t) / MS)), 0) * dpr) / dpr
+    if (y !== last) keys.push({ translate: `0px ${y}px`, offset: ms / MS, easing: 'step-end' })
+    last = y
+  }
+  return [...keys, { translate: '0px 0px', offset: 1 }]
+}
+
 type Spot = { y: number; h: number }
 /// What was in view moves smoothly to its new place. New rows come up from below, and what folds closes from above, so the last row stays at the end.
 export class Glide {
   private was = new Map<string, Spot>(); private me: string | null = null; private wide = 0; private tall = 0
-  private runs = new Map<Element, { a: Animation; d: number }>(); private flowing = new Set<Animation>()
+  private runs = new Map<Element, { a: Animation; d: number }>(); private flowing = new Set<Animation>(); private lines = new Map<HTMLElement, { a: Animation; all: Line[] }>(); private over = 0
   /// How far something still is from its place, when it was on its way already.
   private rest(e: Element) { const r = this.runs.get(e); if (!r) return 0; const p = r.a.playState === 'finished' ? 1 : r.a.effect?.getComputedTiming().progress ?? 1; return r.d * (1 - p) }
   private go(e: HTMLElement, d: number) {
@@ -34,9 +52,19 @@ export class Glide {
     this.runs.set(e, { a, d: all }); a.onfinish = () => { if (this.runs.get(e)?.a === a) this.runs.delete(e) }
   }
   /// Lines that flow end by themselves within a moment, also when you send something; only another size of the window ends them.
-  stop(all = false) { for (const r of this.runs.values()) r.a.cancel(); this.runs.clear(); if (all) { for (const a of this.flowing) a.cancel(); this.flowing.clear() } }
+  stop(all = false) { for (const r of this.runs.values()) r.a.cancel(); this.runs.clear(); if (all) { for (const a of this.flowing) a.cancel(); this.flowing.clear(); for (const l of this.lines.values()) l.a.cancel(); this.lines.clear() } }
   /// A line that an agent writes: added on top of what still moves, so the curve never starts again and the words flow.
-  private flow(e: HTMLElement, d: number) {
+  private flow(e: HTMLElement, d: number, all = false) {
+    // On glass the words have no ground of their own, so moving them can be left to the graphics card: added movements would have the page
+    // draw every row again for each frame, also when no word came. Without glass that would cost the sharp letters of Windows.
+    if (document.documentElement.dataset.glass !== undefined) {
+      const was = this.lines.get(e), on = Number(was?.a.currentTime ?? 0), lines = [...(was?.all.map((l) => ({ d: l.d, t: l.t + on })).filter((l) => l.t < MS) ?? []), { d, t: 0 }]
+      const a = e.animate(flowing(lines, devicePixelRatio), { duration: MS }); was?.a.cancel()
+      this.lines.set(e, { a, all: lines }); a.onfinish = () => { if (this.lines.get(e)?.a === a) this.lines.delete(e) }
+      // Between two lines it stays a layer, or all of it would be drawn again for every line.
+      if (all) { e.style.willChange = 'transform'; clearTimeout(this.over); this.over = window.setTimeout(() => { e.style.willChange = '' }, 1000) }
+      return
+    }
     const a = e.animate([{ transform: `translateY(${d}px)` }, { transform: 'translateY(0px)' }], { duration: MS, easing: EASE, composite: 'add' })
     this.flowing.add(a); a.onfinish = a.oncancel = () => this.flowing.delete(a)
   }
@@ -71,7 +99,7 @@ export class Glide {
     const tail = rows[low], flows = tail?.k === 'say' && tail.live, up = low < last - 1 && flows ? (old(low)?.y ?? 0) - (now.get(tail.key)?.y ?? 0) : 0
     const line = all > 0 && all <= 40 && !flows ? all : 0
     if (all > 40 && all < 900) this.go(win, all)
-    else if (flows && all > 0.5 && all <= 40) this.flow(win, all)
+    else if (flows && all > 0.5 && all <= 40) this.flow(win, all, true)
     for (const e of win.children as HTMLCollectionOf<HTMLElement>) {
       const i = +(e.dataset.i ?? -1); if (i < first) continue
       // With messages of yours waiting under it only the answer flows, and they stay where they are.

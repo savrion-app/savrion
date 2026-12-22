@@ -114,7 +114,8 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     // Writing scrollTop ends a running scroll. So while somebody scrolls, the rows shift and scrollTop stays.
     s.adj = s.busy && !s.stick ? s.top - b.scrollTop : 0
     // A short chat starts at the top and stays there: your message keeps its place while the answer grows below it.
-    win.current!.style.transform = `translateY(${s.pre[s.from] - s.adj}px)`
+    // On whole pixels of the screen, as letters are, so that they stay sharp while the graphics card moves them (follow.ts).
+    win.current!.style.transform = `translateY(${Math.round((s.pre[s.from] - s.adj) * devicePixelRatio) / devicePixelRatio}px)`
     const tall = Math.max(s.vh, end()) - s.adj
     size.current!.style.height = tall + 'px'; 
     if (tall - s.vh < s.most) { s.low = tall - s.vh; s.lowAt = performance.now() }
