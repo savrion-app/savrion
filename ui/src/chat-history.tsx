@@ -53,7 +53,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   const later = waiting(task, chat), all: Row[] = later.length ? [...said, ...later] : said
   const [whole, setWhole] = useState(false), [pick, setPick] = useState<{ x: number; y: number; text: string } | null>(null)
   const [want] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.all[here] ?? null; met.add(chat); return w })
-  const s = useRef({ want, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null, kept: null as HTMLElement | null }).current
+  const s = useRef({ want, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null, kept: null as HTMLElement | null, back: null as string | null }).current
   const h = chat.view.heights
 
   const sums = (from: number) => {
@@ -85,7 +85,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       if (anchor !== null) { const now = k.indexOf(anchor); if (now >= 0) s.top = s.pre[now] + off }
     }
     // The place from before the restart, as soon as its row is here. Older parts of the chat are read until it is.
-    if (s.want) { const i = s.keys.indexOf(s.want[0]); if (i >= 0) { s.top = s.pre[i] + s.want[1]; s.want = null } else if (!chat.more) { s.want = null; s.stick = true } }
+    if (s.want) { const i = s.keys.indexOf(s.want[0]); if (i >= 0) { s.top = s.pre[i] + s.want[1]; s.back = s.want[0]; s.want = null } else if (!chat.more) { s.want = null; s.stick = true } }
     if (s.stick) s.top = Math.max(0, end() - s.vh)
     range()
   }
@@ -103,14 +103,15 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     if (!s.adj && Math.abs(b.scrollTop - s.top) > 1) { b.scrollTop = s.top; s.mine = b.scrollTop }
   }
   const measure = () => {
-    const anchor = find(s.top), off = s.top - s.pre[anchor]
+    // Back at your place it counts from the row it was kept with, until the real heights are known: with guesses another row can seem to be there.
+    const was = s.back === null ? -1 : s.keys.indexOf(s.back), anchor = was >= 0 ? was : find(s.top), off = s.top - s.pre[anchor]
     let low = -1
     for (const el of win.current!.children as HTMLCollectionOf<HTMLElement>) {
       const i = +el.dataset.i!, r = all[i], whole = el.offsetHeight, part = el.getBoundingClientRect().height, x = Math.abs(part - whole) < 1 ? part : whole
       // With the part of a pixel: rounded, many rows together end too low.
       if (r && Math.abs((h.get(r.key) ?? -1) - x) > .01) { h.set(r.key, x); if (low < 0 || i < low) low = i }
     }
-    if (low >= 0) { sums(low); if (!s.stick) s.top = s.pre[anchor] + off }
+    if (low >= 0) { sums(low); if (!s.stick) s.top = s.pre[anchor] + off } else s.back = null
     place()
     return range()
   }
@@ -179,7 +180,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       if (Math.abs(b.scrollTop - s.mine) < 1) { s.mine = -1; return }
       // The page was shorter for a moment, so the browser moved it, not you. Anything else is you, or a screen reader.
       if (s.stick && !hand.up() && performance.now() - s.lowAt < 150 && b.scrollTop >= s.low - 1) { latest.current.place(); return }
-      s.busy = true
+      s.busy = true; s.back = null
       const was = s.top
       s.top = b.scrollTop + s.adj
       // Any move up lets go of the end, also a small one while text arrives.
@@ -192,7 +193,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     if (s.top < 2000) void chat.loadOlder()
     return () => { hand.off(); s.way.stop(); ro.disconnect(); for (const k of ['wheel', 'pointerdown', 'touchmove', 'keydown'] as const) b.removeEventListener(k, away); b.removeEventListener('focusin', focus); b.removeEventListener('scroll', on); b.removeEventListener('scrollend', settle); removeEventListener('pagehide', save); save(); chat.view.top = s.stick ? null : s.top }
   }, [])
-  const to = (y: number, stick = false) => { s.busy = false; s.jump = stick && !s.stick ? Math.max(0, end() - s.vh - s.top) : 0; s.stick = stick; s.top = Math.max(0, y); if (latest.current.range()) flushSync(again); latest.current.place(); latest.current.glide(); latest.current.marks() }
+  const to = (y: number, stick = false) => { s.busy = false; s.back = null; s.jump = stick && !s.stick ? Math.max(0, end() - s.vh - s.top) : 0; s.stick = stick; s.top = Math.max(0, y); if (latest.current.range()) flushSync(again); latest.current.place(); latest.current.glide(); latest.current.marks() }
   // Opening something keeps its first line in place, also at the end of the chat.
   const openAt = useRef((f: () => void) => { if (s.stick) { s.held = true; s.stick = false } s.opened++; f(); again() }).current
   const { on } = useCol(), active = useRef(on); active.current = on

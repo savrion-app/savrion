@@ -474,6 +474,8 @@ await withEdge(async (p) => {
   })
   await test('invalid saved times stay held for individual release', async () => {
     await open('?full&still&copies', 'Rewrite the hosting guide')
+    // The styles of Settings come with it, and leave these alone.
+    await click('.side-b .nav', -1); await until(p, () => document.querySelector('.set-page'), 'Settings'); await p.key('Escape'); await until(p, () => !document.querySelector('.set-page') && document.querySelector('.q[data-q]'), 'the chat again')
     await p.run(() => {
       const copy = window.structuredClone
       window.structuredClone = (value, options) => {
