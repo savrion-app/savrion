@@ -26,6 +26,10 @@ function pressed(e: KeyboardEvent): boolean {
   if (!appShortcut(e)) { focusForTyping(e); return false }
   const k = e.key, c = e.ctrlKey && !e.altKey, only = !e.ctrlKey && !e.altKey && !e.shiftKey
   if (k === 'Escape') { if (!closeTop() && (part() === 'chat' || part() === 'box')) escStops(); return true }
+  // The chats in the sidebar from the top. By the place of the key, and before everything that looks at its sign: on a Czech keyboard
+  // the 1 is a +, and on a French one the 6 is a -.
+  const n = c && !e.shiftKey && (/^Digit([1-9])$/.exec(e.code)?.[1] ?? /^[1-9]$/.exec(k)?.[0])
+  if (n) { if (layerOpen() && document.querySelector('[role=dialog][aria-modal]')) return false; const t = e.repeat ? undefined : world.tasks.get(chosen.order()[+n - 1]); if (t) openTask(t); return true }
   if (c && k === '/') { keysOpen.f?.(null); return true }
   if (c && (k === '+' || k === '=')) { zoom(0.1); return true }
   if (c && k === '-') { zoom(-0.1); return true }
@@ -47,9 +51,6 @@ function pressed(e: KeyboardEvent): boolean {
     // Where nothing can be found in the text, it finds a setting or a task.
     case 'f': { const s = document.querySelector<HTMLInputElement>('.set-find input'); if (act.find) act.find(); else if (s) { s.focus(); s.select() } else openSearch(); return true }
   }
-  // The chats in the sidebar from the top. On a French keyboard the numbers need Shift, so there the place of the key counts.
-  const n = c && !e.shiftKey && (/^Digit([1-9])$/.exec(e.code)?.[1] ?? /^[1-9]$/.exec(k)?.[0])
-  if (n) { const t = e.repeat ? undefined : world.tasks.get(chosen.order()[+n - 1]); if (t) openTask(t); return true }
   // Where this key has another sign on it, the place on the keyboard counts.
   if (c && !e.shiftKey && (k === '`' || e.code === 'Backquote') && 'task' in view()) { termKey(); return true }
   if (e.ctrlKey && e.altKey && k.toLowerCase() === 'b') { togglePanel(); return true }
