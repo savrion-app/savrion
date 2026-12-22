@@ -53,7 +53,7 @@ await withEdge(async p => {
     if (!delayed) await p.key('Enter')
     if (remount) {
       await p.run(() => document.querySelector('.nav.task[title^="Where do we"]').click())
-      await until(p, () => document.querySelector('.nav.task.on[title^="Where do we"]'), 'different chat')
+      await until(p, () => document.querySelector('.title-l h1')?.innerText.startsWith('Where do we'), 'different chat')
       await p.run(() => document.querySelector('.side > .nav').click())
       await until(p, () => document.querySelector('.start textarea')?.value === 'Review the attached note', 'same draft after returning')
       if (action === 'return here') {
