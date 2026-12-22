@@ -18,6 +18,7 @@ import { chatsDemo } from './demo-chats'
 import { folderDemo } from './demo-folder'
 import { madeDemo, madePicture } from './demo-made'
 import { heldCalls } from './demo-held'
+import { real, realAgents } from './demo-real'
 import { githubDemo } from './demo-github'
 import { setupDemo } from './demo-setup'
 import { subagentsDemo } from './demo-subagents'
@@ -54,6 +55,7 @@ const agents: AgentInfo[] = [
   { kind: 'claude', version: '3.4.1', found: true, signed_in: true, limits: [{ name: '5 hours', used: 39, resets: null }], estimates: [{ effort: 'high', ms: 252_000, turns: 14 }], models: models([['opus-5.5', 'Opus 5.5', ['low', 'medium', 'high', 'extra', 'max']], ['sonnet-5.5', 'Sonnet 5.5', ['low', 'medium', 'high']]]) },
   { kind: 'codex', version: '1.9.0', found: true, signed_in: true, estimates: [], limits: [{ name: '5 hours', used: 91, resets: new Date(Date.now() + 5.4e6).toISOString() }, { name: 'Week', used: 48, resets: null }], models: models([['gpt-6.2-sol', 'GPT-6.2 Sol', ['low', 'medium', 'high', 'max']]]) },
 ]
+if (on('real')) realAgents(agents)
 // A fresh install has used nothing of a plan yet.
 // OpenCode is on this computer, but off until you switch it on. And one that you added yourself.
 /// As the engine knows them, with a few found on this pretend computer. `?nofound`: none.
@@ -565,7 +567,7 @@ async function answer(r: Request): Promise<Reply> {
       if (on('slowstart')) await wait(4000)
       if (r.cmd === 'task.schedule' && !(r.args.at > Date.now())) no('other', 'Choose a time in the future or select Don’t wait.')
       const queue: Task['queue'] = r.cmd === 'task.schedule' ? [{ id: id('u'), text: r.args.text, files: r.args.files, when: 'when_done', schedule: { at: r.args.at, review: !on('automaticSchedule'), revision: id('revision'), after_plan: r.args.setting === 'plan_first' ? r.args.after_plan ?? 'on_its_own' : null } }] : []
-      const p = world.projects.find((x) => x.id === r.args.project) ?? null, words = r.args.text.split(/\s+/).slice(0, 6).join(' ')
+      const p = world.projects.find((x) => x.id === r.args.project) ?? null, line = r.args.text.split('\n').map((l) => l.trim()).find(Boolean) ?? r.args.files[0]?.split(/[\\/]/).at(-1) ?? '', words = !on('real') ? r.args.text.split(/\s+/).slice(0, 6).join(' ') : line.length > 60 ? line.slice(0, 60).replace(/ \S*$/, '') + '…' : line
       const n = task(p, words || 'New task', r.args.agent, { model: r.args.model, effort: r.args.effort, account: r.args.account ?? '', setting: r.args.setting as Setting, queue, state: queue.length ? 'answered' : 'starting', subagent_model: r.args.subagent_model, ...(r.args.send && { send: r.args.send }), ...folderOf.begins(r.args.project, r.args.works) }); if (r.args.after_plan) afters.set(n.id, r.args.after_plan); if (!queue.length) void setupOf.begins(n, r.args.text, r.args.files, () => void play(n, r.args.text, r.args.files))
       return { is: 'task', task: copyTask(n) }
     }
@@ -762,6 +764,7 @@ export function demo(): Link {
   // A plan that runs out soon: Codex went from 70% to 91% in the last half hour.
   if (on('forecast')) { const l = agents.find((a) => a.kind === 'codex')!.limits[0]; localStorage.setItem('rates', JSON.stringify({ [`codex ${l.name}`]: { resets: l.resets, used: 70, at: Date.now() - 30 * 60_000 } })) }
   if (!on('empty') && (on('full') || on('many') || on('big') || on('tasks') || on('long') || on('odd'))) full()
+  if (on('real')) { clock = Date.now() - 3 * 3600_000; real({ on, project, task, me, says, did, done, pass, ev, put, set, step, edit, file }) }
   accountsOf.begin()
   // ?judged: enough finished tasks to compare two models, in Settings.
   if (on('judged')) { const one = world.tasks[0]; for (let i = 0; i < 74; i++) { const k = i % 3 ? 'claude' as const : 'codex' as const, good = i % (k === 'claude' ? 8 : 6) !== 1; world.tasks.push({ ...one, id: `judged${i}`, chat: `judged${i}`, agent: k, model: k === 'codex' ? 'gpt-6.2-sol' : i % 7 ? 'opus-5.5' : 'sonnet-5.5', title: `An earlier task ${i + 1}`, state: good ? 'merged' : 'ready', deleted: good && i % 2 ? null : new Date().toISOString(), since: new Date(Date.now() - i * 2e7).toISOString(), lines: { files: 2, added: 30, removed: 4 }, question: null, queue: [], now: null, checks: [{ kind: 'test', command: 'pnpm test', step: 's', ok: i % 5 !== 2, code: null }] as Task['checks'] }) } }
