@@ -43,7 +43,7 @@ See [what changed since the Windows beta](guide/what-changed.md) for the steps t
 
 
 ## Charts and visuals in answers
-- Tested in headless Edge with the policy of the real window, not yet in the real window, and not on Mac or Linux. There a heavy drawing may share the program of the app's page, so it could slow the app down; on Edge the frame has its own.
+- Tested in headless Edge with the policy of the real window. For the real window of all three systems there is a flow (`ui/test/e2e/visuals.mjs`, workflow Real window), which hasn't run yet. On Mac and Linux a heavy drawing may share the program of the app's page, so it could slow the app down; on Edge the frame has its own.
 - No live agent was asked for a chart or a visual yet. Agents other than Claude Code and Codex only hear about it in Full access, and Codex on another computer or in the cloud never does.
 - A copied answer has a chart as its data, not as a picture or a table. **Copy the numbers** on the chart gives a table. Find in the chat finds the title of a chart or visual, not the words in it.
 - A page in an answer is as high as the agent said, or 320 pixels. It scrolls, and **Make it larger** gives it more room.
@@ -507,14 +507,14 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Seen in a headless Edge with made-up lists and with the engine in tests, not in the real window.
 
 ## Files beside the chat
-- Only seen in a headless Edge, with a test server that sends the real rules in the place of the window. Still to check in the real WebView2, on GitHub's Windows runner:
+- Only seen in a headless Edge, with a test server that sends the real rules in the place of the window. The workflow Real window checks the points below in the real window (`files.mjs` and `frames.mjs` in `ui/test/e2e`), but it hasn't run yet:
   - `http://doc.localhost` answers inside a frame: the page of a PDF, its script, fonts and WebAssembly, and a web page with its own style and pictures.
   - `see_file` gives the bytes of a PDF, and the PDF is drawn.
-  - A frame has no `__TAURI_INTERNALS__`, and a call to `http://ipc.localhost` from a web page with scripts is refused.
+  - A web page with scripts can't give Savrion a command, whatever it tries. By its source, wry gives Tauri's start script on Windows to every frame that runs scripts, so a PDF and a web page probably do have `__TAURI_INTERNALS__` there, and a page may be able to read the key in it. The rules of the frame are then what stops a command. The flow says for each frame what it has.
   - A web page whose script never ends leaves the window working, and is closed after about 12 seconds. This needs a frame with a process of its own (`http://run.localhost`). A PDF opened right after it still works.
   - A film plays and jumps ahead from `http://doc.localhost/play/`, in parts.
   - A link in a frame opens nothing by itself, and a page that sends itself elsewhere is closed.
-  - The same in a window with one chat (`chats.rs`).
+  - The same in a window with one chat (`chats.rs`): no flow does this yet.
 - Mac and Linux were never seen: the frames for PDF and web pages, sound and film there follow the source of wry and what WebKit documents. If a frame fails there, a sentence and the file's own program stand in its place after 25 seconds (PDF).
 - Linux plays what GStreamer has. A bare installation often misses H.264 and AAC, and then the player says that it can't play the file. A film over 150 MB doesn't play there, because WebKitGTK gets the whole file at once.
 - MKV and MOV play when what is in them is known to the web view. AVI never does. HEVC depends on the computer. A film whose picture isn't known gives only its sound, and says so.
