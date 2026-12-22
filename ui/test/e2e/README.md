@@ -57,6 +57,9 @@ These run with `--only`. On Mac and Linux they refuse to run anywhere else, beca
 | | speak a message | From a made-up microphone to words in the box, with a pretend recogniser. On Windows the test tells the page that there is a microphone, because the runner has none. |
 | `update.mjs` | an update keeps chats, settings and drafts | The programs of 0.1.1 make them, and those of this version find them. `SAVRION_OLD` names the folder with the old ones. |
 
+| `mac-linux-page.mjs` | the page in WebKit | Mac and Linux only. The box grows with ten lines and becomes small again; buttons can't be selected and an answer can; no text says Ctrl on a Mac or Explorer anywhere; a right click in a chat opens our menu, once. |
+| | the menu of a text box | A right click in the box opens no menu of the page. On Linux WebKit's own one is on the picture of the screen. |
+
 They need `pretend-services` and `pretend-dictation` next to `savrion`. How the page is driven: WebView2's debugging port on Windows, `WebKitWebDriver` on Linux, and on a Mac a small library that is loaded into our own copy of the program (`ui/test/window/mac-drive.m`), because WKWebView has nothing for it. Both give the window the focus first. When a Mac doesn't, the test tells the page that it has it and says so. On a Mac clicks and keys are events in the page and not those of the system, and what a page keeps stands in a store of its own for each flow. `things.test.mjs` tries the drivers and the tools without a window.
 
 Not covered: one message to two agents at once. Savrion has no such feature on 21 December 2026 (`task.start` takes one agent), so "two agents at once" runs two tasks side by side instead.

@@ -59,6 +59,8 @@ export async function driven(at, program) {
       try { return await evaluate(body) } finally { await to('POST', '/frame', { id: null }) }
     }),
     shot: async (file) => writeFileSync(file, Buffer.from(await alone(() => to('GET', '/screenshot')), 'base64')),
+    /// The right button. On Linux a real one, so WebKit opens its own menu where the page lets it.
+    right: (x, y) => act('pointer', 'mouse', [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y), origin: 'viewport' }, { type: 'pointerDown', button: 2 }, { type: 'pointerUp', button: 2 }], { parameters: { pointerType: 'mouse' } }),
     mouse: (x, y, type = 'click') => act('pointer', 'mouse', [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y), origin: 'viewport' }, ...(type === 'click' ? [{ type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] : [])], { parameters: { pointerType: 'mouse' } }),
     key: (key, m = {}) => { const held = [m.ctrl && '\uE009', m.shift && '\uE008', m.alt && '\uE00A'].filter(Boolean), k = NAMED[key] ?? key; return act('key', 'keys', [...held.map((value) => ({ type: 'keyDown', value })), { type: 'keyDown', value: k }, { type: 'keyUp', value: k }, ...held.reverse().map((value) => ({ type: 'keyUp', value }))]) },
     close: () => { void to('DELETE', '').catch(() => {}) },
@@ -88,6 +90,8 @@ const PRESS = (x, y, only) => {
   send(PointerEvent, 'pointerdown', { ...pen, buttons: 1 }); if (send(MouseEvent, 'mousedown', { buttons: 1 })) e.closest('input, textarea, select, [tabindex], [contenteditable]')?.focus()
   send(PointerEvent, 'pointerup', pen); send(MouseEvent, 'mouseup'); if (e.click) e.click(); else send(MouseEvent, 'click')
 }
+/// The right button, as the page hears it. An event that is made up opens no menu of WebKit itself. Gives whether that one would come.
+const RIGHT = (x, y) => document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: window, button: 2 }))
 /// What is ⌘ on a Mac is Ctrl elsewhere, and the tests say Ctrl.
 const STRIKE = (key, m) => {
   const e = document.activeElement ?? document.body, k = { key, code: key.length === 1 ? (/\d/.test(key) ? 'Digit' + key : 'Key' + key.toUpperCase()) : key, keyCode: { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[key] ?? key.toUpperCase().charCodeAt(0), metaKey: !!m.ctrl, shiftKey: !!m.shift, altKey: !!m.alt, bubbles: true, cancelable: true, composed: true }
@@ -99,7 +103,7 @@ export function passed(socket) {
   socket.setEncoding('utf8'); socket.on('error', all); socket.on('close', () => all(new Error('the window closed')))
   socket.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); for (const l of lines) { const m = JSON.parse(l), w = wait.get(m.id); wait.delete(m.id); if (m.wrong) w?.no(new Error(m.wrong)); else w?.ok(m.value) } })
   const tell = (m) => new Promise((ok, no) => { const id = ++n, t = setTimeout(() => { wait.delete(id); no(new Error(`No answer to ${str(m).slice(0, 120)}`)) }, 30_000); wait.set(id, { ok: (v) => { clearTimeout(t); ok(v) }, no: (e) => { clearTimeout(t); no(e) } }); socket.write(str({ id, ...m }) + '\n') })
-  const page = pageOf({ tell: (words, body) => tell({ do: 'run', code: body, ...(words !== null && { frame: words }) }), shot: (file) => tell({ do: 'shot', file }), front: () => tell({ do: 'front' }), mouse: (x, y, type = 'click') => page.run(PRESS, x, y, type !== 'click'), key: (key, m = {}) => page.run(STRIKE, key, m), close: () => socket.end() })
+  const page = pageOf({ tell: (words, body) => tell({ do: 'run', code: body, ...(words !== null && { frame: words }) }), shot: (file) => tell({ do: 'shot', file }), front: () => tell({ do: 'front' }), mouse: (x, y, type = 'click') => page.run(PRESS, x, y, type !== 'click'), right: (x, y) => page.run(RIGHT, x, y), key: (key, m = {}) => page.run(STRIKE, key, m), close: () => socket.end() })
   return page
 }
 async function onMac({ program, top, said, env }) {
