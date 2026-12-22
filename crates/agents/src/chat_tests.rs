@@ -22,6 +22,7 @@ impl Test {
             real: false,
             resume: None,
             fork: false,
+            aside: false,
             at: None,
             plugs: Default::default(),
             money: false,
@@ -82,6 +83,21 @@ impl Test {
 
     fn result(&mut self, reason: &str) {
         self.says(json!({ "type": "result", "is_error": false, "terminal_reason": reason }));
+    }
+
+    /// What the first question about a step gets for an answer at once: "ask" goes on, "deny" doesn't. None: it waits.
+    pub(super) fn first_answer(&mut self, name: &str, input: Value) -> Option<String> {
+        self.heard();
+        self.hook("t-side", name, input);
+        let all = serde_json::to_string(&self.heard()).unwrap();
+        let has = |w: &str| all.contains(&format!("\"permissionDecision\":\"{w}\""));
+        ["ask", "deny"]
+            .into_iter()
+            .find(|w| has(w))
+            .map(String::from)
+    }
+    pub(super) fn on_the_side(&mut self) {
+        self.chat.aside = true;
     }
 
     pub(super) fn heard(&mut self) -> Vec<Value> {

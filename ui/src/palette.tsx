@@ -25,7 +25,7 @@ import { act, fits, go, lastTask, nextTask, openTab, openTask, say, type SetPage
 
 /// `own` and `also` are places in the list of all words, so that every word is compared only once per search.
 /// Words that also find the items of goItems in goopen.tsx, by their icon.
-const goWords: Record<string, string> = { bot: 'hand over move switch agent claude codex opencode', 'git-branch': 'branch fork new chat go on from here', history: 'earlier versions back', clock: 'limit go on by itself wait', check: 'limit go on by itself wait' }
+const goWords: Record<string, string> = { 'message-square': 'side question btw ask without disturbing', bot: 'hand over move switch agent claude codex opencode', 'git-branch': 'branch fork new chat go on from here', history: 'earlier versions back', clock: 'limit go on by itself wait', check: 'limit go on by itself wait' }
 type Entry<T> = { of: T; name: string; own: number[]; also: number[]; at: string; plus: number }
 type Found<T> = { of: T; at: string; score: number }
 

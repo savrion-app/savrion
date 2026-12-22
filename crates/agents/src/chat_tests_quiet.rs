@@ -165,3 +165,21 @@ fn a_guess_about_the_next_message_is_told_after_the_turn_and_never_sent() {
     assert_eq!(guesses(&mut t), ["run the tests"]);
     assert_eq!(t.heard(), Vec::<Value>::new(), "nothing goes to Claude");
 }
+
+/// A question on the side starts nothing: its subagents would use the plan, and nobody waits for them.
+#[test]
+fn a_question_on_the_side_starts_no_subagents() {
+    let helper =
+        || json!({ "description": "look", "prompt": "look around", "run_in_background": true });
+    let answer = |aside: bool, name: &str| {
+        let mut t = Test::new(Setting::OnItsOwn);
+        if aside {
+            t.on_the_side();
+        }
+        t.first_answer(name, helper())
+    };
+    assert_eq!(answer(false, "Agent").as_deref(), Some("ask"));
+    assert_eq!(answer(true, "Agent").as_deref(), Some("deny"));
+    assert_eq!(answer(true, "Task").as_deref(), Some("deny"));
+    assert_eq!(answer(true, "ToolSearch").as_deref(), Some("ask"));
+}

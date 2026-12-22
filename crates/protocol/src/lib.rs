@@ -686,6 +686,12 @@ pub enum Call {
     /// Takes back a move that waits. An error when none waits.
     #[serde(rename = "task.move.cancel")] TaskMoveCancel { task: Id },
     #[serde(rename = "task.continue")] TaskContinue { task: Id },
+    /// A question about a chat, also while its agent works. A temporary copy of the agent answers it: it only reads, the chat
+    /// itself doesn't change, and nothing of it is kept but how much it used. `id`: the window makes it, and `Change::Aside`
+    /// has it. `before`: what was asked on the side earlier. An error for an agent that can't: only Claude Code and Codex
+    /// can. The reply is `Aside`, once it's all there.
+    #[serde(rename = "aside.ask")] AsideAsk { id: Id, task: Id, text: String, before: Vec<AsideSaid> },
+    #[serde(rename = "aside.stop")] AsideStop { id: Id },
     /// Only on the user's click: runs the project's saved checks in the copy of the task, one after the other. This runs
     /// the task's changed code on this computer, without a sandbox: say so, with the commands, before. An error when no
     /// list is saved, it's empty, or the agent works. While they run, messages wait and Merge isn't possible. Each result
@@ -856,6 +862,8 @@ pub enum Call {
     #[serde(rename = "task.solve.back")] TaskSolveBack { task: Id },
     /// The engine itself found this, or found that it fits again. A window can't send it.
     #[serde(skip)] #[ts(skip)] TaskClashes { task: Id, found: Option<Solve> },
+    /// What a question on the side used. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskAsideUsed { task: Id, agent: AgentKind, body: Body },
     /// The engine looked where the task stands: `Task::head` and `Task::behind`. A window can't send it.
     #[serde(skip)] #[ts(skip)] TaskStands { task: Id, head: Option<Head>, behind: Option<u32> },
     /// The window came to the front, or opened `task`: look again at the branch in the user's folders and how far copies
@@ -1023,6 +1031,8 @@ pub enum Reply {
     Held { held: Vec<Held> },
     Away { waits: bool },
     Awake { awake: Awake },
+    /// Tokens as in `Body::Usage`.
+    Aside { text: String, #[ts(type = "number")] input: u64, #[ts(type = "number")] cached: u64, #[ts(type = "number")] output: u64 },
     Agents { agents: Vec<AgentInfo> },
     Known { agents: Vec<KnownAgent> },
     Checks { saved: Option<CheckList>, suggested: CheckList },
@@ -1102,6 +1112,9 @@ pub enum Change {
     Subagent { task: Id, subagent: Subagent },
     /// Text that is still being written. Not saved, so it's gone after a restart of the engine.
     Delta { task: Id, chat: Id, /** Of the message, thinking or step it belongs to. */ id: Id, kind: DeltaKind, add: String },
+    /// The answer to `aside.ask` while it's written: `add` comes behind what was there. `doing`: what it reads now. Only for
+    /// the window that asked.
+    Aside { id: Id, add: String, doing: Option<String> },
     /// What the user could say next, as the agent guessed it after its turn. Nothing sends it by itself. Not saved, and gone
     /// as soon as something else happens in the chat.
     Suggested { task: Id, text: String },

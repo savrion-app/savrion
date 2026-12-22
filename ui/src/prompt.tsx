@@ -11,7 +11,7 @@ import { Numbers } from './numbers'
 import { shownName } from './shown'
 import { tell } from './ask'
 import { openFeedback, repo } from './feedback-open'
-import { branch } from './goopen'
+import { aside, branch, canAside } from './goopen'
 import { copy } from './md'
 import { openSearch } from './nav'
 import { allPinned, archive, pin } from './putaway'
@@ -289,7 +289,7 @@ const known = (host: Host) => skills.find((l) => l.project === host.project && l
 /// The agent's commands that Savrion does itself are left out: its own item does the same, and stands where you know it.
 const OWN = new Set(['compact', 'model', 'effort', 'fast', 'clear', 'new', 'reset', 'context', 'permissions', 'approvals', 'plan', 'diff', 'mention', 'status',
   // What `does` has. Not `schedule`: Claude's own starts work in the cloud, which an automation doesn't.
-  'rename', 'fork', 'branch', 'copy', 'agents', 'tasks', 'resume', 'continue', 'mcp', 'plugins', 'plugin', 'skills', 'usage', 'cost', 'stats', 'config', 'settings', 'theme', 'keybindings', 'import', 'login', 'logout', 'feedback', 'bug'])
+  'rename', 'fork', 'branch', 'btw', 'side', 'copy', 'agents', 'tasks', 'resume', 'continue', 'mcp', 'plugins', 'plugin', 'skills', 'usage', 'cost', 'stats', 'config', 'settings', 'theme', 'keybindings', 'import', 'login', 'logout', 'feedback', 'bug'])
 const agentCommands = (host: Host) => known(host).filter((s) => s.name.startsWith('/') && !OWN.has(s.name.slice(1).toLowerCase()))
 const PROGRAMS = 'A program that goes on after the answer is above the message box, with Stop', BEGUN = 'This works in a chat that has an answer'
 /// What Savrion does itself, by the names that Claude Code and Codex have for it. Only there once you type such a name at the
@@ -307,6 +307,7 @@ function does(t: Task | undefined, words: string): Does[] {
       ...(t.put.archived ? [] : [{ id: 'does archive', names: ['archive'], t: stops ? 'Stop and archive' : 'Archive', s: 'Its chat and code stay', icon: 'folder' as const, do: () => void archive([t]) }]),
       { id: 'does delete', names: ['delete'], t: deleteWord([t]), s: 'Delete this chat', icon: 'note' as const, do: () => remove([t]) },
       ...(t.seq > 0 && t.state !== 'merging' ? [{ id: 'does fork', names: ['fork', 'branch'], t: 'Continue in a new chat', s: 'This one stays as it is', icon: 'chat' as const, do: () => void branch(t, null) }] : []),
+      ...(canAside(t) && t.state !== 'merging' ? [{ id: 'does aside', names: ['btw', 'side'], t: 'Ask on the side', s: words ? `“${short(words)}”` : 'The chat goes on and doesn’t hear of it', icon: 'chat' as const, do: () => aside(t, words) }] : []),
       ...(answer ? [{ id: 'does copy', names: ['copy'], t: 'Copy the last answer', s: 'To paste it somewhere else', icon: 'note' as const, do: () => copy(answer) }] : []),
       { id: 'does pin', names: ['pin'], t: allPinned([t]) ? 'Unpin' : 'Pin', s: allPinned([t]) ? 'Not on top anymore' : 'Keep this chat on top', icon: 'plus' as const, do: () => void pin([t]) },
       { id: 'does subs', names: ['agents', 'subagents', 'tasks'], t: 'Subagents', s: 'What works along in this chat', icon: 'memory' as const, do: () => { go({ at: 'chat', task: t.id }); showSubs(t.id) } },
@@ -322,7 +323,7 @@ function does(t: Task | undefined, words: string): Does[] {
     page('login logout', 'agents', 'Agents', 'Sign in or out', 'shield'),
     ...(repo ? [{ id: 'does feedback', names: ['feedback', 'bug'], t: 'Send feedback', s: 'About Savrion', icon: 'chat' as const, do: openFeedback }] : []),
   ]
-  return words ? all.filter((d) => d.names[0] === 'rename') : all
+  return words ? all.filter((d) => d.names[0] === 'rename' || d.names[0] === 'btw') : all
 }
 /// The same text as Copy under the last answer.
 function lastAnswer(t: Task) {
@@ -330,7 +331,7 @@ function lastAnswer(t: Task) {
   return l.slice(from + 1, Math.max(0, i)).flatMap((x) => (x.k === 'say' ? [x.text] : [])).join('\n\n')
 }
 /// Codex's commands that only its own apps have. Through the app-server they would reach the model as plain words.
-const CODEX_ONLY = new Set('presets daybreak ide vim setup-default-sandbox experimental memories hooks app voice persistent dot side btw export raw tui daemon rc remote warnings debug-config title statusline pets quit exit personality'.split(' '))
+const CODEX_ONLY = new Set('presets daybreak ide vim setup-default-sandbox experimental memories hooks app voice persistent dot export raw tui daemon rc remote warnings debug-config title statusline pets quit exit personality'.split(' '))
 /// Codex's commands whose work goes another way in Savrion: where to find it.
 const CODEX_ELSE: Record<string, string> = {
   approve: 'Codex asks you in the chat, with Allow and Decline', init: 'Ask for it in your own words, such as: write an AGENTS.md for this project', recap: 'Ask for it in your own words, such as: sum up what we did',

@@ -368,6 +368,55 @@ pub fn sum(files: &[FileChange]) -> Lines {
     }
 }
 
+/// What an agent of this task starts with, apart from its chat. `outfit` does what can be slow.
+pub(crate) fn start_of(e: &Engine, task: &Task, extra: &Extra) -> Start {
+    let mut env: Vec<(String, String)> = ready::COPIES.map(|(k, v)| (k.into(), v.into())).into();
+    if let Some(full) = crate::pretend::for_agent(&e.pretend).filter(|_| e.fake) {
+        env.push(("SAVRION_FAKE_FULL".into(), full));
+    }
+    Start {
+        cwd: extra.copy.clone(),
+        real: task.works != WorksIn::Copy,
+        setting: task.setting,
+        model: task.model.clone(),
+        effort: task.effort,
+        resume: None,
+        fork: false,
+        at: None,
+        aside: false,
+        plugs: Default::default(),
+        money: e.caps.in_money(task.agent),
+        said: vec![],
+        env,
+    }
+}
+
+/// The rest of it: its tools, and what has to stay hidden. Reads files and asks Git.
+pub(crate) fn outfit(
+    e: &Engine,
+    task: &Task,
+    project: Option<Project>,
+    account: Option<crate::accounts::One>,
+    how: &mut Start,
+) -> Result<(), Problem> {
+    how.real = how.real && e.git.programs_allowed(&how.cwd);
+    // The agent could print these values, with a command the user allowed.
+    if let Some(project) = project {
+        hide_env(e, &project, &task.chat)?;
+    }
+    let other = account.map(|o| o.other());
+    how.plugs = e.plugins.for_start(
+        task.agent,
+        &task.project,
+        &how.cwd,
+        other.as_ref(),
+        &mut how.env,
+    )?;
+    // The real browser tab is Windows-only. The pretend browser saves test images on every platform.
+    how.plugs.page = (cfg!(windows) || e.fake).then(|| files::pages(&e.data));
+    Ok(())
+}
+
 async fn hear(agent: &mut Option<Session>) -> Out {
     match agent {
         Some(a) => a.rx.recv().await.unwrap_or(Out::Gone { problem: None }),
@@ -757,26 +806,16 @@ impl Worker {
         }
         self.programs.forgotten();
         self.look_ahead();
-        let mut how = Start {
-            cwd: self.extra.copy.clone(),
-            real: self.direct(),
-            setting: self.task.setting,
-            model: self.task.model.clone(),
-            effort: self.task.effort,
-            resume: self
-                .extra
-                .cut
-                .as_ref()
-                .map(|c| c.0.clone())
-                .or(self.extra.session.clone()),
-            // Its own program keeps that chat as it is, and this one goes on in a copy of it.
-            fork: self.extra.is_old() || self.extra.cut.is_some(),
-            at: self.extra.cut.as_ref().map(|c| c.1.clone()),
-            plugs: Default::default(),
-            money: self.e.caps.in_money(self.task.agent),
-            said: vec![],
-            env: ready::COPIES.map(|(k, v)| (k.into(), v.into())).into(),
-        };
+        let mut how = start_of(&self.e, &self.task, &self.extra);
+        how.resume = self
+            .extra
+            .cut
+            .as_ref()
+            .map(|c| c.0.clone())
+            .or(self.extra.session.clone());
+        // Its own program keeps that chat as it is, and this one goes on in a copy of it.
+        how.fork = self.extra.is_old() || self.extra.cut.is_some();
+        how.at = self.extra.cut.as_ref().map(|c| c.1.clone());
         // Check the configured agent even when a recording plays it in a test.
         let kind = self.e.plays(self.task.agent);
         let subagent_model = self.task.subagent_model.clone();
@@ -797,13 +836,10 @@ impl Worker {
         if let Some(one) = &account {
             how.env.extend(agents::account_env(one.agent, &one.folder));
         }
-        if let Some(full) = crate::pretend::for_agent(&self.e.pretend).filter(|_| self.e.fake) {
-            how.env.push(("SAVRION_FAKE_FULL".into(), full));
-        }
         let (e, chat) = (self.e.clone(), self.task.chat.clone());
         let project = self.project();
         self.plugs = self.stamp();
-        let (agent, of) = (self.task.agent, self.task.project.clone());
+        let (agent, task) = (self.task.agent, self.task.clone());
         let left = left(&self.leaving);
         self.job = Some(tokio::spawn(async move {
             if let Err(p) = left.await.and(refused.map_or(Ok(()), Err)) {
@@ -811,17 +847,7 @@ impl Worker {
             }
             let engine = e.clone();
             let hide = move || {
-                how.real = how.real && e.git.programs_allowed(&how.cwd);
-                // The agent could print these values, with a command the user allowed.
-                if let Some(project) = project? {
-                    hide_env(&e, &project, &chat)?;
-                }
-                let other = account.map(|o| o.other());
-                how.plugs =
-                    e.plugins
-                        .for_start(agent, &of, &how.cwd, other.as_ref(), &mut how.env)?;
-                // The real browser tab is Windows-only. The pretend browser saves test images on every platform.
-                how.plugs.page = (cfg!(windows) || e.fake).then(|| files::pages(&e.data));
+                outfit(&e, &task, project?, account, &mut how)?;
                 // An agent saves what it said a moment later, so after a forced end it can lack its last words.
                 let Some((events, _)) = how
                     .resume
@@ -2631,6 +2657,12 @@ impl Worker {
             }
             SubagentStop { helper, .. } => self.stop_subagent(helper),
             TaskContinue { .. } => self.go_on(),
+            TaskAsideUsed { agent, body, .. } => {
+                self.add(None, body.clone());
+                self.e.caps.used_aside(&self.e, &self.task.id, agent, &body);
+                let _ = self.publish();
+                Ok(Reply::Done)
+            }
             TaskSet {
                 title,
                 setting,

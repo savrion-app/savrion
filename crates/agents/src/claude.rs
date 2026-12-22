@@ -4,6 +4,7 @@ use crate::chat::{Chat, crashed, effort_name, limit_name, mode_name, skills_in};
 use crate::job::{Job, command};
 use crate::*;
 use serde_json::{Value, json};
+use std::ffi::OsString;
 use std::io::Error;
 use std::path::Path;
 use std::process::Stdio;
@@ -72,6 +73,26 @@ pub async fn start(how: Start) -> Result<Session, Problem> {
     launch(how).await.map(|(session, _)| session)
 }
 
+/// Which chat it goes on with, if any, and whether it keeps this one.
+fn which_chat(how: &Start) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![];
+    if let Some(session) = &how.resume {
+        let moved = chat_elsewhere(&config_folder(&how.env), session, &how.cwd);
+        args.push("--resume".into());
+        args.push(moved.map_or_else(|| session.into(), PathBuf::into_os_string));
+        if how.fork {
+            args.push("--fork-session".into());
+            if let Some(at) = &how.at {
+                args.extend(["--resume-session-at".into(), at.into()]);
+            }
+        }
+    }
+    if how.aside {
+        args.push("--no-session-persistence".into());
+    }
+    args
+}
+
 /// Also gives the number of the process. Tests need it, to crash it.
 pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
     let cannot = |e: Error| {
@@ -125,17 +146,7 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
     if let Some(effort) = how.effort {
         c.arg(format!("--effort={}", effort_name(effort)));
     }
-    if let Some(session) = &how.resume {
-        let moved = chat_elsewhere(&config_folder(&how.env), session, &how.cwd);
-        c.arg("--resume")
-            .arg(moved.map_or_else(|| session.into(), PathBuf::into_os_string));
-        if how.fork {
-            c.arg("--fork-session");
-            if let Some(at) = &how.at {
-                c.arg("--resume-session-at").arg(at);
-            }
-        }
-    }
+    c.args(which_chat(&how));
     c.current_dir(&how.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -627,6 +638,39 @@ pub(super) fn limits(all: &Value) -> Vec<Limit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A question on the side goes on in a copy that Claude doesn't keep, from the place that was asked for.
+    #[test]
+    fn a_copy_for_a_question_on_the_side_isnt_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut how = Start {
+            cwd: dir.path().into(),
+            real: false,
+            setting: Setting::AskMe,
+            model: None,
+            effort: None,
+            resume: Some("chat".into()),
+            fork: true,
+            aside: true,
+            at: Some("place".into()),
+            plugs: Default::default(),
+            money: false,
+            said: vec![],
+            env: vec![("CLAUDE_CONFIG_DIR".into(), dir.path().display().to_string())],
+        };
+        let all = "--resume chat --fork-session --resume-session-at place";
+        let words = |how: &Start| {
+            let args = which_chat(how).into_iter();
+            args.map(|a| a.into_string().unwrap())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(words(&how), format!("{all} --no-session-persistence"));
+        how.aside = false;
+        assert_eq!(words(&how), all, "a normal chat is kept");
+        (how.resume, how.aside) = (None, true);
+        assert_eq!(words(&how), "--no-session-persistence");
+    }
 
     /// Needs an installed Claude, but no sign in and no internet.
     #[tokio::test]

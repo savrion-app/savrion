@@ -1,0 +1,10 @@
+.as-all { display: flex; flex-direction: column; flex: 1; min-height: 0 }
+.as-l { flex: 1; min-height: 0; padding: 0 18px var(--sp-4) }
+.as-none { display: grid; gap: var(--sp-2); padding-top: var(--sp-1); color: var(--s); text-wrap: pretty } .as-none p + p { color: var(--d); font-size: var(--fs-1) }
+.as + .as { margin-top: var(--sp-5) } .as { animation: fade var(--dur-2) }
+.as-q { width: fit-content; max-width: 88%; margin-left: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--rd-2); background: var(--f); color: var(--t); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text }
+.as-a { margin-top: var(--sp-3); min-width: 0; overflow-wrap: anywhere; user-select: text } .as-w { color: var(--d); overflow-wrap: anywhere } .as-a > * + .as-w { margin-top: var(--sp-2) }
+.as-f { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: var(--sp-1) 0 0 -9px } .as-f small { margin-left: auto; color: var(--d); font-size: var(--fs-1); font-variant-numeric: tabular-nums }
+.as-b { display: flex; align-items: flex-end; gap: var(--sp-1); flex: none; margin: 0 var(--sp-3) var(--sp-3); padding: 5px 5px 5px 0; border-radius: var(--rd-3); background: var(--f) } [data-theme=light] .as-b { background: var(--bg) }
+.as-b textarea { flex: 1; min-width: 0; field-sizing: content; max-height: 30vh; padding: 6px 0 6px var(--sp-3); resize: none; overflow-y: auto; user-select: text; font-size: var(--fs-3); line-height: var(--lh-2) } .as-b textarea::placeholder { color: var(--d) }
+.as-s { display: grid; place-items: center; flex: none; width: 30rem; height: 30rem; min-width: 24px; min-height: 24px; border-radius: 50%; background: var(--t); color: var(--bg); transition: opacity var(--dur-1) } .as-s[aria-disabled=true] { opacity: .3 }

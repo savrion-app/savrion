@@ -50,6 +50,8 @@ pub struct Chat {
     /// Programs that ran before the first step was allowed, such as plugin servers. Stop leaves them alone.
     keep: Option<Vec<u32>>,
     setting: Setting,
+    /// A copy for a question on the side: it starts nothing.
+    aside: bool,
     page: Page,
     /// What the page tool may do now, by the number of its step.
     page_yes: HashMap<String, Value>,
@@ -205,6 +207,9 @@ const INTERNAL: [&str; 14] = [
     "SubagentHandback",
 ];
 
+/// What of that a question on the side needs.
+const QUIET: [&str; 2] = ["TodoWrite", "ToolSearch"];
+
 fn internal(name: &str, input: &Value) -> bool {
     // A helper is only a second conversation: each of its steps asks by itself. With anything else, such as its own
     // worktree, another folder or another computer, it does more than that, so then it asks.
@@ -258,6 +263,7 @@ impl Chat {
             job,
             keep: None,
             setting: how.setting,
+            aside: how.aside,
             page: Page::new(how.plugs.page.clone()),
             page_yes: HashMap::new(),
             ready: false,
@@ -1343,6 +1349,10 @@ impl Chat {
             } else {
                 self.question(request, tool, name, input)
             };
+        }
+        // Subagents of it would only read as well, but they use the plan of the user, and nobody waits for them.
+        if self.aside && internal(name, input) && !QUIET.contains(&name) {
+            return self.refuse(request, hook, crate::ASIDE);
         }
         if internal(name, input) || self.own_plan_file(name, input) {
             return self.pass(request, tool, input.clone(), hook);

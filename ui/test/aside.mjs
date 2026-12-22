@@ -1,4 +1,4 @@
-// What the agent thinks you say next, grey in the empty box.
+// What the agent thinks you say next, grey in the empty box, and questions on the side.
 // --shots <folder> also saves pictures, dark and light.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { until, wait, withEdge } from './edge.mjs'
 const str = JSON.stringify, at = process.argv.indexOf('--shots'), shots = at > 0 ? process.argv[at + 1] : null
 if (shots) mkdirSync(shots, { recursive: true })
 await withEdge(async (p) => {
-n = (s) => p.run(`document.querySelectorAll(${str(s)}).length`)
+  const text = (s) => p.run(`document.querySelector(${str(s)})?.innerText ?? ''`), n = (s) => p.run(`document.querySelectorAll(${str(s)}).length`)
   const box = () => p.run(`document.querySelector('.dock .box textarea').value`)
   const find = (s, t) => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && (e.ariaLabel || e.innerText || '').trim().startsWith(${str(t)}))`
   const click = async (s, t = '') => {
@@ -28,6 +28,7 @@ n = (s) => p.run(`document.querySelectorAll(${str(s)}).length`)
   }
   const row = (t) => `[...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(${str(t)}))`
   const toChat = async (t) => { await until(p, row(t), t); await p.run(`${row(t)}.click()`); await until(p, `document.querySelector('.dock .box textarea')`, 'the box') }
+  const side = async (words) => { await p.run(() => document.querySelector('.dock .box textarea').focus()); await type(words); await click('#pmt [role=option]', 'Ask on the side') }
   const title = 'Where do we round', open = async (q = '') => {
     await p.size(1440, 900); await p.open(`?full&still${q}`); await p.run(() => { window.asked = []; window.heard = (r) => window.asked.push(r) })
     await toChat(title); await wait(300)
@@ -59,5 +60,39 @@ n = (s) => p.run(`document.querySelectorAll(${str(s)}).length`)
   await click('[role=switch][aria-label="Show a suggested next message"]'); await wait(200); await key('Escape', 27); await until(p, `document.querySelector('.dock .box textarea')`, 'back in the chat'); assert.equal(await n('.offer'), 0, 'switched off')
   })
 
+  // ---------- on the side
+  await part('asked, asked on, and put in the chat', async () => {
+  for (const mode of ['dark', 'light']) {
+    await scheme(mode); await open()
+    await side('/btw'); await until(p, `document.querySelector('.as-all')`, 'the questions on the side'); await until(p, `document.activeElement?.closest('.as-b')`, 'you can type at once')
+    assert.equal(await box(), '', 'the command is gone from the box'); if (mode === 'dark') await shot('aside-empty-dark')
+    await type('Why did the coupon count twice?'); await key('Enter', 13, '\r')
+    await until(p, `document.querySelector('.as-w')?.innerText.includes('src/cart.js')`, 'what it reads'); assert.equal(await p.run(`document.querySelector('.as-b [aria-label^=Stop]') !== null`), true)
+    await until(p, `document.querySelector('.as-f')`, 'the answer'); assert.ok((await text('.as-a')).includes('ran twice')); assert.equal(await sent(), 0, 'the chat doesn’t hear of it'); assert.ok(!(await text('.chat-mid')).includes('coupon count twice'))
+    await type('Is that slower?'); await key('Enter', 13, '\r'); await until(p, `document.querySelectorAll('.as-f').length === 2`, 'the second'); await shot(`aside-${mode}`)
+    const asked = await p.run(`window.asked.filter((r) => r.cmd === 'aside.ask').map((r) => r.args.before.length)`); assert.deepEqual(asked, [0, 1], 'what was asked before goes along')
+  }
+  await click('.as-f .b', 'Put it in the chat'); await until(p, `document.querySelector('.dock .box-f').innerText.includes('Asked on the side')`, 'above the message box'); assert.equal(await sent(), 0, 'you send it yourself')
+  // While one is answered the next waits in the field, and what was used makes nothing unread.
+  await p.run(() => document.querySelector('.as-b textarea').focus()); await type('And now?'); await key('Enter', 13, '\r'); await until(p, `document.querySelector('.as-b [aria-label^=Stop]')`, 'busy')
+  await toChat('Old price table'); await wait(2600)
+  assert.equal(await p.run((t) => !![...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).querySelector('.new'), title), false, 'not unread')
+  await toChat(title); await until(p, `document.querySelectorAll('.as-f').length === 3`, 'the answer came meanwhile')
+  await click('.as-all .b', 'Close'); await until(p, `!document.querySelector('.as-all')`, 'closed')
+  })
+
+  // With the question behind the command it is asked at once. Stop ends it, and so does a problem: then you can ask again.
+  await part('stop, a problem and a small window', async () => {
+  await open('&asidefails'); await side('/btw why twice?')
+  await until(p, `document.querySelector('.as-w')?.innerText.includes('stopped before it answered')`, 'what went wrong'); assert.equal(await box(), '')
+  await click('.as-f .b', 'Ask again'); await click('.as-b .b', 'Stop'); await until(p, `document.querySelector('.as-w')?.innerText.includes('You stopped this')`, 'stopped')
+  // Asked behind the command while another one is busy: it stays in the field below, and isn't lost.
+  await click('.as-f .b', 'Ask again'); await side('/btw and this?')
+  await until(p, `document.querySelector('.as-b textarea').value === 'and this?'`, 'the next question waits')
+  // A small window: it lies over the chat, inside the window.
+  await p.size(700, 560); await wait(400); if (!await n('.as-all')) { await side('/side') }
+  await until(p, `document.querySelector('.as-all')`, 'in a small window'); await wait(400)
+  assert.ok(await p.run(`(() => { const r = document.querySelector('.as-b').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.width > 200 })()`)); await shot('aside-small')
+  })
   if (bad) process.exitCode = 1
 })

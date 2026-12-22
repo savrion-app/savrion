@@ -1509,7 +1509,11 @@ impl Chat {
                     .as_array()
                     .and_then(|t| t.last())
                     .and_then(|t| t["id"].as_str());
-                if let Some(at) = self.how.at.take()
+                // A version that doesn't know such a copy would keep it in the user's list.
+                if self.how.aside && v["thread"]["ephemeral"] == false {
+                    return self.unknown_version("it keeps a temporary chat".into());
+                }
+                if let Some(at) = self.how.at.take().filter(|_| !self.how.aside)
                     && last != Some(at.as_str())
                 {
                     // Also an older Codex, that doesn't know the question and gives the whole chat.
@@ -1597,6 +1601,13 @@ impl Chat {
                 say["lastTurnId"] = at.clone().into();
             }
             self.told = true;
+        }
+        if self.how.aside {
+            say["ephemeral"] = true.into();
+            // Codex wants this for such a copy, so it doesn't say where the copy ends. Knowing more than asked harms nothing.
+            if self.how.resume.is_some() {
+                say["excludeTurns"] = true.into();
+            }
         }
         self.open_chat(say);
     }
@@ -1993,6 +2004,10 @@ impl Chat {
         }
         if self.steps.contains_key(item) {
             return no("Savrion was already asked about this.");
+        }
+        // It could also reach the subagents of the chat that it's a copy of.
+        if self.how.aside && internal(name) && name != "update_plan" {
+            return no(crate::ASIDE);
         }
         if internal(name) {
             let _ = hook.answer.send("{}".into());
@@ -3859,6 +3874,7 @@ mod tests {
                 real: false,
                 resume: None,
                 fork: false,
+                aside: false,
                 at: None,
                 plugs: Default::default(),
                 money: false,
@@ -3902,6 +3918,7 @@ mod tests {
             real: false,
             resume: Some("t".into()),
             fork: false,
+            aside: false,
             at: None,
             plugs: Default::default(),
             money: false,
@@ -3940,6 +3957,54 @@ mod tests {
         );
     }
 
+    /// A question on the side goes on in a copy that Codex doesn't keep, and nothing of the chat itself changes.
+    #[test]
+    fn a_copy_for_a_question_on_the_side_isnt_kept() {
+        let hooks = json!({ "data": [{ "hooks": [
+            { "source": "sessionFlags", "command": HOOK, "key": "k", "currentHash": "h" }
+        ] }] });
+        let opened = |kept: Option<bool>| {
+            let mut a = alone(Setting::AskMe);
+            let how = &mut a.chat.how;
+            (how.resume, how.fork, how.aside) = (Some("t".into()), true, true);
+            how.at = Some("turn".into());
+            a.chat.begin(&hooks);
+            let sent = std::iter::from_fn(|| a.to.try_recv().ok()).last().unwrap();
+            assert_eq!(sent["method"], "thread/fork");
+            let say = &sent["params"];
+            assert_eq!(
+                (&say["ephemeral"], &say["excludeTurns"], &say["lastTurnId"]),
+                (&json!(true), &json!(true), &json!("turn"))
+            );
+            let mut thread = json!({ "id": "copy" });
+            if let Some(kept) = kept {
+                thread["ephemeral"] = (!kept).into();
+            }
+            let answer = json!({ "id": sent["id"], "result": { "thread": thread } });
+            a.chat.line(&answer.to_string());
+            a.chat.over
+        };
+        assert_eq!(opened(Some(false)), None);
+        assert_eq!(opened(None), None);
+        // One that keeps it anyway would put every question in the user's list of chats.
+        assert!(opened(Some(true)).is_some());
+    }
+
+    #[test]
+    fn a_question_on_the_side_starts_no_subagents() {
+        let hears = |aside: bool, tool: &str| {
+            let mut a = alone(Setting::OnItsOwn);
+            a.chat.how.aside = aside;
+            let rx = a.hook("i", tool, json!({ "message": "look around" }));
+            rx.try_recv().unwrap()
+        };
+        assert_eq!(hears(false, "spawn_agent"), "{}");
+        assert_eq!(hears(true, "update_plan"), "{}");
+        for tool in ["spawn_agent", "multi_agent_v1spawn_agent", "send_message"] {
+            assert!(hears(true, tool).contains("deny"), "{tool}");
+        }
+    }
+
     /// A chat without a process, and everything that goes in and out.
     pub(super) struct Alone {
         pub(super) chat: Chat,
@@ -3961,6 +4026,7 @@ mod tests {
             real: false,
             resume: None,
             fork: false,
+            aside: false,
             at: None,
             plugs: Default::default(),
             money: false,
@@ -4329,6 +4395,7 @@ mod tests {
             real: false,
             resume: None,
             fork: false,
+            aside: false,
             at: None,
             plugs: Default::default(),
             money: false,

@@ -178,6 +178,14 @@ impl Caps {
 
     /// What a turn used, all of it. It's in the chat from here on.
     pub fn used(&self, e: &Engine, task: &Id, agent: AgentKind, body: &Body) {
+        if matches!(body, Body::Usage { .. }) {
+            lock(&self.counted).live.remove(task);
+        }
+        self.used_aside(e, task, agent, body);
+    }
+
+    /// The same for a question on the side. A turn that goes on meanwhile still counts with what it said last.
+    pub fn used_aside(&self, e: &Engine, task: &Id, agent: AgentKind, body: &Body) {
         let Body::Usage {
             input,
             output,
@@ -191,20 +199,21 @@ impl Caps {
             tokens: (input + output) as f64,
             cost: cost.unwrap_or(0.0),
         };
-        let hour = self.clock.now().div_euclid(HOUR);
-        {
-            let mut c = lock(&self.counted);
-            c.live.remove(task);
-            // What wasn't read yet is read from the chats later, with this in it.
-            if c.read {
-                c.hours.entry((agent, hour)).or_default().add(one);
-            }
-            if let Some(t) = c.tasks.get_mut(task) {
-                t.entry(agent).or_default().add(one);
-            }
-        }
+        self.add(task, agent, one);
         if self.any() {
             self.show(e);
+        }
+    }
+
+    fn add(&self, task: &Id, agent: AgentKind, one: Use) {
+        let hour = self.clock.now().div_euclid(HOUR);
+        let mut c = lock(&self.counted);
+        // What wasn't read yet is read from the chats later, with this in it.
+        if c.read {
+            c.hours.entry((agent, hour)).or_default().add(one);
+        }
+        if let Some(t) = c.tasks.get_mut(task) {
+            t.entry(agent).or_default().add(one);
         }
     }
 
@@ -540,6 +549,31 @@ mod tests {
         for (unit, n, text) in all {
             assert_eq!(amount(unit, n), text);
         }
+    }
+
+    #[test]
+    fn a_question_on_the_side_leaves_the_turn_that_goes_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = dir.path().join("clock");
+        std::fs::write(&clock, "2026-12-15T23:30:00Z 60\n").unwrap();
+        let caps = Caps {
+            file: dir.path().join("caps.json"),
+            kept: Mutex::default(),
+            counted: Mutex::default(),
+            clock: Clock::Pretend(clock),
+        };
+        let one = |tokens| Use { tokens, cost: 0.0 };
+        let task: Id = "t".into();
+        {
+            let mut c = lock(&caps.counted);
+            c.read = true;
+            let now = (AgentKind::Claude, one(1000.0));
+            c.live.insert(task.clone(), now);
+        }
+        caps.add(&task, AgentKind::Claude, one(10.0));
+        let c = lock(&caps.counted);
+        assert_eq!(c.live[&task].1.tokens, 1000.0);
+        assert_eq!(c.hours.values().map(|u| u.tokens).sum::<f64>(), 10.0);
     }
 
     #[test]

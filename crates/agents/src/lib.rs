@@ -36,6 +36,10 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
+/// What the agent hears when it wants more than an answer.
+pub(crate) const ASIDE: &str =
+    "This is only a question on the side, so nothing is started for it. Answer it yourself.";
+
 #[derive(Debug, Clone)]
 pub struct Start {
     pub cwd: PathBuf,
@@ -52,6 +56,9 @@ pub struct Start {
     /// With `fork`: the new chat only has what was there until and with this place, a number from `Out::Point`. The agent
     /// doesn't know what came after it. When it can't find that place, it ends with `ProblemKind::ChatLost`.
     pub at: Option<String>,
+    /// A temporary copy for a question on the side: the agent's program doesn't keep this chat, and it isn't in its lists.
+    /// Only Claude and Codex have that.
+    pub aside: bool,
     /// With `resume`: what the agent said in the last turn, as the engine saved it. An agent saves what it says a
     /// moment after it said it, so a forced end can come in between. What its own chat lacks is told to it again.
     pub said: Vec<String>,

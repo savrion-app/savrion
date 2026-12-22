@@ -369,6 +369,8 @@ function change(c: Change) {
     case 'task_gone': { const t = world.tasks.get(c.id); if (t) chats.delete(t.chat); world.tasks.delete(c.id); touched.add(sWorld); touched.add(sAny); touched.add(sTask(c.id)); break }
     case 'suggested': suggested.set(c.task, c.text); keep.set('suggested', true); touched.add(sTask(c.task)); break
     case 'event': if (['message.user', 'turn.started', 'chat.back'].includes(c.event.type) && suggested.delete(c.event.task)) touched.add(sTask(c.event.task))
+      // What was used is no news. A question on the side adds it to a chat where nothing else changed.
+      if (c.event.type === 'usage' && seen.has(c.event.task, c.event.seq - 1)) seen.set(c.event.task, c.event.seq)
       written(c.event); chats.get(c.event.chat)?.add(c.event); for (const s of subChats.values()) if (s.id === c.event.chat) s.add(c.event); if (c.event.type === 'step.done') onMoment.step?.()
       if (c.event.type === 'message.unsent') returned(c.event)
       break
@@ -390,7 +392,7 @@ function change(c: Change) {
     case 'auto_gone': autos.delete(c.id); touched.add(sAutos); break
     case 'term': terms.set(c.term.id, c.term); touched.add(sTerms); break
     case 'term_gone': terms.delete(c.id); touched.add(sTerms); for (const f of hears) f(c); break
-    case 'tree': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'subagent': case 'old_left': for (const f of hears) f(c); break
+    case 'tree': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'subagent': case 'old_left': case 'aside': for (const f of hears) f(c); break
     case 'cloning': cloning.set(c.id, { phase: c.phase, percent: c.percent }); touched.add(sCloning); break
     // Undo of an answer can put a file back without changing the lines or the state of the task.
     case 'task_files': pushed.set(c.task, { files: c.files, state: c.state, n: (pushed.get(c.task)?.n ?? 0) + 1 }); touched.add(sFiles); break

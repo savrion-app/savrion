@@ -72,6 +72,8 @@ pub struct Engine {
     pub terms: Terms,
     /// Keeps the computer awake, when the user wants that.
     pub awake: crate::awake::Keeper,
+    /// Questions on the side that are being answered.
+    pub asides: crate::aside::Asides,
     pub serving: task::programs::Serving,
     /// The plan of the test agent with `--fake`, as `SAVRION_FAKE_LIMITS` says.
     pub pretend: Vec<Limit>,
@@ -279,6 +281,7 @@ impl Engine {
             pages: Default::default(),
             allowed: crate::allow::Allowed::open(data),
             awake: crate::awake::Keeper::open(data),
+            asides: Default::default(),
             house: crate::house::House::open(data),
             accounts: crate::accounts::Accounts::open(data),
             caps: crate::caps::Caps::open(data, fake),
@@ -537,6 +540,24 @@ impl Engine {
             AwakeRead {} => to.reply(Ok(Reply::Awake {
                 awake: self.awake.show(),
             })),
+            AsideAsk {
+                id,
+                task,
+                text,
+                before,
+            } => {
+                let q = crate::aside::Question {
+                    id,
+                    task,
+                    text,
+                    before,
+                };
+                tokio::spawn(crate::aside::ask(self.clone(), q, to));
+            }
+            AsideStop { id } => {
+                self.asides.stop(&id);
+                to.reply(Ok(Reply::Done));
+            }
             AwakeSet { on, battery } => self.later(to, move |e| e.awake.set(e, on, battery)),
             TaskTree { task, folder } => {
                 let window = to.window.clone();
@@ -873,6 +894,7 @@ impl Engine {
             | TaskSolve { ref task, .. }
             | TaskSolveBack { ref task }
             | TaskClashes { ref task, .. }
+            | TaskAsideUsed { ref task, .. }
             | TaskProgramStart { ref task, .. }
             | TaskProgramStop { ref task, .. }
             | TaskProgramForget { ref task, .. }
@@ -1845,8 +1867,11 @@ impl Engine {
 
 /// The task that a call is about.
 fn task_of(call: &Call) -> Option<Id> {
-    // These two never leave the engine, so they can't be written down.
-    if let Call::PullMerged { task, .. } | Call::TaskClashes { task, .. } = call {
+    // These never leave the engine, so they can't be written down.
+    if let Call::PullMerged { task, .. }
+    | Call::TaskClashes { task, .. }
+    | Call::TaskAsideUsed { task, .. } = call
+    {
         return Some(task.clone());
     }
     let call = serde_json::to_value(call).ok()?;

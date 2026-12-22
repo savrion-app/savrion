@@ -79,7 +79,12 @@ Tests cover simulated requests for information from tools and simulated provider
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
 
 ## Suggested messages, questions on the side and going on after a restart
+- Tested with the test agent only. With a real account still has to be seen: that a copy of a long chat really starts from the cache, what one question costs, that Claude Code and Codex leave no trace of the copy in their lists, and that a copy works while the chat itself is busy.
 - Claude Code makes no suggestions in the way Savrion starts it. Turning them on costs an extra request after each turn, so that is a choice for later.
+- A question on the side that is asked long after the last answer reads the whole chat again at the full price, because the agent's company has forgotten it by then.
+- When Codex says that another program writes in the chat, or the chat is archived there, the copy can't be made. Then the whole chat goes along as text, which costs more. Whether Codex says that about a chat that Savrion itself has open still has to be seen.
+- A copy starts the tool servers of the user a second time, because taking them away would make the whole chat count at the full price. Their tools are refused, but a server that needs one fixed port can get in the way.
+- The answers on the side are gone when the window closes. Files that you added to the chat don't go along with the text of a turn that still goes on.
 
 ## Queued messages
 
