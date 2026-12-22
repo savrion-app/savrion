@@ -27,7 +27,10 @@ pub fn picture(
         [kind, id, rest @ ..] if kind == "copies" && is_id(id) => (works_in(id)?, rest),
         _ => return None,
     };
-    let kind = kind_of(rest.last()?)?;
+    // Speech that Savrion had made is only among its own files.
+    let sound =
+        || (top.starts_with(data.join("files")) && is_sound(rest.last()?)).then_some("audio/mpeg");
+    let kind = kind_of(rest.last()?).or_else(sound)?;
     let file = inside(&top, rest)?;
     let open = File::open(&file).ok()?;
     let meta = open.metadata().ok()?;
@@ -255,6 +258,10 @@ fn inside(top: &Path, parts: &[String]) -> Option<PathBuf> {
 /// Ids of tasks and of pasted files are letters and digits.
 fn is_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn is_sound(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".mp3")
 }
 
 /// Pictures only. Not SVG: it can hold a program.

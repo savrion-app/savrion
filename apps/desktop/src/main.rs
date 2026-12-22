@@ -29,6 +29,7 @@ mod news;
 mod place;
 mod screen;
 mod shell;
+mod sound;
 mod sounds;
 #[cfg(windows)]
 mod spelling;
@@ -247,15 +248,23 @@ fn main() {
             let (data, path) = (pictures.clone(), request.uri().path().to_owned());
             let get = request.method() == tauri::http::Method::GET;
             let app = at.app_handle().clone();
+            let range = request.headers().get("range");
+            let range = range.and_then(|r| r.to_str().ok()).map(String::from);
             std::thread::spawn(move || {
                 let found = files::picture(&data, &path, |task| {
                     app.try_state::<link::Link>()?.task_folder(&data, task)
                 })
                 .filter(|_| get);
                 let response = match found {
+                    // A player asks for a part when the user goes to another moment.
+                    Some((bytes, kind @ "audio/mpeg")) => {
+                        sound::answer(bytes, kind, range.as_deref())
+                    }
                     Some((bytes, kind)) => tauri::http::Response::builder()
                         .header("Content-Type", kind)
                         .header("X-Content-Type-Options", "nosniff")
+                        // To copy a picture. Only for our own page, not for one in the browser tab.
+                        .header("Access-Control-Allow-Origin", OUR_PAGE)
                         .header("Cache-Control", "no-store")
                         .body(bytes),
                     None => tauri::http::Response::builder().status(404).body(vec![]),
@@ -516,6 +525,13 @@ fn start_with_windows(on: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     startup::set(&*k, &exe, on)
 }
+
+/// Where Tauri serves our own page from.
+const OUR_PAGE: &str = if cfg!(windows) {
+    "http://tauri.localhost"
+} else {
+    "tauri://localhost"
+};
 
 /// The + button: the user picks files in the dialog of Windows. Pictures come back kept in our own folder (see
 /// `files::keep_chosen`), so the page can show them.
