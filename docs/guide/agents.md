@@ -1,18 +1,32 @@
 # Set up a coding agent
 
-Start with **Claude Code** or **Codex CLI**. The first screen and **Settings → Agents** show each agent with its state and one step to get it ready. **What each needs** compares installation, sign-in, models and payment. Already have one? Choose **Check again**. If it appears under **Ready to work**, choose it in the message box and try a [first task](start.md).
+Start with **Claude Code** or **Codex CLI**: Savrion has them built in. If the agent in the message box still needs installing or a sign-in, one line on the box says so, with one button. **Other agents** lists the rest, and **What each needs** compares installation, sign-in, models and payment. **Settings → Agents** shows every agent with its state. Already have one? Choose **Check again**, then try a [first task](start.md).
 
 Savrion uses the agent installed on your computer. Each provider sets its own account requirements, prices and limits. **Full access** is selected at first start. Choose **Ask me** and try a spare folder without secrets. An agent can run commands outside the folder.
 
+## How well each agent is supported
+
+| Agent | Support |
+| --- | --- |
+| Claude Code, Codex CLI | Built in |
+| OpenCode, Goose, Qwen Code, Kimi Code, Mistral Vibe, Cline, Aider | Supported on Windows and Linux |
+| All others on this page | Experimental |
+
+**Supported** means that we ran the agent for real through Savrion on GitHub’s Windows and Linux machines, in December 2026. It wrote a file, was refused a step, was stopped halfway and went on. All but Aider, which only edits files, also ran commands with permission. The model was a small local one. We haven’t tried each maker’s own models or paid plans, and the tests on a Mac didn’t finish. We used OpenCode 1.19.6, Goose 1.64.0, Qwen Code 0.30.9, Kimi Code 2.10.1, Mistral Vibe 3.2.7, Cline 3.0.77 and Aider 0.86.2.
+
+In 0.1.1 the app still shows the label **Experimental** beside most agents you turn on, also beside the supported ones.
+
 ## Claude Code or Codex CLI
 
-1. Follow the Windows instructions for [Claude Code](https://code.claude.com/docs/en/setup) or [Codex CLI](https://developers.openai.com/codex/cli/). Install the command-line program on Windows. The desktop chat app alone may leave Savrion unable to find it.
+These steps are for Windows. On Mac and Linux, follow the provider’s own instructions and use your terminal instead of PowerShell.
+
+1. Follow the instructions for [Claude Code](https://code.claude.com/docs/en/setup) or [Codex CLI](https://developers.openai.com/codex/cli/). Install the command-line program. The desktop chat app alone may leave Savrion unable to find it.
 2. Select **Check again** in Savrion. Follow the sign-in instructions beside the agent. If the agent asks you to sign in during your first task, follow its prompt.
 3. If the agent is still missing, open a fresh PowerShell window and run `claude --version` or `codex --version`. If Windows can’t find it, check the provider’s installation instructions. If it prints a version, return to **Settings → Agents** and check again.
 
 ## OpenCode
 
-**Experimental.** Savrion has been tested with OpenCode 1.19.6 using a simulated model. We haven’t verified a real provider or a local model end to end.
+**Supported on Windows and Linux.** Tested with OpenCode 1.19.6 and a local model in Ollama. We haven’t tried LM Studio or a paid provider.
 
 1. Install the [OpenCode command-line program](https://opencode.ai/docs/) for Windows. Check that `opencode --version` works in PowerShell.
 2. Set up your [provider](https://opencode.ai/docs/providers/) in OpenCode. For a provider that needs sign-in, follow its instructions in OpenCode. For a local model, use the steps below.
@@ -36,7 +50,7 @@ OpenCode connects to the model running on your computer. Pick **one** of these s
 
 ## Agents found on this computer
 
-Savrion knows the agents below by name. Open **Settings → Agents → More agents**. Each one whose program is installed appears there with its logo and **Turn on**. To find them, Savrion only looks for the program name in the folders where Windows keeps programs. It starts nothing until you choose **Turn on**. Then it starts the agent under your Windows account to check the connection, and the agent may create an empty chat. Install and sign in with the agent's own instructions first. **Check again** looks once more.
+Savrion knows the agents below by name. Open **Settings → Agents → More agents**. Each one whose program is installed appears there with its logo and **Turn on**. To find them, Savrion only looks for the program name in the folders where your system keeps programs. It starts nothing until you choose **Turn on**. Then it starts the agent under your own account to check the connection, and the agent may create an empty chat. Install and sign in with the agent's own instructions first. **Check again** looks once more.
 
 | Agent | Command Savrion uses | Asks before each step |
 | --- | --- | --- |
@@ -45,12 +59,12 @@ Savrion knows the agents below by name. Open **Settings → Agents → More agen
 | [Gemini CLI](https://geminicli.com/docs/cli/acp-mode/) (legacy) | `gemini --acp` | Yes |
 | [Cursor CLI](https://cursor.com/cli) (legacy) | `cursor-agent acp` | Yes |
 | [Grok Build](https://docs.grok.com/build/cli/headless-scripting) | `grok agent stdio` | Not confirmed |
-| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/integration-zed) | `qwen --acp` | Yes |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/integration-zed) | `qwen --acp` | Yes, except commands that only look, such as `ls` |
 | [Kimi Code](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-acp) | `kimi acp` | Yes |
 | [Kiro CLI](https://kiro.dev/docs/cli/acp/) | `kiro-cli acp` | Yes |
 | [Cline CLI](https://docs.cline.bot/cline-cli/acp-editor-integrations) | `cline --acp` | Yes |
 | [Goose](https://goose-docs.ai/docs/getting-started/installation) | `goose acp` | Yes, in its approve mode |
-| [Mistral Vibe](https://docs.mistral.ai/mistral-vibe/introduction) | `vibe-acp` | Yes |
+| [Mistral Vibe](https://docs.mistral.ai/mistral-vibe/introduction) | `vibe-acp` | Yes, except commands that only look, such as `ls` |
 | [Kilo Code CLI](https://kilo.ai/docs/cli) | `kilo acp` | No: 7.10.0 writes and runs commands without asking |
 | [GitLab Duo CLI](https://docs.gitlab.com/user/gitlab_duo_cli/) | `duo acp` | Yes |
 | [Auggie](https://docs.augmentcode.com/cli/acp) | `auggie --acp` | Not confirmed |
@@ -76,7 +90,7 @@ Savrion knows the agents below by name. Open **Settings → Agents → More agen
 | [Harn](https://github.com/burin-labs/harn) | `harn serve acp` | Not confirmed |
 | [Aider](https://aider.chat/docs/scripting.html) | `aider`: Savrion runs it for each message, see below | No, it acts without asking |
 
-Commands as the makers documented them in December 2026. Savrion has tried each command only with its own pretend agent, never with the real program. If an agent lists its models over ACP, they appear beside it after it's turned on.
+Commands as the makers documented them in December 2026. We ran the supported agents for real. The experimental ones haven’t passed those tests on both Windows and Linux, and most were only tried with Savrion’s own pretend agent. If an agent lists its models over ACP, they appear beside it after it's turned on.
 
 Not in the list:
 
@@ -87,7 +101,7 @@ Not in the list:
 
 ### Aider
 
-Aider has no ACP mode, so Savrion runs `aider --message-file` in the task's folder for each message and shows what Aider prints. **Experimental:** this has been tested only with Savrion's own pretend Aider.
+Aider has no ACP mode, so Savrion runs `aider --message-file` in the task's folder for each message and shows what Aider prints. **Supported on Windows and Linux.** Tested with Aider 0.86.2 and a local model.
 
 1. Install Aider (`uv tool install aider-chat`) and check that `aider --version` works in PowerShell.
 2. Give Aider a model and its key the way Aider reads them, in `.aider.conf.yml` or as a key variable such as `OPENAI_API_KEY`. Savrion doesn't pass a model, and Aider's models don't appear in Savrion's list.
@@ -102,17 +116,17 @@ What to expect:
 
 ## Add another agent
 
-Savrion can try any other Windows program that speaks the [Agent Client Protocol](https://agentclientprotocol.com/get-started/agents) (ACP) over standard input and output. These connections are experimental.
+Savrion can try any other program that speaks the [Agent Client Protocol](https://agentclientprotocol.com/get-started/agents) (ACP) over standard input and output. These connections are experimental.
 
 1. Install the agent and sign in using its own instructions. Open **Settings → Agents → More agents → Add an agent**.
 2. Choose a preset or enter **Name** and **Command**. A preset fills in the command from the table above. It doesn't install the program. Keep keys and passwords out of this field. Savrion saves the command on disk.
-3. Select **Add it** only if you trust the program. Savrion starts it under your Windows account to check the connection. If setup fails, correct the installation or sign-in and choose **Check again**.
+3. Select **Add it** only if you trust the program. Savrion starts it under your own account to check the connection. If setup fails, correct the installation or sign-in and choose **Check again**.
 
 An enabled agent's command can run again when Savrion starts. To stop a task in progress, use **Stop** in the task. Turning off the agent blocks new messages.
 
 For a manual entry, use one line. If the program name is ambiguous, put the full path to its executable in double quotes, followed by its arguments. Check that you picked the command-line program, since a desktop app can have the same name, as Goose's does.
 
-### Limits of experimental agents
+### Limits of agents other than Claude Code and Codex
 
 - **Permissions.** An agent marked **Asks before each step** sends each edit and command to Savrion first, so **Ask me** shows Savrion's normal approval card and **Automatic** lets through what isn't risky. With these settings Savrion also moves such an agent out of a mode that skips questions, such as *yolo* or *auto*. Some agents run commands that only look, such as `ls`, without asking. The chat shows those. If an agent changes a file or runs any other command without asking, the chat says so, and from then on the agent is marked **It can do a step without asking first**. That mark also shows for agents whose asking isn't confirmed and for any command you add yourself: they can act without asking, even with **Ask me**. **In its own copy** helps separate edits. Undo can miss changes outside the project or to files Savrion couldn’t back up.
 - **OpenCode.** Savrion supplies its own permission rules. A tool you blocked in OpenCode may prompt for approval here. OpenCode’s helper agents are disabled.

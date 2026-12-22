@@ -4,21 +4,25 @@ Use a spare project without passwords, customer data or private keys. Open Savri
 
 ## 1. Get ready
 
-You need Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2.
+You need Windows 10 version 1809 or newer (x64) and Microsoft Edge WebView2. On Mac or Linux, follow the [install steps](../../README.md#install) instead.
 
-[Download Savrion 0.1.0 beta for Windows x64](https://github.com/savrion-app/savrion/releases/download/v0.1.0/Savrion-0.1.0-setup.exe). [Check the download](faq.md#why-does-windows-say-the-publisher-is-unknown) before opening `Savrion-0.1.0-setup.exe`. Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from **Start**.
+[Download Savrion 0.1.1 beta for Windows x64](https://github.com/savrion-app/savrion/releases/download/v0.1.1/Savrion-0.1.1-setup.exe). [Check the download](faq.md#why-does-windows-say-the-publisher-is-unknown) before opening `Savrion-0.1.1-setup.exe`. Keep the suggested installation folder or choose an empty private folder. If WebView2 is missing, use the Microsoft page the installer offers. After installation, open Savrion from **Start**.
 
-Building from source? The development version upgrades the data format. [Back up first](what-changed.md), then [launch with separate chats](../../README.md#build-on-windows).
+**Coming from 0.1.0?** [Read this before upgrading](what-changed.md).
+
+Building from source? [Back up first](what-changed.md), then [launch with separate chats](../../README.md#build-on-windows).
 
 If Savrion finds older chats, choose **Start empty** to skip importing.
 
-The first screen lists your agents. Each row says how the agent stands and offers one step:
+You land on the message box. If your agent needs something, one line on the box says what, with one button:
 
-- **Not installed.** Choose **Get Claude Code** or **Get Codex CLI** and follow the Windows instructions. A desktop chat app alone may lack the command-line agent. When you come back to Savrion, it checks again by itself.
-- **Not signed in.** Choose the sign-in button in the row. Your browser opens for it.
-- **Doesn’t answer.** Choose **Check again**. The first start of an agent can be slow.
+- **It isn’t installed.** Choose **Get Claude Code** or **Get Codex** and follow the instructions for your system. A desktop chat app alone may lack the command-line agent. When you come back to Savrion, it checks again by itself.
+- **It isn’t signed in.** Choose the sign-in button. Your browser opens for it.
+- **It doesn’t answer.** Choose **Check again**. The first start of an agent can be slow.
 
-**What each needs** compares installation, sign-in, models and payment for each agent. If an agent stays missing, see [Set up a coding agent](agents.md).
+You can already send your first message. It waits in its own chat and goes when the agent is ready, as long as Savrion is open.
+
+**Other agents** lists the rest. **What each needs** in there compares installation, sign-in, models and payment. If an agent stays missing, see [Set up a coding agent](agents.md).
 
 A first chat needs no folder or Git. Projects and Undo need Git 2.45 or newer. If Savrion offers **Get Git**, install it from there.
 
@@ -39,9 +43,13 @@ These choices affect Git. They don’t limit what an agent can do.
 
 ## 3. Send a task
 
-Pick Claude Code or Codex CLI in the message box and check it says **Ask me**. Type “Find where this app starts. Explain it without changing files.” Press Enter. Read requests before approving anything.
+Open the button with the model. Pick Claude Code or Codex, then **Ask me**. Type “Find where this app starts. Explain it without changing files.” Press Enter. Read requests before approving anything.
 
 Without a folder, try one of the examples under the box. Selecting one puts its words in the box.
+
+While the agent works, you can send more. Those messages wait at the end of the chat, where you can edit or cancel them.
+
+Pictures an agent makes show in the chat. Documents, sheets, sound and video get **Open** and **Save as** under the answer.
 
 Code in an answer has **Copy** and **Open in your editor**. Select words in an answer and choose **Ask about this** to quote them in your next message.
 

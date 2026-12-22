@@ -1,6 +1,6 @@
 # Savrion for Linux x86-64
 
-Linux is planned, not shipped. The files here build two things from the same programs:
+Linux is a preview. The files here build two things from the same programs:
 
 - **Test downloads** (`bundle.sh`, `AppRun`, `manifest.mjs`): an AppImage, a `.deb` and a `.tar.gz`, built by the workflow [`linux-build.yml`](../../.github/workflows/linux-build.yml). How to try them on a real Ubuntu or Fedora computer: [TESTING.md](TESTING.md).
 - **A private trial folder** (`package.py`, `smoke_*.py`): an offline X11 and Wayland start check on disposable VMs. See the [Linux desktop trial checklist](NATIVE.md).
@@ -12,7 +12,7 @@ None of them installs anything on the build machine, starts the app, changes des
 1. `npm --prefix ui run build`, then `cargo build --release --locked -p engine -p savrion` on Ubuntu 24.04.
 2. [`package.py`](package.py) assembles the folder: both programs, the 256-pixel icon, `LICENSE.txt`, `THIRD_PARTY.md` and `third-party.txt`. It refuses unreviewed licences and checks both programs are x86-64 Linux executables. Details below.
 3. [`bundle.sh`](bundle.sh) packs that folder three ways and writes `SHA256SUMS.txt`. Every file time is `SOURCE_DATE_EPOCH` (the commit time), so the same programs give the same bytes.
-4. [`manifest.mjs`](manifest.mjs) writes `linux-x64.unsigned.json`, the body of a future update list. It has the keys of `windows-x64.txt`: `what` is `savrion linux-x64`, `file` is the `.tar.gz`. It is unsigned, and the updater does not read Linux lists yet.
+4. [`manifest.mjs`](manifest.mjs) writes `linux-x64.unsigned.json`, the body of a future update list. It has the keys of `windows-x64.txt`: `what` is `savrion linux-x64`, `file` is the `.tar.gz`. It is unsigned. The signed lists that the updater reads are made as in [docs/RELEASE.md](../../docs/RELEASE.md#sign-every-platform-at-once).
 
 | File | Where Savrion goes | Notes |
 | --- | --- | --- |
