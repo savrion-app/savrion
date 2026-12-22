@@ -143,7 +143,7 @@ hr { border: 0; height: 1px; background: var(--l2) }
 /* A new row comes in softly once the rows below have mostly made room (they glide, motion.ts), so no words lie over each other. */ .side-l [data-new] { animation: side-in var(--dur-2) var(--ease) } @keyframes side-in { from { opacity: 0; transform: translateY(-4px) } 40% { opacity: 0 } }
 .nav.task.sub { padding-left: 36px } .side .nav:focus-visible, .side-p:focus-visible { outline: none; background: color-mix(in srgb, var(--ion) 20%, var(--h)); color: var(--t) } .cl-head { font-weight: var(--fw-2); color: var(--t) } .nav.less .tw { transform: rotate(-90deg) } .cl-head > .i { flex: none } .nav.older > small { color: var(--d) }
 
-.planet, .planet > *, .planet .turn > * { position: absolute } .planet, .planet .turn, .planet .noise { inset: 0 } .planet { pointer-events: none; overflow: hidden } .planet svg { left: 0; top: 0; overflow: visible } .planet .noise { background-size: 96px; opacity: .5 }
+.planet, .planet > *, .planet .turn > * { position: absolute } .planet, .planet .turn, .planet .noise { inset: 0 } .planet { pointer-events: none; overflow: hidden } .planet .turn > .glow { inset: -240px } .planet svg { left: 0; top: 0; overflow: visible } .planet .noise { background-size: 96px; opacity: .5 }
 .turn { transition: transform 1800ms cubic-bezier(.3, .1, .2, 1) }
 .sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; animation: fade 1100ms } .sky > div { position: absolute; left: 50%; width: 3600px; margin-left: -1800px; top: 0; height: 100% } .sky .planet { height: 100% } .sky .planet > .turn { height: 900px }
 .sky.low { top: auto; height: 420px } .start > .sky { opacity: .3; animation: none }

@@ -3,7 +3,7 @@ import noise from './noise.png'
 
 /// The planet: a disc with the sun just behind its edge. It is made of still layers, and only `turn` moves, as one picture.
 /// So it costs nothing while you work.
-type P = { w: number; h: number; top: number; R: number; cx?: number; sx?: number; k?: number; light: boolean; id: string; /** How far down the disc is drawn, for a planet that turns: what comes into view then. Without it, all of the disc. */ deep?: number }
+type P = { w: number; h: number; top: number; R: number; cx?: number; sx?: number; k?: number; light: boolean; id: string }
 
 /// They follow your colour and the theme. theme.ts sets them.
 const c = { hot: 'var(--sun-hot)', a: 'var(--sun-a)', b: 'var(--sun-b)', c: 'var(--sun-c)', d: 'var(--sun-d)', e: 'var(--sun-e)', body: 'var(--sun-body)', limb: 'var(--sun-limb)', i: 'var(--sun-i)', m: 'var(--sun-m)' }
@@ -11,13 +11,11 @@ const c = { hot: 'var(--sun-hot)', a: 'var(--sun-a)', b: 'var(--sun-b)', c: 'var
 /// Its blurred layers make the first picture after the start slow without a graphics card. So the page is drawn first and the
 /// planet a frame later. After that it's drawn at once, also on another screen.
 let drawn = false
-export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light, id, deep }: P) => {
+export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light, id }: P) => {
   const [on, setOn] = useState(drawn)
   useEffect(() => { if (!on) requestAnimationFrame(() => setTimeout(() => { drawn = true; setOn(true) })) }, [])
   if (!on) return <div className="planet" aria-hidden />
   const sy = top + R - Math.sqrt(R * R - (sx - cx) ** 2), q = Math.sqrt(k)
-  // The furthest edge of the three lights below, counted from the sun.
-  const gx = 541 * k, gy = 165 * k
   const v = (x: 'a' | 'b' | 'c' | 'd' | 'e' | 'i' | 'm' | 'limb', o: number) => `rgba(${c[x]},${o})`, px = (n: number) => n * k + 'px'
   const arc = `M${cx - R} ${top + R}A${R} ${R} 0 0 1 ${cx + R} ${top + R}`
   const line = (width: number, o: number, blur: number, g: 'a' | 'b') => <path d={arc} fill="none" stroke={`url(#${id}${g})`} strokeWidth={width} strokeOpacity={o} style={blur ? { filter: `blur(${blur}px)` } : undefined} />
@@ -27,13 +25,12 @@ export const Planet = memo(({ w, h, top, R, cx = w / 2, sx = w / 2, k = 1, light
   return (
     <div className="planet" aria-hidden>
       <div className="turn" style={{ transformOrigin: `${cx}px ${top + R}px` }}>
-        {/* As large as its light, and no more. All of `turn` is one picture while it moves, and empty edges cost as much memory as light. */}
-        <div className="glow" style={{ left: sx - gx, top: sy - gy, width: 2 * gx, height: 2 * gy, background: [
-          `radial-gradient(ellipse ${px(150)} ${px(74)} at ${gx + 34 * k}px ${gy}px, ${v('m', .27)}, ${v('m', .13)} 34%, ${v('m', .05)} 68%, transparent)`,
-          `radial-gradient(ellipse ${px(270)} ${px(128)} at ${gx}px ${gy}px, ${v('b', .46)}, ${v('c', .33)} 20%, ${v('c', .17)} 42%, ${v('d', .075)} 64%, ${v('e', .02)} 84%, transparent)`,
-          `radial-gradient(ellipse ${px(420)} ${px(150)} at ${gx - 120 * k}px ${gy + 14 * k}px, ${v('i', .3)}, ${v('i', .15)} 34%, ${v('i', .05)} 64%, transparent)`].join(', ') }} />
+        <div className="glow" style={{ background: [
+          `radial-gradient(ellipse ${px(150)} ${px(74)} at ${sx + 34 * k + 240}px ${sy + 240}px, ${v('m', .27)}, ${v('m', .13)} 34%, ${v('m', .05)} 68%, transparent)`,
+          `radial-gradient(ellipse ${px(270)} ${px(128)} at ${sx + 240}px ${sy + 240}px, ${v('b', .46)}, ${v('c', .33)} 20%, ${v('c', .17)} 42%, ${v('d', .075)} 64%, ${v('e', .02)} 84%, transparent)`,
+          `radial-gradient(ellipse ${px(420)} ${px(150)} at ${sx - 120 * k + 240}px ${sy + 14 * k + 240}px, ${v('i', .3)}, ${v('i', .15)} 34%, ${v('i', .05)} 64%, transparent)`].join(', ') }} />
         <div className="sun" style={{ left: sx - 110 * k, top: sy - 46 * k, width: 220 * k, height: 92 * k, background: `radial-gradient(ellipse 30% 50% at 50% 50%, ${v('a', .34)}, ${v('b', .13)} 42%, transparent)` }} />
-        <svg width={w} height={deep ?? h} viewBox={`0 0 ${w} ${deep ?? h}`} style={deep ? { overflow: 'hidden' } : undefined}>
+        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
           <defs>
             {grad('a', 300, [[0, c.hot, 1], [.12, rgb('a'), 1], [.32, rgb('b'), .95], [.58, rgb('c'), .6], [.82, rgb('d'), .25], [1, rgb('e'), 0]])}
             {grad('b', 420, [[0, rgb('b'), .95], [.35, rgb('c'), .7], [.7, rgb('d'), .28], [1, rgb('e'), 0]])}

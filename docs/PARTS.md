@@ -1138,7 +1138,7 @@ What a feature without a yes needs in the guide stands in a comment, so nobody s
 ## A quick start and little memory
 
 - **Nothing reads a canvas on the page at the start.** The glass and the icon are drawn by a worker that ends when it's done (`drawBeside` in `still.ts`). On the page they stood between the first picture and your first letter in every start of 0.1.1. `test/start-free.mjs` counts such reads.
-- **Memory after many chats** (22 December 2026): the pages of left chats don't stay (`test/left-chats.mjs` counts elements and listeners after a collection). What goes up and down is the cache of the graphics driver, by what is drawn: a large layer that moves costs it tens of MB for up to a minute or longer, also when it's gone. So a picture that moves is no larger than what can come into view (`deep` in `kit/planet.tsx`), and one measurement right after use says little about each chat.
+- **Memory after many chats** (22 December 2026): the pages of left chats don't stay (`test/left-chats.mjs` counts elements and listeners after a collection). What goes up and down is the cache of the graphics driver: about 100 MB more right after making chats, much the same after 15 as after 30, and gone again within a minute or only once something is drawn again. So one measurement right after use says little about each chat: compare two lots of chats with each other. The planet that turns when you send from the start screen is the largest part of that peak. Cutting its layer to what can come into view, and drawing its blur as lines, didn't lower it enough to keep.
 
 ## Every screen size
 
