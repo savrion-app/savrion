@@ -10,11 +10,11 @@ const POLICY = read('src/see/policy.txt').trim(), PAGE = read('src/see/page.js')
 const rules = (here, nonce, scripts, net) => { const far = net ? ' https:' : ''; return POLICY.replaceAll('{here}', here).replaceAll('{net}', far).replace('{run}', scripts ? `${here} 'unsafe-inline' 'unsafe-eval' data: blob:${far}` : `'nonce-${nonce}'`).replace('{work}', scripts ? 'blob: data:' : `'none'`).replace('{ask}', !scripts ? here : net ? 'https: wss:' : `'none'`) }
 
 /// A PDF with so many pages, a link on every page, and a script that would run when it opens.
-export function makePdf(n) {
+export function makePdf(n, word = '') {
   const out = ['%PDF-1.7\n'], at = [], add = (i, s) => { at[i] = out.join('').length; out.push(`${i} 0 obj\n${s}\nendobj\n`) }
   add(1, `<< /Type /Catalog /Pages 2 0 R /OpenAction << /S /JavaScript /JS (app.alert\\("ran"\\); app.launchURL\\("https://example.org/ran"\\)) >> >>`); add(2, `<< /Type /Pages /Count ${n} /Kids [${Array.from({ length: n }, (_, i) => `${4 + i * 3} 0 R`).join(' ')}] >>`); add(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
   for (let i = 0; i < n; i++) {
-    const s = `BT /F1 28 Tf 60 760 Td (Tides of the harbour) Tj 0 -40 Td /F1 14 Tf (This is page ${i + 1} of a long report.) Tj 0 -24 Td (High water comes twice a day, a little later each time.) Tj ET 0.11 0.42 0.47 rg 60 420 ${120 + (i * 37) % 300} 90 re f 0.91 0.64 0.48 rg 60 300 ${300 - (i * 29) % 200} 90 re f`
+    const s = `BT /F1 28 Tf 60 760 Td (Tides of the harbour${word}) Tj 0 -40 Td /F1 14 Tf (This is page ${i + 1} of a long report.) Tj 0 -24 Td (High water comes twice a day, a little later each time.) Tj ET 0.11 0.42 0.47 rg 60 420 ${120 + (i * 37) % 300} 90 re f 0.91 0.64 0.48 rg 60 300 ${300 - (i * 29) % 200} 90 re f`
     add(4 + i * 3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 3} 0 R /Annots [${6 + i * 3} 0 R] >>`); add(5 + i * 3, `<< /Length ${s.length} >>\nstream\n${s}\nendstream`); add(6 + i * 3, '<< /Type /Annot /Subtype /Link /Rect [60 690 300 715] /Border [0 0 0] /A << /S /URI /URI (https://example.org/tides) >> >>')
   }
   const x = out.join('').length; out.push(`xref\n0 ${at.length}\n0000000000 65535 f \n${at.slice(1).map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${at.length} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`)

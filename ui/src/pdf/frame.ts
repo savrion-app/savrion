@@ -1,7 +1,7 @@
 import { pdf } from './lib'
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
 import worker from 'pdf-worker'
-import type { FromFrame, ToFrame } from './said'
+import type { FromFrame, Place, ToFrame } from './said'
 
 /// The page inside the frame of a PDF. It has no origin, no way out and no rights: it gets the bytes from the window, draws them, and
 /// says where you are. Scripts in a PDF never run, because the part of PDF.js that could do that isn't here.
@@ -17,7 +17,18 @@ const size = () => { const k = viewer.currentScale; say({ is: 'size', k, whole }
 const fit = () => { whole = true; viewer.currentScaleValue = 'page-width'; if (viewer.currentScale > 1.5) viewer.currentScaleValue = 'auto'; size() }
 const look = (ground: string, mark: string) => { document.documentElement.style.setProperty('--ground', ground); document.documentElement.style.setProperty('--mark', mark) }
 
-bus.on('pagesinit', fit)
+// Until it stands where you were, it says nothing about where it is.
+let place: Place | null = null, placed = false
+bus.on('pagesinit', () => {
+  fit()
+  if (place) {
+    const n = Math.min(place.n, viewer.pagesCount)
+    if (place.k) viewer.currentScale = place.k
+    viewer.scrollPageIntoView({ pageNumber: n, destArray: [null, { name: 'XYZ' }, place.x, n === place.n ? place.y : null, null], allowNegativeOffset: true })
+  }
+  placed = true
+})
+bus.on('updateviewarea', ({ location: l }: { location: { pageNumber: number; left: number; top: number } }) => { if (placed) say({ is: 'place', at: { n: l.pageNumber, x: l.left, y: l.top, k: whole ? null : viewer.currentScale } }) })
 bus.on('pagechanging', (e: { pageNumber: number }) => say({ is: 'page', n: e.pageNumber }))
 bus.on('scalechanging', (e: { presetValue?: string }) => { if (!e.presetValue) whole = false; size() })
 const count = (e: { matchesCount: { current: number; total: number } }, busy = false) => say({ is: 'found', at: e.matchesCount.current, of: e.matchesCount.total, busy })
@@ -54,7 +65,7 @@ class Parts {
 }
 
 const hear = (m: ToFrame) => {
-  if (m.do === 'open') { look(m.ground, m.mark); void open(m.data) }
+  if (m.do === 'open') { place = m.place; look(m.ground, m.mark); void open(m.data) }
   else if (m.do === 'ground') look(m.ground, m.mark)
   else if (m.do === 'password') { answer?.(m.text); answer = null }
   else if (m.do === 'focus') $('c').focus()

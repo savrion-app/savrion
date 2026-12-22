@@ -428,6 +428,7 @@ Local previews filter known sensitive filenames. Keep private data outside the p
   - A film plays and jumps ahead from `http://doc.localhost/play/`, in parts.
   - A link in a frame opens nothing by itself, and a page that sends itself elsewhere is closed.
   - The same in a window with one chat (`chats.rs`).
+- A PDF or page that is written again isn't noticed when its size stays exactly the same, or while its folder is closed in Files (after opening it from the search), unless Git counts other lines in it. The list of files has sizes and no times, and only comes for open folders.
 - Mac and Linux were never seen: the frames for PDF and web pages, sound and film there follow the source of wry and what WebKit documents. If a frame fails there, a sentence and the file's own program stand in its place after 25 seconds (PDF).
 - Linux plays what GStreamer has. A bare installation often misses H.264 and AAC, and then the player says that it can't play the file. A film over 150 MB doesn't play there, because WebKitGTK gets the whole file at once.
 - MKV and MOV play when what is in them is known to the web view. AVI never does. HEVC depends on the computer. A film whose picture isn't known gives only its sound, and says so.

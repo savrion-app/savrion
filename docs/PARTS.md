@@ -58,6 +58,7 @@ The desktop asks Tauri for the local picture origin. Windows uses http://pic.loc
 - **A frame can't use commands.** Tauri gives the key for them only to the main frame, and an answer to a page without an origin is refused as well.
 - **Web pages begin without scripts and without the internet.** Our own small script (`see/page.js`) goes first and tells what was held back, and the line above the page offers exactly that. Nothing it says is trusted: with scripts on, a link always asks first. Scripts only run where a frame has a program of its own (WebView2). WebKit runs it together with the app, so there the button opens the browser.
 - **A busy page.** A web page with scripts that sends more than 200 messages in a second is closed, and only the answer to a question of ours shows that it still works.
+- **Another version of a PDF gets a new frame**, at the place where you were (`Place` in `pdf/said.ts`).
 - **`frame-src`, `media-src` and the rules of `doc` belong together.** `ui/test/see.mjs` reads the real rules from these files and tries to get out in Edge.
 - The frame of a PDF is built apart (`ui/pdfframe.ts`), because a page without an origin can't load modules.
 

@@ -122,7 +122,7 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
     if (on('manyfiles') && folder === 'generated') return many
     const at = folder ? folder + '/' : '', dirs = new Set<string>(), out: TreeEntry[] = []
     if (on('manyfiles') && !folder) dirs.add('generated')
-    for (const p of all(t)) if (p.startsWith(at)) { const rest = p.slice(at.length), i = rest.indexOf('/'); if (i > 0) dirs.add(rest.slice(0, i)); else out.push({ name: rest, folder: false, link: false, ignored: quiet(p), size: 300 + p.length * 97 }) }
+    for (const p of all(t)) if (p.startsWith(at)) { const rest = p.slice(at.length), i = rest.indexOf('/'); if (i > 0) dirs.add(rest.slice(0, i)); else out.push({ name: rest, folder: false, link: false, ignored: quiet(p), size: (window as { sizes?: Record<string, number> }).sizes?.[p] ?? 300 + p.length * 97 }) }
     const order = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
     return [...[...dirs].map((name) => ({ name, folder: true, link: false, ignored: quiet(at + name), size: null })).sort(order), ...out.sort(order)]
   }
