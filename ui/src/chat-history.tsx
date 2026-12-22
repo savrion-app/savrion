@@ -283,7 +283,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   s.from = parts[0][0]
   // A stop is said by its card, so the lines about it at the end don't say it again.
   const quiet = task.state === 'stopped' && !chat.helper ? stopLines(said) : said.length
-  for (const [n, [from, to]] of parts.entries()) { if (n) rows.push(<div key="between" aria-hidden style={{ height: s.pre[from] - s.pre[parts[n - 1][1]] }} />); for (let i = from; i < to; i++) {
+  for (const [n, [from, to]] of parts.entries()) { if (n) rows.push(<div key={'between ' + n} aria-hidden style={{ height: s.pre[from] - s.pre[parts[n - 1][1]] }} />); for (let i = from; i < to; i++) {
     const r = all[i]
     // What went wrong stands in the card below already.
     const twice = !chat.helper && r.k === 'line' && ((r.icon === 'fail' && i === said.length - 1 && task.state === 'failed') || (i >= quiet && i < said.length && task.state === 'stopped'))

@@ -3,6 +3,7 @@ import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
 import { Busy, History, Moving, Panel, Sheet, Todo, Under } from './chat-parts'
 export { Busy, editing, editingQueue, History, Todo, Under } from './chat-parts'
+import { lastOf } from './cancelled'
 import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon } from './kit/kit'
 import { Details, useOpened } from './panel'
@@ -135,7 +136,7 @@ function Open({ task }: { task: Task }) {
             stop={() => void tell({ cmd: 'task.stop', args: { task: task.id } })}
             under={!task.deleted && <Under task={task} />}
             empty={() => api.current?.enter()} arrows={(d) => api.current?.arrows(d) ?? false}
-            last={(n) => { const l = chat.rows.list.flatMap((r) => (r.k === 'me' && r.text ? r.text : [])).filter((t, i, a) => t !== a[i + 1]); if (n >= l.length) void chat.loadOlder(); return l.at(-n) }} />}
+            last={(n) => lastOf(chat, n)} />}
         </div>
       </div>}
       {!right && side}

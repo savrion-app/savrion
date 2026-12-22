@@ -839,6 +839,7 @@ impl Engine {
             | QuestionWait { ref task, .. }
             | QueueEdit { ref task, .. }
             | QueueMove { ref task, .. }
+            | QueueBack { ref task, .. }
             | QueueHold { ref task, .. }
             | TaskMove { ref task, .. }
             | TaskMoveCancel { ref task }

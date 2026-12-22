@@ -26,7 +26,7 @@ const watch = (words) => {
 }
 const failed = []
 await withEdge(async (p) => {
-  const open = async (t, q, w = 1366) => { await p.size(1366, 820); await p.open(q); await until(p, `document.querySelector('.nav.task') && document.documentElement.dataset.parts !== undefined`, 'the tasks'); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await until(p, `document.querySelector('.row[data-i]') || [...document.querySelectorAll('.review .bar .b')].some((b) => /^Chat/.test(b.innerText))`, 'the task'); await wait(100); await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => /^Chat/.test(b.innerText))?.click()); await until(p, `document.querySelector('.row[data-i]')`, 'the chat'); if (w !== 1366) await p.size(w, 820); await wait(500) }
+  const open = async (t, q, w = 1366, keep = false) => { await p.size(1366, 820); await p.open(q, keep); await until(p, `document.querySelector('.nav.task') && document.documentElement.dataset.parts !== undefined`, 'the tasks'); await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith(t)).click(), t); await until(p, `document.querySelector('.row[data-i]') || [...document.querySelectorAll('.review .bar .b')].some((b) => /^Chat/.test(b.innerText))`, 'the task'); await wait(100); await p.run(() => [...document.querySelectorAll('.review .bar .b')].find((b) => /^Chat/.test(b.innerText))?.click()); await until(p, `document.querySelector('.row[data-i]')`, 'the chat'); if (w !== 1366) await p.size(w, 820); await wait(500) }
   const send = async (t, mod) => { await p.run(() => document.querySelector('.box textarea').focus()); await p.type(t); await wait(40); await p.key('Enter', mod) }
   const film = async (f, more = 700) => { await p.run(watch, WORDS); await f(); await wait(more); const all = await p.run('window.cut()'); if (process.env.LOG) { let was; for (const x of all) { const k = str([x.all, x.view]); if (k !== was) console.log(`  ${x.t - all[0].t}: ${k}`); was = k } } return all }
   const waits = () => p.run(() => [...document.querySelectorAll('.waits')].map((q) => q.querySelector('.bubble')?.innerText.trim() ?? q.querySelector('textarea').value))
@@ -94,6 +94,74 @@ await withEdge(async (p) => {
     await send(''); await until(p, () => document.querySelectorAll('.waits').length === 2, 'sent again'); assert.deepEqual(await waits(), [a, b])
     await p.type('Something else'); await cancel(0); await until(p, () => [...document.querySelectorAll('.toast .b')].some((x) => x.innerText.startsWith('Undo')), 'Undo'); assert.deepEqual(await waits(), [b]); assert.equal(await box(), 'Something else')
     await p.run(() => [...document.querySelectorAll('.toast .b')].find((x) => x.innerText.startsWith('Undo')).click()); await until(p, () => document.querySelectorAll('.waits').length === 2, 'back'); await wait(500); assert.deepEqual(await waits(), [a, b]); assert.equal(await box(), 'Something else')
+  })
+  const put = async (title, ...texts) => { await p.run(() => document.querySelector('.q-more[aria-expanded=true]')?.click()); await p.run((t, l) => { window.asked = []; window.heard = (r) => { if (/^(task\.(send|answer|unqueue|continue)|queue\.)/.test(r.cmd)) window.asked.push(r) }; savrionDemo.wait(t, ...l) }, title, texts); await until(p, `document.querySelectorAll('.waits').length === ${Math.min(texts.length, texts.length > 4 ? 3 : 9)}`, 'they wait') }
+  const toasts = () => p.run(() => [...document.querySelectorAll('.toast')].map((x) => x.querySelector('span[dir]').innerText)), undo = () => p.run(() => [...document.querySelectorAll('.toast .b')].find((x) => x.innerText.startsWith('Undo')).click()), left = (n) => until(p, `document.querySelectorAll('.waits').length === ${n}`, n + ' wait'), clear = async () => { await p.run(() => { const e = document.querySelector('.box textarea'); e.focus(); e.select() }); await p.key('Backspace'); await wait(60) }
+  await test('several cancelled together have one Undo, which brings all of them back in their order', async () => {
+    await open(T, '?full&still'); await put(T, 'A', 'B', 'C', 'D')
+    await cancel(0); await left(3); assert.equal(await box(), 'A'); await cancel(1); await left(2); assert.deepEqual(await toasts(), ['2 messages cancelled']); await cancel(0); await left(1); assert.deepEqual(await toasts(), ['3 messages cancelled']); assert.deepEqual(await waits(), ['D'])
+    await undo(); await left(4); await wait(300); assert.deepEqual(await waits(), ['A', 'B', 'C', 'D']); assert.equal(await box(), '', 'A isn’t there twice')
+    // What you changed since then stays in the box, and is not a message as well.
+    await cancel(0); await left(3); await p.type(' and more'); await cancel(0); await left(2); assert.deepEqual(await toasts(), ['Message cancelled']); await undo(); await left(3); assert.deepEqual(await waits(), ['B', 'C', 'D']); assert.equal(await box(), 'A and more')
+  })
+  await test('cancelled words are still there with the arrow up when the Undo is gone', async () => {
+    await open(T, '?full&still'); await put(T, 'A', 'B', 'C'); await p.run(() => document.querySelector('.box textarea').focus()); await p.type('My own'); await cancel(0); await left(2); await cancel(0); await left(1); assert.deepEqual(await toasts(), ['2 messages cancelled'])
+    await p.run(() => document.querySelector('.toast [aria-label=Close]').click()); await until(p, () => !document.querySelector('.toast'), 'no toast'); await clear()
+    await p.key('ArrowUp'); assert.equal(await box(), 'B'); await p.key('ArrowUp'); assert.equal(await box(), 'A'); await p.key('ArrowDown'); assert.equal(await box(), 'B')
+    // Also in a new window.
+    await clear(); await wait(500); await open(T, '?full&still&keep', 1366, true); await p.run(() => document.querySelector('.box textarea').focus())
+    // The demo writes its own messages again when it opens, so those are newer.
+    const l = []; for (let i = 0; i < 6; i++) { await p.key('ArrowUp'); l.push(await box()) } assert.ok(l.join().includes('B,A'), str(l))
+  })
+  await test('with folded messages one lands where you let it go', async () => {
+    await open(T, '?full&still')
+    const all = async () => { if (await p.run(() => document.querySelector('.q-more')?.getAttribute('aria-expanded') === 'false')) { await p.run(() => document.querySelector('.q-more').click()); await wait(200) } return (await waits()).join('') }
+    const drop = async (n, to, below) => {
+      await p.run(() => { if (document.querySelector('.q-more[aria-expanded=true]')) document.querySelector('.q-more').click() }); await wait(200)
+      const spot = (n) => p.run((n) => { const r = document.querySelectorAll('.waits .bubble')[n].getBoundingClientRect(); return [r.x + r.width / 2, r.y, r.bottom] }, n), [hx, hy] = await spot(n), mouse = (type, x, y, buttons = 1) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: 1 })
+      await mouse('mouseMoved', hx, hy + 8, 0); await wait(250); const [x, y] = await p.run((n) => { const r = document.querySelectorAll('.waits')[n].querySelector('.grab').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, n), [, a, b] = await spot(to)
+      await mouse('mousePressed', x, y); await mouse('mouseMoved', x, y + (to > n ? 6 : -6)); await mouse('mouseMoved', x, below ? b + 6 : a - 6); await wait(80); const during = (await waits()).join(''); await mouse('mouseReleased', x, below ? b + 6 : a - 6, 0); await wait(350); return [during, (await waits()).join('')]
+    }
+    await put(T, 'A', 'B', 'C', 'D', 'E', 'F'); assert.equal((await waits()).join(''), 'ABF')
+    assert.deepEqual(await drop(0, 2, true), ['BFA', 'BCA'], 'below the newest it is the last'); assert.equal(await all(), 'BCDEFA')
+    await put(T, 'A', 'B', 'C', 'D', 'E', 'F'); assert.deepEqual(await drop(0, 1, true), ['BAF', 'BAF'], 'below the second it is the second'); assert.equal(await all(), 'BACDEF')
+    await put(T, 'A', 'B', 'C', 'D', 'E', 'F'); assert.deepEqual(await drop(2, 0, false), ['FAB', 'FAE'], 'above the first it is the first'); assert.equal(await all(), 'FABCDE')
+    await put(T, 'A', 'B', 'C', 'D', 'E', 'F'); await drop(2, 2, true); assert.equal(await all(), 'ABCDEF', 'in its own place nothing changes')
+  })
+  await test('a message you cancel is never the answer to the question that is open', async () => {
+    const Q = 'Try the migration'; await open(Q, '?full&still'); await put(Q, 'Then update the docs'); assert.equal(await p.run(() => document.querySelector('.waits .q-when').innerText.trim()), 'After the question')
+    await cancel(0); await left(0); assert.equal(await box(), 'Then update the docs'); assert.match(await p.run(() => document.querySelector('.box-n')?.innerText ?? ''), /Enter sends it after/)
+    await p.key('Enter'); await left(1); assert.deepEqual(await waits(), ['Then update the docs']); assert.deepEqual(await p.run(() => window.asked.map((r) => r.cmd)), ['task.unqueue', 'task.send'])
+    // The same with the arrow up, after you wrote something else.
+    await p.type('No'); await cancel(0); await left(0); await clear(); await p.key('ArrowUp'); assert.equal(await box(), 'Then update the docs'); await p.key('Enter'); await left(1); assert.ok(!(await p.run(() => window.asked.some((r) => r.cmd === 'task.answer'))), 'no answer')
+    // Words you write yourself still are.
+    await p.type('No, not on this database'); await p.key('Enter'); await until(p, () => window.asked.some((r) => r.cmd === 'task.answer'), 'the answer')
+  })
+  await test('Undo in a stopped task puts it back as it stood, and starts nothing', async () => {
+    const R = 'Rewrite the hosting guide'
+    for (const lost of [false, true]) {
+      await open(R, '?full&still' + (lost ? '&nobackup' : '')); await put(R, 'A', 'B', 'C'); await p.run(() => document.querySelector('.box textarea').focus()); await p.type('My own'); await cancel(0); await left(2); await undo(); await wait(500)
+      assert.deepEqual(await p.run(() => window.asked.map((r) => r.cmd)), ['task.unqueue', 'queue.back']); assert.equal(await p.run((t) => savrionDemo.state(t), R), 'stopped')
+      if (lost) { assert.deepEqual(await waits(), ['B', 'C']); assert.equal(await box(), 'My own\nA') } else { assert.deepEqual(await waits(), ['A', 'B', 'C']); assert.equal(await box(), 'My own'); assert.equal(await p.run(() => document.querySelector('.waits .q-when').innerText.trim()), 'Waits') }
+      await clear(); await wait(500)
+    }
+  })
+  await test('what stays drawn far away leaves its own empty space, once', async () => {
+    await open(T, '?full&still'); await put(T, 'A'); for (let i = 0; i < 40; i++) { await p.run((t) => savrionDemo.said(t, 'Here is what I found.\n\n' + 'One more line about it.\n\n'.repeat(12)), T); await wait(20) }
+    await p.run(() => document.querySelector('.waits [data-pen]').click()); await until(p, () => document.activeElement?.matches('.waits textarea'), 'the editor'); await p.type(' please')
+    const to = async (part) => { const [x, y, d] = await p.run((part) => { const b = document.querySelector('[data-chat]'), r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, (b.scrollHeight - b.clientHeight) * part - b.scrollTop] }, part); await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: d }); await wait(350) }
+    await to(0); await p.run(() => { const r = document.querySelector('.row[data-i]'); getSelection().selectAllChildren(r) }); await wait(100)
+    for (const part of [.3, .5, .6, .4]) {
+      await to(part); const l = await p.run(() => [...document.querySelector('.rows').children].map((x) => ({ gap: !x.dataset.i, h: x.getBoundingClientRect().height }))), size = await p.run(() => document.querySelector('.size').getBoundingClientRect().height)
+      assert.equal(l.filter((x) => x.gap).length, 2, 'two empty spaces at ' + part); assert.ok(Math.abs(l.reduce((n, x) => n + x.h, 0) - size) < 60, `together as high as the chat at ${part}: ${l.reduce((n, x) => n + x.h, 0)} and ${size}`)
+    }
+  })
+  await test('going to another chat while you change one says that it still waits', async () => {
+    await open(T, '?full&still'); await put(T, 'A'); await p.run(() => document.querySelector('.waits [data-pen]').click()); await until(p, () => document.activeElement?.matches('.waits textarea'), 'the editor'); await p.type(' please')
+    await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Rewrite the hosting guide')).click()); await until(p, () => document.querySelector('.toast'), 'the words'); assert.deepEqual(await toasts(), ['Your unsaved changes are in the box'])
+    // Once the agent has it, it says that.
+    await open(T, '?full&still'); await clear(); await put(T, 'A'); await p.run(() => document.querySelector('.waits [data-pen]').click()); await until(p, () => document.activeElement?.matches('.waits textarea'), 'the editor'); await p.type(' please'); await reads(0)
+    await until(p, () => document.querySelector('.toast'), 'the words'); assert.match((await toasts())[0], /^The agent already has the old message/); await clear(); await wait(500)
   })
   await test('Edit, Send now and Move are under the mouse', async () => {
     await open('Rewrite the hosting guide', '?full&still'); const [x, y] = await p.run(() => { const r = document.querySelector('.waits .bubble').getBoundingClientRect(); return [r.x + 10, r.y + 10] }); await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(250)
