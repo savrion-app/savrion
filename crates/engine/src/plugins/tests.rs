@@ -101,6 +101,7 @@ impl Place {
             homes: self.homes(),
             fake: true,
             data: self.0.path().into(),
+            added: skills::Added::open(self.0.path()),
             ..Plugins::default()
         }
     }

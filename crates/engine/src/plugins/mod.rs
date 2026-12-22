@@ -9,6 +9,7 @@ mod brought;
 mod link;
 mod read;
 mod same;
+mod skills;
 #[cfg(test)]
 mod tests;
 
@@ -114,6 +115,8 @@ pub struct Plugins {
     gone: Mutex<Option<Gone>>,
     /// What the user said about what projects bring along.
     brought: brought::Kept,
+    /// Skills and plugins that were added here.
+    added: skills::Added,
 }
 
 fn word(agent: AgentKind) -> &'static str {
@@ -176,6 +179,7 @@ impl Plugins {
             skills: Mutex::new(computer::load(&data.join("skills.json")).unwrap_or_default()),
             gone: Mutex::default(),
             brought: brought::Kept::open(data),
+            added: skills::Added::open(data),
         }
     }
 
@@ -197,6 +201,16 @@ impl Plugins {
             .collect()
     }
 
+    /// What the switches say, with everything off that changed since the user said yes to it.
+    fn kept_now(&self, agent: AgentKind) -> Kept {
+        let mut kept = lock(&self.kept).clone();
+        for id in self.added.waiting(agent) {
+            kept.projects.values_mut().for_each(|p| drop(p.remove(&id)));
+            kept.off.insert(id);
+        }
+        kept
+    }
+
     /// Changes when what an agent of this project would start with can be different.
     pub fn stamp(&self, project: &Id) -> u64 {
         let kept = lock(&self.kept);
@@ -206,6 +220,7 @@ impl Plugins {
             &kept.on,
             kept.projects.get(project),
             self.brought.stamp(project),
+            self.added.stamp(),
         )
             .hash(&mut h);
         serde_json::to_string(&kept.added)
@@ -227,7 +242,7 @@ impl Plugins {
         if !matches!(agent, AgentKind::Claude | AgentKind::Codex) {
             return Ok(Plugs::default());
         }
-        let kept = lock(&self.kept).clone();
+        let kept = self.kept_now(agent);
         let homes = other.map_or_else(|| self.homes.clone(), |o| o.homes(agent, &self.homes));
         // A task without a project has nobody's files in its folder but its own.
         let found = read::read(&homes, (!project.is_empty()).then_some(folder));
@@ -294,7 +309,7 @@ impl Plugins {
 
     /// Names that the `/` menu leaves out.
     fn hidden(&self, agent: AgentKind, project: &Project) -> HashSet<String> {
-        let kept = lock(&self.kept).clone();
+        let kept = self.kept_now(agent);
         if agent != AgentKind::Codex
             && kept.off.is_empty()
             && kept
@@ -475,14 +490,33 @@ fn filter_skills(skills: &mut Vec<Skill>, hidden: impl FnOnce() -> HashSet<Strin
 /// Gives the windows the lists as the switches want them.
 pub fn show_skills(e: &Engine, project: Option<&Id>) {
     let all = lock(&e.plugins.skills).clone();
-    for mut list in all
+    let mut all: Vec<SkillList> = all
         .into_iter()
         .filter(|l| project.is_none_or(|p| l.project == *p))
-    {
+        .collect();
+    // One that was just added is there at once, also for an agent that didn't start in this project yet.
+    for agent in e.plugins.added.agents() {
+        for p in e.hub.projects() {
+            if project.is_none_or(|only| p.id == *only)
+                && !all.iter().any(|l| l.project == p.id && l.agent == agent)
+            {
+                all.push(SkillList {
+                    project: p.id,
+                    agent,
+                    skills: vec![],
+                });
+            }
+        }
+    }
+    for mut list in all {
         let Some(p) = e.hub.project(&list.project) else {
             continue;
         };
         filter_skills(&mut list.skills, || e.plugins.hidden(list.agent, &p));
+        let kept = lock(&e.plugins.kept).clone();
+        e.plugins
+            .added
+            .in_list(&mut list, |id| kept.on(id, Some(&p.id)));
         e.hub.change(Change::Skills { list });
     }
 }
@@ -539,6 +573,7 @@ impl Plugins {
         let found = read::read(&self.homes, project.map(|p| Path::new(&p.folder)));
         let kept = lock(&self.kept).clone();
         let seen = lock(&self.seen).clone();
+        let put = self.added.standings();
         let id = project.map(|p| &p.id);
         let said: BTreeMap<String, (BroughtState, Option<String>)> = match project {
             Some(p) => self
@@ -581,7 +616,15 @@ impl Plugins {
                 && !kept.item_on(i, id);
             let brought = said.get(&i.id).filter(|_| i.brought).cloned();
             let (state, no) = brought.unzip();
-            let never = i.never && state != Some(BroughtState::Yes);
+            let here = i.file.as_deref().and_then(Path::parent);
+            let put = put
+                .iter()
+                .find(|(agent, at, _)| *agent == i.agent && Some(at.as_path()) == here);
+            row.added |= put.is_some_and(|p| p.2.ours)
+                || i.kind == PlugKind::Plugin && self.added.plugin_here(&i.id);
+            let changed = put.is_some_and(|p| p.2.waits);
+            let state = state.or(changed.then_some(BroughtState::Changed));
+            let never = i.never && state != Some(BroughtState::Yes) || changed;
             let no = no
                 .flatten()
                 .or_else(|| state.and_then(waits).map(Into::into));
@@ -690,6 +733,8 @@ impl Plugins {
         PlugPage {
             plugs,
             trouble: trouble.collect(),
+            ready: skills::ready(),
+            skills: self.added.list(),
         }
     }
 
@@ -1148,12 +1193,34 @@ async fn answer(e: &Arc<Engine>, call: Call) -> Result<Reply, Problem> {
         }
         Call::PluginsRemove { id, project } => {
             let p = find(&project)?;
-            e.plugins.remove(&id).await?;
+            if e.plugins.has_added(&id) {
+                skills::remove(e, &id).await?;
+                show_skills(e, None);
+            } else {
+                e.plugins.remove(&id).await?;
+            }
             p
         }
         Call::PluginsBack { id, project } => {
             let p = find(&project)?;
-            e.plugins.back(&id).await?;
+            if e.plugins.gone_skill(&id) {
+                skills::back(e, &id).await?;
+                show_skills(e, None);
+            } else {
+                e.plugins.back(&id).await?;
+            }
+            p
+        }
+        Call::SkillsLook { from } => return skills::look(e, from).await,
+        Call::SkillsAdd {
+            stamp,
+            skills,
+            agents,
+            project,
+        } => {
+            let p = find(&project)?;
+            skills::add(e, stamp, skills, agents, project).await?;
+            show_skills(e, None);
             p
         }
         _ => return Err(problem("This doesn’t work yet.", None)),

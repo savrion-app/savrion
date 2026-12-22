@@ -923,6 +923,8 @@ impl Engine {
             | PluginsAdd { .. }
             | PluginsRemove { .. }
             | PluginsBack { .. }
+            | SkillsLook { .. }
+            | SkillsAdd { .. }
             | BroughtRead { .. }
             | BroughtAnswer { .. } => crate::plugins::call(self, call, to),
             TaskBranch { task, upto } => {

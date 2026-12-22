@@ -238,7 +238,7 @@ pub use job::{git_guard, is_ours, running};
 pub use kept::{Kept, PATIENCE, Paused, Run, Serves, addresses, cannot, listens, start_again};
 pub use key::use_key;
 pub use picture::Picture;
-pub use plugs::{Plugs, Runs, Server, line, off, run_own, try_servers};
+pub use plugs::{Plugs, Runs, Server, line, off, own_says, run_own, try_servers};
 pub use signin::{Waits, sign_in};
 pub use step::{POWERSHELL, is_device};
 
