@@ -132,7 +132,7 @@ jobs:
           cat > "$RUNNER_TEMP/session.sh" <<'SESSION'
           set -u
           openbox &
-          node packaging/test-self-update.mjs "$1" "$3/$2" "$NEW/$2"
+          node packaging/test-self-update.mjs "$1" "$3/$2" "$NEW/$2" ${4:+"$4"}
           SESSION
           XDG_RUNTIME_DIR=$(mktemp -d); export XDG_RUNTIME_DIR
           failed=0
@@ -142,6 +142,13 @@ jobs:
               echo "::group::$tag $one"
               # shellcheck disable=SC2086 # two words
               xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/session.sh" $one "released/$tag" || { failed=1; echo "::error::$tag $one"; }
+              echo '::endgroup::'
+            done
+            # The new version put in its place by hand, while the old engine works.
+            for one in 'folder Savrion-linux-x64.tar.gz' 'deb Savrion-linux-x64.deb'; do
+              echo "::group::$tag $one by hand"
+              # shellcheck disable=SC2086 # two words
+              E2E_OUT="$GITHUB_WORKSPACE/out/$tag-by-hand" xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/session.sh" $one "released/$tag" by-hand || { failed=1; echo "::error::$tag $one by hand"; }
               echo '::endgroup::'
             done
           done

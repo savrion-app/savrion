@@ -91,7 +91,7 @@ pub fn gone(window: &WebviewWindow, what: Gone) {
         (Gone::Page, _) if !had_stopped => {
             crash.stopped.store(true, Ordering::SeqCst);
             after(window, Duration::ZERO, |w| {
-                if let Some(url) = w.url().ok().and_then(|u| u.join("/stopped.html").ok()) {
+                if let Some(url) = plain_page(w.url().ok()) {
                     let _ = w.navigate(url);
                 }
             });
@@ -100,6 +100,13 @@ pub fn gone(window: &WebviewWindow, what: Gone) {
         // Even the plain page can't be shown.
         _ => ask(window.app_handle()),
     }
+}
+
+/// Where the plain page is. WebKit forgets its address when the page crashes, so then it's the one that our pages always have.
+fn plain_page(now: Option<Url>) -> Option<Url> {
+    let beside = |u: Url| u.join("/stopped.html").ok();
+    now.and_then(beside)
+        .or_else(|| Url::parse(crate::files::OUR_PAGE).ok().and_then(beside))
 }
 
 /// Not in the call that told us, because WebView2 is still busy with it there.
@@ -198,6 +205,20 @@ pub fn came_back(window: WebviewWindow, crash: tauri::State<'_, Crash>) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_plain_page_is_found_without_an_address() {
+        let of = |u: &str| plain_page(Url::parse(u).ok()).unwrap().to_string();
+        let ours = format!("{}/stopped.html", crate::files::OUR_PAGE);
+        assert_eq!(
+            of(&format!("{}/index.html?full", crate::files::OUR_PAGE)),
+            ours
+        );
+        // What WebKitGTK and WKWebView say after a crash.
+        assert_eq!(of(""), ours);
+        assert_eq!(of("about:blank"), ours);
+        assert_eq!(plain_page(None).unwrap().as_str(), ours);
+    }
 
     #[test]
     fn waits_longer_each_time_and_then_stops() {

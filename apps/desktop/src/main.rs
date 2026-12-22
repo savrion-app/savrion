@@ -37,6 +37,7 @@ mod mac_reopen;
 #[cfg(target_os = "macos")]
 mod mac_window;
 mod news;
+mod old_engine;
 #[path = "../../../crates/engine/src/place.rs"]
 mod place;
 mod quitting;

@@ -20,7 +20,7 @@ pub mod here;
 mod mend;
 #[cfg(any(not(windows), test))]
 mod portable;
-mod release;
+pub mod release;
 mod source;
 #[cfg(any(unix, test))]
 mod swap;
@@ -35,6 +35,7 @@ pub use swap::{FINISH, finish};
 #[cfg(windows)]
 use crate::hidden;
 use crate::link::Link;
+use crate::quitting::Pending;
 use crate::shell;
 use here::Miss;
 use protocol::{Call, Calm, Outcome, Reply};
@@ -408,7 +409,6 @@ impl Inner {
 
     /// A quit question is open, or quitting checks the drafts. A click must
     /// still show something. A waiting restart tries again by itself.
-    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     fn quitting(&mut self, request: Restart) {
         if matches!(request, Restart::Click(..)) {
             self.says.problem.fail(
@@ -504,6 +504,63 @@ impl Inner {
         }
         (self.says.doing, self.says.calm) = (Some("installing"), None);
         true
+    }
+}
+
+/// What a restart asks of the rest of Savrion. The tests have a pretend one.
+trait Around {
+    type Setup: Helper;
+    fn calm(&self) -> Option<Calm>;
+    fn stop(&self, call: Call) -> Option<Outcome>;
+    fn typed(&self) -> Option<Drafts>;
+    fn away(&self) -> bool;
+    fn show(&self, says: &Says);
+    /// Starts setup, hidden. It changes nothing before Savrion is gone.
+    fn setup(&self, how: &[&str]) -> Result<Self::Setup, (Kind, String)>;
+    fn end(&self);
+}
+
+trait Helper {
+    fn ended(&mut self) -> bool;
+    /// Before it changed anything: it still waits until Savrion is gone.
+    fn call_off(&mut self);
+}
+
+impl Helper for std::process::Child {
+    fn ended(&mut self) -> bool {
+        matches!(self.try_wait(), Ok(Some(_)))
+    }
+
+    fn call_off(&mut self) {
+        let _ = self.kill();
+        let _ = self.wait();
+    }
+}
+
+struct Real<'a>(&'a Updates, &'a AppHandle);
+
+impl Around for Real<'_> {
+    type Setup = std::process::Child;
+    fn calm(&self) -> Option<Calm> {
+        calm(self.1)
+    }
+    fn stop(&self, call: Call) -> Option<Outcome> {
+        ask(self.1, call)
+    }
+    fn typed(&self) -> Option<Drafts> {
+        self.0.typed(self.1)
+    }
+    fn away(&self) -> bool {
+        away_from_chats(self.1)
+    }
+    fn show(&self, says: &Says) {
+        let _ = self.1.emit_to("main", "updates", says);
+    }
+    fn setup(&self, how: &[&str]) -> Result<Self::Setup, (Kind, String)> {
+        self.0.setup(how)
+    }
+    fn end(&self) {
+        shell::end(self.1);
     }
 }
 
@@ -946,67 +1003,71 @@ impl Updates {
         }
     }
 
-    /// `quiet`: the window was away, and stays away.
     fn install(&self, app: &AppHandle, request: Restart) {
-        let calm = calm(app);
-        #[cfg(windows)]
-        let Some(claim) = crate::quitting::QUITTING.claim() else {
-            self.say(app, |i| i.quitting(request));
-            return;
+        self.restart(&Real(self, app), &crate::quitting::QUITTING, request);
+    }
+
+    /// `Restart::Quiet`: the window was away, and stays away.
+    /// While `gate` is taken nobody can quit, and the window doesn't start its engine again. Without that it starts one of this
+    /// version between the end of the engine and its own, and the new version would find that one. Every way back lets go of it.
+    fn restart(&self, around: &impl Around, gate: &Pending, request: Restart) {
+        let say = |change: &mut dyn FnMut(&mut Inner)| {
+            let mut i = self.inner();
+            change(&mut i);
+            let says = i.says.clone();
+            drop(i);
+            around.show(&says);
+        };
+        let calm = around.calm();
+        let Some(claim) = gate.claim() else {
+            return say(&mut |i| i.quitting(request));
         };
         // Ask after the engine replies, as close as possible to the restart decision.
-        let drafts = self.typed(app);
+        let drafts = around.typed();
         let quiet = matches!(request, Restart::Quiet);
-        if quiet && !away_from_chats(app) {
+        if quiet && !around.away() {
             return;
         }
         let mut start = false;
-        self.say(app, |i| start = i.prepare(request, calm, drafts));
+        say(&mut |i| start = i.prepare(request, calm.clone(), drafts));
         if !start {
             return;
         }
-        let mut setup = match self.setup(&["/R", if quiet { "/TRAY" } else { "" }]) {
+        let mut setup = match around.setup(&["/R", if quiet { "/TRAY" } else { "" }]) {
             Ok(setup) => setup,
             Err((kind, why)) => {
-                self.say(app, |i| {
+                return say(&mut |i| {
                     i.says.doing = None;
-                    i.says.problem.fail(kind, why);
+                    i.says.problem.fail(kind, why.clone());
                 });
-                return;
             }
         };
         let early = Instant::now() + EARLY;
         // Setup waits until this window is gone. The engine has the last word: something may have begun just now.
-        let stop = ask(app, request.stop_call());
-        if let Err(calm) = stopped(stop) {
-            let _ = setup.kill();
-            let _ = setup.wait();
-            self.say(app, |i| {
-                i.refused(request, calm);
+        if let Err(calm) = stopped(around.stop(request.stop_call())) {
+            setup.call_off();
+            return say(&mut |i| {
+                i.refused(request, calm.clone());
                 self.save(i);
             });
-            return;
         }
         // Setup already refused, so nobody would open Savrion again. This one goes on.
-        if gave_up(|| matches!(setup.try_wait(), Ok(Some(_))), early) {
+        if gave_up(|| setup.ended(), early) {
             let why = self.why_refused();
-            self.say(app, |i| {
+            return say(&mut |i| {
                 (i.says.doing, i.says.calm) = (None, None);
                 // It stays the one that was tried, so Savrion doesn't try it again by itself today.
                 if let Some(t) = i.kept.tried.clone() {
                     i.not_installed(&t.new.version, why);
                 }
             });
-            return;
         }
         // A paste, storage failure or fresh typing may have arrived while the
         // engine was stopping. The installer is still waiting for this process.
-        if !request.can_exit(self.typed(app))
-            || (quiet && (!away_from_chats(app) || !self.inner().says.on))
+        if !request.can_exit(around.typed()) || (quiet && (!around.away() || !self.inner().says.on))
         {
-            let _ = setup.kill();
-            let _ = setup.wait();
-            self.say(app, |i| {
+            setup.call_off();
+            return say(&mut |i| {
                 i.kept.tried = None;
                 i.says.doing = matches!(request, Restart::Delayed(_)).then_some("waiting");
                 if matches!(request, Restart::Click(..)) {
@@ -1017,12 +1078,10 @@ impl Updates {
                 }
                 self.save(i);
             });
-            return;
         }
         // No reconnect between requesting exit and the native event loop ending.
-        #[cfg(windows)]
         std::mem::forget(claim);
-        shell::end(app);
+        around.end();
     }
 
     /// Starts setup, hidden. It changes nothing before Savrion is gone.
@@ -1286,6 +1345,202 @@ mod tests {
         assert!(!short(Some(60), Some(60)));
         assert!(!short(Some(60), None));
         assert!(!short(None, None));
+    }
+
+    /// What a restart meets. Each answer is taken in turn, and the last one stays.
+    struct Pretend<'a> {
+        gate: &'a Pending,
+        calm: Option<Calm>,
+        typed: std::cell::RefCell<Vec<Option<Drafts>>>,
+        away: std::cell::RefCell<Vec<bool>>,
+        starts: bool,
+        refuses: bool,
+        stop: Option<Outcome>,
+        did: std::cell::RefCell<Vec<&'static str>>,
+    }
+
+    struct PretendSetup(bool, std::rc::Rc<std::cell::Cell<bool>>);
+    impl Helper for PretendSetup {
+        fn ended(&mut self) -> bool {
+            self.0
+        }
+        fn call_off(&mut self) {
+            self.1.set(true);
+        }
+    }
+
+    impl<'a> Pretend<'a> {
+        fn new(gate: &'a Pending) -> Self {
+            Self {
+                gate,
+                calm: Some(Calm::default()),
+                typed: vec![Some(Drafts::default())].into(),
+                away: vec![true].into(),
+                starts: true,
+                refuses: false,
+                stop: Some(Outcome::Ok(Reply::Done)),
+                did: Default::default(),
+            }
+        }
+        fn next<T: Copy>(of: &std::cell::RefCell<Vec<T>>) -> T {
+            let mut all = of.borrow_mut();
+            if all.len() > 1 { all.remove(0) } else { all[0] }
+        }
+    }
+
+    thread_local!(static CALLED_OFF: std::rc::Rc<std::cell::Cell<bool>> = Default::default());
+
+    impl Around for Pretend<'_> {
+        type Setup = PretendSetup;
+        fn calm(&self) -> Option<Calm> {
+            self.calm.clone()
+        }
+        fn stop(&self, _: Call) -> Option<Outcome> {
+            assert!(self.gate.taken(), "the window could start its engine again");
+            self.did.borrow_mut().push("stop");
+            self.stop.clone()
+        }
+        fn typed(&self) -> Option<Drafts> {
+            assert!(self.gate.taken());
+            Self::next(&self.typed)
+        }
+        fn away(&self) -> bool {
+            Self::next(&self.away)
+        }
+        fn show(&self, _: &Says) {}
+        fn setup(&self, _: &[&str]) -> Result<PretendSetup, (Kind, String)> {
+            self.did.borrow_mut().push("setup");
+            match self.starts {
+                true => Ok(PretendSetup(self.refuses, CALLED_OFF.with(Clone::clone))),
+                false => Err((Kind::Start, "It can’t be started".into())),
+            }
+        }
+        fn end(&self) {
+            assert!(self.gate.taken(), "nothing starts the engine again now");
+            self.did.borrow_mut().push("end");
+        }
+    }
+
+    /// What was done, whether setup was called off, and whether quitting and connecting are possible again.
+    fn restarts(
+        request: Restart,
+        change: impl FnOnce(&mut Pretend, &mut Inner),
+    ) -> (Vec<&'static str>, bool, bool) {
+        let data = tempfile::tempdir().unwrap();
+        let (u, gate) = (Updates::new(data.path()), Pending::default());
+        let mut around = Pretend::new(&gate);
+        {
+            let mut i = u.inner();
+            i.says.on = true;
+            if matches!(request, Restart::Delayed(_)) {
+                i.says.doing = Some("waiting");
+            }
+            change(&mut around, &mut i);
+        }
+        CALLED_OFF.with(|c| c.set(false));
+        u.restart(&around, &gate, request);
+        let did = around.did.take();
+        (did, CALLED_OFF.with(|c| c.get()), !gate.taken())
+    }
+
+    #[test]
+    fn a_restart_keeps_the_engine_from_coming_back_until_savrion_is_gone() {
+        for request in [
+            Restart::Click(false, 0),
+            Restart::Click(true, 0),
+            Restart::Delayed(0),
+            Restart::Quiet,
+        ] {
+            let all = vec!["setup", "stop", "end"];
+            assert_eq!(restarts(request, |_, _| {}), (all, false, false));
+        }
+    }
+
+    #[test]
+    fn a_restart_that_is_not_needed_or_not_possible_now_lets_go() {
+        let click = Restart::Click(false, 0);
+        let nothing = (vec![], false, true);
+        // The window came back.
+        assert_eq!(
+            restarts(Restart::Quiet, |a, _| a.away = vec![false].into()),
+            nothing
+        );
+        assert_eq!(restarts(click, |a, _| a.calm = None), nothing);
+        assert_eq!(restarts(click, |a, _| a.typed = vec![None].into()), nothing);
+        let works = Calm {
+            works: vec!["Fix the total".into()],
+            ..Calm::default()
+        };
+        assert_eq!(restarts(click, |a, _| a.calm = Some(works)), nothing);
+        // The user cancelled in the meantime, which counts a round further.
+        assert_eq!(restarts(click, |_, i| i.round = 1), nothing);
+        assert_eq!(restarts(Restart::Delayed(0), |_, i| i.cancel()), nothing);
+    }
+
+    #[test]
+    fn a_setup_that_does_not_start_lets_go() {
+        let end = restarts(Restart::Click(false, 0), |a, _| a.starts = false);
+        assert_eq!(end, (vec!["setup"], false, true));
+    }
+
+    #[test]
+    fn an_engine_that_says_no_lets_go_and_calls_setup_off() {
+        let website = Calm {
+            runs: vec!["npm run dev".into()],
+            ..Calm::default()
+        };
+        for stop in [None, Some(Outcome::Ok(Reply::Calm { calm: website }))] {
+            for request in [
+                Restart::Click(false, 0),
+                Restart::Delayed(0),
+                Restart::Quiet,
+            ] {
+                let stop = stop.clone();
+                let end = restarts(request, |a, _| a.stop = stop);
+                assert_eq!(end, (vec!["setup", "stop"], true, true));
+            }
+        }
+    }
+
+    #[test]
+    fn a_setup_that_refuses_lets_go() {
+        let end = restarts(Restart::Click(false, 0), |a, _| a.refuses = true);
+        assert_eq!(end, (vec!["setup", "stop"], false, true));
+    }
+
+    #[test]
+    fn a_draft_at_the_last_moment_lets_go_and_calls_setup_off() {
+        let calm = Some(Drafts::default());
+        let saving = Some(Drafts {
+            saving: true,
+            ..Drafts::default()
+        });
+        let off = (vec!["setup", "stop"], true, true);
+        for last in [None, saving] {
+            for request in [
+                Restart::Click(false, 0),
+                Restart::Delayed(0),
+                Restart::Quiet,
+            ] {
+                let end = restarts(request, |a, _| a.typed = vec![calm, last].into());
+                assert_eq!(end, off);
+            }
+        }
+        // The window came back at the last moment.
+        let back = restarts(Restart::Quiet, |a, _| a.away = vec![true, false].into());
+        assert_eq!(back, off);
+    }
+
+    #[test]
+    fn a_restart_during_quitting_leaves_that_alone() {
+        let data = tempfile::tempdir().unwrap();
+        let (u, gate) = (Updates::new(data.path()), Pending::default());
+        assert!(gate.begin());
+        let around = Pretend::new(&gate);
+        u.restart(&around, &gate, Restart::Click(false, 0));
+        assert!(gate.taken(), "the question about quitting is still open");
+        assert!(around.did.take().is_empty());
+        assert_eq!(u.inner().says.problem.kind(), Some(Kind::Quitting));
     }
 
     #[test]
