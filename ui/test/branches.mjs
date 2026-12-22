@@ -26,6 +26,8 @@ await withEdge(async (p) => {
   const chat = async (q) => { await open(q); await press('.nav.task', 'Charge an order'); await there('.chat .box [data-pick-branch], .chat .box-u [data-pick-branch]') }
   const menu = async () => { await press('[data-pick-branch]'); await there('.menu.br [role=option]') }
   const clean = async (what) => {
+    // While it still fades in, its words have less contrast.
+    await until(p, `document.querySelector('.menu.br').getAnimations({ subtree: true }).every((a) => a.playState === 'finished')`, 'the menu stands still')
     await p.run(axe)
     const bad = await p.run(`axe.run('.menu.br', { resultTypes: ['violations'] }).then((r) => r.violations.map((v) => v.id + ': ' + v.nodes[0].html.slice(0, 160)))`)
     assert.deepEqual(bad, [], what)
@@ -46,7 +48,7 @@ await withEdge(async (p) => {
     await until(p, `document.querySelector('.chat .box-u')?.innerText.includes('copy of main')`, 'the line says where it began')
 
     await p.key('n', { ctrl: true }); await there('.start [data-pick-branch]'); await menu()
-    assert.equal(await p.run(`document.activeElement.getAttribute('aria-label')`), 'Find a branch', 'you can type at once')
+    await until(p, `document.activeElement.getAttribute('aria-label') === 'Find a branch'`, 'you can type at once')
     assert.deepEqual((await rows()).slice(0, 2), ['main', 'fix/double-charge']); assert.match(await text('.menu.br'), /The usual one/)
     // Another folder has it open, and a copy can begin there all the same.
     assert.equal(await p.run(`!!document.querySelector('.menu.br [aria-disabled]')`), false)

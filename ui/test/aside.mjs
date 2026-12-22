@@ -95,7 +95,7 @@ await withEdge(async (p) => {
   // A small window: it lies over the chat, inside the window.
   await p.size(700, 560); await wait(400); if (!await n('.as-all')) { await side('/side') }
   await until(p, `document.querySelector('.as-all')`, 'in a small window'); await wait(400)
-  assert.ok(await p.run(`(() => { const r = document.querySelector('.as-b').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.width > 200 })()`)); await shot('aside-small')
+  await until(p, `(() => { const r = document.querySelector('.as-b')?.getBoundingClientRect(); return !!r && r.right <= innerWidth && r.bottom <= innerHeight && r.width > 200 })()`, 'all of it inside the window'); await shot('aside-small')
   })
   if (bad) process.exitCode = 1
 })
