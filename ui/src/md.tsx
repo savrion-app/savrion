@@ -5,6 +5,8 @@ import { B, cx } from './kit/kit'
 // Small, and there at once: a block keeps its shape while what draws it comes.
 import './codebox.css'
 import { shownName, shownText } from './shown'
+import { closed, type Kind, kindOf, room, titleOf, unsure } from './drawnkind'
+import { part } from './part'
 import { named, type Where } from './path'
 import type { Formula } from './mathin'
 import { keep, shell, Signal } from './store'
@@ -85,7 +87,7 @@ const Tex = ({ f }: { f: Formula }) => {
 let paint: typeof import('./hl') | null = null, Box: typeof import('./codebox').Code | null = null
 const sPaint = new Signal()
 export const colours = { read: () => Promise.all([import('./hl'), import('./codebox')]).then(([h, c]) => { paint = h; Box = c.Code; sPaint.fire() }), get paint() { return paint } }
-function Code({ text, info }: { text: string; info: string }) {
+export function Code({ text, info }: { text: string; info: string }) {
   const [, again] = useReducer((x: number) => x + 1, 0)
   // The box can come between the first drawing and this effect: then it is drawn now, instead of never.
   const drawn = !!Box
@@ -94,6 +96,16 @@ function Code({ text, info }: { text: string; info: string }) {
   // Its name and lines wait a moment unseen (codebox.css), so when the box comes at once you never see them change.
   const long = text.split('\n').length > 22
   return Box ? <Box text={text} info={info} /> : <div className="codebox cb-wait"><div className="codebox-h"><span className="cb-lang">{info.split(/\s/)[0] || 'Code'}</span><span className="gap" /><CopyB lab="Copy the code" word text={() => text} /></div><div className="cb-b"><pre tabIndex={0} style={long ? { maxHeight: '16lh', overflow: 'auto' } : undefined}><code>{text}</code></pre></div></div>
+}
+/// A chart or a small visual (drawnkind.ts says which blocks). What draws it comes with the first one; its place is kept until then.
+const Live = createContext(false)
+type Drawing = { kind: Kind; text: string; info: string; open: boolean }
+const Drawn = part<Drawing>(() => import('./drawn').then((m) => m.Drawn, () => Code))
+function Fence({ t }: { t: Token }) {
+  const live = useContext(Live), text = (t as Tokens.Code).text, info = (t as Tokens.Code).lang ?? '', kind = kindOf(info)
+  if (live && unsure(t.raw, info)) return null
+  if (!kind) return <Code text={text} info={info} />
+  return <Suspense fallback={<div data-drawn style={{ width: '100%', height: room(kind, text, info), containerType: 'inline-size' }} />}><Drawn kind={kind} text={text} info={info} open={live && !closed(t.raw)} /></Suspense>
 }
 /// Once it works, the error is gone.
 const noCopy = { as: 'copy', bad: true }
@@ -111,7 +123,7 @@ const CopyTable = lazy(() => import('./mdmore').then((m) => ({ default: m.CopyTa
 
 const Block = memo(({ t }: { t: Token }): ReactNode => {
   switch (t.type) {
-    case 'code': return <Code text={t.text} info={t.lang ?? ''} />
+    case 'code': return <Fence t={t} />
     case 'heading': return <h3 dir="auto" data-d={t.depth} className={t.depth > 2 ? 'small' : undefined}>{inline(t.tokens)}</h3>
     case 'blockquote': return <blockquote dir="auto">{(t.tokens ?? []).map((x, i) => <Block key={i} t={x} />)}</blockquote>
     case 'hr': return <hr />
@@ -143,7 +155,8 @@ export const blocks = (text: string): Token[] => { if (!reader) return plainBloc
 export const plainText = (text: string): string => blocks(text).map(words).filter(Boolean).join('\n')
 export function words(t: Token): string {
   switch (t.type) {
-    case 'code': case 'codespan': return t.text
+    case 'code': { const k = kindOf(t.lang ?? ''); return k ? titleOf(k, t.text) : t.text }
+    case 'codespan': return t.text
     case 'br': return ' '
     case 'space': case 'def': case 'hr': return ''
     case 'image': return t.text || t.href
@@ -172,5 +185,5 @@ export const Markdown = memo(({ text, live = false }: { text: string; live?: boo
   // Drawn as plain text before the reader came: drawn again once it's there.
   const plain = !reader, [, again] = useReducer((n: number) => n + 1, 0)
   useEffect(() => { if (!plain) return; if (reader) again(); else return sReader.sub(again) }, [plain])
-  return <div className="md">{read(text, live).map((t, i) => <Block key={i} t={t} />)}</div>
+  return <Live value={live}><div className="md">{read(text, live).map((t, i) => <Block key={i} t={t} />)}</div></Live>
 })

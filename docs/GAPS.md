@@ -41,6 +41,13 @@ See [what changed since the Windows beta](guide/what-changed.md) for the steps t
 - On Mac, quitting from the Dock can bypass the busy-agent warning. Use Quit Savrion in the app menu to check first.
 - The automatic backup before the format change is tested on temporary folders. Not yet tried: the window waiting for a long real backup and closing after a failed one, Savrion running elevated (the owner check then also accepts the Administrators group), and on Windows a link named like a backup, because making one there needs extra rights in the test.
 
+
+## Charts and visuals in answers
+- Tested in headless Edge with the policy of the real window, not yet in the real window, and not on Mac or Linux. There a heavy drawing may share the program of the app's page, so it could slow the app down; on Edge the frame has its own.
+- No live agent was asked for a chart or a visual yet. Agents other than Claude Code and Codex only hear about it in Full access, and Codex on another computer or in the cloud never does.
+- A copied answer has a chart as its data, not as a picture or a table. **Copy the numbers** on the chart gives a table. Find in the chat finds the title of a chart or visual, not the words in it.
+- A page in an answer is as high as the agent said, or 320 pixels. It scrolls, and **Make it larger** gives it more room.
+
 ## Windows integration
 - Browser tests cover delayed chat controls, a restart during handoff and failed browser storage writes. Repeat these checks in native windows. If storage is full, copy unsaved changes somewhere safe before closing. A recovered draft may include a message that already went through. Check the conversation before sending again. The recovery card finds the task by its send ID. Copies from older versions, or tasks from an engine without send IDs, go by title and time: such a task renamed before you look, or a copy without a time, shows “Not confirmed as sent” without a task. Only tested with the pretend engine and the demo, not across a native crash.
 - Older unsent drafts lack project and account details. Check the destination before sending. A simulated file read covers switching projects and accounts mid-paste. Check slow storage and separate native windows before releasing. Verify Windows tray Quit and a waiting installer with both a full disk and an unresponsive chat.
@@ -434,7 +441,7 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Full access and Automatic allow page actions without asking. These actions can affect real data. Only open trusted pages and use test accounts where possible.
 - Text visible on a page may be shared with the agent or saved in a screenshot. Avoid displaying secrets. Pictures of page actions stay with the chat.
 - The page tool has no separate off switch.
-- A local preview can use project resources and make network requests. It is not an isolated environment. Keep private data outside preview folders and review unfamiliar pages before opening them.
+- A page in the browser tab can use project resources and make network requests. It is not an isolated environment, unlike a page that you open from Files. Keep private data outside preview folders and review unfamiliar pages before opening them.
 - Also served: 3D models (`.glb`, `.gltf`).
 - Phone and tablet are only a width and a height. The page doesn't get touch, and it still says that it's a computer.
 - Pointing needs a mouse. With the keyboard alone you can't choose an element.
@@ -499,6 +506,24 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Newer versions of Codex than 0.144.4 weren't tried. The order in which rules of a company or of the user's own `deniedMcpServers` count together with ours isn't proved.
 - A switch counts from the next message. While subagents work, the agent that runs keeps what it had.
 - Seen in a headless Edge with made-up lists and with the engine in tests, not in the real window.
+
+## Files beside the chat
+- Only seen in a headless Edge, with a test server that sends the real rules in the place of the window. Still to check in the real WebView2, on GitHub's Windows runner:
+  - `http://doc.localhost` answers inside a frame: the page of a PDF, its script, fonts and WebAssembly, and a web page with its own style and pictures.
+  - `see_file` gives the bytes of a PDF, and the PDF is drawn.
+  - A frame has no `__TAURI_INTERNALS__`, and a call to `http://ipc.localhost` from a web page with scripts is refused.
+  - A web page whose script never ends leaves the window working, and is closed after about 12 seconds. This needs a frame with a process of its own (`http://run.localhost`). A PDF opened right after it still works.
+  - A film plays and jumps ahead from `http://doc.localhost/play/`, in parts.
+  - A link in a frame opens nothing by itself, and a page that sends itself elsewhere is closed.
+  - The same in a window with one chat (`chats.rs`).
+- Mac and Linux were never seen: the frames for PDF and web pages, sound and film there follow the source of wry and what WebKit documents. If a frame fails there, a sentence and the file's own program stand in its place after 25 seconds (PDF).
+- Linux plays what GStreamer has. A bare installation often misses H.264 and AAC, and then the player says that it can't play the file. A film over 150 MB doesn't play there, because WebKitGTK gets the whole file at once.
+- MKV and MOV play when what is in them is known to the web view. AVI never does. HEVC depends on the computer. A film whose picture isn't known gives only its sound, and says so.
+- A web page that is shown can't keep anything (`localStorage` forgets), can't start a download, and its forms do nothing. Files next to it count only for the kinds a web page needs, as in the browser tab.
+- With scripts and the internet both allowed, a page can send what it has to any `https:` site. With scripts alone every request is refused and it can't read other files, but no rule stops a browser from connecting to a site when a script asks for it. So a site can then learn that the page was opened, and the line above the page says so. Without scripts nothing goes out: measured in Edge with ten ways to try it (hints, refresh, frames).
+- A PDF that names Helvetica or Arial without bringing them is drawn with the letters of the computer. A Linux without such letters shows others.
+- A PDF over 150 MB and a web page over 20 MB don't show. Forms in a PDF show and can't be filled in. Its attachments and signatures aren't named.
+- Word and PowerPoint show their text, lists and tables: no pictures, charts, comments or layout. Sheets show 60,000 cells at most and no colours or merged cells. Old Office files, OpenDocument, and files with a password only get a sentence.
 
 ## Files in a message, and feedback
 - The beta skips HEIC decoding. The optional decoder has only seen test files. Real iPhone photos, live photos, bursts and HDR remain untested. Sending an unread attachment after its warning can still give the agent the original path.

@@ -7,7 +7,7 @@
 pub mod agent;
 #[cfg(windows)]
 mod ask;
-mod site;
+pub mod site;
 #[cfg(windows)]
 mod view;
 

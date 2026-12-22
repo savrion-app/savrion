@@ -1,0 +1,3 @@
+/// What the window and the frame of a PDF say to each other, over a port of their own.
+export type ToFrame = { do: 'open'; data: ArrayBuffer; ground: string; mark: string } | { do: 'ground'; ground: string; mark: string } | { do: 'password'; text: string } | { do: 'size'; by: number | 'fit' } | { do: 'page'; n: number } | { do: 'find'; q: string; again?: 1 | -1 } | { do: 'focus' }
+export type FromFrame = { is: 'open'; pages: number } | { is: 'page'; n: number } | { is: 'size'; k: number; whole: boolean } | { is: 'locked'; wrong: boolean } | { is: 'bad'; why: 'damaged' | 'other' } | { is: 'link'; to: string } | { is: 'found'; at: number; of: number; busy: boolean } | { is: 'key'; key: string; code: string; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean }

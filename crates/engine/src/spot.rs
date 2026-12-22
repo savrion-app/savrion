@@ -329,6 +329,10 @@ async fn folders(e: &Engine, id: &str, folder: &str) -> Result<Reply, Problem> {
     })
 }
 
+/// The way to OpenRouter begins on this computer: see `connect::way`.
+pub(crate) const NOT_THERE: &str = "This task works on another computer, and the models of OpenRouter only work here. \
+                                    Choose another model.";
+
 fn start(e: &Arc<Engine>, call: Call) -> Result<Reply, Problem> {
     let Call::TaskStartAt {
         on,
@@ -346,6 +350,9 @@ fn start(e: &Arc<Engine>, call: Call) -> Result<Reply, Problem> {
         return Err(problem("This isn't a new task.", None));
     };
     let no = |text: &str| Err(problem(text, None));
+    if model.as_deref().is_some_and(crate::connect::through) {
+        return no(NOT_THERE);
+    }
     let spot = if on.is_empty() {
         if !e
             .hub
@@ -487,6 +494,7 @@ pub fn refuses(e: &Engine, call: &Call) -> Option<Problem> {
             "The files of this task are somewhere else, so an agent here can't look at them. Ask in the chat.",
         ),
         TaskText { task, .. }
+        | TaskDocument { task, .. }
         | TaskWrite { task, .. }
         | TaskMake { task, .. }
         | TaskRename { task, .. }

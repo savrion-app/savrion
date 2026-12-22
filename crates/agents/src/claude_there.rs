@@ -15,9 +15,14 @@ pub(crate) async fn start(mut how: Start, there: &There) -> Result<Session, Prob
     args.push(format!("--permission-mode={}", mode_name(how.setting)));
     // As here: it reads the CLAUDE.md of the project, without its settings.
     args.extend(["--add-dir".into(), there.folder.clone()]);
-    if how.setting == Setting::OnItsOwn {
-        args.extend(["--append-system-prompt".into(), crate::ALONE.into()]);
-    }
+    let alone = match how.setting {
+        Setting::OnItsOwn => crate::ALONE,
+        _ => "",
+    };
+    args.extend([
+        "--append-system-prompt".into(),
+        format!("{alone}{}", crate::DRAWS),
+    ]);
     if let Some(model) = &how.model {
         args.push(format!("--model={model}"));
     }

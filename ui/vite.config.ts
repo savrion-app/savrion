@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
+import { pdfFrame } from './pdfframe.ts'
 // The app always runs in the WebView2 of an up to date Windows, so nothing is translated for old browsers.
 // The first picture waits for the script, so that it already has your theme. Vite leaves this word out of the page it builds.
 const noFlash = { name: 'no-flash', transformIndexHtml: { order: 'post', handler: (html) => html.replace('<script type="module"', '<script type="module" blocking="render"') } }
@@ -21,4 +22,4 @@ const systemMath = {
 const apart = { name: 'apart', transform(_: string, id: string) { if (/\/src\/(kit\/more|rows-read|pictures|answers)\.tsx?$/.test(id)) return { moduleSideEffects: false } } }
 // The version stands in one place, for the engine, the window and this.
 const version = /^version = "([^"]+)"/m.exec(readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8'))![1]
-export default { plugins: [react(), noFlash, systemMath, apart, beside], base: './', define: { __VERSION__: JSON.stringify(version) }, build: { target: 'chrome140', modulePreload: false }, server: { port: 5199, strictPort: true, fs: { allow: ['..'] } } }
+export default { plugins: [react(), pdfFrame, noFlash, systemMath, apart, beside], base: './', define: { __VERSION__: JSON.stringify(version) }, build: { target: 'chrome140', modulePreload: false }, server: { port: 5199, strictPort: true, fs: { allow: ['..'] } } }

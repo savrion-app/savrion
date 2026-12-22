@@ -181,11 +181,6 @@ async fn a_model_of_openrouter_goes_its_own_way_beside_a_chat_too() {
         account: None,
         send: None,
     };
-    let _ = w.ask(start).await;
-    w.until("the reason", |w| {
-        let says =
-            |e: &Event| format!("{:?}", e.body).contains("the models of OpenRouter only work here");
-        w.events.iter().any(says)
-    })
-    .await;
+    let no = w.ask(start).await.unwrap_err();
+    assert!(no.text.contains("only work here"), "{no:?}");
 }

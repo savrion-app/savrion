@@ -6,16 +6,14 @@ use agents::{Plugs, Runs, Server, SignEnd, plug_sign_in, plug_sign_out};
 use protocol::{AgentKind, PlugState};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use tokio::sync::Notify;
 
 struct Service(Child, u16);
 impl Service {
     fn start(how: &str) -> Service {
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/pretend/service.mjs");
-        let mut c = Command::new("node");
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+        let mut c = agents::command("node").into_std();
         let c = c.args([file, how]);
         let mut child = c
             .stdin(Stdio::piped())

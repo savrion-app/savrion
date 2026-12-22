@@ -44,6 +44,22 @@ The desktop asks Tauri for the local picture origin. Windows uses http://pic.loc
 
 **Files to use that were made in a project** (`ui/src/made.tsx`): PDFs, documents, sheets, presentations, pictures, sound and video get Open and Save as under the last answer that changed them. Code, Markdown, web pages and what tools keep in folders such as `.next/` get none. A picture that the answer shows gets none either. One that the agent sent into its answer is another file, so there the cards compare what is in them. Git leaves ignored files out of the list, so a PDF in an ignored folder has no card.
 
+**Every kind of file beside the chat** (`preview.tsx` chooses, `see.tsx` has the list and what the viewers share). Each viewer comes in a file of its own the first time it's needed:
+
+| Kind | Viewer | How it's kept apart |
+| --- | --- | --- |
+| Picture | `picview.tsx`, and `viewer.tsx` for a large one. Zoom, wheel, drag and keys are in `zoom.tsx` | An `<img>` runs nothing |
+| PDF | `pdfview.tsx`, with PDF.js in the frame `pdf/frame.html` | A frame with `sandbox="allow-scripts"`: no origin, no way out. The window reads the bytes (`see_file`) and hands them over a port. The part of PDF.js that runs scripts of a PDF isn't in the app |
+| Web page | `pageview.tsx` | The same kind of frame. Its rules are `apps/desktop/src/see/policy.txt`, filled in by `see.rs` |
+| Sound, film | `playview.tsx`, our own buttons on a `<video>` | The web view plays it. `see.rs` gives it in parts of 4 MB. Linux gets it as a whole, because WebKitGTK doesn't play from our own address |
+| Word, Excel, PowerPoint, CSV | `docview.tsx`, from `task.document` | Read by the second program with limits (`look.rs`), which gets the opened file and not its path |
+
+- **The address `doc`** (`http://doc.localhost` on Windows, `doc://localhost` on WebKit) has the frame of a PDF, web pages and films. A web page whose scripts run stands at `run` instead (Windows only), so that a script that never ends can’t hold up anything else. The page of the app may only frame those addresses, so a page that sends itself elsewhere goes nowhere, and `pageview.tsx` closes it. A web page stands at an address with a word nobody can guess; what the user allowed belongs to that word, so a page can't give itself more by going to another address.
+- **A frame can't use commands.** Tauri gives the key for them only to the main frame, and an answer to a page without an origin is refused as well.
+- **Web pages begin without scripts and without the internet.** Our own small script (`see/page.js`) goes first and tells what was held back, and the line above the page offers exactly that. Nothing it says is trusted: with scripts on, a link always asks first. Scripts only run where a frame has a program of its own (WebView2). WebKit runs it together with the app, so there the button opens the browser.
+- **`frame-src`, `media-src` and the rules of `doc` belong together.** `ui/test/see.mjs` reads the real rules from these files and tries to get out in Edge.
+- The frame of a PDF is built apart (`ui/pdfframe.ts`), because a page without an origin can't load modules.
+
 **What Open does** (`opening` in `files.rs`): sound and video play in the program that belongs to them, when what is in the file isn't a program or a list for a player. The last ending decides, so `song.mp3.exe` and `song.mp3.lnk` are only shown in their folder. So is a zip: opening one runs nothing, but a program inside it would start with one more click and without the question that Windows asks about downloads.
 
 Pictures that the user didn't give come as `Body::Pictures`: from a tool or tool server, in an answer over ACP, or made by Savrion itself. `crates/agents/src/picture.rs` finds them in every shape, and `Out::Pictures` hands them to the engine. `crates/engine/src/picture.rs` looks at the bytes (PNG, JPEG, GIF or WebP, at most 25 MB and 40 million dots; what they're said to be doesn't count) and saves them in `files/<id>/`, as for what the user pasted. They go with the last chat that shows them. An address is never followed, and the chat says why a picture isn't shown. Something new that makes pictures calls `picture::keep` and adds the event: `step` for one of a step, none for one in the answer. The window draws both in `ui/src/shots.tsx`. `picsOf` in `ui/src/pictures.tsx` names those of one step or row, and `allPictures` in `answerpic.tsx` puts all of a chat in order for the viewer.
@@ -557,6 +573,16 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
 
 `ui/src/md.tsx` draws it, `reader.ts` reads it with marked. `mathin.ts` finds formulas, `math.tsx` draws them with temml as MathML and is only loaded for the first one. `path.ts` says what is a file of the project, for an answer and for the terminal. `table.ts` copies a table. `rich.ts` puts a copied answer on the clipboard as formatted text too: made from the parsed answer with all words escaped, and the plain text stays the Markdown. While an answer arrives, `readOn` leaves out a last line of only `-` or `=`, which would make the line above it a heading. Tests: `test/words.mjs`, `test/safe.mjs` and `test/copy.mjs`. In the last paragraph it also leaves out a sign such as `**` that is the very last thing, and draws code that is still open as code.
 
+### Charts and small visuals in an answer
+
+`drawnkind.ts` says which fenced blocks are drawn (` ```chart `, ` ```visual `, ` ```visual 420 ` for its height in pixels, and ` ```svg ` without a file name) and how high they will be, from their first words. `md.tsx` keeps that place while the block is being written, and reads `drawn.tsx` with the first one. What can't be drawn is shown as code with one sentence that says why.
+
+- A chart is JSON, in one form: `{ "type": "line" | "bar" | "area" | "share", "title", "unit", "labels": [...], "series": [{ "name", "values": [...] }] }`. `title` and `unit` can stay out, one series can give `values` next to `labels`, and `null` is a value that isn't there. `chartdata.ts` reads it and makes the axis, the table, the words for a screen reader and what Copy gives; `chart.tsx` draws it. More than 8 series become a table, more than 8 parts of a whole become 7 and Other.
+- A visual is HTML or SVG in a frame that may do nothing (`FRAME` in `visual.ts`: an empty `sandbox`). **Never add `allow-scripts`:** on Windows the start script of the window is given to every frame that can run scripts, and that script holds the key to the engine. Nor `allow-same-origin`. Behind it stand a policy that fetches nothing (`RULES`) and a list of elements and attributes that may go in; links, forms, scripts and addresses aren't on it. A visual with a script in it is shown as code. Without scripts a page can't say how high it is, so an agent says it, or it is 320 pixels and scrolls.
+- A visual that picks its own colours stands on white in every theme. One that uses `currentColor` or `var(--text)`, `--muted`, `--line`, `--surface`, `--accent` goes with the theme.
+- Agents hear of it in `DRAWS` (`crates/agents/src/lib.rs`): Claude Code and Codex always, the others in Full access, where they already get a note. Claude Code on another computer hears it too; Codex there and in the cloud doesn't.
+- Tests: `test/chartdata.mjs` (no browser), `test/visuals.mjs`, and `test/visual-safe.mjs`, which plays every attack without protection first and then against each layer. In the demo: `?visuals`.
+
 ### Automations
 
 Types in `crates/protocol/src/auto.rs`, the engine in `crates/engine/src/auto/`: `when.rs` (only calculates times), `clock.rs`
@@ -1066,7 +1092,7 @@ On Windows the shared process launcher in each crate uses `CREATE_NO_WINDOW`. Te
 | What an agent did, in plain words: a command that only writes files is "Writes index.html" | `ui/src/plain.ts` |
 | Proxy for agents | `crates/proxy` |
 | Documents: text and changes of Word, Excel, PowerPoint, CSV | `crates/documents` |
-| Files tab | `ui/src/filetab.tsx` (folders, finding, menu, dragging), `searchtext.tsx` (text in all files), `fileacts.tsx` (make, rename, move, delete), `editor.tsx` and `fileedit.tsx` (change a file), `preview.tsx` (one file: text, Markdown, picture), `tree.ts` (what is open and read, rows, finding; one `Tree` per task), `filetab.css` |
+| Files tab | `ui/src/filetab.tsx` (folders, finding, menu, dragging), `searchtext.tsx` (text in all files), `fileacts.tsx` (make, rename, move, delete), `editor.tsx` and `fileedit.tsx` (change a file), `preview.tsx` (one file: text and Markdown, and the choice of viewer), `see.tsx` (what the viewers share), `tree.ts` (what is open and read, rows, finding; one `Tree` per task), `filetab.css` |
 | Terminal tab | `ui/src/term.tsx` (the terminals of a task, the agent's commands), `shellview.ts` (one screen of xterm.js: colours, keys, links, acks), `term.css`. Read when the first terminal opens |
 | Subagents | `crates/protocol/src/subagents.rs`, `crates/agents/src/chat_helpers.rs` (Claude), `codex_helpers.rs`, `fake_crowd.rs`, `crates/engine/src/subagents.rs` (the list, from the chat's lines) and `task/subagents.rs`; `ui/src/subagents-open.ts` (what is open, always read), `subagents.ts` (the list and its words), `subagents-line.tsx` (above the message box, and in the chat), `subagents-panel.tsx` (the list, and the chat of one), `subagents.css`, `demo-subagents.ts` |
 | Changes panel | `ui/src/changes.tsx` displays the selected file and diff on demand. |

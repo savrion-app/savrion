@@ -15,6 +15,29 @@ pub const LARGEST: u64 = 10 * 1024 * 1024;
 pub fn read_text(copy: &Path, path: &str) -> Result<String, Problem> {
     let wrong = |text: &str, detail: &dyn ToString| Err(problem(text, Some(detail.to_string())));
     let path = path.trim();
+    let open = open_shown(copy, path)?;
+    let size = open.metadata().map_or(0, |m| m.len());
+    if size > LARGEST {
+        return wrong(
+            "This file is too large to show here.",
+            &format!("{} MB", size >> 20),
+        );
+    }
+    let mut bytes = Vec::new();
+    if let Err(e) = (&open).take(LARGEST).read_to_end(&mut bytes) {
+        return wrong("Savrion can't read this file.", &e);
+    }
+    let text = decode(&bytes);
+    if text.contains('\0') {
+        return wrong("This isn't a text file.", &path);
+    }
+    Ok(text)
+}
+
+/// A file of the copy that the window may show, opened. Never of anything else, and never a file with secrets.
+pub fn open_shown(copy: &Path, path: &str) -> Result<File, Problem> {
+    let wrong = |text: &str, detail: &dyn ToString| Err(problem(text, Some(detail.to_string())));
+    let path = path.trim();
     let outside = "Savrion only opens files in the folder where the task works.";
     match agents::place(copy, path) {
         Place::Inside => {}
@@ -53,22 +76,7 @@ pub fn read_text(copy: &Path, path: &str) -> Result<String, Problem> {
             return wrong("This file belongs to Git and not to the project.", &path);
         }
     }
-    let size = open.metadata().map_or(0, |m| m.len());
-    if size > LARGEST {
-        return wrong(
-            "This file is too large to show here.",
-            &format!("{} MB", size >> 20),
-        );
-    }
-    let mut bytes = Vec::new();
-    if let Err(e) = (&open).take(LARGEST).read_to_end(&mut bytes) {
-        return wrong("Savrion can't read this file.", &e);
-    }
-    let text = decode(&bytes);
-    if text.contains('\0') {
-        return wrong("This isn't a text file.", &path);
-    }
-    Ok(text)
+    Ok(open)
 }
 
 /// A problem if this is one of the files that the user keeps out of Git and that came to the copy anyway.

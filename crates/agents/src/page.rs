@@ -521,7 +521,7 @@ mod tests {
             assert_eq!(step(&page, input), (title.into(), place));
         }
         // What is in a terminal is the user's.
-        let (s, place) = page.step("A".into(), &json!({ "do": "terminal" }));
+        let (s, place) = page.step("A".into(), NAME, &json!({ "do": "terminal" }));
         assert_eq!(
             (s.title.as_str(), s.file.as_ref(), place),
             ("Read your terminal", None, crate::Place::Outside)

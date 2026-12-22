@@ -1,0 +1,6 @@
+/* Comes after the rules of the library. */
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ground, #1C1D20) }
+#c { position: absolute; inset: 0; overflow: auto; outline: none; scrollbar-width: thin; scrollbar-color: #80808080 transparent }
+.pdfViewer { padding: 10px 0 64px } .pdfViewer .page { margin: 0 auto 10px !important; border: 0 !important; border-radius: 4px; overflow: hidden; background: #fff }
+.textLayer .highlight { --highlight-bg-color: rgb(255 212 0 / .35); --highlight-selected-bg-color: rgb(255 140 0 / .5); border-radius: 2px }
+.textLayer ::selection { background: color-mix(in srgb, var(--mark, #6AA6FF) 35%, transparent) }

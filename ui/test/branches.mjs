@@ -24,7 +24,8 @@ await withEdge(async (p) => {
   }
   /// The chat of the task that works in the folder.
   const chat = async (q) => { await open(q); await press('.nav.task', 'Charge an order'); await there('.chat .box [data-pick-branch], .chat .box-u [data-pick-branch]') }
-  const menu = async () => { await press('[data-pick-branch]'); await there('.menu.br [role=option]') }
+  /// Ctrl N gives the message box the focus a moment later. No hand opens the menu before that.
+  const menu = async () => { await p.run(() => new Promise((ok) => setTimeout(ok, 50))); await press('[data-pick-branch]'); await there('.menu.br [role=option]') }
   const clean = async (what) => {
     // While it or the screen around it fades in, the words have less contrast.
     await until(p, `document.getAnimations().every((a) => a.playState !== 'running' || !Number.isFinite(a.effect.getComputedTiming().endTime))`, 'the screen stands still')
@@ -48,8 +49,7 @@ await withEdge(async (p) => {
     await until(p, `document.querySelector('.chat .box-u')?.innerText.includes('copy of main')`, 'the line says where it began')
 
     await p.key('n', { ctrl: true }); await there('.start [data-pick-branch]')
-    // Ctrl N gives the message box the focus a moment later. No hand opens the menu before that.
-    await p.run(() => new Promise((ok) => setTimeout(ok, 50))); await menu()
+    await menu()
     await until(p, `document.activeElement.getAttribute('aria-label') === 'Find a branch'`, 'you can type at once')
     assert.deepEqual((await rows()).slice(0, 2), ['main', 'fix/double-charge']); assert.match(await text('.menu.br'), /The usual one/)
     // Another folder has it open, and a copy can begin there all the same.

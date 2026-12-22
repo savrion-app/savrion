@@ -882,9 +882,7 @@ impl Worker {
                 return Done::Started(Err(p));
             }
             if router && spot.is_some() {
-                let text = "This task works on another computer, and the models of OpenRouter only work here. Choose \
-                            another model.";
-                return Done::Started(Err(problem(text, None)));
+                return Done::Started(Err(problem(crate::spot::NOT_THERE, None)));
             }
             let through = match crate::connect::way_of(&e, agent, how.model.as_deref()).await {
                 Ok((through, its)) => {
@@ -2610,7 +2608,10 @@ impl Worker {
                 | TaskChecksRun { .. }
                 | TaskSetupRun { .. }
         );
-        let looks = matches!(call, TaskFiles { .. } | TaskDiff { .. } | TaskRead { .. });
+        let looks = matches!(
+            call,
+            TaskFiles { .. } | TaskDiff { .. } | TaskRead { .. } | TaskDocument { .. }
+        );
         if self.task.deleted.is_some()
             && !looks
             && !matches!(call, ProjectMove { .. })
@@ -2667,6 +2668,7 @@ impl Worker {
                     | TaskStop { .. }
                     | TaskSet { .. }
                     | TaskRead { .. }
+                    | TaskDocument { .. }
                     | TaskFiles { .. }
                     | TaskDiff { .. }
                     | TaskDelete { .. }
@@ -2866,6 +2868,15 @@ impl Worker {
                     Ok(Reply::Text {
                         text: files::read_text(&copy, &path)?,
                     })
+                };
+                return self.look(to, Err(problem("This task has no files yet.", None)), text);
+            }
+            TaskDocument { path, .. } => {
+                let copy = self.extra.copy.clone();
+                let text = move |e: &Engine, id: &Id, _: &str| {
+                    files::keeps_keys(&copy, &path, &e.git.kept_out(id)?)?;
+                    let text = crate::look::document(files::open_shown(&copy, &path)?, &path)?;
+                    Ok(Reply::Text { text })
                 };
                 return self.look(to, Err(problem("This task has no files yet.", None)), text);
             }

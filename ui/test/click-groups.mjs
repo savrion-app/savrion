@@ -9,7 +9,7 @@ const tests = [
   'ready', 'pays', 'agents', 'plugins', 'connections', 'accounts', 'chats',
   'windows', 'files', 'made', 'feedback', 'updates', 'allowed', 'pending',
   'merge-name', 'agent-presets', 'check-results', 'update-drafts', 'approval-copy',
-  'agent-disappears', 'task-frame', 'chat-code',
+  'agent-disappears', 'task-frame', 'chat-code', 'visuals', 'visual-safe',
   'attachment-retry', 'schedule-conflict-first', 'schedule-conflict-quota',
   'appearance-design', 'changes-design', 'model-pages', 'permissions-design',
   'schedule-location', 'schedule-recovery', 'settings-design', 'settings-meters',
@@ -20,7 +20,7 @@ const tests = [
   'detached-close', 'schedule-destination', 'schedule-returned', 'startup-stall', 'glass-contrast',
   'palette-draft', 'search-sidebar', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'send-restart', 'overview-handoff', 'overview-owner', 'low-chat', 'clock', 'first-press', 'schedule-retry', 'back', 'motion', 'first-crash', 'schedule-damaged', 'recovery-design', 'review-keys', 'ai-review-click',
   'keyboard', 'a11y', 'update-looks',
-  'news', 'copy', 'errors', 'waiting', 'sense', 'speak', 'usage-meter', 'firstrun', 'settle', 'aside',
+  'news', 'copy', 'errors', 'waiting', 'sense', 'speak', 'usage-meter', 'firstrun', 'settle', 'aside', 'see',
 ]
 const [mode, part] = process.argv.slice(2)
 const list = mode === '--list'

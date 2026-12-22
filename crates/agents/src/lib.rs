@@ -337,6 +337,11 @@ pub(crate) const ALONE: &str = "The user gave you full access and can be away fo
 pub const REVIEW: &str = "Look at these changes as a careful reviewer.";
 /// The same for the text of a commit.
 pub const COMMIT: &str = "Write a commit message for these changes.";
+/// What an agent hears about charts and small visuals in its answer (ui/src/drawnkind.ts). One line and without quotes too.
+pub(crate) const DRAWS: &str = "Savrion, the app that shows your answers, draws a fenced block with the language chart \
+    from JSON with type (line, bar, area or share), title, unit, labels and series (a list of name and values), and one \
+    with the language visual from self-contained HTML or SVG without scripts or links. Use either only where it says \
+    more than words.";
 /// What an agent hears when the user said no and nothing more.
 pub const DECLINED: &str = "The user declined this step.";
 /// The answer "Don't answer" to a question of a tool's own server. Only such a question has it.
@@ -459,6 +464,24 @@ fn time_text(ms: u64) -> Time {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_agents_hear_about_drawings_is_one_argument() {
+        // It goes to Claude as an argument of a program, where a quote or a new line can break it in two.
+        assert!(!DRAWS.contains(['"', '\'', '\n', '`', '%', '^', '&', '|', '<', '>']));
+        assert_eq!(DRAWS.matches(". ").count() + 1, 2, "two sentences at most");
+        assert!(
+            [
+                "chart",
+                "visual",
+                "line, bar, area or share",
+                "labels",
+                "series"
+            ]
+            .iter()
+            .all(|w| DRAWS.contains(w))
+        );
+    }
 
     #[test]
     fn only_a_version_older_than_we_tried_is_old() {

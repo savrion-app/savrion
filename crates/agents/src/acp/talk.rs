@@ -294,6 +294,7 @@ impl Talk {
             }
             if how.setting == Setting::OnItsOwn {
                 notes.push(ALONE.trim().into());
+                notes.push(crate::DRAWS.into());
             }
         }
         let mut talk = Talk {
