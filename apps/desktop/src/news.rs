@@ -809,6 +809,7 @@ mod tests {
             behind: None,
             send: None,
             from: None,
+            spot: None,
         }
     }
 
