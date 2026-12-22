@@ -216,4 +216,26 @@ After publishing, check [both Latest downloads](https://docs.github.com/en/repos
 
 Withdraw a faulty release and verify what Latest serves. This does not undo installed updates. Provide a corrected build with a higher version for upgraded users. Keep the upgraded folder intact and reinstall a compatible version. Do not remove or lower `format.json` to force the first beta to open newer data. If a rollback test needs format 1, use a separate copy of the pre-upgrade backup, or follow [Go back to 0.1.0](guide/what-changed.md#go-back-to-010) with the automatic backup. Either lacks work created after the backup.
 
-For planned key rotation, distribute a build trusting both keys, signed with the old one, before moving to the new key. If the private key is compromised, suspend distribution, warn users, replace the key and arrange a trusted manual installation. Existing installations may still trust the compromised key.
+### Change the update key
+
+A list has one signature, and a copy reads the list of the latest release only. So the change takes two releases. Here 0.1.3 is the first version with the new key; use the real number.
+
+1. The key holder double-clicks `packaging/NEW-KEY.cmd` in a checkout and passes on the public half: one line of 128 letters and digits.
+2. **Before the build of 0.1.3**, put both in `KEYS` in `apps/desktop/src/update/source.rs`: the new key with `None`, the old one with `Some("0.1.3")`. Run `cargo test -p savrion update::source`; it fails on nearly every typing mistake in a key. `node packaging/release.mjs which` must say `0.1.3 OLD key`. Compare the new line with `savrion-new-update-key-public.txt` of the key holder: a wrong key here leaves every updated copy without updates.
+3. Sign 0.1.3 with the **old** key. Copies up to 0.1.2 know no other.
+4. Sign everything after 0.1.3 with the **new** key. `release.mjs` refuses the wrong one of the two. The old line can then go from `KEYS`, or stay: it gives nothing away.
+
+What each copy accepts:
+
+| Copy | List signed with the old key | List signed with the new key |
+| --- | --- | --- |
+| 0.1.2 and older | Any newer version, for good | Nothing |
+| 0.1.3 and newer, with both keys | Read, but only up to 0.1.3 and never newer than the copy itself, so nothing is installed | Any newer version |
+
+- **Who still runs 0.1.2 or older when 0.1.4 comes out can't update by itself.** Savrion then says that what came in wasn't signed by its makers. They install the new version by hand. So leave 0.1.3 the latest release as long as you can, and say this in the notes of 0.1.4.
+- Somebody with the old key can still sign for copies up to 0.1.2, but must also be able to change what those copies fetch from the GitHub release.
+- There is no way back to the old key for a copy that has the new one. Keep the new key in two places.
+
+`node packaging/owner.mjs ready <folder>` puts a `SIGN.cmd` in a release folder that holds `sign-in/` (the files of [Sign every platform at once](#sign-every-platform-at-once)) and `news.txt`. The key holder double-clicks it, chooses the key and types the password; the result is in `signed/`. `node packaging/test-owner.mjs` checks both double-click files with keys made in the test.
+
+If the private key is compromised, suspend distribution, warn users, replace the key and arrange a trusted manual installation. Existing installations may still trust the compromised key.
