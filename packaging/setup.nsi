@@ -9,8 +9,9 @@
 ;
 ; Without windows: /S. To uninstall with the chats too: /DELETECHATS, and /DELETEHELD next to it for what was moved aside.
 ; Savrion's own updater starts it with /S /UPDATE /R /D=<folder>. /R starts Savrion after it, also when this didn't work and the
-; old version is still there. /TRAY next to it: without a window, because it had none.
-; Exit code 3: Savrion was still working. 4: this version is older. 5: files couldn't be written. 6: folder conflict.
+; old version is still there. /TRAY next to it: without a window, because it had none. With /UPDATE it leaves the reason in
+; update\refused.txt when it changed nothing, and Savrion says it (REFUSED in apps/desktop/src/update.rs).
+; Exit code 2: Windows is too old. 3: Savrion was still working, or its files were in use. 4: this version is older. 5: files couldn't be written. 6: folder conflict.
 Unicode true
 SetCompressor /SOLID lzma
 ManifestDPIAware true
@@ -80,6 +81,7 @@ Var Retry       ; the staging folders belong to setup, independently of the dest
 Var Accepted    ; destination names already present and approved by the last CheckDestination
 Var Tries       ; how often setup looked; every fifth time it asks the engine to stop
 Var Reason      ; what the engine said when it didn't stop
+Var Refused     ; why this update changes nothing, one word for Savrion
 
 ; ---- Is Savrion running? In setup and in the uninstaller ----
 
@@ -244,9 +246,14 @@ Var Reason      ; what the engine said when it didn't stop
       ${EndIf}
       ${If} $2 >= ${PATIENCE}
         !if "${un}" == ""
-          ${If} $Why != "lock"
-            Call Again
+          ; Also when a file can't be looked at. A Savrion that still runs keeps window.lock, and then a second one
+          ; only shows the first, so this never starts two.
+          ${If} $Why == "lock"
+            !insertmacro Tell "locked"
+          ${Else}
+            !insertmacro Tell "busy"
           ${EndIf}
+          Call Again
         !endif
         SetErrorLevel 3
         Quit
@@ -256,6 +263,25 @@ Var Reason      ; what the engine said when it didn't stop
     ${Loop}
   FunctionEnd
 !macroend
+; Before Savrion is started again, because it reads this right away.
+!macro Tell why
+  StrCpy $Refused "${why}"
+  Call TellWhy
+!macroend
+Function TellWhy
+  ${If} $Update = 1
+  ${AndIf} ${FileExists} "${DATA}\update\*.*"
+    Push $0
+    ClearErrors
+    FileOpen $0 "${DATA}\update\refused.txt" w
+    ${IfNot} ${Errors}
+      FileWrite $0 $Refused
+      FileClose $0
+    ${EndIf}
+    ClearErrors
+    Pop $0
+  ${EndIf}
+FunctionEnd
 ; In a test it's the fake agent that comes back.
 !ifdef TRY
   !define START '"$INSTDIR\savrion.exe" --fake'
@@ -284,6 +310,16 @@ Function WaitForWindow
     Sleep 1000
     IntOp $2 $2 + 1
   ${Loop}
+FunctionEnd
+; A refusal at the very start, with $Refused. The updater starts setup before its own window is gone, and a second Savrion
+; ends at once while the first one is there.
+Function GiveUp
+  Call CheckDestination
+  Call TellWhy
+  ${If} $Restart = 1
+    Call WaitForWindow
+  ${EndIf}
+  Call Again
 FunctionEnd
 !insertmacro Running ""
 !insertmacro Running "un."
@@ -325,6 +361,10 @@ Function .onInit
   ${IfNot} ${AtLeastWin10}
   ${OrIfNot} ${AtLeastBuild} 17763
     MessageBox MB_ICONSTOP "Savrion needs Windows 10 version 1809 or newer." /SD IDOK
+    ${If} $Update = 1
+      StrCpy $Refused "windows"
+      Call GiveUp
+    ${EndIf}
     SetErrorLevel 2
     Quit
   ${EndIf}
@@ -347,8 +387,8 @@ Function .onInit
   ${If} $Older = 1
     ${If} ${Silent}
     ${OrIf} $Update = 1
-      Call CheckDestination
-      Call Again
+      StrCpy $Refused "older"
+      Call GiveUp
       SetErrorLevel 4
       Quit
     ${EndIf}
@@ -563,6 +603,7 @@ Function CheckDestination
     ${If} $9 = 1
     ${AndIf} ${FileExists} "$INSTDIR\LICENSE.txt"
     ${AndIf} ${FileExists} "$INSTDIR\third-party.txt"
+      !insertmacro Tell "folder"
       Call Again
     ${EndIf}
     Goto conflict
@@ -590,6 +631,7 @@ Function CheckDestination
       ${EndIf}
     ${EndIf}
     refused:
+    !insertmacro Tell "folder"
     MessageBox MB_ICONSTOP "Savrion can't use this folder without risking other files. Run setup again and choose an empty private folder." /SD IDOK
     SetErrorLevel 6
     Quit
@@ -796,6 +838,7 @@ FunctionEnd
 Function CheckRestored
   ${If} $Failed = 1
     Call Release
+    !insertmacro Tell "files"
     MessageBox MB_ICONSTOP "Savrion couldn't finish putting the previous version back. Close programs using its files and run setup again. Keep both recovery folders until then." /SD IDOK
     SetErrorLevel 5
     Quit
@@ -804,6 +847,7 @@ FunctionEnd
 
 Function StagingFailed
   Call Release
+  !insertmacro Tell "files"
   ${If} $Staging = 1
     StrCpy $Staging 0
     Call Again
@@ -896,6 +940,7 @@ Section
   !insertmacro CleanAll
   ${If} $Failed = 1
     Call Release
+    !insertmacro Tell "files"
     Call Again
     SetErrorLevel 5
     MessageBox MB_ICONSTOP "The files couldn't be written to $INSTDIR. The disk may be full, or a virus scanner holds them.$\r$\n$\r$\nThe version you had is still there." /SD IDOK

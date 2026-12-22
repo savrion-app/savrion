@@ -206,8 +206,10 @@ fn run(data: &Path) -> Result<(), String> {
         eprintln!("The engine is already running.");
         return Ok(());
     }
-    // `agents::leftovers::start` isn't called yet. On Linux a browser or editor that an agent opened carries the mark too,
-    // so after a crash it would end with unsaved work in it. First it has to know those apart.
+    // An agent of an engine that crashed can still write in a project. Only with the lock: then that engine is gone.
+    if let Some(said) = agents::leftovers::start(data) {
+        note(data, &said);
+    }
     // A marker that a power cut damaged, when the data says clearly which format it has. Before the backup copies it.
     if let Some(said) = format::repair(data, format::FORMAT, env!("CARGO_PKG_VERSION"))? {
         note(data, &said);

@@ -391,6 +391,44 @@ try {
     await until(() => existsSync(held), 'the file is held'); await came([], 5, '--fake'); assert(is(before)); unlinkSync(held); await hold.end
     assert.deepEqual(readdirSync(dir).sort(), all); env = process.env
   })
+  await step('an update that is refused opens the old version again and leaves the reason', async () => {
+    env = { ...process.env, SAVRION_DATA: data }
+    const began = join(data, 'began'), why = join(data, 'update/refused.txt'), held = join(top, 'held'), lock = join(data, 'window.lock')
+    const hold = async (file) => { const p = start(join(now, 'savrion.exe'), ['--hold', `"${file}"`, `"${held}"`]); running.push(p); await until(() => existsSync(held), 'the file is held'); return p }
+    const back = async (reason) => {
+      await until(() => existsSync(began), 'the old version is opened again: ' + reason, 5)
+      assert.equal(readFileSync(began, 'utf8'), '--fake --tray'); assert.equal(readFileSync(why, 'utf8'), reason)
+      unlinkSync(began); unlinkSync(why); assert.deepEqual(readdirSync(dir).sort(), all)
+    }
+    const update = () => install('/UPDATE', '/R', '/TRAY')
+    mkdirSync(join(data, 'update'))
+    try {
+      // The updater starts setup while its own window is still there. A second Savrion would only find that window, and end.
+      put(later)
+      const owner = await work('window', join(now, 'savrion.exe')), p = update()
+      await waits(p, owner, () => { assert(is(later)); assert(!existsSync(began), 'the old window is still there') })
+      assert.equal(await p.end, 4); await back('older'); assert(is(later))
+      // Another program has the lock, so setup can't tell whether Savrion runs.
+      put(before); writeFileSync(lock, '')
+      let h = await hold(lock)
+      assert.equal(await update().end, 3); await back('locked'); assert(is(before))
+      unlinkSync(held); await h.end
+      const w = await work('engine')
+      assert.equal(await update().end, 3); await back('busy'); assert(is(before))
+      unlinkSync(busy); await w.end
+      h = await hold(join(dir, 'third-party.txt'))
+      assert.equal(await update().end, 5); await back('files'); assert(is(before))
+      unlinkSync(held); await h.end
+      writeFileSync(join(dir, '.savrion-new'), 'mine')
+      assert.equal(await update().end, 6); await until(() => existsSync(began), 'the old version is opened again', 5)
+      assert.equal(readFileSync(why, 'utf8'), 'folder'); assert(is(before))
+      unlinkSync(join(dir, '.savrion-new')); unlinkSync(began); unlinkSync(why)
+      // Someone who starts setup without the updater gets no such file, and one that worked leaves none.
+      put(later); assert.equal(await install().end, 4); assert(!existsSync(why))
+      put(before); assert.equal(await update().end, 0); assert(is(now)); assert(!existsSync(why))
+      await until(() => existsSync(began), 'the new version is opened'); unlinkSync(began)
+    } finally { env = process.env; rmdirSync(join(data, 'update')) }
+  })
   await step('after a cut in the middle the next setup starts from whole files', async () => {
     // Two of the new files were in place already.
     put(before); for (const d of ['.savrion-old', '.savrion-new']) mkdirSync(join(dir, d))
