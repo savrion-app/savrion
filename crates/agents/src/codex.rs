@@ -229,7 +229,10 @@ impl Codex {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = c.spawn().map_err(cannot)?;
+        let mut child = c.spawn().map_err(|e| Problem {
+            text: crate::or_too_long("Codex can't be started.", &how.cwd),
+            ..cannot(e)
+        })?;
         // It does nothing before it reads our first line, so everything it starts ends up in the job.
         let job = Arc::new(Job::new(&child).map_err(cannot)?.runs_for(&how.cwd));
         let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());

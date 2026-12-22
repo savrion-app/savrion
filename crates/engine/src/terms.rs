@@ -72,7 +72,13 @@ impl Terms {
         lock(&self.all).get(term).cloned().ok_or_else(gone)
     }
 
-    pub async fn open(e: &Arc<Engine>, task: &Id, cols: u16, rows: u16) -> Result<Reply, Problem> {
+    /// `runs`: it begins with a command of the project.
+    pub async fn open(
+        e: &Arc<Engine>,
+        task: &Id,
+        (cols, rows): (u16, u16),
+        runs: bool,
+    ) -> Result<Reply, Problem> {
         let there = |e: &Engine| e.hub.task(task).filter(|t| t.deleted.is_none());
         let task_gone = || problem("This task is gone.", None);
         let t = there(e).ok_or_else(task_gone)?;
@@ -97,15 +103,22 @@ impl Terms {
             ("TERM_PROGRAM", "Savrion"),
         ];
         env.extend(own.map(|(k, v)| (k.into(), v.into())));
-        let wanted = std::env::var("SAVRION_SHELL").unwrap_or_default();
+        let wanted = match std::env::var("SAVRION_SHELL") {
+            // Its commands work there as they do in a check.
+            _ if runs && cfg!(windows) => "cmd".into(),
+            Ok(wanted) => wanted,
+            Err(_) => String::new(),
+        };
         let (cols, rows) = (cols.clamp(1, pty::MOST), rows.clamp(1, pty::MOST));
         let (hider, chat) = (e.clone(), t.chat.clone());
         let (pty, output, input) = blocking(move || {
             if let Some(project) = &project {
                 task::hide_env(&hider, project, &chat)?;
             }
-            pty::open(&copy, &env, (cols, rows), &wanted)
-                .map_err(|e| problem("Savrion can't start a terminal.", Some(e.to_string())))
+            pty::open(&copy, &env, (cols, rows), &wanted).map_err(|e| {
+                let text = agents::or_too_long("Savrion can't start a terminal.", &copy);
+                problem(&text, Some(e.to_string()))
+            })
         })
         .await?;
         let info = TermInfo {

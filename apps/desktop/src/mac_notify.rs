@@ -2,29 +2,30 @@
 //! Windows. A click on the notification opens its task, Allow and Decline answer the question. Text and buttons come from
 //! news.rs ([`Card`]); the click goes to `act` in shell.rs, as on Windows.
 //!
-//! macOS only allows this for an app bundle, and asks the user once. Before the answer, when the user said no, or for a
-//! copy outside a bundle (a build of its own), [`show`] gives false and shell.rs falls back to `osascript`, which has no
-//! buttons and whose click doesn't open the task. Savrion's bundle is signed ad hoc, not by a registered developer: macOS
-//! may then refuse notifications altogether, which also leads to the fallback.
+//! macOS only allows this for an app bundle, and asks the user once. Where the notification centre can't be used, [`show`]
+//! gives false and shell.rs falls back to `osascript`, which has no buttons and whose click doesn't open the task: for a
+//! copy outside a bundle (a build of its own), and when macOS gives an error instead of an answer, which it may do because
+//! Savrion's bundle is signed ad hoc, not by a registered developer. When the user said no, or didn't answer yet, nothing
+//! shows at all: another way around that would go against the answer. See `Asked` in news.rs.
 //!
 //! **What a click may do.** Each question has a notification of its own ([`Card::shown`]), and a button only counts while
 //! that very one is shown ([`Cards`]). So a click on a question that was just followed by the next one does nothing.
 //! Allow needs an unlocked Mac. The engine then checks the question again and takes one answer.
 
-use crate::news::{CLICK, Card, Cards};
+use crate::news::{Asked, CLICK, Card, Cards};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, define_class, msg_send};
 use objc2_foundation::{NSArray, NSBundle, NSError, NSSet, NSString};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationAction,
-    UNNotificationActionOptions, UNNotificationCategory, UNNotificationCategoryOptions,
-    UNNotificationDefaultActionIdentifier, UNNotificationPresentationOptions,
-    UNNotificationRequest, UNNotificationResponse, UNUserNotificationCenter,
-    UNUserNotificationCenterDelegate,
+    UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
+    UNNotificationAction, UNNotificationActionOptions, UNNotificationCategory,
+    UNNotificationCategoryOptions, UNNotificationDefaultActionIdentifier,
+    UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
+    UNNotificationSettings, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::ptr::NonNull;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 pub type OnClick = Arc<dyn Fn(String) + Send + Sync>;
@@ -45,8 +46,7 @@ impl State {
 }
 
 static STATE: OnceLock<Option<State>> = OnceLock::new();
-/// 0: not answered yet, 1: allowed, 2: not allowed or not possible.
-static ALLOWED: AtomicU8 = AtomicU8::new(0);
+static ALLOWED: Mutex<Asked> = Mutex::new(Asked::Waits);
 
 pub struct Ivars;
 
@@ -121,12 +121,16 @@ fn bundled() -> bool {
     bundle.bundleIdentifier().is_some() && bundle.bundlePath().to_string().ends_with(".app")
 }
 
+fn keep(asked: Asked) {
+    *ALLOWED.lock().unwrap_or_else(PoisonError::into_inner) = asked;
+}
+
 /// Sets up the notification centre once, and asks the user whether Savrion may notify. Early, so that the first
 /// notification doesn't wait for the answer.
 pub fn begin(on_click: OnClick) {
     STATE.get_or_init(|| {
         if !bundled() {
-            ALLOWED.store(2, Ordering::SeqCst);
+            keep(Asked::Impossible);
             return None;
         }
         let center = UNUserNotificationCenter::currentNotificationCenter();
@@ -154,8 +158,23 @@ pub fn begin(on_click: OnClick) {
             UNNotificationCategoryOptions::empty(),
         );
         center.setNotificationCategories(&NSSet::from_retained_slice(&[ask]));
-        let answered = RcBlock::new(|granted: Bool, _error: *mut NSError| {
-            ALLOWED.store(if granted.as_bool() { 1 } else { 2 }, Ordering::SeqCst);
+        let answered = RcBlock::new(|granted: Bool, error: *mut NSError| {
+            let (granted, failed) = (granted.as_bool(), !error.is_null());
+            if granted || !failed {
+                return keep(Asked::of(granted, failed, false));
+            }
+            // A no from the user can come as an error too. Then the settings of macOS say so.
+            let settings = RcBlock::new(|now: NonNull<UNNotificationSettings>| {
+                // SAFETY: macOS gives settings that live until this returns.
+                let status = unsafe { now.as_ref() }.authorizationStatus();
+                keep(Asked::of(
+                    false,
+                    true,
+                    status == UNAuthorizationStatus::Denied,
+                ));
+            });
+            UNUserNotificationCenter::currentNotificationCenter()
+                .getNotificationSettingsWithCompletionHandler(&settings);
         });
         center.requestAuthorizationWithOptions_completionHandler(
             UNAuthorizationOptions::Alert,
@@ -168,13 +187,15 @@ pub fn begin(on_click: OnClick) {
     });
 }
 
-/// Shows the card. False: the notification centre can't be used now, so the caller falls back.
+/// Shows the card. After a no, or before the answer, nothing shows and that is fine. False: the notification centre can't
+/// be used, so the caller falls back.
 pub fn show(card: &Card) -> bool {
     let Some(Some(state)) = STATE.get() else {
         return false;
     };
-    if ALLOWED.load(Ordering::SeqCst) != 1 {
-        return false;
+    let asked = *ALLOWED.lock().unwrap_or_else(PoisonError::into_inner);
+    if asked != Asked::Yes {
+        return !asked.another_way();
     }
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(&card.title));

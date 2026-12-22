@@ -588,6 +588,36 @@ impl Card {
     }
 }
 
+/// What macOS said when Savrion asked whether it may notify. Only `Impossible` leads to another way of notifying: a no is
+/// a no there too.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Asked {
+    /// Not answered yet.
+    Waits,
+    Yes,
+    No,
+    /// The notification centre doesn't work for this copy of Savrion.
+    Impossible,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Asked {
+    /// `failed`: macOS gave an error. `denied`: its settings say that the user said no.
+    pub fn of(granted: bool, failed: bool, denied: bool) -> Asked {
+        match (granted, failed && !denied) {
+            (true, _) => Asked::Yes,
+            (_, true) => Asked::Impossible,
+            _ => Asked::No,
+        }
+    }
+
+    /// A plain notification may show instead.
+    pub fn another_way(self) -> bool {
+        self == Asked::Impossible
+    }
+}
+
 /// The cards that are shown now, each by the number or name that the system knows it by. A click on anything else does
 /// nothing.
 #[cfg(any(not(windows), test))]
@@ -843,6 +873,20 @@ mod tests {
                 caps: vec![],
             },
         }
+    }
+
+    #[test]
+    fn a_no_on_macos_is_not_the_same_as_no_notification_centre() {
+        assert_eq!(Asked::of(true, false, false), Asked::Yes);
+        assert_eq!(Asked::of(false, false, false), Asked::No);
+        assert_eq!(Asked::of(false, true, true), Asked::No);
+        assert_eq!(Asked::of(false, true, false), Asked::Impossible);
+        assert!(Asked::Impossible.another_way());
+        assert!(
+            ![Asked::Waits, Asked::Yes, Asked::No]
+                .map(Asked::another_way)
+                .contains(&true)
+        );
     }
 
     #[test]

@@ -475,9 +475,10 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
 - On macOS, the main window and detached chats share a WebKit profile. An explicit `SAVRION_DATA` folder on macOS 14 or later gets a separate profile based on the folder path and creation time. The ordinary profile stays unchanged. The Dock can restore a hidden or minimized main window even if a detached chat is visible. This also works without a tray icon. The application menu and Command-Q use the same busy-agent prompt as Quit in the tray. A second quit request waits for the current decision. Dock Quit goes through the runtime’s final exit notification, where Savrion saves open chat positions before cleanup. Command activates app shortcuts while Control stays available to the terminal. Links open in the system browser.
 - On macOS and Linux, the engine and window check the same private folder (`~/.savrion` or `SAVRION_DATA`) before using the local socket. Linux can start in the tray at sign-in through a user-selected XDG autostart entry. Tests redirect startup to the temporary profile.
 - Each terminal starts in the task’s working folder when the user requests it. It runs with the user’s permissions. Savrion keeps the terminal output separate from the chat. The terminal does not provide an isolated environment. On macOS and Linux, `pty_unix.rs` opens a pseudo-terminal. It checks system copies of bash, zsh or sh under /bin and /usr/bin. The task’s PATH cannot select the shell.
-  - `term.open { task, cols, rows }` replies `Term { term: TermInfo }`. More than one per task is fine. All terminals are
+  - `term.open { task, cols, rows, runs }` replies `Term { term: TermInfo }`. More than one per task is fine. All terminals are
     in `World::terms` and come as `Change::Term`, so a new window finds them again: show them, and attach when one is on
-    the screen. On Windows the shell is PowerShell 7, else Windows PowerShell, else cmd.
+    the screen. On Windows the shell is PowerShell 7, else Windows PowerShell, else cmd. With `runs`, for a command of the
+    project that the window types first, it's cmd, where checks run too.
   - `term.attach { term }` replies `TermText { at, data }`: the last output, up to about 1 MB. **Clear the view and write it.** Your place is
     then `at` plus the length of `data`, counted in bytes of UTF-8 (`new TextEncoder().encode(data).length`). Then
     `Change::TermOutput { term, at, data }` comes to this window. If its `at` is your place, write it. If `at` is later,
