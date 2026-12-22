@@ -64,6 +64,15 @@ await withEdge(async (p) => {
     await p.run(() => document.querySelector('[data-chat]').scrollTo(0, 1e9)); await until(p, `document.querySelectorAll('.vz-no').length === 2`, 'both')
     assert.deepEqual(await p.run(`[...document.querySelectorAll('.vz-no > p')].map((x) => x.innerText)`), ['This chart can’t be drawn: it doesn’t have a number for each name, so here is its code.', 'This visual can’t be shown: it needs a script, and Savrion doesn’t run scripts from answers, so here is its code.']); await shot('broken-dark')
   })
+  await part('one that breaks is its code, and the chat around it stays', async () => {
+    // Something no test thought of: what reads a visual and what draws a chart break.
+    await p.run(() => { const read = DOMParser.prototype.parseFromString, log = Math.log10; window.whole = () => { DOMParser.prototype.parseFromString = read; Math.log10 = log }; DOMParser.prototype.parseFromString = Math.log10 = () => { throw new RangeError('Broken on purpose') } })
+    await p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), 'Both break:\n\n```visual\n<p>One</p>\n```\n\n```chart\n{"type":"bar","labels":["a"],"values":[1]}\n```\n\nThe end of it.')
+    const last = `[...document.querySelectorAll('[data-chat] .say')].at(-1)`; await until(p, `${last}?.innerText.startsWith('Both break') && ${last}.querySelectorAll('.vz-no .codebox').length === 2`, 'both as code')
+    assert.deepEqual(await p.run(`[...${last}.querySelectorAll('.vz-no > p')].map((x) => x.innerText)`), ['This visual can’t be shown: something in it went wrong, so here is its code.', 'This chart can’t be drawn: something in it went wrong, so here is its code.'])
+    assert.match(await text(last), /^Both break:.*The end of it\.$/); assert.ok(await p.run(`!!document.querySelector('.box textarea')`)); await p.run('whole()')
+    const all = p.errors.splice(0); assert.ok(all.every((e) => /Broken on purpose/.test(e)), all.join('\n'))
+  })
   await part('while an answer is written nothing jumps', async () => {
     const chart = '```chart\n' + JSON.stringify({ type: 'bar', title: 'Live', labels: ['a', 'b', 'c'], values: [1, 2, 3] }, null, 2) + '\n```', draw = '```svg\n<svg width="400" height="200"><title>Live drawing</title><rect width="400" height="200" fill="#46a"/></svg>\n```'
     await p.run(() => { document.querySelector('[data-chat]').scrollTo(0, 1e9); window.seen = []; const go = () => { const s = [...document.querySelectorAll('[data-chat] .say')].at(-1); if (s?.innerText.startsWith('Now live')) window.seen.push({ h: s.querySelector('.md').offsetHeight, y: [...s.querySelectorAll('[data-drawn], .codebox')].map((x) => x.offsetHeight), code: !!s.querySelector('.codebox') }); window.raf = requestAnimationFrame(go) }; go() })

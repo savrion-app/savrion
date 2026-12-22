@@ -22,13 +22,19 @@ const NAMES = /^(class|id|style|title|lang|dir|role|aria-[a-z]+|data-[a-z\d-]+|a
 /// What an SVG element can have, besides `on…` and what goes somewhere.
 const NOT_SVG = /^on|^(target|ping|download|action|formaction|srcset|srcdoc|nonce|autofocus|xml:base)$/i
 const PICTURE = /^data:image\/(png|jpe?g|gif|webp|avif);base64,[a-z\d+/=\s]*$/i
+export const isPicture = (v: string) => PICTURE.test(v)
+export const answersMouse = (css: string) => /:(hover|checked|focus|active)\b/.test(css)
+/// Whether it goes with the colours of the app: it names one of them, or none at all. A pattern with two runs of spaces next to each
+/// other tries every way to part them, so in these a quote stands between them or there is one run (test/visual-hostile.mjs).
+export const ownColours = (t: string, svg: boolean) => /currentcolor|light-dark\(|prefers-color-scheme/i.test(t) || (/var\(--(text|muted|line|surface|accent)\)/.test(t) && !/--(text|muted|line|surface|accent)\s*:/.test(t)) ||
+  (!svg && !/#[\da-f]{3,8}\b|\b(rgb|hsl|oklch|oklab|lab|lch)a?\(|\b(color|background|fill|stroke)(-color)?\s*[:=]\s*(["']\s*)?[a-z]/i.test(t))
 const SVG_NS = 'http://www.w3.org/2000/svg', HTML_NS = 'http://www.w3.org/1999/xhtml'
 
 const known = (e: Element) => (e.namespaceURI === SVG_NS ? SVG : e.namespaceURI === HTML_NS ? HTML : null)?.has(e.localName) ?? false
 function fits(e: Element, a: Attr): boolean {
   const n = a.name.toLowerCase(), v = a.value.trim()
-  if (n === 'href' || n === 'xlink:href') return e.namespaceURI === SVG_NS && (v.startsWith('#') || (e.localName === 'image' && PICTURE.test(v)))
-  if (n === 'src') return e.localName === 'img' && PICTURE.test(v)
+  if (n === 'href' || n === 'xlink:href') return e.namespaceURI === SVG_NS && (v.startsWith('#') || (e.localName === 'image' && isPicture(v)))
+  if (n === 'src') return e.localName === 'img' && isPicture(v)
   if (n === 'type' && e.localName === 'input') return /^(checkbox|radio|range)$/i.test(v)
   return e.namespaceURI === SVG_NS ? !NOT_SVG.test(n) && !/^\s*(javascript|https?):/i.test(v) : NAMES.test(n)
 }
@@ -37,26 +43,29 @@ const isField = (e: Element) => e.localName === 'input' && !/^(checkbox|radio|ra
 const allOf = (d: Document) => [...d.documentElement.querySelectorAll('*')]
 
 /// More than this isn't a small visual. One `use` can stand for thousands of shapes, so what it draws is counted, not what is written.
-const LETTERS = 300_000, ELEMENTS = 5000, DRAWN = 20_000
-function drawn(d: Document): number {
-  const had = new Map<Element, number>(), cost = (e: Element): number => {
-    const was = had.get(e)
-    if (was !== undefined) return was
-    // A circle draws nothing the second time round.
-    had.set(e, 0)
-    let n = 1
-    for (const c of e.children) n += cost(c)
+/// Deeper than DEEP isn't one either: a browser stops nesting elements at 512, but a chain of `use` can be as long as its text.
+const LETTERS = 300_000, ELEMENTS = 5000, DRAWN = 20_000, DEEP = 600
+/// Without a function that calls itself: a long chain would break it, and with it the whole chat.
+export function tooMuch(d: Pick<Document, 'documentElement' | 'getElementById'>): boolean {
+  type At = { e: Element; to: Element[]; i: number; n: number; deep: number }
+  const had = new Map<Element, { n: number; deep: number }>(), at: At[] = [], NONE = { n: 0, deep: 0 }
+  const enter = (e: Element) => {
+    const to = [...e.children]
     for (const a of e.attributes) for (const m of a.value.matchAll(/^#(.+)$|url\(\s*["']?#([^"')]+)/g)) {
-      if (m[1] && !/href$/.test(a.name)) continue
-      const to = d.getElementById((m[1] ?? m[2]).trim())
-      if (to) n += cost(to)
-      if (n > DRAWN) break
+      const x = m[1] && !/href$/.test(a.name) ? null : d.getElementById((m[1] ?? m[2]).trim())
+      if (x) to.push(x)
     }
-    n = Math.min(n, DRAWN + 1)
-    had.set(e, n)
-    return n
+    // A circle draws nothing the second time round.
+    had.set(e, NONE); at.push({ e, to, i: 0, n: 1, deep: 1 })
   }
-  return cost(d.documentElement)
+  enter(d.documentElement)
+  while (at.length) {
+    const now = at.at(-1)!, next = now.to[now.i]
+    if (next && !had.has(next)) { if (at.length >= DEEP) return true; enter(next); continue }
+    if (next) { const x = had.get(next)!; now.i++; now.n += x.n; now.deep = Math.max(now.deep, x.deep + 1); if (now.n > DRAWN || now.deep > DEEP) return true; continue }
+    had.set(now.e, { n: now.n, deep: now.deep }); at.pop()
+  }
+  return false
 }
 
 /// `moves`: something in it answers to the mouse, so the frame has to get it. `own`: it goes with the colours of the app.
@@ -66,7 +75,7 @@ export function ready(text: string): Ready | { why: string } {
   if (text.length > LETTERS) return NOT('it’s too large')
   // Read apart from the page: nothing in it runs or is fetched.
   const parse = (s: string) => new DOMParser().parseFromString(s, 'text/html'), d = parse(text.replace(/^\s*<\?xml[^>]*>/i, '')), all = allOf(d)
-  if (all.length > ELEMENTS || drawn(d) > DRAWN) return NOT('it’s too large')
+  if (all.length > ELEMENTS || tooMuch(d)) return NOT('it’s too large')
   if (all.some((e) => e.localName === 'script' || e.getAttributeNames().some((n) => /^on/i.test(n)))) return NOT('it needs a script, and Savrion doesn’t run scripts from answers')
   const title = (d.querySelector('title')?.textContent ?? d.querySelector('svg')?.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
   let css = ''
@@ -92,9 +101,9 @@ export function ready(text: string): Ready | { why: string } {
   if (!again.body.textContent!.trim() && !again.querySelector('svg :not(defs, title, desc), img, meter, progress, hr') && !css) return NOT('there is nothing in it')
   const written = css + body, svg = isSvg(body) && again.body.children.length === 1
   return {
-    body, css, title, svg, moves: /:(hover|checked|focus|active)\b/.test(css) || !!again.querySelector('details, input, [title], svg title') || !svg,
+    body, css, title, svg, moves: answersMouse(css) || !!again.querySelector('details, input, [title], svg title') || !svg,
     // Colours that were picked without looking at the app are picked for paper. Those stand on white, or dark words would be gone in the dark.
-    own: /currentcolor|light-dark\(|prefers-color-scheme/i.test(written) || (/var\(--(text|muted|line|surface|accent)\)/.test(written) && !/--(text|muted|line|surface|accent)\s*:/.test(written)) || (!svg && !/#[\da-f]{3,8}\b|\b(rgb|hsl|oklch|oklab|lab|lch)a?\(|\b(color|background|fill|stroke)(-color)?\s*[:=]\s*["']?\s*[a-z]/i.test(written)),
+    own: ownColours(written, svg),
   }
 }
 
