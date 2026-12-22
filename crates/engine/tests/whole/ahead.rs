@@ -197,11 +197,13 @@ async fn an_agent_that_ends_at_once_is_not_started_without_an_end() {
         };
         let before = usize::from(!new);
         w.state(&task, TaskState::Failed).await;
-        let kind = w.task(&task).problem.as_ref().map(|p| p.kind);
-        assert_eq!(kind, Some(ProblemKind::AgentCrashed));
+        let problem = w.task(&task).problem.clone().unwrap();
+        assert_eq!(problem.kind, ProblemKind::AgentCrashed);
         let tried = seen(&p);
         // One can get the message just before it ends, and that one says so at once.
+        let gave_up = problem.text.contains("stopped 3 times");
         assert!(tried.0 > before && tried.0 <= before + 3, "{tried:?}");
+        assert!(!gave_up || tried.0 == before + 3, "{tried:?}, {problem:?}");
         sleep(Duration::from_millis(1500)).await;
         assert_eq!(seen(&p), tried, "nothing starts by itself anymore");
 
@@ -215,7 +217,7 @@ async fn an_agent_that_ends_at_once_is_not_started_without_an_end() {
         })
         .await;
         assert_eq!(seen(&p).0, tried.0 + 1);
-        if w.task(&task).problem.is_none() && tried.0 == before + 3 {
+        if gave_up {
             let text = if new { "fix it" } else { "append src/cart.js" };
             let sent = w.events.iter().filter(
                 |e| matches!(&e.body, Body::User { text: t, .. } if e.task == task && t == text),

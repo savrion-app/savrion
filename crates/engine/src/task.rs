@@ -634,6 +634,7 @@ impl Worker {
             let away = self.away_at();
             let net = self.net_at();
             let timers = [alarm, hold, removal, moves, goes, away, net];
+            let heard_all = self.end_waits();
             // Each task that was used would otherwise keep its worker, and with it all it knows, until the engine ends.
             if timers.iter().all(Option::is_none)
                 && self.can_end()
@@ -649,7 +650,8 @@ impl Worker {
                 },
                 done = finish(&mut self.job) => if self.done(done) { return },
                 // Also during a Git job, so that what the agent said is saved at once. A kill would lose it.
-                out = hear(&mut self.agent) => self.hear(out),
+                // Not one whose end already waits for that job: it would say so again without a pause.
+                out = hear(&mut self.agent), if !heard_all => self.hear(out),
                 _ = until(alarm) => self.ring(),
                 // A message that was held back may go now: `next` sends it.
                 _ = until(hold) => {}
@@ -2054,6 +2056,12 @@ impl Worker {
         };
         // None of them got the message, so it stays: Try again sends it.
         self.fail_with(p, false);
+    }
+
+    /// The agent ended during a Git job, and that is handled after it. Nothing comes from it anymore.
+    fn end_waits(&self) -> bool {
+        let ended = |o: &Out| matches!(o, Out::Gone { .. });
+        self.deferred.iter().any(ended)
     }
 
     /// What can only go on once the Git job is done: it starts a job itself, or it ends the turn.
@@ -4784,6 +4792,33 @@ mod tests {
         assert!(events.iter().any(|e| matches!(&e.body,
             Body::Unsent { text: returned, .. } if returned == text
         )));
+    }
+
+    /// It was heard again and again until the job was done, and each time counted as another agent that ended.
+    #[tokio::test]
+    async fn an_agent_that_ends_during_a_job_is_heard_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, _orders, says) = worker(tmp.path());
+        w.extra.start.clear();
+        w.task.state = TaskState::Starting;
+        let q = message("fix the date".into(), vec![], When::AfterStep).unwrap();
+        w.auto.insert(q.id.clone());
+        w.task.queue.push(q);
+        says.send(Out::Gone { problem: None }).unwrap();
+        drop(says);
+        w.job = Some(tokio::spawn(std::future::pending()));
+        for _ in 0..5 {
+            if !w.end_waits() {
+                let out = hear(&mut w.agent).await;
+                w.hear(out);
+            }
+        }
+        assert_eq!(w.deferred.len(), 1);
+        w.job.take().unwrap().abort();
+        let out = w.deferred.pop_front().unwrap();
+        w.hear(out);
+        assert_eq!((w.early_ends, w.task.state), (1, TaskState::Starting));
+        assert!(w.agent.is_none() && !w.end_waits());
     }
 
     #[tokio::test]
