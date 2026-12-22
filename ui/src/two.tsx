@@ -8,6 +8,7 @@ import { scheduledVersion } from './schedule-loader'
 import { agentName, elsewhere, keep, modelLabel, useWorld, world } from './store'
 import type { Call, Project, WorksIn } from './types'
 import { fits, go, say } from './ui'
+import { atBranch, setBegins } from './works'
 
 /// Asking two agents at once: the same message starts two ordinary tasks, one for each, that open side by side.
 /// The engine has no compare of its own yet, so nothing here is more than two tasks.
@@ -27,13 +28,13 @@ export function TwoLine({ first, also, project, works, drop }: { first: Choice; 
 
 /// Starts both. What one of them can't, it says by itself; the other goes on. Gives true when at least one started.
 /// `here`: you're still on the page you sent it from. Otherwise both wait in the sidebar, and you stay where you went.
-export async function startTwo(args: First, also: Also & { account: string | null }, hold: Hold | null | undefined, here: () => boolean): Promise<boolean> {
+export async function startTwo(said: First, also: Also & { account: string | null }, hold: Hold | null | undefined, here: () => boolean): Promise<boolean> {
   if (hold || scheduledVersion() !== null) { say('A message for later starts one task. Remove the second agent in the model menu first'); return false }
-  const { subagent_model: _, ...rest } = args
+  const args = atBranch(said), { subagent_model: _, ...rest } = args
   const [x, y] = await Promise.all([tell({ cmd: 'task.start', args }), tell({ cmd: 'task.start', args: { ...rest, ...also } })])
   const ids = [x, y].flatMap((r) => (r?.is === 'task' ? [(world.tasks.has(r.task.id) || world.tasks.set(r.task.id, r.task), r.task.id)] : []))
   if (!ids.length) return false
-  keep.set('project', args.project)
+  keep.set('project', args.project); setBegins(args.project, null)
   if (!here() || elsewhere(ids[0])) { say(ids[1] ? 'Both started. They’re in the sidebar' : 'It started. It’s in the sidebar'); return true }
   go({ at: 'chat', task: ids[0] })
   // Next to each other when there is room. In a narrow window the other one waits in the sidebar.

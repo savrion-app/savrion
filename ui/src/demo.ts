@@ -5,6 +5,7 @@ import { allowedDemo, awayCalls, awayDemo } from './demo-allowed'
 import { computerDemo } from './demo-computer'
 import { clashDemo } from './demo-clash'
 import { standsDemo } from './demo-stands'
+import { branchesDemo } from './demo-branches'
 import { runsDemo } from './demo-runs'
 import { updatesOf } from './demo-updates'
 import { demoSounds } from './demo-sounds'
@@ -502,7 +503,7 @@ async function answer(r: Request): Promise<Reply> {
   // ?refuseonce: only the first message that is sent is refused.
   if (on('refuseonce') && !restarted && r.cmd === 'task.send') { restarted = true; await wait(300); no('other', 'The disk is full, so this couldn’t be saved') }
   if (on('refuse') && (r.cmd === 'task.send' || r.cmd === 'queue.promote' || r.cmd === 'task.set' || r.cmd === 'task.start' || r.cmd === 'task.schedule' || r.cmd === 'queue.approve')) { await wait(600); no('other', 'The disk is full, so this couldn’t be saved') }
-  const auto = await computerOf(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? standsOf.answer(r, t) ?? runsOf.answer(r, t) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
+  const auto = await computerOf(r) ?? await accountsOf.answer(r, t) ?? await autosOf.answer(r) ?? subsOf.answer(r, t) ?? setupOf.answer(r, t) ?? clashOf.answer(r, t) ?? standsOf.answer(r, t) ?? await branchesOf.answer(r) ?? runsOf.answer(r, t) ?? await backOf.answer(r, t) ?? await githubOf.answer(r, t) ?? await chatsOf.answer(r, t) ?? await plugsOf(r); if (auto) return auto
   switch (r.cmd) {
     case 'hello': case 'engine.stop': return done
     case 'agents.check': return { is: 'agents', agents }
@@ -547,7 +548,7 @@ async function answer(r: Request): Promise<Reply> {
       if (r.cmd === 'task.schedule' && !(r.args.at > Date.now())) no('other', 'Choose a time in the future or select Don’t wait.')
       const queue: Task['queue'] = r.cmd === 'task.schedule' ? [{ id: id('u'), text: r.args.text, files: r.args.files, when: 'when_done', schedule: { at: r.args.at, review: !on('automaticSchedule'), revision: id('revision'), after_plan: r.args.setting === 'plan_first' ? r.args.after_plan ?? 'on_its_own' : null } }] : []
       const p = world.projects.find((x) => x.id === r.args.project) ?? null, words = r.args.text.split(/\s+/).slice(0, 6).join(' ')
-      const n = task(p, words || 'New task', r.args.agent, { model: r.args.model, effort: r.args.effort, account: r.args.account ?? '', setting: r.args.setting as Setting, queue, state: queue.length ? 'answered' : 'starting', subagent_model: r.args.subagent_model, ...(r.args.send && { send: r.args.send }), ...folderOf.begins(r.args.project, r.args.works) }); if (r.args.after_plan) afters.set(n.id, r.args.after_plan); if (!queue.length) void setupOf.begins(n, r.args.text, r.args.files, () => void play(n, r.args.text, r.args.files))
+      const n = task(p, words || 'New task', r.args.agent, { model: r.args.model, effort: r.args.effort, account: r.args.account ?? '', setting: r.args.setting as Setting, queue, state: queue.length ? 'answered' : 'starting', subagent_model: r.args.subagent_model, ...(r.args.send && { send: r.args.send }), ...folderOf.begins(r.args.project, r.args.works), ...(r.args.from && r.args.from.name !== p?.base && { from: r.args.from.name }) }); if (r.args.after_plan) afters.set(n.id, r.args.after_plan); if (!queue.length) void setupOf.begins(n, r.args.text, r.args.files, () => void play(n, r.args.text, r.args.files))
       return { is: 'task', task: copyTask(n) }
     }
     case 'queue.promote': case 'task.send': {
@@ -724,6 +725,7 @@ function week(at: string, crossed: boolean) {
 /// Tasks in your own folder, and chats without one.
 const clashOf = clashDemo({ on, world, set, ev, wait, says, me, send: (...c) => changes(...c), no: (kind, text, detail) => { throw problem(kind, text, detail ?? null) } })
 const standsOf = standsDemo({ on, world, set, wait, no: (kind, text) => { throw problem(kind, text, null) } })
+const branchesOf = branchesDemo({ on, world, set, wait, no: (kind, text) => { throw problem(kind, text, null) } })
 const accountsOf = accountsDemo({ on, wait, long, changes, world, agents, id, set, no: (text) => { throw problem('other', text, null) } }); world.caps = accountsOf.caps()
 const plugsOf = plugsDemo({ brought: accountsOf.brought, on, wait, long, changes, world, no: (text) => { throw problem('other', text, null) } })
 const backOf = backDemo({ on, events, files, tasks: () => world.tasks, wait, id, ev: (t, b) => void ev(t, b), set, put, add: (t) => { world.tasks.push(t); changes({ is: 'task', task: copyTask(t) }) }, stop: (t) => { const run = runs.get(t.id); if (run) run.stop = true } })

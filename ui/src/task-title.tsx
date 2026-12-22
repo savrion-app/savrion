@@ -8,6 +8,7 @@ import { renames } from './tasks'
 import { taskItems } from './task-menu'
 import { keyOf, useSettings } from './theme'
 import type { FileChange, Problem, Task } from './types'
+import { baseOf } from './works'
 import { act, medium, nextTask, openTab, say, togglePanel, useCol, useLayer, useUi, view, waitingTasks } from './ui'
 import { Place } from './where'
 import { branchLine } from './stands'
@@ -53,7 +54,7 @@ function Branch({ t }: { t: Task }) {
   // Only a task in your own folder reads its chat, for the hint of the last commit, and only again when events came.
   const chat = chatOf(t), ev = chat.events; useSignal(t.works === 'folder' ? chat.signal : still)
   const last = useMemo(() => { const c = t.works === 'folder' && !t.head ? ev.findLast((e) => e.type === 'commit.done') : undefined; return c?.type === 'commit.done' ? c.data.branch : null }, [t.works, t.head, ev, ev.length])
-  const b = branchLine(t, world.projects.get(t.project)?.base ?? null, last)
+  const b = branchLine(t, baseOf(t), last)
   return b && <span className="branch" title={shownName(b.title)} data-branch={b.name ?? undefined} data-known={b.known ? undefined : 'no'}><Icon n={b.icon} z={12} />{b.lead && <span className={b.name ? 'branch-c' : 'branch-u'}>{b.lead}</span>}{b.name && <bdi>{shownName(b.name)}</bdi>}</span>
 }
 /// Asks the engine to look again where this task stands: when its chat opens, and when the window comes to the front. The answer

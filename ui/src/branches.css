@@ -1,0 +1,12 @@
+/* The branches of a project (branches.tsx): a field to find or name one, and the list under it. Tokens only, no frames. */
+.menu.br { display: flex; flex-direction: column; width: 340rem; max-width: calc(100vw - 16px); max-height: min(420rem, calc(100vh - 16px)); overflow: hidden }
+.menu.br > * { flex: none } .menu.br > .br-l { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+.br-f.model-f { gap: var(--sp-2); min-height: 30rem; margin: 0 0 var(--sp-1); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--rd-1); background: var(--h) } .br-f input { font-size: var(--fs-2) } .br-f .i { flex: none }
+.br-h { padding: var(--sp-2) 10px var(--sp-1); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
+.br .mi b { unicode-bidi: isolate } .br .mi[aria-disabled] { color: var(--d) } .br .mi.near { background: var(--h) }
+.br-l:has(.mi:focus) .mi.near:not(:focus) { background: none }
+.br-n { padding: var(--sp-2) 10px; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
+.br-p { display: flex; gap: var(--sp-2); padding: var(--sp-2) 10px; color: var(--s); overflow-wrap: anywhere; text-wrap: pretty; user-select: text } .br-p > .i { flex: none; margin-top: 3px; color: var(--amf) } .br-p > div { min-width: 0 } .br-p .b { margin: var(--sp-1) 0 0 calc(-1 * var(--sp-2)); max-width: 100% } .br-p .b > span { overflow: hidden; text-overflow: ellipsis }
+.br hr { flex: none }
+/* On the line under a box the name gives way before anything around it does. */
+.br-k { min-width: 0 } .br-k .pick { min-width: 0 } .br-k .pick > span { min-width: 0; max-width: 220rem } .br-k .pick > .i { flex: none } .br-k bdi { overflow: hidden; text-overflow: ellipsis }

@@ -1342,3 +1342,22 @@ test('a sign that only just began never shows, and no other sign is ever lost', 
   assert.notEqual(md.readLive('Look at `src/ca').at(-1).raw, md.blocks('Look at `src/ca').at(-1).raw); assert.equal(signs(md.readLive('Look at `src/ca`')), 'Look at `src/ca`')
 })
 test('the test server closes', () => vite.close())
+
+test('a new task begins at the branch you picked, only in its own copy and only once', async () => {
+  const { atBranch, beginsAt, setBegins, baseOf } = await load('works.ts'), { world } = store
+  world.projects.set('b1', { id: 'b1', name: 'shop', folder: 'C:\\Work\\shop', base: 'main', works: 'copy' })
+  world.projects.set('b2', { id: 'b2', name: 'notes', folder: 'C:\\Work\\notes', base: null, works: 'folder' })
+  try {
+    const a = (more = {}) => ({ project: 'b1', text: 'x', ...more })
+    assert.equal('from' in atBranch(a({ works: 'copy' })), false, 'without a choice nothing about a branch is sent')
+    const odd = { name: '-f 🚀', remote: 'origin' }
+    setBegins('b1', odd)
+    assert.deepEqual(atBranch(a({ works: 'copy' })).from, odd)
+    assert.deepEqual(atBranch(a()).from, odd, 'without a place it works where the project’s last one did')
+    assert.equal('from' in atBranch(a({ works: 'folder' })), false, 'a task in the folder has no say in it'); assert.equal(beginsAt('b1', 'folder'), undefined)
+    assert.deepEqual(atBranch(a({ works: 'copy', from: { name: 'other' } })).from, { name: 'other' })
+    assert.equal('from' in atBranch({ project: 'b2', text: 'x' }), false)
+    setBegins('b1', null); assert.equal('from' in atBranch(a({ works: 'copy' })), false)
+    assert.deepEqual([baseOf({ project: 'b1' }), baseOf({ project: 'b1', from: 'release' }), baseOf({ project: 'b2', from: 'release' }), baseOf({ project: 'gone' })], ['main', 'release', null, null])
+  } finally { world.projects.delete('b1'); world.projects.delete('b2'); setBegins('b1', null) }
+})

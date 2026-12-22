@@ -7,7 +7,7 @@ import { checkName, Path } from './row-tools'
 import { shown, shownName } from './shown'
 import { agentName, ask, chatOf, useSignal, useWorld, world } from './store'
 import { part } from './part'
-import { direct } from './works'
+import { baseOf, direct } from './works'
 import type { FileChange, PlanParts, Problem, Task } from './types'
 import { calm, go, openTab, openTask, say, scale, showFile } from './ui'
 import { behindLine, mergeLine } from './stands'
@@ -121,7 +121,7 @@ export function DoneWhen({ task, files }: { task: Task; files: boolean }) {
 export function Fits({ task, state }: { task: Task; state: string | null }) {
   useWorld()
   const pair = world.clashes?.find((c) => c.tasks.includes(task.id)), other = pair && world.tasks.get(pair.tasks.find((x) => x !== task.id) ?? '')
-  const base = world.projects.get(task.project)?.base ?? null, g = task.github, pull = g?.pull && !g.merged ? g.pull : null
+  const base = baseOf(task), g = task.github, pull = g?.pull && !g.merged ? g.pull : null
   const lines = [behindLine(task, base), mergeLine(task, base, agentName(task.agent))].filter((x) => x !== null)
   // One fact at rest: a warning if there is one, else the first. The pull request shows too, because you can open it. The others stay for screen readers, and all are in the tooltip.
   const warn = lines.findIndex((x) => x.tone === 'warn'), lead = warn >= 0 ? warn : other ? lines.length : 0, rest = (i: number) => (i === lead ? undefined : 'rest')

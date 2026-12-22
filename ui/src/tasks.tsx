@@ -4,7 +4,7 @@ import { count, signOf } from './kit/kit'
 import { shownText } from './shown'
 import { isEarly, sAny, stoppable, Signal, sTask, sWorld, useSignal, world } from './store'
 import type { Id, Task } from './types'
-import { direct } from './works'
+import { baseOf, direct } from './works'
 import { act, openTask, say, view } from './ui'
 
 /// What you can do with a task, the same from the title, the sidebar, the overview, the search and a right click.
@@ -18,7 +18,7 @@ export function rename(t: Task) {
 }
 
 /// Where a merge goes: the branch, or in a folder without Git the folder itself, by its name.
-export const intoOf = (t: Task) => { const p = world.projects.get(t.project); return t.merge?.into ?? p?.base ?? shownText(p?.name ?? 'your folder') }
+export const intoOf = (t: Task) => { const p = world.projects.get(t.project); return t.merge?.into ?? baseOf(t) ?? shownText(p?.name ?? 'your folder') }
 
 /// After the 10 seconds the engine first checks the copy again, and only then merges.
 /// It doesn't fit on the newest code, so there is nothing to merge yet. The card in the chat says the rest.

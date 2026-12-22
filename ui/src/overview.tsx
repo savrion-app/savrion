@@ -572,7 +572,7 @@ function DayOne() {
           }
           return true
         }} />}
-      {!full && p && <WorksPick works={works ?? p.works ?? 'folder'} set={setWorks} />}
+      {!full && p && <WorksPick works={works ?? p.works ?? 'folder'} set={setWorks} project={p.id} />}
       <RecoveredStarts />
       <h2 className="ov-h ov-first">{able.length ? <span>Ready</span> : <><span>One of these is enough</span><B k="gho" h={26} onClick={() => void tell({ cmd: 'agents.check', args: {} })}>Check again</B></>}</h2>
       {rows.map(([ok, t, s, b], i) => <div key={i} className="ov-set">{ok ? <Mark s="ready" /> : <svg className="i" role="img" aria-label="Not yet" width="14rem" height="14rem" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.4" stroke="var(--chk)" strokeWidth="1.2" /></svg>}<b title={t}>{t}</b><span title={s}>{s}</span>{b}</div>)}

@@ -11,6 +11,8 @@ import { shownName } from './shown'
 import { agentName, busy, type Chat, useSignal, world } from './store'
 import type { Queued, Task } from './types'
 import { say, speak } from './ui'
+import { BranchPick } from './where'
+import { baseOf } from './works'
 
 /// The messages that wait: in order, each with what you can do with it. Two or more are one quiet line above the box, which
 /// opens them in a small popover. The tasks whose waiting messages you opened. They fold again once fewer than two wait.
@@ -122,7 +124,8 @@ function Waiting({ task, q, run, grip, lift, when }: { task: Task; q: Queued; ru
 }
 
 /// The quiet line under the box, each with its icon: the folder, the branch it works on, and how much of the agent's plan is used.
+/// In your own folder the branch is the one that is open there now, and a click opens another one.
 export function Under({ task }: { task: Task }) {
-  const p = world.projects.get(task.project), b = p ? branchLine(task, p.base ?? null) : null, a = world.agents.find((x) => x.kind === task.agent), seen = a && asAccount(a, task.account ?? undefined), u = seen && planNow(seen)
-  return <>{p && <span title={p.folder}><Icon n="folder-git-2" z={14} /><i>{shownName(p.name)}</i></span>}{b?.name && <span title={shownName(b.title)}><Icon n={b.lead === 'copy of' ? 'layers' : 'git-branch'} z={14} /><i>{b.lead === 'copy of' && 'copy of '}<bdi>{shownName(b.name)}</bdi></i></span>}{u && u.state !== 'fresh' && <span title={usageTitle(seen)}><Gauge p={u.pct} z={14} /><i>{agentName(task.agent)} {u.state === 'full' ? u.line : `${u.pct}% used`}</i></span>}</>
+  const p = world.projects.get(task.project), own = !!p?.base && task.works === 'folder', b = p && !own ? branchLine(task, baseOf(task)) : null, a = world.agents.find((x) => x.kind === task.agent), seen = a && asAccount(a, task.account ?? undefined), u = seen && planNow(seen)
+  return <>{p && <span title={p.folder}><Icon n="folder-git-2" z={14} /><i>{shownName(p.name)}</i></span>}{own && <BranchPick project={task.project} task={task} />}{b?.name && <span title={shownName(b.title)}><Icon n={b.lead === 'copy of' ? 'layers' : 'git-branch'} z={14} /><i>{b.lead === 'copy of' && 'copy of '}<bdi>{shownName(b.name)}</bdi></i></span>}{u && u.state !== 'fresh' && <span title={usageTitle(seen)}><Gauge p={u.pct} z={14} /><i>{agentName(task.agent)} {u.state === 'full' ? u.line : `${u.pct}% used`}</i></span>}</>
 }
