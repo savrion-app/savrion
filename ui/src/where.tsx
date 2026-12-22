@@ -12,7 +12,8 @@ import './where.css'
 /// Where a new task works, and what stands under an answer that changed files in your own folder.
 
 const Folders = piece(() => import('./where-menu').then(m => m.Folders))
-
+/// Which branch. Nothing for a folder without branches.
+export const BranchPick = piece(() => import('./branches').then(m => m.BranchPick))
 const Spots = piece(() => import('./spot-menu').then(m => m.Spots)), FoldersThere = piece(() => import('./spot-menu').then(m => m.FoldersThere))
 const BrowseThere = piece(() => import('./spot-menu').then(m => m.BrowseThere)), SpotAbout = piece(() => import('./spot-menu').then(m => m.SpotAbout))
 
@@ -44,7 +45,8 @@ export function WorksPick({ works, set, p, agent, once }: { works: WorksIn; set:
   const name = to ? (to.kind === 'cloud' ? 'In the cloud' : `On ${spotName(to)}`) : !p ? 'On this computer' : copy ? 'In its own copy' : 'In the folder itself'
   return <div className="where"><span className="drop down"><Pick lead={<Icon n={to?.kind === 'cloud' ? 'globe' : to || !p ? 'monitor' : copy ? 'layers' : 'folder'} z={14} />} aria-label={`Works ${name[0].toLowerCase()}${name.slice(1)}`} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}>{name}</Pick>
     {on && <Spots agent={agent} copy={p ? copy : undefined} set={set} shut={shut} />}</span>
-    {to ? <small role="status">{there(to, p, agent)}</small> : p && copy && <small>You look at the changes, then merge them.</small>}
+    {to ? <small role="status">{there(to, p, agent)}</small> : p?.base && <BranchPick key={works} project={p.id} begin={copy} copy={once ?? (() => set('copy'))} />}
+    {!to && p && copy && <small>You look at the changes, then merge them.</small>}
     {other && <span className="where-o" role="status"><small title={other.title}><b dir="auto">{other.title}</b> works here too</small><B k="gho" h={26} onClick={() => { once!(); act.focus?.() }}>Use its own copy</B></span>}</div>
 }
 /// Above a chat that runs somewhere else.
@@ -62,7 +64,7 @@ const PlaceLater = piece(() => import('./inplace').then(m => m.Place))
 const BesideLater = piece(() => import('./inplace').then(m => m.Beside))
 /// Read with the other screens, right after the start. The folder menus too: React holds back a piece that
 /// still has to be read for a moment, so the first click on Folder took half a second to open its menu.
-export const inPlace = [DoneLine, PlaceLater, BesideLater, Folders, Spots]
+export const inPlace = [DoneLine, PlaceLater, BesideLater, Folders, Spots, BranchPick]
 export const Beside = ({ task }: { task: Task }) => (task.beside?.length ? <BesideLater task={task} /> : null)
 export function Place({ task }: { task: Task }) {
   const p = world.projects.get(task.project)

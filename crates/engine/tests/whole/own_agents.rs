@@ -218,6 +218,7 @@ fn call(project: &Project, agent: AgentKind, text: &str, setting: Setting, works
                 after_plan,
                 account: None,
                 send: None,
+                from: None,
             }
         }
         _ => unreachable!(),

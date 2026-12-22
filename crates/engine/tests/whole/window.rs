@@ -532,6 +532,7 @@ pub fn start_call(project: &Project, text: &str, setting: Setting) -> Call {
         works: Some(WorksIn::Copy),
         after_plan: None,
         send: None,
+        from: None,
         account: None,
     }
 }

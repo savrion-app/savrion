@@ -441,6 +441,7 @@ fn task_of(
         behind: None,
         send: None,
         spot: None,
+        from: None,
     }
 }
 

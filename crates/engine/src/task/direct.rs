@@ -34,12 +34,7 @@ impl Worker {
     pub(super) fn project(&self) -> Result<Option<Project>, Problem> {
         match self.task.works {
             WorksIn::Alone => Ok(None),
-            _ => self
-                .e
-                .hub
-                .project(&self.task.project)
-                .map(Some)
-                .ok_or_else(gone),
+            _ => self.e.project_of(&self.task).map(Some).ok_or_else(gone),
         }
     }
 

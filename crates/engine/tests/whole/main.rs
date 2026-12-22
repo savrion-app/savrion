@@ -10,6 +10,7 @@ mod autos;
 mod awake;
 mod away;
 mod back;
+mod branches;
 mod calls;
 mod caps;
 mod chats;
@@ -900,6 +901,7 @@ async fn privacy_an_unsaved_task_does_not_claim_a_draft_attachment() {
         after_plan: None,
         account: None,
         send: None,
+        from: None,
     };
     let list = std::fs::File::open(p.data().join("list.jsonl")).unwrap();
     list.lock().unwrap();
@@ -945,6 +947,7 @@ async fn the_send_id_comes_back_with_the_task() {
         after_plan: None,
         account: Some(String::new()),
         send: Some("send-later".into()),
+        from: None,
     };
     let Ok(Reply::Task { task: held }) = w.ask(call).await else {
         panic!()

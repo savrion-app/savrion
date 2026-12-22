@@ -9,6 +9,7 @@ import { spots } from './spots'
 import { agentName, elsewhere, keep, modelLabel, useWorld, world } from './store'
 import type { Call, Problem, Project, WorksIn } from './types'
 import { fits, go, say } from './ui'
+import { atBranch, setBegins } from './works'
 
 /// Asking two agents at once: the same message starts two ordinary tasks, one for each, that open side by side.
 /// The engine has no compare of its own yet, so nothing here is more than two tasks.
@@ -29,16 +30,16 @@ export function TwoLine({ first, also, project, works, drop }: { first: Choice; 
 /// Starts both. What one of them can't, it says by itself; the other goes on. Gives true when at least one started.
 /// 'unsure': no answer came, because Savrion restarted, so both may have started all the same. `args.send` is the number of the first.
 /// `here`: you're still on the page you sent it from. Otherwise both wait in the sidebar, and you stay where you went.
-export async function startTwo(args: First, also: Also & { account: string | null }, hold: Hold | null | undefined, here: () => boolean): Promise<boolean | 'unsure'> {
+export async function startTwo(said: First, also: Also & { account: string | null }, hold: Hold | null | undefined, here: () => boolean): Promise<boolean | 'unsure'> {
   if (hold || scheduledVersion() !== null) { say('A message for later starts one task. Remove the second agent in the model menu first'); return false }
   if (spots.to) { say('Two agents at once only works on this computer. Remove the second one in the model menu, or choose this computer under the box'); return false }
-  const { subagent_model: _, ...rest } = args
+  const args = atBranch(said), { subagent_model: _, ...rest } = args
   // Each has a number of its own, so that a start the engine kept is found again.
   const lost: Also[] = [], start = (a: First, who: Also) => tell({ cmd: 'task.start', args: { ...a, send: a.send ?? crypto.randomUUID() } }, undefined, (p: Problem) => { if (unanswered(p)) lost.push(who); else say(p.text, { bad: true }) })
   const [x, y] = await Promise.all([start(args, { agent: args.agent, model: args.model, effort: args.effort }), start({ ...rest, ...also, send: undefined }, also)])
   const ids = [x, y].flatMap((r) => (r?.is === 'task' ? [(world.tasks.has(r.task.id) || world.tasks.set(r.task.id, r.task), r.task.id)] : []))
   if (!ids.length) { if (lost.length) say('Savrion restarted while it started these. Your message is kept under New task, so it isn’t sent twice'); return lost.length ? 'unsure' : false }
-  keep.set('project', args.project)
+  keep.set('project', args.project); setBegins(args.project, null)
   // One started and the other gave no answer: it may be there too, so it isn't sent again by itself.
   if (lost.length) say(`Savrion restarted while ${named(lost[0])} started. Look in the sidebar before you ask it again`)
   if (!here() || elsewhere(ids[0])) { if (!lost.length) say(ids[1] ? 'Both started. They’re in the sidebar' : 'It started. It’s in the sidebar'); return true }

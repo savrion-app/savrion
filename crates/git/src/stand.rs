@@ -3,7 +3,7 @@
 //! asked again and again while the window is open.
 
 use crate::{Git, plain_path};
-use protocol::{Head, Id, Problem, Project};
+use protocol::{Head, Id, Problem, ProblemKind, Project};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -18,15 +18,12 @@ impl Git {
             return Ok(None);
         }
         let top = plain_path(Path::new(&project.folder))?;
-        let named = self.git.user(&top).args(["symbolic-ref", "-q", "--short", "HEAD"]).run()?;
-        match named.code {
-            0 => {
-                let branch = String::from_utf8_lossy(&named.out).trim().to_string();
-                return Ok(Some(Head { branch: Some(branch).filter(|b| !b.is_empty()), commit: None }));
-            }
+        match self.open_ref(&top) {
+            Ok(Some(branch)) => return Ok(Some(Head { branch: Some(branch), commit: None })),
             // Not a branch: a commit.
-            1 => {}
-            _ => return Ok(None),
+            Ok(None) => {}
+            Err(p) if p.kind == ProblemKind::GitMissing => return Err(p),
+            Err(_) => return Ok(None),
         }
         let at = self.git.user(&top).args(["rev-parse", "-q", "--verify", "--short", "HEAD"]).run()?;
         let commit = String::from_utf8_lossy(&at.out).trim().to_string();

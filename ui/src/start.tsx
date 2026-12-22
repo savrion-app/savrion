@@ -18,13 +18,14 @@ import { act, another, go, isLight, navigationRequest, say, screens, useUi, useV
 import { accountOf, asAccount, type PickAccount } from './accounts'
 import type { AgentInfo, AgentKind, Id, Project, Setting, WorksIn } from './types'
 import { FolderPick, WorksPick } from './where'
-import { setUsual, usually } from './works'
+import { atBranch, beginsAt, setBegins, setUsual, usually } from './works'
 import { spotCall, spots } from './spots'
 
 /// The start screen and Overview share the same draft, including its time. Undefined: no answer came, because Savrion
 /// restarted. The task may have started all the same, so the message is kept aside as after a crash.
-export async function startMessage(args: Extract<Call, { cmd: 'task.start' }>['args'], hold?: Hold | null) {
+export async function startMessage(said: Extract<Call, { cmd: 'task.start' }>['args'], hold?: Hold | null) {
   let lost = false
+  const args = atBranch(said)
   const own = (p: Problem) => { if (unanswered(p)) lost = true; else say(p.text, { bad: true }) }
   const r = await (async () => {
     if (spots.to && (hold || scheduledVersion() !== null)) { say('A message for later can only start on this computer. Choose this computer under the box, or send it now', { bad: true }); return null }
@@ -36,6 +37,7 @@ export async function startMessage(args: Extract<Call, { cmd: 'task.start' }>['a
     return null
   })()
   if (lost) say('Savrion restarted while it started this. Your message is kept under New task, so it isn’t sent twice')
+  if (r?.is === 'task') setBegins(args.project, null)
   return lost ? undefined : r
 }
 
@@ -234,9 +236,9 @@ function StartForm({ reset }: { reset: () => void }) {
           send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
             // At the first start it becomes a chat at once, which goes by itself when its agent is ready (early.tsx).
-            if (intro && bad && !unavailable && !hold && !also) {
+            if (intro && bad && !unavailable && !hold && !also && !spots.to) {
               const { wait } = await import('./early')
-              return wait({ text, files, helper, send: send!, project: p?.id ?? '', works: how, after: afterPlan(mine.setting), ...now, account })
+              return wait({ text, files, helper, send: send!, project: p?.id ?? '', works: how, from: beginsAt(p?.id, how), after: afterPlan(mine.setting), ...now, account })
             }
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
             if (also) {

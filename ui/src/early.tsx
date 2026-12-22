@@ -9,7 +9,7 @@ import { helperModels } from './helper-model'
 import { AgentLogo, B } from './kit/kit'
 import { Starting } from './start'
 import { agentName, agentPrefs, ask, chatOf, early, hears, isEarly, keep, modelOf, sAny, seen, Signal, startEffort, sTask, sWorld, useSignal, world } from './store'
-import type { AgentKind, Call, Effort, Id, Problem, Reply, Setting, Task, WorksIn } from './types'
+import type { AgentKind, BranchRef, Call, Effort, Id, Problem, Reply, Setting, Task, WorksIn } from './types'
 import { act, became, go, openTask, reopen, say, screens, view } from './ui'
 
 /// A first message that was sent before its agent was ready. It's a chat at once: it has its row and its title, you can leave it and come
@@ -20,7 +20,7 @@ type Wait = {
   /// `~` and a number of its own, so that nothing takes it for a task of the engine. `send`: how the engine knows this message, so that it never starts twice.
   id: Id; send: string; at: string; text: string; files: string[]
   agent: AgentKind; account: string; model: string | null; effort: Effort | null; setting: Setting; after: Setting; helper?: string
-  project: Id; works: WorksIn
+  project: Id; works: WorksIn; /** The branch its own copy begins at, when you picked one. */ from?: BranchRef
   /// The name you gave it. Otherwise it's named after its first line, as the engine does.
   name?: string; pinned?: boolean; deleted?: string | null
   /// Being edited: what stands there now. It doesn't go meanwhile. Its text is kept like any other draft, so its row says so.
@@ -57,7 +57,7 @@ const taskOf = (w: Wait): Task => ({
 function show(w: Wait) { world.tasks.set(w.id, taskOf(w)); s.fire(); sTask(w.id).fire(); sWorld.fire(); sAny.fire() }
 const change = (w: Wait, c: Partial<Wait>) => { Object.assign(w, c); const ok = save(); show(w); return ok }
 
-type New = Pick<Wait, 'text' | 'files' | 'send' | 'project' | 'works' | 'after' | 'agent' | 'account' | 'model' | 'effort' | 'setting' | 'helper'>
+type New = Pick<Wait, 'text' | 'files' | 'send' | 'project' | 'works' | 'after' | 'agent' | 'account' | 'model' | 'effort' | 'setting' | 'helper' | 'from'>
 /// Makes a chat of a message whose agent isn't ready, and opens it. False: it can't be kept, so it stays in the box.
 export async function wait(n: New) {
   const w: Wait = { ...n, id: '~' + n.send, at: new Date().toISOString() }, from = view()
@@ -99,7 +99,7 @@ async function start(w: Wait) {
   change(w, { tried: true, began: new Date().toISOString(), model: m?.id ?? null, effort: w.effort && m?.efforts.includes(w.effort) ? w.effort : startEffort(w.agent, m) })
   let why: Problem | undefined
   const helper = w.helper && helperModels(w.agent, w.account).some((x) => x.id === w.helper) ? w.helper : null
-  const r = await tell({ cmd: 'task.start', args: { ...(helper && { subagent_model: helper }), send: w.send, project: w.project, text: w.text, files: w.files, agent: w.agent, account: w.account, model: w.model, effort: w.effort, setting: w.setting, after_plan: w.after, works: w.works } }, undefined, (p) => { why = p })
+  const r = await tell({ cmd: 'task.start', args: { ...(helper && { subagent_model: helper }), send: w.send, project: w.project, text: w.text, files: w.files, agent: w.agent, account: w.account, model: w.model, effort: w.effort, setting: w.setting, after_plan: w.after, works: w.works, ...(w.from && { from: w.from }) } }, undefined, (p) => { why = p })
   if (r?.is === 'task') return become(w, r.task)
   if (!list.includes(w) || coming.has(w.id)) return
   const g = going.get(w.id)

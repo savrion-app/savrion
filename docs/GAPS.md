@@ -359,6 +359,14 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Only Windows. Elsewhere everything still ends with the turn.
 - Tests used simulated services and a headless browser. Live model responses in the desktop app remain unverified.
 
+## Branches of a project
+- Seeing, opening and making one is tested with temporary repositories and in the demo, not in the real window, and not with real Git LFS or a real server.
+- The list doesn't ask the internet, so a branch that someone pushed after your last fetch isn't in it yet.
+- Deleting, renaming and pushing a branch, and a stash, aren't there. A new branch starts where your folder is now; you can't pick another place for it.
+- A choice of where the next task begins isn't kept when Savrion closes. An automation and a task from GitHub can't choose.
+- Two branches can't be opened because Git reads their names as something else: `-` and `@`. Savrion says so. A commit from the folder (`desk/commit.rs`) still asks for the short name of the branch, so with a tag of the same name it can see `heads/<name>`.
+- When the power goes while another branch opens, some files can be of the new branch and some of the old one, as with Git itself. What wasn't committed is untouched.
+
 ## Going back in a chat, and branches
 - Simulated services cover branching and resuming sessions with the supported CLIs. Live accounts remain unverified.
 - What a command did outside the files (a database, a server, a package that was published) doesn't go back. The window says how many commands ran.

@@ -243,7 +243,7 @@ impl Git {
             plan.here = here;
             if plan.here {
                 unsaved?;
-                self.no_planted(&top, &plan, None, hold)?;
+                self.no_planted(&top, &plan.files, None, hold)?;
                 places_are_free(&top, &plan.files)?;
                 not_open(&top, &plan.files)?;
             }
@@ -372,9 +372,15 @@ impl Git {
 
     /// Files that a filter of the repository's own settings would have to write in the user's folder. We don't start that
     /// one, so nothing is written then. Looks at the rules of the commit, at those in the folder, and at those outside both.
-    fn no_planted(&self, top: &Path, plan: &Plan, commit: Option<&str>, hold: &Hold) -> Result<Planted, Problem> {
+    pub(crate) fn no_planted(
+        &self,
+        top: &Path,
+        files: &[Entry],
+        commit: Option<&str>,
+        hold: &Hold,
+    ) -> Result<Planted, Problem> {
         let found = self.git.planted(top)?;
-        let names: Vec<&String> = plan.files.iter().filter(|e| e.state != 'D').map(|e| &e.path).collect();
+        let names: Vec<&String> = files.iter().filter(|e| e.state != 'D').map(|e| &e.path).collect();
         if found.filters.is_empty() || names.is_empty() {
             return Ok(found);
         }
@@ -460,7 +466,7 @@ impl Git {
             // One step that works or doesn't, and only when the branch is still where we think it is.
             return git().args(["update-ref", "-m", "Savrion: merge", &branch, commit, &plan.tip]).ok().map(drop);
         }
-        self.no_planted(&top, plan, Some(commit), hold)?;
+        self.no_planted(&top, &plan.files, Some(commit), hold)?;
         let mut files = Vec::new();
         for e in &plan.files {
             files.push(match e.state {
@@ -486,7 +492,7 @@ impl Git {
             if refresh.code != 0 {
                 return Err(busy(refresh));
             }
-            let found = self.no_planted(&top, plan, Some(commit), hold)?;
+            let found = self.no_planted(&top, &plan.files, Some(commit), hold)?;
             started = true;
             let out = git().knowing(found).args(["read-tree", "-m", "-u", &plan.tip, commit]).run()?;
             if out.code != 0 {
@@ -961,6 +967,16 @@ pub(crate) fn blobs<'b>(
 
 /// Files that come new may not stand where the user already has something, also not something that Git ignores.
 fn places_are_free(top: &Path, files: &[Entry]) -> Result<(), Problem> {
+    let taken = taken(top, files);
+    if taken.is_empty() {
+        return Ok(());
+    }
+    let text = "You already have something of your own where the task has a new file";
+    Err(named(ProblemKind::FolderBusy, text, taken.into_iter().collect()))
+}
+
+/// Where the user has something of their own in the place of a new file.
+pub(crate) fn taken(top: &Path, files: &[Entry]) -> HashSet<String> {
     let gone: HashSet<String> = files.iter().filter(|e| e.state == 'D').map(|e| lower(&e.path)).collect();
     let mut taken = HashSet::new();
     for e in files.iter().filter(|e| e.state != 'D') {
@@ -981,14 +997,10 @@ fn places_are_free(top: &Path, files: &[Entry]) -> Result<(), Problem> {
             }
         }
     }
-    if taken.is_empty() {
-        return Ok(());
-    }
-    let text = "You already have something of your own where the task has a new file";
-    Err(named(ProblemKind::FolderBusy, text, taken.into_iter().collect()))
+    taken
 }
 
-fn not_open(top: &Path, files: &[Entry]) -> Result<(), Problem> {
+pub(crate) fn not_open(top: &Path, files: &[Entry]) -> Result<(), Problem> {
     let held = |e: &&Entry| {
         let look = || {
             if sys::is_held(&top.join(&e.path)) { Err(io::ErrorKind::ResourceBusy.into()) } else { Ok(()) }

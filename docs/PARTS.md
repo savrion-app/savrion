@@ -757,7 +757,7 @@ For the title and the panel of a chat. `crates/git/src/stand.rs` (only reads, ne
 - `Task::head: Head | null`, only for `works: "folder"`: what is open in the user's folder. `Head { branch, commit }`: `branch` is
   the name, or null when no branch is open (detached HEAD), and then `commit` is the short id. A new repository without commits
   has a branch and no commit. null: not known yet, or no Git of its own (also a project inside a larger repository).
-- `Task::behind: number | null`, only for `works: "copy"`: how many commits `Project::base` has that the copy doesn't. `0` is up to
+- `Task::behind: number | null`, only for `works: "copy"`: how many commits `Project::base` (or `Task::from`) has that the copy doesn't. `0` is up to
   date. null: not known yet, merged, in the archive, a folder without Git, or a copy that didn't begin on that branch (a pull
   request). Counted from the newest commit of the project whose files are those the copy began with, or was brought up to by a
   solve or after a merge (the `clean` tree of `Extra.start`), within the last 5,000 commits.
@@ -775,6 +775,16 @@ For the title and the panel of a chat. `crates/git/src/stand.rs` (only reads, ne
   says nothing about merging. `task-title.tsx` sends `git.look { task }`
   when a chat opens and when the window gets the focus; a no (an older engine) is ignored. Demo (`demo-stands.ts`) with `?full`:
   `&uptodate`, `&behindwork`, `&detached`, `&unknown`, `&looking`; `node test/gitfacts.mjs`.
+
+### Branches: where a task begins, and another one in the folder
+`crates/git/src/branches.rs`, `crates/engine/src/branches.rs`, `ui/src/branches.tsx` (the menu, read with the other pieces right after the start).
+- `project.branches` lists them, the newest commit first, and only reads. A branch of a remote is there with `remote`, unless it's on this computer too. It doesn't ask the internet: it's what the last fetch of the user knew.
+- **Where a task begins.** `from` in `task.start` and `task.schedule`, only for a task in its own copy. `Task::from` keeps it, only when it isn't `Project::base`. That task merges into, is compared with and makes its pull request for that branch. So for a task ask `Engine::project_of(task)` and never `hub.project(&task.project).base`; what it gives is never saved. In the window that is `baseOf(task)`. A branch that is only on a remote becomes one here first, because the work has to go back to something.
+- **Another branch in the folder** (`project.branch.open`, `project.branch.new`): `git switch`, never with force, no stash, and no branch is ever removed. All checks come first, and each refusal says what to do. `--no-overwrite-ignore` has to stay: without it Git writes over a file that `.gitignore` leaves out, such as `.env`, and says nothing.
+- **A task that works there.** The switch holds the desks of all projects in that folder, also of one that is a part of it, and only then asks if a task is busy. A message of a task goes to its agent after a look at its desk, so none can begin meanwhile. The order is first the desks, then the project, as in `desk/send.rs`.
+- **Halfway.** Git stops with part of the files written when a filter such as LFS fails (`put_back`), and goes on past a file that another program holds (`catch_up`). Only a file that is exactly what Git wrote, or exactly what was committed, is touched then. Not after a power cut: then it's as after any `git switch` that was cut off.
+- **Names** are of other people. One is only used when `for-each-ref` said it, behind `--` or as a whole `refs/...`. Never `symbolic-ref --short`: with a tag of the same name it gives `heads/<name>`; use `open_ref`. A new name goes through `branch_name`, and on Windows two that differ in capitals are one.
+- The window keeps a chosen branch for the next task only (`setBegins`, `atBranch` in `works.ts`). Demo with `?full&folder`: `&manybranches`, `&oddnames`, `&unsaved`, `&halfway`, `&taskthere`, `&detached`, `&slowbranch`, `&heldfile`; `node test/branches.mjs`.
 
 ### proxy
 

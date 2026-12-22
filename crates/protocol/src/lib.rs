@@ -39,6 +39,9 @@ pub use auto::*;
 mod ai_review;
 pub use ai_review::*;
 
+mod branches;
+pub use branches::*;
+
 mod folder;
 pub use folder::*;
 
@@ -216,6 +219,8 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub send: Option<String>,
     /// It runs somewhere else than on this computer. `works` is `alone` then. None: here.
     #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub spot: Option<Spot>,
+    /// The branch its copy began at and merges into, when the user chose another one than `Project::base`.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub from: Option<String>,
 }
 
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
@@ -609,7 +614,10 @@ pub enum Call {
         /// None: what the project uses.
         #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
         /// The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
-        #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
+        #[serde(default)] #[ts(optional = nullable)] send: Option<String>,
+        /// Only with an own copy: the branch it begins at, and merges into. None: `Project::base`. One that is only on a remote
+        /// also becomes a branch on this computer. Nothing is opened in the user's folder.
+        #[serde(default)] #[ts(optional = nullable)] from: Option<BranchRef> },
     /// Starts a task somewhere else than on this computer. A separate call, so an engine that doesn't know it can't
     /// start it here instead. `on`: a `Computer::id`, or "" for the cloud of the agent. `folder`: the whole path there,
     /// and for the cloud a folder here that comes from GitHub, or "" for none. The reply is `Task`.
@@ -639,7 +647,8 @@ pub enum Call {
         #[serde(default)] #[ts(optional = nullable)] works: Option<WorksIn>,
         #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>,
         #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
-        #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
+        #[serde(default)] #[ts(optional = nullable)] send: Option<String>,
+        #[serde(default)] #[ts(optional = nullable)] from: Option<BranchRef> },
     /// The task goes on somewhere else with everything that was said. `project` "" and `alone`: without one. `bring`: the
     /// files it made, or for a copy its changes, come along; what is already there is never overwritten. An error while
     /// the agent works. The reply is `Task`, and the chat gets `task.placed`.
@@ -939,6 +948,14 @@ pub enum Call {
     /// fit, or would touch a file with changes they didn't commit, nothing changes and the problem names the files. The
     /// reply is `Pulled`.
     #[serde(rename = "project.pull")] ProjectPull { project: Id },
+    /// The branches of a project. Only reads, and doesn't ask the internet. The reply is `Branches`.
+    #[serde(rename = "project.branches")] ProjectBranches { project: Id },
+    /// Opens another branch in the user's own folder, only on their click. Changes they didn't commit come along. When one of
+    /// those would be overwritten, a task works in the folder, or Git is halfway with something, nothing changes and the
+    /// problem says what to do. The reply is `BranchOpened`.
+    #[serde(rename = "project.branch.open")] ProjectBranchOpen { project: Id, branch: BranchRef },
+    /// Makes a new branch where the folder is now, and opens it. No file changes. The reply is `BranchOpened`.
+    #[serde(rename = "project.branch.new")] ProjectBranchNew { project: Id, name: String },
 
     /// Saves a pasted picture or a long text, because agents can only read files. `data` is base64. The reply is `Text` with
     /// the whole path, for `files` of a message. It stays as long as the task it's sent to. Never sent: 30 days.
@@ -1160,6 +1177,8 @@ pub enum Reply {
     PullDraft { draft: PullDraft },
     /// `commits` 0: there was nothing new. `from`: such as `origin/main`.
     Pulled { commits: u32, files: u32, from: String },
+    Branches { branches: Branches },
+    BranchOpened { opened: BranchOpened },
     Theirs { theirs: Theirs },
     Rules { rules: Vec<HouseRule> },
     Usage { rows: Vec<UsageRow>, limits: Vec<UsageLimit> },

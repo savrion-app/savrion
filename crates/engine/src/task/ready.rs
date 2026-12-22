@@ -242,7 +242,7 @@ impl Worker {
         (now.running, now.waits) = (true, false);
         let done = now.done.clone();
         let _ = self.publish();
-        let Some(project) = self.e.hub.project(&self.task.project) else {
+        let Some(project) = self.e.project_of(&self.task) else {
             return;
         };
         let theirs = self.task.github.as_ref().filter(|g| g.theirs);
@@ -334,7 +334,7 @@ impl Worker {
         let Some(ms) = self.copied.take() else {
             return;
         };
-        let project = self.e.hub.project(&self.task.project);
+        let project = self.e.project_of(&self.task);
         let base = project.and_then(|p| p.base).unwrap_or_default();
         self.went(Went {
             what: SetupWhat::Code,
