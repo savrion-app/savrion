@@ -10,7 +10,7 @@ const OLD = process.env.SAVRION_OLD, sum = (f) => createHash('sha256').update(re
 const AWAKE = '[role=switch][aria-label="Stay awake while an agent works"]', DRAFT = 'An idea that I didn’t send yet', LATER = 'And this is for the first chat'
 const settings = async (t, page) => { if (!(await t.run(`!!document.querySelector('.set-page')`))) await t.click('.side-b .nav', 'Settings'); await t.click('.side-l .nav', page); await sleep(400) }
 const leave = async (t) => { await t.key('Escape'); await t.until(`!document.querySelector('.set-page')`, 'the settings close') }
-const theme = (t) => t.run(`document.querySelector('.skin[aria-checked=true] b')?.textContent.trim()`), box = (t) => `${t.find('textarea')}?.value`
+const theme = (t) => t.run(`document.querySelector('.skin[aria-checked=true]')?.textContent.trim()`), box = (t) => `${t.find('textarea')}?.value`
 const task = (id) => `.nav.task[data-key=${str(id)}]`
 
 export default [
@@ -21,7 +21,7 @@ export default [
     await t.folder(dir, 'shop'); await t.say('fix the total'); await done(1); const one = await t.task(); assert.ok(one)
     await t.say(LATER, { send: false }); await sleep(600)
     await t.key('n', { ctrl: true }); await t.until(`!!${t.find('.start textarea')}`, 'a new chat'); await t.say('say: The lessons start on Monday.'); await done(2); const two = await t.wait(async () => { const id = await t.task(); return id !== one && id }, 'the second chat')
-    await settings(t, 'Appearance'); await t.click('.skin b', 'Light'); await t.until(`document.querySelector('.skin[aria-checked=true] b')?.textContent.trim() === 'Light'`, 'the theme')
+    await settings(t, 'Appearance'); await t.click('.skin b', 'Light'); await t.until(`document.querySelector('.skin[aria-checked=true]')?.textContent.trim() === 'Light'`, 'the theme')
     await settings(t, 'General'); const has = await t.run(`!!${t.find(AWAKE)}`); let awake = null
     if (has) { const is = () => t.run(`document.querySelector(${str(AWAKE)}).ariaChecked`), was = await is(); await t.click(AWAKE); awake = await t.wait(async () => { const now = await is(); return now !== was && now }, 'the switch') } else fact('This system has no switch to stay awake, so only the theme stands for the settings')
     await leave(t); await t.key('n', { ctrl: true }); await t.until(`!!${t.find('.start textarea')}`, 'a new chat again'); await t.say(DRAFT, { send: false }); await sleep(1500); assert.equal(await t.run(box(t)), DRAFT)
