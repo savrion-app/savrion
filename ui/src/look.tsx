@@ -80,7 +80,7 @@ export function PlanetPick() {
 const lay = (c: Partial<Settings>) => change(settings.glass ? c : { ...c, glass: standard.glass })
 function Thumb() {
   const s = useSettings(), el = useRef<HTMLCanvasElement>(null), own = s.back === 'own' ? picture.get() : null
-  useEffect(() => { if (own) return; let on = true; void import('./glass').then((m) => { const c = el.current; if (on && c) m.scene(c.getContext('2d')!, c.width, c.height, s.back === 'own' ? 'planet' : s.back, s.accent) }); return () => { on = false } }, [own?.data, s.back, s.accent])
+  useEffect(() => { if (own) return; let on = true; void import('./still-draw').then((m) => { const c = el.current; if (on && c) m.scene(c.getContext('2d')!, c.width, c.height, s.back === 'own' ? 'planet' : s.back, palette(s.accent)) }); return () => { on = false } }, [own?.data, s.back, s.accent])
   return own ? <img className="back-p" src={own.data} alt="" title={own.name} /> : <canvas ref={el} className="back-p" width={128} height={72} aria-hidden />
 }
 export function BackPick() {

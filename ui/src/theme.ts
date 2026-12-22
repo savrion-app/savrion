@@ -2,6 +2,7 @@ import { remappable, remapped, shortcutLabel } from './command'
 import { keep, Signal, useSignal } from './store'
 import { ago, clock } from './kit/kit'
 import { isLight, setTheme, skinOf, type Skin, type Theme, themes, ui } from './ui'
+import { curve, line } from './gamma'
 import { type Hours, setHours, type Told } from './times'
 import './settings.css'
 
@@ -106,8 +107,6 @@ type Rgb = [number, number, number]
 const turn = (h: number) => ((h % 360) + 360) % 360
 const rgb = (s: string): Rgb => (s[0] === '#' ? [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)) : s.split(',').map(Number)) as Rgb
 const hex = (c: Rgb) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
-export const line = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-export const curve = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
 const light = (c: string) => { const [r, g, b] = rgb(c).map(line); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
 /// How well two colours can be told apart, from 1 to 21. Text needs 4.5.
 export const contrast = (a: string, b: string) => { const x = light(a), y = light(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }

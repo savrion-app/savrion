@@ -228,7 +228,7 @@ function StartForm({ reset }: { reset: () => void }) {
   if (sent) return <Starting key="sent" {...sent} kind={kind} value={now} project={p?.id ?? ''} />
   return (<>
     <div className="start" data-part="chat">
-      <div className="sky low" aria-hidden><div><Planet id="st" w={3600} h={420} top={300} R={1500} k={2} light={isLight()} /></div></div>
+      <div className="sky low" aria-hidden><div><Planet id="st" w={3600} h={420} top={300} R={1500} k={2} deep={1240} light={isLight()} /></div></div>
       <div className={intro ? 'start-in fr-in' : 'start-in'}>
         {/* The box stands in the same place from the first frame. What comes above it, also later, grows upwards from it. */}
         <div className="start-top">

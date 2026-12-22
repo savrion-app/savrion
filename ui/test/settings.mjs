@@ -16,7 +16,9 @@ Object.assign(globalThis, {
 Object.defineProperty(globalThis, 'navigator', { value: { platform: 'Win32' }, configurable: true })
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
 const t = { ...await vite.ssrLoadModule('/src/theme.ts'), ...await vite.ssrLoadModule('/src/themeset.ts') }
-const glass = await vite.ssrLoadModule('/src/glass.ts')
+// The settings read the glass by themselves when it is on, so it is there before the server closes.
+await vite.ssrLoadModule('/src/glass.ts')
+const glass = await vite.ssrLoadModule('/src/still-draw.ts')
 test.after(() => vite.close())
 const skins = ['dark', 'light', 'black', 'nebula', 'fjord', 'moss', 'paper']
 
