@@ -81,7 +81,7 @@ Tests cover simulated requests for information from tools and simulated provider
 ## Queued messages
 
 Removal, restart and timed release have simulated coverage. Real provider behavior during cancellation, sleep and changes of account needs manual verification. Older versions do not understand pending removal markers.
-While the agent works, two or more waiting messages are one row ("2 waiting", the next one, when it goes). It opens with a click and stays open for that task until fewer than two wait. A message you edit keeps it open. With nothing running they are all shown, as before.
+Messages that wait stand at the end of the chat as calmer bubbles of yours (`queue.tsx`), with when they go and Cancel beside them. Move, Send now and Edit come on hover and focus. More than four fold: the next two and the newest show. Scrolled up, the line above the box says how many wait. A waiting message keeps its id and its name in the list (`Chat.keys`), so the same bubble becomes the sent one. Cancel puts the words back in an empty box; otherwise it has Undo. A scheduled one can't be sent again with its time, so its Undo puts the words in the box.
 
 A message that couldn't be saved by the engine (not one with a time) stays in the chat under your words, with the reason, how often it was tried, Retry, Edit, Copy and Remove. It is kept on this computer (`notsent:<chat>` in the page's storage) until you send, edit or remove it, also after a restart. It isn't shared with a chat in its own window until that window opens the chat again.
 

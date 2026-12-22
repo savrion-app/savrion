@@ -18,8 +18,8 @@ await withEdge(async p => {
   await until(p, () => document.querySelector('[data-approve-schedule]'), 'confirmation')
   await click('[data-approve-schedule]')
   await until(p, () => document.querySelector('.q.held [data-pen]'), 'scheduled')
-  // One waiting message stands as itself, without a count line (that comes from two on): exactly one, and it is the held one.
-  assert.deepEqual(await p.run(() => [...document.querySelectorAll('.queue .q:not(.q-all, .soon)')].map((q) => q.classList.contains('held'))), [true], '1 queued message')
+  // Exactly one, and it is the held one.
+  assert.deepEqual(await p.run(() => [...document.querySelectorAll('.waits')].map((q) => q.classList.contains('held'))), [true], '1 queued message')
   const old = await p.run(() => document.querySelector('.q.held').dataset.q)
   const edit = async text => {
     await click('.q.held [data-pen]')

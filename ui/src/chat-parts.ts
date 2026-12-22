@@ -22,8 +22,8 @@ export const History = {
 // The line of what the agent does, its list of steps, a move that waits and the sheet over the panel.
 export const Todo = piece<P>(() => import('./chat-more').then((m) => m.Todo)), Busy = piece<P>(() => import('./chat-more').then((m) => m.Busy))
 export const Moving = piece<{ task: Task }>(() => import('./chat-more').then((m) => m.Moving)), Sheet = piece<{ children: ReactNode }>(() => import('./chat-more').then((m) => m.Sheet))
-// The messages that wait come in a file of their own, with the other pieces of a chat.
-export const Queue = piece<P>(() => import('./queue').then((m) => m.Queue)), Under = piece<{ task: Task }>(() => import('./queue').then((m) => m.Under))
+// The messages that wait stand in the chat itself (queue.tsx).
+export const Under = piece<{ task: Task }>(() => import('./queue').then((m) => m.Under))
 /// The panel itself stands in panelview.tsx. Its place is there before it, so that the chat doesn't become narrower when it comes.
 export const Panel = piece<{ task: Task; open: Opened | null; children?: ReactNode }>(() => import('./panelview').then((m) => m.Panel), ({ task }) => (!medium() && (task.lines.files > 0 || tabs.of.has(task.id)) ? createElement('aside', { className: 'panel', style: { width: panelWidth() } }) : null))
 

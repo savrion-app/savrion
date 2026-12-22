@@ -66,12 +66,16 @@ export class Glide {
     // writes now are the exception: every new line glides up, so the answer flows instead of jumping line by line.
     // Only ever up from below: a hole under the last row would look as if the chat let go of its end.
     // The same when the chat got shorter because something below it grew.
-    const tail = rows[last - 1], flows = tail?.k === 'say' && tail.live
+    let low = last - 1
+    for (let r = rows[low]; low > first && r.k === 'me' && r.waits; r = rows[low]) low--
+    const tail = rows[low], flows = tail?.k === 'say' && tail.live, up = low < last - 1 && flows ? (old(low)?.y ?? 0) - (now.get(tail.key)?.y ?? 0) : 0
     const line = all > 0 && all <= 40 && !flows ? all : 0
     if (all > 40 && all < 900) this.go(win, all)
     else if (flows && all > 0.5 && all <= 40) this.flow(win, all)
     for (const e of win.children as HTMLCollectionOf<HTMLElement>) {
       const i = +(e.dataset.i ?? -1); if (i < first) continue
+      // With messages of yours waiting under it only the answer flows, and they stay where they are.
+      if (up > 0.5 && up <= 40 && i <= low) { this.flow(e, up); continue }
       // A row that was still on its way is the last one now, because what stood below it folded into it: it stands at the end at once.
       if (i >= at) { this.runs.get(e)?.a.cancel(); this.runs.delete(e); continue }
       const o = old(i), n = now.get(rows[i].key); if (!o || !n) continue
