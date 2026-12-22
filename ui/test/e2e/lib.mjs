@@ -63,6 +63,8 @@ export async function flow(name, body, { env = {}, seed, web, limit = 300, progr
         keep(w.logs)
         throw e
       } finally { clearTimeout(clock) }
+      // A moment later, so the picture shows the page at rest and not a screen on its way out. What still shows an old one then is stuck.
+      if (process.env.E2E_KEEP === '1') await sleep(1500)
       if (process.env.E2E_KEEP === '1') for (const m of await look()) console.log(`     Not kept: ${m}`)
     }, { SAVRION_FAKE_SPEED: '20', ...env }, seed, { programs, lost: (logs) => { keep(logs); if (!windows) try { mkdirSync(OUT, { recursive: true }); screen(out('.screen.png')) } catch { /* then only the words */ } } })
     const took = ((Date.now() - started) / 1000).toFixed(1)

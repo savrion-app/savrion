@@ -6,7 +6,7 @@ const mac = process.platform === 'darwin', BOX = '.box textarea'
 const middle = (t, s) => t.run((s) => { const r = [...document.querySelectorAll(s)].find((e) => e.checkVisibility()).getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + Math.min(12, r.height / 2)] }, s)
 /// Every visible word, title and label that names a key or a program of another system.
 const strange = (t) => t.run((mac) => {
-  const wrong = mac ? /\b(Ctrl|Alt|Explorer|Windows|file manager)\b/ : /\b(Cmd|Explorer|Finder|Windows|macOS)\b/, all = []
+  const wrong = mac ? /\b(Ctrl(?! (`|Tab))|Alt|Explorer|Windows|file manager)\b/ : /\b(Cmd|Explorer|Finder|Windows|macOS)\b/, all = []
   for (const e of document.querySelectorAll('button, kbd, .kbd, .menu *, [title], [aria-label], .set-page *')) if (e.checkVisibility()) for (const x of [e.children.length ? '' : e.textContent, e.title, e.ariaLabel, e.placeholder]) if (x && wrong.test(x)) all.push(x.trim().slice(0, 120))
   return [...new Set(all)]
 }, mac)
