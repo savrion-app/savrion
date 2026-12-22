@@ -8,7 +8,7 @@ import './gauge.css'
 export const Gauge = ({ p, z = 16 }: { p: number | null; z?: number }) => {
   const id = 'gt' + useId().replace(/[^\w-]/g, ''), w = z * 0.16, r = (z - w) / 2, c = 2 * Math.PI * r, at = p === null ? 0 : Math.min(100, Math.max(0, p)), h = z / 2
   const warm = Math.min(1, Math.max(0, (at - 60) / 25)) * 100, hot = Math.min(1, Math.max(0, (at - 88) / 12)) * 100
-  const tone = `color-mix(in oklch, color-mix(in oklch, var(--ion) ${100 - warm}%, var(--g-amb)) ${100 - hot}%, var(--g-red))`
+  const tone = `color-mix(in oklch, color-mix(in oklab, var(--ion) ${100 - warm}%, var(--g-amb)) ${100 - hot}%, var(--g-red))`
   return <i className={cx('gauge', p === null && 'g-none')} style={{ '--g': tone } as CSSProperties}><svg aria-hidden width={z + 'rem'} height={z + 'rem'} viewBox={`0 0 ${z} ${z}`}>
     <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" className="g-t0" /><stop offset="1" className="g-t1" /></linearGradient></defs>
     <circle className="g-track" cx={h} cy={h} r={r} strokeWidth={w} stroke={p === null ? undefined : `url(#${id})`} />
