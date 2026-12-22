@@ -92,7 +92,8 @@ await withEdge(async (p) => {
   // Right click: what you can do with it, also taking it out.
   await p.run((s) => document.querySelector(s).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 500, clientY: 300 })), `${row('server:docs')} .pl-open`); await until(p, `document.querySelector('.menu')`, 'the menu')
   assert.match(await text('.menu'), /Open[\s\S]*Turn off[\s\S]*Check now[\s\S]*Copy the command[\s\S]*Remove/); await snap('menu')
-  await named('.menu .mi', 'Remove'); await until(p, `!document.querySelector('${row('server:docs')}')`, 'it is gone')
+  await p.run(() => { window.left = false; new MutationObserver(() => { if (document.querySelector('.pl-screen .leaving[data-key="server:docs"]')) window.left = true }).observe(document.body, { childList: true, subtree: true, attributes: true }) })
+  await named('.menu .mi', 'Remove'); await until(p, `!document.querySelector('${row('server:docs')}')`, 'it is gone'); assert.equal(await p.run(() => window.left), true, 'it goes with motion')
   await named('.toast .b, .toast button', 'Undo'); await until(p, `document.querySelector('${row('server:docs')}')`, 'it is back')
   await p.run((s) => document.querySelector(s).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 500, clientY: 300 })), `${row('server:playwright')} .pl-open`); await until(p, `document.querySelector('.menu')`, 'the menu'); assert.doesNotMatch(await text('.menu'), /Remove/); await p.key('Escape')
   console.log('ok nothing is added before the yes, and what was added can be removed and brought back')

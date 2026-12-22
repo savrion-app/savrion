@@ -214,6 +214,10 @@ export function stay(el: HTMLElement, into: HTMLElement, next: Node | null) {
   Object.assign(el.style, { top: r.top - at.top + 'px', left: r.left - at.left + 'px' })
   return r
 }
+/// Rows of Settings and Plugins, and of the overview, that you add or take away one by one.
+const ROWS = '.pl, .pl-card, .held, .allow, .cap, .rule, [data-account]'
+/// Parents that got something new in the same change: then a row made way for another, such as to be edited.
+const filled = new Set<Node>()
 /// The line that folded just now, and how many parts went with it.
 let shut: HTMLElement | null = null, parts = 0
 function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
@@ -232,6 +236,22 @@ function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
     if (r.bottom < v.top || r.top > v.bottom) return el.remove()
     el.removeAttribute('data-i')
     return leave(el, into, { opacity: 0, transform: 'translateY(6px)' }, OUT.ms, OUT.easing, el.nextSibling)
+  }
+  if (el.matches(ROWS)) {
+    if (went > 3 || filled.has(into) || (el.dataset.key && one(`[data-key="${CSS.escape(el.dataset.key)}"]`))) return
+    if (el.matches('.pl-card')) { stay(el, into, next); return leave(el, into, { opacity: 0, transform: 'scale(.98)' }, OUT.ms, OUT.easing, el.nextSibling) }
+    // The rows below come up while it fades.
+    leave(el, into, {}, OUT.ms, OUT.easing, next)
+    const c = getComputedStyle(el)
+    el.style.overflow = 'hidden'
+    if (much() > 1) run(el, [{ height: c.height, paddingBlock: c.paddingBlock, marginBlock: c.marginBlock }, { opacity: 0, height: 0, minHeight: 0, paddingBlock: 0, marginBlock: 0 }], OUT.ms, { easing: OUT.easing, fill: 'forwards' })
+    return
+  }
+  if (el.dataset.row && into.closest('.ov')) {
+    // The overview lets its rows glide by itself. One that only moved to another part isn't gone.
+    if (went > 3 || one(`[data-row="${CSS.escape(el.dataset.row)}"]`)) return
+    el.removeAttribute('data-row'); stay(el, into, next)
+    return leave(el, into, { opacity: 0, transform: `translateX(${-8 * side()}px)` }, DUR.quick, OUT.easing, el.nextSibling)
   }
   if (into.matches('.box, .box > .chips')) {
     if (el.matches('.chips, .qcs, .box-n')) { Object.assign(el.style, { position: 'absolute', left: 0, right: 0, bottom: '100%' }); return leave(el, into, { opacity: 0, transform: 'translateY(-4px)' }, OUT.ms, OUT.easing) }
@@ -392,11 +412,18 @@ function changed(records: MutationRecord[]) {
   if (fold) { if (performance.now() - fold.at > 1000 || !fold.b.isConnected) fold = null; else folded(fold) }
   let from: HTMLElement | null = null, to: HTMLElement | null = null, moved = false
   const turned = new Set<Node>(), added: [Node, Element][] = []
-  popped = went = 0; said = false
+  popped = went = 0; said = false; filled.clear()
+  const fresh: HTMLElement[] = []
   for (const r of records) {
-    for (const n of r.removedNodes) if (el(n) && n.matches('[data-line], .row')) went++
-    for (const n of r.addedNodes) if (el(n) && n.matches('.toast:not(.leaving)')) said = true
+    for (const n of r.removedNodes) if (el(n) && n.matches(`[data-line], .row, [data-row], ${ROWS}`)) went++
+    for (const n of r.addedNodes) if (el(n) && !n.matches('.leaving')) {
+      if (n.matches('.toast')) said = true
+      filled.add(r.target)
+      // Those of Plugins and the overview come in by themselves.
+      if (n.matches(ROWS) && !n.matches('.pl, .pl-card')) fresh.push(n)
+    }
   }
+  if (fresh.length < 4) for (const x of fresh) run(x, [{ opacity: 0, transform: much() > 1 ? 'translateY(-4px)' : 'none' }, {}], DUR.base)
   // A new sun, such as on the first screen, is watched too.
   if (root.hasAttribute('data-alive') && records.some((r) => [...r.addedNodes].some((n) => n instanceof Element && (n.matches('.sun') || !!n.querySelector('.sun'))))) alive()
   if (records.some((r) => [...r.addedNodes].some((n) => el(n) && n.matches(LAYER) && !n.matches('.leaving, .toast')))) gone()

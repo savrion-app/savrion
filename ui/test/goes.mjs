@@ -112,6 +112,15 @@ await withEdge(async (p) => {
     // Sent on: the same bubble, so nothing leaves.
     await goes('a waiting message that is sent', `() => [...document.querySelectorAll('.me.waits')].find((x) => x.innerText.includes('first one')).querySelector('[aria-label="Interrupt and send"]').click()`, { none: true })
   })
+  await part('rows', async () => {
+    const settings = async (page) => { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await wait(300); await p.run((t) => [...document.querySelectorAll('.side-l .nav')].find((b) => b.innerText.trim().startsWith(t)).click(), page); await wait(400) }
+    await open(); await settings('Resources'); await there('li.held .held-b .b'); const n = await p.run(`document.querySelectorAll('li.held').length`)
+    const h = await goes('a row of Settings', `() => document.querySelector('.held-b .b').click()`); assert.match(h.first, /held/); assert.equal(await p.run(`document.querySelectorAll('li.held').length`), n - 1)
+    await open(); await p.run(() => [...document.querySelectorAll('.side .nav')].find((b) => b.innerText.startsWith('Overview')).click()); await there('.ov .ov-run[data-row]'); await wait(700)
+    await p.run(() => { const e = [...document.querySelectorAll('.ov [data-row].ov-task')].at(-1), r = e.getBoundingClientRect(); window.row = e.dataset.row; e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 60, clientY: r.y + 10 })) }); await until(p, `[...document.querySelectorAll('.menu .mi')].some((x) => x.innerText.startsWith('Archive'))`, 'Archive'); await wait(250)
+    const o = await p.run(`(async () => { const seen = []; [...document.querySelectorAll('.menu .mi')].find((x) => x.innerText.startsWith('Archive')).click(); for (let i = 0; i < 60; i++) { await new Promise((f) => requestAnimationFrame(f)); const l = document.querySelector('.ov .leaving.ov-task'); if (l) seen.push(+(+getComputedStyle(l).opacity).toFixed(2)) } return { seen, left: document.querySelectorAll('.leaving').length, there: !!document.querySelector('.ov [data-row="' + window.row + '"]') } })()`)
+    assert.ok(o.seen.length > 1, `a row of the overview fades: ${str(o)}`); assert.equal(o.left, 0); assert.equal(o.there, false); console.log('ok  a row of the overview')
+  })
   await part('own root', async () => {
     // Windows with a root of their own.
     await p.size(1366, 820); await p.open('?full&still&resets=2&motion'); await there('.nav.task'); await wait(1600)
