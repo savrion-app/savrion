@@ -1201,6 +1201,19 @@ test('a new chat from here opens, also when its reply comes before the task itse
     sWorld.fire(); assert.deepEqual(view(), { at: 'chat', task: 'branch' })
   } finally { early.f = asked; world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v); world.ready = ready; go({ at: 'new' }) }
 })
+test('two agents at once: a start without an answer isn’t a refusal, so it can’t start four tasks', async () => {
+  const { world, early } = await load('store.ts'), { startTwo } = await load('two.tsx')
+  const was = new Map(world.tasks), asked = early.f, task = (id, agent) => ({ id, chat: id, agent, title: id, state: 'working', works: 'alone', deleted: null, since: '2026-12-20T14:00:00Z', lines: { files: 0, added: 0, removed: 0 }, queue: [], put: {} })
+  const args = { project: '', text: 'Hi', files: [], agent: 'claude', model: null, effort: null, setting: 'ask', send: 'mine' }, also = { agent: 'codex', model: null, effort: null, account: null }
+  const run = async (first, second) => { const sent = []; early.f = async (c) => { sent.push(c.args); const x = sent.length === 1 ? first : second; if (x === 'lost') throw { kind: 'engine_restarted', text: 'restarted' }; if (x === 'no') throw { kind: 'other', text: 'full' }; return { is: 'task', task: task(x, c.args.agent) } }; return [await startTwo(args, also, null, () => false), sent] }
+  try {
+    const [both, sent] = await run('lost', 'lost')
+    assert.equal(both, 'unsure'); assert.equal(sent.length, 2); assert.equal(sent[0].send, 'mine'); assert.ok(sent[1].send && sent[1].send !== 'mine', 'a number of its own')
+    assert.deepEqual(sent.map((x) => x.agent), ['claude', 'codex'])
+    assert.equal((await run('lost', 'no'))[0], 'unsure'); assert.equal((await run('no', 'no'))[0], false)
+    assert.equal((await run('a', 'lost'))[0], true); assert.equal((await run('lost', 'b'))[0], true); assert.equal((await run('a', 'b'))[0], true)
+  } finally { early.f = asked; world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v) }
+})
 test('a kept first message finds only the task it started', async () => {
   const { startedBy } = await load('recovery-card.tsx'), { world } = store
   const was = new Map(world.tasks), ready = world.ready, at = Date.parse('2026-12-20T14:00:00Z')
