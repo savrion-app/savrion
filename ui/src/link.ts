@@ -64,6 +64,8 @@ export interface Link {
   /// The browser tab of a task: what it should do, and what its page does. Not there: this system has no such tab.
   browser?(task: string, project: string, what: Do): Promise<unknown>
   onBrowser?(f: (h: Heard) => void): void
+  /// What the tab doesn't have on this system: `find`, `tools` or `point`. Not there: it has everything, as on Windows.
+  browserLacks?: string[]
   /// Said once: the page crashed and was loaded again just now, or the whole window was.
   cameBack?(): Promise<'page' | 'window' | null>
   /// Windows with one chat: what should happen, and what did. Not there: this is the only window. See chats.rs.
@@ -95,6 +97,9 @@ async function tauri(): Promise<Link> {
   const pictureRoot = convertFileSrc('', 'pic')
   const docRoot = convertFileSrc('', 'doc')
   const win = getCurrentWindow(), view = getCurrentWebview()
+  // Windows has the browser tab. Elsewhere the window knows whether it's switched on (`computer::browser_tab`), and what it lacks.
+  const windows = /^Win/i.test(navigator.platform)
+  const lacks = windows ? [] : await invoke<string[] | null>('browser', { task: '', project: '', what: { do: 'there' } }).catch(() => null)
   return {
     attach(on) { const ch = new Channel<Push>(); ch.onmessage = on; void invoke('attach', { ch }) },
     send(r) { void invoke('send', { m: JSON.stringify(r) }) },
@@ -137,11 +142,12 @@ async function tauri(): Promise<Link> {
     appIcon: (pixels) => invoke('app_icon', pixels),
     savePicture: (src) => invoke('save_picture', { src }), saveText: (name, text) => invoke('save_text', { name, text }),
     saveAs: (name) => invoke<string | null>('plugin:dialog|save', { options: { defaultPath: name } }),
-    // The embedded tab uses WebView2. Other systems follow the existing external-browser path.
-    ...(/^Win/i.test(navigator.platform) ? {
+    // A system without the tab opens every address in the user's own browser.
+    ...(Array.isArray(lacks) ? {
       browser: (task, project, what) => invoke('browser', { task, project, what }),
       onBrowser: (f) => void win.listen<Heard>('browser', (e) => f(e.payload)),
-    } satisfies Pick<Link, 'browser' | 'onBrowser'> : {}),
+      ...(lacks.length ? { browserLacks: lacks } : {}),
+    } satisfies Pick<Link, 'browser' | 'onBrowser' | 'browserLacks'> : {}),
     cameBack: () => invoke<'page' | 'window' | null>('came_back'),
     windows: (what) => invoke('windows', { what }),
     onWindows(f) {

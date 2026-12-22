@@ -5,7 +5,7 @@ import { say } from './ui'
 
 /// What is known of the page of each task, as the window tells it. It stays when you look at another tab or task.
 
-export type Area = { x: number; y: number; width: number; height: number }
+export type Area = { x: number; y: number; width: number; height: number; /** How wide the whole interface is, in the same pixels. Not on Windows. */ of?: number }
 /// The calls of `apps/desktop/src/browser.rs`.
 export type Do =
   | { do: 'open'; url?: string; path?: string; at?: Area; scroll?: [number, number] } | { do: 'place'; at: Area | null } | { do: 'reload'; fresh: boolean } | { do: 'zoom'; to: number } | { do: 'scheme'; scheme: string }
@@ -16,7 +16,7 @@ export type Line = { key: number; is: 'asks' | 'leaves' | 'saved' | 'stuck'; id?
 export type Heard = { task: Id } & (
   | { is: 'page'; url: string; file: string | null; title: string; loading: boolean; error: string | null; back: boolean; forward: boolean }
   | { is: 'agent'; url: string; file: string | null }
-  | { is: 'zoom'; to: number } | { is: 'key'; key: string; ctrl: boolean; alt: boolean; shift: boolean } | { is: 'rests' | 'crashed' } | { is: 'over'; id: number } | Omit<Line, 'key'>)
+  | { is: 'zoom'; to: number } | { is: 'key'; key: string; ctrl: boolean; alt: boolean; shift: boolean; /** Cmd on a Mac. */ meta?: boolean } | { is: 'rests' | 'crashed' } | { is: 'over'; id: number } | Omit<Line, 'key'>)
 
 /// `undefined`: it didn't work, and a message said why.
 export const ask = <T = unknown>(t: Task, what: Do): Promise<T | undefined> => shell()!.browser!(t.id, t.project || t.id, what).then((r) => r as T, (e) => { if (what.do !== 'place' && what.do !== 'aside' && what.do !== 'picture') say(typeof e === 'string' ? e : 'The browser can’t do that now', { bad: true }); return undefined })
@@ -79,7 +79,7 @@ export class Page {
       // The agent made the page, or used it. It's the same one that you see.
       case 'agent': this.set({ alive: true, opening: false, url: h.url, file: h.file, error: this.error === 'crashed' ? null : this.error }); return
       case 'zoom': { const z = h.to / this.fit; if (Math.abs(z - this.zoom) > 0.01) this.set({ zoom: Math.round(z * 100) / 100 }); return }
-      case 'key': (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: h.key, ctrlKey: h.ctrl, altKey: h.alt, shiftKey: h.shift, bubbles: true, cancelable: true })); return
+      case 'key': (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: h.key, ctrlKey: h.ctrl, altKey: h.alt, shiftKey: h.shift, metaKey: !!h.meta, bubbles: true, cancelable: true })); return
       case 'rests': this.read = false; this.set({ alive: false, loading: false, lines: [] }); void ask<{ scroll?: [number, number] } | null>(this.task, { do: 'last' }).then((l) => { if (Array.isArray(l?.scroll)) this.scroll = l.scroll }); return
       case 'crashed': this.set({ alive: false, loading: false, error: 'crashed', lines: [] }); return
       case 'over': this.set({ lines: this.lines.filter((l) => l.id !== h.id) }); return

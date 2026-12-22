@@ -11,11 +11,11 @@ import { isLight, say, ui, useLayer, useUi } from './ui'
 import { ask, type Page, pageOf, sPage } from './webpage'
 import { Pointing } from './webpoint'
 
-/// The browser tab of a task. The page itself is a window of Windows that lies ABOVE everything here (`apps/desktop/src/browser`).
+/// The browser tab of a task. The page itself is a window or view of the system that lies ABOVE everything here (`apps/desktop/src/browser`).
 /// So this only says where it stands, and puts a picture in its place while something of ours lies over it.
 
 const SIZES = { full: null, tablet: [820, 1180], phone: [390, 844] } as const
-const WISH: Record<string, string> = { camera: 'use your camera', microphone: 'use your microphone', place: 'know where you are', notifications: 'show notifications', clipboard: 'read what you copied', sensors: 'use the sensors of this computer', files: 'change a file of yours', fonts: 'see which fonts you have', midi: 'use your MIDI devices' }
+const WISH: Record<string, string> = { camera: 'use your camera', microphone: 'use your microphone', both: 'use your camera and microphone', place: 'know where you are', notifications: 'show notifications', clipboard: 'read what you copied', sensors: 'use the sensors of this computer', files: 'change a file of yours', fonts: 'see which fonts you have', midi: 'use your MIDI devices' }
 const WHY: Record<string, string> = { nobody: 'Nothing answers at this address.', slow: 'It took too long to answer.', cut: 'The connection was cut off.', name: 'This name isn’t known on this computer.', answer: 'What answers there isn’t a website.', other: 'Something went wrong with this address.', crashed: 'The page stopped.' }
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]
 const hostOf = (u: string) => { try { return new URL(u).host } catch { return u } }
@@ -53,7 +53,7 @@ function usePlace(task: Task, p: Page, el: React.RefObject<HTMLDivElement | null
         void p.shoot().finally(() => { s.busy = false; if (gone || !covered(box)) { again(); return } s.still = true; setStill(true); requestAnimationFrame(() => requestAnimationFrame(() => { if (s.still && !gone) send('aside', () => void ask(task, { do: 'aside' })) })) })
         return
       }
-      const r = box.getBoundingClientRect(), d = devicePixelRatio, at = { x: Math.round(r.left * d), y: Math.round(r.top * d), width: Math.round(r.width * d), height: Math.round(r.height * d) }
+      const r = box.getBoundingClientRect(), d = devicePixelRatio, at = { x: Math.round(r.left * d), y: Math.round(r.top * d), width: Math.round(r.width * d), height: Math.round(r.height * d), ...(/^Win/i.test(navigator.platform) ? {} : { of: Math.round(innerWidth * d) }) }
       send(JSON.stringify(at), () => void ask(task, { do: 'place', at }))
       if (s.still) { s.still = false; setTimeout(() => { if (!s.still && !gone) setStill(false) }, 80) }
       // While the panel slides or grows, on every frame.
@@ -135,13 +135,13 @@ export default function Web({ task }: { task: Task }) {
 
   const sized: MenuItem[] = [['full', 'As wide as the panel', 'monitor'], ['tablet', 'Tablet, 820 × 1180', 'tablet'], ['phone', 'Phone, 390 × 844', 'smartphone']].map(([s, t, icon]) => ({ t, icon: icon as 'monitor', radio: true, on: p.size === s, do: () => p.set({ size: s as Page['size'] }) }))
   const looks: MenuItem[] = [['savrion', 'Page like Savrion'], ['light', 'Light page'], ['dark', 'Dark page']].map(([s, t]) => ({ t, icon: s === 'light' ? 'sun' : s === 'dark' ? 'moon' : 'monitor', radio: true, on: p.scheme === s, do: () => p.set({ scheme: s as Page['scheme'] }) }))
-  const none = !p.alive
+  const none = !p.alive, lacks = (x: string) => !!shell()?.browserLacks?.includes(x)
   const more: MenuItem[] = [
-    { t: 'Find in the page', icon: 'search', r: 'Ctrl F', off: none, do: none ? undefined : () => void ask(task, { do: 'find' }) },
+    ...(lacks('find') ? [] : [{ t: 'Find in the page', icon: 'search', r: 'Ctrl F', off: none, do: none ? undefined : () => void ask(task, { do: 'find' }) } as const]),
     { t: 'Zoom in', icon: 'plus', r: `${Math.round(p.zoom * 100)}%`, off: none, do: () => zoomTo(1) }, { t: 'Zoom out', icon: 'minus', off: none, do: () => zoomTo(-1) }, ...(p.zoom !== 1 ? [{ t: 'Back to 100%', icon: 'undo-2', do: () => zoomTo(0) } as const] : []), null,
     ...looks, null,
     { t: 'Load everything again', icon: 'refresh-cw', off: none, do: none ? undefined : () => void ask(task, { do: 'reload', fresh: true }) },
-    { t: 'Developer tools', icon: 'file-code', off: none, do: none ? undefined : () => void ask(task, { do: 'tools' }) },
+    ...(lacks('tools') ? [] : [{ t: 'Developer tools', icon: 'file-code', off: none, do: none ? undefined : () => void ask(task, { do: 'tools' }) } as const]),
     { t: 'Open in your own browser', icon: 'external-link', off: !p.url, do: p.url ? own : undefined },
     { t: 'Clear cookies', sub: 'Signs you out of the pages of this project', icon: 'trash', off: none, do: none ? undefined : () => void clear() },
   ]
@@ -154,7 +154,7 @@ export default function Web({ task }: { task: Task }) {
       {p.loading ? <B k="gho" icon="x" lab="Stop loading" onClick={() => void ask(task, { do: 'stop' })} /> : <B k="gho" icon="refresh-cw" lab="Load again" off={!p.url} onClick={() => { if (p.alive && !broken) void ask(task, { do: 'reload', fresh: false }); else if (p.url) go(p.file ? { path: p.file } : { url: p.url }) }} />}
       <form className={cx('web-a', p.loading && 'busy')} onSubmit={(e) => { e.preventDefault(); submit(); input.current?.blur() }}>
         <input ref={input} aria-label="Address" spellCheck={false} placeholder="localhost:3000 or index.html" value={typed ?? shownText(address)} title={shownText(p.title || p.url)} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} onBlur={() => setTyped(null)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setTyped(null); e.currentTarget.blur() } }} /></form>
-      <B k="gho" icon="square-mouse-pointer" lab={point ? 'Stop pointing, Esc' : 'Point at something'} aria-pressed={point} className={point ? 'web-on' : undefined} off={none || broken} onClick={() => { if (!none && !broken) setPoint(!point) }} />
+      {!lacks('point') && <B k="gho" icon="square-mouse-pointer" lab={point ? 'Stop pointing, Esc' : 'Point at something'} aria-pressed={point} className={point ? 'web-on' : undefined} off={none || broken} onClick={() => { if (!none && !broken) setPoint(!point) }} />}
       <span className="drop"><B k="gho" icon={p.size === 'phone' ? 'smartphone' : p.size === 'tablet' ? 'tablet' : 'monitor'} lab="Size of the page" aria-haspopup="menu" aria-expanded={menu === 'size'} data-opens={menu === 'size' ? 'on' : undefined} onClick={() => setMenu(menu === 'size' ? null : 'size')} />{menu === 'size' && <Menu label="Size of the page" className="web-m" items={sized} close={() => setMenu(null)} />}</span>
       <span className="drop"><B k="gho" icon="ellipsis" lab="More" aria-haspopup="menu" aria-expanded={menu === 'more'} data-opens={menu === 'more' ? 'on' : undefined} onClick={() => setMenu(menu === 'more' ? null : 'more')} />{menu === 'more' && <Menu label="The page" className="web-m" items={more} close={() => setMenu(null)} />}</span>
     </header>

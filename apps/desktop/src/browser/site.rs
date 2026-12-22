@@ -31,7 +31,7 @@ pub fn is_local(url: &Url) -> bool {
 }
 
 /// The address of a file of a task, from the top of its folder with `/`.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 pub fn address(task: &str, path: &str) -> Option<Url> {
     let mut url = Url::parse(&format!("http://{}{FILES}/", task.to_lowercase())).ok()?;
     url.path_segments_mut()
@@ -42,7 +42,7 @@ pub fn address(task: &str, path: &str) -> Option<Url> {
 }
 
 /// Whether an address is about the files of this task.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 pub fn is_file(task: &str, url: &Url) -> bool {
     url.host_str() == Some(&format!("{}{FILES}", task.to_lowercase()))
 }

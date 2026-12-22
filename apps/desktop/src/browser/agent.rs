@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Url};
 use tokio::time::sleep;
 
+/// Windows sends it with each use. WebKit has it in the page already (`page.js`).
+#[cfg(any(windows, test))]
 const JS: &str = include_str!("agent.js");
 /// How long a page may take to load before the agent hears that it still does.
 const LOADS: Duration = Duration::from_secs(20);
@@ -136,22 +138,16 @@ async fn act(
     }
     .to_owned();
     let before = match &what {
-        PageDo::Click { .. } | PageDo::Type { .. } | PageDo::Press { .. } => text(
-            &go(Do::Tame {
-                js: call("read", "", ""),
-            })
-            .await?["text"],
-        ),
+        PageDo::Click { .. } | PageDo::Type { .. } | PageDo::Press { .. } => {
+            text(&go(tame("read", "", "")).await?["text"])
+        }
         _ => String::new(),
     };
     match &what {
-        PageDo::Click { at } => {
-            let js = call("click", at, "");
-            match done(go(Do::Tame { js }).await?) {
-                Ok(name) => line = format!("Clicked {name}."),
-                Err(no) => return Ok(*no),
-            }
-        }
+        PageDo::Click { at } => match done(go(tame("click", at, "")).await?) {
+            Ok(name) => line = format!("Clicked {name}."),
+            Err(no) => return Ok(*no),
+        },
         PageDo::Press { keys } => {
             let keys: Vec<&str> = keys.split_whitespace().collect();
             if keys.len() > KEYS {
@@ -163,8 +159,8 @@ async fn act(
                 // Once down, release this key even if its window disconnects.
                 connected(replies)?;
                 for way in ["down", "up"] {
-                    let js = call("press", key, way);
-                    if let Err(no) = done(run(app.clone(), who.clone(), Do::Tame { js }).await?) {
+                    let press = tame("press", key, way);
+                    if let Err(no) = done(run(app.clone(), who.clone(), press).await?) {
                         return Ok(*no);
                     }
                     sleep(KEY).await;
@@ -172,13 +168,10 @@ async fn act(
             }
             line = format!("Pressed {}.", keys.join(" "));
         }
-        PageDo::Type { at, text } => {
-            let js = call("type", at, text);
-            match done(go(Do::Tame { js }).await?) {
-                Ok(name) => line = format!("Typed in {name}."),
-                Err(no) => return Ok(*no),
-            }
-        }
+        PageDo::Type { at, text } => match done(go(tame("type", at, text)).await?) {
+            Ok(name) => line = format!("Typed in {name}."),
+            Err(no) => return Ok(*no),
+        },
         _ => {}
     }
     let now = still(app, who, replies).await?;
@@ -207,20 +200,10 @@ async fn act(
         }
         PageDo::Picture {} | PageDo::Terminal {} => {}
         PageDo::Open { .. } | PageDo::Read { .. } => {
-            said.text = text(
-                &go(Do::Tame {
-                    js: call("read", "", ""),
-                })
-                .await?["text"],
-            )
+            said.text = text(&go(tame("read", "", "")).await?["text"])
         }
         PageDo::Click { .. } | PageDo::Type { .. } | PageDo::Press { .. } => {
-            let after = text(
-                &go(Do::Tame {
-                    js: call("read", "", ""),
-                })
-                .await?["text"],
-            );
+            let after = text(&go(tame("read", "", "")).await?["text"]);
             match (after == before, after.chars().count() <= SHORT) {
                 (true, _) => said.line += " The text of the page is the same as before.",
                 (_, true) => said.text = after,
@@ -288,7 +271,17 @@ async fn still(app: &AppHandle, who: &Who, replies: &link::PageReplies) -> Resul
     }
 }
 
-fn call(what: &str, at: &str, text: &str) -> String {
+fn tame(what: &'static str, at: &str, text: &str) -> Do {
+    Do::Tame {
+        what,
+        at: at.into(),
+        text: text.into(),
+    }
+}
+
+/// `agent.js` with its words, as one piece of script.
+#[cfg(any(windows, test))]
+pub fn call(what: &str, at: &str, text: &str) -> String {
     format!("({JS})({},{},{})", json!(what), json!(at), json!(text))
 }
 
@@ -401,7 +394,7 @@ fn address(top: &Path, at: &str) -> Result<To, String> {
 }
 
 /// What the console had, in lines. All of it is the page's word.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 pub fn console(events: &[(String, Value)]) -> Vec<String> {
     let place =
         |url: &Value, line: &Value| match (url.as_str().filter(|u| !u.is_empty()), line.as_u64()) {

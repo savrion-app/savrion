@@ -10,8 +10,9 @@ const routing = source('browse.ts').replace(/^import .*$/gm, '')
 const load = (code, args, result) => new Function(...Object.keys(args),
   stripTypeScriptTypes(code.replace(/^export /gm, '')) + '\nreturn ' + result)(...Object.values(args))
 
-async function desktop(platform, reply = () => undefined) {
-  const calls = [], events = [], tabs = [], messages = []
+/// `tab`: what the window says about the browser tab. Null: its switch is off.
+async function desktop(platform, reply = () => undefined, tab = null) {
+  const calls = [], events = [], tabs = [], messages = [], asked = []
   const pictures = load(source('pics.ts'), {}, '{ address, home }')
   const api = {
     core: { convertFileSrc(path, protocol) {
@@ -20,6 +21,7 @@ async function desktop(platform, reply = () => undefined) {
       assert.ok(['pic', 'doc'].includes(protocol))
       return platform === 'Win32' ? `http://${protocol}.localhost/` : `${protocol}://localhost/`
     }, invoke: async (name, args) => {
+      if (name === 'browser' && args.what.do === 'there') { asked.push(args); if (tab instanceof Error) throw tab; return tab }
       if (name === 'data_folder') return platform === 'Win32' ? 'C:\\Fixture' : '/fixture'
       calls.push([name, args])
       return reply(name)
@@ -34,7 +36,7 @@ async function desktop(platform, reply = () => undefined) {
     shell: () => link, view: () => ({ task:'t' }), openTab: tab => tabs.push(tab),
     Signal: class { fire() {} }, keep: { get: () => ({ t: { url: 'http://localhost:5173/' } }) },
   }, '{ hasSite, openHere, openLink, hearPages }')
-  return { link, calls, events, tabs, messages, ...routes }
+  return { link, calls, events, tabs, messages, asked, ...routes }
 }
 
 for (const platform of ['Linux x86_64', 'MacIntel', 'Win32']) {
@@ -81,8 +83,28 @@ for (const platform of ['MacIntel', 'Linux x86_64', 'Linux aarch64', '']) {
   })
 }
 
+for (const platform of ['MacIntel', 'Linux x86_64']) {
+  test(platform + ' has the tab once its switch is on, without what is missing there', async () => {
+    const d = await desktop(platform, undefined, ['find', 'tools', 'point'])
+    assert.deepEqual(d.asked, [{ task:'', project:'', what:{ do:'there' } }])
+    assert.deepEqual(d.link.browserLacks, ['find', 'tools', 'point'])
+    assert.equal(d.hasSite({ id:'t' }), true)
+    d.openLink('http://localhost:5173/')
+    assert.deepEqual(d.tabs, ['web'])
+    d.openLink('https://example.org/')
+    assert.deepEqual(d.calls, [['plugin:opener|open_url', { url:'https://example.org/' }]])
+  })
+
+  test(platform + ' has no tab when the window can\'t say it', async () => {
+    const d = await desktop(platform, undefined, new Error('no such command'))
+    assert.equal(d.link.browser, undefined)
+  })
+}
+
 test('Windows keeps the embedded browser, native events and external links', async () => {
   const d = await desktop('Win32')
+  assert.deepEqual(d.asked, [])
+  assert.equal(d.link.browserLacks, undefined)
   d.hearPages()
   assert.deepEqual(d.events.map(([name]) => name), ['browser'])
   assert.equal(d.hasSite({ id:'t' }), true)

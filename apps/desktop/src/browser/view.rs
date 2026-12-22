@@ -918,7 +918,7 @@ fn act(app: &AppHandle, who: Who, what: Do, reply: Reply) {
                 close(app, task, "rests");
                 Ok(())
             }
-            Do::Last {} => Ok(()),
+            Do::Last {} | Do::There {} => Ok(()),
             Do::Now {} => return drop(reply.send(Ok(now(task).unwrap_or(Value::Null)))),
             Do::Use { id } => {
                 // A page that nobody sees has to draw, or half of it stands still.
@@ -953,7 +953,10 @@ fn act(app: &AppHandle, who: Who, what: Do, reply: Reply) {
                 }
                 Ok(())
             }
-            Do::Tame { js } => return tame(&core, js, move |v| drop(reply.send(Ok(v)))),
+            Do::Tame { what, at, text } => {
+                let js = super::agent::call(what, &at, &text);
+                return tame(&core, js, move |v| drop(reply.send(Ok(v))));
+            }
             Do::Errors {} => return errors(app, &core, reply),
             Do::Shot {} => return small(&core, move |p| drop(reply.send(Ok(json!(p))))),
         }

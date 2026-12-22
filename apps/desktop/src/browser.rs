@@ -1,4 +1,5 @@
-//! The browser tab of a task: a page of WebView2 that stands in our window, above the interface.
+//! The browser tab of a task: a page of WebView2, and of WebKit on a Mac, that stands in our window, above the interface.
+//! On which system it's there is one switch each: `computer::browser_tab`.
 //!
 //! It isn't made through Tauri. So the page has no command of ours, no `invoke`, no address such as `pic.localhost`, and it has a
 //! folder and processes of its own, apart from the interface. The interface steers it with one command, `browser`, and hears of it
@@ -7,17 +8,25 @@
 pub mod agent;
 #[cfg(windows)]
 mod ask;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(any(target_os = "macos", test))]
+mod rules;
 pub mod site;
 #[cfg(windows)]
 mod view;
+#[cfg(target_os = "macos")]
+mod webkit;
 
 use crate::{link, place};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::time::Duration;
 use tauri::Manager;
+#[cfg(target_os = "macos")]
+use webkit as view;
 
 /// Pixels of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -26,6 +35,11 @@ pub struct Area {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+    /// How wide the whole interface is in the same pixels. WebKit doesn't count its zoom in them, so there the place is only known
+    /// beside this.
+    #[cfg(any(not(windows), test))]
+    #[serde(default)]
+    pub of: i32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -34,7 +48,7 @@ pub struct Area {
     not(windows),
     expect(
         dead_code,
-        reason = "The same requests deserialize everywhere, but only WebView2 reads their payloads"
+        reason = "The same requests deserialize everywhere, but only WebView2 reads all of them"
     )
 )]
 pub enum Do {
@@ -95,6 +109,8 @@ pub enum Do {
     Close {},
     /// What it is now, without making one. The interface takes over a page that the agent opened.
     Now {},
+    /// Whether this system has the tab, and what of it is missing here. Not about a task.
+    There {},
     /// The four below are only for the agent of the task: see `agent.rs`. It begins to use the page, which may be out of sight.
     #[serde(skip)]
     Use {
@@ -105,10 +121,12 @@ pub enum Do {
     Rest {
         id: String,
     },
-    /// Runs in the page, in a world of its own.
+    /// `agent.js` with these words. It runs in the page, in a world of its own.
     #[serde(skip)]
     Tame {
-        js: String,
+        what: &'static str,
+        at: String,
+        text: String,
     },
     #[serde(skip)]
     Errors {},
@@ -119,11 +137,11 @@ pub enum Do {
 
 /// A request can still be releasing a key when a reconnected window starts
 /// another action on the same tab. Only the last matching Rest can put it away.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Default)]
 struct PageUses(std::collections::HashSet<String>);
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 impl PageUses {
     fn active(&self) -> bool {
         !self.0.is_empty()
@@ -144,7 +162,7 @@ impl PageUses {
 pub struct Who {
     pub task: String,
     /// One for each project, so that no project sees the cookies of another one. `localhost` is the same site in all of them.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     pub profile: String,
     pub top: PathBuf,
 }
@@ -156,6 +174,9 @@ pub async fn browser(
     project: String,
     what: Do,
 ) -> Result<Value, String> {
+    if let Do::There {} = what {
+        return Ok(there());
+    }
     let who = person(&app, task, &project)?;
     if let Do::Last {} = what {
         return Ok(last(&who.task).unwrap_or(Value::Null));
@@ -163,17 +184,32 @@ pub async fn browser(
     run(app, who, what).await
 }
 
+/// What the interface doesn't offer, because WebKit has nothing for it or because it isn't built yet.
+const LACKS: &[&str] = if cfg!(windows) {
+    &[]
+} else {
+    &["find", "tools", "point"]
+};
+
+/// Null: no tab on this system. The interface then opens addresses in the user's own browser.
+fn there() -> Value {
+    match computer::browser_tab() {
+        true => json!(LACKS),
+        false => Value::Null,
+    }
+}
+
 fn person(app: &tauri::AppHandle, task: String, project: &str) -> Result<Who, String> {
     let top = app
         .state::<link::Link>()
         .task_folder(&place::data(), &task)
         .ok_or("This task isn't there.")?;
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = project;
     Ok(Who {
         task,
         // The name of a profile has rules of its own.
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         profile: {
             let letters = project.chars().filter(char::is_ascii_alphanumeric);
             format!("p{}", letters.take(60).collect::<String>())
@@ -182,8 +218,11 @@ fn person(app: &tauri::AppHandle, task: String, project: &str) -> Result<Who, St
     })
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 async fn run(app: tauri::AppHandle, who: Who, what: Do) -> Result<Value, String> {
+    if !computer::browser_tab() {
+        return Err("The browser tab isn't there on this system yet.".into());
+    }
     let (tx, rx) = tokio::sync::oneshot::channel();
     let on = app.clone();
     app.run_on_main_thread(move || view::run(&on, who, what, tx))
@@ -195,29 +234,40 @@ async fn run(app: tauri::AppHandle, who: Who, what: Do) -> Result<Value, String>
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 async fn run(_: tauri::AppHandle, _: Who, _: Do) -> Result<Value, String> {
-    Err("The browser tab only works on Windows for now.".into())
+    Err("The browser tab isn't there on this system yet.".into())
+}
+
+/// A place in points of the window, where the whole interface is `width` points wide.
+#[cfg(any(target_os = "macos", test))]
+fn in_points(at: Area, width: f64) -> (f64, f64, f64, f64) {
+    let k = match at.of {
+        1.. => width / f64::from(at.of),
+        _ => 1.0,
+    };
+    let [x, y, w, h] = [at.x, at.y, at.width, at.height].map(|n| f64::from(n) * k);
+    (x, y, w, h)
 }
 
 /// Nothing of it stays above the window: the interface begins again, or has crashed.
 /// `window`: only of the chats in that one.
 pub fn out(app: &tauri::AppHandle, window: &str) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         let (on, window) = (app.clone(), window.to_owned());
         let _ = app.run_on_main_thread(move || view::out(&on, &window));
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (app, window);
 }
 
 /// On the thread of the windows: its chat is in another window now, so its page goes there too, out of sight until it's
 /// asked for.
 pub fn home(app: &tauri::AppHandle, task: &str) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     view::home(app, task);
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (app, task);
 }
 
@@ -231,7 +281,7 @@ fn last(task: &str) -> Option<Value> {
     serde_json::from_slice(&text).ok()
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn keep_last(task: &str, what: &Value) {
     let dir = folder().join("last");
     let _ = std::fs::create_dir_all(&dir);
@@ -239,7 +289,7 @@ fn keep_last(task: &str, what: &Value) {
 }
 
 /// Pictures of tasks that weren't opened for a month.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn sweep() {
     let month = Duration::from_secs(30 * 24 * 3600);
     let files = std::fs::read_dir(folder().join("last"));
@@ -253,7 +303,7 @@ fn sweep() {
 }
 
 /// How long a page that nobody looks at stays in memory. `SAVRION_BROWSER_REST`, in milliseconds, is for tests.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn rest() -> Duration {
     let own = std::env::var("SAVRION_BROWSER_REST").ok();
     own.and_then(|ms| ms.parse().ok())
@@ -297,5 +347,27 @@ mod tests {
             let value = json!({ "do": action, "id": "test" });
             assert!(serde_json::from_value::<Do>(value).is_err());
         }
+        for action in ["tame", "errors", "shot"] {
+            let value = json!({ "do": action, "what": "read", "at": "", "text": "" });
+            assert!(serde_json::from_value::<Do>(value).is_err());
+        }
+    }
+
+    #[test]
+    fn a_place_follows_the_width_of_the_interface() {
+        // As the interface says it: a window of 1200 points on a screen with two pixels for each, and text at 125%.
+        let place = json!({ "x": 960, "y": 80, "width": 960, "height": 1200, "of": 1920 });
+        let at: Area = serde_json::from_value(place).unwrap();
+        assert_eq!(in_points(at, 1200.0), (600.0, 50.0, 600.0, 750.0));
+        // Windows counts in pixels, and leaves it out.
+        let place = json!({ "x": 5, "y": 6, "width": 7, "height": 8 });
+        let at: Area = serde_json::from_value(place).unwrap();
+        assert_eq!((at.of, in_points(at, 1200.0)), (0, (5.0, 6.0, 7.0, 8.0)));
+    }
+
+    #[test]
+    fn a_system_without_the_tab_says_so() {
+        assert_eq!(there().is_null(), !computer::browser_tab());
+        assert!(!cfg!(windows) || there() == json!([]));
     }
 }
