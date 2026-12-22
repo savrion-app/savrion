@@ -108,10 +108,19 @@ test('speaking a message', async (t) => {
     fresh(); refused = 'model'; press(); await soon(); assert.equal(d.talk.phase.why, 'model'); assert.equal(tracks[0].on, false)
   })
   await t.test('held down it listens until you let go, and a short press leaves it on', async () => {
-    const up = () => docs.keyup.forEach((f) => f({})), now = Date.now
-    fresh(); press(true); await soon(); up(); assert.equal(d.talk.phase.is, 'listening')
-    fresh(); press(true); await soon(); Date.now = () => now() + 2000; try { up() } finally { Date.now = now }
+    const key = (k, timeStamp, repeat = false) => docs[k].forEach((f) => f({ timeStamp, repeat, key: 's' })), now = Date.now
+    fresh(); key('keydown', 1000); press(true); await soon()
+    // A busy page hears two seconds later that the key came up. It was still a short press.
+    Date.now = () => now() + 2000; try { key('keyup', 1080) } finally { Date.now = now }
+    assert.equal(d.talk.phase.is, 'listening')
+    fresh(); key('keydown', 5000); press(true); await soon(); key('keydown', 6400, true); key('keyup', 6500)
     assert.equal(d.talk.phase.is, 'writing')
+  })
+  await t.test('a microphone whose sound never starts says so and closes', async () => {
+    const { resume } = AudioContext.prototype, wait = globalThis.setTimeout
+    fresh(); AudioContext.prototype.resume = () => new Promise(() => {}); globalThis.setTimeout = (f, ms) => wait(f, ms === 10_000 ? 1 : ms)
+    try { press(); await soon(); await soon() } finally { AudioContext.prototype.resume = resume; globalThis.setTimeout = wait }
+    assert.deepEqual(d.talk.phase, { is: 'trouble', why: 'busy', some: false }); assert.ok(tracks.length && tracks.every((x) => !x.on))
   })
   await t.test('a pulled out microphone and a window put away keep the words', async () => {
     fresh(); press(); await soon(); tracks[0].onended(); assert.equal(d.talk.phase.is, 'writing')

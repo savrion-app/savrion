@@ -12,10 +12,15 @@ await withEdge(async (p) => {
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
     await wait(80)
   }
-  const named = async (within, t) => { await p.run((w, t) => { for (const b of document.querySelectorAll('[data-hit]')) delete b.dataset.hit; [...document.querySelectorAll(`${w} .b`)].find((b) => b.innerText.startsWith(t)).dataset.hit = '' }, within, t); await press('[data-hit]') }
+  // The card and the bar are read when they are first needed, so a button can come a moment later.
+  const named = async (within, t) => { await until(p, `[...document.querySelectorAll('${within}:not(.leaving) .b')].some((b) => b.innerText.startsWith(${JSON.stringify(t)}))`, `the button ${t}`); await p.run((w, t) => { for (const b of document.querySelectorAll('[data-hit]')) delete b.dataset.hit; [...document.querySelectorAll(`${w}:not(.leaving) .b`)].find((b) => b.innerText.startsWith(t)).dataset.hit = '' }, within, t); await press('[data-hit]') }
+  // As a person does: the key is up again before the page has done anything with it. p.key waits for that first.
+  const tap = () => { const k = { key: 'S', windowsVirtualKeyCode: 83, modifiers: 10 }; return Promise.all([p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...k }), p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k })]) }
   const box = () => p.run(() => document.querySelector('.box textarea').value)
   const open = async (q) => {
     await p.open(q); await p.run(() => { localStorage.clear(); Storage.prototype.setItem = () => {} }); await p.open(q)
+    // In a narrow window the sidebar is closed.
+    await until(p, `document.querySelector('.nav.task, .show-side')`, 'the window'); await wait(300); await p.run(() => { if (!document.querySelector('.nav.task')) document.querySelector('.show-side').click() })
     await until(p, `document.querySelector('.nav.task')`, 'the tasks'); await p.run(() => [...document.querySelectorAll('.nav.task')].find((b) => b.title.startsWith('Upgrade to Vite 8')).click())
     await until(p, `document.querySelector('.dock .box textarea')`, 'the chat'); await p.run(() => document.querySelector('.box textarea').focus())
   }
@@ -29,7 +34,14 @@ await withEdge(async (p) => {
     await open('?full&still'); await ready(); await press(mic); await until(p, has('Download, 486 MB'), 'the size'); await shot('first')
     await wait(400); assert.ok(await p.run(`!document.querySelector('.dct-g')`), 'nothing comes by itself')
     await named('.dct-c', 'Smaller'); await until(p, has('Download, 194 MB'), 'the smaller one'); await named('.dct-c', 'Better'); await named('.dct-c', 'Download'); await until(p, `document.querySelector('.dct-g')`, 'the progress')
-    await until(p, has('Start speaking'), 'the end'); await p.key('Escape'); assert.ok(await p.run(`!document.querySelector('.dct-c')`))
+    await until(p, has('Start speaking'), 'the end')
+    // The button that was pressed is gone twice by now. The focus is still in the card, on what comes next.
+    assert.match(await p.run(() => document.activeElement.closest('.dct-c') ? document.activeElement.innerText : 'outside the card'), /^Start speaking/)
+    // What closes fades for a moment as a copy that nobody can press (.leaving, motion.ts).
+    await p.key('Escape'); const left = await p.run(() => [...document.querySelectorAll('.dct-c')].map((e) => [e.className, e.inert])); console.log('     right after Esc: ' + JSON.stringify(left))
+    assert.ok(left.every(([c, inert]) => c.includes('leaving') && inert), 'Esc closes it at once'); await until(p, `!document.querySelector('.dct-c')`, 'the card gone', 1000)
+    // The language is chosen and the model is there: from now on the button starts at once.
+    await press(mic); await until(p, `document.querySelector('.dct-w')`, 'the bars'); assert.ok(await p.run(() => !document.querySelector('.dct-c')), 'no card anymore'); await p.key('Escape'); await ready()
   })
   await test('a download can be cancelled', async () => {
     await open('?full&still&dct=slow'); await ready(); await press(mic); await named('.dct-c', 'Download'); await until(p, `document.querySelector('.dct-g')`, 'the progress'); await shot('download')
@@ -48,7 +60,10 @@ await withEdge(async (p) => {
   })
   await test('Esc is Cancel, and the key starts and stops', async () => {
     await speaking(); await until(p, `document.querySelector('.dct-w')`, 'the bars'); await p.key('Escape'); await ready(); await wait(600); assert.equal(await box(), '')
-    await p.key('S', { ctrl: true, shift: true }); await until(p, `document.querySelector('.dct-w')`, 'the bars again'); await p.key('S', { ctrl: true, shift: true }); await until(p, `document.querySelector('.box textarea').value.startsWith('Make the buttons')`, 'the words')
+    
+    // The page is busy for a second right then. It's still a short press, so it goes on listening.
+    await p.run(() => addEventListener('keydown', () => { const t = performance.now(); while (performance.now() - t < 1000); }, { once: true, capture: true }))
+    await tap(); await until(p, `document.querySelector('.dct-w')`, 'the bars again'); await wait(300); assert.ok(await p.run(() => !!document.querySelector('.dct-w')), 'still listening'); await tap(); await until(p, `document.querySelector('.box textarea').value.startsWith('Make the buttons')`, 'the words')
   })
   for (const [state, text] of [['denied', 'may not use the microphone'], ['none', 'No microphone found'], ['busy', 'Another program may be using it']]) await test(`a microphone that stays closed says why: ${state}`, async () => {
     await speaking(`&dct=${state}`); await until(p, has(text), text); await shot(state)
@@ -60,6 +75,20 @@ await withEdge(async (p) => {
     await named('.dct', 'Stop'); await until(p, has(text), text); assert.equal(await box(), '')
   })
   await test('no microphone, no button', async () => { await open('?full&still&nomic'); await wait(3500); assert.ok(await p.run((m) => !document.querySelector(m), mic)) })
+  for (const [w, h, large] of [[1440, 900], [480, 400], [1440, 900, true], [480, 800, true], [480, 400, true]]) await test(`the ring, the microphone and Send stand together, ${w}×${h}${large ? ', text 200%' : ''}`, async () => {
+    await p.size(w, h); await open('?full&still&speech'); await ready()
+    if (large) await p.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 12.5% !important }'; document.head.append(s); dispatchEvent(new Event('resize')) })
+    await wait(300); await shot(`row-${w}x${h}${large ? '-large' : ''}`)
+    const r = await p.run((mic) => {
+      const at = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, w: r.width, h: r.height, y: r.top + r.height / 2, cut: e.scrollWidth > e.clientWidth + 1 } }
+      return { plus: at('.box-r [data-plus]'), model: at('.box-r [data-shot=pick]'), ring: at('.box-r .mem'), mic: at(mic), send: at('.box-r .send'), row: at('.box-r') }
+    }, mic)
+    console.log('     ' + JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v && [v.l, v.r, v.h].map(Math.round).join(' ')]))))
+    const row = [r.plus, r.model, r.ring, r.mic, r.send]
+    assert.ok(row.every(Boolean), 'all of them are there')
+    for (let i = 1; i < row.length; i++) { assert.ok(row[i].l >= row[i - 1].r - 0.5, `${i} lies over the one before it`); assert.ok(Math.abs(row[i].y - row[0].y) < 2, `${i} is on the same line`) }
+    assert.ok(r.send.r <= r.row.r + 0.5 && !r.row.cut, 'the row fits'); assert.ok(r.mic.w >= r.mic.h - 1, 'the microphone keeps its width')
+  })
   for (const [w, h] of [[480, 400], [800, 600]]) await test(`everything fits, ${w} wide`, async () => {
     await p.size(w, h); await open('?full&still'); await ready(); await press(mic); await until(p, `document.querySelector('.dct-c')`, 'the card'); await wait(250)
     const inside = (s) => p.run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }, s)

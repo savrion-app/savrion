@@ -89,7 +89,7 @@ export const talk = {
   /** How loud the last parts were, the newest last. It changes 20 times a second, so it has a signal of its own. */ loud: [] as number[], sLoud: new Signal(),
   /** Nothing was heard since it began. */ quiet: true,
 }
-let turn = 0, give: ((words: string) => void) | null = null, said: string[] = [], off: (() => void) | null = null, held = 0
+let turn = 0, give: ((words: string) => void) | null = null, said: string[] = [], off: (() => void) | null = null, held = false, down = 0
 const phase = (p: Phase) => { talk.phase = p; mic.is = !mic.at ? null : p.is === 'setup' ? 'card' : p.is === 'trouble' ? 'trouble' : 'busy'; talk.s.fire(); mic.s.fire() }
 const hear = (d: Dictation) => {
   const was = talk.now?.getting?.id
@@ -121,17 +121,19 @@ export function begin() {
   // Closed to the tray or minimised: nobody expects a microphone to go on there. What was said is kept.
   document.addEventListener('visibilitychange', () => { if (document.hidden && listening()) { finish(); say('Savrion stopped listening when you put the window away') } })
   // Held down, the key listens until you let go. A short press leaves it on.
-  addEventListener('keyup', () => { if (!held) return; const long = Date.now() - held > 500; held = 0; if (long && listening()) finish() }, true)
+  // By when the keys really went down and up: a busy page hears of it later, and would take a short press for a long one.
+  addEventListener('keydown', (e) => { if (!e.repeat) down = e.timeStamp }, true)
+  addEventListener('keyup', (e) => { if (!held) return; held = false; if (e.timeStamp - down > 500 && listening()) finish() }, true)
 }
 
 /// The button or its key.
 function press(id: string, to: (words: string) => void, key?: boolean) {
-  held = 0
+  held = false
   if (mic.at) { if (listening()) finish(); else if (talk.phase.is !== 'writing') cancel(); return }
   mic.at = id; give = to; said = []
   const c = chosen(), here = c && talk.now?.models.find((m) => m.id === modelFor(c))?.here
   if (here) void start(); else phase({ is: 'setup' })
-  if (key && listening()) held = Date.now()
+  held = !!key && listening()
 }
 function leave() { if (talk.phase.is === 'listening') finish(); else if (talk.phase.is !== 'writing') cancel() }
 
@@ -148,7 +150,10 @@ export async function start() {
     open = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, autoGainControl: true, echoCancellation: false } })
     if (mine !== turn) return shut()
     sound = new AudioContext({ sampleRate: 16_000 })
-    await Promise.all([sound.resume(), sound.audioWorklet.addModule(new URL('listen.js', document.baseURI).href)])
+    // The microphone is open now. When its sound doesn't come, the browser says nothing, so it doesn't wait forever.
+    await Promise.race([Promise.all([sound.resume(), sound.audioWorklet.addModule(new URL('listen.js', document.baseURI).href)]),
+      new Promise((_, no) => { long = window.setTimeout(() => no(Object.assign(new Error('sound'), { name: 'AbortError' })), 10_000) })])
+    clearTimeout(long)
     if (mine !== turn || !sound) return shut()
     if (sound.sampleRate !== 16_000) throw new Error('rate')
   } catch (e) { shut(); if (mine === turn) fail(whyNot(e)); return }
@@ -193,7 +198,7 @@ export function cancel() {
   const ran = talk.phase.is !== 'setup' && talk.phase.is !== 'trouble'
   close(); if (ran) void ask({ do: 'cancel' })?.catch(() => {})
 }
-function close() { turn++; off?.(); off = ends = give = null; said = []; held = 0; mic.at = null; phase({ is: 'setup' }); if (talk.now) void look(talk.now) }
+function close() { turn++; off?.(); off = ends = give = null; said = []; held = false; mic.at = null; phase({ is: 'setup' }); if (talk.now) void look(talk.now) }
 
 /// Puts the words that are there in the box. Gives whether there were any.
 function hand() { const words = said.join(' ').trim(); said = []; if (words) give?.(words); return !!words }
@@ -204,7 +209,7 @@ function heard(h: Dictated) {
 }
 function fail(why: Why) {
   const some = hand()
-  turn++; off?.(); off = ends = null; held = 0
+  turn++; off?.(); off = ends = null; held = false
   void ask({ do: 'cancel' })?.catch(() => {})
   phase({ is: 'trouble', why, some })
   speak(trouble(why, some, !!talk.now?.settings).text)

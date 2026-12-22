@@ -70,6 +70,12 @@ export function SpeakCard() {
   const [c, set] = useState<Choice>(() => chosen() ?? { language: usual(navigator.languages ?? []), small: false })
   const d = talk.now, m = d?.models.find((x) => x.id === modelFor(c)), other = d?.models.find((x) => x.id === modelFor({ ...c, small: !c.small }))
   const getting = d?.getting, coming = getting && d.models.find((x) => x.id === getting.id)
+  // The button you pressed makes way for the progress, and that for Start. The focus stays in the card, so that the keys go on working.
+  const step = coming ? 'coming' : m?.here ? 'here' : 'choose'
+  useEffect(() => {
+    const el = box.current
+    if (el && (!document.activeElement || document.activeElement === document.body)) (el.querySelector<HTMLElement>('[data-first]') ?? el.querySelector<HTMLElement>('button') ?? el).focus({ preventScroll: true })
+  }, [step])
   const all = [...new Set([...(navigator.languages ?? []).map((l) => usual([l])), ...[...languages].sort((a, b) => languageName(a).localeCompare(languageName(b)))])]
   return <div ref={box} className="menu end dct-c" role="dialog" aria-label="Speak your message" tabIndex={-1}>
     <h3>Speak your message</h3>
