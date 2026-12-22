@@ -1,5 +1,6 @@
-# Only on this test branch: looks again at the programs of 0.1.2 that run 51139560967 built, with a wait before each picture.
-name: Look again at 0.1.2
+# Only on this test branch: the daily work on a Mac, with the programs of 0.1.2 that run 51139560967 built. On another kind of Mac than
+# that run asks for, because GitHub has few free.
+name: Mac test of 0.1.2
 on:
   push:
     branches: [test/v012-look]
@@ -7,30 +8,29 @@ permissions:
   contents: read
   actions: read
 jobs:
-  linux:
-    name: Linux
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env: { E2E_KEEP: '1', E2E_WAIT: '4000', SAVRION_FAKE_MICROPHONE: pretend }
+  mac:
+    name: Mac
+    runs-on: macos-26
+    timeout-minutes: 40
+    env: { E2E_KEEP: '1', E2E_WAIT: '2000' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, package-manager-cache: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: real-window-this-linux, path: programs, run-id: 51139560967, github-token: '${{ github.token }}' }
-      - name: Prepare
+        with: { name: real-window-this-mac, path: programs, run-id: 51139560967, github-token: '${{ github.token }}' }
+      - name: Prepare the Mac
         run: |
           chmod +x programs/*
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends webkit2gtk-driver xvfb xauth openbox xdotool imagemagick dbus \
-            libegl1 libgl1 libgles2 libgl1-mesa-dri libegl-mesa0 fonts-dejavu-core \
-            libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 librsvg2-common
-      - name: Review three times, and merge
-        run: |
-          printf 'set -u\nopenbox &\nbad=0\nfor n in 1 2 3; do E2E_OUT="$PWD/out/$n" node ui/test/e2e/run.mjs programs --only review || bad=1; done\nexit $bad\n' > "$RUNNER_TEMP/s.sh"
-          export XDG_RUNTIME_DIR=$(mktemp -d)
-          xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/s.sh"
+          sw_vers
+          # Short, because a socket has a name of at most 104 letters there.
+          echo "TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX)" >> "$GITHUB_ENV"
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit \
+            -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          echo "SAVRION_DRIVE_LIBRARY=$RUNNER_TEMP/drive.dylib" >> "$GITHUB_ENV"
+      - name: The flows
+        run: E2E_OUT="$PWD/out" node ui/test/e2e/run.mjs programs --only basics,asks,review,recovery,autos
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: look, path: out, retention-days: 3 }
+        with: { name: look-mac, path: out, retention-days: 3 }
