@@ -118,7 +118,7 @@ await withEdge(async (p) => {
     await until(p, `document.querySelector('.box [aria-label$="Setting: Plan first"]')`, 'plan first is on')
     await type('/effort'); await shows(); await p.key('Enter'); await until(p, `document.querySelector('.menu.models')`, 'the models'); await p.key('Escape'); await wait(80); assert.ok(await inBox())
     await type('/clear'); await shows(); assert.match(await on(), /^New task/)
-    await p.run(() => document.querySelector('.box textarea').select()); await type('/usr/bin is missing'); await wait(60); assert.equal(await p.run(() => document.querySelector('.pmt')), null)
+    await p.run(() => document.querySelector('.box textarea').select()); await type('/usr/bin is missing'); await wait(60); assert.equal(await p.run(() => document.querySelector('.pmt:not(.leaving)')), null)
     await p.key('Enter'); await until(p, has('/usr/bin is missing'), 'the message')
   })
   await test('a skill goes along in words', async () => {

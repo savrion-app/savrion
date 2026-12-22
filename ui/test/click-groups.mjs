@@ -18,7 +18,7 @@ const tests = [
   'overview-helpers', 'overview-actions', 'pull-change-warning', 'settings-loading', 'schedule-workplace', 'schedule-owner', 'schedule-next-time', 'schedule-remount', 'schedule-edit', 'scheduled-helper', 'settings-shortcut-search',
   'plugins-attention', 'startup-chat', 'gitfacts', 'resets', 'numbers',
   'detached-close', 'schedule-destination', 'schedule-returned', 'startup-stall', 'glass-contrast',
-  'palette-draft', 'search-sidebar', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'send-restart', 'overview-handoff', 'overview-owner', 'low-chat', 'clock', 'first-press', 'chat-loading', 'chat-news', 'large-text', 'schedule-retry', 'back', 'motion', 'first-crash', 'schedule-damaged', 'recovery-design', 'review-keys',
+  'palette-draft', 'goes', 'search-sidebar', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'send-restart', 'overview-handoff', 'overview-owner', 'low-chat', 'clock', 'first-press', 'chat-loading', 'chat-news', 'large-text', 'schedule-retry', 'back', 'motion', 'first-crash', 'schedule-damaged', 'recovery-design', 'review-keys',
   'keyboard', 'a11y', 'update-looks',
   'news', 'copy', 'errors', 'waiting', 'sense', 'usage-meter', 'firstrun', 'settle', 'smallchat', 'links-click',
 ]
