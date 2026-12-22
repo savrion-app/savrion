@@ -11,6 +11,8 @@
 #import <sys/socket.h>
 #import <sys/stat.h>
 #import <sys/un.h>
+#import <string.h>
+#import <unistd.h>
 
 static __weak WKWebView *page = nil;
 static NSMutableArray<WKFrameInfo *> *frames = nil;
