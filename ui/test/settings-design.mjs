@@ -26,7 +26,7 @@ await withEdge(async p => {
       await p.run(`[...document.querySelectorAll('.side-l .nav')].find(x => x.innerText.trim() === '${page}').click()`)
       await until(p, `document.querySelector('.set-t h1')?.innerText === '${page}' && document.querySelector('.set-page .set-in')`, page)
       // The loading placeholder shares .set-in. Wait for the controls before measuring them.
-      if (page === 'General') await until(p, () => document.querySelector('.set-general [aria-label="Notification sounds"]'), 'General notification options')
+      if (page === 'General') await until(p, () => document.querySelector('.set-general [aria-label="Notification sounds"]') && document.querySelector('.set-general [aria-label="Speaking a message"]'), 'General notification and speaking options')
       if (page === 'Agents') await until(p, () => document.querySelector('.set-page [aria-label="Ready to work"]'), 'Agents options')
       for (const width of [1440, 480]) {
         await resizeSettings(p, width)
@@ -48,7 +48,7 @@ await withEdge(async p => {
             const column = document.querySelector('.set-general'), room = parseFloat(getComputedStyle(column).paddingLeft) + parseFloat(getComputedStyle(column).paddingRight)
             const area = { width: column.getBoundingClientRect().width - room }
             const blocks = [...document.querySelectorAll('.set-general .block')].map(e => e.getAttribute('aria-label'))
-            if (blocks.join('|') !== 'The app|Messages|Code|Notifications') issues.push('wrong groups ' + blocks)
+            if (blocks.join('|') !== 'The app|Messages|Code|Speaking a message|Notifications') issues.push('wrong groups ' + blocks)
             if (!header || header.getBoundingClientRect().width < area.width - 1 ||
               header.getBoundingClientRect().bottom > document.querySelector('.set-general .block').getBoundingClientRect().top ||
               version.previousElementSibling.getBoundingClientRect().width < 34) issues.push('missing full-width version header')
