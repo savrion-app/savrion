@@ -31,6 +31,11 @@ await withEdge(async (p) => {
     await p.run((s) => { document.querySelector(s).value = '' }, BOX); assert.equal(await high(), native[0][0])
     await p.run((s, t) => { document.querySelector(s).value = t }, BOX, TEXTS[4]); const wide = await high(); await p.size(620, 800); await wait(300); assert.ok(await high() > wide, 'higher in a small window'); await p.size(1100, 800); await wait(300); assert.equal(await high(), wide)
   })
+  await test('a right click in a box is for the menu of WebKit, and only for that', async () => {
+    const click = (s) => p.run((s) => { const e = document.querySelector(s), b = e.getBoundingClientRect(); return e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.x + 9, clientY: b.y + 9, button: 2 })) }, s)
+    assert.equal(await click(BOX), true, 'nobody stops it'); await wait(900); assert.equal(await p.run(() => document.querySelectorAll('.menu').length), 0, 'no second menu')
+    assert.equal(await click('.md'), false, 'elsewhere the one of WebKit stays away')
+  })
   await test('buttons and menus have the keys of a Mac', async () => {
     const wrong = () => p.run(() => [...document.querySelectorAll('.kbd, kbd, .mi-r, [title], [aria-label]')].flatMap((e) => [e.matches('.kbd, kbd, .mi-r') ? e.textContent : '', e.title ?? '', e.ariaLabel ?? '']).filter((t) => /\b(Ctrl|Alt|Explorer|Windows)\b/.test(t)))
     await open(); assert.deepEqual(await wrong(), [])
