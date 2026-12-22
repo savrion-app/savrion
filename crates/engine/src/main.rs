@@ -8,6 +8,7 @@
 
 mod accounts;
 mod allow;
+mod aside;
 mod auto;
 mod awake;
 mod back;

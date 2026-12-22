@@ -79,6 +79,9 @@ Tests cover simulated requests for information from tools and simulated provider
 - The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
 
+## A review by an agent
+Tested with the test agent only: whether Claude, Codex and OpenCode keep to the list, how good their findings are, and what a look costs of a plan need real accounts. Settings, Usage counts a look by another agent or account than the task's only in your own limits, and after a restart not there either: the line about use in a chat doesn't say whose it is. The last review of a task is gone from the engine after a restart, and stays in the window that asked for it.
+
 ## Queued messages
 
 Removal, restart and timed release have simulated coverage. Real provider behavior during cancellation, sleep and changes of account needs manual verification. Older versions do not understand pending removal markers.

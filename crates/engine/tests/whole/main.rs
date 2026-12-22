@@ -4,6 +4,7 @@
 mod accounts;
 mod again;
 mod allowed;
+mod aside;
 mod autohub;
 mod autos;
 mod awake;

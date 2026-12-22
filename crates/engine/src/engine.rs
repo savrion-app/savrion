@@ -45,6 +45,8 @@ pub struct Engine {
     pub clashes: crate::clashes::Clashes,
     /// Chats of Claude Code and Codex.
     pub bring: crate::bring::Bring,
+    /// Questions to an agent beside a task, such as a look at its changes.
+    pub asides: crate::aside::Asides,
     /// Clones that run now, by the window's id, with their Stop.
     clones: Mutex<HashMap<Id, Arc<AtomicBool>>>,
     /// A sign-in of an agent that waits for the browser: its Stop, and where a code goes.
@@ -275,6 +277,7 @@ impl Engine {
             project_changes: Mutex::default(),
             count_saved: Condvar::new(),
             differs: Mutex::default(),
+            asides: Default::default(),
             clones: Mutex::default(),
             signing: Mutex::default(),
             trees: Default::default(),
@@ -877,6 +880,7 @@ impl Engine {
             | TaskSolveBack { ref task }
             | TaskClashes { ref task, .. }
             | TaskLifted { ref task, .. }
+            | TaskAside { ref task, .. }
             | TaskProgramStart { ref task, .. }
             | TaskProgramStop { ref task, .. }
             | TaskProgramForget { ref task, .. }
@@ -913,6 +917,9 @@ impl Engine {
             | AccountUse { .. } => crate::accounts::call(self, call, to),
             ResetLook { .. } | ResetUse { .. } | ResetBack { .. } => {
                 crate::resets::call(self, call, to)
+            }
+            TaskReview { .. } | TaskReviewRead { .. } | TaskAsideStop { .. } => {
+                crate::aside::call(self, call, to)
             }
             CapSet { cap } => self.later(to, move |e| e.caps.set(e, cap)),
             CapRemove { id } => self.later(to, move |e| e.caps.remove(e, &id)),
@@ -1032,6 +1039,13 @@ impl Engine {
         if let Some(title) = self.hub.working() {
             return Some(format!(
                 "“{title}” is still working. Stop it first, or wait until it's done."
+            ));
+        }
+        if let Some((task, agent)) = self.asides.any() {
+            let title = self.hub.task(&task).map(|t| t.title).unwrap_or_default();
+            return Some(format!(
+                "{} still looks at “{title}”. Stop it first, or wait until it's done.",
+                agents::name(agent)
             ));
         }
         let task = self.hub.task(&self.terms.working()?)?;
@@ -1864,7 +1878,8 @@ fn task_of(call: &Call) -> Option<Id> {
     // These never leave the engine, so they can't be written down.
     if let Call::PullMerged { task, .. }
     | Call::TaskClashes { task, .. }
-    | Call::TaskLifted { task, .. } = call
+    | Call::TaskLifted { task, .. }
+    | Call::TaskAside { task, .. } = call
     {
         return Some(task.clone());
     }

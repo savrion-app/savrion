@@ -36,6 +36,8 @@ mod allow;
 pub use allow::*;
 mod auto;
 pub use auto::*;
+mod aside;
+pub use aside::*;
 
 mod folder;
 pub use folder::*;
@@ -775,6 +777,16 @@ pub enum Call {
     /// Ends it with everything that it started, and takes it away.
     #[serde(rename = "term.close")] TermClose { term: Id },
     #[serde(rename = "task.diff")] TaskDiff { task: Id, file: String, #[serde(default)] from: Option<String> },
+    /// This agent looks at everything the task changed. It can only read, and uses the user's plan. The reply is `AiReview`, once
+    /// it's done.
+    #[serde(rename = "task.review")] TaskReview { task: Id, agent: AgentKind, model: Option<String> },
+    /// The last one since the engine started, and which agent looks now. `wait`: only once nobody looks anymore. The reply is
+    /// `AiReview`.
+    #[serde(rename = "task.review.read")] TaskReviewRead { task: Id, wait: bool },
+    /// Stops what `task.review` started for this task. The reply is `Done`.
+    #[serde(rename = "task.aside.stop")] TaskAsideStop { task: Id },
+    /// It's over: what it used, and a line for the chat. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskAside { task: Id, agent: AgentKind, account: Id, used: Vec<Body>, note: Option<String> },
     /// Starts the 10 seconds. Does one commit on the base branch of the user's own folder afterwards. `seen` is the `state`
     /// of the `Files` that the user looked at. An error when the copy is different by now, also after the 10 seconds.
     #[serde(rename = "task.merge")] TaskMerge { task: Id, seen: String, message: Option<String> },
@@ -1031,6 +1043,7 @@ pub enum Reply {
     Look { look: FileLook },
     /// `state` names exactly what is in the copy now. Give it to `task.merge`.
     Files { files: Vec<FileChange>, state: String },
+    AiReview { agent: Option<AgentKind>, review: Option<AiReview> },
     Undo { undo: Undo },
     Calm { calm: Calm },
     Back { look: BackLook },

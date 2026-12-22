@@ -1,0 +1,17 @@
+/* What an agent found in the changes, under the files in Review and above the code in a small window. */
+.ai-r { margin: var(--sp-2) var(--sp-2) 0; min-width: 0 } .ai-r > .nav { width: 100%; margin: 2px 0 } .ai-r > .nav small { flex: none }
+.ai-r .ai-now { display: flex; align-items: center; gap: 10px; min-height: 30rem; padding: 0 10px; color: var(--s); font-size: var(--fs-2); line-height: var(--lh-2) }
+.ai-r .ai-say { padding: 2px 10px var(--sp-2); color: var(--d); font-size: var(--fs-1); line-height: 18rem; text-wrap: pretty; overflow-wrap: anywhere }
+.ai-r .ai-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px var(--sp-2) }
+.ai-l { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1) }
+.ai-f { padding: var(--sp-2) 10px; border-radius: var(--rd-1); background: var(--r); min-width: 0 }
+.ai-f > p { color: var(--t); font-size: var(--fs-2); line-height: var(--lh-2); overflow-wrap: anywhere; text-wrap: pretty; user-select: text }
+.ai-h { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); font-size: var(--fs-1); line-height: 20rem; color: var(--d) }
+.ai-h b { display: inline-flex; align-items: center; gap: var(--sp-1); font-weight: var(--fw-2); color: var(--s) } .ai-f[data-weight=high] .ai-h b { color: var(--red) }
+.ai-h code { font: var(--fs-1)/20rem var(--mono); direction: ltr; unicode-bidi: isolate-override; overflow-wrap: anywhere; text-align: start } .ai-h .more { padding: 0; margin: 0; min-width: 0 }
+.ai-b, .ai-d { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px } .ai-d { color: var(--d); font-size: var(--fs-1) }
+.ai-f.done > p, .ai-f.done .ai-h b { color: var(--d) }
+.ai-text { margin: 0 0 var(--sp-2); padding: var(--sp-2) 10px; border-radius: var(--rd-1); background: var(--r); max-height: 40vh; overflow: auto; user-select: text; overflow-wrap: anywhere }
+.ai-who { min-width: 240rem; max-width: 320rem }
+.checks-s > .ai-r { flex: 1 0 100%; margin: 0; max-height: 34vh; overflow: auto }
+@media (forced-colors: active) { .ai-f { outline: 1px solid CanvasText } }

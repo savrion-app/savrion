@@ -16,6 +16,7 @@ import { backDemo } from './demo-back'
 import { backupOf } from './demo-backup'
 import { chatsDemo } from './demo-chats'
 import { folderDemo } from './demo-folder'
+import { reviewDemo } from './demo-review'
 import { madeDemo, madePicture } from './demo-made'
 import { heldCalls } from './demo-held'
 import { githubDemo } from './demo-github'
@@ -651,6 +652,7 @@ async function answer(r: Request): Promise<Reply> {
     case 'task.restore': put(t!, []); set(t!, { state: 'answered' }); return done
     case 'git.name': if (r.args.email.includes('@')) nameless = false; return folderOf.answer(r, t!)!
     case 'task.place': case 'task.undo': case 'task.commit.draft': case 'task.commit': case 'task.save': return folderOf.answer(r, t!)!
+    case 'task.review': case 'task.review.read': case 'task.aside.stop': return (await reviewOf(r, t!))!
     case 'task.delete': if (runs.get(t!.id)) runs.get(t!.id)!.stop = true; set(t!, { deleted: new Date().toISOString() }); return done
     case 'chat.read': { const l = subsOf.part(events.get(r.args.chat) ?? [], r.args.helper, r.args.main), e = r.args.before === null ? l : l.filter((x) => x.seq < r.args.before!); return { is: 'events', events: e.slice(-r.args.limit), more: e.length > r.args.limit } }
     case 'chat.output': return { is: 'text', text: outputs.get(r.args.full) ?? '' }
@@ -731,6 +733,7 @@ const plugsOf = plugsDemo({ brought: accountsOf.brought, on, wait, long, changes
 const backOf = backDemo({ on, events, files, tasks: () => world.tasks, wait, id, ev: (t, b) => void ev(t, b), set, put, add: (t) => { world.tasks.push(t); changes({ is: 'task', task: copyTask(t) }) }, stop: (t) => { const run = runs.get(t.id); if (run) run.stop = true } })
 const runsOf = runsDemo({ on, set, wait, long, tasks: () => world.tasks, no: (text) => { throw problem('other', text, null) } })
 const setupOf = setupDemo({ on, id, wait, set, ev, outputs, send: (...c) => changes(...c), no: (kind, text) => { throw problem(kind, text, null) } })
+const reviewOf = reviewDemo({ on, files: (t) => ofTask(t, null), state: (t) => stateOf(ofTask(t, null)), id, wait })
 const folderOf = folderDemo({ on, world, files, put, set, ev, send: (...c) => changes(...c), task, me, says, did, done, pass, step, edit, file, fix, id, stateOf: (f) => stateOf(f) })
 
 /// Starting with Windows. ?noboot: it's off, so the first automation asks. Otherwise it's on already.

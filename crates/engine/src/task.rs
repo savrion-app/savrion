@@ -2744,6 +2744,15 @@ impl Worker {
                 self.heard_stands(head, behind);
                 Ok(Reply::Done)
             }
+            TaskAside {
+                agent,
+                account,
+                used,
+                note,
+                ..
+            } => self
+                .beside(agent, &account, used, note)
+                .map(|()| Reply::Done),
             TaskMergeUndo { .. } => self.undo_merge(),
             TaskMergeNow { .. } => self.merge_soon(),
             TaskMove {

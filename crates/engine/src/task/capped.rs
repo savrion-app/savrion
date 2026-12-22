@@ -27,6 +27,28 @@ impl Worker {
         self.mind_caps();
     }
 
+    /// An agent did something beside this chat, see `aside.rs`. What it used is saved in the chat when it's the agent of the
+    /// task, because a line about use doesn't say whose it is. For another one only the limits of the user count it.
+    pub(super) fn beside(
+        &mut self,
+        agent: AgentKind,
+        account: &Id,
+        used: Vec<Body>,
+        note: Option<String>,
+    ) -> Result<(), Problem> {
+        for body in used {
+            if agent == self.task.agent && *account == self.task.account {
+                self.save_body(None, body);
+            } else {
+                self.e.caps.used(&self.e, &self.task.id, agent, &body);
+            }
+        }
+        if let Some(text) = note {
+            self.add(None, Body::Note { text });
+        }
+        self.publish()
+    }
+
     /// Looks if the agent has to stop after its step.
     pub(super) fn mind_caps(&mut self) {
         if self.capping.over.is_none() && self.turn && self.stopping.is_none() && self.e.caps.any()
