@@ -18,7 +18,7 @@ export function GoWindow() {
   // The chat of the window is gone, for example because another window deleted it.
   useEffect(() => { if (it && !t) going.set(null) })
   if (!it || !t) return null
-  return it.is === 'back' ? <Back task={t} it={it} /> : it.is === 'kept' ? <Kept task={t} /> : <Hand task={t} account={it.account} />
+  return it.is === 'back' ? <Back task={t} it={it} /> : it.is === 'kept' ? <Kept task={t} /> : <Hand task={t} chosen={it.to} account={it.account} />
 }
 const close = () => going.set(null)
 
@@ -79,11 +79,11 @@ function Kept({ task }: { task: Task }) {
 
 // ---------- another agent
 
-function Hand({ task, account }: { task: Task; account?: string }) {
+function Hand({ task, chosen, account }: { task: Task; chosen?: Extract<Going, { is: 'hand' }>['to']; account?: string }) {
   // Another agent first, and else the same one with another account.
-  const all = others(task), mine = task.account ?? '', elsewhere = all.find((a) => a.kind !== task.agent), [acc, setAcc] = useState<Partial<Record<Task['agent'], string>>>(() => { const own = all.find((a) => a.kind === task.agent); return { [task.agent]: account ?? (elsewhere ? mine : ['', ...(own?.accounts ?? []).map((x) => x.id)].find((x) => x !== mine) ?? mine) } })
+  const all = others(task), mine = task.account ?? '', elsewhere = all.find((a) => a.kind !== task.agent), [acc, setAcc] = useState<Partial<Record<Task['agent'], string>>>(() => { if (chosen) return { [task.agent]: mine, ...(account !== undefined && { [chosen.agent]: account }) }; const own = all.find((a) => a.kind === task.agent); return { [task.agent]: account ?? (elsewhere ? mine : ['', ...(own?.accounts ?? []).map((x) => x.id)].find((x) => x !== mine) ?? mine) } })
   const whose = (k: Task['agent']) => acc[k] ?? accountOf(k, task.project)
-  const [to, setTo] = useState<Model>(() => ({ agent: account !== undefined ? task.agent : elsewhere?.kind ?? task.agent, model: null, effort: null, setting: task.setting })), [text, setText] = useState<string | null>(null), [own, setOwn] = useState(''), [menu, setMenu] = useState(false), [on, once] = useOnce(), box = useRef<HTMLTextAreaElement>(null), many = (k: Task['agent']) => !!all.find((a) => a.kind === k)?.accounts?.length, called = (k: Task['agent'], id: string) => (many(k) || id ? `${agentName(k)} (${accountName(k, id)})` : agentName(k)), name = called(to.agent, whose(to.agent)), from = called(task.agent, mine)
+  const [to, setTo] = useState<Model>(() => chosen ? { ...chosen, setting: task.setting } : ({ agent: account !== undefined ? task.agent : elsewhere?.kind ?? task.agent, model: null, effort: null, setting: task.setting })), [text, setText] = useState<string | null>(null), [own, setOwn] = useState(''), [menu, setMenu] = useState(false), [on, once] = useOnce(), box = useRef<HTMLTextAreaElement>(null), many = (k: Task['agent']) => !!all.find((a) => a.kind === k)?.accounts?.length, called = (k: Task['agent'], id: string) => (many(k) || id ? `${agentName(k)} (${accountName(k, id)})` : agentName(k)), name = called(to.agent, whose(to.agent)), from = called(task.agent, mine)
   const load = () => ask({ cmd: 'task.handover', args: { task: task.id } }).then((r) => { if (r.is === 'text') { setText(r.text); setOwn((o) => o || r.text) } }, (p: Problem) => { say(p.text, { bad: true }); setText('') })
   useEffect(() => { void load() }, [])
   const same = to.agent === task.agent && whose(to.agent) === mine, moves = to.agent === task.agent, works = busy(task) || task.state === 'question', changed = text !== null && own !== text
