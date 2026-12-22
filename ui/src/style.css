@@ -41,7 +41,7 @@ hr { border: 0; height: 1px; background: var(--l2) }
 .scroll { overflow: hidden auto; background: inherit; overflow-anchor: none; overscroll-behavior: contain }
 
 @keyframes spin { to { transform: rotate(360deg) } }
-.spin { animation: spin 1s steps(8) infinite; will-change: transform }
+.spin { animation: spin 1s steps(8) infinite; will-change: transform } :where(.spin) { width: var(--z); height: var(--z) } /* weak: a row may give it another size */ .spin > svg { display: block; width: 100%; height: 100% }
 @keyframes pulse { 50% { opacity: .25 } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) } }
 @keyframes pop { from { opacity: 0; scale: .97 } }
@@ -404,7 +404,7 @@ a[href] { color: var(--lnk); text-decoration: underline transparent; text-underl
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition: none !important } }
 /* Windows high contrast takes away grounds and shadows, so there what stands on top gets a line. */
 @media (forced-colors: active) { .finder, .menu, .dialog, .card, .box, .toast, .strip, .side.over, .panel.over, .sheet, .comment { border: 1px solid CanvasText } .b.pri, .nav.on, .mi:focus, .answer.on, .fcard.on, .mode.on, .model.on, .seg [aria-checked=true] { outline: 1px solid Highlight; outline-offset: -1px } .b:not(.gho) { border: 1px solid ButtonText } .sky, .horizon { display: none } .dl.add, .dl.del { forced-color-adjust: none } }
-.side-l .pc { display: flex; align-items: center; gap: var(--sp-1); font-variant-numeric: tabular-nums } .side-l .pc > svg ~ svg { margin-left: 6px }
+.side-l .pc { display: flex; align-items: center; gap: var(--sp-1); font-variant-numeric: tabular-nums } .side-l .pc > svg ~ :is(svg, .spin) { margin-left: 6px }
 .plan-l { display: flex; align-items: center; gap: var(--sp-2); min-height: 30rem; padding: var(--sp-1) var(--sp-3) 2px; color: var(--d); font-size: var(--fs-1) } .plan-l > span { color: var(--s); font-weight: var(--fw-2) } .plan-l > small { margin-left: auto; text-align: right; font-size: inherit } .models [role=listbox] > .plan-l ~ .plan-l { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--l) }
 .plan-how { margin: 2px var(--sp-3) var(--sp-2) 34rem; font-size: var(--fs-1); line-height: 18rem; color: var(--s) } .plan-how .b { margin-top: 6px } .sign-o { font-style: normal; color: var(--d) } .sign-m { flex: 1 1 100%; display: grid; gap: 6px; font-size: var(--fs-1); color: var(--s) } .sign-m p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); margin: 0 } .sign-m .b { margin: 0 } .sign-m form { display: flex; flex-wrap: wrap; gap: var(--sp-2) } .sign-m input { flex: 1 1 200rem; min-width: 0; height: 30rem; min-height: 24px; padding: 0 11px; border-radius: var(--rd-2); background: var(--bg); font: var(--fw-1) var(--fs-1) var(--mono); user-select: text }
 .work-in > .step[hidden] { display: none }

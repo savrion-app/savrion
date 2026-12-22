@@ -292,6 +292,12 @@ test('words for a chat that is not on the screen ask for no frame, and the saved
     await new Promise((r) => setTimeout(r, 2200)); assert.ok(keep.get('world').includes('Another name'), 'a task is')
   } finally { document.hidden = true; globalThis.requestAnimationFrame = raf }
 })
+test('what turns is a box around the mark of a working task, and the mark itself keeps its name', async () => {
+  // A drawing that turns by itself has the page make a new frame 60 times a second for as long as an agent works.
+  const { Mark } = await load('kit/kit.tsx'), html = renderToStaticMarkup(createElement(Mark, { s: 'work', z: 18 }))
+  assert.match(html, /^<data class="i spin" style="--z:18rem"><svg data-s="work" role="img" aria-label="Working"/); assert.doesNotMatch(html, /<svg[^>]*spin/)
+  assert.doesNotMatch(renderToStaticMarkup(createElement(Mark, { s: 'ready' })), /spin/)
+})
 test('lines that flow are one movement with the same way as each on its own, on whole pixels', async () => {
   const { flowing } = await load('follow.ts'), y = (k) => parseFloat(k.translate.split(' ')[1]), at = (keys, ms) => y(keys.findLast((k) => k.offset <= ms / 200 + 1e-9))
   const one = flowing([{ d: 28, t: 0 }], 1)

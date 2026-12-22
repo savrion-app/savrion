@@ -19,7 +19,7 @@
 
 /* The one that is open. Its light is a layer of its own, so that it can glide from row to row. */
 .ov-need.open { align-items: start; min-height: 126rem; padding: 17px var(--sp-3) 15px; scroll-margin: 12px } .ov-need.open:focus-visible { outline: none } .ov-need.open > * { position: relative; min-width: 0 }
-.ov-need.open > .ov-hl { position: absolute; inset: 0; border-radius: var(--rd-3); background: var(--r) } .ov-need.open > svg { margin-top: 5rem }
+.ov-need.open > .ov-hl { position: absolute; inset: 0; border-radius: var(--rd-3); background: var(--r) } .ov-need.open > :is(svg, .spin) { margin-top: 5rem }
 .ov-who { min-width: 0; padding-top: 2rem } .ov-who .ov-n { min-height: 24px; margin: -2px 0; align-items: center } .ov-who [data-by] { display: grid; gap: 3px; justify-items: start; margin-top: 5px; font-size: var(--fs-1); color: var(--s) } .ov-who [data-by] > span:first-child { display: flex; align-items: center; gap: 7px; min-height: 20rem }
 .ov-b { min-width: 0 } .ov-b h3 { font-size: var(--fs-4); line-height: var(--lh-4); letter-spacing: -.01em; overflow-wrap: anywhere; max-width: 760rem; transform-origin: 0 50% } .ov-b h3 small { font-weight: var(--fw-1); letter-spacing: 0 }
 .ov-det { margin-top: 5px; min-height: 26rem; max-width: 760rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); align-content: center; color: var(--s); overflow-wrap: anywhere; user-select: text } .ov-why { color: var(--t) }
@@ -73,7 +73,7 @@
 /* Pull requests have a wider action strip with author, checks and risk. */
 @container ov (max-width: 900rem) { .gh .ov-run > .ov-more:not(.stay) { position: absolute; right: 12px; top: 0; bottom: 0; padding-left: var(--sp-5); background: linear-gradient(90deg, transparent, var(--h) 20px) } [data-theme=light] .gh .ov-run > .ov-more:not(.stay) { background: linear-gradient(90deg, transparent, var(--r) 20px) } .gh .ov-run:has(.ov-more:not(.stay)):is(:hover, :focus-within:has(:focus-visible)) > .ov-time { visibility: hidden } }
 @container ov (max-width: 600rem) {
-  .ov-line, .ov-run, .ov-fold, .ov-strip { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding-top: 7px; padding-bottom: 7px } .ov-line > svg, .ov-line > .ov-n, .ov-line > .ov-time { grid-row: 1 } .ov-line > .ov-q { grid-row: 2; grid-column: 2 / 4 }
+  .ov-line, .ov-run, .ov-fold, .ov-strip { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding-top: 7px; padding-bottom: 7px } .ov-line > :is(svg, .spin), .ov-line > .ov-n, .ov-line > .ov-time { grid-row: 1 } .ov-line > .ov-q { grid-row: 2; grid-column: 2 / 4 }
   .gh .ov-run > .ov-s { grid-row: 2; grid-column: 2 / 4 } .gh .ov-run > .ov-time { grid-column: 3 } .gh .ov-run > .ov-more.stay { grid-column: 3; grid-row: 2; justify-self: end } .gh .ov-run:has(.stay) > .ov-s { grid-column: 2 }
   .ov:not(.gh) .ov-run { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto auto }
   .ov:not(.gh) .ov-run > .ov-n { grid-column: 2 / 4 }
@@ -82,7 +82,7 @@
   .ov:not(.gh) .ov-run > .ov-more { grid-column: 3 / 5; grid-row: 2; justify-self: end }
   .ov:not(.gh) .ov-run:has(.ov-more) > .ov-s { grid-column: 2 }
   .ov-fold > .ov-q { display: none } .ov-strip > span:nth-of-type(2) { grid-column: 2 / 4; grid-row: 2; white-space: normal } .ov-strip .b { grid-column: 3; grid-row: 1 }
-  .ov-need.open { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding: var(--sp-3) } .ov-need.open > svg { margin-top: 3rem } .ov-who { padding-top: 0 } .ov-who [data-by] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 2px } .ov-need.open > .ov-who + * { grid-column: 1 / -1; grid-row: 2; margin-top: var(--sp-2) } .ov-go { grid-row: 1; grid-column: 3; align-self: start; flex-direction: row-reverse; align-items: center; justify-content: flex-start; padding: 0 } .ov-go [data-go] { margin: -4px 0 }
+  .ov-need.open { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding: var(--sp-3) } .ov-need.open > :is(svg, .spin) { margin-top: 3rem } .ov-who { padding-top: 0 } .ov-who [data-by] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 2px } .ov-need.open > .ov-who + * { grid-column: 1 / -1; grid-row: 2; margin-top: var(--sp-2) } .ov-go { grid-row: 1; grid-column: 3; align-self: start; flex-direction: row-reverse; align-items: center; justify-content: flex-start; padding: 0 } .ov-go [data-go] { margin: -4px 0 }
   .ov-det .answer small { display: block; margin: 0 }
   .ov-set { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto; padding: 7px 0 } .ov-set > span { grid-column: 2 / 4; grid-row: 2; white-space: normal; overflow-wrap: anywhere } .ov-set .b { grid-column: 3; grid-row: 1; margin: 0 -11px 0 0 }
 }
@@ -138,7 +138,7 @@
 .ov-merged.ov-task > .ov-meta { opacity: .8 }
 @container ov (max-width: 600rem) {
   .ov:not(.gh) .ov-task.ov-need:not(.open), .ov:not(.gh) .ov-task.ov-run { grid-template-columns: calc(14rem + 12px) minmax(0, 1fr) auto auto auto; padding-top: 7px; padding-bottom: 7px }
-  .ov-task > .ov-line { grid-column: 1 / 4; grid-row: 1 / 3; grid-template-rows: subgrid; min-height: 0 } .ov-task > .ov-line > .ov-n { grid-column: 2 / 4; grid-row: 1 } .ov-task > .ov-line > .ov-q { grid-column: 2; grid-row: 2 } .ov-task > .ov-line > svg { grid-row: 1 }
+  .ov-task > .ov-line { grid-column: 1 / 4; grid-row: 1 / 3; grid-template-rows: subgrid; min-height: 0 } .ov-task > .ov-line > .ov-n { grid-column: 2 / 4; grid-row: 1 } .ov-task > .ov-line > .ov-q { grid-column: 2; grid-row: 2 } .ov-task > .ov-line > :is(svg, .spin) { grid-row: 1 }
   .ov:not(.gh) .ov-task.ov-run > .ov-n { grid-column: 2 / 4; grid-row: 1 } .ov:not(.gh) .ov-task > .ov-s, .ov:not(.gh) .ov-task.ov-run:has(.ov-more) > .ov-s { grid-column: 2; grid-row: 2 }
   .ov:not(.gh) .ov-task > .ov-more { grid-column: 3 / 6; grid-row: 2; justify-self: end; padding-left: var(--sp-2); margin-block: -3px } /* the buttons are higher than a line of text: the row keeps its height */
   .ov:not(.gh) .ov-task > .ov-meta { grid-column: 4; grid-row: 1 } .ov:not(.gh) .ov-task > .ov-time { grid-column: 5; grid-row: 1 }

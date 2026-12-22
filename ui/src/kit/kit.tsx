@@ -55,8 +55,11 @@ export const Pick = ({ lead, children, ...p }: { lead?: ReactNode } & ButtonHTML
   <button type="button" title={typeof children === 'string' ? children : undefined} {...p} className={cx('pick', p.className)}>{lead}<span>{children}</span><Icon n="chevron-down" z={12} /></button>
 )
 
-const State = ({ s, label, z, spin, children }: { s: Sign; label: string; z: number; spin?: boolean; children: ReactNode }) =>
-  <svg data-s={s} role="img" aria-label={label} className={cx('i', spin && 'spin')} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 14 14" fill="none">{children}</svg>
+const State = ({ s, label, z, className = 'i', children }: { s: Sign; label: string; z: number; className?: string; children: ReactNode }) =>
+  <svg data-s={s} role="img" aria-label={label} className={className} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 14 14" fill="none">{children}</svg>
+/// What turns is a box around the drawing: a drawing that turns by itself has the page make a new frame 60 times a second, a box leaves it
+/// to the graphics card. `data` is a tag that no style names, so rules for a `span` in a row leave it alone.
+const Turning = ({ z, children }: { z: number; children: ReactNode }) => <data className="i spin" style={{ '--z': z + 'rem' } as CSSProperties}>{children}</data>
 const round = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 export type Sign = 'ask' | 'warn' | 'ready' | 'work' | 'fail' | 'pause' | 'merged' | 'idle' | 'done' | 'wait'
 /// The one mark that says how a task is doing, the same everywhere.
@@ -66,7 +69,7 @@ export const Mark = ({ s, z = 14 }: { s: Sign; z?: number }) => {
     case 'warn': return <State s={s} label="Problem" z={z}><path d="M7 1.9L12.7 11.9H1.3z" fill="var(--amf)" stroke="var(--amf)" strokeWidth="1.9" strokeLinejoin="round" /><path d="M7 5v3.2M7 10.6v.1" stroke="var(--ama)" strokeWidth="1.7" strokeLinecap="round" /></State>
     case 'ready': return <State s={s} label="Ready" z={z}><circle cx="7" cy="7" r="6" fill="var(--grn)" /><path d="M4.4 7.2l1.8 1.8 3.4-3.8" stroke="var(--on)" strokeWidth="1.5" {...round} /></State>
     case 'fail': return <State s={s} label="Failed" z={z}><circle cx="7" cy="7" r="6" fill="var(--red)" /><path d="M4.9 4.9l4.2 4.2M9.1 4.9l-4.2 4.2" stroke="var(--on)" strokeWidth="1.5" strokeLinecap="round" /></State>
-    case 'work': return <State s={s} label="Working" z={z} spin>{[1, .3, .38, .46, .55, .65, .76, .88].map((o, n) => <path key={n} d="M7 1.3v2.5" transform={`rotate(${n * 45} 7 7)`} stroke="var(--blu)" strokeOpacity={o} strokeWidth="1.5" strokeLinecap="round" />)}</State>
+    case 'work': return <Turning z={z}><State s={s} label="Working" z={z} className="">{[1, .3, .38, .46, .55, .65, .76, .88].map((o, n) => <path key={n} d="M7 1.3v2.5" transform={`rotate(${n * 45} 7 7)`} stroke="var(--blu)" strokeOpacity={o} strokeWidth="1.5" strokeLinecap="round" />)}</State></Turning>
     // Round like the others, but quiet: nothing went wrong and nothing asks for you.
     case 'pause': return <State s={s} label="Stopped" z={z}><circle cx="7" cy="7" r="6" fill="var(--d)" fillOpacity=".3" /><path d="M5.4 4.9v4.2M8.6 4.9v4.2" stroke="var(--t)" strokeWidth="1.5" strokeLinecap="round" /></State>
     case 'wait': return <Icon n="clock" z={z} className="dim" label="Waits for its agent" s={s} />
