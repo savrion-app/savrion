@@ -90,7 +90,8 @@ export function Project({ id, rules, leave }: { id: Id; rules: () => void; leave
 function Copies({ p }: { p: P }) {
   const { data, problem } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), d = data?.storage
   const mine = d ? d.copies.filter((c) => world.tasks.get(c.task)?.project === p.id) : [], size = mine.reduce((n, c) => n + c.size, 0)
-  return <Line r={{ t: 'Copies go to', icon: 'disk', tag: d && mine.length ? `${mine.length}, ${bytes(size)}` : undefined, hint: d ? `${mine.length ? `${count(mine.length, 'copy', 'copies')} of this project, ${bytes(size)}` : 'None of this project now'}. ${bytes(d.free)} free on that drive` : undefined, note: d ? <code className="pro-code" title={`${d.folder}\\copies`}>{shownName(`${d.folder}\\copies`)}</code> : problem ? `Can’t be read now. ${problem.text}` : 'Reading…',
+  const copies = d ? `${d.folder}${d.folder.includes('\\') ? '\\' : '/'}copies` : ''
+  return <Line r={{ t: 'Copies go to', icon: 'disk', tag: d && mine.length ? bytes(size) : undefined, hint: d ? `${mine.length ? `${count(mine.length, 'copy', 'copies')} of this project, ${bytes(size)}` : 'None of this project now'}. ${bytes(d.free)} free on that drive` : undefined, note: d ? <code className="pro-code" title={copies}>{shownName(copies)}</code> : problem ? `Can’t be read now. ${problem.text}` : 'Reading…',
     ui: <B k="gho" className="end-b" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B> }} />
 }
 

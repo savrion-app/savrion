@@ -4,7 +4,7 @@ import { B, count, Icon } from './kit/kit'
 import { bytes, useAsk } from './setdata'
 import { keep, shell } from './store'
 import { setStartup, useStartup } from './startup'
-import { startupLabel } from './startup-label'
+import { onWindows, startupLabel } from './startup-label'
 import { StayAwake } from './stayawake'
 import { UpdateHeader, UpdatePreference } from './set-updates'
 import { go, say } from './ui'
@@ -33,7 +33,7 @@ function Copies() {
   if (!d?.copies.length) return null
   const mine = d.copies.reduce((n, c) => n + c.size, 0), used = d.size > 0 ? ((d.size - d.free) / d.size) * 100 : 0
   const left = `${bytes(d.free)} free on this drive${d.size > 0 ? `, which is ${Math.round(used)}% full` : ''}`
-  return <Line r={{ t: 'Copies of the code', tag: `${d.copies.length}, ${bytes(mine)}`, note: used >= 95 ? left : undefined, hint: `${count(d.copies.length, 'copy', 'copies')}, one for each task. ${left}`,
+  return <Line r={{ t: 'Copies of the code', tag: bytes(mine), note: used >= 95 ? left : undefined, hint: `${count(d.copies.length, 'copy', 'copies')}, one for each task. ${left}`,
     ui: <span className="gen-copies" title={d.folder}><B after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B></span> }} />
 }
 
@@ -91,13 +91,14 @@ function NotificationSounds() {
 }
 
 /// Which program a file opens in. A picture, a letter and a page still open in their own.
-const WINDOWS = 'The one Windows uses'
+/// Saved as 'windows' on every system: the desktop window reads that word.
+const WINDOWS = onWindows() ? 'The one Windows uses' : 'The usual one for the file'
 function Editor() {
   const [all, setAll] = useState<[string, string][] | null>(null), [id, setId] = useState(() => keep.get<string | null>('editor', null))
   useEffect(() => { let here = true; void Promise.resolve(shell()?.editors?.() ?? []).catch(() => []).then((x) => { if (here) setAll(x) }); return () => { here = false } }, [])
   if (!all) return null
   const now = id === 'windows' ? WINDOWS : (all.find((x) => x[0] === id) ?? all[0])?.[1] ?? WINDOWS
   const set = (name: string) => { const x = all.find((e) => e[1] === name)?.[0] ?? 'windows'; keep.set('editor', x); setId(x) }
-  return <Line r={{ t: 'Open files in', ...(all.length ? { hint: 'For the code in a task. Pictures and documents open in their own program' } : { note: 'No editor was found here, so Windows chooses' }),
+  return <Line r={{ t: 'Open files in', ...(all.length ? { hint: 'For the code in a task. Pictures and documents open in their own program' } : { note: onWindows() ? 'No editor was found here, so Windows chooses' : 'No editor was found here, so files open in their usual program' }),
     ui: all.length ? <Select label="Open files in" value={now} of={() => [...all.map((x) => x[1]), WINDOWS].map((x) => [x, x])} set={set} /> : null }} />
 }

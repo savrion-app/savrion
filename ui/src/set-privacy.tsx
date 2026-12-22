@@ -2,6 +2,7 @@ import { B } from './kit/kit'
 import { copy } from './md'
 import { bytes, useAsk } from './setdata'
 import { Block, Line } from './setkit'
+import { onWindows } from './startup-label'
 import { agentName, useWorld } from './store'
 import { useUpdates } from './updates'
 import './set-privacy.css'
@@ -21,7 +22,7 @@ export function Privacy() {
       {looks && <Line r={{ t: 'Looking for new versions', tag: 'Once a day', note: 'GitHub sees your IP address', ui: <span className="val">to GitHub</span> }} />}
       <Line r={{ t: 'Savrion itself', note: 'No Savrion account, no tracking, no automatic crash reports' }} />
     </Block>
-    <Block t="Saved on this computer" note="Not encrypted: anyone using your Windows account can read it."
+    <Block t="Saved on this computer" note={`Not encrypted: anyone using your ${onWindows() ? 'Windows account' : 'account on this computer'} can read them.`}
       act={s && <B k="gho" icon="copy" onClick={() => copy(s.folder)}>Copy the folder’s path</B>}>
       {problem && !s && <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p>}
       <Line r={{ t: 'Chats', note: 'Until 30 days after you delete the task', ui: size(s?.chats) }} />

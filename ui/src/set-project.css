@@ -16,7 +16,7 @@
 
 /* Removing stands apart at the end, as one more row: a second click, and only then a red button. */
 .pro-danger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-12); padding-top: var(--sp-4); border-top: 1px solid var(--l) }
-.pro-danger > div { flex: 1 1 280rem; min-width: 0 } .pro-danger b { font-weight: var(--fw-1) } .pro-danger p { margin-top: 1px; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
+.pro-danger > div { flex: 1 1 280rem; min-width: 0 } .pro-danger b { font-weight: var(--fw-2) } .pro-danger p { margin-top: 1px; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
 .pro-danger-b { display: flex; gap: var(--sp-1); margin-left: auto }
 .pro-danger .b.red { background: color-mix(in srgb, var(--red) 22%, var(--f)); color: var(--t) } .pro-danger .b.red:hover { background: color-mix(in srgb, var(--red) 34%, var(--f)) }
 

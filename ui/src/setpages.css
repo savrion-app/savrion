@@ -14,7 +14,7 @@
 /* The column is 660 wide. Its side padding is where ghost buttons and hovers reach past the text, so nothing overflows. */
 .set-page { flex: 1; min-width: 0; container: set / inline-size; padding: var(--sp-8) var(--sp-5) var(--sp-12); background: var(--p) }
 .set-in, .set-h { max-width: calc(660rem + var(--sp-6)); margin-inline: auto; padding-inline: var(--sp-3) }
-[data-w=narrow] .set-page { padding: var(--sp-5) var(--sp-1) var(--sp-8) }
+[data-w=narrow] .set-page { padding: var(--sp-5) var(--sp-1) var(--sp-8) } [data-w=narrow] .set-h { margin-bottom: var(--sp-3) }
 .set-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-6) }
 .set-t { flex: 1 1 200rem; display: flex; align-items: center; min-width: 0 } .set-t h1 { min-width: 0; font-size: var(--fs-5); line-height: var(--lh-5); font-weight: var(--fw-2); color: var(--t); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .set-tabs { flex: 1 0 100% }
@@ -32,7 +32,7 @@
 /* The name on the left, the control on the right. A row with a second line is as high as one without. */
 .ln { display: flex; align-items: center; gap: var(--sp-2) var(--sp-6); min-height: calc(56rem + var(--more, 0px)); padding: var(--sp-2) 0 }
 .ln-t { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere }
-.ln-t > b { font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-1); color: var(--t) }
+.ln-t > b { font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); color: var(--t) }
 /* A fact that comes back on more rows: small, beside the name. */
 .ln-t:has(> .ln-g) { flex-flow: row wrap; align-items: baseline; gap: 0 var(--sp-2) } .ln-t:has(> .ln-g) > b { min-width: 0 } .ln-t:has(> .ln-g) > span:not(.hidden) { flex: 1 0 100% } .ln-g { min-width: 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
 .ln-t > span { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
@@ -99,7 +99,7 @@ button.sc:hover > span:first-child { color: var(--s) } button.sc:hover kbd { col
 
 /* ---------- Agents: the logo, the name with its state under it, the controls on the right ---------- */
 .agent { display: grid; grid-template-columns: 20rem minmax(0, 1fr) auto; grid-template-areas: 'logo name go' 'logo state go'; column-gap: var(--sp-3); align-items: center; min-height: calc(56rem + var(--more, 0px)); padding: var(--sp-2) 0 }
-.agent > :first-child { grid-area: logo; align-self: start; margin-top: 2px } .agent > span:nth-child(2) { grid-area: name; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-width: 0; color: var(--t) } .agent b { font-weight: var(--fw-1) } .agent > span:nth-child(2) i { font-style: normal; font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums }
+.agent > :first-child { grid-area: logo; align-self: start; margin-top: 2px } .agent > span:nth-child(2) { grid-area: name; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-width: 0; color: var(--t) } .agent b { font-weight: var(--fw-2) } .agent > span:nth-child(2) i { font-style: normal; font-size: var(--fs-1); color: var(--d); font-variant-numeric: tabular-nums }
 .agent > span:nth-child(3) { grid-area: state; min-width: 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); overflow-wrap: anywhere } .agent > :nth-child(n + 4) { grid-row: 1 / span 2 } .agent > span:nth-child(4):not(.drop, .ag-sw) { grid-area: go; min-width: 0; max-width: 260rem; font-size: var(--fs-1); color: var(--d); text-align: right; overflow-wrap: anywhere }
 .agent .not { display: flex; align-items: center; gap: var(--sp-2); color: var(--s) }
 /* The controls take as many columns as there are, so the last one always ends on the right edge. */
