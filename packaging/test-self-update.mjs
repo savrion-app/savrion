@@ -63,7 +63,7 @@ function ids(name) {
     try { return basename(readlinkSync(`/proc/${pid}/exe`)).replace(/ \(deleted\)$/, '') === name && readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`SAVRION_DATA=${data}`) && !/\0--(finish-update|install-deb)/.test(readFileSync(`/proc/${pid}/cmdline`, 'utf8')) } catch { return false }
   })
 }
-let page = null, child = null
+let page = null, child = null, first = true
 const kill = (pid) => { try { process.kill(pid, 'SIGKILL') } catch { /* gone */ } }
 /// The window first, because it starts its engine again.
 async function end() {
@@ -76,7 +76,15 @@ async function open() {
   const got = await openWebkit({ program, top, said, env: env(), pids: () => ids('savrion') }); page = got.page; child = got.child
   await page.until(`document.querySelector('textarea')`, 'the start screen', 40_000); await page.until(() => !!window.__TAURI_INTERNALS__?.invoke, 'the way to the window')
   assert.equal(await page.run(() => window.__TAURI_INTERNALS__.invoke('data_folder')), data, 'other data than of this test')
-  return helpers({ main: page, data, top, outside: () => '' })
+  const t = helpers({ main: page, data, top, outside: () => '' }), { version } = await page.run(() => window.__TAURI_INTERNALS__.invoke('updates', { what: { do: 'state' } }))
+  if (first) { first = false; await look(`0 ${version} as it starts`) }
+  try { await t.sized() } catch (e) {
+    // 0.1.1 draws its page 9 times too large in WebKit. Only the page of the old version is put right here, or nothing of the update could be tried.
+    if (version === VERSION) throw e
+    say(`**${version} can't be used as it is**: ${e.message}. This test corrects that page from outside`)
+    await page.run(() => { const s = document.createElement('style'); s.textContent = ':root { font-size: 1px !important }'; document.head.append(s) }); await sleep(500); await t.sized()
+  }
+  return t
 }
 const look = (name) => { const file = (end) => join(OUT, `${kind} ${process.arch} ${name}${end}`); return (async () => { try { await page?.shot(file('.png')); writeFileSync(file('.txt'), String(await page?.run('document.body.innerText'))) } catch { /* no page */ } try { screen(file('.screen.png')) } catch (e) { console.log(`     ${e.message}`) } })() }
 
