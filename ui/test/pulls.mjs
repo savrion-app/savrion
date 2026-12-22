@@ -483,7 +483,7 @@ await withEdge(async (p) => {
   })
 
   await part('connect', async () => {
-    await open('?full&still&ghout'); await click('.views button', 1); await press('Connect GitHub'); await there('.gh-c'); await press('Open GitHub'); await sees('3F7A-91CD'); await p.key('Escape'); await not('.gh-c'); assert.equal((await asked('github.signin.stop')).length, 1)
+    await open('?full&still&ghout'); await click('.views button', 1); await press('Connect GitHub'); await there('.gh-c'); assert.ok(await p.run(`document.querySelector('.gh-c').closest('.scrim').parentElement === document.body`), 'a page that slides in doesn’t move the window'); await press('Open GitHub'); await sees('3F7A-91CD'); await p.key('Escape'); await not('.gh-c'); assert.equal((await asked('github.signin.stop')).length, 1)
     await open('?full&still&ghmissing'); await click('.views button', 1); await press('Connect GitHub'); await sees('Get GitHub’s own program'); await p.key('Escape')
     await open('?full&still&ghoffline'); await click('.views button', 1); await there('.gh-strip'); await sees('GitHub can’t be reached'); await there('.ov-need'); await press('Try now'); await open('?full&still&ghwait'); await click('.views button', 2); await sees('GitHub asks for a break')
     await open('?full&still&ghnone'); await click('.views button', 1); await sees('None of your projects is on GitHub')
