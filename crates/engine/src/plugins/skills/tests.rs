@@ -694,6 +694,48 @@ fn every_entry_of_the_catalogue_can_be_used() {
     }
 }
 
+/// Asks the internet, so only by hand: cargo test -p engine every_top_of_the_catalogue -- --ignored
+/// It reads the `SKILL.md` of each at its fixed version, and keeps nothing.
+#[test]
+#[ignore]
+fn every_top_of_the_catalogue_is_understood() {
+    let mut all = vec![];
+    for l in listed() {
+        if let How::Files {
+            repo,
+            commit,
+            paths,
+        } = &l.add
+        {
+            for p in paths {
+                let url = format!("https://raw.githubusercontent.com/{repo}/{commit}/{p}/SKILL.md");
+                all.push(url.replace(' ', "%20"));
+            }
+        }
+    }
+    let ask = |url: &String| Ask {
+        url: url.clone(),
+        accept: None,
+        most: ONE,
+    };
+    let mut wrong = vec![];
+    for some in all.chunks(20) {
+        let got = curl(&some.iter().map(ask).collect::<Vec<_>>()).unwrap();
+        for (url, g) in some.iter().zip(got) {
+            assert_eq!(g.status, 200, "{url}");
+            if let Err(why) = skill("a", vec![("SKILL.md".into(), g.body)]) {
+                wrong.push(format!("{url}: {why}"));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {}: {wrong:#?}",
+        wrong.len(),
+        all.len()
+    );
+}
+
 #[tokio::test]
 async fn a_plugin_goes_through_the_agents_own_command() {
     let place = Homes::new();
@@ -777,4 +819,178 @@ fn the_top_of_a_skill_is_read() {
     assert_eq!(allows(&t["allowed-tools"]), ["Bash(git *)"]);
     assert_eq!(allows("[Bash, Read]"), ["Bash"]);
     assert!(!t.contains_key("hooks") && !t.contains_key("?"));
+}
+
+/// Everything that the lines at the top could hide from us and show to another reader.
+#[test]
+fn a_top_that_another_reader_could_take_differently_is_refused() {
+    let with = |lines: &str| format!("---\nname: a\ndescription: b\n{lines}\n---\nBody\n");
+    let bad = [
+        // Every line begins with a space, so all of it is one step deeper, and still YAML.
+        "---\n name: a\n description: b\n hooks:\n   Stop: x\n---\n".to_string(),
+        "---\n name: a\n allowed-tools: Bash\n---\n".into(),
+        "---\n\n# words\n  name: a\nhooks2: x\n---\n".into(),
+        "---\n\tname: a\n\tallowed-tools: Bash\n---\n".into(),
+        "---\n- name: a\n- hooks: x\n---\n".into(),
+        // Quotes and escapes around a key.
+        with("\"hooks\": x"),
+        with("'allowed-tools': Bash"),
+        with(r#""\x68ooks": x"#),
+        with(r#""\u0061llowed-tools": Bash"#),
+        with("hooks : x"),
+        with("hooks\t: x"),
+        with("hooks:\tx"),
+        with("hooks:x"),
+        with("? hooks\n: x"),
+        with("? allowed-tools"),
+        with("!!str hooks: x"),
+        with("&a hooks: x"),
+        with("*a : x"),
+        with("<<: *a"),
+        with("metadata: &m\n  allowed-tools: Bash\n<<: *m"),
+        // All of it as one map, or a part of it.
+        "---\n{name: a, hooks: {Stop: x}}\n---\n".into(),
+        "---\n{\n  name: a,\n  hooks: x\n}\n---\n".into(),
+        with("{hooks: x}"),
+        with("[hooks]"),
+        // A value that is said somewhere else, or in signs that mean others.
+        with("version: &v Bash(rm *)\nallowed-tools: *v"),
+        with("version: &v Bash\nallowed-tools: [Read, *v]"),
+        with("version: &v Bash\nallowed-tools:\n  - *v"),
+        with("version: &v Bash\nallowed-tools:\n- *v"),
+        with("allowed-tools: !x Bash"),
+        with(r#"allowed-tools: "\x42ash(rm *)""#),
+        with(r#"allowed-tools: ["\u0042ash"]"#),
+        with("allowed-tools:\n  - \"\\x42ash\""),
+        // Other letters, and other signs for the same.
+        with("Allowed-Tools: Bash"),
+        with("ALLOWED-TOOLS: Bash"),
+        with("allowed_tools: Bash"),
+        with("allowedTools: Bash"),
+        with("h\u{43e}oks: x"),
+        with("allowed\u{2010}tools: Bash"),
+        with("\u{feff}hooks: x"),
+        with("\u{200b}hooks: x"),
+        with("\u{a0}hooks: x"),
+        // Deeper than a value that is there already.
+        with("license: MIT\n  hooks: x"),
+        with("license: MIT\n  allowed-tools: Bash"),
+        with("license: MIT\n- hooks"),
+        with("-hooks\n-x"),
+        // Where a line or the whole of it ends.
+        with("license: b\rhooks: x"),
+        with("license: b\u{85}hooks: x"),
+        with("license: b\u{2028}hooks: x"),
+        with("license: b\u{b}hooks: x"),
+        with("--- # and on\nhooks: x"),
+        with("--- {hooks: x}"),
+        with("...\nhooks: x"),
+        with("  ---\nhooks: x"),
+        with("---\u{a0}\nhooks: x"),
+        "---\nname: a\n---\n---\nhooks: x\n---\n".into(),
+        "---\nname: a\n---\n\n---\nallowed-tools: Bash\n---\n".into(),
+        "---\rname: a\rhooks: x\r---\r".into(),
+        "---\nname: a\n".into(),
+        // A beginning that is nearly one.
+        "\n---\nhooks: x\n---\n".into(),
+        " ---\nhooks: x\n---\n".into(),
+        "\u{feff}\u{feff}---\nhooks: x\n---\n".into(),
+        "\u{200b}---\nhooks: x\n---\n".into(),
+        "----\nhooks: x\n---\n".into(),
+        "---yaml\nhooks: x\n---\n".into(),
+        "--- \u{a0}\nhooks: x\n---\n".into(),
+        "%YAML 1.2\n---\nhooks: x\n---\n".into(),
+        // Twice.
+        with("description: c"),
+        with("allowed-tools: Read\nallowed-tools: Bash"),
+        // What looks like a remark here and is a tool there.
+        with("allowed-tools: | # words\n  # Bash(rm *)"),
+        with("allowed-tools: \"Read\n  # Bash(rm *)\""),
+        with("allowed-tools:\n  - 'Read\n    # Bash(rm *)'"),
+        with("allowed-tools: \"Read\n# Bash(rm *)\""),
+    ];
+    let of = |text: &[u8]| skill("a", vec![("SKILL.md".into(), text.to_vec())]);
+    for top in &bad {
+        assert!(of(top.as_bytes()).is_err(), "{top:?}");
+        // Also with the ends of lines of Windows, and with the mark that some editors put first.
+        let windows = top.replace('\n', "\r\n");
+        assert!(of(windows.as_bytes()).is_err(), "{windows:?}");
+        assert!(of(format!("\u{feff}{top}").as_bytes()).is_err(), "{top:?}");
+    }
+    let wide = |t: &str| -> Vec<u8> { t.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+    assert!(of(&wide("\u{feff}---\nhooks: x\n---\n")).is_err());
+    assert!(of(b"---\nname: a\nlicense: \xff\n---\n").is_err());
+}
+
+#[test]
+fn a_usual_top_is_still_fine() {
+    let of = |top: &str| {
+        let text = format!("---\n{top}\n---\n\n# Title\n\nText\n\n---\n\nMore\n");
+        let both = [
+            text.clone(),
+            format!("\u{feff}{}", text.replace('\n', "\r\n")),
+        ];
+        let [one, two] = both.map(|t| {
+            skill("a", vec![("SKILL.md".into(), t.into_bytes())])
+                .unwrap_or_else(|why| panic!("{top}: {why}"))
+        });
+        assert_eq!(one.look.allows, two.look.allows, "{top}");
+        (one.look.about, one.look.allows)
+    };
+    let is = |about: &str, allows: &[&str]| {
+        let allows: Vec<String> = allows.iter().map(|a| a.to_string()).collect();
+        (about.to_string(), allows)
+    };
+    for (top, want) in [
+        (
+            "name: a\ndescription: Use this when: always",
+            is("Use this when: always", &[]),
+        ),
+        (
+            "name: a\ndescription: \"Says \\\"hi\\\" & more\"\nlicense: MIT",
+            is("Says \\\"hi\\\" & more", &[]),
+        ),
+        (
+            "# words\n\nname: a\ndescription: >-\n  One\n\n  hooks: two\n    three # four",
+            is("One hooks: two three # four", &[]),
+        ),
+        (
+            "name: a\ndescription: |\n  One\n  - two\n  # three",
+            is("One two # three", &[]),
+        ),
+        (
+            "name: a\ndescription: One\n  two\nargument-hint: [file]\nallowed-tools: Bash(git:*) Read",
+            is("One two", &["Bash(git:*)"]),
+        ),
+        (
+            "name: a\ndescription: b\nallowed-tools: [Read, \"Bash(npm run *)\", 'mcp__x__*']",
+            is("b", &["Bash(npm run *)", "mcp__x__*"]),
+        ),
+        (
+            "name: a\ndescription: b\nallowed-tools:\n- Read\n- Bash(git *)\nuser-invocable: true",
+            is("b", &["Bash(git *)"]),
+        ),
+        (
+            "name: a\ndescription: b\nallowed-tools:\n  - Bash(git *)\n  # words\n  - Write",
+            is("b", &["Bash(git *)", "Write"]),
+        ),
+        (
+            "name: a\ndescription: b\nallowed-tools: >\n  Read\n  #x Bash(rm *)",
+            is("b", &["#x", "Bash(rm *)"]),
+        ),
+        (
+            "name: a\ndescription: b\nmetadata:\n  author: me\n  version: \"1.0\"\n  tool:\n    needs: [git]\n    hooks: 2",
+            is("b", &[]),
+        ),
+        (
+            "name: a\ndescription: b\nmetadata: { \"tool\": { \"needs\": [\"git\"] } }\nAuthor: me",
+            is("b", &[]),
+        ),
+        (
+            "name: a\ndescription: b\nmetadata:\n  {\n    \"tool\": { \"hooks\": 1 },\n  }",
+            is("b", &[]),
+        ),
+    ] {
+        assert_eq!(of(top), want, "{top}");
+    }
 }

@@ -487,6 +487,7 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Whether a skill of somebody else changed since the yes is looked at when an agent starts. Claude Code reads its skills again by itself while it runs, so a change in the middle of a chat counts until the next start, and outside Savrion always.
 - From a plugin at a link only its skills are taken, not its tool servers, hooks, subagents or commands. The window says so. A skill with hooks isn't added at all.
 - A skill at a link has to be public. GitHub answers about 60 questions an hour of one computer without a sign-in; one look takes two, and the files don't count. A branch with a `/` in its name isn't found.
+- The top of a `SKILL.md` that Savrion doesn't plainly understand is refused. Some honest skills are refused with that, such as one with `allowed_tools`, a description that begins with `*` or `&`, or a tab before a line. The skills of the catalogue were all read with it on 22 December 2026, and none was refused.
 - A plugin of a collection is installed by the agent in its newest version, so only a skill has the fixed version of the catalogue. The licence of something at a link is told from its first lines, and can be wrong.
 - The numbers in `catalogue/skills.json` are those of the day in the file. skills.sh counts installs through its own command, and some makers seem to raise theirs; those were left out by hand.
 - Another account of an agent doesn't get what is added here, unless it shares the skills of the usual one.

@@ -55,8 +55,13 @@ pub fn skill(folder: &str, mut files: Files) -> Result<Skill, String> {
         .iter()
         .find(|(n, _)| n == "SKILL.md")
         .ok_or("It has no SKILL.md.")?;
-    let text = String::from_utf8_lossy(&main.1).into_owned();
-    let text = text.trim_start_matches('\u{feff}');
+    // In another way of writing letters everything could stand there.
+    let text = std::str::from_utf8(&main.1)
+        .ok()
+        .filter(|t| !t.contains('\0'));
+    let text = text.ok_or("Its SKILL.md isn’t plain text, so Savrion can’t tell what it does.")?;
+    // The mark that some editors put first. A second one would be a sign that not everybody skips.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let top = top(text);
     let get = |key: &str| {
         top.get(key)
@@ -175,42 +180,93 @@ pub fn is_name(name: &str) -> bool {
 /// The key for lines that nobody could be sure of: another reader could find something else in them, such as hooks.
 const ODD: &str = "?";
 
+/// Keys that give a skill power. One that only looks like it, such as `Allowed_Tools`, isn't understood.
+const POWERS: [&str; 2] = ["hooks", "allowed-tools"];
+
+fn is_power(key: &str) -> bool {
+    let plain = |k: &str| k.replace(['-', '_'], "").to_ascii_lowercase();
+    POWERS.iter().any(|p| plain(p) == plain(key))
+}
+
+/// `key: value`, with a key of plain letters and nothing between it and the colon.
+fn pair(line: &str) -> Option<(&str, &str)> {
+    line.split_once(':').filter(|(k, v)| {
+        !k.is_empty()
+            && k.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            && (v.is_empty() || v.starts_with(' '))
+    })
+}
+
+fn is_fence(line: &str) -> bool {
+    line.trim_end_matches([' ', '\t']) == "---"
+}
+
+/// Not a top, and another reader could take it for one: with something before it, or as YAML of its own.
+fn almost(text: &str) -> bool {
+    let seen = |c: char| c.is_ascii_graphic() || c.is_alphanumeric();
+    let text = text.trim_start_matches(|c: char| !seen(c));
+    text.starts_with("---") || text.starts_with("%YAML")
+}
+
+/// After the top comes a second one. A line across the page is fine.
+fn again(rest: &str) -> bool {
+    let mut lines = rest.lines().skip_while(|l| l.trim().is_empty());
+    let first = lines.next().is_some_and(is_fence);
+    let key =
+        |l: &str| l.trim_start().starts_with(['{', '"', '\'', '?']) || pair(l.trim()).is_some();
+    first && lines.next().is_some_and(key) && lines.any(is_fence)
+}
+
 /// The few lines at the top, as far as they are simple: `key: value`, a list, a text over several lines, and one step deeper as
 /// `metadata.author`. A line that isn't understood is kept with the key before it, so nothing disappears without a trace.
+///
+/// YAML can say one thing in many ways: with quotes and escapes around a key, everything one step deeper, as a map between
+/// braces, by a name for something that stands elsewhere. Those aren't read here. They are ODD, and then nobody adds the skill.
 pub fn top(text: &str) -> BTreeMap<String, String> {
     let mut all: BTreeMap<String, String> = BTreeMap::new();
-    let mut lines = text.lines();
-    if lines.next().map(str::trim_end) != Some("---") {
-        // Almost such a top: another reader could take it for one.
-        if text.trim_start().starts_with("---") {
+    let mut odd = false;
+    let mut lines = text.split_inclusive('\n');
+    if !lines.next().is_some_and(|l| is_fence(ended(l))) {
+        if almost(text) {
             all.insert(ODD.into(), String::new());
         }
         return all;
     }
     let mut key = String::new();
-    let mut ended = false;
-    for line in lines {
-        if line.trim_end() == "---" {
-            ended = true;
+    // What the last key has: nothing on its own line yet, or a text in which every sign is only text.
+    let (mut empty, mut block) = (false, false);
+    // Everything about the tools as it stands there, because the quotes say how to read it.
+    let mut tools = String::new();
+    let mut closed = false;
+    for line in lines.by_ref() {
+        let line = ended(line);
+        if is_fence(line) {
+            closed = true;
             break;
         }
         // For YAML some of these are the end of a line.
-        if line
-            .chars()
-            .any(|c| c.is_control() && c != '\t' || matches!(c, '\u{85}' | '\u{2028}' | '\u{2029}'))
-        {
-            all.insert(ODD.into(), String::new());
-        }
-        let bare = line.trim();
-        if bare.is_empty() || bare.starts_with('#') {
+        odd |= line.chars().any(|c| {
+            c.is_control() && c != '\t' || matches!(c, '\u{85}' | '\u{2028}' | '\u{2029}')
+        });
+        // Only these two are space for YAML.
+        let bare = line.trim_matches([' ', '\t']);
+        if bare.is_empty() {
             continue;
         }
-        let pair = bare.split_once(':').filter(|(k, v)| {
-            !k.is_empty()
-                && k.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-                && (v.is_empty() || v.starts_with(' '))
-        });
+        let deeper = line.starts_with([' ', '\t']);
+        // One quote that is still open: then it's no remark.
+        let open = |q: char| key == "allowed-tools" && tools.matches(q).count() % 2 == 1;
+        if bare.starts_with('#') && !(deeper && block) {
+            odd |= open('"') || open('\'');
+            continue;
+        }
+        // Somebody else's end, a step to the side that YAML doesn't know, or a beginning that is deeper than what follows.
+        odd |= matches!(bare, "---" | "...")
+            || !block
+                && line[..line.len() - line.trim_start_matches([' ', '\t']).len()].contains('\t')
+            || line.starts_with('\t')
+            || deeper && key.is_empty();
         let value = |v: &str| {
             let v = v.trim();
             let quoted = v.len() > 1
@@ -222,25 +278,38 @@ pub fn top(text: &str) -> BTreeMap<String, String> {
                 v.to_string()
             }
         };
-        match pair {
-            Some((k, v)) if !line.starts_with([' ', '\t']) => {
+        let item = bare == "-" || bare.starts_with("- ");
+        match pair(bare) {
+            Some((k, v)) if !deeper => {
                 key = k.to_string();
-                let v = value(v);
-                let block = v.starts_with(['>', '|']) && v.len() <= 3;
-                // Twice the same: which one counts differs.
-                if all.contains_key(&key) {
-                    all.insert(ODD.into(), String::new());
+                let v = v.trim();
+                let header = v.starts_with(['>', '|']);
+                block = header && v.len() <= 3 && v[1..].chars().all(|c| "+-123456789".contains(c));
+                empty = v.is_empty();
+                // Twice the same: which one counts differs. And a value that stands somewhere else, or is of a kind of its own.
+                odd |= all.contains_key(&key)
+                    || header && !block
+                    || v.starts_with(['&', '*', '!'])
+                    || is_power(k)
+                        && !POWERS
+                            .iter()
+                            .any(|p| k.eq_ignore_ascii_case(p) && (*p == "hooks" || k == *p));
+                if key == "allowed-tools" {
+                    tools = format!("{v}\n");
                 }
-                all.insert(key.clone(), if block { String::new() } else { v });
+                all.insert(key.clone(), if block { String::new() } else { value(v) });
             }
-            // The first letter of a line is a key, or one of a list.
-            None if !line.starts_with([' ', '\t', '-']) => {
-                all.insert(ODD.into(), String::new());
-            }
-            Some((k, v)) if key == "metadata" => {
+            // The first letter of a line is a key, or one of a list that belongs to a key.
+            _ if !deeper && !(item && empty) => odd = true,
+            Some((k, v)) if key == "metadata" && !block => {
                 drop(all.insert(format!("metadata.{k}"), value(v)))
             }
-            _ => {
+            deep => {
+                odd |= !block && key != "metadata" && deep.is_some_and(|(k, _)| is_power(k));
+                if key == "allowed-tools" {
+                    tools += bare;
+                    tools.push('\n');
+                }
                 let old = all.entry(key.clone()).or_default();
                 if !old.is_empty() {
                     old.push(' ');
@@ -249,14 +318,38 @@ pub fn top(text: &str) -> BTreeMap<String, String> {
             }
         }
     }
-    if !ended {
+    // With an escape a name can be any other one. And `*it` is what was called `&it` before.
+    odd |= tools.contains('"') && tools.contains('\\')
+        || all.get("name").is_some_and(|n| n.contains('\\'))
+        || tools
+            .lines()
+            .flat_map(|l| parts(l.strip_prefix("- ").unwrap_or(l)))
+            .any(|t| t.starts_with(['&', '*', '!']));
+    if odd || !closed || again(&lines.collect::<String>()) {
         all.insert(ODD.into(), String::new());
     }
     all
 }
 
+/// A line without its end, also one of Windows.
+fn ended(line: &str) -> &str {
+    let line = line.strip_suffix('\n').unwrap_or(line);
+    line.strip_suffix('\r').unwrap_or(line)
+}
+
 /// `Read, Bash(git *), Write` and the same with spaces or as a list. What only looks isn't worth a word.
 pub fn allows(text: &str) -> Vec<String> {
+    let mut all: Vec<String> = parts(text)
+        .into_iter()
+        .map(|t| read::clean(t.trim_matches(['"', '\'']), 200))
+        .filter(|t| !t.is_empty() && !LOOKS.contains(&t.as_str()))
+        .collect();
+    all.dedup();
+    all
+}
+
+/// One for each tool, as it's written there, with its quotes.
+fn parts(text: &str) -> Vec<String> {
     let (mut all, mut now, mut deep) = (vec![], String::new(), 0);
     for c in text.trim_matches(['[', ']']).chars() {
         match c {
@@ -271,12 +364,6 @@ pub fn allows(text: &str) -> Vec<String> {
         }
     }
     all.push(now);
-    let mut all: Vec<String> = all
-        .into_iter()
-        .map(|t| read::clean(t.trim_matches(['"', '\'']), 200))
-        .filter(|t| !t.is_empty() && !LOOKS.contains(&t.as_str()))
-        .collect();
-    all.dedup();
     all
 }
 
