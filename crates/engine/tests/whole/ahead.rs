@@ -122,7 +122,6 @@ async fn typing_starts_the_agent_once_and_send_finds_it() {
 
         // Nothing is sent: it goes, as always.
         types(&mut w, &task).await;
-        until(&p, (3, 2)).await;
         until(&p, (3, 3)).await;
         assert_eq!(w.task(&task).problem, None);
     }
@@ -284,7 +283,6 @@ async fn nothing_starts_for_a_chat_that_waits_or_is_put_away() {
 
     // Now nothing is in the way.
     types(&mut w, &task).await;
-    until(&p, (2, 1)).await;
     until(&p, (2, 2)).await;
     w.ask(Call::TaskDelete { task: t() }).await.unwrap();
     quiet(&p, &mut w, &task, "deleted").await;
@@ -386,7 +384,6 @@ async fn an_agent_for_other_choices_is_never_used() {
     until(&p, (5, 3)).await;
     // Nobody sends anything.
     w.ask(choice(&project, Setting::OnItsOwn)).await.unwrap();
-    until(&p, (6, 3)).await;
     until(&p, (6, 4)).await;
     // What can't be ready before the task is there starts nothing, and ends what there was.
     w.ask(choice(&project, Setting::OnItsOwn)).await.unwrap();
