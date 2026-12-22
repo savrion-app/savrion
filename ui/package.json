@@ -7,7 +7,7 @@
     "build": "tsc --noEmit && tsc --noEmit -p test/schedule-tsconfig.json && vite build",
     "demo": "vite build --mode demo --outDir node_modules/.demo --emptyOutDir --logLevel warn",
     "check": "tsc --noEmit && tsc --noEmit -p test/schedule-tsconfig.json",
-    "test": "node --test --test-concurrency=1 test/unit.mjs test/issue-scope.mjs test/detached-save.mjs test/words.mjs test/prompt.mjs test/settings.mjs test/find.mjs test/looks.mjs test/autowords.mjs test/github.mjs test/mac-bindings.mjs test/mac-browser.mjs test/mac-command-conflicts.mjs test/mac-command.mjs test/mac-profile.mjs test/mac-quit.mjs test/pull-change.mjs test/pull-restore.mjs test/pull-handoff.mjs test/schedule.mjs test/startup-preload.test.mjs test/firstrun-facts.mjs test/first-size.mjs test/backing-up.mjs test/idle.mjs",
+    "test": "node --test --test-concurrency=1 test/unit.mjs test/issue-scope.mjs test/detached-save.mjs test/words.mjs test/prompt.mjs test/settings.mjs test/find.mjs test/looks.mjs test/autowords.mjs test/github.mjs test/mac-bindings.mjs test/mac-browser.mjs test/mac-command-conflicts.mjs test/mac-command.mjs test/mac-profile.mjs test/mac-quit.mjs test/pull-change.mjs test/pull-restore.mjs test/pull-handoff.mjs test/schedule.mjs test/startup-preload.test.mjs test/firstrun-facts.mjs test/first-size.mjs test/backing-up.mjs test/idle.mjs test/dictation.mjs",
     "test:click": "npm run demo && node test/click-groups.mjs",
     "sizes": "npm run demo && node test/sizes.mjs"
   },

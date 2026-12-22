@@ -6,11 +6,13 @@ import { Chips } from './files'
 import { AgentLogo, B, cx, Dialog, Icon, Meter, Pick } from './kit/kit'
 import { SendButton } from './kit/planet'
 import { endOf, type Typed, typedAt } from './mention'
+import { fitted, mic } from './mic'
 import { icons, menu as modeMenu } from './mode'
 import { part } from './part'
 import type { Hold, Host, Sheet } from './prompt'
-import { agentName, draftFiles, drop, effortName, elsewhere, keep, modelLabel, onMoment, settingName, shell, world } from './store'
+import { agentName, draftFiles, drop, effortName, elsewhere, keep, modelLabel, onMoment, settingName, shell, useSignal, world } from './store'
 import type { AgentInfo, AgentKind, Context, Effort, Setting, When, WorksIn } from './types'
+import { keyOf } from './theme'
 import { act, justClosed, layerOpen, say, useCol } from './ui'
 import { asAccount, type PickAccount } from './accounts'
 import { other, sent, settle, wrote } from './undo'
@@ -34,6 +36,9 @@ const modelMenu = part<ModelMenuProps>(() => import('./modelmenu').then((m) => m
 /// Pointing at the button already reads the menu, so it opens at once.
 const warmMenu = () => { modelMenu.read().catch(() => {}) }
 export const ModelMenu = (p: ModelMenuProps) => <Suspense fallback={null}><Models {...p} /></Suspense>
+
+/// Speaking a message. Only read when somebody presses the microphone.
+const SpeakBar = part(() => import('./dictationbar').then((m) => m.SpeakBar)), SpeakCard = part(() => import('./dictationbar').then((m) => m.SpeakCard))
 
 /// The lists behind `@`, `/` and the plus come in a file of their own, after the first screen.
 let lists: typeof import('./prompt') | null = null
@@ -347,7 +352,7 @@ export function Composer(p: Props) {
       clearTimeout(timer.current); timer.current = 0; persist(undefined, true)
     }
     addEventListener('pagehide', flush)
-    return () => { gone.current = true; removeEventListener('pagehide', flush); flush() }
+    return () => { gone.current = true; removeEventListener('pagehide', flush); flush(); if (mic.at === p.id) mic.leave?.() }
   }, [])
   const some = text.trim() !== '' || files.length > 0, early = some && !!p.asks && born !== p.asks.key
 
@@ -506,6 +511,16 @@ export function Composer(p: Props) {
   const write = (t: string) => { toEnd.current = true; put({ text: t }); el.current?.focus() }
   /// As if you typed it, so that Ctrl Z takes it back.
   const swap = (a: number, b: number, t: string) => { const e = el.current; if (!e || (a === b && !t)) return; e.focus({ preventScroll: true }); e.setSelectionRange(a, b); if (!document.execCommand(t ? 'insertText' : 'delete', false, t)) write(quotesOf(d.current.text).head + e.value.slice(0, a) + t + e.value.slice(b)) }
+  // What was spoken comes where the cursor is now, and Ctrl Z takes it back. After you left this chat it goes to its draft.
+  useSignal(mic.s)
+  const spoken = useRef((_: string) => {}), spoke = mic.at === p.id ? mic.is : null
+  spoken.current = (t) => {
+    const e = el.current
+    if (gone.current || !e) { giveBack(p.id, t, []); say('Your words are in the message box of the chat you left'); return }
+    const { value: v, selectionStart: a, selectionEnd: b } = e
+    swap(a, b, fitted(v.slice(0, a), t, v.slice(b)))
+  }
+  const listen = (key?: boolean) => mic.press?.(p.id, (t) => spoken.current(t), key)
   /// Looks whether a list belongs to what stands before the cursor. One you closed stays closed, until you begin a new one.
   const look = (t: string, at: number) => {
     const x = typedAt(t, at, plus.current), mine = x?.kind === '/' && plus.current !== null
@@ -549,13 +564,14 @@ export function Composer(p: Props) {
     act.save = async () => { while (adding.current.size) await Promise.all(adding.current); save() }
     act.stop = halts ? stop : undefined
     act.mode = () => setOpen((o) => (o === 'mode' ? null : 'mode'))
+    act.speak = mic.can ? () => listen(true) : undefined
     act.focus = () => el.current?.focus()
     act.send = () => void send('now')
     // Above your own words, and several after each other, each with its own remark.
     act.quote = (t) => { const q = quotesOf(d.current.text); write(q.head + quoted(t) + q.rest) }
     act.attach = (t, name) => { void bring(new Blob([t], { type: 'text/plain' }), name, t); el.current?.focus() }
     putText.f = boxes.get(p.id)!.give
-    return () => { act.files = act.save = act.stop = act.mode = act.focus = act.send = act.quote = act.attach = undefined; putText.f = null }
+    return () => { act.files = act.save = act.stop = act.mode = act.speak = act.focus = act.send = act.quote = act.attach = undefined; putText.f = null }
   })
   useEffect(() => {
     if (!on) return
@@ -593,6 +609,8 @@ export function Composer(p: Props) {
     if (menu && keys.current?.(e)) return
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
+      // While it listens, Enter is Stop. The words come first, and then you decide to send them.
+      if (spoke === 'busy') { if (!e.repeat) listen(); return }
       if (!hasInput()) { if (!e.ctrlKey && !e.altKey && !e.repeat) p.empty?.(); return }
       void send(!p.run && !p.asks ? 'now' : e.ctrlKey ? 'now' : e.altKey ? 'when_done' : 'after_step')
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.ctrlKey && !e.shiftKey) {
@@ -646,7 +664,7 @@ export function Composer(p: Props) {
         if (p.project && Date.now() - warm.current > 300_000) { warm.current = Date.now(); void readLists().then(() => lists!.warm(p.project!, p.task ?? null), () => {}) }
       }} onSelect={(e) => { if (menu && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) look(e.currentTarget.value, e.currentTarget.selectionStart) }} onKeyDown={typed} onPaste={pasted} />
       {menu && lists && <lists.PromptMenu key={menu.kind} at={menu} host={host} keys={keys} shut={shutMenu} />}
-      <div className="box-r">
+      {spoke === 'busy' || spoke === 'trouble' ? <Suspense fallback={<div className="box-r" />}><SpeakBar /></Suspense> : <div className="box-r">
         <span className={cx('drop', p.down && 'down')}>
           <B k="gho" icon="plus" lab="Files, commands and more" data-plus aria-haspopup="listbox" aria-expanded={menu?.kind === '/'} data-opens={open === 'hold' ? 'on' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={plusMenu} />
           {open === 'hold' && lists && <lists.HoldMenu host={host} close={() => setOpen(null)} />}
@@ -665,8 +683,10 @@ export function Composer(p: Props) {
         </span>
         {/* The memory of the chat shows here only once it matters. Before that it is one step away: / or +, Memory of this chat. */}
         {p.context && (fullOf(p.context) >= 70 || open === 'memory') && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
+        {mic.can && <span className={cx('drop', p.down && 'down')}><B k="gho" icon="mic" lab={`Speak your message, ${keyOf('speak')}`} aria-haspopup={spoke ? 'dialog' : undefined} aria-expanded={spoke ? true : undefined} data-opens={spoke ? 'on' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => listen()} />
+          {spoke === 'card' && <Suspense fallback={null}><SpeakCard /></Suspense>}</span>}
         <SendButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? 'after_step' : 'now'); else if (halts) stop(); else el.current?.focus() }} />
-      </div>
+      </div>}
       </div>
     </div>
   )

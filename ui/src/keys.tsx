@@ -56,6 +56,8 @@ function pressed(e: KeyboardEvent): boolean {
     return true
   }
   if (c && e.shiftKey && k.toLowerCase() === 'n') { if (!e.repeat) void import('./windows').then((m) => m.ownKey(aimed()[0])); return true }
+  // Held down it repeats, and that starts nothing new.
+  if (c && e.shiftKey && k.toLowerCase() === 's' && act.speak) { if (!e.repeat) act.speak(); return true }
   if (only && k === 'F2' && act.rename) { act.rename(); return true }
   if (k === 'F6') { nextPart(e.shiftKey); return true }
   if (e.altKey && !e.ctrlKey && !e.shiftKey) {

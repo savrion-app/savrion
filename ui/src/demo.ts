@@ -7,6 +7,7 @@ import { clashDemo } from './demo-clash'
 import { standsDemo } from './demo-stands'
 import { runsDemo } from './demo-runs'
 import { updatesOf } from './demo-updates'
+import { dictationOf } from './demo-dictation'
 import { demoSounds } from './demo-sounds'
 import { accountName } from './accounts'
 import { accountsDemo } from './demo-accounts'
@@ -793,7 +794,7 @@ export function demo(): Link {
     ...(on('backup') ? { onBackup: backup.onBackup } : {}),
     attach(f) { send = (p) => queueMicrotask(() => f(structuredClone(p))); const first = () => send({ t: 'snapshot', snapshot: world }); if (on('backup')) void backup.ready.then(first); else first() },
     send(r) { (window as { heard?: (r: Request) => void }).heard?.(r); void answer(r).then((ok) => send({ t: 'reply', id: r.id, result: { ok } }), (err: Problem) => send({ t: 'reply', id: r.id, result: { err } })) },
-    ...windowsOf(), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
+    ...windowsOf(), ...dictationOf(on), ...updatesOf(on, () => world.tasks.find((t) => t.state === 'working')?.title),
     appIcon: async (x) => { ((window as { icons?: Uint8Array[] }).icons ??= []).push(x) },
     pickFolder: async () => 'C:\\Projects\\tidepool', pickFiles: async () => ['C:\\Users\\sam\\Pictures\\screenshot.png'], showFolder: async (at) => { ((window as { shown?: object[] }).shown ??= []).push(at) }, openEditor: async (at) => { ((window as { edited?: object[] }).edited ??= []).push(at) }, picture: (p, task) => { const a = address(p, task); return a && (on('realpics') ? a : drawn(a) ?? a.replace('http://pic.localhost', location.origin + '/pic')) }, cameBack: async () => (on('cameback') ? 'page' : null), onSpelling: (f) => { (window as { spelled?: (w: string[]) => void }).spelled = f }, editors: async () => (on('noeditor') ? [] : [['vscode', 'VS Code'], ['cursor', 'Cursor'], ['webstorm', 'WebStorm']]), openUrl: (u) => { ((window as { opened?: string[] }).opened ??= []).push(u) },
     newsSound: (kinds) => { ((window as { newsSounds?: string[][] }).newsSounds ??= []).push(kinds) },

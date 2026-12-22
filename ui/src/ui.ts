@@ -268,6 +268,8 @@ export const act: {
   change?: (path: string) => void
   /// Asks for files of this computer, to go with your message.
   files?: () => void
+  /// Starts to listen to your message, or stops. Only when this computer has a microphone.
+  speak?: () => void
   /// Puts text in a chip with your message, under this name.
   attach?: (text: string, name: string) => void
 } = {}

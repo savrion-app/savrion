@@ -6,6 +6,7 @@ import { keep, type Win } from './store'
 import { say, type View } from './ui'
 import type { UpdateDo, Updates } from './updates'
 import type { Do, Heard } from './webpage'
+import type { Dictated, DictationDo, Dictation } from './dictation'
 import type { SoundChoices, SoundEdit } from './sound-choices'
 
 // Listen before the first message box appears, even while the updates screen is still loading.
@@ -65,6 +66,14 @@ export interface Link {
   onUpdates?(f: (u: Updates | null, probe?: number) => void): void
   /// While the engine backs up the chats before a new version changes how they are saved. See backing-up.ts.
   onBackup?(f: (b: BackingUp) => void): void
+  /// Speaking a message (dictation.rs). Not there: a desktop window from before it.
+  dictation?(what: DictationDo): Promise<Dictation>
+  /// A model is on its way, came or went. Every window hears it.
+  onDictation?(f: (d: Dictation) => void): void
+  /// Starts the program that writes down one message. Refuses with a word for why. `speaks`: the language, as two or three letters.
+  listen?(id: string, speaks: string, hear: (h: Dictated) => void): Promise<void>
+  /// The next part of the sound: 16,000 samples a second, two bytes each. It stays in memory.
+  sound?(part: Uint8Array): Promise<void>
   /// What the spelling check would write instead, after a right click in a box that wasn't taken away from the browser.
   onSpelling?(f: (words: string[]) => void): void
 }
@@ -128,6 +137,9 @@ async function tauri(): Promise<Link> {
     },
     updates: (what) => invoke('updates', { what }), onUpdates(f) { void win.listen<Updates>('updates', (e) => f(e.payload)); void win.listen<number>('updates-typed', (e) => f(null, e.payload)) },
     onBackup(f) { void win.listen<BackingUp>('backing-up', (e) => f(e.payload)) },
+    dictation: (what) => invoke('dictation', { what }), onDictation(f) { void win.listen<Dictation>('dictation', (e) => f(e.payload)) },
+    listen(id, speaks, hear) { const ch = new Channel<Dictated>(); ch.onmessage = hear; return invoke('dictation_listen', { ch, id, speaks }) },
+    sound: (part) => invoke('dictation_sound', part),
     onSpelling: (f) => void win.listen<string[]>('savrion-spelling', (e) => f(e.payload)),
   }
 }

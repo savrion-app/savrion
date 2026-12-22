@@ -43,6 +43,7 @@ const names: Record<string, string> = {
   'menu': 'Everything the box can do, at the start of a message',
   'stop': 'Stop',
   'mode': 'How much may it decide',
+  'speak': 'Speak your message: press, or hold while you talk',
   'detail': 'Show steps and thinking',
   'mine': 'Your last message, in an empty box',
   'read': 'Mark file as read',
