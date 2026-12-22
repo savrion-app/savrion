@@ -80,6 +80,30 @@ await withEdge(async (p) => {
     assert.equal(await p.run(`document.querySelectorAll('.leaving').length`), 0); assert.equal(await p.run(`[...document.querySelectorAll('.nav.task')].some((b) => b.title.startsWith('Faster photo'))`), false)
     await there('.toast'); await wait(300); await goes('the words at the bottom', `() => [...document.querySelectorAll('.toast button')].at(-1).click()`)
   })
+  /// Where things stand in each frame while `act` runs: the chat's own place, and the line you look at.
+  const track = (q, act) => p.run(`(async () => { const b = document.querySelector('[data-chat]'), e = ${q}, out = [], left = []; const put = () => { out.push([Math.round(b.scrollTop), Math.round(e.getBoundingClientRect().top)]); left.push(document.querySelectorAll('.rows .leaving').length) }; put(); (${act})(); for (let i = 0; i < 40; i++) { await new Promise((f) => requestAnimationFrame(f)); put() } await new Promise((f) => setTimeout(f, 500)); put(); return { out, left } })()`)
+  await part('fold', async () => {
+    await open(); await task('Where do we round'); await there('.sum[aria-expanded]'); if (await p.run(`document.querySelector('.sum').ariaExpanded === 'false'`)) { await p.run(`document.querySelector('.sum').click()`); await wait(500) }
+    await shot('fold-open'); const press = `() => document.querySelector('.sum').click()`, r = await goes('what an answer did, folded', press); assert.match(r.first, /work-in/)
+    const back = await p.run(`(async () => { document.querySelector('.sum').click(); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); return document.querySelector('.work-in')?.getAnimations().length ?? 0 })()`); assert.ok(back > 0, 'it comes in with motion too'); await wait(500)
+    await p.run(() => document.querySelector('.work-in .line[aria-expanded=false]').click()); await wait(500); await goes('the details of one step', `() => document.querySelector('.work-in .line[aria-expanded=true]').click()`)
+    // In the middle of a chat of ten thousand messages.
+    await open('?many&still&motion'); await task('Ten thousand'); await wait(800); await p.run(() => { const b = document.querySelector('[data-chat]'); b.dispatchEvent(new WheelEvent('wheel', { deltaY: -400, bubbles: true })); b.scrollTop -= 6000 }); await wait(600)
+    const some = `[...document.querySelectorAll('[data-chat] .sum[aria-expanded]')]`, seen = `${some}.find((x) => { const y = x.getBoundingClientRect().top; return y > 200 && y < 500 })`
+    for (let i = 0; i < 20 && !await p.run(`!!(${seen})`); i++) { await p.run(() => { document.querySelector('[data-chat]').scrollTop -= 200 }); await wait(150) }
+    await p.run(`(window.sum = ${seen}).ariaExpanded === 'false' && window.sum.click()`); await wait(700)
+    const mid = await track('window.sum', '() => window.sum.click()'), ys = mid.out.map((x) => x[1]), tops = mid.out.map((x) => x[0])
+    assert.ok(mid.left.some(Boolean), 'it closes with motion'); assert.ok(Math.max(...ys) - Math.min(...ys) <= 1, `the line you press stays under the mouse: ${ys}`); assert.ok(Math.max(...tops) - Math.min(...tops) <= 1, `the chat stays where it is: ${tops}`); console.log('ok  folding in the middle of a long chat, nothing jumps')
+    // Above what you read: opened, scrolled past, and folded from there. It ends exactly where it ends without motion.
+    const above = async (off) => {
+      await p.run((off) => { if (off) document.documentElement.dataset.motion = 'off'; else delete document.documentElement.dataset.motion; window.sum.ariaExpanded === 'false' && window.sum.click() }, off); await wait(700)
+      await p.run(() => { const b = document.querySelector('[data-chat]'), w = window.sum.closest('.work').querySelector('.work-in').getBoundingClientRect(); b.scrollTop += w.bottom - b.getBoundingClientRect().top + 60 }); await wait(500)
+      assert.ok(await p.run('window.sum.isConnected'), 'still there above'); const r = await track(`(window.line = [...document.querySelectorAll('[data-chat] .row')].find((x) => x.getBoundingClientRect().top > 140))`, '() => window.sum.click()')
+      await p.run(() => { document.querySelector('[data-chat]').scrollTop -= 400 }); await wait(400); return r
+    }
+    const on = await above(false), off = await above(true), end = (r) => r.out.at(-1)[1] - r.out[0][1]; await p.run(() => { delete document.documentElement.dataset.motion })
+    assert.ok(Math.abs(end(on) - end(off)) <= 1, `the line you read ends in the same place: ${end(on)} and ${end(off)} without motion`); console.log(`ok  folding above what you read: it moves ${end(on)} px, without motion ${end(off)}`)
+  })
   await part('own root', async () => {
     // Windows with a root of their own.
     await p.size(1366, 820); await p.open('?full&still&resets=2&motion'); await there('.nav.task'); await wait(1600)

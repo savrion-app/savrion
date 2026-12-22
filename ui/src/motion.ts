@@ -173,7 +173,7 @@ let fold: { b: HTMLElement; box: HTMLElement; y: number; next: [HTMLElement, num
 function pressed(e: MouseEvent) {
   const b = (e.target as Element).closest?.<HTMLElement>('button[aria-expanded]:not([aria-haspopup])'), box = b?.closest<HTMLElement>('.scroll')
   fold = null
-  if (!b || !box || much() < 2) return
+  if (!b || !box || !much()) return
   end()
   fold = { b, box, y: top(b), next: below(b, box).map((el) => [el, top(el)]), at: performance.now() }
 }
@@ -214,7 +214,16 @@ export function stay(el: HTMLElement, into: HTMLElement, next: Node | null) {
   Object.assign(el.style, { top: r.top - at.top + 'px', left: r.left - at.left + 'px' })
   return r
 }
+/// The line that folded just now, and how many parts went with it.
+let shut: HTMLElement | null = null, parts = 0
 function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
+  // What folds in an answer closes like a curtain, just ahead of the lines that come up below it.
+  if (shut && parts === 1 && into.contains(shut) && into.closest('.rows')) {
+    const h = stay(el, into, next).height
+    leave(el, into, { opacity: 0 }, OUT.ms, OUT.easing, el.nextSibling)
+    if (much() > 1) run(el, [{ clipPath: `inset(0 0 ${Math.max(0, h - 240)}px)` }, { clipPath: `inset(0 0 ${h}px)` }], DUR.base, { fill: 'forwards' })
+    return
+  }
   if (el.matches('[data-line]')) return faded(el, into)
   if (into.matches('.box, .box > .chips')) {
     if (el.matches('.chips, .qcs, .box-n')) { Object.assign(el.style, { position: 'absolute', left: 0, right: 0, bottom: '100%' }); return leave(el, into, { opacity: 0, transform: 'translateY(-4px)' }, OUT.ms, OUT.easing) }
@@ -370,6 +379,8 @@ function changed(records: MutationRecord[]) {
   if (t) { carryOn(); if (much() > 1) toggled(t) }
   // Without motion the old places of the sidebar would get old, so they are forgotten.
   if (!much()) { lined = null; return }
+  shut = fold && performance.now() - fold.at < 1000 && fold.b.isConnected && fold.b.ariaExpanded === 'false' ? fold.b : null; parts = 0
+  if (shut) for (const r of records) if (r.target.contains(shut)) for (const n of r.removedNodes) if (el(n) && !n.isConnected && !n.matches('.leaving')) parts++
   if (fold) { if (performance.now() - fold.at > 1000 || !fold.b.isConnected) fold = null; else folded(fold) }
   let from: HTMLElement | null = null, to: HTMLElement | null = null, moved = false
   const turned = new Set<Node>(), added: [Node, Element][] = []
