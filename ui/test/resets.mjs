@@ -33,7 +33,7 @@ await withEdge(async (p) => {
   })
 
   await part('one reset is used after one yes, and the limits are new at once', async () => {
-    await usage('resets=2')
+    await usage('resets=2&holds')
     assert.match(await p.run(() => [...document.querySelectorAll('.rs-l')].map((e) => e.innerText).join()), /2 saved resets, the first to use by .+Use a reset/s)
     await snap('settings')
     await press('.rs-l .b', 'Use a reset'); await asks('Use a saved reset?')
@@ -41,11 +41,14 @@ await withEdge(async (p) => {
     for (const x of [/5 hours 91% used/, /Starts again by itself at/, /You have 2 saved resets, and this uses the one to use by/, /After this, 1 is left/, /This can’t be undone/]) assert.match(q, x)
     assert.equal(await p.run(() => document.activeElement.innerText), 'Cancel', 'Enter never uses one by accident')
     await snap('confirm')
-    // At once and twice: the first press is too early, and of two later ones only one counts.
+    // Two presses at once, and one more while it's busy: only one counts. It stays busy until this lets it go, so that can't be missed.
+    await wait(700)
     await p.run(() => { const b = document.querySelector('.rs-d .b.pri'); b.click(); b.click() })
     await until(`document.querySelector('.rs-d [aria-busy]')`, 'it uses it')
     await p.run(() => document.querySelector('.rs-d .b.pri').click())
+    assert.match(await text('.rs-d'), /Using your reset.*Using it/)
     await snap('using')
+    await p.run(() => window.resetGo())
     await asks('Your limits started again')
     assert.deepEqual(await asked(), [' key-1'])
     assert.match(await text('.rs-d'), /5 hours 0% used.*You have 1 saved reset left/)
@@ -53,6 +56,18 @@ await withEdge(async (p) => {
     await press('.rs-d .b', 'Close'); await until(`!document.querySelector('.rs-d')`, 'closed')
     await until(`[...document.querySelectorAll('.rs-l')].some((e) => /1 saved reset, to use by/.test(e.innerText))`, 'one is left, at once')
     assert.match(await p.run(() => [...document.querySelectorAll('.side .use, .use-p .plan')].map((e) => e.innerText).join()), /nothing used yet/i)
+  })
+
+  await part('you see that it is being used, also when Codex answers at once', async () => {
+    await start('resets=2&atonce')
+    // The page itself keeps when it began and ended, so a slow computer can't make this miss it.
+    await p.run(() => {
+      const seen = window.busy = {}, look = () => { const on = !!document.querySelector('.rs-d [aria-busy]'); if (on) seen.from ??= performance.now(); else if (seen.from) seen.to ??= performance.now() }
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true })
+    })
+    await yes(); await asks('Your limits started again')
+    const ms = await p.run(() => window.busy.to - window.busy.from)
+    assert.ok(ms >= 500, `it was in sight for ${ms} ms`)
   })
 
   await part('closing the question uses nothing', async () => {
@@ -97,7 +112,7 @@ await withEdge(async (p) => {
     await press('.halt-a .b', 'Use a reset'); await asks('Use a saved reset?'); await yes(); await asks('Your limits started again')
     assert.match(await text('.rs-d'), /1 task that a limit stopped waits for you/); await snap('used-stopped')
     // Its card still says why it stopped, but a second reset would be a waste now.
-    assert.doesNotMatch(await text('.halt-r'), /reset/)
+    await until(`document.querySelector('.halt-r') && !/reset/.test(document.querySelector('.halt-r').innerText)`, 'its card offers no second one')
     await chat('resets=2&atlimit&goeson', 'codex'); await press('.halt-a .b', 'Use a reset'); await asks('Use a saved reset?'); await yes(); await asks('Your limits started again')
     assert.match(await text('.rs-d'), /1 task that waited for this goes on now/)
     await until(`!document.querySelector('.halt-r')`, 'the task works again')
