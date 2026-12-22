@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { tell, useOnce } from './ask'
-import { pic, showPictures, shows, Thumb } from './files'
+import { pic, showPictures, shows, Thumb, useGone } from './files'
 import { agentName, ask, busy, chatOf, shell, useSignal, world } from './store'
 import { B, base, clock, count, cx, Dialog, fileIcon, Icon, Menu, type MenuItem, Pm } from './kit/kit'
 import { useFiles } from './panel'
@@ -195,13 +195,15 @@ const PAGE = /\.html?$/i, READS = /\.(md|txt|json|[jt]sx?|css|py|sql|ya?ml|toml|
 /// zip, and then the button says that.
 const OPENS = /\.(html?|pdf|docx|xlsx|pptx|[ct]sv|markdown|png|jpe?g|gif|webp|bmp|svg|mp[34]|m4[av]|mov|webm|mkv|avi|wav|aac|og[ag]|opus|flac)$/i, SVG = /\.svg$/i
 function Made1({ task, f }: { task: Task; f: FileChange }) {
-  const [menu, setMenu] = useState(false), p = pic(f.path, task.id), image = fileIcon(f.path) === 'image' && shows(p), name = shownName(base(f.path))
+  // A picture that can't be loaded gets the icon of a file, like everything else here. Its small place has no room for words.
+  useGone()
+  const [menu, setMenu] = useState(false), p = pic(f.path, task.id), picture = fileIcon(f.path) === 'image', image = picture && shows(p), lost = picture && !!p.src && !image, name = shownName(base(f.path))
   // Text and pictures open next to the chat. Everything else has a program of its own, and a web page has the browser: its code is the second choice.
   const opens = OPENS.test(f.path) || READS.test(f.path), svg = SVG.test(f.path) && image
   const read = () => { if (svg) treeOf(task.id).source.add(f.path); showFile(task.id, f.path); openTab('files', false) }, look = () => { if (image) showPictures([p], 0); else if (READS.test(f.path)) read(); else use() }
   // A drawing shows here. Outside Savrion only a browser draws one, and that would run what is in it.
   const use = () => (svg ? showPictures([p], 0) : opens ? open(task, f) : where(task, f)), says = opens ? 'Open' : 'Show in folder'
-  return <li className="made-f"><button type="button" className="made-b" title={shownName(f.path)} onClick={look}>{image ? <span className="made-p"><Thumb p={p} /></span> : <Icon n={iconOf(f.path)} z={18} />}<span><b dir="auto">{name}</b><small>{f.why ?? kind(f.path)}</small></span></button>
+  return <li className="made-f"><button type="button" className="made-b" title={shownName(f.path)} onClick={look}>{image ? <span className="made-p"><Thumb p={p} /></span> : <Icon n={iconOf(f.path)} z={18} />}<span><b dir="auto">{name}</b><small>{lost ? `${kind(f.path)}, can’t be loaded` : f.why ?? kind(f.path)}</small></span></button>
     <B k="gho" onClick={use} aria-label={`${says}, ${name}`}>{says}</B><B k="gho" className="made-s" onClick={() => void save(task, f)} aria-label={`Save as, ${name}`}>Save as</B>
     <span className="drop down"><B k="gho" icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" aria-expanded={menu} data-opens={menu ? 'on' : undefined} onClick={() => setMenu(!menu)} />
       {menu && <Menu className="end" label={name} close={() => setMenu(false)} items={[...(opens ? [{ t: PAGE.test(f.path) ? 'Open in the browser' : 'Open', icon: svg ? 'eye' : 'external-link', do: use } as const] : []), ...(PAGE.test(f.path) || svg ? [{ t: 'Look at the code', icon: 'file-code', do: read } as const] : []), { t: 'Show in folder', icon: 'folder', do: () => where(task, f) }, { t: 'Save as', icon: 'copy', do: () => void save(task, f) }, ...(direct(task) ? [null, { t: 'Undo this file', icon: 'undo-2', do: () => undoWork(task, null, [f.path]) } as const] : [])]} />}</span></li>
