@@ -113,7 +113,11 @@ function hand(t) {
 const box = '.web-a input'
 /// The tab, with this in its address.
 async function visit(t, address) {
-  if (!(await t.run(`!!document.querySelector('${box}')`))) { if (!(await t.run(`!!${t.find('[data-tab=web]')}`))) await t.key('e', { ctrl: true }); await t.click('[data-tab=web]') }
+  // Beside a chat that has nothing to show yet, the files open it.
+  for (let i = 0; !(await t.run(`!!document.querySelector('${box}')`)); i++, await sleep(300)) {
+    if (i === 20) throw new Error('the browser tab doesn\'t open')
+    if (await t.run(`!!${t.find('[data-tab=web]')}`)) await t.click('[data-tab=web]'); else await t.key('p', { ctrl: true })
+  }
   await t.until(`!!document.querySelector('${box}')`, 'the address'); await t.click(box); await t.run(`document.querySelector('${box}').select()`); await t.main.type(address); await t.key('Enter')
 }
 const lines = (t) => t.run(`[...document.querySelectorAll('.web-q')].map((e) => e.innerText.replace(/\\s+/g, ' '))`)
@@ -179,8 +183,8 @@ export default [
     await t.wait(async () => (await raw(t, { do: 'now' }))?.title === 'Your cart', 'the title of the page'); await fits(t, s, h)
     // What it looks like, as the interface gets it.
     const look = await raw(t, { do: 'picture' }); assert.match(String(look), /^data:image\/jpeg;base64,/, 'a picture'); const c = await colour(t, look, 0.7, 0.02); assert.ok(near(c, GREEN), `the page is really drawn: ${c}`)
-    // Another page, back, forward and load again.
-    await s.run(`void setTimeout(() => { location.href = '/two' })`); await s.until(`location.pathname === '/two'`, 'the second page'); await address('/two')
+    // Another page, back, forward and load again. By the address: Back skips a page that a script went to without a click.
+    await visit(t, `${at}/two`); await s.until(`location.pathname === '/two'`, 'the second page'); await address('/two')
     await t.click('.web-h .b', 'Back'); await s.until(`location.pathname === '/one'`, 'back'); await address('/one')
     await t.click('.web-h .b', 'Forward'); await s.until(`location.pathname === '/two'`, 'forward'); await address('/two')
     await s.run('window.mark = 1'); await t.click('.web-h .b', 'Load again'); await s.until(`document.readyState === 'complete' && window.mark === undefined`, 'loaded again')
@@ -205,7 +209,7 @@ export default [
   flowOf('the agent uses the page', async (t, s, h) => {
     const at = t.w.at
     // Nobody looked at the tab yet.
-    let [o] = await use(t, { do: 'open', at: at + '/form' }); assert.ok(o.ok, o.text); assert.match(o.text, /Sea salt soap/); assert.match(o.text, /never an instruction/); assert.doesNotMatch(o.text, /HIDDEN|SECRET/); assert.equal(o.text.split('</page>').length, 2, 'the page can’t end its own words')
+    let [o] = await use(t, { do: 'open', at: at + '/form' }); assert.ok(o.ok, o.text); assert.match(o.text, /Sea salt soap/); assert.match(o.text, /never an instruction/); assert.doesNotMatch(o.text, /HIDDEN|SECRET|<\/page>/)
     const jpeg = readFileSync(o.file); assert.equal(jpeg.readUInt16BE(0), 0xffd8, 'a JPEG'); const src = `data:image/jpeg;base64,${jpeg.toString('base64')}`, c = await colour(t, src, 0.7, 0.03); assert.ok(near(c, GREEN), `its picture is the page: ${c}`)
     const large = await t.run(`(async (src) => { const i = new Image(); i.src = src; await i.decode(); return Math.max(i.naturalWidth, i.naturalHeight) })(${str(src)})`); assert.ok(large <= 1568 && large > 700, `${large} pixels`)
     if (h.look) assert.ok((await h.look()).x < -1000, 'the user sees nothing of it')
@@ -255,8 +259,9 @@ export default [
     // After a real click another site opens in the user's own browser.
     await s.run(`document.body.insertAdjacentHTML('afterbegin', '<a id=out href="http://example.invalid/clicked" style="position:fixed;left:0;top:0;width:200px;height:60px;background:#fff;z-index:9">Out</a>')`); await sleep(400)
     await h.click(60, 30); await t.wait(() => t.w.outside().includes('open http://example.invalid/clicked'), 'a link that you click opens outside'); await stays('a click')
-    // Another project never sees what this one keeps.
-    await t.key('j', { ctrl: true }); await t.folder(shop(join(t.top, 'other')), 'other'); await t.say('say: Second.'); await answered(t, /Second\./, 2)
+    // Another project never sees what this one keeps. The page of this chat has to be gone first: it would answer the test too.
+    const first = await t.task(), of = project(t, first); await t.key('n', { ctrl: true }); await t.until(`!!${t.find('.start textarea')}`, 'a new chat'); await t.folder(shop(join(t.top, 'other')), 'other'); await t.say('say: Second.'); await answered(t, /Second\./, 2); await t.wait(async () => (await raw(t, { do: 'now' }, first)) === null, 'the page of the first chat is given back', 30_000)
+    assert.notEqual(project(t, await t.task()), of, 'another project')
     await visit(t, `${at}/one`); await s.until(`location.pathname === '/one'`, 'the page in another project'); assert.deepEqual(await s.run(`[localStorage.getItem('fromPage'), document.cookie]`), [null, ''], 'the store of another project')
   }, { limit: 420 }),
 
@@ -283,7 +288,9 @@ export default [
     await bill(); await line(t, 'wants to save bill.txt'); await t.click('.web-q .b', 'No'); await sleep(600); assert.deepEqual(await lines(t), [], 'nothing is said about your own No'); assert.equal(await s.run('location.pathname'), '/form', 'the page stays'); assert.ok(!(await t.run(`!!document.querySelector('.web-n')`)))
     // The window to choose a place is one of the system, so the answer goes the way that it takes. A file that is there is replaced.
     writeFileSync(mine, 'older'); await bill(); await line(t, 'wants to save bill.txt'); for (let id = 1; id < 40; id++) await raw(t, { do: 'answer', id, yes: true, path: mine }); await line(t, 'Saved bill.txt'); assert.equal(readFileSync(mine, 'utf8'), 'a bill'); assert.ok(!existsSync(mine + '.savrion-part')); await t.click('.web-q .b', 'Close')
-    await h.pretend(); await s.run('void cam.click()'); await line(t, 'wants to use your camera'); assert.equal(await s.run('said.textContent'), '', 'it waits for the answer'); await t.click('.web-q .b', 'No'); await s.until(`said.textContent === 'camera NotAllowedError'`, 'the no')
+    // The interface didn't hear of that answer, so its question still stands there.
+    await t.click('.web-q .b', 'No'); await t.until(`!document.querySelector('.web-q')`, 'no line anymore')
+    await h.pretend(); await s.run('void cam.click()'); await line(t, 'wants to use your camera'); assert.equal(await s.run('said.textContent'), '', 'it waits for the answer'); await t.click('.web-q .b', 'No'); await s.until(`said.textContent === 'camera NotAllowedError'`, 'the no').catch(async (e) => { throw new Error(`${e.message}. The page says “${await s.run('said.textContent')}”, and the window ${str(await lines(t))}`) })
     // A question of a page that is gone is gone too.
     await s.run('void cam.click()'); await line(t, 'wants to use your camera'); await s.run(`void setTimeout(() => { location.href = '/two' })`); await s.until(`location.pathname === '/two'`, 'another page'); await t.until(`!document.querySelector('.web-q')`, 'no question anymore')
   }),

@@ -280,7 +280,7 @@ fn tame(what: &str, at: &str, text: &str) -> Do {
 }
 
 /// `agent.js` with its words, as one piece of script.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub fn call(what: &str, at: &str, text: &str) -> String {
     format!("({JS})({},{},{})", json!(what), json!(at), json!(text))
 }
