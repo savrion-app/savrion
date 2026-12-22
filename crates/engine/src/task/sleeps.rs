@@ -127,7 +127,7 @@ impl Worker {
             && !self.subagents_work()
     }
 
-    /// Something waits for this very agent, or goes on beside it that it knows of. So it isn't closed at all.
+    /// Something waits for this very agent. So it isn't closed at all.
     fn stays(&self) -> bool {
         // A message with a moment of its own only keeps it when that is near: see `sleeps_at`.
         let waits = |q: &Queued| q.until.is_none() && q.schedule.is_none();
@@ -135,7 +135,6 @@ impl Worker {
             || self.reopened.is_some()
             || self.nudge.is_some()
             || self.task.queue.iter().any(waits)
-            || self.programs.any_runs()
             || self.making.goes_on()
     }
 
@@ -145,6 +144,8 @@ impl Worker {
         !self.typed
             // A tool of a server can hold something open, such as a page. And an agent can plan its own next turn.
             && !self.used_tools
+            // It goes on without the agent, but this one knows how it began.
+            && !self.programs.any_runs()
             && !self.e.rests.is_new(&self.task.id)
             && ahead::may(&self.e, &self.task.id)
             && self.simply_goes_on()
@@ -266,7 +267,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_agent_that_something_waits_for_stays() {
-        let changes: [(&str, Edit); 13] = [
+        let changes: [(&str, Edit); 12] = [
             ("a question is open", |w| w.questions.push(question())),
             ("an answer was taken back", |w| {
                 w.reopened = Some("q".into())
@@ -293,7 +294,6 @@ mod tests {
             }),
             ("it works", |w| w.turn = true),
             ("a subagent works", |w| w.task.subagents = 1),
-            ("a program goes on", |w| w.programs.pretend()),
             ("a picture is being made", |w| w.making.pretend()),
             ("there is no agent", |w| w.agent = None),
         ];
@@ -321,7 +321,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_chat_whose_next_start_is_felt_keeps_the_five_minutes() {
-        let changes: [(&str, Edit); 12] = [
+        let changes: [(&str, Edit); 13] = [
+            ("a program goes on", |w| w.programs.pretend()),
             ("the user typed there", |w| w.typed = true),
             ("it used a tool of a server", |w| {
                 w.body(None, step(StepKind::Tool));

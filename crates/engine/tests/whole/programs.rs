@@ -138,6 +138,54 @@ async fn update_needs_consent_for_a_website_started_after_the_calm_check() {
     closes(port).await;
 }
 
+/// The agent of the chat goes to sleep. The website doesn't, and the user still sees it and can stop it.
+#[tokio::test]
+async fn a_website_outlives_the_sleep_of_its_agent_and_can_be_stopped_then() {
+    let p = Place::new();
+    with_server(&p);
+    let list = p.data().with_file_name("starts.txt");
+    let mut c = p.command("50", &["--fake"]);
+    c.env("SAVRION_FAKE_STARTS", &list)
+        .env("SAVRION_FAKE_SLEEP", "2000");
+    let _engine = Engine(c.spawn().unwrap());
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let port = free();
+    let (on, works) = (Setting::OnItsOwn, WorksIn::Folder);
+    let task = start_in(&mut w, &project.id, &serve(port), on, works).await;
+    w.allow_all(&task, TaskState::Answered).await;
+    running(&mut w, &task, port).await;
+    let ended = || std::fs::read_to_string(&list).is_ok_and(|all| all.lines().any(|l| l == "end"));
+    let late = Instant::now() + Duration::from_secs(20);
+    while !ended() {
+        assert!(Instant::now() < late, "the agent stays");
+        sleep(Duration::from_millis(50)).await;
+    }
+
+    assert_eq!(visit(port, "").as_deref(), Some("play"));
+    // Also in a window that opens now, and in the list of what takes memory.
+    drop(w);
+    let mut w = p.window().await;
+    let shown = running(&mut w, &task, port).await;
+    let Ok(Reply::Resources { resources }) = w.ask(Call::ResourcesRead {}).await else {
+        panic!()
+    };
+    let mut loads = resources.loads.iter();
+    let load = loads.find(|l| l.task.as_ref() == Some(&task)).unwrap();
+    assert_eq!(load.goes_on.len(), 1);
+
+    let stop = Call::TaskProgramStop {
+        task: task.clone(),
+        program: shown.id.clone(),
+    };
+    w.ask(stop).await.unwrap();
+    closes(port).await;
+    w.until("it says so", |w| {
+        one(w, &task, &shown.name).is_some_and(|p| p.state == ProgramState::Stopped)
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_website_goes_on_until_the_user_stops_it() {
     let p = Place::new();
