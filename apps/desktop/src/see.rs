@@ -7,7 +7,6 @@ use crate::browser::site::{self, PIECE};
 use crate::{files, link, place};
 use protocol::{Problem, ProblemKind};
 use std::collections::VecDeque;
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -450,7 +449,7 @@ pub fn is_frame(url: &tauri::Url) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    use std::fs::{self, File};
 
     fn header<'a>(said: &'a Said, name: &str) -> &'a str {
         let found = said.headers.iter().find(|h| h.0 == name);
