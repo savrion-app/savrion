@@ -1,4 +1,4 @@
-# The newest released Savrion updates itself to this version, on a Mac and on Linux: the app, the folder, the AppImage and the .deb.
+# Every released Savrion of the list updates itself to this version, on a Mac and on Linux: the app, the folder, the AppImage and the .deb.
 # With a list on 127.0.0.1 and a key that is made there. No secrets, no release, nothing is published. See
 # packaging/test-self-update.mjs for what it proves, and what it does to the .deb.
 # A broken updater can't be repaired by an update, so this is run before every release.
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       before:
-        description: The released version that updates itself, by its tag. Empty is v0.1.1
+        description: The released versions that update themselves, by their tags with spaces between. Empty is v0.1.1 v0.1.2
         required: false
         default: ''
 
@@ -27,8 +27,7 @@ defaults:
 env:
   RUST: 1.97.0
   CARGO_INCREMENTAL: '0'
-  TAG: ${{ inputs.before || 'v0.1.1' }}
-  E2E_OUT: ${{ github.workspace }}/out
+  TAGS: ${{ inputs.before || 'v0.1.1 v0.1.2' }}
 
 jobs:
   which:
@@ -48,7 +47,7 @@ jobs:
       arch: arm64
       triple: aarch64-apple-darwin
       os: ${{ needs.which.outputs.label }}
-      before: ${{ inputs.before || 'v0.1.1' }}
+      before: ${{ inputs.before || 'v0.1.1 v0.1.2' }}
   # A real Intel Mac. The downloads for Intel are built on Apple Silicon and were never started before this. GitHub has one kind.
   intel:
     name: Intel
@@ -58,13 +57,13 @@ jobs:
       arch: x64
       triple: x86_64-apple-darwin
       os: ${{ vars.MAC_INTEL_RUNNER || 'macos-15-intel' }}
-      before: ${{ inputs.before || 'v0.1.1' }}
+      before: ${{ inputs.before || 'v0.1.1 v0.1.2' }}
 
   linux:
     name: The folder, the AppImage and the .deb
     if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,14 +72,17 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: The released version, and a higher number for this one
+      - name: The released versions, and a higher number for this one
         run: |
-          mkdir released
-          for name in Savrion-linux-x64.tar.gz Savrion-linux-x64.AppImage Savrion-linux-x64.deb SHA256SUMS.txt; do
-            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          for tag in $TAGS; do
+            mkdir -p "released/$tag"
+            for name in Savrion-linux-x64.tar.gz Savrion-linux-x64.AppImage Savrion-linux-x64.deb SHA256SUMS.txt; do
+              curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/$tag/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$name"
+            done
+            (cd "released/$tag" && sha256sum --check --strict --ignore-missing SHA256SUMS.txt)
           done
-          (cd released && sha256sum --check --strict --ignore-missing SHA256SUMS.txt)
-          node packaging/test-self-update.mjs number "$TAG"
+          # shellcheck disable=SC2086 # a list
+          node packaging/test-self-update.mjs number $TAGS
       - name: What it needs
         run: |
           sudo apt-get update
@@ -120,21 +122,24 @@ jobs:
           RULE
           sudo systemctl restart polkit
       # Each on its own, so that one that fails doesn't hide the others.
-      - name: The release updates itself to this version
-        timeout-minutes: 45
+      - name: Each release updates itself to this version
+        timeout-minutes: 80
         run: |
           cat > "$RUNNER_TEMP/session.sh" <<'SESSION'
           set -u
           openbox &
-          node packaging/test-self-update.mjs "$1" "released/$2" "$NEW/$2"
+          node packaging/test-self-update.mjs "$1" "$3/$2" "$NEW/$2"
           SESSION
           XDG_RUNTIME_DIR=$(mktemp -d); export XDG_RUNTIME_DIR
           failed=0
-          for one in 'folder Savrion-linux-x64.tar.gz' 'appimage Savrion-linux-x64.AppImage' 'deb Savrion-linux-x64.deb'; do
-            echo "::group::$one"
-            # shellcheck disable=SC2086 # two words
-            xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/session.sh" $one || { failed=1; echo "::error::$one"; }
-            echo '::endgroup::'
+          for tag in $TAGS; do
+            export E2E_OUT="$GITHUB_WORKSPACE/out/$tag"
+            for one in 'folder Savrion-linux-x64.tar.gz' 'appimage Savrion-linux-x64.AppImage' 'deb Savrion-linux-x64.deb'; do
+              echo "::group::$tag $one"
+              # shellcheck disable=SC2086 # two words
+              xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' dbus-run-session -- bash "$RUNNER_TEMP/session.sh" $one "released/$tag" || { failed=1; echo "::error::$tag $one"; }
+              echo '::endgroup::'
+            done
           done
           exit "$failed"
       - name: Keep the pictures

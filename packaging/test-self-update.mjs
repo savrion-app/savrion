@@ -7,7 +7,7 @@
 // data, out of sight, and from 127.0.0.1. For a .deb that isn't enough, because the part that runs as root knows only the key inside
 // the installed program. So first root must refuse it. Then root itself puts the key of this test in that one file, in the place of
 // the real one, which nobody but root can do.
-//   node packaging/test-self-update.mjs number <the released version>    gives this checkout a higher version when it hasn't one
+//   node packaging/test-self-update.mjs number <the released versions>    gives this checkout a higher version than all of them when it hasn't one
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -22,7 +22,7 @@ const newer = (a, b) => { const [x, y] = [numbers(a), numbers(b)], i = x.findInd
 const versionHere = () => /^\[workspace\.package\]\n[^[]*?^version\s*=\s*"(\d+\.\d+\.\d+)"/m.exec(readFileSync(join(root, 'Cargo.toml'), 'utf8').replaceAll('\r', ''))[1]
 
 if (process.argv[2] === 'number') {
-  const before = process.argv[3].replace(/^v/, ''), mine = versionHere()
+  const before = process.argv.slice(3).map((v) => v.replace(/^v/, '')).reduce((a, b) => (newer(b, a) ? b : a)), mine = versionHere()
   if (newer(mine, before)) console.log(`This checkout has version ${mine}, which is newer than ${before}`)
   else {
     const [a, b, c] = numbers(before), next = `${a}.${b}.${c + 1}`, toml = join(root, 'Cargo.toml'), lock = join(root, 'Cargo.lock')
@@ -123,6 +123,8 @@ try {
   }
 
   await step('the released version is installed', async () => {
+    // What an update from another version left. apt doesn't go back to an older one by itself.
+    if (kind === 'deb' && spawnSync('dpkg', ['-s', 'savrion'], { stdio: 'ignore' }).status === 0) run('sudo', 'apt-get', 'purge', '--yes', 'savrion')
     if (kind === 'deb') run('sudo', 'apt-get', 'install', '--yes', '--no-install-recommends', resolve(released))
     else if (kind === 'appimage') { copyFileSync(released, program); chmodSync(program, 0o755) }
     else if (kind === 'folder') run('tar', '-xzf', released, '-C', apps)
