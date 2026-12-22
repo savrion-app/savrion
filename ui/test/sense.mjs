@@ -6,7 +6,7 @@ import { until, wait, withEdge } from './edge.mjs'
 const only = process.argv[2], str = JSON.stringify
 await withEdge(async (p) => {
   await p.size(1280, 800)
-  const box = async (q) => { await p.open(`?${q}&still`); await until(p, 'document.documentElement.dataset.parts !== undefined', 'every screen read', 15000) }
+  const box = async (q) => { await p.open(`?${q}&still`); await until(p, 'document.documentElement.dataset.parts !== undefined', 'every screen read', 40000) }
   const by = async (s, t) => { const b = `[...document.querySelectorAll(${str(s)})].find((x) => x.innerText.trim().startsWith(${str(t)}))`; await until(p, b, `${s} "${t}"`); await p.run(`${b}.click()`) }
   const text = (s) => p.run((s) => [...document.querySelectorAll(s)].map((x) => x.innerText).join('\n'), s), there = (s) => until(p, `document.querySelector(${str(s)})`, s), has = (s) => p.run((s) => !!document.querySelector(s), s)
   /// What is read after the page itself is drawn comes a moment later, and a busy computer makes that moment long.

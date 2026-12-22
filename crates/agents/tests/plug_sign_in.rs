@@ -46,12 +46,11 @@ fn visit(url: &str) -> Option<String> {
     .ok()?;
     let mut said = String::new();
     let _ = s.read_to_string(&mut said);
-    let to = said.lines().find_map(|l| {
+    said.lines().find_map(|l| {
         let (name, value) = l.split_once(": ")?;
         name.eq_ignore_ascii_case("location")
             .then(|| value.to_string())
-    });
-    to
+    })
 }
 
 async fn whole(agent: AgentKind, var: &str) {
