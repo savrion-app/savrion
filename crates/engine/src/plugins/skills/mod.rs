@@ -1080,7 +1080,7 @@ impl Plugins {
             back(&moved);
             return Err(p);
         }
-        self.forget(id, moved, vec![])
+        self.set_aside(id, moved, vec![])
     }
 
     /// The agents only say what they know when they start again, so `/` forgets these here.
@@ -1099,7 +1099,7 @@ impl Plugins {
     }
 
     /// Keeps what Undo needs, and takes it out of the switches.
-    fn forget(&self, id: &str, skills: Vec<(Put, PathBuf)>, plugins: Vec<Own>) -> Is<()> {
+    fn set_aside(&self, id: &str, skills: Vec<(Put, PathBuf)>, plugins: Vec<Own>) -> Is<()> {
         self.unlist(&skills);
         let mut gone = Gone {
             id: id.into(),
@@ -1314,7 +1314,7 @@ impl Plugins {
             new.plugins.retain(|n| n.id != o.id);
             self.added.save(new)?;
         }
-        self.forget(id, vec![], mine)
+        self.set_aside(id, vec![], mine)
     }
 }
 

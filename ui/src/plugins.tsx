@@ -1,7 +1,10 @@
 import { type CSSProperties, type KeyboardEvent as Key, type MouseEvent as Click, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './plugins.css'
+import { AddSkill, addReady, Agents2 } from './addskill'
 import { tell } from './ask'
 import { BroughtWindow } from './brought'
+import { fromReady, type Offer, offers as readOffers, search } from './catalogue'
+import { FindMore, type Have } from './findmore'
 import { TitleBar } from './frame'
 import { AgentLogo, ago, B, cx, Dialog, Icon, Mark, Menu, type MenuItem } from './kit/kit'
 import type { IconName } from './kit/icons'
@@ -12,18 +15,15 @@ import { connect, openAgain, signBad, signHost, sSign, stopSign, waitingFor } fr
 import { Found, roam, Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { ask, shell, useSignal, useWorld } from './store'
-import type { AgentKind, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem } from './types'
+import type { AgentKind, Id, Plug, PlugKind, PlugPage, PlugPlan, Problem, SkillFrom } from './types'
 import { before, go, say, step, useLayer } from './ui'
 
 /// Plugins: the skills, MCP servers and plugins that Claude Code and Codex have, as one list with a switch for each, and a page
 /// for each. Opening it only reads files. Names and descriptions were written by somebody else, so they're shown as plain text.
 
 type Tab = 'all' | PlugKind
-type Offer = import('./demo-catalog').Offer
 /// What stays when you open one and come back, or leave the screen and return.
 const mem: { page: PlugPage | null; at: Id | null; tab: Tab; top: number; from: string | null } = { page: null, at: null, tab: 'all', top: 0, from: null }
-// Demo mode only: the real app has no catalogue to read.
-const demoCatalog = import.meta.env.MODE === 'demo' ? () => import('./demo-catalog').then((x) => x.catalog) : null
 const demoMore = import.meta.env.MODE === 'demo' ? () => import('./demo-plugmore').then((x) => x.more) : null
 const FEW = 8
 const tabs: [Tab, string][] = [['all', 'All'], ['server', 'MCP servers'], ['plugin', 'Plugins'], ['skill', 'Skills']]
@@ -38,7 +38,7 @@ type Act = {
   project: Id | null; where: string; busy: ReadonlySet<string>; pending: ReadonlyMap<string, boolean | null>; failed: ReadonlyMap<string, { why: string; again: () => void }>
   turn: (key: string, parts: Plug[], to: boolean | null) => void; check: (it: m.Item[]) => void; open: (it: m.Item) => void; menu: (e: Click, it: m.Item) => void
   sign: (it: m.Item) => void; signOut: (it: m.Item, a: AgentKind) => void
-  look: () => void; add: (text: string) => void; known: (k: m.Known) => void; remove: (it: m.Item) => void; page: (f: () => ReturnType<typeof ask>, bad?: (p: Problem) => void) => Promise<boolean | 'old'>; q: string
+  look: () => void; add: (text: string) => void; known: (k: m.Known) => void; skill: (from: SkillFrom, o?: Offer) => void; remove: (it: m.Item) => void; page: (f: () => ReturnType<typeof ask>, bad?: (p: Problem) => void) => Promise<boolean | 'old'>; q: string
 }
 
 // ---------- one row
@@ -138,43 +138,26 @@ function Group({ k, list, act, all, more, total }: { k: PlugKind; list: m.Item[]
 const kindsTaught: [PlugKind, 'book-open' | 'plug' | 'package', string][] = [
   ['skill', 'book-open', 'Instructions an agent reads when they fit, like how your team writes release notes. Type / in a message to pick one.'],
   ['server', 'plug', 'Programs and websites that give an agent more tools: your database, your error tracker, a browser.'],
-  ['plugin', 'package', 'Packs of skills and MCP servers. They are added in Claude Code or Codex itself.'],
+  ['plugin', 'package', 'Packs of skills and MCP servers that belong together.'],
 ]
 function Empty({ act }: { act: Act }) {
   return <div className="pl-empty">
     <div className="pl-orb" aria-hidden><Icon n="component" z={26} /></div>
     <h2>Give your agents more to work with</h2>
-    <p>Claude Code and Codex have no skills, MCP servers or plugins on this computer yet. Whatever they get shows up here, with a switch for each.</p>
+    <p>Claude Code and Codex have no skills, MCP servers or plugins on this computer yet. Add one of these, or something from a link. Whatever they get shows up here, with a switch for each.</p>
     <div className="pl-teach">{kindsTaught.map(([k, icon, t]) => <div key={k}><span className="pl-ti"><Icon n={icon} z={18} /></span><b>{m.kindWord[k][1]}</b><p>{t}</p></div>)}</div>
-    <B k="pri" h={34} icon="link" onClick={() => act.add('')}>Add from a link</B>
-    <p className="pl-try">Paste the link or command from the page of an MCP server, for example <button type="button" onClick={() => act.add('https://mcp.sentry.dev/mcp')}>https://mcp.sentry.dev/mcp</button> or <button type="button" onClick={() => act.add('npx -y @playwright/mcp@latest')}>npx -y @playwright/mcp@latest</button>. You see what it does before anything runs.</p>
+    <B icon="link" onClick={() => act.add('')}>Add from a link or a folder</B>
   </div>
 }
 function NoneOfKind({ k, act }: { k: PlugKind; act: Act }) {
   return <div className="pl-none"><span className="pl-ti"><Icon n={k === 'skill' ? 'book-open' : k === 'server' ? 'plug' : 'package'} z={18} /></span><b>No {m.kindWord[k][1].toLowerCase()} yet</b>
-    <p>{k === 'server' ? 'Add one from a link, and choose which agents get it.' : k === 'plugin' ? 'Plugins are added in Claude Code or Codex itself. They show up here with a switch.' : 'A skill is a folder with a SKILL.md in it, in the settings of Claude Code or Codex, or in a project. It shows up here by itself.'}</p>
-    {k === 'server' && <B icon="link" onClick={() => act.add('')}>Add from a link</B>}</div>
+    <p>{k === 'server' ? 'Add one from the list below or from a link, and choose which agents get it.' : k === 'plugin' ? 'Add one from the list below. What you add in Claude Code or Codex itself shows up here too.' : 'Add one from the list below, or from a link or a folder. One that you make yourself shows up here too.'}</p>
+    <B icon="link" onClick={() => act.add('')}>Add from a link or a folder</B></div>
 }
 function NoHits({ q, tab, act, clear, everything }: { q: string; tab: Tab; act: Act; clear: () => void; everything: () => void }) {
   return <div className="pl-none" role="status"><span className="pl-ti"><Icon n="search" z={18} /></span><b>Nothing with “{q}”{tab !== 'all' && ` in ${m.kindWord[tab][1]}`}</b>
-    <p>{m.linkish(q) ? 'That looks like the link or command of an MCP server. You can add it.' : 'Look for another word, the name of an agent or where it comes from.'}</p>
-    <span className="pl-acts">{m.linkish(q) ? <B k="pri" icon="link" onClick={() => act.add(q)}>Add it from a link</B> : <B icon="link" onClick={() => act.add('')}>Add from a link</B>}{tab !== 'all' && <B onClick={everything}>Search all of them</B>}<B k="gho" icon="x" onClick={clear}>Clear the search</B></span></div>
-}
-
-// ---------- what else there is: only an example for now
-
-function Discover({ offers, items, act, project }: { offers: Offer[]; items: m.Item[]; act: Act; project: string }) {
-  const have = new Set(items.map((x) => x.name.toLowerCase().replace(/[^a-z0-9]/g, '')))
-  const Card = ({ o }: { o: Offer }) => { const yours = have.has(o.name.toLowerCase().replace(/[^a-z0-9]/g, '')); return <div className="pl-offer" role="listitem">
-    <PlugIcon kind="server" name={o.name} runs={[o.add]} z={36} />
-    <span className="pl-n"><b>{o.name}<small><Icon n={o.reach.includes('computer') ? 'monitor' : 'globe'} z={12} />{o.reach}</small></b><small title={o.about}>{o.about}</small>{o.why && <small className="pl-why" title={o.why}><Icon n="file-code" z={12} /><span>{o.why}</span></small>}</span>
-    {yours ? <span className="pl-yours"><Icon n="check" z={14} />Yours</span> : <B k="gho" h={30} icon="plus" lab={`Add ${o.name}`} onClick={() => act.add(o.add)} />}
-  </div> }
-  return <section className="pl-disc" aria-label="Find more">
-    <div className="pl-dh"><h2>Find more</h2><p>A few suggestions to add.</p></div>
-    {(['fits', 'popular'] as const).filter((g) => offers.some((o) => o.group === g)).map((g) => <div key={g}><h3>{g === 'fits' ? <>Fits {project}<small>Found in your code, on this computer</small></> : 'Popular'}</h3>
-      <div className="pl-offers" role="list">{offers.filter((o) => o.group === g).map((o) => <Card key={o.name} o={o} />)}</div></div>)}
-  </section>
+    <p>{m.skillLink(q) ? 'That looks like the link of a skill. You can add it.' : m.linkish(q) ? 'That looks like the link or command of an MCP server. You can add it.' : 'Look for another word, the name of an agent or where it comes from.'}</p>
+    <span className="pl-acts">{m.linkish(q) || m.skillLink(q) ? <B k="pri" icon="link" onClick={() => act.add(q)}>Add it from a link</B> : <B icon="link" onClick={() => act.add('')}>Add from a link</B>}{tab !== 'all' && <B onClick={everything}>Search all of them</B>}<B k="gho" icon="x" onClick={clear}>Clear the search</B></span></div>
 }
 
 // ---------- the page of one
@@ -204,7 +187,8 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
   const where = act.project ? ` in ${act.where}` : ''
 
   // The one thing to do here.
-  const primary = asks && asks !== 'no' && act.project ? <B k="pri" icon="eye" aria-haspopup="dialog" onClick={act.look}>Look at it</B>
+  const primary = asks === 'changed' && !m.ofProject(it) ? <B k="pri" icon="eye" aria-haspopup="dialog" onClick={() => act.skill({ is: 'changed', id: it.parts[0].id })}>Look at it</B>
+    : asks && asks !== 'no' && act.project ? <B k="pri" icon="eye" aria-haspopup="dialog" onClick={act.look}>Look at it</B>
     : sw.length ? <B k={shownOn ? 'def' : 'pri'} off={waits} aria-label={`${shownOn ? 'Turn off' : 'Turn on'} ${name}${where}`} onClick={() => act.turn(it.key, sw, !shownOn)}>{waits ? (shownOn ? 'Turning on' : 'Turning off') : shownOn ? 'Turn off' : 'Turn on'}</B>
       : null
   const status = sw.length ? (shownOn ? (state.t.startsWith('Only in') ? state.t : 'On') : 'Off') + where : state.t
@@ -226,7 +210,7 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
       <PlugIcon kind={it.kind} name={it.name} runs={runs} z={48} />
       <div className="pl-ht">
         <h2>{name}</h2>
-        <p className="pl-meta">{[m.kindWord[it.kind][0], more?.maker && `by ${more.maker}`, status].filter(Boolean).join(' · ')}</p>
+        <p className="pl-meta">{[m.kindWord[it.kind][0], more?.maker && `by ${shownName(more.maker)}`, status].filter(Boolean).join(' · ')}</p>
         {it.about && <p className="pl-about">{shownName(m.mcp(it.about))}</p>}
       </div>
       {primary && <span className="pl-do">{primary}</span>}
@@ -275,9 +259,10 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
     </Sec>
 
     <Sec t="Version and source">
-      {more?.version && <Ln t="Version" kv><span className="pl-v">{more.version}</span></Ln>}
-      {more?.maker && <Ln t="Made by" kv><span className="pl-v">{more.maker}</span></Ln>}
-      {more?.from && <Ln t="Comes from" kv><span className="pl-v">{more.from}</span></Ln>}
+      {(more?.version || more?.update) && <Ln t="Version" kv>{more.version && <span className="pl-v">{shownName(more.version)}</span>}{more.update && <B k="gho" h={26} icon="refresh-cw" onClick={more.update}>Update</B>}</Ln>}
+      {more?.maker && <Ln t="Made by" kv><span className="pl-v">{shownName(more.maker)}</span></Ln>}
+      {more?.licence && <Ln t="Licence" kv><span className="pl-v">{shownName(more.licence)}</span></Ln>}
+      {more?.from && <Ln t="Comes from" kv open={more.page ? () => void shell()?.openUrl(more.page!) : undefined}><span className="pl-v">{shownName(more.from)}</span></Ln>}
       {parent ? <Ln t="Part of" kv open={() => act.open(parent)}><span className="pl-v">{shownName(parent.name)}</span></Ln>
         : <Ln t="Set up in" kv><span className="pl-v">{m.setUpIn(it).join(', ')}</span></Ln>}
       {sw.length > 0 && <Ln t="Counts in" kv note={here ? 'Other projects follow what you choose for everywhere.' : undefined}><span className="pl-v">{act.project ? (here ? `Only in ${act.where}` : `${act.where}, as everywhere`) : 'Every project'}</span>{here && <B k="gho" icon="undo-2" onClick={() => act.turn(it.key, sw, null)}>Same as everywhere</B>}</Ln>}
@@ -287,7 +272,7 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
 
     <footer className="pl-end">
       {it.added ? <><B k="gho" icon="trash" off={busy} onClick={() => act.remove(it)}>{busy ? 'One moment' : 'Remove'}</B><small>Added in Savrion. {signed.length ? 'Its sign-in goes too. You can bring it back right after, and then you sign in again.' : 'You can undo it right after.'}</small></>
-        : gone && <><small>{gone.t}</small>{gone.run && <span className="pl-run2"><code>{gone.run}</code><B k="gho" h={24} icon="copy" lab="Copy the command" onClick={() => copy(gone.run!)} /></span>}</>}
+        : gone && <><small>{more?.yours && 'You changed it after adding it, so it’s yours and Savrion leaves it alone. '}{gone.t}</small>{gone.run && <span className="pl-run2"><code>{gone.run}</code><B k="gho" h={24} icon="copy" lab="Copy the command" onClick={() => copy(gone.run!)} /></span>}</>}
     </footer>
   </div>
 }
@@ -296,7 +281,6 @@ const back = () => { if (before()?.at === 'plugins') step(-1); else go({ at: 'pl
 
 // ---------- adding one
 
-const Agents2 = ({ all, to, set }: { all: AgentKind[]; to: AgentKind[]; set: (l: AgentKind[]) => void }) => <>{all.map((a) => <button key={a} type="button" role="checkbox" aria-checked={to.includes(a)} onClick={() => set(to.includes(a) ? to.filter((x) => x !== a) : [...to, a])}><i>{to.includes(a) && <Icon n="check" z={12} />}</i><AgentLogo a={a} z={16} />{m.nameOf(a)}</button>)}</>
 const Keys = ({ plan }: { plan: PlugPlan }) => plan.names.length > 0 ? <div className="pl-keys"><p>It gets these from the environment variables of this computer. Savrion keeps only the names.</p>{plan.names.map((n) => <span key={n.name}><Mark s={n.there ? 'ready' : 'warn'} /><code>{shownName(n.name)}</code>{n.there ? 'is set' : 'isn’t set yet. Set it in Windows and start Savrion again'}</span>)}</div> : null
 const dayOf = (at: string) => new Date(`${at}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -340,11 +324,13 @@ function Add({ first, close, act }: { first: string; close: () => void; act: Act
   const [to, setTo] = useState<AgentKind[]>(['claude', 'codex']), [write, setWrite] = useState<'savrion' | 'agents'>('savrion'), area = useRef<HTMLTextAreaElement>(null), yes = useRef<HTMLDivElement>(null), asked = useRef(0)
   useEffect(() => { if (!plan) area.current?.focus() }, [!plan]); useEffect(() => { if (plan) yes.current?.focus() }, [!!plan])
   const look = async (named: string | null) => {
+    if (m.skillLink(text)) return act.skill({ is: 'link', text: text.trim() })
     const mine = ++asked.current
     setBad('')
     try { const r = await ask({ cmd: 'plugins.look', args: { text, name: named } }); if (mine === asked.current && r.is === 'plugin_plan') { setPlan(r.plan); if (named === null) setName(r.plan.name) } } catch (p) { if (mine === asked.current) setBad((p as Problem).text) }
   }
   useEffect(() => { if (first.trim()) void look(null) }, [])
+  const folder = async () => { const path = await shell()?.pickFolder(); if (path) act.skill({ is: 'folder', path }) }
   const blocked = write === 'agents' ? plan?.commands.filter((c) => to.includes(c.agent) && c.no) ?? [] : [], can = !!plan && plan.name === name && to.length > 0 && !blocked.length && !wait && !bad
   const add = async () => {
     if (!can) return
@@ -355,11 +341,11 @@ function Add({ first, close, act }: { first: string; close: () => void; act: Act
   return <Dialog label={plan ? 'Add this MCP server?' : 'Add from a link'} className="pl-add" close={() => { if (wait) return; if (plan && !first) setPlan(null); else close() }}>
     {!plan ? <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void look(null) }}>
       <div className="pl-addh"><span className="pl-ti"><Icon n="link" z={18} /></span><h2>Add from a link</h2></div>
-      <label htmlFor="pl-text">The link or the command of an MCP server</label>
-      <textarea id="pl-text" ref={area} rows={3} spellCheck={false} value={text} aria-invalid={!!bad} placeholder={'https://mcp.example.com/mcp\nnpx -y @playwright/mcp@latest'} onChange={(e) => { setText(e.target.value); setBad('') }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (text.trim()) void look(null) } }} />
-      <p>Paste it from the page of the MCP server. A line with <code>claude mcp add</code> or the settings in JSON work too. You see what it does first, and nothing runs yet.</p>
+      <label htmlFor="pl-text">The link of a skill, or the link or command of an MCP server</label>
+      <textarea id="pl-text" ref={area} rows={3} spellCheck={false} value={text} aria-invalid={!!bad} placeholder={'https://github.com/anthropics/skills\nhttps://mcp.example.com/mcp'} onChange={(e) => { setText(e.target.value); setBad('') }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (text.trim()) void look(null) } }} />
+      <p>Paste it from its page. A line with <code>claude mcp add</code> or the settings in JSON work too. You see what it does first, and nothing runs yet.</p>
       {bad && <p role="alert" className="bad"><Mark s="warn" />{bad}</p>}
-      <div className="acts"><B k="gho" onClick={close}>Cancel</B><B k="pri" off={!text.trim()} onClick={() => void look(null)}>Look at it</B></div>
+      <div className="acts"><B k="gho" icon="folder" onClick={() => void folder()}>A skill in a folder</B><span className="gap" /><B k="gho" onClick={close}>Cancel</B><B k="pri" off={!text.trim()} onClick={() => void look(null)}>Look at it</B></div>
     </form> : <div role="group" aria-label="Add this MCP server?" tabIndex={-1} ref={yes} className="pl-plan">
       <div className="pl-addh"><PlugIcon kind="server" name={plan.name} runs={[plan.runs]} z={36} /><h2>{plan.online ? 'Connect your agents to this?' : 'Let your agents run this?'}</h2></div>
       <code className="pl-run">{shown(plan.runs)}</code>
@@ -382,14 +368,14 @@ function Add({ first, close, act }: { first: string; close: () => void; act: Act
 export function Plugins({ item }: { item?: string }) {
   const w = useWorld(), projects = [...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), [at, setAt] = useState<Id | null>(mem.at), project = at && w.projects.has(at) ? at : null
   const [page, setPage] = useState<PlugPage | null>(mem.page), [bad, setBad] = useState<Problem | null>(null), [q, setQ] = useState(''), [tab, setTab] = useState<Tab>(mem.tab)
-  const [scope, setScope] = useState(false), [adding, setAdding] = useState<string | null>(null), [known, setKnown] = useState<m.Known | null>(null), [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), [look, setLook] = useState(false)
+  const [scope, setScope] = useState(false), [adding, setAdding] = useState<string | null>(null), [known, setKnown] = useState<m.Known | null>(null), [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), [look, setLook] = useState(false), [skill, setSkill] = useState<{ from: SkillFrom; o?: Offer } | null>(null), [adds, setAdds] = useState<ReadonlySet<string>>(new Set())
   const pend = useRef(new Map<string, boolean | null>()), [pending, setPending] = useState<ReadonlyMap<string, boolean | null>>(new Map()), [failed, setFailed] = useState<ReadonlyMap<string, { why: string; again: () => void }>>(new Map())
   const [menu, setMenu] = useState<{ x: number; y: number; it: m.Item } | null>(null), [offers, setOffers] = useState<Offer[]>([])
   const now = useRef(0), shownFor = useRef(project), box = useRef<HTMLDivElement>(null), find = useRef<HTMLInputElement>(null)
   shownFor.current = project; mem.at = at; mem.tab = tab
   useSignal(sSign)
   const [more, setMore] = useState<Record<string, m.More>>({})
-  useEffect(() => { void demoCatalog?.().then(setOffers); void demoMore?.().then(setMore) }, [])
+  useEffect(() => { void readOffers().then(setOffers, () => {}); void demoMore?.().then(setMore) }, [])
   // A switch can move between Needs attention and its group after a change.
   const focused = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
@@ -467,10 +453,31 @@ export function Plugins({ item }: { item?: string }) {
   }
   const open = (x: m.Item) => { if (!item) { mem.top = box.current?.scrollTop ?? 0; mem.from = x.key } go({ at: 'plugins', item: x.key }) }
   const act: Act = {
-    project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => void remove(x), look: () => setLook(true), add: setAdding, known: setKnown, open,
+    project, where, busy, pending, failed, q: q.trim(), page: put, remove: (x) => void remove(x), look: () => setLook(true), add: setAdding, known: setKnown, skill: (from, o) => { setAdding(null); setSkill({ from, o }) }, open,
     sign: (x) => void sign(x), signOut: (x, a) => void signOut(x, a),
     turn: (k, p, to) => void turn(k, p, to), check: (l) => void check(l),
     menu: (e, x) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = !e.clientX && !e.clientY; setMenu({ x: key ? r.left + 40 : e.clientX, y: key ? r.bottom + 4 : e.clientY, it: x }) },
+  }
+  // What there is to add: ours first, as the engine tells them, then the files of the catalogue.
+  const more2 = useMemo(() => [...fromReady(page?.ready ?? []), ...offers], [page?.ready, offers]), keys2 = useMemo(() => new Set(items.map((x) => x.key)), [items])
+  const have = (o: Offer): Have => {
+    if (o.kind === 'server') return keys2.has(`server:${m.nameFor(o as m.Known)}`) ? 'yours' : ''
+    const mine = page?.skills.find((s) => s.item === o.id), of = 'own' in o.add ? [o.add.own.claude, o.add.own.codex] : []
+    return mine ? (mine.newer ? 'update' : 'yours') : of.some((p) => p && keys2.has(`plugin:${p.plugin.split('@')[0].toLowerCase()}`)) ? 'yours' : ''
+  }
+  const offer = async (o: Offer) => {
+    if (o.kind === 'server') return setKnown(o as m.Known)
+    if (!('ready' in o.add)) return setSkill({ from: { is: 'listed', id: o.id }, o })
+    const id = o.add.ready, here = (['claude', 'codex'] as AgentKind[]).filter((a) => w.agents.some((x) => x.kind === a && x.found))
+    setAdds((s) => new Set(s).add(o.id))
+    await addReady(o, id, project, here.length ? here : ['claude', 'codex'], put)
+    setAdds((s) => { const n = new Set(s); n.delete(o.id); return n })
+  }
+  /// What is known of one that was added here.
+  const moreOf = (x: m.Item): m.More | undefined => {
+    const s = page?.skills.find((s) => x.parts.some((p) => p.id === s.id)); if (!s) return more[x.key]
+    const from = s.newer ? offers.find((o) => o.id === s.item) ?? more2.find((o) => o.id === s.item) : undefined
+    return { ...more[x.key], maker: s.maker ?? undefined, version: s.version ?? undefined, licence: s.licence ?? undefined, from: s.source === 'Savrion' ? undefined : s.source, page: /^https:\/\//.test(s.source) ? s.source : undefined, yours: s.changed, update: from && !s.changed ? () => void offer(from) : undefined }
   }
   // Back from one of them: where you were, on the row you opened.
   useLayoutEffect(() => {
@@ -502,24 +509,26 @@ export function Plugins({ item }: { item?: string }) {
 
   let body: ReactNode
   if (!page) body = bad ? <div className="pl-none" role="alert"><span className="pl-ti"><Icon n="triangle-alert" z={18} /></span><b>The list couldn’t be read</b><p>{bad.text}</p><B onClick={read}>Try again</B></div> : <div className="pl-wait" role="status" aria-label="Reading what Claude Code and Codex have">{[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>
-  else if (item) body = it ? <Detail key={it.key} it={it} items={items} act={act} more={more[it.key]} /> : <div className="pl-none"><span className="pl-ti"><Icon n="search" z={18} /></span><b>It’s not here anymore</b><p>It was removed, or renamed in Claude Code or Codex.</p><B icon="arrow-left" onClick={back}>All plugins</B></div>
+  else if (item) body = it ? <Detail key={it.key} it={it} items={items} act={act} more={moreOf(it)} /> : <div className="pl-none"><span className="pl-ti"><Icon n="search" z={18} /></span><b>It’s not here anymore</b><p>It was removed, or renamed in Claude Code or Codex.</p><B icon="arrow-left" onClick={back}>All plugins</B></div>
   else {
+    const changed = items.filter((x) => m.asks(x) === 'changed' && !m.ofProject(x)), hitsMore = !!f && search(more2.filter((o) => tab === 'all' || o.kind === tab), f).length > 0
     const counts = Object.fromEntries(tabs.map(([k]) => [k, ofTab(k).length]))
     body = <>
-      {(items.length > 0 || page.trouble.length > 0) && <div className="pl-top">
+      <div className="pl-top">
         <label className={cx('pl-find', q && 'full')}><Icon n="search" z={16} /><input ref={find} type="text" aria-label="Search plugins" placeholder="Search skills, MCP servers and plugins" value={q} spellCheck={false} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } else if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector<HTMLElement>('.pl-screen .pl-open')?.focus() } }} />{q ? <B k="gho" h={24} icon="x" lab="Clear the search" onClick={() => { setQ(''); find.current?.focus() }} /> : <kbd>/</kbd>}</label>
-        <span className="pl-tabs" role="tablist" aria-label="Show" onKeyDown={roam}>{tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>{t}<small>{counts[k]}</small></button>)}</span>
-      </div>}
+        <span className="pl-tabs" role="tablist" aria-label="Show" onKeyDown={roam}>{tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>{t}{items.length > 0 && <small>{counts[k]}</small>}</button>)}</span>
+      </div>
       {project && items.length > 0 && !(f && !ofTab(tab).length) && <p className="pl-i">What you switch here counts only in {where}.</p>}
-      {project && items.some((x) => m.asks(x) && m.asks(x) !== 'no') && <div className="pl-ask" role="note"><Mark s="ask" /><span>{where} brings its own skills or MCP servers, and they wait for your yes.</span><B aria-haspopup="dialog" onClick={() => setLook(true)}>Look at them</B></div>}
+      {project && items.some((x) => m.ofProject(x) && m.asks(x) !== 'no') && <div className="pl-ask" role="note"><Mark s="ask" /><span>{where} brings its own skills or MCP servers, and they wait for your yes.</span><B aria-haspopup="dialog" onClick={() => setLook(true)}>Look at them</B></div>}
+      {changed.map((x) => <div key={x.key} className="pl-ask" role="note"><Mark s="warn" /><span>{shownName(x.name)} changed after you added it, so agents start without it.</span><B aria-haspopup="dialog" onClick={() => act.skill({ is: 'changed', id: x.parts[0].id })}>Look at it</B></div>)}
       {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>The settings file of {m.nameOf(t.agent)} has a problem. {t.why} <code>{shownName(t.file)}</code></span></p>)}</div>}
-      {!items.length && !page.trouble.length ? <Empty act={act} />
-        : f && !ofTab(tab).length ? <NoHits q={q.trim()} tab={tab} act={act} clear={() => { setQ(''); find.current?.focus() }} everything={() => setTab('all')} />
+      {!items.length && !page.trouble.length && !f && tab === 'all' ? <Empty act={act} />
+        : f && !ofTab(tab).length ? !hitsMore && <NoHits q={q.trim()} tab={tab} act={act} clear={() => { setQ(''); find.current?.focus() }} everything={() => setTab('all')} />
           : <div key={`${tab} ${project}`} className="pl-list">
             {attention.length > 0 && <section className="pl-g" aria-label="Needs attention"><div className="pl-gh"><h2 title="Open one to see what went wrong or how to sign in">Needs attention<small>{attention.length}</small></h2></div><div className="pl-cards" role="list">{attention.map((x) => <Attention key={x.key} it={x} act={act} />)}</div></section>}
             {(tab === 'all' ? (['server', 'plugin', 'skill'] as PlugKind[]) : [tab]).map((k) => { const l = rest.filter((x) => x.kind === k); return l.length ? <Group key={k} k={k} list={l} total={ofTab(k).length} act={act} all={tab !== 'all'} more={() => { setTab(k); box.current?.scrollTo(0, 0) }} /> : tab === k && !attention.length && !f ? <NoneOfKind key={k} k={k} act={act} /> : null })}
           </div>}
-      {(tab === 'all' || tab === 'server') && offers.some((o) => !f || `${o.name} ${o.about} ${o.reach}`.toLowerCase().includes(f)) && <Discover offers={offers.filter((o) => !f || `${o.name} ${o.about} ${o.reach}`.toLowerCase().includes(f))} items={items} act={act} project={project ? where : shownName(projects[0]?.name ?? 'this project')} />}
+      <FindMore list={more2} q={q.trim()} tab={tab} have={have} busy={adds} add={(o) => void offer(o)} />
     </>
   }
   return <>
@@ -528,6 +537,7 @@ export function Plugins({ item }: { item?: string }) {
     {menu && <Menu className="at" style={{ left: menu.x, top: menu.y }} label={shownName(menu.it.name)} head={<div className="menu-h">{shownName(menu.it.name)}</div>} items={menuItems(menu.it)} close={() => setMenu(null)} />}
     {adding !== null && <Add first={adding} close={() => setAdding(null)} act={act} />}
     {known && <AddKnown key={known.name} k={known} close={() => setKnown(null)} act={act} added={added} />}
+    {skill && <AddSkill key={JSON.stringify(skill.from)} from={skill.from} offer={skill.o} project={project} where={where} put={put} close={() => setSkill(null)} added={() => { setQ(''); read() }} />}
     {look && project && <BroughtWindow project={project} all close={(done) => { setLook(false); if (done) read() }} />}
   </>
 }

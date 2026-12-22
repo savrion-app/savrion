@@ -712,7 +712,9 @@ pub fn which(place: &Place, path: &str, named: Option<&str>) -> Is<Kind> {
         0 if plugin => no(
             "This plugin has no skills in it. Savrion can only take over the skills of a plugin. Add the plugin in Claude Code or Codex itself.",
         ),
-        0 => no("There is no skill here. A skill is a folder with a SKILL.md in it."),
+        0 => no(
+            "There is no skill here. A skill is a folder with a SKILL.md in it. For an MCP server, paste the command or the address that its page gives.",
+        ),
         _ if plugin => Ok(Kind::Skills {
             dirs: dirs.into_iter().map(Into::into).collect(),
             plugin: Some(path.into()),

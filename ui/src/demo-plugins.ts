@@ -1,4 +1,5 @@
 import { skillsOf } from './demo-prompt'
+import { ready, skillsDemo } from './demo-skills'
 import type { AgentKind, BroughtItem, Change, Id, Plug, PlugFrom, PlugOf, PlugPlan, PlugState, Reply, Request, World } from './types'
 
 /// Skills, tool servers and plugins. Like demo.ts it's never part of the real app.
@@ -29,6 +30,7 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
       ...Array.from({ length: 60 }, (_, i) => plug(`skill:many-${i}`, `skill-${i}`, 'One of many', [of(i % 2 ? 'codex' : 'claude', you)])),
     ] : []),
   ]
+  const skills = skillsDemo({ on, wait, no, list, plug, of })
   const own: Plug[] = [
     plug('skill:orders', 'orders', 'How an order goes through this shop', [of('codex', { is: 'project' })]),
     plug('server:shop-db', 'shop-db', 'Runs scripts/db.js on this computer', [of('claude', { is: 'project' }, { runs: 'node scripts/db.js' })]),
@@ -37,7 +39,7 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
   const here = new Map<Id, Map<string, boolean>>(); let gone: Plug | null = null, signing: (() => void) | null = null, fails = on('plugfail'), stuck = on('plugswitchfail')
   const page = (project: Id | null): Reply => ({ is: 'plugins', page: {
     plugs: [...list, ...(project && list.length ? mine(project) : [])].map((p) => ({ ...p, here: here.get(project ?? '')?.get(p.id) ?? null })),
-    trouble: on('plugbad') ? [{ agent: 'codex', file: 'C:\\Users\\sam\\.codex\\config.toml', why: 'It can’t be read. Something is wrong at line 14.' }] : [], ready: [], skills: [],
+    trouble: on('plugbad') ? [{ agent: 'codex', file: 'C:\\Users\\sam\\.codex\\config.toml', why: 'It can’t be read. Something is wrong at line 14.' }] : [], ready, skills: [...skills.kept],
   } })
   /// What is off leaves the / menu.
   const menu = () => { for (const p of world.projects) for (const l of skillsOf(p.id)) changes({ is: 'skills', list: { ...l, skills: l.skills.filter((s) => { const x = list.find((x) => x.id === `skill:${s.name}`); return !x || (here.get(p.id)?.get(x.id) ?? x.everywhere) }) } }) }
@@ -86,8 +88,14 @@ export function plugsDemo({ brought, on, wait, no, long, changes, world }: Needs
         list.unshift(plug(id, name, p.online ? `Online, at ${p.source}` : 'Runs a program on this computer', agents.map((a) => of(a, { is: write ? 'written' : 'savrion' }, { runs: p.runs })), { added: true, everywhere: !project })); if (project) here.set(project, new Map([...(here.get(project) ?? []), [id, true]]))
         return page(project)
       }
-      case 'plugins.remove': { const i = list.findIndex((p) => p.id === r.args.id); gone = { ...list[i], of: list[i].of.map((o) => ({ ...o, seen: null })) }; list.splice(i, 1); return page(r.args.project) }
-      case 'plugins.back': if (gone) list.unshift(gone); gone = null; return page(r.args.project)
+      case 'skills.look': return { is: 'skill_plan', plan: await skills.look(r.args.from) }
+      case 'skills.add': {
+        const { stamp, skills: names, agents, project } = r.args, ids = await skills.add(stamp, names, agents, !project)
+        if (project) { const m = here.get(project) ?? new Map<string, boolean>(); for (const id of ids) m.set(id, true); here.set(project, m) }
+        return page(project)
+      }
+      case 'plugins.remove': { if (skills.remove(r.args.id)) return page(r.args.project); const i = list.findIndex((p) => p.id === r.args.id); gone = { ...list[i], of: list[i].of.map((o) => ({ ...o, seen: null })) }; list.splice(i, 1); return page(r.args.project) }
+      case 'plugins.back': if (skills.back(r.args.id)) return page(r.args.project); if (gone) list.unshift(gone); gone = null; return page(r.args.project)
       default: return null
     }
   }

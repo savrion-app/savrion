@@ -54,6 +54,8 @@ export function merge(plugs: Plug[]): Item[] {
   return [...all.values()]
 }
 export const agentsOf = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.map((o) => o.agent)))]
+/// Brought by a project, and not one that you added yourself and that changed.
+export const ofProject = (it: Item) => it.parts.some((p) => p.of.some((o) => o.brought && o.from.is === 'project'))
 /// The parts with a switch that counts.
 export const switchable = (it: Item) => it.parts.filter((p) => free(p).length > 0)
 export const itemOn = (it: Item) => { const s = switchable(it); return s.length ? s.some(isOn) : it.parts.some((p) => live(p).length > 0) }
@@ -121,12 +123,14 @@ export const hay = (it: Item) => [it.name, it.about, kindWord[it.kind][0], ...so
 export const fits = (it: Item, q: string) => !q || hay(it).includes(q.toLowerCase())
 /// Text that could be added with Add from a link: an address, or a command that starts a tool server.
 export const linkish = (q: string) => /^https?:\/\/\S+$/.test(q.trim()) || /^(npx|uvx|node|docker|claude mcp add|codex mcp add) \S/.test(q.trim())
+/// Text that points at a skill and not at an MCP server: a page on GitHub or skills.sh, a SKILL.md, or the line that such a page gives.
+export const skillLink = (q: string) => { const t = q.trim(); return /^https:\/\/((www\.)?github\.com|raw\.githubusercontent\.com|(www\.)?skills\.sh)\/\S+$/i.test(t) || /^https?:\/\/\S+\/SKILL\.md([?#]\S*)?$/.test(t) || /^(\$ )?\S+ (-\S+ )*skills(@\S+)? add \S/.test(t) || /^[\w-]+\/[\w.-]+$/.test(t) }
 
 // ---------- the page of one
 
 /// What the engine doesn't send yet. Each part is shown only when it is known.
 export type Does = { kind: 'skill' | 'command' | 'server' | 'hook' | 'agent'; name: string; about: string }
-export type More = { version?: string; maker?: string; from?: string; does?: Does[]; tools?: string[] }
+export type More = { version?: string; maker?: string; from?: string; does?: Does[]; tools?: string[]; licence?: string; /** Its page on the internet. */ page?: string; /** Changed since it was added here. */ yours?: boolean; /** Gets the newer version of the catalogue. */ update?: () => void }
 export const doesWord: Record<Does['kind'], string> = { skill: 'Skill', command: 'Command', server: 'MCP server', hook: 'Hook', agent: 'Subagent' }
 /// Where it is set up, for the page: "Your settings of Claude Code and Codex".
 export function setUpIn(it: Item): string[] {

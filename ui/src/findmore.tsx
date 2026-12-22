@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './findmore.css'
 import { byWord, groups, mostUsed, number, type Group, type Offer, recommended, runsWord, search } from './catalogue'
 import { B, cx, Icon } from './kit/kit'
@@ -13,18 +13,20 @@ const SHOWN = 10, STEP = 30
 const mem: { group: Group | 'all'; shown: number } = { group: 'all', shown: SHOWN }
 
 export type Have = 'yours' | 'update' | ''
-function Offered({ o, q, have, add }: { o: Offer; q: string; have: Have; add: (o: Offer) => void }) {
-  const n = number(o)
-  return <div className="pl-offer fm" role="listitem" data-offer={o.id}>
+function Offered({ o, q, have, wait, add }: { o: Offer; q: string; have: Have; wait: boolean; add: (o: Offer) => void }) {
+  const n = number(o), row = useRef<HTMLDivElement>(null), pressed = useRef(false)
+  // The button goes when it's done, and the keyboard stays in this row.
+  useEffect(() => { if (have !== 'yours' || !pressed.current) return; pressed.current = false; if (document.activeElement === document.body) row.current?.querySelector<HTMLElement>('.pl-yours')?.focus() }, [have])
+  return <div className="pl-offer fm" role="listitem" ref={row} data-offer={o.id}>
     <PlugIcon kind={o.kind} name={o.name} z={36} plain bare />
     <span className="pl-n"><b><span><Found t={o.name} q={q} /></span><small className={cx('fm-by', o.by)} title={runsWord[o.runs]}>{o.by !== 'community' && <Icon n="shield-check" z={12} />}{o.by === 'savrion' ? byWord.savrion : `${byWord[o.by]}, ${o.maker}`}</small></b>
       <small><Found t={o.about} q={q} /></small></span>
     <span className="fm-n" title={n?.full}>{n?.t}</span>
-    {have === 'yours' ? <span className="pl-yours"><Icon n="check" z={14} />Added</span> : <B k="gho" h={30} icon={have ? 'refresh-cw' : 'plus'} lab={`${have ? 'Update' : 'Add'} ${o.name}`} onClick={() => add(o)} />}
+    {have === 'yours' ? <span className="pl-yours" tabIndex={-1}><Icon n="check" z={14} />Added</span> : <B k="gho" h={30} icon={have ? 'refresh-cw' : 'plus'} lab={wait ? `Adding ${o.name}` : `${have ? 'Update' : 'Add'} ${o.name}`} off={wait} onClick={() => { pressed.current = true; add(o) }} />}
   </div>
 }
 
-export function FindMore({ list, q, tab, have, add }: { list: Offer[]; q: string; tab: 'all' | PlugKind; have: (o: Offer) => Have; add: (o: Offer) => void }) {
+export function FindMore({ list, q, tab, have, busy, add }: { list: Offer[]; q: string; tab: 'all' | PlugKind; have: (o: Offer) => Have; busy: ReadonlySet<string>; add: (o: Offer) => void }) {
   const [group, setGroup] = useState(mem.group), [shown, setShown] = useState(mem.shown)
   mem.group = group; mem.shown = shown
   const here = useMemo(() => (tab === 'all' ? list : list.filter((o) => o.kind === tab)), [list, tab])
@@ -34,7 +36,7 @@ export function FindMore({ list, q, tab, have, add }: { list: Offer[]; q: string
   // In one group ours come first: nobody has counted them yet, so they would always be at the bottom.
   const rows = !q && at !== 'all' ? [...rest.filter((o) => o.by === 'savrion'), ...rest.filter((o) => o.by !== 'savrion')] : rest, part = rows.slice(0, shown)
   if (!here.length || (q && !rows.length)) return null
-  const rowsOf = (of: Offer[]) => <div className="pl-offers" role="list">{of.map((o) => <Offered key={o.id} o={o} q={q} have={have(o)} add={add} />)}</div>
+  const rowsOf = (of: Offer[]) => <div className="pl-offers" role="list">{of.map((o) => <Offered key={o.id} o={o} q={q} have={have(o)} wait={busy.has(o.id)} add={add} />)}</div>
   return <section className="pl-disc" aria-label="Find more">
     <div className="pl-dh"><h2>{q ? 'You can add' : 'Find more'}</h2></div>
     {best.length > 0 && <><h3>Recommended</h3>{rowsOf(best)}</>}
