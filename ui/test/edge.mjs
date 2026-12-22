@@ -91,6 +91,8 @@ async function drive(use) {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
       return r.result.value
     }
+    // The same clock and dates on every computer. A test can choose others with `locale`.
+    await cdp('Emulation.setLocaleOverride', { locale: 'en-GB' })
     await use({
       cdp, run, errors,
       /// Hears an event of the browser, such as the frames of a screencast. Without `f` it stops hearing it.
@@ -119,8 +121,8 @@ async function drive(use) {
       held: () => slow.held.length,
       slow: (files = null) => { slow.files = files; if (!files) for (const f of slow.held.splice(0)) f() },
       size: (width, height, dpr = 1) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false }),
-      /// How this computer writes times and dates, from the next page on. Without a name: as it is set.
-      locale: async (locale) => { await cdp('Emulation.setLocaleOverride'); if (locale) await cdp('Emulation.setLocaleOverride', { locale }) },
+      /// How this computer writes times and dates, from the next page on. Without a name: British, so a test reads the same on every computer.
+      locale: async (locale = 'en-GB') => { await cdp('Emulation.setLocaleOverride'); await cdp('Emulation.setLocaleOverride', { locale }) },
       media: (f) => cdp('Emulation.setEmulatedMedia', { features: Object.entries(f).map(([name, value]) => ({ name, value })) }),
       /// Every page starts like on a new computer. `keep`: with what the last one saved.
       open: async (query, keep = false) => {

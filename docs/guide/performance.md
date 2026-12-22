@@ -1,6 +1,6 @@
 # How fast does Savrion open?
 
-On one Windows PC, Savrion typically took **1.38 seconds** to show a message box ready for typing. The table shows the median and range for the Windows x64 v0.1.0 release, tested on 17 December 2026 with a fresh profile for each launch. Newer versions aren’t measured on this page yet.
+On one Windows PC, Savrion typically took **1.38 seconds** to show a message box ready for typing. That is version 0.1.0. The table shows the median and range for the Windows x64 v0.1.0 release, tested on 17 December 2026 with a fresh profile for each launch.
 
 | What we measured | Median | Range |
 | --- | ---: | ---: |
@@ -9,6 +9,16 @@ On one Windows PC, Savrion typically took **1.38 seconds** to show a message box
 | CPU at idle, three launches | 0.156% | 0.137–0.169% |
 
 The Windows installer was **9.39 MB** (9,388,988 bytes). WebView2, Git and the coding agents are separate. The installed files take more space than the download.
+
+## Version 0.1.1
+
+We measured a test build of 0.1.1 on 21 December 2026 on the same kind of setup. The design changed after that, so these numbers aren’t from the final build.
+
+| What we measured | Median | Range |
+| --- | ---: | ---: |
+| Private memory at idle, six launches | 208 MB | 206–210 MB |
+
+The Windows installer is about **10 MB**. We don’t give a start time: the PC was too busy with other work to measure it fairly.
 
 ## What the numbers mean
 

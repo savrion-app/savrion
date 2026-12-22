@@ -97,10 +97,10 @@ function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
     } catch (p) { setBad((p as Problem).text); setWait(false) }
   }
   // The search sits above the form, so the form's own fields stay its first ones.
-  return <><div className="agent-add-h"><p>Experimental presets fill in the fields below. Install the agent and sign in with it first.</p>
+  return <><div className="agent-add-h"><p>Choose one to fill in the fields below. Install it and sign in with it first. Goose, Qwen Code, Kimi Code, Mistral Vibe, Cline and Aider passed our tests on Windows and Linux. The others are experimental.</p>
       <input type="search" className="agent-q" value={q} placeholder={`Search ${known.length} agents`} aria-label="Search the presets" spellCheck={false} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); if (q) setQ(''); else close() } }} /></div>
   <form className="agent-add" aria-label="Add an agent" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); close() } }}>
-    <div role="group" aria-label="Experimental presets" className="agent-presets">{!list.length && <small>None has that name. Fill in its command below.</small>}{list.map((k) =>
+    <div role="group" aria-label="Known agents" className="agent-presets">{!list.length && <small>None has that name. Fill in its command below.</small>}{list.map((k) =>
       <B key={k.id} off={wait} after={k.found ? <small>found</small> : undefined} aria-pressed={name === k.name && command === k.command} onClick={() => { setName(k.name); setCommand(k.command); setBad('') }}><BrandLogo id={k.id} z={14} />{k.name}{legacy.has(k.id) && ' (legacy)'}</B>)}</div>
     {picked?.link && <div className="agent-get"><span>{picked.get ? <>{picked.found ? 'It’s on this computer.' : <>Get it with <code>{picked.get}</code>.</>} </> : picked.found ? 'It’s on this computer. ' : ''}{picked.sign_in}{picked.asks === 'no' && ' It acts without asking, so Savrion can’t hold most of its edits.'}</span>
       <B h={28} k="gho" icon="external-link" onClick={() => shell()?.openUrl(picked.link)}>Its instructions</B></div>}
