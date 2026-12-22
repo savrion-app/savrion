@@ -34,7 +34,7 @@ export const walks = {
   async screens({ open, shot, click, chat, p, wait }) {
     await open(); await click('=Overview'); await shot('overview'); await click('=Automations'); await shot('automations'); await click('.au-x-l button, .fresh button, main [class*=ex] button').catch(() => {}); await wait(500); await shot('automation-edit')
     await click('=Plugins'); await shot('plugins'); await click('[aria-label^=Back]'); await shot('back'); await click('[aria-label^=Forward]'); await shot('forward')
-    await chat('make a snake game'); await click('[data-shot=panel]'); await wait(400); await shot('panel'); console.log(await p.run(() => [...document.querySelectorAll('[data-tab]')].map((b) => b.dataset.tab).join(' ')))
+    await chat('make a snake game'); await wait(400); if (!(await p.run(() => !!document.querySelector('[data-tab]')))) await click('[data-shot=panel]'); await wait(400); await shot('panel'); console.log(await p.run(() => [...document.querySelectorAll('[data-tab]')].map((b) => b.dataset.tab).join(' ')))
     for (const t of ['changes', 'files', 'web', 'term']) if (await p.run((t) => !!document.querySelector(`[data-tab=${t}]`), t)) { await click(`[data-tab=${t}]`); await wait(500); await shot('tab-' + t) }
   },
   async auto({ open, shot, click, box, p, wait }) {
@@ -46,7 +46,11 @@ export const walks = {
     for (const t of [300, 600, 1500, 3000]) { await wait(t); console.log(t, await p.run(() => [...document.querySelectorAll('.waits')].map((w) => [w.innerText.slice(0, 24).replace(/\n/g, ' '), w.className, w.matches(':hover'), w.contains(document.activeElement), getComputedStyle(w.querySelector('.q-when') ?? w).opacity, getComputedStyle(w.querySelector('.q-acts') ?? w).opacity].join(' / ')).join('\n'))) }
     await shot('queued')
   },
-  async light({ open, shot, click, chat, wait }) {
+  async infolder({ open, shot, click, box, p, wait }) {
+    await open(); await click('=No folder'); await wait(300); await click('=dsfgdsfg', -1); await wait(400); await shot('folder-chosen'); await box('make the snake blue\nand put my name on top\nand it has to work on my phone too'); await shot('three-lines'); await p.key('Enter'); await wait(700); await shot('sent'); await wait(5000); await shot('answer')
+    await click('.box [aria-label^=Model]'); await wait(200); await click('=Full access').catch(() => click('=Automatic')); await shot('shield-menu'); await p.key('Escape'); await p.key('Escape')
+  },
+  async day({ open, shot, click, chat, wait }) {
     await open(); await shot('start'); await chat('make a snake game'); await wait(400); await chat('make a snake game'); await shot('chat'); await chat('make it faster'); await shot('failed'); await click('=Overview'); await shot('overview'); await click('=Automations'); await shot('automations'); await click('=Settings'); await shot('settings')
   },
   async review({ open, shot, click, chat, p, wait }) {
