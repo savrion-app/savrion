@@ -7,6 +7,8 @@ mod alive;
 mod chat;
 mod claude;
 mod codex;
+mod codex_exec;
+pub use codex_exec::has_cloud;
 mod fake;
 mod form;
 mod installed;
@@ -26,6 +28,7 @@ pub mod run;
 mod signin;
 mod step;
 mod subagent_model;
+pub mod there;
 
 use protocol::*;
 use std::collections::HashSet;

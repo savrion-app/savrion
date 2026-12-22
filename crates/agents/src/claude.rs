@@ -15,6 +15,8 @@ use tokio::time::timeout;
 #[path = "claude_servers.rs"]
 mod servers;
 pub(crate) use servers::try_servers;
+#[path = "claude_there.rs"]
+pub(crate) mod there;
 
 /// How Claude talks to us.
 const TALK: [&str; 9] = [
