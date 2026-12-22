@@ -4,6 +4,7 @@
 mod files;
 mod link;
 mod programs;
+pub mod reach;
 
 /// Git prints section and variable names in lower case. Subsection names keep their case.
 pub const GIT_PROGRAMS: &str = concat!(
