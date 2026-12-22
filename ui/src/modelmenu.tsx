@@ -40,7 +40,9 @@ const late = 'It can do a step without asking first. Undo works for the files of
 /// In the same words as the sidebar: "91%, resets 13:02", or what matters more, such as "out around 12:40".
 const used = (a: Seen) => { const u = isReady(a) ? planNow(a) : null; return { u, words: !isReady(a) ? notThere(a) : !u ? (a.kind === 'claude' || a.kind === 'codex' ? 'Usage unavailable' : '') : u.state === 'full' ? u.line : u.state === 'fresh' ? '' : u.short || `${u.pct}%${u.back ? `, resets ${u.back}` : ''}` } }
 /// Small marks beside a name, only from what the engine says.
-const tags = (a: AgentInfo) => [a.acp?.command ? <em key="x" className="pk-tag" title="Added by its ACP command. Savrion supports these as an experiment.">Experimental</em> : null,
+/// Added agents that passed real tasks on Windows and Linux (docs/agents.md). Not on a Mac yet.
+const tried = new Set(/^Mac/i.test(navigator.platform) ? [] : ['goose', 'qwen', 'kimi', 'vibe', 'cline', 'aider'])
+const tags = (a: AgentInfo) => [a.acp?.command && !tried.has(a.acp.preset ?? '') ? <em key="x" className="pk-tag" title="Added by its ACP command. Savrion supports these as an experiment.">Experimental</em> : null,
   a.old ? <em key="o" className="pk-tag" title={`Older than any version Savrion was tried with. Update it with: ${a.old}`}>Older version</em> : null]
 /// The words that fit what you look for stand out.
 const lit = (t: string, f: string): ReactNode => { const i = f ? t.toLowerCase().indexOf(f) : -1; return i < 0 ? t : <>{t.slice(0, i)}<mark className="pk-m">{t.slice(i, i + f.length)}</mark>{t.slice(i + f.length)}</> }

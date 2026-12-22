@@ -24,7 +24,7 @@ await withEdge(async (p) => {
   const help = await p.run(() => document.querySelector('.block[aria-label="More agents"]').innerText)
   assert.match(help, /Ollama/)
   assert.match(help, /LM Studio/)
-  assert.match(help, /Experimental/)
+  assert.match(help, /experimental/)
   assert.match(help, /Goose CLI/)
   assert.match(help, /without asking/)
   assert.match(help, /keys out of the command/)
