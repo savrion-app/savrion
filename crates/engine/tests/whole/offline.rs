@@ -91,16 +91,8 @@ async fn messages_without_internet_wait_and_go_by_themselves() {
     .await;
     assert_eq!(said(&mut w, &task).await, ["fix it", "append a.js"]);
 
-    // The second one can still begin a turn of its own, and a busy computer makes that late.
-    let second = p.data().join("copies").join(&task).join("a.js");
-    for _ in 0..200 {
-        if second.exists() {
-            break;
-        }
-        sleep(Duration::from_millis(100)).await;
-    }
-    // Asking brings what happened up to now.
-    w.chat(&task).await;
+    // The second one can still begin a turn of its own.
+    sleep(Duration::from_millis(700)).await;
     w.state(&task, TaskState::Ready).await;
 
     // The same in a chat that has an answer already. It keeps its state.
