@@ -10,7 +10,7 @@ await withEdge(async (p) => {
   const by = async (s, t) => { const b = `[...document.querySelectorAll(${str(s)})].find((x) => x.innerText.trim().startsWith(${str(t)}))`; await until(p, b, `${s} "${t}"`); await p.run(`${b}.click()`) }
   const text = (s) => p.run((s) => [...document.querySelectorAll(s)].map((x) => x.innerText).join('\n'), s), there = (s) => until(p, `document.querySelector(${str(s)})`, s), has = (s) => p.run((s) => !!document.querySelector(s), s)
   const top = (t) => by('.side > .nav', t), view = async (t) => { await top('Overview'); await by('.views button', t) }
-  const settings = async (t) => { await by('.side-b .nav', 'Settings'); await by('.side-l .nav', t); await until(p, `document.querySelector('.set-page h1')?.innerText.trim() === ${str(t)}`, t); await there('.set-page .set-in'); await wait(400) }
+  const settings = async (t) => { await by('.side-b .nav', 'Settings'); await by('.side-l .nav', t); await until(p, `document.querySelector('.set-page h1')?.innerText.trim() === ${str(t)}`, t); await until(p, `document.querySelector('.set-page .set-in')?.innerText.trim().length > 40`, t + ', with its words'); await wait(400) }
   const part = async (name, f) => { if (only && !name.includes(only)) return; await f(); console.log('ok ', name) }
 
   await part('overview, first start: one agent is enough', async () => {
@@ -27,7 +27,7 @@ await withEdge(async (p) => {
     await box('full'); await view('Issues'); await there('.iss .gh-find'); assert.match(await text('.iss'), /Newest first/)
   })
   await part('models: only agents that are here, once one is ready', async () => {
-    await box('full&justclaude'); await settings('Models'); assert.deepEqual(await p.run(() => [...document.querySelectorAll('.mod-a')].map((x) => x.getAttribute('aria-label'))), ['Claude Code'])
+    await box('full&justclaude'); await settings('Models'); await there('.mod-a'); assert.deepEqual(await p.run(() => [...document.querySelectorAll('.mod-a')].map((x) => x.getAttribute('aria-label'))), ['Claude Code'])
     await box('full&codexout'); await settings('Models'); assert.match(await text('.mod-agents'), /Codex[\s\S]*Signed out/, 'signed out is here')
     await box('empty&noagent'); await settings('Models'); assert.match(await text('.mod-agents'), /Install Codex/, 'with none ready both say how')
   })
@@ -56,6 +56,19 @@ await withEdge(async (p) => {
   await part('usage: grouping and days come with the first use', async () => {
     await box('empty'); await settings('Usage'); await until(p, `/What used it/.test(document.querySelector('.set-page').innerText)`, 'the list'); assert.ok(!(await has('[aria-label="Grouped by"]'))); assert.match(await text('[aria-label="What used it"]'), /Nothing yet/)
     await box('full'); await settings('Usage'); await there('[aria-label="Grouped by"]')
+  })
+  await part('overview, first start: the buttons end in one line', async () => {
+    await box('empty&noagent'); await top('Overview'); await there('.ov-set > .b'); const e = await p.run(() => { const text = (x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right }; return [...document.querySelectorAll('.ov-set > .b')].map((x) => x.getBoundingClientRect()).map((r) => [r.right, r.width]).concat([[text(document.querySelector('.ov-first > .b')), null]]) })
+    assert.equal(e.length, 3); for (const [right] of e) assert.ok(Math.abs(right - e[0][0]) < 1, `right edges ${e}`); assert.equal(e[0][1], e[1][1], 'equally wide')
+    await box('empty'); await top('Overview'); await there('.ov-set'); assert.doesNotMatch(await text('.ov-one'), /Version/)
+  })
+  await part('small ones: no period before a decision, no copies, no rules files twice, nothing new from GitHub without GitHub', async () => {
+    await box('empty'); await settings('Models'); assert.ok(!(await has('.mod-period'))); await by('.side-l .nav', 'Privacy'); await until(p, `/Chats/.test(document.querySelector('.set-privacy')?.innerText)`, 'Privacy'); await wait(400); assert.doesNotMatch(await text('.set-privacy'), /Copies of the code/)
+    await by('.side-l .nav', 'Rules'); await until(p, `/No projects yet/.test(document.querySelector('.set-page').innerText)`, 'Rules'); assert.equal((await text('.rul-sec:last-of-type')).match(/CLAUDE\.md/g).length, 1)
+    for (const [q, on] of [['full', true], ['full&ghnone', false]]) {
+      await box(q); await view('Pull requests'); await wait(600); await top('New task'); await there('.side-l .side-p'); await p.run(() => [...document.querySelectorAll('.side-l [data-line=head]')].find((x) => x.innerText.includes('tidepool')).querySelector('.side-p, button, h2').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 200 })))
+      await there('.menu .mi'); assert.equal(/Get what’s new/.test(await text('.menu')), on, q)
+    }
   })
   assert.deepEqual(p.errors, [])
 })

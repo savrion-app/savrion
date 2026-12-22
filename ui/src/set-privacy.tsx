@@ -26,7 +26,7 @@ export function Privacy() {
       {problem && !s && <p className="nothing-s" role="alert">{problem.text} <B k="gho" h={26} onClick={() => void again()}>Try again</B></p>}
       <Line r={{ t: 'Chats', note: 'Until you delete the task, and then 30 days more', ui: size(s?.chats) }} />
       <Line r={{ t: 'Drafts', note: 'Saved unencrypted as you type, also when you don’t send them. They can hold passwords or .env values.' }} />
-      <Line r={{ t: 'Copies of the code', note: 'One for each task', ui: size(s?.copies.reduce((n, c) => n + c.size, 0)) }} />
+      {!!s?.copies.length && <Line r={{ t: 'Copies of the code', note: 'One for each task', ui: size(s.copies.reduce((n, c) => n + c.size, 0)) }} />}
       <Line r={{ t: 'Your files before a change', note: 'For Undo, in tasks that work in your own folder', ui: size(s?.desks) }} />
       {!!s?.held && <Line r={{ t: 'Kept after a delete', note: 'What an agent was about to delete, until you decide in Resources', ui: size(s.held) }} />}
       <Line r={{ t: 'Files you added to messages', note: 'They go with their task', ui: size(s?.files) }} />
