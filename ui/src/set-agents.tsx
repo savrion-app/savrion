@@ -93,7 +93,7 @@ export function CheckB({ check }: { check: () => Promise<void> }) {
 function Missing({ k, check }: { k: Pick<KnownAgent, 'id' | 'name' | 'get' | 'link'>; check: () => Promise<void> }) {
   const [open, setOpen] = useState(false), page = () => shell()?.openUrl(k.link)
   return <><div className="agent ag one missing" data-known={k.id}>{k.id === 'opencode' ? <AgentLogo a="opencode" z={20} /> : <BrandLogo id={k.id} z={20} />}<span><b>{k.name}</b></span><span>Not on this computer</span>
-    <B aria-expanded={open} aria-label={`Get ${k.name}`} onClick={() => setOpen(!open)}>Get it</B></div>
+    <B aria-expanded={open} aria-label={`Get it: ${k.name}`} onClick={() => setOpen(!open)}>Get it</B></div>
     {open && <div className="agent-more get">{k.get ? <><span>Paste <code>{k.get}</code> in a terminal, or follow <button type="button" className="a" onClick={page}>its instructions</button>.</span><B h={28} icon="copy" onClick={() => copy(k.get!)}>Copy</B></>
       : <><span>Its page says how to install it on this computer.</span><B h={28} icon="external-link" onClick={page}>Open its page</B></>}
       <CheckB check={check} /></div>}</>
