@@ -125,6 +125,13 @@ fn claude(line: &str, host: &str) {
             }
             "control_response" => {
                 let text = v["response"]["response"].to_string();
+                // As the real one: after "ask" at the first gate it asks once more, and that answer counts.
+                if text.contains("\"ask\"") {
+                    out(
+                        json!({"type":"control_request","request_id":"ask2","request":{"subtype":"can_use_tool","tool_name":"Bash","tool_use_id":"tool1","input":{"command":"touch new.txt","description":"Makes a file"}}}),
+                    );
+                    continue;
+                }
                 let ok = text.contains("\"allow\"");
                 out(
                     json!({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tool1","content":if ok {"made"} else {"refused"},"is_error":!ok}]},"parent_tool_use_id":null,"session_id":"s"}),

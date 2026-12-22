@@ -682,7 +682,7 @@ async fn a_sign_in_is_remembered_and_goes_with_the_server() {
     says(PlugState::Works);
     assert_eq!(sign("server:tasks")[0], Some((true, Some(PlugSign::In))));
     // What is on the disk is the same, and has no more than that.
-    let again = p.plugins();
+    let again = Plugins::open(p.0.path(), true);
     assert!(
         row(&again.page(None), "server:tasks").of[0]
             .seen
