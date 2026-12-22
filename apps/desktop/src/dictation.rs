@@ -10,7 +10,7 @@ mod wire;
 use crate::hidden;
 use crate::update::here::{self, Miss};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -18,11 +18,17 @@ use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Emitter, Manager, Webview, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 use wire::{Heard, Why};
+#[cfg(windows)]
+use {
+    webview2_com::{Microsoft::Web::WebView2::Win32::*, PermissionRequestedEventHandler},
+    windows_core::Interface,
+};
 
 /// What it can listen with. Fixed versions, so the sum is known before anything is fetched. docs/PARTS.md says why these two.
 struct Model {
@@ -55,6 +61,8 @@ const MODELS: [Model; 2] = [
         asks: true,
     },
 ];
+/// So long after a press the page may open the microphone. A slow computer needs a moment for it.
+const PRESSED: Duration = Duration::from_secs(20);
 /// Left over on the disk after a download, for everything else on this computer.
 const SPARE: u64 = 500_000_000;
 
@@ -150,8 +158,8 @@ struct Inner {
     trouble: Option<Trouble>,
     run: Option<Run>,
     runs: u64,
-    /// The windows that may open the microphone now.
-    asked: BTreeSet<String>,
+    /// The windows where the microphone was just pressed, and when.
+    asked: BTreeMap<String, Instant>,
 }
 
 pub struct Dictation {
@@ -367,6 +375,12 @@ impl Dictation {
         let run = i.run.as_ref().filter(|r| r.window == window);
         run.is_some_and(|r| r.to.send((kind, body)).is_ok())
     }
+
+    /// Whether the microphone was pressed in this window just before `now`.
+    fn pressed(&self, window: &str, now: Instant) -> bool {
+        let at = self.now().asked.get(window).copied();
+        at.is_some_and(|at| now.duration_since(at) < PRESSED)
+    }
 }
 
 /// Only our own page asks this, and only the microphone, right after the user pressed it. The rest is as before.
@@ -376,21 +390,44 @@ pub fn allow<R: tauri::Runtime>(page: &Webview<R>, kind: PermissionKind) -> Perm
     }
     // A test never opens the real microphone.
     let test = std::env::var_os("SAVRION_POS").is_some();
-    match page
-        .app_handle()
-        .state::<Dictation>()
-        .now()
-        .asked
-        .contains(page.label())
-        && !test
-    {
+    let d = page.app_handle().state::<Dictation>();
+    match d.pressed(page.label(), Instant::now()) && !test {
         true => PermissionResponse::Allow,
         false => PermissionResponse::Deny,
     }
 }
 
+/// WebView2 keeps an answer in its folder and never asks again, so one press would be a yes for ever. With this it asks each time.
+#[cfg(windows)]
+fn only_now(args: &ICoreWebView2PermissionRequestedEventArgs) -> windows_core::Result<()> {
+    let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+    // SAFETY: the caller has these from WebView2, on its thread.
+    unsafe {
+        args.PermissionKind(&mut kind)?;
+        if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE {
+            args.cast::<ICoreWebView2PermissionRequestedEventArgs3>()?
+                .SetSavesInProfile(false)?;
+        }
+    }
+    Ok(())
+}
+
 /// WebKitGTK has no microphone for a page until it's switched on. That alone opens nothing.
 pub fn ready(_window: &WebviewWindow) {
+    // Next to the one of Tauri, which gives the answer itself (`allow`). Both hear of the same question.
+    #[cfg(windows)]
+    let _ = _window.with_webview(|v| {
+        let asked = PermissionRequestedEventHandler::create(Box::new(|_, args| {
+            args.map_or(Ok(()), |args| only_now(&args))
+        }));
+        let mut token = 0;
+        // SAFETY: on the thread of the window, with objects that Tauri keeps alive.
+        let _ = unsafe {
+            v.controller()
+                .CoreWebView2()
+                .and_then(|c| c.add_PermissionRequested(&asked, &mut token))
+        };
+    });
     #[cfg(target_os = "linux")]
     let _ = _window.with_webview(|v| {
         use webkit2gtk::{SettingsExt, WebViewExt};
@@ -424,7 +461,9 @@ pub fn dictation(what: Do, window: WebviewWindow, app: AppHandle) -> Says {
             }
         }
         Do::Mic => {
-            d.now().asked.insert(window.label().to_owned());
+            d.now()
+                .asked
+                .insert(window.label().to_owned(), Instant::now());
         }
         Do::Settings => {
             let page = if cfg!(windows) {
@@ -459,6 +498,8 @@ pub fn dictation_listen(
     app: AppHandle,
 ) -> Result<(), Why> {
     let d = app.state::<Dictation>();
+    // It's open by now. The next time needs another press.
+    d.now().asked.remove(window.label());
     let m = model(&id).filter(|m| d.here(m)).ok_or(Why::Model)?;
     if let Some(old) = d.take(None, None) {
         old.end(Some(Why::Elsewhere));
@@ -672,6 +713,79 @@ mod tests {
         d.put(three);
         d.take(None, Some("main")).unwrap().end(None);
         assert!(third.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_microphone_opens_only_right_after_a_press() {
+        let d = Dictation::new(Path::new("."));
+        let now = Instant::now();
+        assert!(!d.pressed("main", now));
+        d.now().asked.insert("main".into(), now);
+        assert!(d.pressed("main", now) && !d.pressed("chat-1", now));
+        assert!(!d.pressed("main", now + PRESSED));
+    }
+
+    /// A question of WebView2, made up. It writes down whether the answer is to be kept.
+    #[cfg(windows)]
+    #[windows_core::implement(ICoreWebView2PermissionRequestedEventArgs3)]
+    struct Question(COREWEBVIEW2_PERMISSION_KIND, Arc<Mutex<Option<bool>>>);
+    #[cfg(windows)]
+    mod question {
+        use super::*;
+        use windows_core::{BOOL, PWSTR, Result};
+        impl ICoreWebView2PermissionRequestedEventArgs_Impl for Question_Impl {
+            fn Uri(&self, _: *mut PWSTR) -> Result<()> {
+                Ok(())
+            }
+            fn PermissionKind(&self, kind: *mut COREWEBVIEW2_PERMISSION_KIND) -> Result<()> {
+                // SAFETY: `only_now` gives a place of its own.
+                unsafe { *kind = self.0 };
+                Ok(())
+            }
+            fn IsUserInitiated(&self, _: *mut BOOL) -> Result<()> {
+                Ok(())
+            }
+            fn State(&self, _: *mut COREWEBVIEW2_PERMISSION_STATE) -> Result<()> {
+                Ok(())
+            }
+            fn SetState(&self, _: COREWEBVIEW2_PERMISSION_STATE) -> Result<()> {
+                Ok(())
+            }
+            fn GetDeferral(&self) -> Result<ICoreWebView2Deferral> {
+                Err(windows_core::Error::empty())
+            }
+        }
+        impl ICoreWebView2PermissionRequestedEventArgs2_Impl for Question_Impl {
+            fn Handled(&self, _: *mut BOOL) -> Result<()> {
+                Ok(())
+            }
+            fn SetHandled(&self, _: BOOL) -> Result<()> {
+                Ok(())
+            }
+        }
+        impl ICoreWebView2PermissionRequestedEventArgs3_Impl for Question_Impl {
+            fn SavesInProfile(&self, _: *mut BOOL) -> Result<()> {
+                Ok(())
+            }
+            fn SetSavesInProfile(&self, value: BOOL) -> Result<()> {
+                *self.1.lock().unwrap() = Some(value.as_bool());
+                Ok(())
+            }
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn a_yes_for_the_microphone_is_not_kept() {
+        for (kind, kept) in [
+            (COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, Some(false)),
+            (COREWEBVIEW2_PERMISSION_KIND_CAMERA, None),
+        ] {
+            let said = Arc::new(Mutex::new(None));
+            let args: ICoreWebView2PermissionRequestedEventArgs3 =
+                Question(kind, said.clone()).into();
+            only_now(&args).unwrap();
+            assert_eq!(*said.lock().unwrap(), kept);
+        }
     }
 
     #[test]
