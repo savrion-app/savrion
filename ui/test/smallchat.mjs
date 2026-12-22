@@ -58,4 +58,19 @@ await withEdge(async (p) => {
     await open('&refuseonce'); await toTask(T); await edit(); await p.run(`document.querySelector('.me-ed .pri').click()`); await until(p, `document.querySelector('.box textarea').value.length > 5`, 'the words in the box')
     if (shots) for (const [n, size, scheme] of [['light', [1440, 900], 'light'], ['narrow', [560, 800], 'dark']]) { await open('', [1440, 900], scheme); await toTask(T); await p.size(...size); await wait(300); await edit(); await shot('edit-' + n) }
   })
+  await part('reopen', async () => {
+    const again = () => p.key('t', { ctrl: true, shift: true }), at = (t) => until(p, `document.querySelector('.title h1')?.innerText.startsWith(${str(t)})`, t)
+    await open(); const [a, b, c] = (await tasks()).filter((t) => t.length > 8)
+    await again(); await sees('No closed chat to open again')
+    // Archived and then another one: the last one comes first, and each comes back out of the archive.
+    for (const t of [a, b]) { await toTask(t); await p.key('a', { ctrl: true, shift: true }); await until(p, `![...document.querySelectorAll('.side-l .nav.task')].some((x) => x.title === ${str(t)})`, 'put away: ' + t) }
+    await toTask(c); await again(); await at(b); await again(); await at(a); await until(p, `[${str(a)}, ${str(b)}].every((t) => [...document.querySelectorAll('.side-l .nav.task')].some((x) => x.title === t))`, 'both are back'); assert.deepEqual((await asked('task.archive')).map((x) => x.archived), [true, true, false, false])
+    // One that is back by Undo already isn't opened again.
+    await toTask(c); await p.key('a', { ctrl: true, shift: true }); await sees(`${c.slice(0, 20)}`); await sees('in the archive'); await wait(300); await p.key('z', { ctrl: true }); await until(p, `window.said.filter((r) => r.cmd === 'task.archive').length === 6`, 'undone'); await toTask(a); await again(); await sees('No closed chat to open again'); await at(a)
+    // Beside another chat, closed with Ctrl W: it comes back at its own side.
+    await open('', [1700, 900]); await toTask(a); await menuOf(b); await press('Open beside', '.menu'); await until(p, `document.querySelectorAll('.col').length === 2`, 'two chats'); await wait(300)
+    for (let i = 0; i < 3 && await p.run(`document.querySelectorAll('.col').length`) === 2; i++) { await p.key('w', { ctrl: true }); await wait(300) }
+    assert.equal(await p.run(`document.querySelectorAll('.col').length`) < 2, true, 'closed'); await again(); await until(p, `document.querySelectorAll('.col').length === 2`, 'two chats again')
+  })
+
 })

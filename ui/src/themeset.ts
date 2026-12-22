@@ -28,6 +28,7 @@ const names: Record<string, string> = {
   'later': 'Put the task away until later',
   'archive': 'Archive the task',
   'last': 'Last used task',
+  'reopen': 'Open a closed chat again',
   'back': 'Back',
   'forward': 'Forward',
   'settings': 'Settings',

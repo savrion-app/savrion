@@ -1,4 +1,5 @@
 import { shell, elsewhere, world } from './store'
+import { noteShut } from './putaway'
 import type { Id } from './types'
 import { act, cols, fits, go, openTask, row, speak, turnTo, view } from './ui'
 
@@ -27,10 +28,11 @@ export function place(id: Id, at?: number, instead?: Id) {
   speak(`${t.title} stands next to ${ids.length === 2 ? world.tasks.get(ids.find((x) => x !== id)!)?.title : `${ids.length - 1} other chats`}`)
   setTimeout(() => act.focus?.())
 }
-/// This side goes. The chat stays in the sidebar, and what you typed stays in its box.
-export function remove(id: Id) {
+/// This side goes. The chat stays in the sidebar, and what you typed stays in its box. `moves`: it only goes to a window of its own.
+export function remove(id: Id, moves = false) {
   const now = cols(), i = now.indexOf(id)
   if (i < 0) return
+  if (!moves) noteShut([{ id, how: 'beside', at: i }])
   const rest = now.filter((x) => x !== id)
   if (view().at === 'chat') turnTo(rest[Math.max(0, i - 1)])
   row.set(rest); setTimeout(() => act.focus?.())

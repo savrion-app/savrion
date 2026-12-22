@@ -1,15 +1,16 @@
-import { arrived, remove } from './beside'
+import { arrived, place, remove } from './beside'
 import { editingQueue } from './chat-parts'
 import { saveBeforeMove, takeBackDraft } from './composer'
 import { Menu } from './kit/kit'
 import type { WinSaid } from './link'
 import { search, toggle } from './nav'
 import { hearNews } from './news'
-import { agentPrefs, elsewhere, keep, mine, sAny, seen, shell, sTask, sWorld, useSignal, wins, world } from './store'
+import { comeBack, noteShut, shutList } from './putaway'
+import { agentPrefs, elsewhere, keep, mine, sAny, seen, shell, shelved, sTask, sWorld, useSignal, wins, world } from './store'
 import { bringBack, short } from './tasks'
 import { keyOf, reread } from './theme'
 import type { Id, Task } from './types'
-import { act, cols, go, medium, nextTask, openTask, say, sUi, sView, togglePanel, ui, vacate, view, type View } from './ui'
+import { act, cols, fits, go, medium, nextTask, openTask, say, sUi, sView, togglePanel, ui, vacate, view, type View } from './ui'
 
 /// Windows with one chat: what the desktop window says about them, and what you can do with them. The same file works in the main
 /// window and in those windows, where `mine` is the chat. The desktop side is chats.rs.
@@ -64,6 +65,7 @@ export function hear(h: WinSaid) {
     const t = world.tasks.get(h.task)
     if (t?.deleted) say(`“${short(t.title)}” is deleted`, { undo: () => void bringBack([t]) })
     else if (h.then === 'beside') arrived(h.task)
+    else if (h.then === 'nothing') noteShut([{ id: h.task, how: 'window' }])
     else if (h.then === 'open') { go({ at: 'chat', task: h.task }); setTimeout(() => act.focus?.()) }
   } else {
     const { go: g } = h, t = g.task ? world.tasks.get(g.task) : undefined
@@ -79,7 +81,7 @@ export async function popOut(id: Id, mouse = false) {
   if (!(await saveBeforeMove(id)) || elsewhere(id) || !readyToMove(id)) return
   wins.all = [...wins.all, { task: id, top: false, narrow: false }]
   const v = view(), was = v
-  if (cols().includes(id)) remove(id)
+  if (cols().includes(id)) remove(id, true)
   const now = view(); if ('task' in now && now.task === id) vacate()
   wins.s.fire(); sUi.fire()
   await new Promise((r) => setTimeout(r))
@@ -95,6 +97,22 @@ export const ownKey = (t: Task | undefined) => { if (mine) back('open'); else if
 export function closeKey() {
   if (document.querySelector('.panel') && (medium() ? ui.over === 'panel' : ui.panel)) return togglePanel()
   const v = view(); if (mine) void back('nothing'); else if (cols().length && 'task' in v) remove(v.task)
+}
+
+/// Ctrl Shift T: the chat you closed or put away last comes back where it was. Again: the one before that.
+export async function reopenKey() {
+  const all = shutList(), v = view()
+  for (let x = all.pop(); x; x = all.pop()) {
+    const t = world.tasks.get(x.id), here = 'task' in v && (v.task === x.id || cols().includes(x.id))
+    // Deleted, already back, or open again: then it's about the one before it.
+    if (!t || t.deleted || (x.how === 'away' ? !shelved(t) : here || wins.all.some((w) => w.task === x.id))) continue
+    keep.set('shut', all.length ? all : null)
+    if (shelved(t) && !(await comeBack([t]))) return noteShut([x])
+    if (x.how === 'window' && !mine && shell()?.windows) return popOut(t.id)
+    if (x.how === 'beside' && !mine && v.at === 'chat' && fits() > 1) place(t.id, x.at); else openTask(t)
+    return
+  }
+  keep.set('shut', null); say('No closed chat to open again')
 }
 
 /// The three dots of a window with one chat.

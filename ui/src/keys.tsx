@@ -55,6 +55,7 @@ function pressed(e: KeyboardEvent): boolean {
     if (!e.repeat && ts.length) { if (k.toLowerCase() === 'p') void pin(ts); else if (k.toLowerCase() === 'a') void archive(ts); else laterBox.open(ts) }
     return true
   }
+  if (c && e.shiftKey && k.toLowerCase() === 't') { if (!e.repeat) void import('./windows').then((m) => m.reopenKey()); return true }
   if (c && e.shiftKey && k.toLowerCase() === 'n') { if (!e.repeat) void import('./windows').then((m) => m.ownKey(aimed()[0])); return true }
   if (only && k === 'F2' && act.rename) { act.rename(); return true }
   if (k === 'F6') { nextPart(e.shiftKey); return true }
