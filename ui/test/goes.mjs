@@ -13,7 +13,7 @@ await withEdge(async (p) => {
     const r = await p.run(`(async () => {
       const seen = [], from = performance.now(); let held = 0, focus = false, first = null, ms = 0, long = 0
       ;(${act})()
-      while (performance.now() - from < 600) {
+      while (performance.now() - from < (first ? ms + 300 : 1500)) {
         await new Promise((f) => requestAnimationFrame(f))
         const l = [...document.querySelectorAll('.leaving')].at(-1)
         if (l) { first ??= l.className; for (const a of l.getAnimations()) long = Math.max(long, a.effect.getTiming().duration); ms = performance.now() - from; seen.push(+Number(getComputedStyle(l).opacity).toFixed(2)); if (!l.inert || getComputedStyle(l).pointerEvents !== 'none') held++; if (l.contains(document.activeElement)) focus = true }
@@ -79,6 +79,13 @@ await withEdge(async (p) => {
     assert.ok(r, 'the line fades'); assert.ok(Math.abs(r.at - r.y) < 2, `where it stood: ${r.y} and ${r.at}`); assert.equal(r.clicks, 'none'); console.log('ok  a line of the sidebar'); await shot('sidebar'); await wait(500)
     assert.equal(await p.run(`document.querySelectorAll('.leaving').length`), 0); assert.equal(await p.run(`[...document.querySelectorAll('.nav.task')].some((b) => b.title.startsWith('Faster photo'))`), false)
     await there('.toast'); await wait(300); await goes('the words at the bottom', `() => [...document.querySelectorAll('.toast button')].at(-1).click()`)
+  })
+  await part('own root', async () => {
+    // Windows with a root of their own.
+    await p.size(1366, 820); await p.open('?full&still&resets=2&motion'); await there('.nav.task'); await wait(1600)
+    await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await wait(300); await p.run(() => [...document.querySelectorAll('.side-l .nav')].find((b) => b.innerText.trim().startsWith('Usage')).click()); await there('.rs-l .b'); await p.run(() => [...document.querySelectorAll('.rs-l .b')].find((b) => b.innerText.trim().startsWith('Use a reset')).click()); await there('.rs-d h2'); await wait(400); await goes('the window of a saved reset, Esc', esc)
+    await open('?full&speed=8&programs&motion'); await p.run(() => [...document.querySelectorAll('.side > .nav')].find((b) => b.innerText.startsWith('New task')).click()); await p.run(`dropFolder('C:\\\\Projects\\\\pool-site')`); await there('.folder-trust .b'); await wait(500); await goes('the window about a folder, Cancel', `() => [...document.querySelectorAll('.folder-trust .b')].find((b) => b.innerText.startsWith('Cancel')).click()`)
+    await open('?full&still&copies&motion'); await p.run(() => document.querySelector('.box textarea').focus()); await p.type('/later'); await there('.pmt'); await wait(300); await p.key('Enter'); await there('.pmt-hold'); await p.key('Enter'); await there('.pmt-wait'); await p.type('Check the links'); await p.key('Enter'); await there('[data-approve-schedule]'); await wait(500); await goes('the window of a scheduled message, Esc', esc)
   })
   await part('off', async () => {
     // Less motion: it fades, and nothing changes its place or size.

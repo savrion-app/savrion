@@ -205,6 +205,15 @@ const out: [string, () => Keyframe][] = [
   ['.menu, .pmt', () => ({ opacity: 0, transform: 'scale(.96)' })], ['.scrim, [data-nested-dialog]', () => ({ opacity: 0 })], ['.quote, .finder, .latest, .sh-add', () => ({ opacity: 0, transform: 'translateY(4px)' })], ['.toast', () => ({ opacity: 0, transform: 'translateY(8px)' })], ['.sheet', () => ({ opacity: 0, transform: 'translateY(24px)' })],
   ['.side.over', () => ({ opacity: 0, transform: `translateX(${-40 * side()}px)` })], ['.panel.over', () => ({ opacity: 0, transform: `translateX(${40 * side()}px)` })],
 ]
+/// Keeps it exactly where it stood, but outside of what is measured: a chat keeps its length and its place, and nothing makes room.
+export function stay(el: HTMLElement, into: HTMLElement, next: Node | null) {
+  into.insertBefore(el, next?.parentNode === into ? next : null)
+  const r = el.getBoundingClientRect()
+  Object.assign(el.style, { position: 'absolute', boxSizing: 'border-box', margin: 0, top: 0, left: 0, width: r.width + 'px', height: r.height + 'px' })
+  const at = el.getBoundingClientRect()
+  Object.assign(el.style, { top: r.top - at.top + 'px', left: r.left - at.left + 'px' })
+  return r
+}
 function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
   if (el.matches('[data-line]')) return faded(el, into)
   if (into.matches('.box, .box > .chips')) {
@@ -371,7 +380,7 @@ function changed(records: MutationRecord[]) {
   }
   // A new sun, such as on the first screen, is watched too.
   if (root.hasAttribute('data-alive') && records.some((r) => [...r.addedNodes].some((n) => n instanceof Element && (n.matches('.sun') || !!n.querySelector('.sun'))))) alive()
-  if (records.some((r) => [...r.addedNodes].some((n) => el(n) && n.matches(LAYER) && !n.matches('.leaving')))) gone()
+  if (records.some((r) => [...r.addedNodes].some((n) => el(n) && n.matches(LAYER) && !n.matches('.leaving, .toast')))) gone()
   for (const r of records) {
     const p = r.target as HTMLElement
     if (r.type === 'characterData' || r.attributeName === 'aria-valuetext') continue
@@ -381,8 +390,9 @@ function changed(records: MutationRecord[]) {
       continue
     }
     for (const n of r.removedNodes) if (el(n) && n.matches('.start:not(.leaving)') && one('.box.waits')) sent(n, p); else if (el(n) && !n.isConnected && !n.classList.contains('leaving')) {
-      // Some windows have a root of their own, which goes together with them.
-      if (p.isConnected) closed(n, p, r.nextSibling); else if (n.matches('.scrim') && r.target.parentNode === null) closed(n, document.body, null)
+      // Some windows have a root of their own, which goes before React has emptied it. So a copy of the window fades.
+      const own = p === document.body && one(':scope > .scrim', n)
+      if (own) closed(own.cloneNode(true) as HTMLElement, p, null); else if (p.isConnected) closed(n, p, r.nextSibling)
     }
     // A chat that had to be read first comes in when it's there.
     if (late !== null) for (const n of r.addedNodes) if (el(n) && n.matches('.chat-mid:not(.loading)')) { settle('.chat-mid > .scroll', 0, late, DUR.base); late = null; break }
