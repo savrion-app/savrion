@@ -260,7 +260,7 @@ try {
   await step('it waits for an agent that works, and then goes by itself, with the chat and what was typed', async () => {
     const u = await look(); assert.equal(u.ready.version, '0.2.0')
     await type('long'); await enter(); await page.until(`document.querySelector('.title h1')`, 'the chat'); await type('half a thought')
-    await page.until(`document.querySelector('.nav.upd')`, 'the line'); await shot('line'); await click('.nav.upd'); await page.until(`document.querySelector('.upd-d')`, 'what is new'); await shot('new'); await click('.upd-d .b')
+    await page.until(`document.querySelector('.nav.upd')`, 'the line'); await shot('line'); await click('.nav.upd'); await page.until(`document.querySelector('.upd-d')`, 'what is new'); await shot('new'); await click('.upd-d .acts .b', 'Restart')
     const w = await until(async () => { const x = await say(); return x.doing && x }, 'it waits'); assert.equal(w.doing, 'waiting', JSON.stringify(w)); assert.equal(w.calm.works.length, 1); await shot('waits')
     await sleep(1200); assert.equal(which(), '0.1.0'); assert.ok(p.exitCode === null, 'the window is still there')
     page.close(); page = null; const t = Date.now(); await until(() => p.exitCode !== null, 'the window ends when the agent is done', 120_000); console.log(`    the window went ${((Date.now() - t) / 1000).toFixed(1)} s later: the agent was done, and nobody had typed for a minute`)
