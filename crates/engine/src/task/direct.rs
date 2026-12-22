@@ -34,12 +34,7 @@ impl Worker {
     pub(super) fn project(&self) -> Result<Option<Project>, Problem> {
         match self.task.works {
             WorksIn::Alone => Ok(None),
-            _ => self
-                .e
-                .hub
-                .project(&self.task.project)
-                .map(Some)
-                .ok_or_else(gone),
+            _ => self.e.project_of(&self.task).map(Some).ok_or_else(gone),
         }
     }
 
@@ -102,6 +97,10 @@ impl Worker {
 
     /// What a step can change in the folder. None: nothing there.
     fn can(&self, step: &Step) -> Option<Can> {
+        // It changes nothing on this computer.
+        if self.task.spot.is_some() {
+            return None;
+        }
         let mut can = Can {
             step: step.id.clone(),
             files: vec![],

@@ -140,3 +140,45 @@ async fn without_homes_of_its_own_a_test_sees_nothing() {
     let all = page(&mut w, Call::PluginsRead { project: None }).await;
     assert!(all.plugs.is_empty() && all.trouble.is_empty());
 }
+
+#[tokio::test]
+async fn a_skill_of_savrion_is_added_and_taken_out() {
+    let p = Place::new();
+    let _engine = start(&p);
+    let mut w = p.window().await;
+    let from = SkillFrom::Ready {
+        id: "fix-bug".into(),
+    };
+    let plan = match w.ask(Call::SkillsLook { from }).await {
+        Ok(Reply::SkillPlan { plan }) => plan,
+        other => panic!("{other:?}"),
+    };
+    let file = home(&p, "claude/skills/fix-bug/SKILL.md");
+    assert!(!file.exists());
+    let add = Call::SkillsAdd {
+        stamp: plan.stamp,
+        skills: vec!["fix-bug".into()],
+        agents: vec![AgentKind::Claude],
+        project: None,
+    };
+    assert!(row(&page(&mut w, add).await, "skill:fix-bug").added);
+    assert!(file.exists());
+    let id = || "skill:fix-bug".to_string();
+    let out = Call::PluginsRemove {
+        id: id(),
+        project: None,
+    };
+    assert!(page(&mut w, out).await.skills.is_empty());
+    assert!(!file.exists());
+    let back = Call::PluginsBack {
+        id: id(),
+        project: None,
+    };
+    assert_eq!(page(&mut w, back).await.skills.len(), 1);
+    assert!(file.exists());
+    // With `--fake` nothing asks the internet.
+    let from = SkillFrom::Link {
+        text: "some/skills".into(),
+    };
+    assert!(w.ask(Call::SkillsLook { from }).await.is_err());
+}

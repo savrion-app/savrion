@@ -1595,6 +1595,7 @@ mod tests {
                     effort: None,
                     resume: resume.map(String::from),
                     fork: false,
+                    aside: false,
                     at: None,
                     plugs: Default::default(),
                     money: false,

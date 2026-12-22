@@ -1,8 +1,10 @@
 /* Settings, Usage and Resources: what is only theirs. The rows, tables and bars are in setpages.css. */
-.use-p .use-h .drop:last-child { margin-right: calc(var(--sp-3) * -1) }
 .use-p .use-h > .seg + .drop { margin-left: var(--sp-1) }
 .use-p section[aria-label="Your limits"] .nothing-s { padding: 0 0 var(--sp-1); font-size: var(--fs-1); color: var(--d) }
-.res .res-details { margin-top: var(--sp-8) }
+/* A step closer than on other pages: the graph of the last 2 weeks and its dates then end in a window of 900 high. */
+.set-in.use-p > * + section { margin-top: var(--sp-10) }
+/* The drive is one more row under the table, not a group of its own. */
+.res .res-details { margin-top: var(--sp-2); border-top: 1px solid var(--l) }
 
 /* The graph of this window (usage-graph.tsx). One colour per account, in the order of the plan rows, checked for colour blindness
    on the pane in both themes (dataviz validator: dark against #131416, light against #FFFFFF). Text keeps the text colours. */
@@ -20,7 +22,7 @@
 .burn-g .reset { stroke: var(--d); stroke-width: 1.5; stroke-dasharray: 6 4 }
 .burn-g text { fill: var(--d); font-variant-numeric: tabular-nums } .burn-g .now-t { fill: var(--t) } .burn-g .reset-t { fill: var(--s) }
 .burn-k i.tick { width: 0; height: 12px; border-left: 1.5px dashed var(--d); border-radius: 0 } .burn-g .tag { fill: var(--t) } .burn-g .tag.soft { fill: var(--s) }
-.burn-g path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .burn-g path.ahead { stroke-dasharray: 5 5 }
+.burn-g path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round } .burn-g path.ahead { stroke-dasharray: 5 5 } .burn-g path.ground { fill: currentColor; stroke: none; opacity: .12 }
 .burn-g .dot { fill: currentColor; stroke: var(--p); stroke-width: 2 }
 .burn-g .cross line { stroke: var(--s); stroke-width: 1 } .burn-g .hit { fill: transparent; cursor: crosshair }
 .burn-tip { position: absolute; z-index: 2; display: grid; gap: 2px; min-width: 120rem; padding: var(--sp-2) var(--sp-3); border-radius: var(--rd-2); background: var(--pop); box-shadow: var(--sh); color: var(--s); pointer-events: none; white-space: nowrap }

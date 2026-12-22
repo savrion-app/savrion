@@ -414,6 +414,18 @@ pub async fn run_own(
     args: &[String],
     env: &[(String, String)],
 ) -> Result<(), Problem> {
+    own_says(agent, args, env, Duration::from_secs(60))
+        .await
+        .map(drop)
+}
+
+/// The same, with what it says. A plugin is got from the internet, so that can take longer.
+pub async fn own_says(
+    agent: AgentKind,
+    args: &[String],
+    env: &[(String, String)],
+    most: Duration,
+) -> Result<String, Problem> {
     let name = crate::name(agent);
     let missing = || {
         problem(
@@ -436,12 +448,12 @@ pub async fn run_own(
             Some(detail),
         )
     };
-    let out = tokio::time::timeout(Duration::from_secs(60), c.output()).await;
+    let out = tokio::time::timeout(most, c.output()).await;
     let out = out
-        .map_err(|_| cannot("no answer in a minute".into()))?
+        .map_err(|_| cannot(format!("no answer in {} seconds", most.as_secs())))?
         .map_err(|e| cannot(e.to_string()))?;
     match out.status.success() {
-        true => Ok(()),
+        true => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
         false => Err(cannot(
             one_line(&String::from_utf8_lossy(&out.stderr))
                 .chars()

@@ -205,7 +205,7 @@ async fn act(
             said.text = errors.join("\n");
             return Ok(said);
         }
-        PageDo::Picture {} => {}
+        PageDo::Picture {} | PageDo::Terminal {} => {}
         PageDo::Open { .. } | PageDo::Read { .. } => {
             said.text = text(
                 &go(Do::Tame {

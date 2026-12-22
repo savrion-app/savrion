@@ -14,19 +14,22 @@ import { agentTells } from './paysay'
 import { own as starts } from './starts'
 import { agentName, agentPrefs, drop, elsewhere, isEarly, keep, modelOf, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
 import { Timer } from './row-tools'
-import { act, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
+import { act, another, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
 import { accountOf, asAccount, type PickAccount } from './accounts'
 import type { AgentInfo, AgentKind, Id, Project, Setting, WorksIn } from './types'
 import { FolderPick, WorksPick } from './where'
-import { setUsual, usually } from './works'
+import { atBranch, beginsAt, setBegins, setUsual, usually } from './works'
+import { spotCall, spots } from './spots'
 
 /// The start screen and Overview share the same draft, including its time. Undefined: no answer came, because Savrion
 /// restarted. The task may have started all the same, so the message is kept aside as after a crash.
-export async function startMessage(args: Extract<Call, { cmd: 'task.start' }>['args'], hold?: Hold | null) {
+export async function startMessage(said: Extract<Call, { cmd: 'task.start' }>['args'], hold?: Hold | null) {
   let lost = false
+  const args = atBranch(said)
   const own = (p: Problem) => { if (unanswered(p)) lost = true; else say(p.text, { bad: true }) }
   const r = await (async () => {
-    if (!hold && scheduledVersion() === null) return tell({ cmd: 'task.start', args }, undefined, own)
+    if (spots.to && (hold || scheduledVersion() !== null)) { say('A message for later can only start on this computer. Choose this computer under the box, or send it now', { bad: true }); return null }
+    if (!hold && scheduledVersion() === null) return tell(spotCall(args) ?? { cmd: 'task.start', args }, undefined, own)
     try {
       const call = await (await import('./schedule-review')).review(args, hold ?? null)
       if (call) return tell(call, undefined, own)
@@ -34,6 +37,7 @@ export async function startMessage(args: Extract<Call, { cmd: 'task.start' }>['a
     return null
   })()
   if (lost) say('Savrion restarted while it started this. Your message is kept under New task, so it isn’t sent twice')
+  if (r?.is === 'task') setBegins(args.project, null)
   return lost ? undefined : r
 }
 
@@ -85,7 +89,8 @@ const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Still up?
 export function NewTask() {
   const [version, reset] = useState(0)
   useLayoutEffect(() => { const f = () => reset(n => n + 1); readNewAgain.f = f; return () => { if (readNewAgain.f === f) readNewAgain.f = undefined } }, [])
-  return <StartForm key={version} reset={() => reset(n => n + 1)} />
+  // Only the box that asks for it: one that came after it keeps your words and your place in them.
+  return <StartForm key={version} reset={() => reset(n => n === version ? n + 1 : n)} />
 }
 // A folder switch or reload is not a request for more access.
 // Empty boxes still use the project's defaults. A deliberate mode pick wins.
@@ -149,7 +154,7 @@ function StartForm({ reset }: { reset: () => void }) {
   const [sent, setSent] = useState<{ text: string; files: string[]; at: string; follow: ReturnType<typeof followStart> } | null>(null), found = w.agents.find((a) => a.kind === kind)
   // Which account, when an agent has more than one. A choice here is for this task: the project has its own.
   const [acc, setAcc] = useState<Partial<Record<AgentKind, Id>>>({})
-  useLayoutEffect(() => () => sent?.follow.end(), [sent])
+  useLayoutEffect(() => { if (!sent) return; another.f = reset; return () => { if (another.f === reset) another.f = undefined; sent.follow.end() } }, [sent])
   function setPid(id: Id) {
     if (id === pid) return
     // The box saves on layout, so change the account and project in the same render.
@@ -227,19 +232,19 @@ function StartForm({ reset }: { reset: () => void }) {
         </div>
         {/* The box is in the same place in the window as in a chat, and as wide, so nothing jumps when the chat opens. */}
         <Composer key="new" id="new" unavailable={!info || !!unavailable || (!!bad && !intro)} unready={!!bad} project={p?.id} draftProject={pid} draftWorks={how} label={p ? `New task in ${p.name}` : 'New chat'} hint={also ? 'Message both' : p ? `What should change in ${p.name}?` : 'Ask anything, or say what to make'} run={false} value={now} fixed={false} set={choose} accounts={accounts} also={[also, setSecond]} down
-          lead={<FolderPick p={p} set={setPid} />} under={p && <WorksPick works={how} set={(x) => { setWorks({ ...works, [p.id]: x }); setOnce('') }} project={p.id} once={() => { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) }} />}
+          lead={<FolderPick p={p} set={setPid} />} under={<WorksPick agent={kind} p={p} works={how} set={(x) => { if (p) setWorks({ ...works, [p.id]: x }); setOnce('') }} once={() => { if (p) { setWorks({ ...works, [p.id]: 'copy' }); setOnce(p.id) } }} />}
           send={async (text, files, _when, _late, hold, helper, send) => {
             // Nothing is sent that surely fails. It stays in the box until you're signed in.
             // At the first start it becomes a chat at once, which goes by itself when its agent is ready (early.tsx).
-            if (intro && bad && !unavailable && !hold && !also) {
+            if (intro && bad && !unavailable && !hold && !also && !spots.to) {
               const { wait } = await import('./early')
-              return wait({ text, files, helper, send: send!, project: p?.id ?? '', works: how, after: afterPlan(mine.setting), ...now, account })
+              return wait({ text, files, helper, send: send!, project: p?.id ?? '', works: how, from: beginsAt(p?.id, how), after: afterPlan(mine.setting), ...now, account })
             }
             if (!info || unavailable || bad) { setPressed((n) => n + 1); return false }
             if (also) {
-              const args = { ...(helper && { subagent_model: helper }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
+              const args = { ...(helper && { subagent_model: helper }), ...(send && { send }), project: p?.id ?? '', text, files, ...now, account, after_plan: afterPlan(mine.setting), works: hold || scheduledVersion() !== null ? how : p ? works[p.id] ?? usually(p.id) ?? null : 'alone' }, request = navigationRequest()
               const ok = await (await import('./two')).startTwo(args, { ...also, account: accounts.of(also.agent) ?? null }, hold, () => view() === v && v.at === 'new' && request === navigationRequest())
-              if (ok) { if (p) setUsual(p.id, once === p.id ? 'folder' : null); setSecond(null) }
+              if (ok === true) { if (p) setUsual(p.id, once === p.id ? 'folder' : null); setSecond(null) }
               return ok
             }
             const follow = !hold && scheduledVersion() === null ? followStart() : null

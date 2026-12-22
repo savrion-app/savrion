@@ -105,6 +105,8 @@ impl Worker {
         let before = self.extra.copy.clone();
         let began = !self.extra.start.is_empty();
         (self.task.works, self.task.project) = (new.works, new.project.clone());
+        // A new copy begins at the project's own branch, and in the folder the one that is open counts.
+        self.task.from = None;
         (self.extra.copy, self.extra.start, self.extra.merged) =
             (new.top.clone(), new.start, false);
         self.task.folder =

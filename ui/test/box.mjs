@@ -5,8 +5,6 @@ import { until, wait, withEdge } from './edge.mjs'
 
 const only = process.argv[2], failed = []
 await withEdge(async (p) => {
-  // Two or more waiting messages are one line above the box (claude/calm-composer). This opens them, so their words show.
-  const unfold = `document.querySelector('.queue.shut .q-all[aria-expanded=false]')?.click()`
   const box = () => p.run(() => document.querySelector('.box textarea').value), has = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`
   const click = (s, n = 0) => p.run((s, n) => [...document.querySelectorAll(s)].at(n).click(), s, n)
   const press = async (s) => {
@@ -121,7 +119,7 @@ await withEdge(async (p) => {
     await type('/effort'); await shows(); await p.key('Enter'); await until(p, `document.querySelector('.menu.models')`, 'the models'); await p.key('Escape'); await wait(80); assert.ok(await inBox())
     await type('/clear'); await shows(); assert.match(await on(), /^New task/)
     await p.run(() => document.querySelector('.box textarea').select()); await type('/usr/bin is missing'); await wait(60); assert.equal(await p.run(() => document.querySelector('.pmt')), null)
-    await p.key('Enter'); await until(p, `(${unfold}, ${has('/usr/bin is missing')})`, 'the message')
+    await p.key('Enter'); await until(p, has('/usr/bin is missing'), 'the message')
   })
   await test('a skill goes along in words', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/rel'); await shows(); await p.key('Enter'); await gone(); assert.equal(await box(), 'Use the skill “release-notes”. ')
@@ -152,7 +150,7 @@ await withEdge(async (p) => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await again('/archive'); await shows(); assert.match(await on(), /rchive/); await p.key('Enter'); await until(p, has('in the archive'), 'archived')
   })
   await test('Compact is there for Claude and for Codex', async () => {
-    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/compact'); await shows(); await p.key('Enter'); await gone(); await until(p, `(${unfold}, [...document.querySelectorAll('.q')].some((q) => q.innerText.includes('/compact')))`, 'it waits for the step')
+    await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/compact'); await shows(); await p.key('Enter'); await gone(); await until(p, `[...document.querySelectorAll('.q')].some((q) => q.innerText.includes('/compact'))`, 'it waits for the step')
     const codex = await p.run(() => [...document.querySelectorAll('.nav.task')].map((b) => b.title))
     for (const t of codex) { await p.run((t) => [...document.querySelectorAll('.nav.task')].find((b) => b.title === t).click(), t); await wait(150); if (!await p.run(() => /GPT|Codex/i.test(document.querySelector('.box .pick')?.innerText ?? ''))) continue; await p.run(() => document.querySelector('.box textarea').focus()); await type('/com'); await wait(150); assert.ok((await list()).some((x) => x.startsWith('Compact'))); return }
     assert.fail('no chat with Codex')
@@ -181,7 +179,7 @@ await withEdge(async (p) => {
     assert.equal(typeof sent[0].args.account, 'string', 'an explicit account travels with the message')
     assert.equal(sent[0].args.text, 'Check the links')
     assert.ok(sent[0].args.at > Date.now())
-    await click('.q.held [aria-label="Remove"]'); await until(p, `!document.querySelector('.q.held')`, 'the schedule is cancelled')
+    await click('.q.held [aria-label="Cancel"]'); await until(p, `!document.querySelector('.q.held')`, 'the schedule is cancelled')
     assert.equal(await p.run(() => window.sent.filter((r) => r.cmd === 'task.unqueue').length), 1)
     const task = await p.run(() => window.sent.find(r => r.cmd === 'task.unqueue').args.task)
     await click('.side > .nav', 2)
@@ -399,7 +397,7 @@ await withEdge(async (p) => {
     await p.run(() => [...document.querySelectorAll('.pmt-hold .mi')].find(x => x.innerText.includes('In an hour')).click())
     await until(p, `document.querySelector('.pmt-wait')`, 'time')
     await type('My personal time'); await p.key('Enter')
-    await until(p, `(${unfold}, document.querySelector('.q.held')?.innerText.includes('My personal time'))`, 'held by personal time')
+    await until(p, `document.querySelector('.q.held')?.innerText.includes('My personal time')`, 'held by personal time')
     const queued = await p.run(() => document.querySelector('.q.held').dataset.q)
     await click('.side > .nav', 2)
     await until(p, `document.querySelector('.ov-hold')`, 'usage line')
@@ -458,8 +456,7 @@ await withEdge(async (p) => {
     }, action)
     await until(p, has('Outdated words'), 'stale queue')
     const queued = await p.run(() => window.expected.queued)
-    // The two that wait are one line: open it first.
-    await until(p, `(${unfold}, document.querySelectorAll('.queue [data-q]').length === 2)`, 'the queue open')
+    await until(p, `document.querySelectorAll('.q[data-q]').length === 2`, 'the queue open')
     await p.run((action) => [...document.querySelectorAll('.q .b')].find(b => b.getAttribute('aria-label') === action).click(), action)
     await until(p, `!document.querySelector('[data-q="${queued}"]')`, 'message left the queue')
     assert.deepEqual(await p.run(() => window.sent), [{ cmd: 'queue.promote', args: await p.run(() => window.expected) }])
@@ -469,7 +466,7 @@ await withEdge(async (p) => {
   await test('refusing to promote a message leaves it queued', async () => {
     await open('?full&still&copies&refuse', 'Rewrite the hosting guide')
     const rows = () => p.run(() => [...document.querySelectorAll('.q[data-q]')].map(q => [q.dataset.q, q.innerText]))
-    await until(p, `(${unfold}, document.querySelectorAll('.queue [data-q]').length === 2)`, 'the queue open')
+    await until(p, `document.querySelectorAll('.q[data-q]').length === 2`, 'the queue open')
     const before = await rows()
     await p.run(() => [...document.querySelectorAll('.q .b')].find(b => b.getAttribute('aria-label') === 'Send only this').click())
     await until(p, has('The disk is full'), 'save failed')
@@ -477,6 +474,8 @@ await withEdge(async (p) => {
   })
   await test('invalid saved times stay held for individual release', async () => {
     await open('?full&still&copies', 'Rewrite the hosting guide')
+    // The styles of Settings come with it, and leave these alone.
+    await click('.side-b .nav', -1); await until(p, () => document.querySelector('.set-page'), 'Settings'); await p.key('Escape'); await until(p, () => !document.querySelector('.set-page') && document.querySelector('.q[data-q]'), 'the chat again')
     await p.run(() => {
       const copy = window.structuredClone
       window.structuredClone = (value, options) => {
@@ -493,7 +492,9 @@ await withEdge(async (p) => {
       }
       window.restart()
     })
-    await until(p, `(${unfold}, document.querySelector('[data-q="check-7"]'))`, 'restored queue')
+    await until(p, `document.querySelector('[data-q="check-7"]')`, 'restored queue')
+    // Many of them fold, so that what the agent says stays in view.
+    assert.equal(await p.run(() => document.querySelectorAll('.q[data-q]').length), 3); await click('.q-more'); await until(p, `document.querySelectorAll('.q[data-q]').length === 8`, 'all of them')
     const labels = await p.run(() => [...document.querySelectorAll('.q[data-q]')].map(q => q.querySelector('.q-when')?.innerText))
     assert.deepEqual(labels.slice(0, 5), Array(5).fill('Held · Invalid time'))
     for (const label of labels.slice(5)) assert.match(label, /^Goes at /)
@@ -505,7 +506,7 @@ await withEdge(async (p) => {
   await test('a message waits for its time', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); await type('/later'); await shows(); await p.key('Enter'); await until(p, `document.querySelector('.pmt-hold')`, 'the times')
     await p.key('Enter'); await until(p, has('Goes at'), 'the words'); assert.ok(await inBox())
-    await type('Check the links'); await p.key('Enter'); await until(p, `(${unfold}, [...document.querySelectorAll('.q')].some((q) => q.innerText.includes('Check the links') && q.innerText.includes('Goes at')))`, 'it waits'); assert.equal(await p.run(() => document.querySelector('.pmt-wait')), null)
+    await type('Check the links'); await p.key('Enter'); await until(p, `[...document.querySelectorAll('.q')].some((q) => q.innerText.includes('Check the links') && q.innerText.includes('Goes at'))`, 'it waits'); assert.equal(await p.run(() => document.querySelector('.pmt-wait')), null)
   })
   await test('your own prompts are kept, found and changed', async () => {
     await open('?full&still&copies'); await type('Write the tests first.'); await press('[data-plus]'); await shows(); await type('keep'); await p.key('Enter'); await until(p, has('Kept as'), 'kept'); await gone(); assert.equal(await box(), 'Write the tests first.')
@@ -516,7 +517,7 @@ await withEdge(async (p) => {
     await click('.saved [aria-label^="Delete"]'); await until(p, has('You have none yet'), 'empty'); await p.run(() => [...document.querySelectorAll('.toast button')].findLast((b) => b.innerText.startsWith('Undo')).click()); await until(p, `document.querySelectorAll('.saved-l input').length === 1`, 'back')
     await p.key('Escape'); await until(p, `!document.querySelector('.saved')`, 'closed')
   })
-  await test('the memory: no ring while there is room, one step away in the / menu', async () => {
+  await test('the memory: a quiet ring while there is room, and in the / menu', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); assert.equal(await p.run(() => document.querySelector('.mem')?.innerText), '', 'a ring without a number at 24%')
     await press('.box textarea'); await p.type('/memory'); await until(p, has('Memory of this chat'), 'the / menu'); await p.key('Enter'); await until(p, has('Claude sums up the oldest part'), 'the card'); assert.ok(await p.run(() => document.querySelector('.pmt-mem').innerText.includes('48K')))
     await press('.mem'); await until(p, `!document.querySelector('.pmt-mem')`, 'closed by the ring too')

@@ -1,6 +1,7 @@
 import { type ComponentType, type KeyboardEvent, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { tell } from './ask'
 import { B, clock, count, cx, Icon, Mark, Menu, type MenuItem, took } from './kit/kit'
+import { useSettings } from './theme'
 import { CopyB, Markdown, put } from './md'
 import { Ghost } from './panel'
 import type { Row } from './rows'
@@ -75,6 +76,7 @@ type Group = { key: 'needs' | 'work' | 'failed' | 'done'; name: string; lines: L
 const groupOf = (s: Subagent): Group['key'] => (s.asks ? 'needs' : works(s) ? 'work' : s.state === 'failed' ? 'failed' : 'done')
 
 const Item = memo(({ task, s, subs, mixed, deep, open, on, at, group, pick, menu }: { task: Task; s: Subagent; subs: Subs; mixed: boolean; deep: number; open: boolean; on: boolean; at: boolean; group: string; pick: (id: Id) => void; menu: (s: Subagent, x: number, y: number) => void }) => {
+  useSettings()
   const name = nameOf(s), run = works(s), { stop, stops } = useStop(task, s), said = s.said && shownText(flat(s.said))
   const says = run ? doing(s) : s.state === 'done' ? said || `Done at ${clock(s.ended ?? s.began)}` : s.state === 'failed' ? said || 'It couldn’t go on' : said || 'Stopped'
   useHelperModelName(s, task)

@@ -29,8 +29,8 @@ await withEdge(async p=>{
     assert.deepEqual(result[2],[])
     assert.ok(await p.run(()=>[...document.querySelectorAll('.support-page .ln')].every(row=>{
       const rect=el=>el.getBoundingClientRect()
-      const name=rect(row.querySelector('b')), detail=rect(row.querySelector('.ln-t span'))
-      return name.left-rect(row).left < 55 && name.bottom<=detail.top+2 && Math.abs(name.left-detail.left)<2
+      const name=rect(row.querySelector('b')), words=row.querySelector('.ln-t span'), detail=words&&rect(words)
+      return name.left-rect(row).left < 55 && (!detail || name.bottom<=detail.top+2 && Math.abs(name.left-detail.left)<2)
     })),'descriptions under left-aligned names')
     // Shade, not outlines: no group on this page has a visible border.
     assert.deepEqual(await p.run(()=>[...document.querySelectorAll('.support-page *')].filter(e=>{const s=getComputedStyle(e);return ['Top','Right','Bottom','Left'].some(k=>parseFloat(s['border'+k+'Width'])>0&&s['border'+k+'Style']!=='none'&&s['border'+k+'Color']!=='rgba(0, 0, 0, 0)')&&!e.matches('.ln + .ln')}).map(e=>e.className)),[],'no outlined frames')

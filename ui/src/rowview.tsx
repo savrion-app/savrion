@@ -2,18 +2,19 @@ import { lazy, memo, type ReactNode, Suspense, useState } from 'react'
 import { B, base, clock, count, cx, fileIcon, Icon, Mark, Pm, took } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { CopyB, Markdown } from './md'
-import { brief, pageLine } from './plain'
+import { brief, isTerm, pageLine } from './plain'
 import { type Item, readRun, type Row, type Work } from './rows'
 import { part, piece } from './part'
 import { checkName, DiffBox, Path, Timer } from './row-tools'
 import { shown, shownName } from './shown'
 import { ask, type Chat, useSignal, world } from './store'
 import type { StepKind } from './types'
-import { settings } from './theme'
+import { settings, useSettings } from './theme'
 import { ui } from './ui'
 import { canUndo, inline, PlanRow, sLately, undoAnswer } from './ask'
 import { UndoTurn } from './ask-more'
 import { putText } from './composer'
+import { MORE, Waiting } from './queue'
 import { branch } from './goopen'
 import { answerAt, BringPart, FromChat, MeActs } from './goopen-chat'
 import { brought, direct, undoWork } from './works'
@@ -60,7 +61,7 @@ export function StepLine({ it, chat, live, n, openAt }: { it: Extract<Item, { k:
   return (
     <div className={cx('step', run && 'run')}>
       <button type="button" className="line" aria-expanded={has ? open : undefined} aria-disabled={!has || undefined} title={shown(file ?? s.why ?? said)} onClick={() => { if (has) openAt(() => chat.open.set(key, !open)) }}>
-        {run ? <Mark s="work" /> : <Icon n={state === 'cut' ? 'pause' : state === 'not' ? 'x' : c ? 'list-checks' : kinds[s.kind]} z={14} />}<span className="line-t">{name}</span>{it.free && state !== 'not' && <span className="line-f" title={`You allowed this ${it.free === 'task' ? 'in this task' : 'in this project'}. It’s in Settings, Permissions`}><Icon n="shield-check" z={12} />Allowed before</span>}<span className="line-r">{info}</span>
+        {run ? <Mark s="work" /> : <Icon n={state === 'cut' ? 'pause' : state === 'not' ? 'x' : c ? 'list-checks' : isTerm(s) ? 'square-terminal' : kinds[s.kind]} z={16} className="wide" />}<span className="line-t">{name}</span>{it.free && state !== 'not' && <span className="line-f" title={`You allowed this ${it.free === 'task' ? 'in this task' : 'in this project'}. It’s in Settings, Permissions`}><Icon n="shield-check" z={12} />Allowed before</span>}<span className="line-r">{info}</span>
       </button>
       {seen(it) && <Shots of={[it]} chat={chat} />}
       {open && (s.diff && (!out || state === 'not') ? <>{state === 'not' && out && <p className="step-n">{out}</p>}<DiffBox raw={s.diff} name={file ?? ''} /></> : (
@@ -79,7 +80,7 @@ function Think({ it, chat, openAt }: { it: Extract<Item, { k: 'think' }>; chat: 
   const open = chat.open.get('x' + it.id) ?? ui.detail === 'all'
   return <div className="step">
     <button type="button" className="line" aria-expanded={open} onClick={() => openAt(() => chat.open.set('x' + it.id, !open))}>
-      {it.live ? <Mark s="work" /> : <Icon n="clock" z={14} />}<span className="line-t">{it.live ? 'Thinking' : `Thought for ${took(it.ms)}`}</span></button>
+      {it.live ? <Mark s="work" /> : <Icon n="clock" z={16} className="wide" />}<span className="line-t">{it.live ? 'Thinking' : `Thought for ${took(it.ms)}`}</span></button>
     {open && it.text && <div className="note" dir="auto">{it.text}</div>}
   </div>
 }
@@ -89,7 +90,7 @@ function Reads({ list, at, chat, openAt }: { list: Item[]; at: number; chat: Cha
   for (let i = at; readRun(list, i) === at; i++) { const s = list[i]; if (s.k === 'step') names.push(shownName(base(s.step.title))) }
   const t = names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
   return <div className="step"><button type="button" className="line" aria-expanded={false} title={names.join('\n')} onClick={() => openAt(() => chat.open.set('g' + list[at].id, true))}>
-    <Icon n="eye" z={14} /><span className="line-t">Read <code>{t}</code></span></button></div>
+    <Icon n="eye" z={16} className="wide" /><span className="line-t">Read <code>{t}</code></span></button></div>
 }
 const items = (chat: Chat, list: Item[], live: boolean, from: number, openAt: OpenAt) => list.map((it, i) => {
   const run = live ? -1 : readRun(list, i)
@@ -107,13 +108,14 @@ function summary(list: Item[]): [IconName, string][] {
   const edits = s.filter((x) => x.step.kind === 'edit' && x.state !== 'fail'), back = new Set(edits.filter((x) => x.back).map((x) => x.step.file ?? x.step.title))
   const files = new Set(edits.filter((x) => !back.has(x.step.file ?? x.step.title)).map((x) => x.step.file ?? x.step.title)).size
   const cmds = s.filter((x) => x.step.kind === 'command').length, read = new Set(s.filter((x) => x.step.kind === 'read').map((x) => x.step.title)).size
-  const pics = s.reduce((n, x) => n + (x.pics?.files.length ?? +!!(x.step.kind === 'picture' && seen(x))), 0), page = s.filter((x) => x.step.kind === 'page').length, bad = s.filter((x) => x.state === 'fail').length, help = list.filter((x) => x.k === 'helper').length, web = s.filter((x) => x.step.kind === 'web').length
+  const pics = s.reduce((n, x) => n + (x.pics?.files.length ?? +!!(x.step.kind === 'picture' && seen(x))), 0), term = s.filter((x) => isTerm(x.step)).length, page = s.filter((x) => x.step.kind === 'page').length - term, bad = s.filter((x) => x.state === 'fail').length, help = list.filter((x) => x.k === 'helper').length, web = s.filter((x) => x.step.kind === 'web').length
   if (files) out.push(['file-diff', `${count(files, 'file')} edited`])
   if (back.size) out.push(['undo-2', `${count(back.size, 'file')} put back`])
   if (cmds) out.push(['square-terminal', count(cmds, 'command')])
   if (read && out.length < 2) out.push(['eye', `${count(read, 'file')} read`])
   if (pics) out.push(['image', count(pics, 'picture')])
   if (page) out.push(['globe', `${count(page, 'step')} in the browser`])
+  if (term) out.push(['square-terminal', 'your terminal read'])
   if (web && out.length < 2) out.push(['globe', count(web, 'website')])
   if (help) out.push(['bot', count(help, 'subagent')])
   if (bad) out.push(['triangle-alert', `${bad} failed`])
@@ -181,12 +183,21 @@ function PutBack({ task, paths }: { task: string; paths: string[] }) {
   return gone ? null : <B k="gho" h={26} icon="undo-2" onClick={() => void import('./away').then((m) => m.putBack(task, paths)).then(setGone)}>Put back</B>
 }
 
+/// Your message. One that waits is the same bubble, calmer, with when it goes and a way to cancel it where a sent one has its time.
+/// It stays the same element when its turn comes, so only its colour changes.
+function Yours({ r, chat, openAt }: { r: Row & { k: 'me' }; chat: Chat; openAt: OpenAt }) {
+  const [edit, setEdit] = useState<string | null>(null), w = r.waits, q = w?.q
+  return <><div className={cx('me', r.unsent && 'unsent', w && 'q waits', w && edit !== null && 'edit', q && (q.schedule || q.until != null) && 'held')} data-q={q?.id} role={w ? 'group' : undefined} aria-label={w ? 'Waiting message' : undefined}>
+    {w ? <Waiting w={w} chat={chat} edit={edit} setEdit={setEdit} /> : !r.unsent && <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} />}<CopyB lab="Copy the message" text={() => r.text} /></div>}
+    {(!w || edit === null) && <div className="bubble" dir="auto"><Chips files={r.files} all={() => allPictures(chat.rows.list, chat.task)} /><Said text={r.text} /></div>}{r.unsent && <Suspense fallback={<div className="ns" />}><NotSent m={r.unsent} chat={chat} /></Suspense>}</div>
+    {w?.more && <button type="button" className="q-more" aria-expanded={w.more.open} onClick={() => openAt(() => chat.open.set(MORE, !w.more!.open))}><Icon n="chevron-right" z={14} className="tw" />{w.more.open ? 'Show fewer' : `${w.more.n} more waiting`}</button>}</>
+}
 export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; last: boolean; openAt: OpenAt; /** Goes up when something is opened or folded, so that the rows look again. */ opened: number }) => {
+  // Its times change with the clock setting.
+  useSettings()
   const [undo, setUndo] = useState(false)
   switch (r.k) {
-    case 'me': return <div className={r.unsent ? 'me unsent' : 'me'}>
-      {!r.unsent && <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} />}<CopyB lab="Copy the message" text={() => r.text} /></div>}
-      <div className="bubble" dir="auto"><Chips files={r.files} all={() => allPictures(chat.rows.list, chat.task)} /><Said text={r.text} /></div>{r.unsent && <Suspense fallback={<div className="ns" />}><NotSent m={r.unsent} chat={chat} /></Suspense>}</div>
+    case 'me': return <Yours r={r} chat={chat} openAt={openAt} />
     case 'work': return <WorkRow r={r} chat={chat} openAt={openAt} />
     case 'ready': return <Suspense fallback={<div className="ready-w" />}><ReadyRow r={r} chat={chat} openAt={openAt} /></Suspense>
     // All at once: while it is being written you only see that, then the whole answer at once.
@@ -194,7 +205,7 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
     case 'pics': return <div className="work"><Shots of={[r]} chat={chat} /></div>
     case 'plan': return <WithPictures chat={chat} of={r.key}><PlanRow title={r.title} text={r.text} chat={chat} /></WithPictures>
     case 'line': {
-      const open = chat.open.get(r.key) ?? false, back = brought.has(r.after), redo = r.undone && !back && <span><Redo chat={chat} id={r.key} one={/^1 /.test(r.text)} /></span>, inner = <>{r.icon === 'fail' ? <Mark s="fail" /> : <Icon n={lineIcon[r.icon]} z={14} className={r.icon === 'yes' ? 'grn' : r.icon === 'merge' ? 'vio' : undefined} />}<span><i>{back ? 'Brought back' : r.soft} </i><bdi>{r.code ? inline(r.text) : shown(r.text)}</bdi></span><small>{clock(r.at)}</small></>
+      const open = chat.open.get(r.key) ?? false, back = brought.has(r.after), redo = r.undone && !back && <span><Redo chat={chat} id={r.key} one={/^1 /.test(r.text)} /></span>, inner = <>{r.icon === 'fail' ? <Mark s="fail" /> : <Icon n={lineIcon[r.icon]} z={16} className={cx('wide', r.icon === 'yes' && 'grn', r.icon === 'merge' && 'vio')} />}<span><i>{back ? 'Brought back' : r.soft} </i><bdi>{r.code ? inline(r.text) : shown(r.text)}</bdi></span><small>{clock(r.at)}</small></>
       return r.raw || r.left ? <div className={cx('info', r.icon)}><button type="button" aria-expanded={open} onClick={() => openAt(() => chat.open.set(r.key, !open))}>{inner}<Icon n="chevron-right" z={14} className="tw" /></button>{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}{open && (r.left ? <ul className="why-l">{r.left.map((x) => <li key={x.path}>{x.path && <Icon n={fileIcon(x.path)} z={14} />}<span>{x.path && <Path p={x.path} />}{x.why && <small>{shown(x.why)}</small>}</span></li>)}</ul> : <pre className="raw" tabIndex={0}>{r.raw}</pre>)}</div>
         : <div className={cx('info', r.icon)}>{inner}{r.q && <span className="take"><TakeBack q={r.q} chose={r.chose} alone={r.alone} /></span>}{redo}{r.kept && <BringPart task={chat.task} kept={r.kept} />}{r.from && <FromChat id={r.from} task={chat.task} />}{r.away && <span><PutBack task={chat.task} paths={r.away} /></span>}</div>
     }

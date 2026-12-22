@@ -5,24 +5,23 @@
 .pro-page .block .ln > .cmds { flex: 0 1 auto; max-width: 55% }
 
 /* Who it is: the folder, the facts at a glance, and the two ways to get to it. No card. */
-.pro-hero { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: calc(var(--sp-2) * -1); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--l) }
+.pro-hero { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: calc(var(--sp-2) * -1) }
 .pro-id { flex: 1 1 320rem; min-width: 0 }
 .pro-path { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; margin-left: calc(var(--sp-2) * -1); padding: 2px var(--sp-2); border-radius: var(--rd-1); color: var(--s); transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
 .pro-path code { font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
 .pro-path .i { flex: none; opacity: 0; transition: opacity var(--dur-1) var(--ease) } .pro-path:hover { background: var(--h); color: var(--t) } .pro-path:hover .i, .pro-path:focus-visible .i { opacity: 1 }
 .pro-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-1); font-size: var(--fs-1); color: var(--d) }
 .pro-facts > span { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap } .pro-facts .warn .i { color: var(--amf) }
-.pro-acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 calc(var(--sp-3) * -1) 0 auto }
+.pro-acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 0 auto }
 
 /* Removing stands apart at the end, as one more row: a second click, and only then a red button. */
-.pro-danger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-8); padding-top: var(--sp-4); border-top: 1px solid var(--l) }
+.pro-danger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-12); padding-top: var(--sp-4); border-top: 1px solid var(--l) }
 .pro-danger > div { flex: 1 1 280rem; min-width: 0 } .pro-danger b { font-weight: var(--fw-2) } .pro-danger p { margin-top: 1px; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
-.pro-danger > .b:last-child { margin-right: calc(var(--sp-3) * -1) }
 .pro-danger-b { display: flex; gap: var(--sp-1); margin-left: auto }
 .pro-danger .b.red { background: color-mix(in srgb, var(--red) 22%, var(--f)); color: var(--t) } .pro-danger .b.red:hover { background: color-mix(in srgb, var(--red) 34%, var(--f)) }
 
 @container set (width < 700rem) {
   .pro-page .block .ln:not(:has(> .tog)) { flex-wrap: wrap }
   .pro-page .block .ln > .cmds { max-width: none; justify-content: flex-start }
-  .pro-acts { margin-left: calc(var(--sp-3) * -1) }
+  .pro-acts { margin-left: 0 }
 }

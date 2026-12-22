@@ -3,6 +3,7 @@ import { tell, useOnce } from './ask'
 import { byUse, Details, itemsOf, line, runNow, runSign, setOn, StartsIcon, useRuns, useTick } from './autos'
 import { Asks, newIssue, postItems, strangerWords, WhenGitHub } from './autogithub'
 import { day, DAYS, every, far, fromHm, hm, hour, lateWords, leftWords, limitWords, listed, nameOf, OFTEN, readStarts, starts, used, whole } from './autowords'
+import { TimeInput } from './timeinput'
 import { type Choice, ModelMenu } from './composer'
 import { afterPlan, firstMode } from './first'
 import { TitleBar } from './frame'
@@ -16,6 +17,7 @@ import { addProject } from './start'
 import { agentName, agentPrefs, autos, keep, modelLabel, modelOf, settingName, useWorld, world, startEffort } from './store'
 import { offerStartup } from './startup'
 import { own } from './starts'
+import { readNumber } from './number'
 import type { Automation, AutoMoment, AutoPlan, AutoRun, Every, Id, Reply, Setting, Starts } from './types'
 import { go, openTask, say, useLayer } from './ui'
 
@@ -31,10 +33,13 @@ const Row = ({ t, children }: { t: string; children: ReactNode }) => <div classN
 /// A whole number, or nothing at all. What you are still typing stays as it is.
 function Num({ value, set, min = 1, max, label, none }: { value: number | null; set: (n: number | null) => void; min?: number; max?: number; label: string; none?: string }) {
   const show = () => (value === null ? '' : String(value)), [text, put] = useState(show)
-  return <input type="number" inputMode="numeric" min={min} max={max} value={text} placeholder={none} aria-label={label} onBlur={() => put(show())} onChange={(e) => {
-    put(e.target.value); const n = Math.round(+e.target.value)
-    if (!e.target.value) { if (none) set(null) } else if (n >= min && (!max || n <= max)) set(n)
-  }} />
+  const fits = (n: number) => n >= min && (!max || n <= max), read = (t: string) => readNumber(t, 'Type a whole number'), typed = text.trim() ? read(text) : null
+  const why = !typed ? '' : 'why' in typed ? typed.why : fits(typed.n) ? '' : max ? `Type ${min} to ${max}` : `Type ${min} or more`
+  const type = (t: string) => { put(t); if (!t.trim()) { if (none) set(null); return } const r = read(t); if ('n' in r && fits(r.n)) set(r.n) }
+  // Up and down count, as in every field for a number.
+  const step = (by: number) => { const n = (value ?? min - by) + by; if (fits(n)) type(String(n)) }
+  return <><input type="text" inputMode="numeric" className="au-n" value={text} placeholder={none} aria-label={label} aria-invalid={!!why || undefined} autoComplete="off" onBlur={() => put(show())} onChange={(e) => type(e.target.value)}
+    onKeyDown={(e) => { const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0; if (by) { e.preventDefault(); step(by) } }} />{why && <small role="alert" className="au-why">{why}</small>}</>
 }
 
 const often = (n: number) => (n < 60 ? `${n} min` : n === 60 ? '1 hour' : `${n / 60} hours`)
@@ -52,7 +57,7 @@ function When({ s, set, close, setting, maySkip }: { s: Starts; set: (s: Starts)
       {e.is === 'month' && <Row t="Day of the month"><Num label="Day of the month" value={e.day} max={31} set={(n) => n && time({ ...e, day: n })} /></Row>}
       {e.is === 'minutes' ? <><div className="au-days" role="group" aria-label="Every so often">{OFTEN.map((n) => <button key={n} type="button" aria-pressed={e.minutes === n} aria-label={`Every ${every(n)}`} onClick={() => time({ ...e, minutes: n })}>{often(n)}</button>)}</div>
         <Row t="Only on weekdays"><Switch label="Only on weekdays" on={e.weekdays} set={(weekdays) => time({ ...e, weekdays })} /></Row></>
-        : <Row t="Time"><input type="time" aria-label="Time" required value={hm(e.at)} onChange={(x) => { const n = fromHm(x.target.value); if (n !== null) time({ ...e, at: n }) }} /></Row>}
+        : <Row t="Time"><TimeInput aria-label="Time" required value={hm(e.at)} set={(x) => { const n = fromHm(x); if (n !== null) time({ ...e, at: n }) }} /></Row>}
       <p>{e.is === 'month' && e.day > 28 ? 'In a shorter month it starts on the last day. ' : ''}On this computer’s own clock, now {zone()}. It follows you when you travel, and summer time too.</p>
     </>}
     {s.on === 'files' && <>
@@ -128,7 +133,7 @@ export function Fresh() {
 }
 const Crumb = ({ name, fresh }: { name: string; fresh?: boolean }) => <div className="crumb"><B k="gho" h={26} title="Automations" onClick={() => go({ at: 'autos' })}>Automations</B><Icon n="chevron-right" z={13} className="dim" /><h1 title={name} dir="auto" className={cx(fresh && 'only-new')}>{name}</h1></div>
 const Agent = ({ c, set }: { c: Choice; set: (c: Partial<Choice>) => void }) => <Part label="Model" lead={<AgentLogo a={c.agent} z={15} />} text={modelLabel(c.agent, c.model, c.effort) || agentName(c.agent)}>{(close) => <ModelMenu value={c} fixed={false} set={set} close={close} />}</Part>
-const Projects = ({ id, set }: { id: Id; set: (id: Id) => void }) => <Choose label="Project" lead={<Icon n="folder-git-2" z={15} />} text={shownName(world.projects.get(id)?.name ?? 'Choose a folder')} items={[...byUse().map((x) => ({ t: shownName(x.name), sub: shownName(x.folder), icon: 'folder-git-2' as const, radio: true, on: x.id === id, do: () => set(x.id) })), ...(byUse().length ? [null] : []), { t: 'Choose a folder', icon: 'folder' as const, do: () => void addProject().then((x) => x && set(x.id)) }]} />
+const Projects = ({ id, set }: { id: Id; set: (id: Id) => void }) => <Choose label="Project" lead={<Icon n="folder" z={15} />} text={shownName(world.projects.get(id)?.name ?? 'Choose a folder')} items={[...byUse().map((x) => ({ t: shownName(x.name), sub: shownName(x.folder), icon: 'folder' as const, radio: true, on: x.id === id, do: () => set(x.id) })), ...(byUse().length ? [null] : []), { t: 'Choose a folder', icon: 'folder' as const, do: () => void addProject().then((x) => x && set(x.id)) }]} />
 
 // ---------- one automation
 

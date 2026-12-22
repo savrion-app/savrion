@@ -136,7 +136,7 @@ fn task(r: &mut Rng, n: usize) -> Task {
 }
 
 /// The files of the engine besides the store, as 0.1.0 could have them: some readable, some not.
-const SIDE: [&str; 13] = [
+const SIDE: [&str; 14] = [
     "accounts.json",
     "allowed.json",
     "rules.json",
@@ -145,6 +145,7 @@ const SIDE: [&str; 13] = [
     "plugins.json",
     "skills.json",
     "awake.json",
+    "again.json",
     "turns.json",
     "clashes.json",
     "agent-key.json",

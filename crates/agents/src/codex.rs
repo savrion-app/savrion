@@ -78,20 +78,24 @@ To look at files, run one plain Get-Content, Get-ChildItem, Select-String or rg 
 The user then isn't asked each time.\n\
 The user is asked before most other steps, and can be away for hours. Such a step just takes longer: nothing is broken. \
 When a script still runs, call `wait` for it again, as often as needed. Never end it, do the same in another way or make \
-it simpler because it takes long. If the user says no, you hear that.\n\n"
+it simpler because it takes long. If the user says no, you hear that.\n\
+Without a tool to search the web, the user chose a setting in which every step asks, and Codex can't ask about a search. \
+When you need one, say so, and that Automatic or Full access for this chat turns it on.\n\n"
 } else {
     "Commands start at the top of the project. Leave out `workdir`.\n\
 To look at files, run one plain cat, ls, grep or rg per command, without variables. \
 The user then isn't asked each time.\n\
 The user is asked before most other steps, and can be away for hours. Such a step just takes longer: nothing is broken. \
 When a script still runs, call `wait` for it again, as often as needed. Never end it, do the same in another way or make \
-it simpler because it takes long. If the user says no, you hear that.\n\n"
+it simpler because it takes long. If the user says no, you hear that.\n\
+Without a tool to search the web, the user chose a setting in which every step asks, and Codex can't ask about a search. \
+When you need one, say so, and that Automatic or Full access for this chat turns it on.\n\n"
 };
 
 /// The line in there that isn't true in Full access.
 const ASKED: &str = "The user is asked before most other steps, and can be away for hours. ";
 
-/// Switched off: what the hook can't hold because OpenAI's own computers do it (searching the web, pictures), what
+/// Switched off: what the hook can't hold because OpenAI's own computers do it (pictures; searching the web: `search`), what
 /// starts or goes on by itself, commands that can be typed into later, other ways to get a permission, and tools of
 /// the user's servers that could have the same name as one of Codex.
 const OFF: [&str; 23] = [
@@ -195,7 +199,7 @@ impl Codex {
         for (key, value) in [
             ("hooks.PreToolUse", hook.as_str()),
             ("projects", &trusted),
-            ("web_search", "\"disabled\""),
+            ("web_search", &quoted(search::level(how.setting))),
             ("notify", "[]"),
             // Newer ones don't start with "untrusted" in the user's own settings. What counts is said with each message.
             ("approval_policy", "\"on-request\""),
@@ -229,7 +233,10 @@ impl Codex {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = c.spawn().map_err(cannot)?;
+        let mut child = c.spawn().map_err(|e| Problem {
+            text: crate::or_too_long("Codex can't be started.", &how.cwd),
+            ..cannot(e)
+        })?;
         // It does nothing before it reads our first line, so everything it starts ends up in the job.
         let job = Arc::new(Job::new(&child).map_err(cannot)?.runs_for(&how.cwd));
         let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
@@ -708,6 +715,8 @@ struct Chat {
     how: Start,
     page: Page,
     fresh: Fresh,
+    /// How this process searches the web.
+    search: &'static str,
     /// The programs, and which one is Codex. None in tests without a real one.
     job: Option<(Arc<Job>, u32)>,
     /// Programs that ran before the first step was allowed, such as the user's own tool servers. Stop leaves them alone.
@@ -956,6 +965,7 @@ impl Chat {
             out,
             to: None,
             page: Page::new(how.plugs.page.clone()),
+            search: search::level(how.setting),
             how,
             fresh,
             job: None,
@@ -1001,6 +1011,7 @@ impl Chat {
     fn connect(&mut self, codex: &mut Codex) {
         self.to = codex.to.take();
         self.job = Some((codex.job.clone(), codex.child.id().unwrap_or(0)));
+        self.search = search::level(self.how.setting);
         if self.told {
             self.how.resume = self.main.take().or(self.how.resume.take());
         }
@@ -1123,6 +1134,7 @@ impl Chat {
                         self.shut_locks();
                         self.sweep_soon = true;
                     }
+                    self.search_changed();
                 }
             }
             In::Page { id, said } => {
@@ -1234,7 +1246,14 @@ impl Chat {
         if let Some(w) = self.queue.pop_front_if(|w| is_compact(w)) {
             return self.compact(thread, w.id.unwrap_or_default());
         }
-        if self.queue.is_empty() || !self.skills_known() {
+        if self.queue.is_empty() {
+            return;
+        }
+        if !self.searches_right() {
+            self.restart = true;
+            return;
+        }
+        if !self.skills_known() {
             return;
         }
         let Some(w) = self.queue.pop_front() else {
@@ -1509,7 +1528,11 @@ impl Chat {
                     .as_array()
                     .and_then(|t| t.last())
                     .and_then(|t| t["id"].as_str());
-                if let Some(at) = self.how.at.take()
+                // A version that doesn't know such a copy would keep it in the user's list.
+                if self.how.aside && v["thread"]["ephemeral"] == false {
+                    return self.unknown_version("it keeps a temporary chat".into());
+                }
+                if let Some(at) = self.how.at.take().filter(|_| !self.how.aside)
                     && last != Some(at.as_str())
                 {
                     // Also an older Codex, that doesn't know the question and gives the whole chat.
@@ -1597,6 +1620,13 @@ impl Chat {
                 say["lastTurnId"] = at.clone().into();
             }
             self.told = true;
+        }
+        if self.how.aside {
+            say["ephemeral"] = true.into();
+            // Codex wants this for such a copy, so it doesn't say where the copy ends. Knowing more than asked harms nothing.
+            if self.how.resume.is_some() {
+                say["excludeTurns"] = true.into();
+            }
         }
         self.open_chat(say);
     }
@@ -1877,11 +1907,9 @@ impl Chat {
                 }
             }
             ("commandExecution" | "fileChange", true) => self.finished(item, i),
+            ("webSearch", done) => self.searched(thread, item, i, done),
             // Here Codex has no question of its own, so it runs from this moment.
-            (
-                "imageView" | "mcpToolCall" | "dynamicToolCall" | "webSearch" | "imageGeneration",
-                done,
-            ) => {
+            ("imageView" | "mcpToolCall" | "dynamicToolCall" | "imageGeneration", done) => {
                 let open = self.steps.get(item).filter(|o| o.allowed);
                 if open.is_none()
                     || self.ended.contains(turn) && open.is_some_and(|o| o.begun.is_none())
@@ -1993,6 +2021,10 @@ impl Chat {
         }
         if self.steps.contains_key(item) {
             return no("Savrion was already asked about this.");
+        }
+        // It could also reach the subagents of the chat that it's a copy of.
+        if self.how.aside && internal(name) && name != "update_plan" {
+            return no(crate::ASIDE);
         }
         if internal(name) {
             let _ = hook.answer.send("{}".into());
@@ -3354,7 +3386,7 @@ fn model(m: &Value) -> Option<Model> {
 
 #[path = "codex_servers.rs"]
 mod servers;
-pub(crate) use servers::try_servers;
+pub(crate) use servers::{sign_in_to, try_servers};
 
 #[path = "codex_helpers.rs"]
 mod helpers;
@@ -3364,6 +3396,8 @@ use helpers::stopped_helper;
 mod paged;
 #[path = "codex_resets.rs"]
 pub mod resets;
+#[path = "codex_search.rs"]
+mod search;
 #[path = "codex_told.rs"]
 mod told;
 use told::{Opening, crashed, is_compact, known_problem, signed_out};
@@ -3872,6 +3906,7 @@ mod tests {
                 real: false,
                 resume: None,
                 fork: false,
+                aside: false,
                 at: None,
                 plugs: Default::default(),
                 money: false,
@@ -3915,6 +3950,7 @@ mod tests {
             real: false,
             resume: Some("t".into()),
             fork: false,
+            aside: false,
             at: None,
             plugs: Default::default(),
             money: false,
@@ -3953,6 +3989,54 @@ mod tests {
         );
     }
 
+    /// A question on the side goes on in a copy that Codex doesn't keep, and nothing of the chat itself changes.
+    #[test]
+    fn a_copy_for_a_question_on_the_side_isnt_kept() {
+        let hooks = json!({ "data": [{ "hooks": [
+            { "source": "sessionFlags", "command": HOOK, "key": "k", "currentHash": "h" }
+        ] }] });
+        let opened = |kept: Option<bool>| {
+            let mut a = alone(Setting::AskMe);
+            let how = &mut a.chat.how;
+            (how.resume, how.fork, how.aside) = (Some("t".into()), true, true);
+            how.at = Some("turn".into());
+            a.chat.begin(&hooks);
+            let sent = std::iter::from_fn(|| a.to.try_recv().ok()).last().unwrap();
+            assert_eq!(sent["method"], "thread/fork");
+            let say = &sent["params"];
+            assert_eq!(
+                (&say["ephemeral"], &say["excludeTurns"], &say["lastTurnId"]),
+                (&json!(true), &json!(true), &json!("turn"))
+            );
+            let mut thread = json!({ "id": "copy" });
+            if let Some(kept) = kept {
+                thread["ephemeral"] = (!kept).into();
+            }
+            let answer = json!({ "id": sent["id"], "result": { "thread": thread } });
+            a.chat.line(&answer.to_string());
+            a.chat.over
+        };
+        assert_eq!(opened(Some(false)), None);
+        assert_eq!(opened(None), None);
+        // One that keeps it anyway would put every question in the user's list of chats.
+        assert!(opened(Some(true)).is_some());
+    }
+
+    #[test]
+    fn a_question_on_the_side_starts_no_subagents() {
+        let hears = |aside: bool, tool: &str| {
+            let mut a = alone(Setting::OnItsOwn);
+            a.chat.how.aside = aside;
+            let rx = a.hook("i", tool, json!({ "message": "look around" }));
+            rx.try_recv().unwrap()
+        };
+        assert_eq!(hears(false, "spawn_agent"), "{}");
+        assert_eq!(hears(true, "update_plan"), "{}");
+        for tool in ["spawn_agent", "multi_agent_v1spawn_agent", "send_message"] {
+            assert!(hears(true, tool).contains("deny"), "{tool}");
+        }
+    }
+
     /// A chat without a process, and everything that goes in and out.
     pub(super) struct Alone {
         pub(super) chat: Chat,
@@ -3974,6 +4058,7 @@ mod tests {
             real: false,
             resume: None,
             fork: false,
+            aside: false,
             at: None,
             plugs: Default::default(),
             money: false,
@@ -4342,6 +4427,7 @@ mod tests {
             real: false,
             resume: None,
             fork: false,
+            aside: false,
             at: None,
             plugs: Default::default(),
             money: false,

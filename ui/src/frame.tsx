@@ -4,6 +4,7 @@ import { AgentLogo, B, cx } from './kit/kit'
 import { Logo } from './logo'
 import { mine, sAny, shell, useSignal, withShell, world } from './store'
 import { keyOf, useSettings } from './theme'
+import { timeOf } from './times'
 import { part, piece } from './part'
 import { canBack, canForward, go, narrow, sToast, step, told, toggleSide, unsay, useCol, useUi, useView, waitingTasks } from './ui'
 
@@ -22,7 +23,6 @@ export function SideTop() {
   return <div className="side-t" data-tauri-drag-region>{right && hide}<Logo /><b data-tauri-drag-region>Savrion</b>{right ? <WindowButtons snap /> : <><Arrows />{hide}</>}</div>
 }
 
-const hm = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
 /// Full screen hides the clock of Windows, so there it stands in the title bar, if you want it. The window says when it
 /// is full screen: a maximised window with a hidden taskbar isn't.
 function Clock() {
@@ -35,7 +35,7 @@ function Clock() {
     if (clock === 'full') withShell((l) => { if (!gone) off = l.window.onFullScreen(setFull) })
     return () => { gone = true; clearInterval(t); off?.() }
   }, [clock])
-  return on ? <time className="clock" data-tauri-drag-region>{hm.format(new Date())}</time> : null
+  return on ? <time className="clock" data-tauri-drag-region>{timeOf(new Date())}</time> : null
 }
 /// The three dots of a window with one chat, and what a side by side chat has in its title.
 export const OwnMenu = part(() => import('./windows').then((m) => m.OwnMenu)), ColActs = part(() => import('./split').then((m) => m.ColActs))

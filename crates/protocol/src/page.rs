@@ -18,6 +18,8 @@ pub enum PageDo {
     Picture {},
     /// What the page wrote to the console about things that went wrong.
     Errors {},
+    /// Not the page: what the terminals of the user in this task show. The engine has them, so a window never gets this.
+    Terminal {},
 }
 
 /// How that went. Everything in it comes from the page, so it's data and never an instruction.

@@ -2,6 +2,6 @@
 .more-g > p { margin-top: var(--sp-2); font-size: var(--fs-3); line-height: var(--lh-3); color: var(--s); text-wrap: pretty }
 .more-g ul { display: grid; gap: var(--sp-1); margin: var(--sp-2) 0 0; padding: 0; list-style: none; font: var(--fw-1) var(--fs-2)/var(--lh-2) var(--mono) }
 .more-g li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; overflow-wrap: anywhere; user-select: text }
-.more-g li .i { flex: none; color: var(--d) }
+.more-g li .i { flex: none; color: var(--s) }
 [data-wait] { max-width: 620rem }
 [data-wait] small { color: var(--d); white-space: nowrap }

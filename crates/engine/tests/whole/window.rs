@@ -203,6 +203,10 @@ pub struct Window {
     /// All pieces of text, one after the other.
     pub written: String,
     pub replies: BTreeMap<u64, Result<Reply, Problem>>,
+    /// What came of each answer on the side, and what it did for that.
+    pub aside: BTreeMap<Id, (String, Vec<String>)>,
+    /// What the agent thinks the user says next, by task.
+    pub suggested: BTreeMap<Id, String>,
     /// What agents want to do with a page: which use, of which task, and what.
     pub pages: Vec<(Id, Id, PageDo)>,
 }
@@ -218,6 +222,8 @@ impl Window {
             projects: BTreeMap::new(),
             tasks: BTreeMap::new(),
             events: vec![],
+            suggested: BTreeMap::new(),
+            aside: BTreeMap::new(),
             agents: vec![],
             allowed: vec![],
             caps: vec![],
@@ -317,6 +323,12 @@ impl Window {
                 add,
                 ..
             } => self.written += &add,
+            Change::Aside { id, add, doing } => {
+                let one = self.aside.entry(id).or_default();
+                one.0 += &add;
+                one.1.extend(doing);
+            }
+            Change::Suggested { task, text } => drop(self.suggested.insert(task, text)),
             Change::Agents { agents } => self.agents = agents,
             Change::Git { problem } => self.no_git = problem,
             Change::Waits { waits } => self.waits = waits,
@@ -520,6 +532,7 @@ pub fn start_call(project: &Project, text: &str, setting: Setting) -> Call {
         works: Some(WorksIn::Copy),
         after_plan: None,
         send: None,
+        from: None,
         account: None,
     }
 }

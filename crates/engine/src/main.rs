@@ -7,12 +7,15 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod accounts;
+mod again;
 mod allow;
+mod aside;
 mod auto;
 mod awake;
 mod back;
 mod backup;
 mod branch;
+mod branches;
 mod bring;
 #[cfg(test)]
 mod busy;
@@ -23,6 +26,7 @@ mod clashes;
 mod commands;
 mod dir;
 mod engine;
+mod errand;
 mod files;
 mod find;
 mod format;
@@ -57,6 +61,7 @@ mod resets;
 mod rules;
 mod schedule_clock;
 mod setup;
+mod spot;
 mod stands;
 mod stop;
 mod subagents;
@@ -65,6 +70,7 @@ mod terms;
 mod time;
 mod tree;
 mod turns;
+mod updates;
 mod used;
 mod waits;
 

@@ -126,7 +126,8 @@ export const seen = {
 /// couldn't be saved, why, and how often it was tried. It stays in the chat until you send it again, edit it or remove it.
 /// `seq`: the last event of the chat when it was sent, and `queued` the messages that waited then, so that only a newer one
 /// counts as this one. `failed.unsure`: no answer came, because Savrion restarted. It may have arrived all the same.
-export type Mine = { key: string; text: string; files: string[]; at: string; waits: boolean; when?: When; seq?: number; queued?: string[]; failed?: { why: string; tries: number; last: string; unsure?: boolean } }
+/// `id`: the name it got in the queue.
+export type Mine = { key: string; id?: string; text: string; files: string[]; at: string; waits: boolean; when?: When; seq?: number; queued?: string[]; failed?: { why: string; tries: number; last: string; unsure?: boolean } }
 export class Chat {
   id: Id
   task: Id
@@ -140,6 +141,8 @@ export class Chat {
   view: { heights: Map<string, number>; top: number | null } = { heights: new Map(), top: null }
   open = new Map<string, boolean>()
   mine: Mine[] = []
+  /// What a message of yours is called in the list, by its id: from the moment you send it until long after it was read (queue.tsx).
+  keys = new Map<string, string>()
   private early: Event[] = []
 
   /// `helper`: only what this subagent did, read-only. The chat itself leaves out what subagents did: there can be many of them.
@@ -149,7 +152,9 @@ export class Chat {
   }
   private blank() {
     const agent = () => world.tasks.get(this.task)?.agent ?? 'claude'
-    return new Rows((s, m, e) => `${settingName[s as Setting] ?? s}${m ? ` with ${modelLabel(agent(), m, e as Effort | null)}` : ''}`, this.helper, (id) => world.projects.get(id)?.name)
+    const rows = new Rows((s, m, e) => `${settingName[s as Setting] ?? s}${m ? ` with ${modelLabel(agent(), m, e as Effort | null)}` : ''}`, this.helper, (id) => world.projects.get(id)?.name)
+    rows.keys = this.keys
+    return rows
   }
   private rebuild() {
     this.rows = this.blank()
@@ -213,8 +218,8 @@ export class Chat {
     for (const e of this.events) if (e.type === 'message.unsent') returned(e)
   }
   /// Shows your message before the engine has it. Gives what takes it away again.
-  show(text: string, files: string[], waits: boolean) {
-    const m: Mine = { key: 'p' + ++shownNow, text, files, at: new Date().toISOString(), waits, seq: this.state === 'ready' ? this.events.at(-1)?.seq ?? -1 : undefined, queued: world.tasks.get(this.task)?.queue.map((q) => q.id) }
+  show(text: string, files: string[], waits: boolean, when?: When) {
+    const m: Mine = { key: 'p' + ++shownNow, text, files, at: new Date().toISOString(), waits, when, seq: this.state === 'ready' ? this.events.at(-1)?.seq ?? -1 : undefined, queued: world.tasks.get(this.task)?.queue.map((q) => q.id) }
     this.mine = [...this.mine, m]; this.signal.fire()
     return () => { if (this.mine.includes(m)) { this.mine = this.mine.filter((x) => x !== m); this.signal.fire() } }
   }
@@ -243,9 +248,9 @@ export class Chat {
     if (this.state !== 'ready' || e.seq <= (this.events.at(-1)?.seq ?? -1)) return
     if (e.type === 'message.user') {
       // A message that couldn't be sent stays until you send it again: the same words sent later are another message.
-      const m = this.mine.find((x) => !x.failed && x.text === e.data.text)
-      // The same height, so that nothing moves when the real one takes its place.
-      if (m) { this.mine = this.mine.filter((x) => x !== m); const h = this.view.heights.get(m.key); if (h) this.view.heights.set('m:' + e.seq, h) }
+      const m = this.mine.find((x) => x.id === e.data.id) ?? this.mine.find((x) => !x.failed && !x.id && x.text === e.data.text)
+      // It keeps its name in the list, so the bubble you see stays the same one and nothing moves.
+      if (m) { this.mine = this.mine.filter((x) => x !== m); this.keys.set(e.data.id, m.key) }
     }
     this.events.push(e); this.rows.add(e); touched.add(this.signal)
     if (e.type === 'message.user' || e.type === 'message.unsent') this.settle()
@@ -337,6 +342,9 @@ function returned(e: Event) {
 /// Where dropped files go: the message box that is open.
 export const drop: { f?: (files: string[] | null, over: boolean) => void; /** One dropped folder, where a chat can work in it. True: it was taken. */ folder?: (path: string) => boolean; /** With chats next to each other: a file is held here, so that chat gets it. */ at?: (x: number, y: number) => void } = {}
 
+/// What the agent thinks you say next, by task. Only what it sent itself, and gone once something else happens in the chat.
+export const suggested = new Map<Id, string>()
+export const notSuggested = (task: Id) => { if (suggested.delete(task)) sTask(task).fire() }
 const touched = new Set<Signal>()
 let planned = false
 /// Drawn with the other changes of this frame.
@@ -364,7 +372,11 @@ function change(c: Change) {
       break
     }
     case 'task_gone': { const t = world.tasks.get(c.id); if (t) chats.delete(t.chat); world.tasks.delete(c.id); touched.add(sWorld); touched.add(sAny); touched.add(sTask(c.id)); break }
-    case 'event': written(c.event); chats.get(c.event.chat)?.add(c.event); for (const s of subChats.values()) if (s.id === c.event.chat) s.add(c.event); if (c.event.type === 'step.done') onMoment.step?.()
+    case 'suggested': suggested.set(c.task, c.text); keep.set('suggested', true); touched.add(sTask(c.task)); break
+    case 'event': if (['message.user', 'turn.started', 'chat.back'].includes(c.event.type) && suggested.delete(c.event.task)) touched.add(sTask(c.event.task))
+      // What was used is no news. A question on the side adds it to a chat where nothing else changed.
+      if (c.event.type === 'usage' && seen.has(c.event.task, c.event.seq - 1)) seen.set(c.event.task, c.event.seq)
+      written(c.event); chats.get(c.event.chat)?.add(c.event); for (const s of subChats.values()) if (s.id === c.event.chat) s.add(c.event); if (c.event.type === 'step.done') onMoment.step?.()
       if (c.event.type === 'message.unsent') returned(c.event)
       break
     case 'delta': {
@@ -385,7 +397,7 @@ function change(c: Change) {
     case 'auto_gone': autos.delete(c.id); touched.add(sAutos); break
     case 'term': terms.set(c.term.id, c.term); touched.add(sTerms); break
     case 'term_gone': terms.delete(c.id); touched.add(sTerms); for (const f of hears) f(c); break
-    case 'tree': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'subagent': case 'old_left': for (const f of hears) f(c); break
+    case 'tree': case 'term_output': case 'github': case 'github_signin': case 'agent_signin': case 'plug_signin': case 'subagent': case 'old_left': case 'aside': for (const f of hears) f(c); break
     case 'cloning': cloning.set(c.id, { phase: c.phase, percent: c.percent }); touched.add(sCloning); break
     // Undo of an answer can put a file back without changing the lines or the state of the task.
     case 'task_files': pushed.set(c.task, { files: c.files, state: c.state, n: (pushed.get(c.task)?.n ?? 0) + 1 }); touched.add(sFiles); break
@@ -402,7 +414,7 @@ export function receive(p: Push) {
   } else if (p.t === 'changes') { for (const c of p.changes) change(c); plan() }
   else if (p.t === 'snapshot') {
     // Also after the engine started again. Then every chat is read again.
-    fill(p.snapshot); world.ready = true; writing.clear()
+    fill(p.snapshot); world.ready = true; writing.clear(); suggested.clear()
     skills = p.snapshot.skills ?? []; allowed.list = p.snapshot.allowed ?? []; touched.add(sAllowed); caps.list = p.snapshot.caps ?? []; touched.add(sCaps)
     autos.clear(); for (const a of p.snapshot.autos ?? []) autos.set(a.id, a)
     touched.add(sAutos); terms.clear(); for (const t of p.snapshot.terms ?? []) terms.set(t.id, t)

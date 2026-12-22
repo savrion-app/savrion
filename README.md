@@ -27,10 +27,14 @@ Run Claude Code, Codex and about 35 other agents side by side in one calm app. G
 ## New in 0.1.1: a calmer look
 
 - **A quieter message box.** Model, effort and permission sit in one button. The agent’s logo shows next to the model and on its replies, so you always see who is answering.
+- **New icons, clearer themes.** The icons are bolder and rounder. The theme picker in **Settings → Appearance** is clearer, and the light theme is redesigned.
 - **Start by typing.** No setup screen. If your agent still needs installing or a sign-in, one line on the message box says so, with one button. A message you send before it’s ready shows as a chat straight away and goes as soon as the agent is ready.
-- **Light mode.** Light and dark follow your system by default. Pick one in **Settings → Appearance**.
-- **See when you’ll run out.** **Settings → Usage** draws a graph of your usage window: when you’ll run out at this pace, and when a second account takes over.
-- **Settings in one column**, calmer side panels, a page for each plugin and smoother motion.
+- **Waiting messages stay in the chat.** What you send while an agent works stands at the end of the chat as a bubble. Edit it, send it now or cancel it.
+- **Pictures and files in answers.** Pictures from an agent show in the chat. Documents, sheets, sound and video it makes get **Open** and **Save as** under the answer.
+- **See when you’ll run out.** A small ring beside Send shows how full the chat’s memory is. **Settings → Usage** draws where your plan goes at this pace, and lets you use a saved Codex limit reset.
+- **Seven more agents supported** on Windows and Linux, and a first preview for Mac and Linux.
+
+[Everything that’s new](docs/RELEASE-NOTES-0.1.1.md)
 
 ## What it does
 
@@ -47,9 +51,11 @@ Say a customer gets charged twice. Ask Claude Code to fix the payment flow while
 
 | Agent | Support |
 | --- | --- |
-| **Claude Code** | Full |
-| **Codex CLI** | Full |
-| OpenCode, Aider and 35+ others through the [Agent Client Protocol](https://agentclientprotocol.com) | Experimental: Savrion finds and connects them, but they were only tried with a simulated agent, never with a real model |
+| **Claude Code**, **Codex CLI** | Built in |
+| **OpenCode**, **Goose**, **Qwen Code**, **Kimi Code**, **Mistral Vibe**, **Cline**, **Aider** | Supported on Windows and Linux |
+| 29 more, such as Gemini CLI, Copilot CLI and Cursor CLI, and any agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com) | Experimental: Savrion finds and connects them, but they haven’t passed our tests on both Windows and Linux |
+
+We ran the seven supported agents for real on GitHub’s Windows and Linux machines, with a small local model. We haven’t tried them with each maker’s own models or paid plans. Aider changes files without asking first.
 
 Install the agents you want separately. [Setup steps per agent](docs/guide/agents.md).
 
@@ -75,7 +81,7 @@ The installer has no Windows publisher signature yet, so SmartScreen may say **W
 
 ### Mac (preview)
 
-Savrion for Mac is ad-hoc signed and not notarized by Apple, so macOS doesn’t open it with a plain double-click the first time. Pick one way:
+Savrion for Mac has no Apple developer signature (it’s ad-hoc signed) and isn’t notarized, so macOS doesn’t open it with a plain double-click the first time. Pick one way:
 
 **Terminal.** This downloads the app for your Mac, checks its SHA-256 and code signature, copies it into Applications and removes the download warning from Savrion only. It doesn’t use `sudo` or change system settings.
 
@@ -130,8 +136,9 @@ Savrion checks GitHub once a day for a new version, signed with an offline key. 
 
 ## Good to know
 
-- Measured on one Windows PC with a simulated agent: 0.1.1 uses about **208 MB** of memory at idle, and its test build’s installer was **9.76 MB**. With 5,000 chats, the first start went from **24.7 s to 4.7 s**. A 0.1.1 start time isn’t published yet: in 0.1.0, Savrion was ready to type in a median of **1.38 s**. [How we measured](docs/guide/performance.md).
-- The built-in browser tab works on Windows only.
+- The Windows installer is about **10 MB**. An earlier 0.1.1 test build used about **208 MB** of memory at idle, on one Windows PC with a simulated agent. We haven’t published a start time for 0.1.1 yet. [How we measured](docs/guide/performance.md).
+- Many chats? The first start after updating from 0.1.0 makes a backup and can take a while. [How long it took with 5,000 chats](docs/guide/what-changed.md#starting-with-many-chats).
+- The built-in browser tab and notification sounds work on Windows only.
 - HEIC photos need converting to JPEG or PNG.
 - Everything we haven’t verified yet is listed in [Known limitations](docs/GAPS.md).
 
@@ -159,5 +166,7 @@ if ($env:SAVRION_DATA) { .\target\release\savrion.exe }
 Keep `savrion-engine.exe` beside the app. A separate data folder still gives agents access to any projects you choose. Use a spare project.
 
 Mac and Linux builds: see [packaging/mac](packaging/mac/README.md) and [packaging/linux](packaging/linux/README.md).
+
+Savrion is made by Dan ([Dandr1s](https://github.com/Dandr1s)). It’s an independent project, not made or endorsed by the makers of the agents it runs.
 
 [Contributing](CONTRIBUTING.md) · [Apache 2.0 license](LICENSE)

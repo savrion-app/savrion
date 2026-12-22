@@ -6,7 +6,7 @@ import { until, wait, withEdge } from './edge.mjs'
 await withEdge(async (p) => {
   const J = JSON.stringify
   const there = (s, what = s) => until(p, `!!document.querySelector(${J(s)})`, what)
-  const task = async (title) => { await p.run(`document.querySelector('.nav.task[title^=${J(title)}]').click()`); await there(`.nav.task.on[title^=${J(title)}]`, title) }
+  const task = async (title) => { await p.run(`document.querySelector('.nav.task[title^=${J(title)}]').click()`); await until(p, `document.querySelector('.title-l h1')?.innerText.startsWith(${J(title)})`, title) }
   const search = async () => { await p.key('k', { ctrl: true }); await until(p, () => document.activeElement?.matches('.find-h input'), 'search') }
   const groups = () => p.run(() => [...document.querySelectorAll('.find-l [role=group]')].map((g) => g.getAttribute('aria-label')))
   const on = () => p.run(() => document.querySelector('.hit.on')?.innerText.replace(/\s+/g, ' ').trim())

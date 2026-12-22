@@ -80,6 +80,11 @@ fn revision(e: &Engine, t: &Task, x: &Extra, nonce: &str) -> Result<String, Prob
         None => serde_json::json!(t.model),
         Some(helper) => serde_json::json!([t.model, helper]),
     };
+    // The same for a task that begins at the usual branch.
+    let works = match &t.from {
+        None => serde_json::json!(t.works),
+        Some(from) => serde_json::json!([t.works, from]),
+    };
     let folder = if t.works == WorksIn::Alone {
         None
     } else {
@@ -101,7 +106,7 @@ fn revision(e: &Engine, t: &Task, x: &Extra, nonce: &str) -> Result<String, Prob
         (
             &t.project,
             folder,
-            t.works,
+            works,
             t.agent,
             &t.account,
             models,

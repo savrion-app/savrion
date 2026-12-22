@@ -50,6 +50,8 @@ pub struct Chat {
     /// Programs that ran before the first step was allowed, such as plugin servers. Stop leaves them alone.
     keep: Option<Vec<u32>>,
     setting: Setting,
+    /// A copy for a question on the side: it starts nothing.
+    aside: bool,
     page: Page,
     /// What the page tool may do now, by the number of its step.
     page_yes: HashMap<String, Value>,
@@ -117,6 +119,8 @@ pub struct Chat {
     leave: Option<Leave>,
     /// Claude's own list of what it does. It tells one change at a time.
     pub todos: old::Tasks,
+    /// It works on another computer, in this folder. Nothing of its steps is looked up on this one.
+    pub there: Option<String>,
 }
 
 struct Shell {
@@ -205,6 +209,9 @@ const INTERNAL: [&str; 14] = [
     "SubagentHandback",
 ];
 
+/// What of that a question on the side needs.
+const QUIET: [&str; 2] = ["TodoWrite", "ToolSearch"];
+
 fn internal(name: &str, input: &Value) -> bool {
     // A helper is only a second conversation: each of its steps asks by itself. With anything else, such as its own
     // worktree, another folder or another computer, it does more than that, so then it asks.
@@ -258,6 +265,7 @@ impl Chat {
             job,
             keep: None,
             setting: how.setting,
+            aside: how.aside,
             page: Page::new(how.plugs.page.clone()),
             page_yes: HashMap::new(),
             ready: false,
@@ -300,6 +308,7 @@ impl Chat {
             going: vec![],
             leave: None,
             todos: Default::default(),
+            there: None,
             needs_credit: false,
         };
         // The time is in seconds. After it Claude refuses the step by itself, so a long one is only for comfort.
@@ -425,7 +434,10 @@ impl Chat {
 
     fn send(&mut self, id: Id, text: String, files: Vec<PathBuf>, when: When) {
         let mut content = vec![json!({ "type": "text", "text": text })];
-        content.extend(files.iter().flat_map(|f| attached(f)));
+        content.extend(files.iter().flat_map(|f| match self.there {
+            Some(_) => crate::claude::there::attached(f),
+            None => attached(f),
+        }));
         let message = json!({
             "type": "user", "uuid": uuid(), "session_id": "", "parent_tool_use_id": null, "priority": "next",
             "message": { "role": "user", "content": content },
@@ -732,6 +744,13 @@ impl Chat {
             "command_lifecycle" if v["state"] == "started" => self.read(text(&v["command_uuid"])),
             "rate_limit_event" => self.limit(&v["rate_limit_info"]),
             "system" => self.system(v),
+            // It comes after the turn that it's about. While something else goes on already, it's too late.
+            "prompt_suggestion" if !self.busy && self.stop.is_none() => {
+                let guess = text(&v["suggestion"]).trim();
+                if !guess.is_empty() {
+                    self.emit(Out::Suggests { text: guess.into() });
+                }
+            }
             "command_lifecycle" | "tool_progress" | "tool_use_summary" | "keep_alive"
             | "auth_status" | "prompt_suggestion" | "active_goal" | "conversation_reset" => {}
             _ => self.body(None, Body::Unknown { raw: v }),
@@ -1337,6 +1356,10 @@ impl Chat {
                 self.question(request, tool, name, input)
             };
         }
+        // Subagents of it would only read as well, but they use the plan of the user, and nobody waits for them.
+        if self.aside && internal(name, input) && !QUIET.contains(&name) {
+            return self.refuse(request, hook, crate::ASIDE);
+        }
         if internal(name, input) || self.own_plan_file(name, input) {
             return self.pass(request, tool, input.clone(), hook);
         }
@@ -1354,9 +1377,12 @@ impl Chat {
             return;
         };
         // Looked at again, because a file or a link can change while somebody thinks about the answer.
-        let (step, place) = match self.page.is_on() && page::is_it(name) {
-            true => self.page.step(open.id.clone(), input),
-            false => translate(open.id.clone(), name, input, &self.root, &open.cwd),
+        let (step, place) = match (&self.there, self.page.is_on() && page::is_it(name)) {
+            (Some(folder), _) => {
+                crate::there::step(open.id.clone(), name, input, folder, &open.cwd)
+            }
+            (None, true) => self.page.step(open.id.clone(), input),
+            (None, false) => translate(open.id.clone(), name, input, &self.root, &open.cwd),
         };
         let before = open.step.replace(step.clone());
         let was = std::mem::replace(&mut open.place, place);
@@ -1902,6 +1928,15 @@ pub(crate) fn attached(file: &Path) -> Vec<Value> {
             "The user added the file {name}. Read it if you need it."
         ))],
     }
+}
+
+/// A picture as Claude takes it. None: it isn't one, or it's too large.
+pub(crate) fn picture_block(file: &Path) -> Option<Value> {
+    let fits = std::fs::metadata(file).is_ok_and(|m| m.is_file() && m.len() <= MAX_PICTURE);
+    let bytes = fits.then(|| std::fs::read(file).ok()).flatten()?;
+    let kind = picture(&bytes)?;
+    let data = json!({ "type": "base64", "media_type": kind, "data": base64(&bytes) });
+    Some(json!({ "type": "image", "source": data }))
 }
 
 fn picture(b: &[u8]) -> Option<&'static str> {

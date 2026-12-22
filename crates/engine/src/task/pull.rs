@@ -63,7 +63,7 @@ impl Worker {
         if self.extra.start.is_empty() {
             return Err(problem("This task has no files yet.", None));
         }
-        self.e.hub.project(&self.task.project).ok_or_else(gone)
+        self.e.project_of(&self.task).ok_or_else(gone)
     }
 
     pub(super) fn sent_up(&mut self, to: Asker, sent: Result<Sent, Problem>) {

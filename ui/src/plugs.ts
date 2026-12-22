@@ -1,4 +1,4 @@
-import type { AgentKind, Plug, PlugKind, PlugOf } from './types'
+import type { AgentKind, Plug, PlugKind, PlugOf, PlugSeen } from './types'
 import { shownName } from './shown'
 
 /// What the Plugins screen makes of the engine's list, without drawing anything. Names and texts come from files of others.
@@ -16,7 +16,7 @@ export const isOn = (p: Plug) => p.here ?? p.everywhere
 export const fromOf = (o: PlugOf) => ({ you: 'Yours', project: 'From this project', plugin: `From the plugin ${o.from.is === 'plugin' ? shownName(o.from.name) : ''}`, account: 'From your Claude account', savrion: 'Added in Savrion', written: `Added here, kept in ${nameOf(o.agent)}` })[o.from.is]
 /// The same, short, for a row.
 export const shortFrom = (o: PlugOf) => ({ you: 'Yours', project: 'This project', plugin: o.from.is === 'plugin' ? shownName(o.from.name) : '', account: 'Claude account', savrion: 'Added in Savrion', written: 'Added in Savrion' })[o.from.is]
-export const words = { works: 'Works', sign_in: 'Needs a sign-in', failed: 'Doesn’t work' }
+export const words = { works: 'Works', sign_in: 'Not connected', failed: 'Doesn’t work' }
 /// The worst of what its agents said. Works in one and not in the other is not "Works".
 const worst = (l: PlugOf[]) => { const s = l.flatMap((o) => (o.seen ? [o.seen.state] : [])); return s.find((x) => x.is === 'failed') ?? s.find((x) => x.is === 'sign_in') ?? s[0] }
 export const seenOf = (p: Plug) => worst(live(p))
@@ -54,6 +54,8 @@ export function merge(plugs: Plug[]): Item[] {
   return [...all.values()]
 }
 export const agentsOf = (it: Item) => [...new Set(it.parts.flatMap((p) => p.of.map((o) => o.agent)))]
+/// Brought by a project, and not one that you added yourself and that changed.
+export const ofProject = (it: Item) => it.parts.some((p) => p.of.some((o) => o.brought && o.from.is === 'project'))
 /// The parts with a switch that counts.
 export const switchable = (it: Item) => it.parts.filter((p) => free(p).length > 0)
 export const itemOn = (it: Item) => { const s = switchable(it); return s.length ? s.some(isOn) : it.parts.some((p) => live(p).length > 0) }
@@ -78,15 +80,41 @@ export function forAgent(it: Item, a: AgentKind): { on: boolean; why: string; pa
 /// The few words on the right of a row. Empty when there is nothing to say beyond the switch.
 export function stateOf(it: Item): { t: string; sign?: 'ready' | 'fail' | 'warn' } {
   const is = issue(it)
-  if (is) return { t: words[is], sign: is === 'failed' ? 'fail' : 'warn' }
+  if (is) return { t: issueWord(it, is), sign: is === 'failed' ? 'fail' : 'warn' }
   if (!switchable(it).length) return { t: noSwitch(it.parts[0]) }
   if (!itemOn(it)) return { t: 'Off' }
   const ag = agentsOf(it), on = ag.filter((a) => forAgent(it, a).on)
   if (ag.length > 1 && on.length < ag.length) return { t: `Only in ${both(on)}` }
   const s = seen(it)
-  if (s) return { t: words[s.is], sign: s.is === 'works' ? 'ready' : s.is === 'failed' ? 'fail' : 'warn' }
+  if (s) return { t: s.is === 'works' && signedIn(it).length ? 'Connected' : words[s.is], sign: s.is === 'works' ? 'ready' : s.is === 'failed' ? 'fail' : 'warn' }
   return it.kind === 'server' ? { t: 'Not checked yet' } : { t: '' }
 }
+
+// ---------- signing in
+
+const onlineOf = (o: PlugOf) => /^https?:/.test(o.runs ?? '')
+/// The agents that Savrion can sign in to this one. Not for what comes from the Claude account or a project: that isn't ours to start.
+export const signable = (it: Item) => (it.kind === 'server' ? it.parts.flatMap((p) => live(p).filter((o) => onlineOf(o) && o.from.is !== 'account' && o.from.is !== 'project').map((o) => ({ id: p.id, agent: o.agent, o }))) : [])
+export const toSign = (it: Item) => signable(it).filter((x) => x.o.seen?.state.is === 'sign_in')
+export const signedIn = (it: Item) => signable(it).filter((x) => x.o.seen?.state.is === 'works' && x.o.seen.sign === 'in')
+/// The state of one agent there, in two words.
+export const seenWord = (s: PlugSeen) => (s.state.is === 'works' ? (s.sign === 'in' ? 'Connected' : words.works) : s.state.is === 'failed' ? words.failed : s.sign === 'expired' ? 'Sign-in expired' : s.sign === 'refused' ? 'Access refused' : words.sign_in)
+/// The same for the whole row: what you have to do something about counts most.
+export function issueWord(it: Item, is: 'failed' | 'sign_in') {
+  if (is === 'failed') return words.failed
+  const l = it.parts.flatMap(live).flatMap((o) => (o.seen?.state.is === 'sign_in' ? [o.seen] : []))
+  return seenWord(l.find((s) => s.sign === 'refused') ?? l.find((s) => s.sign === 'expired') ?? l[0])
+}
+/// What helps, and what the button says.
+export const signHelp: Record<string, { t: string; do: string }> = {
+  'Not connected': { t: 'You sign in once, in your own browser', do: 'Connect' },
+  'Sign-in expired': { t: 'It wants you to sign in again', do: 'Sign in again' },
+  'Access refused': { t: 'It ended with a no in the browser. Nothing is connected', do: 'Try again' },
+}
+/// A service of the catalogue, for the window that adds it.
+export type Known = { name: string; maker: string; by: string; about: string; licence: string | null; source: string; docs?: string; checked?: string; changes?: boolean; sees?: string; signin?: 'browser' | 'none' | 'key'; agents?: AgentKind[]; needs?: string; add: { text: string; names?: string[] } }
+/// The name an agent knows it by: "Cal.com" is cal-com.
+export const nameFor = (k: Known) => k.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 // ---------- finding
 
@@ -95,12 +123,14 @@ export const hay = (it: Item) => [it.name, it.about, kindWord[it.kind][0], ...so
 export const fits = (it: Item, q: string) => !q || hay(it).includes(q.toLowerCase())
 /// Text that could be added with Add from a link: an address, or a command that starts a tool server.
 export const linkish = (q: string) => /^https?:\/\/\S+$/.test(q.trim()) || /^(npx|uvx|node|docker|claude mcp add|codex mcp add) \S/.test(q.trim())
+/// Text that points at a skill and not at an MCP server: a page on GitHub or skills.sh, a SKILL.md, or the line that such a page gives.
+export const skillLink = (q: string) => { const t = q.trim(); return /^https:\/\/((www\.)?github\.com|raw\.githubusercontent\.com|(www\.)?skills\.sh)\/\S+$/i.test(t) || /^https?:\/\/\S+\/SKILL\.md([?#]\S*)?$/.test(t) || /^(\$ )?\S+ (-\S+ )*skills(@\S+)? add \S/.test(t) || /^[\w-]+\/[\w.-]+$/.test(t) }
 
 // ---------- the page of one
 
 /// What the engine doesn't send yet. Each part is shown only when it is known.
 export type Does = { kind: 'skill' | 'command' | 'server' | 'hook' | 'agent'; name: string; about: string }
-export type More = { version?: string; maker?: string; from?: string; does?: Does[]; tools?: string[] }
+export type More = { version?: string; maker?: string; from?: string; does?: Does[]; tools?: string[]; licence?: string; /** Its page on the internet. */ page?: string; /** Changed since it was added here. */ yours?: boolean; /** Gets the newer version of the catalogue. */ update?: () => void }
 export const doesWord: Record<Does['kind'], string> = { skill: 'Skill', command: 'Command', server: 'MCP server', hook: 'Hook', agent: 'Subagent' }
 /// Where it is set up, for the page: "Your settings of Claude Code and Codex".
 export function setUpIn(it: Item): string[] {

@@ -6,12 +6,13 @@ import type { Choice } from './composer'
 import { Pic, type Picture } from './colour'
 import type { IconName } from './kit/icons'
 import { B, base, clock, count, cx, dir, Dialog, fileIcon, Icon, Menu, type MenuItem, usePop } from './kit/kit'
+import { TimeInput } from './timeinput'
 import { endOf, inside, mention, plain, type Typed } from './mention'
 import { Numbers } from './numbers'
 import { shownName } from './shown'
 import { tell } from './ask'
 import { openFeedback, repo } from './feedback-open'
-import { branch } from './goopen'
+import { aside, branch, canAside } from './goopen'
 import { copy } from './md'
 import { openSearch } from './nav'
 import { allPinned, archive, pin } from './putaway'
@@ -196,7 +197,7 @@ function given(at: Typed, host: Host, end: number): Line[] {
   ]
 }
 /// The menu that is there for it, with the folders you used before. In a narrow window it isn't, and then Windows asks.
-function chooseFolder(t?: Task) { const b = [...document.querySelectorAll<HTMLElement>('[data-folder]')].find((b) => b.offsetParent); if (b) setTimeout(() => b.click()); else if (t) giveAny(t) }
+function chooseFolder(t?: Task) { const b = [...document.querySelectorAll<HTMLElement>('[data-folder]')].find((b) => b.offsetParent); if (b) setTimeout(() => b.click()); else if (t && !t.spot) giveAny(t) }
 /// Nothing to see in the first moment. A quick Enter then never sends half a name.
 export function Quiet({ keys, shut }: Pick<Part, 'keys' | 'shut'>) {
   useLayer(shut, true, true)
@@ -289,7 +290,7 @@ const known = (host: Host) => skills.find((l) => l.project === host.project && l
 /// The agent's commands that Savrion does itself are left out: its own item does the same, and stands where you know it.
 const OWN = new Set(['compact', 'model', 'effort', 'fast', 'clear', 'new', 'reset', 'context', 'permissions', 'approvals', 'plan', 'diff', 'mention', 'status',
   // What `does` has. Not `schedule`: Claude's own starts work in the cloud, which an automation doesn't.
-  'rename', 'fork', 'branch', 'copy', 'agents', 'tasks', 'resume', 'continue', 'mcp', 'plugins', 'plugin', 'skills', 'usage', 'cost', 'stats', 'config', 'settings', 'theme', 'keybindings', 'import', 'login', 'logout', 'feedback', 'bug'])
+  'rename', 'fork', 'branch', 'btw', 'side', 'copy', 'agents', 'tasks', 'resume', 'continue', 'mcp', 'plugins', 'plugin', 'skills', 'usage', 'cost', 'stats', 'config', 'settings', 'theme', 'keybindings', 'import', 'login', 'logout', 'feedback', 'bug'])
 const agentCommands = (host: Host) => known(host).filter((s) => s.name.startsWith('/') && !OWN.has(s.name.slice(1).toLowerCase()))
 const PROGRAMS = 'A program that goes on after the answer is above the message box, with Stop', BEGUN = 'This works in a chat that has an answer'
 /// What Savrion does itself, by the names that Claude Code and Codex have for it. Only there once you type such a name at the
@@ -307,6 +308,7 @@ function does(t: Task | undefined, words: string): Does[] {
       ...(t.put.archived ? [] : [{ id: 'does archive', names: ['archive'], t: stops ? 'Stop and archive' : 'Archive', s: 'Its chat and code stay', icon: 'folder' as const, do: () => void archive([t]) }]),
       { id: 'does delete', names: ['delete'], t: deleteWord([t]), s: 'Delete this chat', icon: 'note' as const, do: () => remove([t]) },
       ...(t.seq > 0 && t.state !== 'merging' ? [{ id: 'does fork', names: ['fork', 'branch'], t: 'Continue in a new chat', s: 'This one stays as it is', icon: 'chat' as const, do: () => void branch(t, null) }] : []),
+      ...(canAside(t) && t.state !== 'merging' ? [{ id: 'does aside', names: ['btw', 'side'], t: 'Ask on the side', s: words ? `“${short(words)}”` : 'The chat goes on and doesn’t hear of it', icon: 'chat' as const, do: () => aside(t, words) }] : []),
       ...(answer ? [{ id: 'does copy', names: ['copy'], t: 'Copy the last answer', s: 'To paste it somewhere else', icon: 'note' as const, do: () => copy(answer) }] : []),
       { id: 'does pin', names: ['pin'], t: allPinned([t]) ? 'Unpin' : 'Pin', s: allPinned([t]) ? 'Not on top anymore' : 'Keep this chat on top', icon: 'plus' as const, do: () => void pin([t]) },
       { id: 'does subs', names: ['agents', 'subagents', 'tasks'], t: 'Subagents', s: 'What works along in this chat', icon: 'memory' as const, do: () => { go({ at: 'chat', task: t.id }); showSubs(t.id) } },
@@ -322,7 +324,7 @@ function does(t: Task | undefined, words: string): Does[] {
     page('login logout', 'agents', 'Agents', 'Sign in or out', 'shield'),
     ...(repo ? [{ id: 'does feedback', names: ['feedback', 'bug'], t: 'Send feedback', s: 'About Savrion', icon: 'chat' as const, do: openFeedback }] : []),
   ]
-  return words ? all.filter((d) => d.names[0] === 'rename') : all
+  return words ? all.filter((d) => d.names[0] === 'rename' || d.names[0] === 'btw') : all
 }
 /// The same text as Copy under the last answer.
 function lastAnswer(t: Task) {
@@ -330,7 +332,7 @@ function lastAnswer(t: Task) {
   return l.slice(from + 1, Math.max(0, i)).flatMap((x) => (x.k === 'say' ? [x.text] : [])).join('\n\n')
 }
 /// Codex's commands that only its own apps have. Through the app-server they would reach the model as plain words.
-const CODEX_ONLY = new Set('presets daybreak ide vim setup-default-sandbox experimental memories hooks app voice persistent dot side btw export raw tui daemon rc remote warnings debug-config title statusline pets quit exit personality'.split(' '))
+const CODEX_ONLY = new Set('presets daybreak ide vim setup-default-sandbox experimental memories hooks app voice persistent dot export raw tui daemon rc remote warnings debug-config title statusline pets quit exit personality'.split(' '))
 /// Codex's commands whose work goes another way in Savrion: where to find it.
 const CODEX_ELSE: Record<string, string> = {
   approve: 'Codex asks you in the chat, with Allow and Decline', init: 'Ask for it in your own words, such as: write an AGENTS.md for this project', recap: 'Ask for it in your own words, such as: sum up what we did',
@@ -391,7 +393,7 @@ export function HoldMenu({ host, close }: { host: Host; close: () => void }) {
     ...(morning ? [{ t: morning.getDate() === new Date().getDate() ? 'This morning' : 'Tomorrow morning', r: localTime(morning), icon: 'sun' as const, do: () => put(morning) }] : []),
     ...(host.hold ? [null, { t: 'Don’t wait', icon: 'x' as const, do: () => host.setHold(null) }] : []),
   ]
-  return <Menu className="pmt-hold" label="Send later" close={close} items={items} foot={<form className="pmt-at" onSubmit={(e) => { e.preventDefault(); if (own) put(nextLocal(own)) }}><label>At<input type="time" value={own} onChange={(e) => setOwn(e.target.value)} /></label><B k="gho" h={26} off={!own} onClick={() => put(nextLocal(own))}>Wait</B></form>} />
+  return <Menu className="pmt-hold" label="Send later" close={close} items={items} foot={<form className="pmt-at" onSubmit={(e) => { e.preventDefault(); if (own) put(nextLocal(own)) }}><label>At<TimeInput value={own} set={setOwn} /></label><B k="gho" h={26} off={!own} onClick={() => put(nextLocal(own))}>Wait</B></form>} />
 }
 /// Above your message: it doesn't go now.
 export function Waits({ hold, clear }: { hold: Hold; clear: () => void }) {

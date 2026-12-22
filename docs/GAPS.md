@@ -6,7 +6,7 @@ On one busy Windows PC, opening a chat file took about 2 ms each, and the first 
 
 Soak test of the engine with the pretend agent, 21 December 2026: open chat files stay at 64 at most, and `engine.stop` ends the process in under a second (was about 40 s after 150 deleted tasks). Memory still grows while it runs, about 50 KB per deleted task (was about 120 KB), and is back after a restart: what still holds it is not found yet. `task.delete` replies within about 1 s on average, but can wait up to about 6 s behind a Git job of the same task that already runs.
 
-The private Windows build missed the startup and switching goals on a test PC. See [measurements for small and large chat histories](guide/what-changed.md#how-fast-does-it-open). The installer verification workflow still needs a hosted run. Native macOS and Linux trials remain unverified.
+The private Windows build missed the startup and switching goals on a test PC. See [measurements for small and large chat histories](guide/what-changed.md#starting-with-many-chats). The installer verification workflow still needs a hosted run. Native macOS and Linux trials remain unverified.
 
 One screen-size run reported overlapping subagent rows in the chat at 1280 × 720 with 200% text. Six repeat runs with enlarged text and another full check of that screen passed. The cause remains unknown.
 
@@ -18,7 +18,7 @@ Draft recovery tests simulate overlapping additions, edits and removals, failed 
 
 Hosted Linux and macOS checks passed on `daad340`. The built-in browser and automatic updates still require Windows. Desktop use and installation on Mac and Linux remain unverified. Offline Linux tests check the X11 and Wayland trial scripts with simulated inputs. Both still need a disconnected Linux test machine. Linux package tests cover temporary inputs, including the three workspace licence fallbacks. Check the full notice file with the real Linux dependency graph before distribution. The picture bridge has synthetic coverage on Windows, Linux and Mac. Test real image drops, pastes and restored previews after reopening the app on WebKit. The Mac dependency collector has synthetic coverage. Review the real per-architecture output and the upstream objc2 Apple SDK warning before distribution.
 
-Notifications on Linux go through the desktop's notification service on D-Bus (`org.freedesktop.Notifications`), on Mac through the notification centre. Both have Allow and Decline where Windows has them, and a click opens the task. A button answers only the question it was shown with, once: tests on every system cover the words, the buttons, a question that was replaced at the moment of the click, a second click and a question that was taken back (`news::tests`). Nothing was shown on a real Linux desktop or Mac yet. Untested: GNOME, KDE and other services showing the buttons, a click on Wayland bringing the window forward (GNOME may only say that Savrion is ready), and whether macOS lets an ad-hoc signed bundle notify at all. When it doesn't, or the user says no, or there is no service, the old plain notification (`notify-send`, `osascript`) comes instead, without buttons. Notification sounds stay Windows-only.
+Notifications on Linux go through the desktop's notification service on D-Bus (`org.freedesktop.Notifications`), on Mac through the notification centre. Both have Allow and Decline where Windows has them, and a click opens the task. A button answers only the question it was shown with, once: tests on every system cover the words, the buttons, a question that was replaced at the moment of the click, a second click and a question that was taken back (`news::tests`). Nothing was shown on a real Linux desktop or Mac yet. Untested: GNOME, KDE and other services showing the buttons, a click on Wayland bringing the window forward (GNOME may only say that Savrion is ready), and whether macOS lets an ad-hoc signed bundle notify at all. When it doesn't, or there is no service, the old plain notification (`notify-send`, `osascript`) comes instead, without buttons. When the user says no on a Mac, or didn't answer yet, nothing shows (`news::Asked`); which error and status macOS gives after a no and to an ad-hoc signed bundle is from its documentation, not seen on a Mac. Notification sounds stay Windows-only.
 
 A .deb copy installs a new .deb after a click on Restart and the computer's password (docs/RELEASE.md). The part that runs as root checks the signature itself and installs its own copy of the file. That check, the detection and the command have tests on every system. The real flow (password window, apt-get, opening again) was not run on a Linux desktop. The first update that can use it is the one after 0.1.1, and only when `linux-x64-deb.txt` is signed with `sign-all`: without that list a .deb copy doesn't hear of a new version.
 
@@ -58,7 +58,8 @@ See [what changed since the Windows beta](guide/what-changed.md) for the steps t
 
 ## Waiting for Codex
 1. Tests with Codex 0.144.4 and a simulated model cover a delayed answer after more than ten minutes and a cancelled question. Whether a live model waits for a long-running script is unverified. The integration uses experimental calls that can change between versions.
-2. Away from Windows nothing looks whether a hook still runs, so there a question that Codex gave up stays until the end of the turn.
+2. Codex searches the web only with Automatic (saved pages) and Full access (live), because nobody can be asked about a search. “Searching the web” under Settings, Permissions, Runs without asking doesn't turn it on for Codex in Ask me. Tested with made-up messages: a real search, what the plan counts for it, and whether every account has it need a real account.
+3. Away from Windows nothing looks whether a hook still runs, so there a question that Codex gave up stays until the end of the turn.
 
 ## Questions of tools (MCP), busy servers and no credit
 Tests cover simulated requests for information from tools and simulated provider errors. Live MCP servers, overload and exhausted credit remain unverified. Codex does not report a retry time.
@@ -78,10 +79,27 @@ Tests cover simulated requests for information from tools and simulated provider
 - The brief status line uses simulated messages. A summary can be mistaken for an update, and the note before a question may appear only after the answer.
 - Savrion supplies plan mode and skills directly. How well a live model uses these instructions over long conversations is unverified.
 
+## Suggested messages, questions on the side and going on after a restart
+- Tested with the test agent only. With a real account still has to be seen: that a copy of a long chat really starts from the cache, what one question costs, that Claude Code and Codex leave no trace of the copy in their lists, and that a copy works while the chat itself is busy.
+- Claude Code makes no suggestions in the way Savrion starts it. Turning them on costs an extra request after each turn, so that is a choice for later.
+- A question on the side that is asked long after the last answer reads the whole chat again at the full price, because the agent's company has forgotten it by then.
+- When Codex says that another program writes in the chat, or the chat is archived there, the copy can't be made. Then the whole chat goes along as text, which costs more. Whether Codex says that about a chat that Savrion itself has open still has to be seen.
+- A copy starts the tool servers of the user a second time, because taking them away would make the whole chat count at the full price. Their tools are refused, but a server that needs one fixed port can get in the way.
+- The answers on the side are gone when the window closes. Files that you added to the chat don't go along with the text of a turn that still goes on.
+- After a crash on Linux and macOS a program of the agent can still be running (see "Off on Linux and macOS" in PARTS.md). With going on after a restart switched on, the two could work in the same folder for a moment.
+
+## A review by an agent
+The tests use the test agent only: whether Claude, Codex and OpenCode keep to the list, how good their findings are, and what a look costs of a plan need real accounts. Settings, Usage counts a look by another agent or account than the task's only in your own limits, and after a restart not there either: the line about use in a chat doesn't say whose it is. The last review of a task is gone from the engine after a restart, and stays in the window that asked for it.
+
+Write it for me in the Commit window asks the agent of the task. Whether a real one keeps to the length and leaves out everything around the message needs a real account. The text for a pull request and for a merge is still only made from the chat.
+
+## Updating an agent
+`claude update`, `codex update` and `opencode upgrade` were never run by a test: that changes real programs. To see by hand, for each way to install (own installer, npm, WinGet, Scoop): whether it needs an answer or more rights (it gets no input, and then ends or waits until you stop it), whether it waits for its own program to close, and what WinGet installs say. The button only shows for a version older than what Savrion was tried with, because Savrion doesn't ask anywhere whether there is a newer one. A program of the agent that you started outside Savrion isn't seen, and can be in the way. Agents that you added yourself have no known command.
+
 ## Queued messages
 
 Removal, restart and timed release have simulated coverage. Real provider behavior during cancellation, sleep and changes of account needs manual verification. Older versions do not understand pending removal markers.
-While the agent works, two or more waiting messages are one row ("2 waiting", the next one, when it goes). It opens with a click and stays open for that task until fewer than two wait. A message you edit keeps it open. With nothing running they are all shown, as before.
+Messages that wait stand at the end of the chat as calmer bubbles of yours (`queue.tsx`), with when they go and Cancel beside them. Move, Send now and Edit come on hover and focus. More than four fold: the next two and the newest show. Scrolled up, the line above the box says how many wait. A waiting message keeps its id and its name in the list (`Chat.keys`), so the same bubble becomes the sent one. Cancel puts the words back in an empty box; otherwise it has Undo, one for all that you cancelled within 10 seconds of each other. Undo (`queue.back`) puts the same message back where it was and never starts an agent: when nothing works anymore, it waits for you. The engine keeps cancelled messages only until it stops, and one with a review never: then Undo puts the words in the box. After the Undo is gone, the words are still there with the arrow up in the empty box (`cancelled:<task>` in the page's storage, the newest 50 of each task). Words that were a message are never the answer to the open question by themselves; the box says so.
 
 A message that couldn't be saved by the engine (not one with a time) stays in the chat under your words, with the reason, how often it was tried, Retry, Edit, Copy and Remove. It is kept on this computer (`notsent:<chat>` in the page's storage) until you send, edit or remove it, also after a restart. It isn't shared with a chat in its own window until that window opens the chat again.
 
@@ -132,6 +150,22 @@ What Undo in your own folder can't do:
 - Programs of tasks that share a folder are shown with one of them in Resources.
 - A first scan or backup of a large folder can delay a message or the first command that writes files. Subsequent commands can still wait for a scan.
 - Finished tasks move to Earlier after a change of day and at least eight hours. The interval is fixed.
+
+## Work on another computer and in the cloud
+
+Never tried with a real computer, a real WSL, a real agent there or the real cloud of Codex.
+
+- There is no Undo, no list of changes, no copy of its own, no checks and no terminal for such a task. You can't hand it to another agent, branch it, go back in it, plan it for later, ask something on the side or let another agent review it either. After a restart it waits for Continue, also when other work goes on by itself.
+- Codex can't ask before a step there. Claude Code can.
+- A link in a folder there that leads somewhere else can't be seen from here. In Automatic, Claude Code can then read or change what it leads to without a question.
+- After Stop or a lost connection, a command that already ran there can go on for a moment. Codex in the cloud goes on until it's done: it has no way to stop it from here.
+- When the connection was lost, the chat goes on with the next message. What the agent said in between can be missing from the chat.
+- A computer needs Linux or a Mac and a plain `sh`. Windows works only through WSL. A key with a password has to be in ssh-agent.
+- The agent and its models are chosen from what is on this computer. An agent that is only on the other one can't be chosen, and a model that the other one doesn't have gives an error of the agent.
+- What Codex or Claude uses there counts in the usage of Savrion, but the limits of an account there aren't shown.
+- Files you add go along only as text of at most 200 KB, and pictures only with Claude Code there and with the cloud.
+- A question of Codex in the cloud can only be answered on chatgpt.com/codex. Savrion says so.
+- `codex exec --cloud` is in the release notes and the source of Codex, but not on its documentation pages yet, so it can change.
 
 ## Missing tools and unavailable drives
 Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open by a test, and the demo. Still open:
@@ -198,15 +232,15 @@ Full access is the default. Choose Ask me for individual approvals or Plan first
 
 ## Agents through ACP
 - A malformed reply can leave the outcome of an action unknown. Check the working folder before retrying. The automated checks use simulated agent responses.
-- The [setup guide](guide/agents.md) lists 20 agents that Savrion finds on disk and turns on with one click. Their commands and whether they ask first come from the makers' documents (December 2026), not from trying them: the automated checks copy the pretend agent under their program names. Real Windows sign-in, permissions, model choices and resumed chats still need verification for each one. The local Ollama and LM Studio routes through OpenCode also need real tests.
+- The [setup guide](guide/agents.md) lists 35 agents that Savrion finds on disk and turns on with one click, next to OpenCode. OpenCode, Goose, Qwen Code, Kimi Code, Mistral Vibe, Cline and Aider had real turns through Savrion's own code on GitHub's Windows and Linux machines on 21 December 2026, with a small local model in Ollama: a file written, a file read, a step refused, a long answer stopped and one more turn. For the other 29 the commands, and mostly also whether they ask first, come from the makers' documents; some had real turns on Linux only, none passed on both. For all of them real sign-in, paid models, model choices and chats resumed after a restart still need verification. On a Mac no agent finished these turns. The window still marks added agents as Experimental, also the supported ones. The LM Studio route through OpenCode also needs a real test.
 - Finding an agent only looks for its program name. A desktop app with the same name as the command-line program (Goose) is found too, and only fails when it's turned on. A `.cmd` that isn't a plain npm, pnpm, Yarn or Bun launcher, or Cursor CLI's own, counts as not found.
-- Aider is driven through its `--message-file` mode and has been tried only with `pretend-aider.rs`, never with the real Aider. The question texts and the `Applied edit to` line are read as Aider 0.86 prints them; another version can word them differently, and then a question gets a no. Edits of files already in its chat aren't held, and steps have no diff. Its model and keys stay in Aider's own settings.
+- Aider is driven through its `--message-file` mode. The real Aider 0.86.2 had turns with a local model on Windows and Linux; its other questions were only tried with `pretend-aider.rs`. The question texts and the `Applied edit to` line are read as Aider 0.86 prints them; another version can word them differently, and then a question gets a no. Edits of files already in its chat aren't held, and steps have no diff. Its model and keys stay in Aider's own settings.
 - The 15 presets added on 21 December 2026 (Hermes Agent to Harn) were only checked against their documentation and the ACP registry, not run.
 - Whether a known agent asks first is what its makers say, until it does a step without asking while Ask me or Automatic is on. Savrion notices that only when the step ends, so that first step wasn't held. A step that only reads isn't counted, and neither is a command from a short list, such as `ls` or `cat notes.txt`. A harmless command outside that list, such as `git status`, does count. Savrion goes by what the agent tells of its step: one that calls a step reading, or tells another command than it ran, isn't noticed.
 - codex-acp works only in Full access, unless Codex itself is set to a read-only or workspace sandbox. Its other modes run commands in a sandbox without asking, so none of them fits Ask me. The built-in Codex connection does ask.
 - Switching out of a mode that skips questions goes by the words in the mode's name. A mode named otherwise isn't recognised. When an agent stays in a recognised one under Ask me or Automatic, because it has no mode that asks or refused the switch, Savrion sends nothing and asks for Full access or another agent. Tested with simulated replies only.
-- Tried only with the pretend agent and with OpenCode 1.19.6 and a pretend model. Never with a real key or model.
-- `.github/workflows/agents-real.yml` installs Gemini CLI, Copilot CLI, OpenCode, Goose, Qwen Code, Kimi Code, Cline, Cursor CLI, Amp (through amp-acp), Mistral Vibe, Claude Code, Codex and the ACP adapters for Claude and Codex at fixed versions on Windows, Linux and Mac, without signing in. `examples/acp-probe.rs` finds each as the app does, starts it, says hello and asks for a chat: that only proves finding, starting, the handshake and the sign-in answer. Turns, steps, questions and resumed chats of these agents are still untried.
+- Real turns used a small local model only. Never a real key, a paid plan or a maker's own model.
+- `.github/workflows/agents-real.yml` installs Gemini CLI, Copilot CLI, OpenCode, Goose, Qwen Code, Kimi Code, Cline, Cursor CLI, Amp (through amp-acp), Mistral Vibe, Claude Code, Codex and the ACP adapters for Claude and Codex at fixed versions on Windows, Linux and Mac, without signing in. `examples/acp-probe.rs` finds each as the app does, starts it, says hello and asks for a chat: that only proves finding, starting, the handshake and the sign-in answer. The real turns are described above.
 - An intermittent OpenCode test failure under load remains unexplained. Longer waits do not establish the cause.
 - An agent that the user added and that doesn't ask first: what it changes outside the project, files that can't have a copy (too large, only online) and what its commands do elsewhere can't be brought back. In a task with its own copy the project itself stays as it was.
 - While such an agent works, what the user changes in the same folder counts as "maybe" the agent's, for the whole turn.
@@ -278,6 +312,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Files and Terminal tabs: the engine side is done and tested (crates/engine/tests/whole/tabs.rs, with a real hidden cmd and PowerShell). Still open:
   - Not yet used from the real window, and not with PowerShell together with the user's own profile and history.
   - Masking of terminal output is incomplete. Keep credentials out of commands, screenshots and shared output.
+  - An agent can read the terminals of its own chat when you allow it. Only the values of the project's `.env` files are taken out. A key from somewhere else, one that you typed, or a value that a program shows in another form goes along, and the question says so. In Full access it isn't asked. The tool is only there where the browser tab is (Windows). Whether real agents use it at the right moment needs real accounts.
   - Programs launched outside the terminal’s process group may continue after the terminal closes. Programs you open from the terminal can display their own windows.
   - Files changed from a terminal don't mark earlier checks as old. The state of the task (Ready or Answered) does follow them, once the window asks for the changed files again.
   - In a folder with 20,000 files the marks of `.gitignore` come some 4 seconds after the names, and so does a new file there.
@@ -331,6 +366,14 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - "Not running" is looked up after a turn, when you open the chat and when the window gets the focus, not all the time.
 - Only Windows. Elsewhere everything still ends with the turn.
 - Tests used simulated services and a headless browser. Live model responses in the desktop app remain unverified.
+
+## Branches of a project
+- Seeing, opening and making one is tested with temporary repositories and in the demo, not in the real window, and not with real Git LFS or a real server.
+- The list doesn't ask the internet, so a branch that someone pushed after your last fetch isn't in it yet.
+- Deleting, renaming and pushing a branch, and a stash, aren't there. A new branch starts where your folder is now; you can't pick another place for it.
+- A choice of where the next task begins isn't kept when Savrion closes. An automation and a task from GitHub can't choose.
+- Two branches can't be opened because Git reads their names as something else: `-` and `@`. Savrion says so. A commit from the folder (`desk/commit.rs`) still asks for the short name of the branch, so with a tag of the same name it can see `heads/<name>`.
+- When the power goes while another branch opens, some files can be of the new branch and some of the old one, as with Git itself. What wasn't committed is untouched.
 
 ## Going back in a chat, and branches
 - Simulated services cover branching and resuming sessions with the supported CLIs. Live accounts remain unverified.
@@ -410,14 +453,24 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Checked in the demo in headless Edge (test/models-shots.mjs, test/settings-click.mjs, test/model-pages.mjs), not yet in the real window with real agents and real project files.
 
 ## Plugins: skills, tool servers and plugins of the agents
-- Live authentication with tool servers has not been tested. Connection status depends on what the agent reports.
-- Only tool servers can be added. A skill or a plugin from a link isn't built.
-- The page of one shows its version, who made it, where it comes from, what a plugin brings by name and the tools of a server only in the demo (`ui/src/demo-plugmore.ts`). The engine doesn't read them yet: it would need the `version`, `author` and parts of `plugin.json`, the names and descriptions of the skills and commands in a plugin, and the tool list from a server's `tools/list` when it is checked. Until then the real app leaves those rows out.
+- Signing in to an online server from Savrion was tried on 22 December 2026 with Claude Code 2.1.206 and Codex 0.144.4 on a pretend service on this computer: yes, no and out again, without an account or a message to a model. `crates/agents/tests/plug_sign_in.rs` does the same and is for a GitHub machine. No real service was tried, and the services were only read about.
+- Claude Code doesn't say when a sign-in ended with no. Savrion notices that from the words "no active" in an answer. When Claude says it another way, a no is only noticed after five minutes.
+- Each agent keeps its own sign-in, so with both you sign in twice. Another account of an agent has its own too: signing in from Savrion counts for the usual account. One that comes with a project can't be signed in to from here.
+- A sign-in that the service ends itself is only noticed when an agent uses it or with Check now.
+- Adding skills and plugins was written on 22 December 2026 with tests that use temporary folders and a pretend GitHub. Not tried yet: a real skill in a real Claude Code or Codex, `claude plugin install` and `codex plugin add` against current versions, and what `codex plugin list --available --json` says exactly.
+- Whether a skill of somebody else changed since the yes is looked at when an agent starts. Claude Code reads its skills again by itself while it runs, so a change in the middle of a chat counts until the next start, and outside Savrion always.
+- From a plugin at a link only its skills are taken, not its tool servers, hooks, subagents or commands. The window says so. A skill with hooks isn't added at all.
+- A skill at a link has to be public. GitHub answers about 60 questions an hour of one computer without a sign-in; one look takes two, and the files don't count. A branch with a `/` in its name isn't found.
+- A plugin of a collection is installed by the agent in its newest version, so only a skill has the fixed version of the catalogue. The licence of something at a link is told from its first lines, and can be wrong.
+- The numbers in `catalogue/skills.json` are those of the day in the file. skills.sh counts installs through its own command, and some makers seem to raise theirs; those were left out by hand.
+- Another account of an agent doesn't get what is added here, unless it shares the skills of the usual one.
+- The page of one shows its version, who made it, where it comes from, what a plugin brings by name and the tools of a server only in the demo (`ui/src/demo-plugmore.ts`). For what was added here the engine gives version, maker, licence and source. For the rest it doesn't read them yet: it would need the `version`, `author` and parts of `plugin.json`, the names and descriptions of the skills and commands in a plugin, and the tool list from a server's `tools/list` when it is checked. Until then the real app leaves those rows out.
 - The commands under "To remove it" (`claude plugin uninstall`, `claude mcp remove`, `codex mcp remove`) weren't run against current versions of the agents.
-- There is no catalogue to browse. The Find more part of the screen (Fits this project, Popular) exists only in the demo, with example data; the engine would need a source for it, see the README of the design.
+- The services in `catalogue/services.json` were read by hand on the pages of their makers. Nothing looks yet whether an address changed. Not in it, although people ask for them: Google Drive, Gmail and Calendar, Slack, Asana, HubSpot, Zoom and Xero (they need an app or key of your own at that service), Microsoft 365 (an admin has to set it up), Canva (its address isn't in its guide), PayPal (the address in its guide doesn't answer), Spotify, Discord, WhatsApp and Reddit (nothing official for a person's own account).
+- GitHub needs a token in an environment variable, because it has no sign-in in the browser for other programs.
 - A skill or a server that both agents have has one switch for both. A switch for one agent needs `agent` in `plugins.switch`.
 - Logos are only there for about 65 known services, matched by name or address. A logo of the server itself (its favicon) isn't fetched.
-- Signing in to a server is for the user: the row shows the command to type.
+- A server that comes with a project still shows the command to type for its sign-in.
 - A value that a server needs has to be an environment variable of Windows. Savrion can't keep keys for servers yet.
 - Skills that come with the agents themselves aren't in the list. Connectors of the Claude account are only known after a chat.
 - OpenCode and other agents through ACP aren't in the list, and don't get what is added here.

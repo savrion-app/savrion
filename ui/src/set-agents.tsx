@@ -1,3 +1,4 @@
+import { UpdateIt } from './agent-update'
 import { useEffect, useRef, useState } from 'react'
 import { tell } from './ask'
 import { howToSetUp, isReady, notThere } from './composer'
@@ -38,7 +39,7 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
   const remove = async () => { if (await tell({ cmd: 'agent.remove', args: { agent: a.kind } })) say(`${name} is off the list`, { undo: () => void tell({ cmd: 'agent.add', args: { name, command: command! } }) }) }
   const state = wait ? <span role="status">One moment</span> : !a.found && !own ? <span>Not installed</span> : !on ? <span>{own ? 'Off' : 'Found on this computer'}</span> : ok ? <span>{says(a)}</span> : <span className="not"><Mark s="warn" />{notThere(a)}</span>
   return <>
-    <div className={`agent ag${on ? '' : ' off'}`} data-agent={a.kind}><AgentLogo a={a.kind} z={20} /><span><b>{name}</b>{a.version && <i>{a.version}</i>}</span>
+    <div className={`agent ag one${on ? '' : ' off'}`} data-agent={a.kind}><AgentLogo a={a.kind} z={20} /><span><b>{name}</b>{a.version && <i>{a.version}</i>}</span>
       {state}
       {cur ? <span className="drop down"><B k="gho" aria-label={`Model for new tasks, ${cur.name}`} aria-haspopup="menu" aria-expanded={menu === 'model'} data-opens={menu === 'model' ? 'on' : undefined} after={<Icon n="chevron-down" z={12} className="dim" />} onClick={() => setMenu(menu === 'model' ? null : 'model')}>{cur.name}</B>
         {menu === 'model' && <Menu className="end" label="Model for new tasks" head={<div className="menu-h">For new tasks</div>} close={() => setMenu(null)} items={a.models.map((m) => ({ t: m.name, radio: true, on: m.id === cur.id, do: () => pick(m.id) }))} />}</span> : <span />}
@@ -49,7 +50,7 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
     {!a.found && !own ? <div className="agent-more"><span>Get it with <code>{GET}</code> in a terminal, then check again.</span><B h={28} icon="copy" onClick={() => copy(GET)}>Copy</B></div>
       : on && a.signed_in === false ? <div className="agent-more"><span><SignHow a={a} /></span></div>
       : on && !ok && !wait ? <div className="agent-more"><span>{trouble ?? howToSetUp(a)}</span></div>
-      : a.old && <div className="agent-more"><span>{name} {a.version} is older than what Savrion was tried with. Type <code>{a.old}</code> in a terminal to update it.</span><B h={28} icon="copy" onClick={() => copy(a.old!)}>Copy</B></div>}
+      : a.old && <div className="agent-more"><span>{name} {a.version} is older than what Savrion was tried with. Its own command to update is <code>{a.old}</code>.</span><UpdateIt a={a} h={28} /></div>}
   </>
 }
 
@@ -66,7 +67,7 @@ function Found({ k }: { k: KnownAgent }) {
     setWait(false)
   }
   return <>
-    <div className="agent ag off found" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span>
+    <div className="agent ag one off found" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span>
       {wait ? <span role="status">Trying it</span> : <span title={`${asksText(k)}. ${k.command}`}>Found on this computer</span>}
       <span className="ag-sw" title={`Starts it as you to check it. ${k.sign_in}`}><Switch label={`Turn on ${k.name}`} on={wait} set={() => { if (!wait) void turn() }} /></span></div>
     {bad && <div className="agent-more"><span role="alert" className="not"><Mark s="warn" />{bad}</span></div>}
@@ -75,9 +76,9 @@ function Found({ k }: { k: KnownAgent }) {
 
 /// A curated agent that isn't on this computer: its name, and where to get it.
 function Missing({ k }: { k: KnownAgent }) {
-  return <div className="agent ag missing" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span><span>Not on this computer</span>
-    {k.get ? <B k="gho" title={`Copies ${k.get}. Run it in a terminal, then check again.`} onClick={() => { copy(k.get!); say(`Copied ${k.get}`) }}>Get it</B>
-      : <B k="gho" title="Opens its page in your browser" onClick={() => shell()?.openUrl(k.link)}>Get it</B>}</div>
+  return <div className="agent ag one missing" data-known={k.id}><BrandLogo id={k.id} z={20} /><span><b>{k.name}</b></span><span>Not on this computer</span>
+    {k.get ? <B title={`Copies ${k.get}. Run it in a terminal, then check again.`} onClick={() => { copy(k.get!); say(`Copied ${k.get}`) }}>Get it</B>
+      : <B title="Opens its page in your browser" onClick={() => shell()?.openUrl(k.link)}>Get it</B>}</div>
 }
 
 function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
@@ -97,10 +98,10 @@ function Add({ known, close }: { known: KnownAgent[]; close: () => void }) {
     } catch (p) { setBad((p as Problem).text); setWait(false) }
   }
   // The search sits above the form, so the form's own fields stay its first ones.
-  return <><div className="agent-add-h"><p>Experimental presets fill in the fields below. Install the agent and sign in with it first.</p>
+  return <><div className="agent-add-h"><p>Choose one to fill in the fields below. Install it and sign in with it first. Goose, Qwen Code, Kimi Code, Mistral Vibe, Cline and Aider passed our tests on Windows and Linux. The others are experimental.</p>
       <input type="search" className="agent-q" value={q} placeholder={`Search ${known.length} agents`} aria-label="Search the presets" spellCheck={false} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); if (q) setQ(''); else close() } }} /></div>
   <form className="agent-add" aria-label="Add an agent" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); close() } }}>
-    <div role="group" aria-label="Experimental presets" className="agent-presets">{!list.length && <small>None has that name. Fill in its command below.</small>}{list.map((k) =>
+    <div role="group" aria-label="Known agents" className="agent-presets">{!list.length && <small>None has that name. Fill in its command below.</small>}{list.map((k) =>
       <B key={k.id} off={wait} after={k.found ? <small>found</small> : undefined} aria-pressed={name === k.name && command === k.command} onClick={() => { setName(k.name); setCommand(k.command); setBad('') }}><BrandLogo id={k.id} z={14} />{k.name}{legacy.has(k.id) && ' (legacy)'}</B>)}</div>
     {picked?.link && <div className="agent-get"><span>{picked.get ? <>{picked.found ? 'It’s on this computer.' : <>Get it with <code>{picked.get}</code>.</>} </> : picked.found ? 'It’s on this computer. ' : ''}{picked.sign_in}{picked.asks === 'no' && ' It acts without asking, so Savrion can’t hold most of its edits.'}</span>
       <B h={28} k="gho" icon="external-link" onClick={() => shell()?.openUrl(picked.link)}>Its instructions</B></div>}
@@ -131,8 +132,8 @@ export function More({ check }: { check: () => void }) {
     {rows}
     {rest.length > 0 && <button type="button" className="ln to agent-others" aria-expanded={others} onClick={() => setOthers(!others)}><span className="ln-t"><b>{others ? 'Fewer' : `${rest.length} more found on this computer`}</b></span><Icon n={others ? 'chevron-down' : 'chevron-right'} z={14} className="dim" /></button>}
     {others && rest.map((k) => <Found key={k.id} k={k} />)}
-    <div className="ln agent-choice"><span className="ln-t"><b>Another agent</b><span>Search {known?.length ?? 'more'} agents, or use its own command</span></span>
-      {!add && <B k="gho" icon="plus" onClick={() => setAdd(true)}>Add an agent</B>}</div>
+    <div className="ln agent-choice"><span className="ln-t" title={`Search ${known?.length ?? 'more'} agents, or use its own command`}><b>Another agent</b></span>
+      {!add && <B icon="plus" onClick={() => setAdd(true)}>Add an agent</B>}</div>
     {add && <Add known={known ?? starting} close={() => setAdd(false)} />}
   </Block>
 }

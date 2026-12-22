@@ -48,7 +48,7 @@ await withEdge(async p => {
             const column = document.querySelector('.set-general'), room = parseFloat(getComputedStyle(column).paddingLeft) + parseFloat(getComputedStyle(column).paddingRight)
             const area = { width: column.getBoundingClientRect().width - room }
             const blocks = [...document.querySelectorAll('.set-general .block')].map(e => e.getAttribute('aria-label'))
-            if (blocks.join('|') !== 'The app|Opens in|Notifications') issues.push('wrong groups ' + blocks)
+            if (blocks.join('|') !== 'The app|Code|Notifications') issues.push('wrong groups ' + blocks)
             if (!header || header.getBoundingClientRect().width < area.width - 1 ||
               header.getBoundingClientRect().bottom > document.querySelector('.set-general .block').getBoundingClientRect().top ||
               version.previousElementSibling.getBoundingClientRect().width < 34) issues.push('missing full-width version header')

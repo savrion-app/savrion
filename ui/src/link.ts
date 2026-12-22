@@ -47,6 +47,8 @@ export interface Link {
   /// Whether Savrion starts with Windows, in the tray. Null: this system can't do it.
   startup(): Promise<boolean | null>
   setStartup(on: boolean): Promise<void>
+  /// How this computer writes a time. Null: not known, then the language decides.
+  clockHours?(): Promise<'12' | '24' | null>
   /// The icon of the program in Windows, as pixels in every size (see appicon.ts).
   appIcon?(pixels: Uint8Array): Promise<void>
   /// Windows asks where a file goes and what it's called there, and whether it may replace one. Null: nowhere.
@@ -119,6 +121,7 @@ async function tauri(): Promise<Link> {
     },
     notificationSounds: (edit) => invoke<SoundChoices | null>('notification_sounds', { edit: edit ?? null }),
     newsSound: (kinds) => void invoke('news_sound', { kinds }),
+    clockHours: () => invoke<'12' | '24' | null>('clock_hours'),
     startup: () => invoke<boolean | null>('starts_with_windows'), setStartup: (on) => invoke('start_with_windows', { on }),
     appIcon: (pixels) => invoke('app_icon', pixels),
     savePicture: (src) => invoke('save_picture', { src }),

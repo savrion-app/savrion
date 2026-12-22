@@ -1,0 +1,484 @@
+//! The branches of the user's own repository: which there are, opening another one in their folder, and making one.
+//!
+//! Work is never lost. All checks come first, and Git itself does the change, without force. A file with a change that isn't
+//! committed is never written over, also not one that `.gitignore` leaves out. When Git stops halfway, the files that it had
+//! changed go back. Nothing is put in a stash and no branch is ever removed.
+//!
+//! Names come from other people's repositories, so a name is only used when Git says that branch is there, and always behind
+//! `--` or as a whole `refs/...`.
+
+use crate::merge::{lower, named, not_open, patient, remove_empty, taken};
+use crate::planted::Planted;
+use crate::run::{self, Hold, Out};
+use crate::scan::Mode;
+use crate::tree::{Entry, within};
+use crate::{Git, branch_name, plain_path, problem};
+use protocol::{BranchInfo, BranchOpened, BranchRef, Branches, Id, Problem, ProblemKind, Project};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// What the user chose.
+pub enum Open<'a> {
+    There(&'a BranchRef),
+    New(&'a str),
+}
+
+const HEADS: &str = "refs/heads/";
+const REMOTES: &str = "refs/remotes/";
+
+/// What Git leaves in its folder while it's halfway, and what that is called.
+const HALF: [(&str, &str); 7] = [
+    ("MERGE_HEAD", "A merge"),
+    ("rebase-merge", "A rebase"),
+    ("rebase-apply", "A rebase"),
+    ("CHERRY_PICK_HEAD", "A cherry-pick"),
+    ("REVERT_HEAD", "A revert"),
+    ("sequencer", "A cherry-pick or revert"),
+    ("BISECT_LOG", "A bisect"),
+];
+
+impl Git {
+    /// Only reads, and asks nothing of the internet. A name that isn't text is left out: nobody could choose it here.
+    pub fn branches(&self, project: &Project) -> Result<Branches, Problem> {
+        if project.base.is_none() {
+            return Ok(Branches { open: None, list: vec![] });
+        }
+        let top = plain_path(Path::new(&project.folder))?;
+        Ok(Branches { open: self.open_head(project)?, list: self.all_branches(project, &top)? })
+    }
+
+    fn all_branches(&self, project: &Project, top: &Path) -> Result<Vec<BranchInfo>, Problem> {
+        let open = self.open_ref(top)?;
+        let format = "--format=%(refname)%00%(upstream)%00%(symref)%00%(worktreepath)%00";
+        let ask = ["for-each-ref", "--sort=-committerdate", format, HEADS, REMOTES];
+        let said = self.git.user(top).args(ask).ok()?;
+        let said: Vec<&[u8]> = said.split(|b| *b == 0).collect();
+        let text = |b: &[u8]| std::str::from_utf8(b).ok().map(|s| s.trim_start_matches('\n').to_string());
+        let (mut here, mut there) = (vec![], vec![]);
+        for one in said.chunks_exact(4) {
+            let (Some(name), Some(upstream)) = (text(one[0]), text(one[1])) else { continue };
+            // Such as `origin/HEAD`, which only says which one is the main one.
+            if !one[2].is_empty() {
+                continue;
+            }
+            match name.strip_prefix(HEADS) {
+                Some(short) => {
+                    let at = String::from_utf8_lossy(one[3]).into_owned();
+                    let elsewhere = Some(at).filter(|a| !a.is_empty() && open.as_deref() != Some(short));
+                    here.push((BranchInfo { name: short.into(), remote: None, elsewhere }, upstream, there.len()));
+                }
+                None => there.push((name, here.len())),
+            }
+        }
+        // The name of a remote can have a `/` in it, so only the settings say where it ends.
+        let mut remotes: Vec<String> = self.remotes(project)?.into_iter().map(|(n, _)| n).collect();
+        remotes.sort_by_key(|r| std::cmp::Reverse(r.len()));
+        let known: HashSet<&str> = here.iter().map(|(_, up, _)| up.as_str()).collect();
+        let loose: HashSet<&str> = here.iter().filter(|h| h.1.is_empty()).map(|h| h.0.name.as_str()).collect();
+        let only = |full: &str| {
+            let short = full.strip_prefix(REMOTES)?;
+            let (remote, name) =
+                remotes.iter().find_map(|r| Some((r, short.strip_prefix(r.as_str())?.strip_prefix('/')?)))?;
+            // It's here as well, also when it was pushed without telling Git to remember that.
+            let same = known.contains(full) || loose.contains(name);
+            (!same).then(|| BranchInfo { name: name.into(), remote: Some(remote.clone()), elsewhere: None })
+        };
+        // `for-each-ref` sorts both kinds together, and that order stays.
+        let mut all: Vec<((usize, usize), BranchInfo)> =
+            there.iter().enumerate().filter_map(|(i, (name, before))| Some(((*before, i), only(name)?))).collect();
+        all.extend(here.iter().enumerate().map(|(i, (b, _, before))| ((i, *before), b.clone())));
+        all.sort_by_key(|((here, there), _)| here + there);
+        Ok(all.into_iter().map(|(_, b)| b).collect())
+    }
+
+    /// The branch that is open, by its whole name. Not with `--short`: when a tag has the same name, Git makes that longer.
+    pub(crate) fn open_ref(&self, top: &Path) -> Result<Option<String>, Problem> {
+        let head = self.git.user(top).args(["symbolic-ref", "-q", "HEAD"]).run()?;
+        if head.code > 1 {
+            return Err(run::failed(" symbolic-ref", &head));
+        }
+        let name = String::from_utf8_lossy(&head.out);
+        Ok(name.trim_end_matches(['\n', '\r']).strip_prefix(HEADS).map(String::from))
+    }
+
+    /// Where a new task begins. One that is only on a remote becomes a branch here too, because the work has to go back to
+    /// something. No file of the user changes. Gives its name.
+    pub fn begin_at(&self, project: &Project, branch: &BranchRef) -> Result<String, Problem> {
+        if project.base.is_none() {
+            return Err(no_branches());
+        }
+        let hold = self.hold("project", &project.id)?;
+        let top = plain_path(Path::new(&project.folder))?;
+        self.here(project, &top, branch, &hold)?;
+        Ok(branch.name.clone())
+    }
+
+    /// The one that is meant, only when it's there. One of a remote can have come here since the user saw the list, also by
+    /// another task that began there at the same moment: then it's that one.
+    fn find(&self, all: &[BranchInfo], top: &Path, branch: &BranchRef) -> Result<BranchInfo, Problem> {
+        let same = |remote: &Option<String>| all.iter().find(|b| b.name == branch.name && b.remote == *remote).cloned();
+        if let Some(found) = same(&branch.remote) {
+            return Ok(found);
+        }
+        if let (Some(remote), Some(found)) = (&branch.remote, same(&None)) {
+            let ask = ["for-each-ref", "--format=%(upstream)", &format!("{HEADS}{}", branch.name)];
+            if self.git.user(top).args(ask).text()? == format!("{REMOTES}{remote}/{}", branch.name) {
+                return Ok(found);
+            }
+        }
+        Err(gone(&branch.name))
+    }
+
+    /// Makes sure that this branch is on this computer. Another folder can have it open.
+    fn here(&self, project: &Project, top: &Path, branch: &BranchRef, hold: &Hold) -> Result<BranchInfo, Problem> {
+        let all = self.all_branches(project, top)?;
+        let found = self.find(&all, top, branch)?;
+        let Some(remote) = &found.remote else { return Ok(found) };
+        if branch_name(&found.name).is_err() {
+            let text = format!(
+                "Git can't make a branch with the name {} on this computer. Ask whoever made it for another name.",
+                found.name
+            );
+            return Err(problem(ProblemKind::Git, &text, None));
+        }
+        self.free_name(&all, &found.name)?;
+        let from = format!("{REMOTES}{remote}/{}", found.name);
+        let make = self.git.user(top).args(["branch", "-q", "--track", "--", &found.name, &from]).hold(hold).run()?;
+        if make.code != 0 {
+            return Err(run::failed(" branch", &make));
+        }
+        Ok(BranchInfo { remote: None, ..found })
+    }
+
+    /// Git can't have two branches where one is a folder of the other, and on Windows also not two that differ in capitals.
+    fn free_name(&self, all: &[BranchInfo], name: &str) -> Result<(), Problem> {
+        let new = lower(name);
+        for b in all.iter().filter(|b| b.remote.is_none()) {
+            let old = lower(&b.name);
+            let text = if old == new {
+                format!("You already have a branch called {}. Open that one, or choose another name.", b.name)
+            } else if within(&old, &new) || within(&new, &old) {
+                format!(
+                    "You have a branch called {}, and Git can't have {name} next to it. Choose another name.",
+                    b.name
+                )
+            } else {
+                continue;
+            };
+            return Err(problem(ProblemKind::Taken, &text, None));
+        }
+        Ok(())
+    }
+
+    /// Opens a branch in the user's folder, or makes one there.
+    ///
+    /// `desks`: the logs of the projects that work in this folder. No message of a task goes to its agent while we have
+    /// those. `free` says if a task works there already, and is asked when none can begin anymore.
+    pub fn open_branch(
+        &self,
+        project: &Project,
+        what: Open,
+        desks: &[Id],
+        free: impl Fn() -> Result<(), Problem>,
+    ) -> Result<BranchOpened, Problem> {
+        if project.base.is_none() {
+            return Err(no_branches());
+        }
+        // In the same order as `desk/send.rs`: first these, then the project.
+        let mut desks: Vec<&Id> = desks.iter().collect();
+        desks.sort();
+        desks.dedup();
+        let _desks = desks.into_iter().map(|d| self.hold("desk", d)).collect::<Result<Vec<_>, _>>()?;
+        let hold = self.hold("project", &project.id)?;
+        free()?;
+        self.repair_held(project, &hold)?;
+        let top = plain_path(Path::new(&project.folder))?;
+        self.not_halfway(&top)?;
+        let open = self.open_ref(&top)?;
+        let at = self.commit_of(&top, "HEAD")?;
+        let changed = self.changed(&top)?;
+        let done = |branch: &str, stuck: Vec<String>| BranchOpened {
+            branch: branch.into(),
+            along: changed.len() as u32,
+            stuck,
+        };
+        let branch = match what {
+            Open::New(name) => {
+                branch_name(name)?;
+                self.free_name(&self.all_branches(project, &top)?, name)?;
+                let make = self.git.user(&top).args(["switch", "-q", "--no-track", "-c", name]);
+                // Without a commit yet there is nothing to begin at.
+                let out = make.args(&at).hold(&hold).run()?;
+                if self.open_ref(&top)?.as_deref() != Some(name) {
+                    return Err(as_it_was("make", &out));
+                }
+                return Ok(done(name, vec![]));
+            }
+            Open::There(branch) => branch,
+        };
+        let branch = self.find(&self.all_branches(project, &top)?, &top, branch)?;
+        let branch = &BranchRef { name: branch.name, remote: branch.remote };
+        if branch.remote.is_none() && open.as_deref() == Some(&*branch.name) {
+            return Ok(done(&branch.name, vec![]));
+        }
+        // For Git `-` is the branch before this one, and `@` the one that is open, also after `--`.
+        if matches!(&*branch.name, "-" | "@") {
+            let text = format!(
+                "Git can't open a branch with the name {0}, because {0} means something else to it. Give it another name with Git first.",
+                branch.name
+            );
+            return Err(problem(ProblemKind::Git, &text, None));
+        }
+        let Some(at) = at else {
+            let text = "The branch that is open has no commit yet. Commit what you have first, then open another one.";
+            return Err(problem(ProblemKind::Git, text, None));
+        };
+        if open.is_none() {
+            self.nothing_loose(&top, &at)?;
+        }
+
+        let from = match &branch.remote {
+            Some(remote) => format!("{REMOTES}{remote}/{}", branch.name),
+            None => format!("{HEADS}{}", branch.name),
+        };
+        let to = self.commit_of(&top, &from)?.ok_or_else(|| gone(&branch.name))?;
+        let ask = ["diff-tree", "-r", "-z", "--no-renames", "--raw", &at, &to];
+        let files = self.git.user(&top).args(ask).list()?;
+        let files: Vec<Entry> = files.chunks_exact(2).filter_map(|c| Entry::new(&c[0], &c[1])).collect();
+        self.nothing_lost(&top, &branch.name, &files, &changed)?;
+        // A file that isn't there has nobody that holds it: with a sparse checkout Git leaves many out.
+        let there: Vec<Entry> = files.iter().filter(|e| is_there(&top, &e.path)).cloned().collect();
+        not_open(&top, &there)?;
+        let found = self.no_planted(&top, &files, Some(&to), &hold)?;
+
+        // Only now, so a refusal leaves nothing behind.
+        let info = self.here(project, &top, branch, &hold)?;
+        if let Some(folder) = info.elsewhere {
+            let text = match Path::new(&folder).is_dir() {
+                true => format!(
+                    "{} is open in another folder: {folder}. Work on it there, or open another branch there first.",
+                    info.name
+                ),
+                false => format!(
+                    "Git still has {} open in a folder that is gone: {folder}. Run \"git worktree prune\" here, then try again.",
+                    info.name
+                ),
+            };
+            return Err(problem(ProblemKind::FolderBusy, &text, None));
+        }
+        let out = self.switch(&top, &info.name, found, &hold)?;
+        if self.open_ref(&top)?.as_deref() == Some(&*info.name) {
+            // Git also goes on when another program holds a file.
+            let stuck = self.catch_up(&top, &files, &hold)?;
+            return Ok(done(&info.name, stuck));
+        }
+        // Git looks at the files too, and someone can have saved one just now.
+        let refused = out.err.contains("would be overwritten") || out.err.contains("would be removed");
+        if refused {
+            let names = out.err.lines().filter_map(|l| l.strip_prefix('\t')).map(|l| l.trim().to_string()).collect();
+            return Err(would_lose(&info.name, names, vec![]).unwrap_or_else(|| as_it_was("open", &out)));
+        }
+        let stuck = self.put_back(&top, &files, &hold)?;
+        if stuck.is_empty() {
+            return Err(as_it_was("open", &out));
+        }
+        let text = format!(
+            "Git stopped halfway, so {} isn't open. These files couldn't go back to how they were, so look at them",
+            info.name
+        );
+        let p = named(ProblemKind::FolderBusy, &text, stuck);
+        Err(Problem { detail: p.detail.map(|d| format!("{d}\n{}", out.err)), ..p })
+    }
+
+    fn switch(&self, top: &Path, name: &str, found: Planted, hold: &Hold) -> Result<Out, Problem> {
+        // Without `--no-overwrite-ignore` Git writes over a file that `.gitignore` leaves out, such as `.env`, and says
+        // nothing. `--no-guess`: only this branch, and never one that Git makes up.
+        let how = ["switch", "-q", "--no-guess", "--no-overwrite-ignore", "--", name];
+        self.git.user(top).knowing(found).args(how).hold(hold).run()
+    }
+
+    // ---------- what has to be right first
+
+    fn not_halfway(&self, top: &Path) -> Result<(), Problem> {
+        let dot = self.git.user(top).args(["rev-parse", "--path-format=absolute", "--git-dir"]).text()?;
+        let dot = PathBuf::from(dot);
+        let busy = |text: &str, d: String| Err(problem(ProblemKind::FolderBusy, text, Some(d)));
+        if let Some((file, what)) = HALF.iter().find(|(f, _)| dot.join(f).exists()) {
+            let text = format!(
+                "{what} is half done in this folder. Finish it or call it off first, with Git itself or by asking an agent."
+            );
+            return busy(&text, dot.join(file).display().to_string());
+        }
+        if dot.join("index.lock").exists() {
+            let text = "Git is busy in this folder. Try again in a moment.";
+            return busy(text, dot.join("index.lock").display().to_string());
+        }
+        // Such as after `git stash pop`, which leaves no other sign.
+        let clash = self.git.user(top).args(["ls-files", "-u", "-z"]).list()?;
+        let mut clash: Vec<String> = clash.iter().filter_map(|l| Some(l.split_once('\t')?.1.to_string())).collect();
+        clash.dedup();
+        if !clash.is_empty() {
+            let text = "Two versions still have to come together in these files. Solve that first, or ask an agent to";
+            return Err(named(ProblemKind::FolderBusy, text, clash));
+        }
+        Ok(())
+    }
+
+    /// Commits that no branch has could never be found back once another one is open.
+    fn nothing_loose(&self, top: &Path, at: &str) -> Result<(), Problem> {
+        let ask = ["rev-list", "--count", at, "--not", "--branches", "--tags", "--remotes"];
+        let n = self.git.user(top).args(ask).text()?;
+        let what = match n.as_str() {
+            "0" => return Ok(()),
+            "1" => "1 commit here isn't".to_string(),
+            n => format!("{n} commits here aren't"),
+        };
+        let text = format!("{what} on a branch yet. Make a new branch first, so that you can find them back.");
+        Err(problem(ProblemKind::Git, &text, None))
+    }
+
+    /// Files with changes that aren't committed, staged or not. Without new files that Git doesn't know.
+    fn changed(&self, top: &Path) -> Result<HashSet<String>, Problem> {
+        let ask = ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=no", "--ignore-submodules=all"];
+        Ok(self.git.user(top).args(ask).list()?.iter().filter_map(|l| l.get(3..)).map(lower).collect())
+    }
+
+    fn nothing_lost(&self, top: &Path, to: &str, files: &[Entry], changed: &HashSet<String>) -> Result<(), Problem> {
+        let mine = files.iter().filter(|e| changed.contains(&lower(&e.path))).map(|e| e.path.clone()).collect();
+        would_lose(to, mine, taken(top, files).into_iter().collect()).map_or(Ok(()), Err)
+    }
+
+    fn commit_of(&self, top: &Path, name: &str) -> Result<Option<String>, Problem> {
+        let out = self.git.user(top).args(["rev-parse", "-q", "--verify", &format!("{name}^{{commit}}")]).run()?;
+        let id = String::from_utf8_lossy(&out.out).trim().to_string();
+        Ok((out.code == 0).then_some(id))
+    }
+
+    // ---------- when not all of it went well
+
+    /// What these files are now, as Git would save them. One that can't be read isn't in it.
+    fn now_in(&self, top: &Path, files: &[&Entry]) -> HashMap<String, String> {
+        let plain =
+            |e: &&&Entry| !e.path.contains('\n') && fs::symlink_metadata(top.join(&e.path)).is_ok_and(|m| m.is_file());
+        let names: Vec<&str> = files.iter().filter(plain).map(|e| e.path.as_str()).collect();
+        if names.is_empty() {
+            return HashMap::new();
+        }
+        let text: String = names.iter().map(|n| format!("{n}\n")).collect();
+        let ids = self.git.user(top).args(["hash-object", "--stdin-paths"]).input(text).text().unwrap_or_default();
+        names.into_iter().map(String::from).zip(ids.lines().map(String::from)).collect()
+    }
+
+    /// The branch is open, and some files can still be those of the one before. Gives those that stay so.
+    fn catch_up(&self, top: &Path, files: &[Entry], hold: &Hold) -> Result<Vec<String>, Problem> {
+        let behind = |files: &[Entry]| -> Result<Vec<Entry>, Problem> {
+            let changed = self.changed(top)?;
+            let maybe = |e: &&Entry| match e.state {
+                'A' => false,
+                'D' => is_there(top, &e.path),
+                _ => changed.contains(&lower(&e.path)),
+            };
+            let maybe: Vec<&Entry> = files.iter().filter(maybe).collect();
+            // Anything else is of the user, who saved it just now.
+            let now = self.now_in(top, &maybe);
+            Ok(maybe.into_iter().filter(|e| now.get(&e.path) == Some(&e.old)).cloned().collect())
+        };
+        let mut left = behind(files)?;
+        for _ in 0..5 {
+            if left.is_empty() {
+                break;
+            }
+            let (gone, old): (Vec<&Entry>, Vec<&Entry>) = left.iter().partition(|e| e.state == 'D');
+            for e in gone {
+                if fs::remove_file(top.join(&e.path)).is_ok() {
+                    remove_empty(top, &e.path);
+                }
+            }
+            let _ = self.write_from_list(top, &old, hold);
+            left = behind(&left)?;
+            if !left.is_empty() {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+        Ok(left.into_iter().map(|e| e.path).collect())
+    }
+
+    /// The branch isn't open, and some files can be those of it already. They weren't changed before, so each that is now
+    /// exactly as in that branch goes back. Gives those that can't.
+    fn put_back(&self, top: &Path, files: &[Entry], hold: &Hold) -> Result<Vec<String>, Problem> {
+        let changed = self.changed(top)?;
+        let maybe = |e: &&Entry| match e.state {
+            'A' => is_there(top, &e.path),
+            _ => changed.contains(&lower(&e.path)),
+        };
+        let maybe: Vec<&Entry> = files.iter().filter(maybe).collect();
+        let now = self.now_in(top, &maybe);
+        // A link has nothing of the user in it, and a file that is gone neither.
+        let ours = |e: &Entry| {
+            !is_there(top, &e.path) || now.get(&e.path) == Some(&e.new) || (Mode::of(&e.new_mode) == Mode::Link)
+        };
+        let (ours, mut stuck): (Vec<&Entry>, Vec<&Entry>) = maybe.into_iter().partition(|e| ours(e));
+        let (new, old): (Vec<&Entry>, Vec<&Entry>) = ours.into_iter().partition(|e| e.state == 'A');
+        for e in new {
+            match patient(|| fs::remove_file(top.join(&e.path))) {
+                Ok(()) => remove_empty(top, &e.path),
+                Err(_) => stuck.push(e),
+            }
+        }
+        let _ = patient(|| self.write_from_list(top, &old, hold).map_err(|p| std::io::Error::other(p.text)));
+        let changed = self.changed(top)?;
+        stuck.extend(old.into_iter().filter(|e| changed.contains(&lower(&e.path))));
+        Ok(stuck.into_iter().map(|e| e.path.clone()).collect())
+    }
+
+    /// These files as they are in Git's list of the branch that is open.
+    fn write_from_list(&self, top: &Path, files: &[&Entry], hold: &Hold) -> Result<(), Problem> {
+        if files.is_empty() {
+            return Ok(());
+        }
+        let how = ["checkout-index", "-q", "-f", "-u", "-z", "--stdin"];
+        self.git.user(top).args(how).names(files.iter().map(|e| &e.path)).hold(hold).ok().map(drop)
+    }
+}
+
+fn is_there(top: &Path, path: &str) -> bool {
+    fs::symlink_metadata(top.join(path)).is_ok()
+}
+
+fn no_branches() -> Problem {
+    problem(ProblemKind::Git, "This folder has no branches: it has no Git of its own, or no commit yet.", None)
+}
+
+fn gone(name: &str) -> Problem {
+    problem(ProblemKind::Git, &format!("The branch {name} is gone. Choose another one."), None)
+}
+
+/// `changed`: files that Git knows. `own`: what stands where the branch has a file. None: nothing would be lost.
+fn would_lose(to: &str, changed: Vec<String>, own: Vec<String>) -> Option<Problem> {
+    let copy = format!("Or start a task in its own copy from {to}: that leaves your folder alone.");
+    let (names, text, way) = match (changed.is_empty(), own.is_empty()) {
+        (true, true) => return None,
+        (false, _) => (
+            changed,
+            format!("Opening {to} would write over changes that you didn't commit"),
+            format!("Commit or undo them first. {copy}"),
+        ),
+        _ => (
+            own,
+            format!("Opening {to} would write over files of yours that Git doesn't keep"),
+            format!("Move or rename them first. {copy}"),
+        ),
+    };
+    let p = named(ProblemKind::FolderBusy, &text, names);
+    Some(Problem { text: format!("{} {way}", p.text), ..p })
+}
+
+fn as_it_was(what: &str, out: &Out) -> Problem {
+    let p = run::failed(" switch", out);
+    let text = match p.kind {
+        ProblemKind::Git => format!("Git couldn't {what} this branch."),
+        _ => p.text.clone(),
+    };
+    Problem { text: format!("{text} Your folder is as it was."), ..p }
+}

@@ -23,6 +23,7 @@ fn scheduled(project: &Project, agent: AgentKind, at: u64) -> Call {
         after_plan: None,
         account: Some(String::new()),
         send: None,
+        from: None,
         at,
     }
 }

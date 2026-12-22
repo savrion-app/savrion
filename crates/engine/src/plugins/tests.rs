@@ -101,6 +101,7 @@ impl Place {
             homes: self.homes(),
             fake: true,
             data: self.0.path().into(),
+            added: skills::Added::open(self.0.path()),
             ..Plugins::default()
         }
     }
@@ -612,4 +613,142 @@ async fn checking_tells_of_the_ones_that_were_asked_for() {
     );
     let mail = plugins.page(None);
     assert!(row(&mail, "server:claude.ai mail").of[0].stuck.is_some());
+}
+
+#[tokio::test]
+async fn a_sign_in_is_remembered_and_goes_with_the_server() {
+    let p = Place::new();
+    let plugins = p.plugins();
+    let both = || vec![AgentKind::Claude, AgentKind::Codex];
+    for (name, url) in [
+        ("tasks", "https://tasks.example/mcp"),
+        ("refuses", "https://refuses.example/mcp"),
+    ] {
+        plugins
+            .add(url, name, url, both(), false, None)
+            .await
+            .unwrap();
+    }
+    let sign = |id: &str| {
+        let page = plugins.page(None);
+        let of = row(&page, id).of.iter().map(|o| o.seen.clone());
+        of.map(|s| s.map(|s| (s.state == PlugState::Works, s.sign)))
+            .collect::<Vec<_>>()
+    };
+    let nobody = |_: String| panic!("a pretend one opens nothing");
+    let stamp = plugins.stamp(&"p".to_string());
+    plugins
+        .sign_in("server:tasks", AgentKind::Claude, None, nobody)
+        .await
+        .unwrap();
+    // One agent is in, and the other has nothing of it.
+    assert_eq!(
+        sign("server:tasks"),
+        [Some((true, Some(PlugSign::In))), None]
+    );
+    assert_ne!(
+        plugins.stamp(&"p".to_string()),
+        stamp,
+        "agents that run start again"
+    );
+    plugins
+        .sign_in("server:refuses", AgentKind::Codex, None, nobody)
+        .await
+        .unwrap();
+    assert_eq!(
+        sign("server:refuses"),
+        [None, Some((false, Some(PlugSign::Refused)))]
+    );
+
+    let asks = || PlugState::SignIn { how: "x".into() };
+    let says = |state| {
+        plugins.saw(
+            AgentKind::Claude,
+            vec![("tasks".into(), state)],
+            &Found::default(),
+        )
+    };
+    says(asks());
+    assert_eq!(
+        sign("server:tasks")[0],
+        Some((false, Some(PlugSign::Expired)))
+    );
+    says(asks());
+    assert_eq!(
+        sign("server:tasks")[0],
+        Some((false, Some(PlugSign::Expired)))
+    );
+    // The agent renewed it.
+    says(PlugState::Works);
+    assert_eq!(sign("server:tasks")[0], Some((true, Some(PlugSign::In))));
+    // What is on the disk is the same, and has no more than that.
+    let again = p.plugins();
+    assert!(
+        row(&again.page(None), "server:tasks").of[0]
+            .seen
+            .as_ref()
+            .is_some_and(|s| s.sign == Some(PlugSign::In))
+    );
+
+    plugins
+        .sign_out("server:tasks", AgentKind::Claude, None)
+        .await
+        .unwrap();
+    assert_eq!(sign("server:tasks")[0], Some((false, None)));
+    plugins
+        .sign_in("server:tasks", AgentKind::Claude, None, nobody)
+        .await
+        .unwrap();
+    plugins.remove("server:tasks").await.unwrap();
+    plugins.back("server:tasks").await.unwrap();
+    assert_eq!(
+        sign("server:tasks"),
+        [None, None],
+        "it comes back without its sign-in"
+    );
+    assert!(
+        plugins
+            .sign_in("server:gone", AgentKind::Claude, None, nobody)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn a_sign_in_can_be_stopped_and_only_one_waits() {
+    let p = Place::new();
+    let plugins = p.plugins();
+    let url = "https://slow.example/mcp";
+    plugins
+        .add(url, "slow", url, vec![AgentKind::Claude], false, None)
+        .await
+        .unwrap();
+    let begin = || plugins.sign_in("server:slow", AgentKind::Claude, None, |_| ());
+    let stop = async {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        plugins.stop_sign_in();
+    };
+    let (end, ()) = tokio::join!(begin(), stop);
+    assert!(end.unwrap_err().text.contains("stopped"));
+    // A second one takes the place of the first.
+    let second = async {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::join!(begin(), async {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            plugins.stop_sign_in();
+        })
+    };
+    let (first, (second, ())) = tokio::join!(begin(), second);
+    assert!(first.is_err() && second.is_err());
+    assert!(
+        row(&plugins.page(None), "server:slow").of[0].seen.is_none(),
+        "nothing is known of it"
+    );
+}
+
+#[test]
+fn what_was_seen_before_there_were_sign_ins_still_opens() {
+    let old = r#"{ "state": { "is": "sign_in", "how": "claude mcp login web" }, "at": "2026-12-16T00:00:00Z" }"#;
+    let old: PlugSeen = serde_json::from_str(old).unwrap();
+    assert_eq!(old.sign, None);
 }

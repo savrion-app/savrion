@@ -19,14 +19,15 @@ await withEdge(async p => {
     assert(await p.run(() => { const el = document.querySelector('.set-page'); return el.scrollWidth <= el.clientWidth + 1 }), 'privacy ' + width)
     const groups = await p.run(() => [...document.querySelectorAll('.set-in .block')].map(section =>
       [...section.querySelectorAll('.ln')].map(line => {
-        const left = selector => line.querySelector(selector).getBoundingClientRect().left
-        return { label: left('.ln-t b'), note: left('.ln-t > span') }
+        // Most rows are one line; only some have an explanation under the name.
+        const left = selector => line.querySelector(selector)?.getBoundingClientRect().left ?? null
+        return { label: left('.ln-t b'), note: left('.ln-t > span:not(.hidden)') }
       })))
     assert.equal(groups.length, 3)
     for (const lines of groups) {
       for (const row of lines) {
         assert(Math.abs(row.label - lines[0].label) < 2, 'align labels even without a trailing value at ' + width)
-        if (width === 1440) assert(Math.abs(row.note - lines[0].note) < 2, 'line up explanations across rows')
+        if (width === 1440 && row.note !== null) assert(Math.abs(row.note - row.label) < 2, 'the explanation stands under its name')
       }
     }
   }

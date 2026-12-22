@@ -36,6 +36,11 @@ mod allow;
 pub use allow::*;
 mod auto;
 pub use auto::*;
+mod ai_review;
+pub use ai_review::*;
+
+mod branches;
+pub use branches::*;
 
 mod folder;
 pub use folder::*;
@@ -48,6 +53,8 @@ pub use setup::*;
 
 mod plugins;
 pub use plugins::*;
+mod skills;
+pub use skills::*;
 
 mod prompt;
 pub use prompt::*;
@@ -57,6 +64,9 @@ pub use resets::*;
 
 mod settings;
 pub use settings::*;
+
+mod spot;
+pub use spot::*;
 
 mod subagents;
 pub use subagents::*;
@@ -207,6 +217,10 @@ pub struct Task {
     /// The window's ID of the send that started it (`send` in `task.start` and `task.schedule`). None: started without
     /// one, such as by an automation or before Savrion kept it. It stays when the task is renamed.
     #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub send: Option<String>,
+    /// It runs somewhere else than on this computer. `works` is `alone` then. None: here.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub spot: Option<Spot>,
+    /// The branch its copy began at and merges into, when the user chose another one than `Project::base`.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub from: Option<String>,
 }
 
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
@@ -320,7 +334,8 @@ pub struct AgentInfo {
     /// Claude only: there is an API key for it on this computer, which is paid per use. None: there isn't.
     #[serde(default)] #[ts(optional = nullable)] pub key: Option<AgentKey>,
     /// This version is older than any that Savrion was tried with: the program's own command to update it. Savrion never
-    /// updates it by itself.
+    /// updates it by itself, only when the user clicks (`agent.update`). With `found` false: there is one, but so old that
+    /// Savrion can't start it.
     #[serde(default)] #[ts(optional = nullable)] pub old: Option<String>,
     /// Only for an agent that speaks the Agent Client Protocol: OpenCode, and what the user added.
     #[serde(default)] #[ts(optional = nullable)] pub acp: Option<AcpInfo>,
@@ -599,7 +614,30 @@ pub enum Call {
         /// None: what the project uses.
         #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
         /// The window's own ID for this send, kept on the task as `Task::send`. The window finds the task by it after a crash.
+        #[serde(default)] #[ts(optional = nullable)] send: Option<String>,
+        /// Only with an own copy: the branch it begins at, and merges into. None: `Project::base`. One that is only on a remote
+        /// also becomes a branch on this computer. Nothing is opened in the user's folder.
+        #[serde(default)] #[ts(optional = nullable)] from: Option<BranchRef> },
+    /// Starts a task somewhere else than on this computer. A separate call, so an engine that doesn't know it can't
+    /// start it here instead. `on`: a `Computer::id`, or "" for the cloud of the agent. `folder`: the whole path there,
+    /// and for the cloud a folder here that comes from GitHub, or "" for none. The reply is `Task`.
+    #[serde(rename = "task.start_at")] TaskStartAt { on: Id, folder: String, text: String, files: Vec<String>, agent: AgentKind, model: Option<String>, effort: Option<Effort>, setting: Setting,
+        /// Of this computer, so only for the cloud.
+        #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
         #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
+    /// The user's other computers. Connects to none of them. `look`: also ask Windows which Linuxes it has, which starts a
+    /// program. The reply is `Computers`, also of the next four.
+    #[serde(rename = "computers.read")] ComputersRead { look: bool },
+    /// `kind` `ssh`: `address` is what the user types after `ssh`. `wsl`: the name of a Linux. Doesn't connect yet. One
+    /// that was removed gets its tasks back.
+    #[serde(rename = "computer.add")] ComputerAdd { kind: SpotKind, name: String, address: String },
+    #[serde(rename = "computer.change")] ComputerChange { id: Id, name: String, address: String },
+    /// Nothing changes on that computer, and its tasks stay in the list.
+    #[serde(rename = "computer.remove")] ComputerRemove { id: Id },
+    /// Connects, and looks which agents are there. That it can't is in the list and not an error.
+    #[serde(rename = "computer.check")] ComputerCheck { id: Id },
+    /// The folders in a folder there, to choose one. "": the home folder. The reply is `ComputerFolders`.
+    #[serde(rename = "computer.folders")] ComputerFolders { id: Id, folder: String },
     /// Like task.start, with the first message held until `at` (milliseconds since 1970).
     /// A separate call means an older engine cannot silently send the message immediately.
     #[serde(rename = "task.schedule")] TaskSchedule {
@@ -609,7 +647,8 @@ pub enum Call {
         #[serde(default)] #[ts(optional = nullable)] works: Option<WorksIn>,
         #[serde(default)] #[ts(optional = nullable)] after_plan: Option<Setting>,
         #[serde(default)] #[ts(optional = nullable)] account: Option<Id>,
-        #[serde(default)] #[ts(optional = nullable)] send: Option<String> },
+        #[serde(default)] #[ts(optional = nullable)] send: Option<String>,
+        #[serde(default)] #[ts(optional = nullable)] from: Option<BranchRef> },
     /// The task goes on somewhere else with everything that was said. `project` "" and `alone`: without one. `bring`: the
     /// files it made, or for a copy its changes, come along; what is already there is never overwritten. An error while
     /// the agent works. The reply is `Task`, and the chat gets `task.placed`.
@@ -623,6 +662,9 @@ pub enum Call {
     /// Commits what this task changed on the open branch, with the user's own Git. Their other changes, and what they
     /// staged, stay as they are. `seen`: the draft's `state`. `leave`: files that stay out. The reply is `Task`.
     #[serde(rename = "task.commit")] TaskCommit { task: Id, seen: String, message: String, leave: Vec<String> },
+    /// The agent of the task writes the text of that commit, without the files in `leave`. It uses the user's plan. Nothing is
+    /// committed. The reply is `Text`.
+    #[serde(rename = "task.commit.write")] TaskCommitWrite { task: Id, leave: Vec<String> },
     /// Saves a file of the task somewhere else. `to` is a whole path. `over`: the user agreed to replace what is there.
     #[serde(rename = "task.save")] TaskSave { task: Id, path: String, to: String, over: bool },
     /// What nobody could bring back if these files and folders went away now. Before something is deleted, not after. Without
@@ -653,6 +695,10 @@ pub enum Call {
     #[serde(rename = "queue.edit")] QueueEdit { task: Id, queued: Id, text: String },
     /// Puts it before that other one. None: at the end.
     #[serde(rename = "queue.move")] QueueMove { task: Id, queued: Id, before: Option<Id> },
+    /// Takes back `task.unqueue`: the same message, with its id, its place and its time. It never starts an agent: when
+    /// nothing works anymore it waits for the user. An error when the engine doesn't have it anymore, also after a
+    /// restart, and for a message with a schedule.
+    #[serde(rename = "queue.back")] QueueBack { task: Id, queued: Id },
     /// Holds a waiting message back until `until`, or with `limit` (a `Limit::name` of the task's agent) until that limit
     /// starts again. Both None: it goes as soon as it can. Also for a message to an agent that has nothing to do. It
     /// still goes after a restart of the engine, but not after Stop. An error when Savrion doesn't know when that limit
@@ -691,6 +737,12 @@ pub enum Call {
     /// Takes back a move that waits. An error when none waits.
     #[serde(rename = "task.move.cancel")] TaskMoveCancel { task: Id },
     #[serde(rename = "task.continue")] TaskContinue { task: Id },
+    /// A question about a chat, also while its agent works. A temporary copy of the agent answers it: it only reads, the chat
+    /// itself doesn't change, and nothing of it is kept but how much it used. `id`: the window makes it, and `Change::Aside`
+    /// has it. `before`: what was asked on the side earlier. An error for an agent that can't: only Claude Code and Codex
+    /// can. The reply is `Aside`, once it's all there.
+    #[serde(rename = "aside.ask")] AsideAsk { id: Id, task: Id, text: String, before: Vec<AsideSaid> },
+    #[serde(rename = "aside.stop")] AsideStop { id: Id },
     /// Only on the user's click: runs the project's saved checks in the copy of the task, one after the other. This runs
     /// the task's changed code on this computer, without a sandbox: say so, with the commands, before. An error when no
     /// list is saved, it's empty, or the agent works. While they run, messages wait and Merge isn't possible. Each result
@@ -761,8 +813,10 @@ pub enum Call {
 
     /// A terminal for the user in the task's copy, with the user's own shell (PowerShell, else cmd). It runs without a
     /// sandbox, like checks: only the user types in it, and the agent never sees it. It ends with the task. The reply
-    /// is `Term`; then `term.attach`.
-    #[serde(rename = "term.open")] TermOpen { task: Id, cols: u16, rows: u16 },
+    /// is `Term`; then `term.attach`. `runs`: the window types a command of the project first. On Windows that needs
+    /// Command Prompt, because checks run through it too: PowerShell refuses `npm` on many computers, and its old version
+    /// doesn't know `&&`.
+    #[serde(rename = "term.open")] TermOpen { task: Id, cols: u16, rows: u16, #[serde(default)] runs: bool },
     /// What it showed so far (the last 1 MB), as `TermText`. From then on this window gets `Change::TermOutput`, and says
     /// with `term.ack` how far it has drawn. What it was too late for is skipped: then the next `at` is further.
     #[serde(rename = "term.attach")] TermAttach { term: Id },
@@ -775,6 +829,18 @@ pub enum Call {
     /// Ends it with everything that it started, and takes it away.
     #[serde(rename = "term.close")] TermClose { term: Id },
     #[serde(rename = "task.diff")] TaskDiff { task: Id, file: String, #[serde(default)] from: Option<String> },
+    /// This agent looks at everything the task changed. It can only read, and uses the user's plan. The reply is `AiReview`, once
+    /// it's done.
+    #[serde(rename = "task.review")] TaskReview { task: Id, agent: AgentKind, model: Option<String> },
+    /// The last one since the engine started, and which agent looks now. `wait`: only once nobody looks anymore. The reply is
+    /// `AiReview`.
+    #[serde(rename = "task.review.read")] TaskReviewRead { task: Id, wait: bool },
+    /// Stops what `task.review` or `task.commit.write` started for this task. The reply is `Done`.
+    #[serde(rename = "task.aside.stop")] TaskAsideStop { task: Id },
+    /// It's over: what it used, and a line for the chat. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskAside { task: Id, agent: AgentKind, account: Id, used: Vec<Body>, note: Option<String> },
+    /// Its agent has to close when it has nothing to do, because its program is about to be replaced. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskRest { task: Id },
     /// Starts the 10 seconds. Does one commit on the base branch of the user's own folder afterwards. `seen` is the `state`
     /// of the `Files` that the user looked at. An error when the copy is different by now, also after the 10 seconds.
     #[serde(rename = "task.merge")] TaskMerge { task: Id, seen: String, message: Option<String> },
@@ -811,6 +877,10 @@ pub enum Call {
     /// Keeping the computer awake while an agent works, or an automation starts soon. The reply is `Awake`.
     #[serde(rename = "awake.read")] AwakeRead {},
     #[serde(rename = "awake.set")] AwakeSet { on: bool, battery: bool },
+    /// Whether work that a restart of Savrion cut off goes on by itself. Off until the user wants it. Work that is cut off
+    /// again soon after waits for the user all the same. The reply is `Again`.
+    #[serde(rename = "again.read")] AgainRead {},
+    #[serde(rename = "again.set")] AgainSet { on: bool },
 
     /// What Savrion knows of a project on GitHub, after asking GitHub as `age` says. Ask only for a screen that someone
     /// looks at. `pages`: how many times 100 issues (0 is 1). The reply is `GitHub`, also when GitHub can't be reached:
@@ -861,6 +931,10 @@ pub enum Call {
     #[serde(rename = "task.solve.back")] TaskSolveBack { task: Id },
     /// The engine itself found this, or found that it fits again. A window can't send it.
     #[serde(skip)] #[ts(skip)] TaskClashes { task: Id, found: Option<Solve> },
+    /// What a question on the side used. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskAsideUsed { task: Id, agent: AgentKind, body: Body },
+    /// A restart cut this task off, and it goes on by itself. A window can't send it.
+    #[serde(skip)] #[ts(skip)] TaskGoesAgain { task: Id },
     /// The engine looked where the task stands: `Task::head` and `Task::behind`. A window can't send it.
     #[serde(skip)] #[ts(skip)] TaskStands { task: Id, head: Option<Head>, behind: Option<u32> },
     /// The window came to the front, or opened `task`: look again at the branch in the user's folders and how far copies
@@ -874,6 +948,14 @@ pub enum Call {
     /// fit, or would touch a file with changes they didn't commit, nothing changes and the problem names the files. The
     /// reply is `Pulled`.
     #[serde(rename = "project.pull")] ProjectPull { project: Id },
+    /// The branches of a project. Only reads, and doesn't ask the internet. The reply is `Branches`.
+    #[serde(rename = "project.branches")] ProjectBranches { project: Id },
+    /// Opens another branch in the user's own folder, only on their click. Changes they didn't commit come along. When one of
+    /// those would be overwritten, a task works in the folder, or Git is halfway with something, nothing changes and the
+    /// problem says what to do. The reply is `BranchOpened`.
+    #[serde(rename = "project.branch.open")] ProjectBranchOpen { project: Id, branch: BranchRef },
+    /// Makes a new branch where the folder is now, and opens it. No file changes. The reply is `BranchOpened`.
+    #[serde(rename = "project.branch.new")] ProjectBranchNew { project: Id, name: String },
 
     /// Saves a pasted picture or a long text, because agents can only read files. `data` is base64. The reply is `Text` with
     /// the whole path, for `files` of a message. It stays as long as the task it's sent to. Never sent: 30 days.
@@ -936,6 +1018,12 @@ pub enum Call {
     /// Whether the API key on this computer pays for this agent, and not the plan. Holds for what starts from now on. The
     /// reply is `Agents`.
     #[serde(rename = "agent.key")] AgentKey { agent: AgentKind, used: bool },
+    /// Only on the user's click, after the window showed `command`: runs that, the agent's own way to update (`AgentInfo.old`).
+    /// Another text than the engine knows is refused, and so is one while that agent works. A message that comes meanwhile
+    /// waits. The reply is `AgentUpdated`, also when it didn't work.
+    #[serde(rename = "agent.update")] AgentUpdate { agent: AgentKind, command: String },
+    /// Ends that command and all it started, also halfway.
+    #[serde(rename = "agent.update.stop")] AgentUpdateStop {},
     /// Only for OpenCode and what the user added: whether it can be used. Off: Savrion starts nothing of it. The reply is
     /// `Agents`.
     #[serde(rename = "agent.switch")] AgentSwitch { agent: AgentKind, on: bool },
@@ -980,6 +1068,13 @@ pub enum Call {
     #[serde(rename = "plugins.switch")] PluginsSwitch { id: String, project: Option<Id>, on: Option<bool> },
     /// Only on the user's click: starts these servers for a moment, through their agent, to see if they work.
     #[serde(rename = "plugins.check")] PluginsCheck { ids: Vec<String>, project: Option<Id> },
+    /// Signs an agent in to an online server, in the user's own browser. The agent keeps the sign-in; Savrion never has it.
+    /// `Change::PlugSignIn` brings the page to open, and the reply is `Plugins` when it's over.
+    #[serde(rename = "plugins.signin")] PluginsSignIn { id: String, agent: AgentKind, project: Option<Id> },
+    /// Stops the sign-in that waits now.
+    #[serde(rename = "plugins.signin.stop")] PluginsSignInStop {},
+    /// The agent forgets its sign-in at this server.
+    #[serde(rename = "plugins.signout")] PluginsSignOut { id: String, agent: AgentKind, project: Option<Id> },
     /// What an address, a command or a piece of settings would add. Nothing runs. The reply is `PluginPlan`.
     #[serde(rename = "plugins.look")] PluginsLook { text: String, name: Option<String> },
     /// Only after the user read the plan and said yes. `runs` is that of the plan: an error when it would be something else
@@ -989,6 +1084,12 @@ pub enum Call {
     #[serde(rename = "plugins.remove")] PluginsRemove { id: String, project: Option<Id> },
     /// Brings back what `plugins.remove` took out last.
     #[serde(rename = "plugins.back")] PluginsBack { id: String, project: Option<Id> },
+    /// What would be added, before anything is. A link is read with https and only from the place it names. Nothing of it runs, and
+    /// no agent gets anything. The reply is `SkillPlan`.
+    #[serde(rename = "skills.look")] SkillsLook { from: SkillFrom },
+    /// Only after the user saw the plan with this `stamp`, or pressed Add on one of our own. `skills`: the names that were chosen.
+    /// `project`: only on in there. `plugins.remove` and `plugins.back` work for it too. The reply is `Plugins`.
+    #[serde(rename = "skills.add")] SkillsAdd { stamp: String, skills: Vec<String>, agents: Vec<AgentKind>, project: Option<Id> },
     /// What this project brings along: from its files only, nothing starts. The reply is `Brought`.
     #[serde(rename = "brought.read")] BroughtRead { project: Id },
     /// The user's answer, for these ids: yes or no. Refused when something in the project changed since `stamp`.
@@ -1031,6 +1132,10 @@ pub enum Reply {
     Look { look: FileLook },
     /// `state` names exactly what is in the copy now. Give it to `task.merge`.
     Files { files: Vec<FileChange>, state: String },
+    AiReview { agent: Option<AgentKind>, review: Option<AiReview> },
+    /// `ended`: why it isn't done, in our words. None: the command says that it worked. `said`: the end of what it wrote.
+    /// Whether there is a new version, `before` and `after` tell.
+    AgentUpdated { agents: Vec<AgentInfo>, before: Option<String>, after: Option<String>, ended: Option<String>, said: String },
     Undo { undo: Undo },
     Calm { calm: Calm },
     Back { look: BackLook },
@@ -1039,6 +1144,9 @@ pub enum Reply {
     Held { held: Vec<Held> },
     Away { waits: bool },
     Awake { awake: Awake },
+    Again { on: bool },
+    /// Tokens as in `Body::Usage`.
+    Aside { text: String, #[ts(type = "number")] input: u64, #[ts(type = "number")] cached: u64, #[ts(type = "number")] output: u64 },
     Agents { agents: Vec<AgentInfo> },
     /// `offer` None: there is none to use. `used`: an earlier one that wasn't sure turns out to be used.
     ResetOffer { offer: Option<ResetOffer>, used: bool },
@@ -1047,6 +1155,8 @@ pub enum Reply {
     Known { agents: Vec<KnownAgent> },
     Checks { saved: Option<CheckList>, suggested: CheckList },
     Setup { setup: ProjectSetup },
+    Computers { computers: Computers },
+    ComputerFolders { folders: ComputerFolders },
     Tree { folder: String, entries: Vec<TreeEntry> },
     /// `fresh`: the names are as they are now. Otherwise they are read again at this moment: ask once more a little later.
     Found { hits: Vec<Hit>, fresh: bool },
@@ -1067,6 +1177,8 @@ pub enum Reply {
     PullDraft { draft: PullDraft },
     /// `commits` 0: there was nothing new. `from`: such as `origin/main`.
     Pulled { commits: u32, files: u32, from: String },
+    Branches { branches: Branches },
+    BranchOpened { opened: BranchOpened },
     Theirs { theirs: Theirs },
     Rules { rules: Vec<HouseRule> },
     Usage { rows: Vec<UsageRow>, limits: Vec<UsageLimit> },
@@ -1078,6 +1190,7 @@ pub enum Reply {
     Plugins { page: PlugPage },
     Brings { brought: Brought },
     PluginPlan { plan: PlugPlan },
+    SkillPlan { plan: SkillPlan },
     /// How many chats and projects are new in the list.
     Brought { chats: u32, projects: u32 },
     /// `fresh`: every chat was looked through. Otherwise that still goes on: ask once more a little later.
@@ -1122,6 +1235,12 @@ pub enum Change {
     Subagent { task: Id, subagent: Subagent },
     /// Text that is still being written. Not saved, so it's gone after a restart of the engine.
     Delta { task: Id, chat: Id, /** Of the message, thinking or step it belongs to. */ id: Id, kind: DeltaKind, add: String },
+    /// The answer to `aside.ask` while it's written: `add` comes behind what was there. `doing`: what it reads now. Only for
+    /// the window that asked.
+    Aside { id: Id, add: String, doing: Option<String> },
+    /// What the user could say next, as the agent guessed it after its turn. Nothing sends it by itself. Not saved, and gone
+    /// as soon as something else happens in the chat.
+    Suggested { task: Id, text: String },
     Agents { agents: Vec<AgentInfo> },
     /// The whole list, also when what is used changed.
     Caps { caps: Vec<Cap> },
@@ -1154,6 +1273,8 @@ pub enum Change {
     /// A sign-in of an agent that waits. `url`: its page, for when the browser didn't open. `code`: it can also take a code
     /// from that page. `wrong`: the last code wasn't right.
     #[serde(rename = "agent_signin")] AgentSignIn { agent: AgentKind, #[serde(default)] #[ts(as = "Option<Id>", optional)] account: Id, url: Option<String>, code: bool, wrong: bool },
+    /// The page of a sign-in at an online server. Only the window that asked for it opens it.
+    #[serde(rename = "plug_signin")] PlugSignIn { id: String, agent: AgentKind, url: String },
 }
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
 pub enum DeltaKind { Text, Thinking, Output }

@@ -9,6 +9,8 @@ mod brought;
 mod link;
 mod read;
 mod same;
+mod sign;
+mod skills;
 #[cfg(test)]
 mod tests;
 
@@ -24,7 +26,9 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -112,8 +116,14 @@ pub struct Plugins {
     /// What agents said they know, whole. The window gets it without what is off.
     skills: Mutex<Vec<SkillList>>,
     gone: Mutex<Option<Gone>>,
+    /// The sign-in that waits for the browser now.
+    signing: Mutex<Option<Arc<Notify>>>,
+    /// How often one began or ended: an agent that runs then starts again, with the next message.
+    signs: AtomicU64,
     /// What the user said about what projects bring along.
     brought: brought::Kept,
+    /// Skills and plugins that were added here.
+    added: skills::Added,
 }
 
 fn word(agent: AgentKind) -> &'static str {
@@ -175,7 +185,10 @@ impl Plugins {
             seen: Mutex::new(computer::load(&data.join("plugins-seen.json")).unwrap_or_default()),
             skills: Mutex::new(computer::load(&data.join("skills.json")).unwrap_or_default()),
             gone: Mutex::default(),
+            signing: Mutex::default(),
+            signs: AtomicU64::default(),
             brought: brought::Kept::open(data),
+            added: skills::Added::open(data),
         }
     }
 
@@ -197,6 +210,16 @@ impl Plugins {
             .collect()
     }
 
+    /// What the switches say, with everything off that changed since the user said yes to it.
+    fn kept_now(&self, agent: AgentKind) -> Kept {
+        let mut kept = lock(&self.kept).clone();
+        for id in self.added.waiting(agent) {
+            kept.projects.values_mut().for_each(|p| drop(p.remove(&id)));
+            kept.off.insert(id);
+        }
+        kept
+    }
+
     /// Changes when what an agent of this project would start with can be different.
     pub fn stamp(&self, project: &Id) -> u64 {
         let kept = lock(&self.kept);
@@ -206,6 +229,8 @@ impl Plugins {
             &kept.on,
             kept.projects.get(project),
             self.brought.stamp(project),
+            self.added.stamp(),
+            self.signs.load(Ordering::Relaxed),
         )
             .hash(&mut h);
         serde_json::to_string(&kept.added)
@@ -227,7 +252,7 @@ impl Plugins {
         if !matches!(agent, AgentKind::Claude | AgentKind::Codex) {
             return Ok(Plugs::default());
         }
-        let kept = lock(&self.kept).clone();
+        let kept = self.kept_now(agent);
         let homes = other.map_or_else(|| self.homes.clone(), |o| o.homes(agent, &self.homes));
         // A task without a project has nobody's files in its folder but its own.
         let found = read::read(&homes, (!project.is_empty()).then_some(folder));
@@ -294,7 +319,7 @@ impl Plugins {
 
     /// Names that the `/` menu leaves out.
     fn hidden(&self, agent: AgentKind, project: &Project) -> HashSet<String> {
-        let kept = lock(&self.kept).clone();
+        let kept = self.kept_now(agent);
         if agent != AgentKind::Codex
             && kept.off.is_empty()
             && kept
@@ -475,14 +500,33 @@ fn filter_skills(skills: &mut Vec<Skill>, hidden: impl FnOnce() -> HashSet<Strin
 /// Gives the windows the lists as the switches want them.
 pub fn show_skills(e: &Engine, project: Option<&Id>) {
     let all = lock(&e.plugins.skills).clone();
-    for mut list in all
+    let mut all: Vec<SkillList> = all
         .into_iter()
         .filter(|l| project.is_none_or(|p| l.project == *p))
-    {
+        .collect();
+    // One that was just added is there at once, also for an agent that didn't start in this project yet.
+    for agent in e.plugins.added.agents() {
+        for p in e.hub.projects() {
+            if project.is_none_or(|only| p.id == *only)
+                && !all.iter().any(|l| l.project == p.id && l.agent == agent)
+            {
+                all.push(SkillList {
+                    project: p.id,
+                    agent,
+                    skills: vec![],
+                });
+            }
+        }
+    }
+    for mut list in all {
         let Some(p) = e.hub.project(&list.project) else {
             continue;
         };
         filter_skills(&mut list.skills, || e.plugins.hidden(list.agent, &p));
+        let kept = lock(&e.plugins.kept).clone();
+        e.plugins
+            .added
+            .in_list(&mut list, |id| kept.on(id, Some(&p.id)));
         e.hub.change(Change::Skills { list });
     }
 }
@@ -514,16 +558,23 @@ impl Plugins {
                 *why = read::without(why, &secrets);
             }
             if key.len() <= 200 && seen.len() < 5000 {
+                let key = seen_as(agent, &key);
+                let sign = sign::after(seen.get(&key), &state);
                 seen.insert(
-                    seen_as(agent, &key),
+                    key,
                     PlugSeen {
                         state,
                         at: time::now(),
+                        sign,
                     },
                 );
             }
         }
-        if let Ok(text) = serde_json::to_vec(&*seen) {
+        self.save_seen(&seen);
+    }
+
+    fn save_seen(&self, seen: &BTreeMap<String, PlugSeen>) {
+        if let Ok(text) = serde_json::to_vec(seen) {
             let _ = computer::save(&self.data.join("plugins-seen.json"), &text);
         }
     }
@@ -539,6 +590,7 @@ impl Plugins {
         let found = read::read(&self.homes, project.map(|p| Path::new(&p.folder)));
         let kept = lock(&self.kept).clone();
         let seen = lock(&self.seen).clone();
+        let put = self.added.standings();
         let id = project.map(|p| &p.id);
         let said: BTreeMap<String, (BroughtState, Option<String>)> = match project {
             Some(p) => self
@@ -581,7 +633,15 @@ impl Plugins {
                 && !kept.item_on(i, id);
             let brought = said.get(&i.id).filter(|_| i.brought).cloned();
             let (state, no) = brought.unzip();
-            let never = i.never && state != Some(BroughtState::Yes);
+            let here = i.file.as_deref().and_then(Path::parent);
+            let put = put
+                .iter()
+                .find(|(agent, at, _)| *agent == i.agent && Some(at.as_path()) == here);
+            row.added |= put.is_some_and(|p| p.2.ours)
+                || i.kind == PlugKind::Plugin && self.added.plugin_here(&i.id);
+            let changed = put.is_some_and(|p| p.2.waits);
+            let state = state.or(changed.then_some(BroughtState::Changed));
+            let never = i.never && state != Some(BroughtState::Yes) || changed;
             let no = no
                 .flatten()
                 .or_else(|| state.and_then(waits).map(Into::into));
@@ -690,6 +750,8 @@ impl Plugins {
         PlugPage {
             plugs,
             trouble: trouble.collect(),
+            ready: skills::ready(),
+            skills: self.added.list(),
         }
     }
 
@@ -869,6 +931,7 @@ impl Plugins {
                 self.run_own(*a, &args).await?;
             }
         }
+        let stays = self.forget(&added).await;
         let mut gone = None;
         self.change(|k| {
             let projects = k
@@ -888,7 +951,7 @@ impl Plugins {
             k.projects.retain(|_, p| !p.is_empty());
         })?;
         *lock(&self.gone) = gone;
-        Ok(())
+        stays
     }
 
     async fn back(&self, id: &str) -> Result<(), Problem> {
@@ -932,33 +995,10 @@ impl Plugins {
         let wanted = |id: &str| ids.iter().any(|i| i == id);
         let mut wrong = None;
         for agent in [AgentKind::Claude, AgentKind::Codex] {
-            let own = found.items.iter().filter(|i| {
-                i.agent == agent
-                    && i.kind == PlugKind::Server
-                    && !i.never
-                    && !i.off
-                    && wanted(&i.id)
-            });
-            let mut names: Vec<String> = own.map(|i| i.key.clone()).collect();
-            let mut with = plugs(&kept, &found, agent, project.map(|p| &p.id), wanted);
-            with.added.retain(|s| wanted(&id_of(&s.name)));
-            names.extend(with.added.iter().map(|s| s.name.clone()));
-            names.sort();
-            names.dedup();
+            let (with, names) = only(&kept, &found, agent, project.map(|p| &p.id), wanted);
             if names.is_empty() {
                 continue;
             }
-            // None of the others starts, also not one that is on.
-            let all = found
-                .items
-                .iter()
-                .filter(|i| i.agent == agent && i.kind == PlugKind::Server && !i.never && !i.off);
-            with.servers = all
-                .map(|i| i.key.clone())
-                .filter(|k| !names.contains(k))
-                .collect();
-            with.servers.sort();
-            with.servers.dedup();
             let said = match self.fake {
                 true => Ok(pretend(&names)),
                 false => agents::try_servers(agent, with, &names, &self.env_of(agent)).await,
@@ -982,6 +1022,37 @@ impl Plugins {
         }
         wrong.map_or(Ok(()), Err)
     }
+}
+
+/// What an agent starts with for a look at these servers alone, also when they are off, and their names there.
+fn only(
+    kept: &Kept,
+    found: &Found,
+    agent: AgentKind,
+    project: Option<&Id>,
+    wanted: impl Fn(&str) -> bool,
+) -> (Plugs, Vec<String>) {
+    let all = || {
+        found
+            .items
+            .iter()
+            .filter(|i| i.agent == agent && i.kind == PlugKind::Server && !i.never && !i.off)
+    };
+    let own = all().filter(|i| wanted(&i.id));
+    let mut names: Vec<String> = own.map(|i| i.key.clone()).collect();
+    let mut with = plugs(kept, found, agent, project, &wanted);
+    with.added.retain(|s| wanted(&id_of(&s.name)));
+    names.extend(with.added.iter().map(|s| s.name.clone()));
+    names.sort();
+    names.dedup();
+    // None of the others starts, also not one that is on.
+    with.servers = all()
+        .map(|i| i.key.clone())
+        .filter(|k| !names.contains(k))
+        .collect();
+    with.servers.sort();
+    with.servers.dedup();
+    (with, names)
 }
 
 /// With `--fake` nothing starts. The name of a server says how it is.
@@ -1132,6 +1203,27 @@ async fn answer(e: &Arc<Engine>, call: Call) -> Result<Reply, Problem> {
             e.plugins.check(&ids, p.as_ref()).await?;
             p
         }
+        Call::PluginsSignIn { id, agent, project } => {
+            let p = find(&project)?;
+            let page = |url| {
+                e.hub.change(Change::PlugSignIn {
+                    id: id.clone(),
+                    agent,
+                    url,
+                })
+            };
+            e.plugins.sign_in(&id, agent, p.as_ref(), page).await?;
+            p
+        }
+        Call::PluginsSignInStop {} => {
+            e.plugins.stop_sign_in();
+            return Ok(Reply::Done);
+        }
+        Call::PluginsSignOut { id, agent, project } => {
+            let p = find(&project)?;
+            e.plugins.sign_out(&id, agent, p.as_ref()).await?;
+            p
+        }
         Call::PluginsAdd {
             text,
             name,
@@ -1148,12 +1240,34 @@ async fn answer(e: &Arc<Engine>, call: Call) -> Result<Reply, Problem> {
         }
         Call::PluginsRemove { id, project } => {
             let p = find(&project)?;
-            e.plugins.remove(&id).await?;
+            if e.plugins.has_added(&id) {
+                skills::remove(e, &id).await?;
+                show_skills(e, None);
+            } else {
+                e.plugins.remove(&id).await?;
+            }
             p
         }
         Call::PluginsBack { id, project } => {
             let p = find(&project)?;
-            e.plugins.back(&id).await?;
+            if e.plugins.gone_skill(&id) {
+                skills::back(e, &id).await?;
+                show_skills(e, None);
+            } else {
+                e.plugins.back(&id).await?;
+            }
+            p
+        }
+        Call::SkillsLook { from } => return skills::look(e, from).await,
+        Call::SkillsAdd {
+            stamp,
+            skills,
+            agents,
+            project,
+        } => {
+            let p = find(&project)?;
+            skills::add(e, stamp, skills, agents, project).await?;
+            show_skills(e, None);
             p
         }
         _ => return Err(problem("This doesn’t work yet.", None)),

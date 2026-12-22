@@ -21,4 +21,4 @@ const systemMath = {
 const apart = { name: 'apart', transform(_: string, id: string) { if (/\/src\/(kit\/more|rows-read|pictures|answers)\.tsx?$/.test(id)) return { moduleSideEffects: false } } }
 // The version stands in one place, for the engine, the window and this.
 const version = /^version = "([^"]+)"/m.exec(readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8'))![1]
-export default { plugins: [react(), noFlash, systemMath, apart, beside], base: './', define: { __VERSION__: JSON.stringify(version) }, build: { target: 'chrome140', modulePreload: false }, server: { port: 5199, strictPort: true } }
+export default { plugins: [react(), noFlash, systemMath, apart, beside], base: './', define: { __VERSION__: JSON.stringify(version) }, build: { target: 'chrome140', modulePreload: false }, server: { port: 5199, strictPort: true, fs: { allow: ['..'] } } }

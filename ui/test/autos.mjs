@@ -133,7 +133,7 @@ await withEdge(async (p) => {
     await open(); await click('.side-b .nav', -1); await there('.side-l .nav'); await click('.side-l .nav'); await there('[aria-label="Stay awake while an agent works"]'); await asked()
     const on = (l) => p.run(`document.querySelector('[aria-label="${l}"]')?.getAttribute('aria-checked') ?? null`)
     assert.equal(await on('Stay awake while an agent works'), 'false'); assert.equal(await on('Also stay awake on the battery'), null)
-    await click('[aria-label="Stay awake while an agent works"]'); await sees('It keeps this computer awake now'); await click('[aria-label="Also stay awake on the battery"]'); await wait(100)
+    await click('[aria-label="Stay awake while an agent works"]'); await sees('Awake now'); await click('[aria-label="Also stay awake on the battery"]'); await wait(100)
     assert.deepEqual((await asked('awake.set')).map((r) => r.args), [{ on: true, battery: false }, { on: true, battery: true }])
   })
 

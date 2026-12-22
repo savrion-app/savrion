@@ -15,6 +15,8 @@ pub struct Memory {
     file: Option<PathBuf>,
     /// None: this chat goes on from before and nothing is known of it.
     heard: Option<Vec<String>>,
+    /// Nobody can go on with this chat later.
+    aside: bool,
 }
 
 impl Memory {
@@ -22,7 +24,7 @@ impl Memory {
     pub fn open(&mut self, how: &Start, resumed: Option<String>, session: &str) -> bool {
         let dir = setting(how, "SAVRION_FAKE_MEMORY").map(PathBuf::from);
         let file = |name: &str| dir.as_ref().map(|d| d.join(format!("{name}.json")));
-        (self.session, self.file) = (session.into(), file(session));
+        (self.session, self.file, self.aside) = (session.into(), file(session), how.aside);
         self.heard = match resumed {
             None => Some(vec![]),
             Some(old) => {
@@ -67,7 +69,9 @@ impl Memory {
     }
 
     fn keep(&self) {
-        let Some(heard) = &self.heard else { return };
+        let Some(heard) = self.heard.as_ref().filter(|_| !self.aside) else {
+            return;
+        };
         let mut all = ALL.lock().unwrap_or_else(PoisonError::into_inner);
         all.insert(self.session.clone(), heard.clone());
         if let Some(file) = &self.file {

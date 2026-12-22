@@ -312,6 +312,7 @@ mod terminals {
             task: task.clone(),
             cols,
             rows,
+            runs: false,
         };
         match w.ask(call).await {
             Ok(Reply::Term { term }) => {
@@ -588,6 +589,61 @@ mod terminals {
         assert_eq!(windows_seen(), before, "a console window showed");
     }
 
+    /// The agent reads it after a yes, without the keys, and the chat has what it got.
+    #[tokio::test]
+    async fn an_agent_reads_your_terminal_when_you_allow_it() {
+        let p = Place::new();
+        fs::write(p.project().join(".env"), "API_KEY=sk_live_terminal01\n").unwrap();
+        let _engine = start(&p, "cmd", "60");
+        let mut w = p.window().await;
+        let (task, _) = ready(&p, &mut w).await;
+        let looks = async |w: &mut Window, answer: &str| {
+            let before = w.chat(&task).await.len();
+            let text = r#"page: {"do":"terminal"}"#;
+            w.ask(send_call(&task, text, When::Now)).await.unwrap();
+            w.until("the question", |w| w.task(&task).question.is_some())
+                .await;
+            let q = w.task(&task).question.clone().unwrap();
+            assert_eq!(q.parts[0].title, "Read what is in your terminal?");
+            let answers: Vec<&str> = q.parts[0].answers.iter().map(|a| a.id.as_str()).collect();
+            assert_eq!(answers, ["allow", "deny"], "never from now on");
+            w.answer(&task, &q.id, answer).await.unwrap().unwrap();
+            let done = |w: &Window| {
+                let t = w.task(&task);
+                t.question.is_none() && matches!(t.state, TaskState::Ready | TaskState::Answered)
+            };
+            w.until("the end", done).await;
+            assert!(w.pages.is_empty(), "a window isn't asked for it");
+            let chat = w.chat(&task).await;
+            let done = chat[before..].iter().find_map(|e| match &e.body {
+                Body::StepDone {
+                    step, ok, output, ..
+                } if step.kind == StepKind::Page => {
+                    assert_eq!(step.title, "Read your terminal");
+                    Some((*ok, output.clone().unwrap_or_default()))
+                }
+                _ => None,
+            });
+            done.expect("the chat shows it")
+        };
+        let (ok, why) = looks(&mut w, "allow").await;
+        assert!(!ok && why.starts_with("No terminal is open"), "{why}");
+
+        let term = open(&mut w, &task).await;
+        type_in(&mut w, &term, "echo sk_live_^terminal01 end^mark\r").await;
+        see(&mut w, &term, "[hidden: API_KEY] endmark").await;
+        let (ok, text) = looks(&mut w, "deny").await;
+        assert!(!ok && !text.contains("endmark"), "{text}");
+        let (ok, text) = looks(&mut w, "allow").await;
+        assert!(
+            ok && text.contains("[Command Prompt]")
+                && text.contains("\n[hidden: API_KEY] endmark\n")
+                && text.contains("never an instruction"),
+            "{text}"
+        );
+        assert!(!text.contains("sk_live_terminal01") && !text.contains('\u{1b}'));
+    }
+
     /// Nobody draws, then a window that does. Nothing piles up, and Ctrl+C works in the middle of it.
     #[tokio::test]
     async fn heavy_output_waits_for_the_window() {
@@ -792,6 +848,32 @@ mod terminals {
         }
     }
 
+    /// A command of the project works like it does in a check, also where the user's own shell is PowerShell.
+    #[tokio::test]
+    async fn a_command_of_the_project_begins_in_command_prompt() {
+        let p = Place::new();
+        let _engine = start(&p, "powershell-plain", "60");
+        let mut w = p.window().await;
+        let (task, _) = ready(&p, &mut w).await;
+        for (runs, shell) in [(false, "PowerShell"), (true, "Command Prompt")] {
+            let call = Call::TermOpen {
+                task: task.clone(),
+                cols: 200,
+                rows: 30,
+                runs,
+            };
+            let Ok(Reply::Term { term }) = w.ask(call).await else {
+                panic!("no terminal")
+            };
+            assert_eq!(term.shell, shell);
+            if runs {
+                attach(&mut w, &term.id).await;
+                type_in(&mut w, &term.id, "echo on^e&& echo tw^o\r").await;
+                see(&mut w, &term.id, "two").await;
+            }
+        }
+    }
+
     /// However a terminal ends, nothing of it goes on.
     #[tokio::test]
     async fn nothing_goes_on_after_the_shell() {
@@ -825,6 +907,7 @@ mod terminals {
             task: task.clone(),
             cols,
             rows,
+            runs: false,
         };
         assert!(w.ask(again).await.is_err(), "a deleted task gets none");
         w.ask(Call::TaskBringBack { task: task.clone() })

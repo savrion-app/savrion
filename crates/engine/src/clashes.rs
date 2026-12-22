@@ -1,6 +1,7 @@
 //! Looks by itself if finished work still fits: every task against the project, and two tasks against each other. So the
 //! user hears about a clash before a merge goes wrong. It only reads. Solving begins with a click.
 
+use crate::branches::seen_by;
 use crate::engine::{Engine, blocking_light, nobody};
 use crate::hub::{busy, lock};
 use crate::task::solve;
@@ -134,26 +135,16 @@ impl Clashes {
     fn look(&self, e: &Arc<Engine>) {
         for project in e.hub.projects() {
             self.follow(e, &project.id);
-            let tasks = e.hub.tasks_of(&project.id);
-            let all = works(e, &tasks);
-            let shown = crate::stands::tasks(e, &self.stands, &tasks);
-            let wants = !all.is_empty() || crate::stands::wants_tip(e, &shown);
-            let newest = wants.then(|| e.git.newest_commit(&project));
-            // Cheap, so first: the branch in the folder, and how far each copy is behind.
-            let tip = newest.as_ref().and_then(|n| n.as_deref().ok());
-            crate::stands::look(e, &self.stands, &project, &tasks, &shown, tip);
-            let Some(newest) = newest.filter(|_| !all.is_empty()) else {
-                continue;
-            };
-            // The folder can be away for a moment, such as on a USB stick.
-            let Ok(newest) = newest else { continue };
-            for w in &all {
-                self.with_project(e, &project, w, &newest);
-            }
-            for (i, a) in all.iter().enumerate() {
-                for b in &all[i + 1..] {
-                    self.two(e, &project, a, b, &newest);
-                }
+            let mut tasks = e.hub.tasks_of(&project.id);
+            // Each branch that tasks began at is looked at by itself: what goes into another one can't clash.
+            let mut from: Vec<Option<String>> = tasks.iter().map(|t| t.from.clone()).collect();
+            from.push(None);
+            from.sort();
+            from.dedup();
+            for from in from {
+                let these;
+                (these, tasks) = tasks.into_iter().partition(|t| t.from == from);
+                self.look_at_branch(e, &seen_by(project.clone(), from.as_ref()), &these);
             }
         }
         // What was about a task that is merged or gone.
@@ -181,6 +172,30 @@ impl Clashes {
         let mut seen = lock(&self.seen);
         seen.before.retain(|key, _| key.split(' ').all(live));
         seen.files.retain(|id, _| live(id));
+    }
+
+    /// `tasks`: those that go into `project.base`.
+    fn look_at_branch(&self, e: &Arc<Engine>, project: &Project, tasks: &[Task]) {
+        let all = works(e, tasks);
+        let shown = crate::stands::tasks(e, &self.stands, tasks);
+        let wants = !all.is_empty() || crate::stands::wants_tip(e, &shown);
+        let newest = wants.then(|| e.git.newest_commit(project));
+        // Cheap, so first: the branch in the folder, and how far each copy is behind.
+        let tip = newest.as_ref().and_then(|n| n.as_deref().ok());
+        crate::stands::look(e, &self.stands, project, tasks, &shown, tip);
+        let Some(newest) = newest.filter(|_| !all.is_empty()) else {
+            return;
+        };
+        // The folder can be away for a moment, such as on a USB stick.
+        let Ok(newest) = newest else { return };
+        for w in &all {
+            self.with_project(e, project, w, &newest);
+        }
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                self.two(e, project, a, b, &newest);
+            }
+        }
     }
 
     /// The user said which one goes first. Once that one is merged, the other is put on top of it.

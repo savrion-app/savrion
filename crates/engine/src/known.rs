@@ -37,9 +37,11 @@ pub fn settle(new: &mut AgentInfo, old: &AgentInfo) {
 /// Each report can describe just one plan window. Keep other unexpired windows,
 /// and prefer a reading that changed during a slow check. A reset can lower it.
 fn merge_limits(new: &mut Vec<Limit>, live: &[Limit], before: Option<&[Limit]>) {
-    let now = crate::time::now();
+    let millis = crate::time::millis;
+    let now = millis(&crate::time::now());
     for current in live {
-        if current.resets.as_ref().is_some_and(|at| at <= &now) {
+        let resets = current.resets.as_deref().and_then(millis);
+        if resets.is_some() && resets <= now {
             continue;
         }
         match new.iter_mut().find(|l| l.name == current.name) {

@@ -42,8 +42,7 @@ export function UpdateHeader() {
 export function UpdatePreference() {
   const u = useUpdates()
   if (!u?.can) return null
-  return <Line r={{ t: 'Look for new versions', note: u.on ? 'Once a day from GitHub, downloaded in the background. It can install when you quit or when Savrion is idle in the tray.'
-    : 'Off: Savrion doesn’t check by itself. Check now above still works.',
+  return <Line r={{ t: 'Look for new versions', ...(u.on ? { note: 'Once a day from GitHub. It can install when you quit or when Savrion is idle in the tray', hint: 'It downloads in the background' } : { hint: 'Off: Savrion doesn’t check by itself. Check now above still works' }),
     ui: <Switch label="Look for new versions" on={u.on} set={(on) => void update({ do: 'on', on })} /> }} />
 }
 function says(u: Updates) {

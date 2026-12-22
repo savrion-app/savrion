@@ -28,8 +28,7 @@ impl Git {
         self.prepare_mirror(project)?;
         let top = plain_path(Path::new(&project.folder))?;
         let settings = self.settings(Path::new(&project.folder))?;
-        let head = self.git.user(&top).args(["symbolic-ref", "-q", "--short", "HEAD"]).run()?;
-        let branch = String::from_utf8_lossy(&head.out).trim().to_string();
+        let branch = self.open_ref(&top)?.unwrap_or_default();
         if branch.is_empty() {
             return Err(problem(ProblemKind::Git, "No branch is open in this folder. Open one first.", None));
         }

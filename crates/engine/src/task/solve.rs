@@ -118,7 +118,7 @@ impl Worker {
         let (e, task) = (self.e.clone(), self.task.clone());
         let from = self.extra.start.clone();
         let work = move || {
-            let project = e.hub.project(&task.project).ok_or_else(gone)?;
+            let project = e.project_of(&task).ok_or_else(gone)?;
             let (fitted, into) = pull::fit(&e, &project, &task, &from)?;
             let list = checks::saved(&e.data, &project.id);
             let all = list.into_iter().flat_map(|l| l.checks);
@@ -251,7 +251,7 @@ impl Worker {
         let (e, task) = (self.e.clone(), self.task.clone());
         let from = self.extra.start.clone();
         let work = move || {
-            let project = e.hub.project(&task.project).ok_or_else(gone)?;
+            let project = e.project_of(&task).ok_or_else(gone)?;
             let judged = e.git.judge(&project, &task.id, &from)?;
             let (events, _) = e.store.read(&task.chat, None, 2000).map_err(disk)?;
             let says = judged.as_ref().map(|j| said(&events, &j.files));
@@ -373,7 +373,7 @@ impl Worker {
 
     /// In a folder without Git every file that both changed is one.
     pub(super) fn is_clash(&self, p: &Problem) -> bool {
-        let project = || self.e.hub.project(&self.task.project);
+        let project = || self.e.project_of(&self.task);
         let plain = || project().is_some_and(|p| p.base.is_none());
         let kind =
             p.kind == ProblemKind::MergeConflict || (p.kind == ProblemKind::FolderBusy && plain());
@@ -388,7 +388,7 @@ impl Worker {
         let (e, task) = (self.e.clone(), self.task.clone());
         let from = self.extra.start.clone();
         let work = move || {
-            let project = e.hub.project(&task.project).ok_or_else(gone)?;
+            let project = e.project_of(&task).ok_or_else(gone)?;
             let (files, commits) = e.git.clashes(&project, &task.id, &from)?;
             Ok((files, commits, e.git.can_solve_back(&task.id)?))
         };

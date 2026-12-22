@@ -1,4 +1,5 @@
 import type { Picture } from './colour'
+import { guidePart, onWindows } from './startup-label'
 import type { AgentInfo, AgentKind } from './types'
 
 /// What the first start says about each agent: where it stands, what it needs, and an example to begin with.
@@ -16,6 +17,9 @@ export function standOf(a: AgentInfo): Stand {
   return a.signed_in === false ? 'signin' : 'ready'
 }
 
+/// There is one on this computer, but so old that Savrion can't start it: an old Claude Code from npm.
+export const outdated = (a: AgentInfo) => !a.found && !!a.old
+
 export const fullName = (k: AgentKind, fallback?: string) => (k === 'claude' ? 'Claude Code' : k === 'codex' ? 'Codex' : k === 'opencode' ? 'OpenCode' : fallback ?? k)
 
 /// Where to get it. A page, or a command when there is no page for Windows.
@@ -29,7 +33,7 @@ export const getIt: Partial<Record<AgentKind, { page?: string; command?: string;
 /// What each one asks of you. True for the versions Savrion was tried with, as of December 2026.
 export type Facts = { install: string; signin: string; models: string; pays: string; offline: string }
 const facts: Partial<Record<AgentKind, Facts>> = {
-  claude: { install: 'One command in PowerShell, from Anthropic’s guide', signin: 'Your Claude account, or an Anthropic API key', models: 'Opus, Sonnet and Haiku', pays: 'A paid Claude plan, or per use with a key', offline: 'Needs the internet' },
+  claude: { install: `One command in ${onWindows() ? 'PowerShell' : 'a terminal'}, from Anthropic’s guide`, signin: 'Your Claude account, or an Anthropic API key', models: 'Opus, Sonnet and Haiku', pays: 'A paid Claude plan, or per use with a key', offline: 'Needs the internet' },
   codex: { install: 'Codex, from OpenAI’s guide', signin: 'Your ChatGPT account, or an OpenAI API key', models: 'GPT models of OpenAI', pays: 'Your ChatGPT plan, or per use with a key', offline: 'Needs the internet' },
   opencode: { install: 'One command. It needs Node.js', signin: 'Keys you add in OpenCode itself', models: 'Many AI companies, and models on this computer', pays: 'Each company you add. Models on this computer are free', offline: 'Works with a model on this computer' },
 }
@@ -48,11 +52,11 @@ export function paysOf(a: AgentInfo): string {
 }
 
 /// The second line of an agent at the first start: what it has, or what it needs.
-export function lineOf(a: AgentInfo, s = standOf(a)): string {
+export function lineOf(a: AgentInfo, s = standOf(a), platform?: string): string {
   switch (s) {
     case 'ready': return `${modelsOf(a)}, ${paysOf(a)}`
     case 'signin': return a.kind === 'claude' ? 'Sign in with your Claude account. Your browser opens for it.' : a.kind === 'codex' ? 'Sign in with your ChatGPT account. Your browser opens for it.' : 'Sign in with its own program, then check again.'
-    case 'install': return a.kind === 'codex' ? 'Use your ChatGPT account. In the guide, choose Windows.' : a.kind === 'claude' ? 'Install it with Anthropic’s guide.' : a.kind === 'opencode' ? 'Optional. For other AI companies, or models on this computer.' : 'Install it, then check again.'
+    case 'install': return a.kind === 'codex' ? `Use your ChatGPT account. In the guide, ${guidePart(platform)}.` : outdated(a) ? 'The one on this computer is too old. Install or update Claude Code with Anthropic’s guide.' : a.kind === 'claude' ? 'Install it with Anthropic’s guide.' : a.kind === 'opencode' ? 'Optional. For other AI companies, or models on this computer.' : 'Install it, then check again.'
     case 'silent': return 'It’s installed, but it didn’t answer. The first start can be slow.'
     case 'trouble': return a.acp?.trouble ?? 'It didn’t answer when Savrion asked.'
     case 'off': return 'Optional, for your own keys and models on this computer.'
@@ -62,6 +66,7 @@ export function lineOf(a: AgentInfo, s = standOf(a)): string {
 export const optional = (a: AgentInfo, s = standOf(a)) => s === 'off' || (s === 'install' && !!a.acp)
 /// The first words, after the name.
 export const standWords: Record<Stand, string> = { ready: 'is ready', signin: 'isn’t signed in', install: 'isn’t installed yet', silent: 'doesn’t answer yet', trouble: 'doesn’t work yet', off: 'is off' }
+export const wordOf = (a: AgentInfo, s = standOf(a)) => (outdated(a) ? 'needs an update' : standWords[s])
 
 /// The agents to show at the first start: the curated ones, then any other that is installed and on (curated.ts).
 export { shownAgents } from './curated'

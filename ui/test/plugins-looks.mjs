@@ -35,7 +35,7 @@ await withEdge(async (p) => {
     'search-none': async () => { await run(() => document.querySelector('.pl-find input').focus()); await p.type('zzqqx'); await wait(300) },
     'search-link': async () => { await run(() => document.querySelector('.pl-find input').focus()); await p.type('https://mcp.linear.app/mcp'); await wait(300) },
     add: async () => { await run(() => document.querySelector('.pl-addb').click()); await until(p, 'document.activeElement?.id === "pl-text"', 'the field'); await p.type('npx -y @upstash/context7-mcp@latest') },
-    'add-plan': async () => { await run(() => [...document.querySelectorAll('.pl-offer .b')][0].click()); await until(p, 'document.querySelector(".pl-plan")', 'the plan') },
+    'add-plan': async () => { await run(() => document.querySelector('[data-offer="anthropic/docx"] .b').click()); await until(p, 'document.querySelector(".pl-plan")', 'the plan') },
     'switch-failed': async () => { await run(() => document.querySelector('[data-key="skill:db-migrate"] [role=switch]').click()); await until(p, 'document.querySelector(".pl-err")', 'the failure') },
   }
   const runs = [

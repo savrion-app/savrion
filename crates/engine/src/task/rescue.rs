@@ -40,6 +40,10 @@ struct Look {
 impl Worker {
     /// None: these steps clearly delete nothing. Most of them don't.
     pub(super) fn rescue(&self, steps: &[(Step, Place)], said: &Said) -> Option<Rescue> {
+        // The same name here is another file, and nothing here may move for it.
+        if self.task.spot.is_some() {
+            return None;
+        }
         let agent = self.e.plays(self.task.agent);
         let top = PathBuf::from(&self.extra.copy);
         let steps: Vec<(Id, Gone)> = steps

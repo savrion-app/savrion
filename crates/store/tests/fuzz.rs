@@ -149,6 +149,8 @@ fn task(r: &mut Rng, id: Id, chat: Id, projects: usize) -> Task {
         head: None,
         behind: None,
         send: None,
+        spot: None,
+        from: None,
     }
 }
 

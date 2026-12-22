@@ -65,22 +65,22 @@ export function Project({ id, rules, leave }: { id: Id; rules: () => void; leave
     <Block t="Where it works">
       <Line r={{ t: 'New tasks work', note: works === 'copy' ? 'Each in a copy of its own, so they don’t get in each other’s way' : works === 'alone' ? 'Without the folder' : 'Right in your folder, so you see each change at once', icon: 'route', ui: <Seg label="New tasks work" value={works === 'copy' ? 'copy' : 'folder'} of={[['copy', 'In a copy'], ['folder', 'In the folder']]} set={(x) => { setUsual(id, x); own.s.fire() }} /> }} />
       {copies && <Copies p={p} />}
-      {copies && <Line r={{ t: 'Getting copies ready', note: 'What a task with its own copy needs first', icon: 'package', ui: <div className="cmds">{setup && <code title={[...setup.steps, ...setup.files].map(shownName).join('\n')}>{inShort(setup)}</code>}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openSetup(id)}>{setup ? 'Change' : 'Set up'}</B></div> }} />}
+      {copies && <Line r={{ t: 'Getting copies ready', hint: 'What a task with its own copy needs first', icon: 'package', ui: <div className="cmds">{setup && <code title={[...setup.steps, ...setup.files].map(shownName).join('\n')}>{inShort(setup)}</code>}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openSetup(id)}>{setup ? 'Change' : 'Set up'}</B></div> }} />}
     </Block>
     <Block t="Git">
       {w.git && <Line r={{ t: 'Git isn’t ready', note: w.git.text, icon: 'ban' }} />}
-      <Line r={{ t: 'Starts from and merges into', note: p.base ? 'The branch every task begins at, and goes back to' : 'This folder has no commit yet, so tasks start from the folder as it is', icon: 'branch', ui: <span className="val">{p.base ? <code>{shownName(p.base)}</code> : 'The folder as it is'}</span> }} />
+      <Line r={{ t: 'Starts from and merges into', ...(p.base ? { hint: 'The branch every task begins at, and goes back to' } : { note: 'This folder has no commit yet, so tasks start from the folder as it is' }), icon: 'branch', ui: <span className="val">{p.base ? <code>{shownName(p.base)}</code> : 'The folder as it is'}</span> }} />
       <Hub id={id} />
       <More p={p} />
-      <Line r={{ t: 'Checks before merging', note: 'You can still merge without them', icon: 'checks', ui: <div className="cmds">{cmds.map((c, i) => <code key={i} title={c.command}>{shownName(c.command)}</code>)}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openChecks(id)}>{cmds.length ? 'Change' : 'Set up'}</B></div> }} />
+      <Line r={{ t: 'Checks before merging', hint: 'You can still merge without them', icon: 'checks', ui: <div className="cmds">{cmds.map((c, i) => <code key={i} title={c.command}>{shownName(c.command)}</code>)}<B k="gho" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => openChecks(id)}>{cmds.length ? 'Change' : 'Set up'}</B></div> }} />
     </Block>
-    <Block t="New tasks" note="Only for this project">
-      <Line r={{ t: 'Start with', note: o.agent ? 'The agent and model, only here' : general ? `Now ${general}, as everywhere` : 'The agent and model', icon: 'chat', ui: <Choice label="Start with" value={o.agent && m ? `${agentName(o.agent)}, ${m.name}` : ''} lead={o.agent && <AgentLogo a={o.agent} z={14} />} same={() => less('agent', 'model', 'effort')}
+    <Block t="New tasks in this project">
+      <Line r={{ t: 'Start with', tag: !o.agent && general ? `Now ${general}` : undefined, hint: o.agent ? 'The agent and model, only here' : 'The agent and model, as everywhere', icon: 'chat', ui: <Choice label="Start with" value={o.agent && m ? `${agentName(o.agent)}, ${m.name}` : ''} lead={o.agent && <AgentLogo a={o.agent} z={14} />} same={() => less('agent', 'model', 'effort')}
         items={there.flatMap((a) => a.models.map((x) => ({ t: x.name, sub: agentName(a.kind), radio: true, on: o.agent === a.kind && m?.id === x.id, do: () => put({ agent: a.kind, model: x.id, effort: null }) })))} /> }} />
-      {there.filter((a) => a.accounts?.length).map((a) => <Line key={a.kind} r={{ t: `Account for ${agentName(a.kind)}`, note: 'Tasks that are there already keep theirs', icon: 'people', ui: <Account a={a} project={id} /> }} />)}
+      {there.filter((a) => a.accounts?.length).map((a) => <Line key={a.kind} r={{ t: `Account for ${agentName(a.kind)}`, hint: 'Tasks that are there already keep theirs', icon: 'people', ui: <Account a={a} project={id} /> }} />)}
       <Line r={{ t: 'How much it may decide', icon: 'shield', ui: <Choice label="How much it may decide" value={o.setting ? settingName[o.setting] : ''} same={() => less('setting')}
         items={modes.map((s) => ({ t: settingName[s], radio: true, on: o.setting === s, do: () => put({ setting: s }) }))} /> }} />
-      <Line r={{ t: 'Rules', note: ruleNote || undefined, icon: 'note', ui: <B k="gho" className="end-b" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={rules}>Open</B> }} />
+      <Line r={{ t: 'Rules', tag: ruleNote || undefined, icon: 'note', ui: <B k="gho" className="end-b" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={rules}>Open</B> }} />
     </Block>
     <Remove p={p} tasks={tasks.length} leave={leave} />
   </div>
@@ -90,7 +90,8 @@ export function Project({ id, rules, leave }: { id: Id; rules: () => void; leave
 function Copies({ p }: { p: P }) {
   const { data, problem } = useAsk({ cmd: 'storage.read', args: {} }, 'storage'), d = data?.storage
   const mine = d ? d.copies.filter((c) => world.tasks.get(c.task)?.project === p.id) : [], size = mine.reduce((n, c) => n + c.size, 0)
-  return <Line r={{ t: 'Copies go to', icon: 'disk', note: d ? <><code className="pro-code" title={`${d.folder}\\copies`}>{shownName(`${d.folder}\\copies`)}</code> {mine.length ? `${count(mine.length, 'copy', 'copies')} of this project, ${bytes(size)}` : 'none of this project now'}. {bytes(d.free)} free on that drive</> : problem ? `Can’t be read now. ${problem.text}` : 'Reading…',
+  const copies = d ? `${d.folder}${d.folder.includes('\\') ? '\\' : '/'}copies` : ''
+  return <Line r={{ t: 'Copies go to', icon: 'disk', tag: d && mine.length ? bytes(size) : undefined, hint: d ? `${mine.length ? `${count(mine.length, 'copy', 'copies')} of this project, ${bytes(size)}` : 'None of this project now'}. ${bytes(d.free)} free on that drive` : undefined, note: d ? <code className="pro-code" title={copies}>{shownName(copies)}</code> : problem ? `Can’t be read now. ${problem.text}` : 'Reading…',
     ui: <B k="gho" className="end-b" after={<Icon n="chevron-right" z={12} className="dim" />} onClick={() => go({ at: 'settings', page: 'resources' })}>Manage</B> }} />
 }
 
@@ -99,7 +100,8 @@ function Hub({ id, small }: { id: Id; small?: boolean }) {
   useSignal(sHub); useEffect(() => { if (!hubs.has(id)) void readHub(id, 'pulls', 'kept') }, [id])
   const g = hubs.get(id), none = g?.problem?.kind === 'github_none' || (g && !g.repo)
   if (small) return g?.repo ? <span><GhLogo z={12} />{g.repo}</span> : null
-  return <Line r={{ t: 'GitHub', icon: <span className="pro-gh"><GhLogo z={16} /></span>, note: !g ? 'Not looked at yet' : none ? 'This folder isn’t on GitHub' : g.problem ? g.problem.text : `${g.can_write ? 'You can push and merge' : 'You can read, not push'}${g.me ? `, as ${g.me}` : ''}`,
+  return <Line r={{ t: 'GitHub', icon: <span className="pro-gh"><GhLogo z={16} /></span>, tag: g && !none && !g.problem && g.me ? `As ${g.me}` : undefined, hint: g && !none && !g.problem && g.can_write ? 'You can push and merge' : undefined,
+    note: !g ? 'Not looked at yet' : none ? 'This folder isn’t on GitHub' : g.problem ? g.problem.text : g.can_write ? undefined : 'You can read, not push',
     ui: g?.repo && g.url ? <B k="gho" className="end-b" icon="external-link" onClick={() => void shell()?.openUrl(g.url!)}>{g.repo}</B> : undefined }} />
 }
 

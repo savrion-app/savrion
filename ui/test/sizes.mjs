@@ -1,5 +1,5 @@
 // Draws every screen at every size and measures the real page. Fails with the screen, the size and the element.
-// node test/sizes.mjs review   only does the screens with that word (several with |), and ... review 200% only with that text too. --shots <folder> also saves pictures.
+// node test/sizes.mjs review   only does the screens with that word (several with |), and ... review 200% only with that text too (=dark only the one with exactly that name). --shots <folder> also saves pictures.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { until, wait, withEdge } from './edge.mjs'
@@ -98,6 +98,7 @@ const screens = {
   'browser': ['full&site', task('Fix double'), 600, ...inTab('web'), 300], 'browser, its menu': ['full&site', task('Fix double'), 600, ...inTab('web'), 300, click('.web-h .drop .b', -1), 300], 'browser, it asks': ['full&site&asks&saves&leaves', task('Fix double'), 600, ...inTab('web'), 500],
   'browser, not running': ['full&site&down&why', task('Fix double'), 600, ...inTab('web'), 300], 'browser, a note': ['full&site', task('Fix double'), 600, ...inTab('web'), 300, click('.web-h > .b', -1), 500, "(() => { const e = document.querySelector('.web-p'), r = e.getBoundingClientRect(); e.setPointerCapture = () => {}; for (const t of ['pointerdown', 'pointerup']) e.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0, pointerId: 1, clientX: r.x + 60, clientY: r.y + 30 })) })()", 300],
   'the agent used the page': ['full&agentpage', task('Look at the cart'), 600], 'the agent used the page, details': ['full&agentpage', task('Look at the cart'), 600, click('.acts .b', -1), 300],
+  'the agent read your terminal': ['full&agentterm', task('Look why the'), 600], 'the agent read your terminal, details': ['full&agentterm', task('Look why the'), 600, click('.acts .b', -1), 300],
   'two tasks clash': ['full&pair', open(2), 600], 'two tasks clash, answered': ['full&pair&picked', open(2), 600], 'new work clashes in your folder': ['full&newclash', inSide(`document.querySelector('.side-l h2 [aria-label^="More for"]').click()`), 300, "document.querySelectorAll('.menu .mi')[3].click()", 400],
   'question': ['full', task('Keys for old')], 'question, second part': ['full', task('Keys for old'), 700, click('.answer')], 'question with two answers': ['full', task('Show canc')], 'question with two answers, details': ['full', task('Show canc'), click('.acts .b', -1)], 'plan with details': ['full', task('Pause a sub'), click('.acts .b', -1)],
   'question, nobody there': ['full&away', task('Clean up the exp'), 700], 'permission, allow from now on': ['full', ...allowFromNow], 'settings, permissions': ['full', click('.side-b .nav', -1), pageOf('Permissions'), 400], 'settings, no permissions yet': ['full&norules', click('.side-b .nav', -1), pageOf('Permissions'), 400],
@@ -114,7 +115,7 @@ const screens = {
   'files in the box': ['full', task('Where do'), `dropFiles(['Offer for the garden of the neighbours, third version.docx', 'Budget.xlsx', 'Locked terms.pdf', 'Old letter.doc', 'IMG_2041.HEIC', 'Long list.xlsx'].map((n) => 'C:\\\\Users\\\\sam\\\\' + n))`, 300],
   'pasted picture and text': ['full', task('Where do'), `(() => { const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0))], 'a-rather-long-screenshot-name-of-the-login-page.png', { type: 'image/png' })); d.setData('text/plain', 'line\\n'.repeat(50)); document.querySelector('.box textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })) })()`, 300], 'picture open': ['full', task('Where do'), `(() => { const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0))], 'a-rather-long-screenshot-name-of-the-login-page.png', { type: 'image/png' })); d.setData('text/plain', 'line\\n'.repeat(50)); document.querySelector('.box textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })) })()`, 300, click('.box .chip-m')],
   'pictures in a chat': ['full&pictures', task('A picture for')], 'picture viewer': ['full&pictures', task('A picture for'), "document.querySelector('[data-chat]').scrollTop = 0", 300, click('.pic-t', -1)],
-  'waiting messages, folded': ['full', task('Upgrade')], 'waiting message, editing': ['full', task('Upgrade'), click('.q-all'), 300, click('.q [aria-label=Edit]')], 'answer, undo': ['full', task('Show canc'), 700, click('.card .answer, .card .acts .b')],
+  'waiting messages': ['full', task('Upgrade')], 'waiting message, editing': ['full', task('Upgrade'), click('.q [aria-label=Edit]')], 'answer, undo': ['full', task('Show canc'), 700, click('.card .answer, .card .acts .b')],
   'working': ['full', task('Upgrade')], 'working, with text': ['full', task('Upgrade'), 'type'], 'stopped': ['full', task('Rewrite')], 'stopped, undo': ['full', task('Rewrite'), pick('.halt-a .b', 'Undo')], 'failed': ['full', task('Fix broken'), pick('.halt-a .b', 'Details')], 'answered': ['full', task('Where do')],
   'ready': ['full', task('Fix double'), click('.bar .b')], 'ready, steps open': ['full', task('Fix double'), click('.bar .b'), click('.sum', -1), click('.work-in button.line[aria-expanded]', -1)], 'changes open': ['full', task('Keys for old'), click('.file-h')],
   'review': ['full', task('Fix double')], 'review with a comment': ['full', task('Fix double'), click('.num', 3), 'type'], 'merging': ['full', task('Fix double'), click('.review-l header .b'), click('.review .bar .b', -1)],
@@ -133,6 +134,7 @@ const screens = {
   'settings, more agents': ['full&opencode&ownagent&ownbad', click('.side-b .nav', -1), pageOf('Agents'), 400], 'settings, no OpenCode': ['full&noopencode', click('.side-b .nav', -1), pageOf('Agents'), 400],
   'settings, add an agent': ['full', click('.side-b .nav', -1), pageOf('Agents'), click('.agent-choice .b'), ready('form.agent-add input'), 200], 'model menu, more agents': ['full&opencode&ownagent&ownbad', click('[aria-label^=Model]')],
   'settings, shortcuts': ['full', click('.side-b .nav', -1), pageOf('Shortcuts'), 250], 'settings, new keys': ['full', click('.side-b .nav', -1), pageOf('Shortcuts'), 250, click('button.sc', 3)], 'settings, agents': ['full', click('.side-b .nav', -1), pageOf('Agents'), 250], 'settings, an agent not ready': ['full&signedout', click('.side-b .nav', -1), pageOf('Agents'), 250],
+  'update an agent': ['full&oldagent', click('.side-b .nav', -1), pageOf('Agents'), 300, click('.agent-more .b', -1), 300],
   'new task, a key beside the plan': ['full&key'], 'new task, only a key': ['full&keyonly'], 'new task, an old agent': ['full&oldagent'], 'settings, agents with a key': ['full&key&oldagent', click('.side-b .nav', -1), pageOf('Agents'), 300],
   'shortcuts': ['full', "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true, bubbles: true }))"],
   'settings, search': ['full', click('.side-b .nav', -1), find, 250, { text: 'window' }], 'settings, search without a result': ['full', click('.side-b .nav', -1), find, 250, { text: 'Donaudampfschifffahrtsgesellschaft and more words than fit' }],
@@ -169,6 +171,10 @@ const screens = {
   'pull request, its log': ['full', open(2), click('.views button', 1), 400, click('.ov-need.open .ov-n'), 700, click('.gh-fail .b', 1), 400], 'pull request, fix a check': ['full', open(2), click('.views button', 1), 400, click('.ov-need.open .ov-acts .b'), 400, click('.gh-q-h'), 200],
   'to a pull request, from your folder': ['full&folder', task('Charge an order'), pick('.panel .bar .b:not([aria-disabled=true])', 'Pull'), ready('.gh-send .gh-steps')],
   'to a pull request': ['full&ghform', task('Fix double'), 400, toGitHub, 600], 'to a pull request, someone pushed first': ['full&ghtheirs', task('Fix double'), 400, toGitHub, 600, click('.gh-send > .bar .b', -1), 1200], 'to a pull request, an update': ['full&ghdone&ghtheirs', task('Fix double'), 400, toGitHub, 600, click('.gh-send > .bar .b', -1), 1200],
+  'offline, a chat': ['full&offline', task('Upgrade'), 500], 'offline, overview': ['full&offline', open(2), 300], 'offline, pull requests': ['full&offline', open(2), click('.views button', 1), 400], 'offline, issues': ['full&offline', open(2), click('.views button', 2), 400], 'offline, issues never read': ['full&offline&ghnever', open(2), click('.views button', 2), 400],
+  'new here, overview without an agent': ['empty&noagent', open(2), 300], 'new here, pull requests': ['empty', open(2), click('.views button', 1), 400], 'new here, issues': ['empty', open(2), click('.views button', 2), 400], 'new here, more': ['full&justone', click('.side-more'), 300],
+  'new here, models': ['full&justone&justclaude', click('.side-b .nav', -1), pageOf('Models'), 400], 'new here, general': ['empty', click('.side-b .nav', -1), pageOf('General'), 300], 'new here, usage': ['empty', click('.side-b .nav', -1), pageOf('Usage'), 400],
+  'new here, a project': ['full&justone&infolder', click('.side-b .nav', -1), pageOf('tidepool'), 400], 'new here, review without GitHub': ['full&ghnone', task('Fix double'), 300], 'new here, one plan runs out': ['full&justone', open(2), 300],
   'automations': ['full&autos', open(3), 300], 'automations, none yet': ['full', open(3)], 'automations, menu': ['full&autos', open(3), 300, click('.au-dots', 1)], 'automations, a run open': ['full&autos', open(3), 300, click('button.au-r')],
   'automation, new': ['full&autos', open(3), pick('.title-r .b', 'New'), ready('.au-i .b')],
   'automation, from an idea': ['full&autos', open(3), pick('.title-r .b', 'New'), pick('.au-i:nth-of-type(3) .b', 'Use'), ready('.au-e .au-nm')],
@@ -288,11 +294,13 @@ const found = new Map()
 let n = 0
 const began = Date.now()
 await withEdge(async (p) => {
+  // American times are the longest ("Dec 21, 10:52 PM"), and this way every computer finds the same.
+  await p.locale('en-US')
   for (const [screen, [query, ...todo]] of selected) {
     if (total > 1) console.log(screen)
     if (only && !only.split('|').some((o) => screen.includes(o))) continue
     for (const w of ways) try {
-      if (way && !w.name.includes(way)) continue
+      if (way && (way[0] === '=' ? w.name !== way.slice(1) : !w.name.includes(way))) continue
       await p.media({ 'prefers-color-scheme': w.scheme ?? 'dark', 'forced-colors': w.forced ? 'active' : 'none', 'prefers-reduced-motion': 'reduce' })
       const load = async () => {
         // The incomplete-clone screen needs the transfer to finish. First-start cloning measures progress.

@@ -88,7 +88,7 @@ async fn run(
     };
     let mut child = match c.spawn() {
         Ok(child) => child,
-        Err(e) => return not_started(e.to_string()),
+        Err(e) => return not_started(crate::or_too_long(&e.to_string(), cwd)),
     };
     let tree = match Job::new(&child).map(|j| j.runs_for(cwd)) {
         Ok(tree) => tree,

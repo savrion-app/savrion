@@ -91,6 +91,17 @@ struct SavedEdit {
     after: Option<files::Before>,
 }
 
+/// A message the user cancelled, and what brings it back as it was.
+struct Cancelled {
+    q: Queued,
+    /// It went out by itself.
+    auto: bool,
+    /// It went out with Continue.
+    held: bool,
+    /// The ones that stood before it and after it.
+    around: (Vec<Id>, Vec<Id>),
+}
+
 pub struct Worker {
     e: Arc<Engine>,
     task: Task,
@@ -111,6 +122,8 @@ pub struct Worker {
     delivery: Option<String>,
     /// What goes out again with Continue, because the agent never read it.
     held: Vec<Id>,
+    /// Undo brings these back. Only until the engine stops.
+    cancelled: Vec<Cancelled>,
     /// Given to the agent, not read yet.
     sent: HashSet<Id>,
     /// The user wants these back. The agent may still read them first.
@@ -368,6 +381,60 @@ pub fn sum(files: &[FileChange]) -> Lines {
     }
 }
 
+/// What an agent of this task starts with, apart from its chat. `outfit` does what can be slow.
+pub(crate) fn start_of(e: &Engine, task: &Task, extra: &Extra) -> Start {
+    let mut env: Vec<(String, String)> = ready::COPIES.map(|(k, v)| (k.into(), v.into())).into();
+    // A test that brings a pretend Codex steers the plan of its tasks with that.
+    let plan = match task.agent == AgentKind::Codex && e.resets.pretend().is_some() {
+        true => e.limits(task.agent, &task.account),
+        false => e.pretend.clone(),
+    };
+    if let Some(full) = crate::pretend::for_agent(&plan).filter(|_| e.fake) {
+        env.push(("SAVRION_FAKE_FULL".into(), full));
+    }
+    Start {
+        cwd: extra.copy.clone(),
+        real: task.works != WorksIn::Copy,
+        setting: task.setting,
+        model: task.model.clone(),
+        effort: task.effort,
+        resume: None,
+        fork: false,
+        at: None,
+        aside: false,
+        plugs: Default::default(),
+        money: e.caps.in_money(task.agent),
+        said: vec![],
+        env,
+    }
+}
+
+/// The rest of it: its tools, and what has to stay hidden. Reads files and asks Git.
+pub(crate) fn outfit(
+    e: &Engine,
+    task: &Task,
+    project: Option<Project>,
+    account: Option<crate::accounts::One>,
+    how: &mut Start,
+) -> Result<(), Problem> {
+    how.real = how.real && e.git.programs_allowed(&how.cwd);
+    // The agent could print these values, with a command the user allowed.
+    if let Some(project) = project {
+        hide_env(e, &project, &task.chat)?;
+    }
+    let other = account.map(|o| o.other());
+    how.plugs = e.plugins.for_start(
+        task.agent,
+        &task.project,
+        &how.cwd,
+        other.as_ref(),
+        &mut how.env,
+    )?;
+    // The real browser tab is Windows-only. The pretend browser saves test images on every platform.
+    how.plugs.page = (cfg!(windows) || e.fake).then(|| files::pages(&e.data));
+    Ok(())
+}
+
 async fn hear(agent: &mut Option<Session>) -> Out {
     match agent {
         Some(a) => a.rx.recv().await.unwrap_or(Out::Gone { problem: None }),
@@ -432,6 +499,7 @@ impl Worker {
                 .collect(),
             delivery: None,
             held: first,
+            cancelled: vec![],
             sent: HashSet::new(),
             taken: HashMap::new(),
             nudge: None,
@@ -698,7 +766,7 @@ impl Worker {
             let (e, task) = (self.e.clone(), self.task.clone());
             let work = move || {
                 let began = Instant::now();
-                let project = e.hub.project(&task.project).ok_or_else(gone)?;
+                let project = e.project_of(&task).ok_or_else(gone)?;
                 let copy = pull::copy(&e, &project, &task)?;
                 Ok((copy, began.elapsed().as_millis() as u64))
             };
@@ -710,7 +778,7 @@ impl Worker {
             self.state(TaskState::Starting, None);
             let (e, task) = (self.e.clone(), self.task.clone());
             let work = move || {
-                let project = e.hub.project(&task.project).ok_or_else(gone)?;
+                let project = e.project_of(&task).ok_or_else(gone)?;
                 e.git.renew(&project, &task.id)
             };
             self.work_alone(work, Done::Renewed);
@@ -757,26 +825,16 @@ impl Worker {
         }
         self.programs.forgotten();
         self.look_ahead();
-        let mut how = Start {
-            cwd: self.extra.copy.clone(),
-            real: self.direct(),
-            setting: self.task.setting,
-            model: self.task.model.clone(),
-            effort: self.task.effort,
-            resume: self
-                .extra
-                .cut
-                .as_ref()
-                .map(|c| c.0.clone())
-                .or(self.extra.session.clone()),
-            // Its own program keeps that chat as it is, and this one goes on in a copy of it.
-            fork: self.extra.is_old() || self.extra.cut.is_some(),
-            at: self.extra.cut.as_ref().map(|c| c.1.clone()),
-            plugs: Default::default(),
-            money: self.e.caps.in_money(self.task.agent),
-            said: vec![],
-            env: ready::COPIES.map(|(k, v)| (k.into(), v.into())).into(),
-        };
+        let mut how = start_of(&self.e, &self.task, &self.extra);
+        how.resume = self
+            .extra
+            .cut
+            .as_ref()
+            .map(|c| c.0.clone())
+            .or(self.extra.session.clone());
+        // Its own program keeps that chat as it is, and this one goes on in a copy of it.
+        how.fork = self.extra.is_old() || self.extra.cut.is_some();
+        how.at = self.extra.cut.as_ref().map(|c| c.1.clone());
         // Check the configured agent even when a recording plays it in a test.
         let kind = self.e.plays(self.task.agent);
         let subagent_model = self.task.subagent_model.clone();
@@ -797,36 +855,19 @@ impl Worker {
         if let Some(one) = &account {
             how.env.extend(agents::account_env(one.agent, &one.folder));
         }
-        // A test that brings a pretend Codex steers the plan of its tasks with that.
-        let plan = match self.task.agent == AgentKind::Codex && self.e.resets.pretend().is_some() {
-            true => self.e.limits(self.task.agent, &self.task.account),
-            false => self.e.pretend.clone(),
-        };
-        if let Some(full) = crate::pretend::for_agent(&plan).filter(|_| self.e.fake) {
-            how.env.push(("SAVRION_FAKE_FULL".into(), full));
-        }
         let (e, chat) = (self.e.clone(), self.task.chat.clone());
         let project = self.project();
         self.plugs = self.stamp();
-        let (agent, of) = (self.task.agent, self.task.project.clone());
+        let (agent, task) = (self.task.agent, self.task.clone());
         let left = left(&self.leaving);
+        let spot = self.task.spot.clone();
         self.job = Some(tokio::spawn(async move {
             if let Err(p) = left.await.and(refused.map_or(Ok(()), Err)) {
                 return Done::Started(Err(p));
             }
             let engine = e.clone();
             let hide = move || {
-                how.real = how.real && e.git.programs_allowed(&how.cwd);
-                // The agent could print these values, with a command the user allowed.
-                if let Some(project) = project? {
-                    hide_env(&e, &project, &chat)?;
-                }
-                let other = account.map(|o| o.other());
-                how.plugs =
-                    e.plugins
-                        .for_start(agent, &of, &how.cwd, other.as_ref(), &mut how.env)?;
-                // The real browser tab is Windows-only. The pretend browser saves test images on every platform.
-                how.plugs.page = (cfg!(windows) || e.fake).then(|| files::pages(&e.data));
+                outfit(&e, &task, project?, account, &mut how)?;
                 // An agent saves what it said a moment later, so after a forced end it can lack its last words.
                 let Some((events, _)) = how
                     .resume
@@ -856,7 +897,16 @@ impl Worker {
             if let Some(p) = engine.own.refuse(agent) {
                 return Done::Started(Err(p));
             }
-            Done::Started(agents::start_with_subagent_model(kind, how, subagent_model).await)
+            engine.updates.over(agent).await;
+            let session = match spot {
+                // The test agent plays here, wherever the task is.
+                Some(spot) if kind != AgentKind::Fake => match crate::spot::at(&engine, &spot) {
+                    Ok(at) => agents::there::start_at(kind, how, at).await,
+                    Err(p) => Err(p),
+                },
+                _ => agents::start_with_subagent_model(kind, how, subagent_model).await,
+            };
+            Done::Started(session)
         }));
     }
 
@@ -1132,6 +1182,19 @@ impl Worker {
     /// The copy can have changed, so what Review saw is old.
     fn changed(&self) {
         lock(&self.looks).changes += 1;
+    }
+
+    /// Its program is about to be replaced. One that waits for the next message closes, and starts again with that.
+    fn rest(&mut self) {
+        let works = (self.turn && !self.idle) || !self.sent.is_empty() || self.subagents_work();
+        if !works && self.agent.is_some() {
+            self.close();
+        }
+        let (e, id, left) = (self.e.clone(), self.task.id.clone(), left(&self.leaving));
+        tokio::spawn(async move {
+            let gone = !works && left.await.is_ok();
+            e.updates.rested(&id, gone);
+        });
     }
 
     /// Ends the agent and everything it started.
@@ -1434,7 +1497,8 @@ impl Worker {
     /// a restart.
     fn no_moments(&mut self) {
         self.delivery = None;
-        for q in &mut self.task.queue {
+        let cancelled = self.cancelled.iter_mut().map(|c| &mut c.q);
+        for q in self.task.queue.iter_mut().chain(cancelled) {
             (q.until, q.limit) = (None, None);
         }
         schedule::revoke(&mut self.task);
@@ -1691,6 +1755,14 @@ impl Worker {
                     tokio::task::block_in_place(|| crate::picture::keep_all(data, task, &all));
                 self.save_body(helper, Body::Pictures { step, files, why });
             }
+            Out::Suggests { text } => {
+                // Something else already goes on or waits, so this guess is about the past.
+                if !self.turn && self.sent.is_empty() && self.task.queue.is_empty() {
+                    let (task, chat) = (self.task.id.clone(), &self.task.chat);
+                    let text = self.e.store.hidden(chat, &text);
+                    self.e.hub.change(Change::Suggested { task, text });
+                }
+            }
             Out::Kept { programs } => self.go_on_after(programs),
             Out::Page { id, file, what } => {
                 // A chat can make its first file and open it in the same turn,
@@ -1768,7 +1840,8 @@ impl Worker {
                 body,
                 Body::TurnDone { .. } | Body::TurnStopped { .. } | Body::TurnFailed { .. }
             ),
-            Out::Gone { .. } => true,
+            // The turn before it has to be over first.
+            Out::Suggests { .. } | Out::Gone { .. } => true,
             _ => false,
         }
     }
@@ -2294,8 +2367,7 @@ impl Worker {
     /// The branch. A folder without Git has none, and gets the files themselves.
     fn merges_into(&self) -> String {
         self.e
-            .hub
-            .project(&self.task.project)
+            .project_of(&self.task)
             .map(|p| p.base.unwrap_or(p.name))
             .unwrap_or_default()
     }
@@ -2633,6 +2705,13 @@ impl Worker {
             }
             SubagentStop { helper, .. } => self.stop_subagent(helper),
             TaskContinue { .. } => self.go_on(),
+            TaskGoesAgain { .. } => self.goes_again(),
+            TaskAsideUsed { agent, body, .. } => {
+                self.add(None, body.clone());
+                self.e.caps.used_aside(&self.e, &self.task.id, agent, &body);
+                let _ = self.publish();
+                Ok(Reply::Done)
+            }
             TaskSet {
                 title,
                 setting,
@@ -2708,6 +2787,7 @@ impl Worker {
             }
             QueueEdit { queued, text, .. } => return self.edit(queued, text, to),
             QueueMove { queued, before, .. } => self.put_before(queued, before),
+            QueueBack { queued, .. } => self.uncancel(&queued),
             QueueHold {
                 queued,
                 until,
@@ -2742,6 +2822,19 @@ impl Worker {
             }
             TaskStands { head, behind, .. } => {
                 self.heard_stands(head, behind);
+                Ok(Reply::Done)
+            }
+            TaskAside {
+                agent,
+                account,
+                used,
+                note,
+                ..
+            } => self
+                .beside(agent, &account, used, note)
+                .map(|()| Reply::Done),
+            TaskRest { .. } => {
+                self.rest();
                 Ok(Reply::Done)
             }
             TaskMergeUndo { .. } => self.undo_merge(),
@@ -2900,9 +2993,13 @@ impl Worker {
             .iter()
             .position(|q| q.id == id)
             .ok_or_else(already_read)?;
-        self.auto.remove(&id);
+        let auto = self.auto.remove(&id);
+        let held = self.held.contains(&id);
         self.held.retain(|held| held != &id);
+        let ids = |l: &[Queued]| l.iter().map(|q| q.id.clone()).collect();
+        let around = (ids(&self.task.queue[..i]), ids(&self.task.queue[i + 1..]));
         let removed = self.task.queue.remove(i);
+        let cancelled = removed.schedule.is_none().then(|| removed.clone());
         if removed.schedule.is_some() {
             self.delivery = None;
         }
@@ -2917,9 +3014,55 @@ impl Worker {
                 lock(&w.e.extras).insert(w.task.id.clone(), w.extra.clone());
             }
         })?;
+        if let Some(q) = cancelled {
+            self.cancelled.push(Cancelled {
+                q,
+                // One the agent had already lost its place here before the agent gave it back.
+                auto: auto || marker.is_some(),
+                held,
+                around,
+            });
+        }
         if self.task.state == TaskState::Starting && !self.task.queue.iter().any(|q| self.can_go(q))
         {
             self.stop();
+        }
+        Ok(Reply::Done)
+    }
+
+    /// Undo of a cancelled message. It never starts an agent, also not when that one was done in the meantime.
+    fn uncancel(&mut self, id: &Id) -> Result<Reply, Problem> {
+        let Some(n) = self.cancelled.iter().position(|c| &c.q.id == id) else {
+            return Err(problem("Savrion doesn't have this message anymore.", None));
+        };
+        let c = self.cancelled.remove(n);
+        let place = |id: &Id| self.task.queue.iter().position(|q| &q.id == id);
+        let after = c.around.1.iter().find_map(place);
+        let before = || c.around.0.iter().rev().find_map(place).map(|i| i + 1);
+        let i = after.or_else(before).unwrap_or(0);
+        let works = self.stopping.is_none()
+            && matches!(
+                self.task.state,
+                TaskState::Starting | TaskState::Working | TaskState::Question
+            );
+        let mut q = c.q.clone();
+        let waits = held_back(&q);
+        if !waits {
+            // Its moment has passed while it was gone.
+            (q.until, q.limit) = (None, None);
+        }
+        let (goes, held) = (c.auto && (works || waits), c.held);
+        self.task.queue.insert(i, q);
+        self.publish_queue(None, |w| {
+            w.task.queue.remove(i);
+            w.cancelled.push(c);
+        })?;
+        if held {
+            self.held.push(id.clone());
+        }
+        if goes {
+            self.auto.insert(id.clone());
+            self.next();
         }
         Ok(Reply::Done)
     }
@@ -3016,6 +3159,7 @@ impl Worker {
             // A program it started may still run, also after the turn.
             return self.close();
         }
+        self.e.again.stopped(&self.task.id, self.extra.turn);
         self.only_plan = false;
         self.cap_passed(false);
         self.held = if self.turn {
@@ -3894,7 +4038,7 @@ impl Worker {
             self.count_if_copied();
             return to.reply(Err(p));
         }
-        let Some(project) = self.e.hub.project(&self.task.project) else {
+        let Some(project) = self.e.project_of(&self.task) else {
             return to.reply(Err(gone()));
         };
         if self.checker.is_some() {
@@ -3980,7 +4124,7 @@ impl Worker {
         let Some((_, seen, message)) = self.merge.take() else {
             return;
         };
-        let Some(project) = self.e.hub.project(&self.task.project) else {
+        let Some(project) = self.e.project_of(&self.task) else {
             self.task.merge = None;
             return self.state(TaskState::Ready, Some(gone()));
         };
@@ -4269,6 +4413,8 @@ mod tests {
             head: None,
             behind: None,
             send: None,
+            spot: None,
+            from: None,
         };
         let extra = Extra {
             start: "0".repeat(40),
@@ -4958,6 +5104,85 @@ mod tests {
             _ => None,
         });
         assert_eq!(sent, Some(selected));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn undo_of_a_cancelled_message_brings_back_its_state_and_starts_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut w, mut orders, _says) = worker(tmp.path());
+        w.extra.turn = 1;
+        let mut ids = vec![];
+        for text in ["one", "two", "three"] {
+            let q = message(text.into(), vec![], When::AfterStep).unwrap();
+            ids.push(q.id.clone());
+            w.task.queue.push(q);
+        }
+        let before = w.task.queue.clone();
+        let cancel = |id: &Id| Call::TaskUnqueue {
+            task: "t".into(),
+            queued: id.clone(),
+        };
+        let back = |id: &Id| Call::QueueBack {
+            task: "t".into(),
+            queued: id.clone(),
+        };
+        // As after a restart: they wait for the user.
+        w.task.state = TaskState::Stopped;
+        for id in [&ids[0], &ids[1]] {
+            w.call(cancel(id), nobody());
+        }
+        assert_eq!(w.task.queue.len(), 1);
+        for id in [&ids[1], &ids[0]] {
+            w.call(back(id), nobody());
+        }
+        assert_eq!(w.task.queue, before);
+        // A second Undo changes nothing.
+        w.call(back(&ids[0]), nobody());
+        assert_eq!(w.task.queue, before);
+        w.next();
+        assert!(w.auto.is_empty() && w.job.is_none() && !w.turn);
+        assert_eq!(w.task.state, TaskState::Stopped);
+
+        // It would have gone by itself, but the agent was done before the Undo.
+        w.auto.insert(ids[1].clone());
+        w.task.state = TaskState::Working;
+        w.call(cancel(&ids[1]), nobody());
+        w.task.state = TaskState::Ready;
+        w.call(back(&ids[1]), nobody());
+        w.next();
+        assert_eq!(w.task.queue, before);
+        assert!(w.auto.is_empty() && w.job.is_none() && !w.turn);
+        assert_eq!(w.task.state, TaskState::Ready);
+        assert!(
+            std::iter::from_fn(|| orders.try_recv().ok())
+                .all(|order| !matches!(order, In::Send { .. }))
+        );
+
+        // While it works the message goes by itself again.
+        w.turn = true;
+        w.task.state = TaskState::Working;
+        w.auto.insert(ids[2].clone());
+        w.call(cancel(&ids[2]), nobody());
+        w.call(back(&ids[2]), nobody());
+        assert_eq!(w.task.queue, before);
+        assert!(w.auto.contains(&ids[2]) || w.sent.contains(&ids[2]));
+
+        // One with a time keeps it, unless you pressed Stop in the meantime.
+        w.turn = false;
+        w.sent.clear();
+        w.task.state = TaskState::Ready;
+        let later = Some("2999-01-01T00:00:00Z".to_owned());
+        w.task.queue[0].until = later.clone();
+        w.auto = [ids[0].clone()].into();
+        w.call(cancel(&ids[0]), nobody());
+        w.call(back(&ids[0]), nobody());
+        assert_eq!(w.task.queue[0].until, later);
+        assert!(w.auto.contains(&ids[0]));
+        w.call(cancel(&ids[0]), nobody());
+        w.hold();
+        w.call(back(&ids[0]), nobody());
+        assert_eq!(w.task.queue, before);
+        assert!(w.auto.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]

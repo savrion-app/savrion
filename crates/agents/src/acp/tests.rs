@@ -67,6 +67,7 @@ pub(super) fn how(dir: &Path, setting: Setting) -> Start {
         effort: None,
         resume: None,
         fork: false,
+        aside: false,
         at: None,
         plugs: Default::default(),
         money: false,

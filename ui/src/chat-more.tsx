@@ -4,6 +4,7 @@ import { B, Icon, Mark, Ring, took } from './kit/kit'
 import { Timer } from './row-tools'
 import { noteOf } from './rows'
 import { agentName, busy, type Chat, useSignal } from './store'
+import { startsAt } from './spots'
 import type { Task } from './types'
 import { DUR, move } from './ui'
 import { movingWhen } from './usage'
@@ -47,12 +48,13 @@ export function Busy({ task, chat }: { task: Task; chat: Chat }) {
   // The agent waits for its subagents, or has answered while they go on: the line about them says it.
   if (task.subagents > 0 && (l?.k === 'foot' || it?.k === 'helper')) return null
   // The turn has ended, and the task says so a moment later: this line goes together with the steps, so the chat moves once.
-  if (l?.k === 'foot' && !chat.rows.turnFrom && task.state === 'working') return null
+  // Not when a message of yours goes next: then the work goes on, and that message stays where it is.
+  if (l?.k === 'foot' && !chat.rows.turnFrom && task.state === 'working' && !task.queue.some((q) => !q.schedule && q.until == null)) return null
   const shown = (l?.k === 'say' && l.live) || (it && ((it.k === 'step' || it.k === 'helper') ? it.state === 'run' : it.k === 'think' && it.live))
   // What it last said it does. A step that runs has its own mark and its own time, so then it's only the words. It stays while the steps of it run, and goes when the turn ends. All of it is in the folded work.
   const said = task.agent === 'claude' ? noteOf(chat.rows.list) : null
   if (said) return <div className="busy said">{shown ? <i /> : <Mark s="work" />}<span key={said} dir="auto" title={said}>{inline(said)}</span>{!shown && <small><Timer from={task.since} /></small>}</div>
-  return <div className="busy">{!shown && <><Mark s="work" /><span>{task.state === 'starting' ? `Starting ${who}` : `${who} is thinking`}</span><small><Timer from={task.since} /></small></>}</div>
+  return <div className="busy">{!shown && <><Mark s="work" /><span>{task.state === 'starting' ? startsAt(task) ?? `Starting ${who}` : `${who} is thinking`}</span><small><Timer from={task.since} /></small></>}</div>
 }
 /// A task that moves to another agent when this one's limit is near.
 export function Moving({ task }: { task: Task }) {

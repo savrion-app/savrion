@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { canLook, stopLook } from './ai-review'
 import { tell, useOnce } from './ask'
 import { pic, showPictures, shows, Thumb, useGone } from './files'
 import { agentName, ask, busy, chatOf, shell, useSignal, world } from './store'
@@ -97,6 +98,29 @@ export function MergeName({ project, close, saved }: { project: string; close: (
     <div className="acts"><span className="gap" /><B off={going} onClick={close}>Cancel</B><B k="pri" off={going || !name || !email} onClick={save}>Save and merge</B></div>
   </Dialog>
 }
+/// The text above it is made of the chat and costs nothing. This is the other way: the agent of the task writes one, after a click.
+function WriteIt({ task, leave, text, set }: { task: Task; leave: string[]; text: string; set: (t: string) => void }) {
+  const [on, setOn] = useState(false), [said, setSaid] = useState<string | null>(null), [before, setBefore] = useState<string | null>(null), now = useRef(text), here = useRef(true), who = agentName(task.agent)
+  now.current = text
+  // Closed while it writes: nobody reads it anymore, so it stops.
+  const goes = useRef(false)
+  useEffect(() => { here.current = true; return () => { here.current = false; if (goes.current) stopLook(task.id) } }, [])
+  const a = world.agents.find((x) => x.kind === task.agent)
+  if (!a || !canLook(a)) return null
+  const write = async () => {
+    if (goes.current) return
+    goes.current = true; setOn(true); setSaid(null)
+    try {
+      const r = await ask({ cmd: 'task.commit.write', args: { task: task.id, leave } })
+      if (r.is === 'text' && here.current) { setBefore(now.current); set(r.text) }
+    } catch (p) { if (here.current) setSaid((p as Problem).text) } finally { goes.current = false; if (here.current) setOn(false) }
+  }
+  return <div className="com-g">
+    {on ? <><span role="status">{who} writes a message…</span><B k="gho" h={26} icon="stop" onClick={() => stopLook(task.id)}>Stop</B></>
+      : <><B h={26} icon="pencil" onClick={() => void write()}>Write it for me</B>{before !== null && before !== text && <B k="gho" h={26} icon="undo-2" onClick={() => { const t = before; setBefore(null); set(t) }}>Put my text back</B>}
+        <span role={said ? 'status' : undefined}>{said ?? `${who} reads these changes and uses its plan. Nothing is committed yet.`}</span></>}
+  </div>
+}
 function Commit({ task }: { task: Task }) {
   const [d, setD] = useState<CommitDraft | null>(null), [bad, setBad] = useState<Problem | null>(null), [text, setText] = useState<string | null>(null), [out, setOut] = useState<string[]>([]), [who, setWho] = useState<Me | null>(null), [going, once] = useOnce(), close = () => asked.set(null), el = useRef<HTMLTextAreaElement>(null)
   const read = () => ask({ cmd: 'task.commit.draft', args: { task: task.id } }).then((r) => { if (r.is === 'commit_draft') { setD(r.draft); setText((t) => t ?? r.draft.message) } }, (p: Problem) => setBad(p))
@@ -119,6 +143,7 @@ function Commit({ task }: { task: Task }) {
     {!d && !bad && <p className="dim" role="status">Writing a message…</p>}
     {d && <>
       <textarea ref={el} data-first dir="auto" aria-label="Message" rows={Math.min(9, Math.max(3, (text ?? '').split('\n').length + 1))} value={text ?? ''} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); go2() } }} />
+      {d.files.length > out.length && <WriteIt task={task} leave={out} text={text ?? ''} set={setText} />}
       <ul className="com-l" aria-label="Files">{d.files.map((f) => { const on = !out.includes(f.path); return <li key={f.path}><label><input type="checkbox" checked={on} onChange={() => setOut(on ? [...out, f.path] : out.filter((x) => x !== f.path))} /><Path p={f.path} /><Pm a={f.added} d={f.removed} /></label></li> })}</ul>
       {d.left.length > 0 && <details><summary>{count(d.left.length, 'file')} {d.left.length === 1 ? 'stays' : 'stay'} out</summary><Why l={d.left} /></details>}
       {d.files.length === 0 && <p>There’s nothing of this task to commit.</p>}</>}
@@ -235,7 +260,7 @@ export function WhereMenu({ task, close }: { task: Task; close: () => void }) {
   const [bring, setBring] = useState(true), n = task.lines.files, off = !free(task), p = world.projects.get(task.project), list = [...world.projects.values()].filter((x) => x.id !== task.project).sort((a, b) => b.used.localeCompare(a.used))
   const x = (i: Exclude<MenuItem, null>): MenuItem => (off ? { ...i, off: true, do: undefined } : i), wait = off && <p className="menu-f">You can change this as soon as {agentName(task.agent)} is done.</p>
   if (!p) return <Menu className="projects" label="Give this chat a folder" close={close} head={<div className="menu-h">Give this chat a folder</div>}
-    items={[...list.map((q) => x({ t: shownName(q.name), sub: shownName(q.folder), icon: 'folder-git-2', do: () => void give(task, q, bring) })), ...(list.length ? [null] : []), x({ t: 'Choose a folder', icon: 'folder', do: () => choose(task, bring) })]}
+    items={[...list.map((q) => x({ t: shownName(q.name), sub: shownName(q.folder), icon: 'folder', do: () => void give(task, q, bring) })), ...(list.length ? [null] : []), x({ t: 'Choose a folder', icon: 'folder', do: () => choose(task, bring) })]}
     foot={wait || (n > 0 ? <button type="button" role="menuitemcheckbox" aria-checked={bring} className="mi bring" onClick={() => setBring(!bring)}><span className={cx('tick', bring && 'on')}>{bring && <Icon n="check" z={12} />}</span><span className="mi-t"><b>Bring its {count(n, 'file')}</b></span></button> : undefined)} />
   return <Menu className="projects" label="Where this works" close={close} items={[{ t: 'Show in Explorer', icon: 'folder', do: () => fails(shell()?.showFolder({ task: task.id }), 'Couldn’t open the folder') }, null,
     x({ t: 'Go on in its own copy', sub: n ? 'Its changes move there, until you merge them' : 'Nothing changes in the folder until you merge', icon: 'layers', do: () => void place(task, p, 'copy', true, 'This task now has its own copy') }),

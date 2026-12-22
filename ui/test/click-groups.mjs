@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 const tests = [
   'agentpage', 'chat', 'follow', 'box', 'safe', 'frame',
-  'click', 'panel', 'subagents', 'merge', 'clash', 'runs',
+  'click', 'spots-click', 'panel', 'subagents', 'merge', 'clash', 'runs',
   'web', 'folder', 'computer', 'autos', 'pulls', 'settings-click',
   'ready', 'pays', 'agents', 'plugins', 'accounts', 'chats',
   'windows', 'files', 'made', 'feedback', 'updates', 'allowed', 'pending',
@@ -16,11 +16,11 @@ const tests = [
   'settings-privacy-layout', 'sidebar-design', 'sounds-events', 'startup-projects',
   'startup-ready', 'startup-toast', 'subagent-model', 'support',
   'overview-helpers', 'overview-actions', 'pull-change-warning', 'settings-loading', 'schedule-workplace', 'schedule-owner', 'schedule-next-time', 'schedule-remount', 'schedule-edit', 'scheduled-helper', 'settings-shortcut-search',
-  'plugins-attention', 'startup-chat', 'gitfacts', 'resets',
+  'plugins-attention', 'addskill', 'startup-chat', 'gitfacts', 'branches', 'resets', 'numbers',
   'detached-close', 'schedule-destination', 'schedule-returned', 'startup-stall', 'glass-contrast',
-  'palette-draft', 'search-sidebar', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'send-restart', 'overview-handoff', 'overview-owner', 'schedule-retry', 'back', 'motion', 'first-crash', 'schedule-damaged', 'recovery-design', 'review-keys',
+  'palette-draft', 'search-sidebar', 'follow-clear', 'first-quota', 'first-accepted', 'first-navigation', 'first-send', 'appearance-search', 'subagent-model-attachment', 'account-attachment', 'access-folder', 'sa-providers', 'recovery-width', 'send-restart', 'overview-handoff', 'overview-owner', 'low-chat', 'clock', 'first-press', 'schedule-retry', 'back', 'motion', 'first-crash', 'schedule-damaged', 'recovery-design', 'review-keys', 'ai-review-click',
   'keyboard', 'a11y', 'update-looks',
-  'news', 'copy', 'errors', 'sense', 'speak', 'usage-meter', 'firstrun', 'settle',
+  'news', 'copy', 'errors', 'waiting', 'sense', 'speak', 'usage-meter', 'firstrun', 'settle', 'aside',
 ]
 const [mode, part] = process.argv.slice(2)
 const list = mode === '--list'

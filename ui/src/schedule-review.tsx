@@ -57,7 +57,7 @@ function confirm(a: First, where: Destination, hold: Hold | null, uncertain = fa
       {uncertain && <p role="alert">The agent may already have this message. Check the chat before sending again.</p>}
       {hold && (a.agent !== 'fake' || !!a.files.length) && <p>At that time the message will wait for your review. Open it in Overview to send it.</p>}
       {a.files.length > 0 && <p className="addr">{a.files.map(f => <span key={f} dir="ltr">{shownName(f)}<br /></span>)}</p>}
-      <p>{a.works === 'copy' ? 'In a separate copy' : a.project ? 'In the project folder' : 'Without a project'}</p>
+      <p>{a.works === 'copy' ? <>In a separate copy{a.from && <> from <bdi>{shownName(a.from.name)}</bdi></>}</> : a.project ? 'In the project folder' : 'Without a project'}</p>
       <p dir="auto" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{a.text}</p>
       {!hold && a.agent !== 'fake' && <p>Check who is signed in. Your agent uses its current sign-in.</p>}
       <Actions hold={hold} finish={finish} />
@@ -95,7 +95,7 @@ export async function release(task: Task, q: Queued) {
   const get = () => {
     const t = world.tasks.get(task.id), row = t?.queue.find(x => x.id === q.id)
     if (!t || !row || !revision || row.schedule?.revision !== revision || row.files.length) return null
-    const a: First = { text: row.text, files: row.files, project: t.project, agent: t.agent, account: t.account ?? '', model: t.model, subagent_model: t.subagent_model, effort: t.effort, setting: t.setting, after_plan: row.schedule.after_plan, works: t.works }
+    const a: First = { text: row.text, files: row.files, project: t.project, agent: t.agent, account: t.account ?? '', model: t.model, subagent_model: t.subagent_model, effort: t.effort, setting: t.setting, after_plan: row.schedule.after_plan, works: t.works, ...(t.from && { from: { name: t.from } }) }
     const state = reviewState(t.state, row.schedule.review)
     if (state === 'busy') return null
     const where = destination(a)

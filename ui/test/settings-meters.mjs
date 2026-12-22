@@ -5,6 +5,8 @@ import { withEdge, until, wait } from './edge.mjs'
 
 await withEdge(async p => {
   const see = q => until(p, q, q)
+  // American times are the longest ("12:24 AM"), so what fits with them fits everywhere.
+  await p.locale('en-US')
   await p.size(1440, 900)
   await p.open('?full&still&forecast')
   await see('document.querySelector(".side-b .nav")')
@@ -17,7 +19,8 @@ await withEdge(async p => {
       await p.size(width, 900)
       await wait(240)
       if (process.env.METER_PICS) writeFileSync(join(process.env.METER_PICS, name + width + '.png'), await p.shot())
-      assert(await p.run(() => { const el = document.querySelector('.set-page'); return el.scrollWidth <= el.clientWidth + 1 }), name + width)
+      // The graph measures itself again after the page did, a moment later on a busy computer.
+      await until(p, () => { const el = document.querySelector('.set-page'); return el.scrollWidth <= el.clientWidth + 1 }, name + ' fits at ' + width)
       if (name === 'Usage') {
         assert.match(await p.run(() => document.querySelector('.days').previousElementSibling.innerText), /last 2 weeks/i)
         if (width === 1440) {

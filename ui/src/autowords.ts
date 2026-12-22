@@ -1,4 +1,5 @@
 import type { AutoPlan, AutoRun, Automation, Every, GitHubNews, Starts } from './types'
+import { fullDay, shortDay, timeAt, timeOf } from './times'
 
 /// The words of automations, without anything of the screen, so that a test can read them.
 
@@ -14,10 +15,10 @@ export const OFTEN = [1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 240, 360, 480, 720]
 /// What follows "Every": "Monday at 08:00", "15 minutes on weekdays".
 export function time(e: Every): string {
   switch (e.is) {
-    case 'day': return `day at ${hm(e.at)}`
-    case 'weekdays': return `weekday at ${hm(e.at)}`
-    case 'week': return `${list([...e.days].sort().map((d) => DAYS[d]))} at ${hm(e.at)}`
-    case 'month': return `month on the ${th(e.day)} at ${hm(e.at)}`
+    case 'day': return `day at ${timeAt(e.at)}`
+    case 'weekdays': return `weekday at ${timeAt(e.at)}`
+    case 'week': return `${list([...e.days].sort().map((d) => DAYS[d]))} at ${timeAt(e.at)}`
+    case 'month': return `month on the ${th(e.day)} at ${timeAt(e.at)}`
     case 'minutes': return every(e.minutes) + (e.weekdays ? ' on weekdays' : '')
   }
 }
@@ -86,23 +87,23 @@ export function nameOf(text: string) {
   return cut.charAt(0).toUpperCase() + cut.slice(1)
 }
 
-const dayName = new Intl.DateTimeFormat('en', { weekday: 'long' }), date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' }), short = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }), clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+const dayName = new Intl.DateTimeFormat('en', { weekday: 'long' })
 /// How many days on the calendar lie between them, also when one of those days has 23 or 25 hours.
 const apart = (a: Date, b: Date) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5)
-export const hour = (at: string) => clock.format(new Date(at))
+export const hour = (at: string) => timeOf(new Date(at))
 /// "today", "tomorrow", "Friday", or with the date when it's further away.
 export function day(at: string, now = new Date()) {
   const d = new Date(at), n = apart(now, d)
-  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 1 && n < 7 ? dayName.format(d) : n > 0 ? `${dayName.format(d)} ${date.format(d)}` : short.format(d)
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 1 && n < 7 ? dayName.format(d) : n > 0 ? fullDay(d) : shortDay(d)
 }
 export function far(at: string, now = new Date()) {
   const n = apart(now, new Date(at)), m = Math.round((Date.parse(at) - now.getTime()) / 6e4), h = Math.round(m / 60)
   return n > 1 ? `in ${n} days` : m < 1 ? 'any moment now' : m < 60 ? `in ${m} ${m === 1 ? 'minute' : 'minutes'}` : `in ${h} ${h === 1 ? 'hour' : 'hours'}`
 }
 /// In a list: today only the time, before that the day too.
-export const listed = (at: string, now = new Date()) => { const n = apart(now, new Date(at)); return n === 0 ? hour(at) : n === -1 ? `Yesterday ${hour(at)}` : `${short.format(new Date(at))}, ${hour(at)}` }
+export const listed = (at: string, now = new Date()) => { const n = apart(now, new Date(at)); return n === 0 ? hour(at) : n === -1 ? `Yesterday ${hour(at)}` : `${shortDay(new Date(at))}, ${hour(at)}` }
 /// The next time, as short as it can be.
-export const soon = (at: string, now = new Date()) => { const n = apart(now, new Date(at)); return n === 0 ? hour(at) : n === 1 ? 'tomorrow' : short.format(new Date(at)) }
+export const soon = (at: string, now = new Date()) => { const n = apart(now, new Date(at)); return n === 0 ? hour(at) : n === 1 ? 'tomorrow' : shortDay(new Date(at)) }
 
 export const limitWords = (p: AutoPlan) => [p.limit.minutes && `${p.limit.minutes} ${p.limit.minutes === 1 ? 'minute' : 'minutes'}`, p.limit.percent && `${p.limit.percent}% of the plan`].filter(Boolean).join(' or ') || 'no limit'
 /// Why this run started.

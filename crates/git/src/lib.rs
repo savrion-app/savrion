@@ -16,6 +16,7 @@
 //! [`Git::env_files`]. Files of a submodule and of Git LFS aren't in it either.
 
 pub use again::Renewed;
+pub use branches::Open;
 pub use bring::Brought;
 pub use desk::{Committed, Desk, Did, Draft, Put};
 pub use desk::{Held, Rescued, held_delete_in, held_in, matching};
@@ -29,6 +30,7 @@ pub use start::{progress, source};
 mod above;
 mod address;
 mod again;
+mod branches;
 mod bring;
 #[cfg(test)]
 mod busy_tests;
@@ -240,8 +242,7 @@ impl Git {
             let name = format!("refs/heads/{b}^{{commit}}");
             self.git.user(&top).args(["rev-parse", "-q", "--verify", &name]).run().is_ok_and(|r| r.code == 0)
         };
-        let here = self.git.user(&top).args(["symbolic-ref", "-q", "--short", "HEAD"]).run()?;
-        let here = String::from_utf8_lossy(&here.out).trim().to_string();
+        let here = self.open_ref(&top)?.unwrap_or_default();
         let names = [here.as_str(), "main", "master"];
         let base = match names.into_iter().find(|n| !n.is_empty() && has_commit(n)) {
             Some(b) => Some(b.to_string()),
@@ -289,7 +290,7 @@ impl Git {
             };
             if let Some(at) = at {
                 tip = self.fetch_branch(project, at, tip, &hold)?;
-                branch = if branch_name(at.branch).is_ok() { at.branch } else { "work" };
+                branch = at.branch;
             }
             if let Some(like) = like {
                 let ask = self.git.own(&mirror).env("GIT_DIR", &mirror);
@@ -369,6 +370,8 @@ impl Git {
         let own = || self.git.own(copy).hold(hold);
         let at = |e: std::io::Error| other("Savrion can't make a copy of the project.", e);
         fs::create_dir_all(copy).map_err(at)?;
+        // Git doesn't begin with every name that a branch of someone else can have, such as one with a `-` in front.
+        let branch = if branch_name(branch).is_ok() { branch } else { "work" };
         own().args(["init", "-q", "--template=", "-b", branch, &format!("--object-format={format}")]).ok()?;
         let commit = &tip.commit;
         let dot = copy.join(".git");
@@ -792,12 +795,28 @@ impl Git {
         if fs::read_to_string(mirror.join(&name)).is_ok_and(|c| c.trim() == commit) {
             return Ok(Tip { commit, tree: of, common, links: 0 });
         }
+        self.make_room(&mirror, base, hold)?;
         let get = self.git.user(&mirror).env("GIT_DIR", &mirror).args(FETCH).args(["--update-shallow", &p.folder]);
         get.args([format!("+{name}:{name}")]).hold(hold).ok()?;
         // The user can have made a commit in between.
         let ask = self.git.own(&mirror).env("GIT_DIR", &mirror).args(["rev-parse", &name, &tree]).text()?;
         let (commit, of) = ask.split_once('\n').unwrap_or((&ask, ""));
         Ok(Tip { commit: commit.trim().into(), tree: of.trim().into(), common, links: 0 })
+    }
+
+    /// A mirror can have a branch of long ago whose name is now a folder of others, such as `login` and `login/new`. Git
+    /// can't have both. Only the name goes: its commits stay, because copies need them.
+    fn make_room(&self, mirror: &Path, base: &str, hold: &Hold) -> Result<(), Problem> {
+        let git = || self.git.own(mirror).env("GIT_DIR", mirror);
+        let had = git().args(["for-each-ref", "--format=%(refname)", "refs/heads"]).text()?;
+        let new = merge::lower(format!("refs/heads/{base}"));
+        for old in had.lines() {
+            let name = merge::lower(old);
+            if old != format!("refs/heads/{base}") && (within(&name, &new) || within(&new, &name)) {
+                git().args(["update-ref", "-d", old]).hold(hold).ok()?;
+            }
+        }
+        Ok(())
     }
 
     fn folder_tree<'a>(&'a self, p: &Project, settings: &Settings, hold: &'a Hold) -> Result<Tree<'a>, Problem> {

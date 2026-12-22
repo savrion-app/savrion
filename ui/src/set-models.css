@@ -1,28 +1,23 @@
 /* Settings, Models. The rows of every settings page: what new tasks start with, then one group per agent, then how each did. */
-.model-page > section + section, .mod-agents > .mod-a + .mod-a { margin-top: var(--sp-8) }
+.model-page > section + section, .mod-agents > .mod-a + .mod-a { margin-top: var(--sp-12) }
 
 /* What the next new task starts with: one row, a little larger, and the projects that start with something else. */
-.mod-h { flex: 1; font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-2); color: var(--d) }
 .mod-next-l { justify-content: flex-start; gap: var(--sp-2) var(--sp-3) } .mod-next-l > .i { flex: none; align-self: flex-start; margin-top: 2px }
-.set-page .mod-next-l h2 { margin: 0; font-size: var(--fs-3); line-height: var(--lh-3); font-weight: var(--fw-2); color: var(--t); overflow-wrap: anywhere }
-.mod-next-l > .b:last-child { margin-left: auto; margin-right: calc(var(--sp-3) * -1) }
+.set-page .mod-next-l b { overflow-wrap: anywhere }
+.mod-next-l > .b:last-child { margin-left: auto }
 .mod-own { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--l) }
 
 /* One agent: its name as the group, then Model, Effort and Subagents as rows. */
-.mod-a > .block-h h2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0 } .mod-a > .block-h h2 i { font-style: normal; font-weight: var(--fw-1); font-variant-numeric: tabular-nums }
+.mod-a > .block-h h2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0 } .mod-a > .block-h h2 i { font-style: normal; font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d); font-variant-numeric: tabular-nums }
 .mod-tag, .mod-why { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-1); color: var(--d) }
-.mod-why > .b:last-child { margin-right: calc(var(--sp-3) * -1) }
 .mod-a.mod-dim .ln-t b, .mod-a.mod-dim .seg { opacity: .6 }
 .mod-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-1) }
 .mod-pills > button { overflow: hidden; text-overflow: ellipsis }
 .mod-pills > button:disabled { cursor: default }
-.mod-pick > .drop:last-child { margin-right: calc(var(--sp-3) * -1) }
-.mod-est b { color: var(--t); font-weight: var(--fw-2); font-variant-numeric: tabular-nums }
 .mod-none { padding: var(--sp-2) 0; font-size: var(--fs-1); color: var(--d) }
 
 /* How each model did. */
 .mod-cmp .use-h > span:not(.mod-period) { margin-left: auto }
-.model-page .mod-period { margin-right: calc(var(--sp-3) * -1) }
 .mod-verdict { margin: 0 0 var(--sp-3); font-size: var(--fs-2); line-height: var(--lh-2); font-weight: var(--fw-1); color: var(--s); max-width: 72ch; text-wrap: pretty } .mod-verdict span { color: var(--d) }
 .mod-warn { margin: 0 0 var(--sp-3); font-size: var(--fs-1); color: var(--d) }
 .mod-t { --cols: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 80rem 80rem }
@@ -52,7 +47,6 @@
 .mod-how p { margin: var(--sp-1) 0 0; max-width: 72ch; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); text-wrap: pretty }
 
 @container set (width < 520rem) {
-  .model-page .mod-period { margin-right: 0 }
   .mod-a .ln:has(.mod-pick, .seg) { flex-wrap: wrap } .mod-pick { justify-content: flex-start }
   .model-page .mod-t .tab-r { grid-template-columns: 1fr 1fr auto auto }
   .model-page .mod-t .tab-r > :nth-child(4)::before { content: 'Usual '; color: var(--d) }

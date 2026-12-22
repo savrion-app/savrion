@@ -7,6 +7,8 @@ mod alive;
 mod chat;
 mod claude;
 mod codex;
+mod codex_exec;
+pub use codex_exec::has_cloud;
 mod fake;
 mod form;
 mod installed;
@@ -19,6 +21,7 @@ mod mac_node;
 mod page;
 mod picture;
 mod plugs;
+mod plugsign;
 pub mod pty;
 #[cfg(all(test, windows))]
 mod real_tests;
@@ -26,6 +29,9 @@ pub mod run;
 mod signin;
 mod step;
 mod subagent_model;
+pub mod there;
+mod too_long;
+pub mod update;
 
 use protocol::*;
 use std::collections::HashSet;
@@ -35,6 +41,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+
+/// What the agent hears when it wants more than an answer.
+pub(crate) const ASIDE: &str =
+    "This is only a question on the side, so nothing is started for it. Answer it yourself.";
 
 #[derive(Debug, Clone)]
 pub struct Start {
@@ -52,6 +62,9 @@ pub struct Start {
     /// With `fork`: the new chat only has what was there until and with this place, a number from `Out::Point`. The agent
     /// doesn't know what came after it. When it can't find that place, it ends with `ProblemKind::ChatLost`.
     pub at: Option<String>,
+    /// A temporary copy for a question on the side: the agent's program doesn't keep this chat, and it isn't in its lists.
+    /// Only Claude and Codex have that.
+    pub aside: bool,
     /// With `resume`: what the agent said in the last turn, as the engine saved it. An agent saves what it says a
     /// moment after it said it, so a forced end can come in between. What its own chat lacks is told to it again.
     pub said: Vec<String>,
@@ -194,6 +207,11 @@ pub enum Out {
         file: Option<String>,
         what: PageDo,
     },
+    /// What the user could say next, as the agent itself guessed it after its turn. Savrion never asks for one: an agent
+    /// makes it with a request of its own, and that counts for the plan.
+    Suggests {
+        text: String,
+    },
     /// Programs that go on after this turn. It comes just before the end of the turn. Dropping one ends it.
     Kept {
         programs: Vec<Arc<Kept>>,
@@ -238,9 +256,11 @@ pub use job::{git_guard, is_ours, running};
 pub use kept::{Kept, PATIENCE, Paused, Run, Serves, addresses, cannot, listens, start_again};
 pub use key::use_key;
 pub use picture::Picture;
-pub use plugs::{Plugs, Runs, Server, line, off, run_own, try_servers};
+pub use plugs::{Plugs, Runs, Server, line, off, own_says, run_own, try_servers};
+pub use plugsign::{SignEnd, plug_sign_in, plug_sign_out};
 pub use signin::{Waits, sign_in};
 pub use step::{POWERSHELL, is_device};
+pub use too_long::or_too_long;
 
 /// Which agents there are. Never starts a conversation. Without the fake one: that isn't installed, only replayed.
 pub async fn check() -> Vec<AgentInfo> {
@@ -298,6 +318,10 @@ pub(crate) const ALONE: &str = "The user gave you full access and can be away fo
     answer. Decide yourself where you can, take what is easiest to change later, and name such choices at the end of your \
     answer. What only the user can do, such as signing in, giving a password or paying, you never make up: work around it, \
     and name it at the end under the heading Left for you. ";
+/// How the engine asks an agent to look at the changes of a task. The test agent knows it by this.
+pub const REVIEW: &str = "Look at these changes as a careful reviewer.";
+/// The same for the text of a commit.
+pub const COMMIT: &str = "Write a commit message for these changes.";
 /// What an agent hears when the user said no and nothing more.
 pub const DECLINED: &str = "The user declined this step.";
 /// The answer "Don't answer" to a question of a tool's own server. Only such a question has it.

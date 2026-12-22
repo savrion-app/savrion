@@ -1,7 +1,7 @@
 /* Settings, Rules. Yours and the project's, each a section of rows. The words of a rule are the button that changes them. */
-.rul-sec + .rul-sec { margin-top: var(--sp-8) }
+.rul-sec + .rul-sec { margin-top: var(--sp-12) }
 .rules-page .rules { margin: 0 }
-.rule { display: flex; align-items: center; gap: var(--sp-1) var(--sp-2); min-height: calc(48rem + var(--more, 0px)); padding: var(--sp-1) 0 }
+.rule { display: flex; align-items: center; gap: var(--sp-1) var(--sp-2); min-height: calc(56rem + var(--more, 0px)); padding: var(--sp-1) 0 }
 .rule + .rule, .rule-e + .rule, .rule + .rule-e { border-top: 1px solid var(--l) }
 .rule > b { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; font-weight: var(--fw-2) } .rule > small { color: var(--d); font-size: var(--fs-1) }
 .rule .cut, .rule-e .cut { max-width: 180rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -9,7 +9,7 @@
 .rule-t:hover { background: var(--h) } .rule-t b { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; font-weight: var(--fw-2) }
 .rule-pen { flex: none; color: var(--d); opacity: 0; transition: opacity var(--dur-1) var(--ease) } .rule-t:hover .rule-pen, .rule-t:focus-visible .rule-pen { opacity: 1 }
 .rule.off .rule-t b, .rule.off > b { color: var(--d) }
-.rule > .drop > .b.gho { color: var(--s) } .rule > .tog { margin-left: var(--sp-2) }
+.rule > .tog { margin-left: var(--sp-2) }
 /* Writing a rule: a filled box in place, the one filled thing while it is open. */
 .rule-e { margin: var(--sp-1) 0 var(--sp-2); padding: var(--sp-3); border-radius: var(--rd-2); background: var(--r) }
 .rule-e textarea { display: block; width: 100%; min-height: 24rem; max-height: 40vh; resize: none; overflow: auto; border: 0; outline: 0; background: none; color: var(--t); font: inherit; line-height: var(--lh-2) } .rule-e textarea::placeholder { color: var(--d) }
@@ -19,29 +19,28 @@
 
 /* Nothing yet: what a rule is, and three to start from. */
 .rul-empty { padding: var(--sp-2) 0 } .rul-empty b { font-weight: var(--fw-2) } .rul-empty p { margin: 2px 0 var(--sp-2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d); max-width: 72ch }
-.rul-ideas { display: flex; flex-direction: column; align-items: flex-start; margin-left: calc(var(--sp-3) * -1) }
-.rul-ideas button { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 30rem; padding: 0 var(--sp-3); border-radius: var(--rd-1); color: var(--s); transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
-.rul-ideas button:hover { background: var(--h); color: var(--t) } .rul-ideas .i { color: var(--d) }
+.rul-ideas { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1) }
+.rul-ideas button { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 30rem; padding: 0 var(--sp-3); border-radius: var(--rd-1); background: var(--ctl); color: var(--t); transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease) }
+.rul-ideas button:hover { background: var(--ctl-h); color: var(--t) } .rul-ideas .i { color: var(--s) }
 
 /* Can't be read: the icon carries the colour, the words stay white and grey. */
 .rul-bad { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) 0 }
-.rul-bad > .i { color: var(--red); flex: none; align-self: flex-start; margin-top: 2px } .rul-bad > div { flex: 1 1 260rem; min-width: 0 } .rul-bad b { font-weight: var(--fw-2) } .rul-bad p { margin-top: 1px; color: var(--d); font-size: var(--fs-1) } .rul-bad > .b:last-child { margin-right: calc(var(--sp-3) * -1) }
+.rul-bad > .i { color: var(--red); flex: none; align-self: flex-start; margin-top: 2px } .rul-bad > div { flex: 1 1 260rem; min-width: 0 } .rul-bad b { font-weight: var(--fw-2) } .rul-bad p { margin-top: 1px; color: var(--d); font-size: var(--fs-1) }
 
 /* The project's own files: the project as a small grey name, its files as rows. */
 .rul-pro + .rul-pro { margin-top: var(--sp-4) }
 .rul-pro-h { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; min-height: 24rem }
 .rul-pro-h b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--fw-2); color: var(--s); white-space: nowrap } .rul-pro-h small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); color: var(--d); font-family: var(--mono) }
-.rul-file { display: flex; align-items: center; gap: var(--sp-1) var(--sp-4); min-height: calc(44rem + var(--more, 0px)); padding: var(--sp-1) 0 } .rul-file + .rul-file { border-top: 1px solid var(--l) }
+.rul-file { display: flex; align-items: center; gap: var(--sp-1) var(--sp-4); min-height: calc(48rem + var(--more, 0px)); padding: var(--sp-1) 0 } .rul-file + .rul-file { border-top: 1px solid var(--l) }
 .rul-file > span { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); min-width: 0 } .rul-file code { font-size: var(--fs-2); color: var(--t); min-width: 0; overflow-wrap: anywhere } .rul-file small { font-size: var(--fs-1); color: var(--d) }
-.rul-file > .b { margin-right: calc(var(--sp-3) * -1) }
 .rul-none { display: flex; align-items: center; gap: var(--sp-2); min-height: 32rem; font-size: var(--fs-1); color: var(--d) } .rul-none .i { color: var(--amf); flex: none }
 .rul-wait { height: 32rem }
 .rul-all { margin: var(--sp-2) 0 0 calc(var(--sp-3) * -1) }
 
 @container set (width < 560rem) {
-  .rule { flex-wrap: wrap } .rule-t { flex: 1 1 100% } .rule > .drop:first-of-type { margin-left: calc(var(--sp-3) * -1) } .rule > .tog { margin-left: auto }
+  .rule { flex-wrap: wrap } .rule-t { flex: 1 1 100% } .rule > .tog { margin-left: auto }
   .rule-e-h { display: none }
-  .rul-file { flex-wrap: wrap } .rul-file > .b { margin-left: calc(var(--sp-3) * -1) }
+  .rul-file { flex-wrap: wrap }
 }
 @media (forced-colors: active) { .rule-e { border: 1px solid CanvasText } }
 /* Round 3: Show in folder only on the row you point at or tab to; the same space above every project. */

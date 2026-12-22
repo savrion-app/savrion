@@ -56,6 +56,12 @@ pub fn text(ms: u64) -> Time {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{ms:03}Z")
 }
 
+/// Whether two texts are the same moment, less than a minute apart: agents write one time in more than one way.
+pub fn same(a: &str, b: &str) -> bool {
+    let close = |a: u64, b: u64| a.abs_diff(b) < 60_000;
+    a == b || millis(a).zip(millis(b)).is_some_and(|(a, b)| close(a, b))
+}
+
 /// Back to milliseconds since 1970.
 pub fn millis(time: &str) -> Option<u64> {
     let utc = time

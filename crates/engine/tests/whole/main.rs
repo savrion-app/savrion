@@ -4,20 +4,24 @@
 mod accounts;
 mod again;
 mod allowed;
+mod aside;
 mod autohub;
 mod autos;
 mod awake;
 mod away;
 mod back;
+mod branches;
 mod calls;
 mod caps;
 mod chats;
+mod errand;
 mod files;
 mod find;
 mod folder;
 #[allow(unused)]
 #[path = "../../src/frame.rs"]
 mod frame;
+mod goes_again;
 mod held;
 #[allow(unused)]
 #[path = "../../src/hidden.rs"]
@@ -26,6 +30,7 @@ mod house;
 mod keeping;
 mod leaks;
 mod loose_chat;
+mod meets;
 mod missing;
 mod own_agents;
 mod page;
@@ -40,10 +45,12 @@ mod resets;
 mod solving;
 mod stands;
 mod subagents;
+mod suggested;
 mod tabs;
 #[allow(unused)]
 #[path = "../../src/time.rs"]
 mod time;
+mod updates;
 mod window;
 
 use protocol::*;
@@ -894,6 +901,7 @@ async fn privacy_an_unsaved_task_does_not_claim_a_draft_attachment() {
         after_plan: None,
         account: None,
         send: None,
+        from: None,
     };
     let list = std::fs::File::open(p.data().join("list.jsonl")).unwrap();
     list.lock().unwrap();
@@ -939,6 +947,7 @@ async fn the_send_id_comes_back_with_the_task() {
         after_plan: None,
         account: Some(String::new()),
         send: Some("send-later".into()),
+        from: None,
     };
     let Ok(Reply::Task { task: held }) = w.ask(call).await else {
         panic!()

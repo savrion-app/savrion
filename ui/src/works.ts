@@ -1,5 +1,5 @@
-import { keep, needsYou, Signal, world } from './store'
-import type { Id, Problem, Project, Task, Undo } from './types'
+import { keep, needsYou, sAny, Signal, world } from './store'
+import type { BranchRef, Call, Id, Problem, Project, Task, Undo, WorksIn } from './types'
 import { unread } from './ui'
 
 /// Where a task works. In a folder of yours, or without one, there is nothing to merge: what it did is simply there.
@@ -59,6 +59,19 @@ export const worksIn = (project: Id) => [...world.tasks.values()].find((t) => t.
 const usual: Record<Id, Task['works']> = keep.get('usual', {})
 export const usually = (project: Id) => usual[project]
 export function setUsual(project: Id, works: Task['works'] | null) { if (works) usual[project] = works; else delete usual[project]; keep.set('usual', usual) }
+
+/// The branch that the next task of a project begins at, when you picked another one than usual. Only for a task in its own copy,
+/// and only once: it isn't kept, and goes when that task is there.
+const begins = new Map<Id, BranchRef>()
+export const beginsAt = (project: Id | undefined, works: WorksIn): BranchRef | undefined => (project && works === 'copy' ? begins.get(project) : undefined)
+export function setBegins(project: Id, b: BranchRef | null) { if (b) begins.set(project, b); else begins.delete(project); sAny.fire() }
+/// A new task as you picked it. Without `works` it works where the project's last one did.
+export function atBranch<T extends Extract<Call, { cmd: 'task.start' }>['args']>(a: T): T {
+  const from = a.from ?? beginsAt(a.project, a.works ?? world.projects.get(a.project)?.works ?? 'folder')
+  return from ? { ...a, from } : a
+}
+/// The branch a task began at and merges into. Null: its folder has none.
+export const baseOf = (t: Task) => { const base = world.projects.get(t.project)?.base ?? null; return (base && t.from) || base }
 
 // Undo, Commit and giving a chat a folder are only read when you use them.
 const more = () => import('./folder')

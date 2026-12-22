@@ -11,6 +11,8 @@ import { act, layerOpen, say, scale, speak, useCol } from './ui'
 import { finds, firstOf } from './chat'
 import { copy } from './md'
 import { quotesOf } from './quotes'
+import { editingQueue } from './chat-parts'
+import { waiting } from './queue'
 
 const OVER = 600
 /// Where you were in each task, also after a restart: the row at the top of the view and how far into it. None: at the end.
@@ -38,16 +40,20 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   const here = chat.helper ? `${task.id} ${chat.helper}` : task.id
   const box = useRef<HTMLDivElement>(null), win = useRef<HTMLDivElement>(null), size = useRef<HTMLDivElement>(null)
   const [, again] = useReducer((n: number) => n + 1, 0)
-  const [own, setOwn] = useState<string | null>(null), [far, setFar] = useState(false)
+  const [own, setOwn] = useState<string | null>(null), [far, setFar] = useState('')
   // What you just sent shows at once, also before the engine has it.
   // The first message goes to the agent when the copy is ready, but it stands above that from the beginning.
   // One that couldn't be sent stays where it was, with what you can do about it.
   const now = chat.mine.filter((m) => !m.waits || m.failed), first = now.some((m) => !m.failed) || chat.helper ? null : firstOf(task, chat), early = !chat.rows.list.some((r) => r.k === 'me')
-  const soon: Row[] = [...first ? [{ k: 'me', key: 'q' + first.id, id: first.id, text: first.text, files: first.files, at: task.created, commit: null } as const] : [], ...now.map((m): Row => ({ k: 'me', key: m.key, id: m.key, text: m.text, files: m.files, at: m.at, commit: null, unsent: m.failed && m }))]
-  const all: Row[] = !soon.length ? chat.rows.list : early && chat.rows.list.some((r) => r.k === 'ready') ? [...soon, ...chat.rows.list] : [...chat.rows.list, ...soon]
+  // The same bubble once the agent has read it.
+  if (first && !chat.keys.has(first.id)) chat.keys.set(first.id, 'q' + first.id)
+  const soon: Row[] = [...first ? [{ k: 'me', key: chat.keys.get(first.id)!, id: first.id, text: first.text, files: first.files, at: task.created, commit: null } as const] : [], ...now.map((m): Row => ({ k: 'me', key: m.key, id: m.key, text: m.text, files: m.files, at: m.at, commit: null, unsent: m.failed && m }))]
+  const said: Row[] = !soon.length ? chat.rows.list : early && chat.rows.list.some((r) => r.k === 'ready') ? [...soon, ...chat.rows.list] : [...chat.rows.list, ...soon]
+  // What waits stands below all of it, on your side.
+  const later = waiting(task, chat), all: Row[] = later.length ? [...said, ...later] : said
   const [whole, setWhole] = useState(false), [pick, setPick] = useState<{ x: number; y: number; text: string } | null>(null)
   const [want] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.all[here] ?? null; met.add(chat); return w })
-  const s = useRef({ want, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null, kept: null as HTMLElement | null }).current
+  const s = useRef({ want, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null, kept: null as HTMLElement | null, back: null as string | null }).current
   const h = chat.view.heights
 
   const sums = (from: number) => {
@@ -79,7 +85,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       if (anchor !== null) { const now = k.indexOf(anchor); if (now >= 0) s.top = s.pre[now] + off }
     }
     // The place from before the restart, as soon as its row is here. Older parts of the chat are read until it is.
-    if (s.want) { const i = s.keys.indexOf(s.want[0]); if (i >= 0) { s.top = s.pre[i] + s.want[1]; s.want = null } else if (!chat.more) { s.want = null; s.stick = true } }
+    if (s.want) { const i = s.keys.indexOf(s.want[0]); if (i >= 0) { s.top = s.pre[i] + s.want[1]; s.back = s.want[0]; s.want = null } else if (!chat.more) { s.want = null; s.stick = true } }
     if (s.stick) s.top = Math.max(0, end() - s.vh)
     range()
   }
@@ -97,24 +103,30 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     if (!s.adj && Math.abs(b.scrollTop - s.top) > 1) { b.scrollTop = s.top; s.mine = b.scrollTop }
   }
   const measure = () => {
-    const anchor = find(s.top), off = s.top - s.pre[anchor]
+    // Back at your place it counts from the row it was kept with, until the real heights are known: with guesses another row can seem to be there.
+    const was = s.back === null ? -1 : s.keys.indexOf(s.back), anchor = was >= 0 ? was : find(s.top), off = s.top - s.pre[anchor]
     let low = -1
     for (const el of win.current!.children as HTMLCollectionOf<HTMLElement>) {
       const i = +el.dataset.i!, r = all[i], whole = el.offsetHeight, part = el.getBoundingClientRect().height, x = Math.abs(part - whole) < 1 ? part : whole
       // With the part of a pixel: rounded, many rows together end too low.
       if (r && Math.abs((h.get(r.key) ?? -1) - x) > .01) { h.set(r.key, x); if (low < 0 || i < low) low = i }
     }
-    if (low >= 0) { sums(low); if (!s.stick) s.top = s.pre[anchor] + off }
+    if (low >= 0) { sums(low); if (!s.stick) s.top = s.pre[anchor] + off } else s.back = null
     place()
     return range()
   }
   const marks = () => {
     // The message that the top of the view belongs to, unless the next one is already coming into view.
     let i = find(s.top + 70)
-    while (i >= 0 && all[i]?.k !== 'me') i--
+    while (i >= 0 && (i >= said.length || all[i]?.k !== 'me')) i--
     const r = i >= 0 && s.top > s.pre[i + 1] - 20 ? all[i] : null
-    // With hardly any chat in view it would only be in the way.
-    setOwn(s.vh > 130 ? r?.key ?? null : null); setFar(s.vh > 130 && !s.stick && end() - s.top - s.vh > 400)
+    // With hardly any chat in view it would only be in the way. The room is that of the chat with the strip of Latest (40, style.css):
+    // that strip makes `vh` lower, so by `vh` it would come and go without end, and the screen broke.
+    const room = box.current!.parentElement!.clientHeight
+    setOwn(room > 130 ? r?.key ?? null : null)
+    // One place for both: the way down, or what waits there when none of it is in view.
+    const fold = later[1]?.waits!.more, n = later.length + (fold && !fold.open ? fold.n : 0), hid = n > 0 && s.pre[said.length] + 60 > s.top + s.vh
+    setFar(room <= 130 + 40 * scale() || s.stick ? '' : hid ? `${n} waiting` : end() - s.top - s.vh > 400 ? 'Latest' : '')
   }
   // Steps that fold away or appear would make the chat jump, so it glides to its new place.
   // What you fold yourself is moved by motion.ts, which keeps the line you pressed under your mouse. Both together would move it twice.
@@ -151,7 +163,13 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       if (latest.current.measure()) flushSync(again); else { latest.current.glide(); latest.current.marks(); latest.current.keep() }
     })
     ro.observe(b); ro.observe(win.current!)
-    const save = () => { if (s.want) return; const at = find(s.top); places.put(here, s.stick || !s.keys.length ? null : [s.keys[at], Math.round(s.top - s.pre[at])]) }
+    const save = () => {
+      if (s.want) return
+      let at = find(s.top)
+      // The name of a message that you sent since the start isn't known anymore after a restart, so the place counts from the row above it.
+      while (at > 0 && /^(p\d|q)/.test(s.keys[at])) at--
+      places.put(here, s.stick || !s.keys.length ? null : [s.keys[at], Math.round(s.top - s.pre[at])])
+    }
     const settle = () => { save(); s.busy = false; if (s.adj) latest.current.place(); latest.current.marks(); latest.current.keep(); if (s.top < 2000) void chat.loadOlder() }
     const focus = (e: FocusEvent) => { const t = e.target as HTMLElement; s.kept = win.current!.contains(t) && t.matches(':focus-visible') ? t : null }
     const away = (e: Event) => { if (!(e instanceof KeyboardEvent) || ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) s.kept = null }
@@ -162,7 +180,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
       if (Math.abs(b.scrollTop - s.mine) < 1) { s.mine = -1; return }
       // The page was shorter for a moment, so the browser moved it, not you. Anything else is you, or a screen reader.
       if (s.stick && !hand.up() && performance.now() - s.lowAt < 150 && b.scrollTop >= s.low - 1) { latest.current.place(); return }
-      s.busy = true
+      s.busy = true; s.back = null
       const was = s.top
       s.top = b.scrollTop + s.adj
       // Any move up lets go of the end, also a small one while text arrives.
@@ -175,7 +193,7 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     if (s.top < 2000) void chat.loadOlder()
     return () => { hand.off(); s.way.stop(); ro.disconnect(); for (const k of ['wheel', 'pointerdown', 'touchmove', 'keydown'] as const) b.removeEventListener(k, away); b.removeEventListener('focusin', focus); b.removeEventListener('scroll', on); b.removeEventListener('scrollend', settle); removeEventListener('pagehide', save); save(); chat.view.top = s.stick ? null : s.top }
   }, [])
-  const to = (y: number, stick = false) => { s.busy = false; s.jump = stick && !s.stick ? Math.max(0, end() - s.vh - s.top) : 0; s.stick = stick; s.top = Math.max(0, y); if (latest.current.range()) flushSync(again); latest.current.place(); latest.current.glide(); latest.current.marks() }
+  const to = (y: number, stick = false) => { s.busy = false; s.back = null; s.jump = stick && !s.stick ? Math.max(0, end() - s.vh - s.top) : 0; s.stick = stick; s.top = Math.max(0, y); if (latest.current.range()) flushSync(again); latest.current.place(); latest.current.glide(); latest.current.marks() }
   // Opening something keeps its first line in place, also at the end of the chat.
   const openAt = useRef((f: () => void) => { if (s.stick) { s.held = true; s.stick = false } s.opened++; f(); again() }).current
   const { on } = useCol(), active = useRef(on); active.current = on
@@ -261,25 +279,27 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
     const a = s.keys.indexOf(s.pin[0]), b = s.keys.indexOf(s.pin[1]) + 1
     if (a >= 0 && b > a) { if (a <= s.b && b >= s.a) parts[0] = [Math.min(a, s.a), Math.max(b, s.b)]; else if (b < s.a) parts.unshift([a, b]); else parts.push([a, b]) }
   }
+  // A message that waits and that you are changing stays drawn too, or your words would be gone with it.
+  if (later.length && parts.at(-1)![1] < all.length && editingQueue(task.id)) parts.push([Math.max(parts.at(-1)![1], said.length), all.length])
   s.from = parts[0][0]
   // A stop is said by its card, so the lines about it at the end don't say it again.
-  const quiet = task.state === 'stopped' && !chat.helper ? stopLines(all) : all.length
-  for (const [n, [from, to]] of parts.entries()) { if (n) rows.push(<div key="between" aria-hidden style={{ height: s.pre[from] - s.pre[parts[0][1]] }} />); for (let i = from; i < to; i++) {
+  const quiet = task.state === 'stopped' && !chat.helper ? stopLines(said) : said.length
+  for (const [n, [from, to]] of parts.entries()) { if (n) rows.push(<div key={'between ' + n} aria-hidden style={{ height: s.pre[from] - s.pre[parts[n - 1][1]] }} />); for (let i = from; i < to; i++) {
     const r = all[i]
     // What went wrong stands in the card below already.
-    const twice = !chat.helper && r.k === 'line' && ((r.icon === 'fail' && i === all.length - 1 && task.state === 'failed') || (i >= quiet && task.state === 'stopped'))
+    const twice = !chat.helper && r.k === 'line' && ((r.icon === 'fail' && i === said.length - 1 && task.state === 'failed') || (i >= quiet && i < said.length && task.state === 'stopped'))
     // Each answer begins with the agent's logo, quietly, beside its first line.
     const turn = i > 0 && all[i - 1].k === 'me' && r.k !== 'me'
     rows.push(<div key={r.key} data-i={i} className={cx('row', 'r-' + r.k, i > 0 && 'after-' + all[i - 1].k)}>{turn && <span className="turn-a" aria-hidden><AgentLogo a={task.agent} z={16} /></span>}{!twice && <RowView r={r} chat={chat} last={i === foot} openAt={openAt} opened={s.opened} />}</div>)
   } }
   return (
-    <div className={cx('chat-mid', far && 'far')}>
+    <div className={cx('chat-mid', !!far && 'far')}>
       {msg?.k === 'me' && <button type="button" className="own" title={msg.text.slice(0, 400)} aria-description={chat.helper ? 'Goes to what it was asked' : 'Goes to your message'} onClick={() => { const i = s.keys.indexOf(msg.key); to(s.pre[i] - 20) }}><i>{chat.helper ? 'Asked' : 'You'}</i>{' '}<span dir="auto">{(quotesOf(msg.text, true).rest || msg.text).slice(0, 300)}</span>{' '}<small>{clock(msg.at)}</small><Icon n="arrow-up" z={16} /></button>}
       <div className={cx('scroll', whole && 'whole')} ref={box} tabIndex={-1} role="log" aria-label={chat.helper ? 'Chat of a subagent' : `Chat with ${agentName(task.agent)}`} aria-live="off" data-chat><div ref={size} className="size"><div ref={win} className="rows">{rows}</div></div></div>
       {pick && <div className="quote" role="toolbar" aria-label="Selected text" style={{ left: pick.x, top: pick.y }} onPointerDown={(e) => e.preventDefault()}>
         {act.quote && <B k="gho" icon="message-square" onClick={() => { act.quote!(pick.text); getSelection()?.removeAllRanges(); setPick(null); act.focus?.() }}>Ask about this</B>}
         <B k="gho" icon="copy" onClick={() => { copy(pick.text); getSelection()?.removeAllRanges(); setPick(null) }}>Copy</B></div>}
-      {far && <B className="latest" icon="arrow-down" onClick={() => to(end(), true)}>Latest</B>}
+      {far && <B className="latest" icon="arrow-down" onClick={() => to(end(), true)}>{far}</B>}
     </div>
   )
 }

@@ -1,20 +1,21 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SetupCard } from './setup-open'
 import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard, tell, unanswered, useGiven, useOnce } from './ask'
-import { Busy, History, Moving, Panel, Queue, Sheet, Todo, Under } from './chat-parts'
-export { Busy, editing, editingQueue, History, Queue, Todo, Under } from './chat-parts'
+import { Busy, History, Moving, Panel, Sheet, Todo, Under } from './chat-parts'
+export { Busy, editing, editingQueue, History, Todo, Under } from './chat-parts'
+import { lastOf } from './cancelled'
 import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon } from './kit/kit'
 import { Details, useOpened } from './panel'
 import { type Row, stopLines } from './rows'
-import { agentName, busy, type Chat, chatOf, isEarly, stoppable, drop, useTask } from './store'
+import { agentName, busy, type Chat, chatOf, isEarly, notSuggested, stoppable, drop, suggested, useTask } from './store'
 import { intoOf } from './tasks'
 import { useSettings } from './theme'
 import { Beside } from './where'
 import { giveDropped, moving } from './works'
 import { Runs } from './runs-open'
 import { part, piece, useThere } from './part'
-import { hideSubs, openOf } from './subagents-open'
+import { hideSubs, openOf, showAside } from './subagents-open'
 import type { Problem, Question, Task } from './types'
 import { going } from './going'
 import { Checking } from './start-recovery'
@@ -23,6 +24,7 @@ import { looked, medium, readTo, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
 const Clash = part(() => import('./clash').then((m) => m.ClashCard))
+const Aside = part(() => import('./aside').then((m) => m.Aside))
 const PutLine = part(() => import('./later').then((m) => m.PutLine)), SubLine = part(() => import('./subagents-line').then((m) => m.SubLine)), Subs = part(() => import('./subagents-panel').then((m) => m.SubsPanel)), SubView = part(() => import('./subagents-panel').then((m) => m.SubView))
 
 /// Set by the list of the open chat for Find: goes to a row, opens what is folded without moving your place, and says how far down a row is.
@@ -43,11 +45,13 @@ function List(props: { chat: Chat; task: Task }) {
 }
 /// The message a new task begins with, while its copy is being made ready.
 const Brings = lazy(() => import('./brought').then((m) => ({ default: m.BroughtLine })))
-export const firstOf = (t: Task, c: Chat) => (t.setup && c.state === 'ready' && (t.setup.running || t.setup.ask) && !c.rows.list.some((r) => r.k === 'me') ? t.queue[0] ?? null : null)
+export const firstOf = (t: Task, c: Chat) => (c.state === 'ready' && (t.setup?.running || t.setup?.ask || (t.state === 'starting' && t.queue[0]?.until == null && !t.queue[0]?.schedule)) && !c.rows.list.some((r) => r.k === 'me') ? t.queue[0] ?? null : null)
 /// Between two steps nothing else moves, so this says that the agent is busy.
 /// The list the agent made for itself. One line, and all of it after a click.
 
 /// A move to another agent that waits: when it happens, and a way to take it back.
+/// While this computer has no internet. Read after the chat: nothing waits for it.
+const Offline = piece<object>(() => import('./offline').then((m) => m.Offline))
 /// A chat whose first message waits until its agent is ready.
 const Early = piece<{ id: string }>(() => import('./early').then((m) => m.Early))
 export const ChatView = ({ id }: { id: string }) => isEarly(id) ? <Early id={id} /> : <Real id={id} />
@@ -71,7 +75,7 @@ function Open({ task }: { task: Task }) {
   useEffect(() => { void chat.load(); const t = setTimeout(() => setSlow(true), 300); return () => clearTimeout(t) }, [chat])
   useEffect(() => { const f = () => { if (document.hasFocus()) { readTo(task); if (task.state === 'ready') looked(task) } }; f(); addEventListener('focus', f); return () => removeEventListener('focus', f) }, [task.seq, task.state])
   useEffect(() => setSheet(false), [task.question?.id])
-  useEffect(() => { if (!on || task.works !== 'alone' || task.deleted) return; const f = (p: string) => { giveDropped(task, p); return true }; drop.folder = f; return () => { if (drop.folder === f) drop.folder = undefined } }, [on, task.id, task.works, task.deleted])
+  useEffect(() => { if (!on || task.works !== 'alone' || task.spot || task.deleted) return; const f = (p: string) => { giveDropped(task, p); return true }; drop.folder = f; return () => { if (drop.folder === f) drop.folder = undefined } }, [on, task.id, task.works, task.deleted])
   // Without a changed file there is no panel yet (`bare` in panelview.tsx), so nothing stands beside the chat.
   const panel = on && (medium() ? u.over === 'panel' : u.panel), beside = panel && (tabs.of.get(task.id) ?? (medium() || task.lines.files ? 'changes' : '')) === 'changes', run = busy(task), q = task.question
   const list = chat.rows.list, last = list.findLast((r) => r.k === 'me'), doing = halted ? doingNow(list) : null
@@ -91,8 +95,9 @@ function Open({ task }: { task: Task }) {
   })
   useEffect(() => () => clearTimeout(hold.current), [])
   const hint = asks ? `Say more, ${who} reads it when it starts` : q ? (q.kind === 'plan' ? 'Or say what should be different' : q.kind === 'choice' && q.parts[partOf(q)]?.free ? (q.parts[partOf(q)].answers.some((a) => a.id !== 'decline' && a.id !== 'skip') ? 'Or type your own answer' : 'Type your answer') : 'Or say something else') : run ? `Say more while ${who} works` : task.state === 'merging' ? 'Go on as soon as it’s merged' : task.state === 'merged' ? `What’s next? ${who} goes on from the newest ${intoOf(task)}` : `Message ${who}, @ for a file, / for a command`
+  const s = useSettings(), guess = s.suggest && !run && !q && task.state !== 'merging' ? suggested.get(task.id) : undefined
   // With the sidebar on the right the changes stand on the left, also in the page, so that Tab goes the way you see.
-  const right = useSettings().sidebar === 'right', side = panel && <Panel task={task} open={file}>{sheet && q ? <Sheet><Details task={task} q={q} close={() => setSheet(false)} /></Sheet> : openOf(task.id).list && <Sheet key="subs"><Suspense fallback={null}><Subs task={task} close={() => hideSubs(task.id)} /></Suspense></Sheet>}</Panel>
+  const right = s.sidebar === 'right', side = panel && <Panel task={task} open={file}>{sheet && q ? <Sheet><Details task={task} q={q} close={() => setSheet(false)} /></Sheet> : openOf(task.id).aside ? <Sheet key="aside"><Suspense fallback={null}><Aside task={task} close={() => showAside(task.id, false)} /></Suspense></Sheet> : openOf(task.id).list && <Sheet key="subs"><Suspense fallback={null}><Subs task={task} close={() => hideSubs(task.id)} /></Suspense></Sheet>}</Panel>
   const sub = openOf(task.id).chat
   return (
     <>
@@ -111,7 +116,8 @@ function Open({ task }: { task: Task }) {
           {asks && q ? <Suspense fallback={null}><SetupCard key={q.id} task={task} ask={asks} /></Suspense> : q && <QuestionCard key={q.id} task={task} q={q} api={api} details={() => setSheet(!sheet)} />}
           {halted && !moving.has(task.id) && chat.state === 'ready' && <HaltCard key={task.since} task={task} undo={last?.k === 'me' ? last.commit : null} doing={doing} why={chat.rows.stopped} said={task.state === 'stopped' ? list.slice(stopLines(list)).flatMap((r) => (r.k === 'line' && r.soft !== 'You stopped it' ? [[r.soft, r.text].filter(Boolean).join(' ')] : [])) : []} />}
           {!task.deleted && <Checking task={task.id} />}
-          {task.deleted ? <div className="strip"><Icon n="trash" z={15} /><span>You deleted this task. It stays for 30 days.</span><span className="gap" /><B off={backing} onClick={() => once(() => tell({ cmd: 'task.bring_back', args: { task: task.id } }))}>Bring it back</B></div> : <Composer key={task.id} id={task.id} project={task.project} task={task.id} label={`Message ${who}`} hint={hint} run={run} halts={stoppable(task)} fixed context={task.context} accounts={{ of: (k) => (k === task.agent ? task.account ?? '' : ''), set: (_, account) => going.set({ is: 'hand', task: task.id, account }) }} above={<>{task.project && !task.deleted && !q && <Suspense fallback={null}><Brings project={task.project} task={task.id} /></Suspense>}{!run && (task.put.later || task.put.archived || (task.put.from && !task.put.from.on)) && <Suspense fallback={null}><PutLine task={task} /></Suspense>}<Moving task={task} /><Queue task={task} chat={chat} /></>}
+          {!task.deleted && <Offline />}
+          {task.deleted ? <div className="strip"><Icon n="trash" z={15} /><span>You deleted this task. It stays for 30 days.</span><span className="gap" /><B off={backing} onClick={() => once(() => tell({ cmd: 'task.bring_back', args: { task: task.id } }))}>Bring it back</B></div> : <Composer key={task.id} id={task.id} project={task.project} task={task.id} label={`Message ${who}`} hint={hint} run={run} halts={stoppable(task)} fixed context={task.context} accounts={{ of: (k) => (k === task.agent ? task.account ?? '' : ''), set: (_, account) => going.set({ is: 'hand', task: task.id, account }) }} above={<>{task.project && !task.deleted && !q && <Suspense fallback={null}><Brings project={task.project} task={task.id} /></Suspense>}{!run && (task.put.later || task.put.archived || (task.put.from && !task.put.from.on)) && <Suspense fallback={null}><PutLine task={task} /></Suspense>}<Moving task={task} /></>}
             value={{ agent: task.agent, model: task.model, effort: task.effort, setting: task.setting, ...want }} asks={q && !asks ? { key: `${q.id} ${partOf(q)}`, free: q.kind !== 'permission' && !!q.parts[partOf(q)]?.free } : null}
             set={(c) => {
               const n = ++turn.current; setWant((w) => ({ ...w, ...c }))
@@ -122,7 +128,7 @@ function Open({ task }: { task: Task }) {
               if (q && api.current && !late && (q.kind !== 'choice' || q.parts[partOf(q)]?.free)) return api.current.words([text, ...f].filter(Boolean).join('\n'))
               // A message that couldn't be saved stays in the chat, with Retry and Copy, and the box is free. Not one with a time.
               let why: Problem | null = null
-              const waits = !!hold || (when !== 'now' && (run || !!q)), off = chat.show(text, f, waits), shown = chat.mine.at(-1)!, r = await tell({ cmd: 'task.send', args: { task: task.id, text, files: f, when, until: hold?.until ?? null, limit: hold?.limit ?? null } }, undefined, hold ? undefined : (p) => { why = p })
+              const waits = !!hold || (when !== 'now' && (run || !!q)), off = chat.show(text, f, waits, when), shown = chat.mine.at(-1)!, r = await tell({ cmd: 'task.send', args: { task: task.id, text, files: f, when, until: hold?.until ?? null, limit: hold?.limit ?? null } }, undefined, hold ? undefined : (p) => { why = p })
               if (r) setTimeout(off, waits ? 400 : 5000)
               else if (why) {
                 // After a restart nobody can tell yet whether it arrived. The card says so, and looks before a Retry.
@@ -133,9 +139,10 @@ function Open({ task }: { task: Task }) {
               return !!r
             }}
             stop={() => void tell({ cmd: 'task.stop', args: { task: task.id } })}
+            offer={guess ? { text: guess, drop: () => notSuggested(task.id) } : null}
             under={!task.deleted && <Under task={task} />}
             empty={() => api.current?.enter()} arrows={(d) => api.current?.arrows(d) ?? false}
-            last={(n) => { const l = chat.rows.list.flatMap((r) => (r.k === 'me' && r.text ? r.text : [])).filter((t, i, a) => t !== a[i + 1]); if (n >= l.length) void chat.loadOlder(); return l.at(-n) }} />}
+            last={(n) => lastOf(chat, n)} />}
         </div>
       </div>}
       {!right && side}

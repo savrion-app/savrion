@@ -14,7 +14,7 @@ pub fn branch(e: &Arc<Engine>, id: &Id, upto: Option<Id>) -> Result<Reply, Probl
     // A chat of another program has to be here first.
     crate::bring::need(e, id)?;
     let old = e.hub.task(id).ok_or_else(gone)?;
-    let project = e.hub.project(&old.project);
+    let project = e.project_of(&old);
     let x = lock(&e.extras).get(id).cloned().ok_or_else(gone)?;
     if old.deleted.is_some() {
         return Err(problem("This task is deleted. Bring it back first.", None));

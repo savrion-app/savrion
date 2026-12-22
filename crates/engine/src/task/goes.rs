@@ -112,6 +112,17 @@ impl Worker {
         let _ = self.publish();
     }
 
+    /// A restart of Savrion cut its turn off, and the user wants that it goes on by itself: see again.rs.
+    pub(super) fn goes_again(&mut self) -> Result<Reply, Problem> {
+        // Someone was faster, such as the user with Continue.
+        if self.task.state != TaskState::Stopped || !self.cut_off || self.extra.session.is_none() {
+            return Ok(Reply::Done);
+        }
+        let text = "It goes on by itself after the restart.".into();
+        self.add(None, Body::Note { text });
+        self.go_on()
+    }
+
     /// What another agent would be told now.
     pub(super) fn draft_handover(&self, to: Asker) {
         let (e, task, extra, ground) = (

@@ -39,7 +39,7 @@ await withEdge(async (p) => {
   assert.match(await text(row('plugin:frontend-design')), /Only in Claude Code/)
   assert.equal(await p.run(() => document.querySelectorAll('[data-key="server:playwright"] .pl-ag').length), 2)
   assert.ok(await p.run(() => !!(document.querySelector('[data-key="server:postgres"] .pi svg[aria-label=PostgreSQL]') && document.querySelector('[data-key="server:claude.ai gmail"] .pi svg[aria-label=Gmail]') && document.querySelector('[data-key="server:playwright"] .pi-own svg[aria-label=Playwright]') && document.querySelector('[data-key="plugin:frontend-design"] .pi-none .i') && document.querySelectorAll('[data-key="server:claude.ai gmail"] .pi stop').length > 4)), 'their own marks in full colour, the icon of a plugin when there is none')
-  assert.match(await text('[aria-label="Needs attention"]'), /postgres[\s\S]*Doesn’t work[\s\S]*sentry[\s\S]*Needs a sign-in/)
+  assert.match(await text('[aria-label="Needs attention"]'), /postgres[\s\S]*Doesn’t work[\s\S]*sentry[\s\S]*Not connected/)
   assert.equal(await isOn('server:claude.ai gmail'), null); assert.match(await text(row('server:claude.ai gmail')), /Always on/)
   assert.match(await text(row('plugin:commit-commands')), /Off in Claude Code/); assert.equal(await isOn('skill:frontend-design:design'), null)
   console.log('ok a screen of its own, one row for what both agents have, with its own mark')
@@ -47,7 +47,7 @@ await withEdge(async (p) => {
   // Its page: a switch for each agent where the engine has one for each.
   // Savrion starts Claude with its hooks off, so the page of a plugin with one says so.
   await press(`${row('plugin:commit-commands')} .pl-open`); await until(p, `document.querySelector('.pl-det')`, 'its page')
-  assert.match(await text('.pl-det'), /Its hook doesn’t run in Claude Code here/); assert.doesNotMatch(await text('.pl-det'), /Runs programs on this computer|Codex runs its/)
+  await until(p, `/Its hook doesn’t run in Claude Code here/.test(document.querySelector('.pl-det')?.innerText ?? '')`, 'its hook'); assert.doesNotMatch(await text('.pl-det'), /Runs programs on this computer|Codex runs its/)
   await p.key('Escape'); await until(p, `!document.querySelector('.pl-det')`, 'back in the list')
   await press(`${row('plugin:frontend-design')} .pl-open`); await until(p, `document.querySelector('.pl-det')`, 'its page'); await snap('plugin')
   assert.match(await text('.title-l'), /Plugins[\s\S]*frontend-design/)
@@ -120,7 +120,7 @@ await withEdge(async (p) => {
   await box('plugbad&manyplugs'); await plugins(); await sees(/wrong at line 14/); await named('.pl-more', 'All 63 skills'); await until(p, `document.querySelectorAll('.pl-screen .pl').length > 60 && document.querySelector('[role=tab][aria-selected=true]')?.innerText.startsWith('Skills')`, 'all of them'); await snap('many')
   await box('plugfail'); await plugins(); await sees(/can’t be read now/); await named('.pl-none .b', 'Try again'); await until(p, `document.querySelector('.pl-screen .pl')`, 'the list')
   await box('noplugs'); await plugins(); await sees(/Give your agents more to work with/); assert.match(await text('.pl-empty'), /Skills[\s\S]*MCP servers[\s\S]*Plugins/); await snap('empty')
-  await named('.pl-try button', 'https://mcp.sentry.dev/mcp'); await sees(/Connect your agents to this/); await p.key('Escape')
+  await sees(/Recommended[\s\S]*Most used/)
   console.log('ok many of them, a broken file, a list that can’t be read, and none')
 
   for (const w of [900, 480]) {

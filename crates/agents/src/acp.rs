@@ -299,7 +299,7 @@ async fn launch(
             Some(e.to_string()),
         ))
     })?;
-    let words = format!("{} can't be started.", name(kind));
+    let words = crate::or_too_long(&format!("{} can't be started.", name(kind)), &how.cwd);
     let cannot = |e: Error| problem(ProblemKind::Other, &words, Some(e.to_string()));
     how.cwd = std::path::absolute(&how.cwd).map_err(cannot)?;
     let guard = crate::job::git_guard(&how.cwd, how.real).await;
