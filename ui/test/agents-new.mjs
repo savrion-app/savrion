@@ -11,7 +11,7 @@ await withEdge(async (p) => {
 
   await p.open('?full&agentnew'); await until(p, box, 'the box'); await until(p, `/Claude Code is 2\\.1\\.355 now/.test(document.body.innerText)`, 'the message'); await shot('agents-new-said')
   assert.equal(await p.run(() => document.querySelectorAll('[role=dialog]').length), 0, 'no popup')
-  await p.open('?full&agentnew', true); await until(p, `document.documentElement.dataset.parts === ''`, 'all is read'); await wait(500)
+  await p.open('?full&agentnew&keep', true); await until(p, `document.documentElement.dataset.parts === ''`, 'all is read'); await wait(500)
   assert.ok(!await p.run(() => /2\.1\.355 now/.test(document.body.innerText)), 'only once')
   console.log('ok   one quiet message, once')
 
