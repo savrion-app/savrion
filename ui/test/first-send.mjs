@@ -13,7 +13,7 @@ await withEdge(async p => {
     }, probe)
   }
   let pendingDrafts
-  for (const outcome of ['external', 'external-created', 'detached', 'blocked', 'compose', 'different', 'created', 'refused', 'switched', 'returned', 'quota']) {
+  for (const outcome of ['external', 'external-created', 'detached', 'blocked', 'compose', 'different', 'created', 'refused', 'switched', 'returned', 'hurried', 'again', 'quota']) {
     await p.open('?full&still&accounts' + (['external', 'refused', 'different', 'blocked'].includes(outcome) ? '&refuse' : ''))
     await until(p, () => document.activeElement?.matches('.start:not(.leaving) textarea'), 'new message')
     await p.run(() => {
@@ -92,7 +92,13 @@ await withEdge(async p => {
     if (outcome === 'quota') assert.match(await p.run(() => document.body.innerText), /couldn.t save/i)
     if (['switched', 'returned', 'different', 'blocked'].includes(outcome)) {
       await p.run(() => document.querySelector('.nav.task[title^="Where do we"]').click())
-      await until(p, () => document.querySelector('.nav.task.on[title^="Where do we"]'), 'different chat')
+      await until(p, () => document.querySelector('.title-l h1')?.innerText.startsWith('Where do we'), 'different chat')
+    }
+    // New task while the first message is still being sent gives an empty box, also when a chat was pressed that didn't open yet.
+    if (outcome === 'hurried' || outcome === 'again') {
+      await p.run(hurried => { if (hurried) document.querySelector('.nav.task[title^="Where do we"]').click(); document.querySelector('.side > .nav').click() }, outcome === 'hurried')
+      await until(p, () => document.activeElement.matches('.start:not(.leaving) .box:not(.waits) textarea') && document.activeElement.value === '', 'empty box for another task')
+      await p.type('Different task')
     }
     if (['returned', 'different', 'blocked'].includes(outcome)) {
       await p.run(() => document.querySelector('.side > .nav').click())
@@ -157,7 +163,7 @@ await withEdge(async p => {
       console.log('ok   first send', outcome)
       continue
     }
-    if (outcome === 'returned') {
+    if (['returned', 'hurried', 'again'].includes(outcome)) {
       await until(p, () => localStorage['draft:new'] === JSON.stringify('Different task'), 'new draft kept')
       assert.equal(await p.run(() => document.querySelector('.start textarea').value), 'Different task')
       assert.equal(await p.run(() => Object.keys(localStorage).some(k => k.startsWith('draft:') && localStorage[k] === JSON.stringify('Keep this follow-up'))), true)

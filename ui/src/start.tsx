@@ -14,7 +14,7 @@ import { agentTells } from './paysay'
 import { own as starts } from './starts'
 import { agentName, agentPrefs, drop, elsewhere, isEarly, keep, modelOf, shell, Signal, startEffort, useSignal, useWorld, world } from './store'
 import { Timer } from './row-tools'
-import { act, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
+import { act, another, go, isLight, navigationRequest, say, screens, useUi, useView, view } from './ui'
 import { accountOf, asAccount, type PickAccount } from './accounts'
 import type { AgentInfo, AgentKind, Id, Project, Setting, WorksIn } from './types'
 import { FolderPick, WorksPick } from './where'
@@ -85,7 +85,8 @@ const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Still up?
 export function NewTask() {
   const [version, reset] = useState(0)
   useLayoutEffect(() => { const f = () => reset(n => n + 1); readNewAgain.f = f; return () => { if (readNewAgain.f === f) readNewAgain.f = undefined } }, [])
-  return <StartForm key={version} reset={() => reset(n => n + 1)} />
+  // Only the box that asks for it: one that came after it keeps your words and your place in them.
+  return <StartForm key={version} reset={() => reset(n => n === version ? n + 1 : n)} />
 }
 // A folder switch or reload is not a request for more access.
 // Empty boxes still use the project's defaults. A deliberate mode pick wins.
@@ -149,7 +150,7 @@ function StartForm({ reset }: { reset: () => void }) {
   const [sent, setSent] = useState<{ text: string; files: string[]; at: string; follow: ReturnType<typeof followStart> } | null>(null), found = w.agents.find((a) => a.kind === kind)
   // Which account, when an agent has more than one. A choice here is for this task: the project has its own.
   const [acc, setAcc] = useState<Partial<Record<AgentKind, Id>>>({})
-  useLayoutEffect(() => () => sent?.follow.end(), [sent])
+  useLayoutEffect(() => { if (!sent) return; another.f = reset; return () => { if (another.f === reset) another.f = undefined; sent.follow.end() } }, [sent])
   function setPid(id: Id) {
     if (id === pid) return
     // The box saves on layout, so change the account and project in the same render.

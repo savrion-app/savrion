@@ -55,9 +55,12 @@ const away = (v: View) => {
   if (!w || (mine ? id === mine : !id || !elsewhere(id))) return false
   void w({ do: 'go', task: id, go: { view: v } }); return true
 }
+/// While a first message is being sent, New task gives an empty box, and that message no longer takes you to its chat. See start.tsx.
+export const another: { f?: () => void } = {}
 export function go(v: View) {
   // Plugins was a page of the settings. It's a screen of its own now, next to the sidebar with your work.
   if (v.at === 'settings' && v.page === 'plugins') v = { at: 'plugins' }
+  if (v.at === 'new' && another.f) { asked++; another.f() }
   if (same(v, view())) return stay()
   if (away(v)) return
   if (v.at === 'chat' && cols().includes(v.task)) return turnTo(v.task)
