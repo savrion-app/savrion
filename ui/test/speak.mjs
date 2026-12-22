@@ -83,17 +83,20 @@ await withEdge(async (p) => {
       const at = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, w: r.width, h: r.height, y: r.top + r.height / 2, cut: e.scrollWidth > e.clientWidth + 1 } }
       return { plus: at('.box-r [data-plus]'), model: at('.box-r [data-shot=pick]'), ring: at('.box-r .mem'), mic: at(mic), send: at('.box-r .send'), row: at('.box-r') }
     }, mic)
+    // The line under the box: an icon keeps its place, also when its name has no room.
+    const under = await p.run(() => [...document.querySelectorAll('.box-u > span')].filter((x) => x.offsetParent).map((x) => { const a = x.getBoundingClientRect(), b = x.querySelector('svg').getBoundingClientRect(); return [a.left, a.right, b.right].map(Math.round) }))
+    under.forEach(([, right, icon], i) => { assert.ok(icon <= right + 1, `icon ${i} under the box sticks out`); assert.ok(!i || under[i][0] >= under[i - 1][1], `${i} under the box lies over the one before it`) })
     console.log('     ' + JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v && [v.l, v.r, v.h].map(Math.round).join(' ')]))))
     const row = [r.plus, r.model, r.ring, r.mic, r.send]
     assert.ok(row.every(Boolean), 'all of them are there')
     for (let i = 1; i < row.length; i++) { assert.ok(row[i].l >= row[i - 1].r - 0.5, `${i} lies over the one before it`); assert.ok(Math.abs(row[i].y - row[0].y) < 2, `${i} is on the same line`) }
     assert.ok(r.send.r <= r.row.r + 0.5 && !r.row.cut, 'the row fits'); assert.ok(r.mic.w >= r.mic.h - 1, 'the microphone keeps its width')
   })
-  for (const [w, h] of [[480, 400], [800, 600]]) await test(`everything fits, ${w} wide`, async () => {
-    await p.size(w, h); await open('?full&still'); await ready(); await press(mic); await until(p, `document.querySelector('.dct-c')`, 'the card'); await wait(250)
+  for (const [w, h, scheme] of [[480, 400, 'dark'], [800, 600, 'dark'], [480, 400, 'light'], [1440, 900, 'light']]) await test(`everything fits, ${w} wide, ${scheme}`, async () => {
+    await p.media({ 'prefers-color-scheme': scheme }); await p.size(w, h); await open('?full&still'); await ready(); await press(mic); await until(p, `document.querySelector('.dct-c')`, 'the card'); await wait(250)
     const inside = (s) => p.run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }, s)
-    assert.ok(await inside('.dct-c')); await shot(`card-${w}`)
-    await speaking(); await until(p, `document.querySelector('.dct-w')`, 'the bars'); assert.ok(await inside('.dct')); assert.ok(await p.run(() => { const r = document.querySelector('.dct'); return r.scrollWidth <= r.clientWidth })); await shot(`bar-${w}`)
+    assert.ok(await inside('.dct-c')); await shot(`card-${w}-${scheme}`)
+    await speaking(); await until(p, `document.querySelector('.dct-w')`, 'the bars'); assert.ok(await inside('.dct')); assert.ok(await p.run(() => { const r = document.querySelector('.dct'); return r.scrollWidth <= r.clientWidth })); await wait(700); await shot(`bar-${w}-${scheme}`)
   })
 })
 if (failed.length) { console.error(`Failed: ${failed.join(', ')}`); process.exitCode = 1 }

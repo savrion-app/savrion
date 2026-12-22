@@ -33,6 +33,7 @@ const pick = (s, t) => {
   const button = `[...document.querySelectorAll(${JSON.stringify(s)})].find((b) => b.innerText.trim().startsWith(${JSON.stringify(t)}))`
   return { until: button, then: `${button}.click()` }
 }
+const mic = '.box-r .mic .b'
 const subs = click('.subs-l .line'), sub = (t) => pick('.sa-h', t)
 const commit = [task('Charge an order'), pick('.done-l .b', 'Commit'), ready('.commit textarea')]
 // The long migration command must ask every time. Check that, then open the menu for an eligible edit in the same project.
@@ -157,6 +158,10 @@ const screens = {
   'chat, your checks': ['full&ownchecks', task('Fix double'), 300, "[...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText === 'Run checks')?.click()", 3600, "[...document.querySelectorAll('.review .bar .b')].find((b) => b.innerText === 'Chat')?.click()", 400], 'clock in the title bar': ['full', click('.side-b .nav', -1), click('[role=tab]', -1), click('[aria-label="Clock in the title bar"] [role=radio]', 1)],
   'overview': ['full', open(2)], 'overview, a question': ['full', open(2), 200, click('.ov-line', 1)], 'overview, a long command': ['odd', open(2), 200, needs('Try the mig')], 'overview, something ready': ['full', open(2), 200, needs('Fix double')],
   'overview, own answer': ['full', open(2), 200, needs('Keys for old'), 100, click('.ov-acts .b.gho')], 'overview, filter': ['full', open(2), click('.ov-filter .b')], 'overview, one project': ['full', open(2), click('.ov-filter .b'), click('.mi', 2)], 'overview, menu': ['full', open(2), 200, click('.ov-dots')], 'overview, merged': ['full', open(2), click('.ov-fold')], 'overview, calm': ['full&calm', open(2)], 'overview, calm, merged': ['full&calm', open(2), click('.ov-fold')],
+  // Speaking a message. The bars need a real press, so speak.mjs measures those.
+  'speaking, the first time': ['full', task('Upgrade'), ready(mic), click(mic), ready('.dct-c')], 'speaking, a new task': ['full', ready(mic), click(mic), ready('.dct-c')],
+  'speaking, downloading': ['full&dct=slow', task('Upgrade'), ready(mic), click(mic), ready('.dct-c [data-first]'), click('.dct-c [data-first]'), ready('.dct-g')],
+  'speaking, no permission': ['full&speech&dct=denied', task('Upgrade'), ready(mic), click(mic), ready('.dct-c [data-first]'), click('.dct-c [data-first]'), ready('.dct-bad')],
   // What opens from the message box.
   'box, files of a chat': ['full&folder', task('Autumn'), focusBox, { text: '@' }, 300], 'box, no folder': ['full', focusBox, { text: '@' }, 300],
   'box, files': ['full', task('Upgrade'), focusBox, { text: 'Look at @c' }, 300], 'box, files of a new task': ['full', ...inTide, focusBox, { text: '@' }, 300], 'box, no file found': ['full', ...inTide, focusBox, { text: '@zzzDonaudampfschifffahrtsgesellschaft' }, 300],
