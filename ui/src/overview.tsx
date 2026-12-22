@@ -547,7 +547,7 @@ function DayOne() {
   const rows: [boolean, string, string, ReactNode?][] = [
     ...(able.length ? able : w.agents).map((a): [boolean, string, string, ReactNode?] => {
       const ok = a.version !== null && a.signed_in !== false
-      return [ok, a.kind === 'claude' ? 'Claude Code' : agentName(a.kind), ok ? [a.version && `Version ${a.version}`, a.signed_in && 'signed in'].filter(Boolean).join(', ') || 'Ready' : a.version === null && a.found ? notThere(a) : `${notThere(a)} yet`, ok ? null : a.version !== null ? <><SignB a={a} h={26} /><SignMore a={a} /></> : a.found ? null : a.kind === 'claude' ? <GetClaude /> : a.kind === 'codex' ? <GetCodex /> : null]
+      return [ok, a.kind === 'claude' ? 'Claude Code' : agentName(a.kind), ok ? [a.version && `Version ${a.version}`, a.signed_in && 'signed in'].filter(Boolean).join(', ') || 'Ready' : a.version === null && (a.found || a.old) ? notThere(a) : `${notThere(a)} yet`, ok ? null : a.version !== null ? <><SignB a={a} h={26} /><SignMore a={a} /></> : a.found ? null : a.kind === 'claude' ? <GetClaude /> : a.kind === 'codex' ? <GetCodex /> : null]
     }),
     ...list.slice(0, 5).map((x): [boolean, string, string, ReactNode?] => [true, x.name, x.folder, x === list[0] && <B k="gho" h={26} onClick={open}>Open another folder</B>]),
   ]

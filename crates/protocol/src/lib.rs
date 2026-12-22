@@ -320,7 +320,7 @@ pub struct AgentInfo {
     /// Claude only: there is an API key for it on this computer, which is paid per use. None: there isn't.
     #[serde(default)] #[ts(optional = nullable)] pub key: Option<AgentKey>,
     /// This version is older than any that Savrion was tried with: the program's own command to update it. Savrion never
-    /// updates it by itself.
+    /// updates it by itself. With `found` false: there is one, but so old that Savrion can't start it.
     #[serde(default)] #[ts(optional = nullable)] pub old: Option<String>,
     /// Only for an agent that speaks the Agent Client Protocol: OpenCode, and what the user added.
     #[serde(default)] #[ts(optional = nullable)] pub acp: Option<AcpInfo>,

@@ -18,6 +18,19 @@ pub fn find(kind: AgentKind) -> Option<PathBuf> {
     look(&places(computer::folders(), computer::var), kind)
 }
 
+/// An old Claude Code from npm: only its script, which Savrion can't start on Windows. Only asked when `find` has nothing.
+pub fn only_script() -> bool {
+    old_script(&places(computer::folders(), computer::var))
+}
+
+fn old_script(places: &Places) -> bool {
+    let its = "@anthropic-ai/claude-code/cli.js";
+    let npm = places.folders.iter().map(|f| f.join("node_modules"));
+    npm.chain(places.packages.iter().cloned())
+        .map(|p| p.join(its))
+        .any(|script| computer::allowed(&script) && script.is_file())
+}
+
 /// Where installers put their commands, besides what a terminal has in PATH.
 pub fn folders() -> Vec<PathBuf> {
     places(vec![], computer::var).folders
@@ -285,6 +298,14 @@ mod tests {
         }
 
         #[cfg(windows)]
+        fn old_script(&self) -> bool {
+            let top = self.0.path();
+            old_script(&places(vec![], |name| {
+                (name == "APPDATA").then(|| top.join("roaming"))
+            }))
+        }
+
+        #[cfg(windows)]
         fn is(&self, kind: AgentKind, path: &[&str], file: &Path) {
             let real = std::fs::canonicalize(file).unwrap();
             assert_eq!(self.find(kind, path), Some(real));
@@ -312,6 +333,23 @@ mod tests {
             let first = h.put(&format!("empty/{name}"), "MZ");
             h.is(kind, &path, &first);
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_old_claude_from_npm_is_told_apart_from_none() {
+        let h = home();
+        assert!(!h.old_script());
+        h.put(
+            "roaming/npm/claude.cmd",
+            "@ECHO off\r\nnode \"%~dp0\\node_modules\\@anthropic-ai\\claude-code\\cli.js\" %*\r\n",
+        );
+        h.put(
+            &format!("roaming/npm/{CLAUDE}/cli.js"),
+            "#!/usr/bin/env node",
+        );
+        assert_eq!(h.find(Claude, &[]), None);
+        assert!(h.old_script());
     }
 
     #[cfg(windows)]

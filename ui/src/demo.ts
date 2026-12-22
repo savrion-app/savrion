@@ -83,6 +83,8 @@ if (on('ownbad')) agents.push(acp('acp:my-agent', 'My agent', 'node C:\\tools\\m
 if (on('empty')) for (const a of agents) a.limits = a.limits.map((l) => ({ ...l, used: 0 }))
 // Nothing installed. Like the engine, every agent it knows is still in the list, as not found.
 if (on('noagent')) for (const a of agents) Object.assign(a, { version: null, found: false, signed_in: null, models: [], limits: [] })
+// ?oldclaude: one from npm that is too old to start.
+if (on('oldclaude')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: null, found: false, old: 'npm i -g @anthropic-ai/claude-code@latest', signed_in: null, models: [], limits: [] })
 // ?stuck: Codex is there, but didn't answer when Savrion asked. ?offline: Windows says there is no network.
 if (on('stuck')) Object.assign(agents.find((a) => a.kind === 'codex')!, { version: null, found: true, signed_in: null, models: [], limits: [] })
 if (on('offline')) Object.defineProperty(navigator, 'onLine', { get: () => false })

@@ -20,9 +20,9 @@ export type Choice = { agent: AgentKind; model: string | null; effort: Effort | 
 /// How long a turn usually takes at this effort, for this user. Only when the engine has enough turns of its own.
 export const estimateOf = (a: AgentInfo | undefined, e: Effort | null) => { const m = a?.estimates?.find((x) => x.effort === e); return m ? `about ${Math.max(1, Math.round(m.ms / 60_000))} min` : null }
 /// What to do before an agent can work. The same words wherever an agent isn't ready yet.
-export const howToSetUp = (a: AgentInfo) => (a.acp?.trouble ? a.acp.trouble : a.found ? 'It’s installed. The first start can be slow, and Savrion asks again by itself.' : a.kind === 'fake' ? '' : `Install ${a.kind === 'claude' ? 'Claude Code' : agentName(a.kind)}, then check again.`)
+export const howToSetUp = (a: AgentInfo) => (a.acp?.trouble ? a.acp.trouble : a.found ? 'It’s installed. The first start can be slow, and Savrion asks again by itself.' : a.kind === 'fake' ? '' : `Install ${a.old ? 'or update ' : ''}${a.kind === 'claude' ? 'Claude Code' : agentName(a.kind)}, then check again.`)
 /// The short form of the same.
-export const notThere = (a: AgentInfo) => (a.acp && !a.acp.on ? 'Off' : a.acp?.trouble ? 'Doesn’t work yet' : a.version !== null ? 'Not signed in' : a.found ? 'Doesn’t answer yet' : 'Not installed')
+export const notThere = (a: AgentInfo) => (a.acp && !a.acp.on ? 'Off' : a.acp?.trouble ? 'Doesn’t work yet' : a.version !== null ? 'Not signed in' : a.found ? 'Doesn’t answer yet' : a.old ? 'Needs an update' : 'Not installed')
 export const isReady = (a: AgentInfo) => a.version !== null && a.signed_in !== false
 
 /// A second agent or model that gets the same message, in a task of its own. Only on the New task page.

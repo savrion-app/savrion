@@ -427,6 +427,8 @@ pub async fn check(env: &[(String, String)]) -> AgentInfo {
         counts: vec![CapUnit::Tokens],
     };
     let Some(exe) = crate::installed::find(AgentKind::Claude) else {
+        let update = "npm i -g @anthropic-ai/claude-code@latest";
+        info.old = crate::installed::only_script().then(|| update.into());
         return info;
     };
     info.found = true;

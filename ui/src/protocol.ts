@@ -107,7 +107,7 @@ estimates: Array<Estimate>,
 key?: AgentKey | null, 
 /**
  * This version is older than any that Savrion was tried with: the program's own command to update it. Savrion never
- * updates it by itself.
+ * updates it by itself. With `found` false: there is one, but so old that Savrion can't start it.
  */
 old?: string | null, 
 /**
