@@ -1,5 +1,5 @@
 // Right after the start the page is free for your typing: the glass and the icon are drawn beside it, in a worker, and still come.
-// Counted, not timed: how often the page itself reads the pixels of a canvas. That took 0.2 to 0.7 seconds in every start of 0.1.1.
+// Counted, not timed: how often the page itself reads the pixels of a canvas. In 0.1.1 that held up every start (docs/PARTS.md).
 import assert from 'node:assert/strict'
 import { until, wait, withEdge } from './edge.mjs'
 
