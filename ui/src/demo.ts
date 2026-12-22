@@ -657,7 +657,9 @@ async function answer(r: Request): Promise<Reply> {
     case 'git.name': if (r.args.email.includes('@')) nameless = false; return folderOf.answer(r, t!)!
     case 'task.place': case 'task.undo': case 'task.commit.draft': case 'task.commit': case 'task.save': return folderOf.answer(r, t!)!
     case 'task.delete': if (runs.get(t!.id)) runs.get(t!.id)!.stop = true; set(t!, { deleted: new Date().toISOString() }); return done
-    case 'chat.read': { const l = subsOf.part(events.get(r.args.chat) ?? [], r.args.helper, r.args.main), e = r.args.before === null ? l : l.filter((x) => x.seq < r.args.before!); return { is: 'events', events: e.slice(-r.args.limit), more: e.length > r.args.limit } }
+    // A test sets `holdChats`: what was said stays on its way until the test calls it.
+    case 'chat.read': { const w = window as { holdChats?: true | (() => void) }; if (w.holdChats) { await new Promise<void>((r) => { w.holdChats = r }); w.holdChats = undefined }
+      const l = subsOf.part(events.get(r.args.chat) ?? [], r.args.helper, r.args.main), e = r.args.before === null ? l : l.filter((x) => x.seq < r.args.before!); return { is: 'events', events: e.slice(-r.args.limit), more: e.length > r.args.limit } }
     case 'chat.output': return { is: 'text', text: outputs.get(r.args.full) ?? '' }
     case 'task.files': await wait(slow * speed); return { is: 'files', files: ofTask(t!, r.args.from).map(({ diff: _, ...x }) => x), state: stateOf(ofTask(t!, r.args.from)) }
     case 'task.diff': await wait(slow * speed); return { is: 'text', text: ofTask(t!, r.args.from).find((x) => x.path === r.args.file)?.diff ?? '' }

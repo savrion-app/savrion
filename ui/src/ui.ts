@@ -41,6 +41,8 @@ export const useMarked = () => { useSignal(sComing); const v = useView(); return
 const stay = () => { if (coming) { asked++; comes(null) } }
 // Starting a task must not take over a later navigation that is still loading.
 export const navigationRequest = () => asked
+/// Longer than this after the press a chat says that it is loading. Quicker than this nothing but the chat itself shows.
+export const SOON = 200
 const later = (v: View, f: () => void) => {
   // What was said is asked for at the click, beside the files of the screen, so that a chat is mostly drawn once and whole.
   if (v.at === 'chat' && !isEarly(v.task)) { const t = world.tasks.get(v.task); if (t) void chatOf(t).load() }
@@ -48,7 +50,10 @@ const later = (v: View, f: () => void) => {
   comes(w ? v : null)
   if (!w) return false
   const there = () => { comes(null); f() }
-  void w.then(() => { if (n === asked) there() }, () => { if (n === asked) { anyway = true; there(); anyway = false } })
+  const show = () => { if (n === asked) { anyway = true; there(); anyway = false } }
+  // A chat that takes longer opens with grey lines where its words will be, or the old chat would stay as if nothing was pressed.
+  if (v.at === 'chat' || v.at === 'review') setTimeout(show, SOON)
+  void w.then(() => { if (n === asked) there() }, show)
   return true
 }
 /// What another window shows is opened there. A window with one chat has nothing else.
