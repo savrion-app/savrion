@@ -954,7 +954,7 @@ fn act(app: &AppHandle, who: Who, what: Do, reply: Reply) {
                 Ok(())
             }
             Do::Tame { what, at, text } => {
-                let js = super::agent::call(what, &at, &text);
+                let js = super::agent::call(&what, &at, &text);
                 return tame(&core, js, move |v| drop(reply.send(Ok(v))));
             }
             Do::Errors {} => return errors(app, &core, reply),

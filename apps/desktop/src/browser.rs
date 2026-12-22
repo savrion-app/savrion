@@ -124,7 +124,7 @@ pub enum Do {
     /// `agent.js` with these words. It runs in the page, in a world of its own.
     #[serde(skip)]
     Tame {
-        what: &'static str,
+        what: String,
         at: String,
         text: String,
     },

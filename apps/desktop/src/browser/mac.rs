@@ -14,7 +14,7 @@ use objc2::encode::{Encoding, RefEncode};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{
-    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
+    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
 };
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAppearance, NSAppearanceCustomization,
@@ -841,10 +841,12 @@ impl Keeper {
         kind: Kind,
         answer: impl FnOnce(bool, Option<String>) + 'static,
     ) {
+        // SAFETY: on the main thread, with what WebKit just gave.
+        let origin = unsafe { frame.securityOrigin() };
         let dialog = Dialog {
             // A page can write a whole book, and the window of it would be larger than the screen.
             text: words.to_string().chars().take(2000).collect(),
-            from: host_of(unsafe { &frame.securityOrigin() }),
+            from: host_of(&origin),
             kind,
             answer: Box::new(answer),
         };

@@ -271,9 +271,9 @@ async fn still(app: &AppHandle, who: &Who, replies: &link::PageReplies) -> Resul
     }
 }
 
-fn tame(what: &'static str, at: &str, text: &str) -> Do {
+fn tame(what: &str, at: &str, text: &str) -> Do {
     Do::Tame {
-        what,
+        what: what.into(),
         at: at.into(),
         text: text.into(),
     }
