@@ -159,6 +159,33 @@ pub use here::{after_others, end_all, end_tree, free, is_held, lock, open_alone,
 #[path = "../tests/common/launch.rs"]
 mod launch;
 
+/// If a file has the mark of a program. Only a Mac and Linux have one; Windows goes by the name.
+pub fn is_program(m: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    return std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0;
+    #[cfg(not(unix))]
+    {
+        let _ = m;
+        false
+    }
+}
+
+/// Gives a file that mark or takes it away. Whoever may read it may start it, as Git does it.
+pub fn set_program(f: &std::fs::File, yes: bool) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let is = f.metadata()?.permissions().mode();
+        let new = if yes { is | (is & 0o444) >> 2 } else { is & !0o111 };
+        if new != is {
+            f.set_permissions(std::fs::Permissions::from_mode(new))?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (f, yes);
+    Ok(())
+}
+
 /// The only place that makes a command. Without the flag in here Windows opens a black window for every `git`, because
 /// the engine has no console of its own.
 pub fn command(exe: &Path) -> Command {

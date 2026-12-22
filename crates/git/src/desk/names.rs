@@ -15,6 +15,8 @@ pub struct Named {
     pub online: bool,
     /// 0: this disk has none.
     pub id: u64,
+    /// See [`crate::sys::is_program`].
+    pub program: bool,
 }
 
 /// Reads folders one after the other.
@@ -43,6 +45,7 @@ impl Names {
                     size: m.len(),
                     online: super::look::online(&m),
                     id: number(&m),
+                    program: kind.is_file() && crate::sys::is_program(&m),
                 });
             }
         }
@@ -123,6 +126,7 @@ impl Names {
                         size: length as u64,
                         online: super::look::says_online(attributes),
                         id: id as u64,
+                        program: false,
                     });
                 }
                 if next == 0 {
