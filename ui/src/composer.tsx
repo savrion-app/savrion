@@ -663,8 +663,8 @@ export function Composer(p: Props) {
           {/* It stays open for the effort, but typing and Enter already work in the box again. */}
           {menuOn && <ModelMenu also={p.also} helpers={newTask ? [helper, setHelper] : undefined} value={p.value} fixed={p.fixed} accounts={p.accounts} mode={{ agent: who, task: p.task, page: open === 'mode' ? 'mode' : 'models' }} set={(c) => { p.set(c); if (c.model || c.setting) el.current?.focus() }} close={() => setOpen(null)} />}
         </span>
-        {/* The memory of the chat shows here only once it matters. Before that it is one step away: / or +, Memory of this chat. */}
-        {p.context && (fullOf(p.context) >= 70 || open === 'memory') && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
+        {/* The memory of the chat: a quiet ring that opens its card, with its number once it matters. Also in / and +. */}
+        {p.context && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
         <SendButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? 'after_step' : 'now'); else if (halts) stop(); else el.current?.focus() }} />
       </div>
       </div>
@@ -673,11 +673,11 @@ export function Composer(p: Props) {
   return <>{p.above}{full ? <Dialog close={() => { shut.current.at = el.current?.selectionStart ?? 0; setFull(false) }} label={p.label} className="write">{box}</Dialog> : box}{(p.lead || p.under) && <div className="box-u">{p.lead}{p.under}</div>}{open === 'saved' && lists && <lists.SavedPrompts close={() => setOpen(null)} />}</>
 }
 const fullOf = (c: Context) => Math.min(100, Math.round((c.used / Math.max(1, c.max)) * 100))
-/// How full the memory of the chat is, with its number, once it starts to matter.
+/// How full the memory of the chat is, with its number once it starts to matter.
 const Fullness = ({ c, open, press }: { c: Context; open: boolean; press: () => void }) => {
   const n = fullOf(c)
   const t = `${n}% of the chat’s memory is used. When it’s full, older messages are summed up`
-  return <button type="button" className={cx('mem', n >= 70 && 'shows')} aria-haspopup="dialog" aria-expanded={open} data-opens={open ? 'on' : undefined} aria-label={t} title={t} onClick={press}><Meter p={n} z={15} tone={n >= 85 ? 'soon' : ''} /><b>{n}%</b></button>
+  return <button type="button" className={cx('mem', n >= 70 && 'shows')} aria-haspopup="dialog" aria-expanded={open} data-opens={open ? 'on' : undefined} aria-label={t} title={t} onClick={press}><Meter p={n} z={15} tone={n >= 85 ? 'soon' : ''} />{n >= 70 && <b>{n}%</b>}</button>
 }
 export const escStops = () => { if (!justClosed()) act.stop?.() }
 

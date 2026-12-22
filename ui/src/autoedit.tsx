@@ -128,7 +128,7 @@ export function Fresh() {
 }
 const Crumb = ({ name, fresh }: { name: string; fresh?: boolean }) => <div className="crumb"><B k="gho" h={26} title="Automations" onClick={() => go({ at: 'autos' })}>Automations</B><Icon n="chevron-right" z={13} className="dim" /><h1 title={name} dir="auto" className={cx(fresh && 'only-new')}>{name}</h1></div>
 const Agent = ({ c, set }: { c: Choice; set: (c: Partial<Choice>) => void }) => <Part label="Model" lead={<AgentLogo a={c.agent} z={15} />} text={modelLabel(c.agent, c.model, c.effort) || agentName(c.agent)}>{(close) => <ModelMenu value={c} fixed={false} set={set} close={close} />}</Part>
-const Projects = ({ id, set }: { id: Id; set: (id: Id) => void }) => <Choose label="Project" lead={<Icon n="folder-git-2" z={15} />} text={shownName(world.projects.get(id)?.name ?? 'Choose a folder')} items={[...byUse().map((x) => ({ t: shownName(x.name), sub: shownName(x.folder), icon: 'folder-git-2' as const, radio: true, on: x.id === id, do: () => set(x.id) })), ...(byUse().length ? [null] : []), { t: 'Choose a folder', icon: 'folder' as const, do: () => void addProject().then((x) => x && set(x.id)) }]} />
+const Projects = ({ id, set }: { id: Id; set: (id: Id) => void }) => <Choose label="Project" lead={<Icon n="folder" z={15} />} text={shownName(world.projects.get(id)?.name ?? 'Choose a folder')} items={[...byUse().map((x) => ({ t: shownName(x.name), sub: shownName(x.folder), icon: 'folder' as const, radio: true, on: x.id === id, do: () => set(x.id) })), ...(byUse().length ? [null] : []), { t: 'Choose a folder', icon: 'folder' as const, do: () => void addProject().then((x) => x && set(x.id)) }]} />
 
 // ---------- one automation
 

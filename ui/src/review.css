@@ -41,7 +41,7 @@
 .tray ol { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 0 }
 .tray li { position: relative; margin: 0 var(--sp-2) 2px; border-radius: var(--rd-1); transition: background-color var(--dur-1); animation: rise var(--dur-2) var(--ease) } .tray li:hover, .tray li:focus-within { background: color-mix(in srgb, var(--h) 60%, transparent) }
 .tray-c { width: 100%; display: grid; grid-template-columns: 16rem minmax(0, 1fr) auto; align-items: start; gap: 0 10px; padding: 5px 10px; text-align: start }
-.tray-c > .i { grid-row: 1; grid-column: 1; margin-top: 2rem; color: var(--d) }
+.tray-c > .i { grid-row: 1; grid-column: 1; margin-top: 2rem; color: var(--s) }
 .tray-c > span { grid-row: 1; grid-column: 2; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--s); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
 .tray-c > code { grid-row: 1; grid-column: 3; max-width: 112rem; font: var(--fs-1)/var(--lh-2) var(--mono); color: var(--d); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tray-c > small { grid-row: 2; grid-column: 2 / -1; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
@@ -56,17 +56,17 @@
 .tray-p { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0 var(--sp-2); padding: 0 var(--sp-1) 0 10px; animation: fade var(--dur-2) }
 .tray-p > ol { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; list-style: none; padding: 0; display: grid; gap: var(--sp-3) }
 .tray .tray-pc { display: grid; min-width: 0; gap: 6px; padding: 0; margin: 0; background: none; animation: rise var(--dur-2) var(--ease) } .tray .tray-pc:hover, .tray .tray-pc:focus-within { background: none }
-.tray-chip { justify-self: start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--d); font-size: var(--fs-1) } .tray-chip .i { flex: none; color: var(--d) } .tray-chip > span { font: var(--fw-2) var(--fs-1) var(--mono); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tray-chip em { font-style: normal; white-space: nowrap }
+.tray-chip { justify-self: start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--d); font-size: var(--fs-1) } .tray-chip .i { flex: none; color: var(--s) } .tray-chip > span { font: var(--fw-2) var(--fs-1) var(--mono); color: var(--s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tray-chip em { font-style: normal; white-space: nowrap }
 .tray-code { min-width: 0; max-width: 100%; border-radius: var(--rd-1) } .tray-code pre { padding: var(--sp-2) var(--sp-3); font-size: var(--fs-1); line-height: 18rem; max-height: 160rem; user-select: text }
 .tray-pc > p { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--t); overflow-wrap: anywhere; user-select: text }
-.tray-only { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-1); color: var(--d) } .tray-only .i { color: var(--d) }
+.tray-only { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-1); color: var(--d) } .tray-only .i { color: var(--s) }
 .tray-pf { flex: none; display: flex; align-items: center; gap: 6px; margin-top: var(--sp-2); min-height: 26px } .tray-pf small { font-size: var(--fs-1); color: var(--d) }
 
 /* Run it: a header, one row with where it runs, and when there is room the last picture of the page. */
 .runit { position: relative; flex: none; display: flex; flex-direction: column; animation: rise var(--dur-2) var(--ease) }
 .runit > h3 { display: flex; align-items: center; min-height: 28rem; margin: 0 var(--sp-2); padding: 0 10px }
 .runit-b { display: block; margin: 0 var(--sp-2); padding: 0; border-radius: var(--rd-1); text-align: start; transition: background-color var(--dur-1) } .runit-b:hover { background: color-mix(in srgb, var(--h) 60%, transparent) }
-.runit-f { display: flex; align-items: center; gap: 10px; min-height: 30rem; padding: 0 10px } .runit-f > .i { flex: none; color: var(--d) } .runit-b:hover .runit-f > .i { color: var(--t) }
+.runit-f { display: flex; align-items: center; gap: 10px; min-height: 30rem; padding: 0 10px } .runit-f > .i { flex: none; color: var(--ic) }
 .runit-t { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--sp-2); white-space: nowrap } .runit-t code { flex: none; max-width: 100%; font: var(--fw-2) var(--fs-2) var(--sans); color: var(--s); overflow: hidden; text-overflow: ellipsis } .runit-b:hover .runit-t code { color: var(--t) }
 .runit-t small { flex: 0 9 auto; min-width: 0; font-size: var(--fs-1); color: var(--d); overflow: hidden; text-overflow: ellipsis }
 .runit-dot { flex: none; width: 6px; height: 6px; border-radius: var(--rd-round); background: var(--q) } .runit-dot[data-on] { background: var(--grn) }
@@ -107,7 +107,7 @@
 /* Pressing a file presses its whole row, as in the sidebar. */
 :is(.review-l, .gh-side) .fcard-b:active { background: none } :is(.review-l, .gh-side) .fcard:has(> .fcard-b:active) { background: var(--f) }
 /* The programs that go on: a quiet row like the others, its Open and Stop as grey words. */
-.review-l .runs-s .run-l { min-height: 30rem; color: var(--s) } .review-l .runs-s .run-l > .i { color: var(--d) } .review-l .runs-s .run-l .run-t b, .checks-s .runs .run-l .run-t b { color: var(--s) } .review-l .runs-s .run-b .b { color: var(--d) } .review-l .runs-s .run-b .b:hover { color: var(--t) }
+.review-l .runs-s .run-l { min-height: 30rem; color: var(--s) } .review-l .runs-s .run-l > .i { color: var(--s) } .review-l .runs-s .run-l .run-t b, .checks-s .runs .run-l .run-t b { color: var(--s) } .review-l .runs-s .run-b .b { color: var(--d) } .review-l .runs-s .run-b .b:hover { color: var(--t) }
 /* Stop or Start again sits over the end of the Run it line, where its dot is, when you point at the line or tab to it. */
 .runit-a { position: absolute; top: 30rem; right: calc(var(--sp-2) + var(--sp-1)); color: var(--d); opacity: 0; transition: opacity var(--dur-1) } .runit-a:hover { color: var(--t) }
 .runit:hover .runit-a, .runit:focus-within .runit-a { opacity: 1 } .runit:has(.runit-a):is(:hover, :focus-within) :is(.runit-dot, .runit-t > small) { visibility: hidden }

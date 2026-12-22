@@ -48,7 +48,6 @@
 
 .rc-a { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--sp-3) }
 .rc .b:not(.only) { padding: 0 var(--sp-3) } .rc .b.has { padding-left: 10px } .rc .b.gho.has { padding-left: var(--sp-2) }
-.rc .b.gho .i { color: var(--d) } .rc .b.gho:hover .i { color: var(--t) }
 /* The one next step, in the colour of the send button. */
 .b.pri.rc-go { color: #fff; background: linear-gradient(150deg, color-mix(in oklab, var(--on-0) 92%, #fff), var(--on-1)); box-shadow: 0 1px 0 rgba(255, 255, 255, .14) inset, 0 3px 12px -2px color-mix(in oklab, var(--on-0) 55%, transparent) }
 .b.pri.rc-go:hover { filter: brightness(1.1) } [data-theme=light] .b.pri.rc-go:hover { filter: brightness(1.06) }

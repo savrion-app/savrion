@@ -50,8 +50,8 @@ struct One {
     /// Everything about one account, one by one.
     turn: Arc<tokio::sync::Mutex<()>>,
     offer: Option<Offer>,
-    /// The keys of the uses that go on now, also those that wait for their turn.
-    using: Vec<Id>,
+    /// How often each key was tried.
+    tried: HashMap<Id, u32>,
     /// Who was signed in when Codex last told it.
     who: Option<Who>,
     /// This Codex refused to use one as something it doesn't know, so they don't show until Savrion starts again.
@@ -67,19 +67,6 @@ pub struct Saved {
     unread: bool,
     /// Only with `--fake`: the pretend Codex.
     pretend: Option<PathBuf>,
-}
-
-/// Lets others know when the use is over, however it ends.
-struct Using<'a>(&'a Saved, Of, Id);
-
-impl Drop for Using<'_> {
-    fn drop(&mut self) {
-        if let Some(one) = lock(&self.0.all).get_mut(&self.1)
-            && let Some(at) = one.using.iter().position(|k| *k == self.2)
-        {
-            one.using.remove(at);
-        }
-    }
 }
 
 impl Saved {
@@ -176,6 +163,11 @@ impl Saved {
 
     fn turn(&self, of: &Of) -> Arc<tokio::sync::Mutex<()>> {
         lock(&self.all).entry(of.clone()).or_default().turn.clone()
+    }
+
+    fn tried(&self, of: &Of, key: &Id) -> u32 {
+        let all = lock(&self.all);
+        all.get(of).and_then(|o| o.tried.get(key)).map_or(0, |n| *n)
     }
 
     fn offer(&self, of: &Of) -> Option<Offer> {
@@ -316,15 +308,7 @@ impl Saved {
     }
 
     async fn use_one(&self, e: &Arc<Engine>, of: Of, key: Id) -> Result<Reply, Problem> {
-        // Somebody pressed twice, or in two windows: that hears how the first one ended, and never sends anything.
-        let second = {
-            let mut all = lock(&self.all);
-            let one = all.entry(of.clone()).or_default();
-            let second = one.using.contains(&key);
-            one.using.push(key.clone());
-            second
-        };
-        let _using = Using(self, of.clone(), key.clone());
+        let before = self.tried(&of, &key);
         let turn = self.turn(&of);
         let _turn = turn.lock().await;
         let now = |end: ResetEnd| Reply::ResetUsed {
@@ -333,8 +317,7 @@ impl Saved {
             left: left(e, &of),
             tasks: 0,
         };
-        let old =
-            "Savrion looked at this reset too long ago, so nothing was used. Look again first.";
+        let old = "This question is out of date, so nothing was used now. Look again first.";
         let offer = self.offer(&of).filter(|o| o.open.key == key);
         if let Some(end) = offer.as_ref().and_then(|o| o.end) {
             return Ok(now(match end {
@@ -342,7 +325,9 @@ impl Saved {
                 end => end,
             }));
         }
-        if second {
+        // Somebody pressed twice, or in two windows, and another press was first. This one hears how that ended, and never
+        // sends anything. Only here, with the turn, is it certain which one is first.
+        if self.tried(&of, &key) != before {
             return match self.opened(&of).is_some_and(|o| o.key == key) {
                 true => Ok(now(ResetEnd::Unsure)),
                 false => Err(problem(old, None)),
@@ -361,6 +346,12 @@ impl Saved {
         let Some(offer) = offer else {
             return Err(problem(old, None));
         };
+        *lock(&self.all)
+            .entry(of.clone())
+            .or_default()
+            .tried
+            .entry(key.clone())
+            .or_default() += 1;
 
         let (mut talk, before) = self.talk(e, &of).await?;
         let open = offer.open.clone();

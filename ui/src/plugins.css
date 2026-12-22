@@ -17,7 +17,7 @@
 .pl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 6px }
 .pl-find { flex: 1 1 280rem; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 38rem; padding: 0 6px 0 13px; border-radius: var(--rd-2); background: var(--r); color: var(--d); cursor: text; transition: background-color var(--dur-1) }
 .pl-find:focus-within { background: var(--h) }
-.pl-find input { flex: 1; min-width: 0; min-height: 28px; font-size: var(--fs-3); color: var(--t) } .pl-find input::placeholder { color: var(--d) } .pl-find.full > .i { color: var(--s) }
+.pl-find input { flex: 1; min-width: 0; min-height: 28px; font-size: var(--fs-3); color: var(--t) } .pl-find input::placeholder { color: var(--d) } .pl-find.full > .i { color: var(--ic) }
 .pl-find kbd { flex: none; min-width: 20rem; padding: 1px 6px; margin-right: var(--sp-1); border-radius: var(--rd-1); background: var(--f); font: var(--fw-2) var(--fs-1)/var(--lh-1) var(--mono); color: var(--d); text-align: center }
 .pl-tabs { position: relative; display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: var(--rd-2); background: var(--r); max-width: 100%; overflow-x: auto; scrollbar-width: none }
 .pl-tabs button { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 30rem; padding: 0 11px; border-radius: var(--rd-1); color: var(--s); font-weight: var(--fw-2); white-space: nowrap; transition: color var(--dur-1), background-color var(--dur-2) }
@@ -34,7 +34,7 @@
 .pl-list { animation: fade var(--dur-2) }
 .pl-g { margin-top: 26px } .pl-g + .pl-g { margin-top: 30px }
 .pl-gh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3); margin-bottom: 6px } .pl-gh h2 { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-4); line-height: var(--lh-4); font-weight: var(--fw-2) } .pl-gh h2 small { font-size: var(--fs-1); font-weight: var(--fw-2); color: var(--d); font-variant-numeric: tabular-nums } .pl-gh p { flex: 1 1 240rem; min-width: 0; margin: 0; font-size: var(--fs-1); color: var(--d) } .pl-gh > .b { margin-left: auto; align-self: center }
-.pl { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; margin: 0 -10px; padding-right: 10px; border-radius: var(--rd-2); animation: rise var(--dur-2) var(--ease) backwards; animation-delay: calc(var(--i, 0) * 18ms); transition: background-color var(--dur-1) }
+.pl { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) max(44px, 32rem); align-items: center; margin: 0 -10px; padding-right: 10px; border-radius: var(--rd-2); animation: rise var(--dur-2) var(--ease) backwards; animation-delay: calc(var(--i, 0) * 18ms); transition: background-color var(--dur-1) }
 .pl:hover, .pl:has(.pl-open:focus-visible) { background: var(--h) } [data-theme=light] .pl:hover, [data-theme=light] .pl:has(.pl-open:focus-visible) { background: var(--r) }
 .pl::after { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--on-1), var(--on-0)); opacity: 0; scale: 1 .4; transition: opacity var(--dur-2), scale var(--dur-2) var(--ease) } .pl:has(.pl-open:focus-visible)::after, .pl-card:has(.pl-open:focus-visible)::after { opacity: 1; scale: 1 }
 .pl + .pl { margin-top: 2px }

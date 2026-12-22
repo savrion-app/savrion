@@ -18,7 +18,7 @@ export function Menu({ items, close, label, className, style, head, foot }: { it
       {shown.map((m, i) => m === null ? <hr key={i} role="separator" /> : (
         <button key={i} type="button" role={m.radio ? 'menuitemradio' : 'menuitem'} aria-checked={m.radio ? !!m.on : undefined} aria-disabled={m.off || undefined} aria-keyshortcuts={typeof m.r === 'string' && /^(Ctrl|Alt|Shift|F\d|Del|Enter)/.test(m.r) ? m.r.replace('Del', 'Delete').replace(/ /g, '+') : undefined} tabIndex={-1}
           className={cx('mi', !!m.sub && 'two', m.on && 'on', m.red && 'red')} onClick={() => { if (m.off && !m.do) return; close(); m.do?.() }}>
-          {m.lead ?? (m.icon && <Icon n={m.icon} z={m.sub ? 18 : 15} />)}
+          {m.lead ?? (m.icon && <Icon n={m.icon} z={m.sub ? 18 : 16} />)}
           <span className="mi-t"><b title={typeof m.t === 'string' ? m.t : undefined}>{m.t}</b>{m.sub && <small title={typeof m.sub === 'string' ? m.sub : undefined}>{m.sub}</small>}</span>
           {m.r && <span className="mi-r">{m.r}</span>}{m.radio && <span className="mi-c">{m.on && <Icon n="check" z={15} />}</span>}
         </button>

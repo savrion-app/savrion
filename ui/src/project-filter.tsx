@@ -22,7 +22,7 @@ export function ProjectFilter() {
       {[...[...w.projects.values()].sort((a, b) => b.used.localeCompare(a.used)), ...(counts.has(CHATS) ? [{ id: CHATS, name: 'Chats', folder: 'Without a folder' }] : [])].map((p) => {
         const { you, on } = counts.get(p.id) ?? { you: 0, on: 0 }, cur = ovOnly.id === p.id
         return <button key={p.id} type="button" className={cx('nav', cur && 'on')} aria-pressed={cur} title={shownName(p.folder)} onClick={() => ovOnly.set(cur ? null : p.id)}>
-          <Icon n={p.id === CHATS ? 'message-square' : 'folder-git-2'} /><span dir="auto">{shownText(p.name)}</span>
+          <Icon n={p.id === CHATS ? 'message-square' : 'folder'} z={18} /><span dir="auto">{shownText(p.name)}</span>
           {(you > 0 || on > 0) && <small className="pc">{you > 0 && <><Mark s="ask" z={12} />{you}</>}{on > 0 && <><Mark s="work" z={12} />{on}</>}</small>}</button>
       })}
     </>

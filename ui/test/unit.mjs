@@ -1190,6 +1190,17 @@ test('a follow-up for a deleted task goes back in the box, not into a chat witho
   assert.equal(plan(c, undefined, { id: 'tk', title: 'Export', deleted: null, state: 'ready' }).main.t, 'Add to the task')
 })
 
+test('a new chat from here opens, also when its reply comes before the task itself', async () => {
+  const { world, early, sWorld } = await load('store.ts'), { branch } = await load('goopen.tsx'), { go, view } = await load('ui.ts')
+  const was = new Map(world.tasks), ready = world.ready, asked = early.f, t = { id: 'old', chat: 'c1', title: 'Old', state: 'answered', works: 'alone', deleted: null, since: '2026-12-20T14:00:00Z', lines: { files: 0, added: 0, removed: 0 }, queue: [], put: {} }
+  try {
+    world.tasks.clear(); world.tasks.set('old', t); world.ready = true; go({ at: 'chat', task: 'old' })
+    early.f = async () => ({ is: 'task', task: { ...t, id: 'branch', chat: 'c2' } })
+    await branch(t, null)
+    // Something else changes before the task is told.
+    sWorld.fire(); assert.deepEqual(view(), { at: 'chat', task: 'branch' })
+  } finally { early.f = asked; world.tasks.clear(); for (const [k, v] of was) world.tasks.set(k, v); world.ready = ready; go({ at: 'new' }) }
+})
 test('a kept first message finds only the task it started', async () => {
   const { startedBy } = await load('recovery-card.tsx'), { world } = store
   const was = new Map(world.tasks), ready = world.ready, at = Date.parse('2026-12-20T14:00:00Z')
