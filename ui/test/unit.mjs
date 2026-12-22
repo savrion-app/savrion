@@ -1319,6 +1319,7 @@ test('where a task stands: the branch, how far behind, and whether it merges, on
   assert.match(branchLine(t({ works: 'folder' }), 'main', 'old').title, /At the last commit it was old/)
   assert.deepEqual(b({}), ['copy of', 'main', true]); assert.equal(branchLine(t(), null), null, 'a copy of a folder without commits')
   assert.equal(branchLine(t({ works: 'alone' }), 'main'), null)
+  assert.equal(branchLine(t({ works: 'folder' }), null), null, 'a folder without Git has no branch to wait for')
   assert.deepEqual(b({ works: 'folder', head: { branch: 'main' }, github: { branch: 'fix-retry', repo: 'a/b', merged: false } }), ['', 'fix-retry', true])
   // Changes: how far behind.
   const behind = (o, base = 'main') => behindLine(t(o), base)?.text ?? null
