@@ -12,8 +12,8 @@ const draw = () => {
   const bar = document.querySelector('.lights')?.getBoundingClientRect(); if (!bar) return []
   const zoom = Number(document.documentElement.style.zoom || 1)
   return ['#FF5F57', '#FEBC2E', '#28C840'].map((c, i) => {
-    const x = (13 + 20 * i) / zoom, d = 14 / zoom, y = bar.height / 2 - d / 2, e = document.createElement('i')
-    e.className = 'test-light'; e.style.cssText = `position:fixed;z-index:999;pointer-events:none;border-radius:50%;background:${c};left:${x}px;top:${y}px;width:${d}px;height:${d}px`
+    const d = 14, x = 13 + 20 * i, y = (bar.height - d) / 2, e = document.createElement('i'), px = (n) => `${n / zoom}px`
+    e.className = 'test-light'; e.style.cssText = `position:fixed;z-index:999;pointer-events:none;border-radius:50%;background:${c};left:${px(x)};top:${px(y)};width:${px(d)};height:${px(d)}`
     document.body.append(e); return [x, y, d]
   })
 }

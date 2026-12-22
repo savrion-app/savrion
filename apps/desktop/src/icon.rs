@@ -41,7 +41,7 @@ struct Now {
 }
 
 /// The smallest that is at least `want`, so that Windows only ever makes one smaller.
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(not(target_os = "macos"), test))]
 fn fit(want: u32) -> u32 {
     SIZES.into_iter().find(|s| *s >= want).unwrap_or(256)
 }
