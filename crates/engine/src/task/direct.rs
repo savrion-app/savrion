@@ -74,11 +74,6 @@ impl Worker {
             ground.snapshot(&e, &task)
         };
         self.looking = Some((id, tokio::spawn(blocking(look))));
-        // An agent that tells late hears nothing before every file has a copy: `keep_first` sees to that. The first time in a
-        // folder that is most of the wait, so it begins now, and then finds little to do.
-        if self.tells_late() {
-            self.keep_ahead();
-        }
     }
 
     /// The files as they are just before this message.
