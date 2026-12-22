@@ -877,6 +877,9 @@ pub enum Call {
     #[serde(rename = "term.resize")] TermResize { term: Id, cols: u16, rows: u16 },
     /// Ends it with everything that it started, and takes it away.
     #[serde(rename = "term.close")] TermClose { term: Id },
+    /// Goes on with this chat in the agent's own terminal program. Until that ends, or `term.close` ends it, no message goes
+    /// out from here. What was said there comes in the chat. The reply is `Term`; then `term.attach`.
+    #[serde(rename = "task.terminal")] TaskTerminal { task: Id, cols: u16, rows: u16 },
     #[serde(rename = "task.diff")] TaskDiff { task: Id, file: String, #[serde(default)] from: Option<String> },
     /// This agent looks at everything the task changed. It can only read, and uses the user's plan. The reply is `AiReview`, once
     /// it's done.
@@ -1306,6 +1309,11 @@ pub struct TreeEntry {
 pub struct TermInfo {
     pub id: Id, pub task: Id, pub shell: String, pub cols: u16, pub rows: u16,
     pub alive: bool, pub code: Option<i32>, pub began: Time,
+    /// The chat itself goes on in it, in the agent's own program, which `shell` names. It isn't one of the user.
+    #[serde(default)] #[ts(as = "Option<bool>", optional)] pub agent: bool,
+    /// Whether it's still this chat, as the agent says itself. The user can open another one in it, and that one doesn't come
+    /// back. None: this agent doesn't say it, or not yet.
+    #[serde(default)] #[ts(optional)] pub same: Option<bool>,
 }
 
 pub struct World { pub projects: Vec<Project>, pub tasks: Vec<Task>, pub agents: Vec<AgentInfo>, /** The limits that the user set. */ #[serde(default)] #[ts(as = "Option<Vec<Cap>>", optional)] pub caps: Vec<Cap>, /** What agents may do without a question, the newest last. */ #[serde(default)] pub allowed: Vec<AllowRule>, #[serde(default)] pub terms: Vec<TermInfo>, #[serde(default)] pub autos: Vec<Automation>, #[serde(default)] pub skills: Vec<SkillList>,

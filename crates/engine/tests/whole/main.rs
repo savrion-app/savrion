@@ -29,6 +29,7 @@ mod held;
 #[path = "../../src/hidden.rs"]
 mod hidden;
 mod house;
+mod in_terminal;
 mod keeping;
 mod leaks;
 mod loose_chat;

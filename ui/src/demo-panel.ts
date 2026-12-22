@@ -191,6 +191,22 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
     }
   }
 
+  /// The chat in the agent's own terminal: a drawing of one, which says back what you type. `busy` keeps drawing, `/exit` leaves.
+  const drawAgent = (s: Shell, t: Task) => {
+    const who = s.info.shell, w = Math.min(s.info.cols - 2, 74), row = (x: string, plain = x) => `${C.dim}│${C.off} ${x}${' '.repeat(Math.max(0, w - 4 - plain.length))} ${C.dim}│${C.off}\r\n`
+    say(s, `\r\n${C.dim}╭${'─'.repeat(w - 2)}╮${C.off}\r\n${row(`${C.bold}${who}${C.off}`, who)}${row(t.works === 'copy' ? 'In this task’s own copy' : 'In your folder')}${C.dim}╰${'─'.repeat(w - 2)}╯${C.off}\r\n\r\n${C.dim}The chat so far${C.off}\r\n\r\n${C.bold}>${C.off} ${t.title}\r\n\r\n${C.green}●${C.off} The change is in place and the tests pass.\r\n\r\n${C.dim}${'─'.repeat(w)}${C.off}\r\n${C.bold}>${C.off} `)
+  }
+  const typeAgent = (s: Shell, data: string) => { for (const ch of data.replace(/\x1b\[(20[01]~|[IO])/g, '')) {
+    if (ch === '\x7f') { if (s.line) { s.line = s.line.slice(0, -1); say(s, '\b \b') } continue }
+    if (ch !== '\r') { if (ch >= ' ') { s.line += ch; say(s, ch) } continue }
+    const l = s.line.trim(), me = ++s.run; s.line = ''
+    if (l === '/exit') { shells.delete(s.info.id); world.terms = world.terms.filter((x) => x.id !== s.info.id); return send({ is: 'term_gone', id: s.info.id }) }
+    if (l === '/clear' || l === '/resume') { s.info = { ...s.info, same: l === '/resume' }; send({ is: 'term', term: s.info }) }
+    if (l.startsWith('break')) { s.info = { ...s.info, alive: false, code: 3 }; return send({ is: 'term', term: s.info }) }
+    if (l === 'busy') { let k = 0; const tick = () => { if (s.run !== me || !shells.has(s.info.id)) return; say(s, `\r${C.yellow}✻${C.off} Working… ${C.dim}(${(++k / 5).toFixed(0)}s)${C.off}`); setTimeout(tick, 200) }; say(s, '\r\n\r\n'); tick(); return }
+    say(s, `\r\n\r\n${C.green}●${C.off} You said: ${l}\r\n\r\n${C.bold}>${C.off} `)
+  } }
+
   const done: Reply = { is: 'done' }, shell = (id: string) => { const s = shells.get(id); if (!s) throw bad('This terminal is gone.'); return s }
   return {
     look, work,
@@ -224,8 +240,14 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
           const s: Shell = { info, out: '', at: 0, line: '', run: 0, home: `C:\\Savrion\\copies\\${t!.id}`, old: [], back: 0 }; shells.set(info.id, s); world.terms = [...world.terms, info]
           send({ is: 'term', term: info }); setTimeout(() => prompt(s), 20); return { is: 'term', term: info }
         }
+        case 'task.terminal': {
+          if (on('nointerm')) throw bad('Savrion can’t read Claude Code’s own copy of this chat, so what you say in the terminal couldn’t come back here. Go on here.')
+          const info: TermInfo = { id: `sh${++n}`, task: t!.id, shell: t!.agent === 'codex' ? 'Codex' : 'Claude Code', cols: r.args.cols, rows: r.args.rows, alive: true, code: null, began: new Date().toISOString(), agent: true, ...(t!.agent === 'codex' ? {} : { same: true }) }
+          const s: Shell = { info, out: '', at: 0, line: '', run: 0, home: '', old: [], back: 0 }; shells.set(info.id, s); world.terms = [...world.terms, info]
+          send({ is: 'term', term: info }); setTimeout(() => drawAgent(s, t!), 60); return { is: 'term', term: info }
+        }
         case 'term.attach': { const s = shell(r.args.term); return { is: 'term_text', at: s.at, data: s.out } }
-        case 'term.input': { const s = shell(r.args.term); if (!s.info.alive) throw bad('This terminal has ended.'); type(s, r.args.data); return done }
+        case 'term.input': { const s = shell(r.args.term); if (!s.info.alive) throw bad('This terminal has ended.'); (s.info.agent ? typeAgent : type)(s, r.args.data); return done }
         case 'term.ack': return done
         case 'term.resize': { const s = shell(r.args.term); s.info = { ...s.info, cols: r.args.cols, rows: r.args.rows }; send({ is: 'term', term: s.info }); return done }
         case 'term.close': shells.delete(shell(r.args.term).info.id); world.terms = world.terms.filter((x) => x.id !== r.args.term); send({ is: 'term_gone', id: r.args.term }); return done

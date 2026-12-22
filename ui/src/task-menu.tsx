@@ -1,5 +1,6 @@
 import { tell } from './ask'
 import { goItems } from './goopen'
+import { agentTerm, back, canTerm, toTerm } from './interm-open'
 import { count, groups, type MenuItem } from './kit/kit'
 import { copy } from './md'
 import { busy, elsewhere, isEarly, mine, shelved, stoppable, shell } from './store'
@@ -32,6 +33,8 @@ export function taskItems(ts: Task[]): MenuItem[] {
     one && [
       ...(!here ? [{ t: 'Open', icon: 'message-square', r: 'Enter', do: () => openTask(t) } as const] : []),
       ...(live && v.at === 'chat' && v.task !== t.id && !cols().includes(t.id) && fits() >= 2 ? [{ t: 'Open beside', icon: 'panel-right', do: () => void import('./beside').then((m) => m.place(t.id)) } as const] : []),
+      ...(one && canTerm(t) ? [{ t: 'Open in its terminal', icon: 'square-terminal', do: () => toTerm(t) } as const] : []),
+      ...(one && here && agentTerm(t.id) ? [{ t: 'Back to the chat', icon: 'message-square', do: () => back(agentTerm(t.id)!.id) } as const] : []),
       ...(live && shell()?.windows ? [{ t: 'Open in its own window', icon: 'external-link', r: keyOf('own'), do: () => void import('./windows').then((m) => m.popOut(t.id)) } as const] : []),
     ],
     [

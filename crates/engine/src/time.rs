@@ -3,7 +3,8 @@
 use protocol::{Id, Time};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-fn millis_now() -> u64 {
+/// Now, in milliseconds since 1970.
+pub fn millis_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

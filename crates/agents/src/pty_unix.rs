@@ -67,6 +67,20 @@ pub fn open(
     select::open(host, wanted, login.as_deref(), Some(&mut terminal))
 }
 
+/// The terminal program of an agent, with nothing in between.
+pub fn start(
+    cwd: &Path,
+    what: &crate::InTerminal,
+    size: (u16, u16),
+) -> Result<(Pty, Reader, Writer)> {
+    let mut command = crate::job::command_for_session(&what.program);
+    command.args(&what.args);
+    for name in &what.gone {
+        command.env_remove(name);
+    }
+    attach(command.as_std_mut(), what.name, cwd, &what.env, size)
+}
+
 fn checked(value: libc::c_int) -> Result<()> {
     if value < 0 {
         Err(Error::last_os_error())
@@ -445,6 +459,18 @@ impl Pty {
         self.stop_io();
         let status = child.wait().ok()?;
         status.code().or_else(|| status.signal().map(|s| 128 + s))
+    }
+
+    /// The user closes this terminal, and the program may still save what it has. The signal goes out by itself: the kernel
+    /// only sends it when nobody has the terminal open anymore, and whoever types in it still has.
+    pub fn leave(&self) {
+        if let Some(child) = self.child().as_ref() {
+            let id = child.id();
+            if id > 1 && observe(id, libc::WNOHANG).is_ok() {
+                // SAFETY: as in `stop_group`: our own child, which leads this group and isn't reaped while we hold the lock.
+                unsafe { libc::killpg(id as libc::pid_t, libc::SIGHUP) };
+            }
+        }
     }
 
     pub fn hang_up(&self) {

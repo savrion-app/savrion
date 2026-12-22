@@ -1,6 +1,6 @@
 //! What both readers need: lines of a file, times, and words that a program put in a message.
 
-use crate::{Chat, Keep, Line, PICTURE};
+use crate::{Chat, Keep, Later, Line, PICTURE};
 use protocol::{Body, Lines, Problem, Step, StepKind};
 use serde_json::Value;
 use std::fs::File;
@@ -159,11 +159,30 @@ pub struct Teller<'a> {
     /// The last moment that was told, so that time never goes back.
     at: u64,
     ids: u32,
+    /// Goes in front of every number, so that a piece of a chat fits behind lines that are there already.
+    pub name: String,
+    /// Where the part begins that was asked for. What comes before it only tells how that goes on.
+    pub from: Option<usize>,
+    /// Where the line of the file that is read now begins and ends.
+    pub line: (u64, u64),
+    /// Up to here every turn is over, as far as the file says: how many lines were told, and the place in the file.
+    sure: (usize, u64),
 }
 
 impl<'a> Teller<'a> {
     pub fn new(keep: Keep<'a>) -> Teller<'a> {
-        Teller { chat: Chat::default(), keep, turn: 0, began: None, at: 0, ids: 0 }
+        Teller {
+            chat: Chat::default(),
+            keep,
+            turn: 0,
+            began: None,
+            at: 0,
+            ids: 0,
+            name: "old".into(),
+            from: Some(0),
+            line: (0, 0),
+            sure: (0, 0),
+        }
     }
 
     pub fn time(&mut self, time: &str) {
@@ -177,7 +196,7 @@ impl<'a> Teller<'a> {
     /// Ours, so two programs that count from 1 never mix.
     pub fn id(&mut self) -> String {
         self.ids += 1;
-        format!("old{}", self.ids)
+        format!("{}{}", self.name, self.ids)
     }
 
     pub fn add(&mut self, body: Body) {
@@ -190,6 +209,7 @@ impl<'a> Teller<'a> {
         }
         let id = self.id();
         self.end(None);
+        self.sure = (self.chat.lines.len(), self.line.0);
         self.turn += 1;
         self.add(Body::User { id, text: text.trim().into(), files });
         self.begin();
@@ -238,11 +258,13 @@ impl<'a> Teller<'a> {
         self.working();
         self.began = None;
         self.add(Body::TurnFailed { problem });
+        self.sure = (self.chat.lines.len(), self.line.1);
     }
 
     pub fn stopped(&mut self) {
         if let Some(began) = self.began.take() {
             self.add(Body::TurnStopped { ms: self.at.saturating_sub(began), text: None });
+            self.sure = (self.chat.lines.len(), self.line.1);
         }
     }
 
@@ -252,7 +274,52 @@ impl<'a> Teller<'a> {
         self.picture(kind, data)
     }
 
+    /// The part that was asked for begins here.
+    pub fn begins(&mut self) {
+        if self.from.is_none() {
+            self.end(None);
+            self.from = Some(self.chat.lines.len());
+            self.sure = (self.chat.lines.len(), self.line.0);
+        }
+    }
+
+    /// Everything from the line `at` on was taken back. True: also from before the part that was asked for.
+    pub fn goes_back(&mut self, at: usize) -> bool {
+        self.sure = (at, self.line.1);
+        let before = self.from.is_some_and(|f| f > at);
+        if before {
+            self.from = Some(at);
+        }
+        before
+    }
+
+    /// The program itself said that this turn is over.
+    pub fn over(&mut self, ms: Option<u64>) {
+        self.end(ms);
+        self.sure = (self.chat.lines.len(), self.line.1);
+    }
+
+    /// Only the part that was asked for. `end`: where the last whole line of the file ends.
+    pub fn later(mut self, whole: bool, end: u64, back: bool) -> Later {
+        let Some(from) = self.from else {
+            // Nothing was written since.
+            return Later { chat: Chat { lines: vec![], ..self.chat }, upto: end, back };
+        };
+        self.end(None);
+        let mut lines = self.chat.lines.split_off(from);
+        let mut upto = end;
+        if !whole {
+            lines.truncate(self.sure.0.saturating_sub(from));
+            upto = self.sure.1;
+        }
+        Later { chat: Chat { lines, ..self.chat }, upto, back }
+    }
+
     pub fn picture(&mut self, kind: &str, data: &str) -> Option<String> {
+        // Saved already, when that part was read.
+        if self.from.is_none() {
+            return None;
+        }
         let end = match kind {
             "image/png" => "png",
             "image/jpeg" | "image/jpg" => "jpg",

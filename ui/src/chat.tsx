@@ -4,11 +4,12 @@ import { type Asking, canUndo, doingOf, HaltCard, NextStep, partOf, QuestionCard
 import { Busy, Ghosts, History, Moving, Panel, Sheet, Todo, Under } from './chat-parts'
 export { Busy, editing, editingQueue, History, Todo, Under } from './chat-parts'
 import { lastOf } from './cancelled'
+import { agentTerm } from './interm-open'
 import { type Choice, Composer } from './composer'
 import { B, Dialog, Icon } from './kit/kit'
 import { Details, useOpened } from './panel'
 import { type Row, stopLines } from './rows'
-import { agentName, busy, type Chat, chatOf, isEarly, notSuggested, stoppable, drop, suggested, useTask } from './store'
+import { agentName, busy, type Chat, chatOf, isEarly, notSuggested, stoppable, drop, sTerms, suggested, useSignal, useTask } from './store'
 import { intoOf } from './tasks'
 import { useSettings } from './theme'
 import { Beside } from './where'
@@ -24,6 +25,8 @@ import { looked, medium, readTo, scale, speak, tabs, useCol, useUi } from './ui'
 
 // What shows the subagents comes when there are any.
 const Clash = part(() => import('./clash').then((m) => m.ClashCard))
+// The chat in the agent's own terminal, when you chose that.
+const InTerm = part(() => import('./interm').then((m) => m.InTerm))
 const Aside = part(() => import('./aside').then((m) => m.Aside))
 const PutLine = part(() => import('./later').then((m) => m.PutLine)), SubLine = part(() => import('./subagents-line').then((m) => m.SubLine)), Subs = part(() => import('./subagents-panel').then((m) => m.SubsPanel)), SubView = part(() => import('./subagents-panel').then((m) => m.SubView))
 
@@ -98,11 +101,11 @@ function Open({ task }: { task: Task }) {
   const s = useSettings(), guess = s.suggest && !run && !q && task.state !== 'merging' ? suggested.get(task.id) : undefined
   // With the sidebar on the right the changes stand on the left, also in the page, so that Tab goes the way you see.
   const right = s.sidebar === 'right', side = panel && <Panel task={task} open={file}>{sheet && q ? <Sheet><Details task={task} q={q} close={() => setSheet(false)} /></Sheet> : openOf(task.id).aside ? <Sheet key="aside"><Suspense fallback={null}><Aside task={task} close={() => showAside(task.id, false)} /></Suspense></Sheet> : openOf(task.id).list && <Sheet key="subs"><Suspense fallback={null}><Subs task={task} close={() => hideSubs(task.id)} /></Suspense></Sheet>}</Panel>
-  const sub = openOf(task.id).chat
+  useSignal(sTerms); const sub = openOf(task.id).chat, own = agentTerm(task.id)
   return (
     <>
       {right && side}
-      {sub ? <div className="chat" data-part="chat"><Suspense fallback={null}><SubView key={sub} task={task} id={sub} List={List} /></Suspense></div> : <div className="chat" data-part="chat">
+      {sub ? <div className="chat" data-part="chat"><Suspense fallback={null}><SubView key={sub} task={task} id={sub} List={List} /></Suspense></div> : own ? <div className="chat" data-part="chat"><Suspense fallback={null}><InTerm key={own.id} task={task} term={own} /></Suspense></div> : <div className="chat" data-part="chat">
         {chat.state === 'ready' ? <List key={chat.id + scale()} chat={chat} task={task} /> : <div className="chat-mid loading">{chat.problem ? <div className="empty"><p>{chat.problem.text}</p><B onClick={() => void chat.load()}>Try again</B></div> : <Ghosts chat={chat} />}</div>}
         <div className="dock" data-part="box" ref={dock}>
           <ToastSlot />

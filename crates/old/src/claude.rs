@@ -2,7 +2,7 @@
 //! makes a branch in the same file. The branch that ends last is the chat.
 
 use crate::text::{self, Teller, str};
-use crate::{Chat, Found, Head, Keep, stamp};
+use crate::{Chat, Found, Head, Keep, Later, stamp};
 use protocol::{AgentKind, Body, Problem, ProblemKind, Step, StepKind, TodoItem, TodoState};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -206,13 +206,32 @@ struct Place {
 
 /// The places in the file of the lines of this chat, in order, and how many lines nobody can read.
 fn branch(file: &Path) -> std::io::Result<(Vec<(u64, usize)>, u32)> {
-    let (mut all, mut broken): (Vec<Place>, u32) = (vec![], 0);
+    branch_from(file, 0).map(|b| (b.lines, b.broken))
+}
+
+struct Branch {
+    lines: Vec<(u64, usize)>,
+    broken: u32,
+    /// Where the last whole line ends.
+    end: u64,
+    /// The last thing that was said before `begin` isn't part of the chat anymore.
+    back: bool,
+}
+
+/// `begin`: only broken lines from there on count.
+fn branch_from(file: &Path, begin: u64) -> std::io::Result<Branch> {
+    let (mut all, mut broken, mut end): (Vec<Place>, u32, u64) = (vec![], 0, 0);
     text::lines(file, |pos, line| {
+        // It is being written.
+        if begin > 0 && !line.ends_with(b"\n") {
+            return false;
+        }
+        end = pos + line.len() as u64;
         let light =
             serde_json::from_slice::<Light>(line).or_else(|_| serde_json::from_str(&String::from_utf8_lossy(line)));
         match light {
             Ok(light) => all.push(Place { pos, len: line.len(), light }),
-            Err(_) => broken += u32::from(!text::blank(line)),
+            Err(_) => broken += u32::from(pos >= begin && !text::blank(line)),
         }
         true
     })?;
@@ -246,33 +265,59 @@ fn branch(file: &Path) -> std::io::Result<(Vec<(u64, usize)>, u32)> {
         let from = l.source.as_ref().or(l.parent_uuid.as_ref());
         let result = l.tool_use_result.is_some() && from.is_some_and(|f| used.contains(f.as_str()));
         let new = l.uuid.as_ref().is_some_and(|id| !used.contains(id.as_str()));
-        if mine.contains(&i) || (says(l) && new && (same || result)) {
+        // The end of the last turn: no line comes after it yet that names it.
+        let ends = begin > 0
+            && l.subtype.as_deref() == Some("turn_duration")
+            && l.parent_uuid.as_ref().is_some_and(|b| used.contains(b.as_str()));
+        if mine.contains(&i) || ends || (says(l) && new && (same || result)) {
             used.extend(l.uuid.as_deref());
             lines.push((p.pos, p.len));
         }
     }
-    Ok((lines, broken))
+    let last = all.iter().rev().find(|p| p.pos < begin && says(&p.light)).map(|p| p.pos);
+    let back = last.is_some_and(|at| !lines.iter().any(|l| l.0 == at));
+    Ok(Branch { lines, broken, end, back })
 }
 
 type Steps = HashMap<String, (Step, u64)>;
 
 pub fn read(file: &Path, cwd: &str, keep: Keep) -> std::io::Result<Chat> {
     let (lines, broken) = branch(file)?;
-    let mut from = File::open(file)?;
     let mut t = Teller::new(keep);
     t.chat.broken = broken;
+    tell(file, &lines, u64::MAX, cwd, &mut t)?;
+    t.end(None);
+    Ok(t.chat)
+}
+
+pub fn later(file: &Path, cwd: &str, (from, whole): (u64, bool), name: &str, keep: Keep) -> std::io::Result<Later> {
+    let b = branch_from(file, from)?;
+    let mut t = Teller::new(keep);
+    (t.name, t.from, t.chat.broken) = (name.into(), None, b.broken);
+    t.line = (from, from);
+    tell(file, &b.lines, from, cwd, &mut t)?;
+    Ok(t.later(whole, b.end, b.back))
+}
+
+/// Tells these lines. The part that was asked for begins at `begin`.
+fn tell(file: &Path, lines: &[(u64, usize)], begin: u64, cwd: &str, t: &mut Teller) -> std::io::Result<()> {
+    let mut from = File::open(file)?;
     let (mut steps, mut tasks) = (Steps::new(), Tasks::default());
-    for (pos, len) in lines {
+    for &(pos, len) in lines {
+        t.line = (pos, pos + len as u64);
+        if pos >= begin {
+            t.begins();
+        }
         let mut line = vec![0; len];
         from.seek(SeekFrom::Start(pos))?;
         from.read_exact(&mut line)?;
         let Some(v) = text::json(&line) else { continue };
         t.time(str(&v, "timestamp"));
         match str(&v, "type") {
-            "assistant" => assistant(&mut t, &v, cwd, &mut steps, &mut tasks),
-            "user" => user(&mut t, &v, cwd, &mut steps, &mut tasks),
+            "assistant" => assistant(t, &v, cwd, &mut steps, &mut tasks),
+            "user" => user(t, &v, cwd, &mut steps, &mut tasks),
             "system" if v["subtype"] == "compact_boundary" => t.add(Body::Compacted {}),
-            "system" if v["subtype"] == "turn_duration" => t.end(v["durationMs"].as_u64()),
+            "system" if v["subtype"] == "turn_duration" => t.over(v["durationMs"].as_u64()),
             // Sent while it worked.
             "attachment" => {
                 if let Some(text) = queued(&v) {
@@ -282,8 +327,7 @@ pub fn read(file: &Path, cwd: &str, keep: Keep) -> std::io::Result<Chat> {
             _ => {}
         }
     }
-    t.end(None);
-    Ok(t.chat)
+    Ok(())
 }
 
 /// What the user said while it worked.

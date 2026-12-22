@@ -4,6 +4,7 @@ import { openChecks } from './checks-open'
 import { B, count, cx, Dialog, Icon, Mark, Menu, type MenuItem, Over } from './kit/kit'
 import { AskSite, asksFirst, opens } from './md'
 import { checkName } from './row-tools'
+import { opening } from './interm-go'
 import { StepLine } from './rowview'
 import { shown, shownName, shownText } from './shown'
 import type { Screen } from './shellview'
@@ -27,7 +28,7 @@ const shows = new Map<Id, Shown>(), sShows = new Signal(), fresh = new Set<Id>()
 const shownOf = (t: Id) => shows.get(t) ?? shows.set(t, { panes: [], on: null, agent: false }).get(t)!
 const names = keep.get<Record<Id, string>>('terms', {})
 const name = (id: Id, n: string | null) => { if (n) names[id] = n; else delete names[id]; keep.set('terms', Object.fromEntries(Object.entries(names).filter(([k]) => !world.ready || terms.has(k)))); sShows.fire() }
-const mine = (t: Id) => [...terms.values()].filter((x) => x.task === t).sort((a, b) => a.began.localeCompare(b.began) || a.id.localeCompare(b.id))
+const mine = (t: Id) => [...terms.values()].filter((x) => x.task === t && !x.agent).sort((a, b) => a.began.localeCompare(b.began) || a.id.localeCompare(b.id))
 /// Two with the same name get a number.
 function labels(l: TermInfo[]) { const n = new Map<string, number>(); return new Map(l.map((x) => { const w = names[x.id] ?? x.shell, k = (n.get(w) ?? 0) + 1; n.set(w, k); return [x.id, k > 1 ? `${w} ${k}` : w] })) }
 
@@ -91,17 +92,18 @@ function New({ task, close, open }: { task: Task; close: () => void; open: (o?: 
 }
 
 type Ask = { web: string } | { paste: string } | null
-function Pane({ id, task, on, several, split, again, rename }: { id: Id; task: Task; on: boolean; several: boolean; split: () => void; again: () => void; rename: () => void }) {
-  const box = useRef<HTMLDivElement>(null), [s, setS] = useState<Screen | null>(lib ? () => lib!.screenOf(id, task.id, fresh.delete(id)) : null), [finding, setFinding] = useState(0), [picked, setPicked] = useState(0), [menu, setMenu] = useState<{ x: number; y: number } | null>(null), [q, setQ] = useState<Ask>(null), [bad, setBad] = useState(false)
+/// `own`: the chat itself goes on in it (interm.tsx). There is one, it isn't yours to name or split, and what you paste is a message.
+export function Pane({ id, task, on, several, split, again, rename, own }: { id: Id; task: Task; on: boolean; several: boolean; split?: () => void; again?: () => void; rename?: () => void; own?: boolean }) {
+  const isFresh = () => fresh.delete(id) || (!!own && opening.delete(task.id)), box = useRef<HTMLDivElement>(null), [s, setS] = useState<Screen | null>(lib ? () => lib!.screenOf(id, task.id, isFresh()) : null), [finding, setFinding] = useState(0), [picked, setPicked] = useState(0), [menu, setMenu] = useState<{ x: number; y: number } | null>(null), [q, setQ] = useState<Ask>(null), [bad, setBad] = useState(false)
   const info = terms.get(id)
-  useEffect(() => { let live = true; if (!s) load().then((l) => { if (live) setS(l.screenOf(id, task.id, fresh.delete(id))) }, () => { if (live) setBad(true) }); return () => { live = false } }, [])
+  useEffect(() => { let live = true; if (!s) load().then((l) => { if (live) setS(l.screenOf(id, task.id, isFresh())) }, () => { if (live) setBad(true) }); return () => { live = false } }, [])
   useLayoutEffect(() => {
     if (!s) return
     const b = box.current!
     s.show(b)
     let wait = 0
     const ro = new ResizeObserver(() => { clearTimeout(wait); wait = window.setTimeout(() => s.resize(), 30) }), off = s.x.onSelectionChange(() => setPicked(lines(s))); ro.observe(b); setPicked(lines(s))
-    const focus = () => { const x = shownOf(task.id); if (x.on !== id) { x.on = id; sShows.fire() } }; b.addEventListener('focusin', focus)
+    const focus = () => { if (own) return; const x = shownOf(task.id); if (x.on !== id) { x.on = id; sShows.fire() } }; b.addEventListener('focusin', focus)
     return () => { ro.disconnect(); clearTimeout(wait); off.dispose(); b.removeEventListener('focusin', focus); s.hide() }
   }, [s])
   useLayoutEffect(() => {
@@ -111,22 +113,23 @@ function Pane({ id, task, on, several, split, again, rename }: { id: Id; task: T
     }
     return () => { s.ears = null }
   })
-  useEffect(() => { if (s && on && tabs.focus === 'term') { tabs.focus = null; s.x.focus() } })
+  useEffect(() => { if (s && on && !own && tabs.focus === 'term') { tabs.focus = null; s.x.focus() } })
+  useEffect(() => { if (s && own) s.x.focus() }, [s])
   /// A line that ends with Enter would run before you read it, so the last Enter stays away. Several lines run one after the other, so that asks first.
-  const paste = (t: string) => { const text = t.replace(/(\r?\n)+$/, ''); if (!text) return; if (text.includes('\n')) setQ({ paste: text }); else s!.x.paste(text) }
+  const paste = (t: string) => { const text = t.replace(/(\r?\n)+$/, ''); if (!text) return; if (text.includes('\n') && !own) setQ({ paste: text }); else s!.x.paste(text) }
   const fromClip = () => void navigator.clipboard.readText().then((t) => { s!.x.focus(); paste(t) }, () => { s!.x.focus(); say('Press Ctrl V to paste here') })
   const give = () => { const t = s!.x.getSelection(); if (!t.trim()) return; act.attach?.(t.replace(/\s+$/, ''), 'terminal.txt'); s!.x.clearSelection() }
   const done = () => { setQ(null); s?.x.focus() }
   const items = (): MenuItem[] => [
-    ...(picked ? [...(act.attach ? [{ t: 'Add to message', icon: 'message-square', r: count(picked, 'line'), do: give } as const] : []), { t: 'Copy', icon: 'copy', r: 'Ctrl C', do: () => s!.copy() } as const] : []),
+    ...(picked ? [...(act.attach && !own ? [{ t: 'Add to message', icon: 'message-square', r: count(picked, 'line'), do: give } as const] : []), { t: 'Copy', icon: 'copy', r: 'Ctrl C', do: () => s!.copy() } as const] : []),
     ...(info?.alive ? [{ t: 'Paste', icon: 'arrow-down', r: 'Ctrl V', do: fromClip } as const] : []), null, { t: 'Select all', icon: 'list-checks', do: () => s!.x.selectAll() }, { t: 'Find', icon: 'search', r: 'Ctrl F', do: () => setFinding((n) => n + 1) },
-    null, { t: 'Split', icon: 'panel-right', do: split }, { t: 'Rename', icon: 'pencil', do: rename }, { t: 'Clear', icon: 'x', do: () => { s!.clear(); s!.x.focus() } }, { t: 'Close', icon: 'trash', do: () => shut(id) }]
+    ...(own ? [] : [null, { t: 'Split', icon: 'panel-right', do: split } as const, { t: 'Rename', icon: 'pencil', do: rename } as const, { t: 'Clear', icon: 'x', do: () => { s!.clear(); s!.x.focus() } } as const, { t: 'Close', icon: 'trash', do: () => shut(id) } as const])]
   return <section className={cx('sh-p', several && on && 'on')} aria-label="Terminal" onContextMenu={(e) => { e.preventDefault(); if (s) setMenu({ x: e.clientX, y: e.clientY }) }}>
     <div ref={box} className="sh-b" />
     {bad && <p className="ft-none">The terminal couldn’t be drawn. Close this part and open it again.</p>}
     {finding > 0 && s && <Find s={s} again={finding} close={() => { setFinding(0); s.x.focus() }} />}
-    {picked > 0 && act.attach && !menu && <button type="button" className="b sh-add has" onPointerDown={(e) => e.preventDefault()} onClick={give}><Icon n="message-square" z={14} />Add to message<small>{count(picked, 'line')}</small></button>}
-    {info && !info.alive && <div className="sh-e" role="status"><Mark s={info.code ? 'fail' : 'ready'} z={13} /><span>This terminal has ended{info.code ? `, with code ${info.code}` : ''}</span><span className="gap" /><B h={26} onClick={again}>Start again</B><B k="gho" h={26} onClick={() => shut(id)}>Close</B></div>}
+    {picked > 0 && act.attach && !own && !menu && <button type="button" className="b sh-add has" onPointerDown={(e) => e.preventDefault()} onClick={give}><Icon n="message-square" z={14} />Add to message<small>{count(picked, 'line')}</small></button>}
+    {info && !info.alive && !own && <div className="sh-e" role="status"><Mark s={info.code ? 'fail' : 'ready'} z={13} /><span>This terminal has ended{info.code ? `, with code ${info.code}` : ''}</span><span className="gap" /><B h={26} onClick={again}>Start again</B><B k="gho" h={26} onClick={() => shut(id)}>Close</B></div>}
     {menu && <Menu className="at" label="Terminal" style={{ left: menu.x, top: menu.y }} items={items()} close={() => setMenu(null)} />}
     {q && ('web' in q ? <AskSite href={q.web} close={done} /> : <Dialog label="Paste several lines?" className="ask sh-q" close={done}><h2>Paste {count(q.paste.split('\n').length, 'line')}?</h2><p>The terminal may run each line as soon as it’s there.</p><pre className="scroll" tabIndex={0}>{shown(q.paste)}</pre>
       <div className="acts"><B data-first h={34} onClick={done}>Cancel</B><B k="pri" h={34} onClick={() => { const t = q.paste; done(); s!.x.paste(t) }}>Paste</B></div></Dialog>)}

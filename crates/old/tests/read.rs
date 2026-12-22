@@ -368,6 +368,88 @@ fn turns_that_codex_took_back_are_gone() {
     assert_eq!(told(&read_all(&c)), ["user First []", "done 0", "user Right []", "stopped"]);
 }
 
+/// What was said in the program's own terminal comes piece by piece, each turn once and none before it's over.
+#[test]
+fn what_came_later_is_read_once_and_only_when_its_turn_is_over() {
+    let add = |file: &Path, lines: &[Value]| {
+        let mut all = fs::read(file).unwrap();
+        all.extend(text(lines));
+        fs::write(file, all).unwrap();
+    };
+    let size = |file: &Path| fs::metadata(file).unwrap().len();
+    let read = |agent, file: &Path, from, whole| {
+        old::later(agent, file, r"C:\work\shop", (from, whole), "new", &mut |_, _| Some("p".into())).unwrap()
+    };
+    let home = Home::new();
+    let words = |t: &str| json!([{ "type": "text", "text": t }]);
+    let first = [line("user", 1, None, json!("First")), line("assistant", 2, Some(1), words("one"))];
+    let file = home.claude("shop", ONE, &first);
+    let from = size(&file);
+    let kind = AgentKind::Claude;
+    assert_eq!(old::file_of(kind, home.places().claude.as_deref().unwrap(), ONE).as_deref(), Some(&*file));
+    assert_eq!(old::file_of(kind, home.places().claude.as_deref().unwrap(), TWO), None);
+    let none = read(kind, &file, from, true);
+    assert_eq!((none.chat.lines.len(), none.upto, none.back), (0, from, false));
+
+    add(&file, &[line("user", 3, Some(2), json!("In the terminal")), line("assistant", 4, Some(3), words("two"))]);
+    let open = read(kind, &file, from, false);
+    assert_eq!((open.chat.lines.len(), open.upto), (0, from), "its turn goes on");
+    let over =
+        json!({ "type": "system", "subtype": "turn_duration", "durationMs": 900, "uuid": "x5", "parentUuid": "u4" });
+    add(&file, &[over]);
+    assert_eq!(told(&read(kind, &file, from, false).chat).last().unwrap(), "done 900");
+    add(&file, &[with(line("user", 6, None, json!("And this")), "parentUuid", json!("x5"))]);
+    let one = read(kind, &file, from, false);
+    assert_eq!(told(&one.chat)[..2], ["user In the terminal []", "agent two"]);
+    assert_eq!(told(&one.chat).len(), 3);
+    let ids = one.chat.lines.iter().filter_map(|l| match &l.body {
+        Body::User { id, .. } | Body::Agent { id, .. } => Some(id.starts_with("new")),
+        _ => None,
+    });
+    assert_eq!(ids.collect::<Vec<_>>(), [true, true]);
+    let rest = read(kind, &file, one.upto, true);
+    assert_eq!(told(&rest.chat)[0], "user And this []");
+    assert!(!rest.back);
+    // Back to the first answer over there: what this file said just before isn't in the chat anymore.
+    let from = size(&file);
+    add(&file, &[line("user", 7, Some(2), json!("Other way"))]);
+    let back = read(kind, &file, from, true);
+    assert!(back.back);
+    assert_eq!(told(&back.chat)[0], "user Other way []");
+    // A line that is still being written waits.
+    let from = size(&file);
+    let mut half = fs::read(&file).unwrap();
+    half.extend(b"{\"type\":\"us");
+    fs::write(&file, half).unwrap();
+    assert_eq!(read(kind, &file, from, true).upto, from);
+
+    let file = home.codex(TWO, &codex_chat(true));
+    let from = size(&file);
+    let kind = AgentKind::Codex;
+    assert_eq!(old::file_of(kind, home.places().codex.as_deref().unwrap(), TWO).as_deref(), Some(&*file));
+    let say = |s, t: &str| codex_line("event_msg", s, json!({ "type": "user_message", "message": t }));
+    let answer = |s, t: &str| {
+        codex_line(
+            "response_item",
+            s,
+            json!({ "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": t }] }),
+        )
+    };
+    add(&file, &[say(20, "In Codex"), answer(21, "yes")]);
+    assert_eq!(read(kind, &file, from, false).chat.lines.len(), 0);
+    add(&file, &[codex_line("event_msg", 22, json!({ "type": "task_complete", "duration_ms": 1500 }))]);
+    let one = read(kind, &file, from, false);
+    assert_eq!(told(&one.chat), ["user In Codex []", "agent yes", "done 1500"]);
+    assert_eq!((one.upto, one.back), (size(&file), false));
+    add(
+        &file,
+        &[codex_line("event_msg", 23, json!({ "type": "thread_rolled_back", "num_turns": 2 })), say(24, "Again")],
+    );
+    let back = read(kind, &file, one.upto, true);
+    assert!(back.back);
+    assert_eq!(told(&back.chat)[0], "user Again []");
+}
+
 /// Only what the user said, for the question whether an agent has a message. The same as in the whole chat.
 #[test]
 fn what_the_user_said_is_read_by_itself() {

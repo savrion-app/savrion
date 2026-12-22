@@ -355,6 +355,17 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
   - In a folder with 20,000 files the marks of `.gitignore` come some 4 seconds after the names, and so does a new file there.
   - Hidden cmd and PowerShell tests passed, including Ctrl+C during heavy output. Console performance can vary under load.
   - macOS and Linux have an embedded terminal backend. Shell selection passed fixture checks. Opening, resizing, job control and cleanup need native checks. Detached jobs may survive hangup. See [the Linux checks](../packaging/linux/NATIVE.md) for startup and package verification.
+  - A chat in the agent's own terminal (Claude Code and Codex) was only tried with a made-up program. Still to see with the real ones: that
+    a chat made here opens there by its number with these words on the command line, their questions at the first start (trust this
+    folder, full access), that they save the last turn when the terminal closes, that Codex lets go of the chat after it, and that the
+    file of their newest version can still be read. When it can't be read, the terminal doesn't open. Also that Claude Code runs the hook
+    that says which chat is open (it can be off in the user's settings: then the window promises less), and keeps the rules that protect
+    Savrion's own files. On macOS and Linux it only passed a type check: whether the program saves when its terminal closes has a test in
+    `pty_unix_tests.rs`, and what it left running in a session of its own can go on there.
+  - What you say after `/clear`, `/resume` or a branch inside that terminal is in another chat of the agent and doesn't come back. For Codex
+    Savrion only sees at the end that another chat in the same folder changed. In Codex with Full access nothing guards Savrion's own files. In
+    there, Savrion's own rules, browser, notifications and usage count don't work, and all its changes have one Undo. After a crash of Savrion
+    the last turn can be missing in the chat, while the agent still knows it.
   - Changing files by hand: `.env` files and other files with secrets can only be deleted here, not opened, made or renamed. A file above 10 MB can't be changed. There is no Replace, no copying of files, and no way to change a file without an open task.
   - A save keeps the rights, whether it's hidden and when it was made. On Windows, special rights that only this one file had (not from its folder) are lost, and so are extra streams such as the mark that it came from the internet.
   - The Recycle Bin was tried on Windows. On Linux the trash takes files on the drive of your home folder. Undo of a delete works until the engine starts again; after that, take it out of the Recycle Bin yourself. The Trash of macOS and Linux, and how they save and rename, passed a type check only.

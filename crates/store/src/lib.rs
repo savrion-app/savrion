@@ -285,13 +285,25 @@ impl Store {
 
     /// Adds `seq` and `at`, writes the line, and only then returns. Never rewrites a line.
     pub fn append(&self, task: &Id, chat: &Id, turn: u32, helper: Option<Id>, body: Body) -> Result<Event> {
+        self.append_at(task, chat, turn, helper, body, now())
+    }
+
+    /// For what happened at another moment than now.
+    pub fn append_at(
+        &self,
+        task: &Id,
+        chat: &Id,
+        turn: u32,
+        helper: Option<Id>,
+        body: Body,
+        at: Time,
+    ) -> Result<Event> {
         let cell = self.chat(chat)?;
         let mut c = held(&cell);
         self.load(chat, &mut c, true)?;
         let flush = matters(&body);
         let body = hidden(&body, &c.hidden).unwrap_or_else(|| left_out(&body));
-        let event =
-            Event { v: V, seq: c.seq + 1, at: now(), task: task.clone(), chat: chat.clone(), turn, helper, body };
+        let event = Event { v: V, seq: c.seq + 1, at, task: task.clone(), chat: chat.clone(), turn, helper, body };
         let line = serde_json::to_vec(&event)?;
         let lines = c.lines.as_mut().context("the chat file isn't open")?;
         let from = lines.len;

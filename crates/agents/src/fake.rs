@@ -218,6 +218,10 @@ impl Fake {
                 detail: None,
             });
         }
+        let _writer = match memory::writer(&self.how, &session) {
+            Ok(writer) => writer,
+            Err(problem) => return Some(problem),
+        };
         self.send(Out::Session { id: session });
         // A pretend one, so that the list in the message box can be tried.
         let (name, about) = (

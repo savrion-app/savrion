@@ -122,11 +122,27 @@ pub fn list(places: &Places) -> Listed {
         files.extend(codex::files(p).into_iter().map(|f| (AgentKind::Codex, f)));
         names = codex::names(p);
     }
+    heads(files, &names)
+}
+
+/// The chats of one program that changed after this moment, in milliseconds. `home`: the folder where it keeps them.
+pub fn since(agent: AgentKind, home: &Path, at: u64) -> Vec<Found> {
+    let all = match agent {
+        AgentKind::Codex => codex::files(home),
+        _ => claude::files(home),
+    };
+    let new = |f: &PathBuf| stamp(f).is_some_and(|s| s.1 >= at);
+    let files = all.into_iter().filter(new).map(|f| (agent, f)).collect();
+    let mut chats = heads(files, &HashMap::new()).chats;
+    chats.retain(|c| c.last >= at);
+    chats
+}
+
+fn heads(files: Vec<(AgentKind, PathBuf)>, names: &HashMap<String, String>) -> Listed {
     // Most of the time goes to opening files, and a virus scanner looks at each of them. More than one at a time helps.
     let many = std::thread::available_parallelism().map_or(4, usize::from).clamp(2, 8);
     let heads: Vec<Head> = std::thread::scope(|s| {
         let part = files.len().div_ceil(many).max(1);
-        let names = &names;
         let all: Vec<_> = files
             .chunks(part)
             .map(|files| {
@@ -229,6 +245,51 @@ pub fn read(agent: AgentKind, file: &Path, cwd: &str, keep: Keep) -> std::io::Re
         AgentKind::Codex => codex::read(file, cwd, keep),
         _ => claude::read(file, cwd, keep),
     }
+}
+
+/// What came in a chat after a place in its file.
+#[derive(Default)]
+pub struct Later {
+    pub chat: Chat,
+    /// The next piece begins at this place. A turn that isn't over yet comes with that one.
+    pub upto: u64,
+    /// The user went back over there, to before the place where this piece begins.
+    pub back: bool,
+}
+
+/// `from`: a place in the file that `Later::upto` or its size gave. `whole`: also a turn that isn't over, because nobody writes
+/// in it anymore. `name`: goes in front of the number of each line.
+pub fn later(
+    agent: AgentKind,
+    file: &Path,
+    cwd: &str,
+    (from, whole): (u64, bool),
+    name: &str,
+    keep: Keep,
+) -> std::io::Result<Later> {
+    match agent {
+        AgentKind::Codex => codex::later(file, cwd, (from, whole), name, keep),
+        _ => claude::later(file, cwd, (from, whole), name, keep),
+    }
+}
+
+/// The file of a chat in the folder where its program keeps them. Someone can have made a copy: the newest counts.
+pub fn file_of(agent: AgentKind, home: &Path, session: &str) -> Option<PathBuf> {
+    if !text::is_session(session) {
+        return None;
+    }
+    let all = match agent {
+        AgentKind::Codex => codex::files(home),
+        _ => claude::files(home),
+    };
+    let its = |f: &PathBuf| {
+        let name = f.file_name().unwrap_or_default().to_string_lossy();
+        match agent {
+            AgentKind::Codex => name.ends_with(&format!("-{session}.jsonl")),
+            _ => *name == *format!("{session}.jsonl"),
+        }
+    };
+    all.into_iter().filter(its).max_by_key(|f| stamp(f).map(|s| s.1))
 }
 
 /// Every message of the user in this file of Claude, in order. None: it can't be read.

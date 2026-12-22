@@ -2,7 +2,7 @@
 //! what went to the model and came back (`response_item`). Most things stand in both, and older versions have only one.
 
 use crate::text::{self, Teller, str};
-use crate::{Chat, Found, Head, Keep, claude, stamp};
+use crate::{Chat, Found, Head, Keep, Later, claude, stamp};
 use protocol::{AgentKind, Body, Step, StepKind};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -148,6 +148,20 @@ fn parts(content: &Value) -> Vec<String> {
 }
 
 pub fn read(file: &Path, cwd: &str, keep: Keep) -> std::io::Result<Chat> {
+    let (mut r, _) = tell(file, u64::MAX, cwd, Teller::new(keep))?;
+    r.t.end(None);
+    Ok(r.t.chat)
+}
+
+pub fn later(file: &Path, cwd: &str, (from, whole): (u64, bool), name: &str, keep: Keep) -> std::io::Result<Later> {
+    let mut t = Teller::new(keep);
+    (t.name, t.from, t.line) = (name.into(), None, (from, from));
+    let (r, end) = tell(file, from, cwd, t)?;
+    Ok(r.t.later(whole, end, r.back))
+}
+
+/// The part that was asked for begins at `begin`. Also gives where the last whole line ends.
+fn tell<'a>(file: &Path, begin: u64, cwd: &str, t: Teller<'a>) -> std::io::Result<(Reader<'a>, u64)> {
     // Which of the two this file has, so nothing is there twice.
     let (mut by_event, mut by_item) = (false, false);
     text::lines(file, |_, line| {
@@ -159,25 +173,35 @@ pub fn read(file: &Path, cwd: &str, keep: Keep) -> std::io::Result<Chat> {
         !(by_event && by_item)
     })?;
     let mut r = Reader {
-        t: Teller::new(keep),
+        t,
         cwd: cwd.into(),
         by_event,
         by_item,
         steps: HashMap::new(),
         pictures: vec![],
         users: vec![],
+        back: false,
     };
-    let mut broken = 0;
-    text::lines(file, |_, line| {
+    let piece = begin < u64::MAX;
+    let (mut broken, mut end) = (0, 0);
+    text::lines(file, |pos, line| {
+        // It is being written.
+        if piece && !line.ends_with(b"\n") {
+            return false;
+        }
+        end = pos + line.len() as u64;
+        r.t.line = (pos, end);
+        if pos >= begin {
+            r.t.begins();
+        }
         match text::json(line) {
             Some(v) => r.line(&v),
-            None => broken += u32::from(!text::blank(line)),
+            None => broken += u32::from((!piece || pos >= begin) && !text::blank(line)),
         }
         true
     })?;
-    r.t.end(None);
     r.t.chat.broken = broken;
-    Ok(r.t.chat)
+    Ok((r, end))
 }
 
 /// Codex's own file of this chat.
@@ -222,6 +246,8 @@ struct Reader<'a> {
     pictures: Vec<String>,
     /// Where each message of the user stands in the lines, to take turns back.
     users: Vec<usize>,
+    /// Turns from before the part that was asked for were taken back.
+    back: bool,
 }
 
 impl Reader<'_> {
@@ -254,7 +280,7 @@ impl Reader<'_> {
     fn event(&mut self, kind: &str, p: &Value) {
         match kind {
             "agent_message" if !self.by_item => self.t.agent(str(p, "message")),
-            "task_complete" | "turn_complete" => self.t.end(p["duration_ms"].as_u64()),
+            "task_complete" | "turn_complete" => self.t.over(p["duration_ms"].as_u64()),
             "turn_aborted" => self.t.stopped(),
             "patch_apply_end" => {
                 let Some((steps, _)) = self.steps.get_mut(str(p, "call_id")) else {
@@ -274,6 +300,7 @@ impl Reader<'_> {
                 if let Some(&at) = self.users.get(keep) {
                     self.t.end(None);
                     self.t.chat.lines.truncate(at);
+                    self.back |= self.t.goes_back(at);
                     self.users.truncate(keep);
                     self.steps.clear();
                 }
