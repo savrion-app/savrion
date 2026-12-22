@@ -1,16 +1,15 @@
-# Only on this test branch: the daily work on a Mac, with the programs of 0.1.2 that run 51139560967 built. On another kind of Mac than
-# that run asks for, because GitHub has few free.
-name: Mac test of 0.1.2
+# Only on this test branch: the daily work on a Mac, with the very download for Intel Macs that run 51145835209 made.
+name: Intel Mac test of 0.1.2
 on:
   push:
-    branches: [test/v012-look]
+    branches: [test/v012-intel]
 permissions:
   contents: read
   actions: read
 jobs:
   mac:
     name: Mac
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 40
     env: { E2E_KEEP: '1', E2E_WAIT: '2000' }
     steps:
@@ -19,10 +18,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, package-manager-cache: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: real-window-this-mac, path: programs, run-id: 51139560967, github-token: '${{ github.token }}' }
+        with: { name: savrion-macos-x64, path: download, run-id: 51145835209, github-token: '${{ github.token }}' }
       - name: Prepare the Mac
         run: |
-          chmod +x programs/*
+          (cd download && shasum -a 256 --check SHA256SUMS-x64.txt)
+          mkdir programs unpacked; tar -xzf download/Savrion-macos-x64.tar.gz -C unpacked
+          codesign --verify --deep --strict unpacked/Savrion.app
+          cp unpacked/Savrion.app/Contents/MacOS/* programs/
+          # Out of its app the signature of the program names files that aren't there.
+          codesign --force --sign - programs/savrion programs/savrion-engine; file programs/*
           sw_vers
           # Short, because a socket has a name of at most 104 letters there.
           echo "TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX)" >> "$GITHUB_ENV"
@@ -33,4 +37,4 @@ jobs:
         run: E2E_OUT="$PWD/out" node ui/test/e2e/run.mjs programs --only basics,asks,review,recovery,autos
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: look-mac, path: out, retention-days: 3 }
+        with: { name: look-intel, path: out, retention-days: 3 }
