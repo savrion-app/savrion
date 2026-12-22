@@ -76,7 +76,8 @@ const crashes = ['a page that crashes comes back with its draft', async (t) => {
   // Three more, quickly: it waits longer each time, and then it stops and says so.
   for (let n = 2; n <= 4; n++) { await sleep(700); await crash(t); await t.wait(() => gone(t).length === n, `crash ${n}`, 30_000); if (n < 4) await t.wait(() => lines(t, 'the page is back').length === n, `back after crash ${n}`, 40_000) }
   assert.match(gone(t)[3], /again after None/)
-  if (!lost) await t.until(`location.pathname === '/stopped.html' && document.body.innerText.includes('The window keeps stopping')`, 'the plain page', 20_000)
+  // Between two pages WebKit has nothing that can answer.
+  if (!lost) await t.wait(async () => { try { return await t.run(`location.pathname === '/stopped.html' && document.body.innerText.includes('The window keeps stopping')`) } catch { return false } }, 'the plain page', 20_000)
   await t.wait(() => pages().some((p) => !before.includes(p)), 'a program for the plain page'); await sleep(2000); screen('the-plain-page')
   await t.w.again(); await t.until(`(${box})?.value === 'a draft that has to stay'`, 'the draft after the next start', 40_000)
 }, { seed: () => { before = pages() } }]
