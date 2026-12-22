@@ -178,8 +178,10 @@ pub fn managed(home: &Path) -> Vec<PathBuf> {
     if cfg!(target_os = "macos") {
         all.push(home.join("Library/Application Support/fnm/aliases/default/bin"));
     }
-    let nvm = var("NVM_DIR").unwrap_or_else(|| home.join(".nvm"));
-    all.extend(nvm_versions(&nvm));
+    // The folder that is named first. What a variable says can be of another user, or old.
+    let usual = home.join(".nvm");
+    let named = var("NVM_DIR").filter(|f| *f != usual);
+    all.extend(named.into_iter().chain([usual]).flat_map(|f| nvm_versions(&f)));
     all
 }
 

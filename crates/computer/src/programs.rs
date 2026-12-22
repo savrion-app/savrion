@@ -15,9 +15,9 @@ static OUT: Mutex<Vec<Out>> = Mutex::new(Vec::new());
 
 struct Out {
     path: PathBuf,
-    /// Its number on the disk. Most disks of a Mac take `Project` and `project` for the same folder.
+    /// Which folder it is, whatever its name. Most disks of a Mac take `Project` and `project` for the same folder.
     #[cfg(unix)]
-    id: Option<(u64, u64)>,
+    id: Option<Id>,
 }
 
 impl Out {
@@ -42,7 +42,7 @@ impl Out {
 struct Ways {
     paths: [PathBuf; 2],
     #[cfg(unix)]
-    ids: Vec<(u64, u64)>,
+    ids: Vec<Id>,
 }
 
 impl Ways {
@@ -56,10 +56,15 @@ impl Ways {
     }
 }
 
+/// The disk, the number there and when it was made. Linux gives the number of a folder that is gone to a new one, and that
+/// one has nothing to do with the project.
 #[cfg(unix)]
-fn id(path: &Path) -> Option<(u64, u64)> {
+type Id = (u64, u64, Option<std::time::SystemTime>);
+
+#[cfg(unix)]
+fn id(path: &Path) -> Option<Id> {
     use std::os::unix::fs::MetadataExt;
-    path.metadata().ok().map(|m| (m.dev(), m.ino()))
+    path.metadata().ok().map(|m| (m.dev(), m.ino(), m.created().ok()))
 }
 
 /// From now on no program is found in this folder, also not through a link. A project that is the whole home folder of the
@@ -518,6 +523,30 @@ mod tests {
         assert_eq!(all[0], Path::new(r"C:\only this"));
         assert!(all.iter().any(|f| inside(f, &system)), "{all:?}");
         assert!(find("cmd.exe", []).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_folder_with_the_number_of_a_project_that_is_gone() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (project, moved) = (dir.path().join("project"), dir.path().join("moved"));
+        std::fs::create_dir(&project).unwrap();
+        keep_out(&project);
+        // With another name it's still that project.
+        std::fs::rename(&project, &moved).unwrap();
+        assert!(!allowed(&moved.join("tool")));
+        let number = moved.metadata().unwrap().ino();
+        std::fs::remove_dir(&moved).unwrap();
+        for i in 0..50 {
+            let new = dir.path().join(format!("new {i}"));
+            std::fs::create_dir(&new).unwrap();
+            assert!(allowed(&new.join("tool")), "{i}");
+            if new.metadata().unwrap().ino() == number {
+                return;
+            }
+        }
+        eprintln!("Not tried: this disk gives no number twice.");
     }
 
     #[test]
