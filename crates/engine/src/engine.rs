@@ -54,6 +54,10 @@ pub struct Engine {
     signing: Mutex<Option<(Arc<Notify>, UnboundedSender<String>)>>,
     /// The folders that windows show.
     pub trees: crate::tree::Trees,
+    /// The search in files that each window has going.
+    pub searches: crate::search::Searches,
+    /// What the user put in the Recycle Bin.
+    pub binnings: crate::by_hand::Binnings,
     /// What agents do now with the page in the browser tab.
     pub pages: crate::page::Pages,
     /// What agents may do without a question, because the user said so.
@@ -288,6 +292,8 @@ impl Engine {
             clones: Mutex::default(),
             signing: Mutex::default(),
             trees: Default::default(),
+            searches: Default::default(),
+            binnings: Default::default(),
             pages: Default::default(),
             allowed: crate::allow::Allowed::open(data),
             awake: crate::awake::Keeper::open(data),
@@ -591,6 +597,27 @@ impl Engine {
             }
             TaskTreeClose { task, folder } => {
                 self.trees.close(&to.window, &task, &folder);
+                to.reply(Ok(Reply::Done));
+            }
+            TaskText { .. }
+            | TaskWrite { .. }
+            | TaskMake { .. }
+            | TaskRename { .. }
+            | TaskRemove { .. }
+            | TaskRemoveUndo { .. } => crate::by_hand::answer(self, call, to),
+            TaskSearch {
+                task,
+                id,
+                text,
+                exact,
+                word,
+            } => {
+                let want = crate::search::Want { text, exact, word };
+                let began = crate::search::start(self, &to.window, task, id, want);
+                to.reply(began);
+            }
+            TaskSearchStop {} => {
+                self.searches.stop(&to.window);
                 to.reply(Ok(Reply::Done));
             }
             TermOpen {
@@ -1175,6 +1202,7 @@ impl Engine {
     pub fn window_gone(self: &Arc<Self>, window: &Arc<Window>) {
         self.hub.remove_window(window);
         self.trees.window_gone(window);
+        self.searches.stop(window);
         self.terms.window_gone(window);
         for task in self.hub.merges_nobody_sees() {
             self.call(Call::TaskMergeUndo { task }, nobody());
@@ -1612,6 +1640,12 @@ impl Engine {
             },
         );
         Ok(ProjectAction(self.clone(), task.clone()))
+    }
+
+    /// An Undo or something like it changes files of this task now.
+    pub fn files_change(&self, task: &Id) -> bool {
+        let all = lock(&self.project_changes);
+        matches!(all.get(task), Some(Action::Editing))
     }
 
     fn remove_project(&self, id: &Id) -> Result<Reply, Problem> {

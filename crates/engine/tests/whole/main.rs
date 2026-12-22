@@ -11,6 +11,7 @@ mod awake;
 mod away;
 mod back;
 mod branches;
+mod by_hand;
 mod calls;
 mod caps;
 mod chats;

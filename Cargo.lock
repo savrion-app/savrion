@@ -1065,6 +1065,8 @@ dependencies = [
  "git",
  "github",
  "libc",
+ "memchr",
+ "objc2-foundation",
  "old",
  "protocol",
  "serde",
@@ -1074,6 +1076,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+ "windows",
+ "windows-core",
  "windows-sys 0.61.2",
 ]
 

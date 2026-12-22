@@ -5,7 +5,7 @@ import { keysOpen, undoLast } from './frame'
 import { openSearch, searchKeys } from './nav'
 import { aimed, archive, laterBox, pin } from './putaway'
 import { mine, shell } from './store'
-import { act, closeTop, type Detail, go, lastTask, layerOpen, nextTask, openTab, part, set, step, togglePanel, toggleSide, ui, view, zoom } from './ui'
+import { act, closeTop, type Detail, go, lastTask, layerOpen, nextTask, openTab, part, set, step, tabs, togglePanel, toggleSide, ui, view, zoom } from './ui'
 
 const writing = (e: EventTarget | null) => e instanceof HTMLElement && e.matches('input,textarea') && (e as HTMLInputElement).value !== ''
 const parts = ['side', 'chat', 'box', 'panel']
@@ -55,6 +55,7 @@ function pressed(e: KeyboardEvent): boolean {
     if (!e.repeat && ts.length) { if (k.toLowerCase() === 'p') void pin(ts); else if (k.toLowerCase() === 'a') void archive(ts); else laterBox.open(ts) }
     return true
   }
+  if (c && e.shiftKey && k.toLowerCase() === 'f') { if ('task' in view()) { tabs.focus = 'text'; openTab('files', false) } else openSearch(); return true }
   if (c && e.shiftKey && k.toLowerCase() === 'n') { if (!e.repeat) void import('./windows').then((m) => m.ownKey(aimed()[0])); return true }
   if (only && k === 'F2' && act.rename) { act.rename(); return true }
   if (k === 'F6') { nextPart(e.shiftKey); return true }

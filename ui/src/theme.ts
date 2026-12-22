@@ -249,7 +249,7 @@ export const bindings = [
     part('When an agent asks', 'ask', [['answer', 'Alt 1 to Alt 4', 1], ['take', 'Enter', 1], ['other', '↑ or ↓', 1]])],
   [part('In a chat', 'box', [['send', 'Enter'], ['line', 'Shift Enter', 1], ['now', 'Ctrl Enter'], ['done', 'Alt Enter'], ['point', '@', 1], ['menu', '/', 1], ['stop', 'Esc', 1], ['mode', 'Alt M'], ['detail', 'Ctrl O'], ['mine', '↑', 1]]),
     part('Reviewing', 'review', [['read', 'E'], ['comment', 'C'], ['lines', 'Shift ↓', 1], ['next-file', 'J'], ['prev-file', 'K'], ['next-change', 'N'], ['prev-change', 'P'], ['next-comment', 'Shift N'], ['wrap', 'W'], ['send-back', 'S'], ['merge', 'Ctrl Shift M'], ['undo-merge', 'Z']])],
-  [part('Window', 'any', [['side', 'Ctrl B'], ['panel', 'Ctrl Alt B'], ['files', 'Ctrl P'], ['term', 'Ctrl `'], ['own', 'Ctrl Shift N'], ['close', 'Ctrl W'], ['part', 'F6'], ['larger', 'Ctrl +'], ['smaller', 'Ctrl −'], ['size', 'Ctrl 0'], ['full', 'F11']]),
+  [part('Window', 'any', [['side', 'Ctrl B'], ['panel', 'Ctrl Alt B'], ['files', 'Ctrl P'], ['text', 'Ctrl Shift F'], ['term', 'Ctrl `'], ['own', 'Ctrl Shift N'], ['close', 'Ctrl W'], ['part', 'F6'], ['larger', 'Ctrl +'], ['smaller', 'Ctrl −'], ['size', 'Ctrl 0'], ['full', 'F11']]),
     part('In the sidebar', 'side', [['side-fold', '← or →', 1], ['side-more', 'Shift ↓', 1], ['side-del', 'Del', 1]]),
     part('In the overview', 'overview', [['ov-next', 'J', 1], ['ov-prev', 'K', 1], ['ov-answer', '1 to 9', 1], ['ov-open', 'Enter', 1], ['ov-filter', 'F', 1], ['ov-undo', 'Z', 1]])],
 ]

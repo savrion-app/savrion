@@ -9,13 +9,15 @@ import { noDiff, readDiff } from './changes'
 import { Ghost } from './panel'
 import { Path } from './row-tools'
 import { shownName } from './shown'
-import { agentName, ask, busy } from './store'
+import { agentName, ask, busy, useSignal } from './store'
 import { useInk } from './ink'
 import './answerpic.css'
-import { linkIn, type Tree, up } from './tree'
+import { linkIn, secret, type Tree, up } from './tree'
 import type { FileChange, Problem, Task } from './types'
 import { act, bigPanel, medium, scale, showFile, speak, tabs } from './ui'
 import { editAt } from './goto'
+import { EditButtons, Editor, useEditing } from './fileedit'
+import { canWork } from './fileacts'
 
 /// One file of a task's copy: text with the colours of its language, Markdown as a page, or a picture. It's read again while
 /// the agent works, and your place stays.
@@ -31,6 +33,9 @@ type Props = { t: Tree; task: Task; open: { path: string; line?: number; n: numb
 export function Preview({ t, task, open, change, back, add }: Props) {
   const { path, line, n } = open, p = pic(path, task.id), own = useRef<{ find?: () => void }>({}).current, el = useRef<HTMLElement>(null)
   const [source, setSource] = useState(t.source.has(path) || !!line), picture = fileIcon(path) === 'image' && shows(p) && !(isSvg(path) && source), now = isNow(writingOf(task), path), entry = t.dirs.get(up(path))?.find((e) => e.name === base(path)), size = entry?.size ?? null
+  // Text can be changed here. `off`: this file or this task can't.
+  const e = useEditing(t, path, !picture && canWork(task)), off = picture || !canWork(task) || secret(path)
+  useSignal(t.sig)
   const close = () => { showFile(task.id, null); requestAnimationFrame(() => document.querySelector<HTMLElement>('.ft-r')?.focus({ preventScroll: true })) }
   useEffect(() => { if (line) setSource(true) }, [n])
   // Enter in the folders goes to the file as soon as it's there.
@@ -43,12 +48,14 @@ export function Preview({ t, task, open, change, back, add }: Props) {
     if (back && e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); close() }
   }}>
     <header>{back && <B k="gho" h={26} icon="arrow-left" lab="Back to all files" onClick={close} />}<Path p={path} />{now && <span className="fp-now" role="status" title={`${who} is writing here`}><Mark s="work" z={12} /><span>{who} is writing here</span></span>}<span className="gap" />
-      {(isMd(path) || isSvg(path)) && <B k="gho" h={26} icon={source ? 'eye' : 'file-code'} lab={source ? (isSvg(path) ? 'Show as a picture' : 'Show as a page') : 'Show the text itself'} onClick={() => { if (source) t.source.delete(path); else t.source.add(path); setSource(!source) }} />}
-      {change && !noDiff(change) && <B k="gho" h={26} onClick={() => act.change?.(path)}>Show changes</B>}
-      <B k="gho" h={26} icon="external-link" lab="Open in your editor" onClick={edit} />
+      <EditButtons e={e} path={path} off={off} />
+      {!e.on && (isMd(path) || isSvg(path)) && <B k="gho" h={26} icon={source ? 'eye' : 'file-code'} lab={source ? (isSvg(path) ? 'Show as a picture' : 'Show as a page') : 'Show the text itself'} onClick={() => { if (source) t.source.delete(path); else t.source.add(path); setSource(!source) }} />}
+      {!e.on && change && !noDiff(change) && <B k="gho" h={26} onClick={() => act.change?.(path)}>Show changes</B>}
+      {!e.on && <B k="gho" h={26} icon="external-link" lab="Open in your editor" onClick={edit} />}
       {!medium() && <B k="gho" h={26} icon={tabs.big ? 'minimize' : 'maximize'} lab={tabs.big ? 'Back next to the chat, Esc' : 'Larger'} onClick={() => bigPanel(!tabs.big)} />}
       {!back && <B k="gho" h={26} icon="x" lab="Close the file" onClick={close} />}</header>
     {picture ? <Picture src={p.src!} path={path} size={size} stamp={`${change?.added} ${change?.removed} ${size}`} add={add} />
+      : e.on ? <Editor t={t} task={task} path={path} line={line} ed={e.ed} own={own} done={e.end} />
       : <Text t={t} task={task} open={open} change={change} size={size} page={isMd(path) && !source} own={own} edit={edit} there={focus} />}
   </section>
 }

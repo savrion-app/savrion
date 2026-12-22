@@ -57,6 +57,12 @@ async fn beside_a_task_somewhere_else_no_agent_starts_here() {
             task: task.clone(),
             leave: vec![],
         },
+        // The window doesn't show these there, and a file made here would never reach that computer.
+        Call::TaskMake {
+            task: task.clone(),
+            path: "notes.txt".into(),
+            folder: false,
+        },
     ];
     for call in calls {
         let no = w.ask(call).await.unwrap_err();

@@ -486,6 +486,16 @@ pub fn refuses(e: &Engine, call: &Call) -> Option<Problem> {
             task,
             "The files of this task are somewhere else, so an agent here can't look at them. Ask in the chat.",
         ),
+        TaskText { task, .. }
+        | TaskWrite { task, .. }
+        | TaskMake { task, .. }
+        | TaskRename { task, .. }
+        | TaskRemove { task, .. }
+        | TaskRemoveUndo { task, .. }
+        | TaskSearch { task, .. } => (
+            task,
+            "The files of this task are somewhere else, so you can't open or change them here. Ask the agent.",
+        ),
         TermOpen { task, .. } => (
             task,
             "The terminal of Savrion is on this computer, and this task runs somewhere else.",

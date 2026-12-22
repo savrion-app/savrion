@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 /// More than this isn't text that anyone reads here, and it would only make the window slow.
-const LARGEST: u64 = 10 * 1024 * 1024;
+pub const LARGEST: u64 = 10 * 1024 * 1024;
 
 /// The text of a file in the copy. Never of anything else, and never a file with secrets.
 pub fn read_text(copy: &Path, path: &str) -> Result<String, Problem> {

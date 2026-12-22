@@ -671,7 +671,7 @@ async function answer(r: Request): Promise<Reply> {
       })()
       return { is: 'task', task: copyTask(x) }
     }
-    case 'task.read': case 'task.tree': case 'task.tree.close': case 'term.open': case 'term.attach': case 'term.input': case 'term.ack': case 'term.resize': case 'term.close': return panel.answer(r, t)!
+    case 'task.text': case 'task.write': case 'task.make': case 'task.rename': case 'task.remove': case 'task.remove.undo': case 'task.search': case 'task.search.stop': case 'task.read': case 'task.tree': case 'task.tree.close': case 'term.open': case 'term.attach': case 'term.input': case 'term.ack': case 'term.resize': case 'term.close': return panel.answer(r, t)!
     case 'task.checks.stop': if (!t!.running_checks) no('other', 'No checks run for this task.'); checksStop.add(t!.id); return done
     case 'task.move.cancel': if (!t!.moving) no('other', 'No move waits for this task.'); set(t!, { moving: null }); return { is: 'task', task: t! }
     case 'task.move': { if (r.args.agent === t!.agent && (r.args.account ?? '') === (t!.account ?? '')) no('other', 'This task already works with this agent.'); if (r.args.until || r.args.limit) { set(t!, { moving: { agent: r.args.agent, model: r.args.model, at: r.args.until ?? null, limit: r.args.limit ?? null } }); return { is: 'task', task: t! } } const from = t!.agent, called = (k: string, i: string) => ({ id: i, name: accountName(k as 'claude', i) }); ev(t!, { type: 'agent.moved', data: { from, to: r.args.agent, account: t!.account || r.args.account ? { from: called(from, t!.account ?? ''), to: called(r.args.agent, r.args.account ?? '') } : null, model: r.args.model, handover: r.args.handover ?? 'Savrion moved this task to you. What the user asked, in their own words: …', notes: '# Handover notes\n\nThe changed files and the last message of the other agent.' } }); set(t!, { agent: r.args.agent, model: r.args.model, account: r.args.account ?? '' }); return { is: 'task', task: t! } }
@@ -773,7 +773,7 @@ let boot = !on('noboot')
 export function demo(): Link {
   home(DATA)
   // Every start of the recording is a first start.
-  if (!on('keep')) localStorage.clear()
+  if (!on('keep')) { localStorage.clear(); globalThis.indexedDB?.deleteDatabase('unsaved') }
   // A plan that runs out soon: Codex went from 70% to 91% in the last half hour.
   if (on('forecast')) { const l = agents.find((a) => a.kind === 'codex')!.limits[0]; localStorage.setItem('rates', JSON.stringify({ [`codex ${l.name}`]: { resets: l.resets, used: 70, at: Date.now() - 30 * 60_000 } })) }
   if (!on('empty') && (on('full') || on('many') || on('big') || on('tasks') || on('long') || on('odd'))) full()
@@ -794,7 +794,7 @@ export function demo(): Link {
   // For test/chat.mjs: what only an engine or Windows can do.
   Object.assign(window, {
     savrionDemo: {
-      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, put: (title: string, state: Task['state']) => set(world.tasks.find((x) => x.title.startsWith(title))!, { state }), wait: (title: string, ...texts: string[]) => set(world.tasks.find((x) => x.title.startsWith(title))!, { queue: texts.map((text) => ({ id: id('u'), text, files: [], when: 'after_step' as const })) }), said: (title: string, text: string) => says(world.tasks.find((x) => x.title.startsWith(title))!, text), slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say,
+      state: (title: string) => world.tasks.find((x) => x.title.startsWith(title))?.state, put: (title: string, state: Task['state']) => set(world.tasks.find((x) => x.title.startsWith(title))!, { state }), wait: (title: string, ...texts: string[]) => set(world.tasks.find((x) => x.title.startsWith(title))!, { queue: texts.map((text) => ({ id: id('u'), text, files: [], when: 'after_step' as const })) }), said: (title: string, text: string) => says(world.tasks.find((x) => x.title.startsWith(title))!, text), slow: (ms: number) => { slow = ms }, touch: panel.touch, type: panel.say, write: (title: string, path: string, text: string | null) => panel.work.write(world.tasks.find((x) => x.title.startsWith(title))!, path, text), read: (title: string, path: string) => panel.work.read(world.tasks.find((x) => x.title.startsWith(title))!, path),
       /// For test/smooth.mjs: the task writes `text` as an answer, `size` letters every `ms`, as a busy agent would.
       stream: async (title: string, text: string, size = 6, ms = 16) => {
         const t = world.tasks.find((x) => x.title.startsWith(title))!, i = id('m'), began = Date.now()
