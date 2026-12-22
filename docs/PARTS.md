@@ -10,7 +10,11 @@ The agent launcher creates a single command for each invocation. On macOS a reco
 
 **It starts while the user types.** The first time you type in a chat, and every 20 seconds while you go on, the window sends `task.warm`. If the agent of that chat isn't running, its worker starts it (`crates/engine/src/task/ahead.rs`). No message goes, so nothing of a plan is used, and nothing shows it. Send then finds the agent there, or waits for that same start. It goes to sleep as usual when nothing is sent. Only opening a chat starts nothing.
 
-Nothing starts ahead for a chat that works, waits, has a problem, is merged, put away, archived or deleted, for an agent that is known to be signed out or missing, while a limit in money counts, or for agents through ACP: those can open a browser when they start. A start that fails says nothing and isn't tried again until the next message, which goes as if nobody had typed. A setting or model that changes during the start ends it, and one starts with the new choice. Tests: `crates/engine/tests/whole/ahead.rs` and `ui/test/typing-starts.mjs`. `cargo test -p engine --test whole ahead::how -- --ignored --nocapture` says what it saves.
+Nothing starts ahead for a chat that works, waits, has a problem, is merged, put away, archived or deleted, for an agent that is known to be signed out or missing, while a limit in money counts, or for agents through ACP: those can open a browser when they start. A start that fails says nothing and isn't tried again until the next message, which goes as if nobody had typed. A setting or model that changes during the start ends it, and one starts with the new choice.
+
+New task does the same with `agent.warm` (`crates/engine/src/spare.rs`), only for a task that works in the project's folder. One agent at most is kept, for exactly the choices on screen. The task takes it when its own `Start` is equal in every part: folder, account, model, effort, setting, plugins and environment. Otherwise it's closed and the task starts its own. Another choice, 2 minutes without typing, or the end of the engine closes it too. A task with a second agent, a model for its helpers or a time doesn't ask for one.
+
+Tests: `crates/engine/tests/whole/ahead.rs` and `ui/test/typing-starts.mjs`. `cargo test -p engine --test whole ahead::how -- --ignored --nocapture` says what it saves.
 
 ## What a new task starts with
 

@@ -634,6 +634,15 @@ export function Composer(p: Props) {
     d.current = { ...d.current, helper: helper ?? undefined }
     if ((some || (hold && !pending.has(p.id))) && !save()) say('Couldn’t save this draft. Copy it somewhere safe before closing', { bad: true })
   }, [p.id, some, helper, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, world.agents.length])
+  // While you type a new task, one agent starts for exactly these choices. Once it was asked for, another choice asks again, and that ends the one before.
+  const fits = newTask && !!p.project && p.draftWorks === 'folder' && !p.also?.[0] && !helper && !hold && !p.unavailable && !p.unready
+  const warmNew = () => {
+    if (!fits && !woke.current) return
+    woke.current = fits ? Date.now() : 0
+    const { agent, model, effort, setting } = p.value
+    void ask({ cmd: 'agent.warm', args: { project: p.project ?? '', agent, account: account ?? '', model, effort, setting, works: fits ? 'folder' : 'alone' } }).catch(() => {})
+  }
+  useEffect(() => { if (newTask && woke.current) warmNew() }, [fits, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project])
   const seen = agent && asAccount(agent, account), model = modelLabel(p.value.agent, p.value.model, p.value.effort, seen) || agentName(p.value.agent)
   // In the box: the agent's logo, then "Opus 5.5 · High" in plain words.
   const two = p.also?.[0], one = modelLabel(p.value.agent, p.value.model, null, seen) || agentName(p.value.agent)
@@ -652,6 +661,7 @@ export function Composer(p: Props) {
         if (p.project && Date.now() - warm.current > 300_000) { warm.current = Date.now(); void readLists().then(() => lists!.warm(p.project!, p.task ?? null), () => {}) }
         // Its agent starts while you type, so that it's ready at Send. Said again now and then, so that it doesn't close meanwhile.
         if (p.task && !p.run && t.trim() && Date.now() - woke.current > 20_000) { woke.current = Date.now(); void ask({ cmd: 'task.warm', args: { task: p.task } }).catch(() => {}) }
+        if (newTask && t.trim() && Date.now() - woke.current > 20_000) warmNew()
       }} onSelect={(e) => { if (menu && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) look(e.currentTarget.value, e.currentTarget.selectionStart) }} onKeyDown={typed} onPaste={pasted} />
       {menu && lists && <lists.PromptMenu key={menu.kind} at={menu} host={host} keys={keys} shut={shutMenu} />}
       <div className="box-r">

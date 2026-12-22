@@ -290,6 +290,152 @@ async fn nothing_starts_for_a_chat_that_waits_or_is_put_away() {
     quiet(&p, &mut w, &task, "deleted").await;
 }
 
+/// What New task sends while the user types there.
+fn choice(project: &Project, setting: Setting) -> Call {
+    Call::AgentWarm {
+        project: project.id.clone(),
+        agent: AgentKind::Claude,
+        account: String::new(),
+        model: Some("fake".into()),
+        effort: Some(Effort::High),
+        setting,
+        works: WorksIn::Folder,
+    }
+}
+
+/// The task with those choices.
+async fn begin(w: &mut Window, project: &Project, setting: Setting, at: WorksIn) -> (Id, Duration) {
+    let mut call = start_call(project, "fix it", setting);
+    if let Call::TaskStart {
+        works,
+        agent,
+        model,
+        effort,
+        ..
+    } = &mut call
+    {
+        (*works, *agent) = (Some(at), AgentKind::Claude);
+        (*model, *effort) = (Some("fake".into()), Some(Effort::High));
+    }
+    let (began, was) = (Instant::now(), w.events.len());
+    let Ok(Reply::Task { task }) = w.ask(call).await else {
+        panic!()
+    };
+    w.until("the first word", |w| {
+        w.events[was..]
+            .iter()
+            .any(|e| matches!(e.body, Body::Agent { .. } | Body::StepStarted { .. }))
+    })
+    .await;
+    let took = began.elapsed();
+    w.until("the end", |w| rests(w, &task.id)).await;
+    (task.id, took)
+}
+
+fn with_spare(p: &Place, slow: u32, stays: u32) -> Engine {
+    let mut c = p.command("50", &["--fake"]);
+    c.env("SAVRION_FAKE_STARTS", list(p))
+        .env("SAVRION_FAKE_START", slow.to_string())
+        .env("SAVRION_FAKE_SPARE", stays.to_string());
+    Engine(c.spawn().unwrap())
+}
+
+#[tokio::test]
+async fn a_new_task_takes_the_agent_that_started_for_exactly_its_choices() {
+    let p = Place::new();
+    let _engine = with_spare(&p, 100, 60_000);
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    for _ in 0..3 {
+        w.ask(choice(&project, Setting::OnItsOwn)).await.unwrap();
+    }
+    until(&p, (1, 0)).await;
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(seen(&p), (1, 0));
+    assert!(w.tasks.is_empty() && w.events.is_empty());
+    let (task, _) = begin(&mut w, &project, Setting::OnItsOwn, WorksIn::Folder).await;
+    assert_eq!(seen(&p), (1, 0), "it was there already");
+    assert!(w.task(&task).lines.files > 0);
+    // It's the agent of that task now, also for what comes next.
+    send(&mut w, &task, "append src/cart.js").await;
+    assert_eq!(seen(&p), (1, 0));
+
+    // The next task has its own.
+    begin(&mut w, &project, Setting::OnItsOwn, WorksIn::Folder).await;
+    assert_eq!(seen(&p), (2, 0));
+}
+
+#[tokio::test]
+async fn an_agent_for_other_choices_is_never_used() {
+    let p = Place::new();
+    let _engine = with_spare(&p, 0, 1000);
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    // Another choice ends the one before.
+    w.ask(choice(&project, Setting::OnItsOwn)).await.unwrap();
+    until(&p, (1, 0)).await;
+    w.ask(choice(&project, Setting::PlanFirst)).await.unwrap();
+    until(&p, (2, 1)).await;
+    // The task has another one: that one ends too, and it starts its own.
+    begin(&mut w, &project, Setting::OnItsOwn, WorksIn::Folder).await;
+    until(&p, (3, 2)).await;
+    // In a copy it's another folder.
+    w.ask(choice(&project, Setting::OnItsOwn)).await.unwrap();
+    until(&p, (4, 2)).await;
+    begin(&mut w, &project, Setting::OnItsOwn, WorksIn::Copy).await;
+    until(&p, (5, 3)).await;
+    // Nobody sends anything.
+    w.ask(choice(&project, Setting::OnItsOwn)).await.unwrap();
+    until(&p, (6, 3)).await;
+    until(&p, (6, 4)).await;
+    // What can't be ready before the task is there starts nothing, and ends what there was.
+    w.ask(choice(&project, Setting::OnItsOwn)).await.unwrap();
+    until(&p, (7, 4)).await;
+    let mut copy = choice(&project, Setting::OnItsOwn);
+    if let Call::AgentWarm { works, .. } = &mut copy {
+        *works = WorksIn::Copy;
+    }
+    w.ask(copy).await.unwrap();
+    until(&p, (7, 5)).await;
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(seen(&p), (7, 5));
+}
+
+/// The start isn't done yet when the task begins: it has one agent, and nothing stays behind.
+#[tokio::test]
+async fn a_task_right_after_the_first_letter_has_one_agent() {
+    let p = Place::new();
+    let _engine = with_spare(&p, 0, 60_000);
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    for n in 1..4 {
+        w.send(900 + n, choice(&project, Setting::OnItsOwn)).await;
+        begin(&mut w, &project, Setting::OnItsOwn, WorksIn::Folder).await;
+        sleep(Duration::from_millis(300)).await;
+        let (starts, ends) = seen(&p);
+        assert_eq!(starts - ends, n as usize, "one for each task");
+    }
+}
+
+/// `SAVRION_MEASURE_FILES`: so many files more in the project.
+fn larger(p: &Place) {
+    let many = std::env::var("SAVRION_MEASURE_FILES").ok();
+    let Some(many) = many.and_then(|n| n.parse::<u32>().ok()) else {
+        return;
+    };
+    for n in 0..many {
+        let folder = p.project().join(format!("more/{}", n / 100));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join(format!("{n}.txt")),
+            format!("{n}\n").repeat(200),
+        )
+        .unwrap();
+    }
+    p.git(&["add", "-A"]);
+    p.git(&["commit", "-q", "-m", "More"]);
+}
+
 /// Not a test of the code: it says what typing saves, with an agent that needs 3 seconds.
 #[tokio::test]
 #[ignore = "only measures"]
@@ -301,6 +447,7 @@ async fn how_long_until_the_first_word() {
         (0, WorksIn::Folder),
     ] {
         let p = Place::new();
+        larger(&p);
         let _engine = start(&p, slow, 5000);
         let mut w = p.window().await;
         let task = asleep(&p, &mut w, works).await;
@@ -313,4 +460,14 @@ async fn how_long_until_the_first_word() {
         until(&p, (n + 1, n + 1)).await;
         println!("{slow} ms, {works:?}: {cold:?} without typing first, {warm:?} with it");
     }
+    let p = Place::new();
+    let _engine = with_spare(&p, 3000, 60_000);
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let on = Setting::OnItsOwn;
+    let cold = begin(&mut w, &project, on, WorksIn::Folder).await.1;
+    w.ask(choice(&project, on)).await.unwrap();
+    sleep(Duration::from_millis(3300)).await;
+    let warm = begin(&mut w, &project, on, WorksIn::Folder).await.1;
+    println!("3000 ms, new task: {cold:?} without typing first, {warm:?} with it");
 }

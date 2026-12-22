@@ -18,13 +18,7 @@ pub(crate) fn may(e: &Engine, id: &Id) -> bool {
         t.state,
         TaskState::Ready | TaskState::Answered | TaskState::Done | TaskState::Stopped
     );
-    // Agents of others can open a browser or ask for something when they start.
-    let known = matches!(
-        t.agent,
-        AgentKind::Claude | AgentKind::Codex | AgentKind::Fake
-    );
     rests
-        && known
         && !old
         && t.deleted.is_none()
         && t.put.archived.is_none()
@@ -37,8 +31,17 @@ pub(crate) fn may(e: &Engine, id: &Id) -> bool {
         && t.solve.is_none()
         && t.capped.is_none()
         && t.setup.as_ref().is_none_or(|s| s.ask.is_none() && !s.waits)
-        && !e.caps.in_money(t.agent)
-        && signed_in(e, t.agent, &t.account)
+        && ready(e, t.agent, &t.account)
+}
+
+/// Whether an agent with this account may start before there is a message.
+pub(crate) fn ready(e: &Engine, agent: AgentKind, account: &Id) -> bool {
+    // Agents of others can open a browser or ask for something when they start.
+    let known = matches!(
+        agent,
+        AgentKind::Claude | AgentKind::Codex | AgentKind::Fake
+    );
+    known && !e.caps.in_money(agent) && signed_in(e, agent, account)
 }
 
 /// False: it's known that this account isn't signed in, or that the agent isn't there.

@@ -337,6 +337,10 @@ enum Done {
     ),
 }
 
+pub(crate) fn copies_env() -> Vec<(String, String)> {
+    ready::COPIES.map(|(k, v)| (k.into(), v.into())).into()
+}
+
 /// A restored message with an unreadable time waits for explicit release or removal.
 fn held_back(q: &Queued) -> bool {
     let Some(at) = q.until.as_deref() else {
@@ -816,7 +820,7 @@ impl Worker {
             plugs: Default::default(),
             money: self.e.caps.in_money(self.task.agent),
             said: vec![],
-            env: ready::COPIES.map(|(k, v)| (k.into(), v.into())).into(),
+            env: copies_env(),
         };
         // Check the configured agent even when a recording plays it in a test.
         let kind = self.e.plays(self.task.agent);
@@ -901,6 +905,12 @@ impl Worker {
             // Closing the previous session and preparing the folder can both take time.
             if let Some(p) = engine.own.refuse(agent) {
                 return Done::Started(Err(p));
+            }
+            // It may be there already, because the user typed on New task.
+            if subagent_model.is_none()
+                && let Some(session) = engine.spare.take(kind, &how)
+            {
+                return Done::Started(Ok(session));
             }
             Done::Started(agents::start_with_subagent_model(kind, how, subagent_model).await)
         }));

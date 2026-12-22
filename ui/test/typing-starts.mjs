@@ -22,4 +22,14 @@ await withEdge(async (p) => {
   }
   assert.ok(asked > 0, 'no chat asked for its agent'); assert.deepEqual(p.errors, [])
   console.log(`ok   typing starts the agent once (${asked} asked, ${worked} worked)`)
+
+  // New task: once for the choices on screen, again when one of them changes, and never for a chat without a folder.
+  await p.open('?many&still'); await until(p, `document.querySelector('[aria-label^="New task in "]')`, 'the sidebar'); await p.run(() => document.querySelector('[aria-label^="New task in "]').click()); await until(p, `document.querySelector('.start .box textarea')`, 'New task'); await wait(500)
+  await p.run(() => { window.fresh = []; window.heard = (r) => { if (r.cmd === 'agent.warm') window.fresh.push(r.args) } })
+  const fresh = () => p.run(() => window.fresh)
+  assert.deepEqual(await fresh(), [], 'opening it starts nothing')
+  await p.run(() => document.querySelector('.start .box textarea').focus()); await p.type('Fix the total'); await wait(150)
+  const one = await fresh()
+  assert.equal(one.length, 1, JSON.stringify(one)); assert.equal(one[0].works, 'folder'); assert.ok(one[0].project && one[0].agent)
+  console.log('ok   New task starts one agent for its choices', JSON.stringify(one[0]))
 })
