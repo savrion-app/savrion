@@ -33,7 +33,7 @@ await withEdge(async (p) => {
   await hears(); await asks(); assert.match(await inIt(), /runs this command[\s\S]*claude update[\s\S]*doesn’t use your plan/); assert.deepEqual(await calls(), [], 'nothing runs before the click')
   await go('Update Claude Code'); await until(p, `document.querySelector('.up-a').innerText.includes('still works on')`, 'not while it works'); assert.deepEqual((await calls()).map((r) => r.args), [{ agent: 'claude', command: 'claude update' }]); await go('Close')
   await start('oldagent&updates'); await agents(); await asks(); await go('Update Claude Code'); await until(p, `document.querySelector('.up-a h2').innerText.includes('Updating')`, 'it runs'); await go('Close')
-  await until(p, `document.body.innerText.includes('Claude Code is 2.1.355 now')`, 'how it went'); assert.ok(!(await p.run(() => !!document.querySelector('.agent-more code'))), 'the row is gone')
+  await until(p, `document.body.innerText.includes('Claude Code is 2.1.355 now')`, 'how it went'); await until(p, `!document.querySelector('.agent-more code')`, 'the row is gone')
   await start('oldagent&badupdate'); await agents(); await asks(); await go('Update Claude Code'); await until(p, `document.querySelector('.up-s')`, 'what it said'); assert.match(await inIt(), /wasn’t updated[\s\S]*ended with code 1[\s\S]*still 2\.1\.100[\s\S]*EACCES/); await go('Close')
   console.log('ok update from here: the command first, not while it works, and how it went')
   assert.deepEqual(p.errors, [])
