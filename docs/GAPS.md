@@ -138,7 +138,7 @@ Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open b
 - Missing Git, inaccessible drives and antivirus interference have only been simulated.
 - Git LFS and submodules from a real server: not tried. A test only counts placeholders. Submodules inside submodules stay empty.
 - Git’s warning about folders belonging to another Windows account has only been simulated.
-- Finding agents from pnpm, Volta, Yarn, Bun, Scoop and WinGet is tested with made-up folders, not with those programs.
+- Finding agents from pnpm, Volta, Yarn, Bun, Scoop and WinGet is tested with made-up folders, not with those programs. The folders of pnpm and Yarn 1 come from their documentation and source. A `global-dir` of pnpm that you chose yourself is only found through its command, in PATH or in the usual folder.
 - When you stop Git, Savrion tries to clean up its own locks. It cannot reliably identify every Git process, particularly across operating systems or embedded tools. Check that no other operation is active before dealing with a lock.
 - Changes made manually in a task copy may appear only after the next task action. A merge or push can refuse stale changes and refresh the list.
 - Work outside Git that hangs, such as reading a folder on a dead network drive, can't be stopped.
