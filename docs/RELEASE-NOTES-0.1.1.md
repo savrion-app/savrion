@@ -75,7 +75,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 - With **Motion** off, what already moves stops at once.
 - On Windows, a project command you start in a terminal tab runs in Command Prompt. So `npm test` also works where PowerShell refuses it.
 - If your Claude Code is too old for Savrion, it says **needs an update** instead of “isn’t installed”.
-- **Update** is a button now for an agent that is too old: in Settings, and on a task that stopped because of it. It shows the agent’s own command and runs it after your yes.
+- **Update** is a button now for an agent that is too old: in Settings, and on a task that stopped because of it. It shows the agent’s own command and runs it after your yes. The model menu has it too when your Claude Code is from before the newest models, and says why the list is old.
 - If Codex can’t read its settings file, Savrion names the line that is wrong. That often means that a newer Codex wrote it.
 - The model menu shows the exact version of Claude’s models, as far as your Claude Code tells it.
 - **Automations** opens where you make one, with ready-made examples.

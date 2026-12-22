@@ -1,5 +1,6 @@
 import './agent-update.css'
 import { useState } from 'react'
+import { createRoot } from 'react-dom/client'
 import { B, Dialog, Mark } from './kit/kit'
 import { copy } from './md'
 import { shown } from './shown'
@@ -15,6 +16,30 @@ const now = new Map<AgentKind, 'runs' | Went>(), seen = new Set<AgentKind>(), sN
 /// Each one's own way, the same as in update.rs. Also for a version that isn't known as old but can't go on.
 const line = (a: AgentInfo) => a.old ?? ({ claude: 'claude update', codex: 'codex update', opencode: 'opencode upgrade' } as Partial<Record<AgentKind, string>>)[a.kind]
 export const canUpdate = (a: AgentInfo) => !!line(a)
+/// What a tooltip adds: many people have more than one, and use a new one every day.
+export const others = 'The Claude app and the one in your code editor have a copy of their own, so those can be newer.'
+/// Claude Code brings the names of its models itself, so an older one has only older models, and nothing in its list says why.
+/// Null: it has the newest that Savrion knows of, or it is newer, so then the choice is its own.
+const NEWEST = { version: [2, 1, 354], opus: 5.6 }
+export function behind(a: Pick<AgentInfo, 'kind' | 'version' | 'models' | 'old'>): string | null {
+  const v = a.version?.split(/[-+]/)[0].split('.').map(Number)
+  if (a.kind !== 'claude' || !v || v.length < 3 || v.some(Number.isNaN) || !a.models.length) return null
+  const at = v.findIndex((n, i) => n !== NEWEST.version[i])
+  if (at < 0 || at > 2 || v[at] > NEWEST.version[at]) return null
+  if (a.models.some((m) => Number(/\bOpus (\d+(?:\.\d+)?)/.exec(m.name)?.[1] ?? 0) >= NEWEST.opus)) return null
+  return `Savrion uses the Claude Code of your terminal, which is ${a.version}. Update it for newer models, such as Opus ${NEWEST.opus}.`
+}
+let shut: (() => void) | null = null
+/// The same question from a menu, which stays open under it. One at a time.
+export function openUpdate(a: AgentInfo) {
+  shut?.()
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  host.dataset.nestedDialog = ''
+  const close = () => { if (shut !== close) return; shut = null; root.unmount(); host.remove() }
+  shut = close
+  if (now.get(a.kind) !== 'runs') put(a.kind, null)
+  root.render(<Question a={a} close={close} />)
+}
 const name = (k: AgentKind) => (k === 'claude' ? 'Claude Code' : agentName(k))
 const put = (k: AgentKind, to: 'runs' | Went | null) => { if (to) now.set(k, to); else now.delete(k); sNow.fire() }
 

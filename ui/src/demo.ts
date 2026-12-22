@@ -96,6 +96,8 @@ if (on('fake')) { for (const a of agents) a.limits = []; agents.unshift({ kind: 
 // Codex there, but signed out.
 // An API key that is paid per use: beside a plan, or with nothing else. And a program that is too old.
 if (on('key') || on('keyonly')) agents.find((a) => a.kind === 'claude')!.key = { plan: on('key'), used: !on('key'), chosen: false }
+// ?oldmodels: a Claude Code from before the newest models, so its list has only older ones.
+if (on('oldmodels')) { const c = agents.find((a) => a.kind === 'claude')!; Object.assign(c, { version: '2.1.206', models: c.models.map((m, i) => ({ ...m, name: ['Opus 4.8', 'Sonnet 5', 'Haiku 4.5'][i] ?? m.name })) }) }
 if (on('oldagent')) Object.assign(agents.find((a) => a.kind === 'claude')!, { version: '2.1.100', old: 'claude update' })
 let stopUpdate = false
 if (on('codexout')) agents.find((a) => a.kind === 'codex')!.signed_in = false
@@ -527,7 +529,7 @@ async function answer(r: Request): Promise<Reply> {
       stopUpdate = false
       for (let ms = on('badupdate') ? 600 : 1500; ms > 0 && !stopUpdate; ms -= 100) await wait(100)
       if (stopUpdate || on('badupdate')) return { is: 'agent_updated', agents, before, after: before, ended: stopUpdate ? 'You stopped it.' : 'It ended with code 1.', said: on('badupdate') ? 'npm error code EACCES\nnpm error Your account may not change this folder.' : '' }
-      Object.assign(a, { version: '2.1.300', old: null }); changes({ is: 'agents', agents: [...agents] })
+      Object.assign(a, { version: '2.1.355', old: null, ...(on('oldmodels') && { models: a.models.map((m, i) => ({ ...m, name: ['Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5'][i] ?? m.name })) }) }); changes({ is: 'agents', agents: [...agents] })
       return { is: 'agent_updated', agents, before, after: a.version, ended: null, said: 'Updated.' }
     }
     case 'agent.update.stop': stopUpdate = true; return done

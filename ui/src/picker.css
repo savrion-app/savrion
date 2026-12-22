@@ -41,3 +41,5 @@
 .menu.models :is(.model, .mode-r, .mode):is(:hover, :focus-visible) { background: var(--f) }
 .menu.models .effort-s button.on { background: var(--f) }
 :root:not([data-theme=light]) .menu.models { box-shadow: var(--sh), 0 0 0 1px var(--l2) }
+/* Why a list has only older models, and the way to newer ones. */
+.plan-how.pk-up { display: flex; align-items: center; gap: var(--sp-3) } .pk-up > span { flex: 1; min-width: 0 } .pk-up > .b { flex: none }
