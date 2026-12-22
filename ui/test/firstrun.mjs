@@ -186,6 +186,64 @@ await withEdge(async (p) => {
     }
   })
 
+  // What Settings would have changed: the engine tells the new list of agents.
+  const agentsNow = (f) => p.run(`(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o); if (r.t !== 'snapshot') return r; window.structuredClone = copy; const { agents } = r.snapshot; (${f})(agents); return { t: 'changes', changes: [{ is: 'agents', agents }] } }; window.restart() })()`)
+  await test('its account or agent was removed: it says so, goes nowhere by itself, and you choose another', async () => {
+    await open('empty&accounts'); await press('[aria-label^=Model]', ''); await until(p, () => document.querySelector('[data-account=acc-client]'), 'the Client account'); await press('[data-account=acc-client]', ''); await p.key('Escape')
+    await until(p, () => document.querySelector('.fr:not([hidden]) .fr-a'), 'not ready'); await asks(); await send('for Client only'); await waits()
+    await agentsNow("(l) => { const c = l.find((a) => a.kind === 'codex'); c.accounts = c.accounts.filter((x) => x.id !== 'acc-client') }")
+    await until(p, has('The Codex account for this message was removed'), 'it says so'); await wait(300); assert.deepEqual(await asked('task.start'), [], 'not to another account by itself'); assert.equal((await bubble()).t, 'for Client only')
+    await press('.dock .fr-a button', 'Choose another'); await until(p, () => document.querySelector('.fr-d'), 'the choice')
+    const l = await p.run(() => [...document.querySelectorAll('.fr-d .fr-dr')].map((r) => r.querySelector('b').innerText)); assert.ok(l.includes('Codex') && l.some((t) => /^Claude Code, .*Work/.test(t)), l.join(' | '))
+    await p.run(() => [...document.querySelectorAll('.fr-d .fr-dr')].find((r) => /^Claude Code, .*Work/.test(r.innerText)).querySelector('.fr-x button').click())
+    await started(); assert.deepEqual((await asked('task.start')).map((r) => [r.agent, r.account, r.text]), [['claude', 'acc-work', 'for Client only']])
+    // An agent that you added: first only off, and then removed.
+    await open('empty&signedout'); await send('for my own agent'); await waits(); await p.run(() => { const l = JSON.parse(localStorage.early); l[0].agent = 'acp:my-agent'; localStorage.early = JSON.stringify(l) })
+    await p.open('?empty&keep', true); await until(p, has('My agent was removed'), 'it says so'); await asks(); await wait(300); assert.deepEqual(await asked('task.start'), [])
+    await agentsNow("(l) => { const o = l.find((a) => a.kind === 'opencode'); l.push({ ...o, kind: 'acp:my-agent', found: true, version: null, acp: { ...o.acp, name: 'My agent', command: 'my-agent', on: false, preset: null } }) }")
+    await until(p, has('Your message goes once My agent is on'), 'it can be turned on'); assert.deepEqual(await asked('task.start'), [])
+  })
+
+  await test('the engine restarts before it answers: Send again only after its next list, so nothing starts twice', async () => {
+    const again = () => p.run(() => [...document.querySelectorAll('.dock button')].some((b) => b.innerText.startsWith('Send again')))
+    await open('empty&signedout&restartlost'); await asks(); await send('Make a page'); await waits(); await signsIn(); await started(); await wait(700)
+    assert.equal(await again(), false, 'nobody knows yet whether it started'); assert.ok(await p.run(has('Starting Claude'))); assert.equal((await bubble()).t, 'Make a page')
+    // Its list comes, without the task.
+    await p.run(() => window.restart()); await until(p, has('Savrion restarted before it could start'), 'now it is known'); assert.equal(await again(), true)
+    await press('.dock button', 'Send again'); await until(p, () => document.querySelector('.chat .box:not(.waits) textarea'), 'the real chat'); assert.equal((await asked('task.start')).length, 2); assert.equal((await rows()).length, 1)
+    // Its list comes, with the task: that one takes the place, and nothing is sent again.
+    await open('empty&signedout&restartlost'); await asks(); await send('Make a page'); await waits(); await signsIn(); await started(); await wait(300)
+    await p.run(() => { const copy = window.structuredClone; window.structuredClone = (v, o) => { const r = copy(v, o); if (r.t !== 'snapshot') return r; window.structuredClone = copy; const a = window.asked.find((x) => x.cmd === 'task.start').args, at = new Date().toISOString()
+      r.snapshot.tasks.push({ id: 'kept', chat: 'kept-chat', project: '', title: 'Make a page', agent: a.agent, account: '', model: a.model, effort: a.effort, setting: a.setting, state: 'working', since: at, created: at, problem: null, lines: { files: 0, added: 0, removed: 0 }, question: null, queue: [], context: null, merge: null, seq: 0, now: null, deleted: null, checks: [], works: 'alone', also: [], no_undo: [], subagents: 0, put: { pinned: false }, send: a.send }); return r }; window.restart() })
+    await until(p, () => !localStorage.early || localStorage.early === 'null', 'nothing waits any more'); assert.equal(await again(), false); assert.equal((await rows()).length, 1); assert.equal((await asked('task.start')).length, 1)
+  })
+
+  await test('a waiting chat has no window of its own: not from the menu, the keys or by dragging it out', async () => {
+    await open('empty&signedout'); await send('Make a page'); await waits()
+    const opened = () => p.run(() => window.asked.filter((x) => x.do === 'open').length), mouse = (type, x, y, more = {}) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !more.buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, ...more })
+    const [x, y] = await p.run(() => { const r = document.querySelector('.side-l .nav.task').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+    await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, { button: 'right' }); await mouse('mouseReleased', x, y, { button: 'right' }); await until(p, () => document.querySelector('.menu'), 'its menu')
+    assert.ok(!(await p.run(() => document.querySelector('.menu').innerText.includes('own window')))); await p.key('Escape'); await until(p, () => !document.querySelector('.menu'), 'closed')
+    await p.key('N', { ctrl: true, shift: true }); await wait(500); assert.equal(await opened(), 0, 'not with the keys')
+    await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await wait(60); for (let n = 1; n <= 8; n++) { await mouse('mouseMoved', x + ((400 - x) * n) / 8, y + ((-30 - y) * n) / 8, { buttons: 1 }); await wait(25) }
+    assert.equal(await p.run(() => document.querySelector('.dc-held')?.innerText), 'Make a page', 'it is held, and promises no window'); await mouse('mouseReleased', 400, -30); await wait(500)
+    assert.equal(await opened(), 0, 'not by dragging'); assert.deepEqual(await rows(), [{ t: 'Make a page', on: true }]); assert.equal((await bubble()).t, 'Make a page'); assert.ok(!(await p.run(has('couldn’t open'))))
+  })
+
+  // While it starts, the box for more is a draft like any other.
+  const more = () => p.run(() => document.querySelector('.box.waits textarea')?.value ?? null), starts = () => until(p, () => document.querySelector('.box.waits textarea'), 'it starts')
+  await test('typed while it starts: there again after another chat, and after the window restarts', async () => {
+    await open('empty&signedout&slowstart'); await asks(); await send('Make a page'); await waits(); await signsIn(); await starts(); await p.type('and make it')
+    await press('.side .nav', 'Overview'); await until(p, () => !!document.querySelector('.ov') && !document.querySelector('.box.waits'), 'Overview')
+    await press('.side .nav', 'New task'); await until(p, () => document.querySelector('.side-l .nav.task'), 'its row'); await press('.side-l .nav.task', 'Make a page'); await starts(); assert.equal(await more(), 'and make it', 'the words are still there')
+    await until(p, () => document.activeElement?.matches('.box.waits textarea'), 'the keyboard'); await p.type(' blue')
+    await until(p, () => document.querySelector('.chat .box:not(.waits) textarea'), 'the real chat', 9000); await until(p, () => document.querySelector('.chat .box textarea').value === 'and make it blue', 'all of it is in its box')
+    assert.equal((await asked('task.start')).length, 1)
+    // The window restarts in those seconds. This demo's engine then has no such task, so the words go with the message.
+    await open('empty&signedout&slowstart'); await send('Make a page'); await waits(); await signsIn(); await starts(); await p.type('and make it blue')
+    await p.open('?empty&signedout&keep', true); await until(p, has('Your message didn’t go'), 'it says so'); assert.equal((await bubble()).t, 'Make a page\nand make it blue'); assert.equal((await rows()).length, 1)
+  })
+
   await test('edited while waiting: it doesn’t go halfway, and goes as you left it', async () => {
     await open('empty&signedout'); await asks(); await send('Make a page'); await waits()
     await press('.fr-e button', 'Edit message'); await until(p, () => document.activeElement?.matches('.fr-ed textarea'), 'the editor')
@@ -223,7 +281,8 @@ await withEdge(async (p) => {
     for (const q of ['empty&signedout', 'empty&noagent', 'empty&noagent&stuck', 'empty&noagent&offline', 'empty&noclaude&codexout']) { await open(q); await until(p, () => document.querySelector('.fr-o'), q); assert.equal(await button(), 1, q) }
     await open('empty&signcode'); await press('.fr-a button', 'Sign in to Claude'); await until(p, () => document.querySelector('.sign-m'), 'signing in'); assert.equal(await button(), 1, 'while signing in')
     const alone = async (what) => {
-      await wait(300)
+      // It fades. On a busy computer that takes longer than its own time.
+      await until(p, () => [...document.querySelectorAll('.start-in, .chat-mid, .dock')].every((e) => +getComputedStyle(e).opacity === 0), `${what}: what lies under it is gone`); await wait(300)
       const r = await p.run(() => { const d = document.querySelector('.fr-d').getBoundingClientRect(), m = document.querySelector('.app > main').getBoundingClientRect(); return { off: Math.round((d.left + d.right) / 2 - (m.left + m.right) / 2), in: d.top >= 0 && d.bottom <= innerHeight, seen: [...document.querySelectorAll('.start-in, .chat-mid, .dock')].filter((e) => +getComputedStyle(e).opacity > 0).length, focus: document.querySelector('.fr-d').contains(document.activeElement) } })
       assert.deepEqual(r, { off: 0, in: true, seen: 0, focus: true }, what)
     }
@@ -235,7 +294,7 @@ await withEdge(async (p) => {
       assert.match(await p.run(() => document.activeElement.innerText), /What each needs/)
       await p.key('Escape'); await until(p, () => !document.querySelector('.fr-d'), 'closed'); await wait(300)
       assert.equal(await p.run(() => document.activeElement.innerText), 'Other agents', 'the keyboard is back on the button')
-      assert.equal(await p.run(() => getComputedStyle(document.querySelector('.start-in, .dock')).opacity), '1')
+      await until(p, () => getComputedStyle(document.querySelector('.start-in, .dock')).opacity === '1', 'all of it is back')
     }
   })
 

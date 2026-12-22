@@ -95,11 +95,14 @@ function draftMode(prior: Setting | undefined, next: Setting): Setting {
   if (prior === 'automatic' || next === 'automatic') return 'automatic'
   return next
 }
+/// You go on typing after what stood there.
+const atEnd = (e: HTMLTextAreaElement | null) => e?.setSelectionRange(e.value.length, e.value.length)
 /// Already the chat it becomes: your message, the working line and a box to say more in.
-export const Starting = ({ text, files, at, kind, follow }: { text: string; files: string[]; at: string; kind: AgentKind; follow: { write: (t: string) => void; begin: () => void; end: () => void } }) => <div className="chat" data-part="chat">
+/// `kept`: what you typed there before you looked elsewhere.
+export const Starting = ({ text, files, at, kind, kept, follow }: { text: string; files: string[]; at: string; kind: AgentKind; kept?: string; follow: { write: (t: string) => void; begin: () => void; end: () => void } }) => <div className="chat" data-part="chat">
   <div className="chat-mid loading"><div className="row r-me"><div className="me"><div className="bubble" dir="auto"><Chips files={files} />{text}</div></div></div></div>
   <div className="dock"><div className="busy"><Mark s="work" /><span>Starting {agentName(kind)}</span><small><Timer from={at} /></small></div>
-    <div className="box waits"><textarea autoFocus dir="auto" aria-label="Follow-up draft" placeholder={`Say more while ${agentName(kind)} works`}
+    <div className="box waits"><textarea ref={atEnd} autoFocus dir="auto" defaultValue={kept} aria-label="Follow-up draft" placeholder={`Say more while ${agentName(kind)} works`}
       onChange={e => follow.write(e.currentTarget.value)}
       onCompositionStart={() => follow.begin()}
       onCompositionEnd={e => { follow.write(e.currentTarget.value); follow.end() }}

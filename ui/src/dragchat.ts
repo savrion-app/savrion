@@ -1,6 +1,6 @@
 import './dragchat.css'
 import { place } from './beside'
-import { elsewhere, shell, world } from './store'
+import { elsewhere, isEarly, shell, world } from './store'
 import type { Id } from './types'
 import { cols, fits, openTask, speak, view } from './ui'
 import { popOut } from './windows'
@@ -11,7 +11,7 @@ import { popOut } from './windows'
 type Land = { r: { left: number; top: number; width: number; height: number }; say: string; do: () => void }
 
 function landing(id: Id, x: number, y: number): Land | 'out' | null {
-  if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return shell()?.windows ? 'out' : null
+  if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return shell()?.windows && !isEarly(id) ? 'out' : null
   const main = document.querySelector<HTMLElement>('.app > main'), t = world.tasks.get(id), v = view()
   if (!main || !t) return null
   const box = (e: Element) => { const { left, top, width, height } = e.getBoundingClientRect(); return { left, top, width, height } }, all = box(main)
