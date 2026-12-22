@@ -29,6 +29,23 @@ pub struct Release {
     pub news: Vec<String>,
 }
 
+/// The public half of a key that may sign.
+#[derive(Clone, Debug)]
+pub struct Key {
+    pub public: String,
+    /// The last version that this key may sign: another key took over from it. None: it signs every new version.
+    pub last: Option<Version>,
+}
+
+impl Key {
+    pub fn new(public: impl Into<String>) -> Key {
+        Key {
+            public: public.into(),
+            last: None,
+        }
+    }
+}
+
 #[cfg(test)]
 pub const WHAT: &str = "savrion windows-x64";
 
@@ -42,20 +59,19 @@ pub const PLATFORMS: [(&str, &str); 6] = [
     ("linux-x64-deb", ".deb"),
 ];
 
-/// None: it isn't signed by one of these keys, or it isn't a release for this platform. `signed(key, message, signature)`.
+/// None: it isn't signed by one of these keys, that key may not sign this version anymore, or it isn't a release for this
+/// platform. `signed(key, message, signature)`.
 pub fn read(
     text: &[u8],
     platform: &str,
-    keys: &[String],
+    keys: &[Key],
     signed: impl Fn(&str, &[u8], &str) -> bool,
 ) -> Option<Release> {
     let end = text.iter().position(|b| *b == b'\n')?;
     let signature = std::str::from_utf8(&text[..end]).ok()?.trim();
     let rest = &text[end + 1..];
     // Nothing of it is read before this.
-    if !keys.iter().any(|k| signed(k, rest, signature)) {
-        return None;
-    }
+    let key = keys.iter().find(|k| signed(&k.public, rest, signature))?;
     let r: Release = serde_json::from_slice(rest).ok()?;
     let name = r
         .file
@@ -63,7 +79,7 @@ pub fn read(
         .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.');
     let ending = PLATFORMS.iter().find(|(p, _)| *p == platform)?.1;
     let good = r.what.strip_prefix("savrion ") == Some(platform)
-        && version(&r.version).is_some()
+        && version(&r.version).is_some_and(|v| key.last.is_none_or(|last| v <= last))
         && name
         && r.file.ends_with(ending)
         && r.file.len() > ending.len()
@@ -99,7 +115,7 @@ mod tests {
 
     #[test]
     fn only_a_signed_list_for_this_program_counts() {
-        let keys = ["key".to_owned()];
+        let keys = [Key::new("key")];
         let all = |json: &str| format!("sig\n{json}");
         let yes = |k: &str, m: &[u8], s: &str| k == "key" && s == "sig" && m.starts_with(b"{");
         let w = "windows-x64";
@@ -141,7 +157,7 @@ mod tests {
 
     #[test]
     fn each_system_takes_only_its_own_list_and_file() {
-        let keys = ["key".to_owned()];
+        let keys = [Key::new("key")];
         let yes = |_: &str, _: &[u8], s: &str| s == "sig";
         let list = |platform: &str, file: &str| {
             format!(

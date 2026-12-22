@@ -119,7 +119,7 @@ pub fn send(to: &mut impl Write, list: &[u8], deb: &mut impl Read) -> io::Result
 pub fn receive(
     from: &mut impl Read,
     folder: &Path,
-    keys: &[String],
+    keys: &[release::Key],
     mine: release::Version,
 ) -> io::Result<PathBuf> {
     let mut long = [0; 4];
@@ -160,7 +160,7 @@ pub fn receive(
 
 /// The part that runs as root, started by pkexec. Returns the exit code, never one of pkexec's own (126, 127).
 #[cfg(unix)]
-pub fn install_as_root(keys: &[String], mine: release::Version) -> i32 {
+pub fn install_as_root(keys: &[release::Key], mine: release::Version) -> i32 {
     use std::os::unix::fs::DirBuilderExt;
     use std::process::Stdio;
     // SAFETY: a plain call without pointers.
@@ -288,7 +288,7 @@ mod tests {
     }
 
     /// A list for these bytes, signed with a key made for this test, and that key.
-    fn signed_list(version: &str, platform: &str, bytes: &[u8]) -> (Vec<String>, Vec<u8>) {
+    fn signed_list(version: &str, platform: &str, bytes: &[u8]) -> (Vec<release::Key>, Vec<u8>) {
         use p256::ecdsa::{Signature, signature::Signer};
         let (key, public) = super::super::portable::tests::test_key();
         let mut sum = here::Sum::new().unwrap();
@@ -300,7 +300,7 @@ mod tests {
         );
         let signature: Signature = key.sign(json.as_bytes());
         let list = format!("{}\n{json}", here::hex(&signature.to_bytes()));
-        (vec![public], list.into_bytes())
+        (vec![release::Key::new(public)], list.into_bytes())
     }
 
     const DEB: &[u8] = b"!<arch>\ndebian-binary and the rest";
@@ -330,7 +330,7 @@ mod tests {
     #[test]
     fn root_refuses_everything_that_was_not_signed() {
         let (keys, list) = signed_list("0.2.0", PLATFORM, DEB);
-        let refused = |came: &[u8], keys: &[String], mine| {
+        let refused = |came: &[u8], keys: &[release::Key], mine| {
             let d = tempfile::tempdir().unwrap();
             receive(&mut &came[..], d.path(), keys, mine).is_err()
         };
@@ -347,7 +347,7 @@ mod tests {
             "changed list"
         );
         assert!(
-            refused(&sent(&list, DEB), &["00".repeat(64)], MINE),
+            refused(&sent(&list, DEB), &[release::Key::new("00".repeat(64))], MINE),
             "another key"
         );
         assert!(refused(&sent(&list, DEB), &[], MINE), "no key");
