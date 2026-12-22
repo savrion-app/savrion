@@ -92,6 +92,8 @@ export async function listener() {
 }
 /// The shop with these files in it, as the folder of a chat that is open.
 export async function chat(t, files = {}, { say = 'say: Ready.', until = /Ready\./ } = {}) {
+  // The files stand beside the chat only in a wide window, and the screen of a Windows runner can be small.
+  if (windows && (await t.run('innerWidth')) < 1200) await t.main.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 0, mobile: false })
   const dir = shop(join(t.top, 'shop')); for (const [name, data] of Object.entries(files)) writeFileSync(join(dir, name), data)
   await t.folder(dir, 'shop'); await t.say(say); await answered(t, until, 1); return dir
 }
