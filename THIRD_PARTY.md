@@ -542,12 +542,21 @@ The list covers the default Rust features and the interface lockfile. The option
 
 ### Interface
 
-**In the Windows app: 14**
+**In the Windows app: 26**
 
 | Package | Licence |
 | --- | --- |
+| [@codemirror/commands](https://www.npmjs.com/package/@codemirror/commands) 6.11.2 | MIT |
+| [@codemirror/language](https://www.npmjs.com/package/@codemirror/language) 6.13.1 | MIT |
+| [@codemirror/state](https://www.npmjs.com/package/@codemirror/state) 6.7.6 | MIT |
+| [@codemirror/streamparser](https://www.npmjs.com/package/@codemirror/streamparser) 6.0.0 | MIT |
+| [@codemirror/view](https://www.npmjs.com/package/@codemirror/view) 6.44.3 | MIT |
 | [@fontsource-variable/geist](https://www.npmjs.com/package/@fontsource-variable/geist) 5.3.1 | OFL-1.1 |
 | [@fontsource-variable/geist-mono](https://www.npmjs.com/package/@fontsource-variable/geist-mono) 5.3.1 | OFL-1.1 |
+| [@lezer/common](https://www.npmjs.com/package/@lezer/common) 1.5.7 | MIT |
+| [@lezer/highlight](https://www.npmjs.com/package/@lezer/highlight) 1.2.5 | MIT |
+| [@lezer/lr](https://www.npmjs.com/package/@lezer/lr) 1.4.14 | MIT |
+| [@marijn/find-cluster-break](https://www.npmjs.com/package/@marijn/find-cluster-break) 1.0.4 | MIT |
 | [@tauri-apps/api](https://www.npmjs.com/package/@tauri-apps/api) 2.13.0 | Apache-2.0 OR MIT |
 | [@xterm/addon-fit](https://www.npmjs.com/package/@xterm/addon-fit) 0.11.0 | MIT |
 | [@xterm/addon-search](https://www.npmjs.com/package/@xterm/addon-search) 0.16.0 | MIT |
@@ -555,11 +564,14 @@ The list covers the default Rust features and the interface lockfile. The option
 | [@xterm/addon-web-links](https://www.npmjs.com/package/@xterm/addon-web-links) 0.12.0 | MIT |
 | [@xterm/addon-webgl](https://www.npmjs.com/package/@xterm/addon-webgl) 0.19.0 | MIT |
 | [@xterm/xterm](https://www.npmjs.com/package/@xterm/xterm) 6.0.0 | MIT |
+| [crelt](https://www.npmjs.com/package/crelt) 1.0.7 | MIT |
 | [marked](https://www.npmjs.com/package/marked) 18.4.1 | MIT |
 | [react](https://www.npmjs.com/package/react) 19.3.1 | MIT |
 | [react-dom](https://www.npmjs.com/package/react-dom) 19.3.1 | MIT |
 | [scheduler](https://www.npmjs.com/package/scheduler) 0.28.0 | MIT |
+| [style-mod](https://www.npmjs.com/package/style-mod) 4.1.5 | MIT |
 | [temml](https://www.npmjs.com/package/temml) 0.14.1 | MIT |
+| [w3c-keyname](https://www.npmjs.com/package/w3c-keyname) 2.2.8 | MIT |
 
 **Only for building and testing: 68**
 

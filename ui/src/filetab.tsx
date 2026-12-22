@@ -15,6 +15,7 @@ import { direct, undoWork } from './works'
 import { keyOf } from './theme'
 import { editAt } from './goto'
 import { InFiles } from './searchtext'
+import { draftsIn, loadDrafts, sDrafts } from './drafts'
 import './filetab.css'
 
 /// The Files part of the panel: the folders of the task's copy and, next to it, the file you opened. Only the rows in view are
@@ -55,6 +56,7 @@ function Side({ t, task, files, changes, alone }: { t: Tree; task: Task; files: 
   const box = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), [, again] = useReducer((n: number) => n + 1, 0), [menu, setMenu] = useState<{ x: number; y: number; row: Row } | null>(null), typed = useRef({ s: '', at: 0 }).current, inFiles = useRef<((e: Key) => void) | null>(null)
   const inside = t.inside, q = inside ? '' : t.q.trim(), v = t.sig.v, changed = t.changed && files.length > 0
   const rows = useMemo((): Row[] => q ? findIn(changed ? files.map((f) => ({ path: f.path, low: fold(f.path) })) : t.all ?? [], q).map((p) => ({ path: p, name: base(p), depth: 0, folder: false, open: false, link: false, quiet: false, gone: changes.get(p)?.state === 'removed' })) : changed ? rowsOfChanged(files, t.shut) : rowsOf(t), [q, v, changed, files])
+  const unsaved = new Set(draftsIn(task.id).map((d) => d.path)); const elsewhere = [...unsaved].filter((x) => x !== tabs.file.get(task.id)?.path).sort(); useSignal(sDrafts); useEffect(() => { void loadDrafts() }, [])
   const around = useMemo(() => { const s = new Set<string>(); for (const f of files) for (let d = up(f.path); d; d = up(d)) s.add(d); return s }, [files])
   const place = useMemo(() => new Map(rows.map((r, i) => [r.path, i])), [rows])
   const k = ROW * scale(), at = t.at === null ? -1 : place.get(t.at) ?? -1, now = writingOf(task)
@@ -151,6 +153,7 @@ function Side({ t, task, files, changes, alone }: { t: Tree; task: Task; files: 
       onContextMenu={(e) => { e.preventDefault(); if (!t.picked.has(r.path)) pick(i); setMenu({ x: e.clientX, y: e.clientY, row: r }) }}>
       <Icon n={r.folder ? 'chevron-right' : r.link ? 'arrow-right' : fileIcon(r.name)} z={16} className={r.folder ? 'tw' : undefined} />
       <span className="tr-n">{shownName(r.name)}{q && <small>{shownName(dir(r.path))}</small>}</span>
+      {unsaved.has(r.path) && <small>not saved</small>}
       {isNow(now, r.path) ? <Mark s="work" z={12} /> : f ? (f.added || f.removed ? <Pm a={f.added} d={f.removed} /> : <small>{f.state === 'added' ? 'new' : f.state === 'removed' ? 'deleted' : f.state}</small>) : has && !r.open ? <i className="tr-c" role="img" aria-label="has changes" /> : null}
     </div>
   }
@@ -162,6 +165,7 @@ function Side({ t, task, files, changes, alone }: { t: Tree; task: Task; files: 
     {(t.q || inside) && <div className="seg" role="radiogroup" aria-label="Where to look">{([[false, 'Names', keyOf('files')], [true, 'Text in files', keyOf('text')]] as const).map(([c, s, k]) => <button key={s} type="button" role="radio" aria-checked={inside === c} title={k ? `${s}, ${k}` : s} onClick={() => { look(c); input.current!.focus() }}>{s}</button>)}</div>}
     {inside ? <InFiles t={t} keys={inFiles} /> : <>
     {!t.q && files.length > 0 && <div className="seg" role="radiogroup" aria-label="Which files">{([[true, `${files.length.toLocaleString('en')} changed`], [false, `All${all}`]] as const).map(([c, s]) => <button key={String(c)} type="button" role="radio" aria-checked={changed === c} onClick={() => { t.changed = c; t.sig.fire() }}>{s}</button>)}</div>}
+    {!q && elsewhere.length > 0 && <button type="button" className="ft-u" onClick={() => showFile(task.id, elsewhere[0])}><i className="tr-c" />{elsewhere.length === 1 ? `${shownName(base(elsewhere[0]))} isn’t saved yet` : `${elsewhere.length} files aren’t saved yet`}</button>}
     <div ref={box} id="ft-rows" className="ft-r scroll bare" tabIndex={0} role={q ? 'listbox' : 'tree'} aria-label={q ? 'Found files' : 'Files of this task'} aria-multiselectable={!q || undefined} aria-activedescendant={at >= 0 ? `tr${at}` : undefined} onKeyDown={key} onScroll={() => { note(); if (range()) again() }} onFocus={(e) => { if (at < 0 && rows.length && e.target.matches(':focus-visible')) pick(next(0, 1)) }}>
       <Over><div style={{ height: rows.length * k, position: 'relative' }}>{rows.slice(win.a, win.b).map((r, n) => draw(r, win.a + n))}</div></Over>
       {q && !rows.length && <p className="ft-none" role="status">{t.reading ? <><Mark s="work" z={12} />Looking</> : `No file is called “${shown(q)}”`}</p>}

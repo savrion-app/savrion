@@ -16,6 +16,7 @@ mod branch;
 mod bring;
 #[cfg(test)]
 mod busy;
+mod by_hand;
 mod calm;
 mod caps;
 mod checks;
@@ -62,6 +63,7 @@ mod stop;
 mod subagents;
 mod task;
 mod terms;
+mod text;
 mod time;
 mod tree;
 mod turns;

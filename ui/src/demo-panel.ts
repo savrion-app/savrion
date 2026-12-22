@@ -107,7 +107,7 @@ create index lessons_by_coach on lessons (coach, starts);
 `
 
 export function panelDemo({ on, world, send, files, path }: Needs) {
-  const extra = new Map<string, string[]>(), gone = new Map<string, Set<string>>(), watched = new Map<string, string>()
+  const own = new Map<string, string>(), extra = new Map<string, string[]>(), gone = new Map<string, Set<string>>(), watched = new Map<string, string>()
   const all = (t: Task) => {
     const ch = files(t), l = new Set([...(t.works === 'alone' ? [] : LIST).map((x) => (on('long') ? path(x) : x)), ...ch.filter((f) => f.state !== 'removed').map((f) => f.path), ...(extra.get(t.id) ?? [])])
     for (const f of ch) if (f.state === 'removed') l.delete(f.path); else if (f.from) l.delete(f.from)
@@ -120,12 +120,14 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
     if (on('manyfiles') && folder === 'generated') return many
     const at = folder ? folder + '/' : '', dirs = new Set<string>(), out: TreeEntry[] = []
     if (on('manyfiles') && !folder) dirs.add('generated')
-    for (const p of all(t)) if (p.startsWith(at)) { const rest = p.slice(at.length), i = rest.indexOf('/'); if (i > 0) dirs.add(rest.slice(0, i)); else out.push({ name: rest, folder: false, link: false, ignored: quiet(p), size: 300 + p.length * 97 }) }
+    for (const p of all(t)) if (p.startsWith(at) && p !== at) { const rest = p.slice(at.length), i = rest.indexOf('/'); if (i > 0) dirs.add(rest.slice(0, i)); else out.push({ name: rest, folder: false, link: false, ignored: quiet(p), size: 300 + p.length * 97 }) }
     const order = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
     return [...[...dirs].map((name) => ({ name, folder: true, link: false, ignored: quiet(at + name), size: null })).sort(order), ...out.sort(order)]
   }
   /// What the agent changed so far, in its place between the lines of the recording.
   function text(t: Task, p: string): string {
+    const mine = own.get(`${t.id} ${p}`)
+    if (mine !== undefined) return mine
     const f = files(t).find((x) => x.path === p), base = (/\.md$/i.test(p) ? README : /\.sql$/.test(p) ? SQL : /\.json$/.test(p) ? JSON.stringify({ name: 'tidepool', private: true, type: 'module', scripts: { dev: 'vite', test: 'vitest', lint: 'eslint .' } }, null, 2) + '\n' : /\.svg$/.test(p) ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /></svg>\n' : /gitignore$/.test(p) ? 'node_modules\ndist\n.env\n' : CODE).split('\n')
     if (f) {
       const out = f.state === 'added' ? [] : base; let n = 0
@@ -134,7 +136,9 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
     }
     return base.join('\n')
   }
-  const work = workDemo({ on, send, all, text, quiet })
+  const work = workDemo({ on, send, all, text, quiet,
+    put: (t, p, s) => { gone.get(t.id)?.delete(p); if (!all(t).has(p)) extra.set(t.id, [...(extra.get(t.id) ?? []), p]); if (!p.endsWith('/')) own.set(`${t.id} ${p}`, s); look() },
+    drop: (t, p) => { own.delete(`${t.id} ${p}`); (gone.get(t.id) ?? gone.set(t.id, new Set()).get(t.id)!).add(p); look() } })
   const look = () => { for (const [k, was] of watched) { const [id, folder] = [k.slice(0, k.indexOf(' ')), k.slice(k.indexOf(' ') + 1)], t = world.tasks.find((x) => x.id === id); if (!t) continue; const e = entries(t, folder), now = e === many ? 'many' : JSON.stringify(e); if (now !== was) { watched.set(k, now); send({ is: 'tree', task: id, folder, entries: e }) } } }
 
   // ---------- a pretend shell
@@ -182,7 +186,7 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
 
   const done: Reply = { is: 'done' }, shell = (id: string) => { const s = shells.get(id); if (!s) throw bad('This terminal is gone.'); return s }
   return {
-    look,
+    look, work,
     /// The agent or a command makes or deletes a file that Git doesn't count yet.
     touch: (title: string, p: string, away = false) => { const t = world.tasks.find((x) => x.title.startsWith(title))!; if (away) (gone.get(t.id) ?? gone.set(t.id, new Set()).get(t.id)!).add(p); else extra.set(t.id, [...(extra.get(t.id) ?? []), p]); look() },
     say: (data: string) => { for (const s of shells.values()) say(s, data) },
@@ -192,7 +196,7 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
       switch (r.cmd) {
         case 'task.tree': {
           const { folder } = r.args, e = entries(t!, folder)
-          if (folder && !e.length) throw bad('This folder isn’t there anymore.', folder)
+          if (folder && !e.length && !all(t!).has(folder + '/')) throw bad('This folder isn’t there anymore.', folder)
           watched.set(`${t!.id} ${folder}`, e === many ? 'many' : JSON.stringify(e)); return { is: 'tree', folder, entries: e }
         }
         case 'task.tree.close': for (const k of [...watched.keys()]) { const at = `${t!.id} ${r.args.folder}`; if (k === at || k.startsWith(r.args.folder ? at + '/' : at)) watched.delete(k) } return done

@@ -32,6 +32,8 @@ export class Tree {
   sig = new Signal()
   /// Where you were in each file, and which ones show their source instead of a page.
   seen = new Map<string, { top: number; left: number }>(); source = new Set<string>()
+  /// The files that are open to change.
+  edits = new Set<string>()
   /// Every path of the project, for finding. Null: never read.
   all: Found[] | null = null; reading = false; private readAt = 0
   constructor(public task: Id) {}

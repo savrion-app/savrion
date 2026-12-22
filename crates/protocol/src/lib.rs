@@ -37,6 +37,9 @@ pub use allow::*;
 mod auto;
 pub use auto::*;
 
+mod by_hand;
+pub use by_hand::*;
+
 mod folder;
 pub use folder::*;
 
@@ -756,6 +759,13 @@ pub enum Call {
     #[serde(rename = "task.tree")] TaskTree { task: Id, folder: String },
     /// The window doesn't show this folder anymore, nor any inside it.
     #[serde(rename = "task.tree.close")] TaskTreeClose { task: Id, folder: String },
+    /// A text file, to change it. Unlike `task.read` never through a link. The reply is `TextFile`. An error says why this one
+    /// can't be changed here: it has secrets, isn't text, is read-only, or has signs that a save would lose.
+    #[serde(rename = "task.text")] TaskText { task: Id, path: String },
+    /// Saves a text file in one step: a crash leaves the old one or the new one. `state`: what the window knows is in the file;
+    /// None: it knows that there is no file. The reply is `Written`, or `Differs` when that isn't so anymore, and then nothing
+    /// changed. To save over it all the same, ask again with the state in that reply.
+    #[serde(rename = "task.write")] TaskWrite { task: Id, path: String, text: String, form: TextForm, state: Option<String> },
     /// Looks for text in all files where the task works, without what Git ignores, files that aren't text and files with
     /// secrets. The reply is `Done` at once. What is found comes to this window as `Change::Search` with this `id`, which
     /// the window makes up, and the last one has `end`. A window has one search: a new one ends the last.
@@ -1038,6 +1048,10 @@ pub enum Reply {
     Checks { saved: Option<CheckList>, suggested: CheckList },
     Setup { setup: ProjectSetup },
     Tree { folder: String, entries: Vec<TreeEntry> },
+    TextFile { file: TextFile },
+    Written { state: String },
+    /// Something else changed the file. `now` None: it's gone.
+    Differs { now: Option<TextFile> },
     /// `fresh`: the names are as they are now. Otherwise they are read again at this moment: ask once more a little later.
     Found { hits: Vec<Hit>, fresh: bool },
     Term { term: TermInfo },

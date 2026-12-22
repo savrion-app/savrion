@@ -552,6 +552,7 @@ impl Engine {
                 self.trees.close(&to.window, &task, &folder);
                 to.reply(Ok(Reply::Done));
             }
+            TaskText { .. } | TaskWrite { .. } => crate::by_hand::answer(self, call, to),
             TaskSearch {
                 task,
                 id,
@@ -1513,6 +1514,12 @@ impl Engine {
             },
         );
         Ok(ProjectAction(self.clone(), task.clone()))
+    }
+
+    /// An Undo or something like it changes files of this task now.
+    pub fn files_change(&self, task: &Id) -> bool {
+        let all = lock(&self.project_changes);
+        matches!(all.get(task), Some(Action::Editing))
     }
 
     fn remove_project(&self, id: &Id) -> Result<Reply, Problem> {

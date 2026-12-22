@@ -1,6 +1,6 @@
-//! Searching files as a window does, with the real engine.
+//! Searching and changing files as a window does, with the real engine.
 
-use crate::folder::start_in;
+use crate::folder::{files, start_in};
 use crate::window::*;
 use protocol::*;
 use std::fs;
@@ -27,8 +27,26 @@ async fn search(w: &mut Window, task: &Id, text: &str) -> (Vec<(String, u32)>, S
     (lines, end)
 }
 
+async fn text(w: &mut Window, task: &Id, path: &str) -> TextFile {
+    let (task, path) = (task.clone(), path.into());
+    match w.ask(Call::TaskText { task, path }).await {
+        Ok(Reply::TextFile { file }) => file,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn save(task: &Id, path: &str, text: &str, f: &TextFile) -> Call {
+    Call::TaskWrite {
+        task: task.clone(),
+        path: path.into(),
+        text: text.into(),
+        form: f.form,
+        state: Some(f.state.clone()),
+    }
+}
+
 #[tokio::test]
-async fn text_is_searched_in_the_folder_of_the_user() {
+async fn text_is_searched_and_changed_in_the_folder_of_the_user() {
     let p = Place::new();
     let top = p.project();
     fs::write(top.join(".gitignore"), "dist/\n").unwrap();
@@ -62,4 +80,17 @@ async fn text_is_searched_in_the_folder_of_the_user() {
         word: false,
     };
     assert!(w.ask(nothing).await.is_err());
+
+    // A save, then somebody else, then a save that knows nothing of that.
+    let f = text(&mut w, &task, "new/a.js").await;
+    let saved = w.ask(save(&task, "new/a.js", "mine\n", &f)).await;
+    assert!(matches!(saved, Ok(Reply::Written { .. })), "{saved:?}");
+    fs::write(top.join("new/a.js"), "the agent\n").unwrap();
+    match w.ask(save(&task, "new/a.js", "mine again\n", &f)).await {
+        Ok(Reply::Differs { now: Some(now) }) => assert_eq!(now.text, "the agent\n"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(fs::read(top.join("new/a.js")).unwrap(), b"the agent\n");
+    // What the user does is not the work of the agent.
+    assert!(!files(&mut w, &task).await.contains(&"new/a.js".to_string()));
 }

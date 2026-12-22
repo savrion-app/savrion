@@ -1,5 +1,5 @@
-// Working with files: text in all files. One part:
-// node test/work.mjs stop. With SHOTS=<folder>: pictures, dark and light.
+// Working with files: text in all files, changing one and saving it. One part:
+// node test/work.mjs clash. With SHOTS=<folder>: pictures, dark and light.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -28,9 +28,17 @@ await withEdge(async (p) => {
   const rowOf = (path) => `.tr[data-path=${str(path)}]`
   /// By its whole path. Only the rows in view are there, so it's looked for.
   const row = async (path, o) => { const s = rowOf(path); for (let i = 0; i < 40 && !(await n(s)); i++) { await p.run((y) => { document.querySelector('.ft-r').scrollTop = y }, i * 200); await wait(50) } await click(s, '', o) }
+  /// The Undo of this message: older ones can still be there.
+  const undo = async (t) => { await sees(t); await p.run((t) => [...document.querySelectorAll('.toast')].filter((e) => e.innerText.includes(t)).at(-1).querySelector('.b').click(), t) }
   const inAll = async () => { await p.key('f', { ctrl: true, shift: true }); await until(p, `document.activeElement?.placeholder === 'Find text in all files'`, 'the box for text') }
   const choose = (t) => click('.menu .mi', t)
-  const ctrl = { ctrl: true }
+  const ctrl = { ctrl: true }, DOC = `[...document.querySelectorAll('.ed .cm-line')].map((e) => e.innerText.replace(/\\n$/, '')).join('\\n')`, doc = () => p.run(DOC)
+  const outside = (path, s) => p.run((path, s) => window.savrionDemo.write('Fix double', path, s), path, s)
+  /// Only the lines around the view are drawn, and a moment later.
+  const holds = (t) => until(p, `${DOC}.includes(${str(t)})`, `${t} in the editor`)
+  const inFile = (path) => p.run((path) => window.asked.filter((r) => r.cmd === 'task.write' && r.args.path === path).at(-1)?.args.text, path)
+  const toEnd = async () => { await click('.ed .cm-line'); await p.key('End', ctrl) }
+  const edit = async (path) => { await row(path); await click('.fp .b', 'Change this file'); await until(p, `document.querySelector('.ed .cm-content')`, 'the editor'); await wait(80) }
   const part = async (name, f) => { if (only && only !== name) return; try { await f() } catch (e) { if (process.env.SHOT) writeFileSync(process.env.SHOT, await p.shot()); throw e } assert.deepEqual(p.errors.splice(0), [], name); console.log(`ok  ${name}`) }
 
   await part('search', async () => {
@@ -58,7 +66,51 @@ await withEdge(async (p) => {
     await p.type(' '); await until(p, `window.asked.filter((r) => r.cmd === 'task.search').length === 2`, 'a new search')
   })
 
-  await part('looks', async () => {
-    await open(); await inAll(); await p.type('lesson'); await until(p, `document.querySelectorAll('.sx-l').length > 5`, 'lines'); await wait(150); await shot('search-dark'); await p.media({ 'prefers-color-scheme': 'light' }); await wait(400); await shot('search-light')
+  await part('edit', async () => {
+    await open(); await files(); await row('src'); await edit('README.md')
+    const was = await p.run(() => window.savrionDemo.read('Fix double', 'README.md')); assert.ok(was.length > 500); await toEnd(); await p.type('One more line'); await sees('Not saved', '.fp header'); await sees('not saved', '.ft-r')
+    // Closed, another task, the app closed: the text is still there.
+    await click('.fp .b', 'Close the file'); await not('.fp'); await click('.ft-u', 'README.md isn’t saved yet'); await until(p, `document.querySelector('.ed .cm-content')`, 'the editor by itself'); await toEnd(); await holds('One more line'); await sees('Not saved', '.fp header')
+    await wait(400); await open('&keep', 1440, 900, true); await files(); await sees('not saved', '.ft-r'); await row('README.md'); await until(p, `document.querySelector('.ed .cm-content')`, 'after a new start'); await toEnd(); await holds('One more line')
+    // Back to what is in the file with Ctrl Z, and forward again.
+    await p.key('z', ctrl); await until(p, `!document.querySelector('.fp header').innerText.includes('Not saved')`, 'as in the file'); await until(p, `!${DOC}.includes('One more line')`, 'without the new line'); await p.key('y', ctrl); await sees('Not saved', '.fp header')
+    await p.key('s', ctrl); await sees('Saved', '.fp header'); assert.equal(await inFile('README.md'), was + 'One more line'); await until(p, `!document.querySelector('.ft-r').innerText.includes('not saved')`, 'no mark')
+    // Done asks when there is something to lose.
+    await p.type('x'); await click('.fp .b', 'Done'); await sees('Save your text?', '.dialog'); await click('.dialog .b', 'Don’t save'); await not('.ed'); assert.ok(!(await inFile('README.md')).endsWith('x'))
+    await row('.env'); await sees('holds secrets', '.fp'); assert.equal(await p.run(`!!${find('.fp .b', 'Change this file')}`), false)
+  })
+
+  await part('keys', async () => {
+    await open(); await files(); await row('src'); await row('src/app'); await edit('src/app/planner.ts'); await toEnd()
+    // Tab is room in the way of the file, and the colours follow a comment that is still open.
+    await p.key('Enter'); await p.type('if (a) {'); await p.key('Enter'); await p.key('Tab'); await p.type('go()'); assert.ok((await doc()).endsWith('if (a) {\n  go()'), await doc())
+    await p.key('Home', ctrl); await p.type('/*'); await until(p, `document.querySelectorAll('.ed .cm-line')[1].querySelector('.h-c')`, 'all of it is a comment now'); await p.key('z', ctrl); await until(p, `!document.querySelectorAll('.ed .cm-line')[1].querySelector('.h-c')`, 'and not anymore')
+    await p.key('f', ctrl); await until(p, `document.querySelector('.finder input') === document.activeElement`, 'the find bar'); await p.type('lesson'); await until(p, `CSS.highlights.get('find-on')?.size === 1`, 'found'); await p.key('Escape')
+    // An empty past undoes nothing else in the app.
+    await click('.ed .cm-line'); for (let i = 0; i < 8; i++) await p.key('z', ctrl); assert.ok(!(await text('.fp header')).includes('Not saved'))
+  })
+
+  await part('clash', async () => {
+    await open(); await files(); await edit('README.md'); const was = await doc()
+    // Nothing of yours yet: the new text just comes.
+    await outside('README.md', 'From the agent\n' + was); await p.run(() => dispatchEvent(new Event('focus'))); await until(p, `document.querySelector('.ed .cm-line').innerText.includes('From the agent')`, 'the new text'); assert.equal(await n('.ed-c'), 0)
+    await toEnd(); await p.type('Mine'); await outside('README.md', 'Again\n' + was); await p.key('s', ctrl); await sees('changed while you were writing', '.ed-c'); assert.equal(await p.run(`window.asked.filter((r) => r.cmd === 'task.write').length`), 1)
+    await shot('clash'); await click('.ed-c .b', 'Compare them'); await until(p, `document.querySelector('.ed .dl.add') && document.querySelector('.ed .dl.del')`, 'both'); await sees('Mine', '.ed .fp-s'); await sees('Again', '.ed .fp-s'); await shot('compare'); await click('.ed-c .b', 'Back to my text')
+    // No key saves over it by accident.
+    await p.key('s', ctrl); await wait(100); assert.equal(await p.run(`window.asked.filter((r) => r.cmd === 'task.write').length`), 1)
+    await click('.ed-c .b', 'Keep my text'); await not('.ed-c'); assert.ok((await inFile('README.md')).endsWith('Mine')); await undo('saved over the other one'); await until(p, `document.querySelector('.ed .cm-line').innerText.startsWith('Again')`, 'theirs is back')
+    // The other way: theirs, and Ctrl Z brings yours.
+    await toEnd(); await p.type('Mine again'); await outside('README.md', 'Third\n' + was); await p.run(() => dispatchEvent(new Event('focus'))); await sees('changed while', '.ed-c'); await click('.ed-c .b', 'Take the other'); await until(p, `document.querySelector('.ed .cm-line').innerText.startsWith('Third')`, 'theirs'); await p.key('z', ctrl); await until(p, `document.querySelector('.ed .cm-content').innerText.includes('Mine again')`, 'yours'); await sees('Not saved', '.fp header')
+    // Gone: it can be saved again.
+    await outside('README.md', null); await p.run(() => dispatchEvent(new Event('focus'))); await sees('isn’t there anymore', '.ed-c'); await click('.ed-c .b', 'Save it again'); await not('.ed-c'); assert.ok((await inFile('README.md')).endsWith('Mine again'))
+  })
+
+  await part('narrow', async () => {
+    await p.media({ 'prefers-color-scheme': 'light' }); await open('', 820, 700); await p.key('p', ctrl); await until(p, `document.querySelector('.tr')`, 'the folders'); await edit('README.md'); await toEnd(); await p.type('Line'); await sees('Not saved', '.fp header')
+    assert.ok(await p.run(`document.querySelector('.fp header').scrollWidth <= document.querySelector('.fp header').clientWidth + 1`), 'the header fits'); await shot('narrow-light')
+    // The keys of the app work while you write, also where the file covers the folders.
+    await inAll(); await p.key('Escape'); await sees('README.md isn’t saved yet', '.ft-u')
+    await open(); await files(); await row('src'); await row('src/app'); await edit('src/app/planner.ts'); await toEnd(); await p.key('Enter'); await p.type('// A note of mine'); await wait(100); await shot('edit-light'); await p.media({ 'prefers-color-scheme': 'dark' }); await wait(250); await shot('edit-dark')
+    await inAll(); await p.type('lesson'); await until(p, `document.querySelectorAll('.sx-l').length > 5`, 'lines'); await wait(150); await shot('search-dark'); await p.media({ 'prefers-color-scheme': 'light' }); await wait(400); await shot('search-light')
   })
 })
