@@ -73,9 +73,7 @@ pub async fn voices(line: &Line) -> Result<Vec<Voice>, Trouble> {
 
 pub async fn speak(line: &Line, text: &str, voice: &str) -> Result<Spoken, Trouble> {
     if !is_voice(voice) {
-        return Err(Trouble::Here(
-            "Choose a voice in Settings, Connections first.".into(),
-        ));
+        return Err(Trouble::Here("Choose a voice under Plugins first.".into()));
     }
     let long = text.chars().count();
     if long > LONGEST {

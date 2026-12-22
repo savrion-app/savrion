@@ -65,8 +65,8 @@ const away = (v: View) => {
 /// While a first message is being sent, New task gives an empty box, and that message no longer takes you to its chat. See start.tsx.
 export const another: { f?: () => void } = {}
 export function go(v: View) {
-  // Plugins was a page of the settings. It's a screen of its own now, next to the sidebar with your work.
-  if (v.at === 'settings' && v.page === 'plugins') v = { at: 'plugins' }
+  // Plugins and Connections were pages of the settings. Together they're a screen of their own now, next to the sidebar with your work.
+  if (v.at === 'settings' && (v.page === 'plugins' || v.page === 'connections')) v = { at: 'plugins' }
   if (v.at === 'new' && another.f) { asked++; another.f() }
   if (same(v, view())) return stay()
   if (away(v)) return

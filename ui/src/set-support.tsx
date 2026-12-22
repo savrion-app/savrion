@@ -6,7 +6,7 @@ import { shell, useWorld } from './store'
 import { say } from './ui'
 import './set-support.css'
 
-/// Settings, Support: where to get help, what this copy is, and how to help.
+/// Settings, the page with help: where to get help, what this copy is, and a star for who wants to help.
 /// Every link goes to the project on GitHub, in your own browser. Nothing here asks for money.
 
 const hub = (path = '') => `https://github.com/${repo}${path}`

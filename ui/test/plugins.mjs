@@ -121,7 +121,7 @@ await withEdge(async (p) => {
 
   await box('plugbad&manyplugs'); await plugins(); await sees(/wrong at line 14/); await named('.pl-more', '55 more skills'); await until(p, `document.querySelectorAll('.pl-screen .pl').length > 60 && document.querySelector('[role=tab][aria-selected=true]')?.innerText.startsWith('Skills')`, 'all of them'); await snap('many')
   await box('plugfail'); await plugins(); await sees(/can’t be read now/); await named('.pl-none .b', 'Try again'); await until(p, `document.querySelector('.pl-screen .pl')`, 'the list')
-  await box('noplugs'); await plugins(); await sees(/Give your agents more to work with/); assert.match(await text('.pl-empty'), /Skills[\s\S]*MCP servers[\s\S]*Plugins/); await snap('empty')
+  await box('noplugs'); await plugins(); await sees(/Give your agents more to work with/); assert.match(await text('.pl-empty'), /Skills[\s\S]*Apps[\s\S]*Plugins/); await snap('empty')
   await sees(/Recommended[\s\S]*Most used/)
   console.log('ok many of them, a broken file, a list that can’t be read, and none')
 

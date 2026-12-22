@@ -27,7 +27,7 @@ async function pretend() {
   services = { ...first, pictures: () => heard.filter((h) => h.path.includes('/images/')), stop: () => child.kill() }; return { SAVRION_FAKE_SERVICES: String(first.port) }
 }
 const holds = (dir, word) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => { const p = join(dir, e.name); if (e.isDirectory()) return e.name === 'webview' ? [] : holds(p, word); try { return readFileSync(p).includes(word) ? [p] : [] } catch { return [] } })
-const connections = async (t) => { await t.click('.side-b .nav', 'Settings'); await t.click('.side-l .nav', 'Connections'); await t.until(`!!document.querySelector('[data-service="openai"]')`, 'the services', 20_000) }
+const connections = async (t) => { await t.click('.side-plugins'); await t.until(`!!document.querySelector('[data-service="openai"]')`, 'the services', 20_000) }
 
 export default [
   ['a question on the side', async (t) => {
@@ -53,19 +53,19 @@ export default [
     try {
       assert.equal(store(name, 'has'), false, 'no key yet')
       // The key goes from the page to the store of the system, and nowhere else.
-      await connections(t); await t.click('[data-service="openai"] .b', 'Add OpenAI'); await t.click('.cn-k input[type=password]'); await t.main.type(services.key); await t.key('Enter')
+      await connections(t); await t.click('.sv[data-service="openai"] .b', 'Add OpenAI'); await t.click('.cn-k input[type=password]'); await t.main.type(services.key); await t.key('Enter')
       await sees(t, 'Ready', '[data-service="openai"]', 30_000); assert.equal(store(name, 'has'), true, 'it stands in the store of the system')
       assert.equal(await t.run((k) => document.documentElement.outerHTML.includes(k) || JSON.stringify({ ...localStorage, ...sessionStorage }).includes(k), services.key), false, 'the page keeps it nowhere'); assert.deepEqual(holds(t.data, services.key), [], 'nor does a file of Savrion')
       // Under Ask me: first the question with what it costs, and before the yes the service hears nothing.
-      await t.key('Escape'); await t.until(`!!${t.find('.start textarea')}`, 'the start screen'); await t.mode('Ask me'); await t.say('make: {"prompt":"a fox"}'); await t.until(card('Make this?'), 'the question', 40_000)
+      await t.click('.side .nav', 'New task'); await t.until(`!!${t.find('.start textarea')}`, 'the start screen'); await t.mode('Ask me'); await t.say('make: {"prompt":"a fox"}'); await t.until(card('Make this?'), 'the question', 40_000)
       await sees(t, 'costs money', 'section.card'); await sleep(1500); assert.equal(services.pictures().length, 0, 'nothing was asked before the yes')
       await t.click('section.card .acts button', 'Allow once'); await t.until(`(() => { const i = document.querySelector('.mk-img img'); return !!i && i.complete && i.naturalWidth > 0 })()`, 'the picture', 40_000)
       assert.equal(services.pictures().length, 1); assert.ok(services.pictures()[0].with_key, 'with the key'); assert.match(JSON.stringify(services.pictures()[0].body), /a fox/)
       // And after a no it hears nothing at all.
       await t.wait(() => t.events().some((e) => e.type === 'turn.done'), 'the end of the turn', 40_000); await t.say('make: {"prompt":"a boat"}'); await t.until(card('Make this?'), 'the question again', 40_000); await sleep(1000); await t.click('section.card .acts button', 'Decline')
       await t.wait(() => t.events().some((e) => e.type === 'question.answered' && e.data.given[0].answers[0] === 'deny'), 'the no'); await sleep(2000); assert.equal(services.pictures().length, 1, 'a no costs nothing')
-      await connections(t); if (!(await t.run(`!!${t.find('[data-service="openai"] .b', 'Remove')}`))) await t.click('[data-service="openai"] .cn-l')
-      await t.click('[data-service="openai"] .b', 'Remove'); await t.click('[data-service="openai"] .b', 'Remove OpenAI'); await t.wait(() => !store(name, 'has'), 'it is out of the store')
+      await connections(t); if (!(await t.run(`!!document.querySelector('.pl-det')`))) await t.click('.sv[data-service="openai"] .pl-open')
+      await t.click('.pl-end .b', 'Remove'); await t.click('.dialog .b', 'Remove OpenAI'); await t.wait(() => !store(name, 'has'), 'it is out of the store')
     } finally { services?.stop(); if (store(name, 'has')) { store(name, 'remove'); assert.equal(store(name, 'has'), false, 'the made-up key is gone') } }
   }, { seed: pretend, limit: 240 }],
 ]

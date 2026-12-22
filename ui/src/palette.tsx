@@ -226,7 +226,7 @@ function useFiles(q: string, project: Id | undefined, task: Id | null) {
 
 /// Every setting by its name. Read once, when the window is idle after Search's file came, so that neither opening Search nor the
 /// first letter waits for it.
-type SetRow = { page: SetPage; t: string; where: string; words: string }
+type SetRow = { page: SetPage; t: string; where: string; words: string; plug?: string }
 let index: Finder<SetRow> | null = null, reading: Promise<Finder<SetRow>> | null = null
 const readIndex = () => (reading ??= import('./settings').then((m) => { const f = new Finder<SetRow>(); f.list = m.settingsIndex().map((x) => f.entry(x, x.t, `${x.where} ${x.words}`)); return (index = f) }, (e) => { reading = null; throw e }))
 if (typeof requestIdleCallback === 'function') requestIdleCallback(() => void readIndex().catch(() => {}), { timeout: 5000 })
@@ -290,7 +290,7 @@ function Window({ close }: { close: () => void }) {
     return mine ? { key: 'file ' + path, lead, name, sub, go: 'Open', do: () => { openTab('files'); showFile(mine.id, path) }, alt: { t: 'Open in editor', do: () => void shell()?.openEditor({ task: mine.id, path }).catch((e: Problem) => say(e?.text ?? 'Couldn’t open the file', { bad: true })) } }
       : { key: ':put file ' + path, lead, name, sub, go: 'Ask about it', do: put(`@${path} `) }
   }
-  const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={16} />, name: x.t, sub: x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go({ at: 'settings', page: x.page }) })
+  const setting = (x: SetRow): Hit => ({ key: `set ${x.page} ${x.t}`, lead: <Icon n="settings" z={16} />, name: x.t, sub: x.where === 'Plugins' ? x.t === 'Plugins' ? undefined : 'Plugins' : x.where === x.t ? 'Settings' : `Settings, ${x.where}`, go: 'Open', do: () => go(x.plug ? { at: 'plugins', item: x.plug } : { at: 'settings', page: x.page }) })
   const start: Hit = { key: ':start', lead: <Icon n="square-pen" z={16} />, name: `Start a task about ${q}`, go: 'Start a task', do: put(q) }
 
   const line = (s: SaidLine): Hit[] => {

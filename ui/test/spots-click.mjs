@@ -15,7 +15,7 @@ await withEdge(async (p) => {
   const where = async () => { await press('.where .pick'); await until(p, `document.querySelector('.menu.works')`, 'the menu') }
   const named = async (s, t) => { await until(p, `[...document.querySelectorAll(${JSON.stringify(s)})].some((b) => b.innerText.trim().startsWith(${JSON.stringify(t)}))`, t); await p.run((s, t) => [...document.querySelectorAll(s)].find((b) => b.innerText.trim().startsWith(t)).click(), s, t); await wait(150) }
   const box = async (q) => { await p.open(`?full&still&${q}`); await until(p, `document.querySelector('.start .box textarea')`, 'the new task box') }
-  const settings = async () => { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await named('.side-l .nav', 'Computers'); await wait(250) }
+  const settings = async () => { await p.run(() => [...document.querySelectorAll('.side-b .nav')].at(-1).click()); await named('.side-l .nav', 'Agents and models'); await until(p, `document.querySelector('[data-into=computers]')`, 'Other computers'); await p.run(() => document.querySelector('[data-into=computers]').click()); await wait(250) }
   const did = (t) => console.log('ok', t)
   const item = '.menu [role^=menuitem]'
   await p.size(1440, 900)

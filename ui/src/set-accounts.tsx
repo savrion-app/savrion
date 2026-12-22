@@ -20,8 +20,8 @@ const full = (a: AgentInfo) => (a.kind === 'claude' ? 'Claude Code' : agentName(
 const listed = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`)
 /// What the agent finds when it works with this account.
 function hasWords(a: AgentInfo, x: Account) {
-  const h = x.has, rules = `your rules in ${a.kind === 'claude' ? 'CLAUDE.md' : 'AGENTS.md'}`, l = [h.skills && count(h.skills, 'skill'), h.plugins && count(h.plugins, 'plugin'), h.servers && count(h.servers, 'tool server'), h.rules && rules].filter(Boolean) as string[]
-  return l.length ? `With this account ${agentName(a.kind)} has ${listed(l)}.` : `With this account ${agentName(a.kind)} has no skills, plugins, tool servers or rules of yours.`
+  const h = x.has, rules = `your rules in ${a.kind === 'claude' ? 'CLAUDE.md' : 'AGENTS.md'}`, l = [h.skills && count(h.skills, 'skill'), h.plugins && count(h.plugins, 'plugin'), h.servers && count(h.servers, 'app'), h.rules && rules].filter(Boolean) as string[]
+  return l.length ? `With this account ${agentName(a.kind)} has ${listed(l)}.` : `With this account ${agentName(a.kind)} has no skills, plugins, apps or rules of yours.`
 }
 
 function Name({ was, done }: { was: string; done: (name: string | null) => void }) {
@@ -50,7 +50,7 @@ function Row({ a, s }: { a: AgentInfo; s: Seen }) {
       {menu && <Menu className="end" label={`More for ${name}`} close={() => setMenu(false)} items={[{ t: 'Rename', icon: 'pencil', do: () => setNaming(true) }, ...(x ? [{ t: 'What it has', icon: 'layers' as const, do: () => setOpen(!open) }, { t: 'Take it off the list', icon: 'trash' as const, do: () => void remove() }] : [])]} />}</span></div>
     {x && s.signed_in === false && <div className="acc-m"><SignHow a={s} /><div><SignB a={s} h={28} /></div><SignMore a={s} /></div>}
     {x && open && <div className="acc-d"><p>{hasWords(a, x)}</p>
-      <div><span>Use the same skills, plugins, tool servers and rules as {a.usual || 'your usual account'}</span><Switch label={`The same as ${usualName(a)}`} on={x.same} set={(same) => void set({ same })} /></div>
+      <div><span>Use the same skills, plugins, apps and rules as {a.usual || 'your usual account'}</span><Switch label={`The same as ${usualName(a)}`} on={x.same} set={(same) => void set({ same })} /></div>
       {x.same && x.has.lacks.map((t) => <p key={t}>{shownName(t)}</p>)}
       {where.length > 0 && <p>New tasks in {listed(where)} use this account.</p>}
       <p>Its folder: <code>{shownName(x.folder)}</code></p>
@@ -88,8 +88,8 @@ function Add({ a, close }: { a: AgentInfo; close: () => void }) {
   }
   return <form className="agent-add" aria-label={`Add an account for ${full(a)}`} onSubmit={(e) => { e.preventDefault(); void send() }} onKeyDown={(e) => { if (e.key === 'Escape' && !wait) { e.stopPropagation(); close() } }}>
     <label><span>Name</span><input ref={first} type="text" maxLength={40} value={name} autoComplete="off" spellCheck={false} placeholder="Work" onChange={(e) => { setName(e.target.value); setBad('') }} /></label>
-    <p>It gets a folder of its own, and you sign in with {full(a)} itself. Your other account stays as it is. Your skills, plugins, tool servers and rules aren’t in the new one, unless you use the same here:</p>
-    <label className="acc-c"><input type="checkbox" checked={same} onChange={() => setSame(!same)} /><span>Use the same as {a.usual || 'your usual account'}<small>{claude ? 'Skills, commands, subagents, plugins and rules. Tool servers too, except those with a key in their settings.' : 'Skills, rules and tool servers, except servers with a key in their settings. Plugins can’t be shared, so install those in this account too.'} The sign-in is never shared.</small></span></label>
+    <p>It gets a folder of its own, and you sign in with {full(a)} itself. Your other account stays as it is. Your skills, plugins, apps and rules aren’t in the new one, unless you use the same here:</p>
+    <label className="acc-c"><input type="checkbox" checked={same} onChange={() => setSame(!same)} /><span>Use the same as {a.usual || 'your usual account'}<small>{claude ? 'Skills, commands, subagents, plugins and rules. Apps too, except those with a key in their settings.' : 'Skills, rules and apps, except apps with a key in their settings. Plugins can’t be shared, so install those in this account too.'} The sign-in is never shared.</small></span></label>
     <label className="acc-c"><input type="checkbox" checked={own} onChange={() => setOwn(!own)} /><span>This account has a folder already<small>For when you already use {claude ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'}.</small></span></label>
     {own && <label><span>Folder</span><input type="text" className="mono" value={folder} autoComplete="off" spellCheck={false} placeholder={claude ? 'C:\\Users\\you\\.claude-work' : 'C:\\Users\\you\\.codex-work'} onChange={(e) => { setFolder(e.target.value); setBad('') }} /></label>}
     {bad && <p role="alert" className="bad"><Mark s="warn" />{bad}</p>}

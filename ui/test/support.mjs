@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {withEdge,until,wait} from './edge.mjs'
-// Settings, Support: help, and the versions to paste. Nothing about money, nothing opens by itself.
+// Settings, Support: help, the versions to paste, and nothing about money: there is no way to give any yet. Nothing opens by itself.
 await withEdge(async p=>{
   await p.size(1440,900)
   await p.open('?full&still&repo')
   await until(p,()=>document.querySelector('.side-b .nav'),'home')
   await p.run(()=>[...document.querySelectorAll('.side-b .nav')].at(-1).click())
   await until(p,()=>document.querySelector('.set-in'),'settings')
-  const rows=await p.run(()=>[...document.querySelectorAll('.side-l .nav')].map(e=>e.innerText.trim()))
-  assert.ok(rows.includes('Support'),'Support in Settings')
-  await p.run(()=>[...document.querySelectorAll('.side-l .nav')].find(e=>e.innerText.trim()==='Support').click())
+  await p.run(()=>[...document.querySelectorAll('.side-l .nav')].find(e=>e.innerText.trim()==='General').click())
+  await until(p,()=>document.querySelector('[data-into=support]'),'Help and support on General')
+  await p.run(()=>document.querySelector('[data-into=support]').click())
   await until(p,()=>document.querySelector('.support-page .sup-copy dd'),'Support opens')
   for(const [scheme,w,h] of [['dark',1440,900],['light',1440,900],['dark',900,820],['dark',420,760]]){
     await p.media({'prefers-color-scheme':scheme})
@@ -21,7 +21,7 @@ await withEdge(async p=>{
     await wait(350)
     const result=await p.run(()=>{const e=document.querySelector('.support-page'); return [e.innerText,e.scrollWidth-e.clientWidth,window.opened??[]]})
     assert.match(result[0],/free and open source/i)
-    assert.doesNotMatch(result[0],/donat|sponsor|money|pay\b|\$\d/i,'nothing about money')
+    assert.doesNotMatch(result[0],/donat|sponsor|money|coming|\$\d/i,'nothing about what doesn’t exist')
     for(const t of ['Report a problem','Ask a question','Read the guide','What’s new','This copy','Star Savrion on GitHub']) assert.ok(result[0].includes(t),t)
     assert.ok(result[1]<=1,`no overflow at ${scheme} ${w}, exceeded by ${result[1]}px`)
     assert.deepEqual(result[2],[])

@@ -31,7 +31,7 @@ export const moreItems = (): MenuItem[] => [
   ...(shelf().length ? [{ t: 'Later', icon: 'clock', do: () => laterBox.open([]) } as const] : []),
   null,
   { t: 'Usage', icon: 'gauge', do: () => go({ at: 'settings', page: 'usage' }) },
-  { t: 'Resources', icon: 'monitor', do: () => go({ at: 'settings', page: 'resources' }) },
+  { t: 'Storage and memory', icon: 'monitor', do: () => go({ at: 'settings', page: 'resources' }) },
   { t: 'Shortcuts', icon: 'keyboard', r: keyOf('keys'), do: () => go({ at: 'settings', page: 'keys' }) },
 ]
 
