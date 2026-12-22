@@ -12,6 +12,8 @@ use tauri::Url;
 const FILES: &str = ".files.localhost";
 /// What a video gets at once. It asks for the rest itself.
 pub const PIECE: u64 = 4 << 20;
+/// More than this is only given in parts: as a whole it would all be in memory, and a page can ask for it again and again.
+pub const WHOLE: u64 = 64 << 20;
 
 /// On this computer: the only pages that may fill the tab. The name counts, never what it looks up to, because any site
 /// can let its name lead here.
@@ -103,7 +105,15 @@ fn read(top: &Path, base: &str, path: &str, range: Option<&str>) -> Option<Answe
             bytes,
         });
     }
-    file.read_to_end(&mut bytes).ok()?;
+    if all > WHOLE {
+        return Some(Answer {
+            status: 413,
+            headers: "Content-Type: text/plain; charset=utf-8\r\nAccept-Ranges: bytes".into(),
+            bytes: b"This file is too large to give as a whole.".to_vec(),
+        });
+    }
+    // It can grow while it's read.
+    file.take(WHOLE).read_to_end(&mut bytes).ok()?;
     Some(Answer {
         status: 200,
         headers: same,
@@ -288,6 +298,29 @@ mod tests {
             fs::write(top.join(name), text).unwrap();
         }
         dir
+    }
+
+    #[test]
+    fn a_very_large_file_only_comes_in_parts() {
+        let dir = site();
+        // Nothing is written: the disk only notes how long it is.
+        let set = |name: &str, long| {
+            let file = File::create(dir.path().join(name)).unwrap();
+            file.set_len(long).unwrap();
+        };
+        set("large.wasm", WHOLE + 1);
+        set("fits.wasm", WHOLE);
+        let get = |path: &str, range| answer(dir.path(), "", path, range);
+        let a = get("/large.wasm", None);
+        assert_eq!((a.status, a.bytes.len() < 100), (413, true));
+        // A range that can't be read, or that begins behind the end, asks for the whole file.
+        for range in ["bytes=-5", "bytes=99999999999-", "lines=1-2"] {
+            assert_eq!(get("/large.wasm", Some(range)).status, 413, "{range}");
+        }
+        let a = get("/large.wasm", Some("bytes=0-"));
+        assert_eq!((a.status, a.bytes.len() as u64), (206, PIECE));
+        let a = get("/fits.wasm", None);
+        assert_eq!((a.status, a.bytes.len() as u64), (200, WHOLE));
     }
 
     #[test]

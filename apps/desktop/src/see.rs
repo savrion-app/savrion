@@ -8,7 +8,7 @@
 //! refuses a command without one; with one it would count as our own page, because these addresses are ours. And its rules let it ask
 //! nothing of the address for commands.
 
-use crate::browser::site::{self, PIECE};
+use crate::browser::site::{self, PIECE, WHOLE};
 use crate::{files, link, place};
 use protocol::{Problem, ProblemKind};
 use std::collections::VecDeque;
@@ -30,8 +30,6 @@ const RUN: &str = "http://run.localhost";
 /// A PDF goes to its frame as a whole.
 const LARGEST: u64 = 150 << 20;
 const LARGEST_PAGE: u64 = 20 << 20;
-/// What a player that doesn't ask for parts gets at once.
-const WHOLE: u64 = 64 << 20;
 
 /// A web page that may be shown, with what the user allowed it. The address holds a word that nobody can guess, so a page that
 /// goes to another address in its frame can't give itself more.
