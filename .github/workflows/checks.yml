@@ -51,8 +51,6 @@ jobs:
             ~/.cargo/registry/cache
             target
           key: rust-v2-${{ matrix.os }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
-      - name: Format
-        run: cargo fmt --all --check
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -74,6 +72,9 @@ jobs:
       - name: The types for the interface are up to date
         if: ${{ !cancelled() && steps.pretend.outcome == 'success' }}
         run: git ls-files --error-unmatch ui/src/protocol.ts && git diff --exit-code -- ui/src/protocol.ts
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: cargo fmt --all --check
 
   interface:
     name: Interface on ${{ matrix.os }}
