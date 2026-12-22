@@ -1,12 +1,12 @@
 import { type KeyboardEvent as Key, type ReactElement, type ReactNode, type Ref, useState } from 'react'
 import type { Picture } from './colour'
 import type { IconName } from './kit/icons'
-import { B, Icon, Menu } from './kit/kit'
+import { B, Icon, lineOf, Menu } from './kit/kit'
 import { change, type Settings as Chosen, settings, useSettings } from './theme'
 
 /// What every page of the settings is made of.
 
-export const PaletteIcon = () => <svg aria-hidden className="i" width="16rem" height="16rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" /><circle cx="13.5" cy="6.5" r=".5" /><circle cx="17.5" cy="10.5" r=".5" /><circle cx="6.5" cy="12.5" r=".5" /><circle cx="8.5" cy="7.5" r=".5" /></svg>
+export const PaletteIcon = () => <svg aria-hidden className="i" width="18rem" height="18rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={lineOf(18)} strokeLinecap="round" strokeLinejoin="round"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" /><circle cx="13.5" cy="6.5" r=".5" /><circle cx="17.5" cy="10.5" r=".5" /><circle cx="6.5" cy="12.5" r=".5" /><circle cx="8.5" cy="7.5" r=".5" /></svg>
 
 /// The arrows move through a group of choices, and what you land on is chosen.
 export const roam = (e: Key<HTMLElement>) => {

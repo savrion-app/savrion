@@ -17,7 +17,7 @@
 .pl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 6px }
 .pl-find { flex: 1 1 280rem; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 38rem; padding: 0 6px 0 13px; border-radius: var(--rd-2); background: var(--r); color: var(--d); cursor: text; transition: background-color var(--dur-1) }
 .pl-find:focus-within { background: var(--h) }
-.pl-find input { flex: 1; min-width: 0; min-height: 28px; font-size: var(--fs-3); color: var(--t) } .pl-find input::placeholder { color: var(--d) } .pl-find.full > .i { color: var(--s) }
+.pl-find input { flex: 1; min-width: 0; min-height: 28px; font-size: var(--fs-3); color: var(--t) } .pl-find input::placeholder { color: var(--d) } .pl-find.full > .i { color: var(--ic) }
 .pl-find kbd { flex: none; min-width: 20rem; padding: 1px 6px; margin-right: var(--sp-1); border-radius: var(--rd-1); background: var(--f); font: var(--fw-2) var(--fs-1)/var(--lh-1) var(--mono); color: var(--d); text-align: center }
 .pl-tabs { position: relative; display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: var(--rd-2); background: var(--r); max-width: 100%; overflow-x: auto; scrollbar-width: none }
 .pl-tabs button { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 30rem; padding: 0 11px; border-radius: var(--rd-1); color: var(--s); font-weight: var(--fw-2); white-space: nowrap; transition: color var(--dur-1), background-color var(--dur-2) }

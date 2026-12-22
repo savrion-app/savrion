@@ -4,7 +4,7 @@
 .codebox-h { display: flex; align-items: center; gap: var(--sp-2); min-height: 36rem; padding: 0 5px 0 14px; color: var(--d); font: var(--fw-1) var(--fs-1)/var(--lh-2) var(--sans) }
 .codebox-h .pm { font-size: var(--fs-1); gap: 5px }
 .cb-name { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--s); font: var(--fw-1) var(--fs-1)/var(--lh-2) var(--mono) }
-.cb-name > svg { flex: none; color: var(--d) }
+.cb-name > svg { flex: none; color: var(--s) }
 .cb-name bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; unicode-bidi: isolate }
 .md .codebox-h .path { display: flex; min-width: 0; margin: 0 0 0 -5px; padding: 2px 5px; background: none; color: var(--s); font: inherit; border-radius: var(--rd-1); transition: background-color var(--dur-1), color var(--dur-1) }
 .md .codebox-h .path:hover { background: var(--h); color: var(--t) }

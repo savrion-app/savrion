@@ -121,7 +121,7 @@ const kindsTaught: [PlugKind, 'book-open' | 'plug' | 'package', string][] = [
 ]
 function Empty({ act }: { act: Act }) {
   return <div className="pl-empty">
-    <div className="pl-orb" aria-hidden><Icon n="component" z={26} /></div>
+    <div className="pl-orb" aria-hidden><Icon n="blocks" z={26} /></div>
     <h2>Give your agents more to work with</h2>
     <p>Claude Code and Codex have no skills, MCP servers or plugins on this computer yet. Whatever they get shows up here, with a switch for each.</p>
     <div className="pl-teach">{kindsTaught.map(([k, icon, t]) => <div key={k}><span className="pl-ti"><Icon n={icon} z={18} /></span><b>{m.kindWord[k][1]}</b><p>{t}</p></div>)}</div>
