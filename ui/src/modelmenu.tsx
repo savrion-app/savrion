@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './picker.css'
 import { accountName, asAccount, eachAccount, type PickAccount, type Seen } from './accounts'
 import { tell } from './ask'
@@ -10,7 +10,7 @@ import { icons } from './mode'
 import { brief, ModeList } from './modemenu'
 import { keyOf } from './theme'
 import { GetCodex, SignB } from './signs'
-import { agentName, agentPrefs, effortName, modelOf, settingName, useWorld } from './store'
+import { agentName, agentPrefs, effortName, modelOf, settingName, useSignal, useWorld } from './store'
 import type { AgentInfo, Effort, Model } from './types'
 import { go } from './ui'
 import { planNow, usageTitle, useUsageNow } from './usage'
@@ -45,6 +45,9 @@ const tags = (a: AgentInfo) => [a.acp?.command ? <em key="x" className="pk-tag" 
 const lit = (t: string, f: string): ReactNode => { const i = f ? t.toLowerCase().indexOf(f) : -1; return i < 0 ? t : <>{t.slice(0, i)}<mark className="pk-m">{t.slice(i, i + f.length)}</mark>{t.slice(i + f.length)}</> }
 /// The effort a model gets when you choose it: the one you had if it has that, otherwise High, otherwise its first.
 const effortFor = (m: Model | null, e: Effort | null) => !m ? null : e && m.efforts.includes(e) ? e : m.efforts.includes('high') ? 'high' : (m.efforts[0] ?? null)
+
+const favOf = (a: AgentInfo, m: Model) => `${a.kind}:${m.id}`
+const star = (k: string) => agentPrefs.set({ fav: agentPrefs.fav.includes(k) ? agentPrefs.fav.filter((x) => x !== k) : [...agentPrefs.fav, k] })
 
 /// Above the models of an agent: its logo and name, and how much of its plan is used. Always there, so no model looks like another agent's.
 function Head({ a, name }: { a: Seen; name?: string }) {
@@ -108,6 +111,17 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
     if (setTwo && isTwo(a, m)) setTwo({ agent: value.agent, model: value.model, effort: value.effort })
     set({ agent: a.kind, model: m?.id ?? null, effort: effortFor(m, value.effort) })
   }
+  useSignal(agentPrefs.s)
+  // Your favourites stand on top, also in their own place below. Not while you search, and only what can be chosen here now.
+  const favs = f ? [] : agentPrefs.fav.flatMap((k) => all.flatMap((a) => (isReady(a) ? a.models.filter((m) => favOf(a, m) === k).map((m) => [a, m] as const) : [])))
+  /// One model. With a plus beside it you ask this one too: a second task with the same message.
+  const row = (a: AgentInfo, m: Model | null, lead = false) => {
+    const on = a.kind === value.agent && (m ? m.id === now?.id : !a.models.length), second = isTwo(a, m), name = m?.name ?? (a.acp ? `Set in ${agentName(a.kind)}` : 'Agent decides'), k = m && favOf(a, m), fav = !!k && agentPrefs.fav.includes(k)
+    return <div key={m?.id ?? ''} className="pk-row" role="none"><button type="button" role="option" aria-selected={on} aria-keyshortcuts={[setTwo && !on && '+', k && '*'].filter(Boolean).join(' ') || undefined} aria-description={fav && !lead ? 'Favourite' : undefined} className={cx('model pk-o', on && 'on', second && 'two', lead && 'pk-led')} title={m?.default && a.models.length > 1 ? `${name}, the default` : undefined} onClick={() => pick(a, m)}>
+      {lead && <AgentLogo a={a.kind} z={16} />}<b>{m ? lit(name, f) : name}</b>{lead && <span className="hidden">{agentName(a.kind)}</span>}{second && <em className="pk-tag">Also</em>}{on && <Icon n="check" z={16} />}</button>
+      {setTwo && !on && <button type="button" tabIndex={-1} aria-hidden className={cx('pk-add pk-two', second && 'on')} title={second ? 'Ask only one' : 'Also ask this one, in a second task'} onClick={() => setTwo(second ? null : { agent: a.kind, model: m?.id ?? null, effort: effortFor(m, value.effort) })}><Icon n={second ? 'x' : 'plus'} z={14} /></button>}
+      {k && <button type="button" tabIndex={-1} aria-hidden className={cx('pk-add pk-star', fav && 'on')} title={fav ? 'Not a favourite anymore' : 'Keep on top as a favourite'} onClick={() => star(k)}><Icon n="star" z={14} /></button>}</div>
+  }
   const groups = () => [...(scroller.current?.querySelectorAll<HTMLElement>('.pk-g') ?? [])]
   const options = () => [...(scroller.current?.querySelectorAll<HTMLElement>('[role=option]') ?? [])]
   // As tall as there is room on its side of the box, so it never lies over the box it belongs to.
@@ -167,27 +181,21 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
           {q && <button type="button" className="pk-x" aria-label="Clear the search" onClick={() => { setQ(''); search.current?.focus() }}><Icon n="x" z={14} /></button>}</label>}
         <div ref={scroller} className="pk-list" onScroll={spy} onWheel={() => { jumping.current = 0 }}
           onKeyDown={(e) => {
-            const t = e.target as HTMLElement, add = t.nextElementSibling?.matches('.pk-add') ? t.nextElementSibling as HTMLElement : null
-            // On a model, + asks that one too (the plus beside it is for the mouse).
-            if (add && e.key === '+') { e.preventDefault(); add.click(); return }
+            const t = e.target as HTMLElement, beside = (s: string) => t.matches('[role=option]') ? t.parentElement!.querySelector<HTMLElement>(s) : null, add = e.key === '+' ? beside('.pk-two') : e.key === '*' ? beside('.pk-star') : null
+            // On a model, + asks that one too and * makes it a favourite (the plus and the star beside it are for the mouse).
+            if (add) { e.preventDefault(); add.click(); return }
             if (t.matches('[role=option]') && step(e, t)) return; if (e.key.length !== 1 || e.ctrlKey || e.altKey || e.metaKey || e.key === ' ') return
             // Letters go to the search, or without one back to the message, where you were typing.
             const to = search.current ?? box.current?.closest('.box')?.querySelector('textarea')
             to?.focus(); if (!search.current && to) close() }}>
+          {favs.length > 0 && <div className="pk-fav"><div className="plan-l pk-h"><span aria-hidden className="pk-lg"><Icon n="star" z={14} /></span><span>Favourites</span></div><div role="listbox" aria-label="Favourite models">{favs.map(([a, m]) => <Fragment key={favOf(a, m)}>{row(a, m, true)}</Fragment>)}</div></div>}
           {shown.map((a) => {
             const ms = isReady(a) ? a.models.filter((m) => fits(a, m.name) || agentName(a.kind).toLowerCase().includes(f)) : []
             // Each agent: its head, then a list of only its models, so a reader hears a clean list.
             return <div key={a.kind} className="pk-g" role="group" aria-label={agentName(a.kind)} data-agent={a.kind}>
               {accounts && a.accounts?.length ? <><Head a={a} /><AccountLines a={w.agents.find((x) => x.kind === a.kind)!} p={accounts} fixed={fixed} /></> : <Head a={a} />}
               {!isReady(a) ? <Fix a={a} />
-                : <div role="listbox" aria-label={`${agentName(a.kind)} models`}>{(a.models.length ? ms : [null]).map((m) => {
-                  const on = a.kind === value.agent && (m ? m.id === now?.id : !a.models.length), second = isTwo(a, m), name = m?.name ?? (a.acp ? `Set in ${agentName(a.kind)}` : 'Agent decides')
-                  const row = <button key="o" type="button" role="option" aria-selected={on} aria-keyshortcuts={setTwo && !on ? '+' : undefined} className={cx('model pk-o', on && 'on', second && 'two')} title={m?.default && a.models.length > 1 ? `${name}, the default` : undefined} onClick={() => pick(a, m)}>
-                    <b>{m ? lit(name, f) : name}</b>{second && <em className="pk-tag">Also</em>}{on && <Icon n="check" z={16} />}</button>
-                  // With a plus beside it you ask this one too: a second task with the same message.
-                  return <div key={m?.id ?? ''} className="pk-row" role="none">{row}{setTwo && !on && <button type="button" tabIndex={-1} aria-hidden className={cx('pk-add', second && 'on')}
-                    title={second ? 'Ask only one' : 'Also ask this one, in a second task'} onClick={() => setTwo(second ? null : { agent: a.kind, model: m?.id ?? null, effort: effortFor(m, value.effort) })}><Icon n={second ? 'x' : 'plus'} z={14} /></button>}</div>
-                })}</div>}
+                : <div role="listbox" aria-label={`${agentName(a.kind)} models`}>{(a.models.length ? ms : [null]).map((m) => row(a, m))}</div>}
               {isReady(a) && !a.models.length && !a.acp && <p className="plan-how">It uses the model it’s set to.</p>}
               {isReady(a) && a.acp && !a.acp.asks_first && <p className="plan-how">{late}</p>}
             </div>

@@ -88,4 +88,19 @@ await withEdge(async (p) => {
     await p.key('Escape'); await there('.nav.task'); await digit(2); await until(p, `document.querySelector('.side-l .nav.task.on')?.title === ${str(all[1])}`, 'your own keys')
   })
 
+  await part('favourites', async () => {
+    const menu = async () => { await click('[data-shot=pick]'); await there('.menu.pk .pk-o') }, favs = () => p.run(`[...document.querySelectorAll('.pk-fav .pk-o b')].map((x) => x.innerText)`)
+    await open(); await p.key('n', { ctrl: true }); await there('[data-shot=pick]'); await menu(); assert.deepEqual(await favs(), [])
+    const names = await p.run(`[...document.querySelectorAll('.pk-g .pk-o b')].map((x) => x.innerText)`)
+    await click('.pk-g .pk-star', 1); assert.deepEqual(await favs(), [names[1]]); await click('.pk-g .pk-star', -1); assert.deepEqual(await favs(), [names[1], names.at(-1)])
+    // With the keyboard: * on a model. It stays where it is in its own list.
+    await p.run(`document.querySelectorAll('.pk-g .pk-o')[0].focus()`); await p.key('*'); assert.deepEqual(await favs(), [names[1], names.at(-1), names[0]]); await p.key('*'); assert.equal((await favs()).length, 2)
+    await p.run(`document.querySelector('.pk-list').scrollTop = 0`); await shot('favourites-dark')
+    await click('.pk-fav .pk-o', 1); await until(p, `document.querySelector('[data-shot=pick]').innerText.includes(${str(names.at(-1))})`, 'chosen')
+    // They are still there after a restart. A search looks in all models once, so without the favourites above it.
+    await open('&ownagent&knownagent&keep', [1440, 900], 'dark', true); await p.key('n', { ctrl: true }); await there('[data-shot=pick]'); await menu(); assert.deepEqual(await favs(), [names[1], names.at(-1)]); await there('.pk-s input'); await until(p, `document.activeElement === document.querySelector('.pk-s input')`, 'the focus in the search'); await p.type(names[1].slice(0, 4)); await until(p, `document.querySelector('.menu.pk .pk-g .pk-m') && !document.querySelector('.pk-fav')`, 'no favourites in a search')
+    await open('&keep', [1440, 900], 'light', true); await p.key('n', { ctrl: true }); await there('[data-shot=pick]'); await menu(); assert.deepEqual(await favs(), [names[1], names.at(-1)]); await shot('favourites-light')
+    await click('.pk-fav .pk-star', 0); assert.deepEqual(await favs(), [names.at(-1)])
+  })
+
 })
