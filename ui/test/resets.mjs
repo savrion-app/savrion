@@ -62,7 +62,7 @@ await withEdge(async (p) => {
     await start('resets=2&atonce')
     // The page itself keeps when it began and ended, so a slow computer can't make this miss it.
     await p.run(() => {
-      const seen = window.busy = {}, look = () => { const on = !!document.querySelector('.rs-d [aria-busy]'); if (on) seen.from ??= performance.now(); else if (seen.from) seen.to ??= performance.now() }
+      const seen = window.busy = {}, look = () => { const on = [...document.querySelectorAll('.rs-d [aria-busy]')].some((e) => !e.closest('.leaving')); if (on) seen.from ??= performance.now(); else if (seen.from) seen.to ??= performance.now() }
       new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true })
     })
     await yes(); await asks('Your limits started again')
