@@ -7,6 +7,7 @@ import { checkName } from './row-tools'
 import { StepLine } from './rowview'
 import { shown, shownName, shownText } from './shown'
 import type { Screen } from './shellview'
+import { placed } from './term-place'
 import { agentName, ask, chatOf, hears, keep, shell, Signal, sTerms, terms, useSignal, useWorld, world } from './store'
 import type { CheckList, Id, Problem, Task, TermInfo } from './types'
 import { act, bigPanel, medium, say, scale, tabs, useUi } from './ui'
@@ -30,17 +31,20 @@ const mine = (t: Id) => [...terms.values()].filter((x) => x.task === t).sort((a,
 /// Two with the same name get a number.
 function labels(l: TermInfo[]) { const n = new Map<string, number>(); return new Map(l.map((x) => { const w = names[x.id] ?? x.shell, k = (n.get(w) ?? 0) + 1; n.set(w, k); return [x.id, k > 1 ? `${w} ${k}` : w] })) }
 
-async function openOne(task: Task, o: { split?: boolean; run?: string } = {}) {
+/// `instead`: takes the place of this one, which ended. The others next to it stay.
+type How = { split?: boolean; run?: string; instead?: Id }
+async function openOne(task: Task, o: How = {}) {
   const s = shownOf(task.id), k = scale()
   // About what fits; the real size follows as soon as it's drawn.
   const el = document.querySelector('.sh'), cols = Math.max(20, Math.floor(((el?.clientWidth ?? 560) - 36) / (7.5 * k))), rows = Math.max(5, Math.floor(((el?.clientHeight ?? 600) - 20) / (18 * k)))
   try {
-    const r = await ask({ cmd: 'term.open', args: { task: task.id, cols, rows } })
+    const r = await ask({ cmd: 'term.open', args: { task: task.id, cols, rows, runs: !!o.run } })
     if (r.is !== 'term') return
     const id = r.term.id; fresh.add(id); terms.set(id, r.term); keep.set('termknown', true)
     if (o.run) name(id, o.run.split(/\s+/).slice(0, 3).join(' '))
-    s.panes = o.split ? [...s.panes, id] : [id]; s.on = id; s.agent = false; tabs.focus = 'term'
+    s.panes = placed(s.panes, id, o); s.on = id; s.agent = false; tabs.focus = 'term'
     sTerms.fire(); sShows.fire()
+    if (o.instead && terms.has(o.instead)) shut(o.instead)
     if (o.run) { const l = await load(); l.screenOf(id, task.id, true).type(o.run + '\r') }
   } catch (e) { const p = e as Problem; say(p.text ?? 'The terminal didn’t open', { bad: true }) }
 }
@@ -54,7 +58,7 @@ export default function Term({ task }: { task: Task }) {
   const s = shownOf(task.id), all = mine(task.id), label = labels(all), here = all.map((x) => x.id), [menu, setMenu] = useState(false), [edit, setEdit] = useState<Id | null>(null), [busy, setBusy] = useState(false), who = agentName(task.agent), none = task.works === 'alone' && !task.folder, panel = useRef<HTMLDivElement>(null)
   s.panes = s.panes.filter((x) => here.includes(x)); if (!s.panes.length && here.length) { s.panes = [here.at(-1)!]; s.on = s.panes[0] }
   if (!s.on || !s.panes.includes(s.on)) s.on = s.panes[0] ?? null
-  const open = (o?: { split?: boolean; run?: string }) => { if (busy) return; setBusy(true); void openOne(task, o).finally(() => setBusy(false)) }
+  const open = (o?: How) => { if (busy) return; setBusy(true); void openOne(task, o).finally(() => setBusy(false)) }
   // Once you know what it is, the key and a click on Terminal open one at once.
   // The first Enter after opening the panel belongs to its button, even before paint.
   useLayoutEffect(() => { if (tabs.focus !== 'term') return; if (none) tabs.focus = null; else if (!here.length && !s.agent && !task.deleted) { if (keep.get('termknown', false)) { tabs.focus = null; open() } else { tabs.focus = null; panel.current!.querySelector<HTMLElement>('.sh-none .b')?.focus() } } })
@@ -73,7 +77,7 @@ export default function Term({ task }: { task: Task }) {
     <div className="sh-h"><div className="sh-l" role="tablist" aria-label="Terminals" onKeyDown={arrows}>{here.map(tab)}{agent}</div>
       <span className="add down"><B k="gho" h={26} icon="plus" lab="New terminal" off={none || task.deleted !== null} aria-haspopup="menu" data-opens={menu ? 'on' : undefined} onClick={() => setMenu(!menu)} />{menu && <New task={task} close={() => setMenu(false)} open={open} />}</span>
       {!medium() && <B k="gho" h={26} icon={tabs.big ? 'minimize' : 'maximize'} lab={tabs.big ? 'Back next to the chat' : 'Larger'} onClick={() => bigPanel(!tabs.big)} />}</div>
-    {s.agent ? <Commands task={task} /> : here.length ? <div className="sh">{s.panes.map((id) => <Pane key={id} id={id} task={task} on={id === s.on} several={s.panes.length > 1} split={() => open({ split: true })} again={() => { shut(id); open() }} rename={() => setEdit(id)} />)}</div>
+    {s.agent ? <Commands task={task} /> : here.length ? <div className="sh">{s.panes.map((id) => <Pane key={id} id={id} task={task} on={id === s.on} several={s.panes.length > 1} split={() => open({ split: true })} again={() => open({ instead: id })} rename={() => setEdit(id)} />)}</div>
       : <div className="sh sh-none"><Icon n="square-terminal" z={22} /><h3>{task.works === 'folder' ? 'A terminal in this folder' : task.works === 'alone' ? 'A terminal for this chat' : 'A terminal in this task’s copy'}</h3><p>{none ? 'It opens in the folder of this chat, which is there as soon as the chat makes a file.' : 'Run a command yourself, next to the chat.'} It runs on this computer with everything you may do. {who} can’t see it.</p><B k="pri" h={32} off={busy || none || task.deleted !== null} onClick={() => open()}>Open a terminal</B></div>}
   </div>
 }

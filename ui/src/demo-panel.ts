@@ -202,7 +202,7 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
         }
         case 'term.open': {
           if (on('noshell')) throw bad('Savrion can’t open a terminal.', 'CreateProcess failed: 2')
-          const info: TermInfo = { id: `sh${++n}`, task: t!.id, shell: 'PowerShell', cols: r.args.cols, rows: r.args.rows, alive: true, code: null, began: new Date().toISOString() }
+          const info: TermInfo = { id: `sh${++n}`, task: t!.id, shell: r.args.runs ? 'Command Prompt' : 'PowerShell', cols: r.args.cols, rows: r.args.rows, alive: true, code: null, began: new Date().toISOString() }
           const s: Shell = { info, out: '', at: 0, line: '', run: 0, home: `C:\\Savrion\\copies\\${t!.id}`, old: [], back: 0 }; shells.set(info.id, s); world.terms = [...world.terms, info]
           send({ is: 'term', term: info }); setTimeout(() => prompt(s), 20); return { is: 'term', term: info }
         }

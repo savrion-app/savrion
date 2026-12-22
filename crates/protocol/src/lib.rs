@@ -761,8 +761,10 @@ pub enum Call {
 
     /// A terminal for the user in the task's copy, with the user's own shell (PowerShell, else cmd). It runs without a
     /// sandbox, like checks: only the user types in it, and the agent never sees it. It ends with the task. The reply
-    /// is `Term`; then `term.attach`.
-    #[serde(rename = "term.open")] TermOpen { task: Id, cols: u16, rows: u16 },
+    /// is `Term`; then `term.attach`. `runs`: the window types a command of the project first. On Windows that needs
+    /// Command Prompt, because checks run through it too: PowerShell refuses `npm` on many computers, and its old version
+    /// doesn't know `&&`.
+    #[serde(rename = "term.open")] TermOpen { task: Id, cols: u16, rows: u16, #[serde(default)] runs: bool },
     /// What it showed so far (the last 1 MB), as `TermText`. From then on this window gets `Change::TermOutput`, and says
     /// with `term.ack` how far it has drawn. What it was too late for is skipped: then the next `at` is further.
     #[serde(rename = "term.attach")] TermAttach { term: Id },

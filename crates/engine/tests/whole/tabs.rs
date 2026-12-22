@@ -312,6 +312,7 @@ mod terminals {
             task: task.clone(),
             cols,
             rows,
+            runs: false,
         };
         match w.ask(call).await {
             Ok(Reply::Term { term }) => {
@@ -792,6 +793,32 @@ mod terminals {
         }
     }
 
+    /// A command of the project works like it does in a check, also where the user's own shell is PowerShell.
+    #[tokio::test]
+    async fn a_command_of_the_project_begins_in_command_prompt() {
+        let p = Place::new();
+        let _engine = start(&p, "powershell-plain", "60");
+        let mut w = p.window().await;
+        let (task, _) = ready(&p, &mut w).await;
+        for (runs, shell) in [(false, "PowerShell"), (true, "Command Prompt")] {
+            let call = Call::TermOpen {
+                task: task.clone(),
+                cols: 200,
+                rows: 30,
+                runs,
+            };
+            let Ok(Reply::Term { term }) = w.ask(call).await else {
+                panic!("no terminal")
+            };
+            assert_eq!(term.shell, shell);
+            if runs {
+                attach(&mut w, &term.id).await;
+                type_in(&mut w, &term.id, "echo on^e&& echo tw^o\r").await;
+                see(&mut w, &term.id, "two").await;
+            }
+        }
+    }
+
     /// However a terminal ends, nothing of it goes on.
     #[tokio::test]
     async fn nothing_goes_on_after_the_shell() {
@@ -825,6 +852,7 @@ mod terminals {
             task: task.clone(),
             cols,
             rows,
+            runs: false,
         };
         assert!(w.ask(again).await.is_err(), "a deleted task gets none");
         w.ask(Call::TaskBringBack { task: task.clone() })
