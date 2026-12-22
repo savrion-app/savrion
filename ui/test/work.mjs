@@ -1,4 +1,4 @@
-// Working with files: text in all files, changing one and saving it. One part:
+// Working with files: text in all files, changing one and saving it, and making, renaming, moving and deleting. One part:
 // node test/work.mjs clash. With SHOTS=<folder>: pictures, dark and light.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -12,6 +12,7 @@ await withEdge(async (p) => {
   const find = (s, t = '') => `[...document.querySelectorAll(${str(s)})].find((e) => e.checkVisibility() && (e.ariaLabel || e.innerText || e.title || '').trim().startsWith(${str(t)}))`
   const at = async (s, t) => { await until(p, find(s, t), `${s} ${t ?? ''}`); return p.run(`(() => { const e = ${find(s, t)}; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + Math.min(r.width / 2, 60), r.y + r.height / 2] })()`) }
   const click = async (s, t, { right, mod = 0 } = {}) => { const [x, y] = await at(s, t), button = right ? 'right' : 'left'; await send('mouseMoved', x, y, { button: 'none' }); await send('mousePressed', x, y, { button, clickCount: 1, modifiers: mod }); await send('mouseReleased', x, y, { button, clickCount: 1, modifiers: mod }); await wait(60) }
+  const drag = async (a, b) => { const [x, y] = a, [x2, y2] = b; await send('mouseMoved', x, y, { button: 'none' }); await send('mousePressed', x, y, { button: 'left', clickCount: 1 }); for (let i = 1; i <= 5; i++) await send('mouseMoved', x + (x2 - x) * i / 5, y + (y2 - y) * i / 5, { button: 'left', buttons: 1 }); await wait(60); const into = await p.run(`document.querySelector('.into')?.innerText.trim()`); await send('mouseReleased', x2, y2, { button: 'left', clickCount: 1 }); await wait(80); return into }
   const n = (s) => p.run(`document.querySelectorAll(${str(s)}).length`), text = (s) => p.run(`(document.querySelector(${str(s)})?.innerText ?? '').replace(/\\s+/g, ' ')`)
   const sees = (t, s = 'body') => until(p, `(document.querySelector(${str(s)})?.innerText ?? '').replace(/\\s+/g, ' ').includes(${str(t)})`, `${t} in ${s}`), not = (s) => until(p, `!document.querySelector(${str(s)})`, `no ${s}`)
   const asked = (cmd) => p.run((c) => window.asked.filter((r) => r.cmd === c).map((r) => r.args), cmd)
@@ -103,6 +104,32 @@ await withEdge(async (p) => {
     await toEnd(); await p.type('Mine again'); await outside('README.md', 'Third\n' + was); await p.run(() => dispatchEvent(new Event('focus'))); await sees('changed while', '.ed-c'); await click('.ed-c .b', 'Take the other'); await until(p, `document.querySelector('.ed .cm-line').innerText.startsWith('Third')`, 'theirs'); await p.key('z', ctrl); await until(p, `document.querySelector('.ed .cm-content').innerText.includes('Mine again')`, 'yours'); await sees('Not saved', '.fp header')
     // Gone: it can be saved again.
     await outside('README.md', null); await p.run(() => dispatchEvent(new Event('focus'))); await sees('isn’t there anymore', '.ed-c'); await click('.ed-c .b', 'Save it again'); await not('.ed-c'); assert.ok((await inFile('README.md')).endsWith('Mine again'))
+  })
+
+  await part('files', async () => {
+    await open(); await files()
+    await click('.chip-x', 'New file or folder'); await choose('New file'); await until(p, `document.activeElement?.ariaLabel === 'Name of the new file'`, 'the name'); await p.type('nul'); await p.key('Enter'); await sees('Windows keeps this name', '.naming'); await shot('name')
+    await p.run(() => document.activeElement.select()); await p.type('notes/plan.md'); await p.key('Enter'); await until(p, `document.querySelector('.ed .cm-content')`, 'open to write'); await p.type('Plan'); await p.key('s', ctrl); await sees('Saved', '.fp header'); assert.equal(await inFile('notes/plan.md'), 'Plan')
+    // Another name, with F2. What isn't saved goes along.
+    await p.type(' B'); await row('notes/plan.md'); await p.key('F2'); await until(p, `document.activeElement?.ariaLabel === 'New name'`, 'the name'); assert.deepEqual(await p.run(`[document.activeElement.selectionStart, document.activeElement.selectionEnd]`), [0, 4]); await p.type('idea'); await p.key('Enter'); await sees('idea.md', '.ft-r'); await sees('Renamed to “idea.md”')
+    await until(p, `document.querySelector('.fp').dataset.path === 'notes/idea.md' && document.querySelector('.ed .cm-content')?.innerText.includes('Plan B')`, 'the open file has its new name'); await sees('not saved', '.ft-r')
+    // Esc keeps the name.
+    await row('notes/idea.md'); await p.key('F2'); await p.type('zzz'); await p.key('Escape'); await not('.naming'); assert.ok((await text('.ft-r')).includes('idea.md'))
+    // Unsaved text asks first.
+    await row('notes/idea.md', { right: true }); await choose('Delete'); await sees('That goes for good', '.dialog'); await click('.dialog .b', 'Keep it'); assert.equal((await asked('task.remove')).length, 0)
+    await click('.fp .b', 'Save'); await sees('Saved', '.fp header')
+    // In another folder: from the menu, by dragging, and back.
+    await row('notes/idea.md', { right: true }); await choose('Move to a folder'); await sees('Move “idea.md” to', '.dialog'); await p.type('docs'); await until(p, `document.querySelector('.mv-l .on')?.innerText.startsWith('docs')`, 'the folder'); await shot('move'); await p.key('Enter'); await until(p, `window.asked.some((r) => r.cmd === 'task.rename' && r.args.to === 'docs/idea.md')`, 'moved'); await sees('moved to docs')
+    await wait(200); assert.equal(await drag(await at(rowOf('docs/idea.md')), await at(rowOf('notes'))), 'notes'); await until(p, `window.asked.at(-1) && window.asked.some((r) => r.cmd === 'task.rename' && r.args.from === 'docs/idea.md' && r.args.to === 'notes/idea.md')`, 'dragged')
+    await until(p, `document.querySelector('.fp').dataset.path === 'notes/idea.md'`, 'the open file follows')
+    // The Recycle Bin, and out of it again.
+    await row('notes'); await wait(60); await p.run(() => document.querySelector('.ft-r').focus()); await p.key('Delete'); await until(p, `![...document.querySelectorAll('.tr-n')].some((e) => e.innerText.startsWith('notes'))`, 'gone'); await not('.fp'); await undo('is in the Recycle Bin'); await until(p, `[...document.querySelectorAll('.tr-n')].some((e) => e.innerText.startsWith('notes'))`, 'back')
+  })
+
+  await part('no bin', async () => {
+    await open('&nobin'); await files(); await row('package.json', { right: true }); await choose('Delete'); await sees('for good?', '.dialog'); assert.equal(await p.run(`document.activeElement.innerText.startsWith('Keep it')`), true); await shot('forever')
+    await p.key('Enter'); await not('.dialog'); assert.ok((await text('.ft-r')).includes('package.json')); assert.equal((await asked('task.remove')).filter((a) => a.forever).length, 0)
+    await row('package.json', { right: true }); await choose('Delete'); await click('.dialog .b', 'Delete for good'); await until(p, `!document.querySelector('.ft-r').innerText.includes('package.json')`, 'gone')
   })
 
   await part('narrow', async () => {

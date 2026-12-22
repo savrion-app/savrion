@@ -478,7 +478,7 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
   `@`, so what `.gitignore` leaves out, `node_modules`, `.env` files and links are never opened. Half of the processor's threads
   read, 8 at most. It ends after 5,000 lines (`more`). Files above 10 MB can't be opened here and aren't read either; `large` counts
   them. Code: `crates/engine/src/search.rs`, with the crate `memchr` to find the rarest letter of the word quickly.
-- Changing files by hand. `crates/engine/src/by_hand.rs`, and `text.rs`.
+- Changing files by hand. `crates/engine/src/by_hand.rs`, `text.rs` and `bin.rs`.
   - `task.text { task, path }` replies `TextFile { text, state, form }`. `state` is a fingerprint (SHA-256) of the bytes, `form` how
     they lie in the file: UTF-8, UTF-16 or Windows-1252, a mark or not, and the usual line end. A file whose bytes wouldn't come back
     exactly after a save isn't given.
@@ -487,11 +487,13 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
   - A save writes a whole new file next to the old one (`.savrion-….part`), puts it on the disk and then gives it the name in one step.
     On Windows the old file is open meanwhile in a way that lets nobody write in it, so nothing gets lost between the look and the swap.
     macOS and Linux have no such lock: there it's looked at right before, and a few microseconds stay.
+  - `task.make`, `task.rename` (never in the place of something else), `task.remove { paths, forever }` and `task.remove.undo { back }`.
+    `Removed::no_bin` are the ones the Recycle Bin can't take: nothing happened to those, and only after a question comes `forever`.
   - Each path goes through `spot`: only plain names from the top, none that Windows treats in a special way, not `.git`, never through a
     link. The folder around it stays open during the work, and on Windows nobody can rename or replace it then. `there` checks that
     the name is exactly the one on the disk. New ways out go in the list of `no_path_leads_out` in `by_hand_tests.rs`.
   - The window: `ui/src/searchtext.tsx`, `editor.tsx` (CodeMirror 6, read when you first change a file), `fileedit.tsx` (its buttons),
-    and `drafts.ts`. Unsaved text is kept in the browser's own database
+    `fileacts.tsx` (names, moving, deleting and their questions) and `drafts.ts`. Unsaved text is kept in the browser's own database
     (`unsaved`) 0.3 seconds after you type, so it survives closing the file and the app. `linediff.ts` compares two versions.
     `command.ts` keeps the app's shortcuts out of every editor; the ones that work there are in `ofApp` in `editor.tsx`.
 - On macOS, the main window and detached chats share a WebKit profile. An explicit `SAVRION_DATA` folder on macOS 14 or later gets a separate profile based on the folder path and creation time. The ordinary profile stays unchanged. The Dock can restore a hidden or minimized main window even if a detached chat is visible. This also works without a tray icon. The application menu and Command-Q use the same busy-agent prompt as Quit in the tray. A second quit request waits for the current decision. Dock Quit goes through the runtime’s final exit notification, where Savrion saves open chat positions before cleanup. Command activates app shortcuts while Control stays available to the terminal. Links open in the system browser.
@@ -984,7 +986,7 @@ On Windows the shared process launcher in each crate uses `CREATE_NO_WINDOW`. Te
 | What an agent did, in plain words: a command that only writes files is "Writes index.html" | `ui/src/plain.ts` |
 | Proxy for agents | `crates/proxy` |
 | Documents: text and changes of Word, Excel, PowerPoint, CSV | `crates/documents` |
-| Files tab | `ui/src/filetab.tsx` (folders, finding, menu, dragging), `searchtext.tsx` (text in all files), `editor.tsx` and `fileedit.tsx` (change a file), `preview.tsx` (one file: text, Markdown, picture), `tree.ts` (what is open and read, rows, finding; one `Tree` per task), `filetab.css` |
+| Files tab | `ui/src/filetab.tsx` (folders, finding, menu, dragging), `searchtext.tsx` (text in all files), `fileacts.tsx` (make, rename, move, delete), `editor.tsx` and `fileedit.tsx` (change a file), `preview.tsx` (one file: text, Markdown, picture), `tree.ts` (what is open and read, rows, finding; one `Tree` per task), `filetab.css` |
 | Terminal tab | `ui/src/term.tsx` (the terminals of a task, the agent's commands), `shellview.ts` (one screen of xterm.js: colours, keys, links, acks), `term.css`. Read when the first terminal opens |
 | Subagents | `crates/protocol/src/subagents.rs`, `crates/agents/src/chat_helpers.rs` (Claude), `codex_helpers.rs`, `fake_crowd.rs`, `crates/engine/src/subagents.rs` (the list, from the chat's lines) and `task/subagents.rs`; `ui/src/subagents-open.ts` (what is open, always read), `subagents.ts` (the list and its words), `subagents-line.tsx` (above the message box, and in the chat), `subagents-panel.tsx` (the list, and the chat of one), `subagents.css`, `demo-subagents.ts` |
 | Changes panel | `ui/src/changes.tsx` displays the selected file and diff on demand. |

@@ -12,6 +12,7 @@ mod auto;
 mod awake;
 mod back;
 mod backup;
+mod bin;
 mod branch;
 mod bring;
 #[cfg(test)]

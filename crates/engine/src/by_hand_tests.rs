@@ -63,6 +63,15 @@ fn state(r: Result<Reply, Problem>) -> String {
     }
 }
 
+/// Never the real Recycle Bin.
+fn delete(top: &Path, paths: &[&str]) -> (Vec<String>, Vec<LeftAlone>) {
+    let paths = paths.iter().map(|p| p.to_string()).collect();
+    match remove(top, paths, true, |_, _| unreachable!()) {
+        Reply::Removed { gone, left, .. } => (gone.into_iter().map(|g| g.path).collect(), left),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn a_file_is_changed_and_keeps_its_form() {
     let t = two();
@@ -219,13 +228,23 @@ fn no_path_leads_out() {
     for p in &paths {
         assert!(open(&t.top, p).is_err(), "open {p:?}");
         assert!(write(&t.top, p, "bad", FORM, None).is_err(), "write {p:?}");
+        assert!(make(&t.top, p, false).is_err(), "make {p:?}");
+        assert!(make(&t.top, p, true).is_err(), "make a folder {p:?}");
+        assert!(rename(&t.top, p, "stolen.txt").is_err(), "from {p:?}");
+        assert!(rename(&t.top, "src/a.txt", p).is_err(), "to {p:?}");
+        let (gone, left) = delete(&t.top, &[p]);
+        assert!(gone.is_empty() && left.len() == 1, "delete {p:?}");
     }
     assert_eq!((all(&t.top), all(&t.away)), was);
 
     // Other capitals and short names lead to the same file on Windows, but it isn't the one that was asked for.
     if cfg!(windows) {
         for p in ["src/A.TXT", "SRC/a.txt"] {
-            assert!(open(&t.top, p).is_err(), "{p}");
+            assert!(
+                open(&t.top, p).is_err() && rename(&t.top, p, "b.txt").is_err(),
+                "{p}"
+            );
+            assert_eq!(delete(&t.top, &[p]).0.len(), 0, "{p}");
         }
         assert_eq!(all(&t.top), was.0);
     }
@@ -245,6 +264,8 @@ fn a_link_to_a_file_is_left_alone() {
     }
     assert_eq!(open(&t.top, "link.txt").unwrap_err().text, LINK);
     assert!(write(&t.top, "link.txt", "bad", FORM, None).is_err());
+    assert!(rename(&t.top, "link.txt", "b.txt").is_err());
+    assert!(delete(&t.top, &["link.txt"]).0.is_empty());
     assert_eq!(fs::read(&to).unwrap(), b"away");
 }
 
@@ -273,14 +294,81 @@ fn the_folder_stays_where_it_is_during_the_work() {
 }
 
 #[test]
-fn secrets_stay_closed() {
+fn secrets_stay_closed_and_can_go() {
     let t = two();
     fs::write(t.top.join(".env.local"), "KEY=2").unwrap();
     for p in [".env", ".ENV", ".env.local"] {
         assert_eq!(open(&t.top, p).unwrap_err().text, SECRET);
         assert!(write(&t.top, p, "x", FORM, None).is_err());
+        assert!(rename(&t.top, p, "plain.txt").is_err());
+        assert!(rename(&t.top, "src/a.txt", p).is_err());
+        assert!(make(&t.top, p, false).is_err());
     }
     assert_eq!(fs::read(t.top.join(".env")).unwrap(), b"KEY=1");
+    make(&t.top, ".env.example", false).unwrap();
+    assert_eq!(delete(&t.top, &[".env"]).0, [".env"]);
+}
+
+#[test]
+fn files_and_folders_are_made_moved_and_deleted() {
+    let t = two();
+    make(&t.top, "new/in here/a b.ts", false).unwrap();
+    make(&t.top, "new/Ünï 日本", true).unwrap();
+    assert_eq!(make(&t.top, "src/a.txt", false).unwrap_err().text, TAKEN);
+    assert_eq!(make(&t.top, "src", true).unwrap_err().text, TAKEN);
+    assert!(make(&t.top, "src/a.txt/b", false).is_err());
+    assert_eq!(
+        fs::read(t.top.join("src/a.txt")).unwrap(),
+        b"one\r\ntwo\r\n"
+    );
+
+    rename(&t.top, "src/a.txt", "new/b.txt").unwrap();
+    rename(&t.top, "new/b.txt", "new/B.txt").unwrap();
+    let names = |d: &str| {
+        let mut l: Vec<_> = fs::read_dir(t.top.join(d))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().into_string().unwrap())
+            .collect();
+        l.sort();
+        l
+    };
+    assert_eq!(names("new"), ["B.txt", "in here", "Ünï 日本"]);
+    // Never in the place of something else, a file or a folder.
+    fs::write(t.top.join("c.txt"), "c").unwrap();
+    assert_eq!(
+        rename(&t.top, "c.txt", "new/B.txt").unwrap_err().text,
+        TAKEN
+    );
+    assert_eq!(rename(&t.top, "src", "new").unwrap_err().text, TAKEN);
+    assert_eq!(rename(&t.top, "c.txt", "new").unwrap_err().text, TAKEN);
+    assert!(rename(&t.top, "new", "new/in here/new").is_err());
+    assert!(rename(&t.top, "gone.txt", "d.txt").is_err());
+    rename(&t.top, "new", "src/new").unwrap();
+    assert_eq!(
+        fs::read(t.top.join("src/new/B.txt")).unwrap(),
+        b"one\r\ntwo\r\n"
+    );
+
+    let (gone, left) = delete(
+        &t.top,
+        &["src/new", "src/new/B.txt", "c.txt", "gone.txt", "c.txt"],
+    );
+    assert_eq!(gone, ["c.txt", "src/new"]);
+    assert_eq!(
+        (left.len(), left[0].path.as_str(), left[0].why.as_str()),
+        (1, "gone.txt", GONE)
+    );
+    assert_eq!(names("src"), ["deep"]);
+}
+
+/// A folder with a link in it: only the link goes.
+#[test]
+fn a_delete_never_follows_a_link() {
+    let t = two();
+    computer::link_folder(&t.top.join("src/out"), &t.away).unwrap();
+    assert_eq!(delete(&t.top, &["src"]).0, ["src"]);
+    assert_eq!(fs::read(t.away.join("a.txt")).unwrap(), b"away");
 }
 
 #[test]

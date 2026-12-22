@@ -1,14 +1,16 @@
-//! What the user does with the files of a task by hand: change a text. Each path comes from
+//! What the user does with the files of a task by hand: change a text, make, rename, move and delete. Each path comes from
 //! the window and is checked here: only plain names, from the top of the folder where the task works, never through a link
 //! and never in `.git`. The folder of a file stays open during the work, so on Windows nobody can put a link in its place.
 
+use crate::bin::{self, Put};
 use crate::engine::{Asker, Engine};
 use crate::files::{LARGEST, real_path};
 use crate::hub::lock;
 use crate::tree::{Trees, copy_of};
-use crate::{dir, problem, text};
+use crate::{dir, problem, text, time};
 use protocol::*;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::fs::{self, File, Metadata};
 use std::io::{Error, ErrorKind, Read, Result as Io, Write};
 use std::path::{Path, PathBuf};
@@ -21,6 +23,17 @@ const TAKEN: &str = "Something here already has this name.";
 const OPEN: &str = "Another program has it open. Close it there and try again.";
 const SECRET: &str =
     "This file holds secrets, so Savrion doesn't open it. You can change it in your own editor.";
+const BIN: &str = if cfg!(windows) {
+    "Recycle Bin"
+} else {
+    "Trash"
+};
+
+/// What went to the Recycle Bin while this engine runs, so that Undo can take it out again: its task, where it was and
+/// where it is.
+#[derive(Default)]
+pub struct Binnings(Mutex<HashMap<Id, (Id, String, PathBuf)>>);
+
 /// One at a time, so that two windows never save the same file together.
 static ONE: Mutex<()> = Mutex::new(());
 
@@ -45,6 +58,47 @@ pub fn call(e: &Arc<Engine>, call: Call) -> Result<Reply, Problem> {
             let top = place(e, &task)?;
             not_kept(&path, &e.git.kept_out(&task)?)?;
             (task, write(&top, &path, &text, form, state.as_deref())?)
+        }
+        TaskMake { task, path, folder } => {
+            make(&place(e, &task)?, &path, folder)?;
+            (task, Reply::Done)
+        }
+        TaskRename { task, from, to } => {
+            let top = place(e, &task)?;
+            not_kept(&from, &e.git.kept_out(&task)?)?;
+            rename(&top, &from, &to)?;
+            (task, Reply::Done)
+        }
+        TaskRemove {
+            task,
+            paths,
+            forever,
+        } => {
+            let gone = remove(&place(e, &task)?, paths, forever, |path, inside| {
+                let id = time::new_id();
+                let it = (task.clone(), path.into(), inside);
+                lock(&e.binnings.0).insert(id.clone(), it);
+                id
+            });
+            (task, gone)
+        }
+        TaskRemoveUndo { task, back } => {
+            let (top, mut gone, mut left) = (place(e, &task)?, vec![], vec![]);
+            for id in back {
+                let it = lock(&e.binnings.0).get(&id).cloned();
+                let Some((_, path, inside)) = it.filter(|(t, ..)| *t == task) else {
+                    continue;
+                };
+                match take_out(&top, &path, &inside) {
+                    Ok(()) => {
+                        lock(&e.binnings.0).remove(&id);
+                        gone.push(Binned { path, back: None });
+                    }
+                    Err(p) => left.push(LeftAlone { path, why: p.text }),
+                }
+            }
+            let no_bin = vec![];
+            (task, Reply::Removed { gone, no_bin, left })
         }
         _ => return Err(problem("This isn't about a file.", None)),
     };
@@ -457,6 +511,116 @@ fn no_clobber(from: &Path, to: &Path) -> Io<()> {
             _ => Err(e),
         }
     }
+}
+
+pub fn make(top: &Path, path: &str, folder: bool) -> Result<(), Problem> {
+    if let Some(why) = path.split('/').find_map(bad_name) {
+        return Err(problem(why, Some(path.into())));
+    }
+    if !folder && path.split('/').any(git::is_env) {
+        let text =
+            "Savrion doesn't make files for secrets. You can make this one in your own editor.";
+        return Err(problem(text, None));
+    }
+    for (i, _) in path.match_indices('/') {
+        if dir::open(top, &path[..i]).is_none() {
+            fs::create_dir(spot(top, &path[..i])?.path).map_err(|e| told("make", &e))?;
+        }
+    }
+    let at = spot(top, path)?;
+    let done = match folder {
+        true => fs::create_dir(&at.path),
+        false => File::create_new(&at.path).map(drop),
+    };
+    done.map_err(|e| told("make", &e))
+}
+
+pub fn rename(top: &Path, from: &str, to: &str) -> Result<(), Problem> {
+    let hidden = |p: &str| p.rsplit('/').next().is_some_and(git::is_env);
+    if hidden(from) || hidden(to) {
+        let text =
+            "Files with secrets keep their name here. You can rename this one outside Savrion.";
+        return Err(problem(text, None));
+    }
+    if to
+        .strip_prefix(from)
+        .is_some_and(|rest| rest.starts_with('/'))
+    {
+        return Err(problem("A folder can't go into itself.", None));
+    }
+    let (a, b) = (spot(top, from)?, spot(top, to)?);
+    there(&a)?;
+    if a.path == b.path {
+        return Ok(());
+    }
+    let done = no_clobber(&a.path, &b.path);
+    // Only other capitals, on a system that sees no difference: then what is in the way is the file itself.
+    #[cfg(unix)]
+    let done = match done {
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+            use std::os::unix::fs::MetadataExt;
+            let id = |p: &Path| fs::symlink_metadata(p).map(|m| (m.dev(), m.ino())).ok();
+            match from.to_lowercase() == to.to_lowercase() && id(&a.path) == id(&b.path) {
+                true => fs::rename(&a.path, &b.path),
+                false => Err(e),
+            }
+        }
+        done => done,
+    };
+    done.map_err(|e| told("move", &e))
+}
+
+/// `keep`: remembers where something is in the bin.
+pub fn remove(
+    top: &Path,
+    mut paths: Vec<String>,
+    forever: bool,
+    keep: impl Fn(&str, PathBuf) -> Id,
+) -> Reply {
+    let (mut gone, mut no_bin, mut left) = (vec![], vec![], vec![]);
+    paths.sort();
+    paths.dedup();
+    // What is in a folder that goes, goes with it.
+    let all = paths.clone();
+    paths.retain(|p| {
+        !all.iter().any(|f| {
+            p.strip_prefix(f.as_str())
+                .is_some_and(|r| r.starts_with('/'))
+        })
+    });
+    for path in paths {
+        let done = spot(top, &path).and_then(|at| {
+            let meta = there(&at)?;
+            if forever {
+                let done = match meta.is_dir() {
+                    true => patient(|| fs::remove_dir_all(&at.path)),
+                    false => patient(|| fs::remove_file(&at.path)),
+                };
+                return done.map(|()| Put::In(None)).map_err(|e| told("delete", &e));
+            }
+            bin::put(&at.path).map_err(|e| told("delete", &e))
+        });
+        match done {
+            Ok(Put::In(inside)) => {
+                let back = inside.map(|i| keep(&path, i));
+                gone.push(Binned { path, back });
+            }
+            Ok(Put::NoBin) => no_bin.push(path),
+            Err(p) => left.push(LeftAlone { path, why: p.text }),
+        }
+    }
+    Reply::Removed { gone, no_bin, left }
+}
+
+fn take_out(top: &Path, path: &str, inside: &Path) -> Result<(), Problem> {
+    let still = |why: &str| problem(&format!("{why} It's still in the {BIN}."), None);
+    if fs::symlink_metadata(inside).is_err() {
+        return Err(problem(&format!("It isn't in the {BIN} anymore."), None));
+    }
+    let at = spot(top, path).map_err(|_| still("The folder where it was is gone."))?;
+    no_clobber(inside, &at.path).map_err(|e| still(&told("bring back", &e).text))?;
+    bin::forget(inside);
+    Ok(())
 }
 
 #[cfg(test)]

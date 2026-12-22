@@ -16,6 +16,7 @@ import { keyOf } from './theme'
 import { editAt } from './goto'
 import { InFiles } from './searchtext'
 import { draftsIn, loadDrafts, sDrafts } from './drafts'
+import { beginRename, canWork, dragInto, FileQuestions, folderAt, NameBox, newItems, removeFiles, withNew, workItems } from './fileacts'
 import './filetab.css'
 
 /// The Files part of the panel: the folders of the task's copy and, next to it, the file you opened. Only the rows in view are
@@ -53,10 +54,10 @@ export function addToMessage(task: Id, paths: string[]) {
 }
 
 function Side({ t, task, files, changes, alone }: { t: Tree; task: Task; files: FileChange[]; changes: Map<string, FileChange>; alone: boolean }) {
-  const box = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), [, again] = useReducer((n: number) => n + 1, 0), [menu, setMenu] = useState<{ x: number; y: number; row: Row } | null>(null), typed = useRef({ s: '', at: 0 }).current, inFiles = useRef<((e: Key) => void) | null>(null)
+  const box = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), [, again] = useReducer((n: number) => n + 1, 0), [menu, setMenu] = useState<{ x: number; y: number; row: Row | null } | null>(null), typed = useRef({ s: '', at: 0 }).current, inFiles = useRef<((e: Key) => void) | null>(null)
   const inside = t.inside, q = inside ? '' : t.q.trim(), v = t.sig.v, changed = t.changed && files.length > 0
-  const rows = useMemo((): Row[] => q ? findIn(changed ? files.map((f) => ({ path: f.path, low: fold(f.path) })) : t.all ?? [], q).map((p) => ({ path: p, name: base(p), depth: 0, folder: false, open: false, link: false, quiet: false, gone: changes.get(p)?.state === 'removed' })) : changed ? rowsOfChanged(files, t.shut) : rowsOf(t), [q, v, changed, files])
-  const unsaved = new Set(draftsIn(task.id).map((d) => d.path)); const elsewhere = [...unsaved].filter((x) => x !== tabs.file.get(task.id)?.path).sort(); useSignal(sDrafts); useEffect(() => { void loadDrafts() }, [])
+  const rows = useMemo((): Row[] => q ? findIn(changed ? files.map((f) => ({ path: f.path, low: fold(f.path) })) : t.all ?? [], q).map((p) => ({ path: p, name: base(p), depth: 0, folder: false, open: false, link: false, quiet: false, gone: changes.get(p)?.state === 'removed' })) : changed ? rowsOfChanged(files, t.shut) : withNew(rowsOf(t), t.naming), [q, v, changed, files])
+  const work = canWork(task), unsaved = new Set(draftsIn(task.id).map((d) => d.path)); const elsewhere = [...unsaved].filter((x) => x !== tabs.file.get(task.id)?.path).sort(); useSignal(sDrafts); useEffect(() => { void loadDrafts() }, [])
   const around = useMemo(() => { const s = new Set<string>(); for (const f of files) for (let d = up(f.path); d; d = up(d)) s.add(d); return s }, [files])
   const place = useMemo(() => new Map(rows.map((r, i) => [r.path, i])), [rows])
   const k = ROW * scale(), at = t.at === null ? -1 : place.get(t.at) ?? -1, now = writingOf(task)
@@ -106,6 +107,8 @@ function Side({ t, task, files, changes, alone }: { t: Tree; task: Task; files: 
     if (e.ctrlKey && !e.altKey && !e.shiftKey && l === 'f') return did(() => { input.current!.focus(); input.current!.select() })
     if (r && l === 'c' && ((e.ctrlKey && !e.altKey && !e.shiftKey) || (e.shiftKey && e.altKey && !e.ctrlKey))) return did(() => copy(paths(r)))
     if (e.ctrlKey && !e.altKey && c === 'ArrowLeft') return did(foldAll)
+    if (r && work && !mod && !e.shiftKey && c === 'F2' && !r.gone && !r.link && !changed && !secret(r.path)) return did(() => beginRename(t, r.path))
+    if (r && work && !mod && !e.shiftKey && c === 'Delete') return did(() => { const l = mine(r).filter((x) => !x.gone && !x.link).map((x) => x.path); if (l.length) void removeFiles(t, l) })
     if (r && (c === 'ContextMenu' || (c === 'F10' && e.shiftKey))) return did(() => { const b = box.current!.querySelector(`[data-n="${at}"]`)?.getBoundingClientRect(); if (b) setMenu({ x: b.left + 30, y: b.bottom, row: r }) })
     if (mod) return
     const to = c === 'ArrowDown' ? next(at + 1, 1) : c === 'ArrowUp' ? next(at < 0 ? rows.length - 1 : at - 1, -1) : c === 'Home' ? next(0, 1) : c === 'End' ? next(rows.length - 1, -1) : c === 'PageDown' ? next(at + page, 1) : c === 'PageUp' ? next(at - page, -1) : -1
@@ -140,17 +143,19 @@ function Side({ t, task, files, changes, alone }: { t: Tree; task: Task; files: 
     return [...one, { t: many ? `Copy ${l.length} paths` : 'Copy path', icon: 'copy', r: 'Shift Alt C', do: () => copy(paths(r)) },
       ...(alive.length && act.focus ? [{ t: alive.length > 1 ? `Add ${alive.length} to message` : 'Add to message', icon: 'message-square', do: () => addToMessage(task.id, alive) } as const] : []),
       // Only where the work is in your own folder at once. A copy has its own Undo, for a whole message.
-      ...(direct(task) && task.deleted === null && dirty.length ? [null, { t: dirty.length > 1 ? `Undo ${dirty.length} files` : 'Undo this file', icon: 'undo-2', off: busy(task), do: () => undoWork(task, null, dirty) } as const] : [])]
+      ...(direct(task) && task.deleted === null && dirty.length ? [null, { t: dirty.length > 1 ? `Undo ${dirty.length} files` : 'Undo this file', icon: 'undo-2', off: busy(task), do: () => undoWork(task, null, dirty) } as const] : []),
+      ...workItems(t, task, r, l)]
   }
 
   const draw = (r: Row, i: number): ReactNode => {
     const y = { transform: `translateY(${i * k}px)`, '--at': r.depth } as CSSProperties
     if (r.note !== undefined) return <div key={r.path} className="tr note" style={y}>{r.note === 'Loading' ? <Late /> : r.note}</div>
+    if (r.fresh || (t.naming && 'path' in t.naming && t.naming.path === r.path)) return <NameBox key={r.path} t={t} r={r} style={y} />
     const f = changes.get(r.path), has = r.folder && around.has(r.path), on = t.picked.has(r.path)
     return <div key={r.path} id={`tr${i}`} data-n={i} data-path={r.path} role={q ? 'option' : 'treeitem'} aria-level={q ? undefined : r.depth + 1} aria-expanded={r.folder ? r.open : undefined} aria-selected={on} style={y}
       className={cx('tr', r.folder && 'dir', on && 'on', i === at && 'at', (f || has) && 'ch', r.quiet && 'quiet', r.gone && 'gone')} title={shownName(r.path) + (r.link ? ', a link to another place' : r.gone ? ', deleted' : '')}
-      onPointerDown={(e) => drag(e, task.id, () => mine(r).filter((x) => !x.gone).map((x) => x.path))} onClick={(e) => { pick(i, e); if (!e.ctrlKey && !e.shiftKey) take(r) }}
-      onContextMenu={(e) => { e.preventDefault(); if (!t.picked.has(r.path)) pick(i); setMenu({ x: e.clientX, y: e.clientY, row: r }) }}>
+      onPointerDown={(e) => drag(e, task.id, () => mine(r).filter((x) => !x.gone).map((x) => x.path), (l, at, end) => dragInto(t, task, l, at, end))} onClick={(e) => { pick(i, e); if (!e.ctrlKey && !e.shiftKey) take(r) }}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!t.picked.has(r.path)) pick(i); setMenu({ x: e.clientX, y: e.clientY, row: r }) }}>
       <Icon n={r.folder ? 'chevron-right' : r.link ? 'arrow-right' : fileIcon(r.name)} z={16} className={r.folder ? 'tw' : undefined} />
       <span className="tr-n">{shownName(r.name)}{q && <small>{shownName(dir(r.path))}</small>}</span>
       {unsaved.has(r.path) && <small>not saved</small>}
@@ -161,26 +166,29 @@ function Side({ t, task, files, changes, alone }: { t: Tree; task: Task; files: 
   const all = t.all && !t.reading ? ` ${t.all.length.toLocaleString('en')}` : ''
   return <section className={cx('ft-t', alone && 'alone')} aria-label="Files">
     <div className="ft-f"><Icon n="search" z={16} /><input ref={input} value={t.q} placeholder={inside ? 'Find text in all files' : 'Find a file'} aria-label={inside ? 'Find text in all files' : 'Find a file'} spellCheck={false} autoComplete="off" role="combobox" aria-expanded={!!q || inside} aria-controls="ft-rows" aria-activedescendant={q && at >= 0 ? `tr${at}` : undefined} onFocus={() => { if (q) void t.index() }} onChange={(e) => find(e.target.value)} onKeyDown={search} />
-      {t.q ? <button type="button" className="chip-x" aria-label="Clear" onClick={() => { find(''); input.current!.focus() }}><Icon n="x" z={13} /></button> : inside ? null : (changed ? rows.some((r) => r.folder && r.open) : t.open.size > 0) ? <button type="button" className="chip-x" aria-label="Fold all folders" title="Fold all folders" onClick={foldAll}><Icon n="fold-vertical" z={14} /></button> : null}</div>
+      {t.q ? <button type="button" className="chip-x" aria-label="Clear" onClick={() => { find(''); input.current!.focus() }}><Icon n="x" z={13} /></button> : inside ? null : (changed ? rows.some((r) => r.folder && r.open) : t.open.size > 0) ? <button type="button" className="chip-x" aria-label="Fold all folders" title="Fold all folders" onClick={foldAll}><Icon n="fold-vertical" z={14} /></button> : null}
+      {work && !t.q && !inside && <button type="button" className="chip-x" aria-label="New file or folder" title="New file or folder" aria-haspopup="menu" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left, y: b.bottom + 4, row: null }) }}><Icon n="plus" z={14} /></button>}</div>
     {(t.q || inside) && <div className="seg" role="radiogroup" aria-label="Where to look">{([[false, 'Names', keyOf('files')], [true, 'Text in files', keyOf('text')]] as const).map(([c, s, k]) => <button key={s} type="button" role="radio" aria-checked={inside === c} title={k ? `${s}, ${k}` : s} onClick={() => { look(c); input.current!.focus() }}>{s}</button>)}</div>}
     {inside ? <InFiles t={t} keys={inFiles} /> : <>
     {!t.q && files.length > 0 && <div className="seg" role="radiogroup" aria-label="Which files">{([[true, `${files.length.toLocaleString('en')} changed`], [false, `All${all}`]] as const).map(([c, s]) => <button key={String(c)} type="button" role="radio" aria-checked={changed === c} onClick={() => { t.changed = c; t.sig.fire() }}>{s}</button>)}</div>}
     {!q && elsewhere.length > 0 && <button type="button" className="ft-u" onClick={() => showFile(task.id, elsewhere[0])}><i className="tr-c" />{elsewhere.length === 1 ? `${shownName(base(elsewhere[0]))} isn’t saved yet` : `${elsewhere.length} files aren’t saved yet`}</button>}
-    <div ref={box} id="ft-rows" className="ft-r scroll bare" tabIndex={0} role={q ? 'listbox' : 'tree'} aria-label={q ? 'Found files' : 'Files of this task'} aria-multiselectable={!q || undefined} aria-activedescendant={at >= 0 ? `tr${at}` : undefined} onKeyDown={key} onScroll={() => { note(); if (range()) again() }} onFocus={(e) => { if (at < 0 && rows.length && e.target.matches(':focus-visible')) pick(next(0, 1)) }}>
+    <div ref={box} id="ft-rows" className="ft-r scroll bare" tabIndex={0} role={q ? 'listbox' : 'tree'} aria-label={q ? 'Found files' : 'Files of this task'} aria-multiselectable={!q || undefined} aria-activedescendant={at >= 0 ? `tr${at}` : undefined} onContextMenu={(e) => { if (!work || q || e.target instanceof HTMLInputElement) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, row: null }) }} onKeyDown={key} onScroll={() => { note(); if (range()) again() }} onFocus={(e) => { if (at < 0 && rows.length && e.target.matches(':focus-visible')) pick(next(0, 1)) }}>
       <Over><div style={{ height: rows.length * k, position: 'relative' }}>{rows.slice(win.a, win.b).map((r, n) => draw(r, win.a + n))}</div></Over>
       {q && !rows.length && <p className="ft-none" role="status">{t.reading ? <><Mark s="work" z={12} />Looking</> : `No file is called “${shown(q)}”`}</p>}
       {!q && !changed && !t.dirs.has('') && (none ? <p className="ft-none">Files this chat makes appear here.</p> : t.bad.has('') ? <div className="ft-none"><span>{t.bad.get('')}</span><B h={26} onClick={() => { t.bad.delete(''); t.again() }}>Try again</B></div> : <Ghost n={6} />)}
       {!q && !changed && t.dirs.get('')?.length === 0 && <p className="ft-none">{task.works === 'alone' ? 'Files this chat makes appear here.' : 'This project has no files yet.'}</p>}
     </div>
     {q && rows.length > 0 && t.reading && <p className="ft-busy" role="status"><Mark s="work" z={12} />Still looking</p>}</>}
-    {menu && <Menu className="at" label={shownName(menu.row.name)} style={{ left: menu.x, top: menu.y }} items={items(menu.row)} close={() => setMenu(null)} />}
+    {menu && <Menu className="at" label={menu.row ? shownName(menu.row.name) : 'New'} style={{ left: menu.x, top: menu.y }} items={menu.row ? items(menu.row) : newItems(t, menu.row === null && at >= 0 && t.picked.size ? folderAt(rows[at]) : '')} close={() => setMenu(null)} />}
+    <FileQuestions t={t} />
   </section>
 }
 /// Only says that something loads when it takes a moment.
 function Late() { const [on, set] = useState(false); useEffect(() => { const i = setTimeout(() => set(true), 300); return () => clearTimeout(i) }, []); return on ? <>Loading</> : null }
 
 /// Drags files to the message box. The window takes every drag that the browser starts, so this is done by hand.
-function drag(e: Press, task: Id, of: () => string[]) {
+/// `into`: over the folders it can go in one of them. No place: it's over.
+function drag(e: Press, task: Id, of: () => string[], into: (list: string[], at: { x: number; y: number } | null, end: boolean) => boolean) {
   if (e.button || e.ctrlKey || e.shiftKey || e.pointerType === 'touch') return
   const x = e.clientX, y = e.clientY; let ghost: HTMLElement | null = null, list: string[] = [], over = false
   const target = (m: PointerEvent) => !!document.elementFromPoint(m.clientX, m.clientY)?.closest('.chat')
@@ -192,13 +200,14 @@ function drag(e: Press, task: Id, of: () => string[]) {
     }
     ghost.style.transform = `translate(${m.clientX + 12}px, ${m.clientY + 10}px)`
     const o = target(m); if (o !== over) { over = o; drop.f?.(null, o) }
+    into(list, m, false)
   }
-  const end = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', done); removeEventListener('pointercancel', end); removeEventListener('keydown', esc, true); if (over) drop.f?.(null, false); over = false; document.documentElement.classList.remove('ft-drag'); ghost?.remove() }
+  const end = () => { if (ghost) into(list, null, true); removeEventListener('pointermove', mv); removeEventListener('pointerup', done); removeEventListener('pointercancel', end); removeEventListener('keydown', esc, true); if (over) drop.f?.(null, false); over = false; document.documentElement.classList.remove('ft-drag'); ghost?.remove() }
   const done = (m: PointerEvent) => {
     const was = !!ghost, hit = was && target(m); end()
     // Letting go isn't a click on the row it began on.
     if (was) { const no = (c: Event) => { c.stopPropagation(); c.preventDefault() }; addEventListener('click', no, { capture: true, once: true }); setTimeout(() => removeEventListener('click', no, true)) }
-    if (hit) addToMessage(task, list)
+    if (hit) addToMessage(task, list); else if (was) into(list, m, true)
   }
   const esc = (c: KeyboardEvent) => { if (c.key === 'Escape' && ghost) { c.preventDefault(); c.stopPropagation(); end() } }
   addEventListener('pointermove', mv); addEventListener('pointerup', done); addEventListener('pointercancel', end); addEventListener('keydown', esc, true)

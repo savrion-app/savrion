@@ -27,4 +27,12 @@ pub struct TextFile {
     pub state: String,
     pub form: TextForm,
 }
+
+/// Something in the Recycle Bin, or gone for good.
+#[derive(Eq)]
+pub struct Binned {
+    pub path: String,
+    /// For `task.remove.undo`, as long as the engine runs. None: it can't come back with it.
+    pub back: Option<Id>,
+}
 }

@@ -766,6 +766,15 @@ pub enum Call {
     /// None: it knows that there is no file. The reply is `Written`, or `Differs` when that isn't so anymore, and then nothing
     /// changed. To save over it all the same, ask again with the state in that reply.
     #[serde(rename = "task.write")] TaskWrite { task: Id, path: String, text: String, form: TextForm, state: Option<String> },
+    /// Makes an empty file or a folder, with the folders around it that aren't there yet. An error when something has that name.
+    #[serde(rename = "task.make")] TaskMake { task: Id, path: String, folder: bool },
+    /// Gives a file or folder another name or place, never in the place of something else.
+    #[serde(rename = "task.rename")] TaskRename { task: Id, from: String, to: String },
+    /// Puts files and folders in the Recycle Bin. `forever`: deletes them at once instead, only after a clear question. The
+    /// reply is `Removed`.
+    #[serde(rename = "task.remove")] TaskRemove { task: Id, paths: Vec<String>, #[serde(default)] forever: bool },
+    /// Takes them out of the Recycle Bin again, by `Binned::back`. The reply is `Removed` with what is back in `gone`.
+    #[serde(rename = "task.remove.undo")] TaskRemoveUndo { task: Id, back: Vec<Id> },
     /// Looks for text in all files where the task works, without what Git ignores, files that aren't text and files with
     /// secrets. The reply is `Done` at once. What is found comes to this window as `Change::Search` with this `id`, which
     /// the window makes up, and the last one has `end`. A window has one search: a new one ends the last.
@@ -1052,6 +1061,8 @@ pub enum Reply {
     Written { state: String },
     /// Something else changed the file. `now` None: it's gone.
     Differs { now: Option<TextFile> },
+    /// `no_bin`: nothing happened to these, because this place has no Recycle Bin or they don't fit in it.
+    Removed { gone: Vec<Binned>, no_bin: Vec<String>, left: Vec<LeftAlone> },
     /// `fresh`: the names are as they are now. Otherwise they are read again at this moment: ask once more a little later.
     Found { hits: Vec<Hit>, fresh: bool },
     Term { term: TermInfo },

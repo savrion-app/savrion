@@ -1,4 +1,5 @@
 import { base, dir } from './kit/kit'
+import type { Naming } from './fileacts'
 import { fold } from './nav'
 import { ask, hears, Signal, world } from './store'
 import type { FileChange, Id, Problem, TreeEntry } from './types'
@@ -9,7 +10,7 @@ import type { FileChange, Id, Problem, TreeEntry } from './types'
 /// The engine hears what isn't on the screen anymore. When that fails there is nothing to do about it.
 const closed = (task: Id, folder: string) => void ask({ cmd: 'task.tree.close', args: { task, folder } }).catch(() => {})
 
-export type Row = { path: string; name: string; depth: number; folder: boolean; open: boolean; link: boolean; quiet: boolean; note?: string; gone?: boolean }
+export type Row = { path: string; name: string; depth: number; folder: boolean; open: boolean; link: boolean; quiet: boolean; note?: string; gone?: boolean; /** Not there yet: its name is being typed. */ fresh?: boolean }
 export type Found = { path: string; low: string }
 export const up = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 const within = (p: string, folder: string) => p === folder || p.startsWith(folder + '/')
@@ -32,8 +33,8 @@ export class Tree {
   sig = new Signal()
   /// Where you were in each file, and which ones show their source instead of a page.
   seen = new Map<string, { top: number; left: number }>(); source = new Set<string>()
-  /// The files that are open to change.
-  edits = new Set<string>()
+  /// The files that are open to change, and the place where a name is typed.
+  edits = new Set<string>(); naming: Naming | null = null
   /// Every path of the project, for finding. Null: never read.
   all: Found[] | null = null; reading = false; private readAt = 0
   constructor(public task: Id) {}

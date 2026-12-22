@@ -53,6 +53,8 @@ pub struct Engine {
     pub trees: crate::tree::Trees,
     /// The search in files that each window has going.
     pub searches: crate::search::Searches,
+    /// What the user put in the Recycle Bin.
+    pub binnings: crate::by_hand::Binnings,
     /// What agents do now with the page in the browser tab.
     pub pages: crate::page::Pages,
     /// What agents may do without a question, because the user said so.
@@ -279,6 +281,7 @@ impl Engine {
             signing: Mutex::default(),
             trees: Default::default(),
             searches: Default::default(),
+            binnings: Default::default(),
             pages: Default::default(),
             allowed: crate::allow::Allowed::open(data),
             awake: crate::awake::Keeper::open(data),
@@ -552,7 +555,12 @@ impl Engine {
                 self.trees.close(&to.window, &task, &folder);
                 to.reply(Ok(Reply::Done));
             }
-            TaskText { .. } | TaskWrite { .. } => crate::by_hand::answer(self, call, to),
+            TaskText { .. }
+            | TaskWrite { .. }
+            | TaskMake { .. }
+            | TaskRename { .. }
+            | TaskRemove { .. }
+            | TaskRemoveUndo { .. } => crate::by_hand::answer(self, call, to),
             TaskSearch {
                 task,
                 id,

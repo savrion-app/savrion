@@ -273,9 +273,9 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
   - In a folder with 20,000 files the marks of `.gitignore` come some 4 seconds after the names, and so does a new file there.
   - Hidden cmd and PowerShell tests passed, including Ctrl+C during heavy output. Console performance can vary under load.
   - macOS and Linux have an embedded terminal backend. Shell selection passed fixture checks. Opening, resizing, job control and cleanup need native checks. Detached jobs may survive hangup. See [the Linux checks](../packaging/linux/NATIVE.md) for startup and package verification.
-  - Not there: making, renaming and deleting a file or folder.
-  - Changing files by hand: `.env` files and other files with secrets can't be opened. A file above 10 MB can't be changed. There is no Replace, and no way to change a file without an open task.
+  - Changing files by hand: `.env` files and other files with secrets can only be deleted here, not opened, made or renamed. A file above 10 MB can't be changed. There is no Replace, no copying of files, and no way to change a file without an open task.
   - A save keeps the rights, whether it's hidden and when it was made. On Windows, special rights that only this one file had (not from its folder) are lost, and so are extra streams such as the mark that it came from the internet.
+  - The Recycle Bin was tried on Windows. On Linux the trash takes files on the drive of your home folder. Undo of a delete works until the engine starts again; after that, take it out of the Recycle Bin yourself. The Trash of macOS and Linux, and how they save and rename, passed a type check only.
   - Text search reads files again each time, without an index. Files that aren't UTF-8 or UTF-16 are read as Windows-1252, so words in other old codes aren't found.
   - "Find a file" reads the project folder by folder the first time, which is slow with thousands of folders; what `.gitignore` leaves out isn't found.
   - Closing a terminal does not ask for confirmation when a program is running. Save your work first.
