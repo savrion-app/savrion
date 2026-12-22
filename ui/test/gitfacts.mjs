@@ -46,7 +46,7 @@ await withEdge(async (p) => {
 
   await part('the title: the branch open in your folder', async () => {
     await open('folder', 'Charge an order only once')
-    assert.equal(await text('.title .branch'), 'main'); assert.equal(await p.run(`document.querySelector('.title .branch').dataset.known`), undefined)
+    await until(p, `(document.querySelector('.title .branch')?.innerText ?? '').replace(/\\s+/g, ' ').trim() === 'main'`, 'the title says main'); assert.equal(await p.run(`document.querySelector('.title .branch').dataset.known`), undefined)
     assert.equal(await p.run(`document.querySelector('.title .branch').title`), 'Open in your folder now')
     assert.ok(await looks() >= 1, 'opening the chat asks the engine to look')
     const before = await looks(); await p.run(() => dispatchEvent(new Event('focus'))); assert.equal(await looks(), before + 1, 'and so does the window coming to the front')
@@ -55,14 +55,14 @@ await withEdge(async (p) => {
 
   await part('the title: no branch open, only a commit', async () => {
     await open('folder&detached', 'Charge an order only once'); await until(p, `document.querySelector('.title .branch')?.innerText.trim()`, 'the line about the branch')
-    assert.equal(await text('.title .branch'), 'no branch 4f9c2e1'); assert.match(await p.run(`document.querySelector('.title .branch').title`), /at commit 4f9c2e1/)
+    await until(p, `(document.querySelector('.title .branch')?.innerText ?? '').replace(/\\s+/g, ' ').trim() === 'no branch 4f9c2e1'`, 'the title says no branch 4f9c2e1'); assert.match(await p.run(`document.querySelector('.title .branch').title`), /at commit 4f9c2e1/)
     await shot('header-folder-detached')
   })
 
   await part('the title: an older engine says nothing, and the title says so', async () => {
     await open('folder&unknown', 'Charge an order only once')
     await until(p, `document.querySelector('.title .branch')?.innerText.trim()`, 'the line about the branch')
-    assert.equal(await text('.title .branch'), 'Branch not known yet'); assert.equal(await p.run(`document.querySelector('.title .branch').dataset.known`), 'no')
+    await until(p, `(document.querySelector('.title .branch')?.innerText ?? '').replace(/\\s+/g, ' ').trim() === 'Branch not known yet'`, 'the title says Branch not known yet'); assert.equal(await p.run(`document.querySelector('.title .branch').dataset.known`), 'no')
     assert.ok(await looks() >= 1); await wait(300); assert.equal(await n('.toast, [role=alert]'), 0, 'its no isn’t shown to you')
     await shot('header-folder-unknown')
   })
@@ -70,7 +70,7 @@ await withEdge(async (p) => {
   await part('the title: not known yet, then known after the look', async () => {
     await open('folder&looking', 'Charge an order only once')
     await until(p, `document.querySelector('.title .branch')?.innerText.trim() === 'main'`, 'the branch after the look')
-    await open('looking', 'Upgrade to Vite'); assert.equal(await text('.title .branch'), 'copy of main', 'a copy knows its branch without a look')
+    await open('looking', 'Upgrade to Vite'); await until(p, `(document.querySelector('.title .branch')?.innerText ?? '').replace(/\\s+/g, ' ').trim() === 'copy of main'`, 'a copy knows its branch without a look')
   })
 
   await part('Changes: behind says nothing about merging, up to date merges cleanly', async () => {
