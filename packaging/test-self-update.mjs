@@ -36,7 +36,7 @@ if (process.argv[2] === 'number') {
 
 const [kind, released, fresh] = process.argv.slice(2), KINDS = ['app', 'folder', 'appimage', 'deb']
 assert.ok(KINDS.includes(kind) && existsSync(released) && existsSync(fresh), `use: test-self-update.mjs <${KINDS.join('|')}> <released file> <new file>`)
-const { hosted, screen } = await import('../ui/test/window/kit.mjs'), { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { openWebkit } = await import('../ui/test/window/webkit.mjs')
+const { hosted, screen } = await import('../ui/test/window/kit.mjs'), { helpers, shop, sleep, str } = await import('../ui/test/e2e/lib.mjs'), { openWebkit } = await import('../ui/test/window/webkit.mjs'), { readPng } = await import('../ui/test/e2e/things.mjs')
 assert.ok(hosted, 'This installs programs and opens windows, so it only runs on a machine of GitHub'); assert.equal(kind === 'app', mac, `${kind} isn't for this system`)
 
 const VERSION = versionHere(), OUT = process.env.E2E_OUT ?? join(root, 'out'); mkdirSync(OUT, { recursive: true })
@@ -99,6 +99,28 @@ function offer(name, file, pem, half) {
 
 const updates = (what) => page.run((what) => window.__TAURI_INTERNALS__.invoke('updates', { what }), what), state = () => updates({ do: 'state' })
 const check = async () => { await until(async () => !(await state()).doing, 'it is free'); await updates({ do: 'look' }); await until(async () => !(await state()).doing, 'it looked', 120_000); return state() }
+/// What the screen shows in the place of the window: nothing (the desktop is black there), a window, or a window with something in it.
+function onScreen({ w, h, at }) {
+  let all = 0, light = 0; const colours = new Set()
+  for (let y = 90; y < Math.min(h, 600); y += 3) for (let x = 40; x < Math.min(w, 960); x += 3) { const p = at(x, y); all++; if (p[0] + p[1] + p[2] > 120) light++; colours.add(p.map((v) => v >> 2).join()) }
+  return light < all / 2 ? 'nothing' : colours.size > 24 ? 'a page' : 'an empty window'
+}
+/// Looks at the screen again and again until the window has gone and another one has drawn its page. Gives how long there was nothing,
+/// and how long until the page. Each is right up to the time between two looks, which is said with it.
+function gap() {
+  const file = join(top, 'gap.png'), saw = []; let on = true
+  const done = (async () => {
+    for (const from = Date.now(); on && Date.now() - from < 240_000; await sleep(30)) {
+      const before = Date.now(); try { screen(file); saw.push({ from: before, to: Date.now(), is: onScreen(readPng(readFileSync(file))) }) } catch (e) { saw.push({ from: before, to: Date.now(), is: e.message }) }
+      const gone = saw.findIndex((x) => x.is === 'nothing'); if (gone >= 0 && saw.slice(gone).some((x) => x.is === 'a page')) break
+    }
+    const gone = saw.findIndex((x) => x.is === 'nothing'), rest = gone < 0 ? [] : saw.slice(gone), first = rest.find((x) => /window|page/.test(x.is)), page = rest.find((x) => x.is === 'a page'), s = (ms) => (ms / 1000).toFixed(1)
+    const each = Math.max(0, ...saw.slice(1).map((x, i) => x.to - saw[i].to))
+    if (gone < 0 || !page) return `The time without a window isn't known. Seen: ${[...new Set(saw.map((x) => x.is))].join(', ')}`
+    return `No window for about ${s(first.from - rest[0].from)} s, and a page after about ${s(page.from - rest[0].from)} s. At most ${s(each)} s between two looks`
+  })()
+  return { done, stop: () => { on = false } }
+}
 /// As a user: the line in the sidebar, and the button in what is new.
 async function restart(t) {
   if (!(await page.run(`!!document.querySelector('.upd-d')`))) await t.click('.nav.upd')
@@ -154,18 +176,20 @@ try {
   })
 
   /// Clicks, and waits until another window runs in the place of this one.
-  const goes = async () => {
+  const goes = async (measure = false) => {
     mode = 'good'; const s = await check(); assert.equal(s.ready?.version, VERSION, str(s)); assert.deepEqual(s.ready.news, NEWS)
-    const was = ids('savrion'); assert.equal(was.length, 1, 'one window')
+    const was = ids('savrion'); let looks = null; assert.equal(was.length, 1, 'one window')
     // What `open` starts on a Mac can get its surroundings from there too.
     const set = mac ? Object.entries(env()).filter(([k]) => /^(SAVRION|GIT)_/.test(k)) : []; for (const [k, v] of set) run('launchctl', 'setenv', k, v)
     try {
-      await t.click('.nav.upd'); await sleep(500); await look('3 what is new'); await t.click('.upd-d .acts .b.pri')
+      await t.click('.nav.upd'); await sleep(500); await look('3 what is new'); if (measure) looks = gap(); await t.click('.upd-d .acts .b.pri')
       await until(() => !ids('savrion').includes(was[0]), 'the old window goes', 60_000)
       const [now] = await until(() => { const n = ids('savrion'); return n.length && n }, 'Savrion opens again by itself', 180_000); assert.notEqual(now, was[0])
+      // Not a part of the test: a screen that can't be read doesn't make an update wrong.
+      if (looks) { setTimeout(looks.stop, 60_000).unref(); say(await looks.done) }
       const kept = () => { try { return JSON.parse(readFileSync(join(data, 'update/state.json'), 'utf8')) } catch { return {} } }
       return { now, kept, wait: (f, what) => until(() => f(kept()), what, 60_000) }
-    } finally { for (const [k] of set) run('launchctl', 'unsetenv', k) }
+    } finally { looks?.stop(); for (const [k] of set) run('launchctl', 'unsetenv', k) }
   }
 
   if (kind === 'deb') {
@@ -181,7 +205,7 @@ try {
   }
 
   await step(`${OLD} becomes ${VERSION} after a click, and opens again by itself`, async () => {
-    const { now, wait } = await goes(); assert.ok(isNew(), 'all programs are the new ones')
+    const { now, wait } = await goes(true); assert.ok(isNew(), 'all programs are the new ones')
     await wait((k) => k.done?.version === VERSION && !k.tried, 'the new one says that it came'); await sleep(8000); assert.deepEqual(ids('savrion'), [now], 'it stays open'); await look('4 opened by itself')
   })
   await step('nothing is left over, and the new one is whole', async () => {
