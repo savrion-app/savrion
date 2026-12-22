@@ -47,7 +47,9 @@ await withEdge(async (p) => {
     assert.equal('from' in (await cmds('task.start'))[0], false)
     await until(p, `document.querySelector('.chat .box-u')?.innerText.includes('copy of main')`, 'the line says where it began')
 
-    await p.key('n', { ctrl: true }); await there('.start [data-pick-branch]'); await menu()
+    await p.key('n', { ctrl: true }); await there('.start [data-pick-branch]')
+    // Ctrl N gives the message box the focus a moment later. No hand opens the menu before that.
+    await p.run(() => new Promise((ok) => setTimeout(ok, 50))); await menu()
     await until(p, `document.activeElement.getAttribute('aria-label') === 'Find a branch'`, 'you can type at once')
     assert.deepEqual((await rows()).slice(0, 2), ['main', 'fix/double-charge']); assert.match(await text('.menu.br'), /The usual one/)
     // Another folder has it open, and a copy can begin there all the same.
