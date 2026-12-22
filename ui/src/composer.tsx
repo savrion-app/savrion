@@ -635,8 +635,8 @@ export function Composer(p: Props) {
     if ((some || (hold && !pending.has(p.id))) && !save()) say('Couldn’t save this draft. Copy it somewhere safe before closing', { bad: true })
   }, [p.id, some, helper, p.value.agent, p.value.model, p.value.effort, p.value.setting, account, p.project, p.draftProject, p.draftWorks, world.agents.length])
   const seen = agent && asAccount(agent, account), model = modelLabel(p.value.agent, p.value.model, p.value.effort, seen) || agentName(p.value.agent)
-  // In the box: the agent's logo, then "Opus 5.5 · High" in plain words.
-  const two = p.also?.[0], one = modelLabel(p.value.agent, p.value.model, null, seen) || agentName(p.value.agent)
+  // In the box: the agent's logo, then "Opus 5.5 · High" in plain words. That it's the default is something for the menu.
+  const two = p.also?.[0], one = modelLabel(p.value.agent, p.value.model, null, seen).replace(/^Default · /, '') || agentName(p.value.agent)
   const shown = two ? `${one} + ${modelLabel(two.agent, two.model, null) || agentName(two.agent)}` : one + (p.value.effort ? ' · ' + effortName[p.value.effort] : '')
   const menuOn = open === 'model' || open === 'mode', mode = p.value.setting, who = p.value.agent === 'fake' ? 'the agent' : agentName(p.value.agent)
   const box = (
