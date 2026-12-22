@@ -353,10 +353,12 @@ test('the usage graph draws only what was seen, and goes on at the pace the side
     // Alone, Personal runs out before its reset.
     const [q] = panelsOf([personal], history, now)
     assert.equal(q.end.is, 'out'); assert.match(story(q), /^Runs out around .+, 1h 20m before the reset$/)
-    // A first number says nothing about the pace: no way ahead is drawn. A plan without a reset time has no window to draw.
+    // Before a pace is measured the average since the window began is drawn, and called rough. A plan without a reset time has no window to draw.
     const early = { kind: 'codex', limits: [{ name: '5 hours', used: 40, resets: at(3) }] }, blind = { kind: 'codex', account: 'x', limits: [{ name: '5 hours', used: 10, resets: null }] }
     const [e] = panelsOf([early, blind], [], now)
-    assert.equal(e.end.is, 'unknown'); assert.deepEqual(e.lines[0].ahead, []); assert.equal(story(e), 'Too early to tell the pace'); assert.deepEqual(e.blind.length, 1)
+    assert.equal(e.lines[0].rough, true); assert.equal(Math.round(e.lines[0].ahead.at(-1).v), 57); assert.equal(e.end.is, 'lasts'); assert.match(story(e), /^Rough estimate. Should last until the reset at /); assert.deepEqual(e.blind.length, 1); assert.equal(q.lines[0].rough, false)
+    // With hardly any use, or in the first minutes, nothing is promised.
+    for (const l of [{ name: '5 hours', used: 1, resets: at(3) }, { name: '5 hours', used: 9, resets: new Date(now + 4.9 * H).toISOString() }]) { const [z] = panelsOf([{ kind: 'codex', account: `z${l.used}`, limits: [l] }], [], now); assert.equal(z.end.is, 'unknown'); assert.deepEqual(z.lines[0].ahead, []); assert.equal(story(z), 'Too early to tell the pace') }
   } finally { store.world.agents = was }
 })
 test('the sidebar, the lists and the Usage page say the same about a plan', async () => {

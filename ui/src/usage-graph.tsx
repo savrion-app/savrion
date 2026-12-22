@@ -58,9 +58,9 @@ export function UsageGraph({ plans, history }: { plans: Seen[]; history: UsageLi
       if (!p.lines.length) return <p className="burn-no lone" key={p.kind}><AgentLogo a={p.kind} z={16} />{blind}</p>
       // What one account says stands in its row above. Here only what the graph adds: that it is too early (only when no way ahead is
       // drawn), or how several accounts go on after each other.
-      const said = early && dashed ? '' : p.lines.length > 1 || early ? story(p) : ''
+      const rough = p.lines.some((l) => l.rough), said = early && dashed ? '' : p.lines.length > 1 || early || rough ? story(p) : ''
       return <div className="burn-p" key={p.kind}>
-        <div className={p.lines.length > 1 ? 'burn-h many' : 'burn-h'}><p><AgentLogo a={p.kind} z={16} /><b>{agentName(p.kind)}</b>{said && <span title={p.end.is === 'unknown' ? 'Savrion tells the pace after 10 minutes and a few percent of use in this window' : undefined}>{said}</span>}</p>
+        <div className={p.lines.length > 1 ? 'burn-h many' : 'burn-h'}><p><AgentLogo a={p.kind} z={16} /><b>{agentName(p.kind)}</b>{said && <span title={rough ? 'From the average of this window. It gets better after 10 minutes of use' : p.end.is === 'unknown' ? 'Savrion tells the pace after 10 minutes and a few percent of use in this window' : undefined}>{said}</span>}</p>
           {view === 'graph' && (i === 0 || p.lines.length > 1) && <div className="burn-k" aria-hidden>
             {p.lines.length > 1 && p.lines.map((l) => <span key={l.key}><i style={{ background: colour(l) }} />{l.who}</span>)}
             {i === 0 && <>{panels.some((x) => x.lines.some((l) => l.ahead.length)) && <span><i className="dash" />At this pace</span>}<span><i className="tick" />Starts again</span></>}</div>}</div>
@@ -139,6 +139,8 @@ function Plot({ p, from, to, now, said, small }: { p: Panel; from: number; to: n
       <line className="now" x1={x(now)} x2={x(now)} y1={top} y2={base} />
       {p.lines.filter((l) => l.reset <= to).map((l) => { return <line key={l.key} className="reset" x1={x(l.reset)} x2={x(l.reset)} y1={top} y2={base} /> })}
       {p.lines.map((l) => <g key={l.key} style={{ color: colour(l) }}>
+        {/* The way ahead has a soft ground, so it stands out. With more accounts the grounds would cover each other. */}
+        {one && l.ahead.length > 1 && <path className="ground" d={`${path(l.ahead)} L${x(l.ahead.at(-1)!.t).toFixed(1)} ${base} L${x(now).toFixed(1)} ${base} Z`} />}
         <path className="seen" d={path(l.seen)} />
         {l.ahead.length > 1 && <path className="ahead" d={path(l.ahead)} />}
         <circle className="dot" cx={x(now)} cy={y(l.used)} r={4} />
