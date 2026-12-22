@@ -4,13 +4,14 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+# Only with `--features speech`: a program without it would show the microphone and then hear nothing.
 [[bin]]
 name = "savrion-dictation"
 path = "src/main.rs"
+required-features = ["speech"]
 
 [features]
-default = ["speech"]
-# The real recogniser. It compiles C++, which needs CMake. Without it only the pretend one is there: enough for the tests.
+# The real recogniser. It compiles C++, which needs CMake, so building or testing everything leaves it out.
 speech = ["dep:transcribe-cpp"]
 
 [dependencies]
