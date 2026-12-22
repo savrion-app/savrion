@@ -147,6 +147,28 @@ fn what_somebody_else_wrote_is_never_lost_without_a_word() {
     assert_eq!(fs::read(&file).unwrap(), b"again\r\n");
 }
 
+/// The file went with its whole folder. It says so, and only then a save makes the folders again.
+#[test]
+fn a_file_can_be_saved_again_when_its_whole_folder_is_gone() {
+    let t = two();
+    fs::write(t.top.join("src/deep/b.txt"), "b\n").unwrap();
+    let f = open(&t.top, "src/deep/b.txt").unwrap();
+    fs::remove_dir_all(t.top.join("src")).unwrap();
+    assert_eq!(open(&t.top, "src/deep/b.txt").unwrap_err().text, GONE);
+    let gone = write(&t.top, "src/deep/b.txt", "mine\n", f.form, Some(&f.state));
+    assert_eq!(gone.unwrap(), Reply::Differs { now: None });
+    assert!(!t.top.join("src").exists(), "not without a choice");
+    let s = state(write(&t.top, "src/deep/b.txt", "mine\n", f.form, None));
+    assert_eq!(fs::read(t.top.join("src/deep/b.txt")).unwrap(), b"mine\n");
+    assert_eq!(open(&t.top, "src/deep/b.txt").unwrap().state, s);
+    // A link in the place of the folder leads away, so nothing is made behind it.
+    fs::remove_dir_all(t.top.join("src")).unwrap();
+    computer::link_folder(&t.top.join("src"), &t.away).unwrap();
+    assert_ne!(open(&t.top, "src/deep/b.txt").unwrap_err().text, GONE);
+    assert!(write(&t.top, "src/deep/b.txt", "mine\n", f.form, None).is_err());
+    assert_eq!(all(&t.away), [("a.txt".to_string(), b"away".to_vec())]);
+}
+
 /// Each way out that we know, through every call. Afterwards both folders are exactly as they were.
 #[test]
 fn no_path_leads_out() {
@@ -172,6 +194,15 @@ fn no_path_leads_out() {
         "out",
         "out/a.txt",
         "out/new.txt",
+        "out/new/a.txt",
+        "within/new/a.txt",
+        "git/new/a",
+        ".git/new/a",
+        "../new/a.txt",
+        "../away/new/a.txt",
+        "src/../../new/a.txt",
+        "src/a.txt/new/a.txt",
+        "new/../../away/b.txt",
         "within/a.txt",
         "git/config",
         ".git",
@@ -221,6 +252,9 @@ fn no_path_leads_out() {
             "src/<a>",
             "src/\"a\"",
             "SRC/new.txt",
+            "SRC/new/a.txt",
+            "new/nul/a.txt",
+            "new./a.txt",
             "PRN/a.txt",
         ]);
     }

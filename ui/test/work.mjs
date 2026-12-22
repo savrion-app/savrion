@@ -119,6 +119,8 @@ await withEdge(async (p) => {
     await outside('README.md', was); await p.run(() => dispatchEvent(new Event('focus'))); await not('.ed-c'); await sees('Not saved', '.fp header'); await holds('Mine'); await p.key('s', ctrl); await sees('Saved', '.fp header'); assert.equal(await inFile('README.md'), was + 'Mine')
     // The other one was chosen.
     await toEnd(); await p.type('More'); await sees('Not saved', '.fp header'); await click('.fp .b', 'Close the file'); await not('.fp'); await outside('README.md', 'Again\n' + was); await back(); await sees('changed while', '.ed-c'); await wait(500); await click('.ed-c .b', 'Take the other'); await not('.ed-c'); await until(p, `document.querySelector('.ed .cm-line').innerText.startsWith('Again')`, 'theirs'); await until(p, `!document.querySelector('.fp header').innerText.includes('Not saved')`, 'as in the file')
+    // Gone: the text can be copied too, for when it can't be saved there.
+    await toEnd(); await p.type('Last'); await outside('README.md', null); await p.run(() => dispatchEvent(new Event('focus'))); await sees('isn’t there anymore', '.ed-c'); assert.equal(await p.run(`!!${find('.ed-c .b', 'Copy your text')}`), true, 'Copy your text'); await shot('gone')
   })
 
   // Only what changed is in view, so a folder there has more in it than you see.

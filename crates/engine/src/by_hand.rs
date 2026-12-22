@@ -188,6 +188,33 @@ fn spot(top: &Path, path: &str) -> Result<Spot, Problem> {
     Ok(Spot { dir, path })
 }
 
+/// A folder on the way to this place isn't there. One that is there and may not be used, such as a link, doesn't count.
+fn no_folder(top: &Path, path: &str) -> Result<bool, Problem> {
+    if let Some(why) = path.split('/').find_map(bad_name) {
+        return Err(problem(why, Some(path.into())));
+    }
+    for (i, _) in path.match_indices('/') {
+        if dir::open(top, &path[..i]).is_none() {
+            let at = spot(top, &path[..i])?;
+            let gone = |e: Error| e.kind() == ErrorKind::NotFound;
+            return Ok(fs::symlink_metadata(&at.path).is_err_and(gone));
+        }
+    }
+    Ok(false)
+}
+
+/// Makes the folders on the way to this place that aren't there.
+fn folders(top: &Path, path: &str) -> Result<(), Problem> {
+    for (i, _) in path.match_indices('/') {
+        if dir::open(top, &path[..i]).is_none() {
+            // The one around it stays open until this one is there.
+            let at = spot(top, &path[..i])?;
+            fs::create_dir(&at.path).map_err(|e| told("make", &e))?;
+        }
+    }
+    Ok(())
+}
+
 fn no_secrets(path: &str) -> Result<(), Problem> {
     match path.split('/').any(git::is_env) {
         true => Err(problem(SECRET, Some(path.into()))),
@@ -348,7 +375,11 @@ const READ_ONLY: &str = "This file is read-only, so it can't be changed here.";
 
 pub fn open(top: &Path, path: &str) -> Result<TextFile, Problem> {
     no_secrets(path)?;
-    let o = read(&spot(top, path)?)?.ok_or_else(|| problem(GONE, Some(path.into())))?;
+    let gone = || problem(GONE, Some(path.into()));
+    if no_folder(top, path)? {
+        return Err(gone());
+    }
+    let o = read(&spot(top, path)?)?.ok_or_else(gone)?;
     if o.meta.permissions().readonly() {
         return Err(problem(READ_ONLY, Some(path.into())));
     }
@@ -363,8 +394,13 @@ pub fn write(
     state: Option<&str>,
 ) -> Result<Reply, Problem> {
     no_secrets(path)?;
-    let at = spot(top, path)?;
-    let was = read(&at)?;
+    let at = match no_folder(top, path)? {
+        // The file went with its whole folder. Only who knows that it's gone puts it there again.
+        true if state.is_some() => return Ok(Reply::Differs { now: None }),
+        true => None,
+        false => Some(spot(top, path)?),
+    };
+    let was = at.as_ref().map(read).transpose()?.flatten();
     let old = was.as_ref().and_then(|o| text::read(&o.bytes));
     let new = text::with_ends(new, old.as_ref().map_or("", |o| &o.0), form.ends);
     let bytes = text::bytes_of(&new, form).map_err(|c| {
@@ -388,6 +424,13 @@ pub fn write(
         let now = was.as_ref().map(as_text).transpose()?;
         return Ok(Reply::Differs { now });
     }
+    let at = match at {
+        Some(at) => at,
+        None => {
+            folders(top, path)?;
+            spot(top, path)?
+        }
+    };
     swap(&at, &bytes, was).map_err(|e| told("save", &e))?;
     Ok(written)
 }
@@ -522,11 +565,7 @@ pub fn make(top: &Path, path: &str, folder: bool) -> Result<(), Problem> {
             "Savrion doesn't make files for secrets. You can make this one in your own editor.";
         return Err(problem(text, None));
     }
-    for (i, _) in path.match_indices('/') {
-        if dir::open(top, &path[..i]).is_none() {
-            fs::create_dir(spot(top, &path[..i])?.path).map_err(|e| told("make", &e))?;
-        }
-    }
+    folders(top, path)?;
     let at = spot(top, path)?;
     let done = match folder {
         true => fs::create_dir(&at.path),

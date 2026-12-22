@@ -494,6 +494,8 @@ All in `crates/protocol/src/lib.rs`, and so in `ui/src/protocol.ts`. Window and 
   - A save writes a whole new file next to the old one (`.savrion-….part`), puts it on the disk and then gives it the name in one step.
     On Windows the old file is open meanwhile in a way that lets nobody write in it, so nothing gets lost between the look and the swap.
     macOS and Linux have no such lock: there it's looked at right before, and a few microseconds stay.
+  - When the whole folder of the file is gone, `task.text` says that the file isn't there anymore and `task.write` replies `Differs` without
+    `now`. A save with `state: null` makes the missing folders again, inside the project and with the same checks as `task.make`.
   - `task.make`, `task.rename` (never in the place of something else), `task.remove { paths, forever }` and `task.remove.undo { back }`.
     `Removed::no_bin` are the ones the Recycle Bin can't take: nothing happened to those, and only after a question comes `forever`.
   - Each path goes through `spot`: only plain names from the top, none that Windows treats in a special way, not `.git`, never through a

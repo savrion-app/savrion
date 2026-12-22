@@ -218,10 +218,11 @@ function Sheet({ t, task, path, line, ed, own, first }: Omit<Props, 'done'> & { 
   const text = view.current?.state.doc
   const diff = useMemo(() => (both && clash && 'now' in clash && clash.now && text ? lineDiff(clash.now.text, text.toString()) : null), [both, clash, text])
   const bar = (what: ReactNode, sub: ReactNode, acts: ReactNode) => <div className="ed-c" role="alert"><Icon n="triangle-alert" z={16} /><p><b>{what}</b> {sub}</p><span className="ed-a">{acts}</span></div>
+  const copies = <CopyB lab="Copy your text" text={() => view.current!.state.doc.toString()} />
   return <div className="ed" ref={(e) => { if (e) e.style.setProperty('--row', 20 * scale() + 'px') }}>
-    {clash && ('why' in clash ? bar('Your text can’t be saved now.', clash.why, <CopyB lab="Copy your text" text={() => view.current!.state.doc.toString()} />)
+    {clash && ('why' in clash ? bar('Your text can’t be saved now.', clash.why, copies)
       : clash.now ? bar('This file changed while you were writing.', 'Your text isn’t saved yet. Which one do you want to keep?', <><B k="pri" h={26} onClick={() => void mine()}>Keep my text</B><B h={26} onClick={theirs}>Take the other text</B><B k="gho" h={26} aria-pressed={both} onClick={() => setBoth(!both)}>{both ? 'Back to my text' : 'Compare them'}</B></>)
-        : bar('This file isn’t there anymore.', 'Something deleted or moved it. Your text is still here.', <B k="pri" h={26} onClick={() => void mine()}>Save it again</B>))}
+        : bar('This file isn’t there anymore.', 'Something deleted or moved it. Your text is still here.', <><B k="pri" h={26} onClick={() => void mine()}>Save it again</B>{copies}</>))}
     {drafts.bad && ed.dirty && <p className="ed-w" role="status">There’s no room to keep this text for later. Save it before you close Savrion.</p>}
     <Finding box={() => view.current?.scrollDOM ?? null} look={find} stamp={String(text?.length ?? 0)} mine={own} />
     {both && diff !== null && <div className="fp-s scroll bare" tabIndex={0} aria-label="What is different"><p className="ed-l"><span className="pm"><u>−</u></span> only in the other text, <span className="pm"><i>+</i></span> only in yours</p><Over><Lines d={new Diff(diff, path)} /></Over></div>}
