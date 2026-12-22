@@ -23,8 +23,8 @@ pub enum Fail {
 
 pub struct Ask<'a> {
     pub url: String,
-    /// The header, what comes before the key in it, and the key.
-    pub key: (&'static str, &'static str, &'a Secret),
+    /// The header, what comes before the key in it, and the key. None: it's something that anybody may ask.
+    pub key: Option<(&'static str, &'static str, &'a Secret)>,
     pub accept: &'a str,
     /// JSON. None: only asks.
     pub body: Option<Vec<u8>>,
@@ -76,13 +76,13 @@ fn settings(ask: &Ask, body: Option<&std::path::Path>) -> Option<String> {
         ("connect-timeout", "15".into()),
         ("user-agent", quoted("Savrion")?),
         ("header", quoted(&format!("Accept: {}", ask.accept))?),
-        (
-            "header",
-            quoted(&format!("{}: {}{}", ask.key.0, ask.key.1, ask.key.2.show()))?,
-        ),
         // Otherwise it asks first whether it may send a large body, and waits.
         ("header", quoted("Expect:")?),
     ];
+    if let Some((name, before, key)) = ask.key {
+        let line = format!("{name}: {before}{}", key.show());
+        all.push(("header", quoted(&line)?));
+    }
     if let Some(p) = ask.patience {
         all.push(("max-time", p.as_secs().max(1).to_string()));
     }

@@ -18,6 +18,20 @@ New task does the same with `agent.warm` (`crates/engine/src/spare.rs`), only fo
 
 Tests: `crates/engine/tests/whole/ahead.rs` and `ui/test/typing-starts.mjs`. `cargo test -p engine --test whole ahead::how -- --ignored --nocapture` says what it saves.
 
+## Agents that stay up to date by themselves
+
+Claude Code and Codex, on until the user turns it off in Settings > Agents (`agents-new.json`). `crates/engine/src/self_update.rs` decides, `updates.rs` does it, the same way as after a click on Update.
+
+1. Two minutes after the engine starts, and then once a day, it asks `registry.npmjs.org` for the `latest` version (`connect::latest`, no key, nothing of the user). Also for who has the agent's own installer: both companies give out the same numbers there.
+2. `agents::before::parts` says how the agent was installed: its own installer or npm. Anything else (WinGet, Homebrew, Scoop, pnpm, Yarn, Bun, Volta, a loose program) gives None, and then Settings only says that a newer one is out. So does an agent whose own settings turn updates off (`DISABLE_AUTOUPDATER`, `DISABLE_UPDATES`, `check_for_update_on_startup = false`).
+3. It waits while a task with that agent works or asks, and while a program with its name runs on this computer (`outside.rs`), also one that sleeps in an open chat. The desktop apps don't count: they have a copy of their own. Then it looks every 5 minutes, and once when the last window closes.
+4. The agent is copied whole to `before-update/<agent>` in the data folder, then its own command runs, 15 minutes at most. If the program doesn't say its version afterwards, or a failed command left a part away, the copy comes back. The folder is there only during an update, so one that is there when the engine starts is of an update that was cut off, and is settled before a task starts an agent.
+5. A version that failed is tried again after a day. `Change::AgentsNew` tells the windows; `ui/src/agents-new.tsx` says a success once in the main window, and Settings shows a failure as one line.
+
+**When Savrion is closed:** the engine stays about a minute after the last window, or as long as something works, and an update that began holds it until it's done. The system gets no task of its own, so uninstalling leaves nothing behind. Quit ends the engine at once.
+
+A click on Update has the way back too when the installer is known. Tests: `crates/engine/tests/whole/self_update.rs` (`SAVRION_FAKE_NEWEST` says the newest version, `SAVRION_FAKE_INSTALL` makes the installer unknown), `before.rs`, `outside.rs` and `ui/test/agents-new.mjs`.
+
 ## What a new task starts with
 
 A new task takes the agent from your last pick (`choice` in local storage), or else the first ready one. Its model is the one picked in the box; without that, the one set in Settings > Agents and models (`agent-models`), or else the agent's own default. Its effort comes the same way: the box, then Settings > Agents and models (`agent-efforts`, through `startEffort` in `ui/src/store.ts`), then High when the model has it. A project's own start (`project-starts`) comes before all of these. Settings > Agents and models shows the result on the row of each agent (`ui/src/set-start.tsx`, with helpers in `ui/src/start-of.ts`), kept out of the first script.

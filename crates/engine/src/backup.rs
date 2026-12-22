@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// Not copied: big or made again, or only there while Savrion runs.
-const LEFT_OUT: [&str; 20] = [
+const LEFT_OUT: [&str; 21] = [
     // Sign-in files of the agents: never in a copy that outlives an account wipe or an uninstall.
     "accounts",
     // Spare npm installs (`setup/spare.rs`): big, and made again.
@@ -38,6 +38,8 @@ const LEFT_OUT: [&str; 20] = [
     "webview",
     "browser",
     "update",
+    // An agent during its update, whole (`updates.rs`).
+    "before-update",
     "lock",
     "engine.lock",
     "window.lock",
@@ -1067,7 +1069,8 @@ mod tests {
             }
             // Everything the backup leaves out and that isn't made again is moved back by the guide, except sign-ins.
             for out in LEFT_OUT {
-                let again = ["ready", "trash", "update", "accounts"].contains(&out);
+                let again =
+                    ["ready", "trash", "update", "before-update", "accounts"].contains(&out);
                 assert!(
                     again
                         || out.contains('.')

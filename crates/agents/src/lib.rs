@@ -4,6 +4,7 @@
 mod accounts;
 mod acp;
 mod alive;
+pub mod before;
 mod chat;
 mod claude;
 mod codex;
