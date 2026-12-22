@@ -14,7 +14,7 @@ import { type Picture, Pic } from './colour'
 import { Seg, Switch } from './setkit'
 import { shown, shownName } from './shown'
 import { addProject } from './start'
-import { agentName, agentPrefs, autos, keep, modelLabel, modelOf, settingName, useWorld, world, startEffort } from './store'
+import { agentName, agentPrefs, autos, keep, modelShort, modelOf, settingName, useWorld, world, startEffort } from './store'
 import { offerStartup } from './startup'
 import { own } from './starts'
 import { readNumber } from './number'
@@ -111,28 +111,31 @@ function choice(): Choice {
 }
 const draftOf = (id: Id | null) => `auto-draft:${id ?? 'new'}`, morning = () => at({ is: 'weekdays', at: 480 })
 
-export function Fresh() {
+/// `first`: nothing here yet, so this is what Automations itself opens with.
+export function Fresh({ first }: { first?: boolean }) {
   const [d, setD] = useState<AutoPlan | null>(() => keep.get<AutoPlan | null>(draftOf(null), null)), [text, setText] = useState(''), [c, setC] = useState(choice)
-  const [pid, setPid] = useState(() => keep.get('project', '')), p = world.projects.get(pid) ?? byUse()[0], el = useRef<HTMLTextAreaElement>(null), leave = () => go({ at: 'autos' }), writes = d && world.projects.has(d.project)
+  const [pid, setPid] = useState(() => keep.get('project', '')), p = world.projects.get(pid) ?? byUse()[0], el = useRef<HTMLTextAreaElement>(null), leave = () => go({ at: 'autos' }), begun = d && world.projects.has(d.project), writes = !first && begun
   useLayoutEffect(() => { if (!writes) el.current?.focus() }, [!writes])
-  useLayer(leave, !writes, true)
+  useLayer(leave, !writes && !first, true)
+  const begin = (x: AutoPlan) => { if (first) { keep.set(draftOf(null), x); go({ at: 'auto' }) } else setD(x) }
   // An automation works on files, so here a folder is needed. Without one yet, Windows asks which.
-  const make = async (o: Pick<AutoPlan, 'name' | 'text' | 'starts'>) => { const on = p ?? await addProject(); if (on) setD({ ...o, project: on.id, agent: c.agent, model: c.model, effort: c.effort, setting: own.of(on.id).setting ?? c.setting, works: 'copy', first: null, catch_up: true, limit: { minutes: null, percent: null }, pause_after: null, posts: false }) }
+  const make = async (o: Pick<AutoPlan, 'name' | 'text' | 'starts'>) => { const on = p ?? await addProject(); if (on) begin({ ...o, project: on.id, agent: c.agent, model: c.model, effort: c.effort, setting: own.of(on.id).setting ?? c.setting, works: 'copy', first: null, catch_up: true, limit: { minutes: null, percent: null }, pause_after: null, posts: false }) }
   const send = () => { const t = text.trim(); if (t) void make({ name: nameOf(t), text: t, starts: readStarts(t) ?? morning() }); else el.current?.focus() }
-  if (writes) return <Edit a={null} from={d} back={() => setD(null)} />
-  return <><TitleBar right={<B k="gho" keys="Esc" onClick={leave}>Cancel</B>}><Crumb name="New automation" fresh /></TitleBar>
+  if (writes) return <Edit a={null} from={d} back={() => { setD(null); if (!autos.size) leave() }} />
+  return <><TitleBar right={!first && <B k="gho" keys="Esc" onClick={leave}>Cancel</B>}>{first ? <h1 title="Automations">Automations</h1> : <Crumb name="New automation" fresh />}</TitleBar>
     <div className="body"><div className="au au-new" data-part="autos"><div className="au-in">
       <h1>What should happen by itself?</h1>
       <div className="au-ask"><textarea ref={el} rows={1} dir="auto" aria-label="What should happen by itself?" placeholder="Every Friday at four, write down what we merged this week" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
         <div><Agent c={c} set={(x) => setC({ ...c, ...x })} /><Projects id={p?.id ?? ''} set={setPid} /><span className="au-go"><SendButton run={false} full={!!text.trim()} onClick={send} /></span></div></div>
       <p className="au-hint">Next you see when it starts and what it may do. Nothing starts before you switch it on.</p>
+      {first && begun && <B className="au-on" onClick={() => go({ at: 'auto' })}>Go on with the one you began</B>}
       <section className="au-ideas" aria-label="Or start from one of these"><h2>Or start from one of these</h2>
         {ideas.map((i) => <div key={i.t} className="au-i">{i.art in art ? <Art n={i.art as keyof typeof art} /> : <Pic n={i.art as Picture} z={24} />}<span><b>{i.t}</b><small>{i.sub}</small></span><span className="au-st"><StartsIcon s={i.starts} /><span title={whole(i.starts)}>{whole(i.starts)}</span></span><B aria-label={`Use this: ${i.t}`} onClick={() => make({ name: i.t, text: i.text, starts: i.starts })}>Use this</B></div>)}
         <p className="au-hint">You can change everything after you pick one.</p></section>
     </div></div></div></>
 }
 const Crumb = ({ name, fresh }: { name: string; fresh?: boolean }) => <div className="crumb"><B k="gho" h={26} title="Automations" onClick={() => go({ at: 'autos' })}>Automations</B><Icon n="chevron-right" z={13} className="dim" /><h1 title={name} dir="auto" className={cx(fresh && 'only-new')}>{name}</h1></div>
-const Agent = ({ c, set }: { c: Choice; set: (c: Partial<Choice>) => void }) => <Part label="Model" lead={<AgentLogo a={c.agent} z={15} />} text={modelLabel(c.agent, c.model, c.effort) || agentName(c.agent)}>{(close) => <ModelMenu value={c} fixed={false} set={set} close={close} />}</Part>
+const Agent = ({ c, set }: { c: Choice; set: (c: Partial<Choice>) => void }) => <Part label="Model" lead={<AgentLogo a={c.agent} z={15} />} text={modelShort(c.agent, c.model, c.effort)}>{(close) => <ModelMenu value={c} fixed={false} set={set} close={close} />}</Part>
 const Projects = ({ id, set }: { id: Id; set: (id: Id) => void }) => <Choose label="Project" lead={<Icon n="folder" z={15} />} text={shownName(world.projects.get(id)?.name ?? 'Choose a folder')} items={[...byUse().map((x) => ({ t: shownName(x.name), sub: shownName(x.folder), icon: 'folder' as const, radio: true, on: x.id === id, do: () => set(x.id) })), ...(byUse().length ? [null] : []), { t: 'Choose a folder', icon: 'folder' as const, do: () => void addProject().then((x) => x && set(x.id)) }]} />
 
 // ---------- one automation

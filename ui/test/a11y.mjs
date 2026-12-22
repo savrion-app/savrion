@@ -108,10 +108,10 @@ const screens = [
   ['Plugins none', '?full&still&noplugs', (p) => side(p, 'Plugins', '.pl-screen .pl-open, .pl-screen .pl-none, .pl-screen .pl-empty, .pl-screen .pl-err')],
   ['Plugins search none', '?full&still', async (p) => { await side(p, 'Plugins', '.pl-find input'); await p.run(() => document.querySelector('.pl-find input').focus()); await p.type('zzqqx'); await wait(300) }],
   ['Plugins trouble', '?full&still&plugbad', (p) => side(p, 'Plugins', '.pl-screen .pl-open, .pl-screen .pl-none, .pl-screen .pl-empty, .pl-screen .pl-err')],
-  ['Automations', '?full&still&autos&hub', async (p) => { await must(p, '.side .nav', 'Automations'); await there(p, '.au, .au-empty', 'automations') }],
+  ['Automations', '?full&still&autos&hub', async (p) => { await must(p, '.side .nav', 'Automations'); await there(p, '.au', 'automations') }],
   ['Automation edit', '?full&still&autos', async (p) => { await must(p, '.side .nav', 'Automations'); await there(p, '[data-auto=au1] .au-name'); await must(p, '[data-auto=au1] .au-name'); await there(p, '.au-e') }],
-  ['Automations none', '?full&still', async (p) => { await must(p, '.side .nav', 'Automations'); await there(p, '.au-empty', 'automations') }],
-  ['Automation new', '?full&still', async (p) => { await must(p, '.side .nav', 'Automations'); await there(p, '.au-empty .b'); await must(p, '.au-empty .b'); await there(p, '.au-ask') }],
+  ['Automations none', '?full&still', async (p) => { await must(p, '.side .nav', 'Automations'); await there(p, '.au-ask', 'automations') }],
+  ['Automation new', '?full&still', async (p) => { await must(p, '.side .nav', 'Automations'); await there(p, '.au-ask') }],
   // Toasts
   ['Toast undo', '?full&still', async (p) => { await rclick(p, '.nav.task', 'Faster photo'); await must(p, '[role=menu] .mi', 'Archive'); await there(p, '.toast, [role=status] .b, .toasts *', 'toast'); await wait(300) }],
   ['Toast refused', '?full&still&refuse', async (p) => { await task(p, 'Where do we round'); await p.run(() => document.querySelector('.box textarea')?.focus()); await p.type('Round down instead'); await p.key('Enter'); await wait(1200) }],

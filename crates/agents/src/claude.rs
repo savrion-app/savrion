@@ -71,6 +71,18 @@ const ENV: [(&str, &str); 3] = [
     ("CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR", "1"),
 ];
 
+/// How long the first turn waits for tool servers that are still starting. With `--mcp-config` Claude Code waits for every
+/// server of the user, up to 30 seconds. This is what it does itself without that: 2 seconds, so quick servers still have
+/// their tools in the first turn, and slow ones go on starting and have them later. From 2.1.274; older ones don't know it.
+/// Not in the settings: there it would win over the user's own.
+const SERVERS_WAIT: (&str, &str) = ("CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "2000");
+
+/// None: the user chose it, and Claude gets that one from our own environment. What another Claude Code around us has is
+/// left out by `with_env`, so then it's ours again.
+fn servers_wait(there: impl Fn(&str) -> bool) -> Option<(&'static str, &'static str)> {
+    (there("CLAUDECODE") || !there(SERVERS_WAIT.0)).then_some(SERVERS_WAIT)
+}
+
 pub async fn start(how: Start) -> Result<Session, Problem> {
     launch(how).await.map(|(session, _)| session)
 }
@@ -177,6 +189,7 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
     c.arg("--append-system-prompt")
         .arg(format!("{alone}{}", crate::DRAWS));
     c.envs(ENV);
+    c.envs(servers_wait(|name| std::env::var_os(name).is_some()));
     c.envs(crate::job::git_guard(&how.cwd, how.real).await);
     if let Some(model) = &how.model {
         c.arg(format!("--model={model}"));
@@ -624,8 +637,52 @@ fn model(m: &Value) -> Model {
     Model {
         default: id == "default",
         id,
-        name: text("displayName"),
+        name: named(
+            &text("displayName"),
+            m["resolvedModel"].as_str(),
+            &text("description"),
+        ),
         efforts,
+    }
+}
+
+/// `Opus` alone doesn't say which one it is now. Claude Code tells that next to it, as `claude-opus-5-6`,
+/// and before 2.1.197 only as the first words of its description. Without either the name stays as it is.
+fn named(shown: &str, resolved: Option<&str>, about: &str) -> String {
+    let version = |s: &str| s.len() <= 2 && !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let by_id = resolved.and_then(|id| {
+        let id = id.split(['[', '@']).next()?;
+        let parts: Vec<&str> = id[id.find("claude-")? + 7..].split('-').collect();
+        let family = parts
+            .iter()
+            .find(|p| p.len() > 2 && p.bytes().all(|b| b.is_ascii_lowercase()))?;
+        let number: Vec<&str> = parts.iter().copied().filter(|p| version(p)).collect();
+        (!number.is_empty()).then(|| {
+            let (first, rest) = family.split_at(1);
+            (format!("{}{rest}", first.to_uppercase()), number.join("."))
+        })
+    });
+    let words: Vec<&str> = about.split_whitespace().collect();
+    let by_words = || {
+        words.windows(2).find_map(|w| {
+            let number = w[1].trim_matches(|c: char| !c.is_ascii_digit());
+            (["Opus", "Sonnet", "Haiku", "Fable"].contains(&w[0].trim_start_matches('('))
+                && !number.is_empty()
+                && number.split('.').all(version))
+            .then(|| (w[0].trim_start_matches('(').to_string(), number.to_string()))
+        })
+    };
+    let Some((family, number)) = by_id.or_else(by_words) else {
+        return shown.into();
+    };
+    if shown.bytes().any(|b| b.is_ascii_digit()) && shown.contains(&number) {
+        shown.into()
+    } else if shown.starts_with("Default") {
+        format!("Default · {family} {number}")
+    } else if let Some(rest) = shown.strip_prefix(family.as_str()) {
+        format!("{family} {number}{rest}")
+    } else {
+        shown.into()
     }
 }
 
@@ -723,6 +780,17 @@ mod tests {
         assert_eq!(words(&how), "--no-session-persistence");
     }
 
+    #[test]
+    fn the_first_turn_waits_two_seconds_for_tool_servers_unless_the_user_chose() {
+        let ours = Some(("CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "2000"));
+        assert_eq!(servers_wait(|_| false), ours);
+        assert_eq!(servers_wait(|name| name == SERVERS_WAIT.0), None);
+        // That one belongs to the Claude Code that started us.
+        assert_eq!(servers_wait(|_| true), ours);
+        // The user's own settings win over the environment, but not over what we pass as settings.
+        assert!(!settings(&Plugs::default()).contains(SERVERS_WAIT.0));
+    }
+
     /// Needs an installed Claude, but no sign in and no internet.
     #[tokio::test]
     #[ignore = "starts the installed Claude Code"]
@@ -747,6 +815,41 @@ mod tests {
         );
         env.push(("ANTHROPIC_API_KEY".into(), "dummy-not-a-key".into()));
         assert_eq!(check(&env).await.signed_in, Some(true));
+    }
+
+    #[test]
+    fn a_model_is_shown_with_its_version() {
+        let new = |shown, id| named(shown, Some(id), "");
+        assert_eq!(new("Opus", "claude-opus-5-6"), "Opus 5.6");
+        assert_eq!(new("Haiku", "claude-haiku-5-5-20261015"), "Haiku 5.5");
+        assert_eq!(
+            new("Sonnet (1M context)", "claude-sonnet-5-6[1m]"),
+            "Sonnet 5.6 (1M context)"
+        );
+        assert_eq!(
+            new("Default (recommended)", "claude-opus-5-6"),
+            "Default · Opus 5.6"
+        );
+        assert_eq!(new("Opus 5.6", "claude-opus-5-6"), "Opus 5.6");
+        assert_eq!(
+            new("Mine", "us.anthropic.claude-3-5-haiku-20241022-v1:0"),
+            "Mine"
+        );
+        assert_eq!(new("Opus", "my-own-model"), "Opus");
+        // Before 2.1.197 only its description says it.
+        let old = |shown, about| named(shown, None, about);
+        assert_eq!(
+            old("Sonnet", "Sonnet 5.6 · Best for everyday tasks"),
+            "Sonnet 5.6"
+        );
+        assert_eq!(
+            old(
+                "Default (recommended)",
+                "Use the default model (currently Opus 5.6) · $5/$25"
+            ),
+            "Default · Opus 5.6"
+        );
+        assert_eq!(old("Opus", "Most capable"), "Opus");
     }
 
     #[test]

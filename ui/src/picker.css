@@ -11,7 +11,7 @@
 .pk-s.model-f { gap: var(--sp-2); min-height: 30rem; margin: 0 0 var(--sp-1); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--rd-1); background: var(--h); color: var(--d) }
 .pk-s.model-f input { height: 30rem; font-size: var(--fs-2) }
 .pk-x { display: grid; place-items: center; flex: none; width: var(--sp-6); height: var(--sp-6); border-radius: var(--rd-1); color: var(--d) } .pk-x:hover { background: var(--f); color: var(--t) }
-.pk-main > .pk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+.pk-main > .pk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
 .pk-fav { margin-bottom: var(--sp-1) } .menu.pk .pk-o.pk-led { gap: var(--sp-2); padding-left: var(--sp-2) } .pk-star.on .i { fill: currentColor }
 .pk-g + .pk-g { margin-top: var(--sp-1) }
 /* The agent's name stays on top while its models go by. */
@@ -41,3 +41,5 @@
 .menu.models :is(.model, .mode-r, .mode):is(:hover, :focus-visible) { background: var(--f) }
 .menu.models .effort-s button.on { background: var(--f) }
 :root:not([data-theme=light]) .menu.models { box-shadow: var(--sh), 0 0 0 1px var(--l2) }
+/* The way to newer models stands in line with the models above it, not with the logo. */
+.model.pk-more.pk-new { margin-top: 0 }

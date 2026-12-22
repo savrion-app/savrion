@@ -14,6 +14,11 @@ const f = new Finder(), names = ['Fix double charge on retry', 'Add CSV export t
 f.list = names.map((n) => f.entry(n, n, n.includes('login') ? 'tidepool Codex' : 'coach-app Claude'))
 const find = (q) => f.find(q, 9).map((x) => x.of)
 
+test('two letters in the middle of a word you don’t see find nothing', () => {
+  const g = new Finder(); g.list = [g.entry('hi', 'hi', 'chats answered'), g.entry('d', 'd', 'chats archive')]
+  assert.deepEqual(g.find('hi', 9).map((x) => x.of), ['hi']); assert.deepEqual(g.find('arch', 9).map((x) => x.of), ['d']); assert.deepEqual(g.find('chive', 9).map((x) => x.of), ['d'])
+})
+
 test('any order, half words, accents and numbers', () => {
   assert.deepEqual(find('retry double'), ['Fix double charge on retry'])
   assert.deepEqual(find('exp atten'), ['Add CSV export to attendance'])

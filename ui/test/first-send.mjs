@@ -175,7 +175,7 @@ await withEdge(async p => {
     else await until(p, () => document.querySelector('.chat > .dock .box:not(.waits) textarea') && !localStorage['draft:new'], 'new task accepted')
     const after = await p.run(() => ({
       active: document.querySelector('.nav.task.on')?.title,
-      visible: document.querySelector('.box textarea')?.value,
+      visible: [...document.querySelectorAll('.box textarea')].find(e => !e.closest('.leaving'))?.value,
       stored: Object.keys(localStorage).some(k => k.startsWith('draft:') && localStorage[k].includes('Keep this follow-up')),
       commands: window.commands,
     }))

@@ -27,7 +27,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 - **New icons.** Bolder and rounder, the same everywhere. Projects have a folder that opens and closes.
 - **Themes.** The picker in **Settings → Appearance** is clearer, and the light theme is redesigned. Light and dark still follow your system by default (**Match Windows** on Windows).
 - **12 or 24 hours.** Times follow your computer. To choose **12-hour** or **24-hour**, open **Settings → Appearance → Text and layout → Clock**.
-- **Smoother motion.** Menus, panels and the first send move more evenly. Your system’s reduced-motion setting stops it.
+- **Smoother motion.** Menus, panels and the first send move more evenly, and what closes fades away instead of being gone at once. Your system’s reduced-motion setting stops it.
 
 **A first start without a setup screen.** You land on the message box. If your agent isn’t installed or signed in yet, one line on the box says so, with one button, and **Other agents** lists the rest. A message you send before the agent is ready shows as a chat straight away, with **Edit message**, and goes by itself once the agent is ready.
 
@@ -66,9 +66,27 @@ Notification sounds are now off until you turn them on in **Settings → General
 - A number with a comma is read as you mean it: 2,50 is two and a half, not 250. A limit shows what it understood before you set it.
 - The box for a time writes 21:05 or 9:05 PM, also when your computer uses another language or other digits, so changing one digit no longer empties it.
 - The chat or page you press in the sidebar is marked at once, also while a slow computer still opens it.
-- A chat opens where you were.
+- A chat opens where you were. If you left it at its end, it opens where the new part begins.
+- Web addresses are blue, and you can open the ones in your own messages too. Savrion asks before it opens a site it doesn’t know.
+- **Favourite models.** Press the star beside a model, and it stands on top of the model menu.
+- **Ctrl 1** to **Ctrl 9** open the chats in the sidebar, counted from the top. **Ctrl Shift T** opens the chat you closed or archived last.
+- **Enter while an agent works.** Choose in **Settings → General → Messages** whether your message goes after this step or waits until the agent is done.
+- A chat that takes long to open says so.
+- With **Motion** off, what already moves stops at once.
 - On Windows, a project command you start in a terminal tab runs in Command Prompt. So `npm test` also works where PowerShell refuses it.
 - If your Claude Code is too old for Savrion, it says **needs an update** instead of “isn’t installed”.
+- **Update** is a button now for an agent that is too old: in Settings, and on a task that stopped because of it. It shows the agent’s own command and runs it after your yes. The model menu has it too when the Claude Code or Codex of your terminal is from before the newest models, and says why the list is old.
+- If Codex can’t read its settings file, Savrion names the line that is wrong. That often means that a newer Codex wrote it.
+- The model menu shows the exact version of Claude’s models, as far as your Claude Code tells it.
+- **Automations** opens where you make one, with ready-made examples.
+- **Ready when you press Send.** In a chat you go on with, Claude Code or Codex starts while you type. No message goes before you send it. A new task still starts its agent at Send.
+- With Claude Code 2.1.274 or newer, the first answer waits at most 2 seconds for MCP servers that start slowly. Their tools come later in the chat.
+- If an agent says nothing for 3 minutes, the chat says so, and that you can wait or stop it.
+- When a chat fails, the whole reason is shown, with the way out beside it.
+- **More agents:** every agent has the same row, **Get it** shows how, and trying one always ends with a result.
+- Small text is as light with **Glass** off as with it on.
+- Connections of your Claude account that need a sign-in have a **Sign in** button. It opens your connections on claude.ai.
+- The buttons of the message box stay where they are while a new chat starts.
 - If a folder’s path is too long for Windows, Savrion says so and tells you to move the project.
 
 **Steadier engine.**

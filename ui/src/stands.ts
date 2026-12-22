@@ -14,8 +14,10 @@ export function branchLine(t: Task, base: string | null, last: string | null = n
     const h = t.head
     if (h?.branch) return { name: h.branch, icon: 'git-branch', title: 'Open in your folder now', known: true }
     if (h) return { name: h.commit ?? null, lead: 'no branch', icon: 'git-commit', title: h.commit ? `No branch is open in your folder. It stands at commit ${h.commit}` : 'No branch is open in your folder', known: true }
+    // A folder without Git, or without a commit, has no branch to know.
+    if (!base) return null
     return { name: null, lead: 'Branch not known yet', icon: 'git-branch', known: false,
-      title: `Savrion hasn’t seen yet which branch is open in your folder, or the folder has no Git of its own.${last ? ` At the last commit it was ${last}.` : ''}` }
+      title: `Savrion hasn’t seen yet which branch is open in your folder.${last ? ` At the last commit it was ${last}.` : ''}` }
   }
   return t.works === 'copy' && base ? { name: base, lead: 'copy of', icon: 'layers', title: `Works in its own copy of ${base}. Merging brings it back there`, known: true } : null
 }

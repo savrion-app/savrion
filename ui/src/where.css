@@ -26,3 +26,7 @@
 [data-tight] .branch, [data-w=narrow] .branch { display: none } @media (max-width: 1040px) { .branch-c { display: none } }
 .title-r .editor-b { color: var(--s) } .title-r .editor-b:hover, .title-r .editor-b[data-opens] { color: var(--t) }
 .menu.editor-m { width: 300rem; max-width: calc(100vw - 16px) } .menu.editor-m .mi-t bdi.mono { font-family: var(--mono); font-size: var(--fs-1); font-weight: var(--fw-1) }
+/* Its short words stay whole next to a long title. */
+.title-l .place:has(> [data-folder]) { flex-shrink: 0 }
+/* The menu of a chat is as wide as its longest line, so no line breaks in two. */
+.title-r .down > .menu.end:not(.confirm, .projects, .editor-m) { width: max-content }

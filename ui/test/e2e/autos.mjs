@@ -11,7 +11,6 @@ export default [
     const dir = shop(join(t.top, 'shop')), file = join(t.top, 'clock.txt')
     await t.folder(dir, 'shop')
     await t.click('.nav', 'Automations')
-    await t.click('button', 'New automation')
     await t.until(`!!document.querySelector('[aria-label="What should happen by itself?"]')`, 'the first question')
     await t.run(`document.querySelector('[aria-label="What should happen by itself?"]').focus()`)
     await t.main.type('fix the total'); await t.key('Enter')

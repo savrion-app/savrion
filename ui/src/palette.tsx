@@ -90,7 +90,8 @@ export class Finder<T> {
         if (!loose && got[i] < nth) continue
         const e = this.list[i]; let best = 0
         for (let j = 0; j < e.own.length; j++) if (fits[e.own[j]] > best) best = fits[e.own[j]]
-        for (let j = 0; j < e.also.length; j++) if (fits[e.also[j]] / 2 > best) best = fits[e.also[j]] / 2
+        // Two letters in the middle of a word you don't see say nothing: “hi” isn't “archive”.
+        for (let j = 0; j < e.also.length; j++) if ((w.length > 2 || this.words[e.also[j]].startsWith(w)) && fits[e.also[j]] / 2 > best) best = fits[e.also[j]] / 2
         if (best) { sum[i] += best; got[i]++ }
       }
     })

@@ -55,6 +55,6 @@ const Where = lazy(() => import('./folder').then((m) => ({ default: m.WhereMenu 
 export function Place({ task }: { task: Task }) {
   const [on, setOn] = useState(false), p = world.projects.get(task.project), name = shownName(p?.name ?? '')
   return <span className="drop down place">{p ? <button type="button" className={cx('place-b', on && 'on')} title={shownName(p.folder)} aria-label={`Folder: ${name}`} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}><span className="place-n">{name}</span><Icon n="chevron-down" z={11} /></button>
-    : <B k="gho" h={26} icon="folder" data-folder aria-label="Give this chat a folder" title="Give this chat a folder" aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}><span className="place-t">Give this chat a folder</span></B>}
+    : <B k="gho" h={26} icon="folder" data-folder aria-label="Add a folder" title="Give this chat a folder to work in" aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}><span className="place-t">Add a folder</span></B>}
     {on && <Suspense fallback={null}><Where task={task} close={() => setOn(false)} /></Suspense>}</span>
 }
