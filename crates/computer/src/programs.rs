@@ -31,7 +31,7 @@ impl Out {
 
     fn has(&self, all: &Ways) -> bool {
         #[cfg(unix)]
-        if self.id.is_some_and(|id| all.ids.contains(&id)) {
+        if self.id.is_some_and(|id| all.ids.iter().any(|other| same(&id, other))) {
             return true;
         }
         all.paths.iter().any(|p| inside(p, &self.path))
@@ -57,14 +57,21 @@ impl Ways {
 }
 
 /// The disk, the number there and when it was made. Linux gives the number of a folder that is gone to a new one, and that
-/// one has nothing to do with the project.
+/// one has nothing to do with the project. A Mac doesn't, and a network disk there can say another time later.
 #[cfg(unix)]
 type Id = (u64, u64, Option<std::time::SystemTime>);
 
 #[cfg(unix)]
 fn id(path: &Path) -> Option<Id> {
     use std::os::unix::fs::MetadataExt;
-    path.metadata().ok().map(|m| (m.dev(), m.ino(), m.created().ok()))
+    let made = |m: &std::fs::Metadata| m.created().ok().filter(|_| cfg!(target_os = "linux"));
+    path.metadata().ok().map(|m| (m.dev(), m.ino(), made(&m)))
+}
+
+/// Not every disk says when a folder was made. In doubt the number counts, so the project stays kept out.
+#[cfg(unix)]
+fn same(a: &Id, b: &Id) -> bool {
+    (a.0, a.1) == (b.0, b.1) && (a.2.is_none() || b.2.is_none() || a.2 == b.2)
 }
 
 /// From now on no program is found in this folder, also not through a link. A project that is the whole home folder of the
@@ -523,6 +530,26 @@ mod tests {
         assert_eq!(all[0], Path::new(r"C:\only this"));
         assert!(all.iter().any(|f| inside(f, &system)), "{all:?}");
         assert!(find("cmd.exe", []).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_disk_that_doesnt_say_when_a_folder_was_made_keeps_the_project_out() {
+        let (then, later) = (std::time::UNIX_EPOCH, std::time::UNIX_EPOCH + std::time::Duration::from_secs(1));
+        for (project, other, kept) in [
+            ((1, 7, None), (1, 7, None), true),
+            ((1, 7, Some(then)), (1, 7, None), true),
+            ((1, 7, None), (1, 7, Some(then)), true),
+            ((1, 7, Some(then)), (1, 7, Some(then)), true),
+            ((1, 7, Some(then)), (1, 7, Some(later)), false),
+            ((1, 7, None), (1, 8, None), false),
+            ((1, 7, None), (2, 7, None), false),
+        ] {
+            let project = Out { path: PathBuf::from("/a/project"), id: Some(project) };
+            // The same folder with another name, so only its number can tell.
+            let at = Ways { paths: [PathBuf::from("/b/tool"), PathBuf::from("/b/tool")], ids: vec![other] };
+            assert_eq!(project.has(&at), kept, "{:?} {other:?}", project.id);
+        }
     }
 
     #[cfg(unix)]
