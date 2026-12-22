@@ -77,20 +77,23 @@ function slices(bytes) {
   return result
 }
 
-export function targets(desktop, engine) {
-  const one = slices(desktop), two = slices(engine)
-  const architectures = one.map(s => s.arch).sort()
-  if (two.length !== one.length || two.some(s => !architectures.includes(s.arch)))
-    throw Error('The desktop and engine need matching architectures.')
-  // Compare each pair, since universal files can differ on just one CPU.
-  for (const { arch, subtype, bytes } of one) {
-    const paired = two.find(s => s.arch === arch)
-    if (subtype !== paired.subtype)
-      throw Error('The desktop and engine need matching CPU subtypes for ' + arch + '.')
-    if (bytes.equals(paired.bytes))
-      throw Error('The desktop and engine are identical for ' + arch + '.')
+/// The desktop first, then the programs beside it.
+export function targets(...programs) {
+  const all = programs.map(slices)
+  const architectures = all[0].map(s => s.arch).sort()
+  for (const [i, one] of all.entries()) for (const two of all.slice(i + 1)) {
+    if (two.length !== one.length || two.some(s => !architectures.includes(s.arch)))
+      throw Error('The programs need matching architectures.')
+    // Compare each pair, since universal files can differ on just one CPU.
+    for (const { arch, subtype, bytes } of one) {
+      const paired = two.find(s => s.arch === arch)
+      if (subtype !== paired.subtype)
+        throw Error('The programs need matching CPU subtypes for ' + arch + '.')
+      if (bytes.equals(paired.bytes))
+        throw Error('Two programs are identical for ' + arch + '.')
+    }
   }
-  // Use the higher minimum where the desktop and engine differ.
-  const packed = Math.max(...[...one, ...two].map(s => s.minimum))
+  // Use the higher minimum where the programs differ.
+  const packed = Math.max(...all.flat().map(s => s.minimum))
   return { architectures, minimum: [packed >>> 16, (packed >>> 8) & 255, packed & 255].join('.') }
 }

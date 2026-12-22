@@ -105,7 +105,8 @@ await withEdge(async (p) => {
   // Too much. The app goes on answering, and the chat stays as high as it was going to be.
   const answers = async () => { let most = 0; for (let i = 0; i < 25; i++) { const t = Date.now(); await p.run(`new Promise((r) => requestAnimationFrame(() => setTimeout(r)))`); most = Math.max(most, Date.now() - t); await wait(40) } return most }
   let bomb = '<svg width="600" height="300"><defs><g id="a0"><rect width="1" height="1"/></g>'; for (let i = 1; i < 9; i++) bomb += `<g id="a${i}">${`<use href="#a${i - 1}" x="1"/>`.repeat(10)}</g>`; bomb += '</defs><use href="#a8"/></svg>'
-  const heavy = { bomb, deep: '<div>'.repeat(60_000) + 'x', many: '<p>x</p>'.repeat(60_000), long: `<p>${'x'.repeat(2_000_000)}</p>`, high: '<div style="height:99999999px;width:99999999px">x</div>', busy: `<style>@keyframes a{to{filter:blur(90px);transform:rotate(9turn)}}p{animation:a 1s infinite;box-shadow:0 0 900px red}</style>${'<p>x</p>'.repeat(900)}` }
+  const chain = (n) => `<svg width="600" height="300"><defs>${Array.from({ length: n }, (_, i) => `<use id="u${i}" href="#u${i + 1}"/>`).join('')}<rect id="u${n}" width="9" height="9"/></defs><use href="#u0"/></svg>`
+  const heavy = { bomb, 'as long a chain as goes': chain(190), 'too long a chain': chain(2400), comments: '<!--a-->'.repeat(30_000) + '<p>x</p>', spaces: `<p color=${' '.repeat(250_000)}1>x</p>`, deep: '<div>'.repeat(60_000) + 'x', many: '<p>x</p>'.repeat(60_000), long: `<p>${'x'.repeat(2_000_000)}</p>`, high: '<div style="height:99999999px;width:99999999px">x</div>', busy: `<style>@keyframes a{to{filter:blur(90px);transform:rotate(9turn)}}p{animation:a 1s infinite;box-shadow:0 0 900px red}</style>${'<p>x</p>'.repeat(900)}` }
   await p.run(() => document.querySelector('[data-chat]').scrollTo(0, 1e9)); const calm = await answers()
   for (const [name, html] of Object.entries(heavy)) {
     if (only && !name.includes(only)) continue
@@ -114,7 +115,7 @@ await withEdge(async (p) => {
     await p.run((t) => savrionDemo.stream('Charts in answers', t, 1e6, 1), `Heavy ${name}\n\n\`\`\`visual 200\n${html}\n\`\`\``)
     const last = `[...document.querySelectorAll('[data-chat] .say')].at(-1)`; await until(p, `${last}?.innerText.startsWith('Heavy ${name}') && ${last}.querySelector('.drawn iframe, .vz-no .codebox')`, name)
     const h = await p.run(`${last}.querySelector('iframe')?.getBoundingClientRect().height ?? 0`), after = await answers()
-    assert.equal(h, ['high', 'busy'].includes(name) ? 200 : 0, `${name}: ${h}`); assert.ok(after < calm + 1500, `${name}: ${after} ms in an answer`)
+    assert.equal(h, { high: 200, busy: 200, comments: 200, spaces: 200, 'as long a chain as goes': 300 }[name] ?? 0, `${name}: ${h}`); assert.ok(after < calm + 1500, `${name}: ${after} ms in an answer`)
     console.log(`    ${name}: the app answers within ${ms} ms, in an answer ${after} ms (${calm} ms at rest)`)
   }
   console.log('ok  large and endless content stays in its place, and the app goes on')

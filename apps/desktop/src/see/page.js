@@ -11,12 +11,23 @@
     for (const is of [script && 'script', far && 'net']) if (is && !said.has(is)) { said.add(is); say({ held: is }) }
   })
   // A link goes to the browser of the user or to another file. Only a place in this page is for the frame itself.
-  addEventListener('click', (e) => {
-    const a = e.composedPath().find((x) => x.tagName && /^(a|area)$/i.test(x.tagName) && x.href), to = a && String(a.href.baseVal ?? a.href)
-    if (!to || e.defaultPrevented) return
-    if (to.split('#')[0] === location.href.split('#')[0] && to.includes('#')) return
-    e.preventDefault(); say({ link: to })
-  })
+  // The frame never follows one by itself, also not when we can't read where it goes: a drawing can give its link an address later
+  // (`<set>`), and only `animVal` knows that one. So a link of a drawing is always stopped, and its place in the page is found here.
+  const MATH = 'http://www.w3.org/1998/Math/MathML'
+  const link = (e) => {
+    const a = e.composedPath().find((x) => x.tagName && (/^(a|area)$/i.test(x.localName) || x.namespaceURI === MATH) && (typeof x.href === 'object' || x.hasAttribute('href')))
+    if (!a || e.defaultPrevented || (e.type === 'auxclick' && e.button !== 1)) return
+    const drawn = typeof a.href === 'object', raw = drawn ? a.href.animVal || a.href.baseVal : a.getAttribute('href')
+    let to = ''
+    try { if (!drawn || raw) to = new URL(raw, document.baseURI).href } catch { /* no address */ }
+    const here = to.includes('#') && to.split('#')[0] === location.href.split('#')[0]
+    if (here && !drawn && e.type === 'click') return
+    e.preventDefault()
+    if (here) location.hash = new URL(to).hash
+    else if (to) say({ link: to })
+  }
+  addEventListener('click', link)
+  addEventListener('auxclick', link)
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) say({ esc: true }) })
   addEventListener('message', (e) => { if (e.source === parent && e.data?.there) say({ here: e.data.there, ready }) })
   // A page without a place of its own can't keep anything, and many small ones stop when they try. These forget when it closes.

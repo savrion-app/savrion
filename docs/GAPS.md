@@ -93,6 +93,7 @@ Tests cover simulated requests for information from tools and simulated provider
 - When Codex says that another program writes in the chat, or the chat is archived there, the copy can't be made. Then the whole chat goes along as text, which costs more. Whether Codex says that about a chat that Savrion itself has open still has to be seen.
 - A copy starts the tool servers of the user a second time, because taking them away would make the whole chat count at the full price. Their tools are refused, but a server that needs one fixed port can get in the way.
 - The answers on the side are gone when the window closes. Files that you added to the chat don't go along with the text of a turn that still goes on.
+- Going on after a restart needs the agent's own file of the chat, to see that it has your last message. Savrion knows those of Claude Code and Codex. Work of every other agent waits until you press Continue, also when the setting is on. So does a message with a value from an `.env` file in it, because Savrion's own chat has that value hidden and can't compare. Tested with made-up files and the test agent, not with a real crash of Claude Code or Codex.
 - After a crash on macOS the agent itself can still be running, and on Linux something it started (see "After an engine crash" in PARTS.md). With going on after a restart switched on, the two could work in the same folder for a moment.
 
 ## A review by an agent
@@ -217,6 +218,8 @@ Tested with a Git that is hidden by a test (`SAVRION_NO_GIT`), files held open b
 ## How much an agent may decide
 Full access is the default. Choose Ask me for individual approvals or Plan first to review a proposed plan before work begins. After approval, the task returns to its configured mode. Permissions have been tested with simulated requests and the pretend agent.
 
+Agents can't change Savrion's own files, such as the list of what may run without a question. This stops edits and commands that name those files in a recognisable way, not everything: a script that an agent made, a tool server, an agent that doesn't ask before it writes, and Codex with Full access in a Linux on this computer don't come by that check.
+
 - **Commands run with your permissions.** Automatic and saved rules use the command text and selected project files. They cannot isolate a program, determine everything it will run or prevent access to sensitive data. Use a separate environment for code you do not trust.
 - **Review permissions when a project changes.** Savrion can ask again when a recognised input changes. Related settings and dependencies may fall outside that check. Undoing removal of a rule is available until Savrion closes.
 - **Keep an independent backup.** Savrion tries to move files aside before a recognised deletion. It cannot recover every overwrite, indirect change, change by an external program, deletion outside the project or loss of Git history. Generated and ignored files have limited coverage.
@@ -285,7 +288,10 @@ Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
 - Saved prompts belong to the local window profile. Sharing across projects or devices is limited.
 
 ## Speaking a message
-- `savrion-dictation` isn't in the installers yet, so the microphone isn't there in an installed Savrion. It has to go wherever the packaging names `savrion-engine`: `packaging/build.mjs`, `setup.nsi`, `linux/`, `mac/`, the release workflows and `update/mend.rs`. The Mac bundle also needs `NSMicrophoneUsageDescription`, and the C++ needs its source paths taken out for `build-privacy.mjs`.
+- `savrion-dictation` is in every installer, but only the Windows one was built, on one computer (22 December 2026): 4.6 MB, and it makes the installer 1.4 MB larger. The builds for Mac and Linux, the signature on a Mac, and an install, update and uninstall with the third program haven't run yet. The workflows do that, all but the start of the Intel program on a Mac.
+- On a Mac nobody has seen yet whether the system asks for the microphone, and whether it asks again after an update: the app has no Apple certificate, so each version is a new app to macOS.
+- Going back to a version from before speech leaves `savrion-dictation.exe` in the program folder. The old uninstaller doesn't know it.
+- To check in a real window: WebView2 asks for the microphone at every press, also after a restart (`SavesInProfile` is false), and pressing it in a second window closes the microphone of the first: the sign of Windows in the taskbar goes.
 - Not yet run with a real model, a real voice or a real microphone on any system. The numbers for speed and mistakes are those of the makers.
 - A download that broke off starts again from the beginning.
 - The words come when you stop, not while you speak. Text of a long message is already being written down meanwhile.
@@ -510,11 +516,15 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Only seen in a headless Edge, with a test server that sends the real rules in the place of the window. The workflow Real window checks the points below in the real window (`files.mjs` and `frames.mjs` in `ui/test/e2e`), but it hasn't run yet:
   - `http://doc.localhost` answers inside a frame: the page of a PDF, its script, fonts and WebAssembly, and a web page with its own style and pictures.
   - `see_file` gives the bytes of a PDF, and the PDF is drawn.
-  - A web page with scripts can't give Savrion a command, whatever it tries. By its source, wry gives Tauri's start script on Windows to every frame that runs scripts, so a PDF and a web page probably do have `__TAURI_INTERNALS__` there, and a page may be able to read the key in it. The rules of the frame are then what stops a command. The flow says for each frame what it has.
+  - Commands from a frame (a PDF and a web page with scripts). `window.__TAURI_INTERNALS__` is probably there, but has no `postMessage`, and `window.__TAURI_INTERNALS__.invoke('data_folder')` fails. The key isn't there: put your own `fetch`, `Headers` and `window.chrome.webview.postMessage` in place first, then call `invoke`, and look for `Tauri-Invoke-Key` or `__TAURI_INVOKE_KEY__` in what they get. A `POST` to `http://ipc.localhost/data_folder` and a message with `window.ipc.postMessage` get no answer and do nothing. The page itself still works: every command, and a command after its `fetch` was refused once. (`frames.mjs` tries all of this but the last.)
+  - The start script for the maximise button does nothing in a frame: a web page with a `[data-snap]` button doesn't move the snap layouts of the window. No flow does this yet.
+  - A drawing that a frame is sent to (`location = 'drawing.svg'`) isn't shown and nothing is saved in Downloads. No flow does this yet.
+  - A link on a page of ours that opens a new window still opens in the browser: `on_new_window` does that now, not the script of the opener plugin. Also with Ctrl and with the middle button. No flow does this yet.
   - A web page whose script never ends leaves the window working, and is closed after about 12 seconds. This needs a frame with a process of its own (`http://run.localhost`). A PDF opened right after it still works.
   - A film plays and jumps ahead from `http://doc.localhost/play/`, in parts.
   - A link in a frame opens nothing by itself, and a page that sends itself elsewhere is closed.
-  - The same in a window with one chat (`chats.rs`): no flow does this yet.
+  - The same in a window with one chat (`chats.rs`). No flow does this yet.
+- A PDF or page that is written again isn't noticed when its size stays exactly the same, or while its folder is closed in Files (after opening it from the search), unless Git counts other lines in it. The list of files has sizes and no times, and only comes for open folders.
 - Mac and Linux were never seen: the frames for PDF and web pages, sound and film there follow the source of wry and what WebKit documents. If a frame fails there, a sentence and the file's own program stand in its place after 25 seconds (PDF).
 - Linux plays what GStreamer has. A bare installation often misses H.264 and AAC, and then the player says that it can't play the file. A film over 150 MB doesn't play there, because WebKitGTK gets the whole file at once.
 - MKV and MOV play when what is in them is known to the web view. AVI never does. HEVC depends on the computer. A film whose picture isn't known gives only its sound, and says so.

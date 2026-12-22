@@ -496,6 +496,72 @@ fn what_git_wrote_halfway_goes_back() {
     }
 }
 
+/// `main` with `Readme.md`, `Lib/a.ts`, `Lib/b.ts` and `Only.md`, and `release` with all but the last one in other capitals.
+/// The first two are the same in both. `Lib/b.ts` isn't.
+#[cfg(any(windows, target_os = "macos"))]
+fn other_capitals() -> World {
+    let w = World::new();
+    for (name, text) in [("Readme.md", "read me\n"), ("Lib/a.ts", "a\n"), ("Lib/b.ts", "b\n"), ("Only.md", "only\n")] {
+        write(&w.user, name, text);
+    }
+    commit_all(&w.user, "capitals");
+    sh(&w.user, &["switch", "-qc", "release"]);
+    sh(&w.user, &["mv", "Readme.md", "README.md"]);
+    sh(&w.user, &["mv", "Lib", "between"]);
+    sh(&w.user, &["mv", "between", "lib"]);
+    sh(&w.user, &["rm", "-q", "Only.md"]);
+    write(&w.user, "lib/b.ts", "b of release\n");
+    commit_all(&w.user, "other capitals");
+    sh(&w.user, &["switch", "-q", "main"]);
+    w
+}
+
+/// On Windows and macOS both names lead to one file, so what the branch before had isn't something left behind.
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn a_name_in_other_capitals_is_not_deleted() {
+    let w = other_capitals();
+    let before = all(&w);
+    let done = open(&w, &here("release")).unwrap();
+    assert_eq!(done, BranchOpened { branch: "release".into(), along: 0, stuck: vec![] });
+    let there = all(&w);
+    let has = |name: &str, text: &str| {
+        let name = name.replace('/', std::path::MAIN_SEPARATOR_STR);
+        assert!(there.iter().any(|(n, t)| *n == name && t == text.as_bytes()), "{name} isn't there as it should be");
+    };
+    has("README.md", "read me\n");
+    has("lib/a.ts", "a\n");
+    has("lib/b.ts", "b of release\n");
+    assert!(!w.user.join("Only.md").exists());
+    assert_eq!(sh(&w.user, &["status", "--porcelain"]), "");
+    open(&w, &here("main")).unwrap();
+    assert!(before == all(&w), "and back");
+}
+
+/// Git stops halfway, and what it wrote already has the names of the other branch.
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn names_in_other_capitals_go_back_too() {
+    for (from, to) in [("main", "release"), ("release", "main")] {
+        let w = other_capitals();
+        sh(&w.user, &["switch", "-q", to]);
+        write(&w.user, ".gitattributes", "*.big filter=huge\n");
+        write(&w.user, "z.big", "large\n");
+        commit_all(&w.user, "large");
+        sh(&w.user, &["switch", "-q", from]);
+        // Of the user, as LFS is. Another name than in the test above: the settings are the same for all of them.
+        let own = [("clean", "cat"), ("smudge", "false"), ("required", "true")];
+        for (k, v) in own {
+            sh(&w.user, &["config", "--global", &format!("filter.huge.{k}"), v]);
+        }
+        refused(&w, &here(to), &["Git couldn't open this branch", "Your folder is as it was"]);
+        for (k, _) in own {
+            sh(&w.user, &["config", "--global", "--unset", &format!("filter.huge.{k}")]);
+        }
+        assert_eq!(sh(&w.user, &["status", "--porcelain"]), "");
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn a_file_that_another_program_holds() {

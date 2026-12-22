@@ -524,8 +524,10 @@ export function Composer(p: Props) {
   spoken.current = (t) => {
     const e = el.current
     if (gone.current || !e) { giveBack(p.id, t, []); say('Your words are in the message box of the chat you left'); return }
-    const { value: v, selectionStart: a, selectionEnd: b } = e
-    swap(a, b, fitted(v.slice(0, a), t, v.slice(b)))
+    const { value: v, selectionStart: a, selectionEnd: b } = e, words = fitted(v.slice(0, a), t, v.slice(b)), now = document.activeElement
+    // You type somewhere else by now: the words still come here, and the cursor stays there.
+    if (now && now !== document.body && now !== e && !now.closest('.dct')) { e.setRangeText(words, a, b, 'end'); return put({ text: quotesOf(d.current.text).head + e.value }) }
+    swap(a, b, words)
   }
   const listen = (key?: boolean) => mic.press?.(p.id, (t) => spoken.current(t), key)
   /// Looks whether a list belongs to what stands before the cursor. One you closed stays closed, until you begin a new one.

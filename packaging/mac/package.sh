@@ -10,7 +10,7 @@
 #   Savrion-macos-<arch>.dmg      the app with an Applications link, for browser downloads
 #   SHA256SUMS-<arch>.txt         "<sha256>  <file>" for both
 #
-# Signing order: the nested engine first, then the bundle (which signs the main program and seals
+# Signing order: the nested engine and speech program first, then the bundle (which signs the main program and seals
 # Info.plist and Resources). No --deep for signing, as Apple advises; --deep is used only to verify.
 # The app has no frameworks or other nested code. The script stops if it finds any.
 
@@ -38,6 +38,7 @@ app=$(cd "$app" && pwd -P)
 out=$(cd "$out" && pwd -P)
 macos=$app/Contents/MacOS
 engine=$macos/savrion-engine
+speech=$macos/savrion-dictation
 main=$macos/savrion
 name=Savrion-macos-$arch
 work=$(mktemp -d "${TMPDIR:-/tmp}/savrion-package.XXXXXXXX")
@@ -49,11 +50,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Only the two programs may hold code. Anything else would need its own signature first.
+# Only the three programs may hold code. Anything else would need its own signature first.
 extra=$(find "$app/Contents" -mindepth 1 \( -name '*.framework' -o -name '*.dylib' -o -name '*.bundle' -o -name '*.app' -o -name '*.xpc' \) -print)
 [[ -z $extra ]] || fail "unexpected nested code, sign it before the bundle: $extra"
-[[ $(find "$macos" -mindepth 1 | sort) == "$main"$'\n'"$engine" ]] || fail "Contents/MacOS must hold exactly savrion and savrion-engine"
-for bin in "$main" "$engine"; do
+[[ $(find "$macos" -mindepth 1 | sort) == "$main"$'\n'"$speech"$'\n'"$engine" ]] ||
+  fail "Contents/MacOS must hold exactly savrion, savrion-dictation and savrion-engine"
+for bin in "$main" "$engine" "$speech"; do
   lipo "$bin" -verify_arch "$slice" || fail "$(basename "$bin") is not built for $slice"
 done
 plutil -lint "$app/Contents/Info.plist" >/dev/null
@@ -62,13 +64,14 @@ say "signing ad-hoc ($arch), hardened runtime off"
 # Leftover extended attributes make codesign refuse with "detritus not allowed".
 xattr -cr "$app"
 codesign --force --sign - --timestamp=none --identifier dev.savrion.desktop.engine "$engine"
+codesign --force --sign - --timestamp=none --identifier dev.savrion.desktop.dictation "$speech"
 codesign --force --sign - --timestamp=none "$app"
 
 # Checks one signed app: valid, strict, ad-hoc and without the hardened runtime.
 check_app() {
   local target=$1 where=$2 details
   codesign --verify --deep --strict --verbose=2 "$target" || fail "signature check failed ($where)"
-  for bin in "$target/Contents/MacOS/savrion" "$target/Contents/MacOS/savrion-engine" "$target"; do
+  for bin in "$target/Contents/MacOS/"{savrion,savrion-engine,savrion-dictation} "$target"; do
     details=$(codesign --display --verbose=4 "$bin" 2>&1)
     grep -q '^Signature=adhoc$' <<<"$details" || fail "not ad-hoc signed: $bin ($where)"
     if grep -Eq '^CodeDirectory .*flags=.*runtime' <<<"$details"; then fail "hardened runtime is on: $bin ($where)"; fi

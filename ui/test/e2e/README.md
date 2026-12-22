@@ -43,7 +43,7 @@ These run with `--only`, and only in the workflow **Real window** (`.github/work
 | | a web page that can reach nothing | With everything off nobody connects to a listener on this computer, whatever the page tries. Windows: with scripts nothing is asked there, a page that goes elsewhere or never ends is closed, and a PDF after it works. Mac and Linux: only **Open in your browser**. With the internet on, it does arrive. |
 | | an Office file and a picture | A Word file, a sheet and a PNG. |
 | `visuals.mjs` | charts and visuals in an answer | Bars, a line, a drawing and a visual are drawn. Two broken ones say why and are their code. |
-| `frames.mjs` | which frames can give a command | Says for each frame whether it has Tauri's start script, and whether a page can read its key (on the page of the run too). Fails when a page gets any command through. |
+| `frames.mjs` | which frames can give a command | Says for each frame what it has of Tauri's start scripts (on the page of the run too). Fails when a frame has the way to send a command, when a page with scripts can read the key, or when it gets any command through. |
 | `edits.mjs` | change a file and save it, with a clash | Another program changes the file meanwhile: nothing is written over before you choose, and both choices do what they say. |
 | | switch branches | Another branch, a new one, and one that Git refuses, in a temporary repository. |
 | `paid.mjs` | a question on the side | It knows the chat, changes nothing, and the chat doesn't hear of it. |

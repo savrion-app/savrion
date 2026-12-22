@@ -18,19 +18,20 @@ node --test --test-isolation=none --test-concurrency=1 packaging/mac/test.mjs
 node --test ui/test/mac-*.mjs
 cargo test --locked --offline -p savrion --bin savrion -- mac_profile::tests:: mac_menu:: update::tests::mac_quit_requires_a_fresh_save_from_every_window
 cargo build --offline --locked --release -j 4 -p engine -p savrion
+node packaging/speech.mjs build    # needs CMake
 out=$(mktemp -d "$PWD/target/mac-check.XXXXXXXX")
 app="$out/Savrion.app"
 node packaging/mac/bundle.mjs build --with target/release --out "$app"
 node packaging/mac/bundle.mjs check --with target/release --out "$app"
 plutil -lint "$app/Contents/Info.plist"
-for bin in savrion savrion-engine; do
+for bin in savrion savrion-engine savrion-dictation; do
   xcrun lipo -archs "$app/Contents/MacOS/$bin"
   xcrun otool -L "$app/Contents/MacOS/$bin"
   xcrun otool -l "$app/Contents/MacOS/$bin"
 done
 ```
 
-Check both programs for the expected architecture and dependencies unavailable on a clean Mac. Record the OS, Rust host and result separately for Apple Silicon (`arm64`, `aarch64-apple-darwin`) and Intel (`x86_64`, `x86_64-apple-darwin`). A universal header, a cross-build or Rosetta cannot establish native launch on both. The [bundle tests](test.mjs) use synthetic executables and do not launch the app.
+Check the programs for the expected architecture and dependencies unavailable on a clean Mac. Record the OS, Rust host and result separately for Apple Silicon (`arm64`, `aarch64-apple-darwin`) and Intel (`x86_64`, `x86_64-apple-darwin`). A universal header, a cross-build or Rosetta cannot establish native launch on both. The [bundle tests](test.mjs) use synthetic executables and do not launch the app.
 
 ## Manual check on the isolated desktop
 

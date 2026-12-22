@@ -223,7 +223,7 @@ jobs:
       - name: Check build privacy and test isolation
         shell: bash
         run: |
-          node --test packaging/test-build-privacy.mjs packaging/test-window-isolation.mjs packaging/test-downgrade.mjs
+          node --test packaging/test-build-privacy.mjs packaging/test-window-isolation.mjs packaging/test-downgrade.mjs packaging/test-speech.mjs
           node packaging/test-migration.mjs --self-test
           node packaging/test-window-migration.mjs --self-test
           node packaging/test-update.mjs --self-test

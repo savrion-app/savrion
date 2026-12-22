@@ -180,6 +180,37 @@ pub fn read(file: &Path, cwd: &str, keep: Keep) -> std::io::Result<Chat> {
     Ok(r.t.chat)
 }
 
+/// Codex's own file of this chat.
+pub fn file_of(codex: &Path, session: &str) -> Option<PathBuf> {
+    let end = format!("-{session}.jsonl");
+    let its = |f: &PathBuf| f.file_name().is_some_and(|n| n.to_string_lossy().ends_with(&end));
+    files(codex).into_iter().filter(its).max_by_key(|f| stamp(f).map(|s| s.1))
+}
+
+/// Every message of the user in this file, in order, without what they took back.
+pub fn told(file: &Path) -> std::io::Result<Vec<String>> {
+    // Most files have each message twice.
+    let (mut events, mut items) = (vec![], vec![]);
+    text::lines(file, |_, line| {
+        if ["\"user_message\"", "\"user\"", "\"thread_rolled_back\""].iter().any(|w| text::has_word(line, w)) {
+            let v = text::json(line).unwrap_or_default();
+            if v["payload"]["type"] == "thread_rolled_back" {
+                let n = v["payload"]["num_turns"].as_u64().unwrap_or(0) as usize;
+                for all in [&mut events, &mut items] {
+                    all.truncate(all.len().saturating_sub(n));
+                }
+            }
+            match message(&v) {
+                Some((text, true)) => events.push(text),
+                Some((text, false)) => items.push(text),
+                None => {}
+            }
+        }
+        true
+    })?;
+    Ok(if events.is_empty() { items } else { events })
+}
+
 struct Reader<'a> {
     t: Teller<'a>,
     cwd: String,

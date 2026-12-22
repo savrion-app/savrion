@@ -499,3 +499,37 @@ async fn a_window_cant_make_an_answer_that_wasnt_offered() {
     assert!(w.allowed.is_empty());
     assert_eq!(w.task(&task).question.as_ref().unwrap().id, q.id);
 }
+
+/// Otherwise an agent could give itself permission, with one line in a file.
+#[tokio::test]
+async fn no_setting_lets_an_agent_write_in_the_data_folder() {
+    let p = Place::new();
+    let _engine = p.start("50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    let task = w.start_task(&project, "fix it", Setting::OnItsOwn).await;
+    w.allow_all(&task, TaskState::Ready).await;
+    let data = p.data().to_string_lossy().replace('\\', "/");
+    let refused = |w: &Window| {
+        let no = |e: &&Event| matches!(&e.body, Body::StepDone { ok: false, output: Some(o), .. } if o.contains("Agents can't change anything there"));
+        w.events.iter().filter(no).count()
+    };
+    // Its own copy is two folders below ours.
+    let ways = [format!("{data}/allowed.json"), "../../allowed.json".into()];
+    for (n, file) in ways.iter().enumerate() {
+        let asked = w.more(&task, &format!("run: echo x > {file}")).await;
+        assert!(asked.is_empty(), "{asked:?}");
+        assert_eq!(refused(&w), n + 1, "{file}");
+    }
+    // Reading there and working in its own copy, which is in the same folder, go on.
+    for fine in [
+        format!("cat {data}/allowed.json"),
+        format!("rm -rf {data}/copies/x/dist"),
+        "npm install ../../libs/core".into(),
+        "npm test".into(),
+    ] {
+        let asked = w.more(&task, &format!("run: {fine}")).await;
+        assert!(asked.is_empty(), "{asked:?}");
+    }
+    assert_eq!(refused(&w), ways.len());
+}

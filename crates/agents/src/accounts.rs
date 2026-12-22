@@ -95,6 +95,32 @@ pub async fn sign_out(kind: AgentKind, folder: &Path) -> Result<(), Problem> {
 mod tests {
     use super::*;
 
+    /// Whether an agent has a message is looked up in the folder of its own account.
+    #[test]
+    fn what_an_agent_was_told_is_in_the_folder_of_its_account() {
+        let tmp = tempfile::tempdir().unwrap();
+        let id = "c3f343cc-8b2b-4dde-a07e-3d389aab03ba";
+        let put = |name: &str, line: &str| {
+            let file = tmp.path().join(name);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, format!("{line}\n")).unwrap();
+        };
+        let told = |kind| crate::told(kind, &account_env(kind, tmp.path()), id);
+        assert_eq!(told(AgentKind::Claude), None);
+        assert_eq!(told(AgentKind::Codex), None);
+        put(
+            &format!("projects/C--work/{id}.jsonl"),
+            r#"{"type":"user","message":{"content":"Fix it"}}"#,
+        );
+        put(
+            &format!("sessions/2026/12/16/rollout-2026-12-16T02-19-15-{id}.jsonl"),
+            r#"{"type":"event_msg","payload":{"type":"user_message","message":"Fix that"}}"#,
+        );
+        assert_eq!(told(AgentKind::Claude).unwrap(), ["Fix it"]);
+        assert_eq!(told(AgentKind::Codex).unwrap(), ["Fix that"]);
+        assert_eq!(told(AgentKind::OpenCode), None);
+    }
+
     #[test]
     fn another_account_gets_its_own_folder_and_no_key_of_the_computer() {
         for (kind, name) in [

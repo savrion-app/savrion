@@ -36,7 +36,7 @@ export function manifest({ archive, bytes, cargoToml, news }) {
   if (file !== FILE) throw Error(`Expected ${FILE}, not ${file}.`)
   if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw Error('The archive is not gzip.')
   const names = tarNames(gunzipSync(bytes))
-  for (const name of ['Savrion/savrion', 'Savrion/savrion-engine'])
+  for (const name of ['Savrion/savrion', 'Savrion/savrion-engine', 'Savrion/savrion-dictation'])
     if (!names.includes(name)) throw Error(`The archive has no ${name}.`)
   if (names.some((n) => !n.startsWith('Savrion/') && n !== 'Savrion')) throw Error('Everything belongs in Savrion/.')
   // Same keys in the same order as windows-x64.txt.

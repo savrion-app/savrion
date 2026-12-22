@@ -60,11 +60,12 @@ stage=/opt/savrion-check/a
 mkdir "$stage"
 test "$(realpath "$stage")" = "$stage"
 cargo build --release --locked -j 4 -p engine -p savrion
-cargo metadata --offline --locked --format-version 1 \
+node packaging/speech.mjs build    # needs CMake
+cargo metadata --offline --locked --format-version 1 --features dictation/speech \
   --filter-platform x86_64-unknown-linux-gnu > "$check/metadata.json"
 python3 -I -B -S packaging/linux/package.py target/release "$check/metadata.json" "$stage/Savrion"
 desktop-file-validate "$stage/Savrion/dev.savrion.desktop"
-for bin in savrion savrion-engine; do
+for bin in savrion savrion-engine savrion-dictation; do
   test -x "$stage/Savrion/$bin"
   cmp "target/release/$bin" "$stage/Savrion/$bin"
 done
@@ -72,8 +73,8 @@ cp packaging/linux/smoke_wayland.py packaging/linux/smoke_x11.py "$stage/"
 (cd "$stage" && sha256sum smoke_wayland.py smoke_x11.py Savrion/*)
 ```
 
-- [ ] Keep the nine hashes in a separate trusted build record. Inspect the generated third-party notices locally. Keep metadata, caches, logs and source paths private.
-- [ ] Transfer just the two trusted scripts and the seven package files to the runtime VM at the same absolute paths using private offline media. Preserve modes and assign the correct guest ownership. Both scripts belong immediately beside the Savrion directory. X11 imports the guard from smoke_wayland.py. Do not add a checksum file to the package.
+- [ ] Keep the ten hashes in a separate trusted build record. Inspect the generated third-party notices locally. Keep metadata, caches, logs and source paths private.
+- [ ] Transfer just the two trusted scripts and the eight package files to the runtime VM at the same absolute paths using private offline media. Preserve modes and assign the correct guest ownership. Both scripts belong immediately beside the Savrion directory. X11 imports the guard from smoke_wayland.py. Do not add a checksum file to the package.
 
 ## 4. Verify the runtime VM before launch
 
@@ -89,7 +90,7 @@ test "$(pwd -P)" = /opt/savrion-check/a
 ls -la . Savrion
 ```
 
-- [ ] Check the nine files against the separately trusted hashes from step 3. Do not execute anything from the package or its scripts if an extra file, wrong path or mismatch appears.
+- [ ] Check the ten files against the separately trusted hashes from step 3. Do not execute anything from the package or its scripts if an extra file, wrong path or mismatch appears.
 
 ```bash
 sha256sum smoke_wayland.py smoke_x11.py Savrion/*
