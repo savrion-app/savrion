@@ -139,9 +139,9 @@ export const seen = {
 /// `id`: the name it got in the queue.
 export type Mine = { key: string; id?: string; text: string; files: string[]; at: string; waits: boolean; when?: When; seq?: number; queued?: string[]; failed?: { why: string; tries: number; last: string; unsure?: boolean } }
 /// What turns the events of a chat into its rows (rows.ts) comes in a file of its own: the first screen shows no chat. It's asked for with
-/// the first chat, at the click, and right after the first drawing.
+/// the first chat, at the click, and right after the first drawing. Together with plain.ts, which it needs, instead of after it.
 let Made: typeof Rows | null = null
-export const readRows = () => import('./rows').then((m) => { Made = m.Rows })
+export const readRows = () => Promise.all([import('./rows'), import('./plain')]).then(([m]) => { Made = m.Rows })
 /// The rows of a chat of which nothing is read yet, which is all a chat has before that file is there.
 const noRows = (): Rows => { const none: Pick<Rows, keyof Rows> = { list: [], todo: [], stopped: null, wait: null, got: new Set(), sums: false, turnFrom: '', asks: () => false, add() {}, delta() {} }; return none as Rows }
 export class Chat {
