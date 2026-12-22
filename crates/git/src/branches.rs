@@ -372,11 +372,13 @@ impl Git {
 
     /// The branch is open, and some files can still be those of the one before. Gives those that stay so.
     fn catch_up(&self, top: &Path, files: &[Entry], hold: &Hold) -> Result<Vec<String>, Problem> {
+        // `README.md` of this branch is also what `Readme.md` of the one before leads to on Windows. So that one isn't behind.
+        let twins = self.twins(top, files, 'D')?;
         let behind = |files: &[Entry]| -> Result<Vec<Entry>, Problem> {
             let changed = self.changed(top)?;
             let maybe = |e: &&Entry| match e.state {
                 'A' => false,
-                'D' => is_there(top, &e.path),
+                'D' => !twins.contains(&lower(&e.path)) && is_there(top, &e.path),
                 _ => changed.contains(&lower(&e.path)),
             };
             let maybe: Vec<&Entry> = files.iter().filter(maybe).collect();
@@ -407,16 +409,22 @@ impl Git {
     /// The branch isn't open, and some files can be those of it already. They weren't changed before, so each that is now
     /// exactly as in that branch goes back. Gives those that can't.
     fn put_back(&self, top: &Path, files: &[Entry], hold: &Hold) -> Result<Vec<String>, Problem> {
+        // Where the branch that stays open has the same name in other capitals, a new file is that one. It never goes, and
+        // what the other branch had there is known by its other name.
+        let twins = self.twins(top, files, 'A')?;
+        let theirs: HashMap<String, &Entry> =
+            files.iter().filter(|e| e.state == 'A').map(|e| (lower(&e.path), e)).collect();
         let changed = self.changed(top)?;
         let maybe = |e: &&Entry| match e.state {
-            'A' => is_there(top, &e.path),
+            'A' => !twins.contains(&lower(&e.path)) && is_there(top, &e.path),
             _ => changed.contains(&lower(&e.path)),
         };
         let maybe: Vec<&Entry> = files.iter().filter(maybe).collect();
         let now = self.now_in(top, &maybe);
         // A link has nothing of the user in it, and a file that is gone neither.
         let ours = |e: &Entry| {
-            !is_there(top, &e.path) || now.get(&e.path) == Some(&e.new) || (Mode::of(&e.new_mode) == Mode::Link)
+            let new = if e.state == 'D' { theirs.get(&lower(&e.path)).copied().unwrap_or(e) } else { e };
+            !is_there(top, &e.path) || now.get(&e.path) == Some(&new.new) || (Mode::of(&new.new_mode) == Mode::Link)
         };
         let (ours, mut stuck): (Vec<&Entry>, Vec<&Entry>) = maybe.into_iter().partition(|e| ours(e));
         let (new, old): (Vec<&Entry>, Vec<&Entry>) = ours.into_iter().partition(|e| e.state == 'A');
@@ -427,9 +435,24 @@ impl Git {
             }
         }
         let _ = patient(|| self.write_from_list(top, &old, hold).map_err(|p| std::io::Error::other(p.text)));
+        for e in files.iter().filter(|e| e.state == 'D' && theirs.contains_key(&lower(&e.path))) {
+            own_name(top, &e.path);
+        }
         let changed = self.changed(top)?;
         stuck.extend(old.into_iter().filter(|e| changed.contains(&lower(&e.path))));
         Ok(stuck.into_iter().map(|e| e.path.clone()).collect())
+    }
+
+    /// The names among these that Git's list of the open branch has too, only with other capitals. On Windows and macOS that
+    /// is one file. Mostly there is none, and then nothing is asked.
+    fn twins(&self, top: &Path, files: &[Entry], state: char) -> Result<HashSet<String>, Problem> {
+        let mut names: HashSet<String> =
+            files.iter().filter(|e| e.state == state && is_there(top, &e.path)).map(|e| lower(&e.path)).collect();
+        if !names.is_empty() {
+            let list: HashSet<String> = self.git.user(top).args(["ls-files", "-z"]).list()?.iter().map(lower).collect();
+            names.retain(|n| list.contains(n));
+        }
+        Ok(names)
     }
 
     /// These files as they are in Git's list of the branch that is open.
@@ -444,6 +467,22 @@ impl Git {
 
 fn is_there(top: &Path, path: &str) -> bool {
     fs::symlink_metadata(top.join(path)).is_ok()
+}
+
+/// Gives a file and its folders the capitals that this path has, where the disk has others.
+fn own_name(top: &Path, path: &str) {
+    let ends = path.match_indices('/').map(|(i, _)| i).chain([path.len()]);
+    for end in ends {
+        let (folder, name) = path[..end].rsplit_once('/').unwrap_or(("", &path[..end]));
+        let folder = top.join(folder);
+        let names = fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.file_name());
+        let same: Vec<_> = names.filter(|n| lower(n.to_string_lossy()) == lower(name)).collect();
+        if let [other] = &same[..]
+            && other != name
+        {
+            let _ = patient(|| fs::rename(folder.join(other), folder.join(name)));
+        }
+    }
 }
 
 fn no_branches() -> Problem {
