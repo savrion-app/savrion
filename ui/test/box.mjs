@@ -516,7 +516,7 @@ await withEdge(async (p) => {
     await click('.saved [aria-label^="Delete"]'); await until(p, has('You have none yet'), 'empty'); await p.run(() => [...document.querySelectorAll('.toast button')].findLast((b) => b.innerText.startsWith('Undo')).click()); await until(p, `document.querySelectorAll('.saved-l input').length === 1`, 'back')
     await p.key('Escape'); await until(p, `!document.querySelector('.saved')`, 'closed')
   })
-  await test('the memory: no ring while there is room, one step away in the / menu', async () => {
+  await test('the memory: a quiet ring while there is room, and in the / menu', async () => {
     await open('?full&still&copies', 'Upgrade to Vite 8'); assert.equal(await p.run(() => document.querySelector('.mem')?.innerText), '', 'a ring without a number at 24%')
     await press('.box textarea'); await p.type('/memory'); await until(p, has('Memory of this chat'), 'the / menu'); await p.key('Enter'); await until(p, has('Claude sums up the oldest part'), 'the card'); assert.ok(await p.run(() => document.querySelector('.pmt-mem').innerText.includes('48K')))
     await press('.mem'); await until(p, `!document.querySelector('.pmt-mem')`, 'closed by the ring too')
