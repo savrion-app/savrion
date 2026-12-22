@@ -151,7 +151,7 @@ Check the signature verification succeeded, the reported version is 0.1.1 and th
 
 ## Sign every platform at once
 
-macOS and Linux copies update themselves with the same trust model as Windows: one signed list per platform, signed offline with the **same** update key, checked by the app before anything is downloaded, and a SHA-256 checked before anything is installed. The key never goes to GitHub or CI. Only the public half is in `apps/desktop/src/update/source.rs`.
+macOS and Linux copies update themselves with the same trust model as Windows: one signed list per platform (two while [the key changes](#change-the-update-key)), signed offline with the **same** update key, checked by the app before anything is downloaded, and a SHA-256 checked before anything is installed. The key never goes to GitHub or CI. Only the public half is in `apps/desktop/src/update/source.rs`.
 
 | List | `what` in the list | File it names | Who reads it |
 | --- | --- | --- | --- |
@@ -203,7 +203,7 @@ A .deb is installed by root, so updating it needs the user's approval every time
 Draft a **regular release** at the tested commit with tag `v0.1.1`. Include the upgrade warning in the release notes. Attach every file from `target/packaging/release-0.1.1` unchanged.
 
 - `Savrion-0.1.1-setup.exe` is the Windows installer.
-- `windows-x64.txt` contains the signed version, filename, size, SHA-256 and release notes.
+- `windows-x64.txt` contains the signed version, filename, size, SHA-256 and release notes. After [a change of the key](#change-the-update-key) there is also `windows-x64.2.txt`, and so on for every platform.
 - With [Sign every platform at once](#sign-every-platform-at-once): the Mac and Linux files and their lists too. A list may only be attached together with the file it names.
 
 Leave **Set as a pre-release** unchecked and choose **Set as the latest release**. [GitHub excludes drafts and pre-releases from Latest](https://docs.github.com/en/rest/releases/releases). There is one public update channel. Everyone following it can receive this beta. Keep internal test builds off that channel.
@@ -216,4 +216,27 @@ After publishing, check [both Latest downloads](https://docs.github.com/en/repos
 
 Withdraw a faulty release and verify what Latest serves. This does not undo installed updates. Provide a corrected build with a higher version for upgraded users. Keep the upgraded folder intact and reinstall a compatible version. Do not remove or lower `format.json` to force the first beta to open newer data. If a rollback test needs format 1, use a separate copy of the pre-upgrade backup, or follow [Go back to 0.1.0](guide/what-changed.md#go-back-to-010) with the automatic backup. Either lacks work created after the backup.
 
-For planned key rotation, distribute a build trusting both keys, signed with the old one, before moving to the new key. If the private key is compromised, suspend distribution, warn users, replace the key and arrange a trusted manual installation. Existing installations may still trust the compromised key.
+### Change the update key
+
+Copies up to 0.1.2 know only the first key and read `<platform>.txt`. From the version with the new key on (here called 0.1.3; use the real number) a copy knows only the new key and reads `<platform>.2.txt`. Each release has both lists for every file, with the same text and another signature, so nobody is left behind.
+
+1. The key holder double-clicks `packaging/NEW-KEY.cmd` in a checkout and passes on the public half: one line of 128 letters and digits.
+2. **Before the build of 0.1.3**, run `node packaging/release.mjs trust <public half>` and commit. It puts the new key and the new list name in `apps/desktop/src/update/source.rs`, and takes the first key out. Compare the key with `savrion-new-update-key-public.txt` of the key holder: with a wrong key here, no copy that has 0.1.3 can ever update itself. `node packaging/release.mjs which` must now say `OLD key, NEW key`.
+3. Sign 0.1.3 and every release after it with both keys, and attach **both** kinds of list to the release. `node packaging/owner.mjs ready <folder>` makes the double-click file for it, see below.
+4. Once hardly anyone has 0.1.2 or older, empty `OLD` in `packaging/release.mjs`. Only the new key signs then.
+
+| Copy | `<platform>.txt`, old key | `<platform>.2.txt`, new key | Its list is missing |
+| --- | --- | --- | --- |
+| 0.1.2 and older | Any newer version | Doesn't read it, and refuses it | No update; a check by hand says it couldn't check |
+| 0.1.3 and newer | Doesn't read it, and refuses it | Any newer version | The same |
+
+- Somebody with the old key can still make updates for copies that never went past 0.1.2, if they can also change what those copies fetch from the GitHub release. They can do nothing to a copy that has 0.1.3.
+- A release without the `.2.txt` lists stops all updates for new copies without a message, until the next good release. Check both names after publishing.
+- The password is all that protects a key file that somebody finds: at least five random words. `release.mjs key` puts 2,000,000 rounds on it (PBKDF2), so each guess costs about half a second on a personal computer. A key made before 23 December 2026 has 2,048 rounds and still opens.
+- Keep the new key in two places. Without it no copy with 0.1.3 or newer can update itself.
+
+`node packaging/owner.mjs ready <folder>` puts a `SIGN.cmd` in a release folder that holds `sign-in/` (the files of [Sign every platform at once](#sign-every-platform-at-once)) and `news.txt`. The key holder double-clicks it, and for each key chooses its file and types its password; the result is in `signed/`, or nothing is. `node packaging/test-owner.mjs` checks both double-click files with keys made in the test.
+
+To see an old copy go to the new version and that one to the next, build twice: keep `target/packaging/app` of this checkout as one folder, run `trust` with a made-up key, build again, keep that as a second folder, and put `source.rs` back. Then run `node packaging/test-update.mjs <first folder> <second folder>`.
+
+If the private key is compromised, suspend distribution, warn users, replace the key and arrange a trusted manual installation. Existing installations may still trust the compromised key.

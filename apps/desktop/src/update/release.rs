@@ -32,7 +32,7 @@ pub struct Release {
 #[cfg(test)]
 pub const WHAT: &str = "savrion windows-x64";
 
-/// Every platform with a list of its own, `<platform>.txt`, and how its file ends.
+/// Every platform with a list of its own (`Source::list`), and how its file ends.
 pub const PLATFORMS: [(&str, &str); 6] = [
     ("windows-x64", ".exe"),
     ("macos-arm64", ".tar.gz"),
