@@ -357,6 +357,10 @@ impl Engine {
     /// Workers only start when someone asks for their task. These have something to do at a time of their own: a held
     /// message or a move that waits.
     pub fn wake(self: &Arc<Self>) {
+        // First, so that a message that waits for the internet comes after the work that was cut off.
+        for task in self.again.take() {
+            self.call(Call::TaskGoesAgain { task }, nobody());
+        }
         let half = lock(&self.extras)
             .iter()
             .filter(|(_, x)| x.going.is_some())
@@ -364,9 +368,6 @@ impl Engine {
             .collect::<Vec<_>>();
         for id in self.hub.waiting().into_iter().chain(half) {
             self.worker(&id);
-        }
-        for task in self.again.take() {
-            self.call(Call::TaskGoesAgain { task }, nobody());
         }
     }
 
@@ -2011,6 +2012,13 @@ impl Engine {
             kept: vec![],
             going: None,
         };
+        // It waits from the first moment that it's saved, so nothing of it starts first.
+        if scheduled.is_none()
+            && crate::net::needs(self, &task).is_some_and(|n| crate::net::surely_none(self, &n))
+        {
+            task.queue[0].offline = Some(true);
+            task.state = TaskState::Answered;
+        }
         if let Some(at) = scheduled {
             task::schedule::prepare(self, &mut task, &extra, at)?;
         }

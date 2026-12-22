@@ -519,6 +519,7 @@ fn messages_in_the_queue_leave_no_secrets_behind() {
         until: None,
         schedule: None,
         limit: None,
+        offline: None,
     };
     let mut t = task("a");
     t.title = "use sk_live_REVIEW0004".into();
@@ -569,6 +570,7 @@ fn hiding_and_saving_at_the_same_time() {
             until: None,
             schedule: None,
             limit: None,
+            offline: None,
         }];
         std::thread::scope(|x| {
             x.spawn(|| s.put_task(&t, &Extra::default()).unwrap());
@@ -659,6 +661,7 @@ fn child_saves_until_killed() {
             until: None,
             schedule: None,
             limit: None,
+            offline: None,
         }];
         s.put_task(&t, &Extra::default()).unwrap();
         writeln!(out, "saved {}", e.seq).unwrap();
@@ -767,6 +770,7 @@ fn measure() {
             until: None,
             schedule: None,
             limit: None,
+            offline: None,
         }];
         s.put_task(&t, &Extra::default()).unwrap();
     });

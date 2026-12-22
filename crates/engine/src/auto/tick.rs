@@ -24,10 +24,13 @@ type Tasks = HashMap<Id, Task>;
 // A scheduled first message is Answered before its first turn. A cancellation
 // can leave the same state and settings events, but still no completed turn.
 pub(super) fn observed(t: &Task, started: impl FnOnce() -> bool) -> bool {
-    if t.queue.first().is_some_and(|q| q.schedule.is_some()) {
+    let first = t.queue.first();
+    if first.is_some_and(|q| q.schedule.is_some()) {
         return false;
     }
-    if t.state == TaskState::Answered && t.since == t.created {
+    // One that waits for the internet is Answered too.
+    let waits = first.is_some_and(|q| q.offline == Some(true));
+    if t.state == TaskState::Answered && (waits || t.since == t.created) {
         return t.seq != 0 && started();
     }
     true
@@ -451,6 +454,11 @@ impl Auto {
         // How much of the plan it used.
         if let Some(l) = plan(e, t.agent, &t.account) {
             meter.heard(l);
+        }
+        // It waits for the internet, so it isn't done.
+        if t.state == TaskState::Answered && t.queue.iter().any(|q| q.offline == Some(true)) {
+            (r.state, r.text) = (AutoState::Working, "Goes when you’re online".into());
+            return;
         }
         match t.state {
             TaskState::Starting | TaskState::Working => {

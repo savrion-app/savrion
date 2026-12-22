@@ -108,7 +108,7 @@ pub(crate) fn recover(e: &Engine, t: &mut Task, x: &mut Extra) {
         g.at = None;
     }
     for q in &mut t.queue {
-        (q.until, q.limit) = (None, None);
+        (q.until, q.limit, q.offline) = (None, None, None);
     }
     t.state = TaskState::Stopped;
     t.problem = None;

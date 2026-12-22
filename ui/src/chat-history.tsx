@@ -61,13 +61,15 @@ export function List({ chat, task }: { chat: Chat; task: Task }) {
   // What you just sent shows at once, also before the engine has it.
   // The first message goes to the agent when the copy is ready, but it stands above that from the beginning.
   // One that couldn't be sent stays where it was, with what you can do about it.
+  // Which of them wait is known only after a look at the queue: without internet one waits that began as sent.
+  const later = waiting(task, chat)
   const now = chat.mine.filter((m) => !m.waits || m.failed), first = now.some((m) => !m.failed) || chat.helper ? null : firstOf(task, chat), early = !chat.rows.list.some((r) => r.k === 'me')
   // The same bubble once the agent has read it.
   if (first && !chat.keys.has(first.id)) chat.keys.set(first.id, 'q' + first.id)
   const soon: Row[] = [...first ? [{ k: 'me', key: chat.keys.get(first.id)!, id: first.id, text: first.text, files: first.files, at: task.created, commit: null } as const] : [], ...now.map((m): Row => ({ k: 'me', key: m.key, id: m.key, text: m.text, files: m.files, at: m.at, commit: null, unsent: m.failed && m }))]
   const said: Row[] = !soon.length ? chat.rows.list : early && chat.rows.list.some((r) => r.k === 'ready') ? [...soon, ...chat.rows.list] : [...chat.rows.list, ...soon]
   // What waits stands below all of it, on your side.
-  const later = waiting(task, chat), all: Row[] = later.length ? [...said, ...later] : said
+  const all: Row[] = later.length ? [...said, ...later] : said
   const [whole, setWhole] = useState(false), [pick, setPick] = useState<{ x: number; y: number; text: string } | null>(null)
   const [{ want, news }] = useState(() => { const w = met.has(chat) || chat.view.top !== null ? null : places.of(here), n = w || chat.view.top !== null ? null : newsOf(ends.all[here], chat); met.add(chat); return { want: w ?? (n && [n[0], 0] as [string, number]), news: n } })
   const s = useRef({ want, news, keys: [] as string[], pre: new Float64Array(64), n: 0, a: 0, b: 0, stick: chat.view.top === null && !want, vh: 600, top: chat.view.top ?? 0, adj: 0, busy: false, mine: -1, opened: 0, unfolded: 0, from: 0, most: 0, low: 0, lowAt: -1e9, jump: 0, held: false, sent: chat.mine.at(-1)?.key, way: new Glide(), pin: null as [string, string] | null, kept: null as HTMLElement | null, back: null as string | null }).current

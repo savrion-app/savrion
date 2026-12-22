@@ -215,7 +215,8 @@ fn settled(task: &Task, extra: &Extra) -> bool {
         && task.moving.is_none()
         && task.deleted.is_none()
         && task.put.archived.is_none()
-        && task.queue.is_empty()
+        // What still waits for the internet goes after it, by itself.
+        && task.queue.iter().all(|q| q.offline == Some(true))
 }
 
 #[cfg(test)]

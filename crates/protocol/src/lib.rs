@@ -289,6 +289,9 @@ pub struct Queued {
     #[serde(default)] #[ts(optional = nullable)] pub until: Option<Time>,
     /// The name of the limit of the task's agent that `until` waits for, such as "5 hours".
     #[serde(default)] #[ts(optional = nullable)] pub limit: Option<String>,
+    /// There was no internet when it had to go. True: it waits until there is, also after a restart, and then goes as `when`
+    /// says. False: the user sends it anyway, with `queue.hold` without a time.
+    #[serde(default, skip_serializing_if = "Option::is_none")] #[ts(optional = nullable)] pub offline: Option<bool>,
 }
 
 /// When a message reaches an agent that is busy.

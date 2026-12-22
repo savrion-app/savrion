@@ -54,7 +54,9 @@ export async function redo(t: Task) {
   // Before the call, because the line in the chat comes before the answer.
   brought.add(e.data.commit)
   const r = await tell({ cmd: 'task.undo', args: { task: t.id, from: e.data.commit, files: null, look: false } })
-  if (r?.is !== 'undo') brought.drop(e.data.commit)
+  if (r?.is !== 'undo' || !backs(r.undo)) brought.drop(e.data.commit)
+  // Nothing happened, so the chat has no line about it. Then this says why.
+  if (r?.is === 'undo' && !backs(r.undo)) return r.undo.left.length ? asked.set({ is: 'left', task: t.id, from: e.data.commit, files: null, undo: r.undo }) : say('There’s nothing left to bring back')
   if (r?.is === 'undo') say(r.undo.left.length ? `${count(r.undo.left.length, 'file')} couldn’t come back. The chat says why` : 'The changes are back', { bad: r.undo.left.length > 0, as: 'undo:' + t.id })
 }
 

@@ -115,6 +115,7 @@ async fn handoff_restart_on_either_side_of_the_saved_move() {
         let tmp = tempfile::tempdir().unwrap();
         let mut w = original(tmp.path());
         w.task.queue[0].until = Some(time::after(30_000));
+        w.task.queue[0].offline = Some(true);
         let route = stage(&w, tmp.path());
         if committed {
             commit(&w, &route);
@@ -124,7 +125,7 @@ async fn handoff_restart_on_either_side_of_the_saved_move() {
         handoff::recover(&w.e, &mut t, &mut x);
         assert!(x.pending_handoff.is_none());
         assert_eq!(t.state, TaskState::Stopped);
-        assert!(t.queue[0].until.is_none());
+        assert!(t.queue[0].until.is_none() && t.queue[0].offline.is_none());
         assert!(!crate::hub::Hub::waits(&t));
         if committed {
             switched(&t, &x);

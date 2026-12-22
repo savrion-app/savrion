@@ -138,7 +138,10 @@ pub fn after_restart(e: &Engine, task: &mut Task, extra: &mut Extra) -> Result<(
         while let Some(i) = task
             .queue
             .iter()
-            .position(|q| q.schedule.is_none() && !extra.removing.contains(&q.id))
+            // The mark goes before the agent gets it, so with it the agent never had this one. It goes on waiting.
+            .position(|q| {
+                q.schedule.is_none() && q.offline != Some(true) && !extra.removing.contains(&q.id)
+            })
         {
             let q = task.queue[i].clone();
             add(Body::Unsent {
@@ -166,6 +169,8 @@ pub fn after_restart(e: &Engine, task: &mut Task, extra: &mut Extra) -> Result<(
         (state, problem)
     } else {
         use Body::*;
+        // Nothing else is left than what waits for the internet.
+        let waits = task.queue.iter().all(|q| q.offline == Some(true));
         let last = bodies().find(|b| {
             matches!(
                 b,
@@ -177,8 +182,10 @@ pub fn after_restart(e: &Engine, task: &mut Task, extra: &mut Extra) -> Result<(
             )
         });
         match last {
+            // It never began, and it goes once there is internet.
+            None if waits && !task.queue.is_empty() => (TaskState::Answered, None),
             // The turn was over, only the state wasn't saved yet.
-            Some(TurnDone { lines, .. }) if cut_off > 0 && task.queue.is_empty() => {
+            Some(TurnDone { lines, .. }) if cut_off > 0 && waits => {
                 task.lines = *lines;
                 let what = if cut_off == 1 {
                     "a subagent was".into()
@@ -191,13 +198,11 @@ pub fn after_restart(e: &Engine, task: &mut Task, extra: &mut Extra) -> Result<(
                 );
                 (TaskState::Stopped, Some(p))
             }
-            Some(TurnDone { lines, .. }) if task.queue.is_empty() => {
+            Some(TurnDone { lines, .. }) if waits => {
                 task.lines = *lines;
                 (task::end_state(*lines, task.works), None)
             }
-            Some(TurnFailed { problem }) if task.queue.is_empty() => {
-                (TaskState::Failed, Some(problem.clone()))
-            }
+            Some(TurnFailed { problem }) if waits => (TaskState::Failed, Some(problem.clone())),
             Some(User { .. } | TurnStarted {}) => {
                 // It lasted until the last thing we know of.
                 let at = |e: Option<&Event>| e.and_then(|e| time::millis(&e.at)).unwrap_or(0);
@@ -226,7 +231,13 @@ pub fn after_restart(e: &Engine, task: &mut Task, extra: &mut Extra) -> Result<(
         }
     };
     (task.state, task.problem, task.question) = (state, problem, None);
-    (task.since, task.seq) = (time::now(), seq);
+    let never = task.state == TaskState::Answered && !task.queue.is_empty() && extra.turn == 0;
+    let since = if never {
+        task.created.clone()
+    } else {
+        time::now()
+    };
+    (task.since, task.seq) = (since, seq);
     Ok(())
 }
 

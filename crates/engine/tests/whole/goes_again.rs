@@ -153,3 +153,37 @@ async fn work_that_is_cut_off_again_right_away_waits_for_the_user() {
     w.ask(call).await.unwrap();
     w.allow_all(&task, TaskState::Answered).await;
 }
+
+/// It was sent without internet, for when the agent is done. Then the internet came back, and Savrion ended halfway.
+#[tokio::test]
+async fn work_goes_on_first_and_then_the_message_that_waits_for_the_internet() {
+    let p = Place::new();
+    let gone = p.data().join("pretend-offline");
+    std::fs::create_dir_all(p.data()).unwrap();
+    std::fs::write(&gone, "").unwrap();
+    let engine = start(&p, "50");
+    let mut w = p.window().await;
+    let project = w.add_project(&p.project()).await;
+    switch(&mut w, true).await;
+    let task = w.start_task(&project, "fix it", Setting::AskMe).await;
+    w.ask(send_call(&task, "append later.js", When::WhenDone))
+        .await
+        .unwrap();
+    std::fs::remove_file(&gone).unwrap();
+    w.state(&task, TaskState::Question).await;
+    let waits = |w: &Window| w.task(&task).queue.iter().any(|q| q.offline == Some(true));
+    assert!(waits(&w), "for when the agent is done");
+    std::fs::write(&gone, "").unwrap();
+    drop((engine, w));
+
+    let _engine = start(&p, "50");
+    let mut w = p.window().await;
+    w.allow_all(&task, TaskState::Answered).await;
+    let chat = w.chat(&task).await;
+    assert_eq!((count(&chat, NOTED), count(&chat, SAID)), (1, 1));
+    assert!(waits(&w), "still no internet");
+    std::fs::remove_file(&gone).unwrap();
+    w.until("it goes", |w| w.task(&task).queue.is_empty()).await;
+    w.allow_all(&task, TaskState::Answered).await;
+    assert_eq!(count(&w.chat(&task).await, SAID), 2);
+}

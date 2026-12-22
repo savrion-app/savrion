@@ -38,6 +38,7 @@ pub(crate) mod handoff;
 #[path = "task/handoff_tests.rs"]
 mod handoff_tests;
 mod keeping;
+mod offline;
 mod own_checks;
 pub mod programs;
 mod pull;
@@ -47,6 +48,7 @@ mod rescue;
 mod shift;
 pub mod solve;
 mod subagents;
+mod undone;
 pub use own_checks::{hide_env, hide_files};
 
 /// Who answered when the user was away.
@@ -220,6 +222,8 @@ pub struct Worker {
     making: crate::connect::Making,
     /// The way to OpenRouter for the agent that runs, when its model is there.
     pass: Arc<std::sync::Mutex<Option<::connect::Pass>>>,
+    /// What it knows of the internet, while a message has to go.
+    net: offline::Line,
 }
 
 /// The last lists of changed files and their changes, for one task.
@@ -310,7 +314,15 @@ enum Done {
     /// The other chat is ready for going back, or for coming back.
     Back(Asker, Result<back::Prepared, Problem>),
     /// The files went along.
-    Followed(Option<Asker>, Result<Option<Undo>, Problem>),
+    /// With how they are after an Undo in a copy.
+    Followed(Option<Asker>, Result<Option<(Undo, String)>, Problem>),
+    /// What an Undo in a copy will do, and how the files were just before. Nothing changed yet.
+    Planned(
+        Asker,
+        String,
+        Option<Vec<String>>,
+        Result<(Undo, String), Problem>,
+    ),
     /// The code before this message of the user is given.
     Snapped(Id, Result<String, Problem>),
     /// The files of an answer that was taken back are as they were. With the paths that went back.
@@ -348,6 +360,7 @@ pub fn message(text: String, files: Vec<String>, when: When) -> Result<Queued, P
         schedule: None,
         until: None,
         limit: None,
+        offline: None,
     })
 }
 
@@ -498,7 +511,8 @@ impl Worker {
                 .chain(
                     task.queue
                         .iter()
-                        .filter(|q| q.until.is_some() && !extra.removing.contains(&q.id))
+                        .filter(|q| q.until.is_some() || q.offline == Some(true))
+                        .filter(|q| !extra.removing.contains(&q.id))
                         .map(|q| q.id.clone()),
                 )
                 .collect(),
@@ -553,6 +567,7 @@ impl Worker {
             programs,
             making: Default::default(),
             pass: Default::default(),
+            net: Default::default(),
             snaps: HashMap::new(),
             away: away::Away::default(),
             looking: None,
@@ -576,7 +591,8 @@ impl Worker {
             let moves = self.move_at();
             let goes = self.goes_on_at();
             let away = self.away_at();
-            let timers = [alarm, hold, removal, moves, goes, away];
+            let net = self.net_at();
+            let timers = [alarm, hold, removal, moves, goes, away, net];
             // Each task that was used would otherwise keep its worker, and with it all it knows, until the engine ends.
             if timers.iter().all(Option::is_none)
                 && self.can_end()
@@ -596,6 +612,9 @@ impl Worker {
                 _ = until(alarm) => self.ring(),
                 // A message that was held back may go now: `next` sends it.
                 _ = until(hold) => {}
+                // And one that waits for the internet: `next` looks whether it's back.
+                _ = until(net) => {}
+                online = offline::hear(&mut self.net) => self.net_said(online),
                 _ = clock.changed() => {}
                 // An agent or program that was closed is gone now.
                 _ = leaving.changed() => {}
@@ -696,7 +715,7 @@ impl Worker {
             return;
         }
         // The agent gives back some messages, and they go out again in the new order.
-        if !self.recalled.is_empty() {
+        if !self.recalled.is_empty() || self.waits_for_net() {
             return;
         }
         if self.reopened.is_some() {
@@ -945,6 +964,7 @@ impl Worker {
             && !self.sent.contains(&q.id)
             && !self.extra.removing.contains(&q.id)
             && !held_back(q)
+            && !self.no_net_for(q)
     }
 
     /// When the first message that is held back may go.
@@ -1020,7 +1040,15 @@ impl Worker {
         // The user chose a moment, so it goes then by itself, also after Stop of an earlier turn.
         if q.until.is_some() {
             self.auto.insert(id.clone());
+        } else {
+            self.send_anyway(&id);
         }
+        let q = self
+            .task
+            .queue
+            .iter()
+            .find(|q| q.id == id)
+            .ok_or_else(already_read)?;
         // The agent has it already but hasn't read it: it comes back and waits.
         if self.sent.contains(&id) && held_back(q) {
             self.recalled.insert(id.clone());
@@ -1048,11 +1076,11 @@ impl Worker {
         // An existing chat can still be saved as idle here. Consume its
         // timer durably before the agent can receive the message, or a crash
         // before Working is saved would arm the same timer on the next open.
-        if q.until.is_some() {
+        if q.until.is_some() || q.offline.is_some() {
             let Some(row) = self.task.queue.iter_mut().find(|row| row.id == q.id) else {
                 return false;
             };
-            (row.until, row.limit) = (None, None);
+            (row.until, row.limit, row.offline) = (None, None, None);
             if self.publish().is_err() {
                 return false;
             }
@@ -1557,7 +1585,7 @@ impl Worker {
         self.delivery = None;
         let cancelled = self.cancelled.iter_mut().map(|c| &mut c.q);
         for q in self.task.queue.iter_mut().chain(cancelled) {
-            (q.until, q.limit) = (None, None);
+            (q.until, q.limit, q.offline) = (None, None, None);
         }
         schedule::revoke(&mut self.task);
     }
@@ -1572,6 +1600,8 @@ impl Worker {
             .iter()
             .skip(keep)
             .filter(|q| q.schedule.is_none() && !self.extra.removing.contains(&q.id))
+            // It waits for the internet, and the turn that ended had none either.
+            .filter(|q| q.offline != Some(true))
             .cloned()
             .collect::<Vec<_>>()
         {
@@ -1647,7 +1677,9 @@ impl Worker {
     }
 
     fn fail(&mut self, p: Problem) {
+        let waits = self.keeps_waiting(&p);
         self.hold();
+        self.goes_on_waiting(waits);
         (self.nudge, self.only_plan) = (None, false);
         self.end_turn(Body::TurnFailed { problem: p.clone() });
         if let Some((_, to)) = self.undoing.take() {
@@ -2391,6 +2423,7 @@ impl Worker {
                 }
             }
             Done::Undone(to, how, done) => self.undone(to, how, done),
+            Done::Planned(to, from, files, plan) => self.planned(to, from, files, plan),
             Done::Back(to, done) => self.prepared(to, done),
             Done::Followed(to, done) => self.followed(to, done),
             Done::Committed(to, done) => self.committed(to, done),
@@ -2993,6 +3026,7 @@ impl Worker {
         let mut q = message(text, files, when)?;
         q.until = self.moment(until, limit.as_deref())?;
         q.limit = limit;
+        q.offline = self.waits_at_once(&q).then_some(true);
         self.prepare_masks()?;
         files::belongs(&self.e.data, &self.task.id, &q.files);
         self.task.put.archived = None;
@@ -3052,12 +3086,13 @@ impl Worker {
             ));
         }
         let mut q = self.task.queue.remove(i);
-        let previous = q.when;
+        let previous = (q.when, q.offline);
         q.when = When::Now;
+        q.offline = q.offline.map(|_| false);
         self.task.queue.insert(0, q);
         self.publish_queue(None, |w| {
             let mut q = w.task.queue.remove(0);
-            q.when = previous;
+            (q.when, q.offline) = previous;
             w.task.queue.insert(i, q);
         })?;
         self.auto.insert(id);
@@ -3125,8 +3160,8 @@ impl Worker {
                 TaskState::Starting | TaskState::Working | TaskState::Question
             );
         let mut q = c.q.clone();
-        let waits = held_back(&q);
-        if !waits {
+        let waits = held_back(&q) || q.offline == Some(true);
+        if !held_back(&q) {
             // Its moment has passed while it was gone.
             (q.until, q.limit) = (None, None);
         }
@@ -3539,6 +3574,11 @@ impl Worker {
             return Err(problem("This task isn't stopped.", None));
         }
         self.auto.extend(std::mem::take(&mut self.held));
+        // It has nothing else to go on with, so this is a yes to try it without internet.
+        if self.extra.turn == 0 {
+            let ids: Vec<Id> = self.task.queue.iter().map(|q| q.id.clone()).collect();
+            ids.iter().for_each(|id| self.send_anyway(id));
+        }
         let waiting = self.task.queue.iter().any(|q| self.can_go(q));
         if self.extra.turn > 0 && (self.cut_off || !waiting) {
             let words = match self.extra.session {

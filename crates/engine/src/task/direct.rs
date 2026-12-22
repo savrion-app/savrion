@@ -284,6 +284,9 @@ impl Worker {
             _ if self.checker.is_some() => Some("The checks still run. Stop them first."),
             _ if self.getter.is_some() => Some(GETTING_READY),
             _ if self.extra.start.is_empty() => Some("This task has no files yet."),
+            _ if self.extra.going.is_some() => {
+                Some("This task is busy with something else. Try again in a moment.")
+            }
             _ => None,
         }
     }
@@ -302,6 +305,9 @@ impl Worker {
         let (e, id, ground) = (self.e.clone(), self.task.id.clone(), self.ground());
         let from = from.unwrap_or_else(|| self.extra.start.clone());
         let copy = !self.direct();
+        if copy && how != How::Restore {
+            return self.undo_in_copy(from, files, look, to);
+        }
         let going = self.programs.live();
         let work = move || {
             // What goes on doesn't write in between. It stands still for this moment.
@@ -327,17 +333,7 @@ impl Worker {
         };
         let files: Vec<&String> = undo.back.iter().chain(&undo.part).collect();
         if how != How::Look && !files.is_empty() {
-            self.checks_old();
-            // What the agent remembers of these files is old now.
-            let mut names: Vec<String> =
-                files.iter().take(20).map(|f| agents::one_line(f)).collect();
-            if files.len() > names.len() {
-                names.push(format!("and {} more", files.len() - names.len()));
-            }
-            self.tell_next(format!(
-                "The user took back changes of yours in these files: {}. Read them again before you change them.",
-                names.join(", ")
-            ));
+            self.files_went(&undo);
             let undo = undo.clone();
             let body = match how {
                 How::Restore => Body::Snapshot { commit },
@@ -353,6 +349,20 @@ impl Worker {
         } else {
             Reply::Undo { undo }
         }));
+    }
+
+    /// What the agent and the checks remember of these files is old now.
+    pub(super) fn files_went(&mut self, undo: &Undo) {
+        self.checks_old();
+        let files: Vec<&String> = undo.back.iter().chain(&undo.part).collect();
+        let mut names: Vec<String> = files.iter().take(20).map(|f| agents::one_line(f)).collect();
+        if files.len() > names.len() {
+            names.push(format!("and {} more", files.len() - names.len()));
+        }
+        self.tell_next(format!(
+            "The user took back changes of yours in these files: {}. Read them again before you change them.",
+            names.join(", ")
+        ));
     }
 
     // ---------- a commit of exactly this

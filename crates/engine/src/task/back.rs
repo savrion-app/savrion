@@ -416,19 +416,35 @@ impl Worker {
         };
         let (e, id, ground) = (self.e.clone(), self.task.id.clone(), self.ground());
         let live = self.programs.live();
+        if let Body::Undone { commit, .. } = going.line {
+            let (task, again) = (self.task.clone(), to.is_none());
+            let work = move || {
+                let _still: Vec<_> = live.iter().map(|p| p.pause()).collect();
+                super::undone::go(&e, &task, &from, &commit, going.files.as_deref(), again)
+                    .map(Some)
+            };
+            return self.work_alone(work, move |r| Done::Followed(to, r));
+        }
         let work = move || {
             let _still: Vec<_> = live.iter().map(|p| p.pause()).collect();
             ground
                 .undo(&e, &id, &from, going.files.as_deref(), false)
-                .map(|(undo, _)| Some(undo))
+                .map(Some)
         };
         self.work_alone(work, move |r| Done::Followed(to, r));
     }
 
-    pub(super) fn followed(&mut self, to: Option<Asker>, done: Result<Option<Undo>, Problem>) {
+    pub(super) fn followed(
+        &mut self,
+        to: Option<Asker>,
+        done: Result<Option<(Undo, String)>, Problem>,
+    ) {
         let Some(going) = self.extra.going.take() else {
             return;
         };
+        if let Body::Undone { commit, .. } = going.line {
+            return self.undone_in_copy(to, commit, done);
+        }
         let Body::Back {
             kept,
             messages,
@@ -440,7 +456,7 @@ impl Worker {
             return;
         };
         let (undo, problem) = match done {
-            Ok(undo) => (undo, None),
+            Ok(done) => (done.map(|(undo, _)| undo), None),
             Err(p) => (None, Some(p)),
         };
         let changed = undo.as_ref().map_or(0, |u| u.back.len() + u.part.len());

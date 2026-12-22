@@ -14,7 +14,7 @@ import { ui } from './ui'
 import { canUndo, inline, PlanRow, sLately, undoAnswer } from './ask'
 import { UndoTurn } from './ask-more'
 import { putText } from './composer'
-import { MORE, Waiting } from './queue'
+import { MORE, offline, Waiting } from './queue'
 import { branch } from './goopen'
 import { answerAt, BringPart, editing, EditMe, FromChat, MeActs } from './goopen-chat'
 import { brought, direct, undoWork } from './works'
@@ -188,7 +188,7 @@ function PutBack({ task, paths }: { task: string; paths: string[] }) {
 /// It stays the same element when its turn comes, so only its colour changes.
 function Yours({ r, chat, openAt }: { r: Row & { k: 'me' }; chat: Chat; openAt: OpenAt }) {
   const [edit, setEdit] = useState<string | null>(null), w = r.waits, q = w?.q
-  return <><div className={cx('me', r.unsent && 'unsent', w && 'q waits', w && edit !== null && 'edit', q && (q.schedule || q.until != null) && 'held')} data-q={q?.id} role={w ? 'group' : undefined} aria-label={w ? 'Waiting message' : undefined}>
+  return <><div className={cx('me', r.unsent && 'unsent', w && 'q waits', w && edit !== null && 'edit', q && (q.schedule || q.until != null || offline(world.tasks.get(chat.task)!, q)) && 'held')} data-q={q?.id} role={w ? 'group' : undefined} aria-label={w ? 'Waiting message' : undefined}>
     {w ? <Waiting w={w} chat={chat} edit={edit} setEdit={setEdit} /> : !r.unsent && <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} openAt={openAt} />}<CopyB lab="Copy the message" text={() => r.text} /></div>}
     {(!w || edit === null) && <div className="bubble" dir="auto"><Chips files={r.files} all={() => allPictures(chat.rows.list, chat.task)} /><Said text={r.text} /></div>}{r.unsent && <Suspense fallback={<div className="ns" />}><NotSent m={r.unsent} chat={chat} /></Suspense>}</div>
     {w?.more && <button type="button" className="q-more" aria-expanded={w.more.open} onClick={() => openAt(() => chat.open.set(MORE, !w.more!.open))}><Icon n="chevron-right" z={14} className="tw" />{w.more.open ? 'Show fewer' : `${w.more.n} more waiting`}</button>}</>

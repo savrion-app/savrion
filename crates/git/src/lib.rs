@@ -26,6 +26,7 @@ pub use scan::{can_save, is_env};
 pub use shift::only_online;
 pub use solve::{Fitted, Judged, Onto, SIDES, made_again_with};
 pub use start::{progress, source};
+pub use swap::Swap;
 
 mod above;
 mod address;
@@ -56,6 +57,7 @@ mod solve;
 mod some;
 mod stand;
 mod start;
+mod swap;
 mod sys;
 /// Gives this thread the lowest priority, for the disk too. For work that nobody waits for.
 pub use sys::after_others;
@@ -455,9 +457,14 @@ impl Git {
 
     /// Makes the files in the copy what they are in the tree `goal`. They are now as `now` says.
     fn put(&self, t: &Task, now: &State, goal: &str) -> Result<(), Problem> {
+        self.put_surely(t, now, goal, &HashSet::new())
+    }
+
+    /// `goes`: these are removed, also when the `.gitignore` of `goal` leaves them out.
+    fn put_surely(&self, t: &Task, now: &State, goal: &str, goes: &HashSet<String>) -> Result<(), Problem> {
         let tree = self.tree(t);
         let gone = tree.between(&now.raw, goal)?.into_iter().filter(|e| e.state == 'D').map(|e| e.path);
-        let gone: Vec<String> = gone.collect();
+        let gone: Vec<String> = gone.filter(|p| !goes.contains(p)).collect();
         if !gone.is_empty() {
             // What isn't in the list of Git stays.
             tree.forget(&self.ignored_then(t, goal, &gone)?)?;

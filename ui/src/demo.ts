@@ -425,6 +425,10 @@ function full() {
 const todo = (t: Task, at: number) => ev(t, { type: 'todo', data: { items: ['Find where a payment is made', 'Give every order one key', 'Try it on a copy of the database', 'Run the tests'].map((text, i) => ({ text, state: i < at ? 'done' : i === at ? 'doing' : 'open' })) } })
 type Run = { stop: boolean; release?: () => void; answer?: (g: Request & { cmd: 'task.answer' }) => void }
 /// The last answer of every task, for taking it back.
+/// As the engine: without internet a message for an agent with nothing to do waits, and goes when that is back. With ?engineonline it knows
+/// better than the browser, which says that there is none.
+const netless = () => navigator.onLine === false && !on('engineonline')
+addEventListener('online', () => { for (const t of world.tasks) { const w = t.queue.filter((q) => q.offline); if (w.length && !t.deleted) { set(t, { state: 'starting' }); setTimeout(() => void play(t, w[0].text, w[0].files, [w[0]]), 250) } } })
 const cancelled = new Map<string, { q: Task['queue'][number]; after: string[] }>()
 const given = new Map<string, { q: Question; at: number; back?: () => void; was?: File[]; steps?: string[]; paths?: string[] }>()
 /// An edit that waits for Allow, made when you allow it.
@@ -569,7 +573,7 @@ async function answer(r: Request): Promise<Reply> {
     case 'project.clone': { const name = r.args.url.replace(/\.git$/, '').split(/[\\/:]/).at(-1) || 'repo'; for (const [phase, percent] of [['Receiving objects', 45], ['Resolving deltas', 100]] as const) { changes({ is: 'cloning', id: r.args.id, phase, percent }); for (let w = 0; w < (on('still') ? 60_000 : 300); w += 100) { if (stops.has(r.args.id)) no('other', 'The clone stopped.'); await wait(100) } } return { is: 'project', project: project(name, `${r.args.into}\\${name}`) } }
     case 'project.clone.stop': stops.add(r.args.id); return done
     case 'project.new': return { is: 'project', project: project(r.args.name, `${r.args.into}\\${r.args.name}`) }
-    case 'queue.hold': { const q = t!.queue.find((x) => x.id === r.args.queued); if (!q || q.schedule) no('other', 'Review this message first'); const until = r.args.limit ? agents.find((a) => a.kind === t!.agent)?.limits.find((l) => l.name === r.args.limit)?.resets ?? no('other', 'Savrion doesn’t know when this limit starts again. Choose a time instead.') : r.args.until; set(t!, { queue: t!.queue.map((x) => (x === q ? { ...x, until: until ?? null, limit: r.args.limit } : x)) }); return { is: 'task', task: t! } }
+    case 'queue.hold': { const q = t!.queue.find((x) => x.id === r.args.queued); if (!q || q.schedule) no('other', 'Review this message first'); const until = r.args.limit ? agents.find((a) => a.kind === t!.agent)?.limits.find((l) => l.name === r.args.limit)?.resets ?? no('other', 'Savrion doesn’t know when this limit starts again. Choose a time instead.') : r.args.until; set(t!, { queue: t!.queue.map((x) => (x === q ? { ...x, until: until ?? null, limit: r.args.limit, ...(x.offline && { offline: false }) } : x)) }); if (q!.offline && !until) setTimeout(() => void play(t!, q!.text, q!.files, [q!]), 0); return { is: 'task', task: t! } }
     case 'project.remove': world.projects = world.projects.filter((p) => p.id !== r.args.project); for (const x of world.tasks.filter((x) => x.project === r.args.project)) changes({ is: 'task_gone', id: x.id }); world.tasks = world.tasks.filter((x) => x.project !== r.args.project); changes({ is: 'project_gone', id: r.args.project }); return done
     case 'queue.approve': {
       const row = t!.queue.find(q => q.id === r.args.queued && q.schedule?.revision === r.args.revision)
@@ -582,7 +586,7 @@ async function answer(r: Request): Promise<Reply> {
       // ?slowstart: the engine takes 4 seconds before the task is there.
       if (on('slowstart')) await wait(4000)
       if (r.cmd === 'task.schedule' && !(r.args.at > Date.now())) no('other', 'Choose a time in the future or select Don’t wait.')
-      const queue: Task['queue'] = r.cmd === 'task.schedule' ? [{ id: id('u'), text: r.args.text, files: r.args.files, when: 'when_done', schedule: { at: r.args.at, review: !on('automaticSchedule'), revision: id('revision'), after_plan: r.args.setting === 'plan_first' ? r.args.after_plan ?? 'on_its_own' : null } }] : []
+      const queue: Task['queue'] = r.cmd === 'task.schedule' ? [{ id: id('u'), text: r.args.text, files: r.args.files, when: 'when_done', schedule: { at: r.args.at, review: !on('automaticSchedule'), revision: id('revision'), after_plan: r.args.setting === 'plan_first' ? r.args.after_plan ?? 'on_its_own' : null } }] : netless() ? [{ id: id('u'), text: r.args.text, files: r.args.files, when: 'after_step', offline: true }] : []
       const p = world.projects.find((x) => x.id === r.args.project) ?? null, words = r.args.text.split(/\s+/).slice(0, 6).join(' ')
       const n = task(p, words || 'New task', r.args.agent, { model: r.args.model, effort: r.args.effort, account: r.args.account ?? '', setting: r.args.setting as Setting, queue, state: queue.length ? 'answered' : 'starting', subagent_model: r.args.subagent_model, ...(r.args.send && { send: r.args.send }), ...folderOf.begins(r.args.project, r.args.works), ...(r.args.from && r.args.from.name !== p?.base && { from: r.args.from.name }) }); if (r.args.after_plan) afters.set(n.id, r.args.after_plan); if (!queue.length) void setupOf.begins(n, r.args.text, r.args.files, () => void play(n, r.args.text, r.args.files))
       return { is: 'task', task: copyTask(n) }
@@ -596,6 +600,7 @@ async function answer(r: Request): Promise<Reply> {
       } else {
         const until = r.args.until ?? (r.args.limit ? agents.find((a) => a.kind === t!.agent)?.limits.find((l) => l.name === r.args.limit)?.resets : null)
         if (until || (busy && r.args.when !== 'now')) { set(t!, { queue: [...t!.queue, { id: id('u'), text: r.args.text, files: r.args.files, when: r.args.when, ...(until ? { until, limit: r.args.limit } : {}) }] }); return done }
+        if (!busy && netless()) { set(t!, { queue: [...t!.queue, { id: id('u'), text: r.args.text, files: r.args.files, when: r.args.when, offline: true }] }); return done }
       }
       if (busy && run) run.stop = true
       setTimeout(() => void play(t!, message.text, message.files, r.cmd === 'queue.promote' ? [message as Task['queue'][number]] : undefined), busy ? 120 : 0)

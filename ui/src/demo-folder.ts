@@ -76,10 +76,10 @@ export function folderDemo(n: Needs) {
           if (!was) throw bad('Savrion doesn’t know this moment anymore, so it can’t go back to it.')
           if (['working', 'starting', 'question'].includes(t.state) && !look) throw bad('Stop the task first, then undo.')
           const same = (a: File, b?: File) => !!b && a.diff === b.diff, at = (l: File[], p: string) => l.find((x) => x.path === p), touched = [...new Set([...now, ...was].map((f) => f.path))].filter((p) => (!only || only.includes(p)) && !(at(now, p) && same(at(now, p)!, at(was, p))))
-          const left: LeftAlone[] = t.no_undo.filter((l) => touched.includes(l.path)), moves = touched.filter((p) => !left.some((l) => l.path === p)), part = moves.filter((p) => t.also.some((a) => a.path === p)), undo = { back: moves.filter((p) => !part.includes(p)), part, left, ...(n.on('own') ? { maybe: moves.filter((p) => at(now, p)?.maybe) } : {}) }
+          const left: LeftAlone[] = [...t.no_undo.filter((l) => touched.includes(l.path)), ...(n.on('changedsince') && from?.startsWith('undone') ? touched.slice(0, n.on('allchanged') ? 99 : 1).map((path) => ({ path, why: 'It changed again afterwards, so it stays as it is now.' })) : [])], moves = touched.filter((p) => !left.some((l) => l.path === p)), part = moves.filter((p) => t.also.some((a) => a.path === p)), undo = { back: moves.filter((p) => !part.includes(p)), part, left, ...(n.on('own') ? { maybe: moves.filter((p) => at(now, p)?.maybe) } : {}) }
           if (look || !moves.length) return { is: 'undo', undo }
           const commit = n.id('undone'); snaps.set(commit, now)
-          put(t, [...now.filter((f) => !moves.includes(f.path)), ...was.filter((f) => moves.includes(f.path))]); ev(t, { type: 'files.undone', data: { undo, commit } }); set(t, { state: ['done', 'answered'].includes(t.state) ? (t.lines.files ? 'done' : 'answered') : t.state }); list(t)
+          put(t, [...now.filter((f) => !moves.includes(f.path)), ...was.filter((f) => moves.includes(f.path))]); ev(t, { type: 'files.undone', data: { undo, commit } }); set(t, { state: ['done', 'answered', 'ready'].includes(t.state) ? (!t.lines.files ? 'answered' : t.works === 'copy' ? 'ready' : 'done') : t.state }); list(t)
           return { is: 'undo', undo }
         }
         case 'git.name': if (!/^[^\s@]+@[^\s@]+$/.test(r.args.email)) throw bad('That isn’t a whole email address, such as you@example.com.'); called = true; return { is: 'done' }

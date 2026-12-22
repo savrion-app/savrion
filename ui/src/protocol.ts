@@ -1914,7 +1914,12 @@ until?: string | null,
 /**
  * The name of the limit of the task's agent that `until` waits for, such as "5 hours".
  */
-limit?: string | null, };
+limit?: string | null, 
+/**
+ * There was no internet when it had to go. True: it waits until there is, also after a restart, and then goes as `when`
+ * says. False: the user sends it anyway, with `queue.hold` without a time.
+ */
+offline?: boolean | null, };
 
 /**
  * One that comes with Savrion. No agent has it until the user adds it.
