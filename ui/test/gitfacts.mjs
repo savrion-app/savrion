@@ -54,7 +54,7 @@ await withEdge(async (p) => {
   })
 
   await part('the title: no branch open, only a commit', async () => {
-    await open('folder&detached', 'Charge an order only once')
+    await open('folder&detached', 'Charge an order only once'); await until(p, `document.querySelector('.title .branch')?.innerText.trim()`, 'the line about the branch')
     assert.equal(await text('.title .branch'), 'no branch 4f9c2e1'); assert.match(await p.run(`document.querySelector('.title .branch').title`), /at commit 4f9c2e1/)
     await shot('header-folder-detached')
   })

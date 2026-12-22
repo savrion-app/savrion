@@ -1,4 +1,4 @@
-// A Claude Code from before the newest models lists only older ones. The menu says why, and updates it from there.
+// A Claude Code or Codex from before the newest models lists only older ones. The menu says why, and updates it from there.
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { until, wait, withEdge } from './edge.mjs'
@@ -10,12 +10,15 @@ await withEdge(async (p) => {
   await p.size(1280, 800)
 
   await menu('?full&updates&oldmodels'); await shot('old-models')
-  assert.match(await text('.pk-up'), /Claude Code of your terminal, which is 2\.1\.206\. Update it for newer models, such as Opus 5\.6\. Update/)
-  await p.run(() => document.querySelector('.pk-up .b').click()); await until(p, `document.querySelector('.up-a')`, 'the question'); await wait(300); await shot('old-models-ask')
-  assert.match(await text('.up-a'), /Update Claude Code\?.*claude update/); assert.ok(await p.run(() => !!document.querySelector('.menu.pk')), 'the menu stays under it')
-  await p.run(() => document.querySelector('.up-a .b.pri').click()); await until(p, `!document.querySelector('.pk-up')`, 'the line goes with the new version', 8000)
-  await until(p, `/Opus 5\\.6/.test(document.querySelector('.menu.pk [data-agent=claude]')?.innerText)`, 'the new models are there')
-  console.log('ok   an old list says why, and updates from the menu')
+  for (const [k, who, was, model, line] of [['claude', 'Claude Code', '2\\.1\\.206', 'Opus 5\\.6', 'claude update'], ['codex', 'Codex', '0\\.144\\.4', 'GPT-6\\.3 Astra', 'codex update']]) {
+    const up = `.menu.pk [data-agent=${k}] .pk-up`
+    assert.match(await text(up), new RegExp(`${who} of your terminal, which is ${was}\\. Update it for newer models, such as ${model}\\. Update`))
+    await p.run((s) => document.querySelector(s + ' .b').click(), up); await until(p, `document.querySelector('.up-a:not(.leaving)')`, 'the question'); await wait(300); await shot('old-models-' + k)
+    assert.match(await text('.up-a'), new RegExp(`Update ${who}\\?.*${line}`)); assert.ok(await p.run(() => !!document.querySelector('.menu.pk')), 'the menu stays under it')
+    await p.run(() => document.querySelector('.up-a .b.pri').click()); await until(p, `!document.querySelector('${up}')`, 'the line goes with the new version', 8000)
+    await until(p, `/${model}/.test(document.querySelector('.menu.pk [data-agent=${k}]')?.innerText)`, 'the new models are there'); await until(p, `!document.querySelector('.up-a')`, 'the question is gone')
+    console.log(`ok   ${who}: an old list says why, and updates from the menu`)
+  }
 
   await menu('?full'); assert.equal(await p.run(() => document.querySelectorAll('.pk-up').length), 0, 'a new one says nothing')
   console.log('ok   a new one says nothing'); assert.deepEqual(p.errors, [])

@@ -19,6 +19,8 @@ const placeRow = (t: Task): MenuItem[] => (t.works !== 'alone' || stoppable(t) ?
 /// Grouped by what you want: open it, get on with the work, keep it in order, its files, and last, in red, delete.
 /// What can't be done now isn't in it.
 export function taskItems(ts: Task[]): MenuItem[] {
+  // What was chosen can be gone before the code of this menu is there.
+  if (!ts.length) return []
   // The engine doesn't have these yet, so there is less to do with them.
   if (ts.some((t) => isEarly(t.id))) return [
     ...(ts.length > 1 ? [] : [{ t: 'Rename', icon: 'pencil', r: keyOf('rename'), do: () => rename(ts[0]) } as const, { t: 'Copy the title', icon: 'copy', do: () => copy(ts[0].title) } as const]),

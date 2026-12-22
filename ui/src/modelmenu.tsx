@@ -201,7 +201,7 @@ export function ModelMenu({ value, fixed, set, close, accounts, helpers, mode, a
               <MenuResets a={a} />
               {!isReady(a) ? <Fix a={a} />
                 : <div role="listbox" aria-label={`${agentName(a.kind)} models`}>{(a.models.length ? ms : [null]).map((m) => row(a, m))}</div>}
-              {isReady(a) && behind(a) && <p className="plan-how pk-up" title={others}><span>{behind(a)}</span><B h={26} icon="arrow-up" aria-haspopup="dialog" onClick={() => openUpdate(w.agents.find((x) => x.kind === a.kind)!)}>Update</B></p>}
+              {isReady(a) && behind(a) && <p className="plan-how pk-up" title={others(a.kind)}><span>{behind(a)}</span><B h={26} icon="arrow-up" aria-haspopup="dialog" onClick={() => openUpdate(w.agents.find((x) => x.kind === a.kind)!)}>Update</B></p>}
               {isReady(a) && !a.models.length && !a.acp && <p className="plan-how">It uses the model it’s set to.</p>}
               {isReady(a) && a.acp && !a.acp.asks_first && <p className="plan-how">{late}</p>}
             </div>

@@ -308,7 +308,7 @@ export function Sidebar() {
   const open = (items: MenuItem[] | (() => Promise<MenuItem[]>), e: Click, label?: string) => {
     e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), key = e.type !== 'contextmenu' || (!e.clientX && !e.clientY)
     const at = { label, x: key ? r.left + (e.type === 'contextmenu' ? 40 : 0) : e.clientX, y: key ? r.bottom + 4 : e.clientY }
-    if (Array.isArray(items)) setMenu({ items, ...at }); else void items().then((l) => setMenu({ items: l, ...at }))
+    if (Array.isArray(items)) setMenu({ items, ...at }); else void items().then((l) => { if (l.length) setMenu({ items: l, ...at }) })
   }
   const it = useRef<Do>(null!); it.current ??= {
     menu: open,

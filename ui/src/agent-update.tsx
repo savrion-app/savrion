@@ -16,18 +16,22 @@ const now = new Map<AgentKind, 'runs' | Went>(), seen = new Set<AgentKind>(), sN
 /// Each one's own way, the same as in update.rs. Also for a version that isn't known as old but can't go on.
 const line = (a: AgentInfo) => a.old ?? ({ claude: 'claude update', codex: 'codex update', opencode: 'opencode upgrade' } as Partial<Record<AgentKind, string>>)[a.kind]
 export const canUpdate = (a: AgentInfo) => !!line(a)
-/// What a tooltip adds: many people have more than one, and use a new one every day.
-export const others = 'The Claude app and the one in your code editor have a copy of their own, so those can be newer.'
-/// Claude Code brings the names of its models itself, so an older one has only older models, and nothing in its list says why.
+/// What a tooltip adds: many people use the app every day, which keeps itself new, and forgot the one in their terminal.
+export const others = (k: AgentKind) => `The ${k === 'codex' ? 'ChatGPT' : 'Claude'} app and the one in your code editor have a copy of their own, so those can be newer.`
+/// Both bring the names of their models themselves, so an older one has only older models, and nothing in its list says why.
+/// From `version` on it has `model`. Change them together when a new model comes.
+const NEWEST: Partial<Record<AgentKind, { version: number[]; model: string; is: RegExp; than: number }>> = {
+  claude: { version: [2, 1, 354], model: 'Opus 5.6', is: /\bOpus (\d+(?:\.\d+)?)/i, than: 5.6 },
+  codex: { version: [0, 177, 3], model: 'GPT-6.3 Astra', is: /\bGPT-(\d+(?:\.\d+)?)/i, than: 6.3 },
+}
 /// Null: it has the newest that Savrion knows of, or it is newer, so then the choice is its own.
-const NEWEST = { version: [2, 1, 354], opus: 5.6 }
 export function behind(a: Pick<AgentInfo, 'kind' | 'version' | 'models' | 'old'>): string | null {
-  const v = a.version?.split(/[-+]/)[0].split('.').map(Number)
-  if (a.kind !== 'claude' || !v || v.length < 3 || v.some(Number.isNaN) || !a.models.length) return null
-  const at = v.findIndex((n, i) => n !== NEWEST.version[i])
-  if (at < 0 || at > 2 || v[at] > NEWEST.version[at]) return null
-  if (a.models.some((m) => Number(/\bOpus (\d+(?:\.\d+)?)/.exec(m.name)?.[1] ?? 0) >= NEWEST.opus)) return null
-  return `Savrion uses the Claude Code of your terminal, which is ${a.version}. Update it for newer models, such as Opus ${NEWEST.opus}.`
+  const n = NEWEST[a.kind], v = a.version?.split(/[-+]/)[0].split('.').map(Number)
+  if (!n || !v || v.length < 3 || v.some(Number.isNaN) || !a.models.length) return null
+  const at = n.version.findIndex((x, i) => x !== v[i])
+  if (at < 0 || v[at] > n.version[at]) return null
+  if (a.models.some((m) => Number(n.is.exec(m.name)?.[1] ?? 0) >= n.than)) return null
+  return `Savrion uses the ${name(a.kind)} of your terminal, which is ${a.version}. Update it for newer models, such as ${n.model}.`
 }
 let shut: (() => void) | null = null
 /// The same question from a menu, which stays open under it. One at a time.
@@ -38,7 +42,8 @@ export function openUpdate(a: AgentInfo) {
   const close = () => { if (shut !== close) return; shut = null; root.unmount(); host.remove() }
   shut = close
   if (now.get(a.kind) !== 'runs') put(a.kind, null)
-  root.render(<Question a={a} close={close} />)
+  // Once it is new there is nothing left to ask.
+  root.render(<Question a={a} close={close} then={close} />)
 }
 const name = (k: AgentKind) => (k === 'claude' ? 'Claude Code' : agentName(k))
 const put = (k: AgentKind, to: 'runs' | Went | null) => { if (to) now.set(k, to); else now.delete(k); sNow.fire() }

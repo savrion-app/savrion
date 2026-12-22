@@ -59,7 +59,7 @@ function One({ a, check }: { a: AgentInfo; check: () => void }) {
     {wait ? null : on && a.signed_in === false ? <div className="agent-more"><span><SignHow a={a} /></span><B h={28} icon="refresh-cw" onClick={() => void again()}>Check again</B></div>
       : on && !ok ? <div className="agent-more way"><span>{trouble ?? howToSetUp(a)}{mute && ' Start it once in a terminal: there it says why.'}</span>{mute && <B h={28} icon="copy" title={a.acp!.command!} onClick={() => copy(a.acp!.command!)}>Copy command</B>}<B h={28} icon="refresh-cw" onClick={() => void again()}>Check again</B></div>
       : a.old && <div className="agent-more"><span>{name} {a.version} is older than what Savrion was tried with. Its own command to update is <code>{a.old}</code>.</span><UpdateIt a={a} h={28} /></div>}
-    {on && ok && !a.old && behind(a) && <div className="agent-more"><span>{behind(a)} {others}</span><UpdateIt a={a} h={28} /></div>}
+    {on && ok && !a.old && behind(a) && <div className="agent-more"><span>{behind(a)} {others(a.kind)}</span><UpdateIt a={a} h={28} /></div>}
   </>
 }
 
