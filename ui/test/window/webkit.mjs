@@ -19,11 +19,11 @@ export const code = (f, args) => `const v = await (${typeof f === 'string' ? `\n
 const LISTEN = `(() => { if (window.__wrong) return; window.__wrong = []; const put = (e) => { const t = String(e?.stack || e?.message || e); if (!/ResizeObserver loop/.test(t)) window.__wrong.push(t) }; addEventListener('error', (e) => put(e.error ?? e.message)); addEventListener('unhandledrejection', (e) => put(e.reason)) })()`
 
 /// `tell(words, code)` runs `code` in the page, or in the frame whose address has `words`, and gives the text it returns.
-export function pageOf({ tell, shot, mouse, key, close }) {
+export function pageOf({ tell, shot, mouse, right, key, close, front }) {
   const said = async (words, f, args) => JSON.parse((await tell(words, code(f, args))) ?? 'null'), run = (f, ...args) => said(null, f, args)
   const until = async (f, what, ms = 15_000) => { for (const t = Date.now(); ; await sleep(60)) { const v = await run(f); if (v) return v; if (Date.now() - t > ms) throw new Error(`Waited too long for: ${what}`) } }
   return {
-    run, until, mouse, key, shot, close,
+    run, until, mouse, right, key, shot, close, front,
     frame: async (words, f, ...args) => { for (const t = Date.now(); ; await sleep(150)) try { return await said(words, f, args) } catch (e) { if (!/no frame/.test(e.message) || Date.now() - t > 4000) throw e } },
     type: (text) => run((t) => document.execCommand('insertText', false, t), text),
     wrong: async () => (await run('window.__wrong')) ?? [], listen: () => run(LISTEN),

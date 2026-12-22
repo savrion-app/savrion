@@ -19,11 +19,14 @@ export default windows ? [] : [
 
     // A box as high as its text.
     const high = () => t.run((s) => document.querySelector(s).getBoundingClientRect().height, BOX), small = await high(), line = await t.run((s) => Number.parseFloat(getComputedStyle(document.querySelector(s)).lineHeight), BOX)
-    await t.run((s) => document.querySelector(s).focus(), BOX); await t.main.type(Array.from({ length: 10 }, (_, i) => `Line ${i + 1}`).join('\n')); await sleep(300)
-    const big = await high(); assert.ok(big >= 10 * line && big < 13 * line, `ten lines of ${line} make it ${big} high`)
+    await t.run((s) => document.querySelector(s).focus(), BOX); await t.main.type(Array.from({ length: 10 }, (_, i) => `Line ${i + 1}`).join('\n'))
+    // A page that draws in software needs a moment.
+    const steady = async () => { for (let last = -1, n = 0; n < 40; n++, await sleep(150)) { const now = await high(); if (now === last) return now; last = now } throw new Error('the box keeps moving') }
+    await sleep(300); const from = Date.now(); while (await high() < 5 * line && Date.now() - from < 8000) await sleep(100)
+    const big = await steady(); fact(`the box had its height after ${Date.now() - from + 300} ms`); assert.ok(big >= 10 * line && big < 13 * line, `ten lines of ${line} make it ${big} high`)
     assert.ok(await t.run((s) => { const e = document.querySelector(s); return e.scrollHeight <= e.clientHeight + 1 }, BOX), 'all ten lines are in sight')
     await t.shot('the page in WebKit, ten lines')
-    await t.run((s) => { document.querySelector(s).select(); document.execCommand('delete') }, BOX); await sleep(300); assert.equal(await high(), small, 'small again')
+    await t.run((s) => { document.querySelector(s).select(); document.execCommand('delete') }, BOX); await sleep(300); assert.equal(await steady(), small, 'small again')
 
     // Dragging over the page selects the answer, not the buttons.
     const select = (s) => t.run((s) => { const c = getComputedStyle([...document.querySelectorAll(s)].find((e) => e.checkVisibility())); return c.userSelect || c.webkitUserSelect }, s)
