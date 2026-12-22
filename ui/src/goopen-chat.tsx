@@ -1,8 +1,9 @@
 import { tell, useOnce } from './ask'
 import { B, clock } from './kit/kit'
 import { piece } from './part'
+import { part } from './part'
 import type { Row, Rows } from './rows'
-import { agentName, type Chat, useTask, world } from './store'
+import { agentName, type Chat, Signal, useTask, world } from './store'
 import type { Task } from './types'
 import { go, speak } from './ui'
 import { branch, going, placed, setGoesOn } from './goopen'
@@ -12,6 +13,12 @@ import { branch, going, placed, setGoesOn } from './goopen'
 type Me = Extract<Row, { k: 'me' }>
 /// A message that the agent has. One that waits, or that was sent this moment, can simply be changed.
 export const canGoBack = (t: Task | undefined, r: Me) => !!t && !t.deleted && !t.spot && t.state !== 'merging' && r.seq !== undefined
+/// The message of yours that you change now, one in each chat. `back`: its files go back too. `seen`: it had the focus once.
+export type Editing = { message: string; was: string; text: string; files: string[]; back: boolean; seen: boolean }
+export const editing = { all: new Map<string, Editing>(), s: new Signal(), set(task: string, x: Editing | null) { if (x) this.all.set(task, x); else this.all.delete(task); this.s.fire() } }
+/// The field itself (editme.tsx). It's read before it opens, so that it has its real height at once and the chat stays where it is.
+export const EditMe = part(() => import('./editme').then((m) => m.EditMe))
+export const editMe = (t: Task, r: Me, openAt = (f: () => void) => f()) => void EditMe.read().catch(() => {}).then(() => openAt(() => editing.set(t.id, { message: r.id, was: r.text, text: r.text, files: r.files, back: true, seen: false })))
 export const goBack = (t: Task, r: Me) => going.set({ is: 'back', task: t.id, message: r.id, text: r.text, files: r.files })
 
 /// Puts a part back that you went back from.
@@ -28,9 +35,10 @@ export const others = (t: Task) => world.agents.filter((a) => (a.kind !== t.agen
 // ---------- in the chat
 
 /// Next to your own message.
-export function MeActs({ r, chat }: { r: Me; chat: Chat }) {
+/// `openAt` keeps the message where it is while it becomes larger.
+export function MeActs({ r, chat, openAt }: { r: Me; chat: Chat; openAt: (f: () => void) => void }) {
   const t = useTask(chat.task)
-  return t && canGoBack(t, r) ? <><B k="gho" h={26} icon="git-branch" lab="New chat from here" onClick={() => void branch(t, r.id, r)} /><B k="gho" h={26} icon="undo-2" lab="Go back to this message" aria-haspopup="dialog" onClick={() => goBack(t, r)} /></> : null
+  return t && canGoBack(t, r) ? <><B k="gho" h={26} icon="pencil" lab="Edit and send again" onClick={() => editMe(t, r, openAt)} /><B k="gho" h={26} icon="git-branch" lab="New chat from here" onClick={() => void branch(t, r.id, r)} /><B k="gho" h={26} icon="undo-2" lab="Go back to this message" aria-haspopup="dialog" onClick={() => goBack(t, r)} /></> : null
 }
 /// On the line that says you went back, as long as that part isn't back.
 export function BringPart({ task, kept }: { task: string; kept: string }) {

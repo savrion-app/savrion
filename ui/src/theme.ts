@@ -37,6 +37,8 @@ export type Settings = {
   hours: Hours
   /// Shows what the agent thinks you say next, grey in the empty box. Only when the agent sends that by itself.
   suggest: boolean
+  /// What Enter does while an agent works: your message goes after the step it's at, or waits until it's done. Alt Enter does the other.
+  enter: 'step' | 'done'
   /// The time of day in the title bar.
   clock: 'full' | 'always' | 'off'
   /// Where the sidebar stands. On the right everything that leans on a side leans the other way, except the window buttons.
@@ -55,7 +57,7 @@ export type Settings = {
   keys: Record<string, string>
 }
 export const sizes = [11, 12, 13, 14, 15, 16, 18, 20]
-export const standard: Settings = { v: 1, theme: 'system', accent: 'violet', text: 13, chat: '', code: '', rows: 'normal', width: 'normal', planet: 'start', motion: 'full', contrast: 'normal', corners: 'normal', times: 'ago', syntax: 'theme', answers: 'words', suggest: true, clock: 'full', hours: 'auto', sidebar: 'left', glass: 10, back: 'aurora', battery: true, logo: '', logoName: '', icon: 'auto', keys: {} }
+export const standard: Settings = { v: 1, theme: 'system', accent: 'violet', text: 13, chat: '', code: '', rows: 'normal', width: 'normal', planet: 'start', motion: 'full', contrast: 'normal', corners: 'normal', times: 'ago', syntax: 'theme', answers: 'words', suggest: true, enter: 'step', clock: 'full', hours: 'auto', sidebar: 'left', glass: 10, back: 'aurora', battery: true, logo: '', logoName: '', icon: 'auto', keys: {} }
 
 /// Takes anything, also from an older version or a file somebody changed by hand, and keeps what makes sense.
 export function clean(x: unknown): Settings {
@@ -69,7 +71,7 @@ export function clean(x: unknown): Settings {
     text: one(o.text, sizes, s.text), chat: font(o.chat), code: font(o.code),
     rows: one(o.rows, ['compact', 'normal', 'roomy'], s.rows), width: one(o.width, ['narrow', 'normal', 'full'], s.width),
     planet: o.planet === false ? 'off' : one(o.planet, ['start', 'both', 'off'], s.planet), motion: one(o.motion, ['full', 'less', 'off'], s.motion),
-    contrast: one(o.contrast, ['soft', 'normal', 'high'], s.contrast), corners: one(o.corners, ['sharp', 'normal', 'round'], s.corners), hours: one(o.hours, ['auto', '12', '24'], s.hours), times: one(o.times, ['ago', 'clock'], s.times), syntax: one(o.syntax, ['theme', 'few', 'off'], s.syntax), answers: one(o.answers, ['words', 'once'], s.answers), suggest: o.suggest !== false, clock: one(o.clock, ['full', 'always', 'off'], s.clock), sidebar: one(o.sidebar, ['left', 'right'], s.sidebar),
+    contrast: one(o.contrast, ['soft', 'normal', 'high'], s.contrast), corners: one(o.corners, ['sharp', 'normal', 'round'], s.corners), hours: one(o.hours, ['auto', '12', '24'], s.hours), times: one(o.times, ['ago', 'clock'], s.times), syntax: one(o.syntax, ['theme', 'few', 'off'], s.syntax), answers: one(o.answers, ['words', 'once'], s.answers), suggest: o.suggest !== false, enter: one(o.enter, ['step', 'done'], s.enter), clock: one(o.clock, ['full', 'always', 'off'], s.clock), sidebar: one(o.sidebar, ['left', 'right'], s.sidebar),
     glass: typeof o.glass === 'number' && o.glass >= 0 && o.glass <= 100 ? Math.round(o.glass) : s.glass, back: one(o.back, ['planet', 'aurora', 'dawn', 'own'], s.back), battery: o.battery !== false,
     ...(typeof o.logo === 'string' && o.logo.length < 300_000 && /^data:image\/(webp|png);base64,[\w+/=]+$/.test(o.logo) ? { logo: o.logo, logoName: typeof o.logoName === 'string' ? o.logoName.slice(0, 200) : '' } : { logo: '', logoName: '' }),
     icon: one(o.icon, ['auto', 'white', 'dark', 'none'], s.icon), keys: Object.fromEntries(keys) as Record<string, string>,
@@ -245,7 +247,7 @@ export type Binding = { id: string; k: string; where: Where; fixed?: boolean }
 const part = (name: string, where: Where, list: [id: string, k: string, fixed?: 1][]) => ({ name, list: list.map(([id, k, fixed]): Binding => ({ id, k, where: where === 'box' && !k.includes('Enter') ? 'any' : where, fixed: !!fixed })) })
 /// The one list of keys, in three columns. The names load with Settings in themeset.ts.
 export const bindings = [
-  [part('Anywhere', 'any', [['next', 'Ctrl J'], ['new', 'Ctrl N'], ['search', 'Ctrl K'], ['find', 'Ctrl F'], ['attach', 'Ctrl U'], ['undo', 'Ctrl Z', 1], ['rename', 'F2'], ['pin', 'Ctrl Shift P'], ['later', 'Ctrl Shift L'], ['archive', 'Ctrl Shift A'], ['last', 'Ctrl Tab'], ['back', 'Alt ←'], ['forward', 'Alt →'], ['settings', 'Ctrl ,'], ['keys', 'Ctrl /']]),
+  [part('Anywhere', 'any', [['next', 'Ctrl J'], ['new', 'Ctrl N'], ['search', 'Ctrl K'], ['find', 'Ctrl F'], ['attach', 'Ctrl U'], ['undo', 'Ctrl Z', 1], ['rename', 'F2'], ['pin', 'Ctrl Shift P'], ['later', 'Ctrl Shift L'], ['archive', 'Ctrl Shift A'], ['last', 'Ctrl Tab'], ['chats', 'Ctrl 1 to Ctrl 9'], ['reopen', 'Ctrl Shift T'], ['back', 'Alt ←'], ['forward', 'Alt →'], ['settings', 'Ctrl ,'], ['keys', 'Ctrl /']]),
     part('When an agent asks', 'ask', [['answer', 'Alt 1 to Alt 4', 1], ['take', 'Enter', 1], ['other', '↑ or ↓', 1]])],
   [part('In a chat', 'box', [['send', 'Enter'], ['line', 'Shift Enter', 1], ['now', 'Ctrl Enter'], ['done', 'Alt Enter'], ['point', '@', 1], ['menu', '/', 1], ['stop', 'Esc', 1], ['mode', 'Alt M'], ['speak', 'Ctrl Shift S'], ['detail', 'Ctrl O'], ['mine', '↑', 1]]),
     part('Reviewing', 'review', [['read', 'E'], ['comment', 'C'], ['lines', 'Shift ↓', 1], ['next-file', 'J'], ['prev-file', 'K'], ['next-change', 'N'], ['prev-change', 'P'], ['next-comment', 'Shift N'], ['wrap', 'W'], ['send-back', 'S'], ['merge', 'Ctrl Shift M'], ['undo-merge', 'Z']])],
@@ -256,6 +258,8 @@ export const bindings = [
 const shortcuts = bindings.flat().flatMap((p) => p.list)
 export const bindingOf = (id: string) => settings.keys[id] ?? shortcuts.find((s) => s.id === id)!.k
 export const keyOf = (id: string) => shortcutLabel(bindingOf(id))
+/// Whether `k` is one of these keys. "Ctrl 1 to Ctrl 9" is one shortcut for nine of them, which change together.
+export const holds = (keys: string, k: string) => { const [a, b] = keys.split(' to '); return keys === k || (!!b && /\d$/.test(k) && k.slice(0, -1) === a.slice(0, -1) && k >= a && k <= b) }
 const names: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', ' ': 'Space', '-': '−', '=': '+' }
 /// What was pressed, as the words on the keys: "Ctrl Shift M". Empty while only Ctrl, Alt or Shift is down.
 export function pressedKeys(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey'>): string {
@@ -274,13 +278,13 @@ function translate(e: KeyboardEvent) {
     // In an empty box Enter takes the selected answer, and that stays so.
     || (s.where === 'box' && !!box && at.tagName === 'TEXTAREA' && ((at as HTMLTextAreaElement).value.trim() !== '' || !!box.querySelector('.chips')))
   const k = pressedKeys(e), all = k ? shortcuts.filter((s) => !s.fixed && works(s)) : []
-  const now = all.find((s) => settings.keys[s.id] === k)
-  if (!now && (!all.some((s) => s.k === k && s.id in settings.keys) || all.some((s) => s.k === k && !(s.id in settings.keys)))) return
+  const now = all.find((s) => s.id in settings.keys && holds(settings.keys[s.id], k))
+  if (!now && (!all.some((s) => holds(s.k, k) && s.id in settings.keys) || all.some((s) => holds(s.k, k) && !(s.id in settings.keys)))) return
   e.stopImmediatePropagation()
   // A freed Enter makes a new line and a freed letter types itself. The rest would reach the browser below the app.
   if (now || /^(Ctrl|Alt) |^F\d/.test(k)) e.preventDefault()
   if (now) {
-    const p = now.k.split(' '), key = p.at(-1)!, was = Object.entries(names).find(([, n]) => n === key && n !== '+')?.[0] ?? (key.length === 1 && !p.includes('Shift') ? key.toLowerCase() : key)
+    const range = now.k.includes(' to '), p = now.k.split(' to ')[0].split(' '), key = range ? k.at(-1)! : p.at(-1)!, was = Object.entries(names).find(([, n]) => n === key && n !== '+')?.[0] ?? (key.length === 1 && !p.includes('Shift') ? key.toLowerCase() : key)
     at.dispatchEvent(remapped(new KeyboardEvent('keydown', { key: was, ctrlKey: p.includes('Ctrl'), altKey: p.includes('Alt'), shiftKey: p.includes('Shift'), repeat: e.repeat, bubbles: true, cancelable: true })))
   }
 }

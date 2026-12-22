@@ -20,7 +20,7 @@ import { GetClaude, GetCodex, SignB, SignHow, SignMore } from './signs'
 import { agentName, agentPrefs, keep, modelOf, shell, useSignal, useWorld } from './store'
 import { bindingOf, change, pressedKeys, type Settings as Chosen, settings, sizes, standard, useSettings } from './theme'
 import { timeAt } from './times'
-import { fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
+import { asKeys, fonts, keyList, refused, sameKeys, type Shortcut as Short, shortcuts } from './themeset'
 import { shownName } from './shown'
 import type { AgentInfo, Id } from './types'
 import { planNow, usageTitle, useUsageNow } from './usage'
@@ -100,9 +100,11 @@ function Shortcut({ s, q }: { s: Short; q?: string }) {
       if (!now) return
       if (now === 'Esc') return close()
       if (now === 'Backspace' || now === 'Delete') { put(s, ''); return close() }
-      const no = now === s.k ? null : refused(s, now)
+      const keys = asKeys(s, now)
+      if (!keys) return setWhy('Press them with a number, such as Alt Shift 1')
+      const no = keys === s.k ? null : refused(s, now)
       if (no) return setWhy(no)
-      put(s, now); close()
+      put(s, keys); close()
     }
     const out = (e: PointerEvent) => { if (!row.current?.contains(e.target as Node)) close() }
     addEventListener('keydown', key, true); addEventListener('pointerdown', out, true)
@@ -212,7 +214,7 @@ const Line18 = ({ n }: { n: keyof typeof lines }) => <svg aria-hidden className=
 /// A line between groups, as in the design. `finds`: what a page has, for the search, with other names for it.
 type Nav = { page: Page; t: string; icon: ReactNode; gap?: boolean; finds?: [string, string][] }
 const nav: Nav[] = [
-  { page: 'general', t: 'General', icon: <Icon n="settings" z={18} />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Go on with work after a restart', 'continue resume crash update restart by itself again'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program'], ['Copies of the code', 'worktree disk space drive free storage folder size']] },
+  { page: 'general', t: 'General', icon: <Icon n="settings" z={18} />, finds: [[startupLabel(), 'autostart startup boot sign in login tray background automations restart'], ['Notification sounds', 'mute quiet alerts silent'], ['Go on with work after a restart', 'continue resume crash update restart by itself again'], ['Look for new versions', 'update upgrade newer version check release automatic'], ['Open files in', 'editor vs code cursor visual studio webstorm jetbrains sublime zed notepad program'], ['Enter while an agent works', 'send message queue steer line up wait after step until done default'], ['Copies of the code', 'worktree disk space drive free storage folder size']] },
   { page: 'look', t: 'Appearance', icon: <PaletteIcon /> }, { page: 'keys', t: 'Shortcuts', icon: <Icon n="keyboard" z={18} /> },
   { page: 'agents', t: 'Agents', icon: <Icon n="bot" z={18} />, gap: true },
   { page: 'computers', t: 'Computers', icon: <Icon n="monitor" z={18} />, finds: [['Other computers where tasks can run', 'ssh remote server machine host wsl linux ubuntu mac cloud add a computer key']] },

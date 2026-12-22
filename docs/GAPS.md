@@ -567,6 +567,13 @@ If setup falls back to an older version, that version still uses its own startup
 - The Windows release build workflow (`release.yml`) hasn't run on GitHub yet. Whether two builds give the same bytes is unknown until a run with the second build. A build on a personal computer differs from the GitHub build when its Visual C++ tools, Windows SDK or NSIS differ. See [Compare two builds](RELEASE.md#compare-two-builds).
 - No "skip this version": only looking can be switched off.
 
+## Small things of a chat
+- The window that asks where to save a chat, and the file it writes, weren't seen on a real computer: only the stand-in of the recording and a unit test for the name.
+- Keys and passwords are found by how they look or what they're called. A password in an ordinary sentence stays in a saved chat. Read it before you share it.
+- A saved chat has no pictures, only their names, and not what commands printed.
+- Edit and send again was only tried on the recording, not with a real agent.
+- On a French keyboard Ctrl 6 makes everything smaller, so the sixth chat has no key there until you change one of the two.
+
 ## Chats in their own window, and side by side
 - Layout presets are unavailable. Use “Back to the main window” or “Put beside the main chat” to return a chat.
 - Changes, Browser and Terminal cannot open as independent windows. The separate chat menu has no editor shortcut.

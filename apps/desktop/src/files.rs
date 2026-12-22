@@ -149,6 +149,20 @@ pub fn put(bytes: &[u8], to: &Path) -> std::io::Result<()> {
     written
 }
 
+/// The last part of a name that the page gives for a new file, without what a file name can't have.
+pub fn only_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let kept: String = last
+        .chars()
+        .filter(|c| !c.is_control() && !"<>:\"|?*".contains(*c))
+        .take(120)
+        .collect();
+    match kept.trim_matches([' ', '.']) {
+        "" => "Chat.md".into(),
+        kept => kept.into(),
+    }
+}
+
 /// How a file of a copy may be opened. The agent wrote it, so Windows' own program for it could run it: only plain kinds
 /// get that. Other text goes to Notepad, which only shows it. The rest is only shown in Explorer.
 #[derive(Debug, PartialEq)]
@@ -486,6 +500,20 @@ mod tests {
         })
     }
     use std::fs;
+
+    #[test]
+    fn a_new_file_gets_only_a_name() {
+        for (given, name) in [
+            ("Fix the login.md", "Fix the login.md"),
+            ("..\\..\\Startup\\x.md", "x.md"),
+            ("C:/a/b.md", "b.md"),
+            ("a:b\n\"c\".md", "abc.md"),
+            ("..", "Chat.md"),
+            ("", "Chat.md"),
+        ] {
+            assert_eq!(only_name(given), name);
+        }
+    }
 
     /// Review 5: Git's folder by any of its other names is still Git's.
     #[test]

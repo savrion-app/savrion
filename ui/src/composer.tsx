@@ -15,6 +15,7 @@ import type { AgentInfo, AgentKind, Context, Effort, Setting, When, WorksIn } fr
 import { keyOf } from './theme'
 import { act, justClosed, layerOpen, say, useCol } from './ui'
 import { asAccount, type PickAccount } from './accounts'
+import { settings } from './theme'
 import { other, sent, settle, wrote } from './undo'
 import { QuoteCards, quoted, quotesOf } from './quotes'
 
@@ -509,6 +510,8 @@ export function Composer(p: Props) {
       if (waits && !newTask) keep.set(holdKey, null)
     }
   }
+  /// When a message goes that you send while the agent works, as you chose in Settings. An answer to its question never waits.
+  const lined = (swap = false): When => ((!p.asks && settings.enter === 'done') !== swap ? 'when_done' : 'after_step')
   const halts = p.run || !!p.halts
   const stop = () => { if (!p.stop || performance.now() - stopped.current < 600) return; stopped.current = performance.now(); p.stop() }
 
@@ -619,7 +622,7 @@ export function Composer(p: Props) {
       // While it listens, Enter is Stop. The words come first, and then you decide to send them.
       if (spoke === 'busy') { if (!e.repeat) listen(); return }
       if (!hasInput()) { if (!e.ctrlKey && !e.altKey && !e.repeat) p.empty?.(); return }
-      void send(!p.run && !p.asks ? 'now' : e.ctrlKey ? 'now' : e.altKey ? 'when_done' : 'after_step')
+      void send(!p.run && !p.asks ? 'now' : e.ctrlKey ? 'now' : lined(e.altKey))
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.ctrlKey && !e.shiftKey) {
       const d = e.key === 'ArrowUp' ? 1 : -1, { value: v, selectionStart: at } = e.currentTarget
       if (text !== past.text) past.n = 0
@@ -694,7 +697,7 @@ export function Composer(p: Props) {
         {p.context && <span className="drop"><Fullness c={p.context} open={open === 'memory'} press={() => setOpen(open === 'memory' ? null : 'memory')} />{open === 'memory' && lists && <lists.MemoryCard host={host} close={() => setOpen(null)} />}</span>}
         {mic.can && <span className={cx('drop mic', p.down && 'down')}><B k="gho" icon="mic" lab={`Speak your message, ${keyOf('speak')}`} aria-haspopup={spoke ? 'dialog' : undefined} aria-expanded={spoke ? true : undefined} data-opens={spoke ? 'on' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => listen()} />
           {spoke === 'card' && <Suspense fallback={null}><SpeakCard /></Suspense>}</span>}
-        <SendButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? 'after_step' : 'now'); else if (halts) stop(); else el.current?.focus() }} />
+        <SendButton run={p.run} halts={halts} full={some} quiet={!!p.asks} onClick={() => { if (some) void send(p.run || p.asks ? lined() : 'now'); else if (halts) stop(); else el.current?.focus() }} />
       </div>}
       </div>
     </div>

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Block, Line, Select, Switch } from './setkit'
+import { Block, Line, Seg, Select, Switch } from './setkit'
 import { B, count, Icon } from './kit/kit'
 import { bytes, useAsk } from './setdata'
 import { keep, shell } from './store'
 import { setStartup, useStartup } from './startup'
 import { onWindows, startupLabel } from './startup-label'
+import { change, keyOf, type Settings, useSettings } from './theme'
 import { StayAwake } from './stayawake'
 import { Speaking } from './set-dictation'
 import { GoesAgain } from './goesagain'
-import { change, useSettings } from './theme'
 import { UpdateHeader, UpdatePreference } from './set-updates'
 import { go, say } from './ui'
 import './set-general.css'
@@ -27,6 +27,7 @@ export function General() {
       <Suggest />
       <UpdatePreference />
     </Block>
+    <Block t="Messages"><Enter /></Block>
     <Block t="Code"><Editor /><Copies /></Block>
     <Speaking />
     <NotificationSounds />
@@ -39,6 +40,14 @@ function Suggest() {
   if (on && !keep.get('suggested', false)) return null
   return <Line r={{ t: 'Show a suggested next message', note: 'Grey in the empty message box. Tab or a click puts it in the box, and nothing is sent by itself',
     ui: <Switch label="Show a suggested next message" on={on} set={(suggest) => change({ suggest })} /> }} />
+}
+
+/// What Enter does with a message while an agent works. The other one stays a key away.
+const ENTER: Record<Settings['enter'], string> = { step: 'After this step', done: 'When it’s done' }
+function Enter() {
+  const s = useSettings(), other = keyOf('done')
+  return <Line r={{ t: `${keyOf('send') || 'Enter'} while an agent works`, note: `${s.enter === 'step' ? 'It’s read after this step' : 'It waits until the agent is done'}${other ? `. ${other} ${s.enter === 'step' ? 'waits until it’s done' : 'sends it after this step'}` : ''}`,
+    ui: <Seg label="When your message goes" value={s.enter} of={Object.entries(ENTER) as [Settings['enter'], string][]} set={(enter) => change({ enter })} /> }} />
 }
 
 /// Each task works in a copy of the code. How much room they take, and how much is left on the drive.

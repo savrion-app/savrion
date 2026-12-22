@@ -104,9 +104,9 @@ export const wins = { all: keep.get<Win[]>('windows', []), s: new Signal() }
 export const elsewhere = (id: Id) => (mine ? id !== mine : wins.all.some((w) => w.task === id))
 /// Your own choices per agent, for new tasks: the ones switched off, and the model and effort each one starts with.
 export const agentPrefs = {
-  off: keep.get<string[]>('agents-off', []), model: keep.get<Record<string, string>>('agent-models', {}), effort: keep.get<Record<string, Effort>>('agent-efforts', {}), s: new Signal(),
-  set(c: { off?: string[]; model?: Record<string, string>; effort?: Record<string, Effort> }) {
-    Object.assign(this, c); keep.set('agents-off', this.off.length ? this.off : null); keep.set('agent-models', Object.keys(this.model).length ? this.model : null); keep.set('agent-efforts', Object.keys(this.effort).length ? this.effort : null); this.s.fire()
+  off: keep.get<string[]>('agents-off', []), model: keep.get<Record<string, string>>('agent-models', {}), effort: keep.get<Record<string, Effort>>('agent-efforts', {}), /** Favourite models, as `agent:model`, in the order you chose them. */ fav: keep.get<string[]>('agent-favourites', []), s: new Signal(),
+  set(c: { off?: string[]; model?: Record<string, string>; effort?: Record<string, Effort>; fav?: string[] }) {
+    Object.assign(this, c); keep.set('agents-off', this.off.length ? this.off : null); keep.set('agent-models', Object.keys(this.model).length ? this.model : null); keep.set('agent-efforts', Object.keys(this.effort).length ? this.effort : null); keep.set('agent-favourites', this.fav.length ? this.fav : null); this.s.fire()
   },
 }
 /// The effort a new task gets with this model: your own for the agent, else High, else the first it has.

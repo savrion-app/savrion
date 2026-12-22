@@ -1,0 +1,6 @@
+/* An earlier message of yours while you change it. The same field as a message that still waits (.fr-ed in firstrun.css). */
+.bubble.me-ed { width: min(560rem, 100%); max-width: 100%; padding: var(--sp-3); white-space: normal; scroll-margin: var(--sp-3) }
+.me-ed textarea { display: block; width: 100%; min-height: calc(2 * var(--lh-3)); max-height: 40vh; field-sizing: content; resize: none; border: 0; outline: 0; background: none; font: inherit; color: var(--t); user-select: text }
+.me-ed .fr-eb { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-2) }
+.me-ed-n { margin-top: var(--sp-2); color: var(--s); font-size: var(--fs-1); line-height: var(--lh-1) } .me-ed-n p { margin: 0; display: flex; align-items: center; gap: var(--sp-2) } .me-ed-n p + p { margin-top: var(--sp-1) }
+.me-ed-f { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-2); margin-top: var(--sp-1) } .me-ed-f label { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 24px; color: var(--t); cursor: pointer }

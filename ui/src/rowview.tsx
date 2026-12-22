@@ -1,4 +1,4 @@
-import { lazy, memo, type ReactNode, Suspense, useState } from 'react'
+import { lazy, memo, type ReactNode, Suspense, useState, useSyncExternalStore } from 'react'
 import { B, base, clock, count, cx, fileIcon, Icon, Mark, Pm, took } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { CopyB, Markdown } from './md'
@@ -16,7 +16,7 @@ import { UndoTurn } from './ask-more'
 import { putText } from './composer'
 import { MORE, Waiting } from './queue'
 import { branch } from './goopen'
-import { answerAt, BringPart, FromChat, MeActs } from './goopen-chat'
+import { answerAt, BringPart, editing, EditMe, FromChat, MeActs } from './goopen-chat'
 import { brought, direct, undoWork } from './works'
 import { DoneLine } from './where'
 import { Said } from './quotes'
@@ -189,7 +189,7 @@ function PutBack({ task, paths }: { task: string; paths: string[] }) {
 function Yours({ r, chat, openAt }: { r: Row & { k: 'me' }; chat: Chat; openAt: OpenAt }) {
   const [edit, setEdit] = useState<string | null>(null), w = r.waits, q = w?.q
   return <><div className={cx('me', r.unsent && 'unsent', w && 'q waits', w && edit !== null && 'edit', q && (q.schedule || q.until != null) && 'held')} data-q={q?.id} role={w ? 'group' : undefined} aria-label={w ? 'Waiting message' : undefined}>
-    {w ? <Waiting w={w} chat={chat} edit={edit} setEdit={setEdit} /> : !r.unsent && <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} />}<CopyB lab="Copy the message" text={() => r.text} /></div>}
+    {w ? <Waiting w={w} chat={chat} edit={edit} setEdit={setEdit} /> : !r.unsent && <div className="me-a"><span>{clock(r.at)}</span>{!chat.helper && <MeActs r={r} chat={chat} openAt={openAt} />}<CopyB lab="Copy the message" text={() => r.text} /></div>}
     {(!w || edit === null) && <div className="bubble" dir="auto"><Chips files={r.files} all={() => allPictures(chat.rows.list, chat.task)} /><Said text={r.text} /></div>}{r.unsent && <Suspense fallback={<div className="ns" />}><NotSent m={r.unsent} chat={chat} /></Suspense>}</div>
     {w?.more && <button type="button" className="q-more" aria-expanded={w.more.open} onClick={() => openAt(() => chat.open.set(MORE, !w.more!.open))}><Icon n="chevron-right" z={14} className="tw" />{w.more.open ? 'Show fewer' : `${w.more.n} more waiting`}</button>}</>
 }
@@ -197,8 +197,10 @@ export const RowView = memo(({ r, chat, last, openAt }: { r: Row; chat: Chat; la
   // Its times change with the clock setting.
   useSettings()
   const [undo, setUndo] = useState(false)
+  // Only this answer matters here, so that typing in one message doesn't draw every row again.
+  const edits = useSyncExternalStore(editing.s.sub, () => r.k === 'me' && !r.unsent && !chat.helper && r.seq !== undefined && editing.all.get(chat.task)?.message === r.id)
   switch (r.k) {
-    case 'me': return <Yours r={r} chat={chat} openAt={openAt} />
+    case 'me': return edits ? <div className="me"><Suspense fallback={<div className="bubble">{r.text}</div>}><EditMe id={chat.task} openAt={openAt} /></Suspense></div> : <Yours r={r} chat={chat} openAt={openAt} />
     case 'work': return <WorkRow r={r} chat={chat} openAt={openAt} />
     case 'ready': return <Suspense fallback={<div className="ready-w" />}><ReadyRow r={r} chat={chat} openAt={openAt} /></Suspense>
     // All at once: while it is being written you only see that, then the whole answer at once.
