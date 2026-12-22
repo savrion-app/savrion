@@ -183,6 +183,10 @@ fn lock(file: &Path) -> File {
     lock
 }
 
+#[allow(
+    clippy::zombie_processes,
+    reason = "what `helper` leaves running is the test"
+)]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let after = |name: &str| {
