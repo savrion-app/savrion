@@ -129,10 +129,16 @@ struct Run {
     window: String,
     child: Child,
     to: Sender<(u8, Vec<u8>)>,
+    /// To the page that speaks.
+    ch: Channel<Heard>,
 }
 
 impl Run {
-    fn end(mut self) {
+    /// `why`: the page didn't ask for this end. It hears that first, because it still has the microphone open.
+    fn end(mut self, why: Option<Why>) {
+        if let Some(why) = why {
+            let _ = self.ch.send(Heard::Failed { why });
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -341,6 +347,26 @@ impl Dictation {
             n.is_none_or(|n| n == r.n) && window.is_none_or(|window| window == r.window)
         })
     }
+
+    /// Puts a new run in place. Gives its number.
+    fn put(&self, mut run: Run) -> u64 {
+        let mut i = self.now();
+        i.runs += 1;
+        run.n = i.runs;
+        let (n, old) = (run.n, i.run.replace(run));
+        drop(i);
+        if let Some(old) = old {
+            old.end(Some(Why::Elsewhere));
+        }
+        n
+    }
+
+    /// Passes something on to the program that listens to this window. False: there is none, so nobody hears it.
+    fn pass(&self, window: &str, kind: u8, body: Vec<u8>) -> bool {
+        let i = self.now();
+        let run = i.run.as_ref().filter(|r| r.window == window);
+        run.is_some_and(|r| r.to.send((kind, body)).is_ok())
+    }
 }
 
 /// Only our own page asks this, and only the microphone, right after the user pressed it. The rest is as before.
@@ -388,7 +414,7 @@ pub fn dictation(what: Do, window: WebviewWindow, app: AppHandle) -> Says {
         Do::Remove { id } => {
             if let Some(m) = model(&id) {
                 if let Some(run) = d.take(None, None) {
-                    run.end();
+                    run.end(Some(Why::Removed));
                 }
                 let gone = match fs::remove_file(d.folder.join(m.file)) {
                     Err(e) if e.kind() != io::ErrorKind::NotFound => Some(Trouble::Save),
@@ -411,15 +437,12 @@ pub fn dictation(what: Do, window: WebviewWindow, app: AppHandle) -> Says {
             }
         }
         Do::End => {
-            let i = d.now();
-            if let Some(run) = i.run.as_ref().filter(|r| r.window == window.label()) {
-                let _ = run.to.send((wire::END, vec![]));
-            }
+            d.pass(window.label(), wire::END, vec![]);
         }
         Do::Cancel => {
             d.now().asked.remove(window.label());
             if let Some(run) = d.take(None, Some(window.label())) {
-                run.end();
+                run.end(None);
             }
         }
     }
@@ -438,7 +461,7 @@ pub fn dictation_listen(
     let d = app.state::<Dictation>();
     let m = model(&id).filter(|m| d.here(m)).ok_or(Why::Model)?;
     if let Some(old) = d.take(None, None) {
-        old.end();
+        old.end(Some(Why::Elsewhere));
     }
     let mut c = hidden::command(program().ok_or(Why::Broken)?);
     if fake() {
@@ -471,23 +494,13 @@ pub fn dictation_listen(
             }
         }
     });
-    let n = {
-        let mut i = d.now();
-        i.runs += 1;
-        let n = i.runs;
-        let window = window.label().to_owned();
-        let old = i.run.replace(Run {
-            n,
-            window,
-            child,
-            to,
-        });
-        drop(i);
-        if let Some(old) = old {
-            old.end();
-        }
-        n
-    };
+    let n = d.put(Run {
+        n: 0,
+        window: window.label().to_owned(),
+        child,
+        to,
+        ch: ch.clone(),
+    });
     let app = app.clone();
     std::thread::spawn(move || {
         let mut over = false;
@@ -503,16 +516,14 @@ pub fn dictation_listen(
         }
         // None: it was cancelled, or another one came.
         if let Some(run) = app.state::<Dictation>().take(Some(n), None) {
-            if !over {
-                let _ = ch.send(Heard::Failed { why: Why::Broken });
-            }
-            run.end();
+            run.end((!over).then_some(Why::Broken));
         }
     });
     Ok(())
 }
 
-/// The next part of the sound, as the bytes that the program wants. It isn't kept here.
+/// The next part of the sound, as the bytes that the program wants. It isn't kept here. Refused when nobody listens anymore, so
+/// that the page closes the microphone, also when it didn't hear why.
 #[tauri::command]
 pub fn dictation_sound(
     request: tauri::ipc::Request<'_>,
@@ -523,11 +534,10 @@ pub fn dictation_sound(
         return Err("Sound has to come as bytes".into());
     };
     let d = app.state::<Dictation>();
-    let i = d.now();
-    if let Some(run) = i.run.as_ref().filter(|r| r.window == window.label()) {
-        let _ = run.to.send((wire::SOUND, sound.clone()));
+    match d.pass(window.label(), wire::SOUND, sound.clone()) {
+        true => Ok(()),
+        false => Err("Nobody listens anymore".into()),
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -535,6 +545,7 @@ mod tests {
     use super::*;
     use std::io::Read;
     use std::net::TcpListener;
+    use std::sync::Arc;
 
     /// Gives this body once, and says it is `long`.
     fn server(body: &'static [u8], long: usize) -> String {
@@ -602,6 +613,65 @@ mod tests {
             assert_eq!(m.sha256.len(), 64);
             assert!(m.size > 100_000_000);
         }
+    }
+
+    /// A program that waits, and what its page hears.
+    fn waiting(window: &str) -> (Run, Arc<Mutex<Vec<String>>>) {
+        let mut c = hidden::command(if cfg!(windows) { "more.com" } else { "cat" });
+        c.stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let heard = Arc::new(Mutex::new(vec![]));
+        let (to, from) = channel();
+        // It's never read, but it's there for as long as the test is.
+        std::mem::forget(from);
+        let run = Run {
+            n: 0,
+            window: window.into(),
+            child: c.spawn().unwrap(),
+            to,
+            ch: Channel::new({
+                let heard = heard.clone();
+                move |body| {
+                    if let tauri::ipc::InvokeResponseBody::Json(json) = body {
+                        heard.lock().unwrap().push(json);
+                    }
+                    Ok(())
+                }
+            }),
+        };
+        (run, heard)
+    }
+
+    #[test]
+    fn a_page_hears_that_its_run_was_taken_away() {
+        let d = Dictation::new(Path::new("."));
+        let ((one, first), (two, second)) = (waiting("main"), waiting("chat-1"));
+        let n = d.put(one);
+        assert!(d.pass("main", wire::SOUND, vec![0, 0]));
+        // The microphone is pressed in another window.
+        assert_eq!(d.put(two), n + 1);
+        assert_eq!(
+            *first.lock().unwrap(),
+            [r#"{"is":"failed","why":"elsewhere"}"#]
+        );
+        assert!(
+            !d.pass("main", wire::SOUND, vec![0, 0]),
+            "its sound is refused"
+        );
+        assert!(d.pass("chat-1", wire::SOUND, vec![0, 0]));
+        assert!(second.lock().unwrap().is_empty());
+        // The model is removed.
+        d.take(None, None).unwrap().end(Some(Why::Removed));
+        assert_eq!(
+            *second.lock().unwrap(),
+            [r#"{"is":"failed","why":"removed"}"#]
+        );
+        // Who cancels knows it already.
+        let (three, third) = waiting("main");
+        d.put(three);
+        d.take(None, Some("main")).unwrap().end(None);
+        assert!(third.lock().unwrap().is_empty());
     }
 
     #[test]
