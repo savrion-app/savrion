@@ -18,6 +18,7 @@ mod pdf;
 mod photo;
 mod pptx;
 mod sheets;
+mod show;
 mod text;
 mod types;
 mod words;
@@ -25,6 +26,7 @@ mod xlsx;
 
 pub use hand::{Made, Order, Sort, State, cannot, hand, sort};
 pub use kind::{kind, kind_of_folder};
+pub use show::{Shown, show};
 pub use types::*;
 
 /// Whether this build can turn HEIC photos into JPEGs.
@@ -93,8 +95,13 @@ fn open(path: &Path, unseen: bool) -> Result<Opened, Problem> {
     if !meta.is_file() {
         return Err(odd("This isn't a file.", path.display()));
     }
-    let file = File::open(path).map_err(closed)?;
-    let read = match end.as_str() {
+    open_file(File::open(path).map_err(closed)?, &end, unseen)
+}
+
+/// `end`: what its name ends with, in small letters.
+fn open_file(file: File, end: &str, unseen: bool) -> Result<Opened, Problem> {
+    let meta = file.metadata().map_err(closed)?;
+    let read = match end {
         "docx" | "docm" | "dotx" | "dotm" => docx::read,
         "xlsx" | "xlsm" | "xltx" | "xltm" => xlsx::read,
         "pptx" | "pptm" | "potx" | "potm" | "ppsx" | "ppsm" => pptx::read,
@@ -105,7 +112,7 @@ fn open(path: &Path, unseen: bool) -> Result<Opened, Problem> {
             let text = text::load(file)?;
             let hash = diff::hash(&text);
             return Ok(Opened {
-                document: match end.as_str() {
+                document: match end {
                     "csv" | "tsv" => text::csv(&text, end == "tsv")?,
                     "txt" => text::plain(&text)?,
                     _ => text::markdown(&text)?,
@@ -114,7 +121,7 @@ fn open(path: &Path, unseen: bool) -> Result<Opened, Problem> {
             });
         }
         _ => {
-            return Err(odd("Savrion can't show this kind of file.", path.display()));
+            return Err(odd("Savrion can't show this kind of file.", end));
         }
     };
     let mut package = Package::open(file)?;

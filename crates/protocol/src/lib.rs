@@ -752,6 +752,9 @@ pub enum Call {
     /// The text of a file in the task's copy, also one that didn't change. `path` is from the top of the project. The reply
     /// is `Text`. An error when it's outside the copy, holds secrets, isn't text or is too large.
     #[serde(rename = "task.read")] TaskRead { task: Id, path: String },
+    /// A Word, Excel, PowerPoint, CSV or TSV file of the task's copy, to look at. The same rules as `task.read`. The reply is
+    /// `Text`: `Shown` of crates/documents as JSON.
+    #[serde(rename = "task.document")] TaskDocument { task: Id, path: String },
     /// What is in one folder of the task's copy, for the Files tab: `folder` from the top with `/`, "" for the top. The
     /// reply is `Tree`. Then this window gets `Change::Tree` when what is in the folder changes, until `task.tree.close`.
     /// `.git` is never in it, and a link is never followed.

@@ -848,6 +848,7 @@ impl Engine {
             | TaskSetupStop { ref task, .. }
             | TaskBringBack { ref task }
             | TaskRead { ref task, .. }
+            | TaskDocument { ref task, .. }
             | TaskUnqueue { ref task, .. }
             | QueuePromote { ref task, .. }
             | QueueApprove { ref task, .. }
