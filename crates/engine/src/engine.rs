@@ -552,9 +552,16 @@ impl Engine {
                 self.trees.close(&to.window, &task, &folder);
                 to.reply(Ok(Reply::Done));
             }
-            TermOpen { task, cols, rows } => {
+            TermOpen {
+                task,
+                cols,
+                rows,
+                runs,
+            } => {
                 let e = self.clone();
-                tokio::spawn(async move { to.reply(Terms::open(&e, &task, cols, rows).await) });
+                tokio::spawn(
+                    async move { to.reply(Terms::open(&e, &task, (cols, rows), runs).await) },
+                );
             }
             // These answer here and now, so they keep their order.
             TermAttach { term } => {
@@ -839,6 +846,7 @@ impl Engine {
             | QuestionWait { ref task, .. }
             | QueueEdit { ref task, .. }
             | QueueMove { ref task, .. }
+            | QueueBack { ref task, .. }
             | QueueHold { ref task, .. }
             | TaskMove { ref task, .. }
             | TaskMoveCancel { ref task }

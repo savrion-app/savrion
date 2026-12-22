@@ -328,6 +328,23 @@ test('a plan says when it runs out once the speed is known, otherwise when it st
   assert.match(usageWords('claude', { name: '30 days', used: 1, resets: back }), /^1% used/, 'a fresh plan is not used up')
   assert.match(usageWords('claude', { name: '5 hours', used: 100, resets: back }), /^used up until /)
 })
+test('a limit keeps its pace when its agent writes the same moment in another way', async () => {
+  const { pace } = await load('usage.ts'), t0 = Date.parse('2026-12-21T20:00:00Z'), at = (used, resets, t) => pace('claude', { name: 'Same moment', used, resets }, t0 + t * 60_000)
+  at(40, '2026-12-22T01:00:00Z', 0)
+  // The check of all agents and the chat take turns.
+  at(55, '2026-12-22T01:00:00.000Z', 30); at(60, '2026-12-22T00:59:59.700000+00:00', 45)
+  assert.equal(at(70, '2026-12-22T01:00:00Z', 60).out, t0 + 120 * 60_000, '30 points in an hour: out an hour later')
+  assert.equal(at(70, '2026-12-22T06:00:00.000Z', 61).out, null, 'the next window starts over')
+})
+test('a typed number is what people mean, and what is unclear is refused', async () => {
+  const { readNumber } = await load('number.ts'), n = (t, whole) => readNumber(t, whole).n, why = (t, whole) => readNumber(t, whole).why
+  for (const [t, is] of [['2,50', 2.5], ['2.50', 2.5], ['1,5', 1.5], ['80,5', 80.5], ['80.5%', 80.5], ['$2.50', 2.5], ['200', 200], ['1.000', 1000], ['1,000', 1000], ['1.000.000', 1e6], ['1,000,000', 1e6], ['1 000', 1000], ['1\u00a0000\u202f000', NaN], ['1\u202f000\u202f000', 1e6], ['1’000’000', 1e6],
+    ['1.000,50', 1000.5], ['1,000.50', 1000.5], ['1 000,5', 1000.5], ['0,125', 0.125], [',5', 0.5], ['0', 0], [' 12 ', 12]]) Number.isNaN(is) ? assert.ok(why(t), t) : assert.equal(n(t), is, t)
+  for (const t of ['1,00,000', '12,34,56', '1.5.5', '1234,567', '1.0000', '1,000.500', '1 00', '1.000,000', '0.123.456']) assert.match(why(t) ?? '', /two ways/, t)
+  for (const t of ['', 'ten', '1k', '-5', '€5', '1e6', '.']) assert.match(why(t) ?? '', /only a number/, t)
+  assert.match(why('2,'), /after the comma/); assert.match(why('2.'), /after the point/)
+  assert.equal(n('5,00', 'whole'), 5); assert.equal(why('1,5', 'whole'), 'whole'); assert.equal(n('1.440', 'whole'), 1440)
+})
 test('the usage graph draws only what was seen, and goes on at the pace the sidebar uses', async () => {
   const { panelsOf, story } = await load('burn.ts'), { limitNow } = await load('usage.ts'), H = 3.6e6, t0 = Date.parse('2026-12-15T12:00:00Z'), at = (h) => new Date(t0 + h * H).toISOString()
   const was = store.world.agents

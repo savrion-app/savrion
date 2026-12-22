@@ -320,7 +320,7 @@ pub struct AgentInfo {
     /// Claude only: there is an API key for it on this computer, which is paid per use. None: there isn't.
     #[serde(default)] #[ts(optional = nullable)] pub key: Option<AgentKey>,
     /// This version is older than any that Savrion was tried with: the program's own command to update it. Savrion never
-    /// updates it by itself.
+    /// updates it by itself. With `found` false: there is one, but so old that Savrion can't start it.
     #[serde(default)] #[ts(optional = nullable)] pub old: Option<String>,
     /// Only for an agent that speaks the Agent Client Protocol: OpenCode, and what the user added.
     #[serde(default)] #[ts(optional = nullable)] pub acp: Option<AcpInfo>,
@@ -653,6 +653,10 @@ pub enum Call {
     #[serde(rename = "queue.edit")] QueueEdit { task: Id, queued: Id, text: String },
     /// Puts it before that other one. None: at the end.
     #[serde(rename = "queue.move")] QueueMove { task: Id, queued: Id, before: Option<Id> },
+    /// Takes back `task.unqueue`: the same message, with its id, its place and its time. It never starts an agent: when
+    /// nothing works anymore it waits for the user. An error when the engine doesn't have it anymore, also after a
+    /// restart, and for a message with a schedule.
+    #[serde(rename = "queue.back")] QueueBack { task: Id, queued: Id },
     /// Holds a waiting message back until `until`, or with `limit` (a `Limit::name` of the task's agent) until that limit
     /// starts again. Both None: it goes as soon as it can. Also for a message to an agent that has nothing to do. It
     /// still goes after a restart of the engine, but not after Stop. An error when Savrion doesn't know when that limit
@@ -761,8 +765,10 @@ pub enum Call {
 
     /// A terminal for the user in the task's copy, with the user's own shell (PowerShell, else cmd). It runs without a
     /// sandbox, like checks: only the user types in it, and the agent never sees it. It ends with the task. The reply
-    /// is `Term`; then `term.attach`.
-    #[serde(rename = "term.open")] TermOpen { task: Id, cols: u16, rows: u16 },
+    /// is `Term`; then `term.attach`. `runs`: the window types a command of the project first. On Windows that needs
+    /// Command Prompt, because checks run through it too: PowerShell refuses `npm` on many computers, and its old version
+    /// doesn't know `&&`.
+    #[serde(rename = "term.open")] TermOpen { task: Id, cols: u16, rows: u16, #[serde(default)] runs: bool },
     /// What it showed so far (the last 1 MB), as `TermText`. From then on this window gets `Change::TermOutput`, and says
     /// with `term.ack` how far it has drawn. What it was too late for is skipped: then the next `at` is further.
     #[serde(rename = "term.attach")] TermAttach { term: Id },

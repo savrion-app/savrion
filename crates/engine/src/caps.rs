@@ -38,6 +38,17 @@ struct Use {
     cost: f64,
 }
 
+/// Whether an answer counts for this too. For a plan it is the account and when the limit starts again, and one agent writes
+/// that moment in more than one way.
+fn same(a: &str, b: &str) -> bool {
+    fn parts(during: &str) -> (&str, &str) {
+        let during = during.trim();
+        during.rsplit_once(' ').unwrap_or(("", during))
+    }
+    let ((one, a), (other, b)) = (parts(a), parts(b));
+    one == other && time::same(a, b)
+}
+
 impl Use {
     fn add(&mut self, more: Use) {
         self.tokens += more.tokens;
@@ -308,7 +319,7 @@ impl Caps {
         let raised = kept
             .raised
             .iter()
-            .find(|r| r.cap == cap.id && r.during == during);
+            .find(|r| r.cap == cap.id && same(&r.during, during));
         match raised {
             Some(r) => Some(cap.amount + r.more?),
             None => Some(cap.amount),
@@ -346,7 +357,7 @@ impl Caps {
         };
         self.change(|k| {
             k.raised
-                .retain(|x| x.cap != r.cap.id || x.during != r.during);
+                .retain(|x| x.cap != r.cap.id || !same(&x.during, &r.during));
             k.raised.push(Raised {
                 cap: r.cap.id.clone(),
                 during: r.during.clone(),
@@ -403,7 +414,7 @@ impl Caps {
                     let kept = lock(&self.kept);
                     kept.raised
                         .iter()
-                        .find(|r| r.cap == c.id && r.during.trim() == during.trim())?
+                        .find(|r| r.cap == c.id && same(&r.during, during))?
                         .more
                 })
                 .unwrap_or(0.0);
@@ -631,5 +642,42 @@ mod tests {
         assert_eq!(caps.room(&cap, "today"), Some(400.0));
         assert_eq!(caps.room(&cap, "then"), None);
         assert_eq!(caps.room(&cap, "tomorrow"), Some(100.0));
+    }
+
+    #[test]
+    fn more_of_a_plan_counts_however_its_reset_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let caps = Caps::open(dir.path(), false);
+        let cap = Cap {
+            id: "c".into(),
+            agent: Some(AgentKind::Claude),
+            unit: CapUnit::Percent,
+            per: CapPer::Day,
+            limit: Some("5 hours".into()),
+            amount: 80.0,
+            used: None,
+            more: 0.0,
+        };
+        // As the check of all agents tells it. A chat writes the same moment with its milliseconds.
+        for account in ["", "work"] {
+            let raised = Raised {
+                cap: "c".into(),
+                during: format!("{account} 2026-12-22T01:00:00Z"),
+                more: None,
+            };
+            lock(&caps.kept).raised = vec![raised];
+            let room = |account: &str, at: &str| caps.room(&cap, &format!("{account} {at}"));
+            for at in [
+                "2026-12-22T01:00:00Z",
+                "2026-12-22T01:00:00.000Z",
+                "2026-12-22T00:59:59.730000+00:00",
+            ] {
+                assert_eq!(room(account, at), None, "{account} {at}");
+            }
+            // The next window, another account, and a plan that doesn't say when.
+            assert_eq!(room(account, "2026-12-22T06:00:00.000Z"), Some(80.0));
+            assert_eq!(room("other", "2026-12-22T01:00:00Z"), Some(80.0));
+            assert_eq!(room(account, ""), Some(80.0));
+        }
     }
 }

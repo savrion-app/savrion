@@ -12,7 +12,7 @@
 - **With many chats this takes a while.** A screen shows how far it is. With 5,000 made-up chats, the backup took 17.8 s and the chats were listed after 20.3 s, in one run on a GitHub test machine.
 - **If the backup can’t be made**, for example because the disk is full, Savrion changes nothing, tells you why and closes. 0.1.0 can still open your data.
 - **Keep your own backup too.** Finish active tasks, quit Savrion from the tray and copy your data folder somewhere private. Back up your project folders as well.
-- **Going back to 0.1.0** is possible with the automatic backup. Chats from after the upgrade stay only in the 0.1.1 folder.
+- **Going back to 0.1.0** is possible with the automatic backup. Chats from after the upgrade stay only in the 0.1.1 folder. Turn off **Look for new versions** in 0.1.0 right away, or it updates itself again.
 
 Step by step: [What changes after 0.1.0](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md), including [going back to 0.1.0](https://github.com/savrion-app/savrion/blob/main/docs/guide/what-changed.md#go-back-to-010).
 
@@ -31,7 +31,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 
 **A first start without a setup screen.** You land on the message box. If your agent isn’t installed or signed in yet, one line on the box says so, with one button, and **Other agents** lists the rest. A message you send before the agent is ready shows as a chat straight away, with **Edit message**, and goes by itself once the agent is ready.
 
-**Waiting messages in the chat.** What you send while an agent works stands at the end of the chat as a calm bubble that says when it goes. Edit it, move it, send it now or cancel it. Cancel puts your words back if the message box is empty. Otherwise you can choose **Undo**.
+**Waiting messages in the chat.** What you send while an agent works stands at the end of the chat as a calm bubble that says when it goes. Edit it, move it, send it now or cancel it. Cancelled messages keep their words: they go back in an empty message box, or you choose **Undo**. Later, **Up** in the empty box finds them again.
 
 **Pictures and files in answers.**
 - Pictures from an agent or its tools show in the chat. Open one large, copy it or save it.
@@ -43,7 +43,7 @@ Notification sounds are now off until you turn them on in **Settings → General
 
 **Saved limit resets.** If your Codex plan has a saved reset, use it from **Settings → Usage**, the model menu or a task that reached its limit. Savrion asks first. Claude doesn’t let other apps do this, so for Claude there is a link to claude.ai. This was tested with a pretend Codex only: no real reset has been used yet.
 
-**Usage forecast.** **Settings → Usage** draws a graph of your current usage window: where it goes at this pace, when you’d run out and when a second account takes over. It assumes the same pace on every account, so a bigger plan lasts longer than drawn.
+**Usage forecast.** **Settings → Usage** draws a graph of your current usage window: where it goes at this pace, when you’d run out and when a second account takes over. The prediction is there from the start: first a rough one from your average, then a better one after about 10 minutes of use. It assumes the same pace on every account, so a bigger plan lasts longer than drawn.
 
 **A page for each plugin.** Open a plugin or MCP server to see what it does, where it works, what it can reach and one button to turn it on or off.
 
@@ -61,6 +61,12 @@ Notification sounds are now off until you turn them on in **Settings → General
 - **Overview** lets you review, merge or answer a task right from its row.
 - **Plugins** shows the MCP servers, plugins and skills of Claude Code and Codex in one list, with a switch for each, and a page for each one.
 - Code in answers has file names, line numbers, **Copy** and **Open in your editor**.
+
+**Small things that work better.**
+- A number with a comma is read as you mean it: 2,50 is two and a half, not 250. A limit shows what it understood before you set it.
+- The box for a time writes 21:05 or 9:05 PM, also when your computer uses another language or other digits, so changing one digit no longer empties it.
+- The chat or page you press in the sidebar is marked at once, also while a slow computer still opens it.
+- A chat opens where you were.
 
 **Steadier engine.**
 - In a long test run, open chat files stay bounded, and stopping the engine now takes under a second (it took about 40 s after 150 deleted tasks).

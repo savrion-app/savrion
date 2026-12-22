@@ -13,7 +13,7 @@ import { act } from './ui'
 
 const name = (a: AgentInfo) => (a.kind === 'claude' ? 'Claude Code' : agentName(a.kind))
 const pay = (a: AgentInfo, used: boolean) => tell({ cmd: 'agent.key', args: { agent: a.kind, used } })
-const older = (a: AgentInfo) => `${name(a)} ${a.version} is older than what Savrion was tried with, so some things may not work.`
+const older = (a: AgentInfo) => a.version === null ? `The ${name(a)} on this computer is too old for Savrion.` : `${name(a)} ${a.version} is older than what Savrion was tried with, so some things may not work.`
 
 /// Above the box of a new task, until you answered.
 export function PayLine({ a }: { a: AgentInfo }) {

@@ -4,13 +4,14 @@ import { createPortal } from 'react-dom'
 import { tell, useOnce } from './ask'
 import type { Picture } from './colour'
 import { putText } from './composer'
-import { examplesFor, factsOf, fullName, getIt, lineOf, modelsOf, online, shownAgents, type Stand, standOf, standWords } from './firstrun-facts'
+import { examplesFor, factsOf, fullName, getIt, lineOf, modelsOf, online, outdated, shownAgents, type Stand, standOf, wordOf } from './firstrun-facts'
 import { inUse } from './curated'
 import { AgentLogo, B, cx, Dialog, Icon, Mark } from './kit/kit'
 import type { IconName } from './kit/icons'
 import { copy } from './md'
 import { SignB, SignHow, SignMore, useSigning } from './signin'
 import { accountName, asAccount, eachAccount, type Seen } from './accounts'
+import { onWindows } from './startup-label'
 import { agentName, ask, shell, useWorld } from './store'
 import type { AgentKind, Id } from './types'
 import { onRight } from './theme'
@@ -48,7 +49,7 @@ function Fix({ a, s, main, small, signNow }: { a: Seen; s: Stand; main: boolean;
   // In Other agents: starts the sign-in there, and the row gets the page and the code field.
   if (s === 'signin') return small && signNow ? <B k="gho" h={h} onClick={() => signNow(a)}>Sign in</B> : <SignB a={a} h={h} quiet={main} />
   if (s === 'install' && get?.page) return <B k={main ? 'pri' : k} h={h} icon="external-link" title={`Open the guide for ${nameOf(a)} in your browser`} onClick={() => shell()?.openUrl(get.page!)}>{get.label}</B>
-  if (s === 'install' && get?.command) return <B k={k} h={h} icon="copy" title={get.command} onClick={() => { copy(get.command!); say('Copied. Paste it in PowerShell, then come back here') }}>{get.label}</B>
+  if (s === 'install' && get?.command) return <B k={k} h={h} icon="copy" title={get.command} onClick={() => { copy(get.command!); say(`Copied. Paste it in ${onWindows() ? 'Command Prompt' : 'a terminal'}, then come back here`) }}>{get.label}</B>
   if (s === 'off') return <B k={k} h={h} off={busy} onClick={() => once(() => tell({ cmd: 'agent.switch', args: { agent: a.kind, on: true } }))}>{busy ? 'Turning on' : 'Turn on'}</B>
   if (s === 'silent' || s === 'trouble') return <B k={k} h={h} icon="refresh-cw" off={busy} onClick={() => once(() => tell({ cmd: 'agents.check', args: {} }))}>{busy ? 'Checking' : 'Check again'}</B>
   return null
@@ -83,9 +84,9 @@ export function AgentsAtStart({ chosen, account, waiting, use }: { chosen: Agent
   </section>
   if (!show) return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready} hidden />
   const name = nameOf(a)
-  const head = s === 'ready' ? `${name} is ready` : waiting ? `Your message goes once ${s === 'signin' ? 'you’re signed in' : s === 'install' ? `${name} is installed` : s === 'off' ? `${name} is on` : `${name} answers`}`
-    : s === 'signin' ? (signing ? `Signing in to ${name}` : `${name} isn’t signed in yet`) : s === 'install' ? `${name} isn’t installed yet` : s === 'off' ? `${name} is off` : `${name} doesn’t answer yet`
-  const how = s === 'ready' ? null : s === 'signin' ? <SignHow a={a} short /> : s === 'install' && looked ? 'It wasn’t found yet. Finish the install, then come back here.' : lineOf(a, s)
+  const head = s === 'ready' ? `${name} is ready` : waiting ? `Your message goes once ${s === 'signin' ? 'you’re signed in' : s === 'install' ? `${name} is ${outdated(a) ? 'updated' : 'installed'}` : s === 'off' ? `${name} is on` : `${name} answers`}`
+    : s === 'signin' ? (signing ? `Signing in to ${name}` : `${name} isn’t signed in yet`) : s === 'install' ? `${name} ${wordOf(a, s)}` : s === 'off' ? `${name} is off` : `${name} doesn’t answer yet`
+  const how = s === 'ready' ? null : s === 'signin' ? <SignHow a={a} short /> : s === 'install' && looked && !outdated(a) ? 'It wasn’t found yet. Finish the install, then come back here.' : lineOf(a, s)
   return <section ref={me} className="fr" aria-label={`Your agents. ${said}`} data-ready={ready}>
     <div className={cx('fr-a', lit && 'now')} data-stand={s} data-agent={a.kind}>
       <span className="fr-l"><AgentLogo a={a.kind} z={20} />{signing ? <span className="fr-sp" aria-hidden><Mark s="work" z={11} /></span> : <i className="fr-dot" aria-hidden />}</span>
@@ -165,7 +166,7 @@ export function Compare({ close }: { close: () => void }) {
     <p className="cmp-p">Each agent uses its own account and plan. Savrion starts the ones on this computer.</p>
     <div className="cmp-w"><div className="cmp" style={{ '--n': list.length } as React.CSSProperties}>
       <span className="cmp-c" aria-hidden />
-      {list.map((a) => { const s = standOf(a); return <span key={a.kind} className="cmp-a" data-stand={s}><span className="fr-l"><AgentLogo a={a.kind} z={18} /></span><b>{nameOf(a)}</b><small>{standWords[s].replace(/^is /, '')}</small></span> })}
+      {list.map((a) => { const s = standOf(a); return <span key={a.kind} className="cmp-a" data-stand={s}><span className="fr-l"><AgentLogo a={a.kind} z={18} /></span><b>{nameOf(a)}</b><small>{wordOf(a, s).replace(/^is /, '')}</small></span> })}
       {rows.map(([k, t, pic]) => <div key={k} className="cmp-r" role="group" aria-label={t}><span className="cmp-c"><Icon n={pic} z={16} />{t}</span>
         {list.map((a) => <span key={a.kind} className="cmp-v"><i>{nameOf(a)}</i>{k === 'models' && a.models.length ? modelsOf(a) : factsOf(a)![k]}</span>)}</div>)}
     </div></div>

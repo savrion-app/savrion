@@ -124,6 +124,11 @@ await withEdge(async (p) => {
     await click('[data-tab=files]'); await there('.ft'); await click('[data-tab=term]'); await there('.sh-x'); await wait(150); await says('hello'); await task('Where do we'); await task('Fix double'); await there('.sh-x'); await wait(150); await says('hello')
     await asked(''); await p.run(() => window.restart()); await wait(250); assert.equal((await asked('term.attach')).length, 1, 'after a new start it connects again'); await says('hello')
     await click('.sh-b'); await p.type('exit 3'); await p.key('Enter'); await sees('This terminal has ended, with code 3'); await click('.sh-e .b', 1); await sees('A terminal in this task’s copy')
+    // In a split, Start again only replaces the one that ended. A command of the project begins in Command Prompt.
+    await click('.sh-none .b'); await there('.sh-x'); await wait(300); await click('.sh-b', 0, { right: true }); await choose('Split'); await until(p, `document.querySelectorAll('.sh-p').length === 2`, 'a split'); await wait(300)
+    const kept = await p.run(() => window.asked.filter((r) => r.cmd === 'term.attach').at(-1).args.term); await click('.sh-b', 0); await p.type('exit 3'); await p.key('Enter'); await there('.sh-e'); await asked(''); await click('.sh-e .b', 0); await until(p, `!document.querySelector('.sh-e') && document.querySelectorAll('.sh-p').length === 2`, 'still a split'); await wait(200); assert.equal(await n('.sh-t'), 2)
+    const again = await p.run(() => window.asked.splice(0)); assert.deepEqual(again.filter((r) => r.cmd === 'term.open').map((r) => r.args.runs), [false]); const shut = again.filter((r) => r.cmd === 'term.close').map((r) => r.args.term); assert.equal(shut.length, 1); assert.notEqual(shut[0], kept)
+    await click('.sh-h [aria-label="New terminal"]'); await there('.menu code'); await choose('pnpm test'); await until(p, () => window.asked.some((r) => r.cmd === 'term.input' && r.args.data.includes('pnpm test')), 'the command'); assert.deepEqual((await asked('term.open')).map((a) => a.runs), [true])
   })
 
   await part('terminal: output', async () => {

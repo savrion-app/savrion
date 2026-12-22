@@ -4,8 +4,12 @@ export const startupLabel = (platform = globalThis.navigator?.platform ?? '') =>
 
 export const onWindows = () => /^Win/i.test(globalThis.navigator?.platform ?? '')
 
+/// Which part of an install guide is yours: "choose Windows".
+export function guidePart(platform = globalThis.navigator?.platform ?? '') {
+  if (/^Win/i.test(platform)) return 'choose Windows'
+  return `follow the instructions for ${/^Mac/i.test(platform) ? 'macOS' : /^Linux/i.test(platform) ? 'Linux' : 'your computer'}`
+}
 export function installHint(platform = globalThis.navigator?.platform ?? '') {
-  if (/^Win/i.test(platform)) return 'Choose Windows, then check again here.'
-  const os = /^Mac/i.test(platform) ? 'macOS' : /^Linux/i.test(platform) ? 'Linux' : 'your computer'
-  return `Follow the instructions for ${os}, then check again here.`
+  const part = guidePart(platform)
+  return `${part[0].toUpperCase()}${part.slice(1)}, then check again here.`
 }

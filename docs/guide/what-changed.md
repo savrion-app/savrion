@@ -40,7 +40,8 @@ You land on the message box. If your agent needs something, one line on the box 
 
 - Icons are bolder and rounder, and project names stand out from their chats.
 - **Settings → Appearance** has a clearer theme picker and a redesigned light theme.
-- **Settings → Appearance → Text and layout → Clock** switches between 12 and 24 hours. **Automatic** follows your computer.
+- **Settings → Appearance → Text and layout → Clock** switches between 12 and 24 hours. **Automatic** follows your computer. The box for a time works in every language.
+- A number with a comma is read as you mean it: 2,50 is two and a half.
 
 ## Find and switch
 
@@ -50,7 +51,8 @@ You land on the message box. If your agent needs something, one line on the box 
 
 ## In a chat
 
-- Messages you send while an agent works wait at the end of the chat as bubbles. Edit, move, send now or cancel them there.
+- Messages you send while an agent works wait at the end of the chat as bubbles. Edit, move, send now or cancel them there. Cancelled messages keep their words: they go back in an empty message box, or you choose **Undo**.
+- A chat opens where you were. The row you press in the sidebar is marked at once.
 - Pictures from an agent show in the chat. Documents, sheets, sound and video it makes in a project get **Open** and **Save as**.
 - A small ring beside Send shows how full the chat’s memory is. From 70% it shows the number. Select it for details.
 - Code in answers has a file name, line numbers, **Copy** and **Open in your editor**. Changes show added and removed lines. Long blocks fold.
@@ -88,7 +90,7 @@ To include attachments, choose **Don’t wait** and send the message yourself. R
 - **Changes** shows reported checks above the files. Select the result to open **Review**. An earlier check ran before the latest edit.
 - **Automations** shows the agent, what it’s allowed to do and the project for each automation. Each run has its own shape, so a failure doesn’t rely on colour.
 - Usage meters show how much of a plan is used and when it starts again, with the same words in the sidebar, **Settings → Agents** and **Usage**.
-- **Settings → Usage** draws where your plan goes at this pace. If your Codex plan has a saved limit reset, you can use it there. For Claude there is a link to claude.ai.
+- **Settings → Usage** draws where your plan goes at this pace, with a rough prediction from the start. If your Codex plan has a saved limit reset, you can use it there. For Claude there is a link to claude.ai.
 - **Settings → General → Notification sounds** lets you choose alerts for questions, completed tasks, failures, automations and the tray. The first time you turn it on, questions, completed tasks and failures are chosen.
 - **Settings → Support** has links to report a problem or read the guide, and the versions of Savrion and your agents with **Copy**. Donations aren’t available.
 
