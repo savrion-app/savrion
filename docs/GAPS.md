@@ -68,7 +68,8 @@ Tests cover simulated requests for information from tools and simulated provider
 - The integration tests cover Claude Code 2.1.206 and Codex 0.144.4 with simulated services. Support for later versions relies in part on documented interfaces. Check the version shown in Settings if behaviour differs.
 - A model marked “Hidden by Codex” may be unavailable to your account. We tested the list with simulated replies. We have not sent a live request to those models.
 - Live subscription usage compared with a terminal session has not been measured. Claude's choice between a plan and an API key has not been verified with a paid account. Codex manages billing through its own settings.
-- Large MCP tool lists can increase request size because descriptions are sent with each request.
+- Savrion switches Claude Code's tool search off (`ENABLE_TOOL_SEARCH=false`), so the descriptions of every tool of every MCP server go with each request. With many servers that costs tokens and makes the first word come later. Switching it on needs a test with a real agent first.
+- The first turn of Claude Code waits at most 2 seconds for MCP servers that are still starting; tools of slower servers come later in the chat. That needs Claude Code 2.1.274 or newer: older versions can wait up to 30 seconds. This follows its documentation and has not been measured with a real agent.
 - Newer Claude versions may ask for permission to read results from background commands. Project instructions on network shares may omit imported files.
 - Earlier Codex versions can begin a step when a permission request fails. Stopping the step afterwards may be too late to prevent changes. Prefer a version with hook failure handling.
 - Version warnings compare against tested versions. They do not check for the latest release online.

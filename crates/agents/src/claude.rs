@@ -68,6 +68,18 @@ const ENV: [(&str, &str); 3] = [
     ("CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR", "1"),
 ];
 
+/// How long the first turn waits for tool servers that are still starting. With `--mcp-config` Claude Code waits for every
+/// server of the user, up to 30 seconds. This is what it does itself without that: 2 seconds, so quick servers still have
+/// their tools in the first turn, and slow ones go on starting and have them later. From 2.1.274; older ones don't know it.
+/// Not in the settings: there it would win over the user's own.
+const SERVERS_WAIT: (&str, &str) = ("CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "2000");
+
+/// None: the user chose it, and Claude gets that one from our own environment. What another Claude Code around us has is
+/// left out by `with_env`, so then it's ours again.
+fn servers_wait(there: impl Fn(&str) -> bool) -> Option<(&'static str, &'static str)> {
+    (there("CLAUDECODE") || !there(SERVERS_WAIT.0)).then_some(SERVERS_WAIT)
+}
+
 pub async fn start(how: Start) -> Result<Session, Problem> {
     launch(how).await.map(|(session, _)| session)
 }
@@ -116,6 +128,7 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
         c.arg("--append-system-prompt").arg(crate::ALONE);
     }
     c.envs(ENV);
+    c.envs(servers_wait(|name| std::env::var_os(name).is_some()));
     c.envs(crate::job::git_guard(&how.cwd, how.real).await);
     if let Some(model) = &how.model {
         c.arg(format!("--model={model}"));
@@ -585,10 +598,7 @@ fn named(shown: &str, resolved: Option<&str>, about: &str) -> String {
         let number: Vec<&str> = parts.iter().copied().filter(|p| version(p)).collect();
         (!number.is_empty()).then(|| {
             let (first, rest) = family.split_at(1);
-            (
-                format!("{}{rest}", first.to_uppercase()),
-                number.join("."),
-            )
+            (format!("{}{rest}", first.to_uppercase()), number.join("."))
         })
     });
     let words: Vec<&str> = about.split_whitespace().collect();
@@ -675,6 +685,17 @@ pub(super) fn limits(all: &Value) -> Vec<Limit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_turn_waits_two_seconds_for_tool_servers_unless_the_user_chose() {
+        let ours = Some(("CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "2000"));
+        assert_eq!(servers_wait(|_| false), ours);
+        assert_eq!(servers_wait(|name| name == SERVERS_WAIT.0), None);
+        // That one belongs to the Claude Code that started us.
+        assert_eq!(servers_wait(|_| true), ours);
+        // The user's own settings win over the environment, but not over what we pass as settings.
+        assert!(!settings(&Plugs::default()).contains(SERVERS_WAIT.0));
+    }
 
     /// Needs an installed Claude, but no sign in and no internet.
     #[tokio::test]
