@@ -10,6 +10,13 @@ use std::time::Duration;
 /// Processor time is measured over this long.
 const LOOK: Duration = Duration::from_millis(500);
 
+/// The name of the program with the window.
+const WINDOW: &str = if cfg!(windows) {
+    "savrion.exe"
+} else {
+    "savrion"
+};
+
 pub fn now(e: &Engine) -> Reply {
     let all = sys::programs();
     // Their folders, not their chats.
@@ -96,7 +103,7 @@ fn ours(all: &[sys::Program], taken: &HashSet<u32>) -> Vec<u32> {
     // The window started the engine. When it was closed and opened again, it's found by its name.
     let windows: Vec<u32> = all
         .iter()
-        .filter(|p| p.name.eq_ignore_ascii_case("savrion.exe"))
+        .filter(|p| p.name.eq_ignore_ascii_case(WINDOW))
         .map(|p| p.id)
         .collect();
     let parent = all.iter().find(|p| p.id == me).map(|p| p.parent);
@@ -180,8 +187,8 @@ fn is_link(m: &std::fs::Metadata) -> bool {
     m.file_attributes() & 0x400 != 0
 }
 #[cfg(not(windows))]
-fn is_link(_: &std::fs::Metadata) -> bool {
-    false
+fn is_link(m: &std::fs::Metadata) -> bool {
+    m.file_type().is_symlink()
 }
 
 #[cfg(windows)]
@@ -313,31 +320,251 @@ mod sys {
     }
 }
 
-/// Elsewhere the page says that it can't tell.
-#[cfg(not(windows))]
+/// The room on the disk of this folder, for the two below.
+#[cfg(unix)]
+fn room_on_disk(folder: &Path) -> (u64, u64) {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(name) = std::ffi::CString::new(folder.as_os_str().as_bytes()) else {
+        return (0, 0);
+    };
+    // SAFETY: the name ends with a zero, and there is one place to write to.
+    unsafe {
+        let mut it: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(name.as_ptr(), &mut it) != 0 {
+            return (0, 0);
+        }
+        let of = |blocks: u64| blocks.saturating_mul(it.f_frsize as u64);
+        #[allow(
+            clippy::unnecessary_cast,
+            reason = "a Mac counts blocks in 32 bits and Linux in 64"
+        )]
+        (of(it.f_bavail as u64), of(it.f_blocks as u64))
+    }
+}
+
+/// All of it is in `/proc`: https://docs.kernel.org/filesystems/proc.html
+#[cfg(all(unix, not(target_os = "macos")))]
 mod sys {
+    pub use super::room_on_disk as disk;
+
     pub struct Program {
         pub id: u32,
         pub parent: u32,
         pub name: String,
     }
+
+    /// The name, and all that comes behind it. The name in brackets can hold spaces and brackets itself.
+    fn stat(id: u32) -> Option<(String, Vec<String>)> {
+        let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+        let (before, rest) = stat.rsplit_once(')')?;
+        let name = before.split_once('(')?.1.to_string();
+        Some((name, rest.split_whitespace().map(Into::into).collect()))
+    }
+
     pub fn programs() -> Vec<Program> {
-        vec![]
+        let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+        all.filter_map(|f| {
+            let id = f.file_name().to_str()?.parse().ok()?;
+            let (name, rest) = stat(id)?;
+            let parent = rest.get(1)?.parse().ok()?;
+            Some(Program { id, parent, name })
+        })
+        .collect()
     }
-    pub fn memory(_: u32) -> u64 {
-        0
+
+    /// What it holds for itself. Parts that several programs share would count more than once.
+    pub fn memory(id: u32) -> u64 {
+        let said = std::fs::read_to_string(format!("/proc/{id}/statm")).unwrap_or_default();
+        let mut pages = said.split(' ').skip(1).map(|n| n.trim().parse().unwrap_or(0));
+        let (resident, shared): (u64, u64) = (pages.next().unwrap_or(0), pages.next().unwrap_or(0));
+        // SAFETY: a plain call without pointers.
+        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+        resident.saturating_sub(shared) * u64::try_from(page).unwrap_or(4096)
     }
-    pub fn time(_: u32) -> u64 {
-        0
+
+    /// Processor time so far, in ticks of the system.
+    pub fn time(id: u32) -> u64 {
+        let ticks = |all: &[String], at: usize| all.get(at).and_then(|n| n.parse::<u64>().ok());
+        stat(id).map_or(0, |(_, all)| {
+            ticks(&all, 11).unwrap_or(0) + ticks(&all, 12).unwrap_or(0)
+        })
     }
+
+    /// Of all processors together: how long they worked, and how long there was, in the same ticks.
     pub fn whole() -> (u64, u64) {
-        (0, 0)
+        let said = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+        let first = said.lines().next().unwrap_or_default();
+        // user, nice, system, idle, waiting for a disk, two sorts of interrupts and stolen. What comes behind is in user too.
+        let all: Vec<u64> = first
+            .split_whitespace()
+            .skip(1)
+            .take(8)
+            .map(|n| n.parse().unwrap_or(0))
+            .collect();
+        let total: u64 = all.iter().sum();
+        let idle: u64 = all.iter().skip(3).take(2).sum();
+        (total - idle, total)
     }
+
     pub fn room() -> (u64, u64) {
-        (0, 0)
+        let said = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+        let of = |name: &str| -> u64 {
+            let line = said.lines().find_map(|l| l.strip_prefix(name));
+            let kb = line.and_then(|l| l.split_whitespace().next()?.parse::<u64>().ok());
+            kb.unwrap_or(0) * 1024
+        };
+        (of("MemTotal:"), of("MemAvailable:"))
     }
-    pub fn disk(_: &std::path::Path) -> (u64, u64) {
-        (0, 0)
+}
+
+#[cfg(target_os = "macos")]
+mod sys {
+    pub use super::room_on_disk as disk;
+    use std::mem::{size_of, zeroed};
+    use std::sync::OnceLock;
+
+    pub struct Program {
+        pub id: u32,
+        pub parent: u32,
+        pub name: String,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Timebase {
+        numer: u32,
+        denom: u32,
+    }
+    unsafe extern "C" {
+        fn mach_host_self() -> libc::mach_port_t;
+        fn mach_timebase_info(info: *mut Timebase) -> i32;
+    }
+
+    /// The program that asked the system to start this one. The parts of WebKit that draw the window are started by the
+    /// system itself, so their parent doesn't say whose they are. Not in the headers of Apple, so only used if it's there.
+    fn asked_by(id: i32) -> Option<i32> {
+        type Ask = unsafe extern "C" fn(i32) -> i32;
+        static FOUND: OnceLock<Option<Ask>> = OnceLock::new();
+        let ask = FOUND.get_or_init(|| {
+            // SAFETY: the name ends with a zero, and the function takes and gives one number.
+            unsafe {
+                let name = c"responsibility_get_pid_responsible_for_pid";
+                let at = libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr());
+                (!at.is_null()).then(|| std::mem::transmute::<*mut libc::c_void, Ask>(at))
+            }
+        });
+        // SAFETY: as above.
+        let by = ask.map(|ask| unsafe { ask(id) })?;
+        (by > 1 && by != id).then_some(by)
+    }
+
+    pub fn programs() -> Vec<Program> {
+        // SAFETY: the system writes at most the bytes it's told. Without a place to write it says how many it needs.
+        let ids = unsafe {
+            let need = libc::proc_listallpids(std::ptr::null_mut(), 0).max(0) as usize;
+            let mut ids = vec![0i32; need + 64];
+            let bytes = (ids.len() * size_of::<i32>()) as i32;
+            let n = libc::proc_listallpids(ids.as_mut_ptr().cast(), bytes);
+            ids.truncate(n.max(0) as usize);
+            ids
+        };
+        // Those of another user say nothing, and are none of ours.
+        ids.into_iter().filter(|id| *id > 0).filter_map(one).collect()
+    }
+
+    fn one(id: i32) -> Option<Program> {
+        // SAFETY: the system fills at most `size` bytes of it, and all of it is numbers.
+        let it = unsafe {
+            let mut it: libc::proc_bsdinfo = zeroed();
+            let size = size_of::<libc::proc_bsdinfo>() as i32;
+            let at = (&raw mut it).cast();
+            (libc::proc_pidinfo(id, libc::PROC_PIDTBSDINFO, 0, at, size) == size).then_some(it)?
+        };
+        let text = |all: &[libc::c_char]| {
+            let bytes: Vec<u8> = all.iter().take_while(|c| **c != 0).map(|c| *c as u8).collect();
+            String::from_utf8_lossy(&bytes).into_owned()
+        };
+        let long = text(&it.pbi_name);
+        let parent = match it.pbi_ppid {
+            1 => asked_by(id).and_then(|p| u32::try_from(p).ok()).unwrap_or(1),
+            other => other,
+        };
+        Some(Program {
+            id: id as u32,
+            parent,
+            name: if long.is_empty() { text(&it.pbi_comm) } else { long },
+        })
+    }
+
+    fn used(id: u32) -> Option<libc::rusage_info_v2> {
+        // SAFETY: the place has the shape that the second argument names.
+        unsafe {
+            let mut it: libc::rusage_info_v2 = zeroed();
+            let at = (&raw mut it).cast();
+            (libc::proc_pid_rusage(id as i32, libc::RUSAGE_INFO_V2, at) == 0).then_some(it)
+        }
+    }
+
+    /// As the Activity Monitor shows it.
+    pub fn memory(id: u32) -> u64 {
+        used(id).map_or(0, |u| u.ri_phys_footprint)
+    }
+
+    /// Processor time so far, in nanoseconds.
+    pub fn time(id: u32) -> u64 {
+        // The system counts in ticks: 1 ns on Intel, about 42 ns on Apple Silicon.
+        static BASE: OnceLock<Timebase> = OnceLock::new();
+        let base = BASE.get_or_init(|| {
+            let mut base = Timebase { numer: 1, denom: 1 };
+            // SAFETY: one place to write to.
+            unsafe { mach_timebase_info(&mut base) };
+            base
+        });
+        let ticks = used(id).map_or(0, |u| u.ri_user_time + u.ri_system_time);
+        (u128::from(ticks) * u128::from(base.numer) / u128::from(base.denom.max(1))) as u64
+    }
+
+    fn port() -> libc::mach_port_t {
+        // One for the whole time: each call counts one more use of it.
+        static PORT: OnceLock<libc::mach_port_t> = OnceLock::new();
+        // SAFETY: a plain call without pointers.
+        *PORT.get_or_init(|| unsafe { mach_host_self() })
+    }
+
+    /// Of all processors together: how long they worked, and how long there was, in nanoseconds.
+    pub fn whole() -> (u64, u64) {
+        // SAFETY: the count says how many numbers fit in the place.
+        let t = unsafe {
+            let mut it: libc::host_cpu_load_info = zeroed();
+            let mut count = (size_of::<libc::host_cpu_load_info>() / size_of::<i32>()) as u32;
+            let at = (&raw mut it).cast();
+            if libc::host_statistics64(port(), libc::HOST_CPU_LOAD_INFO, at, &mut count) != 0 {
+                return (0, 0);
+            }
+            it.cpu_ticks.map(u64::from)
+        };
+        // A hundred ticks in a second. In order: user, system, idle, nice.
+        let total: u64 = t.iter().sum();
+        ((total - t[2]) * 10_000_000, total * 10_000_000)
+    }
+
+    pub fn room() -> (u64, u64) {
+        // SAFETY: each size says how much fits in its place, and the name ends with a zero.
+        unsafe {
+            let (mut whole, mut size) = (0u64, size_of::<u64>());
+            let at = (&raw mut whole).cast();
+            libc::sysctlbyname(c"hw.memsize".as_ptr(), at, &mut size, std::ptr::null_mut(), 0);
+            let mut it: libc::vm_statistics64 = zeroed();
+            let mut count = (size_of::<libc::vm_statistics64>() / size_of::<i32>()) as u32;
+            let at = (&raw mut it).cast();
+            if libc::host_statistics64(port(), libc::HOST_VM_INFO64, at, &mut count) != 0 {
+                return (whole, 0);
+            }
+            // What nobody uses now can be had at once.
+            let pages = u64::from(it.free_count) + u64::from(it.inactive_count);
+            let page = u64::try_from(libc::sysconf(libc::_SC_PAGESIZE)).unwrap_or(16384);
+            (whole, (pages * page).min(whole))
+        }
     }
 }
 
@@ -355,7 +582,46 @@ mod tests {
         assert_eq!(size(&dir.path().join("gone")), 0);
     }
 
-    #[cfg(windows)]
+    /// A child that takes 100 MB and keeps a processor busy is this test, started again.
+    #[test]
+    fn a_child_that_takes_memory_and_time_is_seen() {
+        const TAKES: &str = "SAVRION_TEST_TAKES";
+        const SIZE: usize = 100 << 20;
+        if std::env::var_os(TAKES).is_some() {
+            let held = vec![7u8; SIZE];
+            println!("ready");
+            let until = std::time::Instant::now() + Duration::from_secs(20);
+            while std::time::Instant::now() < until {
+                std::hint::black_box(&held);
+            }
+            return;
+        }
+        let mut c = crate::hidden::command(std::env::current_exe().unwrap());
+        c.args(["load::tests::a_child_that_takes_memory_and_time_is_seen", "--exact", "--nocapture"])
+            .env(TAKES, "1")
+            .stdout(std::process::Stdio::piped());
+        let mut child = c.spawn().unwrap();
+        let out = std::io::BufReader::new(child.stdout.take().unwrap());
+        let ready = std::io::BufRead::lines(out).map_while(Result::ok).any(|l| l.contains("ready"));
+        let (before, whole) = (sys::time(child.id()), sys::whole());
+        std::thread::sleep(Duration::from_secs(1));
+        let (after, then) = (sys::time(child.id()), sys::whole());
+        let all = sys::programs();
+        let memory = sys::memory(child.id());
+        let ids = ours(&all, &HashSet::new());
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(ready);
+        assert!(memory >= SIZE as u64 && memory < 4 * SIZE as u64, "{memory}");
+        assert!(all.iter().any(|p| p.id == child.id() && p.parent == std::process::id()));
+        assert!(ids.contains(&child.id()));
+        // One processor was busy with it, of all there are. A computer with much else to do gives it less.
+        let part = (after - before) as f64 / (then.1 - whole.1) as f64;
+        let one = 1.0 / std::thread::available_parallelism().unwrap().get() as f64;
+        assert!(part > one / 5.0 && part < one * 2.0, "{part} of {one}");
+        assert!(then.0 - whole.0 <= then.1 - whole.1 && then.0 > whole.0);
+    }
+
     #[test]
     fn this_program_is_one_of_ours_and_takes_memory() {
         let all = sys::programs();
