@@ -45,9 +45,9 @@ class DirectoryTests(unittest.TestCase):
         self.bin = root / 'release'
         self.bin.mkdir()
         self.meta = root / 'metadata.json'
-        self.graph = {'packages': [], 'resolve': {'nodes': []}, 'workspace_members': ['savrion', 'engine']}
-        text = '### Rust\n\n**In the Mac and Linux app: 1**\n'
-        for name in ['savrion', 'engine', 'webkit2gtk', 'test-only']:
+        self.graph = {'packages': [], 'resolve': {'nodes': []}, 'workspace_members': ['savrion', 'engine', 'dictation']}
+        text = '### Rust\n\n**In the Mac and Linux app: 2**\n'
+        for name in ['savrion', 'engine', 'dictation', 'webkit2gtk', 'transcribe-cpp-sys', 'test-only']:
             folder = root / (name + '-1.0.0')
             folder.mkdir()
             local = name in self.graph['workspace_members']
@@ -57,12 +57,20 @@ class DirectoryTests(unittest.TestCase):
             if name == 'savrion':
                 deps = [dict(pkg='webkit2gtk', dep_kinds=[dict(kind=None)]),
                         dict(pkg='test-only', dep_kinds=[dict(kind='dev')])]
+            if name == 'dictation':
+                deps = [dict(pkg='transcribe-cpp-sys', dep_kinds=[dict(kind=None)])]
             self.graph['resolve']['nodes'].append(dict(id=name, deps=deps))
         (root / 'webkit2gtk-1.0.0/LICENSE').write_text('Linux component', encoding='utf8')
         (root / 'LICENSE').write_text('app licence', encoding='utf8')
-        (root / 'packaging').mkdir()
+        for inside in ('', 'ggml', 'src/third_party/miniz', 'src/third_party/silero_vad'):
+            folder = root / 'transcribe-cpp-sys-1.0.0' / inside
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / 'LICENSE').write_text(f'speech component {inside}', encoding='utf8')
+        (root / 'packaging/attribution').mkdir(parents=True)
+        (root / 'packaging/attribution/transcribe-cpp.txt').write_text('speech credits', encoding='utf8')
         (root / 'packaging/notices.txt').write_text('icon notice', encoding='utf8')
         (root / 'THIRD_PARTY.md').write_text(text + '| [webkit2gtk](example) 1.0.0 | MIT |\n'
+            + '| [transcribe-cpp-sys](example) 1.0.0 | MIT |\n'
             + '### Interface\n**In the Windows app: 1**\n| [react](example) 2.0.0 | MIT |\n', encoding='utf8')
         react = root / 'ui/node_modules/react'
         react.mkdir(parents=True)
@@ -75,7 +83,7 @@ class DirectoryTests(unittest.TestCase):
         self.icon = root / 'apps/desktop/icons/icon.png'
         self.icon.parent.mkdir(parents=True)
         self.icon.write_bytes((Path(__file__).resolve().parents[2] / 'apps/desktop/icons/icon.png').read_bytes())
-        for name in ('savrion', 'savrion-engine'):
+        for name in ('savrion', 'savrion-engine', 'savrion-dictation'):
             h = bytearray(64)
             h[:7] = b'\x7fELF\x02\x01\x01'
             h[16:20] = b'\x03\0\x3e\0'
@@ -93,9 +101,9 @@ class DirectoryTests(unittest.TestCase):
     def test_self_contained_folder(self):
         self.build()
         self.assertEqual({f.name for f in self.out.iterdir()},
-            {'savrion', 'savrion-engine', 'LICENSE.txt', 'third-party.txt', 'THIRD_PARTY.md',
+            {'savrion', 'savrion-engine', 'savrion-dictation', 'LICENSE.txt', 'third-party.txt', 'THIRD_PARTY.md',
              'dev.savrion.desktop', 'savrion.png'})
-        for name in ('savrion', 'savrion-engine'):
+        for name in ('savrion', 'savrion-engine', 'savrion-dictation'):
             self.assertEqual((self.out / name).read_bytes(), (self.bin / name).read_bytes())
             if os.name == 'posix':
                 self.assertEqual((self.out / name).stat().st_mode & 0o777, 0o755)
@@ -106,7 +114,9 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual((self.out / 'savrion.png').read_bytes(), self.icon.read_bytes())
         self.assertEqual((self.out / 'LICENSE.txt').read_text(), 'app licence')
         notices = (self.out / 'third-party.txt').read_text(encoding='utf8')
-        for part in ('icon notice', 'Linux component', 'interface component'):
+        for part in ('icon notice', 'Linux component', 'interface component', 'speech component ggml',
+                     'speech component src/third_party/miniz', 'speech component src/third_party/silero_vad',
+                     'speech credits'):
             self.assertIn(part, notices)
         self.assertNotIn(str(self.root), notices)
         self.assertNotIn('test-only', notices)
@@ -120,7 +130,7 @@ class DirectoryTests(unittest.TestCase):
         }
         source = Path(__file__).resolve().parents[1] / 'attribution'
         copies = self.root / 'packaging/attribution'
-        copies.mkdir()
+        copies.mkdir(exist_ok=True)
         rows, expected = [], []
         for label, files in labels.items():
             name, version, licence = label.split(' ', 2)
@@ -137,7 +147,7 @@ class DirectoryTests(unittest.TestCase):
                 parts.append((source / filename).read_text(encoding='utf8'))
             expected.append('\n\n'.join(parts))
         manifest = self.root / 'THIRD_PARTY.md'
-        inventory = manifest.read_text(encoding='utf8').replace('Linux app: 1', 'Linux app: 4')
+        inventory = manifest.read_text(encoding='utf8').replace('Linux app: 2', 'Linux app: 5')
         inventory = inventory.replace('### Interface', ''.join(rows) + '### Interface')
         manifest.write_text(inventory, encoding='utf8')
         self.build()
@@ -156,6 +166,25 @@ class DirectoryTests(unittest.TestCase):
     def test_engine_must_not_be_another_copy_of_the_window(self):
         (self.bin / 'savrion-engine').write_bytes((self.bin / 'savrion').read_bytes())
         with self.assertRaisesRegex(ValueError, 'identical'):
+            self.build()
+        self.assertFalse(self.out.exists())
+
+    def test_speech_program_must_be_there_and_be_its_own(self):
+        speech = self.bin / 'savrion-dictation'
+        speech.write_bytes((self.bin / 'savrion-engine').read_bytes())
+        with self.assertRaisesRegex(ValueError, 'identical'):
+            self.build()
+        speech.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.build()
+        self.assertFalse(self.out.exists())
+
+    def test_speech_needs_its_recogniser_and_the_licences_inside(self):
+        (self.root / 'transcribe-cpp-sys-1.0.0/ggml/LICENSE').unlink()
+        with self.assertRaisesRegex(ValueError, 'Missing licence text inside transcribe-cpp-sys'):
+            self.build()
+        self.graph['resolve']['nodes'][2]['deps'] = []
+        with self.assertRaisesRegex(ValueError, 'recogniser'):
             self.build()
         self.assertFalse(self.out.exists())
 
@@ -243,14 +272,14 @@ class DirectoryTests(unittest.TestCase):
         for index, source in enumerate(sources):
             with self.subTest(source=source):
                 self.out = self.out.with_name(f'source-{index}')
-                self.graph['packages'][2]['source'] = source
+                self.graph['packages'][3]['source'] = source
                 with self.assertRaises(ValueError):
                     self.build()
                 self.assertFalse(self.out.exists())
 
     def test_linux_graph_rejects_mixed_native_webviews_before_reading_licences(self):
-        reviewed = {('webkit2gtk', '1.0.0'): 'MIT'}
-        extra = dict(self.graph['packages'][2], id='extra')
+        reviewed = {('webkit2gtk', '1.0.0'): 'MIT', ('transcribe-cpp-sys', '1.0.0'): 'MIT'}
+        extra = dict(self.graph['packages'][3], id='extra')
         self.graph['packages'].append(extra)
         self.graph['resolve']['nodes'].append(dict(id='extra', deps=[]))
         self.graph['resolve']['nodes'][1]['deps'].append(dict(pkg='extra', dep_kinds=[dict(kind=None)]))
@@ -287,7 +316,7 @@ class DirectoryTests(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_reject_unreviewed_rust_licence(self):
-        self.graph['packages'][2]['license'] = 'unknown'
+        self.graph['packages'][3]['license'] = 'unknown'
         with self.assertRaisesRegex(ValueError, 'Unreviewed Rust dependency'):
             self.build()
         self.assertFalse(self.out.exists())
