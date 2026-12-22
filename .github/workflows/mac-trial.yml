@@ -24,9 +24,24 @@ defaults:
     shell: bash
 
 jobs:
-  mac:
+  free:
+    name: Ask for a Mac
+    if: ((github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next') && !vars.MAC_RUNNER
+    uses: ./.github/workflows/mac-free.yml
+  which:
+    name: Which Mac
     if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
-    runs-on: macos-26
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/mac-runner.yml
+    with:
+      fixed: ${{ vars.MAC_RUNNER || '' }}
+
+  mac:
+    needs: which
+    if: (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || github.ref == 'refs/heads/test/next'
+    runs-on: ${{ needs.which.outputs.label }}
     timeout-minutes: 90
     env:
       RUST: 1.97.0

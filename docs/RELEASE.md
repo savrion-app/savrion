@@ -4,6 +4,8 @@
 
 ## Before building
 
+- **Self-update** and **Real window** passed on the exact commit of the release, on every system. The first one installs the released version, updates it to this one and looks for the chats. A Mac job that never got a machine counts as not passed.
+
 1. Confirm the repository is `savrion-app/savrion`. Review public files, third-party rights, private vulnerability reporting and [the reporting instructions](../SECURITY.md).
 2. The public verification key is already configured. Keep the matching private signing key offline with a separate backup. Keep the password separate from the key and both out of chats, Git, build logs and GitHub.
 3. Check that `RELEASES` in `apps/desktop/src/update/source.rs` points to the repository’s HTTPS address followed by `/releases/latest/download/`. Check `REPO` in `ui/src/feedback-open.tsx` too. Installed copies contact GitHub for updates by default.
@@ -166,7 +168,7 @@ Each list has the same form as `windows-x64.txt`: the signature in hex on the fi
 
 Steps on the trusted signing computer, in a checkout of the release commit:
 
-1. Put the release files in one empty folder, with exactly the names in the table above. The Linux build calls the .deb `savrion_<version>_amd64.deb`: copy it as `Savrion-linux-x64.deb`. Leave out a platform that isn't part of this release; the tool names what it didn't find. Check each file first: the Windows installer as in [Check the artifact and sign the update list](#check-the-artifact-and-sign-the-update-list), and the Mac and Linux files against the SHA-256 in their build run's summary or `SHA256SUMS.txt`.
+1. Put the release files in one empty folder, with exactly the names in the table above. The Linux build calls the .deb `savrion_<version>_amd64.deb`: copy it as `Savrion-linux-x64.deb`. The `.rpm` has no list and isn't signed here: attach it to the release beside the others. Leave out a platform that isn't part of this release; the tool names what it didn't find. Check each file first: the Windows installer as in [Check the artifact and sign the update list](#check-the-artifact-and-sign-the-update-list), and the Mac and Linux files against the SHA-256 in their build run's summary or `SHA256SUMS.txt`.
 2. Optional for Mac: also put `macos-arm64.unsigned.json` and `macos-x64.unsigned.json` from the Mac build in that folder. The tool then refuses to sign when its own bytes differ from them, for example because `news.txt` differs.
 3. Sign, and enter the key's password at the prompt:
 

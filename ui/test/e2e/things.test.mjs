@@ -59,7 +59,7 @@ test('Linux: a session of WebDriver, its frames, keys and what goes wrong', asyn
   const both = await Promise.all([p.frame('/page/', () => document.title), p.run('document.title')]); assert.deepEqual(both, ['The frame', 'Made up'], 'the page isn\'t asked while it looks in a frame')
   await assert.rejects(p.run(() => { throw new Error('went wrong') }), /went wrong/); await assert.rejects(p.frame('elsewhere', '1'), /no frame at elsewhere/)
   await p.key('s', { ctrl: true }); assert.deepEqual(asked.at(-1)[2].actions[0].actions.map((x) => [x.type, x.value]), [['keyDown', '\uE009'], ['keyDown', 's'], ['keyUp', 's'], ['keyUp', '\uE009']])
-  await p.key('Enter'); assert.equal(asked.at(-1)[2].actions[0].actions[0].value, '\uE007'); await p.mouse(10.4, 20); assert.deepEqual(asked.at(-1)[2].actions[0].actions.map((x) => x.type), ['pointerMove', 'pointerDown', 'pointerUp'])
+  await p.key('Enter'); assert.equal(asked.at(-1)[2].actions[0].actions[0].value, '\uE006'); await p.mouse(10.4, 20); assert.deepEqual(asked.at(-1)[2].actions[0].actions.map((x) => x.type), ['pointerMove', 'pointerDown', 'pointerUp'])
   const top = mkdtempSync(join(tmpdir(), 'savrion-things-')); try { await p.shot(join(top, 'a.png')); assert.equal(readFileSync(join(top, 'a.png'), 'utf8'), 'a picture') } finally { rmSync(top, { recursive: true }) }
   server.close(); server.closeAllConnections()
 })

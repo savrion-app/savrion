@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+<!-- The app gives stricter rules with it (see.rs). Its addresses are named here too: a frame without an origin has no 'self' in WebKit. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' doc://localhost/pdf/ http://doc.localhost/pdf/ 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' doc://localhost/pdf/ http://doc.localhost/pdf/; style-src 'self' doc://localhost/pdf/ http://doc.localhost/pdf/ 'unsafe-inline'; img-src blob: data:; font-src 'self' doc://localhost/pdf/ http://doc.localhost/pdf/ blob: data:; base-uri 'none'; form-action 'none'">
 <title>PDF</title>
 <link rel="stylesheet" href="frame.css">
 <script src="frame.js" defer></script>

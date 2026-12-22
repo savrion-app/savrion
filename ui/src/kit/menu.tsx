@@ -1,5 +1,6 @@
 import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
 import { cx, Icon, type MenuItem, usePop } from './kit'
+import { shortcutLabel } from '../command'
 
 /// A menu that opens next to what you pressed. Arrows move, Enter takes, Esc closes, and a letter goes to the next item that starts with it.
 export function Menu({ items, close, label, className, style, head, foot }: { items: MenuItem[]; close: () => void; label: string; className?: string; style?: CSSProperties; head?: ReactNode; foot?: ReactNode }) {
@@ -16,11 +17,11 @@ export function Menu({ items, close, label, className, style, head, foot }: { it
     <div ref={box} className={cx('menu', className)} style={style} role="menu" aria-label={label} onKeyDown={letter}>
       {head}
       {shown.map((m, i) => m === null ? <hr key={i} role="separator" /> : (
-        <button key={i} type="button" role={m.radio ? 'menuitemradio' : 'menuitem'} aria-checked={m.radio ? !!m.on : undefined} aria-disabled={m.off || undefined} aria-keyshortcuts={typeof m.r === 'string' && /^(Ctrl|Alt|Shift|F\d|Del|Enter)/.test(m.r) ? m.r.replace('Del', 'Delete').replace(/ /g, '+') : undefined} tabIndex={-1}
+        <button key={i} type="button" role={m.radio ? 'menuitemradio' : 'menuitem'} aria-checked={m.radio ? !!m.on : undefined} aria-disabled={m.off || undefined} aria-keyshortcuts={typeof m.r === 'string' && /^(Ctrl|Alt|Shift|F\d|Del|Enter)/.test(m.r) ? shortcutLabel(m.r).replace('Del', 'Delete').replace('Cmd', 'Meta').replace('Option', 'Alt').replace(/ /g, '+') : undefined} tabIndex={-1}
           className={cx('mi', !!m.sub && 'two', m.on && 'on', m.red && 'red')} onClick={() => { if (m.off && !m.do) return; close(); m.do?.() }}>
           {m.lead ?? (m.icon && <Icon n={m.icon} z={m.sub ? 18 : 16} />)}
           <span className="mi-t"><b title={typeof m.t === 'string' ? m.t : undefined}>{m.t}</b>{m.sub && <small title={typeof m.sub === 'string' ? m.sub : undefined}>{m.sub}</small>}</span>
-          {m.r && <span className="mi-r">{m.r}</span>}{m.radio && <span className="mi-c">{m.on && <Icon n="check" z={15} />}</span>}
+          {m.r && <span className="mi-r">{typeof m.r === 'string' ? shortcutLabel(m.r) : m.r}</span>}{m.radio && <span className="mi-c">{m.on && <Icon n="check" z={15} />}</span>}
         </button>
       ))}
       {foot}

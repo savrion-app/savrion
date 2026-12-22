@@ -5,6 +5,7 @@ import type { FromFrame, Place, ToFrame } from './pdf/said'
 import { Foot, nameOf, No, Of, saysOf, type Seen, sizeOf, useLinks } from './see'
 import { shell } from './store'
 import { speak, useLayer } from './ui'
+import { shortcutLabel } from './command'
 import './zoom.css'
 
 /// A PDF beside the chat. It's drawn in a frame that can't reach the app or the internet (pdf/frame.ts); this gives it the bytes and has
@@ -60,7 +61,7 @@ export default function Pdf({ path, size, stamp, add }: Seen) {
     {open && <div className="fp-z" role="group" aria-label="Pages and size">
       {pages > 1 && <><B k="gho" h={26} icon="chevrons-up" lab="Previous page" off={n <= 1} onClick={() => tell({ do: 'page', n: n - 1 })} /><span className="see-n"><Page n={n} of={pages} go={(x) => tell({ do: 'page', n: x })} /></span><B k="gho" h={26} icon="chevrons-down" lab="Next page" off={n >= pages} onClick={() => tell({ do: 'page', n: n + 1 })} /></>}
       <B k="gho" h={26} icon="minus" lab="Smaller, −" onClick={() => tell({ do: 'size', by: 1 / 1.2 })} /><span>{Math.round(z.k * 100)}%</span><B k="gho" h={26} icon="plus" lab="Larger, +" onClick={() => tell({ do: 'size', by: 1.2 })} /><B k="gho" h={26} off={z.whole} title="As wide as its place, 0" onClick={() => tell({ do: 'size', by: 'fit' })}>Fit</B>
-      <B k="gho" h={26} icon="search" lab="Find in this PDF, Ctrl F" onClick={() => setFind((x) => x + 1)} /></div>}
+      <B k="gho" h={26} icon="search" lab={`Find in this PDF, ${shortcutLabel('Ctrl F')}`} onClick={() => setFind((x) => x + 1)} /></div>}
   </div>
   <Foot path={path} add={add} facts={[pages > 0 && `${pages.toLocaleString('en')} ${pages === 1 ? 'page' : 'pages'}`, sizeOf(size)]} />{ask}</>
 }

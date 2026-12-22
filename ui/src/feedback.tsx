@@ -6,6 +6,7 @@ import { repo } from './feedback-open'
 import { B, cx, Dialog, Icon } from './kit/kit'
 import { shell } from './store'
 import { say } from './ui'
+import { shortcutLabel } from './command'
 
 /// Opening the link sends its title and short body to GitHub. Long text and
 /// pictures use the clipboard. The user publishes the issue on GitHub.
@@ -51,8 +52,8 @@ export function Feedback({ close }: { close: () => void }) {
   if (done) return <Dialog label="Send feedback" close={close} className="fold-d feed"><h2>Review your issue on GitHub</h2>
     <p>Check your draft in the browser. Only selecting Create on GitHub publishes the issue. If the page didn’t open, go back and try again.</p>
     {(done.text || d.shot) && <ol className="feed-s">
-      {done.text && <li><span>Your text is too long for a link. Click in the large field there and press Ctrl V.</span><B h={28} icon={copied === 'text' ? 'check' : 'copy'} onClick={() => void copyText(done.text!)}>{copied === 'text' ? 'Copied' : 'Copy the text'}</B></li>}
-      {d.shot && <li><img src={d.shot.url} alt="Your picture" /><span>{done.text ? 'After that, copy the picture and press Ctrl V there again.' : 'Click in the large field there and press Ctrl V to add your picture.'}</span><B h={28} icon={copied === 'picture' ? 'check' : 'copy'} onClick={() => void copyPicture()}>{copied === 'picture' ? 'Copied' : 'Copy the picture'}</B></li>}
+      {done.text && <li><span>Your text is too long for a link. Click in the large field there and press {shortcutLabel('Ctrl V')}.</span><B h={28} icon={copied === 'text' ? 'check' : 'copy'} onClick={() => void copyText(done.text!)}>{copied === 'text' ? 'Copied' : 'Copy the text'}</B></li>}
+      {d.shot && <li><img src={d.shot.url} alt="Your picture" /><span>{done.text ? `After that, copy the picture and press ${shortcutLabel('Ctrl V')} there again.` : `Click in the large field there and press ${shortcutLabel('Ctrl V')} to add your picture.`}</span><B h={28} icon={copied === 'picture' ? 'check' : 'copy'} onClick={() => void copyPicture()}>{copied === 'picture' ? 'Copied' : 'Copy the picture'}</B></li>}
     </ol>}
     <div className="acts"><B k="gho" h={32} onClick={() => setDone(null)}>Back</B><B data-first k="pri" h={32} onClick={finish}>Done</B></div>
   </Dialog>

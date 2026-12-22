@@ -4,6 +4,7 @@ import { shownName } from './shown'
 import { addProject } from './start'
 import { ask, cloning, sCloning, shell, useSignal } from './store'
 import type { Extras, Problem, Project } from './types'
+import { onWindows } from './startup-label'
 
 /// Adding a project: a folder you have, a clone, or a new one. Only loaded when it opens, because typing needs none of it.
 
@@ -38,12 +39,12 @@ export function repoProblem(u: string) {
   if (!bits.every((b) => part.test(b))) return 'Part of this address has signs a repository name can’t have.'
   return null
 }
-/// A folder name Windows accepts.
+/// A folder name Windows accepts. The other systems take more, but a project that goes to Windows then doesn’t.
 export function nameProblem(n: string) {
   const s = n.trim()
   if (!s) return 'Give the project a name first.'
   if (/[<>:"/\\|?*\u0000-\u001f]/.test(s)) return 'A folder name can’t have < > : " / \\ | ? or *.'
-  if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(s)) return `Windows keeps “${s}” for itself. Choose another name.`
+  if (onWindows() && /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(s)) return `Windows keeps “${s}” for itself. Choose another name.`
   if (/[. ]$/.test(s)) return 'A folder name can’t end with a dot or a space.'
   return null
 }

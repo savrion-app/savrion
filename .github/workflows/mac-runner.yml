@@ -1,0 +1,49 @@
+# Says which kind of Mac of GitHub has a machine free. A job can only ask for one kind, and then waits for hours or fails when none
+# comes. So mac-free.yml asks for each kind with a small job, and the ones that do the work take what answered. The first kind of the
+# list gets some minutes before another one is taken. No secrets: it only reads the jobs of its own run.
+# Those small jobs are in a file of their own, because who needs a called workflow waits for all of it, also for a kind that never comes.
+# A machine that is free now can be gone a minute later, so this makes waiting less likely and doesn't end it. A kind that never
+# answers can keep the run open, while the other jobs are done long before.
+name: Which Mac
+on:
+  workflow_call:
+    inputs:
+      labels:
+        description: The kinds, as JSON, the best one first
+        type: string
+        default: '["macos-26","macos-15"]'
+      fixed:
+        description: Take this one and ask nobody
+        type: string
+        default: ''
+      patience:
+        description: How many minutes only the first kind counts
+        type: string
+        default: '5'
+    outputs:
+      label:
+        value: ${{ jobs.choose.outputs.label }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  choose:
+    name: Choose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      label: ${{ steps.choose.outputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/mac
+      - id: choose
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELS: ${{ inputs.labels }}
+          FIXED: ${{ inputs.fixed }}
+          PATIENCE: ${{ inputs.patience }}
+        run: node packaging/mac/runner.mjs

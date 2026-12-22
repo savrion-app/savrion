@@ -5,6 +5,12 @@
 set -u
 here=${APPDIR:-$(dirname "$(readlink -f "$0")")}
 lib="$here/usr/lib/savrion"
+case ${1:-} in
+  --add-to-menu | --remove-from-menu)
+    if [ -z "${APPIMAGE:-}" ]; then echo 'Only the AppImage itself can do this.' >&2; exit 1; fi
+    if [ "$1" = --add-to-menu ]; then set --; else set -- --remove; fi
+    SAVRION_MENU_PROGRAM=$APPIMAGE SAVRION_MENU_ICON="$here/dev.savrion.png" exec sh "$lib/add-to-menu" "$@" ;;
+esac
 "$lib/savrion" "$@"
 status=$?
 engine="$lib/savrion-engine"

@@ -31,8 +31,8 @@ export default [
       if (process.platform === 'linux') { const wav = join(t.top, 'tone.wav'); writeFileSync(wav, makeWav(60)); sound = spawn('paplay', [`--device=${process.env.SAVRION_FAKE_MICROPHONE}`, wav], { stdio: 'inherit' }); sound.on('error', () => {}) }
       await t.until(`!!${t.find('.start textarea')}`, 'the start screen'); await pretend(t); await t.click(BUTTON, '', 20_000)
       await t.click('.dct-c .b', 'Start speaking'); await t.until(`!!document.querySelector('.dct-w')`, 'it listens', 20_000)
-      // The bars follow the sound.
-      await t.until(`[...document.querySelectorAll('.dct-w i')].some((i) => +i.style.scale.split(' ')[1] > 0.15)`, 'it hears something', 20_000); await sleep(6000)
+      // The bars follow the sound. A full one is written as `1`, not as `1 1`.
+      await t.until(`[...document.querySelectorAll('.dct-w i')].some((i) => +i.style.scale.split(' ').at(-1) > 0.15)`, 'it hears something', 20_000); await sleep(6000)
       await t.click('.dct .b', 'Stop'); await t.until(`/Pretend words of \\d+ seconds\\./.test(${t.find('.start textarea')}.value)`, 'the words in the box', 30_000)
       const n = +/of (\d+) seconds/.exec(await t.run(`${t.find('.start textarea')}.value`))[1]; assert.ok(n >= 4 && n <= 40, `${n} seconds came through`)
       assert.equal(t.events().length, 0, 'nothing is sent by itself'); await t.until(`!!document.querySelector(${JSON.stringify(BUTTON)}) && !document.querySelector('.dct')`, 'the microphone is closed')

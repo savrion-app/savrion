@@ -4,6 +4,7 @@ import { agentName, presetOf, Signal, useSignal } from '../store'
 import { useLayer, useUi } from '../ui'
 import { piece } from '../part'
 import { icons, type IconName, logos } from './icons'
+import { shortcutLabel } from '../command'
 export { Card, Over, Ring } from './more'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
@@ -48,7 +49,7 @@ type BProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {
 export const B = ({ icon, k = 'def', h = 28, keys, lab, after, off, className, children, style, ...p }: BProps) => (
   <button type="button" aria-label={lab} title={lab} aria-disabled={off || undefined} {...p} onClick={off ? undefined : p.onClick}
     className={cx('b', k, !children && 'only', !!icon && !!children && 'has', className)} style={h === 28 ? style : ({ '--h': h, ...style } as CSSProperties)}>
-    {icon && <Icon n={icon} z={children ? 14 : 16} />}{children}{keys && <>{' '}<span className="kbd">{keys}</span></>}{after}
+    {icon && <Icon n={icon} z={children ? 14 : 16} />}{children}{keys && <>{' '}<span className="kbd">{shortcutLabel(keys)}</span></>}{after}
   </button>
 )
 export const Pick = ({ lead, children, ...p }: { lead?: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) => (

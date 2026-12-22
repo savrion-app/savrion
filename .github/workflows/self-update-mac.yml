@@ -1,0 +1,87 @@
+# One Mac of self-update.yml.
+name: Self-update on a Mac
+on:
+  workflow_call:
+    inputs:
+      arch: { type: string, required: true }
+      triple: { type: string, required: true }
+      os: { type: string, required: true }
+      before: { type: string, required: true }
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST: 1.97.0
+  CARGO_INCREMENTAL: '0'
+  TAGS: ${{ inputs.before }}
+
+jobs:
+  mac:
+    name: The app
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 90
+    env:
+      ARCH: ${{ inputs.arch }}
+      TRIPLE: ${{ inputs.triple }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: The released versions, and a higher number for this one
+        run: |
+          sw_vers; uname -m
+          for tag in $TAGS; do
+            mkdir -p "released/$tag"
+            for name in "Savrion-macos-$ARCH.tar.gz" SHA256SUMS.txt; do
+              curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "released/$tag/$name" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$name"
+            done
+          done
+          # shellcheck disable=SC2086 # a list
+          node packaging/test-self-update.mjs number $TAGS
+      - name: Build and pack this version, as mac-build.yml does
+        run: |
+          # The same lowest macOS as the downloads.
+          MACOSX_DEPLOYMENT_TARGET=$(sed -n "s/^      MACOSX_DEPLOYMENT_TARGET: '\(.*\)'$/\1/p" .github/workflows/mac-build.yml)
+          test -n "$MACOSX_DEPLOYMENT_TARGET"; export MACOSX_DEPLOYMENT_TARGET
+          rustup toolchain install "$RUST" --profile minimal --target "$TRIPLE"
+          rustup default "$RUST"
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+          cargo build --release --locked -j 4 -p engine -p savrion --target "$TRIPLE"
+          node packaging/speech.mjs build --target "$TRIPLE"
+          work=$(mktemp -d "$RUNNER_TEMP/savrion.XXXXXXXX"); mkdir "$work/app" "$work/new"
+          node packaging/mac/bundle.mjs build --reviewed --applications --with "target/$TRIPLE/release" --out "$work/app/Savrion.app"
+          bash packaging/mac/package.sh "$work/app/Savrion.app" "$ARCH" "$work/new"
+          echo "NEW=$work/new" >> "$GITHUB_ENV"
+      - name: Each release updates itself to this version
+        timeout-minutes: 40
+        run: |
+          # Short, because a socket has a name of at most 104 letters there.
+          TMPDIR=$(mktemp -d /private/tmp/sav-tests.XXXXXXXX); export TMPDIR
+          clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -dynamiclib -framework WebKit -framework AppKit \
+            -o "$RUNNER_TEMP/drive.dylib" ui/test/window/mac-drive.m
+          failed=0
+          for tag in $TAGS; do
+            echo "::group::$tag"
+            E2E_OUT="$GITHUB_WORKSPACE/out/$tag" SAVRION_DRIVE_LIBRARY="$RUNNER_TEMP/drive.dylib" node packaging/test-self-update.mjs app \
+              "released/$tag/Savrion-macos-$ARCH.tar.gz" "$NEW/Savrion-macos-$ARCH.tar.gz" || { failed=1; echo "::error::$tag"; }
+            echo '::endgroup::'
+          done
+          exit "$failed"
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: self-update-mac-${{ inputs.arch }}-${{ github.run_attempt }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7

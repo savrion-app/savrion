@@ -1,0 +1,26 @@
+# Asks for one Mac of each kind and does nothing with it. mac-runner.yml looks which of them answers. Nothing may need this workflow.
+name: A free Mac
+on:
+  workflow_call:
+    inputs:
+      labels:
+        description: The kinds, as JSON. The same as in mac-runner.yml
+        type: string
+        default: '["macos-26","macos-15"]'
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    name: Free (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        label: ${{ fromJSON(inputs.labels) }}
+    runs-on: ${{ matrix.label }}
+    # One that gets no machine isn't a fault.
+    continue-on-error: true
+    timeout-minutes: 5
+    steps:
+      - run: sw_vers

@@ -31,7 +31,7 @@ export default [
     await t.click(`${sect} .dl.add button.num`)
     await t.until(`!!document.querySelector('.review .comment textarea')`, 'a box for the comment')
     await t.run(`document.querySelector('.review .comment textarea').focus()`)
-    await t.w.main.send('Input.insertText', { text: 'Keep it, and append src/cart.js please' }); await t.key('Enter')
+    await t.main.type('Keep it, and append src/cart.js please'); await t.key('Enter')
     await t.until(`!!document.querySelector('.tray')`, 'the comment waits to be sent')
     await t.click('.review .bar .b.pri', 'Send back')
     const sent = await t.wait(() => t.events().find((e) => e.task === id && e.type === 'message.user' && e.data.text.includes('Keep it, and append')), 'the comment reached the agent')

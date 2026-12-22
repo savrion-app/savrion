@@ -106,7 +106,7 @@ export async function answered(t, words, n) {
 /// Opens a file beside the chat, by its name.
 export async function open(t, name) {
   for (let i = 0; !(await t.run(`!!${t.find('.ft-f input')}`)); i++) {
-    if (i === 20) throw new Error('the files don\'t open')
+    if (i === 20) throw new Error(`the files don't open. The keys are ${await t.run(`document.hasFocus() ? 'here' : 'not in this page'`)}, at ${await t.run(`document.activeElement?.outerHTML.slice(0, 80)`)}`)
     if (await t.run(`!!${t.find('[data-tab=files]')}`)) await t.click('[data-tab=files]'); else await t.key('p', { ctrl: true })
     await sleep(300)
   }

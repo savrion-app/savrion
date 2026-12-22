@@ -12,6 +12,8 @@ import { chatOf, shell, world } from './store'
 import { branch, goItems } from './goopen'
 import { answerAt, canGoBack, editMe, goBack } from './goopen-chat'
 import { act, go, say, view } from './ui'
+import { shortcutLabel } from './command'
+import { onWindows } from './startup-label'
 
 /// The right click on everything that isn't a task or a project: text you selected, messages, code, links, files, changed lines
 /// and boxes to type in. Where nothing fits, nothing opens. What is closest to the pointer stands first.
@@ -35,7 +37,7 @@ async function paste(el: Box) {
       else if (pic) d.items.add(new File([await it.getType(pic)], `picture.${pic.slice(6)}`, { type: pic }))
     }
     if (el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }))) type(el, 'insertText', d.getData('text/plain'))
-  } catch { say('Press Ctrl V to paste here') }
+  } catch { say(`Press ${shortcutLabel('Ctrl V')} to paste here`) }
 }
 /// The wrong word around the pointer: the browser selects it, or else puts the cursor in it.
 function wordAt(el: Box): [number, number] {
@@ -131,6 +133,8 @@ export function RightClick() {
       const key = !e.clientX && !e.clientY, r = (e.target as Element).getBoundingClientRect()
       const open = (items: MenuItem[]) => setMenu(items.length ? { items, x: key ? r.left + 20 : e.clientX, y: key ? Math.min(r.bottom, r.top + 40) : e.clientY, n: ++n } : null)
       const box = (e.target as Element).closest<Box>(BOX)
+      // WebKit has a menu for this itself, with its spelling, and pasting from it needs no second yes. Two menus is one too many.
+      if (box && !box.readOnly && !onWindows()) { setMenu(null); return }
       if (!box || box.readOnly || !spells()) { e.preventDefault(); open(itemsFor(e)); return }
       // The browser hears of this one. It never shows a menu of its own, but it tells the window what it would put right, a few
       // milliseconds later. The menu waits for that, so that nothing moves under your pointer.

@@ -9,6 +9,7 @@ import { spots } from './spots'
 import { agentName, ask, useSignal } from './store'
 import type { Call, Computer, Problem, SpotKind } from './types'
 import { say } from './ui'
+import { onWindows } from './startup-label'
 
 /// Settings, Computers: the other computers where a task can run. `ssh` does the sign-in, with your own settings of it. Savrion
 /// never asks for a key or a password, and never says for you that a computer is the right one.
@@ -86,7 +87,7 @@ export function Computers() {
     <Block t="Your other computers" note="A task can run on another computer of yours, over ssh. You choose it under the box of a new task." act={list.ssh && !add && list.all.length > 0 && <B k="gho" h={28} icon="plus" onClick={() => setAdd(true)}>Add a computer</B>}>
       {list.all.map((c) => <Row key={c.id} c={c} />)}
       {add ? <Form kind="ssh" close={() => setAdd(false)} /> : !list.all.length && list.ssh && <div className="ln"><span className="ln-t"><b>None yet</b><span>You need a computer that you can reach with ssh from a terminal.</span></span><B h={30} icon="plus" onClick={() => setAdd(true)}>Add a computer</B></div>}
-      {!list.ssh && <p className="spot-s"><Mark s="warn" /><span>This computer has no ssh. In Windows you add it in Settings, under Optional features: OpenSSH Client. Then open this page again.</span></p>}
+      {!list.ssh && <p className="spot-s"><Mark s="warn" /><span>This computer has no ssh. {onWindows() ? 'In Windows you add it in Settings, under Optional features: OpenSSH Client.' : 'Install OpenSSH.'} Then open this page again.</span></p>}
     </Block>
     {list.linuxes.length > 0 && <Block t="Linux on this computer" note="From WSL 2. A task there uses the agents and the files of that Linux.">
       {list.linuxes.map((l) => <div key={l} className="ln"><Icon n="square-terminal" z={16} className="dim" /><span className="ln-t"><b>{l}</b></span><B k="gho" h={28} icon="plus" onClick={() => void addLinux(l)}>Add</B></div>)}</Block>}

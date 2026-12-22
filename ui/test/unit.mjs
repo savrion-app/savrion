@@ -1447,4 +1447,11 @@ test('a new task begins at the branch you picked, only in its own copy and only 
   } finally { world.projects.delete('b1'); world.projects.delete('b2'); setBegins('b1', null) }
 })
 
+test('every package of ours has the version of the app in Cargo.lock', async () => {
+  // A merge can leave one behind, and then nothing builds, but only minutes later and on every system.
+  const { readFileSync } = await import('node:fs'), read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replaceAll('\r', '')
+  const version = /^version = "([^"]+)"/m.exec(read('Cargo.toml'))[1], ours = read('Cargo.lock').split('\n\n').filter((p) => p.startsWith('[[package]]') && !/^source = /m.test(p))
+  assert.ok(ours.length > 5); assert.deepEqual(ours.filter((p) => !p.includes(`\nversion = "${version}"`)).map((p) => /^name = "(.*)"/m.exec(p)[1]), [], `not ${version}`)
+})
+
 test('the test server closes', () => vite.close())

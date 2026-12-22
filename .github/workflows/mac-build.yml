@@ -32,6 +32,20 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  free:
+    name: Ask for a Mac
+    if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')) && !vars.MAC_RUNNER
+    uses: ./.github/workflows/mac-free.yml
+  which:
+    name: Which Mac
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/mac-runner.yml
+    with:
+      fixed: ${{ vars.MAC_RUNNER || '' }}
+
   scripts:
     name: Check the shell scripts and the list maker
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')
@@ -54,12 +68,12 @@ jobs:
           shellcheck --shell=bash packaging/mac/package.sh
           dash -n packaging/mac/install.sh
       - name: Update list tests
-        run: node --test packaging/mac/test-manifest.mjs
+        run: node --test packaging/mac/test-manifest.mjs packaging/mac/test-runner.mjs
 
   mac:
     name: Build, sign ad-hoc and pack (${{ matrix.arch }})
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/next' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.SAVRION_BUILD_ON_TAG == 'true')
-    needs: scripts
+    needs: [scripts, which]
     strategy:
       fail-fast: false
       matrix:
@@ -69,13 +83,14 @@ jobs:
           # Built on the same Apple Silicon runner for Intel Macs. Not started here.
           - arch: x64
             triple: x86_64-apple-darwin
-    runs-on: macos-26
+    runs-on: ${{ needs.which.outputs.label }}
     timeout-minutes: 90
     env:
       ARCH: ${{ matrix.arch }}
       TRIPLE: ${{ matrix.triple }}
-      # The same lowest macOS for both. Rust's own default for Intel is older than Tauri 2 supports.
-      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      # The same lowest macOS for both: the first whose WebKit (Safari 16.4) reads the page, see build.target in ui/vite.config.ts.
+      # Never higher without a check in the updater: 0.1.1 puts a version in its place without asking which macOS it needs.
+      MACOSX_DEPLOYMENT_TARGET: '13.3'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,6 +133,8 @@ jobs:
           # The exact-content check runs before signing, which changes the programs.
           node packaging/mac/bundle.mjs check --reviewed --applications --with "target/$TRIPLE/release" --out "$app"
           plutil -lint "$app/Contents/Info.plist"
+          # What macOS is told is what was promised, also when a library in it wants a newer one.
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "$MACOSX_DEPLOYMENT_TARGET.0"
           for name in savrion savrion-engine savrion-dictation; do
             xcrun otool -L "$app/Contents/MacOS/$name"
           done

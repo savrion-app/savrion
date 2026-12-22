@@ -14,6 +14,7 @@ import type { CheckList, Id, Problem, Task, TermInfo } from './types'
 import { act, bigPanel, medium, say, scale, tabs, useUi } from './ui'
 import './term.css'
 import { direct } from './works'
+import { shortcutLabel } from './command'
 
 /// The Terminal part of the panel: your own terminals in the copy of this task, and a list of the commands the agent ran.
 /// A terminal runs as you, so it only opens when you ask for one. The agent can read it when you allow that, and never type in it.
@@ -117,7 +118,7 @@ export function Pane({ id, task, on, several, split, again, rename, own }: { id:
   useEffect(() => { if (s && own) s.x.focus() }, [s])
   /// A line that ends with Enter would run before you read it, so the last Enter stays away. Several lines run one after the other, so that asks first.
   const paste = (t: string) => { const text = t.replace(/(\r?\n)+$/, ''); if (!text) return; if (text.includes('\n') && !own) setQ({ paste: text }); else s!.x.paste(text) }
-  const fromClip = () => void navigator.clipboard.readText().then((t) => { s!.x.focus(); paste(t) }, () => { s!.x.focus(); say('Press Ctrl V to paste here') })
+  const fromClip = () => void navigator.clipboard.readText().then((t) => { s!.x.focus(); paste(t) }, () => { s!.x.focus(); say(`Press ${shortcutLabel('Ctrl V')} to paste here`) })
   const give = () => { const t = s!.x.getSelection(); if (!t.trim()) return; act.attach?.(t.replace(/\s+$/, ''), 'terminal.txt'); s!.x.clearSelection() }
   const done = () => { setQ(null); s?.x.focus() }
   const items = (): MenuItem[] => [

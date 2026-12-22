@@ -22,7 +22,16 @@ go(() => open('${at}/open')); go(() => f.submit()); go(() => { top.location = '$
 export default [
   ['a PDF beside the chat', async (t) => {
     const dir = await chat(t, { 'Tides.pdf': makePdf(12), 'next.pdf': makePdf(15) })
-    await open(t, 'Tides.pdf'); await shown(t); await sees(t, '12 pages', '.fp footer'); await drawn(t, '.fp .see-f', BARS, 'the first page')
+    await open(t, 'Tides.pdf')
+    try { await shown(t) } catch (e) {
+      // The frame has no console that a test can read, so it is asked what it got.
+      // Its script runs once more, because one that throws while it starts leaves nothing behind.
+      const again = (cross) => `new Promise((ok) => { let said = ''; addEventListener('securitypolicyviolation', (x) => { said ||= 'blocked by ' + x.violatedDirective + ' of ' + x.originalPolicy }); addEventListener('error', (x) => { said ||= x.message + ' at ' + x.lineno + ':' + x.colno }); const s = document.createElement('script'); if (${cross}) s.crossOrigin = 'anonymous'; s.onload = () => setTimeout(() => ok(said ? 'its script throws: ' + said : 'its script runs'), 200); s.onerror = () => setTimeout(() => ok('its script does not load, ' + (said || 'and no rule blocked it')), 200); s.src = 'frame.js?${cross}'; document.head.append(s); setTimeout(() => ok('its script says nothing'), 8000) })`
+      for (const what of [`document.readyState + ', ' + [...document.scripts].map((s) => s.src).join() + ', ' + document.styleSheets.length + ' styles'`, `location.href + ', origin ' + origin + ', worker ' + typeof Worker`, again(false), again(true), `fetch('frame.css').then((r) => 'it can fetch its parts: ' + r.status, (x) => 'it can not fetch its parts: ' + x.message)`, `(() => { try { const w = new Worker(URL.createObjectURL(new Blob(['postMessage(1)'], { type: 'text/javascript' }))); return new Promise((ok) => { w.onmessage = () => ok('a worker answers'); w.onerror = (x) => ok('a worker fails: ' + x.message); setTimeout(() => ok('a worker says nothing'), 3000) }) } catch (x) { return 'no worker: ' + x.message } })()`])
+        fact(`the frame of the PDF: ${await t.main.frame('/pdf/', what).catch((x) => x.message.split('\n')[0])}`)
+      throw e
+    }
+    await sees(t, '12 pages', '.fp footer'); await drawn(t, '.fp .see-f', BARS, 'the first page')
     // To another page, with the button and with a number.
     await t.click('.fp [aria-label="Next page"]'); await page(t, 2)
     await t.click('.fp .see-n input'); await t.run(`document.querySelector('.fp .see-n input').select()`); await t.main.type('6'); await t.key('Enter'); await page(t, 6); await drawn(t, '.fp .see-f', BARS, 'page 6')
