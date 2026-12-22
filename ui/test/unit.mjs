@@ -276,6 +276,22 @@ test('the store only tells the parts that changed', async () => {
   assert.equal(store.world.tasks.get(a.id).title, 'Newer name'); assert.equal(na, 1, 'two changes are drawn once'); assert.equal(nb, 0)
   await assert.rejects(store.ask({ cmd: 'task.stop', args: { task: 'nope' } }), (p) => p.kind === 'other' && p.text === 'This task is gone')
 })
+test('words for a chat that is not on the screen ask for no frame, and the saved list is left alone', async () => {
+  const t = [...store.world.tasks.values()].find((x) => x.state === 'working'), other = [...store.world.tasks.values()].find((x) => x.id !== t.id), c = store.chatOf(t); await c.load()
+  await new Promise((r) => setTimeout(r, 2500)) // The list that waits is written.
+  const raf = globalThis.requestAnimationFrame, say = (add) => store.receive({ t: 'changes', changes: [{ is: 'delta', task: t.id, chat: t.chat, id: 'quiet', kind: 'text', add }] })
+  let frames = 0, drawn = 0
+  document.hidden = false; globalThis.requestAnimationFrame = (f) => { frames++; return raf(f) }; keep.delete('world')
+  try {
+    say('One '); say('two '); assert.equal(frames, 0, 'nobody looks')
+    assert.ok(c.rows.list.some((r) => r.k === 'say' && r.text === 'One two '), 'it is there all the same')
+    const off = c.signal.sub(() => drawn++)
+    say('three'); assert.equal(frames, 1, 'now somebody does'); await new Promise((r) => setTimeout(r, 30)); assert.equal(drawn, 1); off()
+    await new Promise((r) => setTimeout(r, 2200)); assert.equal(keep.has('world'), false, 'words are not in the list for the next start')
+    store.receive({ t: 'changes', changes: [{ is: 'task', task: { ...other, title: 'Another name' } }] })
+    await new Promise((r) => setTimeout(r, 2200)); assert.ok(keep.get('world').includes('Another name'), 'a task is')
+  } finally { document.hidden = true; globalThis.requestAnimationFrame = raf }
+})
 test('a chat that is opened halfway shows the text so far', async () => {
   const t = [...store.world.tasks.values()].find((x) => x.state === 'working')
   store.receive({ t: 'changes', changes: [{ is: 'delta', task: t.id, chat: t.chat, id: 'zz', kind: 'text', add: 'Half a sen' }] })
