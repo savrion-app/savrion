@@ -104,6 +104,14 @@ await withEdge(async (p) => {
     const on = await above(false), off = await above(true), end = (r) => r.out.at(-1)[1] - r.out[0][1]; await p.run(() => { delete document.documentElement.dataset.motion })
     assert.ok(Math.abs(end(on) - end(off)) <= 1, `the line you read ends in the same place: ${end(on)} and ${end(off)} without motion`); console.log(`ok  folding above what you read: it moves ${end(on)} px, without motion ${end(off)}`)
   })
+  await part('waits', async () => {
+    await open(); await task('Upgrade to Vite'); const say = async (t) => { await p.run(() => document.querySelector('.dock .box textarea').focus()); await p.type(t); await p.key('Enter'); await until(p, `[...document.querySelectorAll('.me.waits')].some((x) => x.innerText.includes(${str(t)}))`, t) }
+    await say('first one that waits'); await wait(500); await say('second one that waits'); await wait(600); await shot('waits')
+    const cancel = `() => [...document.querySelectorAll('.me.waits')].find((x) => x.innerText.includes('second one')).querySelector('[aria-label=Cancel]').click()`
+    const r = await goes('a waiting message that is cancelled', cancel); assert.match(r.first, /row/); assert.ok(await p.run(() => document.querySelector('.chat-mid').innerText.includes('first one that waits')), 'the other one stays')
+    // Sent on: the same bubble, so nothing leaves.
+    await goes('a waiting message that is sent', `() => [...document.querySelectorAll('.me.waits')].find((x) => x.innerText.includes('first one')).querySelector('[aria-label="Interrupt and send"]').click()`, { none: true })
+  })
   await part('own root', async () => {
     // Windows with a root of their own.
     await p.size(1366, 820); await p.open('?full&still&resets=2&motion'); await there('.nav.task'); await wait(1600)

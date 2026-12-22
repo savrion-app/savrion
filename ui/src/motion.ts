@@ -225,6 +225,14 @@ function closed(el: HTMLElement, into: HTMLElement, next: Node | null) {
     return
   }
   if (el.matches('[data-line]')) return faded(el, into)
+  // A waiting message that is cancelled. One that is sent stays the same element, and rows that only scroll out of view aren't seen.
+  if (into.matches('.rows')) {
+    if (went > 3 || !one('.waits', el)) return
+    const v = into.closest('.scroll')!.getBoundingClientRect(), r = stay(el, into, next)
+    if (r.bottom < v.top || r.top > v.bottom) return el.remove()
+    el.removeAttribute('data-i')
+    return leave(el, into, { opacity: 0, transform: 'translateY(6px)' }, OUT.ms, OUT.easing, el.nextSibling)
+  }
   if (into.matches('.box, .box > .chips')) {
     if (el.matches('.chips, .qcs, .box-n')) { Object.assign(el.style, { position: 'absolute', left: 0, right: 0, bottom: '100%' }); return leave(el, into, { opacity: 0, transform: 'translateY(-4px)' }, OUT.ms, OUT.easing) }
     // Its neighbours close up while it fades.
@@ -386,7 +394,7 @@ function changed(records: MutationRecord[]) {
   const turned = new Set<Node>(), added: [Node, Element][] = []
   popped = went = 0; said = false
   for (const r of records) {
-    for (const n of r.removedNodes) if (el(n) && n.matches('[data-line]')) went++
+    for (const n of r.removedNodes) if (el(n) && n.matches('[data-line], .row')) went++
     for (const n of r.addedNodes) if (el(n) && n.matches('.toast:not(.leaving)')) said = true
   }
   // A new sun, such as on the first screen, is watched too.
