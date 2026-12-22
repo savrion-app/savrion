@@ -3187,8 +3187,7 @@ impl Worker {
         q.limit = limit;
         q.offline = self.waits_at_once(&q).then_some(true);
         if q.offline.is_some() {
-            // Newer than what the last look said. That counts for a while, and the message would go after all.
-            self.net.online = None;
+            self.net_is_gone();
         }
         self.prepare_masks()?;
         files::belongs(&self.e.data, &self.task.id, &q.files);
