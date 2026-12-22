@@ -7,6 +7,7 @@ import { agentNow, begin, BeginHost, solvePull } from './ghstart'
 import { canMerge, canWait, hubs, listOf, merge, person, type Row, sHub, shownProjects, taskOf, undoPull, unread, useFresh, wayName, wayOf } from './github'
 import { TitleBar } from './frame'
 import { ago, B, clock, count, cx, Icon, Mark, Menu, type MenuItem, Pm, Ring } from './kit/kit'
+import { useOnline } from './firstrun'
 import { copy } from './md'
 import { openSearch, ovOnly } from './nav'
 import { useGlide } from './overview'
@@ -154,10 +155,17 @@ export function Pulls() {
     {menu && <Menu className="at" label={`More for ${shownText(menu.r.p.title)}`} style={{ left: menu.x, top: menu.y }} items={pullItems(menu.r.g, menu.r.p)} close={() => setMenu(null)} />}
     <ConnectHost /><BeginHost /></div>
 }
+/// Nothing was ever read. Without internet it comes by itself; when only GitHub doesn't answer, you can ask again.
+function Unreached({ what, again }: { what: string; again: () => void }) {
+  const on = useOnline(), was = useRef(on)
+  useEffect(() => { if (on && !was.current) again(); was.current = on }, [on])
+  return on ? <Nothing icon={<GhIcon n="off" z={26} />} title="GitHub can’t be reached" text={`Your ${what} were never read here before. Your tasks go on.`}><B h={34} onClick={again}>Try now</B></Nothing>
+    : <Nothing icon={<Icon n="globe" z={26} />} title="You’re offline" text={`Your ${what} show here once you’re back.`} />
+}
 /// The page when there is nothing to show and something you can do about it.
 export function Gate({ gate, what, again }: { gate: NonNullable<ReturnType<typeof useGate>>; what: string; again: () => void }): ReactNode {
   if (gate === 'load') return <Loading />
   if (gate === 'missing' || gate === 'connect') return <Nothing icon={<GhLogo z={28} />} title={`Connect GitHub to see your ${what}`} text="Lists, checks and comments then stand here, next to your tasks. Nothing is posted without your click."><B k="pri" h={34} onClick={connect}>Connect GitHub</B></Nothing>
-  if (gate === 'offline') return <Nothing icon={<GhIcon n="off" z={26} />} title="No internet" text={`Savrion can’t reach GitHub, and your ${what} were never read here before. Your tasks go on.`}><B h={34} onClick={again}>Try now</B></Nothing>
+  if (gate === 'offline') return <Unreached what={what} again={again} />
   return <Nothing icon={<GhIcon n={what === 'issues' ? 'issue' : 'pull'} z={26} />} title={ovOnly.id ? 'This project isn’t on GitHub' : 'None of your projects is on GitHub'} text={`A project with a remote on github.com shows its ${what} here. Tasks and merging work without it.`} />
 }
