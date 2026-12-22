@@ -92,4 +92,5 @@ export const Toast = piece(() => import('./toasts').then((m) => m.Toast))
 /// What a screen reader hears (speak.tsx), also in a file of its own.
 export const Speak = piece(() => import('./speak').then((m) => m.Speak))
 
-export const keysOpen: { f?: (on: boolean | null) => void } = {}
+/// Opens the window with all shortcuts. Until its file is there this only remembers the press, and then it opens by itself.
+export const keysOpen: { f?: (on: boolean | null) => void; soon?: boolean } = { f: (on) => { keysOpen.soon = on ?? !keysOpen.soon } }
