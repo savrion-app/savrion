@@ -6135,8 +6135,10 @@ mod tests {
         let (mut w, _orders, says) = worker(tmp.path());
         let (e, chat) = (w.e.clone(), w.task.chat.clone());
         w.turn = true;
+        // The job is done when this test says so, not after a time that a slow computer can miss.
+        let (end, ended) = tokio::sync::oneshot::channel::<()>();
         w.job = Some(tokio::spawn(async {
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            let _ = ended.await;
             Done::Counted(None, Ok((vec![], String::new())))
         }));
         let (_calls, rx) = unbounded_channel();
@@ -6153,7 +6155,6 @@ mod tests {
         }))
         .unwrap();
         says.send(out(text("after the end"))).unwrap();
-        tokio::time::sleep(Duration::from_millis(500)).await;
         let saved = |e: &Engine| {
             let (events, _) = e.store.read(&chat, None, 100).unwrap();
             events
@@ -6164,13 +6165,24 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
+        let comes = async |n: usize| {
+            for _ in 0..400 {
+                if saved(&e).len() >= n {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            saved(&e)
+        };
+        assert_eq!(comes(1).await, ["first"]);
+        tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(
             saved(&e),
             ["first"],
             "the end of the turn waits, and what came after it too"
         );
-        tokio::time::sleep(Duration::from_secs(3)).await;
-        assert_eq!(saved(&e), ["first", "after the end"]);
+        end.send(()).unwrap();
+        assert_eq!(comes(2).await, ["first", "after the end"]);
     }
 
     /// Claude was ended before it saved anything, so it can't go on with its chat. A new one goes on from ours.

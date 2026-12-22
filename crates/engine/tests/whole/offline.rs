@@ -177,7 +177,13 @@ async fn a_crash_while_it_goes_never_sends_it_twice_and_never_loses_it() {
                 let go_on = Call::TaskContinue { task: task.clone() };
                 w.ask(go_on).await.unwrap();
             }
-            w.state(&task, TaskState::Ready).await;
+            // Killed between the start of its chat and the message, the pretend agent goes on in that chat. Then it answers
+            // without changing a file.
+            w.until("the agent is done with it", |w| {
+                let t = w.task(&task);
+                t.queue.is_empty() && matches!(t.state, TaskState::Ready | TaskState::Answered)
+            })
+            .await;
         } else {
             after += 1;
             sleep(Duration::from_millis(400)).await;
