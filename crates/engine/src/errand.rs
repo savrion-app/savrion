@@ -547,7 +547,7 @@ async fn ask(
         Ok(how)
     })
     .await?;
-    let mut s = agents::start(e.own.plays(a.agent), how).await?;
+    let mut s = agents::start(e.plays(a.agent), how).await?;
     let first = In::Send {
         id: time::new_id(),
         text: a.text,

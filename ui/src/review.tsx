@@ -332,7 +332,7 @@ function Open({ task, file }: { task: Task; file?: string }) {
           {small && <header className="review-top"><span className="drop"><button type="button" className="rtitle" aria-haspopup="menu" aria-expanded={list} data-opens={list ? 'on' : undefined} onClick={() => setList(!list)}><h2>{heading}</h2><Icon n="chevron-down" z={14} /></button>
             {list && <Menu className="see" label="Changed files" items={fileItems} close={() => setList(false)} />}</span><span className="gap" />{more}</header>}
           {small && sinceText}
-          {small && <div className="checks-s"><Checks task={task} />{goes && <Suspense fallback={null}><Runs task={task} /></Suspense>}{ai}</div>}
+          {small && <div className="checks-s"><Checks task={task} />{goes && <Suspense fallback={null}><Runs task={task} /></Suspense>}</div>}{small && ai && <div className="ai-s">{ai}</div>}
           <div className="review-d scroll bare" ref={box} tabIndex={-1} data-part="chat">
             <Over>{problem && <div className="empty"><p>{problem.text}</p></div>}
             {!files && !problem && <Ghost n={9} />}

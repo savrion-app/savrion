@@ -38,7 +38,7 @@ await withEdge(async (p) => {
   await press(`${card('notion')} .pl-open`); await says('.pl-det', /Its sign-in goes too/); await named('.pl-end .b', 'Remove'); await until(p, `!document.querySelector('${card('notion')}')`, 'it is gone')
   console.log('ok a service is added, signed in for both and removed')
 
-  for (const w of [900, 480]) { await p.size(w, 800); await open('signwait'); await named(`${card('sentry')} .b`, 'Connect'); await says(card('sentry'), /auth\.sentry/); await wait(200)
+  for (const w of [900, 480]) { await p.size(1440, 900); await open('signwait'); await p.size(w, 800); await wait(300); await named(`${card('sentry')} .b`, 'Connect'); await says(card('sentry'), /auth\.sentry/); await wait(200)
     assert.ok(await p.run(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.pl-screen')].every((e) => e.scrollWidth <= e.clientWidth)), `nothing sideways at ${w}`); await snap(`waiting-${w}`) }
   assert.deepEqual(p.errors, [])
 })

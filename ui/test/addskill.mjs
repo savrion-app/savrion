@@ -10,12 +10,12 @@ const shots = process.argv[2]
 if (shots) mkdirSync(shots, { recursive: true })
 await withEdge(async (p) => {
   const text = (s) => p.run((s) => document.querySelector(s)?.innerText ?? '', s), row = (k) => `.pl-screen [data-key="${k}"]`, card = (id) => `[data-offer="${id}"]`
-  const press = (s) => p.run((s) => { const b = document.querySelector(s); if (!b) throw Error(`no ${s}`); b.click() }, s)
+  const press = async (s) => { await until(p, `document.querySelector('${s}')`, s); await p.run((s) => { const b = document.querySelector(s); if (!b) throw Error(`no ${s}`); b.click() }, s) }
   const named = (s, t) => p.run((s, t) => { const b = [...document.querySelectorAll(s)].find((b) => b.innerText.trim().startsWith(t)); if (!b) throw Error(`no ${t}`); b.click() }, s, t)
   const says = (s, re) => until(p, `(${re}).test(document.querySelector('${s}')?.innerText ?? '')`, `${s} says ${re}`)
   const there = (s) => until(p, `document.querySelector('${s}')`, s), gone = (s) => until(p, `!document.querySelector('${s}')`, `no ${s}`)
   const snap = async (name) => { if (!shots) return; for (const scheme of ['dark', 'light']) { await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); await wait(250); const { data } = await p.cdp('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(shots, `${name}-${scheme}.png`), Buffer.from(data, 'base64')) } }
-  const open = async (q) => { await p.open(`?full&still&${q}`); await there('.side-plugins'); await press('.side-plugins'); await there('.pl-disc') }
+  const open = async (q) => { await p.open(`?full&still&${q}`); await there('.side-plugins'); await press('.side-plugins'); await there('.pl-disc [data-offer] .b') }
   const link = async (t) => { await press('.pl-addb'); await there('#pl-text'); await p.run(() => document.querySelector('#pl-text').focus()); await p.type(t); await named('.pl-add .b', 'Look at it') }
   await p.size(1440, 900)
 

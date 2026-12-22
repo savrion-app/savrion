@@ -107,7 +107,8 @@ estimates: Array<Estimate>,
 key?: AgentKey | null, 
 /**
  * This version is older than any that Savrion was tried with: the program's own command to update it. Savrion never
- * updates it by itself, only when the user clicks (`agent.update`). With `found` false: there is one, but so old that Savrion can't start it.
+ * updates it by itself, only when the user clicks (`agent.update`). With `found` false: there is one, but so old that
+ * Savrion can't start it.
  */
 old?: string | null, 
 /**
@@ -1824,6 +1825,19 @@ until?: string | null,
  */
 limit?: string | null, };
 
+/**
+ * One that comes with Savrion. No agent has it until the user adds it.
+ */
+export type ReadySkill = { 
+/**
+ * Also the name of its folder, and what you type after `/`.
+ */
+id: string, title: string, about: string, 
+/**
+ * `code`, `writing` and so on, as in the catalogue.
+ */
+group: string, recommended?: number | null, };
+
 export type Reply = { "is": "done" } | { "is": "project", project: Project, } | { "is": "task", task: Task, } | { "is": "events", events: Array<Event>, 
 /**
  * There are older ones. 
@@ -1952,19 +1966,6 @@ line: number | null, weight: FindingWeight, text: string, };
 export type ReviewKind = "comment" | "approved" | "changes_asked" | "dismissed";
 
 export type Risk = "low" | "some" | "high";
-
-/**
- * One that comes with Savrion. No agent has it until the user adds it.
- */
-export type ReadySkill = { 
-/**
- * Also the name of its folder, and what you type after `/`.
- */
-id: string, title: string, about: string, 
-/**
- * `code`, `writing` and so on, as in the catalogue.
- */
-group: string, recommended?: number | null, };
 
 /**
  * One comment, or a review.
@@ -2148,6 +2149,12 @@ export type SkillChoice = { name: string, from: SkillFrom, };
 export type SkillFrom = { "is": "ready", id: string, } | { "is": "listed", id: string, } | { "is": "link", text: string, } | { "is": "folder", path: string, } | { "is": "changed", id: string, };
 
 /**
+ * What an agent said it knows in a project, the last time it started there. Names and words come from files of the
+ * project or of the user: show them as text.
+ */
+export type SkillList = { project: string, agent: AgentKind, skills: Array<Skill>, };
+
+/**
  * One skill, with everything that an agent would get of it. Nothing of it ran.
  */
 export type SkillLook = { name: string, about: string, 
@@ -2216,12 +2223,6 @@ commands: Array<PlugCommand>, notes: Array<string>,
  * Why it can't be added.
  */
 no: string | null, };
-
-/**
- * What an agent said it knows in a project, the last time it started there. Names and words come from files of the
- * project or of the user: show them as text.
- */
-export type SkillList = { project: string, agent: AgentKind, skills: Array<Skill>, };
 
 /**
  * A clash of this task with the code it has to go into.

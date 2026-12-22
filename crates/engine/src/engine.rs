@@ -1038,10 +1038,6 @@ impl Engine {
         // Dropping the message still sends a reply.
     }
 
-    pub(crate) fn has_worker(&self, task: &Id) -> bool {
-        lock(&self.workers).contains_key(task)
-    }
-
     /// The worker of a task ends by itself when it has nothing left to do. Only while nobody can send it anything, and
     /// only when no other call waits for it. True: it's gone, and the next call starts a new one.
     pub(crate) fn worker_ends(

@@ -249,8 +249,8 @@ async fn show(e: &Engine, look: bool) -> protocol::Computers {
         all.iter()
             .any(|c| c.kind == SpotKind::Wsl && c.address == *name)
     };
-    // A test never asks the real WSL.
-    let linuxes = if e.fake {
+    // It starts a program, so only for the page that shows them. A test never asks the real WSL.
+    let linuxes = if e.fake || !look {
         vec![]
     } else {
         there::linuxes(None).await
