@@ -178,7 +178,7 @@ try {
   /// Clicks, and waits until another window runs in the place of this one.
   const goes = async (measure = false) => {
     mode = 'good'; const s = await check(); assert.equal(s.ready?.version, VERSION, str(s)); assert.deepEqual(s.ready.news, NEWS)
-    const was = ids('savrion'); let looks = null; assert.equal(was.length, 1, 'one window')
+    const was = ids('savrion'), engines = ids('savrion-engine'); let looks = null; assert.equal(was.length, 1, 'one window')
     // What `open` starts on a Mac can get its surroundings from there too.
     const set = mac ? Object.entries(env()).filter(([k]) => /^(SAVRION|GIT)_/.test(k)) : []; for (const [k, v] of set) run('launchctl', 'setenv', k, v)
     try {
@@ -188,7 +188,7 @@ try {
       // Not a part of the test: a screen that can't be read doesn't make an update wrong.
       if (looks) { setTimeout(looks.stop, 60_000).unref(); say(await looks.done) }
       const kept = () => { try { return JSON.parse(readFileSync(join(data, 'update/state.json'), 'utf8')) } catch { return {} } }
-      return { now, kept, wait: (f, what) => until(() => f(kept()), what, 60_000) }
+      return { now, engines, kept, wait: (f, what) => until(() => f(kept()), what, 60_000) }
     } finally { looks?.stop(); for (const [k] of set) run('launchctl', 'unsetenv', k) }
   }
 
@@ -205,8 +205,11 @@ try {
   }
 
   await step(`${OLD} becomes ${VERSION} after a click, and opens again by itself`, async () => {
-    const { now, wait } = await goes(true); assert.ok(isNew(), 'all programs are the new ones')
-    await wait((k) => k.done?.version === VERSION && !k.tried, 'the new one says that it came'); await sleep(8000); assert.deepEqual(ids('savrion'), [now], 'it stays open'); await look('4 opened by itself')
+    const { now, engines, wait } = await goes(true); assert.ok(isNew(), 'all programs are the new ones')
+    await wait((k) => k.done?.version === VERSION && !k.tried, 'the new one says that it came'); await sleep(8000); assert.deepEqual(ids('savrion'), [now], 'it stays open')
+    // The engine works on without a window, so one of the old version could stay. Savrion opens itself without `--fake`, and so the agents of this test are gone then.
+    const work = ids('savrion-engine').map((pid) => ({ pid, how: run('ps', '-o', 'args=', '-p', String(pid)).trim() })); say(`The engine after the update: ${work.map((x) => `${engines.includes(x.pid) ? 'the OLD one' : 'a new one'}${/ --fake/.test(x.how) ? ', of the test' : ''}`).join(' and ') || 'none'}`)
+    assert.equal(work.length, 1, 'one engine works'); assert.ok(!engines.includes(work[0].pid), 'and it is the one of the new version'); await look('4 opened by itself')
   })
   await step('nothing is left over, and the new one is whole', async () => {
     if (kind !== 'deb') assert.deepEqual(readdirSync(apps), [basename(target)])
