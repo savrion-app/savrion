@@ -405,6 +405,7 @@ Tests use a simulated `gh` and local repositories. Live device sign-in, lists, c
 - Deleting, renaming and pushing a branch, and a stash, aren't there. A new branch starts where your folder is now; you can't pick another place for it.
 - A choice of where the next task begins isn't kept when Savrion closes. An automation and a task from GitHub can't choose.
 - Two branches can't be opened because Git reads their names as something else: `-` and `@`. Savrion says so. A commit from the folder (`desk/commit.rs`) still asks for the short name of the branch, so with a tag of the same name it can see `heads/<name>`.
+- A name with é that two branches spell in two ways is one file on a Mac. Git is asked about it, so nothing should get lost, but it hasn't run on a Mac.
 - When the power goes while another branch opens, some files can be of the new branch and some of the old one, as with Git itself. What wasn't committed is untouched.
 
 ## Going back in a chat, and branches

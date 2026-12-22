@@ -1000,12 +1000,20 @@ pub(crate) fn taken(top: &Path, files: &[Entry]) -> HashSet<String> {
     taken
 }
 
+/// The first folder on the way to this file that is a link. What is behind it is somewhere else, even outside the project.
+pub(crate) fn link_before<'p>(top: &Path, path: &'p str) -> Option<&'p str> {
+    let link = |folder: &&str| fs::symlink_metadata(top.join(folder)).is_ok_and(|m| m.is_symlink());
+    path.match_indices('/').map(|(i, _)| &path[..i]).find(link)
+}
+
 pub(crate) fn not_open(top: &Path, files: &[Entry]) -> Result<(), Problem> {
     let held = |e: &&Entry| {
         let look = || {
             if sys::is_held(&top.join(&e.path)) { Err(io::ErrorKind::ResourceBusy.into()) } else { Ok(()) }
         };
-        e.state != 'A' && patient(look).is_err()
+        // Nobody has a link itself open, only what it leads to.
+        let link = fs::symlink_metadata(top.join(&e.path)).is_ok_and(|m| m.is_symlink());
+        e.state != 'A' && !link && patient(look).is_err()
     };
     let held: Vec<String> = files.iter().filter(held).map(|e| e.path.clone()).collect();
     if held.is_empty() { Ok(()) } else { Err(open_elsewhere(held, "another program doesn't share it")) }
@@ -1023,11 +1031,12 @@ pub(crate) fn same_names(tree: &Tree, merged: &str, files: &[Entry]) -> Result<(
     if twice.is_empty() { Ok(()) } else { Err(conflict(twice)) }
 }
 
-/// Once Git took away a file it also takes away its folder, if nothing else is in there.
+/// Once Git took away a file it also takes away its folder, if nothing else is in there. Never a link to a folder, which on
+/// Windows goes the same way.
 pub(crate) fn remove_empty(top: &Path, file: &str) {
     let mut folder = file;
     while let Some((up, _)) = folder.rsplit_once('/') {
-        if fs::remove_dir(top.join(up)).is_err() {
+        if link_before(top, folder).is_some() || fs::remove_dir(top.join(up)).is_err() {
             return;
         }
         folder = up;
