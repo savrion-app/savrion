@@ -216,6 +216,7 @@ jobs:
           grep -F 'test mac_profile::tests::an_unknown_or_older_version_cannot_silently_share_the_default_store ... ok' "$RUNNER_TEMP/mac-tests.log"
           grep -F 'test mac_profile::tests::detached_windows_and_restarts_share_only_their_own_profile ... ok' "$RUNNER_TEMP/mac-tests.log"
           cargo build --release --locked -j 4 -p engine -p savrion
+          node packaging/speech.mjs build
       - name: Compile the hidden WebKit check and run offline fixtures
         timeout-minutes: 20
         env:
@@ -756,7 +757,7 @@ jobs:
           node packaging/mac/bundle.mjs build --reviewed --with target/release --out "$app"
           node packaging/mac/bundle.mjs check --reviewed --with target/release --out "$app"
           plutil -lint "$app/Contents/Info.plist"
-          for name in savrion savrion-engine; do
+          for name in savrion savrion-engine savrion-dictation; do
             bin="$app/Contents/MacOS/$name"
             test -x "$bin"
             xcrun lipo "$bin" -verify_arch "$(uname -m)"

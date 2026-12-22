@@ -1,19 +1,21 @@
-// Builds interface, engine and window, and makes the installer for Windows: target/packaging/Savrion-<version>-setup.exe
+// Builds interface, engine, window and the program for speech, and makes the installer for Windows: target/packaging/Savrion-<version>-setup.exe
 // node packaging/build.mjs
-//   --with <folder>    uses the savrion.exe and savrion-engine.exe from there and builds nothing
+//   --with <folder>    uses savrion.exe, savrion-engine.exe and savrion-dictation.exe from there and builds nothing
 //   --try <folder>     an installer for tests: no registry, no start menu, and that folder in place of the user's chats
 //   --version <1.2.3>  with --try: another version than the one in Cargo.toml
-//   --sign <command>   signs both programs, the uninstaller and the installer: this command gets the file at its end
+//   --sign <command>   signs the three programs, the uninstaller and the installer: this command gets the file at its end
 // SOURCE_DATE_EPOCH (seconds) gives every file in the installer that time, so two builds of one commit can match byte for byte.
-// Needs Rust, Node, and NSIS: set MAKENSIS, or have the copy that Tauri keeps. It downloads nothing but packages of the lock files.
+// Needs Rust, Node, CMake (Visual Studio has it), and NSIS: set MAKENSIS, or have the copy that Tauri keeps. It downloads nothing but packages of the lock files.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { buildPrivacy } from './build-privacy.mjs'
+import { answers, cmake, speechArgs, speechEnv } from './speech.mjs'
 
 const LIMIT = 40e6
+const PROGRAMS = ['savrion.exe', 'savrion-engine.exe', 'savrion-dictation.exe']
 const root = join(import.meta.dirname, '..'), out = join(root, 'target/packaging'), app = join(out, process.argv.includes('--try') ? 'app-try' : 'app')
 const given = (name) => { const i = process.argv.indexOf(name); return i > 0 ? resolve(process.argv[i + 1]) : undefined }
 const stop = (why) => { console.error(`\nStopped: ${why}`); process.exit(1) }
@@ -38,6 +40,7 @@ const checkPaths = (name, bytes) => {
   if (problem) stop(name + ' ' + problem + '. Rebuild with the packaging script.')
 }
 if (!from) {
+  const tool = cmake() ?? stop('CMake is missing. It comes with the C++ tools of Visual Studio, or set CMAKE to cmake.exe.')
   // One line, because npm on Windows only starts through cmd. Nothing in it comes from outside.
   const npm = (what, line) => run(what, process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `npm --prefix ui ${line}`])
   if (process.env.CI || !existsSync(join(root, 'ui/node_modules'))) npm('Packages of the interface', 'ci --no-audit --no-fund')
@@ -51,26 +54,30 @@ if (!from) {
     '-Clink-arg=/Brepro',
   ]
   run('Engine and window', 'cargo', ['build', '--release', '--locked', '-j', '4', '-p', 'engine', '-p', 'savrion'], { CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') })
+  run('Speech', 'cargo', speechArgs(), { CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f'), ...speechEnv(), CMAKE: tool })
   from = join(target, 'release')
 }
 
 rmSync(app, { recursive: true, force: true })
 mkdirSync(app, { recursive: true })
-for (const name of ['savrion.exe', 'savrion-engine.exe']) {
+for (const name of PROGRAMS) {
   const file = join(from, name)
   if (!existsSync(file)) stop(`${name} doesn't exist in the build folder.`)
   const bytes = readFileSync(file), has = (text) => bytes.includes(text) || bytes.includes(Buffer.from(text, 'utf16le'))
   // What only a test installs may come from a quick build.
   if (process.argv.includes('--try')) { copyFileSync(file, join(app, name)); continue }
-  if (has('VCRUNTIME140.dll')) stop(`${name} needs Visual C++ files that not every computer has.`)
+  if (['VCRUNTIME140.dll', 'VCRUNTIME140_1.dll', 'MSVCP140.dll', 'VCOMP140.DLL'].some((dll) => has(dll))) stop(`${name} needs Visual C++ files that not every computer has.`)
   checkPaths(name, bytes)
   copyFileSync(file, join(app, name))
+}
+if (!process.argv.includes('--try')) {
+  try { await answers(join(app, 'savrion-dictation.exe')) } catch (e) { stop(`savrion-dictation.exe doesn't work: ${e.message}.`) }
 }
 // Signing changes a file, so this comes before anything that looks at it: first the programs, then the uninstaller while setup is
 // made, then setup itself. docs/RELEASE.md says how to get a certificate.
 const i = process.argv.indexOf('--sign'), signer = i > 0 ? process.argv[i + 1] : null
 const signed = (file) => { if (signer) { const r = spawnSync(`${signer} "${file}"`, { shell: true, stdio: 'inherit', windowsHide: true }); if (r.status !== 0) stop(`${basename(file)} couldn't be signed.`) } }
-for (const name of ['savrion.exe', 'savrion-engine.exe']) {
+for (const name of PROGRAMS) {
   signed(join(app, name))
   if (signer && !process.argv.includes('--try')) checkPaths(name, readFileSync(join(app, name)))
 }

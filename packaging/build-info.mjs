@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { cmake } from './speech.mjs'
 
 const root = join(import.meta.dirname, '..')
 const output = (program, args) => {
@@ -25,6 +26,8 @@ const kits = /KitsRoot10\s+REG_SZ\s+(.+)/.exec(output('reg', ['query', 'HKLM\\SO
 const sdk = kits && existsSync(join(kits, 'Lib')) ? newest(readdirSync(join(kits, 'Lib'))) : 'unknown'
 const makensis = [process.env.MAKENSIS, join(process.env.LOCALAPPDATA ?? '', 'tauri/NSIS/makensis.exe'), 'C:/Program Files (x86)/NSIS/makensis.exe'].find((f) => f && existsSync(f))
 
+const cmakeTool = cmake()
+
 const lines = [
   ['commit', output('git', ['rev-parse', 'HEAD'])],
   ['SOURCE_DATE_EPOCH', process.env.SOURCE_DATE_EPOCH ?? 'not set'],
@@ -36,6 +39,7 @@ const lines = [
   ['cargo', output('cargo', ['-V'])],
   ['visual c++ tools', vc],
   ['windows sdk', sdk],
+  ['cmake', cmakeTool ? output(cmakeTool, ['--version']).split(/\r?\n/)[0].replace('cmake version ', '') : 'not found'],
   ['makensis', makensis ? output(makensis, ['-VERSION']) : 'not found'],
   ['Cargo.lock sha256', hash('Cargo.lock')],
   ['ui/package-lock.json sha256', hash('ui/package-lock.json')],

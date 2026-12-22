@@ -21,7 +21,7 @@ function tar(entries, magic = 'ustar\0') {
   }
   return Buffer.concat([...parts, Buffer.alloc(1024)])
 }
-const whole = [['Savrion/'], ['Savrion/savrion', 'window'], ['Savrion/savrion-engine', 'engine'], ['Savrion/LICENSE.txt', 'x'.repeat(700)]]
+const whole = [['Savrion/'], ['Savrion/savrion', 'window'], ['Savrion/savrion-engine', 'engine'], ['Savrion/savrion-dictation', 'speech'], ['Savrion/LICENSE.txt', 'x'.repeat(700)]]
 const bytes = gzipSync(tar(whole))
 const good = { archive: `out/${FILE}`, bytes, cargoToml, news: '- Faster\n\n* Linux build\n' }
 
@@ -46,6 +46,7 @@ test('refuses a wrong name, a plain file, a missing program or files outside Sav
   assert.throws(() => manifest({ ...good, archive: 'Savrion-macos-x64.tar.gz' }), /Expected Savrion-linux-x64/)
   assert.throws(() => manifest({ ...good, bytes: Buffer.from('plain') }), /not gzip/)
   assert.throws(() => manifest({ ...good, bytes: gzipSync(tar(whole.slice(0, 2))) }), /no Savrion\/savrion-engine/)
+  assert.throws(() => manifest({ ...good, bytes: gzipSync(tar(whole.slice(0, 3))) }), /no Savrion\/savrion-dictation/)
   assert.throws(() => manifest({ ...good, bytes: gzipSync(tar([...whole, ['evil', 'x']])) }), /belongs in Savrion/)
 })
 

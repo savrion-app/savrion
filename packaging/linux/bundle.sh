@@ -36,6 +36,7 @@ expected='LICENSE.txt
 THIRD_PARTY.md
 dev.savrion.desktop
 savrion
+savrion-dictation
 savrion-engine
 savrion.png
 third-party.txt'
@@ -43,7 +44,7 @@ third-party.txt'
 for name in $expected; do
   if [ -L "$src/$name" ] || [ ! -f "$src/$name" ]; then stop "$name is not a plain file"; fi
 done
-programs=(savrion savrion-engine)
+programs=(savrion savrion-engine savrion-dictation)
 texts=(LICENSE.txt THIRD_PARTY.md third-party.txt)
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -121,7 +122,10 @@ desktop-file-validate "$app/dev.savrion.desktop"
 stamp "$app"
 # mksquashfs takes its times from SOURCE_DATE_EPOCH, and refuses time options beside it.
 mksquashfs "$app" "$work/image.squashfs" -root-owned -noappend -comp zstd -quiet -no-progress
-unsquashfs -l "$work/image.squashfs" | grep -qx 'squashfs-root/usr/lib/savrion/savrion-engine'
+unsquashfs -l "$work/image.squashfs" > "$work/inside"
+for name in "${programs[@]}"; do
+  grep -qx "squashfs-root/usr/lib/savrion/$name" "$work/inside" || stop "The AppImage has no $name"
+done
 image=$out/Savrion-linux-x64.AppImage
 cat "$runtime" "$work/image.squashfs" > "$image"
 chmod 755 "$image"

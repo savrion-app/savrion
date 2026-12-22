@@ -3,6 +3,7 @@ import argparse
 import binascii
 import filecmp
 import hashlib
+import itertools
 import json
 from pathlib import Path
 import re
@@ -96,14 +97,19 @@ def check_ui(root, reviewed):
         raise ValueError('UI lock file and inventory disagree')
 
 
+# What goes into the package, and the workspace members it comes from.
+PROGRAMS = ('savrion', 'savrion-engine', 'savrion-dictation')
+MEMBERS = ['dictation', 'engine', 'savrion']
+
+
 def dependencies(graph, reviewed):
     nodes = {n['id']: n for n in graph['resolve']['nodes']}
     packages = {p['id']: p for p in graph['packages']}
-    todo = [i for i in graph['workspace_members'] if packages[i]['name'] in ('savrion', 'engine')]
-    if sorted(packages[i]['name'] for i in todo) != ['engine', 'savrion']:
-        raise ValueError('Expected desktop and engine metadata')
+    todo = [i for i in graph['workspace_members'] if packages[i]['name'] in MEMBERS]
+    if sorted(packages[i]['name'] for i in todo) != MEMBERS:
+        raise ValueError('Expected desktop, engine and speech metadata')
     seen = set()
-    linux = False
+    linux = speech = False
     while todo:
         i = todo.pop()
         if i in seen:
@@ -121,11 +127,14 @@ def dependencies(graph, reviewed):
         if not license_id or p['license'] != license_id:
             raise ValueError(f'Unreviewed Rust dependency: {name} {version}')
         linux |= name == 'webkit2gtk'
+        speech |= name == 'transcribe-cpp-sys'
         if name in ('webview2-com', 'objc2-web-kit'):
             raise ValueError('Use Linux target metadata')
         yield name, version, license_id, Path(p['manifest_path']).parent
     if not linux:
         raise ValueError('No WebKitGTK dependency in Linux build metadata')
+    if not speech:
+        raise ValueError('No recogniser in the metadata. Use --features dictation/speech')
 
 
 # Exact entries already reviewed in ../licences.mjs for crates missing their text.
@@ -165,6 +174,14 @@ def linux_texts(packaging, label):
     return result
 
 
+# Folders in a package with the licence of what it brings along, and credits that only its source files have.
+INSIDE = {
+    'zstd-sys': ('zstd',),
+    'transcribe-cpp-sys': ('ggml', 'src/third_party/miniz', 'src/third_party/silero_vad'),
+}
+ALSO = {'temml': 'temml.txt', '@xterm/xterm': 'xterm.txt', 'transcribe-cpp-sys': 'transcribe-cpp.txt'}
+
+
 def notices(root, graph, reviewed):
     packaging = root / 'packaging'
     check_ui(root, reviewed['Interface'])
@@ -179,16 +196,20 @@ def notices(root, graph, reviewed):
                 text(packaging / 'notices.txt')]
     for name, version, license_id, folder in sorted(entries):
         label = f'{name} {version} {license_id}'
-        folders = [folder, folder / 'zstd'] if name == 'zstd-sys' else [folder]
-        files = [p for d in folders for p in sorted(d.iterdir())
-                 if re.match('^(?:un)?licen[cs]e|^copying|^copyright|^notice', p.name, re.I) and not p.is_dir()]
+        folders = [folder, *(folder / inside for inside in INSIDE.get(name, ()))]
+        found = [[p for p in sorted(d.iterdir())
+                  if re.match('^(?:un)?licen[cs]e|^copying|^copyright|^notice', p.name, re.I) and not p.is_dir()]
+                 for d in folders]
+        if not all(found[1:]):
+            raise ValueError(f'Missing licence text inside {label}')
+        files = [p for some in found for p in some]
         if not files and label in FALLBACK:
             files.append(packaging / 'attribution' / (FALLBACK[label] + '.txt'))
         extra = [] if files else linux_texts(packaging, label)
         if not files and not extra:
             raise ValueError(f'Missing licence text for {label}')
-        if name in ('temml', '@xterm/xterm'):
-            files.append(packaging / 'attribution' / ('temml.txt' if name == 'temml' else 'xterm.txt'))
+        if name in ALSO:
+            files.append(packaging / 'attribution' / ALSO[name])
         source = (f'https://www.npmjs.com/package/{name}/v/{version}' if (name, version) in reviewed['Interface']
                   else f'https://crates.io/crates/{name}/{version}')
         sections.extend([label, 'Source: ' + source, *(text(p) for p in files), *extra])
@@ -220,11 +241,12 @@ def package(root, binaries, metadata, destination):
     path = out.as_posix()
     if re.search(r'[\x00-\x1f\x7f"\\`$%=]', path):
         raise ValueError('Choose a simpler folder name for the desktop entry')
-    programs = [binaries / name for name in ('savrion', 'savrion-engine')]
+    programs = [binaries / name for name in PROGRAMS]
     for program in programs:
         check_program(program)
-    if filecmp.cmp(*programs, shallow=False):
-        raise ValueError('The desktop and engine executables are identical')
+    for one, other in itertools.combinations(programs, 2):
+        if filecmp.cmp(one, other, shallow=False):
+            raise ValueError(f'{one.name} and {other.name} are identical')
     icon = regular(root / 'apps/desktop/icons/icon.png').read_bytes()
     if not valid_icon(icon):
         raise ValueError('Expected the complete 256 pixel RGBA Savrion PNG')

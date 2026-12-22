@@ -286,7 +286,9 @@ Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
 - Saved prompts belong to the local window profile. Sharing across projects or devices is limited.
 
 ## Speaking a message
-- `savrion-dictation` isn't in the installers yet, so the microphone isn't there in an installed Savrion. It has to go wherever the packaging names `savrion-engine`: `packaging/build.mjs`, `setup.nsi`, `linux/`, `mac/`, the release workflows and `update/mend.rs`. The Mac bundle also needs `NSMicrophoneUsageDescription`, and the C++ needs its source paths taken out for `build-privacy.mjs`.
+- `savrion-dictation` is in every installer, but only the Windows one was built, on one computer (22 December 2026): 4.6 MB, and it makes the installer 1.4 MB larger. The builds for Mac and Linux, the signature on a Mac, and an install, update and uninstall with the third program haven't run yet. The workflows do that, all but the start of the Intel program on a Mac.
+- On a Mac nobody has seen yet whether the system asks for the microphone, and whether it asks again after an update: the app has no Apple certificate, so each version is a new app to macOS.
+- Going back to a version from before speech leaves `savrion-dictation.exe` in the program folder. The old uninstaller doesn't know it.
 - To check in a real window: WebView2 asks for the microphone at every press, also after a restart (`SavesInProfile` is false), and pressing it in a second window closes the microphone of the first: the sign of Windows in the taskbar goes.
 - Not yet run with a real model, a real voice or a real microphone on any system. The numbers for speed and mistakes are those of the makers.
 - A download that broke off starts again from the beginning.

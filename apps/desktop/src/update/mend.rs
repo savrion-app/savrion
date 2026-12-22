@@ -6,12 +6,15 @@ use std::fs;
 use std::path::Path;
 
 const MAIN: &str = "savrion.exe";
-const OTHERS: [&str; 4] = [
+const OTHERS: [&str; 5] = [
     "savrion-engine.exe",
     "uninstall.exe",
     "LICENSE.txt",
     "third-party.txt",
+    SPEECH,
 ];
+/// Savrion works without it, only the microphone is gone. So it isn't asked for in what is whole.
+const SPEECH: &str = "savrion-dictation.exe";
 
 fn linked(info: &fs::Metadata) -> bool {
     #[cfg(windows)]
@@ -32,7 +35,10 @@ fn intact(program: &Path) -> bool {
         fs::symlink_metadata(program.join(".savrion-old")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound
     ) && OTHERS.into_iter().chain([MAIN]).all(|name| {
-        fs::symlink_metadata(program.join(name)).is_ok_and(|i| i.is_file() && !linked(&i))
+        match fs::symlink_metadata(program.join(name)) {
+            Ok(i) => i.is_file() && !linked(&i),
+            Err(e) => name == SPEECH && e.kind() == std::io::ErrorKind::NotFound,
+        }
     })
 }
 
@@ -129,6 +135,9 @@ mod tests {
         fs::write(&new, "mine").unwrap();
         assert!(mend(top).is_err());
         installed(top);
+        mend(top).unwrap();
+        // The program for speech can be gone, and Savrion still starts.
+        fs::remove_file(top.join(SPEECH)).unwrap();
         mend(top).unwrap();
         assert_eq!(fs::read_to_string(&new).unwrap(), "mine");
         fs::remove_file(&new).unwrap();
@@ -290,10 +299,11 @@ mod tests {
     fn wherever_setup_was_cut_off_all_files_are_of_one_version() {
         let order: Vec<&str> = OTHERS.iter().copied().chain([MAIN]).collect();
         // `unpacked` new files are there, `kept` old ones have their second name, `moved` are in place.
-        let cuts = (0..=5)
+        let all = order.len();
+        let cuts = (0..=all)
             .map(|n| (n, 0, 0))
-            .chain((0..=5).map(|n| (5, n, 0)))
-            .chain((0..=5).map(|n| (5, 5, n)));
+            .chain((0..=all).map(|n| (all, n, 0)))
+            .chain((0..=all).map(|n| (all, all, n)));
         for (unpacked, kept, moved) in cuts {
             let dir = tempfile::tempdir().unwrap();
             let (d, new, old) = (
@@ -317,7 +327,7 @@ mod tests {
                 }
             }
             mend(d).unwrap();
-            let want = if moved == 5 { "new" } else { "old" };
+            let want = if moved == all { "new" } else { "old" };
             for name in &order {
                 assert_eq!(
                     fs::read_to_string(d.join(name)).unwrap(),

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 const targets = { arm64: 'aarch64-apple-darwin', x86_64: 'x86_64-apple-darwin' }
 function metadata(target, root) {
   return JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--frozen',
-    '--filter-platform', target], { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28 }))
+    '--features', 'dictation/speech', '--filter-platform', target], { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28 }))
 }
 
 function text(path) {
@@ -39,6 +39,13 @@ const fallback = new Map([
   ['type1-encoding-parser 0.1.1 MIT', 'pdf-parsers'],
   ['selectors 0.41.0 MPL-2.0', 'MPL-2.0'],
 ])
+
+// Folders in a package with the licence of what it brings along, and credits that only its source files have.
+export const nested = new Map([
+  ['zstd-sys', ['zstd']],
+  ['transcribe-cpp-sys', ['ggml', 'src/third_party/miniz', 'src/third_party/silero_vad']],
+])
+export const credits = new Map([['temml', 'temml'], ['@xterm/xterm', 'xterm'], ['transcribe-cpp-sys', 'transcribe-cpp']])
 
 // The locked archives omit the workspace LICENSE.md. The original manifest
 // of each package matches the Git blob at its .cargo_vcs_info.json revision.
@@ -82,7 +89,7 @@ function collect(graph, add) {
   const packages = new Map(graph.packages.map(p => [p.id, p]))
   const nodes = new Map(graph.resolve.nodes.map(n => [n.id, n]))
   const local = new Set(graph.workspace_members)
-  const todo = ['engine','savrion'].map(name => graph.workspace_members.find(id => packages.get(id)?.name === name))
+  const todo = ['engine','savrion','dictation'].map(name => graph.workspace_members.find(id => packages.get(id)?.name === name))
   const seen = new Set(), found = new Set()
   while (todo.length) {
     const id = todo.pop()
@@ -100,6 +107,7 @@ function collect(graph, add) {
   }
   if (!found.has('objc2-web-kit') || found.has('webkit2gtk') || found.has('webview2-com'))
     throw Error('Expected a Mac dependency graph.')
+  if (!found.has('transcribe-cpp-sys')) throw Error('Expected the recogniser in the dependency graph.')
 }
 
 export function macNotices(root, architectures, readGraph = metadata) {
@@ -140,15 +148,18 @@ export function macNotices(root, architectures, readGraph = metadata) {
       .filter(f => f.isFile() && /^(?:unlicen[cs]e|licen[cs]e|copying|copyright|notice)(?:$|[-_.])/i.test(f.name))
       .map(f => f.name).sort().map(file => text(join(dir, file)))
     const files = docs(folder)
-    if (kind === 'Rust' && name === 'zstd-sys') files.push(...docs(join(folder, 'zstd')))
+    if (kind === 'Rust') for (const inside of nested.get(name) ?? []) {
+      const more = docs(join(folder, inside))
+      if (!more.length) missing.push(label + ' (' + inside + ')')
+      files.push(...more)
+    }
     if (!files.length && kind === 'Rust' && fallback.has(label)) files.push(supplied(fallback.get(label)))
     if (!files.length && kind === 'Rust' && objc2.has(label)) {
       apple ??= objc2Texts(root, label)
       files.push('MIT terms and Apple SDK note below. https://github.com/madsmtm/objc2/blob/' + objc2.get(label) + '/LICENSE.md')
     }
     if (!files.length) missing.push(label)
-    if (kind === 'Interface' && ['temml','@xterm/xterm'].includes(name))
-      files.push(supplied(name === 'temml' ? 'temml' : 'xterm'))
+    if (credits.has(name)) files.push(supplied(credits.get(name)))
     sections.push(label, 'Source: ' + url, ...files)
   }
   if (apple) sections.push(...apple)
