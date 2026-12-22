@@ -19,6 +19,7 @@ mod mac_node;
 mod page;
 mod picture;
 mod plugs;
+mod plugsign;
 pub mod pty;
 #[cfg(all(test, windows))]
 mod real_tests;
@@ -251,7 +252,8 @@ pub use job::{git_guard, is_ours, running};
 pub use kept::{Kept, PATIENCE, Paused, Run, Serves, addresses, cannot, listens, start_again};
 pub use key::use_key;
 pub use picture::Picture;
-pub use plugs::{Plugs, Runs, Server, line, off, run_own, try_servers};
+pub use plugs::{Plugs, Runs, Server, line, off, own_says, run_own, try_servers};
+pub use plugsign::{SignEnd, plug_sign_in, plug_sign_out};
 pub use signin::{Waits, sign_in};
 pub use step::{POWERSHELL, is_device};
 pub use too_long::or_too_long;

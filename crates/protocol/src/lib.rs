@@ -48,6 +48,8 @@ pub use setup::*;
 
 mod plugins;
 pub use plugins::*;
+mod skills;
+pub use skills::*;
 
 mod prompt;
 pub use prompt::*;
@@ -1000,6 +1002,13 @@ pub enum Call {
     #[serde(rename = "plugins.switch")] PluginsSwitch { id: String, project: Option<Id>, on: Option<bool> },
     /// Only on the user's click: starts these servers for a moment, through their agent, to see if they work.
     #[serde(rename = "plugins.check")] PluginsCheck { ids: Vec<String>, project: Option<Id> },
+    /// Signs an agent in to an online server, in the user's own browser. The agent keeps the sign-in; Savrion never has it.
+    /// `Change::PlugSignIn` brings the page to open, and the reply is `Plugins` when it's over.
+    #[serde(rename = "plugins.signin")] PluginsSignIn { id: String, agent: AgentKind, project: Option<Id> },
+    /// Stops the sign-in that waits now.
+    #[serde(rename = "plugins.signin.stop")] PluginsSignInStop {},
+    /// The agent forgets its sign-in at this server.
+    #[serde(rename = "plugins.signout")] PluginsSignOut { id: String, agent: AgentKind, project: Option<Id> },
     /// What an address, a command or a piece of settings would add. Nothing runs. The reply is `PluginPlan`.
     #[serde(rename = "plugins.look")] PluginsLook { text: String, name: Option<String> },
     /// Only after the user read the plan and said yes. `runs` is that of the plan: an error when it would be something else
@@ -1009,6 +1018,12 @@ pub enum Call {
     #[serde(rename = "plugins.remove")] PluginsRemove { id: String, project: Option<Id> },
     /// Brings back what `plugins.remove` took out last.
     #[serde(rename = "plugins.back")] PluginsBack { id: String, project: Option<Id> },
+    /// What would be added, before anything is. A link is read with https and only from the place it names. Nothing of it runs, and
+    /// no agent gets anything. The reply is `SkillPlan`.
+    #[serde(rename = "skills.look")] SkillsLook { from: SkillFrom },
+    /// Only after the user saw the plan with this `stamp`, or pressed Add on one of our own. `skills`: the names that were chosen.
+    /// `project`: only on in there. `plugins.remove` and `plugins.back` work for it too. The reply is `Plugins`.
+    #[serde(rename = "skills.add")] SkillsAdd { stamp: String, skills: Vec<String>, agents: Vec<AgentKind>, project: Option<Id> },
     /// What this project brings along: from its files only, nothing starts. The reply is `Brought`.
     #[serde(rename = "brought.read")] BroughtRead { project: Id },
     /// The user's answer, for these ids: yes or no. Refused when something in the project changed since `stamp`.
@@ -1101,6 +1116,7 @@ pub enum Reply {
     Plugins { page: PlugPage },
     Brings { brought: Brought },
     PluginPlan { plan: PlugPlan },
+    SkillPlan { plan: SkillPlan },
     /// How many chats and projects are new in the list.
     Brought { chats: u32, projects: u32 },
     /// `fresh`: every chat was looked through. Otherwise that still goes on: ask once more a little later.
@@ -1183,6 +1199,8 @@ pub enum Change {
     /// A sign-in of an agent that waits. `url`: its page, for when the browser didn't open. `code`: it can also take a code
     /// from that page. `wrong`: the last code wasn't right.
     #[serde(rename = "agent_signin")] AgentSignIn { agent: AgentKind, #[serde(default)] #[ts(as = "Option<Id>", optional)] account: Id, url: Option<String>, code: bool, wrong: bool },
+    /// The page of a sign-in at an online server. Only the window that asked for it opens it.
+    #[serde(rename = "plug_signin")] PlugSignIn { id: String, agent: AgentKind, url: String },
 }
 #[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
 pub enum DeltaKind { Text, Thinking, Output }

@@ -411,14 +411,24 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Checked in the demo in headless Edge (test/models-shots.mjs, test/settings-click.mjs, test/model-pages.mjs), not yet in the real window with real agents and real project files.
 
 ## Plugins: skills, tool servers and plugins of the agents
-- Live authentication with tool servers has not been tested. Connection status depends on what the agent reports.
-- Only tool servers can be added. A skill or a plugin from a link isn't built.
-- The page of one shows its version, who made it, where it comes from, what a plugin brings by name and the tools of a server only in the demo (`ui/src/demo-plugmore.ts`). The engine doesn't read them yet: it would need the `version`, `author` and parts of `plugin.json`, the names and descriptions of the skills and commands in a plugin, and the tool list from a server's `tools/list` when it is checked. Until then the real app leaves those rows out.
+- Signing in to an online server from Savrion was tried on 22 December 2026 with Claude Code 2.1.206 and Codex 0.144.4 on a pretend service on this computer: yes, no and out again, without an account or a message to a model. `crates/agents/tests/plug_sign_in.rs` does the same and is for a GitHub machine. No real service was tried, and the services were only read about.
+- Claude Code doesn't say when a sign-in ended with no. Savrion notices that from the words "no active" in an answer. When Claude says it another way, a no is only noticed after five minutes.
+- Each agent keeps its own sign-in, so with both you sign in twice. Another account of an agent has its own too: signing in from Savrion counts for the usual account. One that comes with a project can't be signed in to from here.
+- A sign-in that the service ends itself is only noticed when an agent uses it or with Check now.
+- Adding skills and plugins was written on 22 December 2026 with tests that use temporary folders and a pretend GitHub. Not tried yet: a real skill in a real Claude Code or Codex, `claude plugin install` and `codex plugin add` against current versions, and what `codex plugin list --available --json` says exactly.
+- Whether a skill of somebody else changed since the yes is looked at when an agent starts. Claude Code reads its skills again by itself while it runs, so a change in the middle of a chat counts until the next start, and outside Savrion always.
+- From a plugin at a link only its skills are taken, not its tool servers, hooks, subagents or commands. The window says so. A skill with hooks isn't added at all.
+- A skill at a link has to be public. GitHub answers about 60 questions an hour of one computer without a sign-in; one look takes two, and the files don't count. A branch with a `/` in its name isn't found.
+- A plugin of a collection is installed by the agent in its newest version, so only a skill has the fixed version of the catalogue. The licence of something at a link is told from its first lines, and can be wrong.
+- The numbers in `catalogue/skills.json` are those of the day in the file. skills.sh counts installs through its own command, and some makers seem to raise theirs; those were left out by hand.
+- Another account of an agent doesn't get what is added here, unless it shares the skills of the usual one.
+- The page of one shows its version, who made it, where it comes from, what a plugin brings by name and the tools of a server only in the demo (`ui/src/demo-plugmore.ts`). For what was added here the engine gives version, maker, licence and source. For the rest it doesn't read them yet: it would need the `version`, `author` and parts of `plugin.json`, the names and descriptions of the skills and commands in a plugin, and the tool list from a server's `tools/list` when it is checked. Until then the real app leaves those rows out.
 - The commands under "To remove it" (`claude plugin uninstall`, `claude mcp remove`, `codex mcp remove`) weren't run against current versions of the agents.
-- There is no catalogue to browse. The Find more part of the screen (Fits this project, Popular) exists only in the demo, with example data; the engine would need a source for it, see the README of the design.
+- The services in `catalogue/services.json` were read by hand on the pages of their makers. Nothing looks yet whether an address changed. Not in it, although people ask for them: Google Drive, Gmail and Calendar, Slack, Asana, HubSpot, Zoom and Xero (they need an app or key of your own at that service), Microsoft 365 (an admin has to set it up), Canva (its address isn't in its guide), PayPal (the address in its guide doesn't answer), Spotify, Discord, WhatsApp and Reddit (nothing official for a person's own account).
+- GitHub needs a token in an environment variable, because it has no sign-in in the browser for other programs.
 - A skill or a server that both agents have has one switch for both. A switch for one agent needs `agent` in `plugins.switch`.
 - Logos are only there for about 65 known services, matched by name or address. A logo of the server itself (its favicon) isn't fetched.
-- Signing in to a server is for the user: the row shows the command to type.
+- A server that comes with a project still shows the command to type for its sign-in.
 - A value that a server needs has to be an environment variable of Windows. Savrion can't keep keys for servers yet.
 - Skills that come with the agents themselves aren't in the list. Connectors of the Claude account are only known after a chat.
 - OpenCode and other agents through ACP aren't in the list, and don't get what is added here.

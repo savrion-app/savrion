@@ -960,10 +960,15 @@ impl Engine {
             PluginsRead { .. }
             | PluginsSwitch { .. }
             | PluginsCheck { .. }
+            | PluginsSignIn { .. }
+            | PluginsSignInStop {}
+            | PluginsSignOut { .. }
             | PluginsLook { .. }
             | PluginsAdd { .. }
             | PluginsRemove { .. }
             | PluginsBack { .. }
+            | SkillsLook { .. }
+            | SkillsAdd { .. }
             | BroughtRead { .. }
             | BroughtAnswer { .. } => crate::plugins::call(self, call, to),
             TaskBranch { task, upto } => {

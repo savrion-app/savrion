@@ -3372,7 +3372,7 @@ fn model(m: &Value) -> Option<Model> {
 
 #[path = "codex_servers.rs"]
 mod servers;
-pub(crate) use servers::try_servers;
+pub(crate) use servers::{sign_in_to, try_servers};
 
 #[path = "codex_helpers.rs"]
 mod helpers;

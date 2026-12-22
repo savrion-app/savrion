@@ -31,8 +31,15 @@ pub enum PlugState {
     SignIn { how: String },
     Failed { why: String },
 }
-/// What was heard the last time: in a chat, or because the user pressed Check.
-pub struct PlugSeen { pub state: PlugState, pub at: Time }
+/// What Savrion knows of the sign-in of an agent at an online server. The sign-in itself is kept by the agent.
+#[derive(Copy, Eq)] #[serde(rename_all = "snake_case")]
+pub enum PlugSign { /** Signed in from here. */ In, /** It worked before, and now it asks for a sign-in. */ Expired, /** The last try ended with no. */ Refused }
+
+/// What was heard the last time: in a chat, or because the user pressed Check or signed in.
+pub struct PlugSeen {
+    pub state: PlugState, pub at: Time,
+    #[serde(default)] #[ts(optional = nullable)] pub sign: Option<PlugSign>,
+}
 
 /// One agent that has it.
 pub struct PlugOf {
@@ -89,7 +96,13 @@ pub struct Plug {
 
 /// A file that couldn't be read. Nothing of it is in the list.
 pub struct PlugTrouble { pub agent: AgentKind, pub file: String, pub why: String }
-pub struct PlugPage { pub plugs: Vec<Plug>, pub trouble: Vec<PlugTrouble> }
+pub struct PlugPage {
+    pub plugs: Vec<Plug>, pub trouble: Vec<PlugTrouble>,
+    /// Skills that come with Savrion, also when they were added.
+    pub ready: Vec<ReadySkill>,
+    /// What was added here of skills and plugins.
+    pub skills: Vec<SkillAdded>,
+}
 
 pub struct PlugName { pub name: String, /** This computer has a variable with this name. */ pub there: bool }
 /// Adding it with the agent's own command. `no`: why that doesn't work, and then the command is for the user.

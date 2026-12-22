@@ -66,20 +66,18 @@
 .pl-teach { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200rem), 1fr)); gap: 10px; width: 100%; max-width: 820rem; margin: 26px 0 var(--sp-6); text-align: left }
 .pl-teach > div { padding: var(--sp-4); border-radius: var(--rd-3); background: var(--r) } .pl-teach b { display: block; margin-top: var(--sp-3); font-weight: var(--fw-2) } .pl-teach p { margin: var(--sp-1) 0 0; font-size: var(--fs-1); line-height: 19rem; color: var(--s) }
 .pl-ti { flex: none; width: 34rem; height: 34rem; display: grid; place-items: center; border-radius: var(--rd-2); color: var(--t); background: linear-gradient(140deg, color-mix(in srgb, var(--on-1) 30%, var(--f)), var(--f)) }
-.pl-try { max-width: 560rem; margin: 14px 0 0; font-size: var(--fs-1); line-height: 20rem; color: var(--d); text-wrap: balance } .pl-try button { display: inline-flex; align-items: center; min-height: 24px; vertical-align: middle; font: var(--fw-1) var(--fs-1)/var(--lh-1) var(--mono); color: var(--t); padding: 1px 6px; border-radius: var(--rd-1); background: var(--r); overflow-wrap: anywhere } .pl-try button:hover { background: var(--f) }
 .pl-none { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); padding: var(--sp-10) var(--sp-2); text-align: center; animation: fade var(--dur-2) } .pl-none b { margin-top: 10px; font-size: var(--fs-4); overflow-wrap: anywhere; max-width: 100% } .pl-none p { margin: 0 0 var(--sp-3); max-width: 460rem; color: var(--s); text-wrap: balance }
 .pl-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: inherit; gap: var(--sp-2) }
 .pl-none .pl-acts { justify-content: center }
 .pl-wait { display: grid; gap: 10px; margin-top: 60px } .pl-wait i { height: 48rem; border-radius: var(--rd-2); background: linear-gradient(90deg, var(--r), var(--h), var(--r)); background-size: 200% 100%; animation: pl-shine 1.4s linear infinite; animation-delay: calc(var(--i) * 90ms); opacity: calc(1 - var(--i) * .17) }
 @keyframes pl-shine { to { background-position: -200% 0 } }
 
-/* Find more: an example for now */
+/* Find more: findmore.css has the rest */
 .pl-disc { margin-top: var(--sp-10); padding-top: var(--sp-1) } .pl-dh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 10px } .pl-dh h2 { font-size: var(--fs-4); font-weight: var(--fw-2) } .pl-dh p { flex: 1 1 100%; margin: 0; font-size: var(--fs-1); color: var(--d) }
-.pl-demo { padding: 1px var(--sp-2); border-radius: var(--rd-round); font-size: var(--fs-1); font-weight: var(--fw-2); color: #fff; background: linear-gradient(90deg, var(--on-0), var(--on-1)) }
 .pl-disc h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; overflow-wrap: anywhere; margin: var(--sp-5) 0 6px; font-size: var(--fs-3); font-weight: var(--fw-2) } .pl-disc h3 small { font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d) }
 .pl-offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360rem), 1fr)); gap: 2px var(--sp-4) }
 .pl-offer { display: grid; grid-template-columns: 36rem minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); margin: 0 -8px; padding: 9px var(--sp-2); border-radius: var(--rd-2); transition: background-color var(--dur-1) } .pl-offer:hover { background: var(--h) } [data-theme=light] .pl-offer:hover { background: var(--r) }
-.pl-offer .pl-n b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); white-space: normal; overflow-wrap: anywhere } .pl-offer .pl-n b small { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d); min-width: 0 } .pl-offer .pl-n > small { color: var(--s) } .pl-offer .pl-why { display: flex; align-items: center; gap: 5px; color: var(--d) } .pl-why > span { min-width: 0; overflow: hidden; text-overflow: ellipsis } .pl-why > .i { flex: none }
+.pl-offer .pl-n b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); white-space: normal; overflow-wrap: anywhere } .pl-offer .pl-n b small { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-1); font-weight: var(--fw-1); color: var(--d); min-width: 0 } .pl-offer .pl-n > small { color: var(--s) }
 .pl-yours { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; font-size: var(--fs-1); color: var(--s) } .pl-yours .i { color: var(--grn) }
 
 /* One of them: the same calm as Settings. A header with the one thing to do, then groups of rows split by hairlines. */
@@ -152,7 +150,6 @@
 .pi-none { background: var(--r); color: var(--s) }
 .pi-own, .pi.brand, .pi.brand.ink, [data-theme=light] .pi.brand, [data-theme=light] .pi.brand.ink { background: var(--r) }
 .pl-ti, .pl-teach > div { background: var(--r) } .pl-orb { background: var(--f); color: var(--s); animation: none }
-.pl-demo { padding: 0; background: none; color: var(--d); font-weight: var(--fw-1) }
 .pl-dh h2 { font-size: var(--fs-4); line-height: var(--lh-4); font-weight: 600 } .pl-disc h3 { font-size: var(--fs-2); color: var(--d) } .pl-empty h2, .pl-none b { font-size: var(--fs-3) }
 /* Find more reads like the lists above: one column, hairlines, a quiet + */
 .pl-in .pl-offers { grid-template-columns: minmax(0, 1fr); gap: 0 } .pl-in .pl-offer { position: relative }
@@ -160,3 +157,10 @@
 /* The chosen ground is a piece of its own, so that it glides from tab to tab (motion.ts). */
 .pl-tabs { isolation: isolate } .pl-tabs [aria-selected=true], [data-theme=light] .pl-tabs [aria-selected=true] { background: none }
 .pl-tabs [aria-selected=true]::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: color-mix(in srgb, var(--t) 12%, transparent); transform-origin: 0 0 } [data-theme=light] .pl-tabs [aria-selected=true]::before { background: var(--p) }
+
+/* Adding one from the catalogue, and signing in */
+.pl-facts { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; color: var(--s) } .pl-facts li { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: var(--sp-3); overflow-wrap: anywhere } .pl-facts li > :first-child { margin-top: 2rem; color: var(--d) }
+.pl-only { display: inline-flex; align-items: center; gap: 6px }
+.pl-from { display: grid; gap: 2px; min-width: 0 } .pl-from code { color: var(--s) } .pl-from small { color: var(--d); font-size: var(--fs-1); line-height: var(--lh-1) }
+.pl-host { font-weight: var(--fw-2); color: var(--t); overflow-wrap: anywhere }
+.pl-prob .pl-host { font-size: inherit; line-height: inherit }
