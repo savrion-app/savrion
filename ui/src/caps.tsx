@@ -46,7 +46,7 @@ function Edit({ was, close }: { was: Cap | null; close: () => void }) {
 function Row({ c, edit }: { c: Cap; edit: () => void }) {
   const most = c.amount + c.more, used = c.used ?? null, each = c.per === 'task' && c.unit !== 'percent', name = nameOf(c)
   const remove = async () => { if (await tell({ cmd: 'cap.remove', args: { id: c.id } })) say('The limit is gone', { undo: () => void tell({ cmd: 'cap.set', args: { cap: { ...c, id: '', used: null, more: 0 } } }) }) }
-  return <div className={`cap${used !== null && used >= most ? ' full' : ''}`} data-cap={c.id}>{c.agent ? <AgentLogo a={c.agent} z={20} /> : <Icon n="layers" z={16} className="dim" />}<span><b>{name}</b></span>
+  return <div className={`cap${used !== null && used >= most ? ' full' : ''}`} data-cap={c.id}>{c.agent ? <AgentLogo a={c.agent} z={20} /> : <Icon n="layers" z={16} />}<span><b>{name}</b></span>
     <span className="cap-u">{used === null ? each ? 'Counts for each task by itself' : 'Not known yet' : <>{amount(c.unit, used).replace(' tokens', '')} used{c.more > 0 && `, you added ${amount(c.unit, c.more)}`}<i style={{ '--at': `${Math.min(100, (used / most) * 100)}%` } as object} /></>}</span>
     <span className="cap-x"><B k="gho" icon="pencil" lab={`Change: ${name}`} onClick={edit} /><B k="gho" icon="trash" lab={`Remove: ${name}`} onClick={() => void remove()} /></span></div>
 }

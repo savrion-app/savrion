@@ -135,7 +135,7 @@ function Head({ l, tab, it }: { l: Line & { k: 'head' }; tab: boolean; it: Do })
   const { p, folded } = l, name = p ? shownText(p.name) : 'Chats'
   let n = 0; if (folded) for (const t of world.tasks.values()) if (groupOf(t) === l.key && !t.deleted && needsYou(t)) n++
   return <h2 onContextMenu={p ? (e) => it.project(p, e) : undefined}>
-    <button type="button" className="side-p" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!folded} title={p ? shownName(p.folder) : 'Without a folder'} onClick={() => fold(l.key)}><Icon n={!p ? 'message-square' : folded ? 'folder' : 'folder-open'} className="lead" /><span dir="auto">{name}</span><Icon n="chevron-right" z={12} className="tw" /></button>
+    <button type="button" className="side-p" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!folded} title={p ? shownName(p.folder) : 'Without a folder'} onClick={() => fold(l.key)}><Icon n={!p ? 'message-square' : folded ? 'folder' : 'folder-open'} z={18} className="lead" /><span dir="auto">{name}</span><Icon n="chevron-right" z={12} className="tw" /></button>
     <B k="gho" h={26} tabIndex={-1} icon="plus" lab={p ? `New task in ${name}` : 'New chat without a folder'} onClick={() => go({ at: 'new', project: p?.id ?? '' })} />{p && <B k="gho" h={26} tabIndex={-1} icon="ellipsis" lab={`More for ${name}`} aria-haspopup="menu" onClick={(e) => it.project(p, e)} />}
     {n > 0 && <small aria-label={n === 1 ? '1 needs you' : `${n} need you`}><Mark s="ask" z={13} />{n > 99 ? '99+' : n}</small>}</h2>
 }
@@ -227,7 +227,7 @@ function List({ it, cur, setCur }: { it: Do; cur: string; setCur: (key: string) 
       case 'older': return <button type="button" className="nav quiet older" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!l.folded} title={l.folded ? `${count(l.n, 'more task')} of this project, from before` : 'Show only the newest'} onClick={() => older(l.key, l.folded)}><Icon n="chevron-right" className="tw" /><span>Older</span><small>{l.n.toLocaleString('en')}</small></button>
       case 'less': return <button type="button" className="nav quiet older less" data-key={l.key} tabIndex={tab ? 0 : -1} title="Fold the older tasks again" onClick={() => { older(OLDER + l.of, false); focus(OLDER + l.of) }}><Icon n="chevron-right" className="tw" /><span>Show only the newest</span></button>
       case 'pins': return <h2><span className="side-p"><span>Pinned</span></span></h2>
-      case 'later': return <button type="button" className="nav quiet" data-key={l.key} tabIndex={tab ? 0 : -1} aria-haspopup="dialog" title="Put away, or in the archive" onClick={() => laterBox.open([])}><Icon n="clock" /><span>Later</span><small>{l.n}</small></button>
+      case 'later': return <button type="button" className="nav quiet" data-key={l.key} tabIndex={tab ? 0 : -1} aria-haspopup="dialog" title="Put away, or in the archive" onClick={() => laterBox.open([])}><Icon n="clock" z={18} /><span>Later</span><small>{l.n}</small></button>
       case 'none': return <p className="none"><span>No tasks yet</span><B k="gho" h={24} icon="plus" tabIndex={-1} onClick={() => go({ at: 'new', project: l.key.slice(4) })}>New task</B></p>
       case 'fold': return <button type="button" className="nav quiet" data-key={l.key} tabIndex={tab ? 0 : -1} aria-expanded={!l.folded} title="Finished on another day, and you looked at it. Write in one and it’s back on top" onClick={() => fold(EARLIER)}><Icon n="chevron-right" className="tw" /><span>Earlier</span><small>{l.n}</small></button>
     }
@@ -314,15 +314,15 @@ export function Sidebar() {
       {!over && <div className="grip right" role="separator" aria-orientation="vertical" aria-label="Width of the sidebar" aria-valuenow={Math.round(sideWidth())} aria-valuemin={220} aria-valuemax={520} tabIndex={0} onPointerDown={(e) => { const w = sideWidth(), k = e.currentTarget.parentElement!.offsetWidth / w; dragEdge(e, 'sideW', (d) => Math.min(520, Math.max(220, w + (out * d) / k))) }} onDoubleClick={() => set('sideW', null)}
         onKeyDown={(e) => { const d = (e.key === 'ArrowLeft' ? -24 : e.key === 'ArrowRight' ? 24 : 0) * out; if (d) { e.preventDefault(); set('sideW', Math.min(520, Math.max(220, sideWidth() + d))) } }} />}
       <SideTop />
-      <button type="button" className={cx('nav', v.at === 'new' && 'on')} aria-current={v.at === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" /><span>New task</span><small>{keyOf('new')}</small></button>
+      <button type="button" className={cx('nav', v.at === 'new' && 'on')} aria-current={v.at === 'new' || undefined} onClick={() => go({ at: 'new' })}><Icon n="square-pen" z={18} /><span>New task</span><small>{keyOf('new')}</small></button>
       <OverviewNav />{w.clashes.length > 0 && <Suspense fallback={null}><PairNav skip={listed ? nested : undefined} /></Suspense>}
-      <button type="button" className={cx('nav side-plugins', v.at === 'plugins' && 'on')} aria-current={v.at === 'plugins' || undefined} onClick={() => go({ at: 'plugins' })}><Icon n="component" /><span>Plugins</span></button>
-      <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open(later((m) => m.moreItems()), e)}><Icon n="ellipsis" /><span>More</span></button>
+      <button type="button" className={cx('nav side-plugins', v.at === 'plugins' && 'on')} aria-current={v.at === 'plugins' || undefined} onClick={() => go({ at: 'plugins' })}><Icon n="blocks" z={18} /><span>Plugins</span></button>
+      <button type="button" className="nav side-more" aria-haspopup="menu" onClick={(e) => open(later((m) => m.moreItems()), e)}><Icon n="ellipsis" z={18} /><span>More</span></button>
       {listed ? <List it={it.current} cur={cur} setCur={setCur} /> : <Projects />}
       <div className="side-b">
         <Suspense fallback={null}><UpdateLine /></Suspense>
         {n > 0 && <div className="nav picks" role="status"><span>{n} selected</span><B k="gho" h={26} keys="Esc" onClick={() => pick([])}>Clear</B><B k="gho" h={26} icon="ellipsis" lab="What to do with them" aria-haspopup="menu" onClick={(e) => open(later((m) => m.taskItems(picked())), e, count(n, 'task'))} /></div>}
-        {w.agents.flatMap(eachAccount).map((a) => <Usage key={rateKey(a)} a={a} />)}<button type="button" className="nav" onClick={() => go({ at: 'settings', page: 'look' })}><Icon n="settings" /><span>Settings</span><small>{keyOf('settings')}</small></button></div>
+        {w.agents.flatMap(eachAccount).map((a) => <Usage key={rateKey(a)} a={a} />)}<button type="button" className="nav" onClick={() => go({ at: 'settings', page: 'look' })}><Icon n="settings" z={18} /><span>Settings</span><small>{keyOf('settings')}</small></button></div>
     </aside>
     {menu && <Menu className="at" style={{ left: menu.x, top: menu.y }} label={menu.label ?? 'More'} head={menu.label && <div className="menu-h">{menu.label}</div>} items={menu.items} close={() => setMenu(null)} />}
     {gone && <Suspense fallback={null}><Gone p={gone} close={() => setGone(null)} /></Suspense>}

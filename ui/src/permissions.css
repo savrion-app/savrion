@@ -1,7 +1,7 @@
 /* Settings, Permissions. The four modes fill the column; what the chosen one means stands right under it. */
 .permissions .seg.big { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; padding: 2px; border-radius: var(--rd-2) }
 .permissions .seg.big button { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-1); min-height: max(32px, 32rem); border-radius: calc(var(--rd-2) - 2px); white-space: normal; overflow-wrap: anywhere }
-.permissions .seg .i { color: var(--d) } .permissions .seg [aria-checked=true] .i { color: inherit }
+.permissions .seg .i { color: var(--s) } .permissions .seg [aria-checked=true] .i { color: inherit }
 .permissions #permission-explainer { margin-top: var(--sp-2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) }
 .permissions #permission-explainer:has(strong) { display: flex; align-items: flex-start; gap: var(--sp-2); overflow-wrap: anywhere }
 .permissions #permission-explainer .i { flex: none; margin-top: 1px; color: var(--amf) }

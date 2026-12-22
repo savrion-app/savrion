@@ -3,7 +3,7 @@ div.pmt { position: absolute; z-index: 30; left: 0; width: min(600rem, 100%); bo
 .pmt.below { bottom: auto; top: calc(100% + 8px); transform-origin: 20px 0 } .pmt.in { width: auto; left: 10px; right: 10px; bottom: 52rem } .pmt.in.below { bottom: auto; top: 10px }
 .pmt-l { container-type: inline-size; overflow-y: auto; min-height: 0; padding: 6px; scroll-padding: 6px; scrollbar-width: none } .pmt-l.pmt-more { mask-image: linear-gradient(#000 calc(100% - 34px), transparent) }
 .pmt-i { display: flex; align-items: center; gap: 13rem; width: 100%; height: 36rem; padding: 0 12rem 0 14rem; border-radius: var(--rd-2); text-align: left; white-space: nowrap } .pmt-i.on { background: var(--f) }
-.pmt-i > .i { color: var(--s); flex: none } .pmt-i > .i.grn { color: var(--grn) }
+.pmt-i > .i { color: var(--ic); flex: none } .pmt-i > .i.grn { color: var(--grn) }
 .pmt-i b { flex: 0 1 auto; min-width: 0; font-weight: var(--fw-2); color: var(--t); overflow: hidden; text-overflow: ellipsis } .pmt-i small { flex: 1 1 0; min-width: 0; font-size: inherit; color: var(--s); overflow: hidden; text-overflow: ellipsis } .pmt-r { flex: none; margin-left: auto; color: var(--d); font-size: var(--fs-1); display: inline-flex }
 .pmt-i mark { background: none; color: var(--blu); font-weight: var(--fw-2) }
 /* The name of the file never gives way before its folder does. */

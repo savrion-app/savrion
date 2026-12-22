@@ -152,7 +152,7 @@ export function Examples({ project }: { project: string | null }) {
   }, [])
   if (!empty) return null
   return <div className="fr-ex" role="group" aria-label="Examples for a first message">
-    {list.map((x) => <button key={x.text} type="button" title="Put this in the box" onClick={() => { if (putText.f) { putText.f(x.text, []); setEmpty(false) } act.focus?.() }}><Icon n={plain[x.pic] ?? 'square-pen'} z={16} /><span>{x.text}</span></button>)}
+    {list.map((x) => <button key={x.text} type="button" title="Put this in the box" onClick={() => { if (putText.f) { putText.f(x.text, []); setEmpty(false) } act.focus?.() }}><Icon n={plain[x.pic] ?? 'square-pen'} z={18} /><span>{x.text}</span></button>)}
   </div>
 }
 

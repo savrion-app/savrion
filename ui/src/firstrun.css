@@ -64,7 +64,7 @@
 .cmp-a .fr-l { grid-row: span 2; width: 20rem; height: 20rem } .cmp-a b { font-weight: var(--fw-2); color: var(--t); font-size: var(--fs-2); line-height: var(--lh-2) } .cmp-a small { color: var(--d); font-size: var(--fs-1); line-height: var(--lh-1) }
 .cmp-r { display: contents }
 .cmp-c, .cmp-v { padding: var(--sp-2) 0; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--l2) 60%, transparent); font-size: var(--fs-2); line-height: var(--lh-2) }
-.cmp-c { display: flex; align-self: stretch; align-items: flex-start; gap: var(--sp-2); color: var(--s) } .cmp-c > .i { flex: none; margin-top: 2px; color: var(--d) }
+.cmp-c { display: flex; align-self: stretch; align-items: flex-start; gap: var(--sp-2); color: var(--s) } .cmp-c > .i { flex: none; margin-top: 2px; color: var(--s) }
 .cmp > .cmp-c:first-child { box-shadow: none }
 .cmp-v { color: var(--t); text-wrap: pretty; overflow-wrap: anywhere }
 .cmp-v > i { display: none }

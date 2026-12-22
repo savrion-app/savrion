@@ -1,6 +1,6 @@
 import { appShortcut } from './command'
 export { asked, useAnswers } from './answers'
-import { cx, Icon, Mark } from './kit/kit'
+import { cx, Icon, lineOf, Mark } from './kit/kit'
 import { autos, keep, mine, sAny, sAutos, shell, Signal, useSignal, useWorld, world } from './store'
 import { keyOf } from './theme'
 import type { Id } from './types'
@@ -11,11 +11,11 @@ import { go, layerOpen, sView, useView, view, waitingTasks } from './ui'
 
 // Three line icons that the kit doesn't have yet, from Lucide too.
 const own = {
-  overview: "<rect width='7' height='7' x='3' y='3' rx='1'/><rect width='7' height='7' x='3' y='14' rx='1'/><path d='M14 4h7M14 9h7M14 15h7M14 20h7'/>",
+  overview: "<rect width='7' height='7' x='3' y='3' rx='2.5'/><rect width='7' height='7' x='3' y='14' rx='2.5'/><path d='M14 4h7M14 9h7M14 15h7M14 20h7'/>",
   filter: "<path d='M3 6h18M7 12h10M10 18h4'/>",
   hidden: "<path d='M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49'/><path d='M14.084 14.158a3 3 0 0 1-4.242-4.242'/><path d='M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20'/>",
 }
-export const OwnIcon = ({ n, z = 16 }: { n: keyof typeof own; z?: number }) => <svg aria-hidden className="i" width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: own[n] }} />
+export const OwnIcon = ({ n, z = 16 }: { n: keyof typeof own; z?: number }) => <svg aria-hidden className="i" width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={lineOf(z)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: own[n] }} />
 
 export const toOverview = () => go({ at: 'overview' })
 
@@ -33,8 +33,8 @@ export function OverviewNav() {
   useSignal(sAny); useWorld()
   const at = useView().at, on = at === 'overview' || at === 'pulls' || at === 'issues' || at === 'pull', n = waitingTasks().length + world.clashes.filter((c) => !c.first).length
   return <>
-    <button type="button" className="nav" onClick={openSearch}><Icon n="search" /><span>Search</span><small>{keyOf('search')}</small></button>
-    <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={toOverview}><OwnIcon n="overview" /><span title="Overview">Overview</span>{n > 0 && <small className="ov-count" title={n > 99 ? `${n.toLocaleString('en')} need you` : undefined} aria-label={n === 1 ? '1 needs you' : `${n.toLocaleString('en')} need you`}>{n > 99 ? '99+' : n}</small>}</button>
+    <button type="button" className="nav" onClick={openSearch}><Icon n="search" z={18} /><span>Search</span><small>{keyOf('search')}</small></button>
+    <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={toOverview}><OwnIcon n="overview" z={18} /><span title="Overview">Overview</span>{n > 0 && <small className="ov-count" title={n > 99 ? `${n.toLocaleString('en')} need you` : undefined} aria-label={n === 1 ? '1 needs you' : `${n.toLocaleString('en')} need you`}>{n > 99 ? '99+' : n}</small>}</button>
     <AutosNav />
   </>
 }
@@ -43,7 +43,7 @@ export function OverviewNav() {
 function AutosNav() {
   useSignal(sAutos)
   const on = useView().at.startsWith('auto'), n = [...autos.values()].filter((a) => a.paused || (a.on && a.fails > 0)).length
-  return <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={() => go({ at: 'autos' })}><Icon n="zap" /><span title="Automations">Automations</span>{n > 0 && <small className="ov-count au-bad"><Mark s="fail" z={13} />{n} failed</small>}</button>
+  return <button type="button" className={cx('nav', on && 'on')} aria-current={on || undefined} onClick={() => go({ at: 'autos' })}><Icon n="zap" z={18} /><span title="Automations">Automations</span>{n > 0 && <small className="ov-count au-bad"><Mark s="fail" z={13} />{n} failed</small>}</button>
 }
 
 // ---------- Search: whether it's open, and the key for it, which work before its own file is read

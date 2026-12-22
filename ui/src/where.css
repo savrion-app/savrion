@@ -3,8 +3,8 @@
 .menu.works { width: 340rem; max-width: calc(100vw - 16px) } .menu.works small, .menu.projects .mi-t small { text-wrap: pretty } .menu.works .mi small { white-space: normal }
 .pick.no-f { color: var(--s) }
 .start-in > .first-m { margin-top: auto; padding-top: var(--sp-6) }
-.done-l { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-1); margin: 6px 0 2px -8px; min-height: 28rem } .done-n { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 28rem; padding: 0 var(--sp-2); border-radius: var(--rd-1); color: var(--s); margin-right: 6px } .done-n:hover { background: var(--h); color: var(--t) } .done-n .i { color: var(--d) }
-.why-l { list-style: none; margin: var(--sp-1) 0 var(--sp-2); padding: 0 } .why-l li { display: flex; gap: 10px; padding: 6px 0 } .why-l li > .i { color: var(--d); flex: none; margin-top: 3px } .why-l li > span { min-width: 0; flex: 1 } .why-l small { display: block; margin-top: 1px; color: var(--s); text-wrap: pretty } .info > .why-l { flex-basis: 100%; padding-left: 22px }
+.done-l { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-1); margin: 6px 0 2px -8px; min-height: 28rem } .done-n { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 28rem; padding: 0 var(--sp-2); border-radius: var(--rd-1); color: var(--s); margin-right: 6px } .done-n:hover { background: var(--h); color: var(--t) } .done-n .i { color: var(--s) }
+.why-l { list-style: none; margin: var(--sp-1) 0 var(--sp-2); padding: 0 } .why-l li { display: flex; gap: 10px; padding: 6px 0 } .why-l li > .i { color: var(--s); flex: none; margin-top: 3px } .why-l li > span { min-width: 0; flex: 1 } .why-l small { display: block; margin-top: 1px; color: var(--s); text-wrap: pretty } .info > .why-l { flex-basis: 100%; padding-left: 22px }
 .info:has(> .why-l, > .info-b) { flex-wrap: wrap } .info > .info-b { flex: none } .info .from-w { color: var(--s) } .info:has(> .why-l) > button { width: auto }
 /* The folder gives way more slowly than the title (3), the words beside it (26) and the branch (17). No factor under 1:
    then a last item that can still shrink only takes part of the lack of room, and runs into the buttons on the right. */
@@ -17,7 +17,7 @@
 @media (min-height: 641px) { .start-in:has(> .first-r) { padding-top: max(4px, calc(26vh + 52px - 60rem)) } }
 /* The branch next to the place, and Open in editor. Quiet: grey and small, in the font of code. */
 .branch { display: inline-flex; align-items: center; gap: 5px; flex: 0 17 auto; min-width: 0; max-width: 240rem; margin-left: -4px; color: var(--d); font: var(--fw-1) var(--fs-1)/1 var(--mono); white-space: nowrap; overflow: hidden }
-.branch bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis } .branch .i { flex: none; opacity: .85 } .branch-c, .branch-u { font-family: var(--sans) }
+.branch bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis } .branch .i { flex: none } .branch-c, .branch-u { font-family: var(--sans) }
 /* With little room the words in front go first, with dots; the whole line is in the title. */
 .branch-c { min-width: 0; flex: 0 100 auto; overflow: hidden; text-overflow: ellipsis }
 [data-tight] .branch, [data-w=narrow] .branch { display: none } @media (max-width: 1040px) { .branch-c { display: none } }

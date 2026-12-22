@@ -4,11 +4,10 @@
 
 /* ---------- the sidebar of the settings: sidebar rows, one of them lit ---------- */
 .side .nav.gap-t { margin-top: var(--sp-3) } .side .nav-h { display: flex; align-items: center; min-height: 28rem; margin: var(--sp-3) var(--sp-2) 0; padding: 0 var(--sp-3); font-size: var(--fs-1); line-height: var(--lh-1); font-weight: var(--fw-2); color: var(--d) }
-.side[aria-label=Settings] .nav > .i { color: var(--d) } .side[aria-label=Settings] .nav:hover > .i, .side[aria-label=Settings] .nav.on > .i { color: var(--t) }
 /* Hover is lighter than the page you are on, and a keyboard ring is a ring, so only one row ever looks chosen. */
 .side[aria-label=Settings] .nav:not(.on):hover { background: color-mix(in srgb, var(--h) 45%, transparent); color: var(--t) }
 .side[aria-label=Settings] .nav:focus-visible { background: none; color: var(--t); outline: 2px solid var(--ion); outline-offset: -2px } .side[aria-label=Settings] .nav.on:focus-visible { background: var(--h) }
-.set-find { display: flex; align-items: center; gap: var(--sp-2); min-height: 30rem; flex: none; margin: var(--sp-1) var(--sp-2) var(--sp-3); padding: 0 var(--sp-1) 0 var(--sp-3); border-radius: var(--rd-1); background: var(--r); color: var(--d); cursor: text } .set-find input { flex: 1; min-width: 0; min-height: 24px; color: var(--t) } .set-find input::placeholder { color: var(--d) } .set-find.full > .i { color: var(--s) } [data-theme=light] .side .set-find { background: var(--h) }
+.set-find { display: flex; align-items: center; gap: var(--sp-2); min-height: 30rem; flex: none; margin: var(--sp-1) var(--sp-2) var(--sp-3); padding: 0 var(--sp-1) 0 var(--sp-3); border-radius: var(--rd-1); background: var(--r); color: var(--d); cursor: text } .set-find input { flex: 1; min-width: 0; min-height: 24px; color: var(--t) } .set-find input::placeholder { color: var(--d) } .set-find.full > .i { color: var(--ic) } [data-theme=light] .side .set-find { background: var(--h) }
 .side .nav.none-of { opacity: .7 } .side .nav.hits { color: var(--t) } .side .nav.hits small { color: var(--s) }
 
 /* ---------- the page and its column ---------- */
@@ -144,7 +143,7 @@ button.tab-r { position: relative } button.tab-r::before { content: ''; position
 
 /* ---------- Kept after a delete ---------- */
 .helds h2 { outline: none } .helds-p { max-width: 72ch; margin-bottom: var(--sp-2); font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .helds ul { margin: 0; padding: 0; list-style: none }
-.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: calc(52rem + var(--more, 0px)); padding: var(--sp-2) 0; content-visibility: auto; contain-intrinsic-size: auto 52rem; transition: opacity var(--dur-1) } .held.busy { opacity: .55 } .held > .i { flex: none; color: var(--d) }
+.held { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: calc(52rem + var(--more, 0px)); padding: var(--sp-2) 0; content-visibility: auto; contain-intrinsic-size: auto 52rem; transition: opacity var(--dur-1) } .held.busy { opacity: .55 } .held > .i { flex: none; color: var(--s) }
 .held-w { flex: 1 1 260rem; min-width: 0 } .held-w > small, .held-w p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .held .held-f { display: flex; align-items: center; gap: 0 var(--sp-1); height: 18rem; overflow: visible } .held-f i { flex: none; font-style: normal } .held-f > :not(i) { min-width: 0; overflow: hidden; text-overflow: ellipsis } .held-f > :not(i) + i { margin-left: var(--sp-2) }
 .held-w p { display: flex; align-items: baseline; gap: 0 var(--sp-2) } .held-w b { flex: 0 1 auto; min-width: 0; font-weight: var(--fw-2) } .held-w p small { flex: 0 100 auto; min-width: 40rem } .held small { font-size: var(--fs-1); line-height: var(--lh-1); color: var(--d) } .held small .a { color: inherit; font: inherit; line-height: max(24px, 18rem) } .held small .a:hover { color: var(--t); text-decoration: underline; text-underline-offset: 3px }
 .held-z { min-width: 56rem; text-align: right; color: var(--s); font-variant-numeric: tabular-nums } .held-b { display: flex; gap: 2px; margin-right: calc(var(--sp-2) * -1) }
