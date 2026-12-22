@@ -42,7 +42,9 @@ export function resetsDemo({ on, wait, no, changes, world, agents, set }: Needs)
       if (r.cmd !== 'reset.use') return null
       const x = of(r.args.account), how = end ?? 'used'
       asked.push(`${r.args.account} ${r.args.key}`)
-      await wait(900); end = null
+      // ?holds: it takes until `resetGo()`. ?atonce: no time at all.
+      if (on('holds')) await new Promise<void>((go) => { (window as { resetGo?: () => void }).resetGo = go }); else if (!on('atonce')) await wait(900)
+      end = null
       if (how === 'refused') return no('This version of Codex can’t use a saved reset. Nothing was used. Update Codex, then start Savrion again.')
       const left = x.resets!.count - 1, last = { is: 'reset_used' as const, limits: x.limits, tasks: 0 }
       if (how === 'unsure') { x.resets = { ...x.resets!, unsure: true }; show(); return { ...last, end: how, left: x.resets.count } }
