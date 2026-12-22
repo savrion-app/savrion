@@ -538,6 +538,8 @@ mod tests {
         assert!(!allowed(&moved.join("tool")));
         let number = moved.metadata().unwrap().ino();
         std::fs::remove_dir(&moved).unwrap();
+        // The moment goes in steps of some milliseconds.
+        std::thread::sleep(std::time::Duration::from_millis(50));
         for i in 0..50 {
             let new = dir.path().join(format!("new {i}"));
             std::fs::create_dir(&new).unwrap();
