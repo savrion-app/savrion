@@ -48,6 +48,8 @@ mod put;
 mod ready;
 mod rescue;
 mod shift;
+mod sleeps;
+pub use sleeps::Rests;
 pub mod solve;
 mod subagents;
 mod undone;
@@ -62,8 +64,6 @@ const TAKE_BACK: Duration = Duration::from_secs(7);
 pub const KEEP: u64 = 30 * 86_400_000;
 /// An agent that hasn't stopped by then is ended.
 const STOP: Duration = Duration::from_secs(2);
-/// An agent with nothing to do is closed after this. The next message starts it again in the same chat.
-const SLEEP: Duration = Duration::from_secs(300);
 /// How long we wait until an agent that was closed is really gone.
 const LEAVE: Duration = Duration::from_secs(10);
 const GETTING_READY: &str =
@@ -201,7 +201,13 @@ pub struct Worker {
     /// Since when the agent has nothing to do.
     quiet: Instant,
     /// How long it stays then.
-    sleep: Duration,
+    sleeps: sleeps::Sleeps,
+    /// The other tasks hear from this whether this one is one of the newest.
+    resting: sleeps::Rest,
+    /// The user typed in this chat since the last message, so they may send it any moment.
+    typed: bool,
+    /// This agent used a tool that isn't its own, and what that keeps open ends with the agent.
+    used_tools: bool,
     /// The code just before a message of the user is given, so that reading it needs no Git job.
     snaps: HashMap<Id, Result<String, Problem>>,
     /// A look at the user's folder that goes on while the agent starts, and the message that it's for.
@@ -512,10 +518,8 @@ impl Worker {
         let renewed = solve::reminder(&task);
         let differs = Arc::new(Notify::new());
         lock(&e.differs).insert(task.id.clone(), differs.clone());
-        // Tests don't wait for minutes.
-        let own = std::env::var("SAVRION_FAKE_SLEEP").ok();
-        let own = own.filter(|_| e.fake).and_then(|ms| ms.parse().ok());
-        let sleep = own.map_or(SLEEP, Duration::from_millis);
+        let sleeps = sleeps::Sleeps::new(e.fake);
+        let resting = sleeps::Rest::new(&e, &task.id);
         // Only a task that was made just now is still starting here. Others wait for the user.
         let new = task.state == TaskState::Starting;
         let first: Vec<Id> = task
@@ -589,7 +593,10 @@ impl Worker {
             renewed,
             solving: Default::default(),
             quiet: Instant::now(),
-            sleep,
+            sleeps,
+            resting,
+            typed: false,
+            used_tools: false,
             looks: Arc::default(),
             differs,
             keeps: Arc::default(),
@@ -621,11 +628,13 @@ impl Worker {
     pub async fn run(mut self, mut calls: UnboundedReceiver<(Call, Asker)>) {
         let mut clock = self.e.hold_clock.subscribe();
         let mut leaving = self.leaving.subscribe();
+        let mut rests = self.e.rests.subscribe();
         loop {
             if calls.is_closed() && calls.is_empty() {
                 break;
             }
             self.next();
+            self.tell_rest();
             let alarm = self.alarm();
             let hold = self.hold_ends();
             let removal = self.taken.values().map(|(_, at)| *at).min();
@@ -635,6 +644,7 @@ impl Worker {
             let net = self.net_at();
             let timers = [alarm, hold, removal, moves, goes, away, net];
             let heard_all = self.end_waits();
+            let has_agent = self.agent.is_some();
             // Each task that was used would otherwise keep its worker, and with it all it knows, until the engine ends.
             if timers.iter().all(Option::is_none)
                 && self.can_end()
@@ -659,6 +669,8 @@ impl Worker {
                 _ = until(net) => self.net_looks(),
                 online = offline::hear(&mut self.net) => self.net_said(online),
                 _ = clock.changed() => {}
+                // Others are the newest chats now, so this agent may be closed sooner or later than before.
+                _ = rests.changed(), if has_agent => {}
                 // An agent or program that was closed is gone now.
                 _ = leaving.changed() => {}
                 _ = until(removal) => {
@@ -1167,7 +1179,7 @@ impl Worker {
         }
         self.e.again.begins(&self.task.id);
         self.sent.insert(q.id.clone());
-        (self.idle, self.unasked) = (false, false);
+        (self.idle, self.unasked, self.typed) = (false, false, false);
         // What others wrote on GitHub isn't attached, because files are the user's words. It's quoted after their message.
         let (mut files, mut quoted) = (vec![], String::new());
         for f in &q.files {
@@ -1209,7 +1221,7 @@ impl Worker {
         let id = time::new_id();
         self.own.insert(id.clone());
         self.sent.insert(id.clone());
-        (self.idle, self.unasked) = (false, false);
+        (self.idle, self.unasked, self.typed) = (false, false, false);
         let text = match self.extra.handover.take() {
             Some((handover, _)) => {
                 let _ = self.publish();
@@ -1278,10 +1290,6 @@ impl Worker {
     }
 
     fn alarm(&self) -> Option<Instant> {
-        let quiet = self.agent.is_some()
-            && (!self.turn || self.idle)
-            && self.sent.is_empty()
-            && !self.subagents_work();
         let merge = self
             .merge
             .as_ref()
@@ -1293,7 +1301,7 @@ impl Worker {
             .filter(|_| self.undoing.is_none() || self.job.is_none());
         let settles = self.settles.filter(|_| self.job.is_none());
         let first = stopping.or(merge).or(settles);
-        first.or(quiet.then_some(self.quiet + self.sleep))
+        first.or_else(|| self.sleeps_at(Instant::now()))
     }
 
     fn ring(&mut self) {
@@ -1309,7 +1317,7 @@ impl Worker {
         } else if self.settles.is_some() {
             self.settle();
         } else {
-            self.close();
+            self.sleep_now();
         }
     }
 
@@ -1338,6 +1346,7 @@ impl Worker {
     fn close(&mut self) {
         self.changed();
         self.keeps.stop();
+        (self.typed, self.used_tools) = (false, false);
         *lock(&self.pass) = None;
         if let Some(mut agent) = self.agent.take() {
             let _ = agent.tx.send(In::Close);
@@ -2085,6 +2094,7 @@ impl Worker {
         match &body {
             Body::Agent { id, .. } | Body::Thinking { id, .. } => drop(self.unsure.remove(id)),
             Body::StepStarted { step } => {
+                self.used_tools |= step.kind == StepKind::Tool;
                 self.step_began(step);
                 if let (StepKind::Edit, Some(file)) = (step.kind, &step.file)
                     && let Some(whys) = &mut lock(&self.looks).whys

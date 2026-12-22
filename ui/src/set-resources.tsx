@@ -45,7 +45,7 @@ export function Resources() {
     {disk && <section className="res-details" aria-label="Drive">
       <div className="ln res-d"><span className="ln-t"><b title={`Where Savrion keeps its files: ${disk.folder}`}>Free on the drive</b>{full && <span>The disk is nearly full. What is kept below takes {bytes(held)}, until you delete it for good</span>}</span><span className="val">{bytes(disk.free)}</span></div>
     </section>}
-    <p className="block-n res-sleep" title="Your chats and files stay here">Saving memory: idle agents go to sleep after 5 minutes. Your next message wakes them.</p>
+    <p className="block-n res-sleep" title="Your chats and files stay here">Saving memory: an idle agent goes to sleep after 1 to 5 minutes. It wakes when you type.</p>
     <KeptAfter sum={setHeld} changed={changed} />
   </div>
 }

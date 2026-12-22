@@ -651,6 +651,17 @@ impl Making {
         self.open.contains_key(id)
     }
 
+    /// Something began and has no end yet.
+    pub fn goes_on(&self) -> bool {
+        !self.open.is_empty()
+    }
+
+    #[cfg(test)]
+    pub fn pretend(&mut self) {
+        let raw = serde_json::Value::Null;
+        self.open.insert("picture".into(), Body::Unknown { raw });
+    }
+
     /// `folder`: where a path that the agent named starts. `ask`: the question of the agent, or None for the user. `step`:
     /// the id in the chat.
     pub fn make(

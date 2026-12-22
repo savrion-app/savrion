@@ -117,6 +117,51 @@ fn ours(all: &[sys::Program], taken: &HashSet<u32>) -> Vec<u32> {
     ids
 }
 
+/// Little memory is free: less than a tenth of it, or on a Mac when macOS itself says so. False when nobody can tell.
+#[cfg(windows)]
+pub fn little_is_free() -> bool {
+    let (all, free) = sys::room();
+    free.saturating_mul(10) < all
+}
+#[cfg(target_os = "linux")]
+pub fn little_is_free() -> bool {
+    std::fs::read_to_string("/proc/meminfo").is_ok_and(|text| little_in(&text))
+}
+#[cfg(target_os = "macos")]
+pub fn little_is_free() -> bool {
+    // 1 is normal, 2 a warning and 4 critical.
+    let (mut level, mut size) = (0i32, std::mem::size_of::<i32>());
+    let name = c"kern.memorystatus_vm_pressure_level";
+    // SAFETY: the name ends with a zero, and `size` says how large the only place to write to is.
+    let end = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            (&raw mut level).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    end == 0 && level > 1
+}
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+pub fn little_is_free() -> bool {
+    false
+}
+
+/// `/proc/meminfo` of Linux.
+#[cfg(any(test, target_os = "linux"))]
+fn little_in(text: &str) -> bool {
+    let of = |name: &str| -> Option<u64> {
+        let line = text.lines().find_map(|l| l.strip_prefix(name))?;
+        line.split_whitespace().next()?.parse().ok()
+    };
+    match (of("MemTotal:"), of("MemAvailable:")) {
+        (Some(all), Some(free)) => free.saturating_mul(10) < all,
+        _ => false,
+    }
+}
+
 pub fn storage(e: &Engine) -> Result<Reply, Problem> {
     let (free, whole) = sys::disk(&e.data);
     let (mut chats, mut files, mut desks, mut other, mut copies) = (0, 0, 0, 0, vec![]);
@@ -360,6 +405,19 @@ mod tests {
         std::fs::write(dir.path().join("a/b/two"), [0; 500]).unwrap();
         assert_eq!(size(dir.path()), 1500);
         assert_eq!(size(&dir.path().join("gone")), 0);
+    }
+
+    #[test]
+    fn little_memory_is_less_than_a_tenth() {
+        let text = |free: u32| {
+            format!(
+                "MemTotal:       16000 kB\nMemFree:          10 kB\nMemAvailable:   {free} kB\n"
+            )
+        };
+        assert!(little_in(&text(1599)) && !little_in(&text(1600)));
+        assert!(!little_in("MemTotal: 16000 kB\n") && !little_in(""));
+        // Whatever it says here, asking works.
+        little_is_free();
     }
 
     #[cfg(windows)]

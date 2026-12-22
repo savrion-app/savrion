@@ -69,9 +69,18 @@ impl Worker {
         }
         if self.agent.is_some() {
             // They may still be typing when it would be closed.
-            self.quiet = Instant::now();
+            (self.quiet, self.typed) = (Instant::now(), true);
             return;
         }
+        if !self.simply_goes_on() {
+            return;
+        }
+        (self.ahead, self.typed) = (true, true);
+        self.start_agent();
+    }
+
+    /// Together with `may`: an agent that starts now only has to go on with its chat.
+    pub(super) fn simply_goes_on(&self) -> bool {
         let busy = self.job.is_some()
             || self.own_runs()
             || self.checking
@@ -95,11 +104,7 @@ impl Worker {
             || x.going.is_some()
             || x.interrupted_chat.is_some()
             || !x.removing.is_empty();
-        if busy || other || self.no_ahead {
-            return;
-        }
-        self.ahead = true;
-        self.start_agent();
+        !(busy || other || self.no_ahead)
     }
 
     /// A message came while the agent was starting for it.

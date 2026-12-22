@@ -181,6 +181,17 @@ impl Programs {
     pub fn live(&self) -> Vec<Arc<Kept>> {
         self.mine.iter().filter_map(|m| m.live.clone()).collect()
     }
+
+    pub fn any_runs(&self) -> bool {
+        self.mine.iter().any(|m| m.live.is_some() || m.starting)
+    }
+
+    #[cfg(test)]
+    pub fn pretend(&mut self) {
+        let mut one = Mine::new("program".into(), vec![], None, None);
+        one.starting = true;
+        self.mine.push(one);
+    }
 }
 
 impl Worker {

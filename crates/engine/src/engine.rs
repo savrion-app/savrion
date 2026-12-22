@@ -25,6 +25,8 @@ pub struct Engine {
     pub data: PathBuf,
     pub fake: bool,
     pub hold_clock: tokio::sync::watch::Sender<()>,
+    /// The agents that have nothing to do. See `task/sleeps.rs`.
+    pub rests: task::Rests,
     /// Someone asked the engine to end, and nothing worked at that moment.
     pub quit: Notify,
     /// What windows don't see of a task. Written together with the task itself.
@@ -287,6 +289,7 @@ impl Engine {
             data: data.to_owned(),
             fake,
             hold_clock: tokio::sync::watch::Sender::new(()),
+            rests: Default::default(),
             quit: Notify::new(),
             extras: Mutex::default(),
             workers: Mutex::default(),
