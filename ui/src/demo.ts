@@ -544,6 +544,8 @@ async function answer(r: Request): Promise<Reply> {
       return done
     }
     case 'task.schedule': case 'task.start': {
+      // ?slowstart: the engine takes 4 seconds before the task is there.
+      if (on('slowstart')) await wait(4000)
       if (r.cmd === 'task.schedule' && !(r.args.at > Date.now())) no('other', 'Choose a time in the future or select Don’t wait.')
       const queue: Task['queue'] = r.cmd === 'task.schedule' ? [{ id: id('u'), text: r.args.text, files: r.args.files, when: 'when_done', schedule: { at: r.args.at, review: !on('automaticSchedule'), revision: id('revision'), after_plan: r.args.setting === 'plan_first' ? r.args.after_plan ?? 'on_its_own' : null } }] : []
       const p = world.projects.find((x) => x.id === r.args.project) ?? null, words = r.args.text.split(/\s+/).slice(0, 6).join(' ')

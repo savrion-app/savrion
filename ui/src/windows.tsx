@@ -5,7 +5,7 @@ import { Menu } from './kit/kit'
 import type { WinSaid } from './link'
 import { search, toggle } from './nav'
 import { hearNews } from './news'
-import { agentPrefs, elsewhere, keep, mine, sAny, seen, shell, sTask, sWorld, useSignal, wins, world } from './store'
+import { agentPrefs, elsewhere, isEarly, keep, mine, sAny, seen, shell, sTask, sWorld, useSignal, wins, world } from './store'
 import { bringBack, short } from './tasks'
 import { keyOf, reread } from './theme'
 import type { Id, Task } from './types'
@@ -73,6 +73,8 @@ export function hear(h: WinSaid) {
 
 /// `mouse`: it was dragged out, so the window comes where the pointer is.
 export async function popOut(id: Id, mouse = false) {
+  // A first message that waits for its agent is only in this window. It can go once it is a real chat.
+  if (isEarly(id)) return
   const w = shell()?.windows, t = world.tasks.get(id); if (!w || !t) return
   if (elsewhere(id)) return void w({ do: 'open', task: id })
   // First this window lets go of it, with everything that stands in its box. So the chat is never open twice.
