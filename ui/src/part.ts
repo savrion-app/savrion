@@ -1,10 +1,12 @@
+import { readIcons } from './kit/icons'
 import { type ComponentType, createElement, lazy, Suspense, useEffect, useReducer, useRef } from 'react'
 
 /// A screen that comes in a file of its own.
 // Once a file is there, its screen is drawn at once: React would otherwise wait a moment before it shows something that was suspended.
 export function part<P extends object>(load: () => Promise<ComponentType<P>>) {
   let got: ComponentType<P> | null = null
-  const read = () => load().then((c) => (got = c))
+  // With the icons that the first script leaves out, so that a part never shows an empty place where one of them belongs.
+  const read = () => Promise.all([load(), readIcons()]).then(([c]) => (got = c))
   const Later = lazy(() => read().then((c) => ({ default: c })))
   return Object.assign((p: P) => (got ? createElement(got, p) : createElement(Later, p)), { read, wait: () => (got ? null : read()) })
 }

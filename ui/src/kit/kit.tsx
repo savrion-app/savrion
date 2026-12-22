@@ -1,9 +1,9 @@
-import { type ButtonHTMLAttributes, type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react'
+import { type ButtonHTMLAttributes, type CSSProperties, type ReactNode, useEffect, useId, useLayoutEffect, useReducer, useRef } from 'react'
 import type { AgentKind, TaskState } from '../types'
 import { agentName, presetOf, Signal, useSignal } from '../store'
 import { useLayer, useUi } from '../ui'
 import { piece } from '../part'
-import { icons, type IconName, logos } from './icons'
+import { type IconName, iconOf, logos, readIcons } from './icons'
 export { Card, Over, Ring } from './more'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
@@ -11,9 +11,17 @@ export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Bool
 /// How thick the lines of an icon are, on its grid of 24. On the screen they look the same at every size: 1.5 px at 18, 1.35 at 14.
 /// A tiny arrow only says that something opens, so it stays thinner.
 export const lineOf = (z: number, n = '') => (z < 15 && /^(chevron|arrow)/.test(n) ? 2 : Math.round((19.8 / z + 0.9) * 100) / 100)
-export const Icon = ({ n, z = 16, className, label, s }: { n: IconName; z?: number; className?: string; label?: string; s?: Sign }) => (
+type IconProps = { n: IconName; z?: number; className?: string; label?: string; s?: Sign }
+export const Icon = (p: IconProps) => { const d = iconOf(p.n); return d === undefined ? <LateIcon {...p} /> : lines(p, d) }
+/// One that isn't read yet: its place is there at once, and it's drawn as soon as it can.
+function LateIcon(p: IconProps) {
+  const [, again] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => { let on = true; void readIcons().then(() => { if (on) again() }); return () => { on = false } }, [])
+  return lines(p, iconOf(p.n) ?? '')
+}
+const lines = ({ n, z = 16, className, label, s }: IconProps, d: string) => (
   <svg data-s={s} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className={cx('i', className)} width={z + 'rem'} height={z + 'rem'} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth={lineOf(z, n)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: icons[n] }} />
+    strokeWidth={lineOf(z, n)} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 )
 let brands: typeof import('../agent-brands').brands | null = null, loading = false
 const sBrands = new Signal()
