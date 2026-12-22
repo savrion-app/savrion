@@ -37,19 +37,22 @@ async function free(t, where) {
   assert.equal(await t.run(`[...document.querySelectorAll('.win')].filter((e) => e.checkVisibility()).length`), 0, `no buttons of our own (${where})`)
 }
 /// The whole screen of the runner, with the real buttons: a picture of the page alone doesn't have them.
-function screen(name) { mkdirSync(OUT, { recursive: true }); const f = join(OUT, `${name}.png`); try { run('screencapture', '-x', f) } catch (e) { fact(`no picture of the screen: ${e.message.split('\n')[0]}`) } }
+function screen(name) {
+  mkdirSync(OUT, { recursive: true }); const f = join(OUT, `${mac ? 'mac' : 'linux'}-${name}.png`)
+  try { if (mac) run('screencapture', '-x', f); else run('import', '-silent', '-window', 'root', f) } catch (e) { fact(`no picture of the screen: ${e.message.split('\n')[0]}`) }
+}
 
 const buttons = (width) => [`the buttons of a Mac, ${width} wide`, async (t) => {
-  await sleep(500); await free(t, 'at the start'); screen(`mac-${width}-start`)
-  await t.key('b', { ctrl: true }); await sleep(500); await free(t, 'with the sidebar the other way'); screen(`mac-${width}-side`)
+  await sleep(500); await free(t, 'at the start'); screen(`${width}-start`)
+  await t.key('b', { ctrl: true }); await sleep(500); await free(t, 'with the sidebar the other way'); screen(`${width}-side`)
   // Larger by the zoom, and back.
   const was = lights(t).bar
   await t.key('+', { ctrl: true }); await t.key('+', { ctrl: true })
-  await t.wait(() => lights(t).bar > was * 1.1, 'a higher bar'); await free(t, 'zoomed'); screen(`mac-${width}-zoom`)
+  await t.wait(() => lights(t).bar > was * 1.1, 'a higher bar'); await free(t, 'zoomed'); screen(`${width}-zoom`)
   await t.key('0', { ctrl: true }); await t.wait(() => lights(t).bar === was, 'the first height'); await free(t, 'and back')
   // A chat gives the window another title, and AppKit then draws its bar again.
   await t.say('hello'); await t.until(`!!document.querySelector('.title h1')`, 'the chat'); await sleep(1500)
-  await free(t, 'in a chat'); screen(`mac-${width}-chat`)
+  await free(t, 'in a chat'); screen(`${width}-chat`)
 }, { seed: ({ data }) => { writeFileSync(join(data, 'window.json'), str({ x: 20, y: 40, width, height: 640, maximised: false })) } }]
 
 // ---------- a page that crashes
@@ -66,14 +69,16 @@ const crashes = ['a page that crashes comes back with its draft', async (t) => {
   await t.wait(() => lines(t, 'the page is back').length === 1, 'the page is there again', 40_000)
   const reads = async () => { try { return await t.run(`${box}?.value ?? ''`) } catch (e) { return { lost: e.message } } }
   let now; for (const s = Date.now(); Date.now() - s < 15_000; await sleep(300)) { now = await reads(); if (now === 'a draft that has to stay') break }
-  // WebKitWebDriver may lose a page that crashed. Then the next start shows what was kept.
-  if (now?.lost) { fact(`the driver lost the page after the crash: ${now.lost.split('\n')[0]}`); await t.w.again(); await t.until(`(${box})?.value === 'a draft that has to stay'`, 'the draft after the next start', 40_000); return }
-  assert.equal(now, 'a draft that has to stay')
+  screen('after-a-crash')
+  // WebKitWebDriver loses a page that crashed, though the window goes on. Then outside.txt and the screen say what happens, and the
+  // next start shows what was kept.
+  const lost = now?.lost; if (lost) fact(`the driver lost the page after the crash: ${lost.split('\n')[0]}`); else assert.equal(now, 'a draft that has to stay')
   // Three more, quickly: it waits longer each time, and then it stops and says so.
   for (let n = 2; n <= 4; n++) { await sleep(700); await crash(t); await t.wait(() => gone(t).length === n, `crash ${n}`, 30_000); if (n < 4) await t.wait(() => lines(t, 'the page is back').length === n, `back after crash ${n}`, 40_000) }
   assert.match(gone(t)[3], /again after None/)
-  await t.until(`location.pathname === '/stopped.html' && document.body.innerText.includes('The window keeps stopping')`, 'the plain page', 20_000)
-  await t.shot('the plain page')
+  if (!lost) await t.until(`location.pathname === '/stopped.html' && document.body.innerText.includes('The window keeps stopping')`, 'the plain page', 20_000)
+  await t.wait(() => pages().some((p) => !before.includes(p)), 'a program for the plain page'); await sleep(2000); screen('the-plain-page')
+  await t.w.again(); await t.until(`(${box})?.value === 'a draft that has to stay'`, 'the draft after the next start', 40_000)
 }, { seed: () => { before = pages() } }]
 
 // ---------- quitting
