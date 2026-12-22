@@ -18,7 +18,7 @@ const systemMath = {
   }
 }
 // These came out of kit.tsx, rows.ts, files.tsx and nav.tsx, which still give them on. They only define things, so the first
-// script, which has those four, leaves them out until a screen uses them.
+// script leaves them out until a screen uses them, and so does a chat that opens.
 const apart = { name: 'apart', transform(_: string, id: string) { if (/\/src\/(kit\/more|rows-read|pictures|answers)\.tsx?$/.test(id)) return { moduleSideEffects: false } } }
 // The version stands in one place, for the engine, the window and this.
 const version = /^version = "([^"]+)"/m.exec(readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8'))![1]

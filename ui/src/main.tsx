@@ -24,6 +24,7 @@ import './motion.css'
 import { search, sSearch, toggle } from './nav'
 import { laterBox } from './putaway'
 import { DiffBox } from './row-tools'
+import { readRows } from './store'
 import { NewTask } from './start'
 import { FeedbackHost } from './feedback-open'
 import { GoHost } from './going'
@@ -51,7 +52,7 @@ const FindInChat = ({ id }: { id: string }) => <Suspense fallback={null}><FindLa
 // Pieces of a chat that not every chat shows. They are read with the rest, and a chat that opens before that waits for them.
 const pieces = [ChatView, TaskTitle, Chips, Panel, QuestionCard, NextStep, HaltCard, PlanRow, Said, Todo, Busy]
 // A chat is what people open first, so its files come before the other screens.
-const warmChat = () => { for (const p of [{ wait: History.read }, ...pieces]) p.wait()?.catch(() => {}) }
+const warmChat = () => { for (const p of [{ wait: History.read }, { wait: readRows }, ...pieces]) p.wait()?.catch(() => {}) }
 // `data-parts` tells the tests that every screen can be drawn at once.
 // A window with one chat only reads what it can show.
 // Warm chat first once the composer has painted. Opening or restoring a chat can still request its pieces immediately.
@@ -136,5 +137,7 @@ async function draw() {
 const first = view().at === 'chat' ? Promise.all([screens.wait?.(view()), History.read().catch(() => {})]) : screens.wait?.(view())
 // md.tsx needs its reader the moment it is there, so that an answer isn't shown as plain paragraphs first.
 void import('./reader').catch(() => {})
+// The chat you left stands in the first picture, so what makes its rows is asked for now, beside its other files.
+if (view().at === 'chat') void readRows().catch(() => {})
 if (first) void Promise.race([first, new Promise((r) => setTimeout(r, 500))]).then(draw, draw); else draw()
 void connect().then((l) => { l.onBackup?.((b) => { backingUp = b; sBackup.fire() }); watchWindows(l, () => import('./windows')); use(l); hearPages(); followClock(l); if (ui.zoom !== 1) l.window.zoom(ui.zoom); void l.cameBack?.().then((was) => { if (was) say(was === 'page' ? 'The window had stopped. It’s back, with everything as it was' : 'The window had stopped and is back. What you typed in the last minutes may be gone', { bad: true }) }) })

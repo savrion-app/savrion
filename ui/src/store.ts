@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Seen } from './accounts'
 import type { Link } from './link'
 import type { AllowRule, AgentInfo, AgentKind, Automation, Call, Cap, Change, DeltaKind, Effort, Event, FileChange, Id, Model, Problem, Project, Push, Reply, Setting, SkillList, Task, TaskClash, TermInfo, Wait, When, World } from './types'
-import { Rows } from './rows'
+import type { Rows } from './rows'
 
 // ---------- signals: each part of the screen listens to one, so only that part is drawn again
 
@@ -138,6 +138,12 @@ export const seen = {
 /// counts as this one. `failed.unsure`: no answer came, because Savrion restarted. It may have arrived all the same.
 /// `id`: the name it got in the queue.
 export type Mine = { key: string; id?: string; text: string; files: string[]; at: string; waits: boolean; when?: When; seq?: number; queued?: string[]; failed?: { why: string; tries: number; last: string; unsure?: boolean } }
+/// What turns the events of a chat into its rows (rows.ts) comes in a file of its own: the first screen shows no chat. It's asked for with
+/// the first chat, at the click, and right after the first drawing.
+let Made: typeof Rows | null = null
+export const readRows = () => import('./rows').then((m) => { Made = m.Rows })
+/// The rows of a chat of which nothing is read yet, which is all a chat has before that file is there.
+const noRows = (): Rows => { const none: Pick<Rows, keyof Rows> = { list: [], todo: [], stopped: null, wait: null, got: new Set(), sums: false, turnFrom: '', asks: () => false, add() {}, delta() {} }; return none as Rows }
 export class Chat {
   id: Id
   task: Id
@@ -161,8 +167,9 @@ export class Chat {
     if (!helper) this.mine = keep.get<Omit<Mine, 'key' | 'waits'>[]>(this.unsentKey(), []).filter((m) => m?.failed && typeof m.text === 'string').map((m) => ({ ...m, key: 'p' + ++shownNow, waits: false, files: m.files ?? [] }))
   }
   private blank() {
+    if (!Made) return noRows()
     const agent = () => world.tasks.get(this.task)?.agent ?? 'claude'
-    const rows = new Rows((s, m, e) => `${settingName[s as Setting] ?? s}${m ? ` with ${modelLabel(agent(), m, e as Effort | null)}` : ''}`, this.helper, (id) => world.projects.get(id)?.name)
+    const rows = new Made((s, m, e) => `${settingName[s as Setting] ?? s}${m ? ` with ${modelLabel(agent(), m, e as Effort | null)}` : ''}`, this.helper, (id) => world.projects.get(id)?.name)
     rows.keys = this.keys
     return rows
   }
@@ -193,7 +200,8 @@ export class Chat {
     this.reading = true
     if (first) this.state = 'loading'
     try {
-      const r = await ask({ cmd: 'chat.read', args: { chat: this.id, before: null, limit, ...this.part() } })
+      const file = Made ? null : readRows().catch(() => { throw { kind: 'other', text: 'Savrion couldn’t read a part of itself. Try again' } })
+      const [r] = await Promise.all([ask({ cmd: 'chat.read', args: { chat: this.id, before: null, limit, ...this.part() } }), file])
       if (r.is !== 'events') return false
       const last = r.events.at(-1)?.seq ?? -1
       this.events = [...r.events, ...this.early.filter((e) => e.seq > last)]

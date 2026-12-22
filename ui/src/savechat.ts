@@ -1,13 +1,14 @@
 import { chatFile, fileName, type From } from './chatfile'
 import { dataFolder } from './pics'
 import { shownName } from './shown'
-import { agentName, ask, busy, Chat, modelLabel, shell, world } from './store'
+import { agentName, ask, busy, Chat, modelLabel, readRows, shell, world } from './store'
 import type { Event, Problem, Task } from './types'
 import { say } from './ui'
 
 /// Saves or copies a whole chat, also one that isn't open and the part that isn't read yet.
 
 async function whole(t: Task): Promise<[string, From]> {
+  await readRows()
   // Not the chat on the screen: that one gives up quietly when an older part can't be read, and then a piece would be missing here.
   const c = new Chat(t), all: Event[][] = []
   for (let before: number | null = null; ;) {
