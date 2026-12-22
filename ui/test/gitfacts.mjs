@@ -61,6 +61,7 @@ await withEdge(async (p) => {
 
   await part('the title: an older engine says nothing, and the title says so', async () => {
     await open('folder&unknown', 'Charge an order only once')
+    await until(p, `document.querySelector('.title .branch')?.innerText.trim()`, 'the line about the branch')
     assert.equal(await text('.title .branch'), 'Branch not known yet'); assert.equal(await p.run(`document.querySelector('.title .branch').dataset.known`), 'no')
     assert.ok(await looks() >= 1); await wait(300); assert.equal(await n('.toast, [role=alert]'), 0, 'its no isn’t shown to you')
     await shot('header-folder-unknown')
