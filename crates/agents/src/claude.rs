@@ -114,9 +114,13 @@ pub async fn launch(mut how: Start) -> Result<(Session, u32), Problem> {
             .arg("--add-dir")
             .arg(&how.cwd);
     }
-    if how.setting == Setting::OnItsOwn {
-        c.arg("--append-system-prompt").arg(crate::ALONE);
-    }
+    let alone = if how.setting == Setting::OnItsOwn {
+        crate::ALONE
+    } else {
+        ""
+    };
+    c.arg("--append-system-prompt")
+        .arg(format!("{alone}{}", crate::DRAWS));
     c.envs(ENV);
     c.envs(crate::job::git_guard(&how.cwd, how.real).await);
     if let Some(model) = &how.model {

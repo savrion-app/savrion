@@ -406,6 +406,8 @@ impl Fresh {
         if setting == Setting::OnItsOwn {
             advice = advice.replace(ASKED, crate::ALONE);
         }
+        advice += crate::DRAWS;
+        advice += "\n\n";
         let own = project.join("AGENTS.md");
         // Not through a link: that could lead to a file which the user never wanted to share.
         if std::fs::symlink_metadata(&own).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE) {
