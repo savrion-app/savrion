@@ -30,7 +30,7 @@ pub use show::{Shown, show};
 pub use types::*;
 
 /// Whether this build can turn HEIC photos into JPEGs.
-pub const HEIC: bool = cfg!(all(windows, feature = "heic"));
+pub const HEIC: bool = cfg!(any(target_os = "macos", all(windows, feature = "heic")));
 
 use package::Package;
 use protocol::{Problem, ProblemKind};
