@@ -63,6 +63,7 @@ export async function flow(name, body, { env = {}, seed, web, limit = 300, progr
         keep(w.logs)
         throw e
       } finally { clearTimeout(clock) }
+      if (process.env.E2E_WAIT) await new Promise((y) => setTimeout(y, +process.env.E2E_WAIT)) // so that what fades out is gone
       if (process.env.E2E_KEEP === '1') for (const m of await look()) console.log(`     Not kept: ${m}`)
     }, { SAVRION_FAKE_SPEED: '20', ...env }, seed, { programs, lost: (logs) => { keep(logs); if (!windows) try { mkdirSync(OUT, { recursive: true }); screen(out('.screen.png')) } catch { /* then only the words */ } } })
     const took = ((Date.now() - started) / 1000).toFixed(1)
