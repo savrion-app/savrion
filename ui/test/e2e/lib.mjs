@@ -1,12 +1,12 @@
 // What every end-to-end flow shares: the real window and engine off screen, each flow with a fresh SAVRION_DATA.
-// See README.md. A flow is `flow(name, async (t) => { ... }, options)`; a failure keeps a picture of the window.
+// See README.md. A flow is `flow(name, async (t) => { ... }, options)`; a failure keeps a picture of the window and its logs.
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import { sleep, withWindow } from '../window/kit.mjs'
+import { exe, hosted, sleep, windows, withWindow } from '../window/kit.mjs'
 
-export { assert, sleep }
+export { assert, exe, hosted, sleep, windows }
 export const root = join(import.meta.dirname, '../../..')
 export const str = JSON.stringify
 const OUT = process.env.E2E_OUT ?? join(import.meta.dirname, 'out')
@@ -22,24 +22,40 @@ export function shop(where, { git = true } = {}) {
   return where
 }
 
-/// Runs one flow in a fresh window. `options.env` adds to its surroundings, `options.seed({ data, top, bin })` runs before it starts.
-export async function flow(name, body, { env = {}, seed, web } = {}) {
-  const started = Date.now()
+/// A name that Windows takes for a file.
+const fileName = (name) => name.replace(/[\\/:*?"<>|]/g, '-')
+/// What a run found out without being right or wrong, also on the page of the run at GitHub.
+export function fact(text) {
+  console.log(`     ${text}`)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${process.platform}: ${text}\n`)
+}
+
+/// Runs one flow in a fresh window. `env` adds to its surroundings, `seed({ data, top, bin })` runs before it starts, `limit` is
+/// how many seconds it may take, and `programs` is another folder to begin with.
+export async function flow(name, body, { env = {}, seed, web, limit = 300, programs } = {}) {
+  const started = Date.now(), out = (end) => { mkdirSync(OUT, { recursive: true }); return join(OUT, fileName(name) + end) }
+  /// What the window, its engine and its test seams wrote, also when there never was a page.
+  const keep = (logs) => { for (const [f, from] of Object.entries(logs)) try { copyFileSync(from, out(`.${f}`)) } catch { /* it wrote nothing */ } }
   try {
     await withWindow(web ?? (() => '<!doctype html><h1>Nothing here</h1>'), async (w) => {
-      const t = helpers(w)
-      try { await body(t) } catch (e) {
-        mkdirSync(OUT, { recursive: true }); const file = join(OUT, `${name}.png`)
-        try { w.shot(file); e.message += `\n  picture of the window: ${file}` } catch (x) { e.message += `\n  (no picture: ${x.message.split('\n')[0]})` }
-        try { writeFileSync(join(OUT, `${name}.txt`), await t.main.run('document.body.innerText')) } catch { /* the page is gone */ }
+      const t = helpers(w); let clock
+      try {
+        await Promise.race([
+          (async () => { await body(t); assert.deepEqual(await t.main.wrong(), [], 'errors in the page') })(),
+          new Promise((_, no) => { clock = setTimeout(() => no(new Error(`It took longer than its ${limit} seconds`)), limit * 1000) }),
+        ])
+      } catch (e) {
+        const file = out('.png')
+        try { await w.shot(file); e.message += `\n  picture of the window: ${file}` } catch (x) { e.message += `\n  (no picture: ${x.message.split('\n')[0]})` }
+        try { writeFileSync(out('.txt'), `${await t.main.run('document.body.innerText')}\n\nErrors in the page:\n${(await t.main.wrong()).join('\n') || 'none'}`) } catch { /* the page is gone */ }
+        keep(w.logs)
         throw e
-      }
-      assert.deepEqual(t.main.errors, [], 'errors in the page')
-    }, { SAVRION_FAKE_SPEED: '20', ...env }, seed)
+      } finally { clearTimeout(clock) }
+    }, { SAVRION_FAKE_SPEED: '20', ...env }, seed, { programs, lost: keep })
     console.log(`ok   ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`)
     return true
   } catch (e) {
-    console.log(`FAIL ${name}: ${e.stack ?? e}`)
+    console.log(`FAIL ${name}: ${e.stack?.includes(e.message) ? e.stack : `${e.message}\n${e.stack}`}`)
     process.exitCode = 1
     return false
   }
@@ -72,15 +88,11 @@ function helpers(w) {
       if (!at) throw new Error(`${s} “${text}” doesn't stay in one place, or something covers it`)
       await w.main.mouse(...at)
     },
-    key: async (key, m = {}) => {
-      const modifiers = (m.alt ? 1 : 0) + (m.ctrl ? 2 : 0) + (m.shift ? 8 : 0), code = { Enter: 13, Escape: 27 }[key] ?? key.toUpperCase().charCodeAt(0)
-      const k = { key, modifiers, windowsVirtualKeyCode: code, code: key.length === 1 ? (/\d/.test(key) ? 'Digit' + key : 'Key' + key.toUpperCase()) : key }
-      await w.main.send('Input.dispatchKeyEvent', { type: 'keyDown', ...k, text: key === 'Enter' && !modifiers ? '\r' : undefined }); await w.main.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k })
-    },
+    key: (key, m) => w.main.key(key, m),
     /// Types into the visible box (the start or the chat) and sends it with Enter.
     say: async (text, { send = true } = {}) => {
       await w.main.until(`!!${t.find('textarea')}`, 'the box'); await w.main.run(`${t.find('textarea')}.focus()`)
-      await w.main.send('Input.insertText', { text }); if (send) await t.key('Enter')
+      await w.main.type(text); if (send) await t.key('Enter')
     },
     /// A command straight to the engine, over the same bridge that the page uses (for what only a native dialog does).
     engine: (cmd, args) => w.main.run(`window.__TAURI_INTERNALS__.invoke('send', { m: JSON.stringify({ id: ${900_000 + Math.floor(Math.random() * 90_000)}, cmd: ${str(cmd)}, args: ${str(args)} }) })`),
@@ -105,7 +117,7 @@ function helpers(w) {
     /// The open task, from the sidebar.
     task: () => w.main.run(`document.querySelector('.nav.task.on')?.dataset.key`),
     text: () => w.main.run('document.body.innerText'),
-    shot: (name) => { mkdirSync(OUT, { recursive: true }); w.shot(join(OUT, name + '.png')) },
+    shot: async (name) => { mkdirSync(OUT, { recursive: true }); await w.shot(join(OUT, fileName(name) + '.png')) },
   }
   return t
 }
