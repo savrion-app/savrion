@@ -718,12 +718,12 @@ define_class!(
             let from = address(from.and_then(|r| r.URL()));
             let size = response.expectedContentLength();
             let more = json!({ "name": &name, "size": (size >= 0).then_some(size) });
-            let asked = Asked::Save {
+            let asked = Asked::Save(Place {
                 keeper: self.retain(),
                 download: download.retain(),
                 name,
                 answer: answer.copy(),
-            };
+            });
             webkit::wants(self.app(), self.task(), "save", &from, more, asked);
         }
 
@@ -972,19 +972,22 @@ impl Waiting {
 /// Something the page asked that waits for the user.
 pub enum Asked {
     Use(&'static str, RcBlock<dyn Fn(WKPermissionDecision)>),
-    Save {
-        keeper: Retained<Keeper>,
-        download: Retained<WKDownload>,
-        name: String,
-        answer: RcBlock<dyn Fn(*mut NSURL)>,
-    },
+    Save(Place),
+}
+
+/// A download that waits for its place.
+pub struct Place {
+    keeper: Retained<Keeper>,
+    download: Retained<WKDownload>,
+    name: String,
+    answer: RcBlock<dyn Fn(*mut NSURL)>,
 }
 
 impl Asked {
     pub fn what(&self) -> &'static str {
         match self {
             Asked::Use(what, _) => what,
-            Asked::Save { .. } => "save",
+            Asked::Save(_) => "save",
         }
     }
 
@@ -995,12 +998,12 @@ impl Asked {
                 true => WKPermissionDecision::Grant,
                 false => WKPermissionDecision::Deny,
             },)),
-            Asked::Save {
+            Asked::Save(Place {
                 keeper,
                 download,
                 name,
                 answer,
-            } => {
+            }) => {
                 let Some(to) = path.filter(|p| yes && !p.is_empty()).map(PathBuf::from) else {
                     return answer.call((null_mut(),));
                 };
