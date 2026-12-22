@@ -58,7 +58,7 @@ type Props = {
   /// One quiet line under the box: `lead` is the folder to work in, `under` what else belongs there (the branch, the usage).
   lead?: ReactNode; under?: ReactNode
   /// The part of the question that is open now. `free`: words can be its answer.
-  asks?: { key: string; free: boolean } | null
+  asks?: { key: string; free: boolean; /** What you type is the answer to it. */ takes: boolean } | null
   /// Enter in an empty box, for the answer that is selected.
   empty?: () => void; arrows?: (d: 1 | -1) => boolean; /** What you sent before, the newest is 1. */ last?: (n: number) => string | undefined
 }
@@ -503,8 +503,9 @@ export function Composer(p: Props) {
       if (waits && !newTask) keep.set(holdKey, null)
     }
   }
-  /// When a message goes that you send while the agent works, as you chose in Settings. An answer to its question never waits.
-  const lined = (swap = false): When => ((!p.asks && settings.enter === 'done') !== swap ? 'when_done' : 'after_step')
+  /// When a message goes that you send while the agent works, as you chose in Settings. Only an answer to its question never
+  /// waits: not what you began before it asked.
+  const lined = (swap = false): When => ((!(p.asks?.takes && !early) && settings.enter === 'done') !== swap ? 'when_done' : 'after_step')
   const halts = p.run || !!p.halts
   const stop = () => { if (!p.stop || performance.now() - stopped.current < 600) return; stopped.current = performance.now(); p.stop() }
 
