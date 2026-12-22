@@ -1045,6 +1045,10 @@ test('every update state has one meaning, and each failure one safe step', async
   const failed = 'Savrion 0.2.0 couldn’t be installed. You still have 0.1.1, and nothing changed.'
   assert.match(whyOf(failed, { ...base, kind: 'install' }).text, /by itself tomorrow/)
   assert.doesNotMatch(whyOf(failed, { ...base, kind: 'install', admin: true }).text, /by itself/)
+  const refused = whyOf('Savrion 0.2.0 couldn’t be installed, because another program was using Savrion’s files. You still have 0.1.1, and nothing changed.', { ...base, ready, kind: 'install' })
+  assert.match(refused.text, /^Another program was using Savrion’s files\. Nothing on this computer changed\./, 'the reason of setup comes first')
+  assert.equal(refused.title, 'Savrion 0.2.0 didn’t install'); assert.equal(refused.step?.do, 'install')
+  assert.match(whyOf(failed, { ...base, kind: 'install' }).text, /^Nothing on this computer changed/, 'no reason, no guess')
   assert.equal(whyOf('Reworded', { ...base, ready, kind: 'install' }).title, 'Savrion 0.2.0 didn’t install', 'the version without the words')
   assert.ok(['offline', 'pending', 'broken', 'unlisted', 'drafts', 'quitting'].every((k) => whyOf(said[k], { ...base, kind: k }).calm), 'waiting is not an alarm')
   assert.ok(['offline', 'pending', 'broken'].every((k) => whyOf(said[k], base).calm), 'waiting is not an alarm')

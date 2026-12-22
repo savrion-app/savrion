@@ -65,7 +65,7 @@ export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version' | 'a
     case 'unsigned': return { kind, ...is('A download was thrown away', 'It wasn’t signed by the makers of Savrion, so nothing of it ran. Your copy is as it was.', again) }
     case 'room': return { kind, ...is('The disk is full', 'There isn’t enough room on this disk for the new version. Free some space, then try again.', look) }
     case 'save': return { kind, ...is('The new version couldn’t be saved', problem, look) }
-    case 'install': return { kind, ...is(tried ? `Savrion ${tried} didn’t install` : 'The update didn’t install', `Nothing on this computer changed. You can try again now${self && !u.admin ? ', or Savrion tries again by itself tomorrow' : ''}.`, retry) }
+    case 'install': return { kind, ...is(tried ? `Savrion ${tried} didn’t install` : 'The update didn’t install', `${because(problem)}Nothing on this computer changed. You can try again now${self && !u.admin ? ', or Savrion tries again by itself tomorrow' : ''}.`, retry) }
     // A draft that is still being saved only has to wait a moment: nothing is wrong.
     case 'drafts': return { kind, ...is('Savrion didn’t restart', problem, retry, true) }
     case 'quitting': return { kind, ...is('Savrion didn’t restart', problem, retry, true) }
@@ -79,6 +79,11 @@ export function whyOf(problem: string, u: Pick<Updates, 'ready' | 'version' | 'a
     case 'gone': return { kind, ...is('The update stopped', problem, again) }
     default: return { kind: 'other', ...is('The update stopped', problem, again) }
   }
+}
+/// What Windows setup said, as a sentence of its own. Not every failure has one.
+function because(problem: string): string {
+  const why = /couldn.t be installed, because (.+)\. You still have/.exec(problem)?.[1]
+  return why ? `${why[0]!.toUpperCase()}${why.slice(1)}. ` : ''
 }
 /// The words of a desktop window older than `kind`.
 function kindOf(problem: string): Kind | null {
