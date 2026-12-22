@@ -411,8 +411,8 @@ impl connect::Rules for Router {
         e.connect.line(Service::OpenRouter)
     }
 
-    fn spent(&self, usd: f64) {
-        if let Some(e) = self.0.upgrade() {
+    fn spent(&self, usd: Option<f64>) {
+        if let (Some(e), Some(usd)) = (self.0.upgrade(), usd) {
             e.connect.spend(
                 Service::OpenRouter,
                 Cost {
