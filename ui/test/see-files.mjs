@@ -49,7 +49,7 @@ export function fromHere({ pages, files, kinds, says }) {
       if (!may || may[0] !== q.headers.host.startsWith('localhost')) { a.writeHead(404).end(); return true }
       if (name === '.savrion.js') { a.writeHead(200, { ...head, 'content-type': 'text/javascript' }).end(PAGE); return true }
       const text = pages[name], is = types[name.split('.').at(-1)], scripts = may[0], plain = path.includes('/.savrion/'); if (text === undefined) { a.writeHead(404, head).end(); return true }
-      a.writeHead(200, { ...head, 'content-type': plain ? 'text/plain; charset=utf-8' : is, 'content-security-policy': rules(here, nonce, ...may) }).end(plain || !is.startsWith('text/html') ? text : scripts ? text.replace(/^(<!doctype html>)?/i, (x) => `${x}<script nonce="${nonce}" src="${here}.savrion.js"></script>`) : `${/^(<!doctype html>)?/i.exec(text)[0]}<script nonce="${nonce}" src="${here}.savrion.js" data-still></script>`); return true
+      a.writeHead(200, { ...head, 'content-type': plain ? 'text/plain; charset=utf-8' : is, 'content-security-policy': rules(here, nonce, ...may), ...(is.startsWith('text/html') ? {} : { 'content-disposition': 'attachment' }) }).end(plain || !is.startsWith('text/html') ? text : scripts ? text.replace(/^(<!doctype html>)?/i, (x) => `${x}<script nonce="${nonce}" src="${here}.savrion.js"></script>`) : `${/^(<!doctype html>)?/i.exec(text)[0]}<script nonce="${nonce}" src="${here}.savrion.js" data-still></script>`); return true
     }
     if (path.startsWith('/see/play/')) {
       const all = files[name](), r = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? ''), head = { 'content-type': kinds[name.split('.').at(-1)], 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' }

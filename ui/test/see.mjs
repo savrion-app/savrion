@@ -18,6 +18,10 @@ t('socket', () => new WebSocket('${OUT}'.replace('https', 'wss'))); t('beacon', 
 setTimeout(() => document.body.dataset.fetch = tries.fetch, 500)</script></body></html>`,
   'more.html': '<!doctype html><title>More</title><p>The other page</p>', 'style.css': 'body { font: 16px sans-serif; color: rgb(10, 80, 90); background: #fdfbf5; margin: 32px }', 'dot.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1d6b78"/></svg>',
   'hints.html': `<!doctype html><html><head><link rel=preconnect href="${OUT}"><link rel="pre&#99;onnect stylesheet" href="${OUT}/b.css"><link rel="dns-prefetch prefetch preload" as=image href="${OUT}/c.png"><base href="${OUT}/"><meta http-equiv=refresh content="0;url=${OUT}/gone"></head><body><p id=t>Reaches out</p><iframe src="${OUT}/frame"></iframe><iframe srcdoc="<link rel=preconnect href='${OUT}'>"></iframe><object data="${OUT}/o"></object><embed src="${OUT}/e"><video src="${OUT}/v.mp4" poster="${OUT}/p.png"></video><svg><image href="${OUT}/i.png"/><foreignObject><link xmlns="http://www.w3.org/1999/xhtml" rel="preconnect" href="${OUT}"/></foreignObject></svg><noscript><link rel=preconnect href="${OUT}"><p id=no>Without scripts</p></noscript><template><link rel=preconnect href="${OUT}"></template></body></html>`,
+  // A link of a drawing that only gets its address while it's drawn, one that leads down this page the same way, and one without any.
+  'drawing.html': `<!doctype html><title>Drawing</title><body style="margin:0"><svg width="400" height="300" style="display:block"><a><set attributeName="href" to="trap.svg"/><rect width="400" height="100" fill="teal"/></a><a><set attributeName="href" to="#low"/><rect y="100" width="400" height="100" fill="tan"/></a><a><rect y="200" width="400" height="100" fill="navy"/></a></svg><div style="height:3000px"></div><p id="low">Low</p>`,
+  'trap.svg': `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="9" height="9"><link xmlns="http://www.w3.org/1999/xhtml" rel="preconnect" href="${OUT}"/></foreignObject></svg>`,
+  'trapped.html': `<!doctype html><p>Stays</p><script>setTimeout(() => { location = 'trap.svg' }, 200)</script>`,
   'floods.html': `<!doctype html><p>Floods</p><script>setTimeout(() => setInterval(() => { for (let i = 0; i < 5000; i++) parent.postMessage({ savrion: 'page', held: 'net' }, '*') }, 1), 300)</script>`,
   'mutes.html': `<!doctype html><p>Mutes</p><script>const up = parent; window.parent = { postMessage() {} }; setInterval(() => { for (const m of [{ held: 'script' }, { here: true }, { here: -1 }]) up.postMessage({ savrion: 'page', ...m }, '*') }, 200)</script>`,
   'goes.html': `<!doctype html><p>Goes</p><script>setTimeout(() => { location = '${OUT}/go' }, 200)</script>`, 'plain.html': '<h1>Only words</h1>', 'empty.html': '', 'leaves.html': `<!doctype html><meta http-equiv=refresh content="0;url=${OUT}/gone"><p>Bye`, 'hangs.html': '<!doctype html><p>Hangs</p><script>setTimeout(() => { for (;;); }, 50)</script>',
@@ -100,6 +104,18 @@ await withEdge(async (p) => {
     for (const v of [' six', ' seven', ' eight', ' nine']) { await write(v); await wait(40) } await arrives(' nine')
     // Another file begins at its own start.
     await file('Offer.pdf'); await drawn(); await until(p, `!document.querySelector('.fp .see-n') || document.querySelector('.fp .see-n input').value === '1'`, 'its first page')
+  })
+
+  await part('page-links', async () => {
+    const look = (js) => p.frame('/page/', js), press = async (y, o = {}) => { const [l, t] = await spot('.fp .see-f'), b = { button: 'left', clickCount: 1, ...o }; await send('mouseMoved', l + 60, t + y, { button: 'none' }); await send('mousePressed', l + 60, t + y, b); await send('mouseReleased', l + 60, t + y, b) }
+    const opened = async () => { knocks.length = 0; await kinds(); await file('drawing.html'); await until(p, `document.querySelector('.fp .see-f') && !document.querySelector('.fp .see-over')`, 'the drawing'); await wait(300); assert.equal(await look(`document.querySelector('a').href.animVal`), 'trap.svg', 'the link has its address by now') }
+    const still = async (what) => { await wait(1500); assert.equal(knocks.length, 0, `${what}: nobody hears of it`); await assert.rejects(p.frame('trap.svg', '1'), /no frame/, `${what}: the drawing isn’t a page`) }
+    await opened(); await press(250); await still('a link without an address'); assert.equal(await look(`document.title`), 'Drawing', 'and the page stays')
+    await press(150); await still('a link down this page'); assert.ok(await look('scrollY > 2000'), 'it goes there')
+    await opened(); await press(50); await still('a link that gets its address later'); assert.equal(await p.run(`document.querySelector('.fp')?.dataset.path`), 'files/trap.svg', 'it opens like any file')
+    await opened(); await press(50, { button: 'middle' }); await still('the middle button')
+    // Also when a script sends the frame there.
+    knocks.length = 0; await file('trapped.html'); await click('.see-l .b'); await still('a script that goes to it'); assert.equal(await look(`document.body.innerText.trim()`), 'Stays')
   })
 
   await part('page-busy', async () => {

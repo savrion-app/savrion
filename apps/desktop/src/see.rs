@@ -205,6 +205,11 @@ impl Pages {
             );
             said
         };
+        // Only a page may fill the frame. A drawing would come there without our script in front, and with what it brings along (a hint
+        // to connect somewhere is enough). As a part of a page this word means nothing.
+        if said.status < 300 && !said.kind().starts_with("text/html") {
+            said.add("Content-Disposition", "attachment");
+        }
         // A page has no origin of its own, so for the browser its own parts come from elsewhere. Nobody else knows the address.
         said.add("Access-Control-Allow-Origin", "*");
         said.add("X-DNS-Prefetch-Control", "off");
@@ -529,6 +534,10 @@ mod tests {
             let said = ask(other);
             assert!(header(&said, "Content-Security-Policy").contains("sandbox"));
         }
+        // A drawing is only ever a part of a page, never the page in the frame.
+        let alone = |path: &str| header(&ask(path), "Content-Disposition").to_owned();
+        assert_eq!(alone("site/draw.svg"), "attachment");
+        assert_eq!(alone("site/more.html"), "");
         for never in [
             "site/.env",
             "site/notes.txt",
