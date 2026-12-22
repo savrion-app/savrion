@@ -31,12 +31,14 @@ export const useUsageNow = () => { useSignal(sMinute); return usageNow() }
 type Rates = Record<string, { resets: string | null; used: number; at: number }>
 let kept: Rates | null = null
 const rates = () => (kept ??= keep.get<Rates>('rates', {}))
+/// One agent writes the same moment in more than one way, and a second can be rounded.
+const sameTime = (a: string | null, b: string | null) => a === b || (!!a && !!b && Math.abs(Date.parse(a) - Date.parse(b)) < 60_000)
 /// How fast a limit fills, from the first number seen since it last started again.
 /// `out`: when it runs out at that speed, if before the reset. `known`: the speed is known well enough to say it lasts.
 /// `rate`: that speed in percent per millisecond, only when known. `first`: the number it is measured from (also the usage graph shows it).
 export function pace(kind: string, l: Limit, now = usageNow()): { out: number | null; known: boolean; rate: number | null; first: { at: number; used: number } | null } {
   const first = rates(), k = `${kind} ${l.name}`, f = first[k], reset = l.resets ? Date.parse(l.resets) : Infinity
-  if (!f || f.resets !== l.resets || l.used < f.used) { first[k] = { resets: l.resets, used: l.used, at: now }; keep.set('rates', first); return { out: null, known: false, rate: null, first: { at: now, used: l.used } } }
+  if (!f || !sameTime(f.resets, l.resets) || l.used < f.used) { first[k] = { resets: l.resets, used: l.used, at: now }; keep.set('rates', first); return { out: null, known: false, rate: null, first: { at: now, used: l.used } } }
   const grew = l.used - f.used, out = grew > 0 ? now + (100 - l.used) / (grew / (now - f.at)) : Infinity
   // Less than 10 minutes says too little about the speed, and so does no use at all: the next task can be fast.
   // A few percent is too little to say when it runs out, but enough to say that it lasts, when even that speed reaches the reset first.

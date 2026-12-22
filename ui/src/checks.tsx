@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { tell } from './ask'
 import { openChecks } from './checks-open'
 import { B, count, cx, Dialog, Icon, Mark, took } from './kit/kit'
+import { readNumber } from './number'
 import type { Item } from './rows'
 import { checkName, Timer } from './row-tools'
 import { shown } from './shown'
@@ -36,7 +37,7 @@ export function ChecksSetup({ project, close }: { project: Id; close: () => void
   }, [l])
   const change = (key: number, to: Partial<Line>) => setLines((x) => x!.map((c) => (c.key === key ? { ...c, ...to } : c)))
   const add = () => { const k = n.current++; setLines((x) => [...x!, { key: k, kind: kinds.find((d) => !x!.some((c) => c.kind === d)) ?? 'test', command: '' }]); requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-line="${k}"]`)?.focus()) }
-  const m = Math.round(Number(mins)), ok = Number.isFinite(m) && m >= 1 && m <= 1440
+  const typed = readNumber(mins, 'Type whole minutes'), m = 'n' in typed ? typed.n : 0, ok = m >= 1 && m <= 1440, why = ok || !mins.trim() ? '' : 'why' in typed ? typed.why : 'Type 1 to 1440 minutes'
   const save = async () => {
     if (!lines || !ok || saving) return
     setSaving(true)
@@ -57,7 +58,8 @@ export function ChecksSetup({ project, close }: { project: Id; close: () => void
         <B k="gho" h={30} icon="x" lab={`Remove ${c.command.trim() || `check ${i + 1}`}`} onClick={() => setLines((x) => x!.filter((y) => y.key !== c.key))} />
       </li>)}</ol>
       <B k="gho" icon="plus" onClick={add}>Add a check</B>
-      <label className="own-time"><span>Each check may take up to</span><input inputMode="numeric" aria-label="Time limit of one check, in minutes" aria-invalid={!ok || undefined} value={mins} onChange={(e) => setMins(e.target.value.replace(/\D/g, '').slice(0, 4))} /><span>minutes. Then it is ended, with everything it started.</span></label>
+      <label className="own-time"><span>Each check may take up to</span><input inputMode="numeric" aria-label="Time limit of one check, in minutes" aria-invalid={!ok || undefined} value={mins} maxLength={8} onChange={(e) => setMins(e.target.value)} /><span>minutes. Then it is ended, with everything it started.</span></label>
+      {why && <p role="alert" className="own-why">{why}</p>}
     </>}
     <div className="acts"><B data-first h={34} onClick={close}>Cancel</B><B k="pri" h={34} off={!lines || !ok || saving} onClick={() => void save()}>{saving ? 'Saving' : 'Save checks'}</B></div>
   </Dialog>
