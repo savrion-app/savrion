@@ -24,7 +24,3 @@
 
 /* In a toast, Undo stays a text button, as in dark, where the button and the toast share one fill. */
 :root[data-theme=light] .toast .b.def { background: transparent } :root[data-theme=light] .toast .b.def:hover { background: var(--h); filter: none }
-
-/* The steps of an empty Automations: in dark the violet discs are pale; in light the same token is a heavy saturated fill,
-   three times on one screen. A soft tint with violet numbers keeps the weight of dark. */
-:root[data-theme=light] .au-how em { color: var(--ion); background: color-mix(in srgb, var(--ion) 12%, var(--p)) }

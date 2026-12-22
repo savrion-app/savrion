@@ -47,7 +47,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 pub(crate) const ASIDE: &str =
     "This is only a question on the side, so nothing is started for it. Answer it yourself.";
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Start {
     pub cwd: PathBuf,
     /// The user's own folder where local Git programs are allowed.

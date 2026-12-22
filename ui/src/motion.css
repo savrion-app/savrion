@@ -3,6 +3,7 @@
 .app { overflow: clip }
 /* On its way out: for the eye only, and nothing in it plays again. */
 .leaving, .leaving * { pointer-events: none !important; animation: none !important; transition: none !important }
+.box > .chips > .chip:not(.leaving) { animation: pop var(--dur-2) var(--ease) }
 .leaving.start { position: absolute; z-index: 1; inset: 0 auto 0 0 } .leaving.start .box { visibility: hidden }
 .old { position: fixed; inset: 0; z-index: 100 } .old.veil { background: var(--p); opacity: .8 }
 /* When the panel changes its width, its ground goes on beyond the window while it glides. */

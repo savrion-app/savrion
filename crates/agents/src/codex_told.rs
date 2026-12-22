@@ -19,6 +19,8 @@ pub(super) struct Opening {
     since: Option<Instant>,
     /// Warnings that came before there was a turn to show them in.
     notes: Vec<String>,
+    /// Where its settings file has a mistake, if it said so.
+    pub(super) bad_settings: Option<String>,
 }
 
 impl Default for Opening {
@@ -29,6 +31,7 @@ impl Default for Opening {
             again: None,
             since: Some(Instant::now()),
             notes: vec![],
+            bad_settings: None,
         }
     }
 }
@@ -199,7 +202,8 @@ impl Chat {
                         .unwrap_or("config.toml");
                     // The detail names the file again.
                     let why = parts[1].strip_prefix(file).unwrap_or(parts[1]);
-                    let why = why.trim_start_matches(':');
+                    let why = why.trim_start_matches(':').trim();
+                    self.opening.bad_settings = Some(format!("{file}: {why}"));
                     format!(
                         "There is a mistake in the settings of Codex, so it uses its standard ones and not yours. {file}: {why}"
                     )
@@ -216,7 +220,14 @@ impl Chat {
             // The user already sees that it waits for the connection.
             "Falling back from WebSockets",
         ];
-        if said.is_empty() || left_out.iter().any(|l| said.starts_with(l)) {
+        // We switch these off for older versions too. A newer one that no longer has one says so, and the user can't do
+        // anything about it.
+        let ours = |f: &str| said.contains(&format!("[features].{f}`"));
+        if said.is_empty()
+            || left_out.iter().any(|l| said.starts_with(l))
+            || (method == "deprecationNotice" || method == "configWarning" || method == "warning")
+                && super::OFF.iter().any(|f| ours(f))
+        {
             return;
         }
         let said = match said.char_indices().nth(500) {
@@ -315,7 +326,7 @@ pub(super) fn crashed(detail: String) -> Problem {
         )
     } else if has("unexpected argument") || has("unrecognized subcommand") {
         (
-            ProblemKind::Other,
+            ProblemKind::AgentOld,
             "This version of Codex is too old for Savrion. Update Codex.",
         )
     } else if has("failed to initialize sqlite") {

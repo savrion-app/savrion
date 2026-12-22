@@ -67,7 +67,8 @@ function turnInto(v: EditorView, text: string, o: { keepUndo: boolean }) {
 /// The app keeps its own keys out of every editor (command.ts), so the ones you need while you write stand here.
 const ofApp = Object.entries({ 'Mod-Shift-f': () => { tabs.focus = 'text'; openTab('files', false) }, 'Mod-p': () => openTab('files'), 'Mod-k': () => openSearch(), 'Mod-j': () => nextTask(), 'Mod-b': () => toggleSide() }).map(([key, f]) => ({ key, preventDefault: true, run: () => { f(); return true } }))
 
-type Base = { doc: Text; state: string | null; form: TextForm }
+/// `unseen`: the file couldn't be read yet, so `doc` isn't what is in it, and your text always counts as not saved.
+type Base = { doc: Text; state: string | null; form: TextForm; unseen?: boolean }
 /// What stands in the way of a save: another version, no file anymore, or something that the engine said.
 type Clash = { now: TextFile | null } | { why: string }
 type Props = { t: Tree; task: Task; path: string; line?: number; ed: Editing; own: { find?: () => void }; done: () => void }
@@ -93,8 +94,8 @@ export default function Editor({ t, task, path, line, ed, own, done }: Props) {
       } catch (e) {
         const p = e as Problem
         if (!on) return
-        // Your text is still here, whatever happened to the file.
-        if (d) setFirst({ text: d.text, base: { text: '', state: null, form: d.form }, clash: gone(p) ? { now: null } : { why: p.text } })
+        // Your text is still here, whatever happened to the file. It can come back as it was, and then nothing is in the way.
+        if (d) setFirst({ text: d.text, base: { text: '', state: d.state, form: d.form }, clash: gone(p) ? { now: null } : { why: p.text } })
         else setFirst({ problem: p })
       }
     })()
@@ -111,7 +112,7 @@ function Sheet({ t, task, path, line, ed, own, first }: Omit<Props, 'done'> & { 
   useSignal(sDrafts)
   const wraps = /\.(md|markdown|mdx|txt)$/i.test(path)
 
-  const differs = () => { const f = from.current; return f.state === null || !view.current!.state.doc.eq(f.doc) }
+  const differs = () => { const f = from.current; return f.state === null || !!f.unseen || !view.current!.state.doc.eq(f.doc) }
   /// Whether it has to be saved, and if so it's kept until then.
   const note = () => {
     const f = from.current, dirty = differs()
@@ -133,7 +134,7 @@ function Sheet({ t, task, path, line, ed, own, first }: Omit<Props, 'done'> & { 
       const doc = v.state.doc, a = await write(doc, f.state, f.form)
       if (a.is === 'differs') { meet({ now: a.now }); return false }
       if (a.is !== 'written') return false
-      from.current = { ...f, doc, state: a.state }; meet(null); note(); ed.set({ saved: Date.now() }); speak('Saved')
+      from.current = { doc, state: a.state, form: f.form }; meet(null); note(); ed.set({ saved: Date.now() }); speak('Saved')
       return true
     } catch (e) { say((e as Problem).text ?? 'That didn’t work', { bad: true, as: 'save' }); return false } finally { ed.set({ saving: false }) }
   })().finally(() => { busy.current = null }))
@@ -164,7 +165,7 @@ function Sheet({ t, task, path, line, ed, own, first }: Omit<Props, 'done'> & { 
         EditorView.updateListener.of((u) => { if (!u.docChanged) return; if (!u.transactions.some((x) => x.annotation(fromDisk))) noted.current(); again() }),
       ] }),
     })
-    view.current = v; from.current = { doc: v.state.doc, state: b.state, form: b.form }
+    view.current = v; from.current = { doc: v.state.doc, state: b.state, form: b.form, unseen: !!first.clash && !('now' in first.clash && first.clash.now) }
     // As one change, so that Ctrl Z goes back to what is in the file.
     if (first.text !== b.text) turnInto(v, first.text, { keepUndo: true })
     note()

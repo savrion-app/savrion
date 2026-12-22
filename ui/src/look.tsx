@@ -62,11 +62,11 @@ export function LogoPick() {
     <Choose again={!!logo} label="Choose a logo" take={async (f) => { const p = await toLogo(f); change({ logo: p.data, logoName: p.name }) }} /></div>
 }
 const icons = { auto: 'Automatic', white: 'White', dark: 'Dark', none: 'None' } as const
-/// The icon as it looks on a dark and on a light taskbar.
+/// The icon as it is. Where the taskbar matters, as it looks on a dark and on a light one.
 export function IconPick() {
-  const { icon, accent } = useSettings(), dark = useRef<HTMLCanvasElement>(null), light = useRef<HTMLCanvasElement>(null), z = 24 * Math.ceil(devicePixelRatio)
-  useEffect(() => { let on = true; void import('./appicon').then((m) => { if (on) for (const [bar, el] of [['dark', dark], ['light', light]] as const) m.draw(el.current!.getContext('2d')!, z, accent, m.groundOn(bar, icon)) }); return () => { on = false } }, [icon, accent, z])
-  return <div className="pics"><span className="taskbars" role="img" aria-label="The icon on a dark and on a light taskbar"><i><canvas ref={dark} width={z} height={z} /></i><i><canvas ref={light} width={z} height={z} /></i></span>
+  const { icon, accent } = useSettings(), two = icon === 'auto' || icon === 'none', dark = useRef<HTMLCanvasElement>(null), light = useRef<HTMLCanvasElement>(null), z = 24 * Math.ceil(devicePixelRatio)
+  useEffect(() => { let on = true; void import('./appicon').then((m) => { if (on) for (const [bar, el] of [['dark', dark], ['light', light]] as const) if (el.current) m.draw(el.current.getContext('2d')!, z, accent, m.groundOn(bar, icon)) }); return () => { on = false } }, [icon, accent, z])
+  return <div className="pics"><span className="taskbars" role="img" aria-label={two ? 'The icon on a dark and on a light taskbar' : 'The icon'}><i title={two ? 'On a dark taskbar' : undefined}><canvas ref={dark} width={z} height={z} /></i>{two && <i title="On a light taskbar"><canvas ref={light} width={z} height={z} /></i>}</span>
     <Select label="Background of the app icon" value={icons[icon]} of={() => Object.values(icons).map((t) => [t, t])} set={(t) => change({ icon: (Object.keys(icons) as (keyof typeof icons)[]).find((k) => icons[k] === t)! })} /></div>
 }
 const backs = { planet: 'Planet', aurora: 'Aurora', dawn: 'Dawn' } as const

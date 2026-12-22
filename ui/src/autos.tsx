@@ -145,21 +145,6 @@ function List() {
     {menu && m && <Menu key={menu.id + menu.x} className="at" style={{ left: menu.x, top: menu.y }} label={m.plan.name} close={() => setMenu(null)} items={itemsOf(m)} />}
   </div></div>
 }
-const Bolt = () => <svg aria-hidden width="44rem" height="44rem" viewBox="0 0 24 24"><defs><linearGradient id="au-b" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stopColor="#D9CCFF" /><stop offset=".55" stopColor="#A58BFF" /><stop offset="1" stopColor="#6E4BF0" /></linearGradient></defs><path d="M13.6 2.6c.5-.7 1.6-.2 1.4.6L13.6 9h5.2c.9 0 1.4 1 .8 1.7l-9.3 10.8c-.5.7-1.6.2-1.4-.7L10.5 15H5.2c-.9 0-1.4-1-.8-1.7z" fill="url(#au-b)" /></svg>
-/// Before the first one (autos' teaching empty state, kept over the short one of menus): what an automation is, in the three parts you choose, and what its runs will look like.
-const None = () => <div className="au-empty"><div className="au-ein">
-  <Bolt /><h2>Let work start by itself</h2>
-  <p>An automation is a task that Savrion starts for you. You say once what to do, it runs on its own, and every run reports here.</p>
-  <ol className="au-how" aria-label="How an automation works">
-    <li><em>1</em><b>When it starts</b><span>At a time, when files change, when a task is done, or when something happens on GitHub.</span><span className="au-hi" aria-hidden><Icon n="clock" z={15} /><Icon n="file-code" z={15} /><Icon n="list-checks" z={15} /><GhLogo z={15} /></span></li>
-    <li><em>2</em><b>What it does</b><span>Your own words, as you would write them to an agent: “Update the packages and run the tests.”</span><span className="au-hi" aria-hidden><AgentLogo a="claude" z={15} /><AgentLogo a="codex" z={15} /></span></li>
-    <li><em>3</em><b>What it’s allowed to</b><span>From only reading and planning to doing anything. Nothing starts before you switch it on.</span><span className="au-hi" aria-hidden>{(['plan_first', 'ask_me', 'automatic', 'on_its_own'] as const).map((m) => <Icon key={m} n={modeIcons[m]} z={15} />)}</span></li>
-  </ol>
-  <div className="au-ekey"><span>Each run leaves a mark in the list:</span><span className="au-key"><i><u className="did" />did something</i><i><u className="nil" />nothing to do</i><i><u className="bad" />failed</i></span></div>
-  <B icon="plus" k="pri" h={34} onClick={() => go({ at: 'auto' })}>New automation</B>
-  <small className="au-eh">Ready-made examples are on the next screen.</small>
-</div></div>
-
 /// The offer stands around all three screens, because a new automation goes from one to the other.
 export const Automations = (p: { id?: Id; one: boolean }) => <><Screen {...p} /><OfferStartup /></>
 function Screen({ id, one }: { id?: Id; one: boolean }) {
@@ -168,5 +153,7 @@ function Screen({ id, one }: { id?: Id; one: boolean }) {
   // Deleted here or in another window.
   useEffect(() => { if (id && world.ready && !a) go({ at: 'autos' }) }, [id, !a])
   if (one) return id ? a ? <Edit key={id} a={a} /> : <TitleBar /> : <Fresh />
-  return <><TitleBar right={autos.size > 0 && <B icon="plus" onClick={() => go({ at: 'auto' })}>New automation</B>}><h1 title="Automations">Automations</h1></TitleBar><div className="body">{autos.size ? <List /> : world.ready ? <None /> : null}</div></>
+  // Before the first one there is no list to show, so it opens where you make one.
+  if (world.ready && !autos.size) return <Fresh first />
+  return <><TitleBar right={autos.size > 0 && <B icon="plus" onClick={() => go({ at: 'auto' })}>New automation</B>}><h1 title="Automations">Automations</h1></TitleBar><div className="body">{autos.size > 0 && <List />}</div></>
 }

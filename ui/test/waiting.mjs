@@ -114,8 +114,8 @@ await withEdge(async (p) => {
     await p.key('ArrowUp'); assert.equal(await box(), 'B'); await p.key('ArrowUp'); assert.equal(await box(), 'A'); await p.key('ArrowDown'); assert.equal(await box(), 'B')
     // Also in a new window.
     await clear(); await wait(500); await open(T, '?full&still&keep', 1366, true); await p.run(() => document.querySelector('.box textarea').focus())
-    // The demo writes its own messages again when it opens, so those are newer.
-    const l = []; for (let i = 0; i < 6; i++) { await p.key('ArrowUp'); l.push(await box()) } assert.ok(l.join().includes('B,A'), str(l))
+    // The demo writes its own messages again when it opens, so those can stand before or between them.
+    const l = []; for (let i = 0; i < 6; i++) { await p.key('ArrowUp'); l.push(await box()) } assert.ok(l.includes('B') && l.indexOf('A') > l.indexOf('B'), str(l))
   })
   await test('with folded messages one lands where you let it go', async () => {
     await open(T, '?full&still')
@@ -180,7 +180,7 @@ await withEdge(async (p) => {
   })
   await test('ten that wait leave room for the agent, and the newest always shows', async () => {
     await open('Upgrade to Vite 8', '?full&still'); for (let i = 1; i < 9; i++) { await send('Message number ' + i); await until(p, `[...document.querySelectorAll('.waits')].some((q) => q.innerText.includes('Message number ${i}'))`, 'number ' + i); await wait(60) }
-    await until(p, () => document.querySelector('.q-more')?.innerText.includes('7 more waiting'), 'folded'); assert.equal((await waits()).length, 3)
+    await until(p, () => document.querySelector('.q-more')?.innerText.includes('7 more waiting'), 'folded'); await until(p, () => [...document.querySelectorAll('.waits')].filter((q) => !q.closest('.leaving')).length === 3, 'three stay')
     await p.run(() => document.querySelector('.q-more').click()); await until(p, () => document.querySelectorAll('.waits').length === 10, 'all ten')
     await p.run(() => document.querySelector('.q-more').click()); await until(p, () => document.querySelectorAll('.waits').length === 3, 'folded again')
   })

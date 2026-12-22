@@ -15,7 +15,7 @@ await withEdge(async (p) => {
   const choose = async (t) => { const l = await p.run(`[...document.querySelectorAll('.menu .mi')].map((b) => b.querySelector('b').innerText)`), i = l.indexOf(t); assert.ok(i >= 0, `${t} is in the menu: ${l}`); await click('.menu .mi', i) }
   const radio = async (t) => { const l = await p.run(`[...document.querySelectorAll('.au-pop [role=radio]')].map((b) => b.innerText)`), i = l.indexOf(t); assert.ok(i >= 0, `${t}: ${l}`); await click('.au-pop [role=radio]', i) }
   const asked = (cmd) => p.run(`(window.said ??= []).splice(0)`).then((l) => l.filter((r) => r.cmd === cmd))
-  const open = async (q = '?full&autos&still', kept = false) => { await p.size(1440, 900); await p.open(q, kept); await there('.side'); await until(p, 'document.documentElement.dataset.parts !== undefined', 'the screens'); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) }); await click('.side > .nav', 3); await there('.au, .au-empty') }
+  const open = async (q = '?full&autos&still', kept = false) => { await p.size(1440, 900); await p.open(q, kept); await there('.side'); await until(p, 'document.documentElement.dataset.parts !== undefined', 'the screens'); await p.run(() => { window.said = []; window.heard = (r) => window.said.push(r) }); await click('.side > .nav', 3); await there('.au') }
   const part = async (name, f) => { if (only && only !== name) return; const t = Date.now(); await f(); assert.deepEqual(p.errors, [], name); console.log(`${name}: good, ${Math.round((Date.now() - t) / 100) / 10} s`) }
 
   await part('list', async () => {
@@ -57,7 +57,7 @@ await withEdge(async (p) => {
   })
 
   await part('new', async () => {
-    await open('?full&still'); await there('.au-empty'); await click('.au-empty .b'); await there('.au-ask')
+    await open('?full&still'); await there('.au-ask')
     await p.type('Every Friday at four, write down what we merged this week'); await p.key('Enter'); await there('.au-e')
     assert.equal(await text('.au-s .pick'), 'Friday at 16:00'); assert.equal(await p.run(`document.querySelector('.au-nm').value`), 'Write down what we merged this week')
     await sees('Last week it would have started once'); await sees('Starts')
@@ -65,7 +65,7 @@ await withEdge(async (p) => {
     await click('.au-s .pick'); await radio('Often'); await click('.au-days button', 4); assert.equal(await text('.au-s .pick'), '15 minutes'); assert.equal(await text('.au-s > span'), 'Every')
     await radio('Files change'); assert.equal(await text('.au-s .pick'), 'files change'); await radio('At a time'); await radio('Weekly'); await p.key('Escape'); await not('.au-pop')
     // What you were making stays when you look at something else.
-    await click('.side > .nav', 2); await there('.ov'); await click('.side > .nav', 3); await there('.au-empty'); await click('.au-empty .b'); await there('.au-e')
+    await click('.side > .nav', 2); await there('.ov'); await click('.side > .nav', 3); await click('.au-on'); await there('.au-e')
     assert.match(await p.run(`document.querySelector('.au-text textarea').value`), /write down what we merged/)
     await asked(); await click('.au-f .b'); await sees('is on'); const set = (await asked('auto.set'))[0].args
     assert.ok(set.on && set.id === null)
@@ -88,14 +88,14 @@ await withEdge(async (p) => {
 
   await part('full', async () => {
     // A new one works as you work yourself: with Full access, unless you chose something else. The warning was at the first start.
-    await open('?full&still'); await click('.au-empty .b'); await there('.au-ask'); await p.type('Every Friday at four, list the links that broke'); await p.key('Enter'); await there('.au-e')
+    await open('?full&still'); await there('.au-ask'); await p.type('Every Friday at four, list the links that broke'); await p.key('Enter'); await there('.au-e')
     assert.equal(await text('[aria-label^="Setting:"]'), 'Full access'); await asked(); await click('.au-f .b'); await sees('is on')
     let set = (await asked('auto.set'))[0].args; assert.ok(set.plan.setting === 'on_its_own' && set.plan.after_plan === null && set.on)
     // With Plan first it also knows how it goes on after your yes.
     await click('[aria-label^="Setting:"]'); const modes = await p.run(`[...document.querySelectorAll('.mode b')].map((b) => b.innerText)`); await click('.mode', modes.indexOf('Plan first')); await wait(100)
     await click('.au-f .b'); await sees('Saved'); set = (await asked('auto.set'))[0].args; assert.deepEqual([set.plan.setting, set.plan.after_plan], ['plan_first', 'on_its_own'])
     // Your own choice for new tasks counts here too.
-    await p.run(() => localStorage.setItem('mode', '"ask_me"')); await open('?full&still&keep', true); await click('.au-empty .b'); await there('.au-ask'); await p.type('Every day, look'); await p.key('Enter'); await there('.au-e')
+    await p.run(() => localStorage.setItem('mode', '"ask_me"')); await open('?full&still&keep', true); await there('.au-ask'); await p.type('Every day, look'); await p.key('Enter'); await there('.au-e')
     assert.equal(await text('[aria-label^="Setting:"]'), 'Ask me')
     // What it couldn't do without you stands in its row and in the run.
     await open(); assert.match(await text('[data-auto=au5]'), /1 left for you/); await click('[data-auto=au5] .au-name'); await there('.au-e'); await click('.au-h[aria-expanded]'); await sees('Sign in to the test server once'); await sees('It made one choice itself')

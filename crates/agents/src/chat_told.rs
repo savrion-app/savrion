@@ -276,7 +276,7 @@ pub fn crashed(detail: String) -> Problem {
     let old = ["unknown option", "unknown argument", "too many arguments"];
     if old.iter().any(|w| detail.contains(w)) {
         let text = "This version of Claude Code is too old for Savrion. Update Claude Code.";
-        return problem(ProblemKind::Other, text, Some(detail));
+        return problem(ProblemKind::AgentOld, text, Some(detail));
     }
     problem(
         ProblemKind::AgentCrashed,

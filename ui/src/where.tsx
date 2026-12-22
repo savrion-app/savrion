@@ -43,7 +43,7 @@ export function WorksPick({ works, set, p, agent, once }: { works: WorksIn; set:
   const [on, setOn] = useState(false), copy = works === 'copy', shut = () => { setOn(false); setTimeout(() => act.focus?.()) }
   if (!p && !canGo(agent)) return null
   const name = to ? (to.kind === 'cloud' ? 'In the cloud' : `On ${spotName(to)}`) : !p ? 'On this computer' : copy ? 'In its own copy' : 'In the folder itself'
-  return <div className="where"><span className="drop down"><Pick lead={<Icon n={to?.kind === 'cloud' ? 'globe' : to || !p ? 'monitor' : copy ? 'layers' : 'folder'} z={14} />} aria-label={`Works ${name[0].toLowerCase()}${name.slice(1)}`} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}>{name}</Pick>
+  return <div className="where"><span className="drop down"><Pick lead={<Icon n={to?.kind === 'cloud' ? 'globe' : to || !p ? 'monitor' : copy ? 'layers' : 'monitor'} z={14} />} aria-label={`Works ${name[0].toLowerCase()}${name.slice(1)}`} aria-haspopup="menu" aria-expanded={on} data-opens={on ? 'on' : undefined} onClick={() => setOn(!on)}>{name}</Pick>
     {on && <Spots agent={agent} copy={p ? copy : undefined} set={set} shut={shut} />}</span>
     {to ? <small role="status">{there(to, p, agent)}</small> : p?.base && <BranchPick key={works} project={p.id} begin={copy} copy={once ?? (() => set('copy'))} />}
     {!to && p && copy && <small>You look at the changes, then merge them.</small>}

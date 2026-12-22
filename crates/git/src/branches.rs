@@ -7,7 +7,7 @@
 //! Names come from other people's repositories, so a name is only used when Git says that branch is there, and always behind
 //! `--` or as a whole `refs/...`.
 
-use crate::merge::{lower, named, not_open, patient, remove_empty, taken};
+use crate::merge::{link_before, lower, named, not_open, patient, remove_empty, taken};
 use crate::planted::Planted;
 use crate::run::{self, Hold, Out};
 use crate::scan::Mode;
@@ -359,8 +359,11 @@ impl Git {
 
     /// What these files are now, as Git would save them. One that can't be read isn't in it.
     fn now_in(&self, top: &Path, files: &[&Entry]) -> HashMap<String, String> {
-        let plain =
-            |e: &&&Entry| !e.path.contains('\n') && fs::symlink_metadata(top.join(&e.path)).is_ok_and(|m| m.is_file());
+        let plain = |e: &&&Entry| {
+            !e.path.contains('\n')
+                && fs::symlink_metadata(top.join(&e.path)).is_ok_and(|m| m.is_file())
+                && link_before(top, &e.path).is_none()
+        };
         let names: Vec<&str> = files.iter().filter(plain).map(|e| e.path.as_str()).collect();
         if names.is_empty() {
             return HashMap::new();
@@ -372,13 +375,12 @@ impl Git {
 
     /// The branch is open, and some files can still be those of the one before. Gives those that stay so.
     fn catch_up(&self, top: &Path, files: &[Entry], hold: &Hold) -> Result<Vec<String>, Problem> {
-        // `README.md` of this branch is also what `Readme.md` of the one before leads to on Windows. So that one isn't behind.
-        let twins = self.twins(top, files, 'D')?;
         let behind = |files: &[Entry]| -> Result<Vec<Entry>, Problem> {
             let changed = self.changed(top)?;
+            let loose = self.left_over(top, files, 'D')?;
             let maybe = |e: &&Entry| match e.state {
                 'A' => false,
-                'D' => !twins.contains(&lower(&e.path)) && is_there(top, &e.path),
+                'D' => loose.contains(&e.path),
                 _ => changed.contains(&lower(&e.path)),
             };
             let maybe: Vec<&Entry> = files.iter().filter(maybe).collect();
@@ -393,7 +395,8 @@ impl Git {
             }
             let (gone, old): (Vec<&Entry>, Vec<&Entry>) = left.iter().partition(|e| e.state == 'D');
             for e in gone {
-                if fs::remove_file(top.join(&e.path)).is_ok() {
+                // Someone can have put a link there since the look.
+                if link_before(top, &e.path).is_none() && fs::remove_file(top.join(&e.path)).is_ok() {
                     remove_empty(top, &e.path);
                 }
             }
@@ -411,12 +414,12 @@ impl Git {
     fn put_back(&self, top: &Path, files: &[Entry], hold: &Hold) -> Result<Vec<String>, Problem> {
         // Where the branch that stays open has the same name in other capitals, a new file is that one. It never goes, and
         // what the other branch had there is known by its other name.
-        let twins = self.twins(top, files, 'A')?;
+        let loose = self.left_over(top, files, 'A')?;
         let theirs: HashMap<String, &Entry> =
             files.iter().filter(|e| e.state == 'A').map(|e| (lower(&e.path), e)).collect();
         let changed = self.changed(top)?;
         let maybe = |e: &&Entry| match e.state {
-            'A' => !twins.contains(&lower(&e.path)) && is_there(top, &e.path),
+            'A' => loose.contains(&e.path),
             _ => changed.contains(&lower(&e.path)),
         };
         let maybe: Vec<&Entry> = files.iter().filter(maybe).collect();
@@ -424,35 +427,55 @@ impl Git {
         // A link has nothing of the user in it, and a file that is gone neither.
         let ours = |e: &Entry| {
             let new = if e.state == 'D' { theirs.get(&lower(&e.path)).copied().unwrap_or(e) } else { e };
-            !is_there(top, &e.path) || now.get(&e.path) == Some(&new.new) || (Mode::of(&new.new_mode) == Mode::Link)
+            let is_link = |e: &Entry| Mode::of(&e.new_mode) == Mode::Link;
+            match (link_before(top, &e.path), fs::symlink_metadata(top.join(&e.path))) {
+                // Only behind a link that the other branch has there. That one goes first.
+                (Some(link), _) => theirs.get(&lower(link)).is_some_and(|l| is_link(l)),
+                (None, Err(_)) => true,
+                // A folder that the other branch has there. It goes with the last file in it.
+                (None, Ok(m)) if m.is_dir() => files.iter().any(|f| f.state == 'A' && within(&f.path, &e.path)),
+                (None, Ok(m)) => now.get(&e.path) == Some(&new.new) || (is_link(new) && m.is_symlink()),
+            }
         };
         let (ours, mut stuck): (Vec<&Entry>, Vec<&Entry>) = maybe.into_iter().partition(|e| ours(e));
         let (new, old): (Vec<&Entry>, Vec<&Entry>) = ours.into_iter().partition(|e| e.state == 'A');
         for e in new {
-            match patient(|| fs::remove_file(top.join(&e.path))) {
+            match patient(|| remove_one(&top.join(&e.path))) {
                 Ok(()) => remove_empty(top, &e.path),
                 Err(_) => stuck.push(e),
             }
         }
+        // A link that couldn't go would lead these somewhere else, and Git would delete a folder that still has files in it.
+        let free = |e: &&Entry| {
+            link_before(top, &e.path).is_none() && !fs::symlink_metadata(top.join(&e.path)).is_ok_and(|m| m.is_dir())
+        };
+        let (old, taken): (Vec<&Entry>, Vec<&Entry>) = old.into_iter().partition(free);
+        stuck.extend(taken);
         let _ = patient(|| self.write_from_list(top, &old, hold).map_err(|p| std::io::Error::other(p.text)));
         for e in files.iter().filter(|e| e.state == 'D' && theirs.contains_key(&lower(&e.path))) {
-            own_name(top, &e.path);
+            if link_before(top, &e.path).is_none() {
+                own_name(top, &e.path);
+            }
         }
         let changed = self.changed(top)?;
         stuck.extend(old.into_iter().filter(|e| changed.contains(&lower(&e.path))));
         Ok(stuck.into_iter().map(|e| e.path.clone()).collect())
     }
 
-    /// The names among these that Git's list of the open branch has too, only with other capitals. On Windows and macOS that
-    /// is one file. Mostly there is none, and then nothing is asked.
-    fn twins(&self, top: &Path, files: &[Entry], state: char) -> Result<HashSet<String>, Problem> {
-        let mut names: HashSet<String> =
-            files.iter().filter(|e| e.state == state && is_there(top, &e.path)).map(|e| lower(&e.path)).collect();
-        if !names.is_empty() {
-            let list: HashSet<String> = self.git.user(top).args(["ls-files", "-z"]).list()?.iter().map(lower).collect();
-            names.retain(|n| list.contains(n));
+    /// Which of these are on the disk while the branch that is open doesn't have them. Git says it, because it knows when two
+    /// names are one file: `Readme.md` and `README.md` on Windows, or the two ways to write é on a Mac. It doesn't look
+    /// behind a link. Mostly none of them is there, and then nothing is asked.
+    fn left_over(&self, top: &Path, files: &[Entry], state: char) -> Result<HashSet<String>, Problem> {
+        let there = |e: &&Entry| e.state == state && is_there(top, &e.path) && link_before(top, &e.path).is_none();
+        let names: Vec<&str> = files.iter().filter(there).map(|e| e.path.as_str()).collect();
+        let mut loose = HashSet::new();
+        // Windows takes about 32,000 letters in one command.
+        for part in names.chunks(50) {
+            let ask = self.git.user(top).env("GIT_LITERAL_PATHSPECS", "1").args(["ls-files", "-o", "-z", "--"]);
+            let found: HashSet<String> = ask.args(part).list()?.iter().map(lower).collect();
+            loose.extend(part.iter().filter(|n| found.contains(&lower(n))).map(|n| n.to_string()));
         }
-        Ok(names)
+        Ok(loose)
     }
 
     /// These files as they are in Git's list of the branch that is open.
@@ -467,6 +490,12 @@ impl Git {
 
 fn is_there(top: &Path, path: &str) -> bool {
     fs::symlink_metadata(top.join(path)).is_ok()
+}
+
+/// Windows takes away a link to a folder in another way than a file. Never what it leads to.
+fn remove_one(path: &Path) -> std::io::Result<()> {
+    let link = fs::symlink_metadata(path)?.is_symlink();
+    fs::remove_file(path).or_else(|e| if cfg!(windows) && link { fs::remove_dir(path) } else { Err(e) })
 }
 
 /// Gives a file and its folders the capitals that this path has, where the disk has others.

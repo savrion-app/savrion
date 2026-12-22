@@ -87,6 +87,14 @@ function Row({ it, act, i }: { it: m.Item; act: Act; i: number }) {
   </div>
 }
 
+/// A connection of your Claude account is signed in on Anthropic's own page. Coming back to Savrion looks at it again.
+let looked: (() => void) | null = null
+const SignIn = ({ it, act, h, k }: { it: m.Item; act: Act; h?: number; k?: 'gho' }) => <B k={k} h={h} icon="external-link" title="Opens your connections on claude.ai in your browser" aria-label={`Sign in: ${shownName(it.name)}`} onClick={() => {
+  shell()?.openUrl('https://claude.ai/customize/connectors')
+  if (looked) removeEventListener('focus', looked)
+  looked = () => { looked = null; act.check([it]) }
+  addEventListener('focus', looked, { once: true })
+}}>Sign in</B>
 /// What to do in the browser, while it waits.
 const Browser = ({ w }: { w: NonNullable<ReturnType<typeof waitingFor>> }) => <span role="status">{w.url ? <>Sign in at <b className="pl-host">{signHost(w.url)}</b> in your browser, and come back here</> : 'Your browser opens in a moment'}{w.of > 1 && `. ${w.at} of ${w.of}: for ${m.nameOf(w.agent)}`}</span>
 const BrowserDo = ({ w }: { w: NonNullable<ReturnType<typeof waitingFor>> }) => <><B k="gho" h={28} icon="external-link" off={!w.url} onClick={openAgain}>Open again</B><B h={28} onClick={stopSign}>Stop</B></>
@@ -112,10 +120,10 @@ function Attention({ it, act }: { it: m.Item; act: Act }) {
     <button type="button" className="pl-open" onClick={() => act.open(it)} onContextMenu={(e) => act.menu(e, it)} onKeyDown={arrows}>
       <PlugIcon kind={it.kind} name={it.name} runs={m.runsOf(it)} z={36} bare />
       <span className="pl-n"><b><span title={shownName(it.name)}><Found t={shownName(it.name)} q={act.q} /></span>{' '}<span className="pl-st">{busy ? <><Mark s="work" />{' '}Checking</> : <><Mark s={is === 'failed' ? 'fail' : 'warn'} />{' '}{m.words[is]}</>}</span></b>
-        {' '}<small title={(s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : `Type ${shown(s.how)} in a terminal`) : '') + (o?.seen ? ` · ${seenAt(o.seen.at)}` : '')}>{s?.is === 'failed' ? shownName(s.why) : s?.is === 'sign_in' ? (o?.stuck ? 'Sign in at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
+        {' '}<small title={(s?.is === 'failed' ? shownName(m.whyNot(s.why, o?.runs)) : s?.is === 'sign_in' ? (o?.stuck ? 'With your account at Claude' : `Type ${shown(s.how)} in a terminal`) : '') + (o?.seen ? ` · ${seenAt(o.seen.at)}` : '')}>{s?.is === 'failed' ? shownName(m.whyNot(s.why, o?.runs)) : s?.is === 'sign_in' ? (o?.stuck ? 'With your account at Claude' : <>Type <code>{shown(s.how)}</code> in a terminal</>) : ''}{o?.seen && <> · {seenAt(o.seen.at)}</>}</small></span>
     </button>
     <span className="pl-card-r">
-      {s?.is === 'sign_in' && !o?.stuck ? <B h={28} icon="copy" onClick={() => copy(s.how)}>Copy</B> : <B h={28} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check again'}</B>}
+      {s?.is === 'sign_in' ? o?.stuck ? busy ? null : <SignIn it={it} act={act} h={28} /> : <B h={28} icon="copy" onClick={() => copy(s.how)}>Copy</B> : <B h={28} icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check again'}</B>}
       <ItemSwitch it={it} act={act} />
     </span>
     <Failed f={act.failed.get(it.key)} name={shownName(it.name)} />
@@ -126,10 +134,10 @@ function Group({ k, list, act, all, more, total }: { k: PlugKind; list: m.Item[]
   const sorted = [...list.filter((x) => !m.unused(x)), ...list.filter(m.unused)], few = all || act.q || sorted.length <= FEW + 2 ? sorted : sorted.slice(0, FEW)
   const servers = list.filter((x) => x.kind === 'server' && m.switchable(x).length && m.itemOn(x) && x.parts.some((p) => m.live(p).some((o) => o.from.is !== 'account')))
   return <section className="pl-g" aria-label={m.kindWord[k][1]}>
-    <div className="pl-gh"><h2 title={notes[k]}>{m.kindWord[k][1]}<small title={total > list.length ? `${total - list.length} more under Needs attention` : undefined}>{total}</small></h2>
+    <div className="pl-gh"><h2 title={notes[k]}>{m.kindWord[k][1]}<small>{total}{total > list.length && `, ${total - list.length} above`}</small></h2>
       {k === 'server' && <B k="gho" h={26} icon="refresh-cw" off={!servers.length || act.busy.size > 0} title="Starts each MCP server for a moment to see if it works" onClick={() => act.check(servers)}>{act.busy.size ? 'Checking' : 'Check all'}</B>}</div>
     <div role="list" aria-label={m.kindWord[k][1]}>{few.map((it, i) => <Row key={it.key} it={it} act={act} i={i} />)}</div>
-    {few.length < sorted.length && <B k="gho" h={28} className="pl-more" icon="chevron-right" onClick={more}>All {sorted.length} {m.kindWord[k][2]}</B>}
+    {few.length < sorted.length && <B k="gho" h={28} className="pl-more" icon="chevron-right" onClick={more}>{sorted.length - few.length} more {m.kindWord[k][2]}</B>}
   </section>
 }
 
@@ -219,8 +227,8 @@ function Detail({ it, items, act, more }: { it: m.Item; items: m.Item[]; act: Ac
     {signs && <div className="pl-prob sign_in" role="note"><Mark s={w ? 'work' : 'warn'} /><span><b>{signWord}</b>{w ? <Browser w={w} /> : <span>{m.signHelp[signWord].t}.{m.toSign(it).length > 1 && ' Claude Code and Codex each have their own sign-in, so your browser opens twice.'}</span>}</span>
       {w ? <BrowserDo w={w} /> : <B k="pri" onClick={() => act.sign(it)}>{m.signHelp[signWord].do}</B>}</div>}
     <SignBad it={it} />
-    {problem && !signs && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.seenWord(problem.o.seen!)}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(problem.s.why) : problem.o.stuck ? 'Sign in at Claude, in the settings of your account.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
-      {problem.s.is === 'sign_in' && !problem.o.stuck ? <B k="gho" icon="copy" onClick={() => copy((problem.s as { how: string }).how)}>Copy the command</B> : <B k="gho" icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B>}</div>}
+    {problem && !signs && <div className={cx('pl-prob', problem.s.is)} role="note"><Mark s={problem.s.is === 'failed' ? 'fail' : 'warn'} /><span><b>{m.seenWord(problem.o.seen!)}{ag.length > 1 ? ` in ${m.nameOf(problem.o.agent)}` : ''}</b><span>{problem.s.is === 'failed' ? shownName(m.whyNot(problem.s.why, problem.o.runs)) : problem.o.stuck ? 'It opens your connections on claude.ai. Come back here when you’re done.' : <>Type <code>{shown((problem.s as { how: string }).how)}</code> in a terminal, then press Check now.</>}</span></span>
+      {problem.s.is === 'sign_in' && problem.o.stuck && <SignIn it={it} act={act} k="gho" />}{problem.s.is === 'sign_in' && !problem.o.stuck ? <B k="gho" icon="copy" onClick={() => copy((problem.s as { how: string }).how)}>Copy the command</B> : <B k="gho" icon="refresh-cw" off={busy} onClick={() => act.check([it])}>{busy ? 'Checking' : 'Check now'}</B>}</div>}
 
     {canDo && <Sec t="What it can do">
       {it.kind === 'skill' && <Ln t={<>Type <code>/{shownName(it.name)}</code> in a message</>} note="Agents also use it by themselves when it fits the task." />}
@@ -521,7 +529,7 @@ export function Plugins({ item }: { item?: string }) {
       {project && items.length > 0 && !(f && !ofTab(tab).length) && <p className="pl-i">What you switch here counts only in {where}.</p>}
       {project && items.some((x) => m.ofProject(x) && m.asks(x) !== 'no') && <div className="pl-ask" role="note"><Mark s="ask" /><span>{where} brings its own skills or MCP servers, and they wait for your yes.</span><B aria-haspopup="dialog" onClick={() => setLook(true)}>Look at them</B></div>}
       {changed.map((x) => <div key={x.key} className="pl-ask" role="note"><Mark s="warn" /><span>{shownName(x.name)} changed after you added it, so agents start without it.</span><B aria-haspopup="dialog" onClick={() => act.skill({ is: 'changed', id: x.parts[0].id })}>Look at it</B></div>)}
-      {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>The settings file of {m.nameOf(t.agent)} has a problem. {t.why} <code>{shownName(t.file)}</code></span></p>)}</div>}
+      {page.trouble.length > 0 && <div className="pl-bad" role="alert">{page.trouble.map((t) => <p key={t.file}><Mark s="warn" /><span>The settings file of {m.nameOf(t.agent)} has a problem. {t.why} <code>{shownName(t.file)}</code></span><B h={26} icon="copy" title="To open it in an editor" onClick={() => copy(t.file)}>Copy path</B></p>)}</div>}
       {!items.length && !page.trouble.length && !f && tab === 'all' ? <Empty act={act} />
         : f && !ofTab(tab).length ? !hitsMore && <NoHits q={q.trim()} tab={tab} act={act} clear={() => { setQ(''); find.current?.focus() }} everything={() => setTab('all')} />
           : <div key={`${tab} ${project}`} className="pl-list">

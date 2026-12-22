@@ -15,7 +15,7 @@ export function Spots({ agent, copy, set, shut }: { agent?: AgentKind; /** None:
   useSignal(spots.s)
   const { to, list } = spots, here = (w: WorksIn) => () => { spots.go(null); set?.(w) }
   const own: MenuItem[] = copy === undefined ? [{ t: 'This computer', icon: 'monitor', radio: true, on: !to, do: () => spots.go(null) }]
-    : [{ t: 'In the folder itself', sub: 'Changes are there at once, and you can undo almost all of them', icon: 'folder', radio: true, on: !to && !copy, do: here('folder') },
+    : [{ t: 'In the folder itself', sub: 'Changes are there at once, and you can undo almost all of them', icon: 'monitor', radio: true, on: !to && !copy, do: here('folder') },
       { t: 'In its own copy', sub: 'Useful when several tasks change the same files, or to look before it counts', icon: 'layers', radio: true, on: !to && copy, do: here('copy') }]
   const others = (list?.all ?? []).map((c): MenuItem => ({ t: c.name, sub: has(c), icon: c.kind === 'wsl' ? 'square-terminal' : 'monitor', radio: true, on: to?.on === c.id && to.kind !== 'cloud', do: () => spots.go({ on: c.id, kind: c.kind, folder: remembered(c.id) }) }))
   const cloud: MenuItem[] = inCloud(agent) ? [{ t: `${agentName(agent!)} cloud`, sub: 'Runs at OpenAI, also when this computer is off. It counts toward your ChatGPT plan', icon: 'globe', radio: true, on: to?.kind === 'cloud', do: () => spots.go({ on: '', kind: 'cloud', folder: '' }) }] : []
