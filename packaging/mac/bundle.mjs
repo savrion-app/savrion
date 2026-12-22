@@ -6,7 +6,7 @@ import { crc32 } from 'node:zlib'
 import { macNotices } from './licences.mjs'
 import { targets } from './macho.mjs'
 
-const programs = ['savrion', 'savrion-engine']
+const programs = ['savrion', 'savrion-engine', 'savrion-dictation']
 const workspace = resolve(import.meta.dirname, '../..')
 
 function directory(path, mode) {
@@ -40,6 +40,8 @@ function info(root, minimum) {
     CFBundleExecutable: programs[0], CFBundlePackageType: 'APPL', CFBundleInfoDictionaryVersion: '6.0',
     CFBundleIconFile: 'Savrion.icns', CFBundleShortVersionString: version, CFBundleVersion: version,
     LSMinimumSystemVersion: minimum,
+    // macOS shows this when it asks for the microphone. Without it the app would be ended at that moment.
+    NSMicrophoneUsageDescription: 'So you can speak a message instead of typing it. What you say is written down on this Mac.',
   }
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -79,14 +81,13 @@ function plan({ root = workspace, bin, out, notices, reviewed }) {
   if (reviewed && notices) throw Error('Use --reviewed without --notices.')
   if (basename(out) !== 'Savrion.app') throw Error('Choose a path ending in Savrion.app.')
   directory(bin)
-  const [desktop, engine] = programs.map(name => read(join(bin, name)))
-  const target = targets(desktop, engine)
+  const code = programs.map(name => read(join(bin, name)))
+  const target = targets(...code)
   const credits = text(join(root, 'packaging/notices.txt'))
   const extra = reviewed ? Buffer.from(macNotices(root, target.architectures)) : notices ? text(notices) : null
   const files = {
     'Info.plist': info(root, target.minimum),
-    'MacOS/savrion': desktop,
-    'MacOS/savrion-engine': engine,
+    ...Object.fromEntries(programs.map((name, i) => ['MacOS/' + name, code[i]])),
     'Resources/Savrion.icns': icon(read(join(root, 'apps/desktop/icons/icon.png'))),
     'Resources/LICENSE.txt': text(join(root, 'LICENSE')),
     'Resources/third-party.txt': extra ? Buffer.concat([credits, Buffer.from('\n\n'), extra]) : credits,
