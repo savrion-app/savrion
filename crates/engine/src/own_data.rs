@@ -435,12 +435,20 @@ fn names_it(data: &Path, text: &str) -> bool {
     says_it(data, text) || says_it(data, &joined)
 }
 
+/// Behind a link, or with a short name of Windows in it (`SOMEUS~1`), the folder has two names. Both count.
 fn says_it(data: &Path, text: &str) -> bool {
-    let (text, whole) = (plain(text), plain(&data.to_string_lossy()));
+    let text = plain(text);
+    let real = std::fs::canonicalize(data).unwrap_or_else(|_| data.into());
+    let real = real.to_string_lossy();
+    let real = plain(real.strip_prefix(r"\\?\").unwrap_or(&real));
+    says(&plain(&data.to_string_lossy()), &text) || says(&real, &text)
+}
+
+fn says(whole: &str, text: &str) -> bool {
     // Such as `$env:LOCALAPPDATA\Savrion` and `~/AppData/Local/Savrion`: the last two names, and what stands for the first.
     let mut last = whole.rsplit('/');
     let (name, above) = (last.next().unwrap_or_default(), last.next());
-    let mut ways = vec![whole.clone()];
+    let mut ways = vec![whole.to_string()];
     if cfg!(windows) && above == Some("local") {
         ways.push(format!("appdata/local/{name}"));
         ways.extend(
@@ -755,6 +763,20 @@ mod tests {
         ] {
             assert!(!run(line), "{line}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_command_can_name_the_folder_behind_a_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (real, link) = (tmp.path().join("kept"), tmp.path().join("Savrion"));
+        std::fs::create_dir(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        for folder in [&real, &link] {
+            let line = format!("echo x > {}/allowed.json", folder.display());
+            assert!(names_it(&link, &line), "{line}");
+        }
+        assert!(!names_it(&link, &format!("ls {}", tmp.path().display())));
     }
 
     #[cfg(windows)]
