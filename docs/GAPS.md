@@ -43,7 +43,7 @@ See [what changed since the Windows beta](guide/what-changed.md) for the steps t
 
 
 ## Charts and visuals in answers
-- Tested in headless Edge with the policy of the real window, not yet in the real window, and not on Mac or Linux. There a heavy drawing may share the program of the app's page, so it could slow the app down; on Edge the frame has its own.
+- Tested in headless Edge with the policy of the real window. For the real window of all three systems there is a flow (`ui/test/e2e/visuals.mjs`, workflow Real window), which hasn't run yet. On Mac and Linux a heavy drawing may share the program of the app's page, so it could slow the app down; on Edge the frame has its own.
 - No live agent was asked for a chart or a visual yet. Agents other than Claude Code and Codex only hear about it in Full access, and Codex on another computer or in the cloud never does.
 - A copied answer has a chart as its data, not as a picture or a table. **Copy the numbers** on the chart gives a table. Find in the chat finds the title of a chart or visual, not the words in it.
 - A page in an answer is as high as the agent said, or 320 pixels. It scrolls, and **Make it larger** gives it more room.
@@ -165,6 +165,7 @@ Never tried with a real computer, a real WSL, a real agent there or the real clo
 
 - There is no Undo, no list of changes, no copy of its own, no checks and no terminal for such a task. You can't hand it to another agent, branch it, go back in it, plan it for later, ask something on the side or let another agent review it either. After a restart it waits for Continue, also when other work goes on by itself.
 - Codex can't ask before a step there. Claude Code can.
+- Codex there keeps what it may do until its turn ends. When you choose less access, Savrion stops the turn and goes on with less, as with Plan first. The step that ran is cut off halfway, and a command of it can go on there for a moment with the access it had. In the cloud your choice of access has no effect.
 - A link in a folder there that leads somewhere else can't be seen from here. In Automatic, Claude Code can then read or change what it leads to without a question.
 - After Stop or a lost connection, a command that already ran there can go on for a moment. Codex in the cloud goes on until it's done: it has no way to stop it from here.
 - When the connection was lost, the chat goes on with the next message. What the agent said in between can be missing from the chat.
@@ -251,7 +252,7 @@ Agents can't change Savrion's own files, such as the list of what may run withou
 - OpenAI shows a picture twice on its way, and each time costs about 0.3 cents more. Whether its newest models really send those is to be seen with a real key.
 - Try again under a picture that didn't come asks the service itself. The agent doesn't hear that it is there now.
 - A limit stops what begins after it. A request that already runs, or several at the same time, can go over it.
-- A picture that you stopped can still be billed, when the service had begun.
+- What has no known price can't count for a limit. An answer of OpenRouter says its price at its very end, so one that is stopped before that has none, and neither has a picture that was stopped or thrown away, a sound without a price in its answer, or a picture model of OpenAI whose price Savrion doesn't know. The service can still bill it. Savrion counts how many there were and says so under the limit. OpenRouter has an address that tells the price of an answer afterwards; whether it's certain for one that was stopped couldn't be tried without a real key, so it isn't used.
 - The keyrings of macOS and Linux were compiled and not tried on those systems. A Linux desktop without a keyring can't keep a key, and says so.
 - Behind the proxy of a company, `curl` only uses the proxy in the environment, not the one in the settings of Windows.
 
@@ -291,7 +292,7 @@ Works in the demo, in Edge (test/box.mjs) and with the fake agent. Still open:
 - `savrion-dictation` is in every installer, but only the Windows one was built, on one computer (22 December 2026): 4.6 MB, and it makes the installer 1.4 MB larger. The builds for Mac and Linux, the signature on a Mac, and an install, update and uninstall with the third program haven't run yet. The workflows do that, all but the start of the Intel program on a Mac.
 - On a Mac nobody has seen yet whether the system asks for the microphone, and whether it asks again after an update: the app has no Apple certificate, so each version is a new app to macOS.
 - Going back to a version from before speech leaves `savrion-dictation.exe` in the program folder. The old uninstaller doesn't know it.
-- To check in a real window: WebView2 asks for the microphone at every press, also after a restart (`SavesInProfile` is false), and pressing it in a second window closes the microphone of the first: the sign of Windows in the taskbar goes.
+- To check in a real window: WebView2 asks for the microphone at every press, also after a restart (`SavesInProfile` is false), and pressing it in a second window closes the microphone of the first: the sign of Windows in the taskbar goes. While you speak, close the window, press F5, end its page in Task Manager, and quit Savrion: `savrion-dictation.exe` is gone from Task Manager each time.
 - Not yet run with a real model, a real voice or a real microphone on any system. The numbers for speed and mistakes are those of the makers.
 - A download that broke off starts again from the beginning.
 - The words come when you stop, not while you speak. Text of a long message is already being written down meanwhile.
@@ -503,7 +504,9 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Adding skills and plugins was written on 22 December 2026 with tests that use temporary folders and a pretend GitHub. Not tried yet: a real skill in a real Claude Code or Codex, `claude plugin install` and `codex plugin add` against current versions, and what `codex plugin list --available --json` says exactly.
 - Whether a skill of somebody else changed since the yes is looked at when an agent starts. Claude Code reads its skills again by itself while it runs, so a change in the middle of a chat counts until the next start, and outside Savrion always.
 - From a plugin at a link only its skills are taken, not its tool servers, hooks, subagents or commands. The window says so. A skill with hooks isn't added at all.
-- A skill at a link has to be public. GitHub answers about 60 questions an hour of one computer without a sign-in; one look takes two, and the files don't count. A branch with a `/` in its name isn't found.
+- A skill at a link has to be public. GitHub answers about 60 questions an hour of one computer without a sign-in; one look takes two, or up to four at a link with a version in it, and the files don't count. A branch with a `/` in its name isn't found.
+- At a link with a version, Savrion asks GitHub whether that version is in the main one of the project, or is a tag of it. If it isn't, or GitHub doesn't say, the window warns and names no maker, but you can still add it. A branch of the project itself beside the main one gets the same warning. The catalogue isn't asked about: `refresh.mjs` takes its versions from the main one of each project.
+- The top of a `SKILL.md` that Savrion doesn't plainly understand is refused. Some honest skills are refused with that, such as one with `allowed_tools`, a description that begins with `*` or `&`, or a tab before a line. The skills of the catalogue were all read with it on 22 December 2026, and none was refused.
 - A plugin of a collection is installed by the agent in its newest version, so only a skill has the fixed version of the catalogue. The licence of something at a link is told from its first lines, and can be wrong.
 - The numbers in `catalogue/skills.json` are those of the day in the file. skills.sh counts installs through its own command, and some makers seem to raise theirs; those were left out by hand.
 - Another account of an agent doesn't get what is added here, unless it shares the skills of the usual one.
@@ -524,18 +527,17 @@ Local previews filter known sensitive filenames. Keep private data outside the p
 - Seen in a headless Edge with made-up lists and with the engine in tests, not in the real window.
 
 ## Files beside the chat
-- Only seen in a headless Edge, with a test server that sends the real rules in the place of the window. Still to check in the real WebView2, on GitHub's Windows runner:
+- Only seen in a headless Edge, with a test server that sends the real rules in the place of the window. The workflow Real window checks the points below in the real window (`files.mjs` and `frames.mjs` in `ui/test/e2e`), but it hasn't run yet:
   - `http://doc.localhost` answers inside a frame: the page of a PDF, its script, fonts and WebAssembly, and a web page with its own style and pictures.
   - `see_file` gives the bytes of a PDF, and the PDF is drawn.
-  - Commands from a frame (a PDF and a web page with scripts). `window.__TAURI_INTERNALS__` is probably there, but has no `postMessage`, and `window.__TAURI_INTERNALS__.invoke('data_folder')` fails. The key isn't there: put your own `fetch`, `Headers` and `window.chrome.webview.postMessage` in place first, then call `invoke`, and look for `Tauri-Invoke-Key` or `__TAURI_INVOKE_KEY__` in what they get. A `POST` to `http://ipc.localhost/data_folder` and a message with `window.ipc.postMessage` get no answer and do nothing. The page itself still works: every command, and a command after its `fetch` was refused once.
-  - The start script for the maximise button does nothing in a frame: a web page with a `[data-snap]` button doesn't move the snap layouts of the window.
-  - A drawing that a frame is sent to (`location = 'drawing.svg'`) isn't shown and nothing is saved in Downloads.
-  - A link on a page of ours that opens a new window still opens in the browser: `on_new_window` does that now, not the script of the opener plugin. Also with Ctrl and with the middle button.
+  - Commands from a frame (a PDF and a web page with scripts). `window.__TAURI_INTERNALS__` is probably there, but has no `postMessage`, and `window.__TAURI_INTERNALS__.invoke('data_folder')` fails. The key isn't there: put your own `fetch`, `Headers` and `window.chrome.webview.postMessage` in place first, then call `invoke`, and look for `Tauri-Invoke-Key` or `__TAURI_INVOKE_KEY__` in what they get. A `POST` to `http://ipc.localhost/data_folder` and a message with `window.ipc.postMessage` get no answer and do nothing. The page itself still works: every command, and a command after its `fetch` was refused once. (`frames.mjs` tries all of this but the last.)
+  - The start script for the maximise button does nothing in a frame: a web page with a `[data-snap]` button doesn't move the snap layouts of the window. No flow does this yet.
+  - A drawing that a frame is sent to (`location = 'drawing.svg'`) isn't shown and nothing is saved in Downloads. No flow does this yet.
+  - A link on a page of ours that opens a new window still opens in the browser: `on_new_window` does that now, not the script of the opener plugin. Also with Ctrl and with the middle button. No flow does this yet.
   - A web page whose script never ends leaves the window working, and is closed after about 12 seconds. This needs a frame with a process of its own (`http://run.localhost`). A PDF opened right after it still works.
   - A film plays and jumps ahead from `http://doc.localhost/play/`, in parts.
   - A link in a frame opens nothing by itself, and a page that sends itself elsewhere is closed.
-  - The same in a window with one chat (`chats.rs`).
-- A PDF or page that is written again isn't noticed when its size stays exactly the same, or while its folder is closed in Files (after opening it from the search), unless Git counts other lines in it. The list of files has sizes and no times, and only comes for open folders.
+  - The same in a window with one chat (`chats.rs`). No flow does this yet.
 - Mac and Linux were never seen: the frames for PDF and web pages, sound and film there follow the source of wry and what WebKit documents. If a frame fails there, a sentence and the file's own program stand in its place after 25 seconds (PDF).
 - Linux plays what GStreamer has. A bare installation often misses H.264 and AAC, and then the player says that it can't play the file. A film over 150 MB doesn't play there, because WebKitGTK gets the whole file at once.
 - MKV and MOV play when what is in them is known to the web view. AVI never does. HEVC depends on the computer. A film whose picture isn't known gives only its sound, and says so.

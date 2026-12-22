@@ -23,8 +23,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 pub trait Rules: Send + Sync + 'static {
     /// The key, or why this can't go now: the connection is gone, or the limit of the user is reached. It can take a moment.
     fn line(&self) -> Result<Line, String>;
-    /// What an answer cost, in US dollars.
-    fn spent(&self, usd: f64);
+    /// What an answer cost, in US dollars. None: it can have cost something, and nobody said how much.
+    fn spent(&self, usd: Option<f64>);
 }
 
 type Known = Arc<Mutex<HashSet<String>>>;
@@ -202,9 +202,17 @@ async fn pass_on(
     rules: &Arc<dyn Rules>,
     to: &mut (impl AsyncWriteExt + Unpin),
 ) {
+    // From here on it can cost something, also when the agent hangs up before there is an answer.
+    let mut bill = Bill {
+        costs: Costs::new(false),
+        owed: ask.body.is_some(),
+        rules,
+    };
     let mut answer = match web::open(ask).await {
         Ok(a) => a,
         Err(e) => {
+            // A connection that broke later can have been an answer that was paid for.
+            bill.owed &= matches!(e, web::Fail::Broken | web::Fail::Slow | web::Fail::TooLarge);
             return no(
                 to,
                 "502 Bad Gateway",
@@ -224,7 +232,9 @@ async fn pass_on(
     let again = again
         .map(|v| format!("Retry-After: {v}\r\n"))
         .unwrap_or_default();
-    let mut costs = Costs::new(kind.contains("event-stream"));
+    bill.costs = Costs::new(kind.contains("event-stream"));
+    // A no costs nothing.
+    bill.owed &= answer.status == 200;
     let head = format!(
         "HTTP/1.1 {} Answer\r\nContent-Type: {kind}\r\nCache-Control: no-store\r\n{again}Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
         answer.status
@@ -233,7 +243,7 @@ async fn pass_on(
     let whole = loop {
         match answer.next().await {
             Ok(Some(part)) => {
-                costs.add(&part);
+                bill.costs.add(&part);
                 let size = format!("{:x}\r\n", part.len());
                 let sent = async {
                     to.write_all(size.as_bytes()).await?;
@@ -250,9 +260,7 @@ async fn pass_on(
             Err(_) => break false,
         }
     };
-    if let Some(usd) = costs.done() {
-        rules.spent(usd);
-    }
+    drop(bill);
     // Without this end the agent sees that it broke off.
     if whole {
         let _ = to.write_all(b"0\r\n\r\n").await;
@@ -369,6 +377,24 @@ async fn body(stream: &mut TcpStream, asked: &Asked, mut got: Vec<u8>) -> Option
     }
 }
 
+/// Tells what one request cost when it goes away, and so once. An agent can hang up right after the last event, which has the price,
+/// and then the request is dropped before it comes to an end of its own.
+struct Bill<'a> {
+    costs: Costs,
+    /// The service can want money for it, also when it says no price.
+    owed: bool,
+    rules: &'a Arc<dyn Rules>,
+}
+
+impl Drop for Bill<'_> {
+    fn drop(&mut self) {
+        let usd = self.costs.done();
+        if usd.is_some() || self.owed {
+            self.rules.spent(usd);
+        }
+    }
+}
+
 /// Reads along what an answer cost: `usage.cost`, at its end.
 struct Costs {
     lines: bool,
@@ -396,11 +422,15 @@ impl Costs {
             && let Some(end) = self.text.iter().position(|b| *b == b'\n')
         {
             let line: Vec<u8> = self.text.drain(..=end).collect();
-            if let Some(json) = line.strip_prefix(b"data:")
-                && json.windows(7).any(|w| w == b"\"usage\"")
-            {
-                self.read(json);
-            }
+            self.line(&line);
+        }
+    }
+
+    fn line(&mut self, line: &[u8]) {
+        if let Some(json) = line.strip_prefix(b"data:")
+            && json.windows(7).any(|w| w == b"\"usage\"")
+        {
+            self.read(json);
         }
     }
 
@@ -411,10 +441,12 @@ impl Costs {
         self.usd = cost.or(self.usd);
     }
 
-    fn done(mut self) -> Option<f64> {
-        if !self.lines {
-            let all = std::mem::take(&mut self.text);
-            self.read(&all);
+    fn done(&mut self) -> Option<f64> {
+        let all = std::mem::take(&mut self.text);
+        match self.lines {
+            // The last line can lack its end.
+            true => self.line(&all),
+            false => self.read(&all),
         }
         self.usd
     }

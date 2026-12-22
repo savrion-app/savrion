@@ -11,13 +11,15 @@ Object.assign(globalThis, {
   addEventListener(k, f) { (docs[k] ??= []).push(f) }, removeEventListener() {}, requestAnimationFrame: (f) => setTimeout(f),
   document: { hidden: false, baseURI: 'http://x/', body: {}, documentElement: { dataset: {}, style: { setProperty() {}, getPropertyValue: () => '' }, toggleAttribute() {} }, addEventListener(k, f) { (docs[k] ??= []).push(f) }, querySelector: () => null, querySelectorAll: () => [] },
 })
-let refuse = null, tracks = [], node = null
+let refuse = null, tracks = [], node = null, order = [], opens = null
+// `way`: sound that was heard already and is still on its way to the page. `mute`: the part next to the page says nothing anymore.
+let way = [], mute = false
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'nl-NL', languages: ['nl-NL', 'en'], platform: 'Win32', mediaDevices: {
   addEventListener() {}, enumerateDevices: async () => [{ kind: 'audioinput' }],
-  getUserMedia: async () => { if (refuse) throw Object.assign(new Error('no'), { name: refuse }); const t = { on: true, stop() { t.on = false } }; tracks.push(t); return { getTracks: () => [t], getAudioTracks: () => [t] } },
+  getUserMedia: async () => { order.push('microphone'); await opens; if (refuse) throw Object.assign(new Error('no'), { name: refuse }); const t = { on: true, stop() { t.on = false } }; tracks.push(t); return { getTracks: () => [t], getAudioTracks: () => [t] } },
 } } })
-globalThis.AudioContext = class { sampleRate = 16_000; destination = {}; audioWorklet = { addModule: async () => {} }; async resume() {} async close() {} createMediaStreamSource() { return { connect: (n) => n } } }
-globalThis.AudioWorkletNode = class { port = {}; constructor() { node = this } connect() {} }
+globalThis.AudioContext = class { sampleRate = 16_000; destination = {}; audioWorklet = { addModule: async () => { order.push('listener') } }; async resume() {} async close() {} createMediaStreamSource() { return { connect: (n) => n } } }
+globalThis.AudioWorkletNode = class { constructor() { node = this; const port = this.port = { postMessage: () => { if (!mute) setTimeout(() => { for (const p of [...way.splice(0), new Int16Array(3)]) port.onmessage({ data: { part: p, loud: 0.1, last: p.length < 800 } }) }) } } } connect() {} }
 
 const vite = await createServer({ configFile: false, server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
 const load = (f) => vite.ssrLoadModule('/src/' + f)
@@ -68,7 +70,10 @@ test('the part next to the page makes whole numbers of 50 ms and says how loud',
   assert.equal(posts.length, 2); assert.equal(posts[0].part.length, 800)
   assert.equal(posts[0].part[0], -32767, 'too loud is cut off'); assert.equal(posts[0].part[128], 16384)
   assert.ok(posts[0].loud > 0.5 && posts[0].loud <= 1)
-  assert.equal(made.process([[]]), true, 'no sound yet'); assert.deepEqual([...d.joined([new Int16Array([1]), new Int16Array([-2, 256])])], [1, 0, 254, 255, 0, 1])
+  assert.equal(made.process([[]]), true, 'no sound yet')
+  // The end comes with what there is of the next part, once.
+  made.port.onmessage({ data: 'end' }); made.port.onmessage({ data: 'end' }); assert.equal(posts.length, 3); assert.equal(posts[2].last, true); assert.equal(posts[2].part.length, 13 * 128 - 1600); assert.equal(made.process([[new Float32Array(128)]]), false)
+   assert.deepEqual([...d.joined([new Int16Array([1]), new Int16Array([-2, 256])])], [1, 0, 254, 255, 0, 1])
 })
 
 test('speaking a message', async (t) => {
@@ -89,9 +94,21 @@ test('speaking a message', async (t) => {
     for (let i = 0; i < 6; i++) part()
     await soon(); press(); await soon()
     assert.equal(d.talk.phase.is, 'writing'); assert.equal(tracks[0].on, false, 'the microphone is closed at once')
-    assert.deepEqual(sent.map((p) => p.length), [6400, 3200], 'all of it, in order'); assert.equal(asked.at(-1), 'end')
+    assert.deepEqual(sent.map((p) => p.length), [6400, 3206], 'all of it, in order'); assert.equal(asked.at(-1), 'end')
     hear({ is: 'words', text: ' First. ' }); hear({ is: 'words', text: 'Second.' }); assert.deepEqual(got, [], 'not in pieces')
     hear({ is: 'done' }); assert.deepEqual(got, ['First. Second.']); assert.equal(mic.is, null)
+  })
+  await t.test('what was said right before Stop still arrives, and the first word is heard', async () => {
+    // The page was busy: 0.4 seconds were heard and hadn't come yet when you pressed Stop.
+    fresh(); press(); await soon(); part(); way = Array.from({ length: 8 }, () => new Int16Array(800).fill(9)); press(); assert.equal(tracks[0].on, false, 'the microphone is closed at once')
+    await soon(); await soon(); assert.equal(sent.reduce((n, p) => n + p.length, 0), 9 * 1600 + 6); assert.equal(asked.at(-1), 'end'); assert.equal(asked.filter((x) => x === 'end').length, 1)
+    // Cancelled meanwhile, nothing goes out.
+    fresh(); press(); await soon(); way = [new Int16Array(800)]; press(); d.cancel(); await soon(); assert.equal(sent.length, 0); assert.ok(!asked.includes('end'))
+    // What takes the sound is ready before the microphone is.
+    fresh(); order = []; let open; opens = new Promise((r) => { open = r }); press(); await soon(); assert.deepEqual(order.toSorted(), ['listener', 'microphone']); open(); opens = null; await soon(); assert.equal(d.talk.phase.is, 'listening')
+    // The part next to the page is gone: it ends all the same.
+    const wait = globalThis.setTimeout; fresh(); press(); await soon(); part(); mute = true; globalThis.setTimeout = (f, ms) => wait(f, ms === 3000 ? 1 : ms); try { press(); await soon(); await soon() } finally { mute = false; globalThis.setTimeout = wait }
+    assert.deepEqual(sent.map((p) => p.length), [1600]); assert.equal(asked.at(-1), 'end')
   })
   await t.test('cancel throws it away', async () => {
     fresh(); press(); await soon(); part(); const late = hear; d.cancel(); await soon()

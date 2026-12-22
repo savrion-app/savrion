@@ -64,6 +64,17 @@ await withEdge(async (p) => {
   }
 
   await p.size(1440, 900); await p.run(`(async () => { for (let i = 0; i < 4; i++) { key('Escape'); await sleep(60) } })()`)
+  // Turned off in the middle of a movement: that one stops too. The browser tells the page about Windows with its next frame.
+  const frame = () => p.run(`new Promise((r) => requestAnimationFrame(() => setTimeout(r)))`), moves = `moving().filter((a) => !(a instanceof CSSAnimation || a instanceof CSSTransition)).length`
+  for (const [off, turn, back] of [
+    ['the switch of the app', () => p.run(`document.documentElement.dataset.motion = 'off'`), () => p.run(`delete document.documentElement.dataset.motion`)],
+    ['the one of Windows', () => p.media({ 'prefers-reduced-motion': 'reduce' }), () => p.media({ 'prefers-reduced-motion': 'no-preference' })],
+  ]) {
+    // Slowed down, so that the movement is still there when it's turned off, also on a slow computer.
+    await p.run(`(async () => { key('n',{c:1}); await sleep(700); key(',',{c:1}); await sleep(0); for (const a of document.getAnimations()) a.playbackRate = .01 })()`)
+    assert.ok(await p.run(moves) > 0, 'something moves'); await turn(); await frame()
+    assert.equal(await p.run(moves), 0, `what moved stops with ${off}`); assert.equal(await p.run(`document.querySelectorAll('.leaving').length`), 0); await back(); await p.run(`key('Escape')`); await wait(300)
+  }
   for (const off of ['the switch of the app', 'the one of Windows']) {
     // Through the settings, as you would do it.
     // Each step waits for what it presses: the settings come in a file of their own.
@@ -73,7 +84,7 @@ await withEdge(async (p) => {
       (await there(() => [...document.querySelectorAll('[role=tab]')].find((b) => b.textContent === 'Text and layout'))).click(); (await there(() => [...document.querySelectorAll('[role=radiogroup][aria-label=Motion] button')].find((b) => b.textContent === '${to}'))).click(); await sleep(300); key('Escape'); await sleep(300)
     })()`)
     if (off.includes('app')) { await motion('Off'); assert.equal(await p.run(`document.documentElement.dataset.motion`), 'off') }
-    else { await motion('Full'); await p.media({ 'prefers-reduced-motion': 'reduce' }) }
+    else { await motion('Full'); await p.media({ 'prefers-reduced-motion': 'reduce' }); await frame() }
     const n = await p.run(`(async () => { const n = []; for (const a of [() => key('n',{c:1}), () => key('b',{c:1}), () => key('b',{c:1}), () => task('${B}')?.click(), () => key('b',{c:1,a:1}), () => key('b',{c:1,a:1}), () => key(',',{c:1}), () => document.querySelector('.skin')?.click(), () => key('Escape')]) { a(); await sleep(0); n.push(...moving().filter((x) => !(x instanceof CSSAnimation || x instanceof CSSTransition)).map((x) => x.effect.target.className + ' ' + JSON.stringify(x.effect.getKeyframes())), ...[...document.querySelectorAll('.leaving')].map((x) => x.className)); await sleep(60) } return n })()`)
     assert.deepEqual(n, [], `nothing moves with ${off}`)
   }
@@ -99,6 +110,7 @@ await withEdge(async (p) => {
     await until(p, `document.querySelector('.side .horizon .planet')?.getBoundingClientRect().width > 0`, 'a visible sidebar planet before merging')
   }
   await showHorizon()
+  await until(p, `[...document.querySelectorAll('main button')].some((b) => /^Merge into/.test(b.textContent.trim()))`, 'the button to merge')
   await p.run(`[...document.querySelectorAll('main button')].find((b) => /^Merge into/.test(b.textContent.trim())).click()`)
   assert.ok(await p.run(() => document.querySelector('.side .horizon > div') !== null), 'the saved sidebar planet is present')
   // It doesn't need you any more, so the count of the overview rolls down.
@@ -129,6 +141,7 @@ await withEdge(async (p) => {
   await wait(400)
   await p.run(`task('Fix double charge on retry').click()`); await wait(600)
   await showHorizon()
+  await until(p, `[...document.querySelectorAll('main button')].some((b) => /^Merge into/.test(b.textContent.trim()))`, 'the button to merge')
   await p.run(`[...document.querySelectorAll('main button')].find((b) => /^Merge into/.test(b.textContent.trim())).click()`)
   await until(p, `!!document.querySelector('.side .horizon .shoot')`, 'a shooting star on the right', 14_000)
   const shoot = await p.run(`(() => { const k = document.querySelector('.side .horizon .shoot').getAnimations()[0].effect.getKeyframes(), x = (t) => parseFloat(t.split('translate(')[1]); return { a: x(k[0].transform), b: x(k.at(-1).transform), flip: k[0].transform.includes('scale(-1, 1)') } })()`)

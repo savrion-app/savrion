@@ -1,6 +1,7 @@
 //! A made-up `ssh` for tests, with a made-up computer behind it. It connects to nothing and starts nothing. The name of the
 //! computer says how it goes: `newkey`, `otherkey`, `wantskey`, `noname`, `off`, `windows`, `empty` (no agent there),
-//! `nofolder`, `drops` (the connection breaks halfway a turn). Any other name works.
+//! `nofolder`, `drops` (the connection breaks halfway a turn), `busy` (the first turn of Codex doesn't end) and `slowly` (it
+//! takes a second to get there). On those two Codex says what it may do. Any other name works.
 //!
 //! It refuses to work when Savrion forgot one of the options that keep this safe, or put a name anywhere but after `--`.
 
@@ -81,9 +82,12 @@ fn main() {
     if host == "empty" {
         return println!("SAVRION none");
     }
+    if host == "slowly" {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
     println!("SAVRION go /home/me");
     if line.contains("exec 'codex'") {
-        codex(&line)
+        codex(&line, &host)
     } else {
         claude(&line, &host)
     }
@@ -149,7 +153,7 @@ fn claude(line: &str, host: &str) {
     }
 }
 
-fn codex(line: &str) {
+fn codex(line: &str, host: &str) {
     let mut prompt = String::new();
     let _ = std::io::stdin().read_to_string(&mut prompt);
     out(json!({"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a53"}));
@@ -157,6 +161,9 @@ fn codex(line: &str) {
     out(
         json!({"type":"item.started","item":{"id":"1","type":"command_execution","command":"npm test","status":"in_progress"}}),
     );
+    if host == "busy" && !line.contains("'resume'") {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
     out(
         json!({"type":"item.completed","item":{"id":"1","type":"command_execution","command":"npm test","aggregated_output":"ok","exit_code":0,"status":"completed"}}),
     );
@@ -164,6 +171,15 @@ fn codex(line: &str) {
         "Went on"
     } else {
         "Heard"
+    };
+    let may = [
+        "--dangerously-bypass",
+        "--sandbox=workspace-write",
+        "--sandbox=read-only",
+    ];
+    let how = match may.into_iter().find(|m| line.contains(m)) {
+        Some(may) if matches!(host, "busy" | "slowly") => may,
+        _ => how,
     };
     out(
         json!({"type":"item.completed","item":{"id":"2","type":"agent_message","text":format!("{how}: {}", prompt.trim())}}),

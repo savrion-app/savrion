@@ -3,12 +3,15 @@
 //! something that can change files (a step, a check, output of a terminal) the folders that are shown are read again, a
 //! moment later and one round at a time. What else changes them, such as an editor, shows in their times, and those are
 //! looked at every two seconds. So a thousand files in `node_modules` cost nothing unless that folder is open.
+//!
+//! The file that a window shows is looked at in the same rounds, by its own time and size: a list of names doesn't change when
+//! a file is written again at the same size, and its folder can be closed.
 
 use crate::dir::{self, Entry};
 use crate::engine::{Engine, blocking_light};
 use crate::hub::{Window, lock};
 use crate::problem;
-use protocol::{Change, Id, Problem, TreeEntry, WorksIn};
+use protocol::{Change, FileAt, Id, Problem, TreeEntry, WorksIn};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -29,6 +32,7 @@ pub struct Trees(Mutex<HashMap<Id, Shown>>);
 #[derive(Default)]
 struct Shown {
     folders: HashMap<String, Open>,
+    files: HashMap<String, Held>,
     /// A round of reading is coming or going on.
     reading: bool,
     /// Something changed during it, so there is another one.
@@ -46,6 +50,35 @@ struct Open {
     sum: u64,
     /// The time of the folder when it was read.
     time: Option<SystemTime>,
+}
+
+/// A file that windows show.
+#[derive(Default)]
+struct Held {
+    by: Vec<Arc<Window>>,
+    /// What they know of it. None: they still wait for the first answer.
+    at: Option<Option<FileAt>>,
+    /// It wasn't there the last time. Many programs put a new file in the place of the old one, so that counts from the second time.
+    missing: bool,
+}
+
+/// None: it isn't there. An error: it may not be shown, or it can't be opened right now.
+fn file_at(copy: &Path, path: &str) -> Result<Option<FileAt>, Problem> {
+    let meta = match crate::files::open_shown(copy, path) {
+        Ok(f) => f.metadata().ok(),
+        Err(p) => {
+            let gone = agents::place(copy, path) == agents::Place::Inside
+                && std::fs::symlink_metadata(copy.join(path))
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+            return if gone { Ok(None) } else { Err(p) };
+        }
+    };
+    let time = meta.as_ref().and_then(|m| m.modified().ok());
+    let since = time.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
+    Ok(Some(FileAt {
+        time: since.unwrap_or_default().as_nanos().to_string(),
+        size: meta.map_or(0, |m| m.len()),
+    }))
 }
 
 struct List {
@@ -184,6 +217,54 @@ impl Trees {
 
     pub fn window_gone(&self, window: &Arc<Window>) {
         self.leave(window, |_, _| true);
+        for s in lock(&self.0).values_mut() {
+            s.files.retain(|_, f| {
+                f.by.retain(|w| !Arc::ptr_eq(w, window));
+                !f.by.is_empty()
+            });
+        }
+    }
+
+    /// This window shows a file. It hears of it once [`Trees::watch`] has looked.
+    pub fn hold(&self, window: &Arc<Window>, task: &Id, path: &str) {
+        let mut all = lock(&self.0);
+        let f = all.entry(task.clone()).or_default();
+        let f = f.files.entry(path.into()).or_default();
+        f.by.retain(|w| !Arc::ptr_eq(w, window));
+        f.by.push(window.clone());
+    }
+
+    pub fn let_go(&self, window: &Arc<Window>, task: &Id, path: &str) {
+        let mut all = lock(&self.0);
+        let Some(s) = all.get_mut(task) else { return };
+        if let Some(f) = s.files.get_mut(path) {
+            f.by.retain(|w| !Arc::ptr_eq(w, window));
+            if f.by.is_empty() {
+                s.files.remove(path);
+            }
+        }
+    }
+
+    /// How a file is now, for a window that holds it. Runs on a thread that may wait.
+    pub fn watch(
+        e: &Arc<Engine>,
+        window: &Arc<Window>,
+        task: &Id,
+        path: &str,
+    ) -> Result<Option<FileAt>, Problem> {
+        let now = copy_of(e, task).and_then(|copy| file_at(&copy, path));
+        // It may have gone while we looked, and then nobody else lets it go.
+        if now.is_err() || !e.hub.has_window(window) {
+            e.trees.let_go(window, task, path);
+        }
+        let now = now?;
+        if let Some(f) = lock(&e.trees.0)
+            .get_mut(task)
+            .and_then(|s| s.files.get_mut(path))
+        {
+            f.tell(task, path, &now, Some(window));
+        }
+        Ok(now)
     }
 
     fn leave(&self, window: &Arc<Window>, which: impl Fn(&Id, &str) -> bool) {
@@ -197,16 +278,26 @@ impl Trees {
         }
     }
 
-    /// The task is gone.
+    /// The task is gone, or it works in another folder now. A file that is still shown is looked at there.
     pub fn forget(&self, task: &Id) {
-        lock(&self.0).remove(task);
+        let mut all = lock(&self.0);
+        if let Some(s) = all.remove(task).filter(|s| !s.files.is_empty()) {
+            let files = s.files;
+            all.insert(
+                task.clone(),
+                Shown {
+                    files,
+                    ..Shown::default()
+                },
+            );
+        }
     }
 
     /// Something may have changed files of this task. The folders that are shown are read again a moment later.
     pub fn touched(e: &Arc<Engine>, task: &Id) {
         let wait = {
             let mut all = lock(&e.trees.0);
-            let Some(s) = all.get_mut(task).filter(|s| !s.folders.is_empty()) else {
+            let Some(s) = all.get_mut(task).filter(|s| s.any()) else {
                 return;
             };
             if std::mem::replace(&mut s.reading, true) {
@@ -247,7 +338,7 @@ impl Trees {
     pub fn look(e: &Arc<Engine>) {
         let shown: Vec<(Id, Vec<_>)> = lock(&e.trees.0)
             .iter()
-            .filter(|(_, s)| !s.reading && !s.folders.is_empty())
+            .filter(|(_, s)| !s.reading && s.any())
             .map(|(t, s)| {
                 let folders = s.folders.iter().map(|(f, o)| (f.clone(), o.time));
                 (t.clone(), folders.collect())
@@ -257,6 +348,7 @@ impl Trees {
             let Ok(copy) = copy_of(e, &task) else {
                 continue;
             };
+            files_again(e, &task, &copy);
             let now = |f: &str| dir::open(&copy, f).and_then(|d| dir::changed(&d));
             if folders.iter().any(|(f, time)| now(f) != *time) {
                 Trees::touched(e, &task);
@@ -265,12 +357,67 @@ impl Trees {
     }
 
     pub fn any(&self) -> bool {
-        lock(&self.0).values().any(|s| !s.folders.is_empty())
+        lock(&self.0).values().any(Shown::any)
+    }
+}
+
+impl Shown {
+    fn any(&self) -> bool {
+        !self.folders.is_empty() || !self.files.is_empty()
+    }
+}
+
+impl Held {
+    /// Keeps how the file is now and tells the windows that know something else. `not`: this one gets it as a reply.
+    fn tell(&mut self, task: &Id, path: &str, now: &Option<FileAt>, not: Option<&Arc<Window>>) {
+        self.missing = false;
+        let was = self.at.replace(now.clone());
+        if was.is_none_or(|was| was == *now) {
+            return;
+        }
+        for w in &self.by {
+            if not.is_some_and(|n| Arc::ptr_eq(n, w)) {
+                continue;
+            }
+            // Only the newest counts.
+            w.forget(
+                |c| matches!(c, Change::FileAt { task: t, path: p, .. } if t == task && p == path),
+            );
+            w.change(Change::FileAt {
+                task: task.clone(),
+                path: path.into(),
+                at: now.clone(),
+            });
+        }
+    }
+}
+
+/// Looks at the files that are shown. One question for each, and most of the time there is one.
+fn files_again(e: &Engine, task: &Id, copy: &Path) {
+    let files: Vec<String> = match lock(&e.trees.0).get(task) {
+        Some(s) => s.files.keys().cloned().collect(),
+        None => return,
+    };
+    for path in files {
+        // It can be shut for as long as somebody writes in it. The next look comes soon.
+        let Ok(now) = file_at(copy, &path) else {
+            continue;
+        };
+        let mut all = lock(&e.trees.0);
+        let held = all.get_mut(task).and_then(|s| s.files.get_mut(&path));
+        let Some(f) = held.filter(|f| f.at.is_some()) else {
+            continue;
+        };
+        if now.is_none() && !std::mem::replace(&mut f.missing, true) {
+            continue;
+        }
+        f.tell(task, &path, &now, None);
     }
 }
 
 fn read_again(e: &Engine, task: &Id) {
     let Ok(copy) = copy_of(e, task) else { return };
+    files_again(e, task, &copy);
     let folders: Vec<(String, u64)> = match lock(&e.trees.0).get(task) {
         Some(s) => s.folders.iter().map(|(f, o)| (f.clone(), o.sum)).collect(),
         None => return,
@@ -340,6 +487,36 @@ fn only_visible_sizes_change_the_folder_listing() {
     let file = row(false, false, 64);
     assert_eq!(file.0, Some(64));
     assert_ne!(file.1, row(false, false, 96).1);
+}
+
+#[cfg(test)]
+#[test]
+fn a_file_written_again_at_the_same_size_is_another_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    let copy = tmp.path().join("copy");
+    std::fs::create_dir_all(copy.join("docs")).unwrap();
+    let file = copy.join("docs/report.pdf");
+    std::fs::write(&file, "one").unwrap();
+    let was = file_at(&copy, "docs/report.pdf").unwrap().unwrap();
+    assert_eq!(was, file_at(&copy, "docs/report.pdf").unwrap().unwrap());
+    std::thread::sleep(Duration::from_millis(30));
+    std::fs::write(&file, "two").unwrap();
+    let now = file_at(&copy, "docs/report.pdf").unwrap().unwrap();
+    assert!(now.size == was.size && now.time != was.time);
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(file_at(&copy, "docs/report.pdf").unwrap(), None);
+    // The same rules as for reading it.
+    std::fs::write(copy.join(".env"), "x").unwrap();
+    std::fs::write(tmp.path().join("beside.txt"), "x").unwrap();
+    for no in [
+        ".env",
+        "../beside.txt",
+        "../nothing.txt",
+        ".git/config",
+        "docs",
+    ] {
+        assert!(file_at(&copy, no).is_err(), "{no}");
+    }
 }
 
 #[cfg(all(test, windows))]

@@ -73,6 +73,14 @@ await withEdge(async (p) => {
     assert.match(await text(last), /^Both break:.*The end of it\.$/); assert.ok(await p.run(`!!document.querySelector('.box textarea')`)); await p.run('whole()')
     const all = p.errors.splice(0); assert.ok(all.every((e) => /Broken on purpose/.test(e)), all.join('\n'))
   })
+  await part('very many numbers: the first part as a table, and Copy has all of them', async () => {
+    await p.run((q) => { const v = (j) => Array.from({ length: 1500 }, (_, i) => (i + j) % 10); savrionDemo.stream('Charts in answers', 'So many:\n\n```chart\n' + JSON.stringify({ type: 'line', title: 'Everything at once', labels: v(0).map((_, i) => 'r' + i), series: Array.from({ length: 45 }, (_, j) => ({ name: 's' + j, values: v(j) })) }) + '\n```\n\nThe end.', 1e6, 1) })
+    const b = box('Everything at once'); await until(p, `${b}?.querySelector('.vz-t')`, 'the table'); await p.run(`${b}.scrollIntoView({ block: 'center' })`); await wait(250)
+    assert.deepEqual(await p.run(`[...${b}.querySelectorAll('.vz-m')].map((x) => x.innerText)`), ['Too many series to tell apart in a chart, so here are the numbers.', 'This shows the first 200 of 1,500 rows and 20 of 45 series. Copy the numbers to get all of them.'])
+    assert.equal(await p.run(`${b}.querySelectorAll('td').length`), 4000); await shot('table-large')
+    await p.run(`copied.length = 0`); const t = Date.now(); await click(`${b}.querySelector('[aria-label="Copy the numbers"]')`); await until(p, 'copied.length', 'copied'); console.log(`    copied after ${Date.now() - t} ms`)
+    const [lines, last] = await p.run(`(() => { const l = copied[0][0].trim().split('\\n'); return [l.length, l.at(-1).split('|').length] })()`); assert.deepEqual([lines, last], [1502, 48], 'every row and every series')
+  })
   await part('while an answer is written nothing jumps', async () => {
     const chart = '```chart\n' + JSON.stringify({ type: 'bar', title: 'Live', labels: ['a', 'b', 'c'], values: [1, 2, 3] }, null, 2) + '\n```', draw = '```svg\n<svg width="400" height="200"><title>Live drawing</title><rect width="400" height="200" fill="#46a"/></svg>\n```'
     await p.run(() => { document.querySelector('[data-chat]').scrollTo(0, 1e9); window.seen = []; const go = () => { const s = [...document.querySelectorAll('[data-chat] .say')].at(-1); if (s?.innerText.startsWith('Now live')) window.seen.push({ h: s.querySelector('.md').offsetHeight, y: [...s.querySelectorAll('[data-drawn], .codebox')].map((x) => x.offsetHeight), code: !!s.querySelector('.codebox') }); window.raf = requestAnimationFrame(go) }; go() })

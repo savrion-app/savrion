@@ -183,6 +183,65 @@ async fn codex_there_works_and_never_pretends_to_ask() {
     assert_eq!(words(&turn(&mut s, true).await), "Went on: again");
 }
 
+fn less(s: &Session) {
+    let setting = Some(Setting::Automatic);
+    let set = In::Set {
+        setting,
+        model: None,
+        effort: None,
+    };
+    s.tx.send(set).unwrap();
+    s.tx.send(In::Stop).unwrap();
+}
+
+/// One process keeps what it may do until it ends. So less access is a Stop, and the chat goes on with less.
+#[tokio::test]
+async fn codex_there_stops_and_goes_on_with_less_access() {
+    let mut s = begin(AgentKind::Codex, "busy", Setting::OnItsOwn, None)
+        .await
+        .unwrap();
+    say(&s, "do it all");
+    let step = |o: &Out| {
+        matches!(
+            o,
+            Out::Body {
+                body: Body::StepStarted { .. },
+                ..
+            }
+        )
+    };
+    while !step(&next(&mut s).await) {}
+    less(&s);
+    let over = |o: &Out| {
+        matches!(
+            o,
+            Out::Body {
+                body: Body::TurnStopped { .. },
+                ..
+            }
+        )
+    };
+    while !over(&next(&mut s).await) {}
+    say(&s, "go on");
+    let all = turn(&mut s, true).await;
+    assert_eq!(words(&all), "--sandbox=workspace-write: go on");
+}
+
+/// The same while it's still on its way there: the new setting isn't lost with the message that doesn't go.
+#[tokio::test]
+async fn less_access_counts_before_codex_there_has_begun() {
+    let mut s = begin(AgentKind::Codex, "slowly", Setting::OnItsOwn, None)
+        .await
+        .unwrap();
+    say(&s, "do it all");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    less(&s);
+    assert!(matches!(next(&mut s).await, Out::Dropped { id } if id == "m1"));
+    say(&s, "go on");
+    let all = turn(&mut s, true).await;
+    assert_eq!(words(&all), "--sandbox=workspace-write: go on");
+}
+
 #[tokio::test]
 async fn each_reason_is_told_in_words() {
     for (host, why) in [

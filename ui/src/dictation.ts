@@ -147,16 +147,19 @@ export async function start() {
   said = []; talk.loud = []; talk.quiet = true
   phase({ is: 'starting' })
   let open: MediaStream | null = null, sound: AudioContext | null = null, long = 0
-  const shut = () => { clearTimeout(long); for (const t of open?.getTracks() ?? []) { t.onended = null; t.stop() } void sound?.close().catch(() => {}); open = sound = null }
+  const mute = () => { clearTimeout(long); for (const t of open?.getTracks() ?? []) { t.onended = null; t.stop() } open = null }
+  const shut = () => { mute(); void sound?.close().catch(() => {}); sound = null }
   off = shut
   try {
+    // What takes the sound gets ready while the microphone opens. After it, the first word would be over before anything listens.
+    sound = new AudioContext({ sampleRate: 16_000 })
+    const ready = Promise.all([sound.resume(), sound.audioWorklet.addModule(new URL('listen.js', document.baseURI).href)])
+    ready.catch(() => {})
     await ask({ do: 'mic' })
     open = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, autoGainControl: true, echoCancellation: false } })
     if (mine !== turn) return shut()
-    sound = new AudioContext({ sampleRate: 16_000 })
     // The microphone is open now. When its sound doesn't come, the browser says nothing, so it doesn't wait forever.
-    await Promise.race([Promise.all([sound.resume(), sound.audioWorklet.addModule(new URL('listen.js', document.baseURI).href)]),
-      new Promise((_, no) => { long = window.setTimeout(() => no(Object.assign(new Error('sound'), { name: 'AbortError' })), 10_000) })])
+    await Promise.race([ready, new Promise((_, no) => { long = window.setTimeout(() => no(Object.assign(new Error('sound'), { name: 'AbortError' })), 10_000) })])
     clearTimeout(long)
     if (mine !== turn || !sound) return shut()
     if (sound.sampleRate !== 16_000) throw new Error('rate')
@@ -169,9 +172,12 @@ export async function start() {
   let parts: Int16Array[] = []
   const send = () => { if (!parts.length) return; const p = joined(parts); parts = []; way = way.then(() => l.sound?.(p)); way.catch(lost) }
   const node = new AudioWorkletNode(sound, 'listen', { channelCount: 1, channelCountMode: 'explicit' })
-  node.port.onmessage = ({ data }: MessageEvent<{ part: Int16Array; loud: number }>) => {
-    if (mine !== turn || talk.phase.is === 'writing') return
+  let last: (() => void) | null = null
+  node.port.onmessage = ({ data }: MessageEvent<{ part: Int16Array; loud: number; last?: boolean }>) => {
+    if (mine !== turn) return
     parts.push(data.part); if (parts.length >= 4) send()
+    if (data.last) last?.()
+    if (talk.phase.is === 'writing') return
     if (data.loud > HEARD) talk.quiet = false
     talk.loud = [...talk.loud, data.loud].slice(-BARS); talk.sLoud.fire()
   }
@@ -180,7 +186,13 @@ export async function start() {
   node.connect(sound.destination)
   for (const t of open.getAudioTracks()) t.onended = () => { if (mine === turn && listening()) { finish(); say('The microphone was disconnected, so Savrion stopped listening') } }
   long = window.setTimeout(() => { if (mine === turn && listening()) { finish(); say('Savrion stopped listening after an hour. Your words are on their way to the box') } }, LONGEST)
-  ends = () => { send(); way.then(() => ask({ do: 'end' })).catch(() => {}) }
+  // The microphone closes at once. What it heard before that can still be on its way here, longer when the page is busy, and the last
+  // word is in it. So the end is where the sound says it is. Without an answer it ends anyway.
+  ends = () => {
+    mute()
+    const end = () => { if (!last) return; last = null; clearTimeout(late); if (mine !== turn) return; shut(); send(); way.then(() => ask({ do: 'end' })).catch(() => {}) }, late = setTimeout(end, 3000)
+    last = end; node.port.postMessage('end')
+  }
   phase({ is: 'listening', from: Date.now() })
   speak('Listening')
 }
@@ -197,7 +209,7 @@ export function joined(parts: Int16Array[]) {
 export function finish() {
   if (talk.phase.is === 'starting') return cancel()
   if (talk.phase.is !== 'listening') return
-  off?.(); off = null; phase({ is: 'writing' }); ends?.(); ends = null
+  phase({ is: 'writing' }); ends?.(); ends = null
 }
 /// Throws away what was said.
 export function cancel() {

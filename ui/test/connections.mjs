@@ -47,6 +47,8 @@ await withEdge(async (p) => {
   await named('.cn-pl .mi', 'George'); await until(p, `/George/.test(document.querySelector('${row('elevenlabs')}').innerText)`, 'the voice')
   await p.run((s) => { document.querySelector(s).focus() }, `${row('elevenlabs')} .cn-lim input`); await p.type('5000'); await p.key('Enter'); await sees('/2,140 credits of 5,000 credits/')
   await named(`${row('elevenlabs')} .b`, 'Remove'); await sees('/takes your key out of/'); await named(`${row('elevenlabs')} .b`, 'Remove ElevenLabs'); await until(p, `/Reads text aloud/.test(document.querySelector('${row('elevenlabs')}').innerText)`, 'it is gone')
+  assert.equal(await p.run(() => document.querySelectorAll('.cn-np').length), 0, 'nothing about prices when all are known')
+  await page('connected&noprice'); await press(`${row('openrouter')} .cn-l`); await there('.cn-np'); assert.match(await text('.cn-np'), /3 requests this month gave no price[\s\S]*They aren’t counted here/); await snap('no-price')
   await page('connecttrouble'); assert.match(await text(row('openai')), /no credit left at OpenAI/); await snap('trouble')
   console.log('ok models, a voice, a limit and removing')
 

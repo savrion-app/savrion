@@ -140,9 +140,13 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
     return base.join('\n')
   }
   const work = workDemo({ on, send, all, text, quiet,
-    put: (t, p, s) => { gone.get(t.id)?.delete(p); if (!all(t).has(p)) extra.set(t.id, [...(extra.get(t.id) ?? []), p]); if (!p.endsWith('/')) own.set(`${t.id} ${p}`, s); look() },
-    drop: (t, p) => { own.delete(`${t.id} ${p}`); (gone.get(t.id) ?? gone.set(t.id, new Set()).get(t.id)!).add(p); look() } })
-  const look = () => { for (const [k, was] of watched) { const [id, folder] = [k.slice(0, k.indexOf(' ')), k.slice(k.indexOf(' ') + 1)], t = world.tasks.find((x) => x.id === id); if (!t) continue; const e = entries(t, folder), now = e === many ? 'many' : JSON.stringify(e); if (now !== was) { watched.set(k, now); send({ is: 'tree', task: id, folder, entries: e }) } } }
+    put: (t, p, s) => { gone.get(t.id)?.delete(p); if (!all(t).has(p)) extra.set(t.id, [...(extra.get(t.id) ?? []), p]); if (!p.endsWith('/')) own.set(`${t.id} ${p}`, s); look(); wrote(t, p) },
+    drop: (t, p) => { own.delete(`${t.id} ${p}`); (gone.get(t.id) ?? gone.set(t.id, new Set()).get(t.id)!).add(p); look(); wrote(t, p) } })
+  // Files that a window shows. `times`: how often each was written, so that a test can write one again at the same size.
+  const shown = new Map<string, string>(), times = new Map<string, number>()
+  const fileAt = (t: Task, p: string) => (all(t).has(p) ? { time: String(times.get(`${t.id} ${p}`) ?? 0), size: (window as { sizes?: Record<string, number> }).sizes?.[p] ?? 300 + p.length * 97 } : null)
+  const wrote = (t: Task, p: string) => { const k = `${t.id} ${p}`; times.set(k, (times.get(k) ?? 0) + 1); if (shown.has(k)) { shown.set(k, text(t, p)); send({ is: 'file_at', task: t.id, path: p, at: fileAt(t, p) }) } }
+  const look = () => { for (const [k, was] of watched) { const [id, folder] = [k.slice(0, k.indexOf(' ')), k.slice(k.indexOf(' ') + 1)], t = world.tasks.find((x) => x.id === id); if (!t) continue; const e = entries(t, folder), now = e === many ? 'many' : JSON.stringify(e); if (now !== was) { watched.set(k, now); send({ is: 'tree', task: id, folder, entries: e }) } } for (const [k, was] of shown) { const i = k.indexOf(' '), t = world.tasks.find((x) => x.id === k.slice(0, i)), p = k.slice(i + 1); if (t && text(t, p) !== was) wrote(t, p) } }
 
   // ---------- a pretend shell
 
@@ -207,7 +211,7 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
   return {
     look, work,
     /// The agent or a command makes or deletes a file that Git doesn't count yet.
-    touch: (title: string, p: string, away = false) => { const t = world.tasks.find((x) => x.title.startsWith(title))!; if (away) (gone.get(t.id) ?? gone.set(t.id, new Set()).get(t.id)!).add(p); else extra.set(t.id, [...(extra.get(t.id) ?? []), p]); look() },
+    touch: (title: string, p: string, away = false) => { const t = world.tasks.find((x) => x.title.startsWith(title))!; if (away) (gone.get(t.id) ?? gone.set(t.id, new Set()).get(t.id)!).add(p); else extra.set(t.id, [...(extra.get(t.id) ?? []), p]); look(); wrote(t, p) },
     say: (data: string) => { for (const s of shells.values()) say(s, data) },
     answer(r: Request, t?: Task): Reply | Promise<Reply> | null {
       const did = work.answer(r, t)
@@ -219,6 +223,8 @@ export function panelDemo({ on, world, send, files, path }: Needs) {
           watched.set(`${t!.id} ${folder}`, e === many ? 'many' : JSON.stringify(e)); return { is: 'tree', folder, entries: e }
         }
         case 'task.tree.close': for (const k of [...watched.keys()]) { const at = `${t!.id} ${r.args.folder}`; if (k === at || k.startsWith(r.args.folder ? at + '/' : at)) watched.delete(k) } return done
+        case 'task.file.watch': shown.set(`${t!.id} ${r.args.path}`, text(t!, r.args.path)); return { is: 'file_at', at: fileAt(t!, r.args.path) }
+        case 'task.file.close': shown.delete(`${t!.id} ${r.args.path}`); return done
         case 'task.read': {
           const p = r.args.path
           if (/(^|\/)\.env/.test(p)) throw bad('This file holds secrets, so Savrion doesn’t show it.', p)

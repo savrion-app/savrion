@@ -677,7 +677,7 @@ async function answer(r: Request): Promise<Reply> {
       })()
       return { is: 'task', task: copyTask(x) }
     }
-    case 'task.text': case 'task.write': case 'task.make': case 'task.rename': case 'task.remove': case 'task.remove.undo': case 'task.search': case 'task.search.stop': case 'task.read': case 'task.document': case 'task.tree': case 'task.tree.close': case 'term.open': case 'term.attach': case 'term.input': case 'term.ack': case 'term.resize': case 'term.close': case 'task.terminal': return panel.answer(r, t)!
+    case 'task.text': case 'task.write': case 'task.make': case 'task.rename': case 'task.remove': case 'task.remove.undo': case 'task.search': case 'task.search.stop': case 'task.read': case 'task.document': case 'task.tree': case 'task.tree.close': case 'task.file.watch': case 'task.file.close': case 'term.open': case 'term.attach': case 'term.input': case 'term.ack': case 'term.resize': case 'term.close': case 'task.terminal': return panel.answer(r, t)!
     case 'task.checks.stop': if (!t!.running_checks) no('other', 'No checks run for this task.'); checksStop.add(t!.id); return done
     case 'task.move.cancel': if (!t!.moving) no('other', 'No move waits for this task.'); set(t!, { moving: null }); return { is: 'task', task: t! }
     case 'task.move': { if (r.args.agent === t!.agent && (r.args.account ?? '') === (t!.account ?? '')) no('other', 'This task already works with this agent.'); if (r.args.until || r.args.limit) { set(t!, { moving: { agent: r.args.agent, model: r.args.model, at: r.args.until ?? null, limit: r.args.limit ?? null } }); return { is: 'task', task: t! } } const from = t!.agent, called = (k: string, i: string) => ({ id: i, name: accountName(k as 'claude', i) }); ev(t!, { type: 'agent.moved', data: { from, to: r.args.agent, account: t!.account || r.args.account ? { from: called(from, t!.account ?? ''), to: called(r.args.agent, r.args.account ?? '') } : null, model: r.args.model, handover: r.args.handover ?? 'Savrion moved this task to you. What the user asked, in their own words: …', notes: '# Handover notes\n\nThe changed files and the last message of the other agent.' } }); set(t!, { agent: r.args.agent, model: r.args.model, account: r.args.account ?? '' }); return { is: 'task', task: t! } }
@@ -689,7 +689,9 @@ async function answer(r: Request): Promise<Reply> {
     case 'task.place': case 'task.undo': case 'task.commit.draft': case 'task.commit': case 'task.save': return folderOf.answer(r, t!)!
     case 'task.commit.write': case 'task.review': case 'task.review.read': case 'task.aside.stop': return (await reviewOf(r, t!))!
     case 'task.delete': if (runs.get(t!.id)) runs.get(t!.id)!.stop = true; set(t!, { deleted: new Date().toISOString() }); return done
-    case 'chat.read': { const l = subsOf.part(events.get(r.args.chat) ?? [], r.args.helper, r.args.main), e = r.args.before === null ? l : l.filter((x) => x.seq < r.args.before!); return { is: 'events', events: e.slice(-r.args.limit), more: e.length > r.args.limit } }
+    // A test sets `holdChats`: what was said stays on its way until the test calls it.
+    case 'chat.read': { const w = window as { holdChats?: true | (() => void) }; if (w.holdChats) { await new Promise<void>((r) => { w.holdChats = r }); w.holdChats = undefined }
+      const l = subsOf.part(events.get(r.args.chat) ?? [], r.args.helper, r.args.main), e = r.args.before === null ? l : l.filter((x) => x.seq < r.args.before!); return { is: 'events', events: e.slice(-r.args.limit), more: e.length > r.args.limit } }
     case 'chat.output': return { is: 'text', text: outputs.get(r.args.full) ?? '' }
     case 'task.files': await wait(slow * speed); return { is: 'files', files: ofTask(t!, r.args.from).map(({ diff: _, ...x }) => x), state: stateOf(ofTask(t!, r.args.from)) }
     case 'task.diff': await wait(slow * speed); return { is: 'text', text: ofTask(t!, r.args.from).find((x) => x.path === r.args.file)?.diff ?? '' }

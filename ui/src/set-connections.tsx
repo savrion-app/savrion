@@ -40,7 +40,7 @@ function KeyForm({ of, place, again, put, close }: { of: ConnectService; place: 
     <div className="cn-f"><input ref={el} type="password" autoComplete="off" spellCheck={false} aria-label={`Your ${f.name} key`} placeholder={`Paste your ${f.name} key`} aria-invalid={!!err || undefined} aria-describedby={`${id}-e ${id}-w`} onChange={() => { if (err) setErr('') }} />
       <B k="pri" h={34} off={busy} onClick={() => void add()}>{busy ? 'Trying the key…' : again ? 'Replace' : 'Add'}</B><B k="gho" h={34} onClick={close}>Cancel</B></div>
     <p id={`${id}-e`} role="alert" className="cn-e" hidden={!err}>{err}</p>
-    <p id={`${id}-w`}>No key yet? <button type="button" className="a" onClick={() => void shell()?.openUrl(f.key)}>Make one at {f.name}</button>. It’s kept in {place} and only sent to {f.site}. Agents don’t get to see it.</p>
+    <p id={`${id}-w`}>No key yet? <button type="button" className="a" onClick={() => void shell()?.openUrl(f.key)}>Make one at {f.name}</button>. It’s kept in {place} and only sent to {f.site}. Savrion doesn’t give it to agents.</p>
     <input type="submit" hidden />
   </form>
 }
@@ -98,6 +98,7 @@ function Open({ c, all, put }: { c: Connection; all: All; put: Put }) {
     {c.service === 'openrouter' && <Line r={{ t: 'Models for agents', note: all.agents.length ? `In the model menu of ${all.agents.join(', ')}` : 'For OpenCode, Codex and Goose. None of them is on this computer yet', ui: <Pick many of="openrouter" what="models" label="Models for agents" now={all.models.map((m) => m.id)} text={count(all.models.length, 'model')} pick={(l) => void send({ cmd: 'connect.models', args: { ids: l.map((m) => m.id) } }, put)} /> }} />}
     <Line r={{ t: c.limit?.per === 'day' ? 'Used today' : 'Used this month', note: c.about ? 'Counted here from the published prices. The bill of the service is what counts' : 'Only what went through Savrion', ui: <span className="val">{amount(c.spent, c.credits)}{c.limit ? ` of ${amount(c.limit.amount, c.credits)}` : ''}</span> }} />
     <Line r={{ t: 'Your limit', note: `${c.credits ? 'In credits' : 'In dollars'}. At this amount nothing new begins`, ui: <Limit key={`${c.limit?.amount} ${c.limit?.per}`} c={c} put={put} /> }} />
+    {c.unpriced > 0 && <p className="cn-np">{count(c.unpriced, 'request')} {c.limit?.per === 'day' ? 'today' : 'this month'} gave no price, such as an answer that was stopped halfway. {c.unpriced === 1 ? 'It isn’t' : 'They aren’t'} counted here. {f.name} has all your costs.</p>}
     {key ? <KeyForm of={c.service} place={all.place} again put={put} close={() => setKey(false)} />
       : sure ? <div role="group" aria-label={`Remove ${f.name}?`}><p>This takes your key out of {all.place}. Pictures and speech you have stay. To end the key itself, delete it at {f.name}.</p>
         <div className="cn-a"><B k="gho" autoFocus onClick={() => void send({ cmd: 'connect.remove', args: { service: c.service } }, put).then((ok) => { if (ok) say(`${f.name} removed`) })}>Remove {f.name}</B><B k="gho" onClick={() => setSure(false)}>Keep it</B></div></div>
@@ -130,10 +131,10 @@ export function Connections() {
   if (!all) return <div className="set-in cn">{err ? <p role="alert">{err}</p> : <p className="dim" role="status">Loading…</p>}</div>
   const draw = all.list.filter((c) => c.since && c.service !== 'elevenlabs')
   return <div className="set-in cn">
-    <p className="cn-n">Add a service once with your own key, and every agent here can use it. Then ask for it in any chat: “make a picture of a red fox” or “read this aloud”.</p>
+    <p className="cn-n">Add a service once with your own key, and most agents here can use it. Then ask for it in any chat: “make a picture of a red fox” or “read this aloud”.</p>
     <Block t="Services">{all.list.map((c) => <Service key={c.service} c={c} all={all} put={setAll} />)}</Block>
     {draw.length > 1 && all.pictures && <Block t="Pictures"><Line r={{ t: 'Pictures are made with', ui: <Select label="Pictures are made with" value={facts[all.pictures].name} of={() => draw.map((c) => [facts[c.service].name, facts[c.service].name])} set={(n) => void send({ cmd: 'connect.pictures', args: { service: draw.find((c) => facts[c.service].name === n)!.service } }, setAll)} /> }} /></Block>}
-    <More t="What this costs and who sees what"><p>The service bills you, not Savrion. An agent asks before each picture or speech, except with Full access. Savrion has no limit of its own: you can set one for each service.</p>
+    <More t="What this costs and who sees what"><p>The service bills you, not Savrion. An agent asks before each picture or speech, except with Full access. Savrion has no limit of its own: you can set one for each service. An answer or a picture that is stopped halfway gives no price, so it can’t be counted for that limit.</p>
       <p>What you ask for goes to the service: your words, and a picture when you have it changed. A model of OpenRouter gets the whole chat of its agent, as any model does.</p></More>
   </div>
 }

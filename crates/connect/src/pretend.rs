@@ -2,7 +2,8 @@
 //! descriptions of 21 December 2026. `/<service>` stands before each path. The tests of the engine use this file too.
 //!
 //! What the words of a picture or a text say decides what goes wrong: `no credit`, `busy`, `down`, `refused`, `slow`, `svg`,
-//! `html`, `huge`, `link`, `cut`, `moved`, `endless`. And how a picture comes: `whole`, `in steps`, `bad draft`, `breaks`, `half`.
+//! `html`, `huge`, `link`, `cut`, `moved`, `endless`, `no price`, and `late 50`: it stays open so many milliseconds after its last
+//! word. And how a picture comes: `whole`, `in steps`, `bad draft`, `breaks`, `half`.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -237,6 +238,10 @@ fn serve(stream: TcpStream, all: &Mutex<Vec<Heard>>) {
             if path.ends_with("responses") {
                 let done = json!({ "type": "response.completed", "response": { "id": "r", "usage": { "input_tokens": 1, "output_tokens": 1, "total_tokens": 2, "cost": 0.02 } } });
                 to.part(&format!("event: response.completed\ndata: {done}\n\n"));
+                let late = words.split("late ").nth(1).and_then(|n| n.parse().ok());
+                std::thread::sleep(Duration::from_millis(late.unwrap_or(0)));
+            } else if words.contains("no price") {
+                to.part("data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: [DONE]\n\n");
             } else {
                 to.part("data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n");
                 to.part("data: {\"choices\":[],\"usage\":{\"total_tokens\":2,\"cost\":0.01}}\n\ndata: [DONE]\n\n");

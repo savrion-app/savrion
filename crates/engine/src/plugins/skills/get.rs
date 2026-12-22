@@ -490,6 +490,44 @@ pub fn git_hub_place(
     })
 }
 
+/// Whether the project itself has this version. GitHub gives a commit of anybody's pull request under the name of the project
+/// it was meant for, also when nobody there ever looked at it. `Some`: what the user has to know before the yes.
+pub fn doubt(net: Net, repo: &str, rev: &str, commit: &str) -> Option<&'static str> {
+    const OTHER: &str =
+        "This version isn’t in the main version of this project. Someone else may have made it.";
+    const UNSURE: &str = "GitHub didn’t say whether this version is in the main version of this project, so Savrion couldn’t check that. Someone else may have made it.";
+    // The second page has no files in it, and the first can have thousands.
+    let url =
+        format!("https://api.github.com/repos/{repo}/compare/HEAD...{commit}?per_page=1&page=2");
+    let got = net(&[Ask {
+        url,
+        accept: Some(JSON),
+        most: 8 << 20,
+    }]);
+    let got = got.ok().and_then(|g| g.into_iter().next());
+    let why = match got.map(|g| (g.status, g.body)) {
+        Some((200, body)) => {
+            let v: Value = serde_json::from_slice(&body).unwrap_or_default();
+            match v["status"].as_str() {
+                Some("behind" | "identical") => return None,
+                Some("ahead" | "diverged") => OTHER,
+                _ => UNSURE,
+            }
+        }
+        // The commit is there, so what isn't is a beginning that both have.
+        Some((404, _)) => OTHER,
+        _ => UNSURE,
+    };
+    // Only the project itself makes its tags, and one can stand beside the main version. A whole number is always a commit.
+    if rev.len() == 40 && rev.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Some(why);
+    }
+    let url = format!("https://api.github.com/repos/{repo}/commits/refs/tags/{rev}");
+    let tag = one(net, url, Some(SHA), 1 << 20).ok();
+    let is = tag.is_some_and(|t| String::from_utf8_lossy(&t).trim() == commit);
+    (!is).then_some(why)
+}
+
 pub fn file_place(net: Net, url: &str, host: &str) -> Is<Place> {
     let body = one(net, url.into(), None, 1 << 20)?;
     // A page about it is no skill. Every skill of this kind has its name at the top.

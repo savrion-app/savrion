@@ -5,7 +5,7 @@ import { AgentLogo, B, count, Dialog, Icon, Mark } from './kit/kit'
 import { PlugIcon } from './plugicon'
 import * as m from './plugs'
 import { shown, shownName } from './shown'
-import { facts } from './skillfacts'
+import { facts, stranger } from './skillfacts'
 import { ask, shell, useWorld } from './store'
 import type { AgentKind, Id, Problem, SkillFrom, SkillPlan } from './types'
 import { say } from './ui'
@@ -69,7 +69,7 @@ export function AddSkill({ from: first, offer, project, where, put, close, added
           {plan.skills.length > 1 && !again ? <label><input type="checkbox" checked={!out.has(s.name)} onChange={() => setOut((o) => { const n = new Set(o); if (!n.delete(s.name)) n.add(s.name); return n })} /><span><b dir="auto">{shownName(s.name)}</b>{s.about && <small dir="auto">{shownName(s.about)}</small>}</span></label> : null}
           <button type="button" className="a" aria-expanded={open} onClick={() => setRead(open ? '' : s.name)}>{open ? 'Hide what it says' : plan.skills.length > 1 ? 'Read it' : 'Read what it tells agents'}</button>
           {open && <pre tabIndex={0} dir="auto" aria-label={`The text of ${shownName(s.name)}`}>{shown(s.text)}</pre>}</li> })}</ul>}
-        {plan.notes.map((n) => <p key={n}>{shown(n)}</p>)}
+        {plan.notes.filter((n) => n !== stranger(plan)).map((n) => <p key={n}>{shown(n)}</p>)}
         {own && !plan.no && <div className="pl-keys"><p>{to.length > 1 ? 'The agents get it themselves' : `${m.both(to) || 'The agent'} gets it itself`}, always in the newest version. This runs when you say yes:</p>{plan.commands.filter((c) => to.includes(c.agent)).map((c) => <span key={c.agent + c.command} className="pl-cmd"><AgentLogo a={c.agent} z={16} /><span><code>{shown(c.command)}</code></span></span>)}</div>}
         {!again && !plan.no && !plan.choices.length && <div className="pl-l"><span>For</span><span className="pl-who"><Agents2 all={here} to={to} set={setTo} off={no.map((x) => x.a)} /><small>{project ? `Only in ${where}` : 'In every project'}</small>{no.map((x) => <small key={x.a} className="addsk-no">{shown(x.why)}.</small>)}</span></div>}
         {!again && !own && !plan.no && !plan.choices.length && take.length > 0 && <p>It becomes a folder in the skills of {m.both(to.length ? to : here)}, so it works outside Savrion too. Remove takes it out again.</p>}
