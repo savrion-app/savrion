@@ -47,7 +47,8 @@ export function HaltCard({ task, undo, doing, why, said = [] }: { task: Task; un
   return (
     <div ref={el} className="strip halt-r" role="group" aria-label={title}>
       {fail ? <Mark s="fail" z={15} /> : <Icon n="pause" z={15} />}
-      <span className="halt-t"><b title={title}>{title}</b><small>{limited(task) && <LimitResetWords task={task} />}{words}</small></span>
+      {/* Why it failed is often also the way out, so it's never cut off. */}
+      <span className={fail ? 'halt-t why' : 'halt-t'}><b title={title}>{title}</b><small>{limited(task) && <LimitResetWords task={task} />}{words}</small></span>
       <span className="halt-a">{acts}</span>
       {raw && <pre className="raw" tabIndex={0}>{p?.detail}</pre>}
     </div>
