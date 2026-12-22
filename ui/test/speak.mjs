@@ -66,7 +66,8 @@ await withEdge(async (p) => {
     await tap(); await until(p, `document.querySelector('.dct-w')`, 'the bars again'); await wait(300); assert.ok(await p.run(() => !!document.querySelector('.dct-w')), 'still listening'); await tap(); await until(p, `document.querySelector('.box textarea').value.startsWith('Make the buttons')`, 'the words')
   })
   for (const [state, text] of [['denied', 'may not use the microphone'], ['none', 'No microphone found'], ['busy', 'Another program may be using it']]) await test(`a microphone that stays closed says why: ${state}`, async () => {
-    await speaking(`&dct=${state}`); await until(p, has(text), text); await shot(state)
+    // The words for a screen reader come first, and Escape is for the bar.
+    await speaking(`&dct=${state}`); await until(p, `document.querySelector('.dct-bad')?.innerText.includes(${JSON.stringify(text)})`, text); await shot(state)
     if (state === 'denied') { await named('.dct', 'Open settings'); assert.deepEqual(await p.run(() => window.opened), ['microphone']) }
     await p.key('Escape'); await ready()
   })
