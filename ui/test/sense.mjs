@@ -35,7 +35,7 @@ await withEdge(async (p) => {
   })
   await part('general: copies only when there are any', async () => {
     await box('empty'); await settings('General'); await says('.set-general', /Open files in/); assert.doesNotMatch(await text('.set-general'), /Copies of the code/)
-    await box('full'); await settings('General'); await says('.set-general', /Copies of the code\s+\d+ cop/)
+    await box('full'); await settings('General'); await says('.set-general', /Copies of the code\s+[\d.,]+ [KMGT]?B/)
   })
   await part('project: about copies only when tasks work in one', async () => {
     await box('full&justone&infolder'); await settings('tidepool'); await there('.pro-page [role=radio]'); assert.doesNotMatch(await text('.pro-page'), /Copies go to|Getting copies ready/)
