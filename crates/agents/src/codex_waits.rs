@@ -227,15 +227,23 @@ fn an_answer_at_the_moment_codex_gives_up_goes_nowhere() {
     assert_eq!(wait_for(&rx, || false, soon), None);
 }
 
-#[cfg(windows)]
 #[test]
 fn it_shows_when_a_program_ends() {
-    let mut c = crate::job::command("cmd").into_std();
-    c.args(["/d", "/c", "pause"]).stdin(Stdio::piped());
+    let (program, args): (&str, &[&str]) = match cfg!(windows) {
+        true => ("cmd", &["/d", "/c", "pause"]),
+        // It waits for a word that never comes.
+        false => ("sh", &["-c", "read word"]),
+    };
+    let mut c = crate::job::command(program).into_std();
+    c.args(args).stdin(Stdio::piped());
     let mut child = c.stdout(Stdio::null()).spawn().unwrap();
     let alive = Alive::of(child.id()).unwrap();
     assert!(!alive.ended());
     child.kill().unwrap();
+    alive.wait();
     child.wait().unwrap();
-    assert!(alive.ended());
+    // Also when it's asked again.
+    assert!(alive.ended() && alive.ended());
+    #[cfg(unix)]
+    assert!(Alive::of(child.id()).is_none());
 }

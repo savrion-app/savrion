@@ -45,6 +45,8 @@ pub struct Put {
     /// What the task began with, and what it made of it. None: no such file.
     pub before: Option<Vec<u8>>,
     pub after: Option<Vec<u8>>,
+    /// It has the mark of a program there, on a Mac and Linux.
+    pub program: bool,
 }
 
 impl Git {
@@ -122,7 +124,7 @@ impl Git {
                 let with = |b: Vec<u8>| with_returns(&without_returns(&b));
                 (f.before, f.after) = (f.before.map(with), f.after.map(with));
             }
-            paths.push((f.path, f.before.is_some(), f.after.is_some()));
+            paths.push((f.path, f.before.is_some(), f.after.is_some(), f.program));
             bytes.extend(f.before.into_iter().chain(f.after).map(From::Bytes));
         }
         let mut kept = room.keep(bytes)?.into_iter();
@@ -134,7 +136,7 @@ impl Git {
         let names: Vec<&str> = paths.iter().map(|p| p.0.as_str()).collect();
         let mut out = room.left_out(&names)?;
         out.extend(names.iter().filter(|n| is_env(n.rsplit('/').next().unwrap_or(n))).map(|n| n.to_string()));
-        for (path, before, after) in paths {
+        for (path, before, after, program) in paths {
             let (before, after) = (side(before), side(after));
             let is = room.now(&path);
             let taken = is == Side::Gone && fs::symlink_metadata(room.top.join(&path)).is_ok();
@@ -146,7 +148,7 @@ impl Git {
                 Ok((goal, _)) if goal == is => came.push(path),
                 Ok((goal, _)) => {
                     let (tasks, out) = (vec![task.clone()], out.contains(&path));
-                    plan.push(One { path, before: is, after: goal, tasks, out, ..One::default() });
+                    plan.push(One { path, before: is, after: goal, tasks, out, program, ..One::default() });
                 }
             }
         }
@@ -182,7 +184,7 @@ impl Git {
             }
             let (before, after) = room.ends(&net)?;
             if before != after {
-                puts.push(Put { path, before: room.read(&before)?, after: room.read(&after)? });
+                puts.push(Put { path, before: room.read(&before)?, after: room.read(&after)?, program: net.program });
             }
         }
         Ok((puts, left))
@@ -231,7 +233,8 @@ impl Room<'_> {
                             undo.maybe.push(path.clone());
                         }
                         let tasks = vec![task.clone()];
-                        plan.push((One { path, before, after, tasks, out: net.out, ..One::default() }, part));
+                        let (out, program) = (net.out, net.program);
+                        plan.push((One { path, before, after, tasks, out, program, ..One::default() }, part));
                     }
                 },
             }
@@ -358,7 +361,7 @@ impl Room<'_> {
             crate::problem(protocol::ProblemKind::FolderBusy, &text, Some(e))
         };
         for one in &plan {
-            match self.write_one(&one.path, get(&one.before), get(&one.after)) {
+            match self.write_one(&one.path, get(&one.before), get(&one.after), one.program) {
                 Ok(()) => {}
                 Err(Stays::Whole(why)) => drop(failed.insert(one.path.clone(), why)),
                 Err(Stays::Broken(e)) => return Err(half(&one.path, e.to_string())),
@@ -370,7 +373,7 @@ impl Room<'_> {
                 continue;
             }
             let Some(one) = plan.iter().find(|o| o.path == *path) else { continue };
-            match self.write_one(path, get(&one.after), get(&one.before)) {
+            match self.write_one(path, get(&one.after), get(&one.before), one.program) {
                 Ok(()) => drop(failed.insert(path.clone(), KEPT)),
                 Err(Stays::Whole(why)) => return Err(half(path, why.into())),
                 Err(Stays::Broken(e)) => return Err(half(path, e.to_string())),
@@ -391,7 +394,8 @@ impl Room<'_> {
         }
     }
 
-    fn write_one(&self, path: &str, old: Option<&[u8]>, new: Option<&[u8]>) -> Result<(), Stays> {
+    /// `program`: it gets that mark. Without it, a file that is there keeps what it has.
+    fn write_one(&self, path: &str, old: Option<&[u8]>, new: Option<&[u8]>, program: bool) -> Result<(), Stays> {
         let open = |_: io::Error| Stays::Whole(OPEN);
         if !self.is_real(path) {
             return Err(Stays::Whole(TAKEN));
@@ -409,7 +413,8 @@ impl Room<'_> {
             }
             fs::create_dir_all(full.parent().unwrap_or(&full)).map_err(|_| Stays::Whole(TAKEN))?;
             let mut f = File::create_new(&full).map_err(open)?;
-            let done = f.write_all(new).and_then(|()| f.sync_all());
+            let mark = |f: &File| if program { sys::set_program(f, true) } else { Ok(()) };
+            let done = f.write_all(new).and_then(|()| mark(&f)).and_then(|()| f.sync_all());
             drop(f);
             return done.map_err(|e| match fs::remove_file(&full) {
                 Ok(()) => Stays::Whole(FULL),
@@ -432,7 +437,12 @@ impl Room<'_> {
                 write_all(&mut f, new).map_err(|_| match write_all(&mut f, old) {
                     Ok(()) => Stays::Whole(OPEN),
                     Err(e) => Stays::Broken(e),
-                })
+                })?;
+                // What is in it counts more than its mark, so that alone is no reason to put it back.
+                if program {
+                    let _ = sys::set_program(&f, true);
+                }
+                Ok(())
             }),
             None => {
                 fs::remove_file(&full).map_err(open)?;
@@ -468,7 +478,7 @@ impl Room<'_> {
             let full = self.top.join(&one.path);
             let back = match (&old, &new) {
                 (Some(old), Some(new)) if is_mix(&full, old, new) => self.unmix(one, old),
-                _ => put_back(&full, old.as_deref(), new.as_deref(), None, |bytes| {
+                _ => put_back(&full, old.as_deref(), new.as_deref(), None, one.program, |bytes| {
                     self.save_uncertain(one, bytes.to_vec())
                 }),
             };

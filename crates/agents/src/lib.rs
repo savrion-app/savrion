@@ -18,8 +18,6 @@ mod job;
 mod kept;
 mod key;
 pub mod leftovers;
-#[cfg(any(target_os = "macos", all(test, unix)))]
-mod mac_node;
 mod makes;
 mod page;
 mod picture;
@@ -282,14 +280,27 @@ pub use step::{POWERSHELL, is_device};
 pub use through::{PREFIX, Through, can_go_through};
 pub use too_long::or_too_long;
 
+/// Until it's known where a terminal of the user finds programs, but not for long: see `computer::settle`. Before an agent is
+/// looked for or started. Windows knows it at once.
+pub async fn ready() {
+    #[cfg(unix)]
+    let _ = tokio::task::spawn_blocking(|| {
+        computer::refresh();
+        computer::settle();
+    })
+    .await;
+}
+
 /// Which agents there are. Never starts a conversation. Without the fake one: that isn't installed, only replayed.
 pub async fn check() -> Vec<AgentInfo> {
+    ready().await;
     let (claude, codex) = tokio::join!(claude::check(&[]), codex::check(&[]));
     vec![claude, codex]
 }
 
 /// One of the two with another account: see `account_env`.
 pub async fn check_one(kind: AgentKind, env: &[(String, String)]) -> AgentInfo {
+    ready().await;
     if kind == AgentKind::Codex {
         codex::check(env).await
     } else {

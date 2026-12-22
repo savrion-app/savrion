@@ -62,6 +62,9 @@ struct Saved {
     time: Option<SystemTime>,
     /// The number of what Git or we write there.
     new: Option<String>,
+    /// It had the mark of a program, on a Mac and Linux. A journal of an older Savrion doesn't say it.
+    #[serde(default)]
+    program: bool,
 }
 
 impl Git {
@@ -567,6 +570,9 @@ impl Git {
             file.set_len(0)?;
             file.rewind()?;
             io::copy(&mut blob.ok_or(io::ErrorKind::NotFound)?, file)?;
+            if e.new_mode != e.old_mode {
+                sys::set_program(file, e.new_mode == "100755")?;
+            }
             file.sync_all()
         })
         .map_err(|p| io::Error::other(p.detail.unwrap_or(p.text)))
@@ -623,7 +629,8 @@ impl Git {
             let meta = f.as_ref().map(File::metadata).transpose().map_err(failed)?;
             let new = (e.state != 'D').then(|| e.new.clone());
             let time = meta.as_ref().and_then(|m| m.modified().ok());
-            files.push(Saved { path: e.path.clone(), size: meta.map(|m| m.len()), time, new });
+            let program = meta.as_ref().is_some_and(sys::is_program);
+            files.push(Saved { path: e.path.clone(), size: meta.map(|m| m.len()), time, new, program });
             for (i, _) in e.path.match_indices('/') {
                 let folder = &e.path[..i];
                 if !made.iter().any(|m| m == folder) && !top.join(folder).is_dir() {
@@ -777,7 +784,7 @@ impl Git {
             }
             let full = top.join(&f.path);
             let save = |bytes: &[u8]| self.keep_interrupted(&full, bytes);
-            match put_back(&full, old.as_deref(), new.as_deref(), f.time, save) {
+            match put_back(&full, old.as_deref(), new.as_deref(), f.time, f.program, save) {
                 Ok(Back::Same | Back::Done) => {}
                 // `a.txt` is new and `A.txt` goes: on Windows that's one file, and the turn of the old name decides.
                 Ok(Back::Strange) if f.size.is_none() && old_names.contains(&lower(&f.path)) => {}
@@ -866,6 +873,7 @@ pub(crate) fn put_back(
     old: Option<&[u8]>,
     new: Option<&[u8]>,
     time: Option<SystemTime>,
+    program: bool,
     save: impl FnOnce(&[u8]) -> io::Result<()>,
 ) -> io::Result<Back> {
     let mut file = match fs::symlink_metadata(path) {
@@ -914,6 +922,9 @@ pub(crate) fn put_back(
                 None => File::create_new(path)?,
             };
             f.write_all(old)?;
+            if program {
+                sys::set_program(&f, true)?;
+            }
             if let Some(t) = time {
                 f.set_modified(t)?;
             }

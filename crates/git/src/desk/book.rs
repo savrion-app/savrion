@@ -60,6 +60,9 @@ pub struct One {
     /// The project leaves it out (`.gitignore`, `.env`), so it never goes into a commit.
     #[serde(default)]
     pub out: bool,
+    /// It has the mark of a program, on a Mac and Linux. So it gets that again when it comes back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub program: bool,
 }
 
 /// Times are nanoseconds since 1970, as Windows gives them for files.
@@ -109,6 +112,8 @@ pub struct Known {
     pub has: Has,
     /// As in [`One`].
     pub out: bool,
+    /// As in [`One`].
+    pub program: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -150,7 +155,10 @@ pub fn table(dir: &Path) -> Option<(usize, Table)> {
 fn read_table(path: &Path) -> Option<(usize, Table)> {
     let text = String::from_utf8(fs::read(path).ok()?).ok()?;
     // The numbers of the files come after the end, in the same order. An older Savrion doesn't write or read them.
-    let mut ids = text.split_once("\0\0").map_or("", |(_, ids)| ids).split(' ');
+    let more = text.split_once("\0\0").map_or("", |(_, more)| more);
+    // And behind those a sign for each file, when there is a program among them.
+    let (ids, marks) = more.split_once('\0').unwrap_or((more, ""));
+    let (mut ids, mut marks) = (ids.split(' '), marks.chars());
     let mut parts = text.split('\0');
     let n = parts.next()?.parse().ok()?;
     let mut table = HashMap::new();
@@ -169,7 +177,8 @@ fn read_table(path: &Path) -> Option<(usize, Table)> {
             "t" => Has::Theirs(rest.into()),
             _ => Has::Not(serde_json::from_str(rest).unwrap_or(Why::Lost)),
         };
-        table.insert(path.to_string(), Known { time, size, id, has, out });
+        let program = marks.next() == Some('x');
+        table.insert(path.to_string(), Known { time, size, id, has, out, program });
     }
 }
 
@@ -243,6 +252,12 @@ impl Book {
             for k in table.values() {
                 write!(f, "{:x} ", k.id)?;
             }
+            if table.values().any(|k| k.program) {
+                f.write_all(b"\0")?;
+                for k in table.values() {
+                    f.write_all(if k.program { b"x" } else { b"-" })?;
+                }
+            }
             f.into_inner()?.sync_all()
         };
         write().map_err(failed)?;
@@ -259,12 +274,20 @@ impl Book {
             match &one.after {
                 Side::Gone => drop(self.table.remove(&one.path)),
                 Side::Blob(id) => {
-                    let known = Known { time: 0, size: 0, id: 0, has: Has::Own(id.clone()), out: one.out };
+                    let known = Known {
+                        time: 0,
+                        size: 0,
+                        id: 0,
+                        has: Has::Own(id.clone()),
+                        out: one.out,
+                        program: one.program,
+                    };
                     self.table.insert(one.path.clone(), known);
                 }
                 // Seen just before a step, and it can't be kept. Later nobody may say that the step made it.
                 Side::Not(why) if one.tasks.is_empty() => {
-                    let known = Known { time: 0, size: 0, id: 0, has: Has::Not(*why), out: one.out };
+                    let known =
+                        Known { time: 0, size: 0, id: 0, has: Has::Not(*why), out: one.out, program: one.program };
                     self.table.insert(one.path.clone(), known);
                 }
                 // What isn't kept on purpose isn't in the table either, or it's there already.
@@ -299,7 +322,14 @@ mod tests {
     #[test]
     fn a_table_with_and_without_numbers() {
         let tmp = tempfile::tempdir().unwrap();
-        let one = |n: u64| Known { time: n, size: n, id: n << 40, has: Has::Own(format!("{n:040x}")), out: n == 2 };
+        let one = |n: u64| Known {
+            time: n,
+            size: n,
+            id: n << 40,
+            has: Has::Own(format!("{n:040x}")),
+            out: n == 2,
+            program: n == 3,
+        };
         let table: Table = (1..5).map(|n| (format!("in/{n}.txt"), one(n))).collect();
         let mut book = Book::open(tmp.path()).unwrap();
         book.looked(Line::Look { at: 1, snap: None, full: true, dids: vec![] }, table.clone()).unwrap();
@@ -309,8 +339,9 @@ mod tests {
         let end = text.find("\0\0").unwrap() + 2;
         fs::write(&path, &text[..end]).unwrap();
         let old = super::table(tmp.path()).unwrap().1;
-        assert!(old.values().all(|k| k.id == 0));
-        let without = |t: Table| -> Table { t.into_iter().map(|(p, k)| (p, Known { id: 0, ..k })).collect() };
+        assert!(old.values().all(|k| k.id == 0 && !k.program));
+        let without =
+            |t: Table| -> Table { t.into_iter().map(|(p, k)| (p, Known { id: 0, program: false, ..k })).collect() };
         assert_eq!(old, without(table));
         // Half a table is none.
         fs::write(&path, &text[..end - 9]).unwrap();

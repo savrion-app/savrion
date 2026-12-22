@@ -1,6 +1,6 @@
 //! Where the programs of this computer are. Windows gives a program the PATH of the moment it starts, and the engine can
 //! run for weeks. So before we look for a program, and before we start one that looks itself, [`refresh`] adds what was
-//! installed since then.
+//! installed since then. A Mac and Linux give a program from the Dock or a menu only a short PATH: see `login.rs`.
 //!
 //! Nothing is ever started from a folder where an agent can write: not from the current folder, not through a place in
 //! PATH that isn't whole, and not from the folder of a project or a copy ([`keep_out`]).
@@ -11,20 +11,87 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 /// The folders of projects and copies.
-static OUT: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static OUT: Mutex<Vec<Out>> = Mutex::new(Vec::new());
+
+struct Out {
+    path: PathBuf,
+    /// Which folder it is, whatever its name. Most disks of a Mac take `Project` and `project` for the same folder.
+    #[cfg(unix)]
+    id: Option<Id>,
+}
+
+impl Out {
+    fn of(path: PathBuf) -> Out {
+        Out {
+            #[cfg(unix)]
+            id: id(&path),
+            path,
+        }
+    }
+
+    fn has(&self, all: &Ways) -> bool {
+        #[cfg(unix)]
+        if self.id.is_some_and(|id| all.ids.iter().any(|other| same(&id, other))) {
+            return true;
+        }
+        all.paths.iter().any(|p| inside(p, &self.path))
+    }
+}
+
+/// All that tells where a file is: how it's named, where that really leads, and the number of every folder above it.
+struct Ways {
+    paths: [PathBuf; 2],
+    #[cfg(unix)]
+    ids: Vec<Id>,
+}
+
+impl Ways {
+    fn of(path: &Path) -> Ways {
+        let paths = [plain(path), real(path)];
+        Ways {
+            #[cfg(unix)]
+            ids: paths.iter().flat_map(|p| p.ancestors()).filter_map(id).collect(),
+            paths,
+        }
+    }
+}
+
+/// The disk, the number there and when it was made. Linux gives the number of a folder that is gone to a new one, and that
+/// one has nothing to do with the project. A Mac doesn't, and a network disk there can say another time later.
+#[cfg(unix)]
+type Id = (u64, u64, Option<std::time::SystemTime>);
+
+#[cfg(unix)]
+fn id(path: &Path) -> Option<Id> {
+    use std::os::unix::fs::MetadataExt;
+    let made = |m: &std::fs::Metadata| m.created().ok().filter(|_| cfg!(target_os = "linux"));
+    path.metadata().ok().map(|m| (m.dev(), m.ino(), made(&m)))
+}
+
+/// Not every disk says when a folder was made. In doubt the number counts, so the project stays kept out.
+#[cfg(unix)]
+fn same(a: &Id, b: &Id) -> bool {
+    (a.0, a.1) == (b.0, b.1) && (a.2.is_none() || b.2.is_none() || a.2 == b.2)
+}
 
 /// From now on no program is found in this folder, also not through a link. A project that is the whole home folder of the
 /// user (or a whole disk) doesn't count: every program of the user is in there.
 pub fn keep_out(folder: &Path) {
-    let real = real(folder);
+    let new = Out::of(real(folder));
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
-    if home.is_some_and(|home| inside(&self::real(Path::new(&home)), &real)) {
+    if home.is_some_and(|home| new.has(&Ways::of(Path::new(&home)))) {
         return;
     }
     let mut out = OUT.lock().unwrap_or_else(PoisonError::into_inner);
-    if !out.contains(&real) {
-        out.push(real);
-    }
+    // One that was made again has another number.
+    out.retain(|o| o.path != new.path);
+    out.push(new);
+}
+
+/// How many folders are kept out. Goes up with each new one.
+#[cfg(unix)]
+pub(crate) fn kept_out() -> usize {
+    OUT.lock().unwrap_or_else(PoisonError::into_inner).len()
 }
 
 /// If a program here may be started: the whole path is known, and it's in no folder of a project or a copy.
@@ -32,9 +99,9 @@ pub fn allowed(program: &Path) -> bool {
     if !program.is_absolute() {
         return false;
     }
+    let at = Ways::of(program);
     let out = OUT.lock().unwrap_or_else(PoisonError::into_inner);
-    let (named, real) = (plain(program), real(program));
-    !out.iter().any(|folder| inside(&named, folder) || inside(&real, folder))
+    !out.iter().any(|folder| folder.has(&at))
 }
 
 /// The real path, as far as it exists.
@@ -65,6 +132,22 @@ fn plain(path: &Path) -> PathBuf {
     std::path::absolute(&path).unwrap_or(path)
 }
 
+/// If the disk of this folder takes `Name` and `name` for the same file. Windows does, most Macs do, and Linux doesn't.
+pub fn ignores_case(folder: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let Ok(name) = std::ffi::CString::new(folder.as_os_str().as_bytes()) else { return false };
+        // SAFETY: the name ends with a zero. It says 1 where capitals count, and -1 when it can't say.
+        unsafe { libc::pathconf(name.as_ptr(), libc::_PC_CASE_SENSITIVE) == 0 }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = folder;
+        cfg!(windows)
+    }
+}
+
 fn inside(path: &Path, folder: &Path) -> bool {
     if !cfg!(windows) {
         return path.starts_with(folder);
@@ -73,15 +156,91 @@ fn inside(path: &Path, folder: &Path) -> bool {
     low(path).starts_with(low(folder))
 }
 
-/// Every whole folder in PATH.
+/// Every whole folder in PATH. On a Mac and Linux also what a terminal of the user has in it.
 pub fn folders() -> Vec<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path).filter(|f| f.is_absolute()).collect()
+    let ours: Vec<PathBuf> = std::env::split_paths(&path).filter(|f| f.is_absolute()).collect();
+    #[cfg(unix)]
+    if let Some(all) = crate::login::folders(&ours) {
+        return all;
+    }
+    ours
 }
 
 /// The first `name` (with its `.exe`) in PATH, and then in `more`.
 pub fn find(name: &str, more: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
-    folders().into_iter().chain(more).map(|f| f.join(name)).find(|p| p.is_file() && allowed(p))
+    folders().into_iter().chain(more).map(|f| f.join(name)).find(|p| runs(p) && allowed(p))
+}
+
+/// A file that can be started. Windows looks at its name for that, a Mac and Linux at a mark on the file.
+pub fn runs(file: &Path) -> bool {
+    #[cfg(unix)]
+    let marked = |m: &std::fs::Metadata| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0;
+    #[cfg(not(unix))]
+    let marked = |_: &std::fs::Metadata| true;
+    file.metadata().is_ok_and(|m| m.is_file() && marked(&m))
+}
+
+/// Gives a program that we start the PATH that it would have in a terminal of the user. Windows does that itself, with
+/// [`refresh`]. Also the folder of the program when Node lies in it: a program of npm is a script that looks for it. And a
+/// language, because from the Dock there is none, and then many programs break letters with accents.
+pub fn equip(c: &mut std::process::Command) {
+    #[cfg(unix)]
+    {
+        let set = |name: &&str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+        if !["LC_ALL", "LC_CTYPE", "LANG"].iter().any(set) {
+            c.env("LANG", if cfg!(target_os = "macos") { "en_US.UTF-8" } else { "C.UTF-8" });
+        }
+        let ours = std::env::var_os("PATH").unwrap_or_default();
+        let ours: Vec<PathBuf> = std::env::split_paths(&ours).collect();
+        let Some(mut all) = crate::login::folders(&ours) else { return };
+        let its = Path::new(c.get_program()).parent().filter(|f| f.is_absolute() && runs(&f.join("node")));
+        if let Some(its) = its.filter(|f| !all.iter().any(|a| a == f) && allowed(&f.join("node"))) {
+            all.push(its.into());
+        }
+        if let Ok(path) = std::env::join_paths(all) {
+            c.env("PATH", path);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = c;
+}
+
+/// Asks the shell of the user where programs are, from now on. Doesn't wait for it. Windows needs none of this.
+pub fn begin() {
+    #[cfg(unix)]
+    crate::login::begin();
+}
+
+/// Waits a few seconds at most for a shell that is asked now. Not where a window waits for us.
+pub fn settle() {
+    #[cfg(unix)]
+    crate::login::settle();
+}
+
+/// Goes up when the shell said something new. Then it's worth looking for programs again.
+pub fn turn() -> u32 {
+    #[cfg(unix)]
+    return crate::login::turn();
+    #[cfg(not(unix))]
+    0
+}
+
+/// Where version managers of Node and such put commands, for one who doesn't have those in PATH.
+pub fn managed(home: &Path) -> Vec<PathBuf> {
+    #[cfg(unix)]
+    return crate::login::managed(home);
+    #[cfg(not(unix))]
+    {
+        let _ = home;
+        vec![]
+    }
+}
+
+/// The shell that the user chose for their terminals.
+#[cfg(unix)]
+pub fn shell() -> Option<PathBuf> {
+    crate::login::shell()
 }
 
 /// /usr/bin/git can start Apple's developer tools installer even for "git version".
@@ -89,6 +248,15 @@ pub fn find(name: &str, more: impl IntoIterator<Item = PathBuf>) -> Option<PathB
 /// locations because an app started from Finder can have a very short PATH.
 #[cfg(target_os = "macos")]
 pub fn git() -> Option<PathBuf> {
+    refresh();
+    git_now().or_else(|| {
+        settle();
+        git_now()
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn git_now() -> Option<PathBuf> {
     let extra = [
         "/opt/homebrew/bin",
         "/usr/local/bin",
@@ -150,8 +318,11 @@ pub fn var(name: &str) -> Option<PathBuf> {
 }
 
 /// Adds the folders that installers put in PATH since we started to our own PATH, and so to that of every program we start
-/// from now on. What we had stays, in the same order. Cheap enough to do before every start.
+/// from now on. What we had stays, in the same order. Cheap enough to do before every start. On a Mac and Linux it only
+/// begins to ask, when the settings of the shell changed: see [`settle`].
 pub fn refresh() {
+    #[cfg(unix)]
+    crate::login::again();
     #[cfg(windows)]
     {
         static ONE: Mutex<()> = Mutex::new(());
@@ -361,6 +532,52 @@ mod tests {
         assert!(find("cmd.exe", []).is_some());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_disk_that_doesnt_say_when_a_folder_was_made_keeps_the_project_out() {
+        let (then, later) = (std::time::UNIX_EPOCH, std::time::UNIX_EPOCH + std::time::Duration::from_secs(1));
+        for (project, other, kept) in [
+            ((1, 7, None), (1, 7, None), true),
+            ((1, 7, Some(then)), (1, 7, None), true),
+            ((1, 7, None), (1, 7, Some(then)), true),
+            ((1, 7, Some(then)), (1, 7, Some(then)), true),
+            ((1, 7, Some(then)), (1, 7, Some(later)), false),
+            ((1, 7, None), (1, 8, None), false),
+            ((1, 7, None), (2, 7, None), false),
+        ] {
+            let project = Out { path: PathBuf::from("/a/project"), id: Some(project) };
+            // The same folder with another name, so only its number can tell.
+            let at = Ways { paths: [PathBuf::from("/b/tool"), PathBuf::from("/b/tool")], ids: vec![other] };
+            assert_eq!(project.has(&at), kept, "{:?} {other:?}", project.id);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_folder_with_the_number_of_a_project_that_is_gone() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (project, moved) = (dir.path().join("project"), dir.path().join("moved"));
+        std::fs::create_dir(&project).unwrap();
+        keep_out(&project);
+        // With another name it's still that project.
+        std::fs::rename(&project, &moved).unwrap();
+        assert!(!allowed(&moved.join("tool")));
+        let number = moved.metadata().unwrap().ino();
+        std::fs::remove_dir(&moved).unwrap();
+        // The moment goes in steps of some milliseconds.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        for i in 0..50 {
+            let new = dir.path().join(format!("new {i}"));
+            std::fs::create_dir(&new).unwrap();
+            assert!(allowed(&new.join("tool")), "{i}");
+            if new.metadata().unwrap().ino() == number {
+                return;
+            }
+        }
+        eprintln!("Not tried: this disk gives no number twice.");
+    }
+
     #[test]
     fn nothing_is_found_where_an_agent_can_write() {
         let dir = tempfile::tempdir().unwrap();
@@ -368,6 +585,13 @@ mod tests {
         for folder in [&project, &tools] {
             std::fs::create_dir(folder).unwrap();
             std::fs::write(folder.join("tool-x.exe"), "").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                // The mark is what makes it a program.
+                assert_eq!(find("tool-x.exe", [folder.clone()]), None);
+                std::fs::set_permissions(folder.join("tool-x.exe"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
         }
         assert_eq!(find("tool-x.exe", [project.clone(), tools.clone()]), Some(project.join("tool-x.exe")));
         keep_out(&project);
@@ -377,8 +601,10 @@ mod tests {
         let home = PathBuf::from(std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap());
         keep_out(&home);
         assert!(allowed(&home.join("some tool")));
-        if cfg!(windows) {
-            assert!(!allowed(Path::new(&project.join("tool-x.exe").to_string_lossy().to_uppercase())));
-        }
+        // A disk that takes other capitals for the same name: that of Windows, and most of a Mac.
+        let other = dir.path().join("PROJECT").join("TOOL-X.exe");
+        assert_eq!(ignores_case(dir.path()), other.is_file());
+        assert_eq!(allowed(&other), !other.is_file());
+        assert!(!cfg!(windows) || other.is_file());
     }
 }

@@ -334,7 +334,27 @@ fn a_scan_becomes_pictures() {
     }
 }
 
-#[cfg(not(all(windows, feature = "heic")))]
+/// macOS opens it by itself. The picture is turned upright, and where it was taken stays out of the JPEG.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_mac_makes_a_jpeg_of_an_iphone_photo() {
+    let file = Path::new(FILES).join("lying.heic");
+    let photo = std::fs::read(&file).unwrap();
+    let says_where = |b: &[u8]| b.windows(4).any(|w| w == b"HOME");
+    assert!(says_where(&photo));
+    let g = give(&file, None);
+    assert_eq!((g.made.state, g.made.line.as_deref()), (State::Ready, None));
+    let jpeg = std::fs::read(g.into.join(g.made.made.unwrap())).unwrap();
+    assert!(jpeg.starts_with(&[0xff, 0xd8, 0xff]) && jpeg.len() > 500);
+    assert!(!says_where(&jpeg));
+    assert!(!jpeg.windows(4).any(|w| w == b"GPS\0"));
+    // Something else with this name.
+    let f = Folder::new();
+    let g = give(&f.file("phone.heic", b"not a photo at all"), None);
+    assert_eq!(g.made.state, State::Unread);
+}
+
+#[cfg(not(any(target_os = "macos", all(windows, feature = "heic"))))]
 #[test]
 fn disabled_iphone_photos_offer_jpeg_without_reading_the_photo() {
     let f = Folder::new();

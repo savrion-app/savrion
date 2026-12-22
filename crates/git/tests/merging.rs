@@ -893,3 +893,24 @@ fn a_half_written_journal_goes_at_the_next_start() {
     assert!(!journal.join("p.new").exists());
     assert!(journal.join("keep").exists());
 }
+
+/// On a Mac and Linux: a new script of a task, and one that became a script.
+#[cfg(unix)]
+#[test]
+fn a_merged_script_can_start() {
+    use std::os::unix::fs::PermissionsExt;
+    let w = World::new();
+    let c = w.copy("t");
+    write(&c.folder, "run.sh", "#!/bin/sh\necho it runs\n");
+    write(&c.folder, "src/a.ts", lines(&[(5, "TASK")]));
+    write(&c.folder, "plain.txt", "only text\n");
+    for path in ["run.sh", "src/a.ts"] {
+        fs::set_permissions(c.folder.join(path), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    w.merge("t", &c).unwrap();
+    let runs = |path: &str| fs::metadata(w.user.join(path)).unwrap().permissions().mode() & 0o111 != 0;
+    assert_eq!(["run.sh", "src/a.ts", "plain.txt"].map(runs), [true, true, false]);
+    assert_eq!(program(w.user.join("run.sh")).output().unwrap().stdout, b"it runs\n");
+    // Git sees nothing that differs from the commit.
+    assert_eq!(status(&w), "");
+}

@@ -147,6 +147,7 @@ pub async fn start(mut how: Start) -> Result<Session, Problem> {
         );
         return Err(problem(ProblemKind::Other, &text, Some(link)));
     }
+    crate::ready().await;
     let fresh = Fresh::new(&how.cwd, how.setting).map_err(cannot)?;
     if how.plugs.through.is_some() {
         how.model = how

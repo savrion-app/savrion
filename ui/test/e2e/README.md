@@ -60,6 +60,9 @@ These run with `--only`. On Mac and Linux they refuse to run anywhere else, beca
 | | quitting at once keeps the draft | Mac: what Quit in the Dock sends. Linux: an ordinary start, where closing the last window without a tray quits. |
 | | Quit in the Dock asks when an agent works | Mac only. The window stays, and quits when the agent is done. |
 | | a data folder that others can write in says why | |
+| `mac-linux-engine.mjs` | programs of the user's own shell are found | Mac and Linux. Savrion starts with the short PATH of the Dock, and a home folder whose shell settings add a folder. The agent's command stands only there. |
+| | a shell that never ends doesn't hold up the window | The same with settings that hang. |
+| | awake while an agent works | A Mac: `pmset` lists it during the turn and not after. Linux: a pretend `systemd-inhibit` writes it down. |
 | `update.mjs` | an update keeps chats, settings and drafts | The programs of 0.1.1 make them, and those of this version find them. `SAVRION_OLD` names the folder with the old ones. |
 
 | `mac-linux-page.mjs` | the page in WebKit | Mac and Linux only. The box grows with ten lines and becomes small again; buttons can't be selected and an answer can; no text says Ctrl on a Mac or Explorer anywhere; a right click in a chat opens our menu, once. |

@@ -428,6 +428,7 @@ fn to_copy(
         path: p.path.clone(),
         before: p.before.clone(),
         after: p.after.clone(),
+        program: p.program,
     };
     if !same {
         let left = e

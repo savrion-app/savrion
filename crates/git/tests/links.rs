@@ -260,7 +260,7 @@ fn changes_that_move_to_a_copy() {
     fs::remove_dir_all(c.folder.join("docs")).unwrap();
     junction(&c.folder.join("docs"), &away);
     for after in [None, Some(b"changed\n".to_vec())] {
-        let put = Put { path: "docs/readme.md".into(), before: Some(b"same\n".to_vec()), after };
+        let put = Put { path: "docs/readme.md".into(), before: Some(b"same\n".to_vec()), after, program: false };
         let left = w.git.give(&"t".to_string(), vec![put], false).unwrap();
         assert_eq!(left.len(), 1, "{left:?}");
         assert_eq!(read_text(&away, "readme.md"), "same\n");
